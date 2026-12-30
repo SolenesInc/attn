@@ -339,6 +339,23 @@ struct Tile<K> {
     quiet: Cell<u64>,
 }
 
+/// Calls the function `name` that the screen's script exports, which cannot wait.
+fn tell<K>(tile: &Tile<K>, name: &str, args: Vec<Data>) {
+    let script = tile.script.borrow().clone();
+    let (result, cpu_ms) = entered(&tile.doors, &format!("{name}()"), || {
+        script.query(name, args)
+    });
+    tile.doors.borrow().publish_canvases();
+    let mut account = tile.account.borrow_mut();
+    account.worst_entry_ms = account.worst_entry_ms.max(cpu_ms);
+    drop(account);
+    if let Err(error) = result
+        && !fences::is_fence(&error.message)
+    {
+        tile.end(Life::Failed(format!("{name}: {}", error.summary())));
+    }
+}
+
 impl<K> Tile<K> {
     fn running(&self) -> bool {
         matches!(*self.life.borrow(), Life::Running)
@@ -1119,6 +1136,10 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             if !here && tile.shown.get() {
                 tile.hidden_at.set(now);
                 tile.last_frame.set(None);
+                if tile.running() && tile.doors.borrow().has_disappear {
+                    tell(tile, "disappear", Vec::new());
+                    follow.changed = true;
+                }
                 tile.doors.borrow_mut().held.clear();
                 tile.screen.give_pictures(None);
                 tile.screen.release_keyboard();
@@ -1185,21 +1206,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                 match &*tile.source.borrow() {
                     Source::Module { .. } => {
                         if tile.doors.borrow().has_reappear {
-                            let (result, cpu_ms) = entered(&tile.doors, "reappear()", || {
-                                script.query("reappear", [Data::Number(away)])
-                            });
-                            tile.doors.borrow().publish_canvases();
-                            let mut account = tile.account.borrow_mut();
-                            account.worst_entry_ms = account.worst_entry_ms.max(cpu_ms);
-                            match result {
-                                Err(error) if !fences::is_fence(&error.message) => {
-                                    tile.end(Life::Failed(format!(
-                                        "reappear: {}",
-                                        error.summary()
-                                    )));
-                                }
-                                _ => {}
-                            }
+                            tell(tile, "reappear", vec![Data::Number(away)]);
                             follow.changed = true;
                         }
                     }
@@ -1953,23 +1960,20 @@ pub(crate) fn options<S: 'static>(
                     "{file} returns no render function"
                 )));
             }
-            match module.raw_get::<mlua::Value>("reappear")? {
-                mlua::Value::Nil => {}
-                mlua::Value::Function(_) => started_doors.borrow_mut().has_reappear = true,
-                _ => {
-                    return Err(mlua::Error::runtime(format!(
-                        "{file}: reappear must be a function"
-                    )));
-                }
-            }
-            for name in ["frame", "action"] {
-                if !matches!(
-                    module.raw_get::<mlua::Value>(name)?,
-                    mlua::Value::Nil | mlua::Value::Function(_)
-                ) {
-                    return Err(mlua::Error::runtime(format!(
-                        "{file}: {name} must be a function"
-                    )));
+            for name in ["frame", "action", "reappear", "disappear"] {
+                let has = match module.raw_get::<mlua::Value>(name)? {
+                    mlua::Value::Nil => false,
+                    mlua::Value::Function(_) => true,
+                    _ => {
+                        return Err(mlua::Error::runtime(format!(
+                            "{file}: {name} must be a function"
+                        )));
+                    }
+                };
+                match name {
+                    "reappear" => started_doors.borrow_mut().has_reappear = has,
+                    "disappear" => started_doors.borrow_mut().has_disappear = has,
+                    _ => {}
                 }
             }
             screen::exports(lua, module, started_doors.clone())

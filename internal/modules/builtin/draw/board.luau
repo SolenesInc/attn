@@ -1280,9 +1280,9 @@ end
 local drawn = 0
 
 local function fresh(kind: string): string
-	if kind == "pen" then
+	if kind == "pen" or by_hand then
 		drawn += 1
-		return string.format("pen-%x-%06x-%d", os.time(), math.random(0, 0xffffff), drawn)
+		return string.format("%s-%x-%06x-%d", kind, os.time(), math.random(0, 0xffffff), drawn)
 	end
 	local top = 0
 	local function count(id: string)
@@ -1649,9 +1649,11 @@ local function fit()
 	end
 	local size = attn.size()
 	if has_paper() and size.w > 0 then
-		zoom = math.clamp((size.w - 16) / PAPER.w, 0.1, 1.6)
+		local top = if size.w < 700 then 150 elseif size.w < 1200 then 112 else 66
+		local wide, whole = (size.w - 16) / PAPER.w, (seen_in_full().h - top - 70) / PAPER.h
+		zoom = math.clamp(if by_hand and whole < wide and whole > wide * 0.7 then whole else wide, 0.1, 1.6)
 		ox = PAPER.x + PAPER.w / 2 - size.w / 2 / zoom
-		oy = PAPER.y - (if size.w < 700 then 150 elseif size.w < 1200 then 112 else 66) / zoom
+		oy = PAPER.y - top / zoom
 	elseif x1 == math.huge or size.w == 0 then
 		zoom, ox, oy = 1, -60, -90
 	else
@@ -2521,6 +2523,12 @@ end
 
 return {
 	action = action,
+	disappear = function()
+		if by_hand then
+			close_open_text(true)
+		end
+		send_some(64)
+	end,
 	frame = frame,
 	render = function()
 		if not (board or scratch.waits) then

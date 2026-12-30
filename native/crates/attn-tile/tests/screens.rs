@@ -2545,11 +2545,15 @@ fn module_screen_key_held_and_reappear_work_across_hide_and_show() {
 local ui = require("@rune/ui")
 local attn = require("@attn/attn")
 local reappeared = 0
+local disappeared = 0
 local lastAway = -1
 local heldAtFrame = "none"
 local tryRunInReappear = false
 attn.everyFrame(true)
 return {
+	disappear = function()
+		disappeared += 1
+	end,
 	reappear = function(away)
 		reappeared += 1
 		lastAway = away
@@ -2575,7 +2579,7 @@ return {
 			end,
 			autofocus = true,
 		}, {
-			ui.text(`held={heldAtFrame} reappeared={reappeared} away={string.format("%.2f", lastAway)}`, {}),
+			ui.text(`held={heldAtFrame} disappeared={disappeared} reappeared={reappeared} away={string.format("%.2f", lastAway)}`, {}),
 		})
 	end,
 }
@@ -2584,8 +2588,8 @@ return {
     window.frames(3);
     focus_screen(&mut window, "live-keys");
     assert!(
-        said(&window).contains("held=none reappeared=0"),
-        "reappear must not fire on initial mount: {}",
+        said(&window).contains("held=none disappeared=0 reappeared=0"),
+        "neither must fire on initial mount: {}",
         said(&window)
     );
     window.rt.key(key_event(rune::Key::Right, false));
@@ -2606,8 +2610,8 @@ return {
     window.frames(3);
     let after = said(&window);
     assert!(
-        after.contains("held=none reappeared=1"),
-        "hide must clear held keys and show must invoke reappear once: {after}"
+        after.contains("held=none disappeared=1 reappeared=1"),
+        "hide must clear held keys and invoke disappear once, and show must invoke reappear once: {after}"
     );
     assert!(
         !after.contains("away=0.00") && !after.contains("away=-1"),

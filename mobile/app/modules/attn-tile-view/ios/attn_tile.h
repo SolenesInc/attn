@@ -32,6 +32,7 @@ void attn_tile_view_answer(AttnTileHandle *v, const char *answer);
 void attn_tile_view_act(AttnTileHandle *v, const char *action);
 char *attn_tile_view_change_times(AttnTileHandle *v, const char *machine);
 char *attn_tile_view_take_asks(AttnTileHandle *v);
+char *attn_tile_view_take_writes(AttnTileHandle *v);
 char *attn_tile_timing(uint32_t reps, const char *machine, bool *stopped);
 void attn_tile_string_free(char *s);
 void attn_tile_view_free(AttnTileHandle *v);

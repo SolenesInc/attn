@@ -219,6 +219,14 @@ impl Board {
         self.rest();
     }
 
+    /// The person leaves the Board, and the home answers what it still saves. No frame is drawn.
+    fn leave(&mut self) {
+        for _ in 0..40 {
+            self.view.shown(false);
+            self.home();
+        }
+    }
+
     fn strokes(&self) -> usize {
         self.items.values().filter(|it| it["type"] == "pen").count()
     }
@@ -548,6 +556,45 @@ fn a_new_text_stays_where_the_finger_put_it_however_its_field_closes() {
 }
 
 #[test]
+fn a_text_still_being_written_is_saved_when_the_person_leaves() {
+    let mut board = Board::blank();
+    board.pick("tool-text");
+    board.contact(1, 0, (300.0, 400.0), 1.0, false, FINGER);
+    board.contact(1, 2, (300.0, 400.0), 1.05, false, FINGER);
+    board.rest();
+    board.view.typed("milk", 4, 4);
+    board.rest();
+    board.leave();
+
+    let kept: Vec<_> = board
+        .items
+        .values()
+        .map(|it| (&it["type"], &it["text"]))
+        .collect();
+    assert_eq!(kept, [(&json!("text"), &json!("milk"))]);
+    let id = board
+        .items
+        .keys()
+        .find(|id| id.starts_with("text-"))
+        .unwrap();
+    assert_ne!(id, "text-1", "a device apart could have made it too");
+}
+
+#[test]
+fn more_strokes_than_are_sent_at_once_are_all_saved_when_the_person_leaves_at_once() {
+    let mut board = Board::blank();
+    board.pick("tool-pen");
+    for i in 0..150 {
+        let (y, time) = (200.0 + 4.0 * i as f32, 2.0 + f64::from(i));
+        board.contact(1, 0, (200.0, y), time, true, 1.0);
+        board.contact(1, 1, (300.0, y + 2.0), time + 0.1, true, 1.0);
+        board.contact(1, 2, (400.0, y), time + 0.2, true, 1.0);
+    }
+    board.leave();
+    assert_eq!(board.strokes(), 150);
+}
+
+#[test]
 fn a_page_the_home_still_withholds_is_asked_for_and_takes_no_ink_until_it_is_there() {
     let mut board = Board::opened(json!({}));
     let mut opened = Board::named_page();
@@ -606,6 +653,25 @@ fn a_board_picked_on_the_phone_opens_and_becomes_the_last_one_opened() {
     assert_eq!(board.wanted, [json!(["items", "plan"])]);
     let opened = |wrote: &Value| wrote["path"] == json!(["last", "opened", "plan"]);
     assert_eq!(board.wrote.iter().filter(|wrote| opened(wrote)).count(), 1);
+}
+
+#[test]
+fn a_new_page_on_an_ipad_ends_above_the_message_field() {
+    let mut board = Board::opened_about(json!({}), r#"{"hand":true,"new":true}"#);
+    let under_its_bars = 1086.0;
+    board.view.resize(IPAD.0, under_its_bars, 2.0);
+    board.view.act("new:Wed 30 Dec, 21:45");
+    board.see(two_boards());
+    let above_the_field = under_its_bars - 72.0;
+    board.line(
+        1,
+        (300.0, above_the_field),
+        (500.0, above_the_field),
+        5.0,
+        true,
+    );
+    let last = board.items.values().next().unwrap()["y"].as_f64().unwrap();
+    assert!((1100.0..1130.0).contains(&last), "{last} of 1130");
 }
 
 #[test]

@@ -95,6 +95,9 @@ export const saveLogoPng = (files: NativeFiles, hash: string, bytes: Uint8Array,
   return true
 }
 
+/** Where a phone keeps what a module's screen changed or sends, until the home has it. */
+export const keptPath = (pairingId: string, id: string) => `${folderOf(pairingId)}/kept-${hashed(id)}.json`
+
 const openedFile = (opened: HomeGatewayFileOpened): OpenedFile => ({
   name: opened.name,
   kind: opened.kind,

@@ -93,12 +93,48 @@ type DataReader = {
   readonly changed: (data: ModuleData | null) => void
 }
 
+/** Reads what the home has now at a path of a module's data, the module left out. */
+export type ReadNow = (path: ReadonlyArray<string>) => unknown
+
+/** Checks and sends what this phone kept of a module's data. It needs the data as it is now, not as it was before a lost connection. */
+type Follower = {
+  readonly module: string
+  wants: ReadonlyArray<ReadonlyArray<string>>
+  readonly changed: (read: ReadNow | null) => void
+}
+
+export type Following = {
+  readonly want: (wants: ReadonlyArray<ReadonlyArray<string>>) => void
+  readonly close: () => void
+}
+
 /** What a module's data holds under each name and key. */
 export type ModuleData = Readonly<Record<string, Readonly<Record<string, unknown>>>>
 
 const asText: CardShown = { status: 'text' }
 
-const keyOf = (path: ReadonlyArray<string>) => JSON.stringify(path)
+export const keyOf = (path: ReadonlyArray<string>) => JSON.stringify(path)
+
+/** The value at `path` of data that a home sends in items, where an item may hold the value deeper. */
+export const valueIn = (
+  data: ReadonlyMap<string, { readonly value?: unknown }>,
+  path: ReadonlyArray<string>,
+): unknown => {
+  for (let taken = path.length; taken > 0; taken--) {
+    const item = data.get(keyOf(path.slice(0, taken)))
+    if (item?.value === undefined) continue
+    return path
+      .slice(taken)
+      .reduce<unknown>(
+        (value, name) =>
+          typeof value === 'object' && value !== null && Object.hasOwn(value, name)
+            ? (value as Readonly<Record<string, unknown>>)[name]
+            : undefined,
+        item.value,
+      )
+  }
+  return undefined
+}
 
 /**
  * The module cards that a phone shows of one home. It tells the home which modules they are of, and holds what the home
@@ -109,6 +145,9 @@ export const moduleCards = (send: (command: object) => void) => {
   const cards = new Set<Card>()
   const surfaces = new Set<SurfaceWatcher>()
   const readers = new Set<DataReader>()
+  const followers = new Set<Follower>()
+  /** The modules whose data came whole since the home connected. */
+  const current = new Set<string>()
   let told = new Map<string, Watch>()
   let telling = false
 
@@ -163,6 +202,7 @@ export const moduleCards = (send: (command: object) => void) => {
   const watched = () => {
     const now = new Map<string, Watch>()
     for (const { module } of readers) now.set(module, {})
+    for (const { module } of followers) now.set(module, {})
     const done = new Set<string>()
     for (const { of } of cards) {
       if (done.has(of.module)) continue
@@ -179,6 +219,13 @@ export const moduleCards = (send: (command: object) => void) => {
         ...(wants.length === 0 ? {} : { wants }),
       })
     }
+    for (const { module, wants } of followers) {
+      const watch = now.get(module)
+      const all = [
+        ...new Map([...(watch?.wants ?? []), ...wants].map((want) => [keyOf(want), want])).values(),
+      ]
+      if (all.length > 0) now.set(module, { ...watch, wants: all })
+    }
     return now
   }
   const tell = () => {
@@ -187,12 +234,20 @@ export const moduleCards = (send: (command: object) => void) => {
     for (const module of told.keys()) {
       if (now.has(module)) continue
       held.delete(module)
+      current.delete(module)
       send({ cmd: 'card_unwatch', module })
     }
     if (now.size === 0) held.delete(attnsData)
     for (const [module, watch] of now)
       if (!same(told.get(module), watch)) send({ cmd: 'card_watch', module, ...watch })
     told = now
+  }
+  const follow = (follower: Follower) => {
+    const { module, wants, changed } = follower
+    const data = held.get(module)?.data
+    if (data === undefined || !current.has(module)) return
+    if (wants.some((want) => data.get(keyOf([module, ...want]))?.withheld)) return
+    changed((path) => valueIn(data, [module, ...path]))
   }
   /** Cards that come and go together, as when a person scrolls, are told as one change. */
   const tellSoon = () => {
@@ -207,11 +262,20 @@ export const moduleCards = (send: (command: object) => void) => {
       told = new Map()
       tell()
     },
+    /** The home is not connected, so what is held may be old. */
+    lost: () => {
+      current.clear()
+      for (const { changed } of followers) changed(null)
+    },
     changed: (event: HomeGatewayModuleChanged) => {
       const { module, reset, gone } = event
       const was = held.get(module)
-      if (gone) held.delete(module)
-      else {
+      if (gone) {
+        held.delete(module)
+        current.delete(module)
+        for (const follower of followers) if (follower.module === module) follower.changed(null)
+      } else {
+        if (reset) current.add(module)
         const now: Held = {
           source: event.source ?? was?.source ?? null,
           data: reset || !was ? new Map() : was.data,
@@ -232,6 +296,7 @@ export const moduleCards = (send: (command: object) => void) => {
         if (reader.module === module && (reset || gone || event.changes.some(isOf)))
           reader.changed(dataOf(reader))
       }
+      for (const follower of followers) if (follower.module === module) follow(follower)
     },
     gardenChanged: () => {
       for (const { sink } of cards) sink.fed({ module: attnsData, reset: false, changes: [], garden: true })
@@ -277,7 +342,27 @@ export const moduleCards = (send: (command: object) => void) => {
         if (readers.delete(reader)) tellSoon()
       }
     },
+    /** Tells what the home has now each time that it changes, once all that is wanted came, and null when that may be old. */
+    follow: (module: string, changed: (read: ReadNow | null) => void): Following => {
+      const follower: Follower = { module, wants: [], changed }
+      followers.add(follower)
+      tellSoon()
+      return {
+        want: (wants) => {
+          if (!followers.has(follower)) return
+          follower.wants = wants
+          tellSoon()
+          follow(follower)
+        },
+        close: () => {
+          if (followers.delete(follower)) tellSoon()
+        },
+      }
+    },
     clear: () => {
+      for (const { changed } of followers) changed(null)
+      followers.clear()
+      current.clear()
       readers.clear()
       cards.clear()
       surfaces.clear()

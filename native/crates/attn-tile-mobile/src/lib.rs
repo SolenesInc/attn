@@ -799,6 +799,14 @@ impl View {
         (!asked.is_empty()).then(|| Value::Array(asked).to_string())
     }
 
+    /// Only the writes of [`View::take_asks`], for a hidden view, whose other asks wait until it
+    /// shows again.
+    pub fn take_writes(&mut self) -> Option<String> {
+        let asked = &mut self.host.runtime_mut().state.asked;
+        let writes: Vec<Value> = (asked.extract_if(.., |ask| ask.get("path").is_some())).collect();
+        (!writes.is_empty()).then(|| Value::Array(writes).to_string())
+    }
+
     #[cfg(target_os = "android")]
     fn host_mut(&mut self) -> &mut LayerHost<Phone> {
         &mut self.host

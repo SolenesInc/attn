@@ -45,7 +45,9 @@ import { phoneKeysFromSecrets, randomPhoneKeySecrets, type PhoneKeys } from 'att
 import { Clock, Context, Data, Effect, Layer, Queue, Schema, Stream } from 'effect'
 import * as TurboModuleRegistry from 'react-native/Libraries/TurboModule/TurboModuleRegistry'
 import type { RecentUse } from 'attn-phone-core/share'
-import type { CardOf, CardShown, ModuleData } from 'attn-phone-core/moduleCards'
+import type { CardOf, CardShown, Following as ModuleFollowing, ModuleData } from 'attn-phone-core/moduleCards'
+import type { WriteOutcome } from 'attn-phone-core/keptWrites'
+import { holdsKept, keptOnPhone, type Notice } from './keptOnPhone'
 import { KeptComment, type DiscardOutcome } from './model'
 import * as native from './native'
 import { tileCards, type CardAction, type CardAnswer } from './tileCards'
@@ -466,7 +468,28 @@ export class Phone extends Context.Service<
      * How a module's card draws, for as long as the stream runs, across dropped connections. The native view that
      * draws it goes by `instance`, and is gone when the stream ends.
      */
-    readonly openCard: (pairingId: string, instance: string, card: CardOf) => Stream.Stream<CardShown>
+    readonly openCard: (
+      pairingId: string,
+      instance: string,
+      card: CardOf,
+      /** Whether the person may change something there. */
+      changes: boolean,
+    ) => Stream.Stream<CardShown>
+    /** Keeps what a card's script saves until the home has it, and sends it. False when the phone does not keep it. */
+    readonly keepWrite: (
+      instance: string,
+      path: ReadonlyArray<string>,
+      value: unknown,
+    ) => Effect.Effect<boolean>
+    /** Keeps the words of a message while it is sent. */
+    readonly keepMessage: (pairingId: string, id: string, text: string) => Effect.Effect<void>
+    /** Tells the card how its message ended, or the person when they left the card. */
+    readonly endMessage: (
+      pairingId: string,
+      instance: string,
+      message: { readonly id: string; readonly text: string },
+      how: WriteOutcome,
+    ) => Effect.Effect<void>
     /** Gives the native view of a card, which is there now, all that its script reads. */
     readonly feedCard: (instance: string) => Effect.Effect<void>
     /** Asks the home for data that it withholds from a card, each as the data's name and a key. */
@@ -597,7 +620,69 @@ export class Phone extends Context.Service<
               }),
           ).pipe(Effect.andThen(Effect.never)),
         )
-      const cards = tileCards(native.tileView)
+      const tell = ({ title, lead, words }: Notice) =>
+        Effect.gen(function* () {
+          const pressed = yield* Alert.alert({
+            title,
+            message: lead,
+            buttons: [
+              ...(words === undefined ? [] : [{ id: 'copy', text: 'Copy my words' }]),
+              { id: 'ok', text: 'OK' },
+            ],
+          })
+          if (pressed === 'copy' && words !== undefined)
+            yield* Effect.tryPromise(() =>
+              native.clipboard().setStringAsync(words, { inputFormat: 'plainText' }),
+            )
+        }).pipe(
+          Effect.catch((error) => Effect.logError('attn could not tell of something it did not save', error)),
+          Effect.provideService(Native.Device, device),
+        )
+      const kept = keptOnPhone({
+        keep: (path, stored) => native.files().keepDraft(path, stored),
+        stored: () => native.files().drafts(),
+        request: (pairingId, command) =>
+          links.get(pairingId)?.request(command) ?? Promise.reject(new Error('this home is not connected')),
+        follow: (pairingId, module, changed) => {
+          let following: ModuleFollowing | null = null
+          let wanted: ReadonlyArray<ReadonlyArray<string>> | null = null
+          const watch: Watch = {
+            pairingId,
+            on: (link) => {
+              const now = link.followModule(module, changed)
+              following = now
+              if (wanted !== null) now.want(wanted)
+              return now.close
+            },
+            stop: null,
+          }
+          watches.add(watch)
+          const link = links.get(pairingId)
+          if (link !== undefined) watchOn(link, watch)
+          return {
+            want: (wants) => {
+              wanted = wants
+              following?.want(wants)
+            },
+            close: () => {
+              watches.delete(watch)
+              watch.stop?.()
+              changed(null)
+            },
+          }
+        },
+        show: (pairingId, fed) => cards.show(pairingId, fed),
+        tell: (notice) => Effect.runPromise(tell(notice)),
+      })
+      const cards = tileCards(native.tileView, kept.of, kept.save)
+      let hearsHidden = false
+      const hearHidden = () => {
+        if (hearsHidden) return
+        hearsHidden = true
+        native
+          .tileView()
+          .addListener('hiddenWrites', ({ instance, writes }) => cards.hiddenWrites(instance, writes))
+      }
       const followings = new Set<Following>()
       const followOn = (link: Link, following: Following) => {
         following.close = link.openChat(following.chat)
@@ -674,7 +759,10 @@ export class Phone extends Context.Service<
             await forgetPushKeysOutside(pairings)
           },
           catch: phoneError,
-        }).pipe(Effect.andThen(forgetOldFiles(pairings)))
+        }).pipe(
+          Effect.andThen(Effect.sync(() => kept.only(pairings))),
+          Effect.andThen(forgetOldFiles(pairings)),
+        )
 
       return {
         loadPairings: Effect.gen(function* () {
@@ -687,6 +775,7 @@ export class Phone extends Context.Service<
             catch: phoneError,
           })
           yield* merged ? savePairings(pairings) : forgetOldFiles(pairings)
+          kept.start(pairings)
           return pairings
         }),
         savePairings,
@@ -837,7 +926,7 @@ export class Phone extends Context.Service<
             native
               .files()
               .drafts()
-              .filter((stored) => !holdsComment(stored)),
+              .filter((stored) => !holdsComment(stored) && !holdsKept(stored)),
           ).pipe(
             Effect.flatMap(
               Effect.forEach((stored) =>
@@ -988,9 +1077,10 @@ export class Phone extends Context.Service<
           watching<ArtifactChange>(pairingId, (link, changed) => link.watchArtifact(artifactId, changed)),
         watchSurface: (pairingId, surface) =>
           watching<SurfaceChange>(pairingId, (link, changed) => link.watchSurface(surface, changed)),
-        openCard: (pairingId, instance, card) =>
+        openCard: (pairingId, instance, card, changes) =>
           Stream.suspend(() => {
-            const drawing = cards.draw(instance, card)
+            hearHidden()
+            const drawing = cards.draw(pairingId, instance, card, changes)
             return watching<CardShown>(pairingId, drawing.on).pipe(Stream.ensuring(Effect.sync(drawing.done)))
           }),
         feedCard: (instance) => Effect.sync(() => cards.feed(instance)),
@@ -1001,6 +1091,13 @@ export class Phone extends Context.Service<
             link.readModuleData(module, names, changed),
           ),
         answerCard: (instance, answer) => Effect.sync(() => cards.answer(instance, answer)),
+        keepWrite: (instance, path, value) => Effect.sync(() => cards.keep(instance, path, value)),
+        keepMessage: (pairingId, id, text) => Effect.sync(() => kept.message(pairingId, id, text)),
+        endMessage: (pairingId, instance, { id, text }, how) =>
+          Effect.promise(() => {
+            cards.answer(instance, { id, ...how })
+            return kept.ended(pairingId, id, text, how, cards.isOpen(instance))
+          }),
         confirm: ({ title, lead, yes }) =>
           Alert.alert({
             title,

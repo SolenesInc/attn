@@ -31,7 +31,9 @@ import {
   moduleCards,
   type CardOf,
   type CardSink,
+  type Following,
   type ModuleData,
+  type ReadNow,
   type OpenCard,
 } from './moduleCards'
 import { relayToken, signChallenge, type PhoneKeys } from './phoneKeys'
@@ -218,6 +220,8 @@ export type Link = Omit<Socket, 'send'> & {
     names: ReadonlyArray<string>,
     changed: (data: ModuleData | null) => void,
   ) => () => void
+  /** Tells what the home has now of a module, for what this phone kept of it, and null while that may be old. */
+  readonly followModule: (module: string, changed: (read: ReadNow | null) => void) => Following
   readonly openChat: (chat: LinkedChat) => () => void
   readonly closeFile: (file: string) => void
 }
@@ -754,6 +758,7 @@ export const runLink = (
       (event) => {
         if (event._tag === 'HomeOffline') {
           api = 0
+          cards.lost()
           disconnectChats(`${home.homeName} went offline`)
         }
         if (event._tag === 'Sessions') {
@@ -789,6 +794,7 @@ export const runLink = (
       (reason, final, revoked) => {
         api = 0
         if (closed) return
+        cards.lost()
         disconnectChats(reason)
         if (final) return onEvent({ _tag: 'Closed', reason, revoked })
         onEvent({ _tag: 'Lost', reason })
@@ -830,6 +836,7 @@ export const runLink = (
     },
     openCard: cards.openCard,
     readModuleData: cards.readData,
+    followModule: cards.follow,
     openTerminal: (terminalId, request, sink) => {
       const attached: Attached = { request, sink }
       terminals.set(terminalId, attached)

@@ -5,6 +5,7 @@ import { homeModuleMessagesApi, homeCardsApi } from 'attn-phone-core/link'
 import { HomeGatewayFileKind } from 'attn-phone-core/homeGateway/generated'
 import type { QueueSession } from 'attn-phone-core/queue'
 import { Effect } from 'effect'
+import { TestClock } from 'effect/testing'
 import { minutesAgo, now, personal, phone, role, session, testId, type World } from './world'
 
 const chat: QueueSession = {
@@ -161,7 +162,8 @@ describe('a module’s card in a chat', () => {
         yield* drawn(w)
         assert.strictEqual(w.cardViews(), 1)
         yield* w.press(role('button', 'Back'))
-        assert.strictEqual(w.cardViews(), 0)
+        yield* TestClock.adjust('1 second')
+        assert.strictEqual(w.cardViews(), 0, 'its view had time to hand over what it still saves')
         assert.deepStrictEqual(watches(w), [
           { cmd: 'card_watch', module: 'poll' },
           { cmd: 'card_unwatch', module: 'poll' },

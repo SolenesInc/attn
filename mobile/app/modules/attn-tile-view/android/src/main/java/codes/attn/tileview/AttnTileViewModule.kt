@@ -56,12 +56,21 @@ object TileNative {
   @JvmStatic external fun answer(handle: Long, answer: String)
   @JvmStatic external fun act(handle: Long, action: String)
   @JvmStatic external fun takeAsks(handle: Long): String?
+  @JvmStatic external fun takeWrites(handle: Long): String?
   @JvmStatic external fun free(handle: Long)
 }
 
 class AttnTileViewModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("AttnTileView")
+    Events("hiddenWrites")
+
+    OnCreate {
+      TileHost.onHiddenWrites = { instance, writes ->
+        sendEvent("hiddenWrites", mapOf("instance" to instance, "writes" to writes))
+      }
+    }
+
     Function("forget") { instance: String ->
       Handler(Looper.getMainLooper()).post { TileHost.all.remove(instance)?.close() }
     }
@@ -130,6 +139,8 @@ private object CardTurns {
 class TileHost : Choreographer.FrameCallback {
   companion object {
     val all = HashMap<String, TileHost>()
+    /** Takes what a hidden view saves, because its React view may be gone. */
+    var onHiddenWrites: ((String, String) -> Unit)? = null
   }
 
   var handle = 0L
@@ -157,7 +168,10 @@ class TileHost : Choreographer.FrameCallback {
       if (field != value) {
         field = value
         if (handle != 0L) TileNative.shown(handle, value)
-        if (value) want() else schedule()
+        if (value) want() else {
+          schedule()
+          giveWrites()
+        }
       }
     }
   private val timer = Runnable { want() }
@@ -222,6 +236,16 @@ class TileHost : Choreographer.FrameCallback {
   fun answer(value: String) {
     if (handle != 0L) TileNative.answer(handle, value)
     want()
+    if (!shown && handle != 0L) {
+      TileNative.shown(handle, false)
+      giveWrites()
+    }
+  }
+
+  private fun giveWrites() {
+    if (handle == 0L) return
+    val instance = all.entries.firstOrNull { it.value === this }?.key ?: return
+    TileNative.takeWrites(handle)?.let { onHiddenWrites?.invoke(instance, it) }
   }
 
   fun act(value: String) {

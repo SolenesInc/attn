@@ -324,6 +324,21 @@ pub unsafe extern "C" fn attn_tile_view_take_asks(v: *mut View) -> *mut c_char {
         .map_or(std::ptr::null_mut(), CString::into_raw)
 }
 
+/// What a hidden view's script saves, as a JSON array the caller frees with
+/// `attn_tile_string_free`, or null.
+///
+/// # Safety
+/// `v` is a live view from `attn_tile_view_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_take_writes(v: *mut View) -> *mut c_char {
+    let Some(view) = (unsafe { v.as_mut() }) else {
+        return std::ptr::null_mut();
+    };
+    view.take_writes()
+        .and_then(|writes| CString::new(writes).ok())
+        .map_or(std::ptr::null_mut(), CString::into_raw)
+}
+
 /// The timing table of cases 1 to 5 at `reps` repetitions each, as markdown headed by `machine`,
 /// which the caller frees with `attn_tile_string_free`. When the run panics, the panic's message
 /// instead, and `*stopped` is set.

@@ -539,6 +539,13 @@ fn a_card_reads_the_garden_through_the_phone_app_and_again_once_seeds_change() {
     let garden_changed = json!({ "module": "attn", "reset": false, "changes": [], "garden": true });
     view.feed(&garden_changed.to_string()).unwrap();
     frames(&mut view);
+    view.shown(false);
+    assert_eq!(
+        view.take_writes(),
+        None,
+        "what it reads waits until it shows"
+    );
+    view.shown(true);
     let again = asked(&mut view);
     assert_eq!(again["seeds"], ask["seeds"]);
     answer(

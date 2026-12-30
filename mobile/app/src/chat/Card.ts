@@ -123,7 +123,10 @@ export class RunCard extends Command.Service<RunCard>()('attn/RunCard', {
               },
             }),
           )
-        return send(false)
+        if ('command' in asked) return send(false)
+        return Effect.flatMap(phone.keepWrite(instance, asked.path, asked.value), (isKept) =>
+          isKept ? answer({ outcome: 'ok' }) : send(false),
+        )
       }
     }),
   )
@@ -149,14 +152,20 @@ export class SendAgentMessage extends Command.Service<SendAgentMessage>()('attn/
           Effect.matchEffect({
             onFailure: () => answer(refused(`attn.run("${agentMessage}") needs id, the agent's id`)),
             onSuccess: ({ id, text = '' }) =>
-              Effect.promise(() =>
-                sendModuleMessage((command) => promised(phone.request(pairingId, command)), {
-                  module,
-                  sessionId: id,
-                  text,
-                  ...(ask.awaits_picture === true ? { picture: awaitPicture(ask.id) } : {}),
-                }),
-              ).pipe(Effect.flatMap(answer)),
+              // One promise, so that the message still ends for the person when they leave the screen meanwhile.
+              Effect.promise(async () => {
+                await promised(phone.keepMessage(pairingId, ask.id, text))
+                const how = await sendModuleMessage(
+                  (command) => promised(phone.request(pairingId, command)),
+                  {
+                    module,
+                    sessionId: id,
+                    text,
+                    ...(ask.awaits_picture === true ? { picture: awaitPicture(ask.id) } : {}),
+                  },
+                )
+                await promised(phone.endMessage(pairingId, instance, { id: ask.id, text }, how))
+              }),
           }),
         )
       }
@@ -391,15 +400,21 @@ const tooOldFor = (home: Home | undefined) =>
       }
     : null
 
-const cardNews = (pairingId: string, instance: string, { module, screen, subject }: ChatCardRow) =>
+const cardNews = (
+  pairingId: string,
+  instance: string,
+  { module, screen, subject }: ChatCardRow,
+  changes: boolean,
+) =>
   Subscription.make('card', [pairingId, instance], () =>
     Stream.unwrap(
       Effect.map(Phone, (phone) =>
-        phone.openCard(pairingId, instance, {
-          module,
-          screen,
-          ...(subject === undefined ? {} : { subject }),
-        }),
+        phone.openCard(
+          pairingId,
+          instance,
+          { module, screen, ...(subject === undefined ? {} : { subject }) },
+          changes,
+        ),
       ),
     ).pipe(Stream.map((view) => Message.Changed({ view }))),
   )
@@ -498,7 +513,9 @@ export const Card = Native.component({
       return $.model
     },
   },
-  subscriptions: ({ model, props }) => [cardNews(props.pairingId, model.instance, props.row)],
+  subscriptions: ({ model, props }) => [
+    cardNews(props.pairingId, model.instance, props.row, props.changes ?? !props.fills),
+  ],
   view: (h, { instance, view, height }) => {
     const palette = paletteOf(h.reads.owner)
     const { pairingId, row, fills = false, changes = !fills } = h.props

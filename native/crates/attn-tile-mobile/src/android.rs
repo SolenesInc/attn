@@ -443,6 +443,18 @@ pub extern "system" fn Java_codes_attn_tileview_TileNative_takeAsks(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_codes_attn_tileview_TileNative_takeWrites(
+    env: JNIEnv,
+    _: JClass,
+    h: jlong,
+) -> jstring {
+    let writes = handle(h).and_then(|handle| guard(None, || handle.view.take_writes()));
+    writes
+        .and_then(|writes| env.new_string(writes).ok())
+        .map_or(std::ptr::null_mut(), |s| s.into_raw())
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_codes_attn_tileview_TileNative_free(_: JNIEnv, _: JClass, h: jlong) {
     if h != 0 {
         guard((), || {

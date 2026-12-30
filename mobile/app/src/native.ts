@@ -113,6 +113,11 @@ export type AttnTileView = {
   /** Has the screen's script do something once it runs and has its data. */
   readonly act: (instance: string, action: string) => void
   readonly moduleTiming: (instance: string) => Promise<string | null>
+  /** Hears what a hidden screen saves, whose React view may be gone. */
+  readonly addListener: (
+    event: 'hiddenWrites',
+    listener: (event: { readonly instance: string; readonly writes: string }) => void,
+  ) => NativeSubscription
 }
 
 export type PickMode = 'chat' | 'ask'

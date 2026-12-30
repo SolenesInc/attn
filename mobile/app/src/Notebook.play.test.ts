@@ -357,23 +357,18 @@ describe('the Notebook on the phone', () => {
           yield* w.press(testId('notebook-board'))
           yield* w.expect(role('tab', 'Notebook')).toBeAbsent()
           yield* w.home(personal).moduleChanged({ module: 'attn', reset: true })
-          const source = {
-            version: 'v1',
-            files: { 'board.luau': 'return {}' },
-            screens: [{ name: 'board', script: 'board.luau' }],
-          }
-          yield* w.home(personal).moduleChanged({ module: 'draw', source, reset: true })
+          yield* w.home(personal).moduleChanged(keptBoards(1))
           yield* w.fire(screen, 'ready', {})
-          const wants = [['items', 'p1']]
-          yield* w.fire(screen, 'ask', {
-            asks: JSON.stringify([
-              { id: 'w-1', wants },
-              { id: 'p-1', path: ['items', 'p1', 'pen-1'], value: { x: 1 } },
-            ]),
-          })
+          const wants = [['items', 'b1']]
+          const asks = (ask: object) => w.fire(screen, 'ask', { asks: JSON.stringify([ask]) })
+          yield* asks({ id: 'w-1', wants })
+          yield* w
+            .home(personal)
+            .moduleChanged({ module: 'draw', changes: [{ path: ['draw', 'items', 'b1'] }] })
+          yield* asks({ id: 'p-1', path: ['items', 'b1', 'pen-1'], value: { x: 1 } })
           assert.deepInclude(w.home(personal).request('module_write').command, {
             module: 'draw',
-            path: ['items', 'p1', 'pen-1'],
+            path: ['items', 'b1', 'pen-1'],
             value: { x: 1 },
           })
           const watched = w.sent().filter(({ command }) => command.cmd === 'card_watch')

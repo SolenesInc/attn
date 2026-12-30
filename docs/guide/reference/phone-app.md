@@ -416,9 +416,14 @@ screen, such as an iPhone held upright, has no **Fill** button.
 - A page you have not opened before shows **Loading the page…** until the
   computer has sent it.
 
-A stroke you draw while the connection drops stays on the screen, and the phone
-sends it when the computer is reachable again. Keep the Board open until then:
-going back drops strokes that are not sent.
+The phone keeps what you draw and write until the computer has it. You can go back
+or close the app at once, also without a connection. The phone sends the rest
+when the app is open and the computer is reachable again.
+
+If someone changed the same item on the computer meanwhile, their version stays.
+If the board or page was deleted, what you drew there is not saved. The phone
+tells you in both cases. If a message you sent is refused after you left the
+Board, the phone shows your words again so that you can copy them.
 
 ## Open a session's files
 

@@ -5,6 +5,13 @@ import UIKit
 public class AttnTileViewModule: Module {
   public func definition() -> ModuleDefinition {
     Name("AttnTileView")
+    Events("hiddenWrites")
+
+    OnCreate {
+      TileHost.onHiddenWrites = { [weak self] instance, writes in
+        self?.sendEvent("hiddenWrites", ["instance": instance, "writes": writes])
+      }
+    }
 
     Function("forget") { (instance: String) in
       DispatchQueue.main.async { TileHost.all.removeValue(forKey: instance)?.close() }
@@ -129,6 +136,8 @@ final class CardTurns {
 
 final class TileHost {
   static var all: [String: TileHost] = [:]
+  /// Takes what a hidden view saves, because its React view may be gone.
+  static var onHiddenWrites: ((String, String) -> Void)?
 
   let layer = CAMetalLayer()
   private(set) var view: OpaquePointer?
@@ -147,7 +156,12 @@ final class TileHost {
     didSet {
       if shown != oldValue {
         attn_tile_view_shown(view, shown)
-        if shown { want() } else { schedule() }
+        if shown {
+          want()
+        } else {
+          schedule()
+          giveWrites()
+        }
       }
     }
   }
@@ -234,6 +248,19 @@ final class TileHost {
   func answer(_ answer: String) {
     attn_tile_view_answer(view, answer)
     want()
+    if !shown {
+      attn_tile_view_shown(view, false)
+      giveWrites()
+    }
+  }
+
+  private func giveWrites() {
+    guard let instance = TileHost.all.first(where: { $0.value === self })?.key,
+      let view, let writes = attn_tile_view_take_writes(view)
+    else { return }
+    let json = String(cString: writes)
+    attn_tile_string_free(writes)
+    TileHost.onHiddenWrites?(instance, json)
   }
 
   func act(_ action: String) {

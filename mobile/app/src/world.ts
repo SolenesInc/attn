@@ -60,6 +60,7 @@ import type { DiscardOutcome, KeptComment } from './model'
 import { OnScreen } from './onScreen'
 import { AppRoute } from './routes'
 import { islandName } from './terminal/Island'
+import { keptOnPhone, type Notice } from './keptOnPhone'
 import { tileCards, type CardAnswer } from './tileCards'
 import { deliverWebViewMessage } from './webViewMessages'
 import type { PickMode, PickedFile } from './native'
@@ -568,6 +569,8 @@ type Options = {
   readonly drafts?: ReadonlyArray<DraftCopy>
   readonly comments?: ReadonlyArray<KeptComment>
   readonly cachedLogos?: Readonly<Record<string, string>>
+  /** What an earlier run of the app kept of modules' screens, by its path. */
+  readonly kept?: ReadonlyArray<readonly [string, string]>
   readonly storageFails?: boolean
 }
 
@@ -628,17 +631,46 @@ const makeWorld = (options: Options) =>
     const cardAnswers: Array<CardAnswer> = []
     const cardActions: Array<string> = []
     const cardViews = new Set<string>()
-    const cards = tileCards(() => ({
-      feed: (instance, text) => {
-        cardViews.add(instance)
-        fed.push({ instance, fed: JSON.parse(text) as Record<string, unknown> })
+    const disk = new Map<string, string>(options.kept)
+    const notices: Array<Notice & { readonly read: () => void }> = []
+    const onPhone = keptOnPhone({
+      keep: (path, stored) => void (stored === null ? disk.delete(path) : disk.set(path, stored)),
+      stored: () => [...disk.values()],
+      request: (pairingId, command) => {
+        sent.push({ pairingId, command: command as HomeCommand })
+        return Effect.runPromise(
+          pending((answer) => ({
+            kind: 'request',
+            pairingId,
+            command: command as HomeCommand,
+            ...answer,
+          })),
+        )
       },
-      answer: (_, text) => void cardAnswers.push(JSON.parse(text) as CardAnswer),
-      act: (_, action) => void cardActions.push(action),
-      forget: (instance) => void cardViews.delete(instance),
-      timing: () => Promise.reject(new Error('no timing')),
-      moduleTiming: () => Promise.resolve(null),
-    }))
+      follow: (pairingId, module, changed) => cardsOf(pairingId).follow(module, changed),
+      show: (pairingId, fed) => cards.show(pairingId, fed),
+      tell: (notice) => new Promise((read) => void notices.push({ ...notice, read })),
+    })
+    const fork = Effect.runForkWith(yield* Effect.context<never>())
+    const cards = tileCards(
+      () => ({
+        feed: (instance, text) => {
+          cardViews.add(instance)
+          fed.push({ instance, fed: JSON.parse(text) as Record<string, unknown> })
+        },
+        answer: (_, text) => void cardAnswers.push(JSON.parse(text) as CardAnswer),
+        act: (_, action) => void cardActions.push(action),
+        forget: (instance) => void cardViews.delete(instance),
+        timing: () => Promise.reject(new Error('no timing')),
+        moduleTiming: () => Promise.resolve(null),
+      }),
+      onPhone.of,
+      onPhone.save,
+      (run, ms) => {
+        const waiting = fork(Effect.andThen(Effect.sleep(ms), Effect.sync(run)))
+        return () => waiting.interruptUnsafe()
+      },
+    )
     const links = new Map<string, Queue.Queue<LinkEvent>>()
     const linkLog: Array<string> = []
     const linkOf = (pairingId: string) =>
@@ -673,7 +705,10 @@ const makeWorld = (options: Options) =>
           ? Effect.fail(new PhoneError({ message: options.unreadablePairings }))
           : options.pairingsLoad === 'pending'
             ? pending((answer) => ({ kind: 'loadPairings', ...answer }))
-            : Effect.sync(() => stored),
+            : Effect.sync(() => {
+                onPhone.start(stored)
+                return stored
+              }),
       savePairings: (pairings) =>
         Effect.suspend(() => {
           saves.push(pairings)
@@ -768,9 +803,9 @@ const makeWorld = (options: Options) =>
             )
           }),
         ),
-      openCard: (pairingId, instance, card) =>
+      openCard: (pairingId, instance, card, changes) =>
         Stream.suspend(() => {
-          const drawing = cards.draw(instance, card)
+          const drawing = cards.draw(pairingId, instance, card, changes)
           return Stream.callback<CardShown>((queue) =>
             Effect.acquireRelease(
               Effect.sync(() =>
@@ -793,6 +828,13 @@ const makeWorld = (options: Options) =>
           ).pipe(Effect.andThen(Effect.never)),
         ),
       answerCard: (instance, answer) => Effect.sync(() => cards.answer(instance, answer)),
+      keepWrite: (instance, path, value) => Effect.sync(() => cards.keep(instance, path, value)),
+      keepMessage: (pairingId, id, text) => Effect.sync(() => onPhone.message(pairingId, id, text)),
+      endMessage: (pairingId, instance, { id, text }, how) =>
+        Effect.promise(() => {
+          cards.answer(instance, { id, ...how })
+          return onPhone.ended(pairingId, id, text, how, cards.isOpen(instance))
+        }),
       confirm: (question) => Effect.orDie(pending((answer) => ({ kind: 'confirm', question, ...answer }))),
       watchSurface: (pairingId, surface) =>
         Stream.callback<SurfaceChange>((queue) => {
@@ -1142,8 +1184,14 @@ const makeWorld = (options: Options) =>
           }),
           settle,
         ),
-      offline: () => linkEvent(pairing.id, { _tag: 'HomeOffline' }),
-      lost: (reason: string) => linkEvent(pairing.id, { _tag: 'Lost', reason }),
+      offline: () => {
+        cardsOf(pairing.id).lost()
+        return linkEvent(pairing.id, { _tag: 'HomeOffline' })
+      },
+      lost: (reason: string) => {
+        cardsOf(pairing.id).lost()
+        return linkEvent(pairing.id, { _tag: 'Lost', reason })
+      },
       closed: (reason: string, revoked = false) => linkEvent(pairing.id, { _tag: 'Closed', reason, revoked }),
       request: (cmd: string, matching: (command: HomeCommand) => boolean = () => true) =>
         take(
@@ -1291,6 +1339,16 @@ const makeWorld = (options: Options) =>
       cardAnswers: () => cardAnswers,
       /** What presses had the screens of cards do, in order. */
       cardActions: () => cardActions,
+      /** What the phone keeps of modules' screens until the home has it. */
+      disk: () => [...disk],
+      /** What the phone told the person outside the screens. */
+      notices: () => notices,
+      /** A hidden screen saves something. */
+      hiddenWrites: (instance: string, writes: ReadonlyArray<unknown>) =>
+        Effect.andThen(
+          Effect.sync(() => cards.hiddenWrites(instance, JSON.stringify(writes))),
+          settle,
+        ),
       /** The native views of cards that hold data now. */
       cardViews: () => cardViews.size,
       /** Says where a view stands on the screen, by its testID, for what measures it. */

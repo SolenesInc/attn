@@ -1,3 +1,4 @@
+import type { Keeps } from './keptWrites'
 import type { ModuleData } from './moduleCards'
 
 /** The built-in module that is the Board. */
@@ -40,3 +41,24 @@ export const boardsIn = ({ boards = {}, last = {} }: ModuleData): ReadonlyArray<
       return a.used === b.used ? (a.id < b.id ? -1 : 1) : a.used < b.used ? 1 : -1
     })
     .map(({ id, name, usedAt }) => ({ id, name, usedAt }))
+
+/**
+ * What a phone keeps of the Board until the home has it: what a person draws, and the page and the board that it is on.
+ * The first page of a board has the board's id, and the others start with it and a slash.
+ */
+export const boardKeeps: Keeps = {
+  names: ['boards', 'pages', 'items'],
+  needs: ([name, on = '', id = '']) => {
+    const board = on.split('/')[0]!
+    if (name === 'boards') return id === '' ? [] : [['boards', on]]
+    if (name === 'pages' || board === on) return [['boards', board]]
+    return [
+      ['boards', board],
+      ['pages', board, on],
+    ]
+  },
+  wants: ([name, on = '']) => (name === 'items' ? ['items', on] : null),
+}
+
+/** The person's own words in a message from the Board, which adds what the agent is to know of the board after them. */
+export const wordsIn = (message: string) => message.split('\n\nFrom the board "')[0]!.trim()

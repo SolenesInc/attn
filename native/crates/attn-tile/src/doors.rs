@@ -61,6 +61,7 @@ pub(crate) struct Doors {
     pub(crate) drawn: Rc<Cell<usize>>,
     pub(crate) animate: bool,
     pub(crate) has_reappear: bool,
+    pub(crate) has_disappear: bool,
     pub(crate) held: HashSet<String>,
     pub(crate) keys: Vec<crate::nodes::TileKeys>,
     pub(crate) field_keys: Vec<crate::nodes::FieldEscape>,
