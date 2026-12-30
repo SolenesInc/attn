@@ -25,9 +25,8 @@ end
 
 --- Whether the board of `page` was deleted.
 function deleted.has(page: string): boolean
-	local loaded: any = (store.read :: any).loaded
 	local board = board_of(page)
-	return names[board] ~= nil and (not loaded or loaded("boards")) and not store.read.value("boards", board)
+	return names[board] ~= nil and not store.read.value("boards", board)
 end
 
 function deleted.name(board: string): string

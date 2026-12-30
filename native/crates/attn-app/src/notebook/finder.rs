@@ -507,7 +507,6 @@ fn touched(key: &str, edited: bool, at: &str, now_ms: i64, t: &Tokens) -> El {
         .label(format!("{verb} {ago}"))
         .child(icon(mark, IconSize::Small, t.text_tertiary))
         .child(age_column(ago, t))
-        .into()
 }
 
 pub(crate) fn target(state: &State) -> Option<SurfaceId> {
