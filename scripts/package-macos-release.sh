@@ -62,10 +62,12 @@ mkdir -p "$out"
 dmg="$out/attn_${version}_aarch64.dmg"
 rm -f "$dmg"
 hdiutil create -volname "attn" -srcfolder "$work/attn.app" -format UDZO "$dmg"
+tar -czf "$out/attn_aarch64.app.tar.gz" -C "$work" attn.app &
+archiving=$!
 notarize "$dmg"
 xcrun stapler staple "$dmg"
 xcrun stapler validate "$dmg"
 cp "$dmg" "$out/attn_aarch64.dmg"
+wait "$archiving"
 
-tar -czf "$out/attn_aarch64.app.tar.gz" -C "$work" attn.app
 echo "packaged $app as $version in $out"

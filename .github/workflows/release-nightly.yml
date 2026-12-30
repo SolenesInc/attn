@@ -172,6 +172,14 @@ jobs:
           api-key: ${{ secrets.APPLE_API_KEY }}
           api-key-p8: ${{ secrets.APPLE_API_KEY_P8 }}
 
+      - name: Get what else the build needs, while the programs compile
+        run: |
+          make generate-prompts
+          bash scripts/build-libghostty-vt.sh
+          source scripts/lib/chromium-engine.sh
+          chromium_engine_framework darwin_arm64
+          bash scripts/lib/rust-build-store.sh build-env rust-attnd
+
       - name: Wait for the compiled programs
         run: |
           for part in small app attnd; do
