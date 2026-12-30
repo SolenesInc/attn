@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use attn_harness::Error;
-use attn_protocol::InjectTestSessionMessage;
+use attn_harness::harness::StartedConversation;
+use attn_protocol::{InjectTestSessionMessage, InjectTestStartedConversationMessage};
 use attn_rt::golang::text::to_lower;
 use attn_rt::golang::{quote, rfc3339_nano};
 use attn_rt::receive::{Recovery, SocketCaller, everyone};
@@ -12,6 +13,7 @@ use serde_json::json;
 
 use crate::prelude::*;
 use attnd_base::daemon::facts::SESSION_REGISTERED;
+use attnd_base::pausepoints;
 use attnd_base::sessions::session_profile::LaunchPlacement;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -26,6 +28,29 @@ pub fn register(f: &mut Features) {
             }
         },
         everyone("test-only session injection"),
+        Recovery::Served,
+    );
+    f.commands.socket(
+        |d: Arc<Daemon>, from: SocketCaller, m: InjectTestStartedConversationMessage| async move {
+            if std::env::var_os(pausepoints::ENV_SOCKET).is_none() {
+                return json!({"ok": false, "error": "inject_test_started_conversation is only available in tests"});
+            }
+            let started = StartedConversation {
+                parent: m.parent_session_id,
+                conversation: m.conversation,
+                title: m.title.unwrap_or_default(),
+                reopen: m.resume.unwrap_or_default(),
+            };
+            let result = match d.start_server_conversation(started).await {
+                Some(receipt) => receipt(from.ctx).await,
+                None => Ok(()),
+            };
+            match result {
+                Ok(()) => json!({"ok": true}),
+                Err(err) => json!({"ok": false, "error": err.to_string()}),
+            }
+        },
+        everyone("test-only started conversation injection"),
         Recovery::Served,
     );
 }

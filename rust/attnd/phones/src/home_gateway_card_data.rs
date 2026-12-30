@@ -218,7 +218,7 @@ const ROLE_ICONS: [&str; 10] = [
 ];
 
 fn chain(session: &Session, name: &str) -> Value {
-    let label = format!("Show delegation chain for {name}");
+    let label = format!("Show agent chain for {name}");
     let Some(role) = &session.delegation_role else {
         return json!({"label": label, "mark": {"icon": "role-chain"}});
     };

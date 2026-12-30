@@ -92,7 +92,7 @@ pub struct Move {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Adoption {
+pub struct StartedConversation {
     pub parent: SessionID,
     pub conversation: String,
     pub title: String,
@@ -144,7 +144,7 @@ pub trait Events: Send + Sync {
 
     fn moved<'a>(&'a self, from: &'a Reporter, to: Move) -> BoxFuture<'a, Option<Receipt>>;
 
-    fn adopted(&self, adoption: Adoption) -> BoxFuture<'_, Option<Receipt>>;
+    fn started(&self, started: StartedConversation) -> BoxFuture<'_, Option<Receipt>>;
 
     fn compaction<'a>(&'a self, session: &'a str, compaction: Compaction) -> BoxFuture<'a, ()>;
 

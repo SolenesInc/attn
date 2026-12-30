@@ -852,6 +852,7 @@
       "priority": 1,
       "profile_id": "profile-work",
       "resume_session_id": "c-9",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/copy",
       "user_label": "Copied copy"
@@ -881,6 +882,7 @@
       "priority": 1,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "A copy of here"
@@ -1964,6 +1966,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Somebody"
@@ -1993,6 +1996,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/gone",
       "user_label": "Gone"
@@ -2022,6 +2026,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/later",
       "user_label": "Later"
@@ -2051,6 +2056,7 @@
       "priority": 0,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -2080,6 +2086,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "There"
@@ -2109,6 +2116,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/shell",
       "user_label": ""
@@ -2138,6 +2146,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": " c-2 ",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "A chat"
@@ -2167,6 +2176,7 @@
       "priority": 0,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "gone",
       "transcript_path": "/t/here",
       "user_label": ""
@@ -3331,6 +3341,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -3360,6 +3371,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Closing"
@@ -3389,6 +3401,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/gone",
       "user_label": "Gone"
@@ -3418,6 +3431,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/later",
       "user_label": "Later"
@@ -3447,6 +3461,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "There"
@@ -3476,6 +3491,7 @@
       "priority": 1,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Mine"
@@ -3505,6 +3521,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/shell",
       "user_label": ""
@@ -3534,6 +3551,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": " c-2 ",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "A chat"
@@ -3563,6 +3581,7 @@
       "priority": 1,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "gone",
       "transcript_path": "/t/here",
       "user_label": ""
@@ -3999,6 +4018,7 @@
       "priority": 0,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -4028,6 +4048,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/gone",
       "user_label": "Gone"
@@ -4057,6 +4078,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/later",
       "user_label": "Later"
@@ -4086,6 +4108,7 @@
       "priority": 0,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -4115,6 +4138,7 @@
       "priority": 0,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -4144,6 +4168,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "There"
@@ -4173,6 +4198,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/shell",
       "user_label": ""
@@ -4202,6 +4228,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": " c-2 ",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "A chat"
@@ -4231,6 +4258,7 @@
       "priority": 1,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "gone",
       "transcript_path": "/t/here",
       "user_label": ""
@@ -4629,6 +4657,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/gone",
       "user_label": "Gone"
@@ -4658,6 +4687,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/later",
       "user_label": "Later"
@@ -4687,6 +4717,7 @@
       "priority": 0,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -4716,6 +4747,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "There"
@@ -4745,6 +4777,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/shell",
       "user_label": ""
@@ -4774,6 +4807,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": " c-2 ",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "A chat"
@@ -4803,6 +4837,7 @@
       "priority": 1,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "gone",
       "transcript_path": "/t/here",
       "user_label": ""
@@ -4848,6 +4883,7 @@
       "priority": 1,
       "profile_id": "profile-work",
       "resume_session_id": "c-9",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/copy",
       "user_label": "Copied copy"
@@ -4877,6 +4913,7 @@
       "priority": 1,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "A copy of here"
@@ -5341,6 +5378,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-5",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -5370,6 +5408,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-5",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -5399,6 +5438,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-3",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "A chat"
@@ -5428,6 +5468,7 @@
       "priority": 1,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "gone",
       "transcript_path": "",
       "user_label": ""
@@ -5457,6 +5498,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/gone",
       "user_label": "Gone"
@@ -5486,6 +5528,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/later",
       "user_label": "Later"
@@ -5515,6 +5558,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-6",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -5544,6 +5588,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-6",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -5573,6 +5618,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-6",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -5602,6 +5648,7 @@
       "priority": 0,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -5631,6 +5678,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "There"
@@ -5660,6 +5708,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-3",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -5705,6 +5754,7 @@
       "priority": 1,
       "profile_id": "profile-work",
       "resume_session_id": "c-9",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/copy",
       "user_label": "Copied copy"
@@ -5734,6 +5784,7 @@
       "priority": 1,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "A copy of here"
@@ -6420,6 +6471,7 @@
       "priority": 1,
       "profile_id": "profile-work",
       "resume_session_id": "c-9",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/copy",
       "user_label": "Copied copy"
@@ -6449,6 +6501,7 @@
       "priority": 1,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "A copy of here"
@@ -6722,6 +6775,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/gone",
       "user_label": "Gone"
@@ -6751,6 +6805,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/later",
       "user_label": "Later"
@@ -6780,6 +6835,7 @@
       "priority": 0,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -6809,6 +6865,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "There"
@@ -6838,6 +6895,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/shell",
       "user_label": ""
@@ -6867,6 +6925,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": " c-2 ",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "A chat"
@@ -6896,6 +6955,7 @@
       "priority": 1,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "gone",
       "transcript_path": "/t/here",
       "user_label": ""
@@ -7256,6 +7316,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/gone",
       "user_label": "Gone"
@@ -7285,6 +7346,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/later",
       "user_label": "Later"
@@ -7314,6 +7376,7 @@
       "priority": 0,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -7343,6 +7406,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "There"
@@ -7372,6 +7436,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/shell",
       "user_label": ""
@@ -7401,6 +7466,7 @@
       "priority": 1,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "gone",
       "transcript_path": "/t/here",
       "user_label": ""
@@ -7430,6 +7496,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": " c-2 ",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "A chat"
@@ -7475,6 +7542,7 @@
       "priority": 1,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Copied copy"
@@ -8802,6 +8870,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "New"
@@ -8831,6 +8900,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/gone",
       "user_label": "Gone"
@@ -8860,6 +8930,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/later",
       "user_label": "Later"
@@ -8889,6 +8960,7 @@
       "priority": 0,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -8918,6 +8990,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "There"
@@ -8947,6 +9020,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/shell",
       "user_label": ""
@@ -8976,6 +9050,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": " c-2 ",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "A chat"
@@ -9005,6 +9080,7 @@
       "priority": 1,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "gone",
       "transcript_path": "/t/here",
       "user_label": ""
@@ -11183,6 +11259,7 @@
       "priority": 1,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "A copy of here"
@@ -11212,6 +11289,7 @@
       "priority": 1,
       "profile_id": "profile-work",
       "resume_session_id": "c-9",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/copy",
       "user_label": "Copied copy"
@@ -11839,6 +11917,7 @@
       "priority": 1,
       "profile_id": "profile-work",
       "resume_session_id": "c-9",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/copy",
       "user_label": "Copied copy"
@@ -11868,6 +11947,7 @@
       "priority": 1,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "A copy of here"
@@ -12746,6 +12826,7 @@
       "priority": 1,
       "profile_id": "profile-work",
       "resume_session_id": "c-9",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "/t/copy",
       "user_label": "Copied copy"
@@ -12775,6 +12856,7 @@
       "priority": 1,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "A copy of here"

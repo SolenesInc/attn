@@ -177,16 +177,16 @@ impl Daemon {
         self.hidden(id).await || self.works_without_tile(id).await
     }
 
-    /// Whether an open session can stay live without a tile on any desktop:
-    /// a bot's worker, a linked attnx subagent, or a main chat hosting live linked subagents.
     pub async fn runs_without_tile(&self, id: &str) -> bool {
         if self.bot_of_worker(id).await.is_some() {
             return true;
         }
-        if self.store.session_link(id).await.is_some() {
-            return true;
-        }
-        !self.store.open_session_links_for_main(id).await.is_empty()
+        let session = self
+            .store
+            .across_profiles("check whether started session is a chat before keeping it tileless")
+            .session(id)
+            .await;
+        session.as_ref().is_some_and(is_chat) && !self.store.session_started_by(id).await.is_empty()
     }
 
     /// Whether the session is open, has no tile, and is allowed to run without one.

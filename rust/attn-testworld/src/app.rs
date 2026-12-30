@@ -249,6 +249,19 @@ impl App {
         )
     }
 
+    /// The `(desktop_id, pane_id)` currently showing the session, if any.
+    pub fn pane(&self, session: &str) -> Option<(String, String)> {
+        self.sync();
+        self.received.change(|received| {
+            for desktop in received.desktops.values() {
+                if let Some(pane) = desktop.panes.iter().find(|p| p.session_id == session) {
+                    return Some((desktop.id.clone(), pane.pane_id.clone()));
+                }
+            }
+            None
+        })
+    }
+
     pub fn type_line(&self, session: &str, text: &str) {
         let terminal = self.terminal(session);
         self.attach(&terminal);

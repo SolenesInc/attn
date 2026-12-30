@@ -11,10 +11,10 @@ use attn_git::checkout::Ready;
 use attn_git::worktree_maintenance::ForegroundProtection;
 use attn_harness::Error;
 use attn_harness::harness::{
-    Adapter, AdapterFacts, Adoption as HarnessAdoption, Conversation as HarnessConversation,
-    ConversationRef, ConversationStore, Executable, Health, Kind, Lifetime, Move, Prompt, Reach,
-    Receipt, RecoverPoint, Reporter, ResolvedCaller, RunEnd, SessionFacts, ShellTile, Signals,
-    TerminalEvent, ToolUse, TurnEvent,
+    Adapter, AdapterFacts, Conversation as HarnessConversation, ConversationRef, ConversationStore,
+    Executable, Health, Kind, Lifetime, Move, Prompt, Reach, Receipt, RecoverPoint, Reporter,
+    ResolvedCaller, RunEnd, SessionFacts, ShellTile, Signals, StartedConversation, TerminalEvent,
+    ToolUse, TurnEvent,
 };
 use attn_protocol::{
     AttachSessionMessage, ConversationReadinessResult, LaunchStep, QueryMessage, Session,
@@ -251,11 +251,11 @@ pub trait SessionsInterface {
     async fn session_state_changed_event(&self, session: &str) -> Event;
     async fn broadcast_session_state_changed(&self, session: &str);
     fn carried_view(&self, event: &Event) -> Option<View>;
-    async fn adopt_server_conversation(
+    async fn start_server_conversation(
         self: &Arc<Self>,
-        adoption: HarnessAdoption,
+        started: StartedConversation,
     ) -> Option<Receipt>;
-    fn retry_pending_adoptions(self: &Arc<Self>);
+    fn retry_pending_starts(self: &Arc<Self>);
     async fn show_hidden(
         self: &Arc<Self>,
         session: &str,

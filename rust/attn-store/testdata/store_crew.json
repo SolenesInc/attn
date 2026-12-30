@@ -34,7 +34,7 @@
         },
         "experimental": [],
         "harness": "claude",
-        "session_label": "L <&> \u2028"
+        "session_label": "L <&>  "
        },
        "CreatedAt": "2025-01-01T00:00:01.5Z",
        "ID": "v1",
@@ -66,7 +66,7 @@
         },
         "experimental": [],
         "harness": "claude",
-        "session_label": "L <&> \u2028"
+        "session_label": "L <&>  "
        },
        "CreatedAt": "2025-01-01T00:00:01.5Z",
        "ID": "v2",
@@ -100,7 +100,7 @@
         },
         "experimental": [],
         "harness": "claude",
-        "session_label": "L <&> \u2028"
+        "session_label": "L <&>  "
        },
        "CreatedAt": "2025-02-01T00:00:00Z",
        "ID": "v3",
@@ -159,7 +159,7 @@
         },
         "experimental": [],
         "harness": "claude",
-        "session_label": "L <&> \u2028"
+        "session_label": "L <&>  "
        },
        "CreatedAt": "2025-01-01T00:00:01.5Z",
        "ID": "v1",
@@ -197,7 +197,7 @@
         },
         "experimental": [],
         "harness": "claude",
-        "session_label": "L <&> \u2028"
+        "session_label": "L <&>  "
        },
        "created_at": "2025-01-01T00:00:01.500000000Z",
        "dismissed_at": null,
@@ -280,7 +280,7 @@
         },
         "experimental": [],
         "harness": "claude",
-        "session_label": "L <&> \u2028"
+        "session_label": "L <&>  "
        },
        "created_at": "2025-02-01T00:00:00.000000000Z",
        "dismissed_at": null,
@@ -358,7 +358,7 @@
        },
        "experimental": [],
        "harness": "claude",
-       "session_label": "L <&> \u2028"
+       "session_label": "L <&>  "
       },
       "created_at": "2025-01-01T00:00:01.500000000Z",
       "dismissed_at": null,
@@ -472,7 +472,7 @@
         },
         "experimental": [],
         "harness": "claude",
-        "session_label": "L <&> \u2028"
+        "session_label": "L <&>  "
        },
        "CreatedAt": "2025-01-01T00:00:01.5Z",
        "ID": "v5",
@@ -535,7 +535,7 @@
        },
        "experimental": [],
        "harness": "claude",
-       "session_label": "L <&> \u2028"
+       "session_label": "L <&>  "
       },
       "created_at": "2025-02-01T00:00:00.000000000Z",
       "dismissed_at": "2025-02-01T00:00:00.000000000Z",
@@ -1255,7 +1255,7 @@
         },
         "experimental": [],
         "harness": "claude",
-        "session_label": "L <&> \u2028"
+        "session_label": "L <&>  "
        },
        "CreatedAt": "2025-01-01T00:00:01.5Z",
        "ID": "v1",
@@ -1282,7 +1282,7 @@
         },
         "experimental": [],
         "harness": "claude",
-        "session_label": "L <&> \u2028"
+        "session_label": "L <&>  "
        },
        "CreatedAt": "2025-01-01T00:00:01.5Z",
        "ID": "v2",
@@ -1309,7 +1309,7 @@
         },
         "experimental": [],
         "harness": "claude",
-        "session_label": "L <&> \u2028"
+        "session_label": "L <&>  "
        },
        "CreatedAt": "2025-01-01T00:00:01.5Z",
        "ID": "v3",
@@ -1336,7 +1336,7 @@
         },
         "experimental": [],
         "harness": "claude",
-        "session_label": "L <&> \u2028"
+        "session_label": "L <&>  "
        },
        "CreatedAt": "2025-01-01T00:00:01.5Z",
        "ID": "v4",
@@ -1409,7 +1409,7 @@
         },
         "experimental": [],
         "harness": "claude",
-        "session_label": "L <&> \u2028"
+        "session_label": "L <&>  "
        },
        "created_at": "2025-01-01T00:00:01.500000000Z",
        "dismissed_at": null,
@@ -1441,7 +1441,7 @@
         },
         "experimental": [],
         "harness": "claude",
-        "session_label": "L <&> \u2028"
+        "session_label": "L <&>  "
        },
        "created_at": "2025-01-01T00:00:01.500000000Z",
        "dismissed_at": "2025-01-20T00:00:00.000000000Z",
@@ -1481,7 +1481,7 @@
         },
         "experimental": [],
         "harness": "claude",
-        "session_label": "L <&> \u2028"
+        "session_label": "L <&>  "
        },
        "created_at": "2025-01-01T00:00:01.500000000Z",
        "dismissed_at": null,
@@ -1529,7 +1529,7 @@
         },
         "experimental": [],
         "harness": "claude",
-        "session_label": "L <&> \u2028"
+        "session_label": "L <&>  "
        },
        "created_at": "2025-01-01T00:00:01.500000000Z",
        "dismissed_at": "2025-03-01T00:00:00.000000000Z",
@@ -2972,6 +2972,7 @@
       "priority": 0,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Label s-1"
@@ -3001,6 +3002,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Label s-2"
@@ -3030,6 +3032,7 @@
       "priority": 0,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Label s-3"
@@ -3059,6 +3062,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Box"
@@ -3718,6 +3722,7 @@
       "priority": 0,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Label s-1"
@@ -3747,6 +3752,7 @@
       "priority": 0,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Label s-2"
@@ -4067,6 +4073,7 @@
       "priority": 0,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Label s-1"
@@ -4096,6 +4103,7 @@
       "priority": 0,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Label s-2"
@@ -4323,6 +4331,7 @@
       "priority": 0,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Label s-1"
@@ -4352,6 +4361,7 @@
       "priority": 0,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Label s-2"
@@ -4627,7 +4637,7 @@
       }
      ],
      "answer": {
-      "error": "insert adopted session new: constraint failed"
+      "error": "insert started session new: constraint failed"
      }
     },
     {
@@ -5146,6 +5156,7 @@
       "priority": 0,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Scout"
@@ -5175,6 +5186,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Scout"
@@ -5204,6 +5216,7 @@
       "priority": 0,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "alpha"
@@ -5233,6 +5246,7 @@
       "priority": 0,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -5940,6 +5954,7 @@
        "priority": 0,
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "resume_session_id": "",
+       "started_by": "",
        "succeeds": "",
        "transcript_path": "",
        "user_label": "Ranger"
@@ -5969,6 +5984,7 @@
        "priority": 0,
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "resume_session_id": "",
+       "started_by": "",
        "succeeds": "",
        "transcript_path": "",
        "user_label": "Other"
@@ -5998,6 +6014,7 @@
        "priority": 0,
        "profile_id": "",
        "resume_session_id": "",
+       "started_by": "",
        "succeeds": "",
        "transcript_path": "",
        "user_label": ""
@@ -6189,6 +6206,7 @@
       "priority": 0,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Ranger"
@@ -6218,6 +6236,7 @@
       "priority": 0,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Other"
@@ -6247,6 +6266,7 @@
       "priority": 0,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -7206,6 +7226,7 @@
       "priority": 0,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Scout"
@@ -7235,6 +7256,7 @@
       "priority": 0,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -7568,6 +7590,7 @@
       "priority": 0,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Scout"
@@ -7597,6 +7620,7 @@
       "priority": 0,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -7713,6 +7737,7 @@
        "priority": 0,
        "profile_id": "",
        "resume_session_id": "",
+       "started_by": "",
        "succeeds": "",
        "transcript_path": "",
        "user_label": "Scout"
@@ -7887,7 +7912,7 @@
       }
      ],
      "answer": {
-      "error": "adopt server conversation: id, parent and conversation are required"
+      "error": "start server conversation: id, parent and conversation are required"
      }
     },
     {
@@ -7902,7 +7927,7 @@
       }
      ],
      "answer": {
-      "error": "adopt server conversation: id, parent and conversation are required"
+      "error": "start server conversation: id, parent and conversation are required"
      }
     },
     {
@@ -7917,7 +7942,7 @@
       }
      ],
      "answer": {
-      "error": "adopt server conversation: id, parent and conversation are required"
+      "error": "start server conversation: id, parent and conversation are required"
      }
     },
     {
@@ -7932,7 +7957,7 @@
       }
      ],
      "answer": {
-      "error": "adopt under session shut: session is closed"
+      "error": "start under session shut: session is closed"
      }
     },
     {
@@ -7947,7 +7972,7 @@
       }
      ],
      "answer": {
-      "error": "adopt under session nothing: session is closed"
+      "error": "start under session nothing: session is closed"
      }
     },
     {
@@ -8096,7 +8121,7 @@
       }
      ],
      "answer": {
-      "error": "reopen adopted session gone-old: profile \"Gone <1>\" (profile-gone) was deleted at 2025-01-02T00:00:00Z"
+      "error": "reopen started session gone-old: profile \"Gone <1>\" (profile-gone) was deleted at 2025-01-02T00:00:00Z"
      }
     },
     {
@@ -8111,7 +8136,7 @@
       }
      ],
      "answer": {
-      "error": "adopt conversation c-fresh: profile \"Gone <1>\" (profile-gone) was deleted at 2025-01-02T00:00:00Z"
+      "error": "start conversation c-fresh: profile \"Gone <1>\" (profile-gone) was deleted at 2025-01-02T00:00:00Z"
      }
     },
     {
@@ -8303,6 +8328,7 @@
       "priority": 0,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "c-old",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "L"
@@ -8332,6 +8358,7 @@
       "priority": 0,
       "profile_id": "",
       "resume_session_id": "c-loose",
+      "started_by": "loose",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -8353,7 +8380,7 @@
       "id": "a",
       "kind": "terminal",
       "last_desktop_id": "",
-      "launch_intent": "i",
+      "launch_intent": "",
       "launched_at": "",
       "lifetime": "server",
       "member_key": "",
@@ -8361,6 +8388,7 @@
       "priority": 1,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "c-new",
+      "started_by": "parent",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -8390,6 +8418,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-work",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "L"
@@ -8419,6 +8448,7 @@
       "priority": 0,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "L"
@@ -8448,6 +8478,7 @@
       "priority": 0,
       "profile_id": "profile-gone",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "L"
@@ -8477,6 +8508,7 @@
       "priority": 0,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "c-open",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "L"
@@ -8506,6 +8538,7 @@
       "priority": 1,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "L"
@@ -8535,6 +8568,7 @@
       "priority": 0,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "c-old",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "L"
@@ -8564,6 +8598,7 @@
       "priority": 0,
       "profile_id": "profile-gone",
       "resume_session_id": "c-gone",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "L"
@@ -8593,6 +8628,7 @@
       "priority": 0,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "L"
@@ -8622,6 +8658,7 @@
       "priority": 0,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "c-torn",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "L"

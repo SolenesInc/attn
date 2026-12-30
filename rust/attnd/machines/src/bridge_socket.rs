@@ -579,7 +579,7 @@ impl Daemon {
         }
         self.clear_home_update_notice();
         self.queue_analytics_forward().await;
-        self.retry_pending_adoptions();
+        self.retry_pending_starts();
     }
 
     /// Whether the session is another machine's that is out of touch now.

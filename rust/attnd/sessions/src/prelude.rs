@@ -37,7 +37,7 @@ pub(crate) use crate::reload::DaemonMethods as _;
 pub(crate) use crate::rename::DaemonMethods as _;
 pub(crate) use crate::revival::DaemonMethods as _;
 pub(crate) use crate::runtime_facts::DaemonMethods as _;
-pub(crate) use crate::server_adopt::DaemonMethods as _;
+pub(crate) use crate::server_start::DaemonMethods as _;
 pub(crate) use crate::session_close::DaemonMethods as _;
 pub(crate) use crate::session_close_guard::DaemonMethods as _;
 pub(crate) use crate::session_cost::DaemonMethods as _;

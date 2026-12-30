@@ -8,7 +8,7 @@ use attn_rt::receive::{From, Holds, Recovery, Rules, within_profile};
 use attn_store::{Kind, StoreError};
 
 use crate::prelude::*;
-use crate::server_adopt::kind_behind;
+use crate::server_start::kind_behind;
 use attnd_api::profile_action;
 use attnd_base::daemon::facts::SESSION_REREGISTERED;
 use attnd_base::daemon::profile_action::{ProfileActionOutcome, ProfileActionResult};

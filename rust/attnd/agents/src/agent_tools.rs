@@ -344,9 +344,6 @@ impl Daemon {
             caller.is_chat,
             match &caller.from {
                 CalledFrom::Caller(caller) => caller.session.clone(),
-                CalledFrom::ChatDriver {
-                    main_session_id, ..
-                } => main_session_id.clone(),
                 CalledFrom::EachCall { .. } => String::new(),
             },
         );
@@ -530,29 +527,13 @@ impl Daemon {
     async fn agent_call(
         &self,
         caller: ToolCaller,
-        mut launch: Vec<AgentTool>,
+        launch: Vec<AgentTool>,
         meta: &Raw,
     ) -> (AgentCall, Option<Refusal>) {
         let mut who = caller.who;
         let mut refusal = None;
         let mut caller = match caller.from {
             CalledFrom::Caller(caller) => caller,
-            CalledFrom::ChatDriver {
-                main_session_id,
-                driver_file,
-            } => {
-                let (resolved_who, resolved_caller, resolved_refusal) = self
-                    .resolve_chat_driver_actor(&main_session_id, &driver_file, meta)
-                    .await;
-                who = resolved_who;
-                refusal = resolved_refusal;
-                launch = if refusal.is_none() {
-                    self.launch_tools(&resolved_caller.session).await
-                } else {
-                    Vec::new()
-                };
-                resolved_caller
-            }
             CalledFrom::EachCall { server, subject } => {
                 let sent = serde_json::from_str(meta.text()).unwrap_or_default();
                 match server.caller_resolver() {

@@ -5435,6 +5435,7 @@
       "priority": 1,
       "profile_id": "profile-work",
       "resume_session_id": "c-3",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Copied copy-1"
@@ -5464,6 +5465,7 @@
       "priority": 1,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "A copy of live-1"
@@ -5493,6 +5495,7 @@
       "priority": 1,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Copied copy-3"
@@ -5522,6 +5525,7 @@
       "priority": 1,
       "profile_id": "profile-far",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Copied copy-2"
@@ -6994,6 +6998,7 @@
       "priority": 1,
       "profile_id": "profile-work",
       "resume_session_id": "c-3",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Copied copy-1"
@@ -7023,6 +7028,7 @@
       "priority": 1,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "A copy of live-1"
@@ -7052,6 +7058,7 @@
       "priority": 1,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Copied copy-3"
@@ -7081,6 +7088,7 @@
       "priority": 1,
       "profile_id": "profile-far",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Copied copy-2"
@@ -7773,6 +7781,7 @@
       "priority": 1,
       "profile_id": "profile-work",
       "resume_session_id": "c-3",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Copied copy-1"
@@ -7802,6 +7811,7 @@
       "priority": 1,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "A copy of live-1"
@@ -7831,6 +7841,7 @@
       "priority": 1,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Copied copy-3"
@@ -7860,6 +7871,7 @@
       "priority": 1,
       "profile_id": "profile-far",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Copied copy-2"
@@ -8886,6 +8898,7 @@
       "priority": 0,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Here <1>"
@@ -8915,6 +8928,7 @@
       "priority": 0,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -8944,6 +8958,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": " c-1 ",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Gone"
@@ -8973,6 +8988,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Three"
@@ -9002,6 +9018,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": " c-1 ",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "One"
@@ -9031,6 +9048,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-2",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -9060,6 +9078,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-2",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -9089,6 +9108,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "srv <1>"
@@ -9527,6 +9547,7 @@
       "priority": 1,
       "profile_id": "profile-work",
       "resume_session_id": "c-3",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Copied copy-1"
@@ -9556,6 +9577,7 @@
       "priority": 1,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "A copy of live-1"
@@ -9585,6 +9607,7 @@
       "priority": 1,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Copied copy-3"
@@ -9614,6 +9637,7 @@
       "priority": 1,
       "profile_id": "profile-far",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Copied copy-2"
@@ -10052,6 +10076,7 @@
       "priority": 0,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Here <1>"
@@ -10081,6 +10106,7 @@
       "priority": 0,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -10110,6 +10136,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": " c-1 ",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "One"
@@ -10139,6 +10166,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": " c-1 ",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Gone"
@@ -10168,6 +10196,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-2",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -10197,6 +10226,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-2",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -10226,6 +10256,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -11129,6 +11160,7 @@
       "priority": 0,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Here <1>"
@@ -11158,6 +11190,7 @@
       "priority": 0,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -11187,6 +11220,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Three"
@@ -11216,6 +11250,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": " c-1 ",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Gone"
@@ -11245,6 +11280,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": " c-1 ",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "One"
@@ -11274,6 +11310,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-2",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -11303,6 +11340,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-2",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -11332,6 +11370,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -11565,6 +11604,7 @@
       "priority": 1,
       "profile_id": "profile-gone",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Copied copy-2"
@@ -11594,6 +11634,7 @@
       "priority": 1,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Copied copy-1"
@@ -12026,6 +12067,7 @@
       "priority": 0,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -12055,6 +12097,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "One"
@@ -12084,6 +12127,7 @@
       "priority": 0,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -12113,6 +12157,7 @@
       "priority": 1,
       "profile_id": "profile-work",
       "resume_session_id": "c-1",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -12142,6 +12187,7 @@
       "priority": 0,
       "profile_id": "profile-gone",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Near"
@@ -12171,6 +12217,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Named"
@@ -12200,6 +12247,7 @@
       "priority": 0,
       "profile_id": "profile-gone",
       "resume_session_id": "c-3",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -12229,6 +12277,7 @@
       "priority": 0,
       "profile_id": "no \"profile\"",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -12258,6 +12307,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Three"
@@ -12287,6 +12337,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Four"
@@ -12316,6 +12367,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Two"
@@ -12345,6 +12397,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -12374,6 +12427,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Hidden"
@@ -12403,6 +12457,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Shell"
@@ -13411,6 +13466,7 @@
       "priority": 0,
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Here <1>"
@@ -13440,6 +13496,7 @@
       "priority": 0,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -13469,6 +13526,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "c-2",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -13498,6 +13556,7 @@
       "priority": 0,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": ""
@@ -13607,6 +13666,7 @@
       "priority": 1,
       "profile_id": "profile-work",
       "resume_session_id": "c-3",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Copied copy-1"
@@ -13636,6 +13696,7 @@
       "priority": 1,
       "profile_id": "profile-work",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "A copy of live-1"
@@ -13665,6 +13726,7 @@
       "priority": 1,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Copied copy-3"
@@ -13694,6 +13756,7 @@
       "priority": 1,
       "profile_id": "profile-far",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Copied copy-2"

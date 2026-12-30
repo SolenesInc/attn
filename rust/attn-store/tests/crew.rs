@@ -6,7 +6,7 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use attn_documents::bot::Bot;
 use attn_protocol::Session;
-use attn_store::{Adoption, AdoptionOutcome, ArtifactOwner, ArtifactPublish, StoreError};
+use attn_store::{ArtifactOwner, ArtifactPublish, StartOutcome, StartedConversation, StoreError};
 use play::World;
 
 fn a_folder(statements: &[&str]) -> (tempfile::TempDir, World) {
@@ -78,22 +78,22 @@ async fn a_closed_conversation_is_reopened_only_when_its_session_may_be() {
         "INSERT INTO sessions (id, user_label, directory, agent, host) VALUES ('parent', '', '/srv', 'codex', 'here')",
         "INSERT INTO sessions (id, user_label, directory, agent, host, resume_session_id, closed_at) VALUES ('old', '', '/srv', 'codex', 'here', 'c', '2025-01-01T00:00:00Z')",
     ]);
-    let adopt = |can_reopen: fn(&str) -> bool| {
-        let adoption = Adoption {
+    let start = |can_reopen: fn(&str) -> bool| {
+        let started = StartedConversation {
             id: "new".into(),
             parent: "parent".into(),
             conversation: "c".into(),
             reopen: true,
             can_reopen: Some(Box::new(can_reopen)),
-            ..Adoption::default()
+            ..StartedConversation::default()
         };
-        world.store.commit_adoption(adoption)
+        world.store.commit_started_conversation(started)
     };
-    assert_eq!(adopt(|_| false).await.unwrap(), AdoptionOutcome::default());
-    let reopened = AdoptionOutcome {
+    assert_eq!(start(|_| false).await.unwrap(), StartOutcome::default());
+    let reopened = StartOutcome {
         session: "old".into(),
         created: false,
         reopened: true,
     };
-    assert_eq!(adopt(|session| session == "old").await.unwrap(), reopened);
+    assert_eq!(start(|session| session == "old").await.unwrap(), reopened);
 }

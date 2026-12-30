@@ -1324,8 +1324,8 @@ impl Events for Daemon {
         soon(None)
     }
 
-    fn adopted(&self, _: Adoption) -> BoxFuture<'_, Option<Receipt>> {
-        self.say(json!(["adopted"]));
+    fn started(&self, _: StartedConversation) -> BoxFuture<'_, Option<Receipt>> {
+        self.say(json!(["started"]));
         soon(None)
     }
 

@@ -147,35 +147,7 @@ impl Daemon {
         };
         let reason = close_reason(&asked.reason)?;
         let target = self.agent_close_target(&asked.target, &caller).await?;
-        let target_link = self.store.session_link(&target.id).await;
-        let main_id = target_link
-            .as_ref()
-            .map_or(target.id.as_str(), |link| link.main_session_id.as_str())
-            .to_string();
-        if target_link.is_some() {
-            if caller.id == target.id {
-                return Err(refused(
-                    "close_not_authorized",
-                    "a subagent can't close the chat it works for",
-                ));
-            }
-            if caller.id == main_id {
-                return Err(refused(
-                    "close_not_authorized",
-                    "a subagent closes with the chat it works for; close your own session instead",
-                ));
-            }
-        }
-        let auth_target = if main_id != target.id {
-            self.store
-                .for_profile(&caller.profile_id)
-                .session(&main_id)
-                .await
-                .unwrap_or_else(|| target.clone())
-        } else {
-            target.clone()
-        };
-        let rule = self.close_rule(&caller, &auth_target).await?;
+        let rule = self.close_rule(&caller, &target).await?;
         let itself = rule == RULE_SELF;
         if asked.compact {
             if !itself {
@@ -187,34 +159,8 @@ impl Daemon {
             let can = self.conversation(&target.id).await.can_compact().await;
             can.map_err(|why| refused("compact_unavailable", why))?;
         }
-        let mut family_members = Vec::new();
-        let open_links = self.store.open_session_links_for_main(&main_id).await;
-        if main_id == target.id && open_links.is_empty() {
-            family_members.push(target.clone());
-        } else {
-            if let Some(main_session) = self
-                .store
-                .for_profile(&caller.profile_id)
-                .session(&main_id)
-                .await
-            {
-                family_members.push(main_session);
-            }
-            for link in &open_links {
-                if let Some(child) = self
-                    .store
-                    .for_profile(&caller.profile_id)
-                    .session(&link.session_id)
-                    .await
-                {
-                    family_members.push(child);
-                }
-            }
-        }
         if itself {
-            for member in &family_members {
-                self.refuse_closing_itself(member).await?;
-            }
+            self.refuse_closing_itself(&target).await?;
         }
         let may = self.session_close_error(&target.id).await;
         may.map_err(|why| refused("session_close_protected", why))?;
@@ -249,16 +195,9 @@ impl Daemon {
                 format!("session {id} is still running: {err}"),
             )
         })?;
-        for member in &family_members {
-            let seeds = self
-                .note_close_on_tended_seeds(member, &caller, rule, reason)
-                .await;
-            for seed in seeds {
-                if !result.seed_ids.contains(&seed) {
-                    result.seed_ids.push(seed);
-                }
-            }
-        }
+        result.seed_ids = self
+            .note_close_on_tended_seeds(&target, &caller, rule, reason)
+            .await;
         let d = self.clone();
         let finish = async move { drop(d.finish_session_close(teardown).await) };
         Ok((result, Some(Box::pin(finish))))

@@ -7,8 +7,9 @@ use attn_protocol::Session;
 use attn_rt::docstore::{self, Change, Write, Written};
 use attn_rt::golang::{self};
 use attn_store::{
-    AddVentError, Adoption, Artifact, ArtifactOwner, ArtifactPublish, BotChange, BotSaved,
-    CrewHomeMove, CrewIdentity, CrewRetireFacts, Result, Store, StoreError, StoredAttachment, Vent,
+    AddVentError, Artifact, ArtifactOwner, ArtifactPublish, BotChange, BotSaved, CrewHomeMove,
+    CrewIdentity, CrewRetireFacts, Result, StartedConversation, Store, StoreError,
+    StoredAttachment, Vent,
 };
 use parking_lot::Mutex;
 use serde_json::{Value, json};
@@ -425,7 +426,7 @@ async fn member_answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option
         "SessionMemberKey" => store.session_member_key(&given.text()).await.and_then(told),
         "CommitAdoption" => {
             let asked: Value = given.take();
-            let adoption = Adoption {
+            let started = StartedConversation {
                 id: text(&asked, "ID"),
                 parent: text(&asked, "Parent"),
                 conversation: text(&asked, "Conversation"),
@@ -433,8 +434,8 @@ async fn member_answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option
                 reopen: asked["Reopen"].as_bool().unwrap_or_default(),
                 can_reopen: None,
             };
-            let adopted = store.commit_adoption(adoption).await;
-            adopted.map(|outcome| {
+            let outcome = store.commit_started_conversation(started).await;
+            outcome.map(|outcome| {
                 json!({
                     "session": outcome.session, "created": outcome.created,
                     "reopened": outcome.reopened,
@@ -443,7 +444,7 @@ async fn member_answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option
         }
         "RecordAdoptedTitle" => {
             let (id, title) = (given.text(), given.text());
-            store.record_adopted_title(&id, &title).await.and_then(told)
+            store.record_started_title(&id, &title).await.and_then(told)
         }
         _ => return None,
     })

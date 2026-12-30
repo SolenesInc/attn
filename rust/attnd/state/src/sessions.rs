@@ -2,7 +2,7 @@ pub mod app_server_host;
 pub mod fork_offer;
 pub mod harnesses;
 pub mod launch_watch;
-pub mod server_adopt;
+pub mod server_start;
 pub mod session_cost;
 
 use std::sync::Arc;
@@ -13,7 +13,7 @@ use crate::sessions::app_server_host::Registered;
 use crate::sessions::fork_offer::ForkOffers;
 use crate::sessions::harnesses::Harnesses;
 use crate::sessions::launch_watch::LaunchWatches;
-use crate::sessions::server_adopt::PendingAdoptions;
+use crate::sessions::server_start::PendingStarts;
 use crate::sessions::session_cost::CostWindows;
 
 pub struct Sessions {
@@ -25,5 +25,5 @@ pub struct Sessions {
     /// Held while files that are gone are forgotten.
     pub forgetting_files: tokio::sync::Mutex<()>,
     pub cost_windows: CostWindows,
-    pub pending_adoptions: PendingAdoptions,
+    pub pending_starts: PendingStarts,
 }

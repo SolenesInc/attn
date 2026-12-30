@@ -7094,6 +7094,7 @@
        "priority": 0,
        "profile_id": "profile-work",
        "resume_session_id": "",
+       "started_by": "",
        "succeeds": "",
        "transcript_path": "",
        "user_label": "Here"
@@ -7123,6 +7124,7 @@
        "priority": 0,
        "profile_id": "profile-work",
        "resume_session_id": "",
+       "started_by": "",
        "succeeds": "",
        "transcript_path": "",
        "user_label": "There"
@@ -7152,6 +7154,7 @@
        "priority": 0,
        "profile_id": "profile-work",
        "resume_session_id": "",
+       "started_by": "",
        "succeeds": "",
        "transcript_path": "",
        "user_label": "Gone"
@@ -7607,6 +7610,7 @@
        "priority": 0,
        "profile_id": "profile-work",
        "resume_session_id": "",
+       "started_by": "",
        "succeeds": "",
        "transcript_path": "",
        "user_label": "Here"
@@ -7636,6 +7640,7 @@
        "priority": 0,
        "profile_id": "profile-work",
        "resume_session_id": "",
+       "started_by": "",
        "succeeds": "",
        "transcript_path": "",
        "user_label": "There"
@@ -7665,6 +7670,7 @@
        "priority": 0,
        "profile_id": "profile-work",
        "resume_session_id": "",
+       "started_by": "",
        "succeeds": "",
        "transcript_path": "",
        "user_label": "Gone"
@@ -8104,6 +8110,7 @@
        "priority": 0,
        "profile_id": "profile-work",
        "resume_session_id": "",
+       "started_by": "",
        "succeeds": "",
        "transcript_path": "",
        "user_label": "Here"
@@ -8133,6 +8140,7 @@
        "priority": 0,
        "profile_id": "profile-work",
        "resume_session_id": "",
+       "started_by": "",
        "succeeds": "",
        "transcript_path": "",
        "user_label": "There"
@@ -8162,6 +8170,7 @@
        "priority": 0,
        "profile_id": "profile-work",
        "resume_session_id": "",
+       "started_by": "",
        "succeeds": "",
        "transcript_path": "",
        "user_label": "Gone"
@@ -8758,6 +8767,7 @@
        "priority": 0,
        "profile_id": "profile-work",
        "resume_session_id": "",
+       "started_by": "",
        "succeeds": "",
        "transcript_path": "",
        "user_label": "There"
@@ -9014,6 +9024,7 @@
       "priority": 1,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Copied there"
@@ -9043,6 +9054,7 @@
       "priority": 1,
       "profile_id": "",
       "resume_session_id": "",
+      "started_by": "",
       "succeeds": "",
       "transcript_path": "",
       "user_label": "Copied unknown"

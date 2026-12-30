@@ -5,10 +5,10 @@ use std::time::Duration;
 use attn_foundation::command::HandlerError;
 use attn_garden::profiles::Placement;
 use attn_harness::Error;
-use attn_harness::harness::{Adoption, Receipt};
+use attn_harness::harness::{Receipt, StartedConversation};
 use attn_links::bridge::Route;
 use attn_protocol::{
-    AdoptServerConversationMessage, AdoptServerConversationResult, Session, SessionID,
+    Session, SessionID, StartServerConversationMessage, StartServerConversationResult,
 };
 use attn_rt::{CancelCtx, pausepoint};
 use attn_store::{Kind, StoreError};
@@ -18,20 +18,20 @@ use crate::prelude::*;
 use crate::session_lifetime::is_chat;
 use attnd_base::daemon::facts::{SESSION_REGISTERED, SESSION_REREGISTERED};
 use attnd_base::daemon::route::BRIDGE_CALL;
-use attnd_base::pausepoints::OUTPOST_ADOPTION_DEFERRED;
+use attnd_base::pausepoints::OUTPOST_START_DEFERRED;
 use attnd_base::sessions::harness_events::refused;
 use attnd_base::sessions::session_profile::LaunchPlacement;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
-use attnd_state::sessions::server_adopt::PendingAdoptions;
+use attnd_state::sessions::server_start::PendingStarts;
 
 const RETRY_LIMIT: Duration = Duration::from_secs(15);
 
 pub fn register(f: &mut Features) {
     f.commands
         .machine(false, |d: Arc<Daemon>, ctx, m| async move {
-            d.adopt_server_conversation_here(&ctx, m).await
+            d.start_server_conversation_here(&ctx, m).await
         });
 }
 
@@ -40,77 +40,101 @@ fn key(parent: &str, conversation: &str) -> (SessionID, String) {
 }
 
 #[methods]
-impl PendingAdoptions {
-    fn record(&self, mut adoption: Adoption) {
+impl PendingStarts {
+    fn record(&self, mut started: StartedConversation) {
         match self
             .0
             .lock()
-            .entry(key(&adoption.parent, &adoption.conversation))
+            .entry(key(&started.parent, &started.conversation))
         {
             Entry::Occupied(mut held) => {
-                adoption.reopen |= held.get().reopen;
-                if adoption.title.is_empty() {
-                    adoption.title.clone_from(&held.get().title);
+                started.reopen |= held.get().reopen;
+                if started.title.is_empty() {
+                    started.title.clone_from(&held.get().title);
                 }
-                held.insert(adoption);
+                held.insert(started);
             }
             Entry::Vacant(free) => {
-                free.insert(adoption);
+                free.insert(started);
             }
         }
     }
 
     /// One that opens a closed session again stays, unless it is forced out.
-    fn clear(&self, adoption: &Adoption, force: bool) {
-        let key = key(&adoption.parent, &adoption.conversation);
+    fn clear(&self, started: &StartedConversation, force: bool) {
+        let key = key(&started.parent, &started.conversation);
         let mut held = self.0.lock();
         if held.get(&key).is_some_and(|held| force || !held.reopen) {
             held.remove(&key);
         }
     }
 
-    fn all(&self) -> Vec<Adoption> {
+    fn all(&self) -> Vec<StartedConversation> {
         self.0.lock().values().cloned().collect()
     }
 }
 
 #[methods]
 impl Daemon {
-    /// Takes in a conversation that the harness's server started beside one of a session.
-    pub async fn adopt_server_conversation(
-        self: &Arc<Self>,
-        adoption: Adoption,
-    ) -> Option<Receipt> {
-        if self.copied_session(&adoption.parent).await {
-            let d = self.clone();
-            return Some(Box::new(move |ctx| {
-                Box::pin(async move { d.adopt_on_home(&ctx, adoption).await })
-            }));
+    async fn start_runs_on_home(&self, parent: &str) -> bool {
+        if self.copied_session(parent).await {
+            return true;
         }
-        let adopted = self.commit_local_adoption(adoption).await;
-        adopted.err().map(|err| refused(err.to_string().into()))
+        if let Some(anchor) = self.store.started_live_anchor(parent).await {
+            return self.copied_session(&anchor).await;
+        }
+        self.enrollment_status().is_outpost() && self.store.session_host(parent).await.is_none()
     }
 
-    async fn adopt_server_conversation_here(
+    async fn start_parent_still_live(&self, parent: &str) -> bool {
+        if self.store.started_live_anchor(parent).await.is_some() {
+            return true;
+        }
+        self.enrollment_status().is_outpost()
+            && (self.copied_session(parent).await
+                || self.store.session_host(parent).await.is_none())
+    }
+
+    /// Gives a session of its own to a conversation that a harness's server started beside another session.
+    pub async fn start_server_conversation(
+        self: &Arc<Self>,
+        started: StartedConversation,
+    ) -> Option<Receipt> {
+        if self.start_runs_on_home(&started.parent).await {
+            let d = self.clone();
+            return Some(Box::new(move |ctx| {
+                Box::pin(async move { d.start_on_home(&ctx, started).await })
+            }));
+        }
+        let outcome = self.commit_local_start(started).await;
+        outcome.err().map(|err| refused(err.to_string().into()))
+    }
+
+    async fn start_server_conversation_here(
         self: &Arc<Self>,
         ctx: &CancelCtx,
-        m: AdoptServerConversationMessage,
-    ) -> Result<AdoptServerConversationResult, Error> {
+        m: StartServerConversationMessage,
+    ) -> Result<StartServerConversationResult, Error> {
         let origin = self.origin_of(ctx);
-        if let Some(origin) = &origin
-            && self.session_host(&m.parent_session_id).await != origin.host
-        {
-            let (session, name) = (&m.parent_session_id, &origin.name);
-            return Err(format!("session {session} does not run on {name}").into());
+        if let Some(origin) = &origin {
+            let anchor = self
+                .store
+                .started_live_anchor(&m.parent_session_id)
+                .await
+                .unwrap_or_else(|| m.parent_session_id.clone());
+            if self.session_host(&anchor).await != origin.host {
+                let (session, name) = (&m.parent_session_id, &origin.name);
+                return Err(format!("session {session} does not run on {name}").into());
+            }
         }
-        let adoption = Adoption {
+        let started = StartedConversation {
             parent: m.parent_session_id,
             conversation: m.conversation,
             title: m.title.unwrap_or_default(),
             reopen: m.resume.unwrap_or_default(),
         };
-        let session = self.commit_local_adoption(adoption).await?;
-        let mut result = AdoptServerConversationResult::default();
+        let session = self.commit_local_start(started).await?;
+        let mut result = StartServerConversationResult::default();
         if session.is_empty() {
             return Ok(result);
         }
@@ -122,25 +146,25 @@ impl Daemon {
         Ok(result)
     }
 
-    async fn adopt_on_home(
+    async fn start_on_home(
         self: &Arc<Self>,
         ctx: &CancelCtx,
-        adoption: Adoption,
+        started: StartedConversation,
     ) -> Result<(), Error> {
-        let pending = &self.sessions.pending_adoptions;
+        let pending = &self.sessions.pending_starts;
         let (conn, answer) = match self.home_conn().await {
             Ok(conn) => {
-                let asked = AdoptServerConversationMessage {
-                    parent_session_id: adoption.parent.clone(),
-                    conversation: adoption.conversation.clone(),
-                    title: Some(adoption.title.clone()),
-                    resume: Some(adoption.reopen),
-                    ..AdoptServerConversationMessage::new()
+                let asked = StartServerConversationMessage {
+                    parent_session_id: started.parent.clone(),
+                    conversation: started.conversation.clone(),
+                    title: Some(started.title.clone()),
+                    resume: Some(started.reopen),
+                    ..StartServerConversationMessage::new()
                 };
                 let route = Route::new();
                 let answer = conn.call(ctx, BRIDGE_CALL, &asked, &route).await;
                 let answer = answer.map_err(Error::from).and_then(|answer| {
-                    Ok(serde_json::from_str::<AdoptServerConversationResult>(
+                    Ok(serde_json::from_str::<StartServerConversationResult>(
                         answer.text(),
                     )?)
                 });
@@ -152,91 +176,83 @@ impl Daemon {
             (Some(conn), Ok(answer)) => (conn, answer),
             (conn, Err(err)) => {
                 let answered = self.enrollment_status().is_home() || self.bridge_answered(&err);
-                if answered
-                    || self
-                        .store
-                        .across_profiles("check parent session before deferring outpost adoption")
-                        .session(&adoption.parent)
-                        .await
-                        .is_none()
-                {
-                    pending.clear(&adoption, true);
+                if answered || !self.start_parent_still_live(&started.parent).await {
+                    pending.clear(&started, true);
                     return Err(err);
                 }
-                pending.record(adoption);
-                pausepoint::at(OUTPOST_ADOPTION_DEFERRED).await;
+                pending.record(started);
+                pausepoint::at(OUTPOST_START_DEFERRED).await;
                 if let Some(current) = self.home_bridge()
                     && !conn.is_some_and(|conn| conn.is(&current))
                 {
-                    self.retry_pending_adoptions();
+                    self.retry_pending_starts();
                 }
                 return Err(err);
             }
             (None, Ok(_)) => unreachable!(),
         };
-        pending.clear(&adoption, answer.session_id.is_some() || adoption.reopen);
+        pending.clear(&started, answer.session_id.is_some() || started.reopen);
         let copy = answer.copy.unwrap_or_default();
         if copy.is_empty() {
             return Ok(());
         }
         self.apply_outpost_copy(conn.ctx(), &conn.peer().home_id, copy, "")
             .await
-            .map_err(|err| format!("apply adopted session copy: {err}"))?;
-        let Some(session) = answer.session_id.filter(|_| !adoption.title.is_empty()) else {
+            .map_err(|err| format!("apply started session copy: {err}"))?;
+        let Some(session) = answer.session_id.filter(|_| !started.title.is_empty()) else {
             return Ok(());
         };
         self.store
-            .record_adopted_title(&session, &adoption.title)
+            .record_started_title(&session, &started.title)
             .await?;
         if let Some(monitor) = self.session_monitor(&session) {
-            monitor.report_harness_title(&adoption.title).await;
+            monitor.report_harness_title(&started.title).await;
         }
         Ok(())
     }
 
-    /// Asks the home again, once it is reachable, for the adoptions that it has not answered.
-    pub fn retry_pending_adoptions(self: &Arc<Self>) {
-        let pending = self.sessions.pending_adoptions.all();
+    /// Asks the home again, once it is reachable, for the started conversations that it has not answered.
+    pub fn retry_pending_starts(self: &Arc<Self>) {
+        let pending = self.sessions.pending_starts.all();
         if pending.is_empty() {
             return;
         }
         let d = self.clone();
-        self.life.go("retryPendingAdoptions", async move {
+        self.life.go("retryPendingStarts", async move {
             let (ctx, _limit) = d.life.ctx().with_timeout(RETRY_LIMIT);
-            let store = d
-                .store
-                .across_profiles("check parent session before retrying outpost adoption");
-            for adoption in pending {
-                if store.session(&adoption.parent).await.is_none() {
-                    d.sessions.pending_adoptions.clear(&adoption, true);
+            for started in pending {
+                if !d.start_parent_still_live(&started.parent).await {
+                    d.sessions.pending_starts.clear(&started, true);
                     continue;
                 }
-                let conversation = adoption.conversation.clone();
-                if let Err(err) = Box::pin(d.adopt_on_home(&ctx, adoption)).await {
+                let conversation = started.conversation.clone();
+                if let Err(err) = Box::pin(d.start_on_home(&ctx, started)).await {
                     d.logf(&format!(
-                        "retry outpost worker adoption {conversation}: {err}"
+                        "retry outpost started conversation {conversation}: {err}"
                     ));
                 }
             }
         });
     }
 
-    async fn commit_local_adoption(
+    async fn commit_local_start(
         self: &Arc<Self>,
-        adoption: Adoption,
+        started: StartedConversation,
     ) -> Result<SessionID, StoreError> {
-        let parent = adoption.parent;
+        let parent = started.parent;
         let d = self.clone();
-        let committed = self.store.commit_adoption(attn_store::Adoption {
-            id: Uuid::new_v4().to_string(),
-            parent: parent.clone(),
-            conversation: adoption.conversation,
-            harness_title: adoption.title,
-            reopen: adoption.reopen,
-            can_reopen: Some(Box::new(move |id| {
-                !d.session_teardown_in_flight(id) && !d.session_release_in_flight(id)
-            })),
-        });
+        let committed = self
+            .store
+            .commit_started_conversation(attn_store::StartedConversation {
+                id: Uuid::new_v4().to_string(),
+                parent: parent.clone(),
+                conversation: started.conversation,
+                harness_title: started.title,
+                reopen: started.reopen,
+                can_reopen: Some(Box::new(move |id| {
+                    !d.session_teardown_in_flight(id) && !d.session_release_in_flight(id)
+                })),
+            });
         let outcome = committed.await?;
         let session = outcome.session;
         let hidden = !session.is_empty() && self.hidden(&session).await;
@@ -254,19 +270,28 @@ impl Daemon {
         } else if !hidden {
             return Ok(session);
         }
-        let (d, shown) = (self.clone(), session.clone());
-        self.life.go("showAdoptedWorker", async move {
-            d.show_adopted_worker(&shown, &parent).await;
-        });
+        let show = !self
+            .store
+            .across_profiles("check whether started session is a chat before placing a tile")
+            .session(&session)
+            .await
+            .as_ref()
+            .is_some_and(is_chat);
+        if show {
+            let (d, shown) = (self.clone(), session.clone());
+            self.life.go("showStartedWorker", async move {
+                d.show_started_worker(&shown, &parent).await;
+            });
+        }
         Ok(session)
     }
 
-    async fn show_adopted_worker(self: &Arc<Self>, session: &str, parent: &str) {
+    async fn show_started_worker(self: &Arc<Self>, session: &str, parent: &str) {
         if !self.hidden(session).await {
             return;
         }
         if let Err(err) = self.show_worker_beside(session, parent).await {
-            self.logf(&format!("show adopted worker {session}: {err}"));
+            self.logf(&format!("show started worker {session}: {err}"));
         }
     }
 
@@ -277,7 +302,7 @@ impl Daemon {
     ) -> Result<(), HandlerError> {
         let session = self
             .store
-            .across_profiles("load adopted worker session to show")
+            .across_profiles("load started worker session to show")
             .session(id)
             .await;
         if session.as_ref().is_some_and(is_chat) {

@@ -339,7 +339,7 @@ pub const HOME_MOVE_NOTEBOOK_FREEZING: &str = "home-move-notebook-freezing";
 
 pub const HOME_MOVE_TARGET_INSTALLING_UNIT: &str = "home-move-target-installing-unit";
 
-pub const OUTPOST_ADOPTION_DEFERRED: &str = "outpost-adoption-deferred";
+pub const OUTPOST_START_DEFERRED: &str = "outpost-start-deferred";
 
 pub const OUTPOST_VIEWS_SENDING: &str = "outpost-views-sending";
 

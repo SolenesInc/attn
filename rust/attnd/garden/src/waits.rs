@@ -94,13 +94,13 @@ impl Daemon {
     ) -> Option<WaitTender> {
         let entry = self.closed_session_of(&read.parties, tender?).await?;
         let dispatches = self.dispatches().await;
-        let dispatcher = dispatches.dispatchers.get(&entry.id);
-        let chain = self.chain_above(dispatcher, &dispatches, &read.parties);
+        let dispatcher = self.parent_actor(&entry.id, &dispatches).await;
+        let chain = self.chain_above(dispatcher.as_ref(), &dispatches, &read.parties);
         let above = chain.await;
         Some(WaitTender {
             agent: entry.agent,
             closed_dispatchers: above.closed,
-            dispatcher: dispatcher.map(|by| read.parties.actor(Some(by))),
+            dispatcher: dispatcher.as_ref().map(|by| read.parties.actor(Some(by))),
             dispatcher_session_id: above.dispatcher,
             label: entry.label,
             session_id: entry.id,

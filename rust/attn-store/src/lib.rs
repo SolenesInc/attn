@@ -8,7 +8,6 @@ mod play;
 
 mod activity;
 mod adapter_terminals;
-mod adoption;
 mod all_profiles_store;
 mod analytics;
 mod approval_rules;
@@ -94,13 +93,13 @@ mod session_focus;
 mod session_labels;
 mod session_launches;
 mod session_ledger;
-mod session_links;
 mod session_monitor_cost;
 mod session_pull_requests;
 mod session_routings;
 mod session_rows;
 mod session_runtime;
 mod sql;
+mod started;
 mod storage_split;
 mod store;
 mod store_sessions;
@@ -118,7 +117,6 @@ pub mod worktree_verdict;
 mod writes;
 
 pub use activity::SessionActivity;
-pub use adoption::{Adoption, AdoptionOutcome};
 pub use analytics::{AnalyticsPage, AnalyticsRow, AnalyticsStatus, UnsentAnalytics};
 pub use artifacts::{Artifact, ArtifactOwner, ArtifactPublish, ArtifactVersion};
 pub use ask_command_runs::AskCommandRun;
@@ -223,7 +221,6 @@ pub use session_ledger::{
     SessionClose, SessionClosure, SessionDirectoryUse, SessionLedgerPage, SessionLedgerQuery,
     SessionLedgerScope,
 };
-pub use session_links::{EnsureLinkedSubagent, LinkedSubagent, SessionDriver, SessionLink};
 pub use session_pull_requests::{SessionPullRequestRecord, SessionPullRequestStatus};
 pub use session_routings::RoutingFacts;
 pub use session_runtime::{
@@ -231,6 +228,7 @@ pub use session_runtime::{
     SessionRuntimeState,
 };
 pub use sql::Row;
+pub use started::{StartOutcome, StartedConversation};
 pub use store::{OpenMirror, Opened, Options, Store};
 pub use store_sessions::{
     ActiveAgentDriverRun, AgentDriverReportCursor, ChatHarness, LaunchIntent, TerminalCommand,

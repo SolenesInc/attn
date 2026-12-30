@@ -14,7 +14,6 @@ pub enum Locator {
 /// Where each command runs, by its name. The first place whose field a message carries is the one that counts, and the last
 /// one counts when it carries none.
 pub const PLACEMENTS: &[(&str, &[(Locator, &str)])] = &[
-    ("adopt_server_conversation", &[(Locator::Home, "")]),
     ("agent_catalog", &[(Locator::Machine, "host")]),
     ("agent_launch_close", &[(Locator::Session, "session_id")]),
     ("apply_monitor_view", &[(Locator::Home, "")]),
@@ -150,6 +149,7 @@ pub const PLACEMENTS: &[(&str, &[(Locator, &str)])] = &[
     ("inbox_ring_settle", &[(Locator::Home, "")]),
     ("inject_test_pr", &[(Locator::Here, "")]),
     ("inject_test_session", &[(Locator::Here, "")]),
+    ("inject_test_started_conversation", &[(Locator::Here, "")]),
     ("inspect_caller_paths", &[(Locator::Machine, "host"), (Locator::Here, "")]),
     ("inspect_path", &[(Locator::Machine, "host"), (Locator::Here, "")]),
     ("join_home", &[(Locator::Here, "")]),
@@ -249,6 +249,7 @@ pub const PLACEMENTS: &[(&str, &[(Locator, &str)])] = &[
     ("set_setting", &[(Locator::Setting, "key")]),
     ("snooze_turn", &[(Locator::Home, "")]),
     ("stage_fleet", &[(Locator::Here, "")]),
+    ("start_server_conversation", &[(Locator::Home, "")]),
     ("start_update", &[(Locator::Here, "")]),
     ("state", &[(Locator::Here, "")]),
     ("stop", &[(Locator::Here, "")]),

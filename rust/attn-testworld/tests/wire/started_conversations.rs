@@ -1,0 +1,412 @@
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
+
+use std::fs;
+
+use attn_protocol::go_values::STATE_IDLE;
+use attn_protocol::{
+    DelegateAssignment, DelegateMessage, DesktopCloseTileMessage, DesktopShowSessionMessage,
+    ProfileActionResultMessage, Session, SessionCloseResultMessage, SessionClosedMessage,
+    SessionRegisteredMessage, UnregisterMessage,
+};
+use attn_testworld::{App, CLAUDE, Client, OPENCODE, World};
+use serde::Serialize;
+use serde_json::{Value, json};
+
+use crate::connections::{OPEN_AI, enable_attnx, idle_attnx_chat};
+
+fn acted(app: &App, command: &impl Serialize, request: &str) -> ProfileActionResultMessage {
+    let told = app.request(
+        command,
+        "profile_action_result",
+        |m: &ProfileActionResultMessage| m.request_id == request,
+    );
+    assert!(told.success, "{request}: {:?}", told.error);
+    told
+}
+
+fn find_session(cli: &Client, id: &str) -> Option<Session> {
+    cli.query().into_iter().find(|s| s.id == id)
+}
+
+fn await_started_session(app: &App, parent: &str, title: &str) -> Session {
+    app.await_event("session_registered", |m: &SessionRegisteredMessage| {
+        m.session.dispatcher_session_id.as_deref() == Some(parent) && m.session.label == title
+    })
+    .session
+}
+
+fn close_session_via_app(w: &World, app: &App, id: &str) {
+    let teardown = w.pause_at("session-teardown-finished");
+    let released = w.pause_at("session-close-released");
+    let result: SessionCloseResultMessage = app.request(
+        &UnregisterMessage {
+            id: id.into(),
+            ..UnregisterMessage::new()
+        },
+        "session_close_result",
+        |m: &SessionCloseResultMessage| m.session_id == id,
+    );
+    assert!(result.accepted, "close {id}: {:?}", result.error);
+    app.await_event("session_closed", |m: &SessionClosedMessage| {
+        m.session_ledger_entry.id == id
+    });
+    teardown.held().release();
+    teardown.disarm();
+    released.held().release();
+    released.disarm();
+}
+
+#[test]
+fn started_chat_opens_hidden_hides_on_close_tile_closes_alone_and_handles_closed_parent() {
+    let mut w = World::with_attnx_providers();
+    let app = enable_attnx(&mut w);
+    app.set(OPEN_AI, "sk-attnx");
+    let main = idle_attnx_chat(&w, &app);
+    let cli = w.client();
+
+    cli.try_start_server_conversation(&main.id, "conv-a", Some("Helper A"), true)
+        .unwrap();
+    let child_a = await_started_session(&app, &main.id, "Helper A");
+    assert_eq!(child_a.hidden, Some(true));
+    assert_eq!(child_a.parent_session_id, None);
+    assert_eq!(child_a.seed_id, None);
+    assert!(app.pane(&child_a.id).is_none());
+
+    cli.try_start_server_conversation(&main.id, "conv-a", Some("Helper A"), true)
+        .unwrap();
+    assert_eq!(
+        cli.query().iter().filter(|s| s.label == "Helper A").count(),
+        1,
+        "starting the same conversation twice must be idempotent"
+    );
+
+    acted(
+        &app,
+        &DesktopShowSessionMessage {
+            request_id: "show-a".into(),
+            session_id: child_a.id.clone(),
+            ..DesktopShowSessionMessage::new()
+        },
+        "show-a",
+    );
+    let (desktop_id, tile_id) = app.pane(&child_a.id).expect("Helper A tile opened");
+    let shown_a = find_session(&cli, &child_a.id).unwrap();
+    assert_ne!(shown_a.hidden, Some(true));
+
+    acted(
+        &app,
+        &DesktopCloseTileMessage {
+            request_id: "close-tile-a".into(),
+            desktop_id,
+            tile_id,
+            ..DesktopCloseTileMessage::new()
+        },
+        "close-tile-a",
+    );
+    assert!(app.pane(&child_a.id).is_none());
+    let hidden_a = find_session(&cli, &child_a.id).expect("Close tile must keep Helper A open");
+    assert_eq!(hidden_a.hidden, Some(true));
+
+    cli.try_start_server_conversation(&child_a.id, "conv-b", Some("Helper B"), true)
+        .unwrap();
+    let child_b = await_started_session(&app, &child_a.id, "Helper B");
+    assert_eq!(child_b.hidden, Some(true));
+
+    close_session_via_app(&w, &app, &child_a.id);
+    assert!(find_session(&cli, &child_a.id).is_none());
+    assert!(
+        find_session(&cli, &main.id).is_some(),
+        "closing Helper A must leave main open"
+    );
+    let live_b =
+        find_session(&cli, &child_b.id).expect("closing Helper A must leave Helper B open");
+    assert_eq!(
+        live_b.dispatcher_session_id.as_deref(),
+        Some(child_a.id.as_str())
+    );
+    let closed_above_b = live_b.closed_dispatchers.as_deref().unwrap_or(&[]);
+    assert_eq!(closed_above_b.len(), 1);
+    assert_eq!(closed_above_b[0].entry.id, child_a.id);
+    assert_eq!(
+        closed_above_b[0].dispatcher_session_id.as_deref(),
+        Some(main.id.as_str())
+    );
+
+    cli.try_start_server_conversation(&child_a.id, "conv-c", Some("Helper C"), true)
+        .unwrap();
+    let child_c = await_started_session(&app, &child_a.id, "Helper C");
+    assert_eq!(child_c.hidden, Some(true));
+    let live_c = find_session(&cli, &child_c.id).unwrap();
+    let closed_above_c = live_c.closed_dispatchers.as_deref().unwrap_or(&[]);
+    assert_eq!(closed_above_c.len(), 1);
+    assert_eq!(closed_above_c[0].entry.id, child_a.id);
+    assert_eq!(
+        closed_above_c[0].dispatcher_session_id.as_deref(),
+        Some(main.id.as_str())
+    );
+
+    close_session_via_app(&w, &app, &child_b.id);
+    assert!(find_session(&cli, &child_b.id).is_none());
+
+    cli.try_start_server_conversation(&main.id, "conv-b", Some("Helper B"), true)
+        .unwrap();
+    let reopened_b = await_started_session(&app, &child_a.id, "Helper B");
+    assert_eq!(
+        reopened_b.id, child_b.id,
+        "reopen must bring back the same session row"
+    );
+    assert_eq!(
+        reopened_b.dispatcher_session_id.as_deref(),
+        Some(child_a.id.as_str()),
+        "reopen must preserve original started_by"
+    );
+
+    close_session_via_app(&w, &app, &main.id);
+    assert!(find_session(&cli, &main.id).is_none());
+    assert!(
+        find_session(&cli, &child_c.id).is_some(),
+        "closing main must close only main now that family-close machinery is gone"
+    );
+
+    let err = cli
+        .try_start_server_conversation(
+            &child_a.id,
+            "conv-after-root-closed",
+            Some("Too Late"),
+            true,
+        )
+        .unwrap_err();
+    assert!(
+        err.contains("session is closed"),
+        "starting under a closed chain with no open ancestor must fail: {err}"
+    );
+}
+
+#[test]
+fn started_terminal_opens_tile_and_closes_on_close_tile() {
+    let mut w = World::new(&[OPENCODE]);
+    let app = w.app();
+    let cli = w.client();
+    let shop = w.path("shop");
+
+    let parent_id = w.spawn(&app, OPENCODE, &shop, |_| {});
+    let _ = app.terminal(&parent_id);
+    app.type_line(&parent_id, "prompt child reply hi");
+    app.await_session(&parent_id, |s| s.state == STATE_IDLE);
+
+    let opencode_db_path = fs::read_dir(w.data().join("opencode"))
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|entry| entry.path().join("opencode.db"))
+        .find(|path| path.is_file())
+        .expect("fake OpenCode server must write opencode.db");
+    let opencode_db: Value =
+        serde_json::from_str(&fs::read_to_string(&opencode_db_path).unwrap()).unwrap();
+    let child_conv = opencode_db["sessions"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .find_map(|(id, session)| {
+            session["parentID"]
+                .as_str()
+                .filter(|parent| !parent.is_empty())
+                .map(|_| id.clone())
+        })
+        .expect("fake OpenCode server must hold the subagent conversation");
+
+    cli.try_start_server_conversation(&parent_id, &child_conv, Some("OpenCode Helper"), true)
+        .unwrap();
+    let child = await_started_session(&app, &parent_id, "OpenCode Helper");
+    let _ = app.terminal(&child.id);
+    let shown = app.await_session(&child.id, |s| s.hidden != Some(true));
+    assert_ne!(shown.hidden, Some(true));
+
+    let (desktop_id, tile_id) = app
+        .pane(&child.id)
+        .expect("started terminal must open with a tile");
+
+    acted(
+        &app,
+        &DesktopCloseTileMessage {
+            request_id: "close-terminal-tile".into(),
+            desktop_id,
+            tile_id,
+            ..DesktopCloseTileMessage::new()
+        },
+        "close-terminal-tile",
+    );
+    app.await_event("session_closed", |m: &SessionClosedMessage| {
+        m.session_ledger_entry.id == child.id
+    });
+    assert!(find_session(&cli, &child.id).is_none());
+    assert!(find_session(&cli, &parent_id).is_some());
+}
+
+#[test]
+fn mixed_delegation_and_started_chain_projects_together_and_governs_agent_close() {
+    let mut w = World::with_attnx_providers_beside(&[CLAUDE]);
+    let app = enable_attnx(&mut w);
+    app.set(OPEN_AI, "sk-attnx");
+    let cli = w.client();
+
+    let shop = w.path("shop");
+    let orch_id = w.spawn(&app, CLAUDE, &shop, |_| {});
+    let orch_run = w.next_launched();
+    orch_run.reply("Ready. <!-- attn:state=idle -->");
+    app.await_session(&orch_id, |s| s.state == STATE_IDLE);
+
+    let main_del = cli.delegate_request(&DelegateMessage {
+        source_session_id: Some(orch_id.clone()),
+        agent: Some("attnx".into()),
+        kind: Some("chat".into()),
+        model: Some("openai/gpt-6.1-terra".into()),
+        cwd: shop.to_str().unwrap().into(),
+        request_id: "delegate-main-chat".into(),
+        assignment: DelegateAssignment {
+            kind: "new".into(),
+            brief: Some("Main chat".into()),
+            ..DelegateAssignment::default()
+        },
+        ..DelegateMessage::new()
+    });
+    app.await_session(&main_del.session_id, |s| s.state == STATE_IDLE);
+
+    cli.try_start_server_conversation(&main_del.session_id, "conv-a", Some("Agent A"), true)
+        .unwrap();
+    let child_a = await_started_session(&app, &main_del.session_id, "Agent A");
+
+    cli.try_start_server_conversation(&main_del.session_id, "conv-s", Some("Sibling S"), true)
+        .unwrap();
+    let sibling_s = await_started_session(&app, &main_del.session_id, "Sibling S");
+
+    let builder_del = cli.delegate(&child_a.id, CLAUDE, "terminal", &shop, "Leaf build");
+    let builder_run = w.next_launched();
+    builder_run.reply("Ready. <!-- attn:state=idle -->");
+    app.await_session(&builder_del.session_id, |s| s.state == STATE_IDLE);
+
+    let refusal_sibling = cli.refusal_as(
+        &sibling_s.id,
+        "agent close",
+        json!({"target": child_a.id, "reason": "not my child"}),
+    );
+    assert!(
+        refusal_sibling.message.contains("delegation-chain rule"),
+        "sibling must be refused: {refusal_sibling:?}"
+    );
+
+    let refusal_parent = cli.refusal_as(
+        &child_a.id,
+        "agent close",
+        json!({"target": main_del.session_id, "reason": "cannot close parent"}),
+    );
+    assert!(
+        refusal_parent.message.contains("delegation-chain rule"),
+        "child must be refused closing parent: {refusal_parent:?}"
+    );
+
+    let closed_s: Value = cli.run_in(
+        &orch_id,
+        "agent close",
+        json!({"target": sibling_s.id, "reason": "ancestor closes started child"}),
+    );
+    assert_eq!(
+        closed_s["target_session_id"].as_str(),
+        Some(sibling_s.id.as_str())
+    );
+    app.await_event("session_closed", |m: &SessionClosedMessage| {
+        m.session_ledger_entry.id == sibling_s.id
+    });
+
+    let closed_a: Value = cli.run_in(
+        &child_a.id,
+        "agent close",
+        json!({"self": true, "reason": "done"}),
+    );
+    assert_eq!(
+        closed_a["target_session_id"].as_str(),
+        Some(child_a.id.as_str())
+    );
+    app.await_event("session_closed", |m: &SessionClosedMessage| {
+        m.session_ledger_entry.id == child_a.id
+    });
+
+    assert!(find_session(&cli, &main_del.session_id).is_some());
+    let leaf = find_session(&cli, &builder_del.session_id)
+        .expect("closing Agent A must leave its delegated builder running");
+    assert_eq!(
+        leaf.dispatcher_session_id.as_deref(),
+        Some(child_a.id.as_str())
+    );
+    let closed_above = leaf.closed_dispatchers.as_deref().unwrap_or(&[]);
+    assert_eq!(closed_above.len(), 1);
+    assert_eq!(closed_above[0].entry.id, child_a.id);
+    assert_eq!(
+        closed_above[0].dispatcher_session_id.as_deref(),
+        Some(main_del.session_id.as_str())
+    );
+}
+
+#[test]
+fn start_on_outpost_replicates_to_home_and_supports_closed_parent() {
+    let mut home = World::with_attnx_providers();
+    let outpost = World::with_attnx_providers();
+    let app = enable_attnx(&mut home);
+    app.set(OPEN_AI, "sk-attnx");
+    let paired = home.pair_outpost(&app, "studio", &outpost);
+
+    let home_main = idle_attnx_chat(&home, &app);
+
+    let shop = outpost.path("shop");
+    let spawned = home.try_spawn(&app, "attnx", &shop, |spawn| {
+        spawn.host = Some(paired.id.clone());
+        spawn.kind = Some("chat".into());
+    });
+    assert!(
+        spawned.success,
+        "spawn outpost attnx chat: {:?}",
+        spawned.error
+    );
+    let outpost_main_id = spawned.id;
+    app.await_session(&outpost_main_id, |s| s.state == STATE_IDLE);
+
+    let home_cli = home.client();
+    let outpost_cli = outpost.client();
+    outpost_cli
+        .try_start_server_conversation(&outpost_main_id, "outpost-conv-a", Some("Outpost A"), true)
+        .unwrap();
+    let outpost_a = await_started_session(&app, &outpost_main_id, "Outpost A");
+    assert_eq!(outpost_a.host.as_deref(), Some(paired.id.as_str()));
+    assert_eq!(outpost_a.hidden, Some(true));
+    assert!(
+        outpost_cli.query().iter().any(|s| s.id == outpost_a.id),
+        "outpost mirror must receive the started session copy"
+    );
+
+    close_session_via_app(&home, &app, &outpost_a.id);
+    assert!(find_session(&home_cli, &outpost_a.id).is_none());
+
+    outpost_cli
+        .try_start_server_conversation(&outpost_a.id, "outpost-conv-b", Some("Outpost B"), true)
+        .unwrap();
+    let outpost_b = await_started_session(&app, &outpost_a.id, "Outpost B");
+    assert_eq!(outpost_b.host.as_deref(), Some(paired.id.as_str()));
+    assert_eq!(outpost_b.hidden, Some(true));
+    let closed_above = outpost_b.closed_dispatchers.as_deref().unwrap_or(&[]);
+    assert_eq!(closed_above.len(), 1);
+    assert_eq!(closed_above[0].entry.id, outpost_a.id);
+    assert_eq!(
+        closed_above[0].dispatcher_session_id.as_deref(),
+        Some(outpost_main_id.as_str())
+    );
+
+    let err = outpost_cli
+        .try_start_server_conversation(&home_main.id, "wrong-host", Some("Wrong Host"), true)
+        .unwrap_err();
+    assert!(
+        err.contains("does not run on studio"),
+        "outpost must not start under a home session: {err}"
+    );
+}

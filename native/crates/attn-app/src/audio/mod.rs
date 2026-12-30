@@ -413,11 +413,15 @@ impl SessionSnapshot {
             } else {
                 state == AgentState::WaitingInput
             };
+        let is_delegated = session.seed_id.as_deref().is_some_and(|id| !id.is_empty())
+            || session.delegation_role.is_some()
+            || session.delegated_from_chief == Some(true);
         let delegate_tracked = !is_shell
-            && (session
-                .dispatcher_session_id
-                .as_deref()
-                .is_some_and(|id| !id.is_empty())
+            && ((is_delegated
+                && session
+                    .dispatcher_session_id
+                    .as_deref()
+                    .is_some_and(|id| !id.is_empty()))
                 || in_automations);
         let marked_finished = session
             .attention

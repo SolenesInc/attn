@@ -2,15 +2,13 @@
 
 use std::sync::Arc;
 
-use attn_foundation::command::{self, Caller, HandlerError, Refusal};
+use attn_foundation::command::{Caller, HandlerError};
 use attn_foundation::who::Address;
-use attn_harness::harness::{Adapter, AgentTools, Kind, chat_anchor};
-use attn_network::json::Raw;
+use attn_harness::harness::{Adapter, AgentTools, Kind};
 use attn_rt::files;
 use attn_rt::files::Fs;
 use attn_rt::golang::text::PathError;
 use hmac::{Hmac, KeyInit, Mac};
-use serde::Deserialize;
 use sha2::Sha256;
 
 use crate::prelude::*;
@@ -28,8 +26,6 @@ const TERMINAL: &str = "t";
 const SERVER: &str = "s";
 
 const CHAT: &str = "c";
-
-const CHAT_DRIVER: &str = "d";
 
 type Result<T> = std::result::Result<T, HandlerError>;
 
@@ -66,7 +62,7 @@ impl AgentKey {
     fn verify<'a>(&self, token: &'a str) -> std::result::Result<Subject<'a>, String> {
         let read = token.rsplit_once('.').and_then(|(subject, signature)| {
             let (kind, name) = subject.split_once('.')?;
-            let known = [TERMINAL, SERVER, CHAT, CHAT_DRIVER].contains(&kind) && !name.is_empty();
+            let known = [TERMINAL, SERVER, CHAT].contains(&kind) && !name.is_empty();
             known.then_some((subject, signature, Subject { kind, name }))
         });
         let Some((subject, signature, of)) = read else {
@@ -167,31 +163,11 @@ pub struct ToolCaller {
 
 pub enum CalledFrom {
     Caller(Caller),
-    /// A shared chat driver (such as attnx protocol 2) whose calls each carry `_meta["attn/actor"]`.
-    ChatDriver {
-        main_session_id: String,
-        driver_file: String,
-    },
     /// A harness's server, whose calls each say which session they are from.
     EachCall {
         server: Arc<dyn Adapter>,
         subject: String,
     },
-}
-
-#[derive(Deserialize)]
-struct ActorMetaEnvelope {
-    #[serde(rename = "attn/actor")]
-    actor: Option<ActorMeta>,
-}
-
-#[derive(Deserialize)]
-struct ActorMeta {
-    root: i64,
-    conversation: i64,
-    session: String,
-    #[serde(default)]
-    anchor: Option<String>,
 }
 
 #[methods]
@@ -232,28 +208,10 @@ impl Daemon {
         self.agent_tools_for(CHAT, session).await
     }
 
-    pub async fn tools_of_chat_driver(
-        &self,
-        main_session: &str,
-        driver_file: &str,
-    ) -> Option<AgentTools> {
-        let (main_session, driver_file) = (main_session.trim(), driver_file.trim());
-        if main_session.is_empty()
-            || driver_file.is_empty()
-            || main_session.contains([':', '.', '\r', '\n'])
-            || driver_file.contains(['\r', '\n'])
-        {
-            return None;
-        }
-        let subject = format!("{main_session}:{driver_file}");
-        self.agent_tools_for(CHAT_DRIVER, &subject).await
-    }
-
     async fn agent_tools_for(&self, kind: &str, name: &str) -> Option<AgentTools> {
         let key = self.agent_key().await.ok()?;
         let url = format!("http://127.0.0.1:{}/mcp", self.ws_port);
-        let is_chat = kind == CHAT || kind == CHAT_DRIVER;
-        Some(self.described_tools(url, key.sign(Subject { kind, name }), is_chat))
+        Some(self.described_tools(url, key.sign(Subject { kind, name }), kind == CHAT))
     }
 
     pub async fn agent_tools_served(&self) -> bool {
@@ -310,35 +268,6 @@ impl Daemon {
                 from: CalledFrom::Caller(self.session_caller(name).await),
             });
         }
-        if of.kind == CHAT_DRIVER {
-            let Some((main_session, driver_file)) = name.split_once(':') else {
-                return Err("chat driver credential is malformed".into());
-            };
-            if main_session.is_empty() || driver_file.is_empty() {
-                return Err("chat driver credential is malformed".into());
-            }
-            if self
-                .store
-                .across_profiles("chat driver credential checks whether its main session is open")
-                .session(main_session)
-                .await
-                .is_none()
-            {
-                return Err(format!("chat {main_session} has ended").into());
-            }
-            let active = self.store.session_driver(main_session).await;
-            if !active.is_some_and(|driver| driver.driver_file == driver_file) {
-                return Err(format!("chat driver for {main_session} is no longer active").into());
-            }
-            return Ok(ToolCaller {
-                who: format!("chat driver {main_session}"),
-                is_chat: true,
-                from: CalledFrom::ChatDriver {
-                    main_session_id: main_session.into(),
-                    driver_file: driver_file.into(),
-                },
-            });
-        }
         if of.kind == TERMINAL {
             if self.resolve_caller(name).await.is_none() && !self.terminal_live(name).await {
                 return Err(format!("terminal {name} has ended").into());
@@ -387,125 +316,5 @@ impl Daemon {
             profile: row.map(|row| row.profile_id).unwrap_or_default(),
             ..Caller::default()
         }
-    }
-
-    pub async fn resolve_chat_driver_actor(
-        &self,
-        main_session_id: &str,
-        driver_file: &str,
-        meta: &Raw,
-    ) -> (String, Caller, Option<Refusal>) {
-        let default_who = format!("chat driver {main_session_id}");
-        let refuse_actor = |who: String, message: String| {
-            (
-                who,
-                Caller::default(),
-                Some(Refusal {
-                    code: command::CODE_NO_SESSION.into(),
-                    message,
-                    ..Refusal::default()
-                }),
-            )
-        };
-        let parsed: Option<ActorMeta> = serde_json::from_str::<ActorMetaEnvelope>(meta.text())
-            .ok()
-            .and_then(|env| env.actor);
-        let Some(actor) = parsed else {
-            return refuse_actor(
-                default_who,
-                "chat driver call is missing attn/actor metadata".into(),
-            );
-        };
-        let target = actor.session.trim();
-        if target.is_empty() || actor.root <= 0 || actor.conversation <= 0 {
-            return refuse_actor(
-                default_who,
-                "chat driver call has invalid attn/actor metadata".into(),
-            );
-        }
-        let store = self
-            .store
-            .across_profiles("the family driver credential validates the actor against its own main session and profile");
-        let Some(main) = store.session(main_session_id).await else {
-            return refuse_actor(default_who, format!("chat {main_session_id} has ended"));
-        };
-        let Some(active) = self.store.session_driver(main_session_id).await else {
-            return refuse_actor(
-                default_who,
-                format!("chat driver for {main_session_id} is no longer active"),
-            );
-        };
-        if active.driver_file != driver_file || active.profile_id != main.profile_id {
-            return refuse_actor(
-                default_who,
-                format!(
-                    "chat driver credential for {main_session_id} does not match the active driver"
-                ),
-            );
-        }
-        if actor.root != active.root_conversation {
-            return refuse_actor(
-                format!("chat {target}"),
-                format!(
-                    "actor root conversation {} does not match active root {}",
-                    actor.root, active.root_conversation
-                ),
-            );
-        }
-        if let Some(anchor) = actor.anchor.as_deref().filter(|a| !a.is_empty())
-            && anchor != chat_anchor(target)
-        {
-            return refuse_actor(
-                format!("chat {target}"),
-                format!("actor anchor does not match session {target}"),
-            );
-        }
-        if target == main_session_id {
-            if actor.conversation != active.root_conversation {
-                return refuse_actor(
-                    format!("chat {target}"),
-                    format!(
-                        "main actor conversation {} does not match active root {}",
-                        actor.conversation, active.root_conversation
-                    ),
-                );
-            }
-            return (
-                format!("chat {target}"),
-                self.session_caller(target).await,
-                None,
-            );
-        }
-        let who = format!("subagent chat {target}");
-        let Some(link) = self.store.session_link(target).await else {
-            return refuse_actor(
-                who,
-                format!("session {target} is not linked to chat {main_session_id}"),
-            );
-        };
-        if link.main_session_id != main_session_id
-            || link.driver_file != driver_file
-            || link.root_conversation != active.root_conversation
-            || link.agent_conversation != actor.conversation
-            || link.profile_id != main.profile_id
-        {
-            return refuse_actor(
-                who,
-                format!("session {target} does not match this driver, root, or profile"),
-            );
-        }
-        if link.archived {
-            return refuse_actor(who, format!("subagent chat {target} is archived"));
-        }
-        let Some(child) = store.session(target).await else {
-            return refuse_actor(who, format!("subagent chat {target} has ended"));
-        };
-        if child.profile_id != main.profile_id {
-            return refuse_actor(
-                who,
-                format!("subagent chat {target} belongs to another profile"),
-            );
-        }
-        (who, self.session_caller(target).await, None)
     }
 }

@@ -70,17 +70,13 @@ impl Daemon {
         entry: &SessionLedgerEntry,
     ) -> Result<SessionReopenVerdict> {
         let id = &entry.id;
-        let link = self.store.session_link(id).await;
-        let driver_id = link
-            .as_ref()
-            .map_or(id.as_str(), |link| link.main_session_id.as_str());
         let closed = entry.closed_at.as_deref().unwrap_or_default() != "";
         let mut verdict = SessionReopenVerdict {
             session_id: id.clone(),
             kind: entry.kind.clone(),
             directory_state: DIRECTORY_UNKNOWN.into(),
             execution: self.reopen_execution_from_ledger(entry).await,
-            resume: self.store.resume_session_id(driver_id).await.trim().into(),
+            resume: self.store.resume_session_id(id).await.trim().into(),
             live: !closed && self.parties_now().await.holds(&Party::session(id)),
             ..SessionReopenVerdict::default()
         };
@@ -104,7 +100,7 @@ impl Daemon {
             return Ok(verdict);
         }
         if entry.kind == Kind::Chat.as_str() {
-            let kept = self.store.chat_log_is_kept(driver_id).await;
+            let kept = self.store.chat_log_is_kept(id).await;
             if !kept.map_err(|err| Error::new(err.to_string()))? {
                 verdict.reason = CHAT_LOG_GONE.into();
                 verdict.conversation_gone = true;
@@ -112,18 +108,13 @@ impl Daemon {
             }
         }
         let host = entry.host.clone().unwrap_or_default();
-        let mut target = verdict.machine_target();
-        if driver_id != id {
-            target.session_id = driver_id.into();
-        }
+        let target = verdict.machine_target();
         let asked = ReopenInspectMessage {
             cmd: ReopenInspectMessage::CMD.into(),
             host: host.clone(),
             target,
-            has_launch_intent: self.store.launch_intent(driver_id).await.is_some(),
-            branch_merged: self
-                .branch_merged(driver_id, &verdict.execution.branch)
-                .await,
+            has_launch_intent: self.store.launch_intent(id).await.is_some(),
+            branch_merged: self.branch_merged(id, &verdict.execution.branch).await,
         };
         let inspected = self.call(ctx, asked).await.map_err(error_of)?;
         verdict.apply_inspection(inspected);

@@ -1,6 +1,5 @@
 mod agent_tools_hints;
 mod attnx_chat;
-mod attnx_family_part_a;
 mod attnx_keys;
 mod automations_after_stop;
 mod board_on_phone;
@@ -58,6 +57,7 @@ mod setting_values;
 mod settings;
 mod silent_agent;
 mod snooze;
+mod started_conversations;
 mod stopped_documents;
 mod switch;
 mod tended_seeds;

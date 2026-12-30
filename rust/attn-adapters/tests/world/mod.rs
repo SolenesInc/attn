@@ -687,7 +687,7 @@ impl Events for World {
         unimplemented!()
     }
 
-    fn adopted(&self, _: Adoption) -> BoxFuture<'_, Option<Receipt>> {
+    fn started(&self, _: StartedConversation) -> BoxFuture<'_, Option<Receipt>> {
         unimplemented!()
     }
 

@@ -739,7 +739,7 @@ impl Events for SharedHost {
         Box::pin(async { None })
     }
 
-    fn adopted(&self, adoption: Adoption) -> BoxFuture<'_, Option<Receipt>> {
+    fn started(&self, _started: StartedConversation) -> BoxFuture<'_, Option<Receipt>> {
         unimplemented!()
     }
 

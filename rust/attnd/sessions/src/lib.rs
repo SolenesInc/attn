@@ -29,7 +29,7 @@ mod reload;
 mod rename;
 mod revival;
 mod runtime_facts;
-mod server_adopt;
+mod server_start;
 mod session_close;
 mod session_close_guard;
 mod session_context_cap;
@@ -66,7 +66,7 @@ use attnd_state::sessions::Sessions;
 use attnd_state::sessions::fork_offer::ForkOffers;
 use attnd_state::sessions::harnesses::Harnesses;
 use attnd_state::sessions::launch_watch::LaunchWatches;
-use attnd_state::sessions::server_adopt::PendingAdoptions;
+use attnd_state::sessions::server_start::PendingStarts;
 use attnd_state::sessions::session_cost::CostWindows;
 
 #[methods]
@@ -85,7 +85,7 @@ impl Sessions {
             fork_offers: ForkOffers::default(),
             forgetting_files: tokio::sync::Mutex::default(),
             cost_windows: CostWindows::default(),
-            pending_adoptions: PendingAdoptions::default(),
+            pending_starts: PendingStarts::default(),
         }
     }
 
@@ -108,7 +108,7 @@ pub fn register(f: &mut Features) {
     launch_model::register(f);
     launch_watch::register(f);
     model_switch::register(f);
-    server_adopt::register(f);
+    server_start::register(f);
     session_close::register(f);
     session_exit::register(f);
     session_lifecycle::register(f);

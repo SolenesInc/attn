@@ -16,25 +16,40 @@ impl Daemon {
         let mut seen: HashSet<SessionID> = HashSet::new();
         let mut at = SessionID::from(target);
         while seen.insert(at.clone()) {
-            let Some(above) = dispatches.dispatchers.get(&at) else {
-                return false;
+            let above = if let Some(above) = dispatches.dispatchers.get(&at) {
+                let Some(dispatcher) = self.session_of_actor(above).await else {
+                    return false;
+                };
+                if self
+                    .store
+                    .for_profile(profile)
+                    .session(&dispatcher)
+                    .await
+                    .is_none()
+                {
+                    return false;
+                }
+                dispatcher
+            } else {
+                let started_by = self.store.session_started_by(&at).await;
+                if started_by.is_empty() {
+                    return false;
+                }
+                if self
+                    .store
+                    .for_profile(profile)
+                    .session_ledger_entry(&started_by)
+                    .await
+                    .is_none()
+                {
+                    return false;
+                }
+                started_by
             };
-            let Some(dispatcher) = self.session_of_actor(above).await else {
-                return false;
-            };
-            if self
-                .store
-                .for_profile(profile)
-                .session(&dispatcher)
-                .await
-                .is_none()
-            {
-                return false;
-            }
-            if dispatcher == *caller {
+            if above == *caller {
                 return true;
             }
-            at = dispatcher;
+            at = above;
         }
         false
     }

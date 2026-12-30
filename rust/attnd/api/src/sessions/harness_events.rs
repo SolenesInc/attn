@@ -3,8 +3,8 @@ use std::time::SystemTime;
 
 use attn_harness::Error;
 use attn_harness::harness::{
-    Adoption, Choice, Compaction, Events, ModelCall, Move, PickTurn, Prompt, Reach, Receipt,
-    Reporter, ToolUse, TurnEvent, TurnUse,
+    Choice, Compaction, Events, ModelCall, Move, PickTurn, Prompt, Reach, Receipt, Reporter,
+    StartedConversation, ToolUse, TurnEvent, TurnUse,
 };
 use attn_protocol::{
     ChatUnreadMessage, ChatUnreadReturnMessage, ClaudeModReachReportMessage, InboxRingRecord,
@@ -117,8 +117,8 @@ impl Events for HarnessEvents {
         })
     }
 
-    fn adopted(&self, adoption: Adoption) -> BoxFuture<'_, Option<Receipt>> {
-        Box::pin(async move { self.d().adopt_server_conversation(adoption).await })
+    fn started(&self, started: StartedConversation) -> BoxFuture<'_, Option<Receipt>> {
+        Box::pin(async move { self.d().start_server_conversation(started).await })
     }
 
     fn compaction<'a>(&'a self, session: &'a str, compaction: Compaction) -> BoxFuture<'a, ()> {

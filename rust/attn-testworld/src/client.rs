@@ -4,9 +4,10 @@ use std::path::{Path, PathBuf};
 
 use attn_protocol::{
     CommandRefusal, DelegateAssignment, DelegateMessage, DelegateResult, DelegateStatusMessage,
-    DelegationOperation, InjectTestSessionMessage, QueryMessage, QuickCaptureSendMessage, Response,
-    RunCommandMessage, SenderPairMessage, SenderPairingRequest, Session, SetSessionResumeIDMessage,
-    StateMessage, StopMessage, UnregisterMessage,
+    DelegationOperation, InjectTestSessionMessage, InjectTestStartedConversationMessage,
+    QueryMessage, QuickCaptureSendMessage, Response, RunCommandMessage, SenderPairMessage,
+    SenderPairingRequest, Session, SetSessionResumeIDMessage, StateMessage, StopMessage,
+    UnregisterMessage,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -147,7 +148,7 @@ impl Client {
         task: &str,
     ) -> DelegateResult {
         std::fs::create_dir_all(cwd).unwrap();
-        let operation = self.ended_delegation(&DelegateMessage {
+        self.delegate_request(&DelegateMessage {
             source_session_id: Some(session.into()),
             agent: Some(harness.into()),
             kind: Some(kind.into()),
@@ -159,9 +160,18 @@ impl Client {
                 ..DelegateAssignment::default()
             },
             ..DelegateMessage::new()
-        });
+        })
+    }
+
+    pub fn delegate_request(&self, delegation: &DelegateMessage) -> DelegateResult {
+        let operation = self.ended_delegation(delegation);
         let failure = operation.failure;
-        (operation.result).unwrap_or_else(|| panic!("delegate {task:?}: {failure:?}"))
+        (operation.result).unwrap_or_else(|| {
+            panic!(
+                "delegate {:?}: {failure:?}",
+                delegation.assignment.brief.as_deref().unwrap_or("")
+            )
+        })
     }
 
     /// Why the daemon refuses a command of the CLI. An accepted one fails the test.
@@ -256,5 +266,25 @@ impl Client {
             id: id.into(),
             ..UnregisterMessage::new()
         });
+    }
+
+    pub fn try_start_server_conversation(
+        &self,
+        parent: &str,
+        conversation: &str,
+        title: Option<&str>,
+        resume: bool,
+    ) -> Result<(), String> {
+        let answer = self.answer(&InjectTestStartedConversationMessage {
+            parent_session_id: parent.into(),
+            conversation: conversation.into(),
+            title: title.map(Into::into),
+            resume: Some(resume),
+            ..InjectTestStartedConversationMessage::new()
+        });
+        answer
+            .ok
+            .then_some(())
+            .ok_or_else(|| answer.error.unwrap_or_default())
     }
 }
