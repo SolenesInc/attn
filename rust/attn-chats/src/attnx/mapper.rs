@@ -4,22 +4,16 @@ use std::sync::Arc;
 use attn_foundation::launchmodel::LaunchModel;
 use attn_harness::Error;
 use attn_harness::chatlog::{
-    Add, CallStatus, Change, Data, End, Entry, Failure, FailureKind, Input, InputChange, Notice,
-    NoticeEvent, SessionRef, SlashCommand,
+    Add, Change, Data, FailureKind, Input, Notice, NoticeEvent, SessionRef,
 };
-use attn_harness::harness::{BotTold, Voice};
 use attn_rt::{CancelCtx, gojson, golang, pausepoint};
 use futures_util::future::BoxFuture;
 
 use super::Attnx;
-use super::keys::{GO, Provider};
-use super::state::{Config, Offered, Saved, Sending, Steering};
-use super::wire::{Command, Message, Mode, ModelRef, PROTOCOL_VERSION, Skill};
-use crate::chat::{
-    self, Chat, Compaction, Convergence, Drift, Exit, Got, PumpOptions, Pumping, ReconcilePlan,
-    Spawn, Spawning, Step, Tail, TailOptions, Turn, Watching, given_back, is_open, not_started,
-    pump, unsent,
-};
+use super::state::{Config, Offered, Saved};
+use super::stream::{Stream, StreamContext, StreamStep};
+use super::wire::{Command, Message, PROTOCOL_VERSION};
+use crate::chat::{self, Chat, Exit, Got, Spawn, Spawning, Step};
 use crate::{approval, points};
 
 /// How often in a row attn starts an attnx again that ends in the middle of a run and stores nothing. Receipt: attnx itself
@@ -31,56 +25,30 @@ const MAX_CUT: i64 = 10;
 const TOO_OLD: &str =
     "this attnx is too old for a chat that went back to an earlier message, so it needs an update";
 
-const QUEUED: &str = "queued";
-const UNANSWERED: &str = "unanswered";
-const KIND_SKILL: &str = "skill";
-
 pub(super) struct Mapper {
-    pub(super) chat: Arc<Chat>,
+    pub(super) main: Stream,
     pub(super) attnx: Arc<Attnx>,
     journal: String,
     /// The state that the last step left.
     cached: Option<Saved>,
-    pub(super) tail: Tail,
-    pub(super) turn: Turn,
-    /// Whether no end of a run follows the newest compaction in the log.
-    pub(super) compacting: bool,
-}
-
-struct Watch<'a> {
-    session: &'a str,
-    compacting: &'a mut bool,
-}
-
-impl Watching for Watch<'_> {
-    fn observed(&mut self, entry: &Entry, _: bool, _: &mut Turn) {
-        if matches!(&*entry.data, Data::End(_)) {
-            *self.compacting = false;
-        } else if Compaction::recover(self.session, entry).is_some() {
-            *self.compacting = true;
-        }
-    }
 }
 
 impl Mapper {
     pub(super) fn new(chat: Arc<Chat>, attnx: Arc<Attnx>) -> Mapper {
         Mapper {
-            chat,
+            main: Stream::new(chat),
             attnx,
             journal: String::new(),
             cached: None,
-            tail: Tail::default(),
-            turn: Turn::default(),
-            compacting: false,
         }
     }
 
     async fn read(&mut self, st: &mut Step) -> Result<(), Error> {
-        let ctx = self.chat.host().life().ctx().clone();
+        let ctx = self.main.chat.host().life().ctx().clone();
         let saved = self.state(&st.head.journal.host).await?;
-        self.sync(&saved.session, st.head.position).await?;
-        self.turn.cancelled = self.turn.open && saved.stopping;
-        let mut fx = Fx {
+        self.main.sync(&saved.session, st.head.position).await?;
+        self.main.sync_stopping(&saved.stream);
+        let mut drv = DriverStep {
             config: Config::at(&st.head),
             stored: st.stored.clone(),
             s: saved,
@@ -91,69 +59,38 @@ impl Mapper {
             m: self,
             st,
         };
-        for got in std::mem::take(&mut fx.st.got) {
-            (fx.got_at, fx.end) = (got.at, got.end);
+        for got in std::mem::take(&mut drv.st.got) {
+            (drv.got_at, drv.end) = (got.at, got.end);
             match got.what {
-                Got::Exited(exit) => fx.exited(exit).await,
+                Got::Exited(exit) => drv.exited(exit).await,
                 Got::Line { unterminated, .. } if unterminated => {}
-                Got::Line { text, .. } => fx.line(&text).await,
+                Got::Line { text, .. } => drv.line(&text).await,
             }
         }
-        (fx.got_at, fx.end) = (0, 0);
-        let is_ready = fx.exit.is_none() && fx.s.opened && !fx.s.refused;
-        if is_ready && !fx.s.session.is_empty() && !fx.config.stop_on_open {
-            approval::answer(&mut fx).await;
-            fx.configure().await?;
-            fx.pump(&ctx).await?;
-            fx.ask_beside().await;
+        (drv.got_at, drv.end) = (0, 0);
+        let is_ready = drv.is_ready();
+        if is_ready && !drv.s.session.is_empty() && !drv.config.stream.stop_on_open {
+            approval::answer(&mut drv.main_stream()).await;
+            drv.configure().await?;
+            drv.main_stream().pump(&ctx).await?;
+            drv.main_stream().ask_beside().await;
         }
-        if let Some(err) = fx.failure.take() {
+        if let Some(err) = drv.failure.take() {
             return Err(err);
         }
-        let is_ready = fx.exit.is_none() && fx.s.opened && !fx.s.refused;
-        let rests = !fx.m.turn.open && fx.stored.is_empty() && fx.s.background.is_empty();
-        fx.st.idle(is_ready && rests);
-        fx.st.set_background(fx.s.background.clone());
-        let (open, exited) = (fx.m.turn.open, fx.exit.is_some());
-        let turn = &mut fx.m.turn;
-        turn.report_activity(fx.st, open, exited, false, &fx.stored)
-            .await;
-        fx.st.compacting(is_open(fx.m.tail.compaction()));
-        fx.save()
+        let is_ready = drv.is_ready();
+        let exited = drv.exit.is_some();
+        drv.main_stream().finish(is_ready, exited).await;
+        drv.save()
     }
 
     async fn state(&mut self, journal: &str) -> Result<Saved, Error> {
         if let Some(cached) = self.cached.as_ref().filter(|_| self.journal == journal) {
             return Ok(cached.clone());
         }
-        let raw = self.chat.log().state().await?;
+        let raw = self.main.chat.log().state().await?;
         self.journal = journal.into();
         Saved::decode(&raw)
-    }
-
-    async fn sync(&mut self, session: &str, position: i64) -> Result<(), Error> {
-        let opts = TailOptions {
-            open_on_output: true,
-            track_all_calls: true,
-            load_running_calls: true,
-        };
-        let mut watch = Watch {
-            session,
-            compacting: &mut self.compacting,
-        };
-        let (chat, turn) = (&self.chat, &mut self.turn);
-        let synced = self
-            .tail
-            .sync(chat, session, position, turn, opts, &mut watch)
-            .await;
-        self.reopen_asked_compaction();
-        synced
-    }
-
-    async fn is_working(&mut self) -> Result<bool, Error> {
-        let head = self.chat.log().head().await?;
-        self.sync(&head.agent_session, 0).await?;
-        Ok(self.turn.open)
     }
 }
 
@@ -171,11 +108,11 @@ impl chat::Mapper for Mapper {
     }
 
     fn working<'a>(&'a mut self, _: &'a CancelCtx) -> BoxFuture<'a, Result<bool, Error>> {
-        Box::pin(self.is_working())
+        Box::pin(self.main.is_working())
     }
 
     fn steers<'a>(&'a mut self, _: &'a CancelCtx) -> BoxFuture<'a, Result<bool, Error>> {
-        Box::pin(self.is_working())
+        Box::pin(self.main.is_working())
     }
 
     /// attnx keeps the turns that leave in the same file, as a conversation that the chat's config names.
@@ -219,25 +156,46 @@ impl chat::Mapper for Mapper {
 }
 
 /// One step of the chat, with what it sends and changes.
-pub(super) struct Fx<'a> {
-    pub(super) m: &'a mut Mapper,
-    pub(super) st: &'a mut Step,
-    pub(super) s: Saved,
-    pub(super) config: Config,
-    pub(super) stored: Vec<Input>,
+struct DriverStep<'a> {
+    m: &'a mut Mapper,
+    st: &'a mut Step,
+    s: Saved,
+    config: Config,
+    stored: Vec<Input>,
     /// The time and the end in the journal of the line that is read, and zeros past the last.
     got_at: i64,
-    pub(super) end: i64,
+    end: i64,
     exit: Option<Exit>,
     failure: Option<Error>,
 }
 
-impl Fx<'_> {
-    pub(super) fn fail(&mut self, err: Error) {
-        self.failure.get_or_insert(err);
+impl DriverStep<'_> {
+    fn is_ready(&self) -> bool {
+        self.exit.is_none() && self.s.opened && !self.s.refused
     }
 
-    pub(super) fn at(&self) -> i64 {
+    fn main_stream(&mut self) -> StreamStep<'_> {
+        StreamStep {
+            stream: &mut self.m.main,
+            st: self.st,
+            state: &mut self.s.stream,
+            config: &mut self.config.stream,
+            stored: &mut self.stored,
+            failure: &mut self.failure,
+            ctx: StreamContext {
+                attnx: &self.m.attnx,
+                session: &self.s.session,
+                models: &self.config.models,
+                keys: &self.s.keys,
+                release: &self.s.release,
+                opened: self.s.opened,
+            },
+            got_at: self.got_at,
+            end: self.end,
+        }
+    }
+
+    fn at(&self) -> i64 {
         match self.got_at {
             0 => self.st.now(),
             at => at,
@@ -258,64 +216,31 @@ impl Fx<'_> {
         Ok(())
     }
 
-    pub(super) fn send(&mut self, command: &Command) {
-        self.st.send(command.encode());
-    }
-
-    async fn submit(&mut self, sending: Sending) -> Result<(), Error> {
-        let line = self.m.submission(&sending).await?;
-        self.st.send(line);
-        self.s.sending.push(sending);
-        Ok(())
-    }
-
     async fn line(&mut self, line: &[u8]) {
         let message: Message = match gojson::parse(line) {
             Ok(message) => message,
             Err(err) => {
                 let line = format!("attnx wrote a line attn cannot read: {err}");
-                return self.m.chat.logf(&line);
+                return self.m.main.chat.logf(&line);
             }
         };
         if self.s.refused && !self.s.opened {
             return;
         }
-        if self.config.stop_on_open {
-            match &message.kind[..] {
-                "item" | "text" | "answer" => return,
-                "status" => {
-                    self.config.stop_on_open = message.working;
-                    return;
-                }
-                _ => {}
-            }
-        }
         match &message.kind[..] {
             "problem" => self.problem(message),
             "opened" => self.opened(message).await,
-            "skills" => self.skills(message.skills),
             "lost" => self.lost(message).await,
             "refused" if self.s.opened => {
                 let line = format!("attnx refused a command: {}", message.why);
-                self.m.chat.logf(&line);
+                self.m.main.chat.logf(&line);
             }
             "refused" => self.refuse(FailureKind::Unknown, message.why).await,
-            "item" => self.item(&message.id, message.item).await,
-            "text" => self.text(&message.id, message.at, &message.text).await,
-            "answer" => self.answer_holds(message.answer, message.texts),
-            "position" => (self.config.after, self.s.cut) = (message.after, 0),
-            "status" => self.status(message).await,
-            "background" => self.background(&message.calls).await,
-            "submission" => self.submitted(&message),
-            "beside" => self.answered_beside(message),
-            "event" if message.event.event == "modelCalled" => {
-                let call = message.event.model_call();
-                if self.m.turn.open && call.provider == GO && call.payer == Some("balance") {
-                    self.s.balance_paid += call.cost.unwrap_or_default();
+            _ => {
+                if self.main_stream().reduce(message).await {
+                    self.s.cut = 0;
                 }
-                self.st.model_called(self.at(), call);
             }
-            _ => {}
         }
     }
 
@@ -329,39 +254,8 @@ impl Fx<'_> {
                 text,
                 ..Notice::default()
             };
-            self.note(id, said);
+            self.main_stream().note(id, said);
         }
-    }
-
-    fn skills(&mut self, skills: Vec<Skill>) {
-        let commands = skills
-            .into_iter()
-            .filter_map(|skill| {
-                let name = skill.name.trim().trim_start_matches('/').trim();
-                (!name.is_empty()).then(|| SlashCommand {
-                    name: name.into(),
-                    kind: KIND_SKILL.into(),
-                    description: skill.description.trim().into(),
-                    hint: String::new(),
-                })
-            })
-            .collect();
-        let id = format!("cmds/{}/{}", self.st.agent.id, self.end);
-        let harness = self.m.attnx.def.id();
-        let at = self.at();
-        self.m.tail.set_commands(self.st, id, harness, commands, at);
-    }
-
-    fn note(&mut self, id: String, said: Notice) {
-        let at = self.at();
-        self.st.change(Change::Add(Add {
-            id,
-            data: Data::Notice(Notice {
-                event: NoticeEvent::INFO,
-                at,
-                ..said
-            }),
-        }));
     }
 
     async fn opened(&mut self, message: Message) {
@@ -376,37 +270,34 @@ impl Fx<'_> {
             return self.refuse(FailureKind::AttnFailed, TOO_OLD.into()).await;
         }
         self.s.opened = true;
-        self.config.stop_on_open |= std::mem::take(&mut self.s.given_up);
-        self.st.set_agent_session(&self.s.session);
-        self.config.conversation = message.conversation;
-        if needs_conversations {
-            let again = self.m.sent_again(&self.s, &self.config).await;
-            for line in again.unwrap_or_else(|err| {
-                self.fail(err);
-                Vec::new()
-            }) {
-                self.st.send(line);
-            }
-        }
         let models = message.models.iter().map(|offer| Offered {
             id: offer.model().to_string(),
             window: offer.window,
         });
         self.config.models = models.collect();
+        self.main_stream()
+            .opened(message.conversation, needs_conversations)
+            .await;
     }
 
     async fn configure(&mut self) -> Result<(), Error> {
         let (mut want, has) = (self.st.desired.clone(), self.st.applied.clone());
-        let def = &self.m.attnx.def;
-        if self.st.switching() || want.harness != *def.id() || want.model.is_unknown() {
+        if self.st.switching() || want.harness != *self.m.attnx.def.id() || want.model.is_unknown()
+        {
             return Ok(());
         }
-        let model_waits = self.starts_again_for_a_key();
+        let model_waits = self.main_stream().starts_again_for_a_key();
         if model_waits {
             want.model = LaunchModel::recorded(&has.model);
             want.effort.clone_from(&has.effort);
         }
-        let mode = def.modes.get(self.st.permission_mode()).copied();
+        let mode = self
+            .m
+            .attnx
+            .def
+            .modes
+            .get(self.st.permission_mode())
+            .copied();
         if want.model.id() == has.model
             && want.effort == has.effort
             && want.instructions_version == has.instructions_version
@@ -414,123 +305,21 @@ impl Fx<'_> {
         {
             return Ok(());
         }
-        let tools = self.m.chat.tools().await;
+        let tools = self.m.main.chat.tools().await;
         let same_tools = want.tools_hash == has.tools_hash;
         let (setup, mut applied) = self.m.setup(&want, &tools, &self.s.dir, has).await?;
         if !model_waits && same_tools {
             applied.desired_gen = self.st.head.desired_gen;
         }
         self.st.set_applied(applied);
-        self.send(&Command::Configure { setup });
+        self.st.send(Command::Configure { setup }.encode());
         Ok(())
-    }
-
-    fn starts_again_for_a_key(&self) -> bool {
-        self.s.background.is_empty()
-            && Provider::of(self.st.desired.model.id()).is_some_and(|of| {
-                !self.s.keys.iter().any(|key| key == of.id)
-                    || !self
-                        .m
-                        .attnx
-                        .connections
-                        .current_for(of.id, self.st.agent.credentials)
-            })
-    }
-
-    async fn starts_again_for_a_release(&self) -> bool {
-        let kept = self.m.attnx.program.kept().await;
-        !kept.is_empty() && kept != self.s.release && self.s.background.is_empty()
-    }
-
-    async fn status(&mut self, message: Message) {
-        self.s.running = message.working;
-        if let Some(retry) = message.retry
-            && !self.s.retried
-        {
-            self.s.retried = true;
-            let id = format!("retry/{}/{}", self.st.agent.id, self.end);
-            let said = Notice {
-                text: format!("Asking the model again: {}", retry.error),
-                own_work: true,
-                ..Notice::default()
-            };
-            self.note(id, said);
-        }
-        if message.working {
-            self.began_itself();
-        } else if !self.st.ending() {
-            self.withdraw_steers();
-        }
-    }
-
-    /// Takes back the words that the run ended without, so that they start the next one.
-    fn withdraw_steers(&mut self) {
-        for steered in self.s.steering.clone() {
-            let request = steered.request;
-            self.send(&Command::Withdraw { request });
-        }
-    }
-
-    fn submitted(&mut self, message: &Message) {
-        let request = &message.request;
-        if message.status == QUEUED {
-            let sent = self.s.sending.iter_mut();
-            let of_request = sent.filter(|sending| sending.request == *request);
-            of_request.for_each(|sending| sending.taken = true);
-            return;
-        }
-        self.placed(request);
-        if message.status == UNANSWERED && message.entry == 0 {
-            let steering = &mut self.s.steering;
-            steering.retain(|steered| steered.request != *request);
-        }
-    }
-
-    fn placed(&mut self, request: &str) {
-        let sending = &mut self.s.sending;
-        sending.retain(|sending| sending.request != request);
-    }
-
-    /// Notes that attnx stored the request, with each input that it carried into the run.
-    pub(super) async fn read(&mut self, request: &str) {
-        self.placed(request);
-        let steering = std::mem::take(&mut self.s.steering).into_iter();
-        let (carried, others): (Vec<Steering>, Vec<Steering>) =
-            steering.partition(|steered| steered.request == request);
-        self.s.steering = others;
-        let Some(prompt) = carried.first().map(|first| first.input.clone()) else {
-            return;
-        };
-        let at = self.at();
-        for part in carried {
-            let stored = self.stored.iter().find(|stored| stored.id == part.input);
-            if let Some(input) = stored.cloned() {
-                let (turn, told) = (&mut self.m.turn, BotTold::default());
-                turn.take(self.st, &mut self.stored, &input, &prompt, told, at)
-                    .await;
-            }
-        }
     }
 
     async fn exited(&mut self, exit: Exit) {
         self.exit = Some(exit.clone());
-        let interrupted = self.s.background.clone();
-        for task in &interrupted {
-            self.command_ended(&task.id, CallStatus::INTERRUPTED).await;
-        }
-        self.s.background.clear();
-        if self.st.ending() {
-            approval::drop_all(self).await;
-            if self.m.turn.open && self.st.switching() {
-                self.config.stop_on_open = true;
-                let end = End::cut_short("", self.m.tail.unreturned(&self.s.session));
-                self.end_run(format!("end/{}", self.st.agent.id), end);
-            } else {
-                self.s.stopping = self.m.turn.open;
-            }
-            return;
-        }
-        if self.s.refused {
+        let left = self.main_stream().exited().await;
+        if self.st.ending() || self.s.refused {
             return;
         }
         let reason = match () {
@@ -538,11 +327,9 @@ impl Fx<'_> {
             () if exit.stderr.is_empty() => format!("attnx ended with {}", exit.code),
             () => exit.stderr,
         };
-        let unsent = self.s.sending.iter().any(|sending| !sending.taken);
-        let left = self.m.turn.open || unsent || !self.stored.is_empty() || !interrupted.is_empty();
         if left || !self.s.opened {
             let line = format!("agent {} exited: {reason}", self.st.agent.id);
-            self.m.chat.logf(&line);
+            self.m.main.chat.logf(&line);
         }
         if !left {
             return;
@@ -563,55 +350,11 @@ impl Fx<'_> {
             return;
         }
         self.s.refused = true;
-        let failure = Failure::new(kind, &*reason);
-        let refused = End {
-            not_started: !self.s.opened,
-            ..not_started(self.m.attnx.def.id(), &self.st.head, failure.clone())
-        };
-        let message = refused.why();
-        let line = format!("the agent cannot run this chat: {reason}");
-        self.m.chat.logf(&line);
-        approval::drop_all(self).await;
-        if self.m.turn.open {
-            let mut end = End {
-                not_started: refused.not_started,
-                failure: Some(failure),
-                ..End::cut_short(reason, self.m.tail.unreturned(&self.s.session))
-            };
-            for sending in &self.s.sending {
-                if sending.mode == Mode::FollowUp && !sending.taken {
-                    end = refused.clone();
-                    let request = sending.request.clone();
-                    self.st.input(InputChange::MarkUnsent(request));
-                }
-            }
-            if end.stop_reason == refused.stop_reason {
-                let (inputs, entries) = given_back(&self.stored, &refused, self.at());
-                self.gave_back(inputs, entries, &refused);
-            }
-            self.end_run(format!("end/{}", self.st.agent.id), end);
-        }
-        self.s.sending.clear();
-        self.s.steering.clear();
         self.s.cut = 0;
-        self.give_back(&refused);
-        self.st.refuse_start(message);
+        self.main_stream().refuse(kind, reason).await;
         if self.exit.is_none() && !self.st.ending() {
             self.st.stop();
         }
-    }
-
-    fn give_back(&mut self, refused: &End) {
-        let (inputs, entries) = unsent(&self.stored, refused, self.at());
-        self.gave_back(inputs, entries, refused);
-    }
-
-    fn gave_back(&mut self, inputs: Vec<InputChange>, entries: Vec<Change>, refused: &End) {
-        inputs.into_iter().for_each(|input| self.st.input(input));
-        entries.into_iter().for_each(|entry| self.st.change(entry));
-        self.refuse_compactions(&refused.why());
-        self.m.turn.turned |= chat::has_work(&self.stored);
-        self.stored.clear();
     }
 
     async fn lost(&mut self, message: Message) {
@@ -634,159 +377,5 @@ impl Fx<'_> {
         }));
         let why = "attnx had no session to resume".into();
         self.refuse(FailureKind::NotStarted, why).await;
-    }
-
-    pub(super) fn end_run(&mut self, id: String, mut end: End) {
-        if let Some(runs) = ModelRef::of(&self.st.applied.model) {
-            end.model = runs.model;
-        }
-        let end = self.settle_compaction(end);
-        let paid = std::mem::take(&mut self.s.balance_paid);
-        if paid > 0.0 {
-            let amount = if paid < 0.01 {
-                "<$0.01".into()
-            } else {
-                format!("${paid:.2}")
-            };
-            let note = Notice {
-                text: format!(
-                    "OpenCode paid this answer from your balance: {amount}. Go is at its limit, and Use balance is on in OpenCode Console."
-                ),
-                ..Notice::default()
-            };
-            self.note(format!("balance/{id}"), note);
-        }
-        let (harness, at) = (self.m.attnx.def.id(), self.at());
-        self.m.turn.finish(self.st, id, end, at, harness, false);
-        self.m.tail.forget_returned();
-        (self.s.stopping, self.s.retried, self.s.answer) = (false, false, 0);
-        self.s.said.clear();
-    }
-
-    async fn pump(&mut self, ctx: &CancelCtx) -> Result<(), Error> {
-        if !self.m.turn.open
-            && !self.st.switching()
-            && !self.st.holds_back()
-            && self.s.steering.is_empty()
-            && let Some(input) = chat::next_input(&self.stored)
-        {
-            let attnx = &self.m.attnx;
-            let voice = if input.from.is_some() {
-                Voice::Attn
-            } else {
-                Voice::User
-            };
-            let reason = match attnx
-                .connections
-                .snapshot(attnx.offered_models(ctx, false))
-                .await
-            {
-                Err(why) => Some(Failure::from_error(&why, FailureKind::NotStarted)),
-                Ok(snapshot) => snapshot.refusal(
-                    self.st.desired.model.id(),
-                    chat::millis_of(attnx.host.clock().wall()) / 1000,
-                    self.m.chat.sends_anyway(&input.id),
-                    voice,
-                ),
-            };
-            if let Some(why) = reason {
-                let end = not_started(attnx.def.id(), &self.st.head, why);
-                self.give_back(&end);
-                return Ok(());
-            }
-        }
-        let opts = PumpOptions {
-            ready: true,
-            active_turn: self.m.turn.open,
-            can_send_while_open: false,
-            steers: self.m.turn.compact.is_empty(),
-            unanswered: self.s.steering_inputs(),
-            stop_on_switch: true,
-        };
-        let mut stored = std::mem::take(&mut self.stored);
-        let pumped = pump(self, ctx, &mut stored, opts).await;
-        self.stored = stored;
-        pumped
-    }
-}
-
-impl Pumping for Fx<'_> {
-    fn turn(&mut self) -> (&mut Turn, &mut Step) {
-        (&mut self.m.turn, self.st)
-    }
-
-    async fn cancel_holds(&mut self) {
-        approval::cancel(self).await;
-    }
-
-    async fn send_cancel(&mut self) -> Result<bool, Error> {
-        self.s.stopping = true;
-        self.send(&Command::Stop);
-        Ok(true)
-    }
-
-    async fn steer(
-        &mut self,
-        _: &mut Vec<Input>,
-        prompt: Input,
-        parts: Vec<Input>,
-    ) -> Result<(), Error> {
-        let request = format!("{}/{}", prompt.id, self.st.head.position);
-        self.s
-            .steering
-            .extend(parts.into_iter().map(|part| Steering {
-                input: part.id,
-                request: request.clone(),
-            }));
-        self.submit(Sending {
-            request,
-            text: prompt.text,
-            pictures: prompt.pictures,
-            mode: Mode::Steers,
-            ..Sending::default()
-        })
-        .await
-    }
-
-    async fn reconcile(&mut self, drift: Drift, _: bool, _: bool) -> Result<ReconcilePlan, Error> {
-        let starts_again = (drift.tools && self.s.background.is_empty())
-            || self.starts_again_for_a_key()
-            || self.starts_again_for_a_release().await;
-        Ok(match starts_again {
-            true => Convergence::RestartWhenIdle.into(),
-            false => Convergence::Converged.into(),
-        })
-    }
-
-    async fn send(
-        &mut self,
-        prompt: &Input,
-        _: &ReconcilePlan,
-        preface: &str,
-    ) -> Result<(), Error> {
-        let request = prompt.id.clone();
-        if !prompt.compact.is_empty() {
-            let (session, now) = (&self.s.session, self.st.now());
-            let started = self.st.start_asked_compaction(session, prompt, 0, now);
-            self.m.tail.set_compaction(Some(started));
-            let compacts = Sending {
-                request,
-                compacts: true,
-                ..Sending::default()
-            };
-            return self.submit(compacts).await;
-        }
-        let text = match preface.is_empty() {
-            true => prompt.text.clone(),
-            false => [preface, &prompt.text].join("\n\n"),
-        };
-        self.submit(Sending {
-            request,
-            text,
-            pictures: prompt.pictures.clone(),
-            mode: Mode::FollowUp,
-            ..Sending::default()
-        })
-        .await
     }
 }

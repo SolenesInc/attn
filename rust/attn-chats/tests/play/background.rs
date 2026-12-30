@@ -328,6 +328,59 @@ pub async fn attnx_restarted_mid_run(stage: &mut Stage) {
     assert!(background_notices(&rows).is_empty(), "{rows:?}");
 }
 
+pub async fn attnx_ended_before_run_starts(stage: &mut Stage) {
+    let mut play = AttnxPlay::launched(stage).await;
+    play.deliver().await;
+    play.until("turn 1 never began", |play| {
+        play.attnx.works() && play.rows_of("user") == 1
+    })
+    .await;
+    let command = play.attnx.run_in_background(json!({
+        "command": "cargo test",
+        "description": "Run tests",
+        "background": true,
+    }));
+    play.attnx.says_text("Started.");
+    play.attnx.end("answered");
+    play.until("turn 1 never ended with background running", |play| {
+        play.rows_of("end") == 1 && play.background_count() == 1
+    })
+    .await;
+
+    play.deliver().await;
+    let mut pending_reads = Vec::new();
+    loop {
+        pending_reads.extend(play.stage.new_reads());
+        let sent = pending_reads.iter().any(|line| line["type"] == "submit");
+        if sent && play.rows_of("user") == 2 {
+            break;
+        }
+        let event = tokio::time::timeout(STUCK, play.stage.events.recv()).await;
+        let event =
+            event.unwrap_or_else(|_| panic!("turn 2 submit never arrived: {:?}", play.stage.log));
+        play.stage.take(event.unwrap()).await;
+    }
+
+    play.attnx.finish_background(&command, "done");
+    play.attnx.says_text("The tests pass.");
+    play.attnx.end("answered");
+    for line in pending_reads {
+        assert!(play.attnx.hears(&line), "attnx ended at {line}");
+    }
+    play.attnx.says_text("Answered.");
+    play.attnx.end("answered");
+    play.until("turn 2 never ended", |play| {
+        play.rows_of("end") == 2 && play.background_count() == 0
+    })
+    .await;
+    let rows = play.rows().await;
+    assert_eq!(
+        background_notices(&rows),
+        ["Run tests finished"],
+        "{rows:?}"
+    );
+}
+
 pub async fn claude_fallback(stage: &mut Stage) {
     stage.sees_rests = true;
     stage.replies = Some(|line| match line["type"].as_str() {

@@ -744,6 +744,13 @@ async fn attnx_says_nothing_of_a_command_that_ends_in_a_run_that_a_restarted_dae
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn attnx_notices_a_command_that_ends_after_input_is_sent_before_attnx_starts_its_run() {
+    let mut stage = Stage::new("attnx", None);
+    background::attnx_ended_before_run_starts(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn attnx_skills_populate_update_deduplicate_clear_and_reset_on_switch() {
     let mut stage = Stage::new("attnx", None);
     let mut agent = attnx::opencode(&mut stage, "opencode-go").await;

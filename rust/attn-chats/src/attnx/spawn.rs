@@ -11,9 +11,9 @@ use serde::Serialize;
 use super::items::{CODEMODE, EVERY_TOOL, FILE_TOOLS, STOP_TOOL};
 use super::keys::only_from_attn;
 use super::mapper::Mapper;
-use super::state::{Config, Saved, Sending};
-use super::wire::{Command, ModelRef, PROTOCOL_VERSION, Part, Setup};
-use crate::chat::{Block, Reach, Spawn, Spawning, Tools, blocks};
+use super::state::{Config, Saved};
+use super::wire::{Command, ModelRef, PROTOCOL_VERSION, Setup};
+use crate::chat::{Reach, Spawn, Spawning, Tools};
 
 pub(super) const MCP_SERVERS_ENV: &str = "ATTNX_MCP_SERVERS";
 
@@ -84,12 +84,12 @@ impl Mapper {
         ctx: &CancelCtx,
         spawning: Spawning,
     ) -> Result<Spawn, Error> {
-        let (chat, attnx) = (&self.chat, &self.attnx);
+        let (chat, attnx) = (&self.main.chat, &self.attnx);
         let head = chat.log().head().await?;
         let raw = chat.log().state().await?;
         let mut state = Saved::decode(&raw)?;
         let has_session = head.open_from.is_none() && !head.agent_session.is_empty();
-        state.given_up |= has_session && raw.is_empty();
+        state.stream.given_up |= has_session && raw.is_empty();
         match (&head.open_from, &head.agent_session[..]) {
             (Some(from), _) => state.session.clone_from(&from.session),
             (None, "") => {
@@ -101,7 +101,7 @@ impl Mapper {
             (None, session) => state.session = session.into(),
         }
         state.dir.clone_from(&spawning.dir);
-        (state.opened, state.refused, state.running) = (false, false, false);
+        (state.opened, state.refused, state.stream.running) = (false, false, false);
         let executable = attnx.executable().await?;
         let tools = chat.tools().await;
         let applied = Applied {
@@ -122,17 +122,17 @@ impl Mapper {
         let folder = chat.folder();
         files::run(move |fs| filepath::mkdir_all(fs, &folder, 0o700)).await?;
         let mut config = Config::at(&head);
-        config.stop_on_open |= state.given_up;
+        config.stream.stop_on_open |= state.stream.given_up;
         let open = Command::Open {
             protocol: PROTOCOL_VERSION,
-            conversation: config.conversation,
-            after: config.after,
+            conversation: config.stream.conversation,
+            after: config.stream.after,
             fork: head.open_from.is_some(),
             setup,
         };
         let mut out = vec![open.encode()];
         if !config.needs_conversations(&head) {
-            out.extend(self.sent_again(&state, &config).await?);
+            out.extend(self.main.sent_again(&state.stream, &config.stream).await?);
         }
         let database = format!("{}.db", state.session);
         let database = filepath::join(&[&chat.folder(), &database]);
@@ -147,22 +147,6 @@ impl Mapper {
         })
     }
 
-    /// What the agent before this one was given and may not have stored.
-    pub(super) async fn sent_again(
-        &self,
-        state: &Saved,
-        config: &Config,
-    ) -> Result<Vec<String>, Error> {
-        let mut out = Vec::new();
-        for again in &state.sending {
-            out.push(self.submission(again).await?);
-        }
-        if state.stopping || config.stop_on_open {
-            out.push(Command::Stop.encode());
-        }
-        Ok(out)
-    }
-
     async fn env(&self, mut own: Vec<String>, tools: Tools) -> Result<Vec<String>, Error> {
         if let Some(servers) = mcp_servers(tools)? {
             own.push(format!("{MCP_SERVERS_ENV}={servers}"));
@@ -170,7 +154,7 @@ impl Mapper {
         let host = &self.attnx.host;
         let in_attn = Agent {
             name: self.attnx.def.id().clone(),
-            caller: chat_anchor(self.chat.id()).to_string(),
+            caller: chat_anchor(self.main.chat.id()).to_string(),
             attn: files::outside(launchenv::active_attn_executable).await,
             routing: host.spawn_routing_env(),
             own,
@@ -191,7 +175,7 @@ impl Mapper {
         let sessions = self.attnx.host.sessions();
         let has_attn = tools.attn.is_some();
         let (text, version) = sessions
-            .instructions(self.chat.id(), has_attn, &tools.launch_map)
+            .instructions(self.main.chat.id(), has_attn, &tools.launch_map)
             .await;
         let mode = def.permission_mode(&desired.permission_mode);
         let mut applied = Applied {
@@ -227,34 +211,5 @@ impl Mapper {
             applied.effort.clone_from(&desired.effort);
         }
         Ok((setup, applied))
-    }
-
-    /// The line that gives attnx the words, or that has it compact.
-    pub(super) async fn submission(&self, sending: &Sending) -> Result<String, Error> {
-        let request = sending.request.clone();
-        if sending.compacts {
-            return Ok(Command::Compact { request }.encode());
-        }
-        let blocks = blocks(self.chat.log(), &sending.text, &sending.pictures).await?;
-        let parts = blocks.into_iter().map(|block| match block {
-            Block::Text(text) => Part::Text { text },
-            Block::Picture { media_type, data } => Part::Image {
-                data,
-                mime_type: media_type,
-            },
-        });
-        let mut content: Vec<Part> = parts.collect();
-        if content.is_empty() {
-            content.push(Part::Text {
-                text: String::new(),
-            });
-        }
-        let mode = sending.mode;
-        let submit = Command::Submit {
-            request,
-            content,
-            mode,
-        };
-        Ok(submit.encode())
     }
 }

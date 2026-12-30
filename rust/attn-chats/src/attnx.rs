@@ -12,6 +12,7 @@ mod mapper;
 mod releases;
 mod spawn;
 mod state;
+mod stream;
 mod wire;
 
 use std::sync::{Arc, OnceLock};

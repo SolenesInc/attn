@@ -27,6 +27,16 @@ pub(super) struct Saved {
     pub(super) opened: bool,
     #[serde(skip_serializing_if = "is_default")]
     pub(super) refused: bool,
+    /// How many agents in a row ended in the middle of a run and stored nothing.
+    #[serde(skip_serializing_if = "is_default")]
+    pub(super) cut: i64,
+    #[serde(flatten)]
+    pub(super) stream: StreamState,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub(super) struct StreamState {
     /// What attnx was given and has not stored. The next agent is given it again.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(super) sending: Vec<Sending>,
@@ -52,9 +62,6 @@ pub(super) struct Saved {
     pub(super) retried: bool,
     #[serde(skip_serializing_if = "is_default")]
     pub(super) balance_paid: f64,
-    /// How many agents in a row ended in the middle of a run and stored nothing.
-    #[serde(skip_serializing_if = "is_default")]
-    pub(super) cut: i64,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(super) background: Vec<BackgroundTask>,
 }
@@ -103,10 +110,26 @@ impl Saved {
     pub(super) fn encode(&self) -> Result<Vec<u8>, Error> {
         Ok(golang::json(self)?.into_bytes())
     }
+}
 
+impl StreamState {
     pub(super) fn steering_inputs(&self) -> Vec<String> {
         let steering = self.steering.iter();
         steering.map(|steered| steered.input.clone()).collect()
+    }
+
+    pub(super) fn has_unsent(&self) -> bool {
+        self.sending.iter().any(|sending| !sending.taken)
+    }
+
+    pub(super) fn reset_for_run_end(&mut self) {
+        (self.stopping, self.retried, self.answer) = (false, false, 0);
+        self.said.clear();
+    }
+
+    pub(super) fn clear_after_refusal(&mut self) {
+        self.sending.clear();
+        self.steering.clear();
     }
 }
 
@@ -132,10 +155,9 @@ impl Place {
     }
 }
 
-/// What the agents of a chat said of themselves, which outlives each of them.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
-pub(super) struct Config {
+pub(super) struct StreamConfig {
     /// The chat left in the middle of a run, which attnx stops once it opens the session again.
     #[serde(skip_serializing_if = "is_default")]
     pub(super) stop_on_open: bool,
@@ -145,6 +167,29 @@ pub(super) struct Config {
     /// The place in attnx's own log up to which this chat has it.
     #[serde(skip_serializing_if = "is_default")]
     pub(super) after: i64,
+}
+
+impl StreamConfig {
+    pub(super) fn of_new_session(self) -> StreamConfig {
+        StreamConfig {
+            stop_on_open: false,
+            conversation: 0,
+            after: 0,
+        }
+    }
+
+    /// Whether attnx has to open another conversation than the first. An older attnx opens the first one all the same.
+    pub(super) fn needs_conversations(&self, head: &Head) -> bool {
+        head.open_from.is_some() || self.conversation > FIRST_CONVERSATION
+    }
+}
+
+/// What the agents of a chat said of themselves, which outlives each of them.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub(super) struct Config {
+    #[serde(flatten)]
+    pub(super) stream: StreamConfig,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(super) models: Vec<Offered>,
     /// The problems of each MCP server that the chat shows. attnx reports all of them again each time it starts.
@@ -175,9 +220,11 @@ impl Config {
                     after,
                 } = Place::named(&from.at);
                 Config {
-                    stop_on_open: false,
-                    conversation,
-                    after,
+                    stream: StreamConfig {
+                        stop_on_open: false,
+                        conversation,
+                        after,
+                    },
                     ..config
                 }
             }
@@ -188,21 +235,18 @@ impl Config {
 
     pub(super) fn of_new_session(self) -> Config {
         Config {
-            stop_on_open: false,
-            conversation: 0,
-            after: 0,
+            stream: self.stream.of_new_session(),
             ..self
         }
     }
 
-    /// Whether attnx has to open another conversation than the first. An older attnx opens the first one all the same.
     pub(super) fn needs_conversations(&self, head: &Head) -> bool {
-        head.open_from.is_some() || self.conversation > FIRST_CONVERSATION
+        self.stream.needs_conversations(head)
     }
+}
 
-    /// The context window of the model, and zero when attnx did not say.
-    pub(super) fn window(&self, model: &str) -> i64 {
-        let offered = self.models.iter().find(|offered| offered.id == model);
-        offered.map_or(0, |offered| offered.window)
-    }
+/// The context window of the model, and zero when attnx did not say.
+pub(super) fn model_window(models: &[Offered], model: &str) -> i64 {
+    let offered = models.iter().find(|offered| offered.id == model);
+    offered.map_or(0, |offered| offered.window)
 }

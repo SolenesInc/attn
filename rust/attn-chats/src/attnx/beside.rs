@@ -1,12 +1,12 @@
-use super::mapper::Fx;
+use super::stream::StreamStep;
 use super::wire::{ANSWERED, Command, Message, ModelRef};
 
 const TOO_OLD: &str = "this attnx is too old to write a summary, so it needs an update";
 
-impl Fx<'_> {
+impl StreamStep<'_> {
     /// Asks what waits to be asked beside the conversation, once attnx has nothing to do.
     pub(super) async fn ask_beside(&mut self) {
-        let rests = !self.m.turn.open && self.stored.is_empty();
+        let rests = !self.stream.turn.open && self.stored.is_empty();
         if !rests || self.st.ending() || self.st.switching() {
             return;
         }

@@ -215,10 +215,25 @@ impl Harness {
         if off.is_err() && !req.keeps_failed_start {
             return off;
         }
-        let mut chat = self.asked(&req.session).await?;
+        let chat = self.lookup_launch_chat(ctx, &req.session).await?;
+        self.launch_chat_process(ctx, &chat, req, off).await
+    }
+
+    async fn lookup_launch_chat(&self, ctx: &CancelCtx, session: &str) -> Result<Arc<Chat>, Error> {
+        let chat = self.asked(session).await?;
         if chat.has_gone(ctx).await? {
-            chat = self.chat(&req.session).await?;
+            return self.chat(session).await;
         }
+        Ok(chat)
+    }
+
+    async fn launch_chat_process(
+        &self,
+        ctx: &CancelCtx,
+        chat: &Arc<Chat>,
+        req: LaunchRequest,
+        off: Result<(), Error>,
+    ) -> Result<(), Error> {
         let sessions = self.host().sessions();
         sessions
             .begin_launch(&req.session, "", chat.epoch(), "")
@@ -269,10 +284,16 @@ impl Harness {
         if let Some(chat) = chats.get(session) {
             return Ok(chat.clone());
         }
+        let chat = self.open_chat_handle(session).await?;
+        chats.insert(session.into(), chat.clone());
+        Ok(chat)
+    }
+
+    async fn open_chat_handle(&self, session: &str) -> Result<Arc<Chat>, Error> {
         let store = (self.0.deps.log)().await?;
         let log = store.chat(session);
         let rested = log.last_end().await?;
-        let chat = Arc::new(Chat {
+        Ok(Arc::new(Chat {
             h: self.clone(),
             id: session.into(),
             log,
@@ -292,9 +313,7 @@ impl Harness {
             started: ShortMutex::default(),
             first_step_over: ShortMutex::new(watch::Sender::new(true)),
             gone: watch::Sender::default(),
-        });
-        chats.insert(session.into(), chat.clone());
-        Ok(chat)
+        }))
     }
 
     pub(super) async fn forget(&self, chat: &Arc<Chat>) {

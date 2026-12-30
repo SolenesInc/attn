@@ -11,8 +11,8 @@ use attn_rt::golang;
 use serde::{Deserialize, Serialize};
 
 use super::compaction::{COMPACTED, NOTHING_TO_COMPACT};
-use super::mapper::Fx;
 use super::state::{Place, Said};
+use super::stream::StreamStep;
 use super::wire::{ANSWERED, Command, Decided, Item, Mode};
 use crate::approval::{self, Decision, Port};
 use crate::chat::{
@@ -96,22 +96,22 @@ fn diff_of(unified: &str) -> Diff {
     patch(&shown.collect::<Vec<_>>())
 }
 
-impl Fx<'_> {
+impl StreamStep<'_> {
     pub(super) async fn item(&mut self, id: &str, item: Item) {
-        if entry_of(id) <= self.s.ended {
+        if entry_of(id) <= self.state.ended {
             return;
         }
         match &item.kind[..] {
             "user" => {
-                self.s.running = true;
+                self.state.running = true;
                 self.read(&item.request).await;
             }
             "text" => self.say(id, Words::Assistant, &item.text),
             "thinking" => self.say(id, Words::Reasoning, &item.text),
             "call" => self.call(id, item).await,
             "background" => {
-                if !self.s.running {
-                    let entry = call_id(&self.s.session, &item.call);
+                if !self.state.running {
+                    let entry = call_id(self.ctx.session, &item.call);
                     self.command_ended(&entry, status_of(&item.end)).await;
                 }
             }
@@ -122,13 +122,13 @@ impl Fx<'_> {
     }
 
     pub(super) fn began(&mut self) {
-        self.s.running = true;
-        self.m.turn.begin_own(false);
+        self.state.running = true;
+        self.stream.turn.begin_own(false);
     }
 
     /// Opens the run that attnx started by itself.
     pub(super) fn began_itself(&mut self) {
-        if !self.m.turn.open {
+        if !self.stream.turn.open {
             let id = format!("own/{}/{}", self.st.agent.id, self.end);
             let data = Words::Assistant.entry("", self.at());
             self.st.change(Change::Add(Add { id, data }));
@@ -138,7 +138,7 @@ impl Fx<'_> {
 
     fn goes_on_with_words(&self, end: &str) -> bool {
         let goes_on = matches!(end, ANSWERED | COMPACTED | NOTHING_TO_COMPACT);
-        let mut sending = self.s.sending.iter();
+        let mut sending = self.state.sending.iter();
         goes_on && sending.any(|sending| sending.mode != Mode::Steers)
     }
 
@@ -147,32 +147,32 @@ impl Fx<'_> {
             return;
         };
         self.began();
-        if self.s.answer != answer {
-            self.s.answer = answer;
-            self.s.said.clear();
+        if self.state.answer != answer {
+            self.state.answer = answer;
+            self.state.said.clear();
         }
-        while self.s.said.len() <= place {
-            self.s.said.push(Said {
-                entry: format!("m/{}/{id}", self.s.session),
+        while self.state.said.len() <= place {
+            self.state.said.push(Said {
+                entry: format!("m/{}/{id}", self.ctx.session),
                 kind,
                 at: 0,
                 blank: false,
             });
         }
-        let was = &self.s.said[place];
+        let was = &self.state.said[place];
         if was.at != 0 && (was.blank || was.kind != kind) {
             self.take_back(place);
-            let was = &mut self.s.said[place];
+            let was = &mut self.state.said[place];
             was.entry += "/again";
             was.at = 0;
         }
-        self.s.said[place].kind = kind;
+        self.state.said[place].kind = kind;
         self.write(place, text);
     }
 
     fn write(&mut self, place: usize, text: &str) {
         let now = self.at();
-        let was = &mut self.s.said[place];
+        let was = &mut self.state.said[place];
         let id = was.entry.clone();
         if was.at != 0 {
             let data = was.kind.entry(text, was.at);
@@ -186,16 +186,16 @@ impl Fx<'_> {
     }
 
     fn take_back(&mut self, place: usize) {
-        if !self.s.said[place].blank {
+        if !self.state.said[place].blank {
             self.write(place, "");
         }
     }
 
     /// Takes back what the answer said past its first texts.
     pub(super) fn answer_holds(&mut self, answer: i64, texts: i64) {
-        if self.s.answer == answer {
+        if self.state.answer == answer {
             let kept = usize::try_from(texts).unwrap_or_default();
-            for place in kept..self.s.said.len() {
+            for place in kept..self.state.said.len() {
                 self.take_back(place);
             }
         }
@@ -203,18 +203,18 @@ impl Fx<'_> {
 
     pub(super) async fn text(&mut self, id: &str, at: i64, text: &str) {
         if let Some((answer, place)) = text_of(id) {
-            if self.s.answer != answer || place >= self.s.said.len() {
+            if self.state.answer != answer || place >= self.state.said.len() {
                 return;
             }
             if at == 0 {
                 return self.write(place, text);
             }
             return self.st.change(Change::Append {
-                id: self.s.said[place].entry.clone(),
+                id: self.state.said[place].entry.clone(),
                 text: text.into(),
             });
         }
-        let entry = call_id(&self.s.session, id);
+        let entry = call_id(self.ctx.session, id);
         let Some(mut call) = self.known(&entry).await else {
             return;
         };
@@ -228,7 +228,7 @@ impl Fx<'_> {
 
     /// The call as the chat shows it. None also when the log cannot be read, which fails the step.
     pub(super) async fn known(&mut self, entry: &str) -> Option<Call> {
-        let found = self.m.tail.call(&self.m.chat, entry).await;
+        let found = self.stream.tail.call(&self.stream.chat, entry).await;
         found.unwrap_or_else(|err| {
             self.fail(err);
             None
@@ -236,7 +236,7 @@ impl Fx<'_> {
     }
 
     fn put(&mut self, entry: &str, call: Call, known: bool) {
-        self.m.tail.put_call(entry, call.clone());
+        self.stream.tail.put_call(entry, call.clone());
         let (id, data) = (entry.into(), Data::Call(Box::new(call)));
         self.st.change(match known {
             true => Change::Set { id, data },
@@ -246,7 +246,7 @@ impl Fx<'_> {
 
     async fn call(&mut self, id: &str, item: Item) {
         self.began();
-        let entry = call_id(&self.s.session, id);
+        let entry = call_id(self.ctx.session, id);
         let known = self.known(&entry).await;
         let is_known = known.is_some();
         let mut call = known.unwrap_or_else(|| self.new_call(&item));
@@ -267,7 +267,7 @@ impl Fx<'_> {
             self.decided(&entry).await;
         }
         if was_running && call.status == CallStatus::DONE {
-            self.m.chat.report_tool(&call).await;
+            self.stream.chat.report_tool(&call).await;
         }
     }
 
@@ -289,7 +289,7 @@ impl Fx<'_> {
             call.title = description(arguments);
         }
         if !item.by.is_empty() {
-            call.parent = call_id(&self.s.session, &item.by);
+            call.parent = call_id(self.ctx.session, &item.by);
         }
         if item.tool == CODEMODE
             && let Some(program) = gojson::read::<ProgramInput>(arguments.as_bytes())
@@ -311,7 +311,7 @@ impl Fx<'_> {
     pub(super) async fn background(&mut self, calls: &[String]) {
         let mut running = Vec::new();
         for id in calls {
-            let entry = call_id(&self.s.session, id);
+            let entry = call_id(self.ctx.session, id);
             let call = self.known(&entry).await.unwrap_or_default();
             running.push(BackgroundTask {
                 id: entry,
@@ -320,13 +320,13 @@ impl Fx<'_> {
                 started: call.started,
             });
         }
-        self.s.background = running;
+        self.state.background = running;
     }
 
     /// Notes once how a command ended that ran in the background.
     pub(super) async fn command_ended(&mut self, entry: &str, status: CallStatus) {
         let id = format!("background/{entry}");
-        match self.m.chat.log().entry(&id).await {
+        match self.stream.chat.log().entry(&id).await {
             Ok(None) => {}
             Ok(Some(_)) => return,
             Err(err) => return self.fail(err),
@@ -389,9 +389,9 @@ impl Fx<'_> {
     }
 
     async fn run_ended(&mut self, id: &str, item: Item) {
-        self.s.ended = entry_of(id);
-        self.s.running = false;
-        if !self.m.turn.open || self.goes_on_with_words(&item.end) {
+        self.state.ended = entry_of(id);
+        self.state.running = false;
+        if !self.stream.turn.open || self.goes_on_with_words(&item.end) {
             return;
         }
         for hold in self.st.holds() {
@@ -406,7 +406,9 @@ impl Fx<'_> {
                 outcome: Outcome::INTERRUPTED,
                 ..End::default()
             },
-            INTERRUPTED => End::cut_short(item.detail, self.m.tail.unreturned(&self.s.session)),
+            INTERRUPTED => {
+                End::cut_short(item.detail, self.stream.tail.unreturned(self.ctx.session))
+            }
             of => End::failed(Failure::new(
                 FailureKind::Unknown,
                 match item.detail.is_empty() {
@@ -428,7 +430,7 @@ impl Fx<'_> {
             let resets_at = failure
                 .and_then(|failure| failure.resets_at)
                 .map(|ms| ms / 1000);
-            self.m
+            self.ctx
                 .attnx
                 .failed(
                     &self.st.applied.model,
@@ -448,37 +450,34 @@ impl Fx<'_> {
             };
             if failed.kind == FailureKind::RateLimited {
                 failed.resets_at = resets_at.unwrap_or_default();
-                failed.limit = self.m.attnx.limit_resetting_at(failed.resets_at);
+                failed.limit = self.ctx.attnx.limit_resetting_at(failed.resets_at);
             }
         }
         let used = &item.usage;
         if used.total() > 0 {
             end.usage = Some(used.tokens());
         }
-        let (used, size) = (
-            item.context.total(),
-            self.config.window(&self.st.applied.model),
-        );
+        let (used, size) = (item.context.total(), self.window(&self.st.applied.model));
         if used > 0 && size > 0 {
             end.context = Some(chatlog::Context { used, size });
         }
-        let ended = format!("end/{}/{id}", self.s.session);
+        let ended = format!("end/{}/{id}", self.ctx.session);
         self.end_run(ended, end);
         let place = Place {
             conversation: self.config.conversation,
-            after: self.s.ended,
+            after: self.state.ended,
         };
         if place.conversation != 0 {
             self.st.mark(place.to_string());
         }
         let asks_the_person = item.end == MODEL_ERROR || item.end == SIGNED_OUT;
-        if asks_the_person && self.s.background.is_empty() {
+        if asks_the_person && self.state.background.is_empty() {
             self.st.stop();
         }
     }
 }
 
-impl Port for Fx<'_> {
+impl Port for StreamStep<'_> {
     fn step(&mut self) -> &mut Step {
         self.st
     }
