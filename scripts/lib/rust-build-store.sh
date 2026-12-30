@@ -465,25 +465,31 @@ recipe_label() {
 }
 
 kiln_parse_route_line() {
-  local line="$1" rest worker
-  line="${line#"${line%%[![:space:]]*}"}"
+  local line="$1" mode="" worker=""
+  line="${line#"${line%%[! ]*}"}"
   case "$line" in
+    "Kiln Using cached build from "*)
+      mode=cache
+      worker="${line#Kiln Using cached build from }"
+      ;;
+    "Kiln Building on "*)
+      mode=build
+      worker="${line#Kiln Building on }"
+      ;;
     "Kept result of the same build on "*)
-      rest="${line#Kept result of the same build on }"
-      worker="${rest%%[[:space:]]*}"
-      [[ -n "$worker" ]] || return 1
-      printf 'cache %s\n' "$worker"
-      return 0
+      mode=cache
+      worker="${line#Kept result of the same build on }"
       ;;
     "Building on "*)
-      rest="${line#Building on }"
-      worker="${rest%%[[:space:]]*}"
-      [[ -n "$worker" ]] || return 1
-      printf 'build %s\n' "$worker"
-      return 0
+      mode=build
+      worker="${line#Building on }"
       ;;
+    *) return 1 ;;
   esac
-  return 1
+  case "$worker" in
+    "" | *[[:space:]]*) return 1 ;;
+  esac
+  printf '%s %s\n' "$mode" "$worker"
 }
 
 kiln_supports_recipe() {
