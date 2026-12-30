@@ -18,6 +18,7 @@ fi
 if [[ "$1 $2 $3 $4" == "api repos/example/attn/releases --paginate --jq" ]]; then
   jq -r "$5" <<'JSON'
 [
+  {"id": 1230, "tag_name": "v1.2.4-nightly.20261230.2", "draft": true},
   {"id": 129, "tag_name": "v1.2.9", "draft": true},
   {"id": 1210, "tag_name": "v1.2.10", "draft": true},
   {"id": 125, "tag_name": "v1.2.5", "draft": true},
@@ -36,6 +37,7 @@ if [[ "$1 $2 $3 $4" == "api --method POST repos/example/attn/git/refs" ]]; then
 fi
 if [[ "$1 $2" == "api --method" && "$3" == "PATCH" && "$4" == repos/*/releases/* ]]; then
   case "${4##*/}" in
+    1230) tag=v1.2.4-nightly.20261230.2 ;;
     124) tag=v1.2.4 ;;
     125) tag=v1.2.5 ;;
     129) tag=v1.2.9 ;;
@@ -95,6 +97,9 @@ wait "$older_pid"
 [[ "$(<"$FAKE_LATEST_TAG")" == "v1.2.5" ]]
 grep -Fq 'api --method PATCH repos/example/attn/releases/124 -F draft=false -f make_latest=legacy' "$FAKE_GH_LOG"
 grep -Fq 'api --method PATCH repos/example/attn/releases/125 -F draft=false -f make_latest=legacy' "$FAKE_GH_LOG"
+
+"$script" v1.2.4-nightly.20261230.2 "$sha" >"$work/nightly.out"
+grep -Fq 'api --method PATCH repos/example/attn/releases/1230 -F draft=false -f make_latest=legacy' "$FAKE_GH_LOG"
 
 if "$script" unsafe-tag "$sha" >"$work/invalid.out" 2>&1; then
   echo "invalid release tag was published" >&2

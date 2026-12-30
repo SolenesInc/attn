@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# The C compiler of a Mac build on Linux; c++ is a link to it.
+set -euo pipefail
+
+# Zig leaves an empty a.o in the current folder when it is asked for its version.
+[[ "$*" != --version ]] || cd "${TMPDIR:-/tmp}"
+
+language=cc
+vendor=()
+if [[ "$(basename "$0")" == c++ ]]; then
+  language=c++
+  vendor=(-U_LIBCPP_HAS_VENDOR_AVAILABILITY_ANNOTATIONS -D_LIBCPP_HAS_VENDOR_AVAILABILITY_ANNOTATIONS=1)
+fi
+args=()
+skip=""
+for arg in "$@"; do
+  if [[ -n "$skip" ]]; then
+    skip=""
+    continue
+  fi
+  case "$arg" in
+    -isysroot | -arch) skip=1 ;;
+    --target=* | -mmacosx-version-min=* | -mmacos-version-min=*) ;;
+    *) args+=("$arg") ;;
+  esac
+done
+exec "${ZIG:?ZIG is required}" "$language" -target "aarch64-macos.${MACOSX_DEPLOYMENT_TARGET:?}" -fno-sanitize=undefined ${vendor[@]+"${vendor[@]}"} "${args[@]}"

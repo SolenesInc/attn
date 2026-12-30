@@ -1,0 +1,6 @@
+Package {
+    name: "nightlies"
+    version: "0.1.0"
+    entry: "nightlies.main"
+    caps: [.Env, .Process, .Stdio]
+}

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-tag="${1:?usage: publish-release.sh <vX.Y.Z> <commit>}"
-sha="${2:?usage: publish-release.sh <vX.Y.Z> <commit>}"
-if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+tag="${1:?usage: publish-release.sh <vX.Y.Z[-nightly.YYYYMMDD]> <commit>}"
+sha="${2:?usage: publish-release.sh <vX.Y.Z[-nightly.YYYYMMDD]> <commit>}"
+if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-nightly\.[0-9]{8}(\.[0-9]+)?)?$ ]]; then
   echo "publish release: invalid tag '$tag'" >&2
   exit 2
 fi

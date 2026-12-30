@@ -1,0 +1,89 @@
+namespace nightlies
+
+const MARK: str = "-nightly."
+
+@derive(std.Json)
+struct Release {
+    tag_name: str
+    draft: bool
+    prerelease: bool
+}
+
+/// The three numbers of a tag vX.Y.Z, and nothing for any other tag.
+priv fn numbers(tag: str) -> Option<Vec<u64>> {
+    if !tag.starts_with("v") { return .None }
+    let version = tag[1..].clone()
+    let parts = version.split(".")
+    if parts.len() != 3 { return .None }
+    let out: Vec<u64> = []
+    for part in parts {
+        out.push(std.num.parse_u64(part) catch { std.Malformed | std.Overflow => return .None })
+    }
+    .Some(out)
+}
+
+priv fn is_newer(one: Vec<u64>, other: Vec<u64>) -> bool {
+    for i in 0..3 {
+        if one[i] != other[i] { return one[i] > other[i] }
+    }
+    false
+}
+
+/// The tag of the newest public release that is no prerelease.
+fn latest(releases: Vec<Release>) -> Option<str> {
+    let newest: Vec<u64> = [0, 0, 0]
+    let tag: Option<str> = .None
+    for release in releases {
+        if release.draft || release.prerelease { continue }
+        if numbers(release.tag_name) is .Some(found) {
+            if is_newer(found, newest) {
+                newest = found.clone()
+                tag = .Some(release.tag_name.clone())
+            }
+        }
+    }
+    tag
+}
+
+/// The day of a nightly's tag as YYYYMMDD, and nothing for any other tag.
+priv fn day_of(tag: str) -> Option<u64> {
+    let at = tag.find(MARK) catch { NotFound => return .None }
+    let day = tag[at + MARK.len()..].clone()
+    .Some(std.num.parse_u64(day.split(".")[0]) catch { std.Malformed | std.Overflow => return .None })
+}
+
+/// How many nightlies are public that were made on this day.
+fn made_on(releases: Vec<Release>, day: u64) -> u64 {
+    let count: u64 = 0
+    for release in releases {
+        if !release.draft && day_of(release.tag_name) == .Some(day) { count += 1 }
+    }
+    count
+}
+
+/// The version after the latest release, as the nightly of this day.
+fn next(latest: str, releases: Vec<Release>, day: u64) -> Option<str> {
+    let .Some(release) = numbers(latest) else { return .None }
+    let earlier = made_on(releases, day)
+    let again = if earlier == 0 { "" } else { ".${earlier + 1}" }
+    .Some("${release[0]}.${release[1]}.${release[2] + 1}$MARK$day$again")
+}
+
+/// The newest of these commits, given newest first, that passed.
+fn newest_passed(commits: Vec<str>, passed: Vec<str>) -> Option<str> {
+    for commit in commits {
+        if passed.contains(commit) { return .Some(commit.clone()) }
+    }
+    .None
+}
+
+/// The nightlies from before this day, and the drafts that failed nights left.
+fn outdated(releases: Vec<Release>, before: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    for release in releases {
+        if day_of(release.tag_name) is .Some(day) {
+            if release.draft || day < before { out.push(release.tag_name.clone()) }
+        }
+    }
+    out
+}

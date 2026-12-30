@@ -1,0 +1,315 @@
+name: Release nightly
+run-name: ${{ github.ref_name == 'rehearsal/nightly' && 'Rehearsal of a nightly' || 'Nightly' }}
+
+# Makes a nightly of the newest reviewed commit that passed CI on main, and publishes it when everything here passed.
+# Pushing any commit to rehearsal/nightly does the same with that commit, but publishes nothing and keeps the builds as
+# artifacts. docs/internal/making-a-release.md says more.
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+on:
+  push:
+    branches: [rehearsal/nightly]
+  workflow_dispatch:
+
+concurrency:
+  group: release-nightly-${{ github.ref_name == 'rehearsal/nightly' }}
+  cancel-in-progress: false
+
+jobs:
+  choose:
+    name: Choose
+    permissions:
+      actions: read
+      contents: write
+    runs-on: ubuntu-24.04
+    outputs:
+      commit: ${{ steps.choose.outputs.commit }}
+      version: ${{ steps.choose.outputs.version }}
+      tag: ${{ steps.draft.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Set up Blood
+        uses: anomalyco/blood/.github/actions/setup-blood@5e39bf1df33b6f948a10ad29dc8060682bf0233d # v0.0.26
+
+      - name: Choose the commit and the version
+        id: choose
+        env:
+          REHEARSAL: ${{ github.ref_name == 'rehearsal/nightly' }}
+          BY_HAND: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          commit=origin/reviewed how=()
+          [ "$BY_HAND" = false ] || how=(again)
+          [ "$REHEARSAL" = false ] || commit="$GITHUB_SHA" how=(rehearsal)
+          ./scripts/blood run nightlies.main -- choose "$commit" "$(TZ=Europe/Stockholm date +%Y%m%d)" "${how[@]}" \
+            2> >(tee -a "$GITHUB_STEP_SUMMARY" >&2) >> "$GITHUB_OUTPUT"
+
+      - name: Create the draft that gets the assets
+        id: draft
+        if: steps.choose.outputs.version != '' && github.ref_name != 'rehearsal/nightly'
+        env:
+          TAG: v${{ steps.choose.outputs.version }}
+          COMMIT: ${{ steps.choose.outputs.commit }}
+        run: |
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          notes="Built from the newest reviewed commit. [Changes since $latest](https://github.com/$GITHUB_REPOSITORY/compare/$latest...$COMMIT)."
+          gh release view "$TAG" >/dev/null 2>&1 ||
+            gh release create "$TAG" --draft --prerelease --title "attn $TAG" --notes "$notes"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+  # A Mac takes 45 minutes to compile attn's Mac programs, and these ARM machines take 15.
+  compile:
+    name: Compile ${{ matrix.part }} for the Mac
+    needs: choose
+    if: needs.choose.outputs.version != ''
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        part: [attnd, app, small]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.choose.outputs.commit }}
+
+      - name: Set up Go and Zig
+        uses: ./.github/actions/setup-toolchains
+        with:
+          go: 'true'
+          go-cache: 'false'
+          zig: 'true'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.100.0'
+          targets: aarch64-apple-darwin
+
+      - name: Compile
+        run: scripts/mac-link/compile ${{ matrix.part }} "$RUNNER_TEMP/kit"
+
+      - name: Pack what the Mac links
+        run: tar -C "$RUNNER_TEMP/kit" -cf - . | zstd -T0 -3 -q -o "$RUNNER_TEMP/kit.tar.zst"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-kit-${{ matrix.part }}
+          path: ${{ runner.temp }}/kit.tar.zst
+          compression-level: 0
+          retention-days: 2
+
+  linux:
+    name: Build
+    needs: choose
+    if: needs.choose.outputs.version != ''
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release-linux.yml
+    with:
+      version: ${{ needs.choose.outputs.version }}
+      commit: ${{ needs.choose.outputs.commit }}
+      tag: ${{ needs.choose.outputs.tag }}
+
+  # Does not wait for the compile jobs to start, because a free Mac can take longer to get than they take to finish.
+  mac:
+    name: Mac app
+    needs: choose
+    if: needs.choose.outputs.version != ''
+    permissions:
+      actions: read
+      contents: write
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      VERSION: ${{ needs.choose.outputs.version }}
+      RELEASE_TAG: ${{ needs.choose.outputs.tag }}
+      ATTN_RUST_ATTND_PROFILE: release
+      ATTN_RUST_APP_PROFILE: release
+      ATTN_RUST_CLI_PROFILE: public
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.choose.outputs.commit }}
+
+      - name: Report runner class
+        run: ./scripts/ci-runner-class.sh
+
+      - name: Set up Go and Node.js
+        uses: ./.github/actions/setup-toolchains
+        with:
+          go: 'true'
+          go-cache: 'false'
+          node: 'true'
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.24.0
+
+      - name: Install the shells and the tools of the app's tests
+        run: |
+          brew install bash fish neovim &
+          pnpm --dir app install --frozen-lockfile
+          wait $!
+
+      # The runner's display starts at 1024x768, below the 1000-point-tall windows the scenarios ask for.
+      - name: Make the display tall enough for the scenarios' windows
+        run: swift scripts/ci-macos-display-mode.swift 1600 1200
+
+      - name: Import Apple signing credentials
+        id: signing
+        uses: ./.github/actions/apple-signing
+        with:
+          certificate: ${{ secrets.APPLE_CERTIFICATE }}
+          certificate-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          api-key: ${{ secrets.APPLE_API_KEY }}
+          api-key-p8: ${{ secrets.APPLE_API_KEY_P8 }}
+
+      - name: Wait for the compiled programs
+        run: |
+          for part in small app attnd; do
+            until gh run download "$GITHUB_RUN_ID" --name "mac-kit-$part" --dir "$RUNNER_TEMP/packed/$part" 2>/dev/null; do
+              failed="$(gh run view "$GITHUB_RUN_ID" --json jobs \
+                --jq '.jobs[] | select(.name | startswith("Compile ")) | select(.conclusion | IN("failure", "cancelled")) | .name')"
+              if [ -n "$failed" ]; then
+                echo "::error::$failed did not finish."
+                exit 1
+              fi
+              sleep 10
+            done
+            mkdir -p "$RUNNER_TEMP/kits/$part"
+            zstd -dc "$RUNNER_TEMP/packed/$part/kit.tar.zst" | tar -xf - -C "$RUNNER_TEMP/kits/$part"
+          done
+
+      - name: Link the programs
+        run: scripts/mac-link/link "$RUNNER_TEMP"/kits/*
+
+      # RUSTC fails a build that does not find the linked programs, which would otherwise compile them for 45 minutes.
+      - name: Build the app
+        env:
+          RUSTC: /usr/bin/false
+          MACOS_CODESIGN_IDENTITY: ${{ steps.signing.outputs.identity }}
+        run: |
+          make build-app VERSION="$VERSION" CHANNEL=release
+          ./scripts/check-macos-release-app.sh native/target/staged/attn.app "$VERSION"
+
+      - name: Send the app to Apple, and test it meanwhile
+        env:
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          NOTARY_API_KEY_PATH: ${{ steps.signing.outputs.notary-key-path }}
+          ATTN_REAL_APP_ARTIFACTS_DIR: ${{ runner.temp }}/attn-real-app-harness
+        run: |
+          stamped() { while IFS= read -r line; do printf '%(%T)T %s: %s\n' -1 "$1" "$line"; done; }
+
+          package() { ./scripts/package-macos-release.sh native/target/staged/attn.app "$VERSION" "$RUNNER_TEMP/release"; }
+
+          test_app() (
+            export ATTN_INSTANCE=app-acceptance ATTN_HARNESS_INSTANCE=app-acceptance ATTN_HARNESS_PARK_VISIBLE_PX=0
+            RUSTC=/usr/bin/false make build-app VERSION="$VERSION" CHANNEL=release INSTANCE="$ATTN_INSTANCE" MACOS_CODESIGN_IDENTITY=-
+            make install-staged INSTANCE="$ATTN_INSTANCE"
+            pnpm --dir app run real-app:serial-matrix -- \
+              --scenario native-terminal-core --scenario native-quick-capture \
+              --scenario native-browser --scenario native-browser-chromium
+          )
+
+          (set -eo pipefail; package 2>&1 | stamped package) &
+          packaging=$!
+          (set -eo pipefail; test_app 2>&1 | stamped test) &
+          testing=$!
+          failed=0
+          wait "$testing" || failed=1
+          wait "$packaging" || failed=1
+          exit "$failed"
+
+      - name: Upload the app to the draft release
+        if: needs.choose.outputs.tag != ''
+        run: |
+          gh release upload "$RELEASE_TAG" --clobber \
+            "$RUNNER_TEMP/release/attn_${VERSION}_aarch64.dmg" "$RUNNER_TEMP/release/attn_aarch64.app.tar.gz"
+
+      - name: Keep the rehearsed app
+        if: needs.choose.outputs.tag == ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: attn-${{ needs.choose.outputs.version }}
+          path: ${{ runner.temp }}/release
+          compression-level: 0
+          retention-days: 7
+
+      - name: Keep what the tests saw
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-app-tests-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/attn-real-app-harness
+          retention-days: 7
+
+      - name: Clean up Apple signing credentials
+        if: always()
+        env:
+          KEYCHAIN: ${{ steps.signing.outputs.keychain }}
+          NOTARY_API_KEY_PATH: ${{ steps.signing.outputs.notary-key-path }}
+        run: |
+          if [ -n "$KEYCHAIN" ]; then security delete-keychain "$KEYCHAIN" || true; fi
+          rm -f "$RUNNER_TEMP/apple-certificate.p12" ${NOTARY_API_KEY_PATH:+"$NOTARY_API_KEY_PATH"}
+
+  publish:
+    name: Publish
+    needs: [choose, compile, linux, mac]
+    if: needs.choose.outputs.tag != ''
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Publish the nightly
+        run: ./scripts/publish-release.sh "${{ needs.choose.outputs.tag }}" "${{ needs.choose.outputs.commit }}"
+
+      - name: Set up Blood
+        uses: anomalyco/blood/.github/actions/setup-blood@5e39bf1df33b6f948a10ad29dc8060682bf0233d # v0.0.26
+
+      - name: Delete the nightlies of more than 30 days ago
+        run: |
+          ./scripts/blood run nightlies.main -- outdated "$(date -d '30 days ago' +%Y%m%d)" | while read -r tag; do
+            gh release delete "$tag" --yes --cleanup-tag
+          done
+
+  report:
+    name: Report
+    needs: [choose, compile, linux, mac, publish]
+    if: always() && github.ref_name != 'rehearsal/nightly'
+    permissions:
+      issues: write
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Open an issue for a night that failed, and close it after one that did not
+        env:
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+          GH_REPO: ${{ github.repository }}
+          PUBLISHED: ${{ needs.publish.result == 'success' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: No nightly came out
+        run: |
+          open="$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title \
+            --jq "first(.[] | select(.title == \"$TITLE\") | .number) // empty")"
+          if [ "$FAILED" = true ]; then
+            body="The run that makes the nightly failed: $RUN_URL
+
+          docs/internal/making-a-release.md says how to repair it. The next nightly closes this issue."
+            if [ -n "$open" ]; then
+              gh issue edit "$open" --body "$body"
+            else
+              gh issue create --title "$TITLE" --assignee victorarias --body "$body"
+            fi
+          elif [ "$PUBLISHED" = true ] && [ -n "$open" ]; then
+            gh issue close "$open" --comment "A nightly came out: $RUN_URL"
+          fi

@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""usage: scripts/mac-link/link KIT...
+
+Links on a Mac the programs that scripts/mac-link/compile compiled on Linux, and puts them in the build store, where
+make build-app finds them in place of compiling. Run it with the ATTN_RUST_*_PROFILE of that make."""
+
+import json
+import os
+import re
+import subprocess
+import sys
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+STORE = f"{REPO}/scripts/lib/rust-build-store.sh"
+
+DEBUG_INFO, ALL_SYMBOLS = ["-S"], []
+PROGRAMS = {
+    "attnd": ("rust-attnd", DEBUG_INFO),
+    "attn": ("attn", ALL_SYMBOLS),
+    "attn-pty-host": ("attn-pty-host", ALL_SYMBOLS),
+    "attn-app": ("attn-app", DEBUG_INFO),
+    "attn-module-check": ("attn-module-check", DEBUG_INFO),
+    "attn-cef-helper": ("attn-cef-helper", DEBUG_INFO),
+}
+
+
+def said(*command):
+    return subprocess.run(command, cwd=REPO, check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
+
+
+def notebook_sync():
+    variables = dict(line.split("=", 1) for line in said("bash", STORE, "build-env", "rust-attnd").splitlines())
+    section = os.path.normpath(f"{REPO}/rust/attnd/{variables['ATTN_NOTEBOOK_SYNC_SECTION']}")
+    return [word for arg in ("-sectcreate", "__DATA", "__attn_sync", section) for word in ("-Xlinker", arg)]
+
+
+def arguments(kit, recorded, output, sdk):
+    def here(path):
+        kept = f"{kit}/files{path}"
+        return kept if path.startswith("/") and os.path.exists(kept) else path
+
+    before = ""
+    for arg in recorded:
+        if before == "-o":
+            yield output
+        elif before == "-isysroot":
+            yield sdk
+        elif before == "-filelist":
+            with open(here(arg)) as listed:
+                files = [here(line.strip()) for line in listed]
+            with open(f"{here(arg)}.here", "w") as listed:
+                listed.write("".join(f"{file}\n" for file in files))
+            yield f"{here(arg)}.here"
+        elif arg.startswith("-L/"):
+            yield f"-L{here(arg[2:])}"
+        else:
+            yield ",".join(here(piece) for piece in arg.split(","))
+        before = arg
+
+
+def link(kit, program, recorded, sdk):
+    recipe, strip = PROGRAMS[program]
+    entry = said("bash", STORE, "entry", recipe)
+    os.makedirs(entry, exist_ok=True)
+    unfinished = f"{entry}/.{program}.unfinished"
+    extra = notebook_sync() if program == "attnd" else []
+    subprocess.run(["cc", *arguments(kit, recorded, unfinished, sdk), *extra], check=True)
+    subprocess.run(["strip", *strip, unfinished], check=True)
+    os.rename(unfinished, f"{entry}/{program}")
+    print(f"linked {entry}/{program}", flush=True)
+
+
+def main():
+    kits = [os.path.abspath(kit) for kit in sys.argv[1:]]
+    if not kits:
+        sys.exit(__doc__)
+    commit, sdk = said("git", "rev-parse", "HEAD"), said("xcrun", "--show-sdk-path")
+    # Both write inputs of the keys that name the entries.
+    said("make", "generate-prompts")
+    said("bash", "scripts/build-libghostty-vt.sh")
+    linked = set()
+    for kit in kits:
+        with open(f"{kit}/commit") as compiled:
+            compiled = compiled.read().strip()
+        if compiled != commit:
+            sys.exit(f"{kit} was compiled from {compiled}, not from {commit}")
+        for name in sorted(os.listdir(f"{kit}/links")):
+            program = re.fullmatch(r"(.+?)(-[0-9a-f]{16})?\.json", name).group(1).replace("_", "-")
+            with open(f"{kit}/links/{name}") as recorded:
+                link(kit, program, json.load(recorded), sdk)
+            linked.add(program)
+    if missing := sorted(set(PROGRAMS) - linked):
+        sys.exit(f"no kit has {', '.join(missing)}")
+
+
+main()

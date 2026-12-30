@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Compiles programs of attn for a Mac on a Linux machine, and keeps in KIT what a Mac needs to link them with
+# scripts/mac-link/link. The profiles are those of a release.
+set -euo pipefail
+
+usage="usage: scripts/mac-link/compile attnd|app|small KIT"
+part="${1:?$usage}"
+mkdir -p "${2:?$usage}/no-sdk"
+MAC_LINK_KIT="$(cd "$2" && pwd)"
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo="$(cd "$here/../.." && pwd)"
+cd "$repo"
+source scripts/lib/libghostty-vt.sh
+ZIG="$(vt_zig)"
+[[ -n "$ZIG" ]] || { echo "no zig found to compile C for a Mac" >&2; exit 1; }
+ATTN_PTY_HOST_SNAPSHOT_FORMAT="$(bash scripts/snapshot-format.sh)"
+
+export ATTN_PTY_HOST_SNAPSHOT_FORMAT MAC_LINK_KIT ZIG
+export SDKROOT="$MAC_LINK_KIT/no-sdk"
+export MACOSX_DEPLOYMENT_TARGET=11.0
+export CC_aarch64_apple_darwin="$here/cc"
+export CXX_aarch64_apple_darwin="$here/c++"
+export AR_aarch64_apple_darwin="$repo/scripts/rust-zig-ar.sh"
+export CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER="$here/keep"
+export CARGO_PROFILE_RELEASE_STRIP=false CARGO_PROFILE_PUBLIC_STRIP=false
+
+git rev-parse HEAD > "$MAC_LINK_KIT/commit"
+
+build() {
+  local workspace="$1"
+  shift
+  (cd "$workspace" && cargo build --locked --target aarch64-apple-darwin "$@")
+}
+
+case "$part" in
+  attnd)
+    go run ./cmd/promptgen
+    build rust --release -p attnd
+    ;;
+  app)
+    GHOSTTY_VT_GOOS=darwin GHOSTTY_VT_GOARCH=arm64 ./scripts/build-libghostty-vt.sh
+    build native --release -p attn-app
+    build native --release -p attn-tile --bin attn-module-check
+    build native --release -p attn-cef-helper
+    ;;
+  small)
+    GHOSTTY_VT_GOOS=darwin GHOSTTY_VT_GOARCH=arm64 ./scripts/build-libghostty-vt.sh
+    build cli --profile public
+    build pty-host --release
+    ;;
+  *)
+    echo "$usage" >&2
+    exit 2
+    ;;
+esac

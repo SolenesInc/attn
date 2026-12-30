@@ -7,13 +7,19 @@ run-name: ${{ inputs.tag || format('{0} Linux candidate', inputs.version) }}
 
 env:
   GH_TOKEN: ${{ github.token }}
+  VERSION: ${{ inputs.version }}
+  RELEASE_TAG: ${{ inputs.tag }}
+  PROGRAMS: /tmp/release-linux
 
 on:
   workflow_call:
     inputs:
       version:
-        description: The version to stamp, X.Y.Z
+        description: The version to stamp, X.Y.Z or a nightly's
         required: true
+        type: string
+      commit:
+        description: The commit to build; empty builds the one the run started on
         type: string
       tag:
         description: The release tag whose draft gets the programs; empty keeps them as workflow artifacts
@@ -29,30 +35,21 @@ jobs:
   programs:
     name: Linux ${{ matrix.arch }} programs
     permissions:
-      contents: write
-    runs-on: ${{ matrix.runs_on }}
+      contents: read
+    # GitHub's free ARM machines compile these in half the time of its x86 ones, for either architecture.
+    runs-on: ubuntu-24.04-arm
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - arch: amd64
-            runs_on: ubuntu-24.04
-          - arch: arm64
-            runs_on: ubuntu-24.04-arm
+        arch: [amd64, arm64]
     env:
-      VERSION: ${{ inputs.version }}
-      RELEASE_TAG: ${{ inputs.tag }}
-      PROGRAMS: /tmp/release-linux
-      ATTND: /tmp/release-linux/attnd-linux-${{ matrix.arch }}
-      ATTN: /tmp/release-linux/attn-linux-${{ matrix.arch }}
-      PTY_HOST: /tmp/release-linux/attn-pty-host-linux-${{ matrix.arch }}
       ATTN_RUST_ATTND_PROFILE: public
       ATTN_RUST_CLI_PROFILE: public
 
     steps:
       - name: Check the inputs
         run: |
-          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-nightly\.[0-9]{8}(\.[0-9]+)?)?$ ]]; then
             echo "Invalid version: $VERSION"
             exit 1
           fi
@@ -62,6 +59,8 @@ jobs:
           fi
 
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit }}
 
       - name: Set up Go and Zig
         uses: ./.github/actions/setup-toolchains
@@ -73,14 +72,58 @@ jobs:
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: '1.100.0'
+          targets: x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu
 
       - name: Build the programs
+        env:
+          ATTND: ${{ env.PROGRAMS }}/attnd-linux-${{ matrix.arch }}
+          ATTN: ${{ env.PROGRAMS }}/attn-linux-${{ matrix.arch }}
+          PTY_HOST: ${{ env.PROGRAMS }}/attn-pty-host-linux-${{ matrix.arch }}
         run: |
           make build-linux-${{ matrix.arch }} VERSION="$VERSION" CHANNEL=release OUTPUT="$ATTN" DAEMON_OUTPUT="$ATTND"
           cp dist/pty-host/linux_${{ matrix.arch }}/attn-pty-host "$PTY_HOST"
 
+      - name: Hand the programs to a machine that runs them
+        uses: actions/upload-artifact@v4
+        with:
+          name: built-linux-${{ matrix.arch }}
+          path: ${{ env.PROGRAMS }}
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 1
+
+  check:
+    name: Check Linux ${{ matrix.arch }} programs
+    needs: programs
+    permissions:
+      contents: write
+    runs-on: ${{ matrix.runs_on }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runs_on: ubuntu-24.04
+          - arch: arm64
+            runs_on: ubuntu-24.04-arm
+    env:
+      ATTND: /tmp/release-linux/attnd-linux-${{ matrix.arch }}
+      ATTN: /tmp/release-linux/attn-linux-${{ matrix.arch }}
+      PTY_HOST: /tmp/release-linux/attn-pty-host-linux-${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: built-linux-${{ matrix.arch }}
+          path: ${{ env.PROGRAMS }}
+
       - name: Validate the programs
         run: |
+          chmod +x "$ATTND" "$ATTN" "$PTY_HOST"
+          "$ATTN" --help >/dev/null
           actual_version="$("$ATTND" --version)"
           if [ "$actual_version" != "$VERSION" ]; then
             echo "Version mismatch: got '$actual_version', want '$VERSION'"

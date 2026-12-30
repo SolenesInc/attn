@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""The linker of a Mac build on Linux. It links nothing: it keeps the arguments, and the files they name, in MAC_LINK_KIT."""
+
+import json
+import os
+import shutil
+import sys
+
+kit = os.environ["MAC_LINK_KIT"]
+
+
+def unquoted(line):
+    return line[1:-1].replace('\\"', '"').replace("\\\\", "\\") if line.startswith('"') else line
+
+
+def expanded(args):
+    for arg in args:
+        if arg.startswith("@") and os.path.isfile(arg[1:]):
+            with open(arg[1:]) as listed:
+                yield from expanded(unquoted(line) for line in listed.read().splitlines() if line)
+        else:
+            yield arg
+
+
+def keep(path):
+    kept = f"{kit}/files{os.path.abspath(path)}"
+    if not os.path.exists(kept):
+        os.makedirs(os.path.dirname(kept), exist_ok=True)
+        shutil.copyfile(path, kept)
+
+
+args = list(expanded(sys.argv[1:]))
+pairs = list(zip([""] + args, args))
+output = next(arg for before, arg in pairs if before == "-o")
+folders = [arg if before == "-L" else arg[2:] for before, arg in pairs if before == "-L" or arg.startswith("-L/")]
+libraries = [arg if before == "-l" else arg[2:] for before, arg in pairs if before == "-l" or arg.startswith("-l")]
+
+for before, arg in pairs:
+    if before == "-o":
+        continue
+    for piece in arg.split(","):
+        if piece.startswith("/") and os.path.isfile(piece):
+            keep(piece)
+    if before == "-filelist":
+        with open(arg) as listed:
+            for line in listed:
+                keep(line.strip())
+for library in libraries:
+    archives = (f"{folder}/lib{library}.a" for folder in folders)
+    archive = next((path for path in archives if os.path.isfile(path)), None)
+    if archive:
+        keep(archive)
+
+os.makedirs(f"{kit}/links", exist_ok=True)
+with open(f"{kit}/links/{os.path.basename(output)}.json", "w") as link:
+    json.dump(args, link)
+with open(output, "w") as placeholder:
+    placeholder.write("linked on a Mac\n")

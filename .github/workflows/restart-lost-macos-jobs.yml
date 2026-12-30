@@ -2,16 +2,16 @@ name: Restart lost macOS jobs
 
 on:
   workflow_run:
-    workflows: [CI macOS, Release]
+    workflows: [CI macOS, Release, Release nightly]
     types: [completed]
-    branches: [main, 'release/v*', 'rehearsal/v*']
+    branches: [main, reviewed, 'release/v*', 'rehearsal/*']
 
 jobs:
   restart:
     name: Restart lost macOS jobs
     if: >-
       github.event.workflow_run.conclusion == 'failure' &&
-      (github.event.workflow_run.event == 'schedule' || github.event.workflow.name == 'Release')
+      (github.event.workflow_run.event == 'schedule' || startsWith(github.event.workflow.name, 'Release'))
     permissions:
       actions: write
       contents: read

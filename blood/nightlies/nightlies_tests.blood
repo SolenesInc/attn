@@ -1,0 +1,30 @@
+namespace nightlies
+
+priv fn public(tag: str) -> Release { Release { tag_name: tag.clone(), draft: false, prerelease: tag.contains(MARK) } }
+
+priv fn draft(tag: str) -> Release { Release { tag_name: tag.clone(), draft: true, prerelease: true } }
+
+test "a nightly counts up from the newest release, whatever order they are listed in" {
+    let releases: Vec<Release> = [public("ghostty-vt-1"), public("v0.9.12"), public("v0.20.0"), public("v0.19.3"), draft("v0.21.0")]
+    assert latest(releases) == .Some("v0.20.0")
+    assert next("v0.20.0", releases, 20261230) == .Some("0.20.1-nightly.20261230")
+}
+
+test "a second nightly of a day says so, and a draft of that day does not count" {
+    let releases: Vec<Release> = [public("v0.20.1-nightly.20261229"), draft("v0.20.1-nightly.20261230")]
+    assert next("v0.20.0", releases, 20261230) == .Some("0.20.1-nightly.20261230")
+    releases.push(public("v0.20.1-nightly.20261230"))
+    assert next("v0.20.0", releases, 20261230) == .Some("0.20.1-nightly.20261230.2")
+    releases.push(public("v0.20.1-nightly.20261230.2"))
+    assert next("v0.20.0", releases, 20261230) == .Some("0.20.1-nightly.20261230.3")
+}
+
+test "the newest reviewed commit that passed is taken" {
+    assert newest_passed(["c", "b", "a"], ["a", "b", "unreviewed"]) == .Some("b")
+    assert newest_passed(["c"], ["a"]) is .None
+}
+
+test "only nightlies are ever deleted: the old ones, and drafts" {
+    let releases: Vec<Release> = [public("v0.19.3"), draft("v0.21.0"), public("v0.19.4-nightly.20261129"), public("v0.19.4-nightly.20261130.2"), draft("v0.20.1-nightly.20261230")]
+    assert outdated(releases, 20261130) == ["v0.19.4-nightly.20261129", "v0.20.1-nightly.20261230"]
+}

@@ -1,0 +1,86 @@
+namespace nightlies
+
+priv const USAGE: str = "usage: nightlies choose <reviewed commit> <YYYYMMDD> [again | rehearsal] | nightlies outdated <YYYYMMDD>"
+
+priv const RELEASES: str = "repos/SolenesInc/attn/releases?per_page=100"
+
+priv const PASSED: str = "repos/SolenesInc/attn/actions/workflows/ci.yml/runs?event=push&branch=main&status=success&per_page=100"
+
+priv struct Refusal {
+    why: str
+}
+
+priv fn said(program: str, args: Vec<str>) -> str needs { std.sys.Process } fails { Refusal, std.sys.IoError } {
+    let command = std.sys.command(program)
+    for arg in args { std.sys.arg(mut command, arg) }
+    let ran = std.sys.Process.run(command) catch {
+        std.sys.Nonzero { output } => fail Refusal { why: "$program ${std.text.join(args, " ")}: ${output.stderr.trim()}" },
+        _ => ?,
+    }
+    ran.stdout.trim().clone()
+}
+
+priv fn releases() -> Vec<Release> needs { std.sys.Process } fails { Refusal, std.sys.IoError, std.json.Bad } {
+    std.json.decode<Vec<Release>>(said("gh", ["api", RELEASES, "--jq", "[.[] | {tag_name, draft, prerelease}]"])?)?
+}
+
+/// Whether the commit is part of a public nightly or of the latest release.
+priv fn is_out(commit: str, releases: Vec<Release>, latest: str) -> bool needs { std.sys.Process } fails { Refusal, std.sys.IoError } {
+    let tags = said("git", ["tag", "--contains", commit.clone()])?.lines()
+    if tags.contains(latest) { return true }
+    for release in releases {
+        if !release.draft && release.tag_name.contains(MARK) && tags.contains(release.tag_name) { return true }
+    }
+    false
+}
+
+/// Says on stderr why there is no nightly to make, or writes its commit and version for GITHUB_OUTPUT. A rehearsal
+/// takes any commit, reviewed or not.
+priv fn choose(reviewed: str, day: u64, how: str) needs { std.sys.Process, std.sys.Stdio } fails { Refusal, std.sys.IoError, std.json.Bad } {
+    let releases = releases()?
+    let .Some(release) = latest(releases) else { fail Refusal { why: "found no release to count from" } }
+    let .Some(version) = next(release, releases, day) else { fail Refusal { why: "$release is no version to count from" } }
+    if how == "rehearsal" { return write(reviewed, version)? }
+    if how != "again" && made_on(releases, day) > 0 {
+        std.sys.Stdio.eprintln("The nightly of $day is public already.")
+        return
+    }
+    let commits = said("git", ["rev-list", "--first-parent", "--max-count=300", reviewed.clone()])?.lines()
+    let passed = said("gh", ["api", PASSED, "--jq", ".workflow_runs[].head_sha"])?.lines()
+    let .Some(commit) = newest_passed(commits, passed) else { fail Refusal { why: "none of the last 300 reviewed commits passed CI on main" } }
+    if is_out(commit, releases, release)? {
+        std.sys.Stdio.eprintln("Nothing new: $commit, the newest reviewed commit that passed CI, is public already.")
+        return
+    }
+    write(commit, version)?
+}
+
+priv fn write(commit: str, version: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.eprintln("$version is $commit.")
+    std.sys.Stdio.write_out("commit=$commit\nversion=$version\n")?
+}
+
+priv fn refuse(problem: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("nightlies: $problem")
+    2
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Process, std.sys.Stdio } {
+    let args = std.os.args()
+    try {
+        if args.len() >= 3 && args[0] == "choose" {
+            choose(args[1], std.num.parse_u64(args[2])?, if args.len() == 4 { args[3].clone() } else { "" })?
+            return 0
+        }
+        if args.len() == 2 && args[0] == "outdated" {
+            for tag in outdated(releases()?, std.num.parse_u64(args[1])?) { std.sys.Stdio.write_out("$tag\n")? }
+            return 0
+        }
+        refuse(USAGE)
+    } catch {
+        Refusal { why } => refuse(why),
+        std.sys.IoError { path, kind } => refuse("$path: ${kind.message()}"),
+        std.Malformed | std.Overflow => refuse("a day is YYYYMMDD"),
+        std.json.Bad { at, field, expected, .. } => refuse("GitHub's list of releases has no $expected at $at, ${field ?? "outside any field"}"),
+    }
+}
