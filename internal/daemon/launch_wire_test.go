@@ -58,6 +58,19 @@ func retryLaunch(app *testworld.Peer, id string) protocol.RetryLaunchResultMessa
 		protocol.EventRetryLaunchResult, func(r protocol.RetryLaunchResultMessage) bool { return r.RequestID == requestID })
 }
 
+func retryLaunchSettlingItsTurn(app *testworld.Peer, beforeItsAgentStarts *testworld.Pause, id string) protocol.RetryLaunchResultMessage {
+	app.T.Helper()
+	mark := len(app.Log())
+	requestID := uuid.NewString()
+	app.Send(protocol.RetryLaunchMessage{Cmd: protocol.CmdRetryLaunch, RequestID: requestID, SessionID: protocol.SessionID(id)})
+	beforeItsAgentStarts.Await()
+	testworld.AwaitSessionSince(app, mark, id, func(s protocol.Session) bool {
+		return strings.Contains(launchShape(s.Launch), ":running") && !protocol.Deref(s.TurnOwed)
+	})
+	beforeItsAgentStarts.Release()
+	return testworld.Await(app, protocol.EventRetryLaunchResult, func(r protocol.RetryLaunchResultMessage) bool { return r.RequestID == requestID })
+}
+
 func TestALaunchTileSessionIsPlacedWithItsStepsBeforeItsTerminalStarts(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
@@ -217,10 +230,10 @@ func TestAFailedServerLifetimeLaunchKeepsItsSessionAndIsNotRevivedOrReloadedWith
 		t.Fatalf("after restart, the failed Codex launch is %s (turn_owed=%v), want it still failed and waiting for retry", launchShape(restarted.Launch), protocol.Deref(restarted.TurnOwed))
 	}
 
-	if retried := retryLaunch(app, id); !retried.Success {
+	if retried := retryLaunchSettlingItsTurn(app, w.PauseAt(pausepoint.LaunchStepRunning), id); !retried.Success {
 		t.Fatalf("retry_launch = %+v, want the Codex session started", retried)
 	}
-	testworld.AwaitSession(app, id, func(s protocol.Session) bool { return s.Launch == nil && !protocol.Deref(s.TurnOwed) })
+	testworld.AwaitSession(app, id, func(s protocol.Session) bool { return s.Launch == nil })
 	w.Launched(id)
 
 	if again := retryLaunch(app, id); again.Success || !strings.Contains(protocol.Deref(again.Error), "has no launch") {

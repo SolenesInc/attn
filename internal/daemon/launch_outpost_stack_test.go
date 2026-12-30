@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -18,6 +19,7 @@ func TestAFailedLaunchOnAnOutpostOwesATurnAndStaysRetryable(t *testing.T) {
 	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
+	home.AskAtEveryPoint()
 	pair.Start()
 	app := pair.App
 	mark := len(app.Log())
@@ -63,10 +65,10 @@ func TestAFailedLaunchOnAnOutpostOwesATurnAndStaysRetryable(t *testing.T) {
 			return row.ID == pair.Host && row.Notebook != nil && row.Notebook.State == protocol.OutpostNotebookStateInSync
 		})
 	})
-	if retried := retryLaunch(app, id); !retried.Success {
+	if retried := retryLaunchSettlingItsTurn(app, home.PauseAt(pausepoint.LaunchStepRunning), id); !retried.Success {
 		t.Fatalf("retry_launch with the outpost back = %s, want its terminal started", protocol.Deref(retried.Error))
 	}
-	testworld.AwaitSession(app, id, func(s protocol.Session) bool { return s.Launch == nil && !protocol.Deref(s.TurnOwed) })
+	testworld.AwaitSession(app, id, func(s protocol.Session) bool { return s.Launch == nil })
 }
 
 func TestARetriedOutpostLaunchAdoptsTheWorktreeWhoseAfterHookFailedAndRunsTheHookAgain(t *testing.T) {
