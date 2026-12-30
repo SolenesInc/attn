@@ -275,8 +275,8 @@ fn drag_file<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
     HostNode::new("dragFile", move |args| {
         let key = args.string("key").ok_or("ui.dragFile needs a key")?;
         let key = doors.borrow().part(key);
-        let file = crate::files::file_prop(
-            args.data("file"),
+        let file = crate::files::read_file_prop(
+            args.data("file").as_ref(),
             "ui.dragFile needs file: a File from attn (such as attn.subject()) or a full path on the home, such as \"/tmp/demo.mp4\"",
         )?;
         let press = args.press_later("onPress");

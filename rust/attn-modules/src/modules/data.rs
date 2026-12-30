@@ -231,15 +231,15 @@ impl Store {
     }
 
     /// Rekeys tagged file and folder values in every saved data file on disk (both whole and split files).
-    pub fn rekey_saved(&self, fs: &Fs, from: &str, to: &str) -> Result<bool, Error> {
+    pub fn rekey_saved(&self, fs: &Fs, from: &str, to: &str) -> Vec<(String, Error)> {
+        let mut errors = Vec::new();
         if from.is_empty() || from == to {
-            return Ok(false);
+            return errors;
         }
         let root = self.root();
         let Ok(profiles) = fs.read_dir(root) else {
-            return Ok(false);
+            return errors;
         };
-        let mut changed = false;
         for profile in profiles {
             let name = profile.file_name().to_string_lossy().into_owned();
             if name.starts_with('.') || !profile.file_type().is_ok_and(|t| t.is_dir()) {
@@ -271,30 +271,34 @@ impl Store {
                                 && key_name.ends_with(".json")
                             {
                                 let file = filepath::join(&[&path, &key_name]);
-                                changed |= rekey_saved_file(fs, &file, from, to)?;
+                                if let Err(err) = rekey_saved_file(fs, &file, from, to) {
+                                    errors.push((file, err));
+                                }
                             }
                         }
-                    } else if entry_name.ends_with(".json") {
-                        changed |= rekey_saved_file(fs, &path, from, to)?;
+                    } else if entry_name.ends_with(".json")
+                        && let Err(err) = rekey_saved_file(fs, &path, from, to)
+                    {
+                        errors.push((path, err));
                     }
                 }
             }
         }
-        Ok(changed)
+        errors
     }
 }
 
-fn rekey_saved_file(fs: &Fs, path: &str, from: &str, to: &str) -> Result<bool, Error> {
+fn rekey_saved_file(fs: &Fs, path: &str, from: &str, to: &str) -> Result<(), Error> {
     let content = match read_file(fs, path) {
         Ok(content) => content,
-        Err(err) if is_missing(&err) => return Ok(false),
+        Err(err) if is_missing(&err) => return Ok(()),
         Err(err) => return Err(err.into()),
     };
     let Ok(mut value) = decode_value(&content) else {
-        return Ok(false);
+        return Ok(());
     };
     if !rekey_located(&mut value, from, to) {
-        return Ok(false);
+        return Ok(());
     }
     let mut rendered = String::new();
     write_indented(&value, 0, &mut rendered);
@@ -304,7 +308,7 @@ fn rekey_saved_file(fs: &Fs, path: &str, from: &str, to: &str) -> Result<bool, E
         let _ = fs.remove_file(&staged);
         return Err(err.into());
     }
-    Ok(true)
+    Ok(())
 }
 
 fn decode_saved(content: &[u8], doing: impl Fn() -> String) -> Result<Value, Error> {

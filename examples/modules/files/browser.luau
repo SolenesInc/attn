@@ -82,7 +82,7 @@ local function open(entry: Entry)
 		notice = look(entry.path)
 		return
 	end
-	local got = attn.run("file.open", { path = entry.path })
+	local got = attn.run("file.open", { file = entry.path })
 	notice = if got.outcome == "ok" then nil else got.reason
 end
 

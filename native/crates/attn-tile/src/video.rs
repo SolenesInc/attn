@@ -367,8 +367,8 @@ pub(crate) fn bind(lua: &mlua::Lua, attn: &mlua::Table, doors: SharedDoors) -> m
 }
 
 fn file_of(file: Option<Data>) -> Result<VideoFile, String> {
-    crate::files::file_prop(
-        file,
+    crate::files::read_file_prop(
+        file.as_ref(),
         "needs file: a File from attn (such as attn.subject()) or a full path on the home, such as \"/tmp/demo.mp4\"",
     )
 }

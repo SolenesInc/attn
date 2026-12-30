@@ -254,7 +254,11 @@ impl Daemon {
         let found: InspectFolderResult = match self.call(ctx, msg).await {
             Ok(found) => found,
             Err(err) => {
-                if !self.is_here(host) {
+                let disconnected = self.outpost_unreachable(&err)
+                    || err
+                        .downcast_ref::<attn_links::bridge::Error>()
+                        .is_some_and(|bridge| bridge.call_rejected().is_none());
+                if !self.is_here(host) && disconnected {
                     let name = self.machine_display_label(host).await;
                     return Err(refuse(
                         codes::OFFLINE,

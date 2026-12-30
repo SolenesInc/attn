@@ -342,6 +342,22 @@ fn link_notice_ignores_untagged_subjects_and_home_files_and_fires_for_tagged_out
     world.settle_until("outpost folder notice", |world| {
         says(world, "tile.module-tile.status").as_deref() == Some("studio unreachable")
     });
+
+    let mixed = serde_json::json!({
+        "left": {"attn": "file", "machine": attn_testkit::HOME_MACHINE_ID, "path": "/data/a.csv"},
+        "right": {"attn": "file", "machine": "studio-id", "path": "/data/b.csv"},
+    });
+    let mut world = in_a_tile_for(the_watch_module("tile"), &mixed);
+    world.daemon.emit(programs(&[("feed", "started")]));
+    link(&world, "lost", "unreachable");
+    world.settle_until("mixed subject draws", |world| {
+        says(world, "watch.heard").is_some()
+    });
+    assert_eq!(
+        says(&world, "tile.module-tile.status"),
+        None,
+        "a subject holding two machines runs at home and shows no outpost notice"
+    );
 }
 
 fn every_program() -> (String, String, bool) {
