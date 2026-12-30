@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "bot_run_ended kept bot skills on non-run resting state changes",
+  "at": "2026-12-30T21:25:08.628Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "rust/attnd/crew/src/bot_turns.rs",
+    "line": 145
+  },
+  "culprit": "9a63d5a33b32edd168ae742fa7eac5357a977899"
+}
