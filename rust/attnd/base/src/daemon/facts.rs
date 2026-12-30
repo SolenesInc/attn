@@ -126,3 +126,17 @@ pub const PLUGIN_DISCONNECTED: &str = "plugin.disconnected";
 pub const PLUGIN_HEALTH_CHANGED: &str = "plugin.health.changed";
 
 pub const PLUGIN_DRIVER_REGISTERED: &str = "plugin.driver.registered";
+
+pub const BACKUP_WRITTEN: &str = "backup.written";
+
+pub const SEED_WAIT_VIEW_CHANGED: &str = "seed.wait_view.changed";
+
+pub const GITHUB_HOST_ADDED: &str = "github.host.added";
+
+pub const GITHUB_HOST_REMOVED: &str = "github.host.removed";
+
+pub const RATE_LIMITED: &str = "ratelimit.hit";
+
+pub const GIT_OPERATION_STARTED: &str = "git.operation.started";
+
+pub const GIT_OPERATION_FINISHED: &str = "git.operation.finished";

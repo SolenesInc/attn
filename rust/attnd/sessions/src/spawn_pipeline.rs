@@ -29,15 +29,14 @@ use attn_session_monitor::agent_launch::AgentLaunch;
 use attn_session_monitor::session_lifecycle::{LaunchRun, SessionPhase};
 use attn_store::{Kind as StoreKind, StoreError, default_session_label};
 use attn_terminals::ptybackend::SpawnOptions;
-use serde_json::json;
 
 use crate::approval_route::{apply_approval_route, launch_intent_of, recorded_approval_route};
 use crate::prelude::*;
 use crate::session_profile::{check_chat_sign_in_placement, check_move_check_placement};
 use attnd_base::crew::failed;
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
 use attnd_base::daemon::facts::{
     BOT_CHANGED, SESSION_LAUNCH_CHANGED, SESSION_REGISTERED, SESSION_REREGISTERED,
-    SESSION_RESPAWNED,
 };
 use attnd_base::daemon::route::Nothing;
 use attnd_base::pausepoints;
@@ -1262,13 +1261,11 @@ impl Daemon {
                 .await?;
         }
         if req.existing.is_some() && !plan.options.id.is_empty() {
-            let respawned = json!({"terminal": plan.options.id});
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "it tells of a new terminal host, not of a store write"
-            )]
-            self.publish_fact_with(SESSION_RESPAWNED, &id, &respawned)
-                .await;
+            self.publish_ephemeral(EphemeralFact::SessionRespawned {
+                session: id.clone(),
+                terminal: plan.options.id.clone(),
+            })
+            .await;
             pausepoint::at(pausepoints::SESSION_RESPAWNED).await;
         }
         self.record_recent_location(&session.profile_id, req.host(), &req.cwd)

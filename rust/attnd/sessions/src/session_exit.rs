@@ -10,10 +10,9 @@ use attn_rt::golang::rfc3339_nano;
 use attn_rt::pausepoint;
 use attn_session_monitor::Exit;
 use attn_store::SessionClose;
-use serde::Serialize;
 
 use crate::prelude::*;
-use attnd_base::daemon::facts::SESSION_PTY_EXITED;
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
 use attnd_base::pausepoints;
 use attnd_base::sessions::session_exit::{KIND, close_job, ended_normally};
 use attnd_macros::methods;
@@ -31,15 +30,6 @@ pub fn register(f: &mut Features) {
         d.close_normally_exited_session(&job.unique_key).await?;
         Ok(String::new())
     });
-}
-
-#[derive(Serialize)]
-struct PtyExit<'a> {
-    #[serde(skip_serializing_if = "str::is_empty")]
-    terminal: &'a str,
-    exit_code: i64,
-    #[serde(skip_serializing_if = "str::is_empty")]
-    signal: &'a str,
 }
 
 #[methods]
@@ -83,17 +73,13 @@ impl Daemon {
     pub async fn announce_run_exit(self: &Arc<Self>, session: &str, exit: &Exit) -> bool {
         self.note_launch_exited(session, exit).await;
         let ran_command = self.finish_command_terminal(session, exit).await;
-        let exited = PtyExit {
-            terminal: &exit.terminal,
+        self.publish_ephemeral(EphemeralFact::PtyExited {
+            session: session.into(),
+            terminal: exit.terminal.clone(),
             exit_code: exit.code,
-            signal: &exit.signal,
-        };
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "it tells of a program that exited, not of a store write"
-        )]
-        self.publish_fact_with(SESSION_PTY_EXITED, session, &exited)
-            .await;
+            signal: exit.signal.clone(),
+        })
+        .await;
         if let Some(monitor) = self.session_monitor(session) {
             monitor.record_exit_published(exit).await;
         }

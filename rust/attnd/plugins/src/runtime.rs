@@ -17,7 +17,8 @@ use attn_rt::{BoxFuture, Clock, files, process};
 use attn_store::{NotificationRecord, NotificationSeverity};
 
 use crate::prelude::*;
-use attnd_base::daemon::facts::{NOTIFICATION_CREATED, PLUGIN_HEALTH_CHANGED};
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
+use attnd_base::daemon::facts::NOTIFICATION_CREATED;
 use attnd_base::plugins::runtime::variables;
 use attnd_macros::methods;
 use attnd_state::daemon::{Daemon, STOPPING};
@@ -47,11 +48,8 @@ pub fn supervisor(d: &Weak<Daemon>, clock: Clock) -> Supervisor {
             let d = changed.upgrade();
             Box::pin(async move {
                 if let Some(d) = d {
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "the health of a plugin is kept in memory"
-                    )]
-                    d.publish_fact(PLUGIN_HEALTH_CHANGED, &plugin).await;
+                    d.publish_ephemeral(EphemeralFact::PluginHealthChanged { name: plugin })
+                        .await;
                 }
             })
         })),

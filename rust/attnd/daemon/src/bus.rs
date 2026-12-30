@@ -6,6 +6,7 @@ use attn_store::{Store, trim_garden_receipts};
 
 use crate::prelude::*;
 use attnd_base::daemon::bus::COMPACTABLE;
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
@@ -79,5 +80,18 @@ impl Daemon {
         if let Err(err) = published {
             self.logf(&format!("bus: publishing {count} facts: {err}"));
         }
+    }
+
+    pub async fn publish_ephemeral(&self, fact: EphemeralFact) {
+        self.publish_ephemerals(vec![fact]).await;
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "EphemeralFact represents non-store facts published without a store write"
+    )]
+    pub async fn publish_ephemerals(&self, facts: Vec<EphemeralFact>) {
+        let events = facts.into_iter().map(EphemeralFact::into_event).collect();
+        self.publish_facts(events).await;
     }
 }

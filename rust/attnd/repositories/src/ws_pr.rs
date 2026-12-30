@@ -24,6 +24,8 @@ use crate::github_hosts::NOT_AVAILABLE;
 use crate::outcome;
 use crate::pr_details::fetch_pr_details;
 use crate::prelude::*;
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
+use attnd_base::daemon::facts::RATE_LIMITED;
 use attnd_base::pausepoints;
 use attnd_base::repositories::ws_pr::{AUTHOR_MUTE_CHANGED, REPO_MUTE_CHANGED};
 use attnd_macros::methods;
@@ -43,8 +45,6 @@ pub const PR_VISITED: &str = "pr.visited";
 pub const PR_HEAT_CHANGED: &str = "pr.heat.changed";
 
 pub const PR_DETAILS_CHANGED: &str = "pr.details.changed";
-
-pub const RATE_LIMITED: &str = "ratelimit.hit";
 
 const PRS_UPDATED: &str = "prs_updated";
 
@@ -445,12 +445,11 @@ impl Daemon {
     }
 
     pub async fn publish_rate_limited(&self, resource: &str, reset_at: SystemTime) {
-        let window = RateLimitWindow {
+        self.publish_ephemeral(EphemeralFact::RateLimited {
+            resource: resource.into(),
             reset_at: timestamp(reset_at),
-        };
-        #[expect(clippy::disallowed_methods, reason = "it follows no store write")]
-        self.publish_fact_with(RATE_LIMITED, resource, &window)
-            .await;
+        })
+        .await;
     }
 
     pub async fn keep_polling_prs(self: &Arc<Self>) {

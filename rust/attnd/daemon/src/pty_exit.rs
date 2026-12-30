@@ -14,7 +14,7 @@ use attn_terminals::pty::{
 use attn_terminals::ptybackend::{ExitInfo, Hooks, SharedArtifactRejection};
 
 use crate::prelude::*;
-use attnd_base::daemon::facts::SESSION_TERMINAL_BUILD_CHANGED;
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
 use attnd_base::pausepoints;
 use attnd_base::terminals::registry::Exiting;
 use attnd_macros::methods;
@@ -70,11 +70,7 @@ impl Hooks for TerminalHooks {
                 if let Some(session) = d.terminals.showing(&id)
                     && d.terminals_ready()
                 {
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "it tells of a terminal host, not of a store write"
-                    )]
-                    d.publish_fact(SESSION_TERMINAL_BUILD_CHANGED, &session)
+                    d.publish_ephemeral(EphemeralFact::TerminalBuildChanged { session })
                         .await;
                 }
             })

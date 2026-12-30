@@ -18,7 +18,7 @@ use serde::de::DeserializeOwned;
 
 use crate::prelude::*;
 use crate::registry::DriverRegistration;
-use attnd_base::daemon::facts::PLUGIN_DRIVER_REGISTERED;
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
 use attnd_base::plugins::runtime::variables;
 use attnd_macros::methods;
 use attnd_state::conversations::agent_close_compact::PluginCompactTarget;
@@ -328,11 +328,8 @@ impl Daemon {
         ));
         self.resolve_plugin_driver_routes(name, &agent).await;
         self.clone().push_monitor_policies().await;
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "a driver registration is kept in memory"
-        )]
-        self.publish_fact(PLUGIN_DRIVER_REGISTERED, name).await;
+        self.publish_ephemeral(EphemeralFact::PluginDriverRegistered { name: name.into() })
+            .await;
         if let Some(home) = self.role.context() {
             let d = self.clone();
             self.life.go("reviveAgentsOfRegisteredDriver", async move {

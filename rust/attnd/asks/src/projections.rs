@@ -15,13 +15,12 @@ use attnd_base::asks::projections::ASKS_UPDATED;
 use attnd_base::asks::reading::ShownAsk;
 use attnd_base::daemon::facts::{
     ASK_AMENDED, ASK_CLOSED, ASK_COMMAND_ENDED, ASK_OPENED, ASK_PASSED, QUICK_CAPTURE_READ,
-    SESSION_CLOSED, SESSION_REGISTERED, SESSION_REREGISTERED, SESSION_UNREGISTERED,
+    SEED_WAIT_VIEW_CHANGED, SESSION_CLOSED, SESSION_REGISTERED, SESSION_REREGISTERED,
+    SESSION_UNREGISTERED,
 };
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
-
-const SEED_WAIT_VIEW_CHANGED: &str = "seed.wait_view.changed";
 
 const SETTING_CHANGED: &str = "setting.changed";
 

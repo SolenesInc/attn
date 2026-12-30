@@ -13,7 +13,7 @@ use tokio::io::{AsyncRead, AsyncWrite, BufReader};
 
 use crate::driver::ActiveRun;
 use crate::prelude::*;
-use attnd_base::daemon::facts::{PLUGIN_CONNECTED, PLUGIN_DISCONNECTED, PLUGIN_HEALTH_CHANGED};
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
 use attnd_macros::methods;
 use attnd_state::daemon::{Daemon, STOPPING};
 
@@ -134,11 +134,10 @@ impl Daemon {
     }
 
     async fn plugin_connected(self: &Arc<Self>, plugin: &Arc<Connection>) {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "it tells of a connection, not of a store write"
-        )]
-        self.publish_fact(PLUGIN_CONNECTED, &plugin.name).await;
+        self.publish_ephemeral(EphemeralFact::PluginConnected {
+            name: plugin.name.clone(),
+        })
+        .await;
         let (d, plugin) = (self.clone(), plugin.clone());
         self.life.go("monitorPluginHealth", async move {
             d.monitor_plugin_health(&plugin).await
@@ -162,11 +161,8 @@ impl Daemon {
             }
             self.arm_plugin_driver_silence_watch(name).await;
             plugin.peer.close_pending(LEFT);
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "it tells of a connection, not of a store write"
-            )]
-            self.publish_fact(PLUGIN_DISCONNECTED, name).await;
+            self.publish_ephemeral(EphemeralFact::PluginDisconnected { name: name.into() })
+                .await;
         };
         if self
             .life
@@ -258,10 +254,7 @@ impl Daemon {
         self.logf(&format!(
             "plugin health plugin={name} status={status}{error}"
         ));
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the health of a plugin is kept in memory"
-        )]
-        self.publish_fact(PLUGIN_HEALTH_CHANGED, name).await;
+        self.publish_ephemeral(EphemeralFact::PluginHealthChanged { name: name.into() })
+            .await;
     }
 }

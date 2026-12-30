@@ -26,6 +26,7 @@ use uuid::Uuid;
 use crate::prelude::*;
 use attnd_base::agents::agent_msg::reads_inbox_doorbells;
 use attnd_base::agents::external_mcp::PATH as EXTERNAL_MCP_PATH;
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
 use attnd_base::daemon::facts::SENDERS_CHANGED;
 use attnd_base::daemon::features::RELAYED;
 use attnd_base::phones::awaited::token_hash;
@@ -249,11 +250,8 @@ impl Daemon {
                 return;
             }
         };
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "a pairing that waits for its answer is kept in memory"
-        )]
-        self.publish_fact(SENDERS_CHANGED, "").await;
+        self.publish_ephemeral(EphemeralFact::PendingSenderPairingChanged)
+            .await;
         let committed = self
             .finish_sender_pairing(&request, decided, &mut conn)
             .await;
@@ -263,11 +261,10 @@ impl Daemon {
         }
         match committed {
             true => self.announce_committed().await,
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "no sender was stored, and the pairing no longer waits"
-            )]
-            false => self.publish_fact(SENDERS_CHANGED, "").await,
+            false => {
+                self.publish_ephemeral(EphemeralFact::PendingSenderPairingChanged)
+                    .await
+            }
         }
     }
 

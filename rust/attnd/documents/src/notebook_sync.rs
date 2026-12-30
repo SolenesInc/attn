@@ -16,7 +16,6 @@ use std::time::{Duration, SystemTime};
 
 use attn_foundation::{config, setting};
 use attn_network::enrollment::Status;
-use attn_rt::bus::Event;
 use attn_rt::golang;
 use attn_rt::golang::filepath;
 use tokio::sync::oneshot;
@@ -24,7 +23,7 @@ use tokio::sync::oneshot;
 use crate::attnsync;
 use crate::notebook_sync::changeover::before_attnsync;
 use crate::prelude::*;
-use attnd_base::daemon::facts::{OUTPOST_CHANGED, SETTING_CHANGED};
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
@@ -620,23 +619,17 @@ impl Daemon {
         let before = std::mem::replace(&mut self.notebook_sync().known.lock().shown, shown.clone());
         let mut facts = Vec::new();
         if before.0 != shown.0 {
-            facts.push(Event::new(
-                SETTING_CHANGED,
-                &setting::NOTEBOOK_SYNC_STATE.key,
-            ));
+            facts.push(EphemeralFact::RuntimeSettingChanged {
+                key: setting::NOTEBOOK_SYNC_STATE.key.to_string(),
+            });
         }
         if before.1 != shown.1 {
-            facts.push(Event::new(
-                SETTING_CHANGED,
-                &setting::NOTEBOOK_SYNC_LAST_ERROR.key,
-            ));
+            facts.push(EphemeralFact::RuntimeSettingChanged {
+                key: setting::NOTEBOOK_SYNC_LAST_ERROR.key.to_string(),
+            });
         }
         if !facts.is_empty() {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "the state of the sync is kept in memory"
-            )]
-            self.publish_facts(facts).await;
+            self.publish_ephemerals(facts).await;
         }
     }
 
@@ -723,12 +716,10 @@ impl Daemon {
 
     pub(super) async fn tell_of_outposts(&self, changed: Vec<String>) {
         if !changed.is_empty() {
-            let facts = changed.iter().map(|id| Event::new(OUTPOST_CHANGED, id));
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "the progress of a sync is kept in memory"
-            )]
-            self.publish_facts(facts.collect()).await;
+            let facts = changed
+                .into_iter()
+                .map(|id| EphemeralFact::OutpostChanged { id });
+            self.publish_ephemerals(facts.collect()).await;
         }
     }
 }

@@ -18,13 +18,12 @@ use attn_rt::{CancelCtx, pausepoint};
 use attn_session_monitor::agent_launch::AgentLaunch;
 use attn_session_monitor::session_lifecycle::SessionPhase;
 use attn_terminals::ptybackend::{SessionLaunchParams, SpawnOptions};
-use serde::Serialize;
 
 use crate::approval_route::{apply_approval_route, launch_intent_of, recorded_approval_route};
 use crate::launch::Again;
 use crate::prelude::*;
 use crate::session_lifetime::is_chat;
-use attnd_base::daemon::facts::SESSION_RESPAWNED;
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
 use attnd_base::daemon::route::Nothing;
 use attnd_base::pausepoints;
 use attnd_base::sessions::launch::stored_intent_spawn;
@@ -58,12 +57,6 @@ pub fn register(f: &mut Features) {
             ..Rules::default()
         },
     );
-}
-
-#[derive(Serialize)]
-struct Respawned<'a> {
-    #[serde(skip_serializing_if = "str::is_empty")]
-    terminal: &'a str,
 }
 
 fn refuse_phase(phase: SessionPhase) -> Result<(), Error> {
@@ -396,15 +389,11 @@ impl Daemon {
     }
 
     async fn announce_reload(&self, id: &str, options: &SpawnOptions) {
-        let respawned = Respawned {
-            terminal: &options.id,
-        };
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "it tells of a new terminal host, not of a store write"
-        )]
-        self.publish_fact_with(SESSION_RESPAWNED, id, &respawned)
-            .await;
+        self.publish_ephemeral(EphemeralFact::SessionRespawned {
+            session: id.into(),
+            terminal: options.id.clone(),
+        })
+        .await;
         self.logf(&format!(
             "reload: respawned {id} (agent={} resume={} yolo={})",
             options.agent,

@@ -34,7 +34,7 @@ use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::prelude::*;
 use attnd_api::home::brout_manage::HomeStore;
-use attnd_base::daemon::facts::SETTING_CHANGED;
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
 use attnd_base::home::brout::{BroutClock, splice};
 use attnd_base::machines::awaited::home_name;
 use attnd_macros::methods;
@@ -374,12 +374,10 @@ impl Daemon {
         let before = std::mem::replace(&mut *endpoint.state.lock(), state.clone());
         if before != state {
             self.logf(&format!("brout endpoint: {state}"));
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "the state of the endpoint is kept in memory"
-            )]
-            self.publish_fact(SETTING_CHANGED, &setting::BROUT_STATE.key)
-                .await;
+            self.publish_ephemeral(EphemeralFact::RuntimeSettingChanged {
+                key: setting::BROUT_STATE.key.to_string(),
+            })
+            .await;
         }
     }
 

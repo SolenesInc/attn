@@ -18,7 +18,7 @@ use uuid::Uuid;
 
 use crate::prelude::*;
 use crate::reverse_bridge::refuse_reverse;
-use attnd_base::daemon::facts::OUTPOST_CHANGED;
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
 use attnd_base::daemon::profile_action::ProfileActionOutcome;
 use attnd_base::sessions::session_profile::{LaunchPlacement, Placed};
 use attnd_base::sessions::spawn_pipeline::SpawnPolicy;
@@ -219,11 +219,8 @@ impl Daemon {
         let placed = self.run_spawn_pipeline(message, policy, None).await;
         self.start_outpost_dial(row).await;
         let placed = placed?;
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "it tells of a dial that started, not of a store write"
-        )]
-        self.publish_fact(OUTPOST_CHANGED, &row.id).await;
+        self.publish_ephemeral(EphemeralFact::OutpostChanged { id: row.id.clone() })
+            .await;
         Ok(placed)
     }
 

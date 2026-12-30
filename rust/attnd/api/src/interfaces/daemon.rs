@@ -30,6 +30,7 @@ use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_util::sync::WaitForCancellationFutureOwned;
 
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
 use attnd_base::daemon::machine_path;
 use attnd_base::daemon::machine_path::Machine as MachinePathMachine;
 use attnd_base::daemon::profile_action::{Asked, ProfileActionOutcome, ProfileActionResult};
@@ -50,6 +51,8 @@ pub trait DaemonInterface {
     fn client_presences(&self) -> Vec<ClientPresence>;
     async fn publish_fact(&self, name: &str, subject: &str);
     async fn publish_facts(&self, facts: Vec<Event>);
+    async fn publish_ephemeral(&self, fact: EphemeralFact);
+    async fn publish_ephemerals(&self, facts: Vec<EphemeralFact>);
     async fn session_profile_owner(&self, id: &str) -> String;
     async fn require_session_in_profile(&self, selected: &str, id: &str) -> Result<(), Denied>;
     async fn require_terminal_in_profile(

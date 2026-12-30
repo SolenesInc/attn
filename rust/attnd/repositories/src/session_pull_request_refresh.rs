@@ -30,9 +30,8 @@ use serde_json::json;
 
 use crate::prelude::*;
 use crate::session_pull_requests::{WatchesByPr, watches_by_pr};
-use crate::ws_pr::{
-    PR_DISAPPEARED, PR_UPDATED, RATE_LIMITED, RateLimitWindow, UNKNOWN_LIMIT, earliest,
-};
+use crate::ws_pr::{PR_DISAPPEARED, PR_UPDATED, UNKNOWN_LIMIT, earliest};
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
 use attnd_base::repositories::session_pull_request_refresh::SETTLE_KIND;
 use attnd_base::repositories::session_pull_requests::SESSION_PULL_REQUEST_CHANGED;
 use attnd_macros::methods;
@@ -434,12 +433,15 @@ impl Daemon {
             told.extend(group.sessions.iter().cloned());
         }
 
-        let limited = limits.resources.iter().map(|(resource, reset_at)| {
-            let reset_at = timestamp(*reset_at);
-            Event::with_payload(RATE_LIMITED, resource, &RateLimitWindow { reset_at })
-        });
-        #[expect(clippy::disallowed_methods, reason = "it follows no store write")]
-        self.publish_facts(limited.collect()).await;
+        let limited =
+            limits
+                .resources
+                .iter()
+                .map(|(resource, reset_at)| EphemeralFact::RateLimited {
+                    resource: (*resource).into(),
+                    reset_at: timestamp(*reset_at),
+                });
+        self.publish_ephemerals(limited.collect()).await;
         let mut published = HashSet::new();
         told.retain(|session| published.insert(session.clone()));
         let facts = told

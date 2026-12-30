@@ -10,7 +10,7 @@ use attn_store::{Kind, StoreError};
 use crate::prelude::*;
 use crate::server_start::kind_behind;
 use attnd_api::profile_action;
-use attnd_base::daemon::facts::SESSION_REREGISTERED;
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
 use attnd_base::daemon::profile_action::{ProfileActionOutcome, ProfileActionResult};
 use attnd_base::sessions::session_profile::LaunchPlacement;
 use attnd_macros::methods;
@@ -61,8 +61,10 @@ impl Daemon {
 
     pub async fn end_fork_offer(&self, fork: &str) {
         if self.sessions.fork_offers.end(fork) {
-            #[expect(clippy::disallowed_methods, reason = "a fork offer is kept in memory")]
-            self.publish_fact(SESSION_REREGISTERED, fork).await;
+            self.publish_ephemeral(EphemeralFact::ForkOfferChanged {
+                session: fork.into(),
+            })
+            .await;
         }
     }
 

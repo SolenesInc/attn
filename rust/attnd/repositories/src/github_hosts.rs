@@ -8,13 +8,13 @@ use attn_git::github::{
 };
 use attn_git::{Cause, Error};
 use attn_protocol::GitHubHostsUpdatedMessage;
-use attn_rt::bus::Event;
 use attn_rt::golang::url::Url;
 use attn_rt::{CancelCtx, pausepoint};
 use serde_json::{Map, Value, json};
 
 use crate::prelude::*;
 use crate::ws_pr::PR_DISAPPEARED;
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
 use attnd_base::daemon::fields_of;
 use attnd_base::pausepoints;
 use attnd_base::repositories::github_polling::{env, mock_url, off_reason};
@@ -27,10 +27,6 @@ use attnd_state::repositories::github_hosts::GitHub;
 pub const NOT_AVAILABLE: &str = "GitHub client not available";
 
 const GH_VERSION: &str = "2.81.0";
-
-const HOST_ADDED: &str = "github.host.added";
-
-const HOST_REMOVED: &str = "github.host.removed";
 
 const HOSTS_UPDATED: &str = "github_hosts_updated";
 
@@ -291,13 +287,9 @@ impl Daemon {
         let added = current.iter().filter(|host| !before.contains(host));
         let removed = before.iter().filter(|host| !current.contains(host));
         let facts = added
-            .map(|host| Event::new(HOST_ADDED, host))
-            .chain(removed.map(|host| Event::new(HOST_REMOVED, host)));
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the known hosts are kept in memory"
-        )]
-        self.publish_facts(facts.collect()).await;
+            .map(|host| EphemeralFact::GitHubHostAdded { host: host.clone() })
+            .chain(removed.map(|host| EphemeralFact::GitHubHostRemoved { host: host.clone() }));
+        self.publish_ephemerals(facts.collect()).await;
     }
 }
 

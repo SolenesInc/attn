@@ -3,11 +3,11 @@
 use std::sync::Arc;
 
 use attn_protocol::{Session, SessionLedgerEntry, SessionUsage, SessionUsageModel};
-use attn_rt::bus::Event;
 use attn_session_monitor::{COST_FACT_TIMER, COST_FACT_WINDOW};
 use attn_transcript::sessioncost::{Settings, Totals, summarize};
 
 use crate::prelude::*;
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
 use attnd_base::daemon::facts::SESSION_COST_CHANGED;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -114,14 +114,12 @@ impl Daemon {
             };
             let used = summarize(&cost.ledger, &Settings::new()).has_usage;
             if used || cost.usage_unavailable {
-                facts.push(Event::new(SESSION_COST_CHANGED, &session.id));
+                facts.push(EphemeralFact::SessionPricesChanged {
+                    session: session.id,
+                });
             }
         }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the prices changed, not the store"
-        )]
-        self.publish_facts(facts).await;
+        self.publish_ephemerals(facts).await;
     }
 }
 

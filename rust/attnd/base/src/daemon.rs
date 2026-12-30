@@ -1,5 +1,6 @@
 pub mod bus;
 pub mod command_scope;
+pub mod ephemeral_fact;
 pub mod facts;
 pub mod features;
 pub mod freed_memory;

@@ -5,11 +5,10 @@ use std::time::Duration;
 
 use attn_foundation::buildinfo;
 use attn_rt::CancelCtx;
-use attn_rt::bus::Event;
 use futures_util::future::join_all;
 
 use crate::prelude::*;
-use attnd_base::daemon::facts::SESSION_TERMINAL_BUILD_CHANGED;
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
@@ -49,7 +48,9 @@ impl Daemon {
                     continue;
                 }
                 if !in_place {
-                    outdated.push(Event::new(SESSION_TERMINAL_BUILD_CHANGED, &session.id));
+                    outdated.push(EphemeralFact::TerminalBuildChanged {
+                        session: session.id.clone(),
+                    });
                     continue;
                 }
                 let ours = &buildinfo::get().snapshot_format;
@@ -61,11 +62,7 @@ impl Daemon {
                 upgrades.push(async move { d.upgrade_terminal(&session, &terminal).await });
             }
         }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the build of a terminal host is not in the store"
-        )]
-        self.publish_facts(outdated).await;
+        self.publish_ephemerals(outdated).await;
         join_all(upgrades).await;
     }
 
@@ -77,12 +74,10 @@ impl Daemon {
             )),
             Err(err) => {
                 self.logf(&format!("terminal upgrade: session={session} failed within {}s ({err}); offering a reload instead", UPGRADE_TIMEOUT.as_secs()));
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "the build of a terminal host is not in the store"
-                )]
-                self.publish_fact(SESSION_TERMINAL_BUILD_CHANGED, session)
-                    .await;
+                self.publish_ephemeral(EphemeralFact::TerminalBuildChanged {
+                    session: session.into(),
+                })
+                .await;
             }
         }
     }

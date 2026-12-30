@@ -28,6 +28,7 @@ use tokio::sync::oneshot;
 
 use crate::phone_push::{PHONE_PUSH_CONSUMER, PHONE_PUSH_FACTS};
 use crate::prelude::*;
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
 use attnd_base::daemon::facts::{PHONES_CHANGED, SESSION_PUSH_BELL_CHANGED};
 use attnd_base::daemon::home_name::home_display_name;
 use attnd_base::phones::pairing::PHONES_UPDATED;
@@ -255,11 +256,10 @@ impl Home for PhoneHome {
         if let Some(d) = self.0.upgrade() {
             let told = d.clone();
             d.life.go("phonesChanged", async move {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "the state of the phone link is kept in memory"
-                )]
-                told.publish_fact(PHONES_CHANGED, "").await;
+                told.publish_ephemeral(EphemeralFact::PhonesLinkChanged {
+                    profile_id: String::new(),
+                })
+                .await;
             });
         }
     }
@@ -338,11 +338,10 @@ impl Daemon {
             self.start_cloud_link().await;
         }
         drop(configuring);
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the state of the phone link is kept in memory"
-        )]
-        self.publish_fact(PHONES_CHANGED, "").await;
+        self.publish_ephemeral(EphemeralFact::PhonesLinkChanged {
+            profile_id: String::new(),
+        })
+        .await;
     }
 
     async fn start_cloud_link(self: &Arc<Self>) {
@@ -465,11 +464,10 @@ impl Daemon {
                 self.logf(&format!(
                     "phones: recording when phone {id} was last seen: {err}"
                 ));
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "the write failed, and the phone was seen all the same"
-                )]
-                self.publish_fact(PHONES_CHANGED, profile_id).await;
+                self.publish_ephemeral(EphemeralFact::PhonesLinkChanged {
+                    profile_id: profile_id.into(),
+                })
+                .await;
             }
         }
     }

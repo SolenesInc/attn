@@ -24,7 +24,7 @@ use tokio::sync::mpsc;
 use crate::outposts::{PHASE_CONNECTING, PHASE_DONE, PHASE_FAILED, PHASE_RESTARTING, of_ssh};
 use crate::prelude::*;
 use crate::reverse_bridge::refuse_reverse;
-use attnd_base::daemon::facts::OUTPOST_CHANGED;
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
 use attnd_base::machines::outpost_update::{
     DID_NOT_CONNECT, InstallError, REJOIN_AFTER_LAST_WORD, START_TRIPWIRE, STILL_STARTING,
 };
@@ -208,11 +208,8 @@ impl Daemon {
         }
         if let Some(joined) = outposts.join_push(&row.id) {
             if joined {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "the state of an update is kept in memory"
-                )]
-                self.publish_fact(OUTPOST_CHANGED, &row.id).await;
+                self.publish_ephemeral(EphemeralFact::OutpostChanged { id: row.id.clone() })
+                    .await;
             }
             return Ok(());
         }
@@ -259,11 +256,8 @@ impl Daemon {
         let reached = outcome.map_or_else(|| phase.into(), |outcome| format!("{phase}: {outcome}"));
         let took = duration_string(Duration::from_millis(push.took().as_millis() as u64));
         self.logf(&format!("outpost {id} update: {reached} after {took}"));
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the state of an update is kept in memory"
-        )]
-        self.publish_fact(OUTPOST_CHANGED, &id).await;
+        self.publish_ephemeral(EphemeralFact::OutpostChanged { id })
+            .await;
     }
 
     pub async fn finish_outpost_push(&self, push: &Arc<Push>, failure: Option<&Error>) {
@@ -315,11 +309,8 @@ impl Daemon {
 
     async fn note_outpost_host_missing(&self, id: &str, missing: bool) {
         if self.machines.outposts.set_host_missing(id, missing) {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "whether the host is missing is kept in memory"
-            )]
-            self.publish_fact(OUTPOST_CHANGED, id).await;
+            self.publish_ephemeral(EphemeralFact::OutpostChanged { id: id.into() })
+                .await;
         }
     }
 

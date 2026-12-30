@@ -368,7 +368,7 @@ impl Host for AdapterHost {
                 let facts = profiles.iter().map(|profile| Event::new(&fact, profile));
                 #[expect(
                     clippy::disallowed_methods,
-                    reason = "the source of the snapshot changed, not the store"
+                    reason = "the source of the snapshot changed, not the store, and the adapter supplies its own fact name"
                 )]
                 d.publish_facts(facts.collect()).await;
             })

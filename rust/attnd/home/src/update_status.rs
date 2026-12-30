@@ -11,7 +11,8 @@ use attn_store::{NotificationAction, NotificationRecord, NotificationSeverity};
 
 use crate::prelude::*;
 use crate::update_run::START_UPDATE;
-use attnd_base::daemon::facts::{NOTIFICATION_CREATED, NOTIFICATION_READ, SETTING_CHANGED};
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
+use attnd_base::daemon::facts::{NOTIFICATION_CREATED, NOTIFICATION_READ};
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
@@ -126,12 +127,10 @@ impl Daemon {
             }
         }
         drop(_applying);
-        let key = &setting::UPDATE_AVAILABLE_VERSION.key;
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the known release is kept in memory"
-        )]
-        self.publish_fact(SETTING_CHANGED, key).await;
+        self.publish_ephemeral(EphemeralFact::RuntimeSettingChanged {
+            key: setting::UPDATE_AVAILABLE_VERSION.key.to_string(),
+        })
+        .await;
     }
 
     async fn offer_release(&self, offered: &str, line: Line) {

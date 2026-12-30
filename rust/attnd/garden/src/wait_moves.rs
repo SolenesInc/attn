@@ -32,6 +32,7 @@ use uuid::Uuid;
 use crate::commands::Answer;
 use crate::error::failure;
 use crate::prelude::*;
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
 use attnd_base::delegation::delegation_operation::WORKER_CLOSED_SOURCE;
 use attnd_base::garden::error::{Error, Result, refuse};
 use attnd_base::garden::log::{LogEntry, SeedChange};
@@ -63,8 +64,6 @@ const DELEGATE_CHECK_NOTICE: &str = "delegate_check";
 const ATTEMPTS: usize = 3;
 
 const STANDING_ACTION: &str = "set, wake or clear its wait";
-
-pub const SEED_WAIT_VIEW_CHANGED: &str = "seed.wait_view.changed";
 
 fn item_id(parts: &[&str]) -> String {
     Uuid::new_v5(&Uuid::NAMESPACE_URL, parts.join("\0").as_bytes()).to_string()
@@ -834,11 +833,8 @@ impl Daemon {
 
     pub async fn publish_wait_view_changed(&self, of: &Address) {
         if let Some(seed) = of.as_tender_of() {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "the view is derived, and what it is derived from told its own facts"
-            )]
-            self.publish_fact(SEED_WAIT_VIEW_CHANGED, seed).await;
+            self.publish_ephemeral(EphemeralFact::SeedWaitViewChanged { seed: seed.into() })
+                .await;
         }
     }
 

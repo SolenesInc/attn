@@ -22,6 +22,7 @@ use crate::outposts::{Failed, RetryDelay, conflict, of_ssh, still_starting};
 use crate::prelude::*;
 use crate::reverse_bridge::joining_peer;
 use attnd_base::asks::projections::ASKS_UPDATED;
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
 use attnd_base::daemon::facts::{OUTPOST_CHANGED, PROFILE_ARRANGEMENT_CHANGED};
 use attnd_base::pausepoints::OUTPOST_BRIDGE_DIALED;
 use attnd_base::sessions::projections::SESSIONS_UPDATED;
@@ -98,12 +99,10 @@ impl Daemon {
                 self.logf(&format!("stop outpost master {}: {err}", row.name));
             }
         }
-        let facts = rows.iter().map(|row| outpost_changed(&row.id));
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "it tells of dials that started, not of a store write"
-        )]
-        self.publish_facts(facts.collect()).await;
+        let facts = rows
+            .iter()
+            .map(|row| EphemeralFact::OutpostChanged { id: row.id.clone() });
+        self.publish_ephemerals(facts.collect()).await;
     }
 
     pub async fn start_outpost_dial(self: &Arc<Self>, row: &Machine) -> Arc<Dial> {
@@ -173,11 +172,8 @@ impl Daemon {
             });
         }
         if now.changed {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "the state of a dial is kept in memory"
-            )]
-            self.publish_fact(OUTPOST_CHANGED, id).await;
+            self.publish_ephemeral(EphemeralFact::OutpostChanged { id: id.into() })
+                .await;
         }
         if now.connected {
             self.kick_outpost_inboxes(id).await;

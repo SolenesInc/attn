@@ -24,7 +24,7 @@ use tokio::sync::mpsc;
 
 use crate::prelude::*;
 use crate::support_snapshot::error_class;
-use attnd_base::daemon::facts;
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
 use attnd_base::daemon::route::Nothing;
 use attnd_base::pausepoints;
 use attnd_base::terminals::terminal_end::{no_such_terminal, signal_name};
@@ -823,16 +823,14 @@ impl Daemon {
             .await?
             .stream_ordered
         {
-            let mut geometry = json!({"cols": cols, "rows": rows});
-            if xpixel > 0 {
-                (geometry["xpixel"], geometry["ypixel"]) = (json!(xpixel), json!(ypixel));
-            }
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "the size of a terminal is not in the store"
-            )]
-            self.publish_fact_with(facts::SESSION_PTY_RESIZED, terminal, &geometry)
-                .await;
+            self.publish_ephemeral(EphemeralFact::PtyResized {
+                terminal: terminal.into(),
+                cols,
+                rows,
+                xpixel,
+                ypixel,
+            })
+            .await;
         }
         Ok(Nothing {})
     }

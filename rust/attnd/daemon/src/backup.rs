@@ -11,8 +11,8 @@ use attn_rt::files::Fs;
 use attn_rt::{CancelCtx, files, pausepoint};
 use attn_schema::backup;
 
-use crate::facts::BACKUP_WRITTEN;
 use crate::prelude::*;
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
 use attnd_base::pausepoints::{DATABASE_BACKUP_COPIED, DATABASE_BACKUP_STARTING};
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -88,12 +88,10 @@ impl Daemon {
         self.back_up_chats(&home, &path).await;
         self.prune_database_backups(dir).await;
         *self.last_backup_at.lock() = Some(self.clock.now());
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "it tells of a file, not of a store write"
-        )]
-        self.publish_fact(BACKUP_WRITTEN, &path.to_string_lossy())
-            .await;
+        self.publish_ephemeral(EphemeralFact::BackupWritten {
+            path: path.to_string_lossy().into_owned(),
+        })
+        .await;
     }
 
     async fn back_up_chats(&self, home: &CancelCtx, database: &Path) {

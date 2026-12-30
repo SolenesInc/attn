@@ -11,13 +11,12 @@ use attn_protocol::{
     InboxRingSettleMessage, PeerTurn,
 };
 use attn_rt::CancelCtx;
-use attn_rt::bus::Event;
 use attn_transcript::sessioncost::Observation;
 use futures_util::future::BoxFuture;
 
 use crate::prelude::*;
 use attnd_base::agents::inbox_delivery::PLACED;
-use attnd_base::daemon::facts::SESSION_ASSISTANT_WINDOW_CHANGED;
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
 use attnd_base::sessions::harness_events::{CHANGED, RETURNED, refused};
 use attnd_base::sessions::hooks::FIRST_POLL_MISSED;
 use attnd_state::daemon::Daemon;
@@ -89,12 +88,10 @@ impl Events for HarnessEvents {
         Box::pin(async move {
             let d = self.d();
             d.harness_reported(session).await;
-            let replied = Event::new(SESSION_ASSISTANT_WINDOW_CHANGED, session);
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "it tells of a reply, not of a store write"
-            )]
-            d.publish_facts(vec![replied]).await;
+            d.publish_ephemeral(EphemeralFact::SessionAssistantWindowChanged {
+                session: session.into(),
+            })
+            .await;
         })
     }
 

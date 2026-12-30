@@ -6,14 +6,11 @@ use uuid::Uuid;
 
 use crate::prelude::*;
 use crate::worktree::DeleteError;
+use attnd_base::daemon::facts::{GIT_OPERATION_FINISHED, GIT_OPERATION_STARTED};
 use attnd_base::repositories::git_operation::{GitOperationPayload, RunningGitOperation};
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
-
-pub const GIT_OPERATION_STARTED: &str = "git.operation.started";
-
-pub const GIT_OPERATION_FINISHED: &str = "git.operation.finished";
 
 pub const REFRESH_REPOSITORY: &str = "refresh_repository";
 
@@ -68,7 +65,7 @@ impl Daemon {
             profiles,
             started_at,
         };
-        running.publish(self, GIT_OPERATION_STARTED).await;
+        running.publish_started(self).await;
         running
     }
 }
@@ -97,6 +94,6 @@ impl RunningGitOperation {
         self.operation.finished_at = Some(rfc3339_local(finished_at));
         let took = finished_at.duration_since(self.started_at);
         self.operation.duration_ms = Some(took.unwrap_or_default().as_millis() as i64);
-        self.publish(d, GIT_OPERATION_FINISHED).await;
+        self.publish_finished(d).await;
     }
 }

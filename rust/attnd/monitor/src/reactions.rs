@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use attn_harness::attention;
-use attn_harness::runtime::session_runtime_fact;
 use attn_rt::bus::Event;
 use attn_rt::{BoxFuture, pausepoint};
 use attn_session_monitor::{
@@ -12,18 +11,10 @@ use attn_store::{FILE_ACTIVITY_EDITED, FileActivity};
 use crate::index::Taken;
 use crate::prelude::*;
 use crate::saver::same_exit_screen;
-use attnd_base::daemon::facts::{
-    SESSION_LIVE_CHANGED, SESSION_STATE_CHANGED, SESSION_TITLE_CHANGED,
-};
+use attnd_base::daemon::ephemeral_fact::{EphemeralFact, MonitorRuntimeFactKind};
 use attnd_base::pausepoints;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
-
-const SESSION_BRANCH_CHANGED: &str = "session.branch.changed";
-
-const SESSION_MODEL_REQUEST_STARTED: &str = "session.model_request.started";
-
-const SESSION_ASSISTANT_WINDOW_CHANGED: &str = "session.assistant_window.changed";
 
 pub(super) const SESSION_RENAMED: &str = "session.renamed";
 
@@ -47,6 +38,19 @@ impl Daemon {
         previous: &View,
         view: &View,
     ) -> Vec<Event> {
+        self.monitor_ephemeral_facts(session, previous, view)
+            .await
+            .into_iter()
+            .map(EphemeralFact::into_event)
+            .collect()
+    }
+
+    async fn monitor_ephemeral_facts(
+        &self,
+        session: &str,
+        previous: &View,
+        view: &View,
+    ) -> Vec<EphemeralFact> {
         let named = previous.record.core.harness_title != view.record.core.harness_title
             && self
                 .store
@@ -56,10 +60,17 @@ impl Daemon {
                 .is_empty();
         let facts = Changes::between(previous, view).runtime_facts(named);
         let core = &view.record.core;
-        let events = facts.into_iter();
-        let events = events
-            .map(|(name, settler)| session_runtime_fact(name, session, core.clone(), settler));
-        events.collect()
+        facts
+            .into_iter()
+            .map(
+                |(kind, settled_by)| EphemeralFact::MonitorRuntimeObservation {
+                    kind,
+                    session: session.into(),
+                    core: Box::new(core.clone()),
+                    settled_by,
+                },
+            )
+            .collect()
     }
 
     /// What it answers runs once the session's gate is open.
@@ -113,13 +124,23 @@ impl Daemon {
         }
 
         let committed = &from.committed.names;
-        let mut told = self.monitor_runtime_facts(session, previous, view).await;
-        told.retain(|fact| !committed.contains(&fact.name));
+        let mut told = self.monitor_ephemeral_facts(session, previous, view).await;
+        told.retain(|fact| {
+            let name = match fact {
+                EphemeralFact::MonitorRuntimeObservation { kind, .. } => kind.fact_name(),
+                _ => return true,
+            };
+            !committed.iter().any(|saved| saved == name)
+        });
         if changes.terminal_title {
-            told.push(Event::new(SESSION_TITLE_CHANGED, session));
+            told.push(EphemeralFact::SessionTitleChanged {
+                session: session.into(),
+            });
         }
         if changes.assistant_window {
-            told.push(Event::new(SESSION_ASSISTANT_WINDOW_CHANGED, session));
+            told.push(EphemeralFact::SessionAssistantWindowChanged {
+                session: session.into(),
+            });
         }
         let saved = !committed.is_empty() || from.linked;
         let holds = from.committed.holds;
@@ -132,11 +153,7 @@ impl Daemon {
                 self.publish_session_cost_changed(session).await;
             }
             if !told.is_empty() {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "these facts follow no write; what was saved committed its own"
-                )]
-                self.publish_facts(told).await;
+                self.publish_ephemerals(told).await;
             }
         };
         self.snapshots.coalesce(tell).await;
@@ -310,24 +327,24 @@ impl Changes {
         }
     }
 
-    fn runtime_facts(&self, renamed: bool) -> Vec<(&'static str, Option<Settler>)> {
+    fn runtime_facts(&self, renamed: bool) -> Vec<(MonitorRuntimeFactKind, Option<Settler>)> {
         let facts = [
-            (self.live, SESSION_LIVE_CHANGED, None),
-            (renamed, SESSION_RENAMED, None),
-            (self.branch, SESSION_BRANCH_CHANGED, None),
+            (self.live, MonitorRuntimeFactKind::LiveChanged, None),
+            (renamed, MonitorRuntimeFactKind::Renamed, None),
+            (self.branch, MonitorRuntimeFactKind::BranchChanged, None),
             (
                 self.model_request && !self.state,
-                SESSION_MODEL_REQUEST_STARTED,
+                MonitorRuntimeFactKind::ModelRequestStarted,
                 None,
             ),
             (
                 self.shown || self.settled_by.is_some(),
-                SESSION_STATE_CHANGED,
+                MonitorRuntimeFactKind::StateChanged,
                 self.settled_by,
             ),
         ];
         let told = facts.into_iter().filter(|(changed, ..)| *changed);
-        told.map(|(_, name, settler)| (name, settler)).collect()
+        told.map(|(_, kind, settler)| (kind, settler)).collect()
     }
 }
 

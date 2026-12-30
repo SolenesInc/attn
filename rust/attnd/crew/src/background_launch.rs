@@ -1,26 +1,13 @@
 use std::sync::Arc;
 
-use attn_protocol::{CrewStartResult, LaunchDesktopKind, SessionID};
+use attn_protocol::{CrewStartResult, SessionID};
 use attn_store::StoreError;
-use serde::Serialize;
 
 use crate::prelude::*;
-use attnd_base::daemon::facts::SESSION_BACKGROUND_LAUNCH;
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::websocket::WsClient;
-
-#[derive(Serialize)]
-struct BackgroundLaunch {
-    desktop_id: String,
-    desktop_label: String,
-    event: &'static str,
-    kind: LaunchDesktopKind,
-    name: String,
-    profile_id: String,
-    requested_by: String,
-    session_id: SessionID,
-}
 
 #[methods]
 impl Daemon {
@@ -86,18 +73,15 @@ impl Daemon {
             Ok(label) => label,
             Err(err) => return self.logf(&format!("background launch placement {session}: {err}")),
         };
-        let launch = BackgroundLaunch {
+        self.publish_ephemeral(EphemeralFact::SessionBackgroundLaunch {
             desktop_id,
             desktop_label,
-            event: "background_launch",
             kind: kind.into(),
             name: item.name,
             profile_id: placement.profile_id,
             requested_by: requested_by.into(),
             session_id: session.clone(),
-        };
-        #[expect(clippy::disallowed_methods, reason = "it follows no store write")]
-        self.publish_fact_with(SESSION_BACKGROUND_LAUNCH, session, &launch)
-            .await;
+        })
+        .await;
     }
 }

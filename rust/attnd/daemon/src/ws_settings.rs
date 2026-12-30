@@ -14,10 +14,10 @@ use attn_rt::bus::Event;
 use attn_rt::receive::{Denied, From, PartError, Recovery, Refusal, Rules, Way, within_profile};
 use attn_rt::{CancelCtx, golang, pausepoint};
 
-use crate::facts::BACKUP_WRITTEN;
 use crate::prelude::*;
 use crate::settings_registry::{narrowest_tile_cols, sidebar_width, writable_setting};
-use attnd_base::daemon::facts::{OUTPOST_CHANGED, SETTING_CHANGED};
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
+use attnd_base::daemon::facts::{BACKUP_WRITTEN, OUTPOST_CHANGED, SETTING_CHANGED};
 use attnd_base::daemon::settings_registry::lookup_setting;
 use attnd_base::monitor::activity_settings::ActivityIntervals;
 use attnd_base::monitor::calls::{
@@ -396,11 +396,10 @@ impl Daemon {
         }
         match committed {
             true => self.announce_committed().await,
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "this setting is not kept in the store"
-            )]
-            false => self.publish_fact(SETTING_CHANGED, key).await,
+            false => {
+                self.publish_ephemeral(EphemeralFact::RuntimeSettingChanged { key: key.into() })
+                    .await
+            }
         }
         self.tell_adapters_setting_changed(key).await;
     }

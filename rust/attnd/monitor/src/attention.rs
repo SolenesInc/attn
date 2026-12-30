@@ -23,7 +23,7 @@ use serde::Serialize;
 
 use crate::attention::ledger::Replayed;
 use crate::prelude::*;
-use attnd_base::daemon::facts::SESSION_CLOSED;
+use attnd_base::daemon::facts::{SEED_WAIT_VIEW_CHANGED, SESSION_CLOSED};
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
@@ -83,7 +83,7 @@ pub(super) fn register(f: &mut Features) {
         "garden.seed.parked",
         "garden.seed.replanted",
         "garden.seed.tended",
-        "seed.wait_view.changed",
+        SEED_WAIT_VIEW_CHANGED,
         SESSION_CLOSED,
     ];
     f.reactions.on(changes, |d, event| async move {

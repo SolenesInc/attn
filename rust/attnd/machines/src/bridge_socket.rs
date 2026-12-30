@@ -19,7 +19,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::outpost_update::own_build;
 use crate::prelude::*;
-use attnd_base::daemon::facts::SETTING_CHANGED;
+use attnd_base::daemon::ephemeral_fact::EphemeralFact;
 use attnd_base::machines::bridge_socket::OFF;
 use attnd_base::pausepoints::{OUTPOST_BRIDGE_ACCEPT, OUTPOST_BRIDGE_LOST};
 use attnd_macros::methods;
@@ -454,20 +454,16 @@ impl Daemon {
         let reported = self.machines.outpost.report(run, session, state, err);
         let tells = async {
             if reported.state {
-                let key = &setting::OUTPOST_STATE.key;
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "the state of the bridge is kept in memory"
-                )]
-                self.publish_fact(SETTING_CHANGED, key).await;
+                self.publish_ephemeral(EphemeralFact::RuntimeSettingChanged {
+                    key: setting::OUTPOST_STATE.key.to_string(),
+                })
+                .await;
             }
             if reported.error {
-                let key = &setting::OUTPOST_LAST_ERROR.key;
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "the state of the bridge is kept in memory"
-                )]
-                self.publish_fact(SETTING_CHANGED, key).await;
+                self.publish_ephemeral(EphemeralFact::RuntimeSettingChanged {
+                    key: setting::OUTPOST_LAST_ERROR.key.to_string(),
+                })
+                .await;
             }
         };
         self.snapshots.coalesce(tells).await;
