@@ -1,3 +1,4 @@
+import { boardNameAt } from 'attn-phone-core/boards'
 import * as Command from '@effect/ui/Command'
 import * as Route from '@effect/ui/Route'
 import * as Router from '@effect/ui/Router'
@@ -20,10 +21,14 @@ export const AppRoute = Route.union({
     params: { pairingId: Schema.String, bot: Schema.String },
     search: { tab: Schema.optional(Schema.String) },
   }),
-  /** With no `board` it makes a new one. `press` names the press that opened it, which acts once. */
+  /** Opens `board`, or a new one called `name`. `press` names the press that opened it, which acts once. */
   Board: Route.make('/board/:pairingId', {
     params: { pairingId: Schema.String },
-    search: { board: Schema.optional(Schema.String), press: Schema.String },
+    search: {
+      board: Schema.optional(Schema.String),
+      name: Schema.optional(Schema.String),
+      press: Schema.String,
+    },
   }),
   Timing: Route.make('/timing'),
   Ask: Route.make('/ask/:pairingId/:askId', { params: { pairingId: Schema.String, askId: Schema.String } }),
@@ -144,7 +149,7 @@ const openedBy = (message: AppMessage): AppRoute | undefined => {
     case 'PressedNewBoard':
       return AppRoute.Board({
         params: { pairingId: message.pairingId },
-        search: { press: crypto.randomUUID() },
+        search: { name: boardNameAt(new Date()), press: crypto.randomUUID() },
       })
     case 'PressedNotebookFolder':
       return AppRoute.NotebookFolder({

@@ -368,10 +368,11 @@ screen, such as an iPhone held upright, has no **Fill** button.
 
 - Tap a board to open it. If you have more than three, tap **Show all** to see
   the rest.
-- To start an empty board named **Untitled board**, tap **New board** at the top
-  of the tab. The computer must be connected.
-- To name a new board yourself, or to choose open space or paper pages, open a
-  board and tap **New board** beside its name.
+- To write something down at once, tap **New** at the top of the tab. It opens an
+  empty board of paper pages with the pen picked, named by its day and time. attn
+  keeps the board once something is on it. The computer must be connected when you
+  tap **New**.
+- To rename the open board, or to change it to open space, tap its name.
 - With the first tool, **Select, move and resize**, tap an item to select it, then
   drag to move it. Drag beside the items to move the page. A touch draws nothing
   with this tool, and the Board opens with it.

@@ -516,8 +516,51 @@ local function hit(x: number, y: number, only_shapes: boolean?): string?
 	return nil
 end
 
+local by_hand = type(attn.subject()) == "table" and (attn.subject() :: any).hand == true
+
+--- The board that the phone's New button opens. It is saved with the first thing on it, so that one nobody wrote on
+--- never exists. While it `waits` for its name, the screen shows no other board.
+local scratch = {
+	waits = by_hand and (attn.subject() :: any).new == true,
+	id = nil :: string?,
+	record = nil :: any,
+	saving = false,
+}
+if scratch.waits then
+	task.delay(5, function()
+		scratch.waits = false
+	end)
+end
+
+--- What is known of the open board: its name, style, paper and agent.
+function scratch.board(): any
+	return if scratch.record and board == scratch.id then scratch.record else board and store.read.value("boards", board)
+end
+
+--- Saves the board `on` if it is not yet, and returns how that ended if it is not saved.
+function scratch.keep(on: string): any
+	while scratch.saving do
+		task.wait(0.05)
+	end
+	if not scratch.record or scratch.id ~= on then
+		return nil
+	end
+	scratch.saving = true
+	local out = store.put("boards", on, scratch.record)
+	scratch.saving = false
+	if out.outcome ~= "ok" then
+		return out
+	end
+	scratch.record = nil
+	task.spawn(function()
+		store.put("last", "board", on)
+		store.put("last", "opened", on, attn.now())
+	end)
+	return nil
+end
+
 local function style(): string
-	local record: any = board and store.read.value("boards", board)
+	local record: any = scratch.board()
 	return if type(record) == "table" and LOOSE[record.style] then record.style else "hand"
 end
 
@@ -603,7 +646,7 @@ local function trace_stroke(canvas: any, packed: buffer, x: number, y: number, w
 end
 
 local function has_paper(): boolean
-	local record: any = board and store.read.value("boards", board)
+	local record: any = scratch.board()
 	return type(record) == "table" and record.paper == true
 end
 
@@ -1027,7 +1070,7 @@ local function send(w: Unsent, id: string)
 	w.written[id] = if value then signed else nil
 	local out, again = nil :: any, 1
 	while true do
-		out = if value then store.put("items", on, id, value) else store.remove("items", on, id)
+		out = scratch.keep(on) or if value then store.put("items", on, id, value) else store.remove("items", on, id)
 		if out.outcome ~= "unknown" then
 			break
 		end
@@ -1468,6 +1511,9 @@ local function open_page(id: string)
 	local on = board :: string
 	page = id
 	sync()
+	if scratch.record and on == scratch.id then
+		return
+	end
 	task.spawn(function()
 		store.put("last", "pages", on, id)
 	end)
@@ -1486,6 +1532,11 @@ local function add_page()
 		return
 	end
 	local on, all = board :: string, pages()
+	local unkept = scratch.keep(on)
+	if unkept then
+		say(`No page added: {unkept.reason or unkept.outcome}`)
+		return
+	end
 	local last: any = store.read.value("pages", on, all[#all])
 	local place = (if type(last) == "table" then kinds.number(last.place) or 0 else 0) + 1
 	local id = string.format("%s/%x%06x", on, os.time(), math.random(0, 0xffffff))
@@ -1515,13 +1566,17 @@ local function open_board(id: string)
 	ox, oy = -60, -90
 	local last: any = store.read.value("last", "pages", id)
 	open_page(if table.find(pages(), last) then last else id)
+	if scratch.record and id == scratch.id then
+		return
+	end
 	task.spawn(function()
 		store.put("last", "board", id)
 		store.put("last", "opened", id, attn.now())
 	end)
 end
 
-local function make_board(name: string, paper: boolean?)
+--- Makes a board and opens it. With `later` it is saved with the first thing on it.
+local function make_board(name: string, paper: boolean?, later: boolean?)
 	local base = string.gsub(string.gsub(string.lower(name), "[^%w]+", "-"), "^%-*(.-)%-*$", "%1")
 	base = if base == "" then "board" else base
 	local id, n = base, 1
@@ -1529,7 +1584,13 @@ local function make_board(name: string, paper: boolean?)
 		n += 1
 		id = `{base}-{n}`
 	end
-	local out = store.put("boards", id, { name = name, style = "hand", paper = paper, made = attn.now() })
+	local record = { name = name, style = "hand", paper = paper, made = attn.now() }
+	if later then
+		scratch.id, scratch.record = id, record
+		open_board(id)
+		return
+	end
+	local out = store.put("boards", id, record)
 	if out.outcome == "ok" then
 		open_board(id)
 	else
@@ -1538,13 +1599,19 @@ local function make_board(name: string, paper: boolean?)
 end
 
 local function board_name(): string
-	local record: any = board and store.read.value("boards", board)
+	local record: any = scratch.board()
 	return if type(record) == "table" and type(record.name) == "string" then record.name else board or "Board"
 end
 
 local function set_board(field: string, value: any)
 	if board then
 		local on = board
+		if scratch.record and not scratch.saving and on == scratch.id then
+			scratch.record[field] = value
+			shapes = {}
+			redraw()
+			return
+		end
 		task.spawn(function()
 			store.put("boards", on, field, value)
 			shapes = {}
@@ -1553,16 +1620,6 @@ local function set_board(field: string, value: any)
 	end
 end
 
-
-local by_hand = type(attn.subject()) == "table" and (attn.subject() :: any).hand == true
-
---- Whether the Board was opened to make a new board that is not there yet. Until then it shows no other board.
-local awaits_new = by_hand and (attn.subject() :: any).new == true
-if awaits_new then
-	task.delay(5, function()
-		awaits_new = false
-	end)
-end
 
 --- How large the Board was last time. `tall` is how tall it is without the keyboard of a phone.
 local had = { w = 0, h = 0, tall = 0 }
@@ -2081,7 +2138,7 @@ local agents = from_attn.list("sessions", {
 })
 
 local function agent(): any
-	local record: any = board and store.read.value("boards", board)
+	local record: any = scratch.board()
 	local id = type(record) == "table" and record.agent
 	return if type(id) == "string" then from_attn.read.value("sessions", id) else nil
 end
@@ -2110,7 +2167,7 @@ local function send()
 		attn.focus("board.keys")
 	end
 	sending = true
-	local out = attn.run("agent.message", { id = to.id, text = message(text), picture = true })
+	local out = scratch.keep(board :: string) or attn.run("agent.message", { id = to.id, text = message(text), picture = true })
 	sending = false
 	if out.outcome == "ok" then
 		attn.setText("say", "")
@@ -2433,8 +2490,10 @@ local function action(wanted: string)
 		open_board(which :: string)
 		fit()
 	elseif what == "new" then
-		make_board(if which == "" then "Untitled board" else which :: string)
-		awaits_new = false
+		make_board(if which == "" then "Untitled board" else which :: string, scratch.waits, scratch.waits)
+		if scratch.waits then
+			scratch.waits, tool = false, "pen"
+		end
 	end
 end
 
@@ -2442,7 +2501,7 @@ return {
 	action = action,
 	frame = frame,
 	render = function()
-		if not (board or awaits_new) then
+		if not (board or scratch.waits) then
 			local subject = attn.subject()
 			local wanted = if type(subject) == "table" and type(subject.board) == "string" then subject.board else store.read.value("last", "board")
 			if type(wanted) == "string" and store.read.value("boards", wanted) then
@@ -2524,7 +2583,7 @@ return {
 				sheet_box(sheets[2]),
 				ui.box({ pin = all }, { ui.canvas({ key = "ink", w = "full", h = "full" }) }),
 				if ui.touch then ui.touch({ onTouch = on_touch }, { paper_to_draw_on }) else paper_to_draw_on,
-				if board or awaits_new then nil else empty(),
+				if board or scratch.waits then nil else empty(),
 				words_field(),
 				if board then ui.box({ pin = { left = 0, right = 0, top = 10 }, justify = "center" }, { toolbar() }) else nil,
 				ui.box({ pin = { left = 10, right = 10, top = if by_hand and size.w < 700 then 116 elseif size.w > 0 and size.w < 1200 then (if by_hand then 70 else 62) else 14 } }, {

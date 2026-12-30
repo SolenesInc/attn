@@ -15,6 +15,7 @@ export const Board = Native.component({
   props: Schema.Struct({
     pairingId: Schema.String,
     board: Schema.optional(Schema.String),
+    name: Schema.optional(Schema.String),
     press: Schema.String,
   }),
   model: Schema.Null,
@@ -29,7 +30,7 @@ export const Board = Native.component({
   view: (h) => {
     const owner = h.reads.owner
     const palette = paletteOf(owner)
-    const { pairingId, board, press } = h.props
+    const { pairingId, board, name = '', press } = h.props
     const home = owner.homes.find(({ pairing }) => pairing.id === pairingId)
     if (home === undefined || !home.board) {
       const waits = home === undefined ? !owner.loaded : !home.listed
@@ -60,7 +61,7 @@ export const Board = Native.component({
             pairingId,
             fills: true,
             changes: true,
-            action: { press, action: board === undefined ? 'new:' : `open:${board}` },
+            action: { press, action: board === undefined ? `new:${name}` : `open:${board}` },
             row: {
               _tag: 'card',
               id: 'board',

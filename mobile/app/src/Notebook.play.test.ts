@@ -304,25 +304,28 @@ describe('the Notebook on the phone', () => {
     ),
   )
 
-  it.effect('makes one new board for each press, however often its screen is drawn anew', () =>
-    onNotebook((w) =>
-      Effect.gen(function* () {
-        yield* w.home(personal).sessions([], [], [], true)
-        yield* w.home(personal).moduleChanged(keptBoards(0))
-        yield* w.expect(testId('notebook-board')).toBeAbsent()
-        yield* w.press(role('button', 'New board'))
-        assert.deepStrictEqual(yield* pressed(w), ['new:'])
-        yield* w.fire(testId('chat-card-screen'), 'ready', {})
-        yield* w.home(personal).sessions([])
-        yield* w.home(personal).sessions([], [], [], true)
-        yield* w.home(personal).moduleChanged(keptBoards(0))
-        assert.deepStrictEqual(yield* pressed(w), ['new:'])
+  it.effect(
+    'opens one new board, named by its time, for each press, however often its screen is drawn anew',
+    () =>
+      onNotebook((w) =>
+        Effect.gen(function* () {
+          yield* w.home(personal).sessions([], [], [], true)
+          yield* w.home(personal).moduleChanged(keptBoards(0))
+          yield* w.expect(testId('notebook-board')).toBeAbsent()
+          yield* w.press(role('button', 'New'))
+          const [first] = yield* pressed(w)
+          assert.match(first!, /^new:[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}, \d\d:\d\d$/)
+          yield* w.fire(testId('chat-card-screen'), 'ready', {})
+          yield* w.home(personal).sessions([])
+          yield* w.home(personal).sessions([], [], [], true)
+          yield* w.home(personal).moduleChanged(keptBoards(0))
+          assert.deepStrictEqual(yield* pressed(w), [first])
 
-        yield* w.press(role('button', '‹ Back'))
-        yield* w.press(role('button', 'New board'))
-        assert.deepStrictEqual(yield* pressed(w), ['new:', 'new:'])
-      }),
-    ),
+          yield* w.press(role('button', '‹ Back'))
+          yield* w.press(role('button', 'New'))
+          assert.strictEqual((yield* pressed(w)).length, 2)
+        }),
+      ),
   )
 
   it.effect('keeps the boards in sight while the home is away, and offers no new one until it is back', () =>
@@ -332,7 +335,7 @@ describe('the Notebook on the phone', () => {
         yield* w.home(personal).moduleChanged(keptBoards(1))
         yield* w.home(personal).offline()
         assert.deepStrictEqual(yield* w.texts(testId('notebook-board')), ['Board 11m'])
-        const newBoard = role('button', 'New board')
+        const newBoard = role('button', 'New')
         assert.deepStrictEqual(yield* w.prop(newBoard, 'accessibilityState'), { disabled: true })
         yield* w.home(personal).welcome(homeNotebookApi)
         yield* w.online(personal)
@@ -348,7 +351,7 @@ describe('the Notebook on the phone', () => {
       onNotebook((w) =>
         Effect.gen(function* () {
           const screen = testId('chat-card-screen')
-          yield* w.expect(role('button', 'New board')).toBeAbsent()
+          yield* w.expect(role('button', 'New')).toBeAbsent()
           yield* w.home(personal).sessions([], [], [], true)
           yield* w.home(personal).moduleChanged(keptBoards(1))
           yield* w.press(testId('notebook-board'))

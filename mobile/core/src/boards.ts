@@ -12,6 +12,15 @@ export type Board = {
   readonly usedAt: number | null
 }
 
+const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** The name of a board that a person starts without naming it, such as `Wed 30 Dec, 21:45`. */
+export const boardNameAt = (at: Date) => {
+  const time = [at.getHours(), at.getMinutes()].map((part) => String(part).padStart(2, '0')).join(':')
+  return `${days[at.getDay()]} ${at.getDate()} ${months[at.getMonth()]}, ${time}`
+}
+
 const field = (value: unknown, name: string): unknown =>
   typeof value === 'object' && value !== null ? (value as Readonly<Record<string, unknown>>)[name] : undefined
 

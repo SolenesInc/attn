@@ -609,28 +609,35 @@ fn a_board_picked_on_the_phone_opens_and_becomes_the_last_one_opened() {
 }
 
 #[test]
-fn a_new_board_from_the_phone_is_made_once_and_shows_no_other_board_before_it() {
-    let mut board = Board::opened_about(
-        json!({"mark": {"type": "pen", "x": 0, "y": 0, "points": [0, 0, 90, 40], "z": 7}}),
-        r#"{"hand":true,"new":true}"#,
-    );
-    board.view.act("new:");
+fn a_new_board_from_the_phone_is_kept_with_its_first_stroke_and_leaves_nothing_before() {
+    let mut board = Board::opened_about(json!({}), r#"{"hand":true,"new":true}"#);
+    board.view.act("new:Wed 30 Dec, 21:45");
     board.rest();
-    assert!(board.made.is_empty(), "it acted before its data was there");
     let mut kept = two_boards();
-    let untitled = json!({"name": "Untitled board", "made": 3});
-    kept.push(json!({"path": ["draw", "boards", "untitled-board"], "value": untitled}));
+    let named = json!({"name": "Wed 30 Dec, 21:45", "made": 3});
+    kept.push(json!({"path": ["draw", "boards", "wed-30-dec-21-45"], "value": named}));
     board.see(kept);
-    assert_eq!(board.made.len(), 1);
-    assert_eq!(board.made[0]["name"], "Untitled board");
-    assert_eq!(board.wanted, [json!(["items", "untitled-board-2"])]);
+    assert_eq!(
+        board.wanted,
+        [json!(["items", "wed-30-dec-21-45-2"])],
+        "it opens beside the board of the same name, and shows no other one before"
+    );
+    assert_eq!(
+        board.wrote,
+        Vec::<Value>::new(),
+        "a blank board is not kept"
+    );
 
-    board.pick("tool-pen");
     board.line(1, (300.0, 400.0), (500.0, 500.0), 5.0, true);
-    let drawn = |wrote: &&Value| wrote["path"][0] == "items";
-    let on: Vec<_> = board.wrote.iter().filter(drawn).collect();
-    assert_eq!(on.len(), 1);
-    assert_eq!(on[0]["path"][1], "untitled-board-2");
+    board.line(1, (300.0, 600.0), (500.0, 700.0), 6.0, true);
+    assert_eq!(board.made.len(), 1);
+    assert_eq!(board.made[0]["name"], "Wed 30 Dec, 21:45");
+    assert_eq!(board.made[0]["paper"], true);
+    let paths: Vec<_> = board.wrote.iter().map(|wrote| &wrote["path"]).collect();
+    assert_eq!(paths[0], &json!(["boards", "wed-30-dec-21-45-2"]));
+    let drawn = |path: &&&Value| path[0] == "items" && path[1] == "wed-30-dec-21-45-2";
+    assert_eq!(paths.iter().filter(drawn).count(), 2);
+    assert!(paths.contains(&&json!(["last", "opened", "wed-30-dec-21-45-2"])));
 }
 
 #[test]

@@ -301,16 +301,15 @@ const Choices = (h: H, owner: OwnerModel, palette: Palette, chosen: string) =>
           }),
         )
 
-/** What a person starts in the Notebook, side by side above the lists. */
-const NewButton = (h: H, palette: Palette, label: string, onPress: AppMessage, disabled: boolean) =>
+/** Opens an empty board at once. */
+const NewButton = (h: H, palette: Palette, onPress: AppMessage, disabled: boolean) =>
   Pressable(h, { onPress, props: { disabled, pressedStyle: { backgroundColor: palette.line } } })
-    .key(label)
+    .key('new')
     .prop('accessible', true)
     .prop('accessibilityRole', 'button')
-    .prop('accessibilityLabel', label)
+    .prop('accessibilityLabel', 'New')
     .prop('accessibilityState', { disabled })
     .style({
-      flex: 1,
       minHeight: 44,
       alignItems: 'center',
       justifyContent: 'center',
@@ -320,7 +319,7 @@ const NewButton = (h: H, palette: Palette, label: string, onPress: AppMessage, d
       backgroundColor: palette.surface,
       opacity: disabled ? 0.5 : 1,
     })
-    .children(h.text.style({ fontSize: 15, fontWeight: '600', color: palette.accent }).children(`+ ${label}`))
+    .children(h.text.style({ fontSize: 15, fontWeight: '600', color: palette.accent }).children('+ New'))
 
 const Search = (h: H, palette: Palette, words: string) =>
   h.input
@@ -482,18 +481,7 @@ export const Notebook = Native.component({
           .style({ paddingHorizontal: 16, paddingBottom: 8, gap: 10 })
           .children(
             home.board
-              ? h.view
-                  .key('new')
-                  .style({ flexDirection: 'row', gap: 8 })
-                  .children(
-                    NewButton(
-                      h,
-                      palette,
-                      'New board',
-                      AppMessage.PressedNewBoard({ pairingId: id }),
-                      away !== null,
-                    ),
-                  )
+              ? NewButton(h, palette, AppMessage.PressedNewBoard({ pairingId: id }), away !== null)
               : null,
             Choices(h, owner, palette, id),
             Search(h, palette, model.words),
