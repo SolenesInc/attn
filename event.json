@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: attnx chat drops the background command notice while attn's turn is open before attnx reads the message",
+  "at": "2026-12-30T15:13:21.197Z",
+  "fixesBug": "81707136dcd63827b69b5b4c8bb56fdab52c0289"
+}
