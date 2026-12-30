@@ -42,6 +42,7 @@ public class AttnTileViewModule: Module {
     View(AttnTileView.self) {
       Events("onAsk", "onReady", "onHeight", "onKeyboard")
       Prop("fits") { (view: AttnTileView, fits: Bool) in view.fits = fits }
+      Prop("changes") { (view: AttnTileView, changes: Bool) in view.changes = changes }
       Prop("instance") { (view: AttnTileView, instance: String) in view.instance = instance }
       Prop("moduleName") { (view: AttnTileView, name: String) in view.moduleName = name }
       Prop("moduleEntry") { (view: AttnTileView, entry: String) in view.moduleEntry = entry }
@@ -208,8 +209,9 @@ final class TileHost {
     want()
   }
 
-  func setFits(_ fits: Bool) {
-    attn_tile_view_set_fits(view, fits)
+  func setFits(_ fits: Bool, changes: Bool) {
+    attn_tile_view_set_fits(view, fits, !fits && !changes)
+    link?.preferredFrameRateRange = !fits && changes ? CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120) : .default
     want()
   }
 
@@ -358,7 +360,8 @@ public final class AttnTileView: ExpoView {
   let onReady = EventDispatcher()
   let onHeight = EventDispatcher()
   let onKeyboard = EventDispatcher()
-  var fits = false { didSet { host?.setFits(fits) } }
+  var fits = false { didSet { host?.setFits(fits, changes: changes) } }
+  var changes = false { didSet { host?.setFits(fits, changes: changes) } }
   private let field = TileField()
   private var editing = false
   private var tapped = false
@@ -432,7 +435,7 @@ public final class AttnTileView: ExpoView {
       self?.takeKeys()
       self?.drewNothing()
     }
-    host.setFits(fits)
+    host.setFits(fits, changes: changes)
     host.resize(bounds.size, scale: scale)
     giveModule()
     look()
@@ -568,24 +571,30 @@ public final class AttnTileView: ExpoView {
     return seen
   }
 
-  private func send(_ touches: Set<UITouch>, _ phase: Int32) {
-    guard let view = host?.view else { return }
+  private func send(_ touches: Set<UITouch>, _ phase: Int32, _ event: UIEvent?) {
+    guard let host, let view = host.view else { return }
     for t in touches {
-      let p = t.location(in: self)
-      attn_tile_view_touch(view, UInt64(UInt(bitPattern: ObjectIdentifier(t).hashValue)), phase, Float(p.x), Float(p.y), t.timestamp)
+      let id = UInt64(UInt(bitPattern: ObjectIdentifier(t).hashValue)) & ~(1 << 63)
+      let among = phase == 1 || phase == 2 ? event?.coalescedTouches(for: t) ?? [] : []
+      let steps = among.isEmpty ? [t] : among
+      for (i, step) in steps.enumerated() {
+        let p = step.preciseLocation(in: self)
+        attn_tile_view_touch(
+          view, id, i == steps.count - 1 ? phase : 1, Float(p.x), Float(p.y), step.timestamp, t.type == .pencil, Float(step.majorRadius * 2))
+      }
     }
-    host?.want()
+    host.want()
   }
 
   public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-    send(touches, 0)
+    send(touches, 0, event)
   }
-  public override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { send(touches, 1) }
+  public override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { send(touches, 1, event) }
   public override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
     tapped = true
-    send(touches, 2)
+    send(touches, 2, event)
   }
-  public override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { send(touches, 3) }
+  public override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { send(touches, 3, event) }
 
   public override var canBecomeFirstResponder: Bool { true }
 

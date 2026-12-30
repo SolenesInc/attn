@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 
 use crate::headless::LayerHost;
-use crate::{Phone, View, spec};
+use crate::{Contact, Phone, View, spec};
 
 const SIZE: (f32, f32) = (300.0, 200.0);
 
@@ -182,7 +182,7 @@ fn vote(subject: &Value) -> View {
     let files = json!({ "vote.luau": VOTE }).to_string();
     view.set_module("vote", "vote.luau", &files, &subject.to_string())
         .unwrap();
-    view.set_fits(true);
+    view.set_fits(true, false);
     view.shown(true);
     frames(&mut view);
     view
@@ -345,7 +345,7 @@ return {
 
 fn card(name: &str, source: &str) -> View {
     let mut view = module(name, source);
-    view.set_fits(true);
+    view.set_fits(true, false);
     view.shown(true);
     frames(&mut view);
     view
@@ -751,7 +751,7 @@ fn the_line_of_two_bots_opens_in_place_hops_while_the_other_bot_works_and_shows_
             exchange(json!([asked]), None),
         ]),
     );
-    view.set_fits(true);
+    view.set_fits(true, false);
     frames(&mut view);
     assert!(says(&view, "Asked Ledger, busy, What can a home cost?"));
     assert!(view.frame().wake_after.is_some(), "the dots hop");
@@ -827,4 +827,62 @@ fn a_card_reads_markdown_and_code_formatted_and_writes_an_editor_as_a_field_of_l
     frames(&mut view);
     assert_eq!(field(&view), Some(("Lint\n".to_owned(), 5, 5)));
     assert!(says(&view, "holds [Lint\\n]"));
+}
+
+const HEARS_TOUCHES: &str = r#"
+local ui = require("@rune/ui")
+local heard = {}
+return {
+	render = function()
+		return ui.touch({
+			onTouch = function(e)
+				table.insert(heard, `{e.phase} {if e.pen then "pen" else "finger"} {e.x}`)
+			end,
+		}, { ui.box({ w = 300, h = 200 }, { ui.text(table.concat(heard, ", "), { key = "heard" }) }) })
+	end,
+}
+"#;
+
+fn contact(id: u64, phase: i32, x: f32, time: f64) -> Contact {
+    let (pen, size) = (false, 20.0);
+    Contact {
+        id,
+        phase,
+        x,
+        y: 100.0,
+        time,
+        pen,
+        size,
+    }
+}
+
+#[test]
+fn a_screen_hears_each_finger_and_pen_and_nothing_of_the_hand_that_writes() {
+    let mut view = module("touches", HEARS_TOUCHES);
+    view.shown(true);
+    frames(&mut view);
+    let pen = |phase, x, time| Contact {
+        pen: true,
+        size: 1.0,
+        ..contact(1, phase, x, time)
+    };
+    let palm = |phase, x, time| Contact {
+        size: 70.0,
+        ..contact(3, phase, x, time)
+    };
+    view.contact(contact(2, 0, 10.0, 1.0));
+    view.contact(pen(0, 20.0, 1.1));
+    view.contact(contact(2, 1, 11.0, 1.2));
+    view.contact(palm(0, 90.0, 1.2));
+    view.contact(pen(1, 21.0, 1.3));
+    view.contact(pen(2, 22.0, 1.4));
+    view.contact(palm(2, 91.0, 1.5));
+    view.contact(contact(2, 2, 12.0, 1.5));
+    view.contact(palm(0, 92.0, 9.0));
+    view.contact(contact(4, 0, 30.0, 9.0));
+    view.contact(contact(4, 2, 31.0, 9.1));
+    frames(&mut view);
+    let heard = "down finger 10, cancel finger 10, down pen 20, move pen 21, up pen 22, \
+                 down finger 30, up finger 31";
+    assert!(says(&view, heard));
 }

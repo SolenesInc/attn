@@ -220,12 +220,20 @@ pub extern "system" fn Java_codes_attn_tileview_TileNative_touch(
     x: jfloat,
     y: jfloat,
     time_ms: jlong,
+    pen: jboolean,
+    size: jfloat,
 ) {
     if let Some(handle) = handle(h) {
         guard((), || {
-            handle
-                .view
-                .touch(id as u64, phase, x, y, time_ms as f64 / 1000.0)
+            handle.view.contact(crate::Contact {
+                id: id as u64,
+                phase,
+                x,
+                y,
+                time: time_ms as f64 / 1000.0,
+                pen: pen != 0,
+                size,
+            })
         });
     }
 }
@@ -264,9 +272,10 @@ pub extern "system" fn Java_codes_attn_tileview_TileNative_setFits(
     _: JClass,
     h: jlong,
     fits: jboolean,
+    view_only: jboolean,
 ) {
     if let Some(handle) = handle(h) {
-        guard((), || handle.view.set_fits(fits != 0));
+        guard((), || handle.view.set_fits(fits != 0, view_only != 0));
     }
 }
 

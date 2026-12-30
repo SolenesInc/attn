@@ -2245,7 +2245,12 @@ fn card<S: 'static, K>(tile: &Tile<K>, title: &str, said: &str, again: &str, dar
 
 /// Whether the element under a point is one a tile drags, so a host's own scrolling leaves it be.
 pub fn drags(picked: &rune::Picked) -> bool {
-    picked.data::<Dragged>().is_some()
+    picked.data::<Dragged>().is_some() || touches(picked)
+}
+
+/// Whether the element under a point hears each finger and pen by itself.
+pub fn touches(picked: &rune::Picked) -> bool {
+    picked.data::<nodes::Touched>().is_some()
 }
 
 /// The names a module screen's script can use from `@rune/ui`, `@attn/store`, `@attn/attn` and

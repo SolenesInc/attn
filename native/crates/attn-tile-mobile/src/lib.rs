@@ -16,10 +16,11 @@ use attn_ui::colors::scheme_for;
 use attn_ui::system::{Button, RING_REACH, Type, words};
 #[cfg(any(target_os = "ios", target_os = "android"))]
 use rune::embed::{EmbedFrame, LayerHost};
-use rune::{AppSpec, Cx, El, Key, KeyEvent, Mods, TouchPhase, Tx, Waker, col};
+use rune::{AppSpec, Cx, El, Key, KeyEvent, Mods, Pick, TouchPhase, Tx, Waker, col};
 use serde_json::{Value, json};
 
 use editor::Editor;
+use palms::Palms;
 use pictures::Pictures;
 use seeds::Seeds;
 
@@ -33,6 +34,7 @@ mod editor;
 mod headless;
 #[cfg(target_os = "ios")]
 mod ios;
+mod palms;
 mod pictures;
 mod seeds;
 #[cfg(all(test, not(any(target_os = "ios", target_os = "android"))))]
@@ -73,6 +75,7 @@ pub struct Phone {
     asked: Vec<Value>,
     waiting: HashMap<String, Outcome>,
     fits: bool,
+    view_only: bool,
     height: f32,
     pictures: Pictures,
     seeds: Seeds,
@@ -103,6 +106,7 @@ impl Phone {
             asked: Vec::new(),
             waiting: HashMap::new(),
             fits: false,
+            view_only: true,
             height: 0.0,
             pictures: Pictures::new(scale),
             seeds: Seeds::default(),
@@ -408,7 +412,7 @@ fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
                 reaches_out: phone.fits,
                 bar_step: None,
                 fills_window: None,
-                view_only: !phone.fits,
+                view_only: phone.view_only,
             },
         )
     });
@@ -455,14 +459,33 @@ pub struct Frame {
     pub height: f32,
 }
 
+/// A finger or a pen on the screen, as the phone says it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Contact {
+    pub id: u64,
+    /// 0 as it lands, 1 as it moves, 2 as it lifts and 3 as the phone takes it away.
+    pub phase: i32,
+    pub x: f32,
+    pub y: f32,
+    pub time: f64,
+    pub pen: bool,
+    /// How wide it is in points, or 0 when the phone does not say.
+    pub size: f32,
+}
+
 pub struct View {
     host: LayerHost<Phone>,
     editor: Option<Editor>,
+    palms: Palms,
 }
 
 impl View {
     fn new(host: LayerHost<Phone>) -> View {
-        View { host, editor: None }
+        View {
+            host,
+            editor: None,
+            palms: Palms::default(),
+        }
     }
 
     pub fn frame(&mut self) -> Frame {
@@ -498,6 +521,18 @@ impl View {
             .update(move |phone, _| phone.pictures.scale = scale);
     }
 
+    /// A finger or pen that landed, moved or lifted, unless it is the palm of a hand that writes.
+    pub fn contact(&mut self, contact: Contact) {
+        let surface = contact.phase == 0
+            && (self.host.runtime())
+                .element_at_with(contact.x, contact.y, Pick::new().interactive(true))
+                .is_some_and(|picked| attn_tile::touches(&picked));
+        for heard in self.palms.sort(contact, surface) {
+            let id = heard.id & !attn_tile::PEN | if heard.pen { attn_tile::PEN } else { 0 };
+            self.touch(id, heard.phase, heard.x, heard.y, heard.time);
+        }
+    }
+
     pub fn touch(&mut self, id: u64, phase: i32, x: f32, y: f32, time: f64) {
         let phase = match phase {
             0 => TouchPhase::Started,
@@ -526,12 +561,13 @@ impl View {
         }
     }
 
-    /// Draws the screen at its own height, which each [`Frame`] reports, whatever the view's is. A
-    /// screen that takes the view's height instead, such as a bot's details, may change nothing.
-    pub fn set_fits(&mut self, fits: bool) {
-        self.host
-            .runtime_mut()
-            .update(move |phone, _| phone.fits = fits);
+    /// Draws the screen at its own height, which each [`Frame`] reports, whatever the view's is.
+    /// `view_only` tells the screen that it may change nothing, as a bot's details are drawn.
+    pub fn set_fits(&mut self, fits: bool, view_only: bool) {
+        self.host.runtime_mut().update(move |phone, _| {
+            phone.fits = fits;
+            phone.view_only = view_only;
+        });
     }
 
     #[cfg(target_os = "android")]

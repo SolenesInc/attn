@@ -4,7 +4,7 @@ use std::sync::Arc;
 use rune::AppSpec;
 use rune::embed::LayerHost;
 
-use crate::{Phone, View, log, spec};
+use crate::{Contact, Phone, View, log, spec};
 
 static EMOJI: &[u8] = include_bytes!("../fonts/NotoColorEmoji.ttf");
 
@@ -143,8 +143,18 @@ pub unsafe extern "C" fn attn_tile_view_touch(
     x: f32,
     y: f32,
     time: f64,
+    pen: bool,
+    size: f32,
 ) {
-    view!(v).touch(id, phase, x, y, time);
+    view!(v).contact(Contact {
+        id,
+        phase,
+        x,
+        y,
+        time,
+        pen,
+        size,
+    });
 }
 
 /// # Safety
@@ -170,8 +180,8 @@ pub unsafe extern "C" fn attn_tile_view_drags(v: *mut View, x: f32, y: f32) -> b
 /// # Safety
 /// `v` is a live view from `attn_tile_view_new`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn attn_tile_view_set_fits(v: *mut View, fits: bool) {
-    view!(v).set_fits(fits);
+pub unsafe extern "C" fn attn_tile_view_set_fits(v: *mut View, fits: bool, view_only: bool) {
+    view!(v).set_fits(fits, view_only);
 }
 
 /// The field that has the keyboard, as JSON the caller frees with `attn_tile_string_free`, or null.
