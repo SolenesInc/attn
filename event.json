@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Board never warned of undrawn items on a multi-frame paint",
+  "at": "2026-12-30T14:18:45.034Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52760608757",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "55dd99da901c417e7b866ea14304757acd866084"
+}
