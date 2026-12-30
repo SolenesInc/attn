@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "10d90ea7dee9";
+pub const PROTOCOL_VERSION: &str = "62abc2ae1063";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 2;
 
@@ -19927,15 +19927,13 @@ pub struct OutpostNotebook {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub need_bytes: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub need_items: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub previous_root: Option<String>,
     pub state: OutpostNotebookState,
 }
 
-read_object!(OutpostNotebook requires [5] reads [0 "conflicts" conflicts plain, 1 "error" error plain, 2 "need_bytes" need_bytes plain, 3 "need_items" need_items plain, 4 "previous_root" previous_root plain, 5 "state" state required]);
+read_object!(OutpostNotebook requires [4] reads [0 "conflicts" conflicts plain, 1 "error" error plain, 2 "need_items" need_items plain, 3 "previous_root" previous_root plain, 4 "state" state required]);
 pub type OutpostNotebookState = String;
 pub type OutpostReach = String;
 pub type OutpostState = String;

@@ -6037,7 +6037,6 @@
     "notebook": {
      "conflicts": -7,
      "error": "a <b> & é ",
-     "need_bytes": -7,
      "need_items": -7,
      "previous_root": "a <b> & é ",
      "state": "a <b> & é "

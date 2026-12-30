@@ -59,7 +59,6 @@ jobs:
             exit 1
           fi
           file "$ATTND" "$ATTN" "$PTY_HOST"
-          scripts/check-attnd-carries-sync.sh "$ATTND"
 
       - name: A build for glibc 2.28 needs no newer glibc
         run: scripts/check-binary-glibc.sh --glibc 2.28 "$ATTND"

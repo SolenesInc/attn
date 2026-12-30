@@ -44,20 +44,10 @@ fn first_sync() -> OutpostNotebook {
     }
 }
 
-fn readable_size(bytes: i64) -> String {
-    match bytes {
-        1_000_000_000.. => format!("{:.1} GB", bytes as f64 / 1e9),
-        1_000_000.. => format!("{:.1} MB", bytes as f64 / 1e6),
-        1_000.. => format!("{:.1} KB", bytes as f64 / 1e3),
-        _ => format!("{bytes} bytes"),
-    }
-}
-
 pub fn remaining_work(info: &OutpostNotebook) -> String {
-    match (info.need_bytes, info.need_items) {
-        (Some(bytes), Some(items)) => format!("{} and {items} items left", readable_size(bytes)),
-        (None, Some(items)) => format!("{items} items left"),
-        _ => "remaining work has not been reported yet".into(),
+    match info.need_items {
+        Some(items) => format!("{items} items left"),
+        None => "remaining work has not been reported yet".into(),
     }
 }
 
@@ -112,27 +102,11 @@ impl Known {
             return info;
         }
         let local = run.status(id, peer);
-        let needed =
-            local.need_items + local.need_deletes + remote.need_items + remote.need_deletes;
-        let stands = local.stands;
-        let know_each_other = stands.is_none()
-            && local.scan_complete
-            && remote.scan_complete
-            && remote.peer_sequence >= local.local_sequence
-            && local.peer_sequence >= remote.local_sequence;
-        if know_each_other {
-            info.need_bytes = Some(local.need_bytes + remote.need_bytes);
-            info.need_items = Some(needed);
-        }
-        if let Some(Stands::Syncing { left }) = stands {
-            info.need_items = Some(left);
-        }
-        let is_in_sync = match stands {
-            Some(stands) => stands == Stands::InSync && reported.is_some(),
-            None => know_each_other && needed == 0,
-        };
+        let is_in_sync = local.stands == Stands::InSync && reported.is_some();
         if is_in_sync {
-            (info.need_bytes, info.need_items) = (Some(0), Some(0));
+            info.need_items = Some(0);
+        } else if let Stands::Syncing { left } = local.stands {
+            info.need_items = Some(left);
         }
         if !local.error.is_empty() {
             (info.state, info.error) = (ERROR.into(), Some(format!("home: {}", local.error)));
@@ -158,7 +132,7 @@ impl Known {
             return first_sync();
         };
         let (mut state, mut conflicts) = (IN_SYNC.to_owned(), 0);
-        let (mut bytes, mut items) = (Some(0), Some(0));
+        let mut items = Some(0);
         let (mut errors, mut previous) = (Vec::new(), Vec::new());
         for id in run.folders.keys().chain(run.failed.keys()) {
             let folder = self.folder_state(run, id, peer, name);
@@ -172,7 +146,6 @@ impl Known {
             if run.failed.contains_key(id) {
                 continue;
             }
-            bytes = bytes.zip(folder.need_bytes).map(|(all, more)| all + more);
             items = items.zip(folder.need_items).map(|(all, more)| all + more);
             conflicts += folder.conflicts.unwrap_or_default();
             previous.extend(folder.previous_root);
@@ -180,7 +153,6 @@ impl Known {
         OutpostNotebook {
             state,
             conflicts: Some(conflicts),
-            need_bytes: bytes,
             need_items: items,
             error: (!errors.is_empty()).then(|| errors.join("; ")),
             previous_root: (!previous.is_empty()).then(|| previous.join(", ")),

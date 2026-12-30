@@ -12,11 +12,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
-	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -253,18 +251,6 @@ func TestDaemonsKilledInTheMiddleOfANotebookSyncStartAgainAndLoseNoText(t *testi
 	t.Logf("two kills in the middle of a sync kept %d files; conflict copies=%d", len(n.texts), len(n.conflicts)/2)
 }
 
-// notebookSyncProgram is the process id of the program in which a daemon runs its sync, or 0 for a daemon that runs it
-// itself.
-func notebookSyncProgram(t *testing.T, daemon int) int {
-	t.Helper()
-	for pid, name := range childrenOf(t, daemon) {
-		if strings.HasPrefix(filepath.Base(name), "attn-notebook-s") {
-			return pid
-		}
-	}
-	return 0
-}
-
 func childrenOf(t *testing.T, parent int) map[int]string {
 	t.Helper()
 	listed, err := exec.Command("ps", "-axo", "pid=,ppid=,comm=").Output()
@@ -282,37 +268,6 @@ func childrenOf(t *testing.T, parent int) map[int]string {
 		}
 	}
 	return children
-}
-
-func TestANotebookSyncProgramKilledInTheMiddleOfASyncStartsAgainAndLosesNoText(t *testing.T) {
-	t.Parallel()
-	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
-	home.SyncNotebookWith(testworld.GoSync)
-	outpost.SyncNotebookWith(testworld.GoSync)
-	n := newSyncedNotebookOn(t, testworld.PrepareOutpostPair(t, home, outpost))
-	stacks := []*testworld.Stack{outpost, home}
-	for _, stack := range []*testworld.Stack{n.pair.Outpost, n.pair.Home} {
-		go stack.Clock().FireEach(t.Context(), "notebook-sync-restart")
-		go stack.Clock().FireEach(t.Context(), daemon.NotebookStreamRetryTimer)
-	}
-	for round, stack := range stacks {
-		resume := n.startSending(fmt.Sprintf("large-%d.md", round))
-		killed := notebookSyncProgram(t, stack.DaemonPID())
-		if killed == 0 {
-			t.Fatal("the sync program ended before the test killed it")
-		}
-		if err := syscall.Kill(killed, syscall.SIGKILL); err != nil {
-			t.Fatal(err)
-		}
-		n.write(n.home, fmt.Sprintf("home-%d.md", round), "written while the program was gone")
-		n.write(n.outpost, fmt.Sprintf("outpost-%d.md", round), "written while the program was gone")
-		resume()
-		n.requireSynced(round)
-		if again := notebookSyncProgram(t, stack.DaemonPID()); again == 0 || again == killed {
-			t.Fatalf("the sync program is process %d after process %d was killed", again, killed)
-		}
-	}
-	t.Logf("the program of %d machines was killed in the middle of a sync, and %d files are on both", len(stacks), len(n.texts))
 }
 
 // heldOpen is what a process has open, as Linux names it.
@@ -342,28 +297,20 @@ func TestNoProgramOfADaemonHoldsItsLockOrTheConnectionsOfItsNotebookSync(t *test
 	n.pair.App.TypeLine(shell, "echo started")
 	n.pair.App.AwaitScreen(shell, "started")
 
-	attnd, syncs := home.DaemonPID(), notebookSyncProgram(t, home.DaemonPID())
+	attnd := home.DaemonPID()
 	lock := filepath.Join(home.Dir, "attn.pid")
 	private := map[string]bool{lock: true}
-	for _, pid := range []int{attnd, syncs} {
-		if pid == 0 {
-			continue
-		}
-		open := heldOpen(t, pid)
-		if !open[lock] {
-			t.Fatalf("process %d does not hold %s", pid, lock)
-		}
-		for name := range open {
-			if strings.HasPrefix(name, "socket:") {
-				private[name] = true
-			}
+	open := heldOpen(t, attnd)
+	if !open[lock] {
+		t.Fatalf("process %d does not hold %s", attnd, lock)
+	}
+	for name := range open {
+		if strings.HasPrefix(name, "socket:") {
+			private[name] = true
 		}
 	}
 	others := 0
 	for pid, name := range childrenOf(t, attnd) {
-		if pid == syncs {
-			continue
-		}
 		others++
 		for open := range heldOpen(t, pid) {
 			if private[open] {

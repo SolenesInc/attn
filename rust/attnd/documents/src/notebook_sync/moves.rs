@@ -1,4 +1,4 @@
-//! The Notebook in a move of the home, when attnsync syncs it. The old home ends its role for each folder once the target has
+//! The Notebook in a move of the home. The old home ends its role for each folder once the target has
 //! everything, the target takes the role as it commits, and until both know who is the home the engine stays closed.
 
 use std::sync::Arc;
@@ -9,14 +9,13 @@ use attn_rt::{CancelCtx, golang, pausepoint};
 use tokio_util::sync::CancellationToken;
 
 use crate::notebook_sync::progress::{IN_SYNC, SYNCING};
-use crate::notebook_sync::uses_attnsync;
 use crate::prelude::*;
 use attnd_base::home::home_move::target::FrozenFolder;
 use attnd_base::pausepoints::HOME_MOVE_NOTEBOOK_FREEZING;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::documents::notebook_sync::ForMove;
-use attnd_state::documents::sync_engine::{Attnsync, SyncEngine};
+use attnd_state::documents::sync_engine::SyncEngine;
 
 const FREEZE_TIMER: &str = "notebook-freeze";
 
@@ -24,14 +23,13 @@ const FREEZE_LIMIT: Duration = Duration::from_secs(5 * 60);
 
 #[methods]
 impl Daemon {
-    /// Whether a move to the outpost can begin. `freeze_notebook` waits for what is still on its way. The Go engine waits for
-    /// nothing.
+    /// Whether a move to the outpost can begin. `freeze_notebook` waits for what is still on its way.
     pub fn check_notebook_for_move(&self, daemon: &str, name: &str) -> Result<(), String> {
         let shown = self.notebook_peer_state(daemon, name);
         let on_its_way = shown.state == SYNCING && shown.need_items.is_some();
         match shown.state.as_str() {
             IN_SYNC => Ok(()),
-            _ if uses_attnsync() && on_its_way => Ok(()),
+            _ if on_its_way => Ok(()),
             state => Err(format!(
                 "the Notebook on {name} is {state}; wait until it is in sync"
             )),
@@ -40,16 +38,12 @@ impl Daemon {
 
     /// Has the engine go on while the home is held, until `freeze_notebook`.
     pub fn sync_notebook_while_held(&self) {
-        if uses_attnsync() {
-            self.notebook_sync().known.lock().for_move = ForMove::GoesOn;
-        }
+        self.notebook_sync().known.lock().for_move = ForMove::GoesOn;
     }
 
     /// For a machine that does not know yet that the other one is the home.
     pub fn close_notebook_sync(&self) {
-        if uses_attnsync() {
-            self.notebook_sync().known.lock().for_move = ForMove::Closed;
-        }
+        self.notebook_sync().known.lock().for_move = ForMove::Closed;
     }
 
     /// The move is over for the sync, however it ended.
@@ -77,9 +71,6 @@ impl Daemon {
         conn: &Conn,
         name: &str,
     ) -> Result<Vec<FrozenFolder>, String> {
-        if !uses_attnsync() {
-            return Ok(Vec::new());
-        }
         pausepoint::at(HOME_MOVE_NOTEBOOK_FREEZING).await;
         let frozen = self.freeze_notebook_folders(ctx, conn, name).await;
         self.end_notebook_move();
@@ -102,9 +93,8 @@ impl Daemon {
         if let Some(why) = failed {
             return Err(format!("a Notebook folder does not sync: {why}"));
         }
-        let of = engine.attnsync().ok_or("the Notebook does not sync")?;
         let stops = CancellationToken::new();
-        let freezes = freeze_all(&engine, of, &conn.peer().daemon_id, &stops);
+        let freezes = freeze_all(&engine, &conn.peer().daemon_id, &stops);
         tokio::pin!(freezes);
         let mut limit = self.clock.new_timer(FREEZE_TIMER, FREEZE_LIMIT);
         let ended = tokio::select! {
@@ -113,7 +103,7 @@ impl Daemon {
             }
             _ = limit.fired() => format!("waited {} for it", golang::duration_string(FREEZE_LIMIT)),
             () = conn.done() => "the connection ended".into(),
-            _ = engine.ctx().done() => of.failure().unwrap_or_else(|| "the sync ended".into()),
+            _ = engine.ctx().done() => engine.panic().unwrap_or_else(|| "the sync ended".into()),
             why = ctx.done() => why.to_string(),
         };
         stops.cancel();
@@ -134,9 +124,6 @@ impl Daemon {
         if frozen.is_empty() {
             return Ok(());
         }
-        if !uses_attnsync() {
-            return Err("this machine has another sync engine than the home".into());
-        }
         let wanted = self.wanted_notebook_sync().await?;
         let wanted = wanted.ok_or("the Notebook does not sync here")?;
         self.close_notebook_sync();
@@ -152,13 +139,12 @@ impl Daemon {
 
 async fn freeze_all(
     engine: &SyncEngine,
-    of: &Attnsync,
     next: &str,
     stops: &CancellationToken,
 ) -> Result<Vec<FrozenFolder>, String> {
     let mut frozen = Vec::new();
-    for spec in of.folders.values() {
-        let folder = engine.freeze_folder(of, spec, next, stops).await;
+    for spec in engine.folders.values() {
+        let folder = engine.freeze_folder(spec, next, stops).await;
         frozen.push(folder.map_err(|why| format!("{}: {why}", spec.root.display()))?);
     }
     Ok(frozen)

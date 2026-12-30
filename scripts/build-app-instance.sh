@@ -36,7 +36,6 @@ pty_host="${ATTN_PTY_HOST_BIN:?ATTN_PTY_HOST_BIN is required}"
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
 source ./scripts/lib/build-ui.sh
-bash ./scripts/check-attnd-carries-sync.sh "$attnd"
 
 app_name="$("$attn" instance resolve --instance "$instance" --field appName)"
 bundle_id="$("$attn" instance resolve --instance "$instance" --field bundleId)"

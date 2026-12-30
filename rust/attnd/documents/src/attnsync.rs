@@ -4,6 +4,7 @@
 use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::PanicHookInfo;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -27,12 +28,11 @@ use tokio_util::sync::CancellationToken;
 )]
 use tokio_util::task::TaskTracker;
 
-use crate::prelude::*;
 use attnd_base::home::home_move::target::FrozenFolder;
 use attnd_base::home::home_move_unit::at;
 use attnd_macros::methods;
 use attnd_state::documents::sync_engine::{
-    Attnsync, EngineClock, Fault, FolderStatus, Known, News, Runs, Stands, SyncEngine,
+    EngineClock, Fault, FolderStatus, News, Stands, Statuses, SyncEngine,
 };
 
 const MARKER: &str = ".attn/notebook-sync";
@@ -203,59 +203,9 @@ fn status_of(folder: FolderState) -> FolderStatus {
         });
     }
     FolderStatus {
-        scan_complete: stands != Stands::Opening,
+        stands,
         error,
-        stands: Some(stands),
         faults,
-        ..FolderStatus::default()
-    }
-}
-
-#[methods]
-impl Attnsync {
-    fn panicked(&self, panic: &(dyn Any + Send)) -> String {
-        let why = format!("it panicked: {}", panic_message(panic));
-        self.failed.get_or_init(|| why).clone()
-    }
-
-    /// Why the engine ended by itself.
-    pub fn failure(&self) -> Option<String> {
-        let caught = self
-            .engine
-            .failed()
-            .or_else(|| self.failed.get().cloned())?;
-        Some(panicked().map_or(caught, |first| first.text))
-    }
-
-    /// How everything stands now, and which conflict copies came or went since `copies`.
-    async fn look(&self, copies: &mut BTreeMap<String, BTreeSet<String>>) -> News {
-        let peers = self.peers.lock().clone();
-        let mut news = News::default();
-        let mut statuses = attnd_state::documents::sync_engine::Statuses::new();
-        for (id, spec) in &self.folders {
-            for peer in &peers {
-                if let Some(state) = self.engine.status(&spec.id, peer) {
-                    statuses.insert((id.clone(), peer.clone()), status_of(state));
-                }
-            }
-        }
-        news.status = Some(statuses);
-        for (id, spec) in &self.folders {
-            let Some(Ok(found)) = self.engine.conflicts(&spec.id).await else {
-                continue;
-            };
-            let found: BTreeSet<String> = found
-                .into_iter()
-                .map(|copy| copy.path.as_str().to_owned())
-                .collect();
-            let before = copies.entry(id.clone()).or_default();
-            let changed: BTreeSet<String> = found.symmetric_difference(before).cloned().collect();
-            if !changed.is_empty() {
-                news.conflicts.insert(id.clone(), changed);
-            }
-            *before = found;
-        }
-        news
     }
 }
 
@@ -326,10 +276,7 @@ impl Config {
 #[methods]
 impl SyncEngine {
     /// Opens the folders. Nothing of the engine runs any more once the engine is `gone`.
-    pub async fn open_attnsync(
-        life: &Lifetime,
-        config: Config,
-    ) -> Result<Option<Arc<SyncEngine>>, String> {
+    pub async fn open(life: &Lifetime, config: Config) -> Result<Option<Arc<SyncEngine>>, String> {
         let tables = config.tables.clone();
         files::run(move |fs| {
             fs.create_dir_all(&tables, 0o700)
@@ -362,15 +309,15 @@ impl SyncEngine {
         let engine = opened.map_err(|panic| format!("it panicked: {}", panic_message(&*panic)))?;
         let gone = CancellationToken::new();
         let engine = Arc::new(SyncEngine {
-            known: Arc::new(Known::default()),
-            runs: Runs::Attnsync(Attnsync {
-                engine,
-                folders: config.folders,
-                peers: Mutex::new(config.peers),
-                stops,
-                look_again: Notify::new(),
-                failed: OnceLock::new(),
-            }),
+            engine,
+            folders: config.folders,
+            peers: Mutex::new(config.peers),
+            stops,
+            look_again: Notify::new(),
+            failed: OnceLock::new(),
+            news: Mutex::new(News::default()),
+            has_news: Notify::new(),
+            is_stopped: AtomicBool::new(false),
             ctx,
             gone: gone.clone(),
         });
@@ -385,22 +332,19 @@ impl SyncEngine {
 
     /// Counts for the streams that these peers open from now on.
     pub fn set_peers(&self, peers: &[String]) {
-        if let Runs::Attnsync(of) = &self.runs {
-            peers.clone_into(&mut of.peers.lock());
-            of.look_again.notify_one();
-        }
+        peers.clone_into(&mut self.peers.lock());
+        self.look_again.notify_one();
     }
 
     /// Ends this machine's role as the home of the folder, once `next` has all that is in it. Why not, otherwise.
     pub async fn freeze_folder(
         &self,
-        of: &Attnsync,
         spec: &FolderSpec,
         next: &str,
         stops: &CancellationToken,
     ) -> Result<FrozenFolder, String> {
-        let freezes = async { of.engine.freeze(&spec.id, next, stops).await };
-        let frozen = self.call(of, freezes).await?;
+        let freezes = async { self.engine.freeze(&spec.id, next, stops).await };
+        let frozen = self.call(freezes).await?;
         let why = match frozen.ok_or("the engine does not have it")? {
             Ok(frozen) => {
                 return Ok(FrozenFolder {
@@ -410,7 +354,7 @@ impl SyncEngine {
             }
             Err(FreezeRefused::Trouble(problems)) => in_words(&problems),
             Err(FreezeRefused::Unknown(why)) => why,
-            Err(FreezeRefused::Cancelled) => match of.engine.status(&spec.id, next) {
+            Err(FreezeRefused::Cancelled) => match self.engine.status(&spec.id, next) {
                 Some(FolderState {
                     state: SyncState::Syncing { left },
                     ..
@@ -422,31 +366,118 @@ impl SyncEngine {
                 _ => "it has not said so yet".into(),
             },
         };
-        Err(of.failure().unwrap_or(why))
+        Err(self.panic().unwrap_or(why))
     }
 
     /// Work of the engine that the daemon waits for. A panic in it ends the engine, and is an error like any other here.
-    pub async fn call<T>(&self, of: &Attnsync, work: impl Future<Output = T>) -> Result<T, String> {
+    async fn call<T>(&self, work: impl Future<Output = T>) -> Result<T, String> {
         catch_in(work).await.map_err(|panic| {
-            let why = of.panicked(&*panic);
+            let why = self.panicked(&*panic);
             self.ctx.cancel();
             why
         })
     }
 
-    pub async fn serve_attnsync(
+    /// Syncs with a peer over the stream until one of them ends.
+    pub async fn serve(
         &self,
-        of: &Attnsync,
         ctx: &CancelCtx,
         peer: &str,
         stream: impl AsyncRead + AsyncWrite + Send + 'static,
     ) -> Result<(), String> {
-        let serves = async { of.engine.serve(peer, Stream(stream), &of.stops).await };
-        let ended = ctx.wait(self.call(of, serves)).await;
+        let serves = async { self.engine.serve(peer, Stream(stream), &self.stops).await };
+        let ended = ctx.wait(self.call(serves)).await;
         match ended.map_err(|err| err.to_string())?? {
             Ended::Cancelled => Ok(()),
             ended => Err(ended.to_string()),
         }
+    }
+
+    fn panicked(&self, panic: &(dyn Any + Send)) -> String {
+        let why = format!("it panicked: {}", panic_message(panic));
+        self.failed.get_or_init(|| why).clone()
+    }
+
+    /// The panic that ends the engine.
+    pub fn panic(&self) -> Option<String> {
+        let caught = self
+            .engine
+            .failed()
+            .or_else(|| self.failed.get().cloned())?;
+        Some(panicked().map_or(caught, |first| first.text))
+    }
+
+    /// The panic, unless the engine was told to stop before it ended.
+    pub fn failure(&self) -> Option<String> {
+        self.panic()
+            .filter(|_| !self.is_stopped.load(Ordering::SeqCst))
+    }
+
+    /// How everything stands now, and which conflict copies came or went since `copies`.
+    async fn look(&self, copies: &mut BTreeMap<String, BTreeSet<String>>) -> News {
+        let peers = self.peers.lock().clone();
+        let mut news = News::default();
+        let mut statuses = Statuses::new();
+        for (id, spec) in &self.folders {
+            for peer in &peers {
+                if let Some(state) = self.engine.status(&spec.id, peer) {
+                    statuses.insert((id.clone(), peer.clone()), status_of(state));
+                }
+            }
+        }
+        news.status = Some(statuses);
+        for (id, spec) in &self.folders {
+            let Some(Ok(found)) = self.engine.conflicts(&spec.id).await else {
+                continue;
+            };
+            let found: BTreeSet<String> = found
+                .into_iter()
+                .map(|copy| copy.path.as_str().to_owned())
+                .collect();
+            let before = copies.entry(id.clone()).or_default();
+            let changed: BTreeSet<String> = found.symmetric_difference(before).cloned().collect();
+            if !changed.is_empty() {
+                news.conflicts.insert(id.clone(), changed);
+            }
+            *before = found;
+        }
+        news
+    }
+
+    /// Adds to what nobody has heard yet.
+    fn take_news(&self, more: News) {
+        {
+            let mut news = self.news.lock();
+            news.status = more.status;
+            for (folder, paths) in more.conflicts {
+                news.conflicts.entry(folder).or_default().extend(paths);
+            }
+        }
+        self.has_news.notify_one();
+    }
+
+    /// Waits for news. None once the engine has ended.
+    pub async fn news(&self) -> Option<News> {
+        self.ctx.wait(self.has_news.notified()).await.ok()?;
+        Some(std::mem::take(&mut self.news.lock()))
+    }
+
+    pub fn ctx(&self) -> &CancelCtx {
+        &self.ctx
+    }
+
+    /// Has the engine end, and returns once nothing of it runs any more.
+    pub async fn stop(&self) {
+        if !self.gone.is_cancelled() {
+            self.is_stopped.store(true, Ordering::SeqCst);
+            self.ctx.cancel();
+        }
+        self.gone().await;
+    }
+
+    /// Returns once nothing of the engine runs any more.
+    pub async fn gone(&self) {
+        self.gone.cancelled().await;
     }
 }
 
@@ -461,21 +492,18 @@ async fn run(
     gone: CancellationToken,
     every: Duration,
 ) {
-    let Runs::Attnsync(of) = &engine.runs else {
-        return;
-    };
-    let mut events = of.engine.events();
+    let mut events = engine.engine.events();
     let mut copies = BTreeMap::new();
     let looks = async {
         loop {
             events.borrow_and_update();
-            if of.failure().is_some() {
+            if engine.panic().is_some() {
                 return;
             }
-            let Ok(news) = engine.call(of, of.look(&mut copies)).await else {
+            let Ok(news) = engine.call(engine.look(&mut copies)).await else {
                 return;
             };
-            engine.known.take_news(news);
+            engine.take_news(news);
             #[expect(
                 clippy::disallowed_methods,
                 reason = "it paces a look at work on real disks"
@@ -483,15 +511,14 @@ async fn run(
             tokio::time::sleep(every).await;
             tokio::select! {
                 _ = events.changed() => {}
-                () = of.look_again.notified() => {}
+                () = engine.look_again.notified() => {}
             }
         }
     };
     let _ = engine.ctx.wait(looks).await;
     ends.cancel();
-    of.stops.cancel();
+    engine.stops.cancel();
     tracker.close();
     tracker.wait().await;
-    engine.known.end(of.failure().unwrap_or_default());
     gone.cancel();
 }

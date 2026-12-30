@@ -52,7 +52,7 @@ pub struct FolderState {
     pub profiles: Vec<String>,
 }
 
-/// How the outpost says that its folders stand, in the JSON that homes and outposts of earlier versions read.
+/// How the outpost says that its folders stand.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
 pub struct Report {
@@ -69,18 +69,6 @@ pub struct FolderReport {
     pub root: String,
     #[serde(deserialize_with = "zero_if_null")]
     pub previous_root: String,
-    #[serde(deserialize_with = "zero_if_null")]
-    pub scan_complete: bool,
-    #[serde(deserialize_with = "zero_if_null")]
-    pub local_sequence: i64,
-    #[serde(deserialize_with = "zero_if_null")]
-    pub peer_sequence: i64,
-    #[serde(deserialize_with = "zero_if_null")]
-    pub need_items: i64,
-    #[serde(deserialize_with = "zero_if_null")]
-    pub need_deletes: i64,
-    #[serde(deserialize_with = "zero_if_null")]
-    pub need_bytes: i64,
     #[serde(deserialize_with = "zero_if_null")]
     pub error: String,
 }

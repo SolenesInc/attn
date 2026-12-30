@@ -28,12 +28,6 @@ def said(*command):
     return subprocess.run(command, cwd=REPO, check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
 
 
-def notebook_sync():
-    variables = dict(line.split("=", 1) for line in said("bash", STORE, "build-env", "rust-attnd").splitlines())
-    section = os.path.normpath(f"{REPO}/rust/attnd/{variables['ATTN_NOTEBOOK_SYNC_SECTION']}")
-    return [word for arg in ("-sectcreate", "__DATA", "__attn_sync", section) for word in ("-Xlinker", arg)]
-
-
 def arguments(kit, recorded, output, sdk):
     def here(path):
         kept = f"{kit}/files{path}"
@@ -63,8 +57,7 @@ def link(kit, program, recorded, sdk):
     entry = said("bash", STORE, "entry", recipe)
     os.makedirs(entry, exist_ok=True)
     unfinished = f"{entry}/.{program}.unfinished"
-    extra = notebook_sync() if program == "attnd" else []
-    subprocess.run(["cc", *arguments(kit, recorded, unfinished, sdk), *extra], check=True)
+    subprocess.run(["cc", *arguments(kit, recorded, unfinished, sdk)], check=True)
     subprocess.run(["strip", *strip, unfinished], check=True)
     os.rename(unfinished, f"{entry}/{program}")
     print(f"linked {entry}/{program}", flush=True)

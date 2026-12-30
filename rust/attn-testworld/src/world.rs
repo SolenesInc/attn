@@ -898,7 +898,6 @@ fn vars_of(root: &Path, home: &Path, listener: &TcpListener) -> Vec<(String, Str
         ("ATTN_DATA_DIR", path(data.clone())),
         ("ATTN_HARNESS_DATA_DIR", path(root.into())),
         ("ATTN_HARNESS_NOTEBOOK_ROOT", path(data.join("notebook"))),
-        ("ATTN_HARNESS_NOTEBOOK_WATCH_DELAY", "20ms".into()),
         ("ATTN_HARNESS_NOTEBOOK_PROGRESS_INTERVAL", "20ms".into()),
         (
             "ATTN_WS_PORT",

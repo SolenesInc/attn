@@ -1,5 +1,5 @@
-//! Keeps the Notebook folders of the home and its outposts the same. The engine that does the copying is a program of its
-//! own, in `sync_engine`; what is copied, with whom, and what the user hears of it is decided here.
+//! Keeps the Notebook folders of the home and its outposts the same. The engine in `attnsync` does the copying; what is
+//! copied, with whom, and what the user hears of it is decided here.
 
 pub(crate) mod changeover;
 pub(crate) mod conflicts;
@@ -11,21 +11,19 @@ pub(crate) mod state;
 pub(crate) mod streams;
 
 use std::collections::{BTreeMap, HashMap};
-use std::os::fd::AsFd;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use attn_foundation::{config, setting};
 use attn_network::enrollment::Status;
 use attn_rt::bus::Event;
+use attn_rt::golang;
 use attn_rt::golang::filepath;
-use attn_rt::{CancelCtx, golang};
-use tokio::sync::{Notify, oneshot};
+use tokio::sync::oneshot;
 
 use crate::attnsync;
 use crate::notebook_sync::changeover::before_attnsync;
 use crate::prelude::*;
-use crate::sync_engine::{EngineConfig, FolderSpec, Shared};
 use attnd_base::daemon::facts::{OUTPOST_CHANGED, SETTING_CHANGED};
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -35,8 +33,6 @@ use attnd_state::documents::notebook_folders::NotebookFolder;
 use attnd_state::documents::notebook_sync::state::{FolderState, NotebookState};
 use attnd_state::documents::notebook_sync::{Folders, ForMove, Known, NotebookSync, Run};
 use attnd_state::documents::sync_engine::{FolderStatus, Stands, Statuses, SyncEngine};
-
-const TRASH_DAYS: u32 = 30;
 
 const REPORT_EVERY: Duration = Duration::from_millis(500);
 
@@ -120,43 +116,12 @@ fn harness_duration(name: &str, usual: Duration) -> Duration {
     asked.filter(|asked| !asked.is_zero()).unwrap_or(usual)
 }
 
-/// Whether attnsync does the syncing. Only a test can choose the Go engine.
-fn uses_attnsync() -> bool {
-    config::env("ATTN_HARNESS_DATA_DIR").is_empty()
-        || config::env("ATTN_HARNESS_NOTEBOOK_ENGINE") != "go"
-}
-
 fn report_every() -> Duration {
     harness_duration("ATTN_HARNESS_NOTEBOOK_PROGRESS_INTERVAL", REPORT_EVERY)
 }
 
 fn rescan_every() -> Duration {
     harness_duration("ATTN_HARNESS_NOTEBOOK_RESCAN_INTERVAL", RESCAN_EVERY)
-}
-
-fn watch_delay_seconds() -> f64 {
-    const SHORTEST: Duration = Duration::from_millis(10);
-    let asked = harness_duration("ATTN_HARNESS_NOTEBOOK_WATCH_DELAY", Duration::ZERO);
-    match asked.is_zero() {
-        true => 0.0,
-        false => asked.max(SHORTEST).as_secs_f64(),
-    }
-}
-
-fn shared(peers: &[String], folders: &Folders, paused: &Folders) -> Shared {
-    let spec = |paused| {
-        move |(id, root): (&String, &String)| FolderSpec {
-            id: id.clone(),
-            root: root.clone(),
-            paused,
-        }
-    };
-    Shared {
-        peers: peers.to_vec(),
-        folders: (folders.iter().map(spec(false)))
-            .chain(paused.iter().map(spec(true)))
-            .collect(),
-    }
 }
 
 /// Takes the folders of the home into the state. One that no profile uses any more leaves the sync.
@@ -268,8 +233,7 @@ impl Daemon {
                 Err(err) => known.error = err.clone(),
                 Ok(None) => known.error.clear(),
                 Ok(Some(engine)) => {
-                    if let Some(run) = known.run_of(engine) {
-                        run.refresh.notify_one();
+                    if known.run_of(engine).is_some() {
                         known.error.clear();
                     }
                 }
@@ -307,15 +271,10 @@ impl Daemon {
             return Ok(None);
         };
         self.load_notebook_state(&wanted.home).await?;
-        if uses_attnsync() {
-            self.change_over_from_go(wanted.is_home).await?;
-        }
+        self.change_over_from_go(wanted.is_home).await?;
         self.take_in_notebook_folders(&wanted).await?;
         let states = self.notebook_folder_states();
-        let syncs = match uses_attnsync() {
-            true => self.sync_with_attnsync(engine, &wanted, &states).await?,
-            false => self.sync_with_go(engine, &wanted, &states).await?,
-        };
+        let syncs = self.sync_folders(engine, &wanted, &states).await?;
         let Some((engine, ready, failed)) = syncs else {
             return Ok(None);
         };
@@ -339,39 +298,8 @@ impl Daemon {
         Ok(Some(engine))
     }
 
-    async fn sync_with_go(
-        self: &Arc<Self>,
-        running: Option<Arc<SyncEngine>>,
-        wanted: &Wanted,
-        states: &FolderStates,
-    ) -> Result<Option<Synced>, String> {
-        let peers = &wanted.peers;
-        let engine = match running {
-            None => match self.start_go(wanted, states).await? {
-                Some(engine) => engine,
-                None => return Ok(None),
-            },
-            Some(engine) => engine,
-        };
-        if !states.unprepared.is_empty() || !states.leaving.is_empty() {
-            self.sync_these_folders(&engine, peers, &states.prepared)
-                .await?;
-        }
-        let (ready, failed) = self.prepare_notebook_folders(states).await;
-        let changed = {
-            let mut known = self.notebook_sync().known.lock();
-            known
-                .run_of(&engine)
-                .is_some_and(|run| run.peers != *peers || run.folders != ready)
-        };
-        if changed {
-            self.sync_these_folders(&engine, peers, &ready).await?;
-        }
-        Ok(Some((engine, ready, failed)))
-    }
-
     /// The engine works with the same folders until it ends, so other folders need another engine.
-    async fn sync_with_attnsync(
+    async fn sync_folders(
         self: &Arc<Self>,
         running: Option<Arc<SyncEngine>>,
         wanted: &Wanted,
@@ -379,18 +307,15 @@ impl Daemon {
     ) -> Result<Option<Synced>, String> {
         let mut running = running;
         let is_to_prepare = |engine: &Arc<SyncEngine>| {
-            let has = engine.attnsync().map(|of| &of.folders);
-            has.is_some_and(|has| states.unprepared.keys().any(|id| has.contains_key(id)))
+            let mut unprepared = states.unprepared.keys();
+            unprepared.any(|id| engine.folders.contains_key(id))
         };
         if let Some(engine) = running.take_if(|engine| is_to_prepare(engine)) {
             self.stop_notebook_engine(&engine).await;
         }
         let (ready, failed) = self.prepare_notebook_folders(states).await;
         let folders = self.attnsync_folders(wanted, &ready);
-        let fits = |engine: &mut Arc<SyncEngine>| {
-            let of = engine.attnsync();
-            of.is_some_and(|of| attnsync::are_the_same(&of.folders, &folders))
-        };
+        let fits = |engine: &mut Arc<SyncEngine>| attnsync::are_the_same(&engine.folders, &folders);
         if let Some(engine) = running.take_if(|engine| !fits(engine)) {
             self.stop_notebook_engine(&engine).await;
         }
@@ -405,12 +330,11 @@ impl Daemon {
             return Ok(Some((engine, ready, failed)));
         }
         let config = self.attnsync_config(wanted, folders);
-        let opened = SyncEngine::open_attnsync(&self.life, config).await?;
+        let opened = SyncEngine::open(&self.life, config).await?;
         let Some(engine) = opened else {
             return Ok(None);
         };
-        let parent = self.life.ctx().clone();
-        let follows = self.follow_engine(parent, engine, wanted, &ready).await;
+        let follows = self.follow_engine(engine, wanted, &ready).await;
         Ok(follows.map(|engine| (engine, ready, failed)))
     }
 
@@ -445,29 +369,6 @@ impl Daemon {
             Some((id.clone(), spec))
         };
         ready.iter().filter_map(spec).collect()
-    }
-
-    /// What ends the sync with these machines.
-    fn notebook_sync_parent(&self, wanted: &Wanted) -> Option<CancelCtx> {
-        match wanted.is_home {
-            true => self.role.context(),
-            false => Some(self.life.ctx().clone()),
-        }
-    }
-
-    async fn sync_these_folders(
-        &self,
-        engine: &Arc<SyncEngine>,
-        peers: &[String],
-        folders: &Folders,
-    ) -> Result<(), String> {
-        engine
-            .set_folders(shared(peers, folders, &Folders::new()))
-            .await?;
-        if let Some(run) = self.notebook_sync().known.lock().run_of(engine) {
-            (run.peers, run.folders) = (peers.to_vec(), folders.clone());
-        }
-        Ok(())
     }
 
     /// Keeps which folders the home has, or at an outpost which daemon its home is.
@@ -526,56 +427,15 @@ impl Daemon {
         (ready, failed)
     }
 
-    async fn start_go(
-        self: &Arc<Self>,
-        wanted: &Wanted,
-        states: &FolderStates,
-    ) -> Result<Option<Arc<SyncEngine>>, String> {
-        let Some(parent) = self.notebook_sync_parent(wanted) else {
-            return Ok(None);
-        };
-        let mut unindexed = states.leaving.clone();
-        let unprepared = states.unprepared.iter();
-        unindexed.extend(unprepared.map(|(id, entry)| (id.clone(), entry.root.clone())));
-        let root = self.data_root.to_string_lossy().into_owned();
-        let config = EngineConfig {
-            index: self.go_index_dir(),
-            device: self.daemon_instance_id.clone(),
-            trash: filepath::join(&[&root, "notebook-trash"]),
-            trash_days: TRASH_DAYS,
-            report_every_ms: report_every().as_millis().try_into().unwrap_or(u64::MAX),
-            watch_delay_s: watch_delay_seconds(),
-            rescan_every_s: rescan_every().as_secs().max(1),
-            shared: shared(&wanted.peers, &states.prepared, &unindexed),
-        };
-        let d = Arc::downgrade(self);
-        let logf = move |line: &str| {
-            if let Some(d) = d.upgrade() {
-                d.logf(line);
-            }
-        };
-        let lock = self.pid_file.as_fd();
-        let opened = SyncEngine::open(&self.life, &parent, logf, &root, lock, &config).await?;
-        let Some(engine) = opened else {
-            return Ok(None);
-        };
-        Ok(self
-            .follow_engine(parent, engine, wanted, &states.prepared)
-            .await)
-    }
-
     /// Takes in what the new engine says from now on. None when the daemon ends.
     async fn follow_engine(
         self: &Arc<Self>,
-        parent: CancelCtx,
         engine: Arc<SyncEngine>,
         wanted: &Wanted,
         folders: &Folders,
     ) -> Option<Arc<SyncEngine>> {
-        let refresh = Arc::new(Notify::new());
         self.notebook_sync().known.lock().run = Some(Run {
             engine: engine.clone(),
-            refresh: refresh.clone(),
             home: wanted.home.clone(),
             is_home: wanted.is_home,
             peers: wanted.peers.clone(),
@@ -589,7 +449,7 @@ impl Daemon {
         });
         let (d, followed) = (self.clone(), engine.clone());
         let follows = self.life.go("notebookSync", async move {
-            d.follow_notebook_engine(&parent, &followed, &refresh).await;
+            d.follow_notebook_engine(&followed).await;
         });
         if !follows {
             self.stop_notebook_engine(&engine).await;
@@ -613,33 +473,17 @@ impl Daemon {
         }
     }
 
-    /// Takes in what the engine says until it ends or `parent` does. An engine that ends by itself starts again.
-    async fn follow_notebook_engine(
-        self: &Arc<Self>,
-        parent: &CancelCtx,
-        engine: &Arc<SyncEngine>,
-        refresh: &Notify,
-    ) {
-        if engine.attnsync().is_none() {
-            self.refresh_notebook_conflicts(engine).await;
-        }
+    /// Takes in what the engine says until it or the daemon ends. An engine that ends by itself starts again.
+    async fn follow_notebook_engine(self: &Arc<Self>, engine: &Arc<SyncEngine>) {
         loop {
             tokio::select! {
-                _ = parent.done() => break engine.stop().await,
-                () = refresh.notified(), if engine.attnsync().is_none() => {
-                    self.refresh_notebook_conflicts(engine).await
-                }
+                _ = self.life.ctx().done() => break engine.stop().await,
                 news = engine.news() => {
                     let Some(news) = news else {
                         break engine.gone().await;
                     };
-                    if news.missed {
-                        self.logf("Notebook sync event overflow; refreshing conflicts and health");
-                        self.refresh_notebook_conflicts(engine).await;
-                    } else {
-                        for (folder, paths) in &news.conflicts {
-                            self.update_notebook_conflicts(engine, folder, paths).await;
-                        }
+                    for (folder, paths) in &news.conflicts {
+                        self.update_notebook_conflicts(engine, folder, paths).await;
                     }
                     if let Some(statuses) = news.status {
                         self.tell_of_engine_faults(&statuses).await;
@@ -679,7 +523,7 @@ impl Daemon {
         run.statuses = statuses;
         let scanned = |id: &String| {
             let mut peers = run.peers.iter();
-            peers.any(|peer| run.status(id, peer).scan_complete)
+            peers.any(|peer| run.status(id, peer).stands != Stands::Opening)
         };
         if run.folders.keys().any(scanned) {
             known.restart_after = None;
@@ -706,10 +550,10 @@ impl Daemon {
 
     /// Tells the maintainers the line of code and not the text of the panic, which can name a file.
     async fn tell_of_engine_panic(&self, engine: &Arc<SyncEngine>) {
-        let Some((of, panicked)) = engine.attnsync().zip(attnsync::panicked()) else {
+        let Some(panicked) = attnsync::panicked() else {
             return;
         };
-        let Some(folder) = of.folders.keys().next() else {
+        let Some(folder) = engine.folders.keys().next() else {
             return;
         };
         if self.is_untold_fault("", &panicked.at) {
@@ -742,7 +586,7 @@ impl Daemon {
             };
             let is_in_sync = |id: &String| {
                 let mut peers = run.peers.iter();
-                peers.any(|peer| run.status(id, peer).stands == Some(Stands::InSync))
+                peers.any(|peer| run.status(id, peer).stands == Stands::InSync)
             };
             after_go.into_iter().filter(is_in_sync).collect()
         };

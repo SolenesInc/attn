@@ -7,7 +7,7 @@ use std::time::Duration;
 use attn_protocol::{NotebookSyncFolder, OutpostNotebook};
 use attn_rt::clock::FuncTimer;
 use parking_lot::Mutex;
-use tokio::sync::{Notify, watch};
+use tokio::sync::watch;
 
 use crate::documents::notebook_folders::NotebookFolder;
 use crate::documents::notebook_sync::state::{NotebookState, Report};
@@ -24,7 +24,6 @@ pub struct Stream {
 /// The engine as it runs now, and what it and the outposts said.
 pub struct Run {
     pub engine: Arc<SyncEngine>,
-    pub refresh: Arc<Notify>,
     pub home: String,
     pub is_home: bool,
     pub peers: Vec<String>,

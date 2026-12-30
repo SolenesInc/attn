@@ -19,8 +19,6 @@ mod notebook_sync;
 mod prelude;
 mod refine;
 mod store_commands;
-pub mod sync_engine;
-mod sync_program;
 
 use attn_foundation::command::{Caller, Then};
 use attn_foundation::setting;

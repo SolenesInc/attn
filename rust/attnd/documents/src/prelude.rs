@@ -11,7 +11,7 @@ pub(crate) use attnd_api::prelude::*;
 
 pub(crate) use crate::attn_doc_commands::DaemonMethods as _;
 pub(crate) use crate::attndoc_files::DaemonMethods as _;
-pub(crate) use crate::attnsync::{AttnsyncMethods as _, SyncEngineMethods as _};
+pub(crate) use crate::attnsync::SyncEngineMethods as _;
 pub(crate) use crate::block_docs::{
     BlockDocsMethods as _, BlockStateMethods as _, DaemonMethods as _,
 };
@@ -40,4 +40,3 @@ pub(crate) use crate::notebook_sync::{
     DaemonMethods as _, KnownMethods as _, NotebookSyncMethods as _, RunMethods as _,
 };
 pub(crate) use crate::refine::{ActorMethods as _, DaemonMethods as _};
-pub(crate) use crate::sync_engine::{KnownMethods as _, SyncEngineMethods as _};

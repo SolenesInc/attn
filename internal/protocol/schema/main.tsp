@@ -562,7 +562,6 @@ enum OutpostNotebookState { first_sync, syncing, in_sync, error }
 
 model OutpostNotebook {
   state: OutpostNotebookState;
-  need_bytes?: safeint;
   need_items?: int32;
   conflicts?: int32;
   error?: string;

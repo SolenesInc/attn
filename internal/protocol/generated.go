@@ -15185,9 +15185,6 @@ type OutpostNotebook struct {
 	// Error corresponds to the JSON schema field "error".
 	Error *string `json:"error,omitempty,omitzero"`
 
-	// NeedBytes corresponds to the JSON schema field "need_bytes".
-	NeedBytes *int `json:"need_bytes,omitempty,omitzero"`
-
 	// NeedItems corresponds to the JSON schema field "need_items".
 	NeedItems *int `json:"need_items,omitempty,omitzero"`
 

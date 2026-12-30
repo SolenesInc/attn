@@ -585,7 +585,9 @@ already taken there, the next version gets the time in its name.
 
 The home and an outpost sync only while both run the same build of attn. When you
 update one before the other, the files of both machines stay as they are, and what
-you change meanwhile syncs once both are updated.
+you change meanwhile syncs once both are updated. Update the machines right after each other when
+you leave attn 0.20.0 or older. Until an outpost shows in sync again, a file that you delete
+there can come back, and an edit there can become a conflict copy.
 
 From an outpost shell, `attn seed attach <seed> --path <file> --move` or
 `--copy` reads that outpost's file and replaces the seed's file of the same

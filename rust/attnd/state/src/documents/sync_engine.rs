@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::os::fd::OwnedFd;
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
+use std::sync::atomic::AtomicBool;
 use std::time::SystemTime;
 
 use attn_foundation::faultpoint;
@@ -9,24 +9,13 @@ use attnsync_clock::{Clock, Instant, RealClock};
 use attnsync_disk::RealDisk;
 use attnsync_engine::{Engine, FolderSpec};
 use parking_lot::Mutex;
-use serde::Deserialize;
-use tokio::sync::{Notify, mpsc, oneshot};
+use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FolderStatus {
-    pub scan_complete: bool,
-    pub local_sequence: i64,
-    pub peer_sequence: i64,
-    pub need_items: i64,
-    pub need_deletes: i64,
-    pub need_bytes: i64,
+    pub stands: Stands,
     pub error: String,
-    /// Said by an engine that needs no counters to say it.
-    #[serde(skip)]
-    pub stands: Option<Stands>,
-    #[serde(skip)]
     pub faults: Vec<Fault>,
 }
 
@@ -37,9 +26,10 @@ pub struct Fault {
     pub what: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Stands {
     /// The folder is read for the first time.
+    #[default]
     Opening,
     Away,
     Syncing {
@@ -58,29 +48,6 @@ pub struct News {
     pub status: Option<Statuses>,
     /// The conflict copies that came or went, for each folder.
     pub conflicts: BTreeMap<String, BTreeSet<String>>,
-    /// The engine reported more than it could keep, so any conflict copy may have come or gone.
-    pub missed: bool,
-}
-
-pub struct Outgoing {
-    pub line: Vec<u8>,
-    pub hands_over: Option<Arc<OwnedFd>>,
-}
-
-#[derive(Default)]
-pub struct Waiting {
-    pub last: u64,
-    /// Whoever waits for the answer to a request or for the end of a stream.
-    pub answers: HashMap<u64, oneshot::Sender<String>>,
-    pub ended: Option<String>,
-    pub is_stopped: bool,
-}
-
-#[derive(Default)]
-pub struct Known {
-    pub waiting: Mutex<Waiting>,
-    pub news: Mutex<News>,
-    pub has_news: Notify,
 }
 
 /// The time of the attnsync engine. A test breaks it to have the engine panic.
@@ -112,8 +79,8 @@ impl Clock for EngineClock {
     }
 }
 
-/// The engine that runs inside the daemon.
-pub struct Attnsync {
+/// The attnsync engine, which runs inside the daemon until it is told to stop or panics.
+pub struct SyncEngine {
     pub engine: Engine<RealDisk, EngineClock>,
     /// By the id that the home and its outposts know the folder by. The engine works with these until it ends.
     pub folders: BTreeMap<String, FolderSpec>,
@@ -124,17 +91,9 @@ pub struct Attnsync {
     pub look_again: Notify,
     /// The panic of a call into the engine. The engine ends with it, as it does with one of its own tasks.
     pub failed: OnceLock<String>,
-}
-
-pub enum Runs {
-    Program(mpsc::UnboundedSender<Outgoing>),
-    Attnsync(Attnsync),
-}
-
-/// The engine, for as long as it runs.
-pub struct SyncEngine {
-    pub known: Arc<Known>,
-    pub runs: Runs,
+    pub news: Mutex<News>,
+    pub has_news: Notify,
+    pub is_stopped: AtomicBool,
     /// Ends when the engine is told to stop, or ends by itself.
     pub ctx: CancelCtx,
     /// Ends once nothing of the engine runs any more.

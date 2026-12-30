@@ -4,13 +4,12 @@
 use std::sync::Arc;
 
 use attn_links::bridge::{
-    Conn, Error, Kind, NewChannel, RECONNECT_INTERVAL, REFUSED_RETRY_INTERVAL, RejectReason, Route,
+    Conn, NewChannel, RECONNECT_INTERVAL, REFUSED_RETRY_INTERVAL, RejectReason, Route,
 };
 use attn_protocol::{NotebookSyncReportMessage, NotebookSyncVerdictMessage, OutpostNotebook};
 use attn_rt::receive::PartError;
 use attn_rt::{CancelCtx, gojson, golang, pausepoint};
 
-use crate::notebook_sync::uses_attnsync;
 use crate::prelude::*;
 use attnd_base::daemon::route::{BRIDGE_CALL, Nothing};
 use attnd_base::documents::notebook_sync::folder_list::{tells_the_same, wire};
@@ -27,10 +26,7 @@ use attnd_state::documents::sync_engine::SyncEngine;
 use attnd_state::machines::bridge_session::BridgeSession;
 use attnd_state::machines::outposts::Dial;
 
-/// The engines do not understand each other, so each has a channel of its own.
-const GO_CHANNEL: &str = "notebook";
-
-const ATTNSYNC_CHANNEL: &str = "notebook-attnsync";
+const CHANNEL: &str = "notebook-attnsync";
 
 const RETRY_TIMER: &str = "notebook-stream-retry";
 
@@ -39,48 +35,22 @@ pub fn register(f: &mut Features) {
         .machine(false, Daemon::receive_notebook_sync_report);
     f.commands
         .machine(false, Daemon::receive_notebook_sync_verdict);
-    f.bridge_channel(End::Outpost, GO_CHANNEL, |d, conn, incoming| async move {
-        d.take_notebook_stream(conn, incoming, false);
+    f.bridge_channel(End::Outpost, CHANNEL, |d, conn, incoming| async move {
+        d.take_notebook_stream(conn, incoming);
     });
-    f.bridge_channel(
-        End::Outpost,
-        ATTNSYNC_CHANNEL,
-        |d, conn, incoming| async move {
-            d.take_notebook_stream(conn, incoming, true);
-        },
-    );
-}
-
-fn update_first(name: &str) -> String {
-    format!("{name} runs an attn without this sync engine; update it")
-}
-
-/// Why the home could not open the stream, in words for the user.
-fn not_opened(err: &Error, name: &str) -> String {
-    match err.kind() {
-        Kind::Rejected(rejected) if rejected.code == Some(RejectReason::UnknownChannelType) => {
-            update_first(name)
-        }
-        Kind::Rejected(rejected) if rejected.code == Some(RejectReason::Prohibited) => {
-            rejected.reason.clone()
-        }
-        _ => err.to_string(),
-    }
 }
 
 #[methods]
 impl Known {
-    /// The engine for a stream to the outpost. attnsync begins anew for other folders at both ends, so the outpost has to
-    /// know of them before.
+    /// The engine for a stream to the outpost. It begins anew for other folders at both ends, so the outpost has to know of
+    /// them before.
     fn engine_for(&self, peer: &str) -> Option<Arc<SyncEngine>> {
         let engine = &self.run.as_ref()?.engine;
         let (taken, listed) = (self.taken.get(peer), self.folders.as_deref());
-        let knows = || {
-            taken
-                .zip(listed)
-                .is_some_and(|(taken, listed)| tells_the_same(taken, &wire(listed)))
-        };
-        (engine.attnsync().is_none() || knows()).then(|| engine.clone())
+        let knows = taken
+            .zip(listed)
+            .is_some_and(|(taken, listed)| tells_the_same(taken, &wire(listed)));
+        knows.then(|| engine.clone())
     }
 
     /// What the outpost tells its home.
@@ -116,7 +86,7 @@ impl Known {
 
 #[methods]
 impl Daemon {
-    fn take_notebook_stream(self: Arc<Self>, conn: Conn, incoming: NewChannel, of_attnsync: bool) {
+    fn take_notebook_stream(self: Arc<Self>, conn: Conn, incoming: NewChannel) {
         let session = self
             .machines
             .outpost
@@ -133,34 +103,9 @@ impl Daemon {
                 d.notebook_move_over(&ctx).await;
                 d.configure_notebook_sync().await;
                 d.start_notebook_sync_reports(&serving);
-                if of_attnsync == uses_attnsync() {
-                    d.serve_notebook_sync(&ctx, serving.conn(), incoming).await;
-                } else {
-                    d.refuse_other_engine(serving.conn(), incoming, of_attnsync)
-                        .await;
-                }
+                d.serve_notebook_sync(&ctx, serving.conn(), incoming).await;
             },
         );
-    }
-
-    /// Both machines show which of them has to be updated.
-    async fn refuse_other_engine(
-        self: &Arc<Self>,
-        conn: &Conn,
-        incoming: NewChannel,
-        home_is_newer: bool,
-    ) {
-        let (reason, older) = match home_is_newer {
-            true => (RejectReason::UnknownChannelType, "this machine"),
-            false => (RejectReason::Prohibited, &*conn.peer().name),
-        };
-        let why = update_first(older);
-        incoming.reject(reason, &why);
-        if let Some(engine) = self.notebook_sync().engine() {
-            let peer = &conn.peer().daemon_id;
-            let id = self.begin_notebook_stream(&engine, peer);
-            self.notebook_stream_failed(&engine, peer, id, &why).await;
-        }
     }
 
     pub async fn keep_notebook_stream(self: &Arc<Self>, ctx: &CancelCtx, conn: &Conn) {
@@ -189,14 +134,6 @@ impl Daemon {
         }
     }
 
-    /// What the user calls the outpost.
-    async fn name_of_outpost(&self, conn: &Conn) -> String {
-        let peer = conn.peer();
-        let rows = self.store.list_outposts().await.unwrap_or_default();
-        let row = rows.into_iter().find(|row| row.daemon_id == peer.daemon_id);
-        row.map_or_else(|| peer.name.clone(), |row| row.name)
-    }
-
     /// Syncs with an outpost until the stream ends. False when it failed.
     async fn open_notebook_stream(
         self: &Arc<Self>,
@@ -211,14 +148,10 @@ impl Daemon {
         }
         let id = self.begin_notebook_stream(engine, peer);
         self.refresh_notebook_rows().await;
-        let channel = match engine.attnsync() {
-            Some(_) => ATTNSYNC_CHANNEL,
-            None => GO_CHANNEL,
-        };
-        let opened = engine.ctx().wait(conn.open(ctx, channel, b"")).await;
+        let opened = engine.ctx().wait(conn.open(ctx, CHANNEL, b"")).await;
         let synced = match opened {
             Err(ended) => Err(ended.to_string()),
-            Ok(Err(err)) => Err(not_opened(&err, &self.name_of_outpost(conn).await)),
+            Ok(Err(err)) => Err(err.to_string()),
             Ok(Ok((channel, requests))) => {
                 let stream = conn.bulk(engine.ctx(), channel, requests);
                 engine.serve(ctx, peer, stream).await

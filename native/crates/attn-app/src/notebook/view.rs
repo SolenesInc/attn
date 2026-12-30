@@ -906,7 +906,7 @@ fn sync_conflict_notice(id: &SurfaceId, open: &Open, t: &Tokens) -> Option<Notic
     Some(
         Notice::warn(
             key(id, "attndoc.sync-conflict"),
-            "Syncthing conflict merged: conflicting block copies were kept for review.",
+            "Sync conflict merged: conflicting block copies were kept for review.",
         )
         .action(actions),
     )

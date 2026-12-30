@@ -172,7 +172,6 @@ build-header:
 
 build: build-header git-hooks generate-prompts $(NATIVE_VT_DEP)
 	$(Q)built="$$(ATTN_RUST_ATTND_PROFILE='$(ATTND_PROFILE)' bash scripts/lib/rust-build-store.sh $(ATTND_PROVIDE) rust-attnd$(if $(CLI_TARGET), --target $(CLI_TARGET)))" && \
-	bash ./scripts/check-attnd-carries-sync.sh "$$built" && \
 	$(STAMP_ATTND) "$$built" "$(DAEMON_OUTPUT)"
 	$(Q)bash ./scripts/rust-cli.sh build --out "$(OUTPUT)"$(if $(CLI_TARGET), --target $(CLI_TARGET))
 
@@ -666,7 +665,6 @@ install-daemon: build-header ensure-codesign-identity build build-pty-host
 		ui_section "Installing attn daemon" "($$label$${instance:+, port $$ws_port})"; \
 		: "Rename, not overwrite: Linux refuses to write a running executable"; \
 		: "(ETXTBSY), while a rename leaves the running inode alone."; \
-		bash ./scripts/check-attnd-carries-sync.sh "$$daemon_out"; \
 		cp "$$daemon_out" "$$app_binary.new"; \
 		mv -f "$$app_binary.new" "$$app_binary"; \
 		cli_binary="$$(dirname "$$app_binary")/attn"; \

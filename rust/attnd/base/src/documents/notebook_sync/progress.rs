@@ -23,12 +23,7 @@ impl Shown {
                 given(&of.previous_root),
             )
         };
-        let left = |of: &OutpostNotebook| {
-            (
-                of.need_bytes.unwrap_or_default(),
-                of.need_items.unwrap_or_default(),
-            )
-        };
+        let left = |of: &OutpostNotebook| of.need_items.unwrap_or_default();
         if told(before) != told(now) {
             Shown::Changed
         } else if left(before) != left(now) {

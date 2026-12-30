@@ -57,7 +57,8 @@ fn move_paths(database: &Path, from: &str, to: &str) {
     }
 }
 
-/// A machine with the data that the release left on it, and this attn not started yet.
+/// A machine with the data that the release left on it, and this attn not started yet. What it noted of the other machines
+/// still names their folders of then.
 fn machine(release: &str, name: &str) -> World {
     let world = World::not_started();
     let archive = format!("testdata/synced-by-{release}.tar.gz");
@@ -77,7 +78,24 @@ fn machine(release: &str, name: &str) -> World {
             move_paths(&path, &from, to);
         }
     }
+    let state = world.data().join("notebook-sync/state.json");
+    let text = fs::read_to_string(&state).unwrap();
+    fs::write(state, text.replace(&from, to)).unwrap();
     world
+}
+
+/// The way from a home to its outpost, and the user's folder in that one's copy of the Notebook.
+fn paired(home: &World, name: &str, outpost: &World) -> (PairedOutpost, PathBuf) {
+    let enrolled = fs::read(outpost.data().join("enrollment.json")).unwrap();
+    let enrolled: Value = serde_json::from_slice(&enrolled).unwrap();
+    let id = enrolled["machine_id"].as_str().unwrap();
+    let copy = fs::read_dir(outpost.data()).unwrap().find_map(|entry| {
+        let entry = entry.unwrap();
+        let name = entry.file_name().into_string().unwrap();
+        name.starts_with("notebook-notebook-").then(|| entry.path())
+    });
+    let link = home.outpost_paired_before(id, name, outpost);
+    (link, copy.unwrap().join("work"))
 }
 
 /// A home and its outpost, both stopped.
@@ -89,8 +107,8 @@ struct Machines {
     at_outpost: PathBuf,
     /// What both sides must have once they are in sync, without the conflict copies.
     expected: Texts,
-    /// The texts of `both.md`, once both sides changed it.
-    both_wrote: Vec<String>,
+    /// The texts that must all be there, of each file that has conflict copies. By the start of their names.
+    kept_beside: BTreeMap<String, Vec<String>>,
 }
 
 impl Drop for Machines {
@@ -111,30 +129,8 @@ impl Drop for Machines {
 impl Machines {
     fn updated_from(release: &str) -> Machines {
         let (home, outpost) = (machine(release, "home"), machine(release, "outpost"));
-        for world in [&home, &outpost] {
-            let state = world.data().join("notebook-sync/state.json");
-            let mut text = fs::read_to_string(&state).unwrap();
-            for (name, world) in [("home", &home), ("outpost", &outpost)] {
-                text = text.replace(&format!("/made-by/{name}"), world.data().to_str().unwrap());
-            }
-            fs::write(state, text).unwrap();
-        }
-        let enrolled = fs::read(outpost.data().join("enrollment.json")).unwrap();
-        let enrolled: Value = serde_json::from_slice(&enrolled).unwrap();
-        let link = home.outpost_paired_before(
-            enrolled["machine_id"].as_str().unwrap(),
-            "outpost",
-            &outpost,
-        );
-        let copy = fs::read_dir(outpost.data()).unwrap().find_map(|entry| {
-            let entry = entry.unwrap();
-            let name = entry.file_name().into_string().unwrap();
-            name.starts_with("notebook-notebook-").then(|| entry.path())
-        });
-        let (at_home, at_outpost) = (
-            home.data().join("notebook/work"),
-            copy.unwrap().join("work"),
-        );
+        let (link, at_outpost) = paired(&home, "outpost", &outpost);
+        let at_home = home.data().join("notebook/work");
         let expected = texts(&at_home);
         assert_eq!(expected, texts(&at_outpost), "{release} left them in sync");
         assert!(!expected.contains_key("gone-before.md"));
@@ -145,7 +141,7 @@ impl Machines {
             at_home,
             at_outpost,
             expected,
-            both_wrote: Vec::new(),
+            kept_beside: BTreeMap::new(),
         }
     }
 
@@ -160,12 +156,25 @@ impl Machines {
     }
 
     fn write_both_at_both(&mut self) {
-        for (side, dir) in [("home", &self.at_home), ("outpost", &self.at_outpost)] {
-            let text = format!("the {side}'s side");
-            fs::write(dir.join("both.md"), &text).unwrap();
-            self.both_wrote.push(text);
-        }
-        self.expected.remove("both.md");
+        let texts = ["the home's side", "the outpost's side"];
+        fs::write(self.at_home.join("both.md"), texts[0]).unwrap();
+        fs::write(self.at_outpost.join("both.md"), texts[1]).unwrap();
+        self.keep_beside("both", &texts);
+    }
+
+    fn keep_beside(&mut self, name: &str, texts: &[&str]) {
+        self.expected.remove(&format!("{name}.md"));
+        let texts = texts.iter().map(|text| (*text).to_owned()).collect();
+        self.kept_beside.insert(format!("{name}."), texts);
+    }
+
+    /// Changes at the outpost alone while its attn is stopped for the update. Nobody can tell any more what the outpost had,
+    /// so an edit stands beside the home's text, and what was deleted there comes back.
+    fn change_at_the_stopped_outpost(&mut self) {
+        let edit = "edited at the outpost during its update";
+        fs::write(self.at_outpost.join("from-outpost.md"), edit).unwrap();
+        self.keep_beside("from-outpost", &["first text of from-outpost.md", edit]);
+        fs::remove_file(self.at_outpost.join("gone-at-outpost-1.md")).unwrap();
     }
 
     fn delete_at_home(&mut self, name: &str) {
@@ -181,14 +190,14 @@ impl Machines {
     /// What a side has too much, too little or otherwise than it should. Empty when all is right.
     fn wrong_in(&self, held: &Texts) -> Vec<String> {
         let (mut held, mut wrong) = (held.clone(), Vec::new());
-        if !self.both_wrote.is_empty() {
-            let of_both = held.extract_if(.., |name, _| name.starts_with("both."));
-            let mut of_both: Vec<String> = of_both.map(|(_, text)| text).collect();
-            let mut both_wrote = self.both_wrote.clone();
-            of_both.sort();
-            both_wrote.sort();
-            if of_both != both_wrote {
-                wrong.push(format!("both.md and its copies: {of_both:?}"));
+        for (start, texts) in &self.kept_beside {
+            let there = held.extract_if(.., |name, _| name.starts_with(start));
+            let mut there: Vec<String> = there.map(|(_, text)| text).collect();
+            let mut texts = texts.clone();
+            there.sort();
+            texts.sort();
+            if there != texts {
+                wrong.push(format!("{start}md and its copies: {there:?}"));
             }
         }
         let names = held.keys().chain(self.expected.keys());
@@ -232,6 +241,10 @@ impl Machines {
 fn updates(release: &str, home_first: bool) {
     let mut m = Machines::updated_from(release);
     let left_by_go = m.go_indexes();
+    for world in [&mut m.home, &mut m.outpost] {
+        world.start_into_crash("notebook-sync-changed-over");
+    }
+    m.change_at_the_stopped_outpost();
     if home_first {
         m.home.start();
     } else {
@@ -301,4 +314,66 @@ fn a_deletion_stays_one_after_the_index_of_the_older_attn_is_removed() {
     m.home.start();
     let app = m.connect();
     m.await_same_everywhere(&app);
+}
+
+#[test]
+fn an_outpost_that_updates_last_keeps_what_the_others_did_meanwhile() {
+    let mut m = Machines::updated_from("v0.20.0");
+    let mut late = machine("v0.20.0", "late");
+    m.write_at_home(
+        "nested/note.md",
+        "edited at the home before the first update",
+    );
+    m.delete_at_home("gone-at-home-0.md");
+    m.home.start();
+    m.outpost.start();
+    let app = m.connect();
+    m.await_same_everywhere(&app);
+
+    m.stop();
+    m.write_at_outpost("both.md", "edited at the outpost before the last update");
+    m.delete_at_home("gone-at-home-1.md");
+    m.outpost.start();
+    late.start();
+    m.home.start();
+    let app = m.connect();
+    let (link, at_late) = paired(&m.home, "late", &late);
+    link.restore_link(&app);
+    link.await_in_sync(&app, || {
+        let sides = [&m.at_home, &m.at_outpost, &at_late];
+        sides.iter().all(|side| m.wrong_in(&texts(side)).is_empty())
+    });
+}
+
+#[test]
+fn an_attn_that_is_updated_again_goes_by_what_the_older_one_synced_meanwhile() {
+    let mut m = Machines::updated_from("v0.20.0");
+    let machines = [&m.home, &m.outpost];
+    let index = |world: &World| world.data().join("notebook-sync/index");
+    let aside = |world: &World| world.data().join("index-of-the-older-attn");
+    for world in machines {
+        fs::rename(index(world), aside(world)).unwrap();
+    }
+    let text = "the user brings this very text back";
+    m.write_at_home("gone-before.md", text);
+    m.home.start();
+    m.outpost.start();
+    let app = m.connect();
+    m.await_same_everywhere(&app);
+
+    m.stop();
+    for world in [&m.home, &m.outpost] {
+        fs::rename(aside(world), index(world)).unwrap();
+    }
+    for side in [&m.at_home, &m.at_outpost] {
+        fs::remove_file(side.join("gone-before.md")).unwrap();
+    }
+    m.write_at_home("gone-before.md", text);
+    m.delete_at_home("gone-at-home-0.md");
+    let left_by_go = m.go_indexes();
+    m.outpost.start();
+    m.home.start();
+    let app = m.connect();
+    m.await_same_everywhere(&app);
+    assert_eq!(m.go_indexes(), left_by_go, "an older attn needs its index");
 }

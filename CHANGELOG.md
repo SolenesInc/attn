@@ -53,9 +53,10 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 - **attn has a new sync engine for the Notebook.** It runs inside attn, and moves
   many small changes faster. Before you update, wait until each outpost shows in
-  sync. A file that an outpost deleted and had not sent yet can come back, and an
-  edit that it had not sent can become a `*.sync-conflict-*` copy beside the
-  home's file. No text is lost. The trash of a machine (`<data-dir>/notebook-trash/`) now
+  sync, and then update your machines right after each other. Until an outpost
+  shows in sync again, a file that you deleted there can come back, and an edit
+  there can become a `*.sync-conflict-*` copy beside the home's file. No text is
+  lost. The trash of a machine (`<data-dir>/notebook-trash/`) now
   keeps each version that a sync replaced, not only the latest. A move of the
   home can begin while files are still on their way: it waits up to 5 minutes for
   them.

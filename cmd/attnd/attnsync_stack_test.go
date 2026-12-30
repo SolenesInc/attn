@@ -69,37 +69,3 @@ func TestAPanicOfTheSyncEngineIsShownAndTheDaemonSyncsAgain(t *testing.T) {
 		t.Logf("a panic at the %s read %q; the same daemon then synced what was written meanwhile", broken.name, shown)
 	}
 }
-
-func TestMachinesWithDifferentSyncEnginesSayWhichToUpdateAndSyncNothing(t *testing.T) {
-	t.Parallel()
-	for _, mixed := range []struct {
-		name, home, outpost string
-		outpostIsOld        bool
-	}{
-		{"the outpost has the old engine", testworld.Attnsync, testworld.GoSync, true},
-		{"the home has the old engine", testworld.GoSync, testworld.Attnsync, false},
-	} {
-		t.Run(mixed.name, func(t *testing.T) {
-			t.Parallel()
-			home, outpost := testworld.NewStack(t), testworld.NewStack(t)
-			home.SyncNotebookWith(mixed.home)
-			outpost.SyncNotebookWith(mixed.outpost)
-			pair := testworld.PrepareOutpostPair(t, home, outpost)
-			writeNotebookFile(t, home, "at-home.md", "only the home has this")
-			pair.Start()
-			state := awaitNotebookState(t, pair, protocol.OutpostNotebookStateError)
-			reason := protocol.Deref(state.Error)
-			namesOutpost := strings.Contains(reason, "outpost runs an attn")
-			if !strings.Contains(reason, " runs an attn without this sync engine; update it") || namesOutpost != mixed.outpostIsOld {
-				t.Fatalf("the home shows %q, which does not say which machine to update", reason)
-			}
-			app := outpost.App()
-			awaitOutpostSyncState(t, app, 0, "error", "runs an attn without this sync engine; update it")
-			copied := outpostCopyPlacement(outpost, "notebook", notebookPath(home))
-			if fileHolds(filepath.Join(copied, "at-home.md"), "only the home has this", false) {
-				t.Fatal("two different engines synced a file")
-			}
-			t.Logf("the home shows %q", reason)
-		})
-	}
-}

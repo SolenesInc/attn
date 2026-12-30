@@ -131,7 +131,6 @@ jobs:
           fi
           "$ATTND" --build-info-json
           file "$ATTND" "$ATTN" "$PTY_HOST"
-          scripts/check-attnd-carries-sync.sh "$ATTND"
 
       - name: The daemon needs no newer glibc than 2.28
         run: scripts/check-binary-glibc.sh --glibc 2.28 "$ATTND"

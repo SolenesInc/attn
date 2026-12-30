@@ -9,4 +9,3 @@ pub mod live_doc;
 pub mod live_docs;
 pub mod notebook;
 pub mod notebook_sync;
-pub mod sync_engine;

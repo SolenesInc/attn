@@ -4,7 +4,6 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/libghostty-vt.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/build-ui.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/kiln.sh"
-source "$(dirname "${BASH_SOURCE[0]}")/lock-fd.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/machine-cargo.sh"
 
 UI_FD=2
@@ -137,8 +136,7 @@ load_recipe() {
       roots=(rust/Cargo.toml rust/Cargo.lock rust/clippy.toml rust/.cargo rust/cli/Cargo.toml rust/cli/attn rust/cli/protocol internal/store internal/colors/schemes
         internal/attnskill/retired_attn_skill_blobs.txt internal/chatlog/migrations internal/prompts docs/guide internal/catalog/content
         internal/modules/{attn.d.luau,board.md,builtin,guide.md,luau.md,programs.md,surface.md} internal/surface/{guide.md,reference.md}
-        internal/daemon/agent_tools_generated.json internal/daemon/artifact_page internal/claudemod/mod internal/harness/internal/acp/pi internal/harness/internal/marks internal/harness/internal/opencode/observer internal/script/prelude.js
-        cmd/attn-notebook-sync go.mod go.sum scripts/build-notebook-sync.sh)
+        internal/daemon/agent_tools_generated.json internal/daemon/artifact_page internal/claudemod/mod internal/harness/internal/acp/pi internal/harness/internal/marks internal/harness/internal/opencode/observer internal/script/prelude.js)
       while IFS= read -r crate; do roots+=("$crate"); done < <(cd "$repo" && compgen -G 'rust/attn*' | grep -vx rust/attn-testworld)
       declared=("ATTN_PTY_HOST_SNAPSHOT_FORMAT=$(bash "$repo/scripts/snapshot-format.sh")")
       if [[ "$profile" == debug ]]; then
@@ -219,66 +217,6 @@ set_link_vars() {
       "CARGO_TARGET_${upper}_LINKER=$repo/scripts/rust-zig-linker.sh"
     )
   fi
-}
-
-notebook_sync_section=""
-
-notebook_sync_key() {
-  (
-    cd "$repo"
-    printf '%s\n' attn-notebook-sync "$triple"
-    go version
-    input_sums cmd/attn-notebook-sync go.mod go.sum scripts/build-notebook-sync.sh
-  ) | sha256 | cut -d' ' -f1
-}
-
-provide_notebook_sync_section() {
-  local sync_key sync_entry sync_section sync_bin sync_sum pending
-  sync_key="$(notebook_sync_key)"
-  sync_entry="$store/attn-notebook-sync/$sync_key"
-  sync_section="$sync_entry/section"
-  if [[ -f "$sync_section" ]]; then
-    touch "$sync_entry"
-    notebook_sync_section="$sync_section"
-    return
-  fi
-  mkdir -p "$store"
-  sync_bin="$(mktemp "$store/.notebook-sync.XXXXXX")"
-  pending="$(mktemp "$store/.notebook-sync-section.XXXXXX")"
-  if ! bash "$repo/scripts/build-notebook-sync.sh" "$sync_bin" >&2; then
-    rm -f "$sync_bin" "$pending"
-    return 1
-  fi
-  sync_sum="$(sha256 "$sync_bin" | cut -d' ' -f1)"
-  if ! {
-    printf 'attn-notebook-sync sha256:%s' "$sync_sum"
-    gzip -c "$sync_bin"
-  } >"$pending"; then
-    rm -f "$sync_bin" "$pending"
-    return 1
-  fi
-  rm -f "$sync_bin"
-  mkdir -p "$sync_entry"
-  mv -f "$pending" "$sync_section"
-  notebook_sync_section="$sync_section"
-}
-
-# The crate rust/attnd/documents (on Linux) and rust/attnd (on macOS) read the program by a path from their own folder.
-# The full path would name the worktree, and mbx then compiles that crate again in every worktree.
-build_notebook_sync() {
-  if [[ "$triple" == *-apple-darwin ]]; then
-    provide_notebook_sync_section
-    local section="$1/$triple/attn-notebook-sync.section"
-    mkdir -p "$(dirname "$repo/$workspace/$section")"
-    if ! cmp -s "$notebook_sync_section" "$repo/$workspace/$section"; then
-      cp "$notebook_sync_section" "$repo/$workspace/$section"
-    fi
-    link_vars+=("ATTN_NOTEBOOK_SYNC_SECTION=../$section")
-    return
-  fi
-  local program="$1/$triple/attn-notebook-sync"
-  bash "$repo/scripts/build-notebook-sync.sh" "$repo/$workspace/$program" ${link_target:+--target "$triple"} >&2
-  link_vars+=("ATTN_NOTEBOOK_SYNC_PROGRAM=../../$program")
 }
 
 cargo_build() {
@@ -520,7 +458,7 @@ kiln_try_provide() {
   kiln_target="$kiln_tmp/target"
   kiln_fifo="$kiln_tmp/stream.fifo"
   kiln_sentinel="$kiln_tmp/cargo-sentinel"
-  local kiln_sync_dir="" kiln_sync_locked="" kiln_cwd="$repo/$workspace" kiln_pid=""
+  local kiln_pid=""
   cleanup_kiln_provide() {
     if [[ -n "${kiln_pid:-}" ]]; then
       kill "$kiln_pid" 2>/dev/null || true
@@ -529,14 +467,6 @@ kiln_try_provide() {
     fi
     ui_live_end
     rm -rf "$kiln_tmp"
-    if [[ -n "$kiln_sync_dir" ]]; then
-      rm -rf "$kiln_sync_dir"
-      kiln_sync_dir=""
-    fi
-    if [[ -n "$kiln_sync_locked" ]]; then
-      exec 5>&-
-      kiln_sync_locked=""
-    fi
   }
   trap cleanup_kiln_provide EXIT
   trap 'cleanup_kiln_provide; exit 130' INT
@@ -556,44 +486,6 @@ SH
   if [[ -n "$cross_target" && -z "${KILN:-}" ]]; then
     kiln_mode_env=("KILN=remote")
   fi
-  if [[ "$recipe" == rust-attnd ]]; then
-    if [[ "$triple" == *-apple-darwin ]]; then
-      if ! provide_notebook_sync_section; then
-        cleanup_kiln_provide
-        trap - EXIT INT TERM
-        return 1
-      fi
-      build_env+=("KILN_MAC_LINK_SECTCREATE=attnd:__DATA:__attn_sync:$notebook_sync_section")
-    else
-      if [[ -f "$repo/rust/attnd/kiln.toml" ]]; then
-        kiln_cwd="$repo/rust/attnd"
-      fi
-      local sync_lock_id sync_staged sync_rel
-      sync_lock_id="$(printf '%s' "$repo" | sha256 | cut -c1-16)"
-      exec 5>"$store/.kiln-sync-$sync_lock_id.lock"
-      lock_fd 5
-      kiln_sync_locked=1
-      if [[ -f "$entry/$binary" ]]; then
-        touch "$entry"
-        [[ "${ATTN_MAKE_UI:-0}" != 1 ]] || ui_row "$label" dim "cached"
-        cleanup_kiln_provide
-        trap - EXIT INT TERM
-        return 0
-      fi
-      sync_staged="$kiln_tmp/attn-notebook-sync"
-      if ! bash "$repo/scripts/build-notebook-sync.sh" "$sync_staged" ${link_target:+--target "$triple"} >&2; then
-        cleanup_kiln_provide
-        trap - EXIT INT TERM
-        return 1
-      fi
-      kiln_sync_dir="$repo/rust/.kiln-notebook-sync"
-      sync_rel=".kiln-notebook-sync/$triple/attn-notebook-sync"
-      mkdir -p "$repo/rust/.kiln-notebook-sync/$triple"
-      mv -f "$sync_staged" "$repo/rust/$sync_rel"
-      build_env+=("ATTN_NOTEBOOK_SYNC_PROGRAM=../../$sync_rel")
-    fi
-  fi
-
   local args=(cargo build --locked --target-dir "$kiln_target" ${cargo_args[@]+"${cargo_args[@]}"})
   [[ -z "$cross_target" ]] || args+=(--target "$triple")
 
@@ -608,14 +500,14 @@ SH
   local raw_line clean csi=$'\033[' before after stripped parsed mode worker
   set +e
   (
-    cd "$kiln_cwd" && exec env -u RUSTUP_TOOLCHAIN -u CI -u CARGO_INCREMENTAL \
+    cd "$repo/$workspace" && exec env -u RUSTUP_TOOLCHAIN -u CI -u CARGO_INCREMENTAL \
       ATTN_REAL_CARGO="$real_cargo" \
       KILN_CARGO="$kiln_sentinel" \
       ${kiln_mode_env[@]+"${kiln_mode_env[@]}"} \
       ${kiln_color_env[@]+"${kiln_color_env[@]}"} \
       ${build_env[@]+"${build_env[@]}"} \
       "$kiln_bin" "${args[@]}"
-  ) 5>&- >"$kiln_fifo" 2>&1 &
+  ) >"$kiln_fifo" 2>&1 &
   kiln_pid=$!
 
   while IFS= read -r raw_line || [[ -n "$raw_line" ]]; do
@@ -651,15 +543,6 @@ SH
   kiln_pid=""
   set -e
 
-  if [[ -n "$kiln_sync_dir" ]]; then
-    rm -rf "$kiln_sync_dir"
-    kiln_sync_dir=""
-  fi
-  if [[ -n "$kiln_sync_locked" ]]; then
-    exec 5>&-
-    kiln_sync_locked=""
-  fi
-
   if [[ "$status" == 101 || "$status" == 130 ]]; then
     ui_row "$label" err "failed" "(exit $status)"
     cleanup_kiln_provide
@@ -686,16 +569,6 @@ SH
     trap - EXIT INT TERM
     return 1
   fi
-  if [[ "$recipe" == rust-attnd && -f "$repo/scripts/check-attnd-carries-sync.sh" ]]; then
-    if ! bash "$repo/scripts/check-attnd-carries-sync.sh" "$built_bin" >&2; then
-      ui_live_end
-      echo "rust-build-store: kiln built attnd without attn-notebook-sync, so it is compiled here" >&2
-      cleanup_kiln_provide
-      trap - EXIT INT TERM
-      return 1
-    fi
-  fi
-
   if [[ "$(recipe_key)" != "$key" ]]; then
     ui_live_end
     echo "warning: $recipe's inputs changed during the build, so this binary is not stored" >&2
@@ -740,7 +613,6 @@ provide() {
   set_link_vars
   local started=$SECONDS rc=0
   ui_row "$label" active "compiling locally…"
-  [[ "$recipe" != rust-attnd ]] || build_notebook_sync target/notebook-sync
   cargo_build "$messages" || rc=$?
   if [[ "$rc" -ne 0 ]]; then
     ui_row "$label" err "failed" "(exit $rc)"
@@ -787,7 +659,6 @@ provide_in_worktree() {
   set_link_vars
   local started=$SECONDS rc=0
   ui_row "$label" active "compiling locally…"
-  [[ "$recipe" != rust-attnd ]] || build_notebook_sync notebook-sync
   cargo_build /dev/null || rc=$?
   if [[ "$rc" -ne 0 ]]; then
     ui_row "$label" err "failed" "(exit $rc)"
@@ -857,7 +728,6 @@ main() {
     build-env)
       load_recipe "$name"
       set_link_vars
-      [[ "$name" != rust-attnd ]] || build_notebook_sync target/notebook-sync
       printf '%s\n' ${link_vars[@]+"${link_vars[@]}"} ${declared[@]+"${declared[@]}"}
       ;;
     provide-variants)

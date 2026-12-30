@@ -105,7 +105,7 @@ No test sleeps or polls (`make lint-go`, `native/clippy.toml`, and `make lint-js
 enforce this automatically). Move a clock (`synctest` for code the test calls
 directly, stepped clocks, injected Rust clock, `stepClock` in scenarios) or
 await a real signal.
-Kernel socket deadlines, OS file events, syncthing timers, and the Rust shared
+Kernel socket deadlines, OS file events, attnsync's timers, and the Rust shared
 PTY host keep real time.
 
 ## Running Go tests

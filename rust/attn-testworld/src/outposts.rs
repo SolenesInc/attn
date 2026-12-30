@@ -31,7 +31,7 @@ fn shell_quote(value: &str) -> String {
 }
 
 impl World {
-    /// Has `ssh` on the home's PATH reach `outpost`, whatever destination it is given. `name` stands in its errors.
+    /// Has `ssh` on the home's PATH reach `outpost` under the destination `name`.
     fn lay_road(&self, name: &str, outpost: &World) -> Road {
         let local_bin = outpost.home().join(".local/bin");
         fs::create_dir_all(&local_bin).unwrap();
@@ -73,7 +73,12 @@ impl World {
             offline = shell_quote(offline.to_str().unwrap()),
             bridge_pid = shell_quote(bridge_pid.to_str().unwrap()),
         );
-        write_program(self.data().join("bin/ssh"), script, 0o755);
+        write_program(state_dir.join("ssh"), script, 0o755);
+        let roads = shell_quote(self.data().to_str().unwrap());
+        let to_the_machine = format!(
+            "#!/bin/sh\nfor arg; do\n  road={roads}/ssh-$arg/ssh\n  [ -x \"$road\" ] && exec \"$road\" \"$@\"\ndone\necho \"ssh: Could not resolve hostname\" >&2\nexit 255\n"
+        );
+        write_program(self.data().join("bin/ssh"), to_the_machine, 0o755);
         Road {
             master,
             offline,

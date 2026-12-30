@@ -39,12 +39,6 @@ impl FolderReport {
         FolderReport {
             root: folder.root.clone(),
             previous_root: folder.previous_root.clone(),
-            scan_complete: status.scan_complete,
-            local_sequence: status.local_sequence,
-            peer_sequence: status.peer_sequence,
-            need_items: status.need_items,
-            need_deletes: status.need_deletes,
-            need_bytes: status.need_bytes,
             error: status.error,
         }
     }

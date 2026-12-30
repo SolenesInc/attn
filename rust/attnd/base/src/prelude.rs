@@ -27,7 +27,6 @@ pub use crate::documents::doc_backing::DocBackingMethods as _;
 pub use crate::documents::live_doc::{
     EntryKindMethods as _, EntryMethods as _, ReconcileMethods as _,
 };
-pub use crate::documents::sync_engine::SyncEngineMethods as _;
 pub use crate::garden::body::InlineEditsMethods as _;
 pub use crate::garden::dispatches::DispatchesMethods as _;
 pub use crate::garden::seeds::GardenSeedsMethods as _;

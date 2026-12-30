@@ -1183,16 +1183,13 @@ dependencies = [
  "attnsync-engine",
  "attnsync-kernel",
  "attnsync-link",
- "flate2",
  "libc",
  "parking_lot",
  "serde",
  "serde_json",
- "sha2 0.11.1",
  "tokio",
  "tokio-util",
  "unicode-normalization",
- "zstd 0.14.6",
 ]
 
 [[package]]
