@@ -63,7 +63,7 @@ exec cat
 "#;
 
 #[test]
-fn unsupported_api_is_refused_on_push_and_plugin_while_keeping_prior_version_and_data() {
+fn unsupported_api_is_refused_on_install_and_plugin_while_keeping_prior_version_and_data() {
     let mut w = World::new(&[]);
     let (app, cli) = (w.app(), w.client());
     app.set("modules_enabled", "true");

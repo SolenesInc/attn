@@ -617,32 +617,14 @@ fn the_module_guide_teaches_screens_and_the_types_of_what_they_read() {
 
     let session = w.spawn(&app, CLAUDE, &w.path("guide-agent"), |_| {});
     let run = w.launched(&session);
-    let raw_cfg = run.flag("--mcp-config").expect("mcp config");
-    let cfg: Value = serde_json::from_str(raw_cfg).unwrap();
-    let url = cfg["mcpServers"]["attn"]["url"].as_str().unwrap();
-    let addr = url
-        .strip_prefix("http://")
-        .unwrap()
-        .split('/')
-        .next()
-        .unwrap();
-    let raw_auth = cfg["mcpServers"]["attn"]["headers"]["Authorization"]
-        .as_str()
-        .unwrap();
-    let auth = match raw_auth
-        .strip_prefix("Bearer ${")
-        .and_then(|s| s.strip_suffix('}'))
-    {
-        Some(var) => format!("Bearer {}", run.env(var).unwrap()),
-        None => raw_auth.to_owned(),
-    };
+    let (addr, auth) = mcp_endpoint(&run);
     for (name, script) in [
         ("overview", "return module_guide()"),
-        ("luau", "return module_guide({part = \"luau\"})"),
-        ("programs", "return module_guide({part = \"programs\"})"),
-        ("surface", "return module_guide({part = \"surface\"})"),
+        ("luau", "return module_guide({part: \"luau\"})"),
+        ("programs", "return module_guide({part: \"programs\"})"),
+        ("surface", "return module_guide({part: \"surface\"})"),
     ] {
-        let to_agents = mcp_record_call(addr, &auth, script);
+        let to_agents = mcp_script_call(&addr, &auth, "attn_record", script);
         assert!(
             !to_agents.contains("attn module"),
             "agent tool text for {name} still holds CLI form:\n{to_agents}"
@@ -653,13 +635,37 @@ fn the_module_guide_teaches_screens_and_the_types_of_what_they_read() {
     assert_eq!(refused.code, "not_found");
 }
 
-fn mcp_record_call(addr: &str, authorization: &str, script: &str) -> String {
+fn mcp_endpoint(run: &attn_testworld::Run) -> (String, String) {
+    let raw_cfg = run.flag("--mcp-config").expect("mcp config");
+    let cfg: Value = serde_json::from_str(raw_cfg).unwrap();
+    let url = cfg["mcpServers"]["attn"]["url"].as_str().unwrap();
+    let addr = url
+        .strip_prefix("http://")
+        .unwrap()
+        .split('/')
+        .next()
+        .unwrap()
+        .to_owned();
+    let raw_auth = cfg["mcpServers"]["attn"]["headers"]["Authorization"]
+        .as_str()
+        .unwrap();
+    let auth = match raw_auth
+        .strip_prefix("Bearer ${")
+        .and_then(|s| s.strip_suffix('}'))
+    {
+        Some(var) => format!("Bearer {}", run.env(var).unwrap()),
+        None => raw_auth.to_owned(),
+    };
+    (addr, auth)
+}
+
+fn mcp_script_call(addr: &str, authorization: &str, tool: &str, script: &str) -> String {
     let body = json!({
         "jsonrpc": "2.0",
         "id": 1,
         "method": "tools/call",
         "params": {
-            "name": "attn_record",
+            "name": tool,
             "arguments": {"script": script}
         }
     })
@@ -679,10 +685,26 @@ fn mcp_record_call(addr: &str, authorization: &str, script: &str) -> String {
         .find_map(|line| line.strip_prefix("data: "))
         .unwrap_or(payload_body.trim());
     let parsed: Value = serde_json::from_str(payload).unwrap();
+    assert!(
+        parsed["error"].is_null() && !parsed["result"]["isError"].as_bool().unwrap_or(false),
+        "{tool} ({script}) failed: {parsed}"
+    );
     parsed["result"]["content"][0]["text"]
         .as_str()
         .unwrap()
         .to_owned()
+}
+
+fn mcp_do_json<T: serde::de::DeserializeOwned>(addr: &str, authorization: &str, script: &str) -> T {
+    let text = mcp_script_call(addr, authorization, "attn_do", script);
+    let body = text
+        .trim()
+        .strip_prefix("```")
+        .and_then(|rest| rest.split_once('\n').map(|(_, rest)| rest))
+        .and_then(|rest| rest.split_once("\n```").map(|(json, _)| json))
+        .unwrap_or(text.trim());
+    serde_json::from_str(body)
+        .unwrap_or_else(|err| panic!("decode attn_do {script} ({err}): {text}"))
 }
 
 #[test]
@@ -725,7 +747,8 @@ fn an_agent_on_an_outpost_creates_installs_reloads_and_forks_a_module() {
         spawn.host = Some(paired.id.clone());
     });
     let terminal = app.terminal(&session);
-    let _launched = outpost.next_launched();
+    let launched = outpost.next_launched();
+    let (tool_addr, tool_auth) = mcp_endpoint(&launched);
 
     let forked =
         outpost.attn_in_terminal(&work, &terminal, &["module", "fork", "feed", "--to", "cli"]);
@@ -821,6 +844,48 @@ fn an_agent_on_an_outpost_creates_installs_reloads_and_forks_a_module() {
     assert!(!back_online.ran);
     assert_eq!(back_online.version, 3);
 
+    let tool_forked: ModuleForkResult = mcp_do_json(
+        &tool_addr,
+        &tool_auth,
+        r#"return module_fork({module: "feed", to: "tool"})"#,
+    );
+    let tool_copied = work.join("tool");
+    assert_eq!(tool_forked.module, "feed");
+    assert_eq!(tool_forked.folder, tool_copied.to_str().unwrap());
+    assert_eq!(read_folder_snapshot(&tool_copied), expected_files);
+
+    let v4_fetch = "#!/bin/sh\n# outpost tool install\n";
+    write_program(tool_copied.join("bin/fetch"), v4_fetch, 0o755);
+    let tool_installed: ModuleInstallResult = mcp_do_json(
+        &tool_addr,
+        &tool_auth,
+        r#"return module_install({source: "tool"})"#,
+    );
+    assert_eq!(tool_installed.module, "feed");
+    assert_eq!(tool_installed.version, 4);
+    assert!(tool_installed.made && tool_installed.ran);
+    assert_eq!(tool_installed.source.kind, "folder");
+    assert_eq!(tool_installed.source.machine.as_deref(), Some("studio"));
+    assert_eq!(
+        tool_installed.source.path.as_deref(),
+        Some(tool_copied.to_str().unwrap())
+    );
+
+    let shown_v4: ModuleShowResult = home.client().run("module show", json!({"module": "feed"}));
+    assert_eq!(shown_v4.module.running, 4);
+    let newest_v4 = shown_v4.module.versions.last().unwrap();
+    assert_eq!(newest_v4.version, 4);
+    let maker_v4 = newest_v4.made_by.as_ref().unwrap();
+    assert_eq!(maker_v4.kind, "agent");
+    assert_eq!(maker_v4.session_id.as_deref(), Some(session.as_str()));
+
+    expected_files.insert("bin/fetch*".into(), v4_fetch.as_bytes().to_vec());
+    let verify_v4 = home.path("verify-v4");
+    let _: ModuleForkResult = home
+        .client()
+        .run("module fork", json!({"module": "feed", "to": verify_v4}));
+    assert_eq!(read_folder_snapshot(&verify_v4), expected_files);
+
     let made = outpost.attn_in_terminal(&work, &terminal, &["module", "new", "draft-cli"]);
     assert!(made.accepted, "{}", made.stderr);
     assert!(made.stdout.contains("draft-cli: created 2 files in "));
@@ -829,12 +894,25 @@ fn an_agent_on_an_outpost_creates_installs_reloads_and_forks_a_module() {
     assert!(draft_files.contains_key("module.toml"));
     assert!(draft_files.contains_key("draft-cli.luau"));
 
+    let made_tool: ModuleNewResult = mcp_do_json(
+        &tool_addr,
+        &tool_auth,
+        r#"return module_new({module: "draft-tool", to: "starter"})"#,
+    );
+    let starter_dir = work.join("starter");
+    assert_eq!(made_tool.module, "draft-tool");
+    assert_eq!(made_tool.files, 2);
+    assert_eq!(made_tool.folder, starter_dir.to_str().unwrap());
+    let starter_files = read_folder_snapshot(&starter_dir);
+    assert!(starter_files.contains_key("module.toml"));
+    assert!(starter_files.contains_key("draft-tool.luau"));
+
     let listed_after_new: ModuleListResult = home.client().run("module ls", json!({}));
     assert!(
         !listed_after_new
             .modules
             .iter()
-            .any(|m| m.name == "draft-cli")
+            .any(|m| m.name == "draft-cli" || m.name == "draft-tool")
     );
 
     for refused_args in [
@@ -935,6 +1013,18 @@ fn module_install_update_fork_and_restore_from_git_repositories() {
     assert!(!same.ran);
     assert!(!same.made);
     assert_eq!(same.version, 1);
+
+    commit_and_push(
+        &work,
+        "main",
+        &[(".github/ci.yml", "name: ci\n")],
+        "add dotfile only",
+    );
+    let dotfile_only: ModuleInstallResult = cli.run("module update", json!({"module": "pulse"}));
+    assert!(
+        !dotfile_only.ran && !dotfile_only.made && dotfile_only.version == 1,
+        "dotfile-only upstream commit must not make or run a new version: {dotfile_only:?}"
+    );
 
     let git_reload = cli.refusal("module reload", json!({"module": "pulse"}));
     assert_eq!(git_reload.code, "wrong_source");

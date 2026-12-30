@@ -393,19 +393,26 @@ impl Daemon {
         let host = (!self.is_here(&machine)).then(|| machine.clone());
         let read = ModuleFolderReadMessage {
             folder: path.clone(),
-            host,
+            host: host.clone(),
             ..ModuleFolderReadMessage::default()
         };
         let answer: ModuleFolderRead = match self.call(&ctx, read).await {
             Ok(answer) => answer,
-            Err(_) => {
-                return Err(refuse(
-                    codes::OFFLINE,
-                    format!(
-                        "source machine {machine_name} is offline. Bring {machine_name} online and try again, or install a copy from another machine with {{attn module install <folder>}}"
-                    ),
-                )
-                .into());
+            Err(err) => {
+                if host.is_some() && (self.outpost_unreachable(&err) || !self.bridge_answered(&err))
+                {
+                    return Err(refuse(
+                        codes::OFFLINE,
+                        format!(
+                            "source machine {machine_name} is offline. Bring {machine_name} online and try again, or install a copy from another machine with {{attn module install <folder>}}"
+                        ),
+                    )
+                    .into());
+                }
+                return Err(self
+                    .tile_document_error(host.as_deref().unwrap_or_default(), &err)
+                    .await
+                    .into());
             }
         };
         if let Some(refused) = answer.refused {
@@ -533,15 +540,7 @@ impl Daemon {
                     .iter()
                     .any(|screen| screen.opens_in_a_tile() && screen.opens.is_empty())
             });
-        let source = self
-            .wire_source_origin(
-                committed.version,
-                committed.module.built_in,
-                &committed.module.plugin,
-                committed.module.running_origin(),
-            )
-            .await
-            .unwrap_or_default();
+        let source = self.wire_origin(&committed.origin).await;
         let previous_source = match committed.previous_running {
             None => None,
             Some(previous) => {

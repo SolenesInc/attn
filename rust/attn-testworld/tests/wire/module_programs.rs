@@ -129,7 +129,7 @@ fn programs_map(cli: &Client) -> BTreeMap<String, attn_protocol::ModuleProgramLi
 }
 
 #[test]
-fn a_started_program_runs_the_new_files_after_a_push_and_an_undo() {
+fn a_started_program_runs_the_new_files_after_an_install_and_an_undo() {
     let mut w = World::new(&[]);
     let (app, cli) = (w.app(), w.client());
     app.set("modules_enabled", "true");

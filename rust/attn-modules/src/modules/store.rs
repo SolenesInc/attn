@@ -122,6 +122,36 @@ pub enum Origin {
     },
 }
 
+impl Origin {
+    pub fn same_source(&self, other: &Origin) -> bool {
+        match (self, other) {
+            (
+                Origin::Git {
+                    url: a_url,
+                    git_ref: a_ref,
+                    ..
+                },
+                Origin::Git {
+                    url: b_url,
+                    git_ref: b_ref,
+                    ..
+                },
+            ) => a_url == b_url && a_ref == b_ref,
+            (
+                Origin::Folder {
+                    machine: a_machine,
+                    path: a_path,
+                },
+                Origin::Folder {
+                    machine: b_machine,
+                    path: b_path,
+                },
+            ) => a_machine == b_machine && a_path == b_path,
+            _ => false,
+        }
+    }
+}
+
 /// One saved version of a module.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Version {
@@ -193,14 +223,14 @@ impl Module {
 pub struct Taken {
     pub module: Module,
     pub ran: bool,
-    pub made: bool,
 }
 
 /// What committing a module version did, including the prior running version and origin.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CommitResult {
     pub module: Module,
     pub version: i64,
+    pub origin: Origin,
     pub made: bool,
     pub ran: bool,
     pub previous_origin: Option<Origin>,

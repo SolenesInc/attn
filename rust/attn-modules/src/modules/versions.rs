@@ -54,9 +54,13 @@ impl History {
     }
 
     pub(super) fn holding(&self, hash: &str, origin: &Origin) -> Option<usize> {
-        self.versions
-            .iter()
-            .position(|version| version.hash == hash && version.origin.as_ref() == Some(origin))
+        self.versions.iter().position(|version| {
+            version.hash == hash
+                && version
+                    .origin
+                    .as_ref()
+                    .is_some_and(|existing| existing.same_source(origin))
+        })
     }
 
     pub(super) fn newest_git(&self) -> Option<i64> {
@@ -255,11 +259,7 @@ impl Store {
             self.write_history(fs, profile, name, &history)?;
         }
         let module = self.module(fs, &state, profile, name)?;
-        Ok(Taken {
-            module,
-            ran,
-            made: false,
-        })
+        Ok(Taken { module, ran })
     }
 
     /// Restores a built-in or plugin module to version 0, or a locally forked Git module to its newest Git-sourced
@@ -286,11 +286,7 @@ impl Store {
             self.write_history(fs, profile, name, &history)?;
         }
         let module = self.module(fs, &state, profile, name)?;
-        Ok(Taken {
-            module,
-            ran,
-            made: false,
-        })
+        Ok(Taken { module, ran })
     }
 
     /// The manifest of the version an undo runs at once, when it runs one that reads.

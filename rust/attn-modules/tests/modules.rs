@@ -606,7 +606,29 @@ fn pure_store_commit_origin_export_undo_restore_remove_and_legacy_folder_preserv
             .expect("commit git v3");
         assert!(v3.made && v3.ran);
         assert_eq!(v3.version, 3);
+        assert_eq!(v3.origin, git_v1);
         assert_eq!(v3.previous_origin, Some(folder_b.clone()));
+
+        let git_v1_new_commit = Origin::Git {
+            url: "https://github.com/acme/board".into(),
+            git_ref: "v1".into(),
+            commit: "9999999999999999999999999999999999999999".into(),
+        };
+        let unchanged_git = store
+            .commit(
+                fs,
+                profile,
+                "board",
+                &exported,
+                git_v1_new_commit,
+                by.clone(),
+                &check,
+                now,
+            )
+            .expect("commit same git files with newer commit");
+        assert!(!unchanged_git.made && !unchanged_git.ran);
+        assert_eq!(unchanged_git.version, 3);
+        assert_eq!(unchanged_git.origin, git_v1);
 
         let v4 = store
             .commit(
@@ -1200,7 +1222,7 @@ fn versions_deduplicate_shared_files_report_stored_bytes_and_repair_truncated_bl
 }
 
 #[test]
-fn run_folder_preserves_and_clears_executable_modes_across_push_and_undo() {
+fn run_folder_preserves_and_clears_executable_modes_across_commit_and_undo() {
     use std::os::unix::fs::PermissionsExt as _;
 
     let dir = tempfile::tempdir().expect("tempdir");

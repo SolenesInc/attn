@@ -215,15 +215,21 @@ impl Store {
             .and_then(|existing| existing.origin.clone());
         let origin = version
             .origin
-            .as_ref()
+            .clone()
             .expect("commit always carries an origin");
         let mut made = false;
-        let number = match history.holding(&version.hash, origin) {
-            Some(at) => history.versions[at].number,
+        let (number, recorded_origin) = match history.holding(&version.hash, &origin) {
+            Some(at) => (
+                history.versions[at].number,
+                history.versions[at]
+                    .origin
+                    .clone()
+                    .expect("matched version records origin"),
+            ),
             None => {
                 self.keep(fs, profile, name, &mut history, folder, version)?;
                 made = true;
-                history.newest()
+                (history.newest(), origin)
             }
         };
         let ran = number != before;
@@ -237,6 +243,7 @@ impl Store {
         Ok(CommitResult {
             module,
             version: number,
+            origin: recorded_origin,
             made,
             ran,
             previous_origin,
