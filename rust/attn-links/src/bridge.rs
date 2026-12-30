@@ -31,7 +31,7 @@ pub use conn::{
 };
 pub use courier::{COURIER_CHANNEL, CourierHold, CourierRequest, CourierStream};
 pub use dial::{DialConfig, NotDialed, Pin, Recognized, dial};
-pub use error::{CallRejected, Error, Kind, Unanswerable};
+pub use error::{CallErrorCode, CallRejected, Error, Kind, Unanswerable};
 pub use hello::{AfterSend, Build, Identity, MoveState, Refusal, version_of};
 pub use hostkey::public_host_key;
 pub use input::{INPUT_CHANNEL, serve_input};

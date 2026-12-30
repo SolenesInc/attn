@@ -218,7 +218,7 @@ impl Driver {
                     Box::pin(bridge::serve_input(incoming, |request, answer| {
                         let request: Value = serde_json::from_str(request.text()).unwrap();
                         answer.answer(match request["n"].as_u64() {
-                            Some(n) if n % 3 == 2 => Err(format!("input {n}")),
+                            Some(n) if n % 3 == 2 => Err(format!("input {n}").into()),
                             _ => Ok(()),
                         });
                         Box::pin(async {})
@@ -232,7 +232,7 @@ impl Driver {
                         let ctx = conn.ctx().clone();
                         let served = conn.serve_attach(&ctx, incoming, async |request| {
                             if request.terminal == "gone" {
-                                return Err("session not found: gone".into());
+                                return Err(String::from("session not found: gone").into());
                             }
                             let (events, received) = mpsc::channel(4);
                             let bytes = wanted(&request.terminal);

@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use attn_links::bridge::{
-    Conn, INPUT_CHANNEL, NewChannel, RejectReason, Unanswerable, answer, call_header, serve_input,
+    CallErrorCode, Conn, INPUT_CHANNEL, NewChannel, RejectReason, Unanswerable, answer,
+    call_header, serve_input,
 };
 use attn_links::placement::placement;
 use attn_protocol::Locator;
@@ -13,7 +14,7 @@ use serde_json::Value;
 
 use crate::prelude::*;
 use attnd_base::conversations::chat_failure::carried_failure;
-use attnd_base::daemon::route::BRIDGE_CALL;
+use attnd_base::daemon::route::{BRIDGE_CALL, call_error_code};
 use attnd_base::machines::bridge_session;
 use attnd_base::machines::outpost_terminal::Origin;
 use attnd_macros::methods;
@@ -112,13 +113,19 @@ impl Daemon {
         cmd: &str,
         frame: &[u8],
     ) -> Result<Value, Unanswerable> {
+        let other = |reason: String| Unanswerable {
+            reason,
+            error_code: Some(CallErrorCode::Other),
+            failure: None,
+        };
         let said = |err: attn_rt::receive::PartError| Unanswerable {
             reason: err.to_string(),
+            error_code: Some(call_error_code(&err)),
             failure: carried_failure(&err),
         };
         let host = session.host();
         if host.is_empty() {
-            self.recovered().await?;
+            self.recovered().await.map_err(other)?;
             let parts = &self.features.commands;
             return parts
                 .receive_part(self, ctx.clone(), frame)
@@ -126,7 +133,7 @@ impl Daemon {
                 .map_err(said);
         }
         if !session.active() {
-            return Err(CtxError::Canceled.to_string().into());
+            return Err(other(CtxError::Canceled.to_string()));
         }
         let origin = Origin {
             name: self.known_machine(host).await.map_err(said)?.name,
@@ -135,7 +142,7 @@ impl Daemon {
             caller_profile: String::new(),
             session: session.clone(),
         };
-        let message: Value = serde_json::from_slice(frame).map_err(|err| err.to_string())?;
+        let message: Value = serde_json::from_slice(frame).map_err(|err| other(err.to_string()))?;
         let ctx = ctx.with_value(Arc::new(origin));
         self.call_frame(&ctx, cmd, &message).await.map_err(said)
     }
@@ -162,18 +169,28 @@ impl Daemon {
         self: &Arc<Self>,
         ctx: &CancelCtx,
         frame: Vec<u8>,
-    ) -> Result<(String, attn_rt::BoxFuture<Result<(), String>>), String> {
-        let cmd = peek_cmd(&frame).map_err(|err| err.to_string())?;
+    ) -> Result<(String, attn_rt::BoxFuture<Result<(), Unanswerable>>), Unanswerable> {
+        let other = |reason: String| Unanswerable {
+            reason,
+            error_code: Some(CallErrorCode::Other),
+            failure: None,
+        };
+        let cmd = peek_cmd(&frame).map_err(|err| other(err.to_string()))?;
         if let Some(why) = self.features.commands.part_missing(&cmd) {
-            return Err(why.to_string());
+            return Err(other(why.to_string()));
         }
-        let message: Value = serde_json::from_slice(&frame).map_err(|err| err.to_string())?;
+        let message: Value =
+            serde_json::from_slice(&frame).map_err(|err| other(err.to_string()))?;
         let (_, terminal) = placement(&cmd, &message).unwrap_or((Locator::Here, String::new()));
         let (d, ctx) = (self.clone(), ctx.clone());
         let run = async move {
-            d.recovered().await?;
+            d.recovered().await.map_err(other)?;
             let ran = d.features.commands.receive_part(&d, ctx, &frame).await;
-            ran.map(|_| ()).map_err(|err| err.to_string())
+            ran.map(|_| ()).map_err(|err| Unanswerable {
+                reason: err.to_string(),
+                error_code: Some(call_error_code(&err)),
+                failure: carried_failure(&err),
+            })
         };
         Ok((terminal, Box::pin(run)))
     }
