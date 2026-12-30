@@ -127,6 +127,7 @@ pub trait CrewInterface {
         version: i64,
     ) -> Option<BotSkillChange>;
     async fn files_changed_for_bots(self: &Arc<Self>, root: &str, paths: &[String]);
+    fn keep_skills_after_run(self: &Arc<Self>, session: &str);
     async fn bot_notes(
         &self,
         unnamed_1: &CancelCtx,

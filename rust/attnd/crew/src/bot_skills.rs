@@ -247,6 +247,20 @@ impl Daemon {
         }
     }
 
+    /// Keeps any skill changes that a bot's ended run made.
+    pub fn keep_skills_after_run(self: &Arc<Self>, session: &str) {
+        if !self.bots_on() || !self.role.active() || !self.enrollment_status().is_home() {
+            return;
+        }
+        let keeping = self.clone();
+        let session = session.to_string();
+        self.life.go("keepBotSkills", async move {
+            if let Some(bot) = keeping.bot_of_session(&session).await {
+                keeping.keep_skills(&bot).await;
+            }
+        });
+    }
+
     /// Keeps a version of each skill that is not as its newest version says, and shows each change in the bot's chat.
     pub(super) async fn keep_skills(self: &Arc<Self>, bot: &Bot) {
         let _held = self.crew.skills.lock(bot.id.clone()).await;

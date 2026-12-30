@@ -13,7 +13,8 @@ use attn_protocol::{
     BotSkillChange, BotSkillChangeGetMessage, BotSkillChangeMessage, BotSkillShown,
     BotSkillsGetMessage, BotSkillsMessage,
 };
-use attn_testworld::{App, CODEX, Client, Gate, World, queried_session};
+use attn_testworld::{App, CODEX, Client, Gate, World, queried_session, snooze_until};
+use jiff::SignedDuration;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -161,11 +162,16 @@ fn a_change_outside_a_run_gets_its_card_and_so_does_one_made_while_attn_is_off()
     let (app, cli) = (w.app(), w.client());
     let flats = a_bot(&app, &cli);
     w.change_watched_files(|| flats.put("SKILL.md", &steps("Read the")));
+    let until = w.now() + SignedDuration::from_hours(1);
+    snooze_until(&app, &flats.chat, until);
+    app.await_session(&flats.chat, |s| s.turn_snoozed_until.is_some());
     w.settle();
     w.advance(PAUSE_IN_WRITING);
     w.change_watched_files(|| flats.put("SKILL.md", &steps("Read the listing.")));
     flats.rest(&w);
-    assert_eq!(flats.cards(&app, 1)[0].0, "Made the skill Compare a flat");
+    let cards = flats.cards(&app, 1);
+    assert_eq!(cards.len(), 1, "{cards:?}");
+    assert_eq!(cards[0].0, "Made the skill Compare a flat");
     let ls = w.attn(&["bot", "skill", "ls", "--bot", "Flats"], "");
     let path = flats.folder.join("SKILL.md");
     assert_eq!(

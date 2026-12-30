@@ -3,7 +3,7 @@ use std::sync::Arc;
 use attn_harness::attention;
 use attn_rt::bus::Event;
 use attn_rt::{BoxFuture, pausepoint};
-use attn_session_monitor::{Exit, FileReport, Settler, View, prompt_ready};
+use attn_session_monitor::{Exit, FileReport, Settler, View, prompt_ready, runs_in};
 use attn_store::{FILE_ACTIVITY_EDITED, FileActivity};
 
 use crate::index::Taken;
@@ -94,6 +94,9 @@ impl Daemon {
         let overtime_began = !previous.overtime.began() && view.overtime.began();
         if (changes.state && !state.quiet) || overtime_began {
             self.kick_session_inbox(session, &state.state);
+        }
+        if self.policy_of(session).bot && runs_in(&previous.state.state) && !runs_in(&state.state) {
+            self.keep_skills_after_run(session);
         }
         let conversation = |view: &View| view.conversation.observation.native_id.clone();
         if ready_by_reason(previous, view)
