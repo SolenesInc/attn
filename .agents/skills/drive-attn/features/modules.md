@@ -25,7 +25,7 @@ Modules let you and your agents change what attn shows without building attn. Ea
 | `sessions` | `sessions` draws a sidebar with agents in the same order as attn's own sidebar. `bar` stands in for the attention queue bar. `home` lists asks, owed turns, agents, and waiting seeds in a tile. | With `modules_enabled`. |
 | `about`, `pull-requests` | One tile each, shown on the Home desktop beside `sessions/home` ([home.md](home.md)). | With `modules_enabled`. |
 | `bots` | The bot page in a tile, and the cards in a bot's chat ([bots.md](bots.md)). | With `modules_enabled`, `bots_enabled`, and `chat_agents_enabled`. |
-| `draw` | `board`, titled "Board", is a canvas on which the user and agents draw together. | With `modules_enabled` and `board_enabled`. Turning `board_enabled` off keeps the drawings. |
+| `draw` | `board`, titled "Board", is a canvas on which the user and agents draw together. A board has pages, and its message to an agent names the one on screen. | With `modules_enabled` and `board_enabled`. Turning `board_enabled` off keeps the drawings. |
 | `video` | `player` plays MP4, MOV, and M4V files in a tile, or beside the ask that links to the file. | With `modules_enabled`, on macOS. |
 
 The repository also holds example modules that you can install with `attn module install examples/modules/<name>`. The `files` and `table` examples open files. The `board`, `game`, `motion`, and `paint` examples draw on a canvas, and `kanban` is a surface that a program draws. Installing a new module also starts its programs.

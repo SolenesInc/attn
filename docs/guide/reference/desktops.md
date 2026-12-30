@@ -336,15 +336,21 @@ that starts or ends on a box stays attached when the box moves. The board's name
 in the corner opens the menu to switch, make or rename a board, and to choose how
 wobbly its lines are.
 
+A board can have several pages. Press **+** beside the board's name to add one,
+and the arrows there, or `[` and `]`, to turn them. The same menu sets whether
+its pages are open space or white sheets of paper, and removes an empty page.
+When a page holds more than the Board can draw at once, the corner says so: zoom
+in to see the rest, or go on with a new page.
+
 To ask for a change, pick an agent at the bottom, write a line and press Return.
-The agent gets your message, a picture of the board and the names of the items
-you selected. What the agent draws appears on the board and glows for a moment.
+The agent gets your message, a picture of the page you see and the names of the
+items you selected. What the agent draws appears on the board and glows for a moment.
 You can keep drawing meanwhile. If you both change the same item, the last change
 wins.
 
 | Key | What it does |
 |---|---|
-| `v`, `r`, `o`, `a`, `p`, `t` | Select, box, ellipse, arrow, pen, text |
+| `v`, `r`, `o`, `a`, `p`, `e`, `t` | Select, box, ellipse, arrow, pen, eraser, text |
 | `a` with two items selected | Joins them with an arrow |
 | Arrow keys or `h` `j` `k` `l` | Move what is selected, or the view |
 | Return or `i` | Writes in the selected item |
@@ -352,6 +358,7 @@ wins.
 | `u`, Shift+`u` | Undoes and redoes your own changes |
 | `1` to `6`, `f` | Color, fill |
 | `+`, `-`, `0` | Zoom in, zoom out, show everything |
+| `[`, `]` | Page before, page after |
 | `s` | Goes to the message field |
 
 Your drawings stay when you turn **Board** off. The phone app does not show boards.

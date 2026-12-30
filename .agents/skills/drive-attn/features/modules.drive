@@ -909,7 +909,7 @@ drive "The Board opens only while its setting is on, and a board made there stay
   named "tile.tile-module-draw-board:boards" "My first board*"
 
 drive "Undo on the Board takes back what the user drew, but not what an agent added or changed since"
-  trap 'forget draw; for name in boards items last; do ./attn module data remove draw "[\"$name\"]"; done > /dev/null 2>&1' EXIT
+  trap 'forget draw; for name in boards items pages last; do ./attn module data remove draw "[\"$name\"]"; done > /dev/null 2>&1' EXIT
   to_c
   setting board_enabled true
   attn module open draw board
