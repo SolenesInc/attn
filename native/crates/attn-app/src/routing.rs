@@ -25,7 +25,7 @@ impl Choice {
     }
 }
 
-fn home_name(facts: &Facts) -> String {
+pub(crate) fn home_name(facts: &Facts) -> String {
     Some(facts.home_name.clone())
         .filter(|n| !n.is_empty())
         .unwrap_or_else(|| HOME.to_owned())

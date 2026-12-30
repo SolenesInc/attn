@@ -113,22 +113,8 @@ fn refresh_reply(
 
 #[test]
 fn palette_offers_reload_for_folder_and_update_for_git_and_pins_on_active_tile() {
-    let home = std::env::var("HOME")
-        .ok()
-        .map(|h| h.trim_end_matches('/').to_owned())
-        .filter(|h| !h.is_empty());
-    let (local_path, expected_local_target, remote_path) = match home {
-        Some(ref home) => (
-            format!("{home}/modules/demo"),
-            "macbook:~/modules/demo".to_owned(),
-            format!("{home}/modules/remote"),
-        ),
-        None => (
-            "/opt/modules/demo".to_owned(),
-            "macbook:/opt/modules/demo".to_owned(),
-            "/opt/modules/remote".to_owned(),
-        ),
-    };
+    let local_path = "/Users/alice/modules/demo";
+    let remote_path = "/Users/alice/modules/remote";
 
     let start_world = |active: &str| {
         let state = showing(&[("m-demo", "demo"), ("m-upkeep", "upkeep")], active);
@@ -136,12 +122,12 @@ fn palette_offers_reload_for_folder_and_update_for_git_and_pins_on_active_tile()
         world.daemon.emit(module_event(
             "demo",
             "Demo",
-            Some(folder_origin("macbook", &local_path)),
+            Some(folder_origin("macbook", local_path)),
         ));
         world.daemon.emit(module_event(
             "remote",
             "Remote",
-            Some(folder_origin("lynx", &remote_path)),
+            Some(folder_origin("lynx", remote_path)),
         ));
         world.daemon.emit(module_event(
             "upkeep",
@@ -199,7 +185,7 @@ fn palette_offers_reload_for_folder_and_update_for_git_and_pins_on_active_tile()
     let demo_row =
         drawn_words(&world, "palette.row.command:module-reload-demo").expect("demo row drawn");
     assert!(
-        demo_row.contains("Reload Demo") && demo_row.contains(&expected_local_target),
+        demo_row.contains("Reload Demo") && demo_row.contains("macbook:~/modules/demo"),
         "{demo_row}"
     );
     let remote_row =
