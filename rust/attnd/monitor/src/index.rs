@@ -3,7 +3,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use attn_harness::harness::Kind;
-use attn_rt::bus::{Event, HoldToken};
+use attn_rt::bus::{BusHold, Event};
 use attn_session_monitor::{Monitor, View};
 
 use crate::prelude::*;
@@ -24,7 +24,7 @@ impl Bound {
 #[derive(Default)]
 pub(crate) struct Taken {
     pub names: Vec<String>,
-    pub holds: Vec<HoldToken>,
+    pub holds: Vec<BusHold>,
 }
 
 #[methods]
@@ -36,7 +36,7 @@ impl Index {
     }
 
     /// Lets go of a session whose monitor went on as another one's.
-    pub fn unbind_moved(&self, id: &str, monitor: &Arc<Monitor>) -> Vec<HoldToken> {
+    pub fn unbind_moved(&self, id: &str, monitor: &Arc<Monitor>) -> Vec<BusHold> {
         let moved = {
             let mut sessions = self.sessions.lock();
             let bound = sessions.get(id);
@@ -52,7 +52,7 @@ impl Index {
         self.take_every_hold(id)
     }
 
-    pub fn unbind(&self, id: &str) -> (Option<Arc<Binding>>, Vec<HoldToken>) {
+    pub fn unbind(&self, id: &str) -> (Option<Arc<Binding>>, Vec<BusHold>) {
         let (bound, holds) = {
             let mut sessions = self.sessions.lock();
             (sessions.remove(id), self.take_every_hold(id))
@@ -123,7 +123,7 @@ impl Index {
         id: &str,
         (epoch, revision): (&str, u64),
         names: Vec<String>,
-        hold: Option<HoldToken>,
+        hold: Option<BusHold>,
     ) {
         if names.is_empty() && hold.is_none() {
             return;
@@ -156,18 +156,18 @@ impl Index {
         taken
     }
 
-    fn take_every_hold(&self, id: &str) -> Vec<HoldToken> {
+    fn take_every_hold(&self, id: &str) -> Vec<BusHold> {
         let entries = self.committed_facts.lock().remove(id);
         let entries = entries.into_iter().flatten();
         entries.filter_map(|entry| entry.hold).collect()
     }
 
     /// The names stay for the view that is still to be applied.
-    pub fn release_holds(&self, id: &str) -> Vec<HoldToken> {
+    pub fn release_holds(&self, id: &str) -> Vec<BusHold> {
         self.release_holds_where(id, |_| true)
     }
 
-    pub fn release_holds_up_to(&self, id: &str, epoch: &str, revision: u64) -> Vec<HoldToken> {
+    pub fn release_holds_up_to(&self, id: &str, epoch: &str, revision: u64) -> Vec<BusHold> {
         self.release_holds_where(id, |entry| {
             entry.epoch == epoch && entry.revision <= revision
         })
@@ -177,7 +177,7 @@ impl Index {
         &self,
         id: &str,
         which: impl Fn(&CommittedFacts) -> bool,
-    ) -> Vec<HoldToken> {
+    ) -> Vec<BusHold> {
         let mut facts = self.committed_facts.lock();
         let entries = facts.get_mut(id).into_iter().flatten();
         let released = entries.filter(|entry| which(entry));
@@ -191,12 +191,12 @@ impl Daemon {
         self.monitors.index.monitor(session)
     }
 
-    pub(super) fn release_monitor_holds(&self, holds: Vec<HoldToken>) -> bool {
-        let released = holds.into_iter().map(|token| self.bus.release(token));
+    pub(super) fn release_monitor_holds(&self, holds: Vec<BusHold>) -> bool {
+        let released = holds.into_iter().map(BusHold::release);
         released.fold(false, |any, released| any | released)
     }
 
-    pub(super) async fn release_and_announce(&self, holds: Vec<HoldToken>) {
+    pub(super) async fn release_and_announce(&self, holds: Vec<BusHold>) {
         if self.release_monitor_holds(holds) {
             self.announce_committed().await;
         }

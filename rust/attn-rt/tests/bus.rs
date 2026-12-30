@@ -356,12 +356,88 @@ async fn a_hold_keeps_an_event_and_all_after_it_until_it_is_released_and_announc
     assert_eq!(handed.next().await, "a");
     assert_eq!(*heard.lock(), ["a"]);
     assert!(handed.0.is_empty());
-    assert!(life.bus.release(hold));
+    assert!(hold.release());
     life.bus.announce().await;
     assert_eq!(*heard.lock(), ["a", "b", "c"]);
     assert_eq!(handed.next().await, "b");
     assert_eq!(handed.next().await, "c");
     life.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dropped_cancelled_or_panicked_hold_unblocks_announce_and_release_after_stop_is_false() {
+    let world = World::new();
+    let life = Life::begin(&world).await;
+    let mut handed = life.consumer("saver", "note.*").await;
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let hearing = heard.clone();
+    let _listening = life.bus.subscribe(Filter::all(), move |event| {
+        hearing.lock().push(event.subject.clone());
+        async {}
+    });
+    life.bus.start().await.unwrap();
+    assert!(life.bus.hold(0).is_none());
+
+    let direct = life.bus.hold(2).unwrap();
+    life.publish("note.added", "a").await;
+    life.publish("note.added", "b").await;
+    assert_eq!(handed.next().await, "a");
+    assert_eq!(*heard.lock(), ["a"]);
+    assert!(handed.0.is_empty());
+    drop(direct);
+    life.bus.announce().await;
+    assert_eq!(*heard.lock(), ["a", "b"]);
+    assert_eq!(handed.next().await, "b");
+
+    let cancelled_hold = life.bus.hold(3).unwrap();
+    let (holding, held) = oneshot::channel();
+    let cancelled = tokio::spawn(async move {
+        let _hold = cancelled_hold;
+        holding.send(()).unwrap();
+        std::future::pending::<()>().await;
+    });
+    soon("the task to own the bus hold", held).await.unwrap();
+    life.publish("note.added", "c").await;
+    life.bus.announce().await;
+    assert_eq!(*heard.lock(), ["a", "b"]);
+    assert!(handed.0.is_empty());
+    cancelled.abort();
+    assert!(cancelled.await.unwrap_err().is_cancelled());
+    life.bus.announce().await;
+    assert_eq!(*heard.lock(), ["a", "b", "c"]);
+    assert_eq!(handed.next().await, "c");
+
+    let panicked_hold = life.bus.hold(4).unwrap();
+    life.publish("note.added", "d").await;
+    life.bus.announce().await;
+    assert_eq!(*heard.lock(), ["a", "b", "c"]);
+    assert!(handed.0.is_empty());
+    let panicked = tokio::spawn(async move {
+        let _hold = panicked_hold;
+        panic!("task holding bus panicked");
+    })
+    .await;
+    assert!(panicked.unwrap_err().is_panic());
+    life.bus.announce().await;
+    assert_eq!(*heard.lock(), ["a", "b", "c", "d"]);
+    assert_eq!(handed.next().await, "d");
+
+    let explicit = life.bus.hold(5).unwrap();
+    let across_stop = life.bus.hold(6).unwrap();
+    let dropped_after_stop = life.bus.hold(7).unwrap();
+    life.publish("note.added", "e").await;
+    life.publish("note.added", "f").await;
+    assert_eq!(*heard.lock(), ["a", "b", "c", "d"]);
+    assert!(explicit.release());
+    life.bus.announce().await;
+    assert_eq!(*heard.lock(), ["a", "b", "c", "d", "e"]);
+    assert_eq!(handed.next().await, "e");
+    assert!(handed.0.is_empty());
+
+    life.stop().await;
+    assert!(!across_stop.release());
+    drop(dropped_after_stop);
+    assert!(life.bus.hold(8).is_none());
 }
 
 #[tokio::test(flavor = "multi_thread")]

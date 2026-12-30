@@ -101,7 +101,7 @@ pub struct Bus {
     publishing: tokio::sync::Mutex<()>,
     marked: AtomicBool,
     announced: AtomicI64,
-    holds: Mutex<Holds>,
+    holds: Arc<Mutex<Holds>>,
     listeners: Arc<Mutex<Listeners>>,
 
     /// Held over the store calls that register a consumer, as Go holds its mutex, so an announcement waits for them and wakes it.
@@ -142,10 +142,29 @@ impl Drop for Subscription {
     }
 }
 
-/// Keeps consumers and listeners from every event at or after a seq until it is released.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[must_use = "keep the token to release the hold or later events stay hidden"]
-pub struct HoldToken(u64);
+/// Keeps consumers and listeners from every event at or after a seq until it is released or dropped.
+#[must_use = "dropping a BusHold releases the bus hold immediately"]
+pub struct BusHold {
+    holds: Arc<Mutex<Holds>>,
+    token: u64,
+    released: bool,
+}
+
+impl BusHold {
+    /// True when the hold was still there. Announce afterwards to tell of what it held back.
+    pub fn release(mut self) -> bool {
+        self.released = true;
+        self.holds.lock().by_token.remove(&self.token).is_some()
+    }
+}
+
+impl Drop for BusHold {
+    fn drop(&mut self) {
+        if !self.released {
+            self.holds.lock().by_token.remove(&self.token);
+        }
+    }
+}
 
 struct Durable {
     name: String,
@@ -330,8 +349,8 @@ impl Bus {
         .await;
     }
 
-    #[must_use = "keep the token to release the hold or later events stay hidden"]
-    pub fn hold(&self, min_seq: i64) -> Option<HoldToken> {
+    #[must_use = "dropping a BusHold releases the bus hold immediately"]
+    pub fn hold(&self, min_seq: i64) -> Option<BusHold> {
         let mut holds = self.holds.lock();
         if min_seq <= 0 || holds.closed {
             return None;
@@ -339,12 +358,11 @@ impl Bus {
         holds.next += 1;
         let token = holds.next;
         holds.by_token.insert(token, min_seq);
-        Some(HoldToken(token))
-    }
-
-    /// True when the hold was still there. Announce afterwards to tell of what it held back.
-    pub fn release(&self, token: HoldToken) -> bool {
-        self.holds.lock().by_token.remove(&token.0).is_some()
+        Some(BusHold {
+            holds: self.holds.clone(),
+            token,
+            released: false,
+        })
     }
 
     fn min_held(&self) -> Option<i64> {

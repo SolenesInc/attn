@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use attn_harness::harness::Kind;
 use attn_protocol::SessionID;
-use attn_rt::bus::HoldToken;
+use attn_rt::bus::BusHold;
 use attn_rt::clock::FuncTimer;
 use attn_session_monitor::{Monitor, Registry, View};
 use parking_lot::{Mutex, RwLock};
@@ -36,7 +36,7 @@ pub struct CommittedFacts {
     pub epoch: String,
     pub revision: u64,
     pub names: Vec<String>,
-    pub hold: Option<HoldToken>,
+    pub hold: Option<BusHold>,
 }
 
 /// None of its parking_lot locks is held while a monitor's is asked for.
