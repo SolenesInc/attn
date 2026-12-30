@@ -1523,6 +1523,7 @@ local function open_board(id: string)
 	open_page(if table.find(pages(), last) then last else id)
 	task.spawn(function()
 		store.put("last", "board", id)
+		store.put("last", "opened", id, attn.now())
 	end)
 end
 
@@ -2375,7 +2376,20 @@ local function out_of_view(): number
 	return n
 end
 
+--- What attn's launcher asks of the Board: `open:<board id>`, or `new:<name>`, whose name may be empty.
+local function action(wanted: string)
+	local what, which = string.match(wanted, "^(%a+):(.*)$")
+	menu, naming = nil, nil
+	if what == "open" and store.read.value("boards", which) then
+		open_board(which :: string)
+		fit()
+	elseif what == "new" then
+		make_board(if which == "" then "Untitled board" else which :: string)
+	end
+end
+
 return {
+	action = action,
 	frame = frame,
 	render = function()
 		if not board then
