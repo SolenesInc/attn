@@ -155,7 +155,7 @@ pub struct Browsers {
     addresses: HashMap<TileKey, (u64, TextEdit)>,
     asks: Option<AsksPage>,
     out: Option<Out>,
-    placed_at: Option<u64>,
+    placed_at: Option<Placed>,
     local_revision: u64,
     /// The question in front in each tile, and since when on this window's clock.
     fronts: Vec<(u64, f64)>,
@@ -2092,12 +2092,12 @@ fn place_pages(state: &mut State, vis: &crate::visibility::SurfaceVisibility, tx
     if (keys.is_empty() && !asks) || in_place(state) {
         return;
     }
-    state.browser.placed_at = Some(rune::commit_generation());
+    state.browser.placed_at = Some(Placed::now(state));
     for key in keys {
-        read_element(tx, view::page_key(&key), move |state, area, tx| {
+        read_element(tx, view::page_key(&key), move |state, area, over, tx| {
             let covered = crate::visibility::pages_covered(state, tx).tiles;
-            let at =
-                placement(state, Some(&key), area, covered).filter(|_| !on_empty_tab(state, &key));
+            let at = placement(state, Some(&key), area, over, covered)
+                .filter(|_| !on_empty_tab(state, &key));
             let had = takes_keys_here(state, &key);
             let moved = show(state, &key, at);
             shown(state, moved, had != takes_keys_here(state, &key), tx);
@@ -2107,9 +2107,9 @@ fn place_pages(state: &mut State, vis: &crate::visibility::SurfaceVisibility, tx
         read_element(
             tx,
             crate::asks::panel::PAGE.to_owned(),
-            |state, area, tx| {
+            |state, area, over, tx| {
                 let covered = crate::visibility::pages_covered(state, tx).asks;
-                let at = placement(state, None, area, covered);
+                let at = placement(state, None, area, over, covered);
                 let moved = show_asks(state, at);
                 shown(state, moved, moved, tx);
             },
@@ -2117,17 +2117,18 @@ fn place_pages(state: &mut State, vis: &crate::visibility::SurfaceVisibility, tx
     }
 }
 
-/// Reads the element keyed `key` as the next commit lays it out, none when it draws none.
+/// Reads the element keyed `key` as the next commit lays it out, none when it draws none, and
+/// where the notice over it stands.
 fn read_element(
     tx: &mut Tx,
     key: String,
-    read: impl FnOnce(&mut State, Option<rune::ElementInfo>, &mut Tx) + 'static,
+    read: impl FnOnce(&mut State, Option<rune::ElementInfo>, Option<[f32; 4]>, &mut Tx) + 'static,
 ) {
     tx.shown_elements(move |state: &mut State, elements, tx| {
-        let area = elements
-            .iter()
-            .find(|e| !e.exiting && e.key.as_deref() == Some(&key));
-        read(state, area.cloned(), tx);
+        let drawn =
+            |key: &str| (elements.iter()).find(|e| !e.exiting && e.key.as_deref() == Some(key));
+        let over = drawn(crate::shell::NOTICE_CARD).map(|card| card.rect);
+        read(state, drawn(&key).cloned(), over, tx);
     });
 }
 
@@ -2135,6 +2136,7 @@ fn placement(
     state: &mut State,
     tile: Option<&TileKey>,
     area: Option<rune::ElementInfo>,
+    over: Option<[f32; 4]>,
     covered: bool,
 ) -> Option<Placement> {
     still(state, area.as_ref());
@@ -2150,9 +2152,19 @@ fn placement(
         })
         .filter(|e| e.visible[2] >= 1.0 && e.visible[3] >= 1.0)
         .map(|e| {
-            let hole = tile.and_then(|tile| find::area(state, tile));
-            Placement::on_whole_points(None, &e, hole, zoom)
+            let field = tile.and_then(|tile| find::area(state, tile));
+            let holes = shows_through(e.visible, [field, over]);
+            Placement::on_whole_points(None, &e, holes, zoom)
         })
+}
+
+fn shows_through(page: [f32; 4], drawn: [Option<[f32; 4]>; 2]) -> Vec<[f32; 4]> {
+    let [left, top, width, height] = page;
+    (drawn.into_iter().flatten())
+        .filter(|[x, y, w, h]| {
+            *x < left + width && left < x + w && *y < top + height && top < y + h
+        })
+        .collect()
 }
 
 /// Follows a page that came, went or moved. `tx` still tells the focus from before the commit that
@@ -2172,8 +2184,26 @@ fn takes_keys_here(state: &State, page: &TileKey) -> bool {
         .is_some_and(|at| at.window.is_none())
 }
 
+/// What the pages were last placed for. The poll that hears a notice come or go runs before the
+/// commit that draws it.
+#[derive(PartialEq)]
+struct Placed {
+    commit: u64,
+    notice: Option<String>,
+}
+
+impl Placed {
+    fn now(state: &State) -> Placed {
+        let notice = state.window.ephemeral.notice.as_ref();
+        Placed {
+            commit: rune::commit_generation(),
+            notice: notice.map(|notice| notice.text.clone()),
+        }
+    }
+}
+
 fn in_place(state: &State) -> bool {
-    state.browser.placed_at == Some(rune::commit_generation())
+    state.browser.placed_at == Some(Placed::now(state))
 }
 
 fn still(state: &mut State, area: Option<&rune::ElementInfo>) {
@@ -2314,8 +2344,8 @@ fn follow_out(state: &mut State, vis: &crate::visibility::SurfaceVisibility, tx:
 
 fn report_out(state: &mut State, page: TileKey, tx: &mut Tx) {
     let window = state.window.tile.as_ref().map(|tile| tile.key().to_owned());
-    state.browser.placed_at = Some(rune::commit_generation());
-    read_element(tx, view::page_key(&page), move |state, area, tx| {
+    state.browser.placed_at = Some(Placed::now(state));
+    read_element(tx, view::page_key(&page), move |state, area, over, tx| {
         still(state, area.as_ref());
         let covered = crate::visibility::pages_covered(state, tx).tiles;
         let zoom = crate::settings::text_scale(&state.facts.settings);
@@ -2327,7 +2357,8 @@ fn report_out(state: &mut State, page: TileKey, tx: &mut Tx) {
             })
             .filter(|e| e.visible[2] >= 1.0 && e.visible[3] >= 1.0)
             .map(|e| {
-                Placement::on_whole_points(window.clone(), &e, find::area(state, &page), zoom)
+                let holes = shows_through(e.visible, [find::area(state, &page), over]);
+                Placement::on_whole_points(window.clone(), &e, holes, zoom)
             });
         let Some(out) = state.browser.out.as_mut().filter(|out| out.page == page) else {
             return;

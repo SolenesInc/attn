@@ -1214,11 +1214,13 @@ fn toast_glyph(glyph: &str, ink: rune::Color, t: &Tokens) -> El {
 fn toast_card(glyph: El, body: El, t: &Tokens) -> El {
     Frame::panel(t)
         .draw_holding(Inline::joined().w_full().child(glyph).child(body))
-        .key("notice.card")
+        .key(NOTICE_CARD)
         .w(TOAST_W)
 }
 
 const TOAST_W: f32 = 360.0;
+
+pub(crate) const NOTICE_CARD: &str = "notice.card";
 
 fn hold_notice(state: &mut State, inside: bool, tx: &mut Tx) {
     let Some(notice) = &mut state.window.ephemeral.notice else {

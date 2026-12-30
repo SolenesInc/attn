@@ -909,9 +909,11 @@ impl BrowserHost for WebKitHost {
         let [vx, vy, _, _] = at.visible;
         let [fx, fy, fw, fh] = at.frame;
         shown.clip.setFrame(rect(at.visible));
-        shown
-            .clip
-            .show_through(at.hole.map(|[x, y, w, h]| rect([x - vx, y - vy, w, h])));
+        shown.clip.show_through(
+            (at.holes.iter())
+                .map(|[x, y, w, h]| rect([x - vx, y - vy, *w, *h]))
+                .collect(),
+        );
         for web in shown.tabs.borrow().webs() {
             web.setFrame(rect([fx - vx, fy - vy, fw, fh]));
         }
@@ -1577,7 +1579,7 @@ define_class!(
     #[unsafe(super(NSView))]
     #[thread_kind = MainThreadOnly]
     #[name = "AttnBrowserPageClip"]
-    #[ivars = Cell<Option<NSRect>>]
+    #[ivars = RefCell<Vec<NSRect>>]
     pub(super) struct PageClip;
 
     impl PageClip {
@@ -1585,7 +1587,7 @@ define_class!(
         fn hit_test(&self, point: NSPoint) -> Option<Retained<NSView>> {
             let superview = unsafe { self.superview() };
             let point_here = self.convertPoint_fromView(point, superview.as_deref());
-            let through = (self.ivars().get()).is_some_and(|hole| self.mouse_inRect(point_here, hole));
+            let through = (self.ivars().borrow().iter()).any(|hole| self.mouse_inRect(point_here, *hole));
             if through {
                 None
             } else {
@@ -1618,7 +1620,7 @@ const OVER_THE_DRAWN_CONTENT: f64 = 2.0;
 
 impl PageClip {
     pub(super) fn new(mtm: MainThreadMarker, frame: NSRect) -> Retained<Self> {
-        let this = Self::alloc(mtm).set_ivars(Cell::new(None));
+        let this = Self::alloc(mtm).set_ivars(RefCell::default());
         let clip: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: frame] };
         clip.setWantsLayer(true);
         let layer: Option<Retained<AnyObject>> = unsafe { msg_send![&*clip, layer] };
@@ -1628,12 +1630,13 @@ impl PageClip {
         clip
     }
 
-    /// Shows what the window draws under `hole`, and leaves the pointer there to it.
-    pub(super) fn show_through(&self, hole: Option<NSRect>) {
-        if self.ivars().replace(hole) == hole {
+    /// Shows what the window draws under `holes`, and leaves the pointer there to it.
+    pub(super) fn show_through(&self, holes: Vec<NSRect>) {
+        if *self.ivars().borrow() == holes {
             return;
         }
-        find::mask(self, hole);
+        find::mask(self, &holes);
+        self.ivars().replace(holes);
         if let Some(window) = self.window() {
             window.invalidateCursorRectsForView(self);
         }

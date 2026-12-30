@@ -1842,8 +1842,8 @@ impl BrowserHost for ChromiumHost {
                 let [vx, vy, _, _] = at.visible;
                 let [fx, fy, fw, fh] = at.frame;
                 page.clip.setFrame(rect(at.visible));
-                let hole = (at.hole).map(|[x, y, w, h]| rect([x - vx, y - vy, w, h]));
-                page.clip.show_through(hole);
+                let holes = (at.holes.iter()).map(|[x, y, w, h]| rect([x - vx, y - vy, *w, *h]));
+                page.clip.show_through(holes.collect());
                 page.frame = rect([fx - vx, fy - vy, fw, fh]);
                 for made in page.tabs.iter().filter_map(|tab| tab.made.as_ref()) {
                     made.view.setFrame(page.frame);

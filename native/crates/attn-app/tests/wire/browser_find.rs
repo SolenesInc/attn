@@ -276,12 +276,14 @@ fn the_field_shows_through_the_page_which_keeps_its_size_and_place() {
     page_says(&mut world, tabs(&[START, OTHER], 0));
     give_page_keys(&mut world);
     let before = engine.shown().expect("the page shows");
-    assert_eq!(before.hole, None);
+    assert!(before.holes.is_empty());
     page_says(&mut world, Heard::FindKey { page: page_id() });
     rest(&mut world);
     let open = engine.shown().expect("the page shows");
     assert_eq!((open.frame, open.visible), (before.frame, before.visible));
-    let [x, y, w, h] = open.hole.expect("the field shows through");
+    let [[x, y, w, h]] = open.holes[..] else {
+        panic!("the field shows through");
+    };
     let [vx, vy, vw, vh] = open.visible;
     assert!(x >= vx && y >= vy && x + w <= vx + vw && y + h <= vy + vh);
     assert!(w < vw / 2.0 && h < vh / 4.0);

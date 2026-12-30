@@ -209,24 +209,26 @@ pub(super) fn loaded(web: &WKWebView) {
     }
 }
 
-pub(super) fn mask(clip: &PageClip, hole: Option<NSRect>) {
+pub(super) fn mask(clip: &PageClip, holes: &[NSRect]) {
     let Some(layer): Option<Retained<AnyObject>> = (unsafe { msg_send![clip, layer] }) else {
         return;
     };
-    let mask = hole.map(|hole| {
+    let mask = (!holes.is_empty()).then(|| {
         let shape: &AnyClass = class!(CAShapeLayer);
         let mask: Retained<AnyObject> = unsafe { msg_send![shape, layer] };
         let path = CGMutablePath::new();
         let everywhere = NSRect::new(NSPoint::new(-FAR, -FAR), NSSize::new(2.0 * FAR, 2.0 * FAR));
         unsafe {
             CGMutablePath::add_rect(Some(&path), std::ptr::null(), everywhere);
-            CGMutablePath::add_rounded_rect(
-                Some(&path),
-                std::ptr::null(),
-                hole,
-                HOLE_CORNER.min(hole.size.width / 2.0),
-                HOLE_CORNER.min(hole.size.height / 2.0),
-            );
+            for hole in holes {
+                CGMutablePath::add_rounded_rect(
+                    Some(&path),
+                    std::ptr::null(),
+                    *hole,
+                    HOLE_CORNER.min(hole.size.width / 2.0),
+                    HOLE_CORNER.min(hole.size.height / 2.0),
+                );
+            }
             let _: () = msg_send![&*mask, setFillRule: ns_string!("even-odd")];
             let _: () = msg_send![&*mask, setPath: PathRef(&raw const **path)];
         }

@@ -5773,6 +5773,31 @@ fn the_reopen_key_brings_a_closed_tab_back_from_the_browser_tile_and_opens_the_g
 }
 
 #[test]
+fn a_page_leaves_a_notice_in_view_and_fills_its_place_once_the_notice_goes() {
+    const ONE_FRAME: Duration = Duration::from_millis(17);
+    let (mut world, engine) = start_with_desktops(vec![browser_at(START)], vec![]);
+    page_says(&mut world, Heard::Focused { page: page_id() });
+    engine.take();
+    press(&mut world, Action::BrowserReopenTab);
+    let card = (world.runtime().elements().into_iter())
+        .find(|e| e.key.as_deref() == Some("notice.card"))
+        .expect("the notice shows");
+    let shown = engine.shown().expect("the page is placed again");
+    assert_eq!(shown.holes, [card.rect]);
+
+    for _ in 0..3 {
+        world.next_frame();
+    }
+    while notice(&world).is_some() {
+        world.play(ONE_FRAME);
+    }
+    world.settle();
+    let shown = engine.shown().expect("the page is placed again");
+    assert!(shown.holes.is_empty(), "the page fills its place again");
+    rest(&mut world);
+}
+
+#[test]
 fn closed_tabs_come_back_newest_first_each_at_its_old_place() {
     let urls = [START, OTHER, THIRD, DOCS];
     let (mut world, _engine) = start_with_desktops(vec![browser_with_tabs(&urls, 3)], vec![]);

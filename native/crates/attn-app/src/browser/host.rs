@@ -115,8 +115,8 @@ pub struct Placement {
     pub window: Option<String>,
     pub frame: [f32; 4],
     pub visible: [f32; 4],
-    /// The part of `visible` that shows what attn draws there in place of the page.
-    pub hole: Option<[f32; 4]>,
+    /// The parts of `visible` that show what attn draws there in place of the page.
+    pub holes: Vec<[f32; 4]>,
 }
 
 /// Which match a search goes to.
@@ -141,7 +141,7 @@ impl Placement {
     pub(super) fn on_whole_points(
         window: Option<String>,
         area: &rune::ElementInfo,
-        hole: Option<[f32; 4]>,
+        holes: Vec<[f32; 4]>,
         zoom: f32,
     ) -> Placement {
         let nearest = |[x, y, w, h]: [f32; 4]| {
@@ -152,7 +152,7 @@ impl Placement {
             window,
             frame: nearest(area.rect),
             visible: nearest(area.visible),
-            hole: hole.map(|at| at.map(|v| v * zoom)),
+            holes: (holes.into_iter()).map(|at| at.map(|v| v * zoom)).collect(),
         }
     }
 }
