@@ -1370,6 +1370,14 @@ type HomeGatewayCheckTally struct {
 	Total int `json:"total"`
 }
 
+type HomeGatewayClosedLogo struct {
+	// AgentLogo corresponds to the JSON schema field "agent_logo".
+	AgentLogo string `json:"agent_logo"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+}
+
 type HomeGatewayClosedWorker struct {
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
@@ -1820,6 +1828,34 @@ type HomeGatewayGardenSeeds struct {
 
 	// Seeds corresponds to the JSON schema field "seeds".
 	Seeds []HomeGatewaySeed `json:"seeds"`
+}
+
+type HomeGatewayHarnessLogo struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Hash corresponds to the JSON schema field "hash".
+	Hash string `json:"hash"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type HomeGatewayHarnessLogoResult struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Hash corresponds to the JSON schema field "hash".
+	Hash string `json:"hash"`
+
+	// PngBase64 corresponds to the JSON schema field "png_base64".
+	PngBase64 *string `json:"png_base64,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
 }
 
 type HomeGatewayHello struct {
@@ -2663,6 +2699,9 @@ type HomeGatewaySession struct {
 	// Agent corresponds to the JSON schema field "agent".
 	Agent string `json:"agent"`
 
+	// AgentLogo corresponds to the JSON schema field "agent_logo".
+	AgentLogo *string `json:"agent_logo,omitempty,omitzero"`
+
 	// AgentName corresponds to the JSON schema field "agent_name".
 	AgentName *string `json:"agent_name,omitempty,omitzero"`
 
@@ -2852,6 +2891,9 @@ type HomeGatewaySessionsClosedResult struct {
 
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
+
+	// Logos corresponds to the JSON schema field "logos".
+	Logos []HomeGatewayClosedLogo `json:"logos,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`

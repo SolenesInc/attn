@@ -48,6 +48,7 @@ export type ChatPalette = Palette & {
   /** The ground of the busy dots on a bot's picture. */
   readonly busy: string
   readonly glow: number
+  readonly workingWash: string
   readonly idle: string
   readonly approvalFill: string
   readonly errorFill: string
@@ -79,6 +80,7 @@ export const chatLight: ChatPalette = {
   unread: '#1f6bea',
   busy: '#5b5b57',
   glow: 0.55,
+  workingWash: 'rgba(0, 109, 128, 0.16)',
   idle: '#52515a',
   approvalFill: '#9e6d00',
   errorFill: 'rgba(184, 38, 58, 0.08)',
@@ -112,6 +114,7 @@ export const chatDark: ChatPalette = {
   unread: '#3d84f7',
   busy: '#4a4a48',
   glow: 0.85,
+  workingWash: 'rgba(46, 230, 246, 0.20)',
   idle: '#a8a8b2',
   approvalFill: '#ffc93a',
   errorFill: 'rgba(255, 122, 98, 0.10)',

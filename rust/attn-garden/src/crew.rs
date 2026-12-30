@@ -22,7 +22,9 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 pub use handoff::*;
 pub use icon::{BUILTIN_ICONS, parse_icon};
-pub use icon_svg::{ICON_PNG_SIDE, IconSvg, parse_icon_svg};
+pub use icon_svg::{
+    HARNESS_LOGO_PNG_SIDE, ICON_PNG_SIDE, IconSvg, parse_icon_svg, rasterize_monochrome_svg,
+};
 pub use priming::*;
 
 pub const NAMESPACE: &str = "core/crew";

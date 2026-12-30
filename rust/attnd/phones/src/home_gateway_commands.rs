@@ -1,16 +1,23 @@
 //! How a message of a phone is read and answered when it does not read, and what a phone changes of its own pairing.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
+use attn_garden::crew::{HARNESS_LOGO_PNG_SIDE, rasterize_monochrome_svg};
 use attn_links::homegateway::*;
+use attn_rt::files;
 use attn_rt::golang::quote;
 use attn_store::PhonePushBell;
+use base64::Engine;
+use base64::prelude::BASE64_STANDARD;
 
 use crate::pairing::PushPrefsChange;
 use crate::phone_push_rules::parse_home_gateway_push_rules;
 use crate::prelude::*;
+use attnd_base::daemon::facts::{PLUGIN_DISCONNECTED, PLUGIN_DRIVER_REGISTERED};
 use attnd_base::phones::home_gateway_commands::{
-    pairing_revoke_unread, push_bell_clear_unread, push_bell_set_unread, push_prefs_set_unread,
+    harness_logo_unread, pairing_revoke_unread, push_bell_clear_unread, push_bell_set_unread,
+    push_prefs_set_unread,
 };
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -18,6 +25,12 @@ use attnd_state::daemon::features::Features;
 use attnd_state::phones::home_gateway::PhoneConn;
 
 pub fn register(f: &mut Features) {
+    f.reactions.on(
+        [PLUGIN_DRIVER_REGISTERED, PLUGIN_DISCONNECTED],
+        |d, _| async move {
+            d.prune_harness_logo_pngs();
+        },
+    );
     f.gateway(
         "pairing_revoke",
         pairing_revoke_unread,
@@ -37,6 +50,17 @@ pub fn register(f: &mut Features) {
         "push_prefs_set",
         push_prefs_set_unread,
         |d, conn, asked| async move { d.home_gateway_push_prefs_set(&conn, asked).await },
+    );
+    f.gateway(
+        "harness_logo",
+        harness_logo_unread,
+        |d, conn, asked| async move {
+            let life = d.life.clone();
+            life.go("homeGatewayHarnessLogo", async move {
+                d.home_gateway_harness_logo(&conn, asked).await;
+            });
+            Ok(())
+        },
     );
 }
 
@@ -161,6 +185,87 @@ impl Daemon {
         match rules {
             Some(rules) => self.set_phone_push_rules(profile, &rules).await,
             None => Ok(()),
+        }
+    }
+
+    fn prune_harness_logo_pngs(&self) {
+        let offered: HashSet<String> = self
+            .harnesses()
+            .all()
+            .into_iter()
+            .map(|harness| harness.logo.hash())
+            .filter(|hash| !hash.is_empty())
+            .collect();
+        self.phones
+            .harness_logo_pngs
+            .lock()
+            .retain(|hash, _| offered.contains(hash));
+    }
+
+    async fn home_gateway_harness_logo(&self, conn: &PhoneConn, asked: HomeGatewayHarnessLogo) {
+        let hash = asked.hash.trim().to_string();
+        let harnesses = self.harnesses().all();
+        let offered_hashes: HashSet<String> = harnesses
+            .iter()
+            .map(|harness| harness.logo.hash())
+            .filter(|hash| !hash.is_empty())
+            .collect();
+        self.phones
+            .harness_logo_pngs
+            .lock()
+            .retain(|cached, _| offered_hashes.contains(cached));
+        let offered = (!hash.is_empty())
+            .then(|| {
+                harnesses
+                    .into_iter()
+                    .find(|harness| harness.logo.hash() == hash)
+                    .map(|harness| harness.logo)
+            })
+            .flatten();
+        let rendered = match offered {
+            None => Err(format!("no harness has logo {hash}")),
+            Some(logo) => {
+                let cached = self.phones.harness_logo_pngs.lock().get(&hash).cloned();
+                match cached {
+                    Some(cached) => cached,
+                    None => {
+                        let result = files::outside(move |_| {
+                            rasterize_monochrome_svg(logo.view, &logo.body, HARNESS_LOGO_PNG_SIDE)
+                                .map(|png| BASE64_STANDARD.encode(png))
+                        })
+                        .await;
+                        if self
+                            .harnesses()
+                            .all()
+                            .into_iter()
+                            .any(|harness| harness.logo.hash() == hash)
+                        {
+                            self.phones
+                                .harness_logo_pngs
+                                .lock()
+                                .insert(hash.clone(), result.clone());
+                        }
+                        result
+                    }
+                }
+            }
+        };
+        let (png_base64, error) = match rendered {
+            Ok(png) => (Some(png), None),
+            Err(err) => (None, Some(err)),
+        };
+        let answer = HomeGatewayHarnessLogoResult {
+            request_id: asked.request_id,
+            hash,
+            png_base64,
+            error,
+            ..HomeGatewayHarnessLogoResult::new()
+        };
+        if let Err(err) = conn.send(&answer).await {
+            self.logf(&format!(
+                "Home Gateway: answering the harness logo of phone {}: {err}",
+                conn.phone.id
+            ));
         }
     }
 }

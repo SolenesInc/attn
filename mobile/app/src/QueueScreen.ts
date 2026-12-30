@@ -20,7 +20,7 @@ import { UnsentComments } from './CommentBar'
 import { ListPlace, listNavigationOf, opensBeside } from './routes'
 import { Page, PairHint, PushNotes, pageScroll, paletteOf } from './Page'
 import { ForgetButtons, ForgetWarning } from './PairingsScreen'
-import { Icon, StateMark, chatWhere } from './chat/Marks'
+import { Icon, SessionMark, chatWhere, logoUriOf } from './chat/Marks'
 import { roleMark, RoleMarkView, type RoleMark } from './RoleMark'
 import {
   Badge,
@@ -94,8 +94,16 @@ const ChatEntry = (h: H, owner: OwnerModel, row: SessionRow, place: ListPlace) =
   const { session } = row
   const palette = owner.dark ? chatDark : chatLight
   const press = AppMessage.PressedSession({ pairingId: row.pairing.id, sessionId: session.id })
-  return Row(h, palette, row.key, press, undefined, opensBeside(press, place)).children(
-    StateMark(h, palette, row.key, session.state, row.live, isFailed(session)),
+  const isOpen = opensBeside(press, place)
+  return Row(h, palette, row.key, press, undefined, isOpen).children(
+    SessionMark(h, palette, {
+      state: session.state,
+      live: row.live,
+      failed: isFailed(session),
+      logoUri: logoUriOf(owner.logos, session.agentLogo),
+      size: 24,
+      ground: isOpen ? palette.line : palette.surface,
+    }),
     Main(h).children(
       MarkedTitle(
         h,

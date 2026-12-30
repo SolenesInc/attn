@@ -12,7 +12,7 @@ import * as nobleCrypto from 'attn-phone-core/test/nobleCrypto'
 import { Effect, Fiber, Queue, Stream } from 'effect'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Phone, type FileNews } from './Phone'
-import { fileKeptMs, folderOf, saving } from './savedFiles'
+import { fileKeptMs, folderOf, readCachedLogo, saveLogoPng, saving } from './savedFiles'
 
 const phoneFiles = () => {
   const held = new Map<string, Array<number>>()
@@ -32,6 +32,7 @@ const phoneFiles = () => {
     },
     uri: (path: string) => `file:///${path}`,
     openedAt: (folder: string, at: number) => void opened.set(folder, at),
+    read: async (path: string, atMost: number) => Uint8Array.from((held.get(path) ?? []).slice(0, atMost)),
   }
 }
 
@@ -291,4 +292,27 @@ describe('a file on its way to the phone', () => {
       }),
     ),
   )
+})
+
+describe('a harness logo cached on the phone', () => {
+  it('saves valid PNGs by content hash, reads them back on hit, and rejects invalid hashes or bytes', async () => {
+    const files = phoneFiles()
+    const hash = 'ABCDEF0123456789'
+    const png = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00)
+
+    expect(await readCachedLogo(files, hash, now)).toBeNull()
+    expect(saveLogoPng(files, hash, png, now)).toBe(true)
+    expect(files.paths()).toEqual(['logos/abcdef0123456789.png'])
+    expect(files.opened.get('logos/abcdef0123456789.png')).toBe(now)
+
+    expect(await readCachedLogo(files, hash, now + 50)).toEqual(png)
+    expect(files.opened.get('logos/abcdef0123456789.png')).toBe(now + 50)
+
+    for (const bad of ['', '../evil', 'logos/abc', 'not-hex!', 'a'.repeat(129)]) {
+      expect(saveLogoPng(files, bad, png, now)).toBe(false)
+      expect(await readCachedLogo(files, bad, now)).toBeNull()
+    }
+    expect(saveLogoPng(files, hash, new Uint8Array(0), now)).toBe(false)
+    expect(saveLogoPng(files, hash, Uint8Array.of(1, 2, 3, 4, 5, 6, 7, 8), now)).toBe(false)
+  })
 })

@@ -14,6 +14,9 @@ use super::xml::{Attr, Decoder, Name, Token, escape_into};
 /// The side in pixels of the PNG a phone draws: its 15 point mark at 3x.
 pub const ICON_PNG_SIDE: u32 = 48;
 
+/// The side in pixels of a harness logo PNG for a phone: 24 pt at 3x.
+pub const HARNESS_LOGO_PNG_SIDE: u32 = 72;
+
 const SVG_NAMESPACE: &str = "http://www.w3.org/2000/svg";
 const XLINK_NAMESPACE: &str = "http://www.w3.org/1999/xlink";
 const CURRENT_COLOR_ON_ANY_THEME: &str = "#808080";
@@ -518,21 +521,80 @@ fn has_area(view_box: &str) -> bool {
         && matches!(sides[..], [_, _, width, height] if positive(width) && positive(height))
 }
 
+fn render_pixmap(
+    document: &usvg::roxmltree::Document,
+    side: u32,
+    options: &usvg::Options,
+) -> Result<Pixmap, String> {
+    let icon = usvg::Tree::from_xmltree(document, options).map_err(|err| err.to_string())?;
+    let target = side as f32;
+    let (width, height) = (icon.size().width(), icon.size().height());
+    if !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0 {
+        return Err("the picture has no area".into());
+    }
+    let scale = (target / width).min(target / height);
+    let place = Transform::from_translate(
+        (target - width * scale) / 2.0,
+        (target - height * scale) / 2.0,
+    )
+    .pre_scale(scale, scale);
+    let mut picture =
+        Pixmap::new(side, side).ok_or_else(|| "the picture has no area".to_string())?;
+    resvg::render(&icon, place, &mut picture.as_mut());
+    Ok(picture)
+}
+
 fn draw(svg: &str) -> Result<Vec<u8>, String> {
     let document = usvg::roxmltree::Document::parse(svg).map_err(|err| err.to_string())?;
     let view_box = document.root_element().attribute("viewBox");
     if !view_box.is_some_and(has_area) {
         return Err("its viewBox has no area".into());
     }
-    let icon = usvg::Tree::from_xmltree(&document, &usvg::Options::default());
-    let icon = icon.map_err(|err| err.to_string())?;
-    let side = ICON_PNG_SIDE as f32;
-    let (width, height) = (icon.size().width(), icon.size().height());
-    let scale = (side / width).min(side / height);
-    let place =
-        Transform::from_translate((side - width * scale) / 2.0, (side - height * scale) / 2.0)
-            .pre_scale(scale, scale);
-    let mut picture = Pixmap::new(ICON_PNG_SIDE, ICON_PNG_SIDE).expect("the picture has an area");
-    resvg::render(&icon, place, &mut picture.as_mut());
+    let picture = render_pixmap(&document, ICON_PNG_SIDE, &usvg::Options::default())?;
+    picture.encode_png().map_err(|err| err.to_string())
+}
+
+/// Rasterizes a square harness logo SVG fragment (`view` and `body`) into a monochrome black-alpha PNG.
+pub fn rasterize_monochrome_svg(view: f64, body: &str, side: u32) -> Result<Vec<u8>, String> {
+    if !view.is_finite() || view <= 0.0 {
+        return Err("the logo view must be positive".into());
+    }
+    if body.trim().is_empty() {
+        return Err("the logo body is empty".into());
+    }
+    if side == 0 {
+        return Err("the output size must be positive".into());
+    }
+    let svg = format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{view}" height="{view}" viewBox="0 0 {view} {view}" color="#000">{body}</svg>"##
+    );
+    let drawn = stacker::grow(RENDERER_STACK, || {
+        panics::catch(|| draw_monochrome(&svg, side))
+    });
+    drawn.unwrap_or_else(|crash| Err(format!("the renderer crashed on the logo ({crash})")))
+}
+
+fn draw_monochrome(svg: &str, side: u32) -> Result<Vec<u8>, String> {
+    let document = usvg::roxmltree::Document::parse(svg).map_err(|err| err.to_string())?;
+    let options = usvg::Options {
+        image_href_resolver: usvg::ImageHrefResolver {
+            resolve_data: Box::new(|_, _, _| None),
+            resolve_string: Box::new(|_, _| None),
+        },
+        ..usvg::Options::default()
+    };
+    let mut picture = render_pixmap(&document, side, &options)?;
+    let mut drew = false;
+    for px in picture.data_mut().as_chunks_mut::<4>().0 {
+        if px[3] > 0 {
+            drew = true;
+            px[0] = 0;
+            px[1] = 0;
+            px[2] = 0;
+        }
+    }
+    if !drew {
+        return Err("the logo drew nothing".into());
+    }
     picture.encode_png().map_err(|err| err.to_string())
 }

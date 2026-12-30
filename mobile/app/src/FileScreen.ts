@@ -263,7 +263,7 @@ const passageOf = (file: SavedFile, text: string, from: number, to: number): Pas
   }
 }
 
-type Drawing = Pick<OwnerModel, 'homes' | 'lookedUp' | 'dark' | 'os' | 'diagrams'>
+type Drawing = Pick<OwnerModel, 'homes' | 'lookedUp' | 'logos' | 'dark' | 'os' | 'diagrams'>
 
 const passagesOf = (chosen: Passage | null, body: string) => ({
   passages: {
@@ -282,16 +282,26 @@ const drawMarkdown = (
   takesPassages: boolean,
   homes: Drawing['homes'],
   lookedUp: Drawing['lookedUp'],
+  logos: Drawing['logos'],
   diagrams: Drawing['diagrams'],
   dark: boolean,
   os: string,
-) => MarkdownFile(h, { homes, lookedUp, diagrams, dark, os }, pairingId, file, text, chosen, takesPassages)
+) =>
+  MarkdownFile(
+    h,
+    { homes, lookedUp, logos, diagrams, dark, os },
+    pairingId,
+    file,
+    text,
+    chosen,
+    takesPassages,
+  )
 
 const LazyMarkdown = (h: H, owner: OwnerModel, named: FileNamed, file: SavedFile, text: string): any => {
   const { pairingId } = named
   const commented = commentedFile(named, file)
   const chosen = commented === null ? null : (owner.commentDrafts[fileKey(commented)]?.passage ?? null)
-  const { homes, lookedUp, diagrams, dark, os } = owner
+  const { homes, lookedUp, logos, diagrams, dark, os } = owner
   return h.lazy(
     drawMarkdown,
     pairingId,
@@ -301,6 +311,7 @@ const LazyMarkdown = (h: H, owner: OwnerModel, named: FileNamed, file: SavedFile
     commented !== null,
     homes,
     lookedUp,
+    logos,
     diagrams,
     dark,
     os,

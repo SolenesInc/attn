@@ -50,6 +50,7 @@ import {
   type HomeGatewayGarden,
   type HomeGatewayGardenSearchResult,
   type HomeGatewayGardenSeeds,
+  type HomeGatewayHarnessLogoResult,
   type HomeGatewayNotebookResult,
   type HomeGatewayPairingRevokeResult,
   type HomeGatewayPong,
@@ -147,6 +148,7 @@ export type HomeGatewayEvent =
   | HomeGatewayPushBellSetResult
   | HomeGatewayPushBellClearResult
   | HomeGatewayPushPrefsSetResult
+  | HomeGatewayHarnessLogoResult
   | HomeGatewayUnserved
 
 const sessionStates = new Set<string>(Object.values(HomeGatewaySessionState))
@@ -493,6 +495,8 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
       return Convert.toHomeGatewayPushBellClearResult(frame)
     case 'push_prefs_set_result':
       return Convert.toHomeGatewayPushPrefsSetResult(frame)
+    case 'harness_logo_result':
+      return Convert.toHomeGatewayHarnessLogoResult(frame)
     case 'unserved':
       return Convert.toHomeGatewayUnserved(frame)
     default:

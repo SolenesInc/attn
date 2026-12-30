@@ -491,6 +491,23 @@ describe('decodeHomeGatewayEvent', () => {
     })
   })
 
+  it('dispatches harness_logo_result replies', () => {
+    const reply = decodeHomeGatewayEvent(
+      JSON.stringify({
+        event: 'harness_logo_result',
+        request_id: 'r-logo',
+        hash: 'abcdef0123456789',
+        png_base64: 'iVBORw0KGgo=',
+      }),
+    )
+    expect(reply).toMatchObject({
+      event: 'harness_logo_result',
+      request_id: 'r-logo',
+      hash: 'abcdef0123456789',
+      png_base64: 'iVBORw0KGgo=',
+    })
+  })
+
   it('skips an event this build does not know', () => {
     expect(decodeHomeGatewayEvent(JSON.stringify({ event: 'terminal_mood', terminal_id: 't1' }))).toBeNull()
   })

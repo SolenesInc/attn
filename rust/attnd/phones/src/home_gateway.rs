@@ -37,10 +37,10 @@ use attnd_base::crew::members::CrewAsker;
 use attnd_base::daemon::facts::{
     ARTIFACT_CHANGED, ASK_AMENDED, ASK_CLOSED, ASK_COMMAND_ENDED, ASK_OPENED, ASK_PASSED,
     AUTOMATION_CHANGED, BOT_CHANGED, CREW_BOUND, CREW_REGISTERED, CREW_RELEASED, CREW_UPDATED,
-    OUTPOST_CHANGED, PHONES_CHANGED, PROFILE_ARRANGEMENT_CHANGED, PROFILE_RENAMED, SESSION_CLOSED,
-    SESSION_LAUNCH_CHANGED, SESSION_REGISTERED, SESSION_REREGISTERED, SESSION_RESPAWNED,
-    SESSION_STATE_CHANGED, SESSION_TERMINATED, SESSION_TITLE_CHANGED, SESSION_UNREGISTERED,
-    SETTING_CHANGED,
+    OUTPOST_CHANGED, PHONES_CHANGED, PLUGIN_DISCONNECTED, PLUGIN_DRIVER_REGISTERED,
+    PROFILE_ARRANGEMENT_CHANGED, PROFILE_RENAMED, SESSION_CLOSED, SESSION_LAUNCH_CHANGED,
+    SESSION_REGISTERED, SESSION_REREGISTERED, SESSION_RESPAWNED, SESSION_STATE_CHANGED,
+    SESSION_TERMINATED, SESSION_TITLE_CHANGED, SESSION_UNREGISTERED, SETTING_CHANGED,
 };
 use attnd_base::daemon::home_name::home_display_name;
 use attnd_base::daemon::websocket::next_client_id;
@@ -96,6 +96,8 @@ pub const BOARD_API: i64 = 56;
 
 pub const FAILURE_API: i64 = 58;
 
+pub const AGENT_LOGO_API: i64 = 59;
+
 const SESSION_RENAMED: &str = "session.renamed";
 
 const SESSION_RECONCILED: &str = "session.reconciled";
@@ -118,7 +120,7 @@ const SEED_BODY_EDITED: &str = "garden.seed.body.edited";
 
 const SEED_PLANTED: &str = "garden.seed.planted";
 
-const OF_STATE: [&str; 26] = [
+const OF_STATE: [&str; 28] = [
     SESSION_REGISTERED,
     SESSION_REREGISTERED,
     SESSION_STATE_CHANGED,
@@ -131,6 +133,8 @@ const OF_STATE: [&str; 26] = [
     SESSION_RECONCILED,
     WORKTREE_SESSIONS_REMOVED,
     OUTPOST_CHANGED,
+    PLUGIN_DRIVER_REGISTERED,
+    PLUGIN_DISCONNECTED,
     PROFILE_ARRANGEMENT_CHANGED,
     PROFILE_RENAMED,
     SETTING_CHANGED,
@@ -869,6 +873,9 @@ impl Daemon {
                 out.kind = Some(session.kind.clone());
                 let harness = self.harnesses().harness_of(&session.agent);
                 out.agent_name = some_text(&harness.display_name);
+                if api >= AGENT_LOGO_API {
+                    out.agent_logo = some_text(&harness.logo.hash());
+                }
             }
             if api >= FAILURE_API {
                 out.failure = session.failure.clone();
@@ -923,16 +930,27 @@ impl Daemon {
         asked: HomeGatewaySessionsClosed,
     ) -> Result<(), String> {
         let store = self.store.for_profile(&conn.phone.profile_id);
+        let api = conn.api();
         let mut closed = Vec::new();
         let mut workers = Vec::new();
+        let mut logos = Vec::new();
         for id in asked.ids {
             let entry = store.session_ledger_entry(&id).await;
-            if entry.is_some_and(|entry| entry.closed_at.is_some()) {
+            if let Some(entry) = entry.filter(|entry| entry.closed_at.is_some()) {
                 if let Some(worker_seed) = self.seed_of_worker(&id).await {
                     workers.push(HomeGatewayClosedWorker {
                         id: id.clone(),
                         worker_seed,
                     });
+                }
+                if api >= AGENT_LOGO_API {
+                    let hash = self.harnesses().harness_of(&entry.agent).logo.hash();
+                    if !hash.is_empty() {
+                        logos.push(HomeGatewayClosedLogo {
+                            id: id.clone(),
+                            agent_logo: hash,
+                        });
+                    }
                 }
                 closed.push(id);
             }
@@ -941,6 +959,7 @@ impl Daemon {
             request_id: asked.request_id,
             closed,
             workers,
+            logos,
             ..HomeGatewaySessionsClosedResult::new()
         })
         .await

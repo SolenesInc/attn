@@ -136,9 +136,17 @@ impl World {
 
     /// A world with a stand-in Cloud Relay so phones can pair and speak Home Gateway.
     pub fn with_cloud(harnesses: &[&str]) -> World {
+        World::with_cloud_and_env(harnesses, &[])
+    }
+
+    /// A world with a stand-in Cloud Relay and extra daemon environment variables.
+    pub fn with_cloud_and_env(harnesses: &[&str], vars: &[(&str, &str)]) -> World {
         let cloud = Cloud::start();
         let url = cloud.url();
-        let mut world = World::start_with(harnesses, false, &[("ATTN_CLOUD_URL", &url)]);
+        let mut all = Vec::with_capacity(vars.len() + 1);
+        all.push(("ATTN_CLOUD_URL", url.as_str()));
+        all.extend_from_slice(vars);
+        let mut world = World::start_with(harnesses, false, &all);
         world.cloud = Some(cloud);
         world
     }

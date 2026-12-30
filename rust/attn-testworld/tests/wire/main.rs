@@ -49,6 +49,7 @@ mod module_tagged_subjects;
 mod module_unfinished_command;
 mod outposts;
 mod paused_chat;
+mod phone_logos;
 mod pi_go_back;
 mod plugin_modules;
 mod removed_worktrees;

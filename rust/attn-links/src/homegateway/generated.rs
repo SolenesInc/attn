@@ -9,7 +9,7 @@ use attn_rt::gojson;
 use serde::Serialize;
 use serde_json::Value;
 
-pub const API_VERSION: i64 = 58;
+pub const API_VERSION: i64 = 59;
 pub const OLDEST_API_VERSION: i64 = 10;
 
 pub type HomeGatewayActionOutcome = String;
@@ -1036,6 +1036,12 @@ gojson::from_json! {
     }
 
     #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayClosedLogo {
+        pub agent_logo: String,
+        pub id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
     pub struct HomeGatewayClosedWorker {
         pub id: String,
         pub worker_seed: String,
@@ -1311,6 +1317,24 @@ gojson::from_json! {
     pub struct HomeGatewayGardenSeeds {
         pub event: String,
         pub seeds: Vec<HomeGatewaySeed>,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayHarnessLogo {
+        pub cmd: String,
+        pub hash: String,
+        pub request_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayHarnessLogoResult {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub error: Option<String>,
+        pub event: String,
+        pub hash: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub png_base64: Option<String>,
+        pub request_id: String,
     }
 
     #[derive(Clone, PartialEq, Serialize)]
@@ -1821,6 +1845,8 @@ gojson::from_json! {
     pub struct HomeGatewaySession {
         pub agent: String,
         #[serde(skip_serializing_if = "Option::is_none")]
+        pub agent_logo: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         pub agent_name: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub bot: Option<String>,
@@ -1924,6 +1950,8 @@ gojson::from_json! {
         #[serde(skip_serializing_if = "Option::is_none")]
         pub error: Option<String>,
         pub event: String,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        pub logos: Vec<HomeGatewayClosedLogo>,
         pub request_id: String,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         pub workers: Vec<HomeGatewayClosedWorker>,
@@ -2270,6 +2298,7 @@ gojson::to_json!(HomeGatewayChatStopTarget);
 gojson::to_json!(HomeGatewayChatTree);
 gojson::to_json!(HomeGatewayChatWatch);
 gojson::to_json!(HomeGatewayCheckTally);
+gojson::to_json!(HomeGatewayClosedLogo);
 gojson::to_json!(HomeGatewayClosedWorker);
 gojson::to_json!(HomeGatewayCourierAck);
 gojson::to_json!(HomeGatewayCourierClose);
@@ -2296,6 +2325,8 @@ gojson::to_json!(HomeGatewayGarden);
 gojson::to_json!(HomeGatewayGardenSearch);
 gojson::to_json!(HomeGatewayGardenSearchResult);
 gojson::to_json!(HomeGatewayGardenSeeds);
+gojson::to_json!(HomeGatewayHarnessLogo);
+gojson::to_json!(HomeGatewayHarnessLogoResult);
 gojson::to_json!(HomeGatewayHello);
 gojson::to_json!(HomeGatewayLaunch);
 gojson::to_json!(HomeGatewayModule);
@@ -3161,6 +3192,28 @@ impl HomeGatewayGardenSeeds {
         HomeGatewayGardenSeeds {
             event: HomeGatewayGardenSeeds::EVENT.into(),
             ..HomeGatewayGardenSeeds::default()
+        }
+    }
+}
+
+impl HomeGatewayHarnessLogo {
+    pub const CMD: &'static str = "harness_logo";
+
+    pub fn new() -> HomeGatewayHarnessLogo {
+        HomeGatewayHarnessLogo {
+            cmd: HomeGatewayHarnessLogo::CMD.into(),
+            ..HomeGatewayHarnessLogo::default()
+        }
+    }
+}
+
+impl HomeGatewayHarnessLogoResult {
+    pub const EVENT: &'static str = "harness_logo_result";
+
+    pub fn new() -> HomeGatewayHarnessLogoResult {
+        HomeGatewayHarnessLogoResult {
+            event: HomeGatewayHarnessLogoResult::EVENT.into(),
+            ..HomeGatewayHarnessLogoResult::default()
         }
     }
 }

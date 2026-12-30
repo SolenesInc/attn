@@ -5,6 +5,7 @@ import type { SeedStatus } from 'attn-phone-core/garden/seed'
 import { homeMentionsApi } from 'attn-phone-core/link'
 import { wordIndex, type Mention, type MentionedIds, type MentionIndex } from 'attn-phone-core/mentions'
 import { isFailed, sessionOf, type QueueSession } from 'attn-phone-core/queue'
+import { SessionMark, logoUriOf, sessionStateLabel } from './chat/Marks'
 import { AppMessage, type Mentioned, type OwnerModel } from './model'
 import { seedIcons } from './seedIcons.generated'
 import { chatDark, chatLight, type ChatPalette, type H } from './ui'
@@ -12,6 +13,15 @@ import { chatDark, chatLight, type ChatPalette, type H } from './ui'
 type Mark =
   | { readonly drawn: 'seed'; readonly status: SeedStatus; readonly color: string; readonly label: string }
   | { readonly drawn: 'dot' | 'ring'; readonly color: string; readonly label: string }
+  | {
+      readonly drawn: 'session'
+      readonly state: QueueSession['state']
+      readonly live: boolean
+      readonly failed: boolean
+      readonly logoUri: string | null
+      readonly palette: ChatPalette
+      readonly label: string
+    }
 
 export type KnownMention = {
   readonly status: 'known'
@@ -51,14 +61,7 @@ const seedLabels: Record<SeedStatus, string> = {
   unknown: 'Seed',
 }
 
-const stateLabels = {
-  working: 'Working',
-  waiting: 'Waiting',
-  needs_approval: 'Needs approval',
-  idle: 'Idle',
-} as const
-
-const sessionMark = (
+const botMentionMark = (
   palette: ChatPalette,
   session: Pick<QueueSession, 'state' | 'failure' | 'pickFailure'>,
   live: boolean,
@@ -68,11 +71,11 @@ const sessionMark = (
   const { state } = session
   const shown = state === 'working' || state === 'waiting' || state === 'needs_approval' ? state : 'idle'
   const color = shown === 'needs_approval' ? palette.approvalFill : palette[shown]
-  return { drawn: 'dot', color, label: stateLabels[shown] }
+  return { drawn: 'dot', color, label: sessionStateLabel(state, true, false) }
 }
 
 export const mentionsShown = (
-  owner: Pick<OwnerModel, 'homes' | 'lookedUp' | 'dark' | 'os'>,
+  owner: Pick<OwnerModel, 'homes' | 'lookedUp' | 'logos' | 'dark' | 'os'>,
   pairingId: string,
 ): ShowMention => {
   const home = owner.homes.find((candidate) => candidate.pairing.id === pairingId)
@@ -100,15 +103,34 @@ export const mentionsShown = (
       )
     }
     const session = kind === 'bot' ? home.sessions.find(({ bot }) => bot === id) : sessionOf(home, id)
-    if (session !== undefined)
-      return known(
-        sessionMark(palette, session, home.status === 'online' && !session.offline),
-        AppMessage.PressedSession({ pairingId, sessionId: session.id }),
-      )
+    if (session !== undefined) {
+      const live = home.status === 'online' && !session.offline
+      const mark: Mark =
+        kind === 'bot' || session.bot !== null
+          ? botMentionMark(palette, session, live)
+          : {
+              drawn: 'session',
+              state: session.state,
+              live,
+              failed: isFailed(session),
+              logoUri: logoUriOf(owner.logos, session.agentLogo),
+              palette,
+              label: sessionStateLabel(session.state, live, isFailed(session)),
+            }
+      return known(mark, AppMessage.PressedSession({ pairingId, sessionId: session.id }))
+    }
     const found = kind === 'session' ? lookedUp(id) : undefined
     return found?.found === 'closed'
       ? known(
-          { drawn: 'ring', color: palette.muted, label: 'Closed' },
+          {
+            drawn: 'session',
+            state: 'idle',
+            live: false,
+            failed: false,
+            logoUri: logoUriOf(owner.logos, found.agentLogo),
+            palette,
+            label: 'Closed',
+          },
           found.workerSeed === null
             ? AppMessage.PressedSession({ pairingId, sessionId: id })
             : AppMessage.PressedSeed({ pairingId, seedId: found.workerSeed }),
@@ -119,6 +141,7 @@ export const mentionsShown = (
 
 // Sizes at a 15 pt text, from the look the user chose. `middle` is how far the mark's middle stands above the baseline.
 const seedSize = { width: 17, gap: 3, middle: 5.2 }
+const sessionSize = { width: 16, gap: 4, middle: 5.2 }
 const dotSize = { width: 8, gap: 5, middle: 5.4 }
 
 // The line height of the iOS text font over its size: 19.09 pt at 16 pt.
@@ -129,7 +152,8 @@ const textRaise = ({ fontSize, lineHeight = 0 }: MentionFont) =>
 
 const MarkView = (h: H, mark: Mark, fontSize: number, raise: number) => {
   const scale = fontSize / 15
-  const { width, gap, middle } = mark.drawn === 'seed' ? seedSize : dotSize
+  const { width, gap, middle } =
+    mark.drawn === 'seed' ? seedSize : mark.drawn === 'session' ? sessionSize : dotSize
   const side = width * scale
   const place = { position: 'absolute', left: 0, top: 0, width: side, height: side } as const
   return h.view
@@ -139,13 +163,25 @@ const MarkView = (h: H, mark: Mark, fontSize: number, raise: number) => {
     .children(
       mark.drawn === 'seed'
         ? Image(h, { source: { uri: seedIcons[mark.status].uri } }).style({ ...place, tintColor: mark.color })
-        : h.view.style({
-            ...place,
-            borderRadius: side / 2,
-            ...(mark.drawn === 'dot'
-              ? { backgroundColor: mark.color }
-              : { borderWidth: 1.5 * scale, borderColor: mark.color }),
-          }),
+        : mark.drawn === 'session'
+          ? h.view.style(place).children(
+              SessionMark(h, mark.palette, {
+                state: mark.state,
+                live: mark.live,
+                failed: mark.failed,
+                logoUri: mark.logoUri,
+                size: side,
+                ground: mark.palette.surface,
+                accessible: false,
+              }),
+            )
+          : h.view.style({
+              ...place,
+              borderRadius: side / 2,
+              ...(mark.drawn === 'dot'
+                ? { backgroundColor: mark.color }
+                : { borderWidth: 1.5 * scale, borderColor: mark.color }),
+            }),
     )
 }
 

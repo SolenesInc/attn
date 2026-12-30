@@ -11,7 +11,7 @@ import {
 } from 'attn-phone-core/uploads'
 import { FileRefused, fetchFile, type FileLink } from 'attn-phone-core/files'
 import { ImageRefused, fetchImageData, type ImageSource } from 'attn-phone-core/images'
-import { fromBase64Url, toBase64, toBase64Url } from 'attn-phone-core/bytes'
+import { fromBase64, fromBase64Url, toBase64, toBase64Url } from 'attn-phone-core/bytes'
 import { newChat, type Chat, type ChatView } from 'attn-phone-core/chat/chat'
 import { DraftCopy } from 'attn-phone-core/chat/draft'
 import {
@@ -54,7 +54,12 @@ import {
   draftPath,
   fileKeptMs,
   folderOf,
+  isPngBytes,
+  logosFolder,
+  readCachedLogo,
+  saveLogoPng,
   saving,
+  validLogoHash,
   type OpenedFile,
   type SavedFile,
   type Saving,
@@ -498,6 +503,8 @@ export class Phone extends Context.Service<
       size: number,
       mediaType: string,
     ) => Effect.Effect<string, PhoneError>
+    readonly cachedLogo: (hash: string) => Effect.Effect<string | null>
+    readonly saveLogo: (hash: string, pngBase64: string) => Effect.Effect<string | null>
   }
 >()('attn/Phone') {
   static readonly layer = Layer.effect(
@@ -637,10 +644,7 @@ export class Phone extends Context.Service<
       const forgetOldFiles = (pairings: ReadonlyArray<Pairing>) =>
         Effect.flatMap(Clock.currentTimeMillis, (now) =>
           Effect.tryPromise(() =>
-            native.files().prune(
-              pairings.map(({ id }) => folderOf(id)),
-              now - fileKeptMs,
-            ),
+            native.files().prune([logosFolder, ...pairings.map(({ id }) => folderOf(id))], now - fileKeptMs),
           ),
         ).pipe(
           Effect.catch((error) => Effect.logError('attn could not remove old files from this phone', error)),
@@ -1147,6 +1151,32 @@ export class Phone extends Context.Service<
               `data:${mediaType};base64,${await native.files().readUploadChunk(localPath, 0, size)}`,
             catch: phoneError,
           }),
+        cachedLogo: (hash) =>
+          Effect.flatMap(Clock.currentTimeMillis, (now) =>
+            Effect.tryPromise(() => readCachedLogo(native.files(), hash, now)).pipe(
+              Effect.map((bytes) => (bytes === null ? null : `data:image/png;base64,${toBase64(bytes)}`)),
+              Effect.orElseSucceed(() => null),
+            ),
+          ),
+        saveLogo: (hash, pngBase64) =>
+          Effect.flatMap(Clock.currentTimeMillis, (now) =>
+            Effect.sync(() => {
+              if (!validLogoHash(hash)) return null
+              let bytes: Uint8Array
+              try {
+                bytes = fromBase64(pngBase64)
+              } catch {
+                return null
+              }
+              if (!isPngBytes(bytes)) return null
+              try {
+                saveLogoPng(native.files(), hash, bytes, now)
+              } catch (error) {
+                console.error('attn could not save a harness logo on this phone', error)
+              }
+              return `data:image/png;base64,${pngBase64}`
+            }),
+          ),
       }
     }),
   )

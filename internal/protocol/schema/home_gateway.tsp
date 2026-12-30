@@ -77,10 +77,12 @@ using TypeSpec.JsonSchema;
 // Since api 57, share_send names the module whose screen a message comes from.
 // Since api 58, sessions carries each chat's standing failure kind, submit_result
 // carries a structured failure, and chat_dismiss_failure closes a standing failure.
+// Since api 59, sessions carries each session's agent_logo content hash, and
+// harness_logo fetches its monochrome PNG by hash.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 58;
+const HOME_GATEWAY_API_VERSION = 59;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -245,6 +247,26 @@ model HomeGatewaySession {
   // Since api 58: why the newest model, harness, effort or mode pick failed;
   // independent of failure, absent once dismissed or superseded by a newer pick.
   pick_failure?: HomeGatewayChatFailureKind;
+  // Since api 59: content hash of the session's agent logo, for harness_logo;
+  // absent when the agent has no logo.
+  agent_logo?: string;
+}
+
+// Since api 59: fetches the monochrome PNG of a harness logo the home offers, by hash.
+model HomeGatewayHarnessLogo {
+  cmd: "harness_logo";
+  request_id: string;
+  hash: string;
+}
+
+// Since api 59: monochrome black-alpha PNG (72 pixels square, base64) for hash,
+// or error when the home offers no harness with that hash.
+model HomeGatewayHarnessLogoResult {
+  event: "harness_logo_result";
+  request_id: string;
+  hash: string;
+  png_base64?: string;
+  error?: string;
 }
 
 // Since api 37: which of these ids name a closed session of the paired
@@ -261,12 +283,20 @@ model HomeGatewayClosedWorker {
   worker_seed: string;
 }
 
+// Since api 59: a closed session's agent logo content hash, for harness_logo.
+model HomeGatewayClosedLogo {
+  id: string;
+  agent_logo: string;
+}
+
 // error is absent on success. workers names those of closed that a bot started.
+// Since api 59, logos carries the agent_logo content hash of each closed session whose harness offers one.
 model HomeGatewaySessionsClosedResult {
   event: "sessions_closed_result";
   request_id: string;
   closed: string[];
   workers?: HomeGatewayClosedWorker[];
+  logos?: HomeGatewayClosedLogo[];
   error?: string;
 }
 
