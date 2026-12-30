@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Board never warned of undrawn items on a multi-frame paint",
+  "at": "2026-12-30T14:18:49.031Z",
+  "fixesBug": "b2ee6697073b69a512ee2f29d452b004c082001f"
+}
