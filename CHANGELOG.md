@@ -25,6 +25,12 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   remove a machine or end a group, Attn clears that machine or group from
   `delegation.routing` and from individual agents itself. You don't need to
   update any agent, and **Settings → Machines** asks you to confirm first.
+- **Settings shows what opens every kind of file.** **Settings → Files and
+  locations → Opening files** has a row for Markdown, plain text, code, pictures,
+  documents, videos and any other file, and names what opens it when you click a
+  link. You can now also choose the system app for pictures and plain text, and
+  Attn's editor for Markdown. Choices you saved before keep working. It needs
+  **Modules** in **Settings → Experimental**.
 
 ## [2026-12-29]
 

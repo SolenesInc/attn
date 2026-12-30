@@ -274,11 +274,28 @@ Configure how Attn opens files in **Settings → Files and locations**:
   when an agent hands you a Markdown file with its send-file tool, Attn opens it
   as a live-reloading tile beside the agent's terminal. Attn ignores file types
   it cannot show.
-- **File openers** (`file_openers`, per profile while `modules_enabled` is on):
-  available while **Modules** is on in **Settings → Experimental**. Picks what
-  opens each file type from `attn open`, a link, or a module, including files on
-  an outpost. A type appears once a module screen declares it or you choose an
-  opener for it.
+- **Opening files** (`file_openers`, per profile): available while **Modules** is
+  on in **Settings → Experimental**. Shows what opens each kind of file when you
+  click a link to it, including files on an outpost, and lets you change it
+  where there is a second choice:
+
+  | Kind | Opens in | Second choice |
+  |---|---|---|
+  | Markdown | A formatted page | Attn's editor |
+  | Plain text (`.txt`, `.text`) | Attn's editor | The system app |
+  | Code and data | Attn's editor | None |
+  | Pictures | Attn's gallery | The system app |
+  | Documents (`.pdf`, `.rst`) | The system app | None |
+  | Videos | On the Mac, Attn's player. `.webm` files, and every video on Linux, open in the system app | On the Mac, the system app, except for `.webm` |
+  | Any other file | Attn shows it in its folder | None |
+
+  The system app is the one your computer uses for that kind of file. A file type
+  that one of your own modules opens has a row of its own. If the module you
+  chose is gone, the row says so and names what opens those files instead.
+
+  `attn open` uses a module or Attn's player where one opens the file, and Attn's
+  editor where you chose it in place of something else. It shows any other file,
+  up to 1 MiB, as a Markdown page.
 
 ### Recordings
 

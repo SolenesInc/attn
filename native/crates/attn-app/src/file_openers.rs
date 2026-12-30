@@ -13,7 +13,7 @@ pub(crate) const CHOSEN: &str = "file_openers";
 const EFFECTIVE: &str = "file_openers.effective";
 pub(crate) const SYSTEM: &str = "system";
 pub(crate) const EDITOR: &str = "notebook";
-const VIDEO_PLAYER: &str = "video/player";
+pub(crate) const VIDEO_PLAYER: &str = "video/player";
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Hash)]
 #[serde(default)]

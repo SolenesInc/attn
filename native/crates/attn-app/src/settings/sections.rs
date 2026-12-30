@@ -97,7 +97,7 @@ pub(crate) const GROUPS: &[Group] = &[
                 Section::Desktop,
                 "Files and locations",
                 "",
-                "files locations projects directory projects folder repositories worktrees roots notebook folder knowledge base journal location editor executable terminal nvim file openers file types open with default module sent files tiles open markdown worktree cleanup worktree sweep idle worktrees idle days cleanup reclaim merged unfinished changes keep pin agent edits collab suggestions suggest apply notes",
+                "files locations projects directory projects folder repositories worktrees roots notebook folder knowledge base journal location editor executable terminal nvim opening files file openers file types open with system app gallery player pictures videos pdf default module sent files tiles open markdown worktree cleanup worktree sweep idle worktrees idle days cleanup reclaim merged unfinished changes keep pin agent edits collab suggestions suggest apply notes",
             ),
             item(
                 Section::Browser,

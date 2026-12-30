@@ -561,28 +561,46 @@ drive "A document's tile comes back after attn restarts and shows what the file 
   holds "$E" "New words."
   beside "$A"
 
-drive "With Modules on, a file type opens in the opener that the user chose, until the choice goes back to Default"
+drive "With Modules on, Opening files in Settings chooses what opens a kind of file, and goes back to what opened it before"
   home_of
   setting modules_enabled true
   setting file_openers ""
-  printf 'city,people\nLund,90\n' > "$H/cities.csv"
-  printf '# Cities\n\n[Table](cities.csv)\n' > "$H/cities.md"
+  cp native/crates/attn-app/assets/icon.png "$H/pic.png"
+  printf '# Cities\n\n[Pic](pic.png)\n' > "$H/cities.md"
   starts md-chooses "$H"
-  attn open "$H/cities.csv"
-  shows "tile.$(leaves | cut -d ' ' -f 2)"
-  leaves | grep -q tile-markdown || _fail "it did not open as a document" "$(leaves)"
-  tidy
-  attn settings set file_openers '{"csv": "notebook"}'
-  attn open "$H/cities.csv"
-  prints "opened $H/cities.csv"
-  _until _editor_shows cities.csv || _fail "no editor tile opened" "$(leaves)"
+  attn open "$H/cities.md"
+  tile_opens Cities
+  leaves | grep -q tile-markdown || _fail "it did not open as a formatted page" "$(leaves)"
   page desktop
-  press settings.file-opener.csv.default
+  named settings.file-opener.bmp.gallery "attn's gallery"
+  press settings.file-opener.bmp.system
+  is settings.file-opener.bmp.system checked
+  key escape
+  press pic.png
+  opened_with "[$H/pic.png]"
+  page desktop
+  press settings.file-opener.bmp.gallery
+  is settings.file-opener.bmp.gallery checked
+  key escape
+  press pic.png
+  shows gallery.picture.0
+  key escape
+  hides gallery.picture.0
+  tidy
+  page desktop
+  press settings.file-opener.md.notebook
+  becomes '{"attndoc":"notebook","markdown":"notebook","md":"notebook"}' ./attn settings get file_openers
+  key escape
+  attn open "$H/cities.md"
+  prints "opened $H/cities.md"
+  _until _editor_shows cities.md || _fail "no editor tile opened" "$(leaves)"
+  page desktop
+  press settings.file-opener.md.markdown
   becomes "[]" eval 'echo "[$(./attn settings get file_openers 2> /dev/null)]"'
   key escape
   tidy
-  attn open "$H/cities.csv"
-  leaves | grep -q tile-markdown || _fail "it did not open as a document" "$(leaves)"
+  attn open "$H/cities.md"
+  leaves | grep -q tile-markdown || _fail "it did not open as a formatted page" "$(leaves)"
 
 drive "Open in editor runs the configured editor in the agent's folder, or falls back to the editor from the app's environment"
   home_of
