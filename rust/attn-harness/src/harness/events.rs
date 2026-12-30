@@ -40,7 +40,6 @@ pub struct TurnEvent {
     pub status: bool,
     pub detail: String,
     pub stop: Option<Stop>,
-    pub completion: i64,
     pub said: Option<String>,
     /// The run ended with nothing for the person to read.
     pub silent: bool,

@@ -47,16 +47,14 @@ impl Daemon {
             .across_profiles("replays a pending conversation monitor by session id")
             .session_conversation(id)
             .await;
-        launch.conversation.native_id = held.native_id;
-        launch.conversation.transcript_path = held.transcript_path;
-        launch.conversation.forked = false;
-        let records = self.store.session_runtime_records(id).await;
-        if !records.home_id.is_empty() {
-            launch.conversation.native_id = records.conversation_native_id;
-            launch.conversation.transcript_path = records.conversation_transcript_path;
-        }
-        if let Ok(cost) = self.store.session_cost_checkpoint(id).await {
-            launch.cost = cost;
+        launch.record.conversation.native_id = held.native_id;
+        launch.record.conversation.transcript_path = held.transcript_path;
+        launch.record.conversation.forked = false;
+        if let Some(loaded) = self.store.load_runtime_record(id).await {
+            if !loaded.home_id.is_empty() {
+                launch.record.conversation = loaded.record.conversation;
+            }
+            launch.record.cost = loaded.record.cost;
         }
         let links = Arc::new(self.recorded_links(id).await);
         let copied = self.copied_session(id).await;
@@ -65,7 +63,7 @@ impl Daemon {
         let start = Start {
             session: id.into(),
             terminal: terminal.into(),
-            conversation: launch.conversation.native_id.clone(),
+            conversation: launch.record.conversation.native_id.clone(),
             linked: launch.lifetime == Some(Lifetime::InServer),
             candidate: None,
             saved: View::default(),

@@ -1,12 +1,15 @@
 use std::time::SystemTime;
 
 use attn_git::git::BranchInfo;
+use attn_harness::runtime::{
+    ConversationObservation, RunRecordExtra, RuntimeCore, RuntimeRecord, decode_stored_json,
+};
 use attn_protocol::Session;
 use attn_rt::golang;
 use attn_store::{
     ActiveAgentDriverRun, AgentDriverReportCursor, ChatHarness, KeptConversation, LaunchIntent,
     Result, SessionActivity, SessionConversation, SessionCostWrite, SessionExitScreen,
-    SessionExitWrite, SessionLaunch, SessionRuntimeBundle, SessionRuntimeState, Store, TurnStamps,
+    SessionExitWrite, SessionLaunch, SessionRuntimeBundle, Store, TurnStamps,
 };
 use serde_json::{Value, json};
 
@@ -51,43 +54,56 @@ fn given_cursor(given: &Fields) -> AgentDriverReportCursor {
     }
 }
 
-fn given_runtime(given: &Fields) -> SessionRuntimeState {
+fn given_runtime(given: &Fields) -> RuntimeRecord {
     let (turn, branch) = (given.inner("Turn"), given.inner("Branch"));
-    SessionRuntimeState {
-        live: given.flag("Live"),
-        state: given.text("State"),
-        since: given.at("Since"),
-        updated: given.at("Updated"),
-        turn: TurnStamps {
-            opened_at: turn.at("OpenedAt"),
-            settled_at: turn.at("SettledAt"),
-            snoozed_until: turn.at("SnoozedUntil"),
-            agent_at: turn.at("AgentAt"),
-            requested_at: turn.at("RequestedAt"),
-            capture_at: turn.at("CaptureAt"),
+    let driver = given_cursor(&given.inner("Driver"));
+    RuntimeRecord {
+        core: RuntimeCore {
+            live: given.flag("Live"),
+            state: given.text("State"),
+            state_since: given.at("Since"),
+            state_updated: given.at("Updated"),
+            turn: TurnStamps {
+                opened_at: turn.at("OpenedAt"),
+                settled_at: turn.at("SettledAt"),
+                snoozed_until: turn.at("SnoozedUntil"),
+                agent_at: turn.at("AgentAt"),
+                requested_at: turn.at("RequestedAt"),
+                capture_at: turn.at("CaptureAt"),
+                ..TurnStamps::default()
+            },
+            last_model_request_at: given.at("LastModelRequestAt"),
+            driver_run_id: driver.run_id,
+            driver_path: given.text("DriverTranscript"),
+            branch: BranchInfo {
+                branch: branch.text("Branch"),
+                is_worktree: branch.flag("IsWorktree"),
+                main_repo: branch.text("MainRepo"),
+                repository: branch.text("Repository"),
+                origin: branch.text("Origin"),
+            },
+            harness_title: given.text("HarnessTitle"),
+            last_seen: given.at("LastSeen"),
+            notification_stop: given.flag("NotificationStop"),
+            failure: given.text("Failure"),
+            pick_failure: given.text("PickFailure"),
+            ..RuntimeCore::default()
         },
-        last_model_request_at: given.at("LastModelRequestAt"),
-        driver: given_cursor(&given.inner("Driver")),
-        driver_metadata: given.text("DriverMetadata"),
-        driver_transcript: given.text("DriverTranscript"),
-        branch: BranchInfo {
-            branch: branch.text("Branch"),
-            is_worktree: branch.flag("IsWorktree"),
-            main_repo: branch.text("MainRepo"),
-            repository: branch.text("Repository"),
-            origin: branch.text("Origin"),
-        },
-        harness_title: given.text("HarnessTitle"),
-        last_seen: given.at("LastSeen"),
-        pull_requests: given.text("PullRequests"),
-        conversation_native_id: given.text("ConversationNativeID"),
-        conversation_transcript_path: given.text("ConversationTranscriptPath"),
-        server_completion: given.number("ServerCompletion"),
-        background: given.text("Background"),
-        notification_stop: given.flag("NotificationStop"),
         judged_through: given.at("JudgedThrough"),
-        failure: given.text("Failure"),
-        pick_failure: given.text("PickFailure"),
+        conversation: ConversationObservation {
+            native_id: given.text("ConversationNativeID"),
+            transcript_path: given.text("ConversationTranscriptPath"),
+            forked: false,
+        },
+        run_record_extra: RunRecordExtra {
+            route: driver.route,
+            owner: driver.plugin_name,
+            sequence: driver.seq,
+            note: given.text("DriverMetadata"),
+        },
+        pull_requests: decode_stored_json(&given.text("PullRequests")),
+        background: decode_stored_json(&given.text("Background")),
+        ..RuntimeRecord::default()
     }
 }
 
@@ -605,15 +621,18 @@ async fn runtime(
             store.mark_session_recoverable(&id, at).await.and_then(told)
         }
         "SessionRuntimeRecords" => {
-            let of = store.session_runtime_records(&given.text()).await;
+            let of = store
+                .load_runtime_record(&given.text())
+                .await
+                .unwrap_or_default();
             Ok(json!({
-                "live": of.live, "agent": of.agent, "pending_conversations": of.pending_conversations,
-                "pull_requests": of.pull_requests, "file_reports": of.file_reports,
-                "home_id": of.home_id, "conversation_native_id": of.conversation_native_id,
-                "conversation_transcript_path": of.conversation_transcript_path,
-                "server_completion": of.server_completion, "background": of.background,
-                "notification_stop": of.notification_stop, "judged_through": time(of.judged_through),
-                "failure": of.failure, "pick_failure": of.pick_failure,
+                "live": of.record.core.live, "agent": of.agent, "pending_conversations": of.pending_conversations,
+                "pull_requests": of.record.encode_pull_requests(), "file_reports": of.record.encode_file_reports(),
+                "home_id": of.home_id, "conversation_native_id": of.record.conversation.native_id,
+                "conversation_transcript_path": of.record.conversation.transcript_path,
+                "server_completion": 0, "background": of.record.encode_background(),
+                "notification_stop": of.record.core.notification_stop, "judged_through": time(of.record.judged_through),
+                "failure": of.record.core.failure, "pick_failure": of.record.core.pick_failure,
             }))
         }
         "HasSessionRuntime" => told(store.has_session_runtime(&given.text()).await),

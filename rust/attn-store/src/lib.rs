@@ -224,8 +224,7 @@ pub use session_ledger::{
 pub use session_pull_requests::{SessionPullRequestRecord, SessionPullRequestStatus};
 pub use session_routings::RoutingFacts;
 pub use session_runtime::{
-    SessionCostWrite, SessionExitWrite, SessionRuntimeBundle, SessionRuntimeRecords,
-    SessionRuntimeState,
+    LoadedRuntime, SessionCostWrite, SessionExitWrite, SessionRuntimeBundle,
 };
 pub use sql::Row;
 pub use started::{StartOutcome, StartedConversation};

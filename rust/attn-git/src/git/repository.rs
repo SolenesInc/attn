@@ -6,7 +6,6 @@ use std::os::unix::fs::MetadataExt;
 use attn_rt::CancelCtx;
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::filepath::{base, clean, dir, eval_symlinks, is_abs, join};
-use serde::{Deserialize, Serialize};
 
 use super::command::{Client, Operation, trimmed};
 use super::expand_path;
@@ -56,15 +55,7 @@ pub(super) async fn canonical(path: &str) -> String {
     files::outside(move |fs| canonicalize_path(fs, &path)).await
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "PascalCase", default)]
-pub struct BranchInfo {
-    pub branch: String,
-    pub is_worktree: bool,
-    pub main_repo: String,
-    pub repository: String,
-    pub origin: String,
-}
+pub use attn_foundation::branch::BranchInfo;
 
 const REDIRECTS: [&str; 7] = [
     "GIT_DIR",

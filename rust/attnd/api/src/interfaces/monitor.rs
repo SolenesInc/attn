@@ -159,7 +159,6 @@ pub trait MonitorInterface {
     async fn monitor_launch(&self, session: &str) -> Launch;
     async fn forget_monitor(&self, session: &str);
     fn kick_monitor_terminals(self: &Arc<Self>);
-    async fn stored_monitor_view(&self, id: &str) -> Option<View>;
     fn monitor_profile_owner(&self, job: &Job, subject: &str) -> Option<String>;
     fn record_state_observation(&self, session: &str, observed: Observation);
     fn trace_state_veto(&self, session: &str, origin: Origin, claim: &str, reason: &str);

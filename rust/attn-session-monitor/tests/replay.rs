@@ -590,6 +590,30 @@ impl Replayer {
     }
 
     fn launch(&self, value: &Value) -> Launch {
+        let mut record = attn_session_monitor::RuntimeRecord {
+            core: attn_session_monitor::RuntimeCore {
+                branch: self.branch(&value["Branch"]),
+                harness_title: self.text(&value["HarnessTitle"]),
+                state: text(&value["State"]),
+                state_since: self.at(&value["StateSince"]),
+                state_updated: self.at(&value["StateUpdated"]),
+                last_model_request_at: self.at(&value["LastModelRequestAt"]),
+                turn: self.turn(&value["Turn"]),
+                last_seen: self.at(&value["LastSeen"]),
+                notification_stop: yes(&value["NotificationStop"]),
+                ..attn_session_monitor::RuntimeCore::default()
+            },
+            cost: self.stored(&value["Cost"]),
+            exit: stated(&value["Exit"], |exit| self.exit(exit)),
+            conversation: self.observation(&value["Conversation"]),
+            judged_through: self.at(&value["JudgedThrough"]),
+            background: Background {
+                reported: yes(&value["Background"]["Reported"]),
+                tasks: Vec::new(),
+            },
+            ..attn_session_monitor::RuntimeRecord::default()
+        };
+        record.set_run_record(self.run_record(&value["RunRecord"]));
         Launch {
             known: yes(&value["Known"]),
             agent: text(&value["Agent"]),
@@ -597,18 +621,7 @@ impl Replayer {
             lifetime: Lifetime::read(&text(&value["Lifetime"])),
             started_at: self.at(&value["StartedAt"]),
             directory: self.text(&value["Directory"]),
-            branch: self.branch(&value["Branch"]),
-            harness_title: self.text(&value["HarnessTitle"]),
-            state: text(&value["State"]),
-            state_since: self.at(&value["StateSince"]),
-            state_updated: self.at(&value["StateUpdated"]),
-            last_model_request_at: self.at(&value["LastModelRequestAt"]),
-            turn: self.turn(&value["Turn"]),
-            run_record: self.run_record(&value["RunRecord"]),
-            cost: self.stored(&value["Cost"]),
-            exit: stated(&value["Exit"], |exit| self.exit(exit)),
-            conversation: self.observation(&value["Conversation"]),
-            last_seen: self.at(&value["LastSeen"]),
+            record,
             pending_conversations: list(&value["PendingConversations"], |saved| {
                 SavedConversation {
                     conversation: self.conversation_of(&saved["Conversation"]),
@@ -625,14 +638,6 @@ impl Replayer {
                     }),
                 }
             }),
-            server_completion: number(&value["ServerCompletion"]),
-            judged_through: self.at(&value["JudgedThrough"]),
-            background: Background {
-                reported: yes(&value["Background"]["Reported"]),
-                tasks: Vec::new(),
-            },
-            notification_stop: yes(&value["NotificationStop"]),
-            ..Launch::default()
         }
     }
 
@@ -796,7 +801,6 @@ impl Replayer {
                 detail: self.text(&value["Origin"]["Detail"]),
                 observed_at: self.at(&value["Origin"]["ObservedAt"]),
             },
-            server_completion: number(&value["ServerCompletion"]),
             judged_through: self.at(&value["JudgedThrough"]),
             ..Change::new(text(&value["State"]), cause)
         }
@@ -1440,7 +1444,7 @@ impl Home for ReplayedHome {
                 "conversation": view.conversation.observation.native_id,
                 "pending": view.pending_conversation.observation.native_id, "live": view.live,
                 "awaiting": view.awaiting_harness, "prompt owed": view.initial_prompt_owed,
-                "completion": view.server_completion, "background": view.background_tasks.len(),
+                "completion": 0, "background": view.background_tasks.len(),
                 "branch": view.branch.branch,
             }),
         );

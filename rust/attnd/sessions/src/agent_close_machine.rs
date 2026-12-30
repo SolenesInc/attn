@@ -9,7 +9,6 @@ use attn_rt::{CancelCtx, pausepoint};
 use attn_session_monitor::RunRecord;
 use attn_store::AgentDriverReportCursor;
 use futures_util::future::BoxFuture;
-use serde::{Deserialize, Serialize};
 
 use crate::prelude::*;
 use attnd_base::machines::awaited::outpost_lost;
@@ -34,28 +33,8 @@ pub fn register(f: &mut Features) {
     f.commands.machine(false, Daemon::close_agent_machine);
 }
 
-/// A run, as the home and the machine give it to each other.
-#[derive(Default, Serialize, Deserialize)]
-#[serde(rename_all = "PascalCase", default)]
-struct DriverRun {
-    route: String,
-    owner: String,
-    #[serde(rename = "ID")]
-    id: String,
-    sequence: u64,
-    note: String,
-    path: String,
-}
-
 pub fn encode_run(run: RunRecord) -> Result<String, serde_json::Error> {
-    serde_json::to_string(&DriverRun {
-        route: run.route,
-        owner: run.owner,
-        id: run.id,
-        sequence: run.sequence,
-        note: run.note,
-        path: run.path,
-    })
+    serde_json::to_string(&run)
 }
 
 pub fn encode_cursor(run: &AgentDriverReportCursor) -> Result<String, serde_json::Error> {
@@ -72,15 +51,7 @@ pub fn decode_run(driver: Option<&str>) -> Result<RunRecord, serde_json::Error> 
     let Some(driver) = driver else {
         return Ok(RunRecord::default());
     };
-    let run: DriverRun = serde_json::from_str(driver)?;
-    Ok(RunRecord {
-        route: run.route,
-        owner: run.owner,
-        id: run.id,
-        sequence: run.sequence,
-        note: run.note,
-        path: run.path,
-    })
+    serde_json::from_str(driver)
 }
 
 #[methods]

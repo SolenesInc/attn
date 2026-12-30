@@ -5,6 +5,8 @@ pub mod chat_commands;
 pub mod chatlog;
 pub mod harness;
 pub mod headless;
+pub mod moment;
+pub mod runtime;
 pub mod sessionstate;
 pub mod timeline;
 

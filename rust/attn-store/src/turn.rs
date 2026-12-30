@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::time::SystemTime;
 
 use attn_harness::attention;
+pub use attn_harness::runtime::TurnStamps;
 use attn_protocol::{Session, SessionID};
 use attn_rt::golang;
 use rusqlite::{Connection, ToSql, params};
@@ -11,16 +12,6 @@ use crate::files::Files;
 use crate::sql::{Row, Sql};
 use crate::store::Store;
 use crate::timestamps::{parse_store_time, turn_stamp};
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct TurnStamps {
-    pub opened_at: Option<SystemTime>,
-    pub settled_at: Option<SystemTime>,
-    pub snoozed_until: Option<SystemTime>,
-    pub agent_at: Option<SystemTime>,
-    pub requested_at: Option<SystemTime>,
-    pub capture_at: Option<SystemTime>,
-}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct TurnOpening {
@@ -88,6 +79,7 @@ impl Files<'_> {
                 agent_at: stamp(row, 3)?,
                 requested_at: stamp(row, 4)?,
                 capture_at: stamp(row, 5)?,
+                ..TurnStamps::default()
             })
         };
         let read = self.of_runtime(id).0.one(

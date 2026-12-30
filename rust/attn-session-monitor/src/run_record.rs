@@ -6,7 +6,7 @@ use attn_rt::BoxFuture;
 use attn_terminals::ptybackend::ExitInfo;
 
 use crate::registry::{LaunchGate, Monitor};
-use crate::view::RunRecord;
+use attn_harness::runtime::RunRecord;
 
 /// The launch that a harness goes on with, and the run it replaced.
 #[derive(Clone, Debug, Default)]

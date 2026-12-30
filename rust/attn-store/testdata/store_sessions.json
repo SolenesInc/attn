@@ -167,7 +167,7 @@
       "host": "box",
       "id": "odd",
       "kind": "terminal",
-      "label": "a�b",
+      "label": "a\ufffdb",
       "last_seen": "",
       "profile_id": "profile-work",
       "state": "launching",
@@ -257,7 +257,7 @@
        "host": "box",
        "id": "odd",
        "kind": "terminal",
-       "label": "a�b",
+       "label": "a\ufffdb",
        "last_seen": "",
        "profile_id": "profile-work",
        "state": "launching",
@@ -377,7 +377,7 @@
        "host": "box",
        "id": "odd",
        "kind": "terminal",
-       "label": "a�b",
+       "label": "a\ufffdb",
        "last_seen": "",
        "profile_id": "profile-work",
        "state": "launching",
@@ -455,7 +455,7 @@
      ],
      "answer": {
       "harness_title": "",
-      "user_label": "a�b"
+      "user_label": "a\ufffdb"
      }
     },
     {
@@ -693,7 +693,7 @@
        "host": "box",
        "id": "odd",
        "kind": "terminal",
-       "label": "a�b",
+       "label": "a\ufffdb",
        "last_seen": "",
        "profile_id": "profile-work",
        "state": "launching",
@@ -784,7 +784,7 @@
        "host": "box",
        "id": "odd",
        "kind": "terminal",
-       "label": "a�b",
+       "label": "a\ufffdb",
        "last_seen": "",
        "profile_id": "profile-work",
        "state": "launching",
@@ -1201,7 +1201,7 @@
       "here",
       {
        "Runtime": {
-        "Background": "bg",
+        "Background": "{\"reported\":true}",
         "Branch": {
          "Branch": "topic",
          "IsWorktree": true,
@@ -1225,8 +1225,8 @@
         "LastSeen": "2025-02-01T10:00:04Z",
         "Live": true,
         "NotificationStop": true,
-        "PullRequests": "[1]",
-        "ServerCompletion": 5,
+        "PullRequests": "{\"o/r#1\":{\"Repository\":\"o/r\",\"Number\":1,\"URL\":\"https://github.com/o/r/pull/1\",\"Sequence\":0}}",
+        "ServerCompletion": 0,
         "Since": "2025-02-01T10:00:01Z",
         "State": "working",
         "Turn": {
@@ -1306,7 +1306,7 @@
       "gone",
       {
        "Runtime": {
-        "Background": "bg",
+        "Background": "{\"reported\":true}",
         "Branch": {
          "Branch": "topic",
          "IsWorktree": true,
@@ -1330,8 +1330,8 @@
         "LastSeen": "2025-02-01T10:00:04Z",
         "Live": true,
         "NotificationStop": true,
-        "PullRequests": "[1]",
-        "ServerCompletion": 5,
+        "PullRequests": "{\"o/r#1\":{\"Repository\":\"o/r\",\"Number\":1,\"URL\":\"https://github.com/o/r/pull/1\",\"Sequence\":0}}",
+        "ServerCompletion": 0,
         "Since": "2025-02-01T10:00:01Z",
         "State": "working",
         "Turn": {
@@ -1514,7 +1514,7 @@
       "copy",
       {
        "Runtime": {
-        "Background": "bg",
+        "Background": "{\"reported\":true}",
         "Branch": {
          "Branch": "topic",
          "IsWorktree": true,
@@ -1538,8 +1538,8 @@
         "LastSeen": "2025-02-01T10:00:04Z",
         "Live": true,
         "NotificationStop": true,
-        "PullRequests": "[1]",
-        "ServerCompletion": 5,
+        "PullRequests": "{\"o/r#1\":{\"Repository\":\"o/r\",\"Number\":1,\"URL\":\"https://github.com/o/r/pull/1\",\"Sequence\":0}}",
+        "ServerCompletion": 0,
         "Since": "2025-02-01T10:00:01Z",
         "State": "working",
         "Turn": {
@@ -1910,7 +1910,7 @@
       "agent_driver_run_id": "run-9",
       "agent_driver_transcript_path": "/d/9",
       "agent_metadata": "{}",
-      "background": "bg",
+      "background": "{\"reported\":true}",
       "branch": "topic",
       "conversation_native_id": "n-1",
       "conversation_transcript_path": "/n/1",
@@ -1926,10 +1926,10 @@
       "notification_stop": 1,
       "pending_conversations": "",
       "pick_failure": "",
-      "pull_requests": "[1]",
+      "pull_requests": "{\"o/r#1\":{\"Repository\":\"o/r\",\"Number\":1,\"URL\":\"https://github.com/o/r/pull/1\",\"Sequence\":0}}",
       "repository": "app",
       "repository_origin": "git@x:app",
-      "server_completion": 5,
+      "server_completion": 0,
       "session_cost_json": "",
       "session_id": "here",
       "state": "working",
@@ -2856,8 +2856,8 @@
     {
      "op": "SessionLabelIsPlaceholder",
      "args": [
-      "éééééééééééééééééééééééééééééééééééééééééééééééé",
-      "/srv/éééééééééééééééééééééééééééééééééééééééééééééééé",
+      "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9",
+      "/srv/\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9",
       "x"
      ],
      "answer": true
@@ -2865,8 +2865,8 @@
     {
      "op": "SessionLabelIsPlaceholder",
      "args": [
-      "ééééééééééééééééééééééééééééééééééééééééééééééé",
-      "/srv/éééééééééééééééééééééééééééééééééééééééééééééééé",
+      "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9",
+      "/srv/\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9",
       "x"
      ],
      "answer": false
@@ -2874,8 +2874,8 @@
     {
      "op": "SessionLabelIsPlaceholder",
      "args": [
-      "ééééééééééééééééééééééééééééééééééééééééééééééééé",
-      "/srv/ééééééééééééééééééééééééééééééééééééééééééééééééé",
+      "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9",
+      "/srv/\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9",
       "x"
      ],
      "answer": true
@@ -2883,8 +2883,8 @@
     {
      "op": "SessionLabelIsPlaceholder",
      "args": [
-      "éééééééééééééééééééééééééééééééééééééééééééééééé",
-      "/srv/ééééééééééééééééééééééééééééééééééééééééééééééééé",
+      "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9",
+      "/srv/\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9",
       "x"
      ],
      "answer": true
@@ -2892,8 +2892,8 @@
     {
      "op": "SessionLabelIsPlaceholder",
      "args": [
-      "éééééééééééééééééééééééééééééééééééééééééééé",
-      "/srv/éééééééééééééééééééééééééééééééééééééééééééé._ \ttail",
+      "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9",
+      "/srv/\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9._ \ttail",
       "x"
      ],
      "answer": true
@@ -2946,7 +2946,7 @@
       "exited_at": "2025-01-01T00:00:00Z",
       "rows": 24,
       "session_id": "here",
-      "text": "a�b"
+      "text": "a\ufffdb"
      }
     },
     {
@@ -2964,7 +2964,7 @@
        "deleted_by": "",
        "released_at": null,
        "resume_id": "c-odd",
-       "source_path": "/a�b",
+       "source_path": "/a\ufffdb",
        "stored_bytes": 1
       },
       true
@@ -2982,7 +2982,7 @@
        "deleted_by": "",
        "released_at": null,
        "resume_id": "c-odd",
-       "source_path": "/a�b",
+       "source_path": "/a\ufffdb",
        "stored_bytes": 1
       }
      ]
@@ -3144,7 +3144,7 @@
      "op": "AddCheckedUnlessTeardown",
      "args": [
       {
-       "agent": " Claude ",
+       "agent": " Claude\u00a0",
        "command_terminal": true,
        "directory": "/srv/new",
        "host": "box",
@@ -6291,7 +6291,7 @@
       "copy",
       {
        "Runtime": {
-        "Background": "bg",
+        "Background": "{\"reported\":true}",
         "Branch": {
          "Branch": "topic",
          "IsWorktree": true,
@@ -6315,8 +6315,8 @@
         "LastSeen": "2025-02-01T10:00:04Z",
         "Live": true,
         "NotificationStop": true,
-        "PullRequests": "[1]",
-        "ServerCompletion": 5,
+        "PullRequests": "{\"o/r#1\":{\"Repository\":\"o/r\",\"Number\":1,\"URL\":\"https://github.com/o/r/pull/1\",\"Sequence\":0}}",
+        "ServerCompletion": 0,
         "Since": "2025-02-01T10:00:01Z",
         "State": "working",
         "Turn": {
@@ -6422,7 +6422,7 @@
       "agent_driver_run_id": "run-9",
       "agent_driver_transcript_path": "/d/9",
       "agent_metadata": "{}",
-      "background": "bg",
+      "background": "{\"reported\":true}",
       "branch": "topic",
       "conversation_native_id": "n-1",
       "conversation_transcript_path": "/n/1",
@@ -6438,10 +6438,10 @@
       "notification_stop": 1,
       "pending_conversations": "",
       "pick_failure": "",
-      "pull_requests": "[1]",
+      "pull_requests": "{\"o/r#1\":{\"Repository\":\"o/r\",\"Number\":1,\"URL\":\"https://github.com/o/r/pull/1\",\"Sequence\":0}}",
       "repository": "app",
       "repository_origin": "git@x:app",
-      "server_completion": 5,
+      "server_completion": 0,
       "session_cost_json": "",
       "session_id": "copy",
       "state": "working",
@@ -9143,7 +9143,7 @@
       "here"
      ],
      "answer": {
-      "agent": "",
+      "agent": "claude",
       "background": "",
       "conversation_native_id": "",
       "conversation_transcript_path": "",
@@ -9227,9 +9227,9 @@
          "Text": "bye <1>\n"
         }
        },
-       "FileReports": "[2]",
+       "FileReports": "{\"Sent\":{\"/a\":{\"Sequence\":2,\"At\":\"0001-01-01T00:00:00Z\"}}}",
        "Runtime": {
-        "Background": "bg",
+        "Background": "{\"reported\":true}",
         "Branch": {
          "Branch": "topic",
          "IsWorktree": true,
@@ -9253,8 +9253,8 @@
         "LastSeen": "2025-02-01T10:00:04Z",
         "Live": true,
         "NotificationStop": true,
-        "PullRequests": "[1]",
-        "ServerCompletion": 5,
+        "PullRequests": "{\"o/r#1\":{\"Repository\":\"o/r\",\"Number\":1,\"URL\":\"https://github.com/o/r/pull/1\",\"Sequence\":0}}",
+        "ServerCompletion": 0,
         "Since": "2025-02-01T10:00:01Z",
         "State": "working",
         "Turn": {
@@ -9340,19 +9340,19 @@
      ],
      "answer": {
       "agent": "claude",
-      "background": "bg",
+      "background": "{\"reported\":true}",
       "conversation_native_id": "n-1",
       "conversation_transcript_path": "/n/1",
       "failure": "",
-      "file_reports": "[2]",
+      "file_reports": "{\"Sent\":{\"/a\":{\"Sequence\":2,\"At\":\"0001-01-01T00:00:00Z\"}}}",
       "home_id": "",
       "judged_through": "2025-02-01T10:00:03.000000000Z",
       "live": true,
       "notification_stop": true,
       "pending_conversations": "",
       "pick_failure": "",
-      "pull_requests": "[1]",
-      "server_completion": 5
+      "pull_requests": "{\"o/r#1\":{\"Repository\":\"o/r\",\"Number\":1,\"URL\":\"https://github.com/o/r/pull/1\",\"Sequence\":0}}",
+      "server_completion": 0
      }
     },
     {
@@ -9484,12 +9484,12 @@
        "agent_driver_run_id": "run-9",
        "agent_driver_transcript_path": "/d/9",
        "agent_metadata": "{}",
-       "background": "bg",
+       "background": "{\"reported\":true}",
        "branch": "topic",
        "conversation_native_id": "n-1",
        "conversation_transcript_path": "/n/1",
        "failure": "",
-       "file_reports": "[2]",
+       "file_reports": "{\"Sent\":{\"/a\":{\"Sequence\":2,\"At\":\"0001-01-01T00:00:00Z\"}}}",
        "harness_title": "Title <2>",
        "is_worktree": 1,
        "judged_through": "2025-02-01T10:00:03.000000000Z",
@@ -9500,10 +9500,10 @@
        "notification_stop": 1,
        "pending_conversations": "",
        "pick_failure": "",
-       "pull_requests": "[1]",
+       "pull_requests": "{\"o/r#1\":{\"Repository\":\"o/r\",\"Number\":1,\"URL\":\"https://github.com/o/r/pull/1\",\"Sequence\":0}}",
        "repository": "app",
        "repository_origin": "git@x:app",
-       "server_completion": 5,
+       "server_completion": 0,
        "session_cost_json": "{\"initialized\":true,\"sources\":{\"main\":{\"root\":true,\"cursor\":\"c\",\"ledger\":{\"agent|a\":{\"input_tokens\":1,\"output_tokens\":0,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0}}}}}",
        "session_id": "here",
        "state": "working",
@@ -9673,12 +9673,12 @@
        "agent_driver_run_id": "run-9",
        "agent_driver_transcript_path": "/d/9",
        "agent_metadata": "{}",
-       "background": "bg",
+       "background": "{\"reported\":true}",
        "branch": "topic",
        "conversation_native_id": "n-1",
        "conversation_transcript_path": "/n/1",
        "failure": "",
-       "file_reports": "[2]",
+       "file_reports": "{\"Sent\":{\"/a\":{\"Sequence\":2,\"At\":\"0001-01-01T00:00:00Z\"}}}",
        "harness_title": "Title <2>",
        "is_worktree": 1,
        "judged_through": "2025-02-01T10:00:03.000000000Z",
@@ -9689,10 +9689,10 @@
        "notification_stop": 1,
        "pending_conversations": "",
        "pick_failure": "",
-       "pull_requests": "[1]",
+       "pull_requests": "{\"o/r#1\":{\"Repository\":\"o/r\",\"Number\":1,\"URL\":\"https://github.com/o/r/pull/1\",\"Sequence\":0}}",
        "repository": "app",
        "repository_origin": "git@x:app",
-       "server_completion": 5,
+       "server_completion": 0,
        "session_cost_json": "{\"initialized\":true,\"sources\":{\"main\":{\"root\":true,\"cursor\":\"c\",\"ledger\":{\"agent|a\":{\"input_tokens\":1,\"output_tokens\":0,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0}}}}}",
        "session_id": "here",
        "state": "working",
@@ -9730,7 +9730,7 @@
         "Durable": false
        },
        "Runtime": {
-        "Background": "bg",
+        "Background": "{\"reported\":true}",
         "Branch": {
          "Branch": "topic",
          "IsWorktree": true,
@@ -9754,8 +9754,8 @@
         "LastSeen": "0001-01-01T00:00:00Z",
         "Live": true,
         "NotificationStop": true,
-        "PullRequests": "[1]",
-        "ServerCompletion": 5,
+        "PullRequests": "{\"o/r#1\":{\"Repository\":\"o/r\",\"Number\":1,\"URL\":\"https://github.com/o/r/pull/1\",\"Sequence\":0}}",
+        "ServerCompletion": 0,
         "Since": "0001-01-01T00:00:00Z",
         "State": "idle",
         "Turn": {},
@@ -9989,7 +9989,7 @@
         }
        },
        "Runtime": {
-        "Background": "bg",
+        "Background": "{\"reported\":true}",
         "Branch": {
          "Branch": "topic",
          "IsWorktree": true,
@@ -10013,8 +10013,8 @@
         "LastSeen": "2025-02-01T10:00:04Z",
         "Live": true,
         "NotificationStop": true,
-        "PullRequests": "[1]",
-        "ServerCompletion": 5,
+        "PullRequests": "{\"o/r#1\":{\"Repository\":\"o/r\",\"Number\":1,\"URL\":\"https://github.com/o/r/pull/1\",\"Sequence\":0}}",
+        "ServerCompletion": 0,
         "Since": "2025-02-01T10:00:01Z",
         "State": "working",
         "Turn": {
@@ -10066,7 +10066,7 @@
         "Durable": true
        },
        "Runtime": {
-        "Background": "bg",
+        "Background": "{\"reported\":true}",
         "Branch": {
          "Branch": "topic",
          "IsWorktree": true,
@@ -10090,8 +10090,8 @@
         "LastSeen": "2025-02-01T10:00:04Z",
         "Live": true,
         "NotificationStop": true,
-        "PullRequests": "[1]",
-        "ServerCompletion": 5,
+        "PullRequests": "{\"o/r#1\":{\"Repository\":\"o/r\",\"Number\":1,\"URL\":\"https://github.com/o/r/pull/1\",\"Sequence\":0}}",
+        "ServerCompletion": 0,
         "Since": "2025-02-01T10:00:01Z",
         "State": "working",
         "Turn": {
@@ -10125,7 +10125,7 @@
      "args": [
       "nobody",
       {
-       "FileReports": "x"
+       "FileReports": "{\"Sent\":{\"/x\":{\"Sequence\":1,\"At\":\"0001-01-01T00:00:00Z\"}}}"
       },
       [],
       "2025-02-01T10:00:30Z",
@@ -10144,7 +10144,7 @@
      "args": [
       "chat",
       {
-       "FileReports": "x"
+       "FileReports": "{\"Sent\":{\"/x\":{\"Sequence\":1,\"At\":\"0001-01-01T00:00:00Z\"}}}"
       },
       [],
       "2025-02-01T10:00:30Z",
@@ -10216,7 +10216,7 @@
       "chat",
       {
        "Runtime": {
-        "Background": "bg",
+        "Background": "{\"reported\":true}",
         "Branch": {
          "Branch": "topic",
          "IsWorktree": true,
@@ -10237,8 +10237,8 @@
         "LastSeen": "2025-02-01T10:00:04Z",
         "Live": true,
         "NotificationStop": true,
-        "PullRequests": "[1]",
-        "ServerCompletion": 5,
+        "PullRequests": "{\"o/r#1\":{\"Repository\":\"o/r\",\"Number\":1,\"URL\":\"https://github.com/o/r/pull/1\",\"Sequence\":0}}",
+        "ServerCompletion": 0,
         "Since": "2025-02-01T10:00:01Z",
         "State": "working",
         "Turn": {
@@ -10272,7 +10272,7 @@
       "chat",
       {
        "Runtime": {
-        "Background": "bg",
+        "Background": "{\"reported\":true}",
         "Branch": {
          "Branch": "topic",
          "IsWorktree": true,
@@ -10293,8 +10293,8 @@
         "LastSeen": "2025-02-01T10:00:04Z",
         "Live": true,
         "NotificationStop": true,
-        "PullRequests": "[1]",
-        "ServerCompletion": 5,
+        "PullRequests": "{\"o/r#1\":{\"Repository\":\"o/r\",\"Number\":1,\"URL\":\"https://github.com/o/r/pull/1\",\"Sequence\":0}}",
+        "ServerCompletion": 0,
         "Since": "2025-02-01T10:00:01Z",
         "State": "working",
         "Turn": {
@@ -10492,12 +10492,12 @@
       "agent_driver_run_id": "",
       "agent_driver_transcript_path": "/d/9",
       "agent_metadata": "{}",
-      "background": "bg",
+      "background": "{\"reported\":true}",
       "branch": "topic",
       "conversation_native_id": "n-1",
       "conversation_transcript_path": "/n/1",
       "failure": "",
-      "file_reports": "x",
+      "file_reports": "{\"Sent\":{\"/x\":{\"Sequence\":1,\"At\":\"0001-01-01T00:00:00Z\"}}}",
       "harness_title": "Title <2>",
       "is_worktree": 1,
       "judged_through": "2025-02-01T10:00:03.000000000Z",
@@ -10508,10 +10508,10 @@
       "notification_stop": 1,
       "pending_conversations": "",
       "pick_failure": "",
-      "pull_requests": "[1]",
+      "pull_requests": "{\"o/r#1\":{\"Repository\":\"o/r\",\"Number\":1,\"URL\":\"https://github.com/o/r/pull/1\",\"Sequence\":0}}",
       "repository": "app",
       "repository_origin": "git@x:app",
-      "server_completion": 5,
+      "server_completion": 0,
       "session_cost_json": "",
       "session_id": "chat",
       "state": "working",
@@ -10532,12 +10532,12 @@
       "agent_driver_run_id": "run-9",
       "agent_driver_transcript_path": "/d/9",
       "agent_metadata": "{}",
-      "background": "bg",
+      "background": "{\"reported\":true}",
       "branch": "topic",
       "conversation_native_id": "n-1",
       "conversation_transcript_path": "/n/1",
       "failure": "",
-      "file_reports": "[2]",
+      "file_reports": "{\"Sent\":{\"/a\":{\"Sequence\":2,\"At\":\"0001-01-01T00:00:00Z\"}}}",
       "harness_title": "Title <2>",
       "is_worktree": 1,
       "judged_through": "2025-02-01T10:00:03.000000000Z",
@@ -10548,10 +10548,10 @@
       "notification_stop": 1,
       "pending_conversations": "",
       "pick_failure": "",
-      "pull_requests": "[1]",
+      "pull_requests": "{\"o/r#1\":{\"Repository\":\"o/r\",\"Number\":1,\"URL\":\"https://github.com/o/r/pull/1\",\"Sequence\":0}}",
       "repository": "app",
       "repository_origin": "git@x:app",
-      "server_completion": 5,
+      "server_completion": 0,
       "session_cost_json": "{\"initialized\":true,\"sources\":{\"main\":{\"root\":true,\"cursor\":\"c\",\"ledger\":{\"agent|a\":{\"input_tokens\":4,\"output_tokens\":0,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0}}}}}",
       "session_id": "here",
       "state": "idle",
@@ -10633,7 +10633,7 @@
         "Durable": true
        },
        "Runtime": {
-        "Background": "bg",
+        "Background": "{\"reported\":true}",
         "Branch": {
          "Branch": "topic",
          "IsWorktree": true,
@@ -10657,8 +10657,8 @@
         "LastSeen": "2025-02-01T10:00:04Z",
         "Live": true,
         "NotificationStop": true,
-        "PullRequests": "[1]",
-        "ServerCompletion": 5,
+        "PullRequests": "{\"o/r#1\":{\"Repository\":\"o/r\",\"Number\":1,\"URL\":\"https://github.com/o/r/pull/1\",\"Sequence\":0}}",
+        "ServerCompletion": 0,
         "Since": "2025-02-01T10:00:01Z",
         "State": "working",
         "Turn": {
@@ -10794,9 +10794,9 @@
          "Text": "bye <1>\n"
         }
        },
-       "FileReports": "[2]",
+       "FileReports": "{\"Sent\":{\"/a\":{\"Sequence\":2,\"At\":\"0001-01-01T00:00:00Z\"}}}",
        "Runtime": {
-        "Background": "bg",
+        "Background": "{\"reported\":true}",
         "Branch": {
          "Branch": "topic",
          "IsWorktree": true,
@@ -10820,8 +10820,8 @@
         "LastSeen": "2025-02-01T10:00:04Z",
         "Live": true,
         "NotificationStop": true,
-        "PullRequests": "[1]",
-        "ServerCompletion": 5,
+        "PullRequests": "{\"o/r#1\":{\"Repository\":\"o/r\",\"Number\":1,\"URL\":\"https://github.com/o/r/pull/1\",\"Sequence\":0}}",
+        "ServerCompletion": 0,
         "Since": "2025-02-01T10:00:01Z",
         "State": "working",
         "Turn": {
@@ -10896,19 +10896,19 @@
      ],
      "answer": {
       "agent": "claude",
-      "background": "bg",
+      "background": "{\"reported\":true}",
       "conversation_native_id": "n-1",
       "conversation_transcript_path": "/n/1",
       "failure": "",
-      "file_reports": "[2]",
+      "file_reports": "{\"Sent\":{\"/a\":{\"Sequence\":2,\"At\":\"0001-01-01T00:00:00Z\"}}}",
       "home_id": "home-1",
       "judged_through": "2025-02-01T10:00:03.000000000Z",
       "live": true,
       "notification_stop": true,
       "pending_conversations": "",
       "pick_failure": "",
-      "pull_requests": "[1]",
-      "server_completion": 5
+      "pull_requests": "{\"o/r#1\":{\"Repository\":\"o/r\",\"Number\":1,\"URL\":\"https://github.com/o/r/pull/1\",\"Sequence\":0}}",
+      "server_completion": 0
      }
     },
     {
@@ -10978,7 +10978,7 @@
      "args": [
       "copy",
       {
-       "FileReports": "[3]"
+       "FileReports": "{\"Sent\":{\"/b\":{\"Sequence\":3,\"At\":\"0001-01-01T00:00:00Z\"}}}"
       },
       [],
       "2025-02-01T10:00:30Z",
@@ -11047,19 +11047,19 @@
      ],
      "answer": {
       "agent": "claude",
-      "background": "bg",
+      "background": "{\"reported\":true}",
       "conversation_native_id": "n-1",
       "conversation_transcript_path": "/n/1",
       "failure": "",
-      "file_reports": "[3]",
+      "file_reports": "{\"Sent\":{\"/b\":{\"Sequence\":3,\"At\":\"0001-01-01T00:00:00Z\"}}}",
       "home_id": "home-1",
       "judged_through": "2025-02-01T10:00:03.000000000Z",
       "live": true,
       "notification_stop": true,
       "pending_conversations": "",
       "pick_failure": "",
-      "pull_requests": "[1]",
-      "server_completion": 5
+      "pull_requests": "{\"o/r#1\":{\"Repository\":\"o/r\",\"Number\":1,\"URL\":\"https://github.com/o/r/pull/1\",\"Sequence\":0}}",
+      "server_completion": 0
      }
     },
     {
@@ -11112,7 +11112,7 @@
         }
        },
        "Runtime": {
-        "Background": "bg",
+        "Background": "{\"reported\":true}",
         "Branch": {
          "Branch": "topic",
          "IsWorktree": true,
@@ -11136,8 +11136,8 @@
         "LastSeen": "2025-02-01T10:00:04Z",
         "Live": true,
         "NotificationStop": true,
-        "PullRequests": "[1]",
-        "ServerCompletion": 5,
+        "PullRequests": "{\"o/r#1\":{\"Repository\":\"o/r\",\"Number\":1,\"URL\":\"https://github.com/o/r/pull/1\",\"Sequence\":0}}",
+        "ServerCompletion": 0,
         "Since": "2025-02-01T10:00:01Z",
         "State": "working",
         "Turn": {
@@ -11226,12 +11226,12 @@
       "agent_driver_run_id": "run-9",
       "agent_driver_transcript_path": "/d/9",
       "agent_metadata": "{}",
-      "background": "bg",
+      "background": "{\"reported\":true}",
       "branch": "topic",
       "conversation_native_id": "n-1",
       "conversation_transcript_path": "/n/1",
       "failure": "",
-      "file_reports": "[3]",
+      "file_reports": "{\"Sent\":{\"/b\":{\"Sequence\":3,\"At\":\"0001-01-01T00:00:00Z\"}}}",
       "harness_title": "Title <2>",
       "is_worktree": 1,
       "judged_through": "2025-02-01T10:00:03.000000000Z",
@@ -11242,10 +11242,10 @@
       "notification_stop": 1,
       "pending_conversations": "",
       "pick_failure": "",
-      "pull_requests": "[1]",
+      "pull_requests": "{\"o/r#1\":{\"Repository\":\"o/r\",\"Number\":1,\"URL\":\"https://github.com/o/r/pull/1\",\"Sequence\":0}}",
       "repository": "app",
       "repository_origin": "git@x:app",
-      "server_completion": 5,
+      "server_completion": 0,
       "session_cost_json": "{\"initialized\":true,\"sources\":{\"main\":{\"root\":true,\"cursor\":\"c\",\"ledger\":{\"agent|a\":{\"input_tokens\":1,\"output_tokens\":0,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0}}}}}",
       "session_id": "copy",
       "state": "working",
@@ -11461,7 +11461,7 @@
       "here"
      ],
      "answer": {
-      "agent": "",
+      "agent": "claude",
       "background": "",
       "conversation_native_id": "",
       "conversation_transcript_path": "",
@@ -11543,7 +11543,7 @@
       "copy"
      ],
      "answer": {
-      "agent": "",
+      "agent": "claude",
       "background": "",
       "conversation_native_id": "",
       "conversation_transcript_path": "",
@@ -12513,7 +12513,7 @@
         "Durable": true
        },
        "Runtime": {
-        "Background": "bg",
+        "Background": "{\"reported\":true}",
         "Branch": {
          "Branch": "topic",
          "IsWorktree": true,
@@ -12537,8 +12537,8 @@
         "LastSeen": "2025-02-01T10:00:04Z",
         "Live": true,
         "NotificationStop": true,
-        "PullRequests": "[1]",
-        "ServerCompletion": 5,
+        "PullRequests": "{\"o/r#1\":{\"Repository\":\"o/r\",\"Number\":1,\"URL\":\"https://github.com/o/r/pull/1\",\"Sequence\":0}}",
+        "ServerCompletion": 0,
         "Since": "2025-02-01T10:00:01Z",
         "State": "working",
         "Turn": {
@@ -12671,7 +12671,7 @@
         }
        },
        "Runtime": {
-        "Background": "bg",
+        "Background": "{\"reported\":true}",
         "Branch": {
          "Branch": "topic",
          "IsWorktree": true,
@@ -12695,8 +12695,8 @@
         "LastSeen": "2025-02-01T10:00:04Z",
         "Live": true,
         "NotificationStop": true,
-        "PullRequests": "[1]",
-        "ServerCompletion": 5,
+        "PullRequests": "{\"o/r#1\":{\"Repository\":\"o/r\",\"Number\":1,\"URL\":\"https://github.com/o/r/pull/1\",\"Sequence\":0}}",
+        "ServerCompletion": 0,
         "Since": "2025-02-01T10:00:01Z",
         "State": "working",
         "Turn": {
@@ -12742,7 +12742,7 @@
      ],
      "answer": {
       "agent": "claude",
-      "background": "bg",
+      "background": "{\"reported\":true}",
       "conversation_native_id": "n-1",
       "conversation_transcript_path": "/n/1",
       "failure": "",
@@ -12753,8 +12753,8 @@
       "notification_stop": true,
       "pending_conversations": "",
       "pick_failure": "",
-      "pull_requests": "[1]",
-      "server_completion": 5
+      "pull_requests": "{\"o/r#1\":{\"Repository\":\"o/r\",\"Number\":1,\"URL\":\"https://github.com/o/r/pull/1\",\"Sequence\":0}}",
+      "server_completion": 0
      }
     },
     {
@@ -12806,7 +12806,7 @@
       "agent_driver_run_id": "run-9",
       "agent_driver_transcript_path": "/d/9",
       "agent_metadata": "{}",
-      "background": "bg",
+      "background": "{\"reported\":true}",
       "branch": "topic",
       "conversation_native_id": "n-1",
       "conversation_transcript_path": "/n/1",
@@ -12822,10 +12822,10 @@
       "notification_stop": 1,
       "pending_conversations": "",
       "pick_failure": "",
-      "pull_requests": "[1]",
+      "pull_requests": "{\"o/r#1\":{\"Repository\":\"o/r\",\"Number\":1,\"URL\":\"https://github.com/o/r/pull/1\",\"Sequence\":0}}",
       "repository": "app",
       "repository_origin": "git@x:app",
-      "server_completion": 5,
+      "server_completion": 0,
       "session_cost_json": "{\"initialized\":true,\"sources\":{\"main\":{\"root\":true,\"cursor\":\"c\",\"ledger\":{\"agent|a\":{\"input_tokens\":1,\"output_tokens\":0,\"cache_read_input_tokens\":0,\"cache_write_5m_input_tokens\":0,\"cache_write_1h_input_tokens\":0,\"unclassified_cache_write_tokens\":0}}}}}",
       "session_id": "copy",
       "state": "working",

@@ -10,7 +10,7 @@ use attn_rt::clock::FuncTimer;
 use crate::commands::{Command, CommandKind};
 use crate::lane::RunRef;
 use crate::registry::{Locked, Monitor};
-use crate::view::Settler;
+use attn_harness::runtime::Settler;
 
 const HOLD_QUIET_WINDOW: Duration = Duration::from_secs(5);
 

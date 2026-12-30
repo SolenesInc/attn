@@ -424,7 +424,6 @@ pub struct SessionEvidence {
     pub tool_open: bool,
     pub compacting: bool,
     pub turn_ended: bool,
-    pub observed_completion: i64,
     pub terminal_claims_working: bool,
     pub follows_server: bool,
 }

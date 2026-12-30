@@ -123,8 +123,33 @@ impl Daemon {
         let view = self.without_a_workers_own_turn(session, view).await;
         let index = &self.monitors.index;
         if index.binding(session).is_none() {
-            let stored = self.stored_monitor_view(session).await;
-            index.bind_if_absent(session, stored.unwrap_or_default());
+            let mut stored = self
+                .store
+                .load_runtime_record(session)
+                .await
+                .filter(|loaded| loaded.session_known)
+                .map(|mut loaded| {
+                    loaded.record.conversation = loaded.bound_conversation;
+                    View::from_runtime_record(loaded.record)
+                })
+                .unwrap_or_default();
+            let links = self
+                .store
+                .session_pull_requests(session)
+                .await
+                .into_iter()
+                .map(|record| {
+                    let link = attn_session_monitor::PullRequest {
+                        repository: record.repository,
+                        number: record.number,
+                        url: record.url,
+                        ..attn_session_monitor::PullRequest::default()
+                    };
+                    (record.pr_id, link)
+                })
+                .collect();
+            stored.pull_requests = Arc::new(links);
+            index.bind_if_absent(session, stored);
         }
         let from = Applying {
             session: session.into(),

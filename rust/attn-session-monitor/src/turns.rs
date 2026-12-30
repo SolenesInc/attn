@@ -9,7 +9,8 @@ use attn_rt::golang::{rfc3339_nano, zero_time};
 
 use crate::commands::{Command, CommandKind};
 use crate::registry::{Locked, Monitor};
-use crate::view::{Key, Settler};
+use crate::view::Key;
+use attn_harness::runtime::Settler;
 
 pub const SNOOZE_WAKE_TIMER: &str = "monitorSnoozeWake";
 

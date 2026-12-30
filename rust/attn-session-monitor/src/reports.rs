@@ -5,7 +5,7 @@ use std::time::SystemTime;
 use attn_harness::sessionstate::Claim;
 
 use crate::registry::{Monitor, State};
-use crate::view::{BackgroundTask, Exit, FileReport, PullRequest};
+use attn_harness::runtime::{BackgroundTask, Exit, FileReport, PullRequest};
 
 type Files = Arc<BTreeMap<String, FileReport>>;
 

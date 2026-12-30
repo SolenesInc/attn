@@ -4,20 +4,14 @@ use std::sync::Weak;
 use attn_harness::Error;
 use attn_rt::{golang, pausepoint};
 use attn_session_monitor::{
-    After, Background, CostSave, Exit, FileReport, PullRequest, SavedConversation, Saver, View,
-    cost_change,
+    After, CostSave, Exit, FileReport, SavedConversation, Saver, View, cost_change,
 };
-use attn_store::{
-    AgentDriverReportCursor, SessionCostWrite, SessionExitScreen, SessionExitWrite,
-    SessionRuntimeBundle, SessionRuntimeState,
-};
+use attn_store::{SessionCostWrite, SessionExitScreen, SessionExitWrite, SessionRuntimeBundle};
 use attn_transcript::sessioncost::Checkpoint;
 use futures_util::future::BoxFuture;
-use serde::{Deserialize, Serialize};
 
 use crate::index::names;
 use crate::prelude::*;
-use attnd_base::monitor::saver::store_turn_stamps;
 use attnd_base::pausepoints;
 use attnd_base::sessions::session_exit::{close_job, ended_normally};
 use attnd_macros::methods;
@@ -121,18 +115,18 @@ impl Daemon {
                 bundle.after_exit = Some(close_job(session));
             }
         }
+        let record = view.to_runtime_record();
         if !same_reports(&view.sent_files, &saved.sent_files)
             || !same_reports(&view.edited_files, &saved.edited_files)
         {
-            bundle.file_reports = Some(encode_file_reports(view));
+            bundle.file_reports = Some(record.encode_file_reports());
         }
         let facts = match copied {
             true => Vec::new(),
             false => self.monitor_runtime_facts(session, saved, view).await,
         };
-        let runtime = runtime_of(view);
-        if runtime != runtime_of(saved) || !facts.is_empty() {
-            bundle.runtime = Some(runtime);
+        if !record.same_persisted(&saved.to_runtime_record()) || !facts.is_empty() {
+            bundle.runtime = Some(record);
         }
         let kept = bundle.exit_screen.as_ref().map(|exit| exit.screen.clone());
         let (index, bus) = (self.monitors.index.clone(), self.bus.clone());
@@ -199,90 +193,6 @@ fn same_reports(a: &BTreeMap<String, FileReport>, b: &BTreeMap<String, FileRepor
     a.len() == b.len() && a.iter().all(same)
 }
 
-fn runtime_of(view: &View) -> SessionRuntimeState {
-    let (state, driver) = (&view.state, &view.run_record);
-    let conversation = &view.conversation.observation;
-    SessionRuntimeState {
-        live: view.live,
-        state: state.state.clone(),
-        since: state.since,
-        updated: state.updated,
-        turn: store_turn_stamps(view),
-        last_model_request_at: view.last_model_request_at,
-        driver: AgentDriverReportCursor {
-            plugin_name: driver.owner.clone(),
-            run_id: driver.id.clone(),
-            seq: driver.sequence,
-            route: driver.route.clone(),
-            ..AgentDriverReportCursor::default()
-        },
-        driver_metadata: driver.note.clone(),
-        driver_transcript: driver.path.clone(),
-        branch: view.branch.clone(),
-        harness_title: view.harness_title.clone(),
-        last_seen: view.last_seen,
-        pull_requests: encode_pull_requests(&view.pull_requests),
-        conversation_native_id: conversation.native_id.clone(),
-        conversation_transcript_path: conversation.transcript_path.clone(),
-        server_completion: view.server_completion,
-        background: encode_background(view),
-        notification_stop: view.notification_stop,
-        judged_through: view.judged_through,
-        failure: view.state.failure.clone(),
-        pick_failure: view.state.pick_failure.clone(),
-    }
-}
-
-#[derive(Default, Serialize, Deserialize)]
-#[serde(default, rename_all = "PascalCase")]
-pub(super) struct SavedFileReports {
-    #[serde(
-        skip_serializing_if = "BTreeMap::is_empty",
-        deserialize_with = "golang::zero_if_null"
-    )]
-    pub sent: BTreeMap<String, FileReport>,
-    #[serde(
-        skip_serializing_if = "BTreeMap::is_empty",
-        deserialize_with = "golang::zero_if_null"
-    )]
-    pub edited: BTreeMap<String, FileReport>,
-}
-
-fn encode_file_reports(view: &View) -> String {
-    if view.sent_files.is_empty() && view.edited_files.is_empty() {
-        return String::new();
-    }
-    let reports = SavedFileReports {
-        sent: (*view.sent_files).clone(),
-        edited: (*view.edited_files).clone(),
-    };
-    golang::json(&reports).unwrap_or_default()
-}
-
-fn encode_pull_requests(links: &BTreeMap<String, PullRequest>) -> String {
-    if links.is_empty() {
-        return String::new();
-    }
-    let unsequenced = |link: &PullRequest| PullRequest {
-        sequence: 0,
-        ..link.clone()
-    };
-    let saved = links.iter().map(|(id, link)| (id, unsequenced(link)));
-    let saved: BTreeMap<&String, PullRequest> = saved.collect();
-    golang::json(&saved).unwrap_or_default()
-}
-
-fn encode_background(view: &View) -> String {
-    if !view.background_reported && view.background_tasks.is_empty() {
-        return String::new();
-    }
-    let background = Background {
-        reported: view.background_reported,
-        tasks: (*view.background_tasks).clone(),
-    };
-    golang::json(&background).unwrap_or_default()
-}
-
 fn encode_pending(pending: &[SavedConversation]) -> String {
     match pending.first() {
         Some(first) if !first.conversation.observation.native_id.is_empty() => {
@@ -290,12 +200,4 @@ fn encode_pending(pending: &[SavedConversation]) -> String {
         }
         _ => String::new(),
     }
-}
-
-/// Text that does not read is as good as none.
-pub(super) fn decoded<T: serde::de::DeserializeOwned + Default>(raw: &str) -> T {
-    if raw.is_empty() {
-        return T::default();
-    }
-    serde_json::from_str(raw).unwrap_or_default()
 }

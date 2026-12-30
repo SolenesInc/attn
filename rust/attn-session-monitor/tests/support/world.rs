@@ -101,13 +101,13 @@ pub async fn session_in(
         world: world.clone(),
     });
     let registry = Registry::new(host, Some(world.clone()));
-    let launch = Launch {
+    let mut launch = Launch {
         known: true,
         agent: "claude".into(),
-        state: "idle".into(),
         pending_conversations,
         ..Launch::default()
     };
+    launch.record.core.state = "idle".into();
     let start = Start {
         session: "session".into(),
         terminal: "terminal".into(),

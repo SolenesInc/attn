@@ -621,7 +621,6 @@ impl HostSessions for AdapterHost {
             tool_open: conversation.tool_open,
             compacting: conversation.compacting,
             turn_ended: attn_session_monitor::prompt_ready(&state.state, &state.reason),
-            observed_completion: monitor.observed_server_completion(),
             terminal_claims_working: status.is_some_and(|status| {
                 status.source == Source::ProgramStatus && status.claim == Claim::Busy
             }),

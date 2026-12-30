@@ -21,16 +21,15 @@ pub fn branch_from_session(session: &Session) -> BranchInfo {
 }
 
 /// What is known of a session, with the state that the seed gives it.
-pub fn with_seed(launch: Launch, seed: &Session) -> Launch {
+pub fn with_seed(mut launch: Launch, seed: &Session) -> Launch {
     let updated = time_of(&seed.state_updated_at);
     let requested = seed.last_model_request_at.as_deref().and_then(time_of);
-    Launch {
-        branch: branch_from_session(seed),
-        state: seed.state.clone(),
-        state_since: time_of(&seed.state_since),
-        state_updated: updated,
-        last_model_request_at: requested.or(updated),
-        last_seen: time_of(&seed.last_seen),
-        ..launch
-    }
+    let core = &mut launch.record.core;
+    core.branch = branch_from_session(seed);
+    core.state.clone_from(&seed.state);
+    core.state_since = time_of(&seed.state_since);
+    core.state_updated = updated;
+    core.last_model_request_at = requested.or(updated);
+    core.last_seen = time_of(&seed.last_seen);
+    launch
 }

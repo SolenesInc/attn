@@ -84,7 +84,8 @@ pub fn launch_request_of(
         guidance: launch.context.clone(),
         awareness_dirs: launch.awareness_dirs.clone(),
         attn_remembers: launch.attn_remembers,
-        note: serde_json::from_str(launch.monitor.run_record.note.trim()).unwrap_or_default(),
+        note: serde_json::from_str(launch.monitor.record.run_record_extra.note.trim())
+            .unwrap_or_default(),
         lifecycle: options.lifecycle_id.clone(),
         owner: launch.owner.clone(),
         keeps_failed_start: launch.keeps_failed_start,

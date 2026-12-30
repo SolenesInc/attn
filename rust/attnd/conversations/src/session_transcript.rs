@@ -137,10 +137,12 @@ impl Daemon {
             .session_conversation(session)
             .await;
         let (mut conversation, mut path) = (bound.native_id, bound.transcript_path);
-        let records = self.store.session_runtime_records(session).await;
-        if !records.home_id.is_empty() && conversation.is_empty() {
-            conversation = records.conversation_native_id;
-            path = records.conversation_transcript_path;
+        if let Some(loaded) = self.store.load_runtime_record(session).await
+            && !loaded.home_id.is_empty()
+            && conversation.is_empty()
+        {
+            conversation = loaded.record.conversation.native_id;
+            path = loaded.record.conversation.transcript_path;
         }
         let watched = self.session_monitor(session);
         let watched = watched.map(|monitor| monitor.live_transcript_path(agent));

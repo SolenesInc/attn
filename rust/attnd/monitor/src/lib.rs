@@ -83,7 +83,15 @@ impl Daemon {
     pub(crate) async fn session_runtime_view(&self, session: &str) -> Option<View> {
         match self.committed_session_view(session) {
             Some(view) => Some(view),
-            None => self.stored_monitor_view(session).await,
+            None => self
+                .store
+                .load_runtime_record(session)
+                .await
+                .filter(|loaded| loaded.session_known)
+                .map(|mut loaded| {
+                    loaded.record.conversation = loaded.bound_conversation;
+                    View::from_runtime_record(loaded.record)
+                }),
         }
     }
 

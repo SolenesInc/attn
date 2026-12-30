@@ -31,58 +31,18 @@
   "Owner": "",
   "Kind": "",
   "Monitor": {
-   "Known": false,
-   "Agent": "",
-   "Profile": "",
-   "Lifetime": "",
-   "StartedAt": "0001-01-01T00:00:00Z",
-   "Directory": "",
-   "Branch": {
-    "Branch": "",
-    "IsWorktree": false,
-    "MainRepo": "",
-    "Repository": "",
-    "Origin": ""
-   },
-   "HarnessTitle": "",
-   "State": "",
-   "StateSince": "0001-01-01T00:00:00Z",
-   "StateUpdated": "0001-01-01T00:00:00Z",
-   "LastModelRequestAt": "0001-01-01T00:00:00Z",
-   "Turn": {
-    "OpenedAt": "0001-01-01T00:00:00Z",
-    "SettledAt": "0001-01-01T00:00:00Z",
-    "SettledBy": "",
-    "SnoozedUntil": "0001-01-01T00:00:00Z",
-    "AgentAt": "0001-01-01T00:00:00Z",
-    "RequestedAt": "0001-01-01T00:00:00Z",
-    "CaptureAt": "0001-01-01T00:00:00Z"
-   },
-   "RunRecord": {
-    "Route": "",
-    "Owner": "",
-    "ID": "",
-    "Sequence": 0,
-    "Note": "",
-    "Path": ""
-   },
-   "Cost": {},
-   "Exit": null,
-   "Conversation": {
-    "NativeID": "",
-    "TranscriptPath": ""
-   },
-   "LastSeen": "0001-01-01T00:00:00Z",
-   "PendingConversations": null,
-   "PullRequests": null,
-   "SentFiles": null,
-   "EditedFiles": null,
-   "ServerCompletion": 0,
-   "JudgedThrough": "0001-01-01T00:00:00Z",
-   "Background": {
-    "reported": false
-   },
-   "NotificationStop": false
+   "known": false,
+   "agent": "",
+   "profile": "",
+   "lifetime": "",
+   "directory": "",
+   "record": {
+    "core": {},
+    "cost": {},
+    "background": {
+     "reported": false
+    }
+   }
   },
   "InstallWorkflowSkill": false,
   "RequireWorkflowSkill": false,
@@ -130,69 +90,115 @@
   "Owner": "plug",
   "Kind": "chat",
   "Monitor": {
-   "Known": true,
-   "Agent": "claude",
-   "Profile": "p-1",
-   "Lifetime": "terminal",
-   "StartedAt": "2027-01-15T08:00:08.005Z",
-   "Directory": "/shop",
-   "Branch": {
-    "Branch": "work",
-    "IsWorktree": true,
-    "MainRepo": "/main",
-    "Repository": "o/r",
-    "Origin": "git@github.com:o/r.git"
-   },
-   "HarnessTitle": "Discounts",
-   "State": "working",
-   "StateSince": "2027-01-15T08:00:09.005Z",
-   "StateUpdated": "2027-01-15T08:00:10.005Z",
-   "LastModelRequestAt": "2027-01-15T08:00:11.005Z",
-   "Turn": {
-    "OpenedAt": "2027-01-15T08:00:01.005Z",
-    "SettledAt": "2027-01-15T08:00:02.005Z",
-    "SettledBy": "user",
-    "SnoozedUntil": "2027-01-15T08:00:03.005Z",
-    "AgentAt": "2027-01-15T08:00:04.005Z",
-    "RequestedAt": "2027-01-15T08:00:05.005Z",
-    "CaptureAt": "2027-01-15T08:00:06.005Z"
-   },
-   "RunRecord": {
-    "Route": "r",
-    "Owner": "plug",
-    "ID": "run-1",
-    "Sequence": 12,
-    "Note": "{\"thread\":7}",
-    "Path": "/t/run-1"
-   },
-   "Cost": {
-    "initialized": true,
-    "sources": {
-     "main": {
-      "root": true,
-      "cursor": "9"
+   "known": true,
+   "agent": "claude",
+   "profile": "p-1",
+   "lifetime": "terminal",
+   "started_at": "2027-01-15T08:00:08.005Z",
+   "directory": "/shop",
+   "record": {
+    "core": {
+     "state": "working",
+     "state_since": "2027-01-15T08:00:09.005Z",
+     "state_updated": "2027-01-15T08:00:10.005Z",
+     "failure": "rate_limited",
+     "notification_stop": true,
+     "turn": {
+      "opened_at": "2027-01-15T08:00:01.005Z",
+      "settled_at": "2027-01-15T08:00:02.005Z",
+      "settled_by": "user",
+      "snoozed_until": "2027-01-15T08:00:03.005Z",
+      "agent_at": "2027-01-15T08:00:04.005Z",
+      "requested_at": "2027-01-15T08:00:05.005Z",
+      "capture_at": "2027-01-15T08:00:06.005Z"
+     },
+     "harness_title": "Discounts",
+     "branch": {
+      "branch": "work",
+      "is_worktree": true,
+      "main_repo": "/main",
+      "repository": "o/r",
+      "origin": "git@github.com:o/r.git"
+     },
+     "last_model_request_at": "2027-01-15T08:00:11.005Z",
+     "last_seen": "2027-01-15T08:00:14.005Z",
+     "driver_run_id": "run-1",
+     "driver_path": "/t/run-1"
+    },
+    "judged_through": "2027-01-15T08:00:16.005Z",
+    "conversation": {
+     "native_id": "c-1",
+     "transcript_path": "/t/c-1.jsonl",
+     "forked": true
+    },
+    "run_record_extra": {
+     "route": "r",
+     "owner": "plug",
+     "sequence": 12,
+     "note": "{\"thread\":7}"
+    },
+    "cost": {
+     "initialized": true,
+     "sources": {
+      "main": {
+       "root": true,
+       "cursor": "9"
+      }
      }
+    },
+    "exit": {
+     "lifecycle_id": "run-0",
+     "terminal": "t-1",
+     "stopped": true,
+     "held": true,
+     "text": "bye",
+     "cols": 80,
+     "rows": 24,
+     "code": 42,
+     "signal": "SIGTERM",
+     "at": "2027-01-15T08:00:13.005Z"
+    },
+    "pull_requests": {
+     "o/r#1": {
+      "Repository": "o/r",
+      "Number": 1,
+      "URL": "https://github.com/o/r/pull/1",
+      "Sequence": 5
+     }
+    },
+    "sent_files": {
+     "/a": {
+      "Sequence": 3,
+      "At": "2027-01-15T08:00:07.005Z",
+      "AwayFromHome": true
+     },
+     "/b": {
+      "Sequence": 4,
+      "At": "0001-01-01T00:00:00Z"
+     }
+    },
+    "edited_files": {
+     "/a": {
+      "Sequence": 3,
+      "At": "2027-01-15T08:00:07.005Z",
+      "AwayFromHome": true
+     },
+     "/b": {
+      "Sequence": 4,
+      "At": "0001-01-01T00:00:00Z"
+     }
+    },
+    "background": {
+     "reported": true,
+     "tasks": [
+      {
+       "id": "bg-1",
+       "StartedAt": "2027-01-15T08:00:17.005Z"
+      }
+     ]
     }
    },
-   "Exit": {
-    "LifecycleID": "run-0",
-    "Terminal": "t-1",
-    "Stopped": true,
-    "Held": true,
-    "Text": "bye",
-    "Cols": 80,
-    "Rows": 24,
-    "Code": 42,
-    "Signal": "SIGTERM",
-    "At": "2027-01-15T08:00:13.005Z"
-   },
-   "Conversation": {
-    "NativeID": "c-1",
-    "TranscriptPath": "/t/c-1.jsonl",
-    "Forked": true
-   },
-   "LastSeen": "2027-01-15T08:00:14.005Z",
-   "PendingConversations": [
+   "pending_conversations": [
     {
      "NativeID": "c-1",
      "TranscriptPath": "/t/c-1.jsonl",
@@ -205,62 +211,19 @@
       "Since": "2027-01-15T08:00:15.005Z",
       "Updated": "0001-01-01T00:00:00Z",
       "Turn": {
-       "OpenedAt": "2027-01-15T08:00:01.005Z",
-       "SettledAt": "2027-01-15T08:00:02.005Z",
-       "SettledBy": "user",
-       "SnoozedUntil": "2027-01-15T08:00:03.005Z",
-       "AgentAt": "2027-01-15T08:00:04.005Z",
-       "RequestedAt": "2027-01-15T08:00:05.005Z",
-       "CaptureAt": "2027-01-15T08:00:06.005Z"
+       "opened_at": "2027-01-15T08:00:01.005Z",
+       "settled_at": "2027-01-15T08:00:02.005Z",
+       "settled_by": "user",
+       "snoozed_until": "2027-01-15T08:00:03.005Z",
+       "agent_at": "2027-01-15T08:00:04.005Z",
+       "requested_at": "2027-01-15T08:00:05.005Z",
+       "capture_at": "2027-01-15T08:00:06.005Z"
       },
       "LastModelRequestAt": "0001-01-01T00:00:00Z",
       "JudgedThrough": "0001-01-01T00:00:00Z"
      }
     }
-   ],
-   "PullRequests": {
-    "o/r#1": {
-     "Repository": "o/r",
-     "Number": 1,
-     "URL": "https://github.com/o/r/pull/1",
-     "Sequence": 5
-    }
-   },
-   "SentFiles": {
-    "/a": {
-     "Sequence": 3,
-     "At": "2027-01-15T08:00:07.005Z",
-     "AwayFromHome": true
-    },
-    "/b": {
-     "Sequence": 4,
-     "At": "0001-01-01T00:00:00Z"
-    }
-   },
-   "EditedFiles": {
-    "/a": {
-     "Sequence": 3,
-     "At": "2027-01-15T08:00:07.005Z",
-     "AwayFromHome": true
-    },
-    "/b": {
-     "Sequence": 4,
-     "At": "0001-01-01T00:00:00Z"
-    }
-   },
-   "ServerCompletion": 6,
-   "JudgedThrough": "2027-01-15T08:00:16.005Z",
-   "Background": {
-    "reported": true,
-    "tasks": [
-     {
-      "id": "bg-1",
-      "StartedAt": "2027-01-15T08:00:17.005Z"
-     }
-    ]
-   },
-   "NotificationStop": true,
-   "Failure": "rate_limited"
+   ]
   },
   "InstallWorkflowSkill": true,
   "RequireWorkflowSkill": true,

@@ -13,13 +13,14 @@ use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
 use attn_garden::layouttree::tile_leaves;
+use attn_harness::runtime::{RuntimeCore, RuntimeRecord};
 use attn_protocol::{CopyRow, Session};
 use attn_rt::bus::log::EventLog;
 use attn_rt::docstore::{Change, DocumentsMemo, Schema, Write};
 use attn_rt::{CancelCtx, files};
 use attn_store::{
-    ChatHarness, DeleteProfileFacts, Kind, SessionRuntimeBundle, SessionRuntimeState, Succession,
-    SuccessionFacts, trim_garden_receipts,
+    ChatHarness, DeleteProfileFacts, Kind, SessionRuntimeBundle, Succession, SuccessionFacts,
+    trim_garden_receipts,
 };
 use play::World;
 use serde_json::{Value, json};
@@ -137,11 +138,14 @@ async fn a_session_whose_chat_failed_says_so_when_it_is_read_again() {
         ("", None, "", None),
     ] {
         let bundle = SessionRuntimeBundle {
-            runtime: Some(SessionRuntimeState {
-                state: "idle".into(),
-                failure: saved.into(),
-                pick_failure: pick.into(),
-                ..SessionRuntimeState::default()
+            runtime: Some(RuntimeRecord {
+                core: RuntimeCore {
+                    state: "idle".into(),
+                    failure: saved.into(),
+                    pick_failure: pick.into(),
+                    ..RuntimeCore::default()
+                },
+                ..RuntimeRecord::default()
             }),
             ..SessionRuntimeBundle::default()
         };
@@ -158,6 +162,171 @@ async fn a_session_whose_chat_failed_says_so_when_it_is_read_again() {
         assert_eq!(session.failure.as_deref(), read);
         assert_eq!(session.pick_failure.as_deref(), read_pick);
     }
+}
+
+#[tokio::test]
+async fn load_runtime_record_reads_a_saved_runtime_bundle_in_one_load() {
+    use std::collections::BTreeMap;
+    use std::time::{Duration, UNIX_EPOCH};
+
+    use attn_harness::runtime::{
+        Background, BranchInfo, ConversationObservation, FileReport, PullRequest, RunRecordExtra,
+        TurnStamps,
+    };
+    use attn_store::{SessionCostWrite, SessionExitScreen, SessionExitWrite};
+    use attn_transcript::sessioncost::{Checkpoint, Source};
+
+    let (_dir, world) = a_folder();
+    let store = &world.store;
+    let session = Session {
+        id: "rt-1".into(),
+        agent: "claude".into(),
+        directory: "/shop".into(),
+        kind: "terminal".into(),
+        ..Session::default()
+    };
+    store.add_checked(session, "Shop").await.unwrap();
+    let t1 = UNIX_EPOCH + Duration::from_secs(1_750_000_001);
+    let t2 = UNIX_EPOCH + Duration::from_secs(1_750_000_002);
+    let t3 = UNIX_EPOCH + Duration::from_secs(1_750_000_003);
+    let mut record = RuntimeRecord {
+        core: RuntimeCore {
+            live: true,
+            state: "waiting_input".into(),
+            state_since: Some(t1),
+            state_updated: Some(t2),
+            last_seen: Some(t3),
+            last_model_request_at: Some(t1),
+            turn: TurnStamps {
+                opened_at: Some(t2),
+                settled_at: Some(t1),
+                snoozed_until: Some(t3),
+                agent_at: Some(t2),
+                requested_at: Some(t1),
+                capture_at: Some(t3),
+                ..TurnStamps::default()
+            },
+            driver_run_id: "run-9".into(),
+            driver_path: "/d/9".into(),
+            branch: BranchInfo {
+                branch: "main".into(),
+                is_worktree: true,
+                main_repo: "/repo".into(),
+                repository: "o/r".into(),
+                origin: "git@x:o/r".into(),
+            },
+            harness_title: "Checkout".into(),
+            notification_stop: true,
+            failure: "rate_limited".into(),
+            pick_failure: "switch_failed".into(),
+            ..RuntimeCore::default()
+        },
+        judged_through: Some(t2),
+        conversation: ConversationObservation {
+            native_id: "conv-1".into(),
+            transcript_path: "/t/1.jsonl".into(),
+            forked: false,
+        },
+        run_record_extra: RunRecordExtra {
+            route: "r".into(),
+            owner: "plug".into(),
+            sequence: 7,
+            note: "{\"k\":1}".into(),
+        },
+        pull_requests: BTreeMap::from([(
+            "o/r#1".into(),
+            PullRequest {
+                repository: "o/r".into(),
+                number: 1,
+                url: "https://github.com/o/r/pull/1".into(),
+                sequence: 0,
+            },
+        )]),
+        sent_files: BTreeMap::from([(
+            "/a".into(),
+            FileReport {
+                sequence: 3,
+                at: Some(t1),
+                away_from_home: true,
+            },
+        )]),
+        edited_files: BTreeMap::from([(
+            "/b".into(),
+            FileReport {
+                sequence: 4,
+                at: Some(t2),
+                away_from_home: false,
+            },
+        )]),
+        background: Background {
+            reported: true,
+            tasks: Vec::new(),
+        },
+        ..RuntimeRecord::default()
+    };
+    let file_reports = record.encode_file_reports();
+    let mut checkpoint = Checkpoint {
+        initialized: true,
+        ..Checkpoint::default()
+    };
+    checkpoint.sources.insert(
+        "root".into(),
+        Source {
+            root: true,
+            initialized: true,
+            cursor: "42".into(),
+            ..Source::default()
+        },
+    );
+    record.cost = checkpoint.clone();
+    let bundle = SessionRuntimeBundle {
+        runtime: Some(record.clone()),
+        cost: Some(SessionCostWrite {
+            checkpoint,
+            durable: true,
+        }),
+        exit_screen: Some(SessionExitWrite {
+            screen: SessionExitScreen {
+                session_id: "rt-1".into(),
+                text: "bye".into(),
+                cols: 80,
+                rows: 24,
+                exit_code: 2,
+                exit_signal: "SIGTERM".into(),
+                ..SessionExitScreen::default()
+            },
+            at: t3,
+        }),
+        file_reports: Some(file_reports),
+        after_exit: None,
+    };
+    store
+        .save_session_runtime_bundle("rt-1", bundle, Vec::new(), t3, |_| {})
+        .await
+        .unwrap();
+
+    let loaded = store.load_runtime_record("rt-1").await.unwrap();
+    assert!(loaded.session_known && loaded.runtime_known);
+    assert_eq!(loaded.agent, "claude");
+    assert_eq!(loaded.directory, "/shop");
+    assert_eq!(loaded.record.core, record.core);
+    assert_eq!(loaded.record.judged_through, Some(t2));
+    assert_eq!(loaded.record.conversation, record.conversation);
+    assert_eq!(loaded.record.run_record_extra, record.run_record_extra);
+    assert_eq!(loaded.record.pull_requests, record.pull_requests);
+    assert_eq!(loaded.record.sent_files, record.sent_files);
+    assert_eq!(loaded.record.edited_files, record.edited_files);
+    assert!(loaded.record.background.reported);
+    assert!(loaded.record.cost.initialized);
+    assert_eq!(loaded.record.cost.sources["root"].cursor, "42");
+    let exit = loaded.record.exit.unwrap();
+    assert_eq!(
+        (exit.text.as_str(), exit.cols, exit.rows, exit.code),
+        ("bye", 80, 24, 2)
+    );
+    assert_eq!(exit.signal, "SIGTERM");
+    assert_eq!(exit.at, Some(t3));
+    assert!(store.load_runtime_record("missing").await.is_none());
 }
 
 #[tokio::test]

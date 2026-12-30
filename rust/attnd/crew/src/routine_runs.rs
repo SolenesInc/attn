@@ -570,8 +570,8 @@ impl Daemon {
         let session: SessionID = event.subject.clone();
         let policy = self.policy_of(&session);
         if policy.routine {
-            let view = self.session_event_view(event).await;
-            if view.is_some_and(|view| view.state.state == STATE_WORKING) {
+            let core = self.session_event_core(event).await;
+            if core.is_some_and(|core| core.state == STATE_WORKING) {
                 let (starting, started) = (self.clone(), session.clone());
                 self.life.go("routineAgentStarted", async move {
                     starting.routine_agent_started(&started).await;

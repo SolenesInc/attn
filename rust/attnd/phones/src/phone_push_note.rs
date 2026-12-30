@@ -17,7 +17,7 @@ use attn_protocol::{
 use attn_rt::CancelCtx;
 use attn_rt::bus::Event;
 use attn_rt::golang::parse_rfc3339;
-use attn_session_monitor::{Settler, View};
+use attn_session_monitor::{RuntimeCore, Settler};
 use attn_store::HeldPhonePush;
 use serde::Deserialize;
 
@@ -28,7 +28,7 @@ use attnd_base::agents::courier::ChatRows;
 use attnd_base::asks::reading::ShownAsk;
 use attnd_base::crew::bot_turns::BotSaid;
 use attnd_base::daemon::facts::{ASK_OPENED, ASK_PASSED, SESSION_STATE_CHANGED};
-use attnd_base::monitor::calls::apply_committed_view;
+use attnd_base::monitor::calls::apply_committed_core;
 use attnd_base::phones::phone_push_fit::{PushApproval, PushAsk, PushAskChoice, PushNote};
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -108,9 +108,9 @@ fn state_episode(episode: &str) -> &str {
     episode.split_once('#').map_or(episode, |(state, _)| state)
 }
 
-fn still_owed(held: &HeldPhonePush, view: &View) -> bool {
-    let turn = &view.turn;
-    let answered_since = view.last_user_run_at > held.state_since;
+fn still_owed(held: &HeldPhonePush, core: &RuntimeCore) -> bool {
+    let turn = &core.turn;
+    let answered_since = core.last_user_run_at > held.state_since;
     turn.opened_at == held.turn_opened_at
         && !answered_since
         && (turn.opened_at > turn.settled_at || turn.settled_by == Some(Settler::Attn))
@@ -241,7 +241,7 @@ impl Pushing {
     async fn waiting_note(&mut self, ctx: &CancelCtx, event: &Event) -> Option<PhoneNote> {
         let id = &event.subject;
         let d = self.d.clone();
-        let (session, view) = d.phone_push_session_for_event(event).await;
+        let (session, core) = d.phone_push_session_for_event(event).await;
         let owed =
             session.filter(|session| session.turn_owed == Some(true) && !d.turn_snoozed(session));
         let Some(mut session) = owed else {
@@ -249,10 +249,10 @@ impl Pushing {
             self.pushed_agent_turn.remove(id);
             return None;
         };
-        let view = view.unwrap_or_default();
-        if d.carried_view(event).is_some()
+        let core = core.unwrap_or_default();
+        if d.carried_core(event).is_some()
             && let Some(live) = d.session_runtime_view(id).await
-            && d.phone_push_turn_superseded(&view, &live)
+            && d.phone_push_turn_superseded(&core, &live.core())
         {
             return None;
         }
@@ -272,11 +272,11 @@ impl Pushing {
         }
         let kind = match &session.state[..] {
             WAITING_INPUT if !said.asks && d.standalone_is_newest(id, &said).await => WAITING,
-            WAITING_INPUT if bot_chat || attention::run_failed(&view.state.reason) => RUN_FAILED,
-            IDLE if !view.state.failure.is_empty() => RUN_FAILED,
-            WAITING_INPUT if !view.notification_stop => WAITING,
+            WAITING_INPUT if bot_chat || attention::run_failed(&core.state_reason) => RUN_FAILED,
+            IDLE if !core.failure.is_empty() => RUN_FAILED,
+            WAITING_INPUT if !core.notification_stop => WAITING,
             WAITING_INPUT | IDLE if unannounced => WAITING,
-            IDLE if bot_chat && (!said.rings_as.is_empty() || !view.state.silent) => WAITING,
+            IDLE if bot_chat && (!said.rings_as.is_empty() || !core.silent) => WAITING,
             STATE_PENDING_APPROVAL => NEEDS_APPROVAL,
             _ => return None,
         };
@@ -294,10 +294,10 @@ impl Pushing {
         Some(PhoneNote {
             fresh_until: began.map(|began| began + FRESH_FOR),
             agent_turn,
-            turn_opened_at: view.turn.opened_at,
-            state_since: view.state.since,
+            turn_opened_at: core.turn.opened_at,
+            state_since: core.state_since,
             attention: is_attention(kind, unannounced),
-            user_stop: view.user_stop,
+            user_stop: core.user_stop,
             automations_queue: session.automations_queue == Some(true),
             ..note
         })
@@ -312,9 +312,9 @@ impl Pushing {
         if [ASK_OPENED, ASK_PASSED].contains(&&held.fact[..]) {
             return d.ask_note(&held.fact, &held.subject).await;
         }
-        let (session, view) = d.phone_push_session(&held.subject).await;
-        let (mut session, view) = (session?, view?);
-        if !d.held_session_valid(held, &session, &view) {
+        let (session, core) = d.phone_push_session(&held.subject).await;
+        let (mut session, core) = (session?, core?);
+        if !d.held_session_valid(held, &session, &core) {
             return None;
         }
         let episode = state_episode(&held.episode);
@@ -326,7 +326,7 @@ impl Pushing {
         Some(PhoneNote {
             agent_turn,
             attention: is_attention(&held.kind, unannounced),
-            user_stop: view.user_stop,
+            user_stop: core.user_stop,
             automations_queue: session.automations_queue == Some(true),
             ..note
         })
@@ -339,7 +339,7 @@ impl Daemon {
         &self,
         held: &HeldPhonePush,
         session: &Session,
-        view: &View,
+        core: &RuntimeCore,
     ) -> bool {
         if self.turn_snoozed(session) {
             return false;
@@ -349,11 +349,14 @@ impl Daemon {
                 let (episode, _) = session_episode(session);
                 session.state == STATE_PENDING_APPROVAL && state_episode(&held.episode) == episode
             }
-            false => still_owed(held, view),
+            false => still_owed(held, core),
         }
     }
 
-    pub(super) async fn phone_push_session(&self, id: &str) -> (Option<Session>, Option<View>) {
+    pub(super) async fn phone_push_session(
+        &self,
+        id: &str,
+    ) -> (Option<Session>, Option<RuntimeCore>) {
         self.phone_push_session_with(id, None).await
     }
 
@@ -361,16 +364,16 @@ impl Daemon {
     pub(super) async fn phone_push_session_for_event(
         &self,
         event: &Event,
-    ) -> (Option<Session>, Option<View>) {
-        self.phone_push_session_with(&event.subject, self.carried_view(event))
+    ) -> (Option<Session>, Option<RuntimeCore>) {
+        self.phone_push_session_with(&event.subject, self.carried_core(event))
             .await
     }
 
     async fn phone_push_session_with(
         &self,
         id: &str,
-        told: Option<View>,
-    ) -> (Option<Session>, Option<View>) {
+        told: Option<RuntimeCore>,
+    ) -> (Option<Session>, Option<RuntimeCore>) {
         let Some(mut session) = self
             .store
             .across_profiles("phone push note builder loads session by id")
@@ -379,12 +382,12 @@ impl Daemon {
         else {
             return (None, None);
         };
-        let view = match told {
-            Some(view) => Some(view),
-            None => self.session_runtime_view(id).await,
+        let core = match told {
+            Some(core) => Some(core),
+            None => self.session_runtime_view(id).await.map(|view| view.core()),
         };
-        if let Some(view) = &view {
-            apply_committed_view(&mut session, view);
+        if let Some(core) = &core {
+            apply_committed_core(&mut session, core);
         }
         let owes = session.turn_opened_at.is_some()
             && session.agent != AGENT_SHELL
@@ -392,7 +395,7 @@ impl Daemon {
         session.turn_opened_at = session.turn_opened_at.filter(|_| owes);
         session.turn_owed = owes.then_some(true);
         session.automations_queue = self.in_automations_queue(id).await.then_some(true);
-        (Some(session), view)
+        (Some(session), core)
     }
 
     async fn in_automations_queue(&self, id: &str) -> bool {
@@ -407,16 +410,15 @@ impl Daemon {
     }
 
     /// Whether the turn that a fact tells of is over by now, or is another one.
-    fn phone_push_turn_superseded(&self, told: &View, live: &View) -> bool {
+    fn phone_push_turn_superseded(&self, told: &RuntimeCore, live: &RuntimeCore) -> bool {
         let (then, now) = (&told.turn, &live.turn);
         self.snoozing(now.snoozed_until)
             || now.opened_at > then.opened_at
-            || live.last_user_run_at > told.state.since
+            || live.last_user_run_at > told.state_since
             || now.settled_at > then.settled_at
                 && now.opened_at <= now.settled_at
                 && now.settled_by != Some(Settler::Attn)
-            || told.state.state == STATE_PENDING_APPROVAL
-                && live.state.state != STATE_PENDING_APPROVAL
+            || told.state == STATE_PENDING_APPROVAL && live.state != STATE_PENDING_APPROVAL
     }
 
     async fn session_note(

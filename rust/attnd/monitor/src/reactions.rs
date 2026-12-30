@@ -53,9 +53,10 @@ impl Daemon {
                 .user_label
                 .is_empty();
         let facts = Changes::between(previous, view).runtime_facts(named);
+        let core = view.core();
         let events = facts.into_iter();
-        let events =
-            events.map(|(name, settler)| session_runtime_fact(name, session, view, settler));
+        let events = events
+            .map(|(name, settler)| session_runtime_fact(name, session, core.clone(), settler));
         events.collect()
     }
 
@@ -257,7 +258,6 @@ impl Changes {
             edited_files: _,
             last_seen: _,
             pending_conversation: _,
-            server_completion: _,
             judged_through: _,
             background_tasks: _,
             background_reported: _,

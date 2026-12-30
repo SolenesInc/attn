@@ -255,12 +255,11 @@ impl Daemon {
     pub async fn copied_session(&self, session: &str) -> bool {
         let host = self.store.session_host(session).await;
         host.is_some_and(|(_, copied)| copied)
-            || !self
+            || self
                 .store
-                .session_runtime_records(session)
+                .load_runtime_record(session)
                 .await
-                .home_id
-                .is_empty()
+                .is_some_and(|loaded| !loaded.home_id.is_empty())
     }
 
     pub async fn drop_stale_copy(self: &Arc<Self>) -> Result<(), String> {

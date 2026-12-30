@@ -1244,7 +1244,7 @@ impl Events for Daemon {
             event.status,
             event.detail,
             stop,
-            event.completion,
+            0_i64,
             event.said,
             event.silent
         ]);

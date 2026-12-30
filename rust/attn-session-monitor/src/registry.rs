@@ -34,13 +34,12 @@ use crate::lane::Lane;
 use crate::reactions::Reacted;
 use crate::runs::{Run, RunRecorder};
 use crate::saver::{ConversationApply, SavedView, Saver, run_after};
-use crate::server_completion::ServerCompletions;
 use crate::titles::TitleError;
 use crate::transcript::TranscriptWatcher;
 use crate::usage::UsageTracker;
-use crate::view::{
-    BackgroundTask, Conversation, ConversationObservation, Exit, FileReport, Key, PullRequest,
-    RunRecord, StateView, TurnStamps, View,
+use crate::view::{Conversation, Key, StateView, View};
+use attn_harness::runtime::{
+    BackgroundTask, ConversationObservation, Exit, FileReport, PullRequest, RunRecord, TurnStamps,
 };
 
 /// What the monitors ask of the daemon. A method that is no future answers from memory, and is called under a monitor's
@@ -167,7 +166,6 @@ pub(crate) struct State {
     pub stopped: bool,
     pub saved: SavedView,
     pub applied_revision: u64,
-    pub completions: ServerCompletions,
     pub judged: JudgedReplies,
     pub reacted: Reacted,
     pub applied_state: u64,
@@ -259,7 +257,6 @@ impl State {
             stopped: false,
             saved: SavedView::default(),
             applied_revision: 0,
-            completions: ServerCompletions::default(),
             judged: JudgedReplies::default(),
             reacted: Reacted::default(),
             applied_state: 0,
@@ -547,26 +544,27 @@ impl Registry {
         }
         locked.policy = start.policy;
         if start.candidate.is_none() {
-            let notification_stop = launch.notification_stop;
+            let notification_stop = launch.record.core.notification_stop;
             locked.initialize(launch);
             locked.input = locked.fresh_lane();
             locked.input.stopped_after_notification = notification_stop;
             locked.saved.cost = locked.saved_cost();
         } else {
             locked.lifetime = launch.lifetime;
-            if locked.turn == TurnStamps::default() || launch.turn.snoozed_until.is_some() {
-                locked.turn = launch.turn;
+            if locked.turn == TurnStamps::default()
+                || launch.record.core.turn.snoozed_until.is_some()
+            {
+                locked.turn = launch.record.core.turn;
                 if locked.snoozed() {
                     let now = locked.wall();
                     locked.open_turn(now, false);
                 }
             }
-            locked.load_cost(launch.cost);
-            locked.completions.restore(launch.server_completion);
+            locked.load_cost(launch.record.cost);
             locked.saved.cost = locked.saved_cost();
             locked.cost_initialized |= start.fresh_cost;
             if !locked.policy.titles_allowed {
-                locked.harness_title = launch.harness_title;
+                locked.harness_title = launch.record.core.harness_title;
             }
         }
         let initial = locked.snapshot();
@@ -726,46 +724,45 @@ impl Locked<'_> {
         if self.initialized {
             return;
         }
+        let run_record = launch.record.run_record();
+        let record = launch.record;
+        let core = record.core;
         self.agent = launch.agent;
         self.profile = launch.profile;
         self.lifetime = launch.lifetime;
         self.started_at = launch.started_at;
         self.directory = launch.directory;
-        self.branch = launch.branch;
-        self.harness_title = launch.harness_title;
+        self.branch = core.branch;
+        self.harness_title = core.harness_title;
         self.state = StateView {
-            state: launch.state,
-            since: launch.state_since,
-            updated: launch.state_updated,
-            failure: launch.failure,
-            pick_failure: launch.pick_failure,
+            state: core.state,
+            since: core.state_since,
+            updated: core.state_updated,
+            failure: core.failure,
+            pick_failure: core.pick_failure,
             ..StateView::default()
         };
         self.follow_state_for_overtime();
-        self.last_model_request_at = launch.last_model_request_at;
-        self.turn = launch.turn;
-        self.run_record = launch.run_record;
-        self.load_cost(launch.cost);
-        self.exit = launch.exit.map(Arc::new);
+        self.last_model_request_at = core.last_model_request_at;
+        self.turn = core.turn;
+        self.run_record = run_record;
+        self.load_cost(record.cost);
+        self.exit = record.exit.map(Arc::new);
         self.conversation_input = Conversation {
-            observation: launch.conversation,
+            observation: record.conversation,
             ..Conversation::default()
         };
-        self.touched_at = launch.last_seen;
+        self.touched_at = core.last_seen;
         let pending = launch.pending_conversations.into_iter();
         self.pending_conversations
             .extend(pending.map(PendingConversation::stored));
-        self.completions = ServerCompletions {
-            observed: launch.server_completion,
-            applied: launch.server_completion,
-        };
         let now = self.wall();
-        self.judged = JudgedReplies::through(launch.judged_through, Some(now));
-        self.pull_requests = Arc::new(launch.pull_requests);
-        self.sent_files = Arc::new(launch.sent_files);
-        self.edited_files = Arc::new(launch.edited_files);
-        self.background_reported = launch.background.reported;
-        self.background_tasks = Arc::new(launch.background.tasks);
+        self.judged = JudgedReplies::through(record.judged_through, Some(now));
+        self.pull_requests = Arc::new(record.pull_requests);
+        self.sent_files = Arc::new(record.sent_files);
+        self.edited_files = Arc::new(record.edited_files);
+        self.background_reported = record.background.reported;
+        self.background_tasks = Arc::new(record.background.tasks);
         self.restore_background_stop();
         self.initialized = launch.known;
     }

@@ -26,7 +26,7 @@ use attn_rt::receive::{PartError, SocketCaller};
 use attn_session_monitor::agent_launch::AgentLaunch;
 use attn_session_monitor::session_lifecycle::{LaunchRun, SessionLease, SessionPhase};
 use attn_session_monitor::{
-    Cause, Change, Conversation, ConversationObservation, Exit, Monitor, View,
+    Cause, Change, Conversation, ConversationObservation, Exit, Monitor, RuntimeCore,
 };
 use attn_store::{SessionClose, SessionLaunch, StoreError};
 use attn_terminals::ptybackend::SpawnOptions;
@@ -250,7 +250,7 @@ pub trait SessionsInterface {
     async fn revive_recoverable_agents(self: &Arc<Self>, home: &CancelCtx, host: &str);
     async fn session_state_changed_event(&self, session: &str) -> Event;
     async fn broadcast_session_state_changed(&self, session: &str);
-    fn carried_view(&self, event: &Event) -> Option<View>;
+    fn carried_core(&self, event: &Event) -> Option<RuntimeCore>;
     async fn start_server_conversation(
         self: &Arc<Self>,
         started: StartedConversation,

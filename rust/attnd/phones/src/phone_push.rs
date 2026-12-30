@@ -13,7 +13,7 @@ use attn_protocol::go_values::STATE_PENDING_APPROVAL;
 use attn_rt::bus::Event;
 use attn_rt::golang::duration_string;
 use attn_rt::{CancelCtx, golang, pausepoint};
-use attn_session_monitor::View;
+use attn_session_monitor::RuntimeCore;
 use attn_store::{
     HeldPhonePush, PhonePairing, PhonePushBell, SentPhonePush, effective_phone_push_bell,
 };
@@ -294,9 +294,9 @@ impl Pushing {
     }
 
     /// Whether the session went on after the user answered it, so that what a phone was told is over.
-    fn runs_again(&self, session: &Session, view: Option<&View>) -> bool {
+    fn runs_again(&self, session: &Session, core: Option<&RuntimeCore>) -> bool {
         matches!(&session.state[..], "working" | "launching" | "scheduled")
-            && (self.pushed_approval(&session.id) || view.is_some_and(|view| view.user_run))
+            && (self.pushed_approval(&session.id) || core.is_some_and(|core| core.user_run))
     }
 
     fn pushed_approval(&self, session: &str) -> bool {

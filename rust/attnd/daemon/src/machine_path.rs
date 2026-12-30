@@ -33,10 +33,9 @@ impl Daemon {
         !copied
             && self
                 .store
-                .session_runtime_records(&session.id)
+                .load_runtime_record(&session.id)
                 .await
-                .home_id
-                .is_empty()
+                .is_none_or(|loaded| loaded.home_id.is_empty())
     }
 
     /// The folder of a session of this machine, or "".

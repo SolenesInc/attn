@@ -1,9 +1,12 @@
 use std::collections::HashMap;
 use std::time::SystemTime;
 
-use attn_git::git::BranchInfo;
+use attn_harness::runtime::{
+    Background, BranchInfo, ConversationObservation, Exit, PullRequest, RunRecordExtra,
+    RuntimeCore, RuntimeRecord, SavedFileReports, TurnStamps, decode_stored_json,
+};
 use attn_machine::jobs::NewJob;
-use attn_protocol::{SessionID, SessionState};
+use attn_protocol::SessionID;
 use attn_rt::bus::Event;
 use attn_rt::golang;
 use attn_transcript::sessioncost::Checkpoint;
@@ -15,39 +18,12 @@ use crate::files::{Files, begin};
 use crate::job_store::enqueue_in;
 use crate::session_exit_screens::{SessionExitScreen, upsert_session_exit_screen};
 use crate::session_monitor_cost::{
-    CostEntry, ON_RUNTIME_COST_CONFLICT, UPSERT_RUNTIME_COST, encoded,
+    CostEntry, ON_RUNTIME_COST_CONFLICT, UPSERT_RUNTIME_COST, decode_session_monitor_cost, encoded,
 };
-use crate::sql::Sql;
+use crate::sql::{Row, Sql};
 use crate::store::Store;
-use crate::store_sessions::{AgentDriverReportCursor, stored_seq};
+use crate::store_sessions::stored_seq;
 use crate::timestamps::{parse_store_time, turn_stamp};
-use crate::turn::TurnStamps;
-
-/// What the monitor knows of a session, as it is saved.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct SessionRuntimeState {
-    pub live: bool,
-    pub state: SessionState,
-    pub since: Option<SystemTime>,
-    pub updated: Option<SystemTime>,
-    pub turn: TurnStamps,
-    pub last_model_request_at: Option<SystemTime>,
-    pub driver: AgentDriverReportCursor,
-    pub driver_metadata: String,
-    pub driver_transcript: String,
-    pub branch: BranchInfo,
-    pub harness_title: String,
-    pub last_seen: Option<SystemTime>,
-    pub pull_requests: String,
-    pub conversation_native_id: String,
-    pub conversation_transcript_path: String,
-    pub server_completion: i64,
-    pub background: String,
-    pub notification_stop: bool,
-    pub judged_through: Option<SystemTime>,
-    pub failure: String,
-    pub pick_failure: String,
-}
 
 #[derive(Debug, Clone, Default)]
 pub struct SessionCostWrite {
@@ -65,7 +41,7 @@ pub struct SessionExitWrite {
 /// What is saved of one session at once. What is None stays as it is.
 #[derive(Debug, Clone, Default)]
 pub struct SessionRuntimeBundle {
-    pub runtime: Option<SessionRuntimeState>,
+    pub runtime: Option<RuntimeRecord>,
     pub cost: Option<SessionCostWrite>,
     pub exit_screen: Option<SessionExitWrite>,
     pub file_reports: Option<String>,
@@ -73,30 +49,32 @@ pub struct SessionRuntimeBundle {
     pub after_exit: Option<NewJob>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct SessionRuntimeRecords {
-    pub live: bool,
-    pub agent: String,
-    pub pending_conversations: String,
-    pub pull_requests: String,
-    pub file_reports: String,
-    /// The home that the records are copied from, or "" for the home's own.
+/// Everything the store knows of a session's runtime state, loaded in one query.
+#[derive(Debug, Clone, Default)]
+pub struct LoadedRuntime {
+    /// Whether an open `sessions` row exists for this id.
+    pub session_known: bool,
+    /// Whether a `session_runtime` row exists for this id.
+    pub runtime_known: bool,
+    /// The home that the runtime is copied from, or "" for the home's own.
     pub home_id: String,
-    pub conversation_native_id: String,
-    pub conversation_transcript_path: String,
-    pub server_completion: i64,
-    pub background: String,
-    pub notification_stop: bool,
-    pub judged_through: Option<SystemTime>,
-    pub failure: String,
-    pub pick_failure: String,
+    pub agent: String,
+    pub profile_id: String,
+    pub directory: String,
+    pub kind: String,
+    pub session_lifetime: String,
+    pub started_at: Option<SystemTime>,
+    /// The conversation bound on the `sessions` row (`resume_session_id`, `transcript_path`).
+    pub bound_conversation: ConversationObservation,
+    pub pending_conversations: String,
+    pub record: RuntimeRecord,
 }
 
 const UPSERT_SESSION_RUNTIME: &str = "INSERT INTO session_runtime (session_id, state, state_since, state_updated_at,
 	turn_opened_at, turn_settled_at, turn_snoozed_until, turn_agent_at, turn_requested_at, turn_capture_at, last_model_request_at,
 	agent_driver_plugin_name, agent_driver_run_id, agent_driver_report_seq, agent_metadata, agent_driver_transcript_path, agent_driver_route,
-	branch, is_worktree, main_repo, repository, repository_origin, harness_title, last_seen, pull_requests, conversation_native_id, conversation_transcript_path, agent, live, server_completion, background, notification_stop, judged_through, failure, pick_failure)
-	SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, agent, ?, ?, ?, ?, ?, ?, ?
+	branch, is_worktree, main_repo, repository, repository_origin, harness_title, last_seen, pull_requests, conversation_native_id, conversation_transcript_path, agent, live, background, notification_stop, judged_through, failure, pick_failure)
+	SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, agent, ?, ?, ?, ?, ?, ?
 	FROM sessions
 	WHERE id = ? AND closed_at = ''
 	ON CONFLICT (session_id) DO UPDATE SET state = excluded.state, state_since = excluded.state_since, state_updated_at = excluded.state_updated_at,
@@ -109,60 +87,294 @@ const UPSERT_SESSION_RUNTIME: &str = "INSERT INTO session_runtime (session_id, s
 	last_seen = CASE WHEN excluded.last_seen = '' THEN session_runtime.last_seen ELSE excluded.last_seen END,
 	pull_requests = excluded.pull_requests, agent = excluded.agent, live = excluded.live,
 	conversation_native_id = excluded.conversation_native_id, conversation_transcript_path = excluded.conversation_transcript_path,
-	server_completion = excluded.server_completion, background = excluded.background, notification_stop = excluded.notification_stop,
+	background = excluded.background, notification_stop = excluded.notification_stop,
 	judged_through = excluded.judged_through, failure = excluded.failure, pick_failure = excluded.pick_failure";
+
+const LOAD_RUNTIME_HOME: &str = "SELECT
+	1, (r.session_id IS NOT NULL),
+	s.agent, s.profile_id, s.directory, s.kind, s.lifetime, s.launched_at,
+	s.resume_session_id, s.transcript_path,
+	COALESCE(r.agent, ''), COALESCE(r.live, 0),
+	COALESCE(r.state, 'launching'), COALESCE(r.state_since, s.created_at), COALESCE(r.state_updated_at, s.created_at),
+	COALESCE(r.last_seen, s.created_at), r.last_model_request_at,
+	COALESCE(r.turn_opened_at, ''), COALESCE(r.turn_settled_at, ''), COALESCE(r.turn_snoozed_until, ''),
+	COALESCE(r.turn_agent_at, ''), COALESCE(r.turn_requested_at, ''), COALESCE(r.turn_capture_at, ''),
+	COALESCE(r.agent_driver_plugin_name, ''), COALESCE(r.agent_driver_run_id, ''), COALESCE(r.agent_driver_report_seq, 0),
+	COALESCE(r.agent_driver_route, ''), COALESCE(r.agent_metadata, ''), COALESCE(r.agent_driver_transcript_path, ''),
+	COALESCE(r.branch, ''), COALESCE(r.is_worktree, 0), COALESCE(r.main_repo, ''), COALESCE(r.repository, ''), COALESCE(r.repository_origin, ''),
+	COALESCE(r.harness_title, ''), COALESCE(r.session_cost_json, ''),
+	COALESCE(r.pending_conversations, ''), COALESCE(r.pull_requests, ''), COALESCE(r.file_reports, ''),
+	COALESCE(r.conversation_native_id, ''), COALESCE(r.conversation_transcript_path, ''),
+	COALESCE(r.background, ''), COALESCE(r.notification_stop, 0), COALESCE(r.judged_through, ''),
+	COALESCE(r.failure, ''), COALESCE(r.pick_failure, ''),
+	e.text, e.cols, e.rows, e.exit_code, e.exit_signal, e.exited_at
+	FROM sessions s
+	LEFT JOIN session_runtime r ON r.session_id = s.id
+	LEFT JOIN session_exit_screens e ON e.session_id = s.id
+	WHERE s.id = ?1 AND s.closed_at = ''
+UNION ALL
+SELECT
+	0, 1,
+	'', '', '', '', '', '',
+	'', '',
+	r.agent, r.live,
+	r.state, r.state_since, r.state_updated_at,
+	r.last_seen, r.last_model_request_at,
+	r.turn_opened_at, r.turn_settled_at, r.turn_snoozed_until,
+	r.turn_agent_at, r.turn_requested_at, r.turn_capture_at,
+	r.agent_driver_plugin_name, r.agent_driver_run_id, r.agent_driver_report_seq,
+	r.agent_driver_route, r.agent_metadata, r.agent_driver_transcript_path,
+	COALESCE(r.branch, ''), r.is_worktree, COALESCE(r.main_repo, ''), r.repository, r.repository_origin,
+	r.harness_title, r.session_cost_json,
+	r.pending_conversations, r.pull_requests, r.file_reports,
+	r.conversation_native_id, r.conversation_transcript_path,
+	r.background, r.notification_stop, r.judged_through,
+	r.failure, r.pick_failure,
+	NULL, NULL, NULL, NULL, NULL, NULL
+	FROM session_runtime r
+	WHERE r.session_id = ?1
+	AND NOT EXISTS (SELECT 1 FROM sessions WHERE id = ?1 AND closed_at = '')
+LIMIT 1";
+
+const LOAD_RUNTIME_MIRROR: &str = "SELECT
+	1, (r.session_id IS NOT NULL),
+	s.agent, s.profile_id, s.directory, s.kind, s.lifetime, s.launched_at,
+	s.resume_session_id, s.transcript_path,
+	COALESCE(r.agent, ''), COALESCE(r.live, 0),
+	COALESCE(r.state, 'launching'), COALESCE(r.state_since, s.created_at), COALESCE(r.state_updated_at, s.created_at),
+	COALESCE(r.last_seen, s.created_at), r.last_model_request_at,
+	COALESCE(r.turn_opened_at, ''), COALESCE(r.turn_settled_at, ''), COALESCE(r.turn_snoozed_until, ''),
+	COALESCE(r.turn_agent_at, ''), COALESCE(r.turn_requested_at, ''), COALESCE(r.turn_capture_at, ''),
+	COALESCE(r.agent_driver_plugin_name, ''), COALESCE(r.agent_driver_run_id, ''), COALESCE(r.agent_driver_report_seq, 0),
+	COALESCE(r.agent_driver_route, ''), COALESCE(r.agent_metadata, ''), COALESCE(r.agent_driver_transcript_path, ''),
+	COALESCE(r.branch, ''), COALESCE(r.is_worktree, 0), COALESCE(r.main_repo, ''), COALESCE(r.repository, ''), COALESCE(r.repository_origin, ''),
+	COALESCE(r.harness_title, ''), COALESCE(r.session_cost_json, ''),
+	COALESCE(r.pending_conversations, ''), COALESCE(r.pull_requests, ''), COALESCE(r.file_reports, ''),
+	COALESCE(r.conversation_native_id, ''), COALESCE(r.conversation_transcript_path, ''),
+	COALESCE(r.background, ''), COALESCE(r.notification_stop, 0), COALESCE(r.judged_through, ''),
+	COALESCE(r.failure, ''), COALESCE(r.pick_failure, ''),
+	NULL, NULL, NULL, NULL, NULL, NULL
+	FROM sessions s
+	LEFT JOIN session_runtime r ON r.session_id = s.id
+	WHERE s.id = ?1 AND s.closed_at = ''
+UNION ALL
+SELECT
+	0, 1,
+	'', '', '', '', '', '',
+	'', '',
+	r.agent, r.live,
+	r.state, r.state_since, r.state_updated_at,
+	r.last_seen, r.last_model_request_at,
+	r.turn_opened_at, r.turn_settled_at, r.turn_snoozed_until,
+	r.turn_agent_at, r.turn_requested_at, r.turn_capture_at,
+	r.agent_driver_plugin_name, r.agent_driver_run_id, r.agent_driver_report_seq,
+	r.agent_driver_route, r.agent_metadata, r.agent_driver_transcript_path,
+	COALESCE(r.branch, ''), r.is_worktree, COALESCE(r.main_repo, ''), r.repository, r.repository_origin,
+	r.harness_title, r.session_cost_json,
+	r.pending_conversations, r.pull_requests, r.file_reports,
+	r.conversation_native_id, r.conversation_transcript_path,
+	r.background, r.notification_stop, r.judged_through,
+	r.failure, r.pick_failure,
+	NULL, NULL, NULL, NULL, NULL, NULL
+	FROM session_runtime r
+	WHERE r.session_id = ?1
+	AND NOT EXISTS (SELECT 1 FROM sessions WHERE id = ?1 AND closed_at = '')
+LIMIT 1";
 
 fn stamp(at: Option<SystemTime>) -> String {
     at.map(golang::rfc3339_nano).unwrap_or_default()
 }
 
-fn upsert_runtime(tx: &Connection, id: &str, state: &SessionRuntimeState) -> Result<usize> {
-    let (turn, driver, branch) = (&state.turn, &state.driver, &state.branch);
+fn upsert_runtime(tx: &Connection, id: &str, record: &RuntimeRecord) -> Result<usize> {
+    let (core, extra) = (&record.core, &record.run_record_extra);
+    let (turn, branch) = (&core.turn, &core.branch);
+    let pull_requests = record.encode_pull_requests();
+    let background = record.encode_background();
     Ok(tx.exec(
         UPSERT_SESSION_RUNTIME,
         params![
             id,
-            state.state,
-            stamp(state.since),
-            stamp(state.updated),
+            core.state,
+            stamp(core.state_since),
+            stamp(core.state_updated),
             turn_stamp(turn.opened_at),
             turn_stamp(turn.settled_at),
             turn_stamp(turn.snoozed_until),
             turn_stamp(turn.agent_at),
             turn_stamp(turn.requested_at),
             turn_stamp(turn.capture_at),
-            stamp(state.last_model_request_at),
-            driver.plugin_name,
-            driver.run_id,
-            stored_seq(driver.seq, 14)?,
-            state.driver_metadata,
-            state.driver_transcript,
-            driver.route,
+            stamp(core.last_model_request_at),
+            extra.owner,
+            core.driver_run_id,
+            stored_seq(extra.sequence, 14)?,
+            extra.note,
+            core.driver_path,
+            extra.route,
             branch.branch,
             branch.is_worktree,
             branch.main_repo,
             branch.repository,
             branch.origin,
-            state.harness_title,
-            stamp(state.last_seen),
-            state.pull_requests,
-            state.conversation_native_id,
-            state.conversation_transcript_path,
-            state.live,
-            state.server_completion,
-            state.background,
-            state.notification_stop,
-            turn_stamp(state.judged_through),
-            state.failure,
-            state.pick_failure,
+            core.harness_title,
+            stamp(core.last_seen),
+            pull_requests,
+            record.conversation.native_id,
+            record.conversation.transcript_path,
+            core.live,
+            background,
+            core.notification_stop,
+            turn_stamp(record.judged_through),
+            core.failure,
+            core.pick_failure,
             id,
         ],
     )?)
 }
 
+fn read_loaded_runtime(
+    row: &Row,
+    id: &str,
+    files: &Files<'_>,
+    home_id: String,
+) -> rusqlite::Result<LoadedRuntime> {
+    let text = |col| row.get::<String>(col);
+    let time = |col| Ok::<_, rusqlite::Error>(parse_store_time(&row.get::<String>(col)?));
+    let session_known = row.get::<i64>(0)? != 0;
+    let runtime_known = row.get::<i64>(1)? != 0;
+    let session_agent = text(2)?;
+    let runtime_agent = text(10)?;
+    let agent = if session_known {
+        session_agent
+    } else {
+        runtime_agent
+    };
+    let last_model_request_at = row
+        .get::<Option<String>>(16)?
+        .and_then(|raw| parse_store_time(&raw));
+    let seq = u64::try_from(row.get::<i64>(25)?).unwrap_or_default();
+    let cost_raw = text(35)?;
+    let cached_cost = files
+        .store
+        .live_costs
+        .lock()
+        .get(id)
+        .map(|entry| entry.state.clone());
+    let cost = match cached_cost {
+        Some(state) => state,
+        None => match decode_session_monitor_cost(&cost_raw) {
+            Ok(state) => {
+                if session_known {
+                    files.store.live_costs.lock().insert(
+                        id.into(),
+                        CostEntry {
+                            state: state.clone(),
+                            ..CostEntry::default()
+                        },
+                    );
+                }
+                state
+            }
+            Err(err) => {
+                files
+                    .store
+                    .log(format!("monitor cost: session={id} load failed: {err}"));
+                Checkpoint::default()
+            }
+        },
+    };
+    let pull_requests: std::collections::BTreeMap<String, PullRequest> =
+        decode_stored_json(&text(37)?);
+    let file_reports: SavedFileReports = decode_stored_json(&text(38)?);
+    let background: Background = decode_stored_json(&text(41)?);
+    let exit = row
+        .get::<Option<String>>(51)?
+        .map(|exited_at| -> rusqlite::Result<Exit> {
+            Ok(Exit {
+                text: row.get::<Option<String>>(46)?.unwrap_or_default(),
+                cols: row.get::<Option<i64>>(47)?.unwrap_or_default(),
+                rows: row.get::<Option<i64>>(48)?.unwrap_or_default(),
+                code: row.get::<Option<i64>>(49)?.unwrap_or_default(),
+                signal: row.get::<Option<String>>(50)?.unwrap_or_default(),
+                at: parse_store_time(&exited_at),
+                ..Exit::default()
+            })
+        })
+        .transpose()?;
+    let core = RuntimeCore {
+        live: row.get(11)?,
+        state: text(12)?,
+        state_since: time(13)?,
+        state_updated: time(14)?,
+        last_seen: time(15)?,
+        last_model_request_at,
+        turn: TurnStamps {
+            opened_at: time(17)?,
+            settled_at: time(18)?,
+            snoozed_until: time(19)?,
+            agent_at: time(20)?,
+            requested_at: time(21)?,
+            capture_at: time(22)?,
+            ..TurnStamps::default()
+        },
+        driver_run_id: text(24)?.trim().into(),
+        driver_path: text(28)?.trim().into(),
+        branch: BranchInfo {
+            branch: text(29)?,
+            is_worktree: row.get(30)?,
+            main_repo: text(31)?,
+            repository: text(32)?,
+            origin: text(33)?,
+        },
+        harness_title: text(34)?,
+        notification_stop: row.get(42)?,
+        failure: text(44)?,
+        pick_failure: text(45)?,
+        ..RuntimeCore::default()
+    };
+    let record = RuntimeRecord {
+        core,
+        judged_through: time(43)?,
+        conversation: ConversationObservation {
+            native_id: text(39)?,
+            transcript_path: text(40)?,
+            forked: false,
+        },
+        run_record_extra: RunRecordExtra {
+            owner: text(23)?.trim().into(),
+            sequence: seq,
+            route: text(26)?,
+            note: text(27)?.trim().into(),
+        },
+        cost,
+        exit,
+        pull_requests,
+        sent_files: file_reports.sent,
+        edited_files: file_reports.edited,
+        background,
+    };
+    Ok(LoadedRuntime {
+        session_known,
+        runtime_known,
+        home_id,
+        agent,
+        profile_id: text(3)?,
+        directory: text(4)?,
+        kind: text(5)?,
+        session_lifetime: text(6)?,
+        started_at: time(7)?,
+        bound_conversation: ConversationObservation {
+            native_id: text(8)?.trim().into(),
+            transcript_path: text(9)?.trim().into(),
+            forked: false,
+        },
+        pending_conversations: text(36)?,
+        record,
+    })
+}
+
 /// The rows of a bundle that are in the file of the session, home.db or mirror.db.
 struct RuntimeRows<'a> {
-    runtime: Option<&'a SessionRuntimeState>,
+    runtime: Option<&'a RuntimeRecord>,
     file_reports: Option<&'a str>,
     cost: Option<&'a str>,
 }
@@ -175,8 +387,8 @@ impl RuntimeRows<'_> {
     /// Whether anything was written, or None when the session is not open and so its runtime was not.
     fn write(&self, tx: &Connection, id: &str) -> Result<Option<bool>> {
         let mut written = 0;
-        if let Some(state) = self.runtime {
-            written = upsert_runtime(tx, id, state).doing(|| "runtime")?;
+        if let Some(record) = self.runtime {
+            written = upsert_runtime(tx, id, record).doing(|| "runtime")?;
             if written == 0 {
                 return Ok(None);
             }
@@ -291,6 +503,26 @@ impl Files<'_> {
         }
         Ok(Some((written || exits, seqs)))
     }
+
+    fn home_exit_screen(&self, id: &str) -> rusqlite::Result<Option<Exit>> {
+        self.home()
+            .one(
+                "SELECT text, cols, rows, exit_code, exit_signal, exited_at FROM session_exit_screens WHERE session_id = ?",
+                [id],
+                |row| {
+                    Ok(Exit {
+                        text: row.get(0)?,
+                        cols: row.get(1)?,
+                        rows: row.get(2)?,
+                        code: row.get(3)?,
+                        signal: row.get(4)?,
+                        at: parse_store_time(&row.get::<String>(5)?),
+                        ..Exit::default()
+                    })
+                },
+            )
+            .optional()
+    }
 }
 
 impl Store {
@@ -366,37 +598,36 @@ impl Store {
         self.0.locked(mark).await
     }
 
-    pub async fn session_runtime_records(&self, id: &str) -> SessionRuntimeRecords {
-        let failed = format!("session {id} runtime records");
+    /// Loads everything the store knows of a session's runtime state in one SQLite query.
+    pub async fn load_runtime_record(&self, id: &str) -> Option<LoadedRuntime> {
+        let failed = format!("load runtime record for session {id}");
         let id = id.to_string();
         let read = move |files: &Files| {
-            let (conn, mirrored) = files.of_runtime(&id);
-            let records = conn.one(
-                "SELECT pending_conversations, pull_requests, file_reports, agent, live, conversation_native_id, conversation_transcript_path, server_completion, background, notification_stop, judged_through, failure, pick_failure FROM session_runtime WHERE session_id = ?",
-                [&id],
-                |row| {
-                    Ok(SessionRuntimeRecords {
-                        pending_conversations: row.get(0)?,
-                        pull_requests: row.get(1)?,
-                        file_reports: row.get(2)?,
-                        agent: row.get(3)?,
-                        live: row.get(4)?,
-                        conversation_native_id: row.get(5)?,
-                        conversation_transcript_path: row.get(6)?,
-                        server_completion: row.get(7)?,
-                        background: row.get(8)?,
-                        notification_stop: row.get(9)?,
-                        judged_through: parse_store_time(&row.get::<String>(10)?),
-                        failure: row.get(11)?,
-                        pick_failure: row.get(12)?,
-                        home_id: match mirrored {
-                            true => files.store.mirror.read().home_id.clone(),
-                            false => String::new(),
-                        },
-                    })
-                },
-            );
-            Ok(records.optional()?.unwrap_or_default())
+            let (session_conn, session_mirrored) = files.of_session(&id);
+            let (runtime_conn, runtime_mirrored) = files.of_runtime(&id);
+            let (conn, mirrored) = match (session_mirrored, runtime_mirrored) {
+                (true, _) => (session_conn, true),
+                (false, true) => (runtime_conn, true),
+                (false, false) => (session_conn, false),
+            };
+            let home_id = match runtime_mirrored {
+                true => files.store.mirror.read().home_id.clone(),
+                false => String::new(),
+            };
+            let query = match mirrored {
+                true => LOAD_RUNTIME_MIRROR,
+                false => LOAD_RUNTIME_HOME,
+            };
+            let mut loaded = conn
+                .one(query, [&id], |row| {
+                    read_loaded_runtime(row, &id, files, home_id.clone())
+                })
+                .optional()?;
+            if mirrored && let Some(loaded) = loaded.as_mut().filter(|loaded| loaded.session_known)
+            {
+                loaded.record.exit = files.home_exit_screen(&id)?;
+            }
+            Ok(loaded)
         };
         self.0.or_log(failed, self.0.read(read).await)
     }

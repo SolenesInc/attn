@@ -34,7 +34,6 @@ impl Monitor {
 
 pub(crate) fn resolver_change(
     resolution: &Resolution,
-    completion: i64,
     judged_through: Option<SystemTime>,
 ) -> Change {
     let state = resolution.state.unwrap_or_default();
@@ -44,7 +43,6 @@ pub(crate) fn resolver_change(
         detail: resolution_detail(resolution),
         observed_at: None,
     };
-    change.server_completion = completion;
     change.judged_through = judged_through;
     change
 }

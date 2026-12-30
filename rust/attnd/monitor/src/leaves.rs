@@ -435,11 +435,11 @@ impl Daemon {
             .session_conversation(id)
             .await
             .native_id;
-        if conversation.is_empty() {
-            let records = self.store.session_runtime_records(id).await;
-            if !records.home_id.is_empty() {
-                conversation = records.conversation_native_id;
-            }
+        if conversation.is_empty()
+            && let Some(loaded) = self.store.load_runtime_record(id).await
+            && !loaded.home_id.is_empty()
+        {
+            conversation = loaded.record.conversation.native_id;
         }
         ConversationRef {
             harness: session.agent.clone(),
@@ -460,11 +460,11 @@ impl Daemon {
         {
             return Some(session);
         }
-        let records = self.store.session_runtime_records(id).await;
-        let copied = !records.home_id.is_empty() && !records.agent.is_empty();
+        let loaded = self.store.load_runtime_record(id).await?;
+        let copied = !loaded.home_id.is_empty() && !loaded.agent.is_empty();
         copied.then(|| SessionLedgerEntry {
             id: id.into(),
-            agent: records.agent,
+            agent: loaded.agent,
             ..SessionLedgerEntry::default()
         })
     }

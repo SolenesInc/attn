@@ -19,8 +19,12 @@ impl Daemon {
             if place.outpost().is_empty() {
                 continue;
             }
-            let records = self.store.session_runtime_records(&binding.session_id);
-            if records.await.live {
+            if self
+                .store
+                .load_runtime_record(&binding.session_id)
+                .await
+                .is_some_and(|loaded| loaded.record.core.live)
+            {
                 live.insert(binding.terminal_id);
             }
         }

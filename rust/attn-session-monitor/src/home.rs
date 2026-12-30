@@ -1,12 +1,11 @@
-use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use attn_git::git::BranchInfo;
 use attn_harness::harness::{Lifetime, Signals, TerminalID};
-use attn_protocol::{SessionID, SessionState};
+use attn_harness::moment;
+use attn_harness::runtime::RuntimeRecord;
+use attn_protocol::SessionID;
 use attn_rt::CancelCtx;
-use attn_transcript::sessioncost::Checkpoint;
 use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 
@@ -14,10 +13,7 @@ use crate::autosettle::AutoSettleSettings;
 use crate::conversation::SavedConversation;
 use crate::judged_replies::JudgedReplies;
 use crate::registry::{Locked, Monitor};
-use crate::view::{
-    BackgroundTask, ConversationObservation, Exit, FileReport, PullRequest, RunRecord, TurnStamps,
-    View,
-};
+use crate::view::View;
 
 /// What runs once the commit gate is open again.
 pub type After = Option<attn_rt::BoxFuture<()>>;
@@ -83,80 +79,22 @@ pub struct Policy {
 
 /// What the store knows of a session when its monitor starts.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(rename_all = "PascalCase", default)]
+#[serde(default)]
 pub struct Launch {
     pub known: bool,
     pub agent: String,
     pub profile: String,
     #[serde(with = "attn_harness::harness::named_lifetime")]
     pub lifetime: Option<Lifetime>,
-    #[serde(with = "go_time")]
+    #[serde(with = "moment", skip_serializing_if = "Option::is_none")]
     pub started_at: Option<SystemTime>,
     pub directory: String,
-    pub branch: BranchInfo,
-    pub harness_title: String,
-    pub state: SessionState,
-    #[serde(with = "go_time")]
-    pub state_since: Option<SystemTime>,
-    #[serde(with = "go_time")]
-    pub state_updated: Option<SystemTime>,
-    #[serde(with = "go_time")]
-    pub last_model_request_at: Option<SystemTime>,
-    pub turn: TurnStamps,
-    pub run_record: RunRecord,
-    pub cost: Checkpoint,
-    pub exit: Option<Exit>,
-    pub conversation: ConversationObservation,
-    #[serde(with = "go_time")]
-    pub last_seen: Option<SystemTime>,
-    #[serde(deserialize_with = "attn_rt::golang::zero_if_null")]
-    pub pending_conversations: Vec<SavedConversation>,
-    #[serde(deserialize_with = "attn_rt::golang::zero_if_null")]
-    pub pull_requests: BTreeMap<String, PullRequest>,
-    #[serde(deserialize_with = "attn_rt::golang::zero_if_null")]
-    pub sent_files: BTreeMap<String, FileReport>,
-    #[serde(deserialize_with = "attn_rt::golang::zero_if_null")]
-    pub edited_files: BTreeMap<String, FileReport>,
-    pub server_completion: i64,
-    #[serde(with = "go_time")]
-    pub judged_through: Option<SystemTime>,
-    pub background: Background,
-    pub notification_stop: bool,
-    pub failure: String,
-    pub pick_failure: String,
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Background {
-    pub reported: bool,
+    pub record: RuntimeRecord,
     #[serde(
         skip_serializing_if = "Vec::is_empty",
         deserialize_with = "attn_rt::golang::zero_if_null"
     )]
-    pub tasks: Vec<BackgroundTask>,
-}
-
-/// Go's time.Time in JSON, whose zero is None.
-pub(crate) mod go_time {
-    use std::time::SystemTime;
-
-    use attn_rt::golang::{parse_rfc3339, rfc3339_nano, zero_time};
-    use serde::de::Error;
-    use serde::{Deserialize, Deserializer, Serializer};
-
-    pub fn serialize<S: Serializer>(at: &Option<SystemTime>, to: S) -> Result<S::Ok, S::Error> {
-        to.serialize_str(&rfc3339_nano(at.unwrap_or_else(zero_time)))
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Option<SystemTime>, D::Error> {
-        let Some(text) = Option::<String>::deserialize(from)? else {
-            return Ok(None);
-        };
-        let at = parse_rfc3339(&text);
-        let at = at.ok_or_else(|| D::Error::custom(format!("{text:?} is no time")))?;
-        Ok(Some(at).filter(|at| *at != zero_time()))
-    }
+    pub pending_conversations: Vec<SavedConversation>,
 }
 
 #[derive(Clone, Default)]

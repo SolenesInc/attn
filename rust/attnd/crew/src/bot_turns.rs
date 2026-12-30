@@ -10,7 +10,7 @@ use attn_protocol::go_values::{STATE_IDLE, STATE_WAITING_INPUT};
 use attn_protocol::{Ask, SessionID};
 use attn_rt::bus::Event;
 use attn_rt::{golang, pausepoint};
-use attn_session_monitor::{Policy, View};
+use attn_session_monitor::Policy;
 use serde_json::json;
 
 use crate::bots::{BOT_ASK_CARDS, BOT_ASK_SCREEN};
@@ -110,8 +110,8 @@ fn is_card(entry: &Entry, cards: &str) -> bool {
     key.is_some_and(|key| key.starts_with(cards))
 }
 
-fn turn_owed(view: &View) -> bool {
-    view.turn.opened_at > view.turn.settled_at
+fn turn_owed(turn: &attn_harness::runtime::TurnStamps) -> bool {
+    turn.opened_at > turn.settled_at
 }
 
 #[methods]
@@ -121,20 +121,26 @@ impl Daemon {
         monitor.map(|monitor| monitor.policy()).unwrap_or_default()
     }
 
-    /// The view that the fact carries, or the session's now when it carries none.
-    pub(super) async fn session_event_view(&self, event: &Event) -> Option<View> {
-        match self.carried_view(event) {
-            Some(view) => Some(view),
-            None => self.session_runtime_view(&event.subject).await,
+    /// The runtime core that the fact carries, or the session's now when it carries none.
+    pub(super) async fn session_event_core(
+        &self,
+        event: &Event,
+    ) -> Option<attn_harness::runtime::RuntimeCore> {
+        match self.carried_core(event) {
+            Some(core) => Some(core),
+            None => self
+                .session_runtime_view(&event.subject)
+                .await
+                .map(|view| view.core()),
         }
     }
 
     async fn bot_run_ended(self: &Arc<Self>, event: &Event) {
         let session = &event.subject;
-        let Some(view) = self.session_event_view(event).await else {
+        let Some(core) = self.session_event_core(event).await else {
             return;
         };
-        let state = &*view.state.state;
+        let state = &*core.state;
         let Some(bot) = self.bot_of_session(session).await else {
             return;
         };
@@ -144,13 +150,13 @@ impl Daemon {
         }
         self.place_workers_lines(&bot).await;
         self.place_exchange_lines(&bot).await;
-        if !turn_owed(&view) {
+        if !turn_owed(&core.turn) {
             self.show_open_question(&bot).await;
             return;
         }
         let seen = self.bot_chat_seen(session);
         let said = self.keep_bot_row(&bot).await;
-        let has_reply = !said.line.is_empty() && !self.only_reacted(&view, session, &said).await;
+        let has_reply = !said.line.is_empty() && !self.only_reacted(&core, session, &said).await;
         if has_reply || state != STATE_IDLE {
             pausepoint::at(BOT_ROW_KEPT).await;
             if seen {
@@ -160,8 +166,8 @@ impl Daemon {
         }
         let live = self.session_runtime_view(session).await;
         let went_on = live.is_some_and(|live| {
-            !turn_owed(&live)
-                || live.turn.opened_at != view.turn.opened_at
+            !turn_owed(&live.turn)
+                || live.turn.opened_at != core.turn.opened_at
                 || live.state.state != STATE_IDLE
         });
         if went_on {
@@ -176,8 +182,13 @@ impl Daemon {
     }
 
     /// Whether the bot answered with an emoji alone since the turn was last settled, and said nothing new.
-    async fn only_reacted(&self, view: &View, session: &str, said: &BotSaid) -> bool {
-        let settled = view.turn.settled_at;
+    async fn only_reacted(
+        &self,
+        core: &attn_harness::runtime::RuntimeCore,
+        session: &str,
+        said: &BotSaid,
+    ) -> bool {
+        let settled = core.turn.settled_at;
         if said.at > settled {
             return false;
         }
@@ -227,7 +238,7 @@ impl Daemon {
         if !said.asks || view.state.state != STATE_IDLE {
             return;
         }
-        if turn_owed(&view)
+        if turn_owed(&view.turn)
             || said.at <= view.turn.settled_at
             || self.seen_chats().contains(session)
         {
@@ -267,7 +278,10 @@ impl Daemon {
         let Some(view) = self.session_runtime_view(session).await else {
             return;
         };
-        if view.state.state != STATE_IDLE || !turn_owed(&view) || said.at > view.turn.settled_at {
+        if view.state.state != STATE_IDLE
+            || !turn_owed(&view.turn)
+            || said.at > view.turn.settled_at
+        {
             return;
         }
         if let Err(err) = self.monitor_command(session, "settle", None, "").await {
@@ -332,7 +346,7 @@ impl Daemon {
     async fn unread_of(&self, session: &str, counted: &mut CountedChat) -> Option<i64> {
         let view = self.session_runtime_view(session).await?;
         let settles = view.state.state == STATE_IDLE && self.bot_chat_seen(session);
-        if !turn_owed(&view) || settles {
+        if !turn_owed(&view.turn) || settles {
             return Some(0);
         }
         let since = view.turn.settled_at.map_or(i64::MIN, millis_of);
@@ -535,7 +549,7 @@ impl Daemon {
 
     async fn settle_seen_chat(self: &Arc<Self>, session: &str) {
         let view = self.session_runtime_view(session).await;
-        if !view.is_some_and(|view| view.state.state == STATE_IDLE && turn_owed(&view)) {
+        if !view.is_some_and(|view| view.state.state == STATE_IDLE && turn_owed(&view.turn)) {
             return;
         }
         if let Err(err) = self.monitor_command(session, "settle", None, "").await {

@@ -2,21 +2,18 @@ use std::collections::BTreeMap;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Weak};
 
-use attn_harness::harness::SessionFacts;
+use attn_harness::Named;
+use attn_harness::harness::{Kind, Lifetime, SessionFacts};
 use attn_protocol::Session;
 use attn_rt::pausepoint;
-use attn_session_monitor::{
-    Conversation, ConversationObservation, Evidence, Exit, Launch, Monitor, PullRequest, Registry,
-    RunRecord, Start, StateView, TurnStamps, View,
-};
-use attn_store::SessionRuntimeRecords;
+use attn_session_monitor::{Evidence, Launch, Monitor, PullRequest, Registry, Start, View};
 use parking_lot::Mutex;
 
 use crate::host::MonitorHost;
 use crate::prelude::*;
-use crate::saver::{SavedFileReports, StoreSaver, decoded};
+use crate::saver::StoreSaver;
 use attnd_base::monitor::saver::decode_pending;
-use attnd_base::monitor::starts::{branch_from_session, time_of, with_seed};
+use attnd_base::monitor::starts::with_seed;
 use attnd_base::pausepoints;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -115,7 +112,15 @@ impl Daemon {
             bound.stop().await;
         }
         let stored = match candidate {
-            Some(_) => self.stored_monitor_view(session).await,
+            Some(_) => self
+                .store
+                .load_runtime_record(session)
+                .await
+                .filter(|loaded| loaded.session_known)
+                .map(|mut loaded| {
+                    loaded.record.conversation = loaded.bound_conversation;
+                    View::from_runtime_record(loaded.record)
+                }),
             None => None,
         };
         pausepoint::at(pausepoints::MONITOR_START_BINDING).await;
@@ -213,93 +218,42 @@ impl Daemon {
         }
     }
 
-    pub(crate) async fn monitor_launch(&self, session: &str) -> Launch {
-        let launch = self.monitor_launch_with_records(session).await;
-        launch.map(|(launch, _)| launch).unwrap_or_default()
-    }
-
-    /// None for a session that the store does not know.
-    pub(crate) async fn monitor_launch_with_records(
-        &self,
-        id: &str,
-    ) -> Option<(Launch, SessionRuntimeRecords)> {
-        let store = &self.store;
-        let all_profiles =
-            store.across_profiles("loads session launch state for a monitor by session id");
-        let session = all_profiles.session(id).await?;
-        self.monitors.index.note_kind(id, &session.kind);
-        let conversation = all_profiles.session_conversation(id).await;
-        let stamps = store.turn_stamps(id).await;
-        let records = store.session_runtime_records(id).await;
-        let files: SavedFileReports = decoded(&records.file_reports);
-        let cost = store.session_cost_checkpoint(id).await;
-        let cost = cost.unwrap_or_else(|err| {
-            self.logf(&format!("monitor cost: session={id} load failed: {err}"));
-            Default::default()
-        });
-        let exit = all_profiles.session_exit_screen(id).await;
-        let launch = Launch {
-            known: true,
-            lifetime: Some(self.lifetime(id).await),
-            started_at: store.session_launched_at(id).await,
-            branch: branch_from_session(&session),
-            harness_title: store.session_labels(id).await.harness_title,
-            state_since: time_of(&session.state_since),
-            state_updated: time_of(&session.state_updated_at),
-            last_model_request_at: session.last_model_request_at.as_deref().and_then(time_of),
-            turn: TurnStamps {
-                opened_at: stamps.opened_at,
-                settled_at: stamps.settled_at,
-                snoozed_until: stamps.snoozed_until,
-                agent_at: stamps.agent_at,
-                requested_at: stamps.requested_at,
-                capture_at: stamps.capture_at,
-                ..TurnStamps::default()
-            },
-            run_record: self.driver_input_from_record(id).await,
-            conversation: ConversationObservation {
-                native_id: conversation.native_id,
-                transcript_path: conversation.transcript_path,
-                forked: false,
-            },
-            last_seen: time_of(&session.last_seen),
-            pending_conversations: decode_pending(&records.pending_conversations),
-            pull_requests: decoded(&records.pull_requests),
-            sent_files: files.sent,
-            edited_files: files.edited,
-            server_completion: records.server_completion,
-            background: decoded(&records.background),
-            notification_stop: records.notification_stop,
-            judged_through: records.judged_through,
-            failure: records.failure.clone(),
-            pick_failure: records.pick_failure.clone(),
-            cost,
-            exit: exit.map(|saved| Exit {
-                at: time_of(&saved.exited_at),
-                text: saved.text,
-                cols: saved.cols,
-                rows: saved.rows,
-                code: saved.exit_code,
-                signal: saved.exit_signal,
-                ..Exit::default()
-            }),
-            agent: session.agent,
-            profile: session.profile_id,
-            directory: session.directory,
-            state: session.state,
+    pub(crate) async fn monitor_launch(&self, id: &str) -> Launch {
+        let Some(mut loaded) = self
+            .store
+            .load_runtime_record(id)
+            .await
+            .filter(|loaded| loaded.session_known)
+        else {
+            return Launch::default();
         };
-        Some((launch, records))
-    }
-
-    pub(crate) async fn driver_input_from_record(&self, session: &str) -> RunRecord {
-        let cursor = self.store.agent_driver_run(session).await;
-        RunRecord {
-            owner: cursor.plugin_name,
-            id: cursor.run_id,
-            sequence: cursor.seq,
-            route: cursor.route,
-            note: self.store.agent_metadata(session).await,
-            path: self.store.agent_driver_transcript_path(session).await,
+        self.monitors.index.note_kind(id, &loaded.kind);
+        let lifetime = Lifetime::read(&loaded.session_lifetime).unwrap_or(Lifetime::InTerminal);
+        let lifetime = match lifetime == Lifetime::InServer && loaded.kind != Kind::Chat.as_str() {
+            true => {
+                let kind = Kind::read(&loaded.kind).unwrap_or(Kind::Terminal);
+                match self
+                    .harnesses()
+                    .adapter_of(&loaded.agent, kind)
+                    .facts()
+                    .server_terminal
+                {
+                    Some(_) => lifetime,
+                    None => Lifetime::InTerminal,
+                }
+            }
+            false => lifetime,
+        };
+        loaded.record.conversation = loaded.bound_conversation;
+        Launch {
+            known: true,
+            agent: loaded.agent,
+            profile: loaded.profile_id,
+            lifetime: Some(lifetime),
+            started_at: loaded.started_at,
+            directory: loaded.directory,
+            record: loaded.record,
+            pending_conversations: decode_pending(&loaded.pending_conversations),
         }
     }
 
@@ -365,43 +319,6 @@ impl Daemon {
             (record.pr_id, link)
         });
         links.collect()
-    }
-
-    pub async fn stored_monitor_view(&self, id: &str) -> Option<View> {
-        let (launch, records) = self.monitor_launch_with_records(id).await?;
-        Some(View {
-            live: records.live,
-            state: StateView {
-                state: launch.state,
-                since: launch.state_since,
-                updated: launch.state_updated,
-                failure: launch.failure,
-                pick_failure: launch.pick_failure,
-                ..StateView::default()
-            },
-            turn: launch.turn,
-            branch: launch.branch,
-            last_seen: launch.last_seen,
-            last_model_request_at: launch.last_model_request_at,
-            harness_title: launch.harness_title,
-            run_record: launch.run_record,
-            conversation: Conversation {
-                observation: launch.conversation,
-                ..Conversation::default()
-            },
-            pull_requests: Arc::new(self.recorded_links(id).await),
-            sent_files: Arc::new(launch.sent_files),
-            edited_files: Arc::new(launch.edited_files),
-            cost_initialized: launch.cost.initialized,
-            cost: Arc::new(launch.cost.source_totals()),
-            exit: launch.exit.map(Arc::new),
-            server_completion: launch.server_completion,
-            background_reported: launch.background.reported,
-            background_tasks: Arc::new(launch.background.tasks),
-            notification_stop: launch.notification_stop,
-            judged_through: launch.judged_through,
-            ..View::default()
-        })
     }
 }
 

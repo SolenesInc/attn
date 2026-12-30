@@ -20,7 +20,8 @@ use crate::resolver::Resolved;
 use crate::state::{Cause, Change};
 use crate::trace::STATE_SOURCE_RESOLVER;
 use crate::unseen_run::resolver_change;
-use crate::view::{Exit, StateView};
+use crate::view::StateView;
+use attn_harness::runtime::Exit;
 
 const COMPACTION_TRIGGER_AUTO: &str = "auto";
 
@@ -182,31 +183,32 @@ impl Monitor {
         let view = {
             let mut locked = self.lock();
             locked.directory = launch.directory;
-            locked.branch = launch.branch;
+            let run_record = launch.record.run_record();
+            let core = launch.record.core;
+            locked.branch = core.branch;
             locked.started_at = launch.started_at;
             locked.state = StateView {
                 quiet: true,
                 sequence: locked.state.sequence + 1,
-                state: launch.state,
-                since: launch.state_since,
-                updated: launch.state_updated,
+                state: core.state,
+                since: core.state_since,
+                updated: core.state_updated,
                 ..StateView::default()
             };
             locked.follow_state_for_overtime();
             locked.unseen_run = None;
             locked.link_rests = false;
-            if launch.last_model_request_at.is_some() {
-                locked.last_model_request_at = launch.last_model_request_at;
+            if core.last_model_request_at.is_some() {
+                locked.last_model_request_at = core.last_model_request_at;
             }
-            if !launch.run_record.id.is_empty() {
-                locked.run_record = launch.run_record;
+            if !run_record.id.is_empty() {
+                locked.run_record = run_record;
             }
-            if launch.last_seen.is_some() {
-                locked.touched_at = launch.last_seen;
+            if core.last_seen.is_some() {
+                locked.touched_at = core.last_seen;
             }
-            locked.completions.restore(launch.server_completion);
-            if launch.cost.initialized {
-                locked.load_cost(launch.cost);
+            if launch.record.cost.initialized {
+                locked.load_cost(launch.record.cost);
             }
             locked.first_report_at = None;
             locked.reason.clear();
@@ -480,7 +482,6 @@ impl Monitor {
             current,
             unseen_run,
             resolution,
-            completion,
             judged_through,
             dwell,
         } = resolved;
@@ -508,16 +509,15 @@ impl Monitor {
                 .is_some_and(|run| run.state == Some(STATE_WORKING))
             && current != STATE_WORKING
             && state != STATE_WORKING;
-        if !replays && (!owned || state == current && !self.ends_unseen_server_run(completion)) {
+        if !replays && (!owned || state == current) {
             self.forget_unseen_run(unseen_run.as_ref());
             let view = {
                 let mut locked = self.lock();
                 locked.dwell = None;
                 let reasoned = locked.reason != resolution.reason.as_str() && owned;
                 locked.reason = resolution.reason.as_str().into();
-                let applied = locked.completions.apply(completion);
                 let judged = locked.judged.apply(judged_through);
-                (reasoned || applied || judged).then(|| locked.view())
+                (reasoned || judged).then(|| locked.view())
             };
             if let Some(view) = view {
                 self.publish(view).await;
@@ -530,9 +530,9 @@ impl Monitor {
         }
         self.forget_unseen_run(unseen_run.as_ref());
         let replayed = unseen_run.filter(|_| replays);
-        let replayed = replayed.map(|run| resolver_change(&run, 0, None));
+        let replayed = replayed.map(|run| resolver_change(&run, None));
         let mut changes: Vec<Change> = replayed.into_iter().collect();
-        changes.push(resolver_change(&resolution, completion, judged_through));
+        changes.push(resolver_change(&resolution, judged_through));
         self.apply_states(changes).await;
         true
     }

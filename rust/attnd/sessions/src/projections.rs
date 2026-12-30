@@ -7,7 +7,6 @@ use attn_protocol::Session;
 use attn_rt::bus::Event;
 use attn_rt::golang::parse_rfc3339;
 use attn_rt::pausepoint;
-use attn_session_monitor::View;
 use attn_store::SessionLaunch;
 use serde_json::{Map, Value, json};
 
@@ -23,7 +22,7 @@ use attnd_base::daemon::facts::{
     SESSION_TERMINATED, SESSION_TITLE_CHANGED, SESSION_UNREGISTERED, WORKTREE_SESSIONS_REMOVED,
 };
 use attnd_base::daemon::features::WHOLE_MACHINE;
-use attnd_base::monitor::calls::apply_committed_view;
+use attnd_base::monitor::calls::apply_committed_core;
 use attnd_base::pausepoints::SESSIONS_LIST_BUILT;
 use attnd_base::repositories::session_pull_requests::SESSION_PULL_REQUEST_CHANGED;
 use attnd_base::sessions::launch_request::name_after_repository;
@@ -224,13 +223,17 @@ impl Daemon {
     }
 
     pub async fn session_for_broadcast(&self, session: Session) -> Session {
-        self.session_with_view(session, None).await
+        self.session_with_core(session, None).await
     }
 
-    async fn session_with_view(&self, session: Session, view: Option<&View>) -> Session {
+    async fn session_with_core(
+        &self,
+        session: Session,
+        core: Option<&attn_harness::runtime::RuntimeCore>,
+    ) -> Session {
         let launch = self.store.session_launch(&session.id).await;
         let mut shared = self.conversations_shared_by_live_sessions().await;
-        let mut session = self.decorated_session(session, view, launch).await;
+        let mut session = self.decorated_session(session, core, launch).await;
         session.conversation_shared_with = shared.remove(&session.id);
         let mut shown = [session];
         self.show_belongings(&mut shown).await;
@@ -323,12 +326,12 @@ impl Daemon {
     async fn decorated_session(
         &self,
         mut session: Session,
-        view: Option<&View>,
+        core: Option<&attn_harness::runtime::RuntimeCore>,
         launch: Option<SessionLaunch>,
     ) -> Session {
         session.terminal_exit = self.shown_exit(&session.id).await;
-        match view {
-            Some(view) => apply_committed_view(&mut session, view),
+        match core {
+            Some(core) => apply_committed_core(&mut session, core),
             None => self.decorate_session_with_monitor_state(&mut session),
         }
         let snoozed = session.turn_snoozed_until.take();
@@ -407,7 +410,7 @@ impl Daemon {
     }
 
     async fn project_session_view(&self, event: &Event) {
-        let Some(view) = self.carried_view(event) else {
+        let Some(core) = self.carried_core(event) else {
             return self.project_session_state_changed(&event.subject).await;
         };
         if let Some(session) = self
@@ -416,7 +419,7 @@ impl Daemon {
             .session(&event.subject)
             .await
         {
-            let session = self.session_with_view(session, Some(&view)).await;
+            let session = self.session_with_core(session, Some(&core)).await;
             #[expect(
                 clippy::disallowed_methods,
                 reason = "it is a projection: the fact came first"

@@ -4,72 +4,62 @@ use std::time::SystemTime;
 
 use attn_git::git::BranchInfo;
 use attn_harness::harness::TerminalID;
+use attn_harness::moment;
+use attn_harness::runtime::{
+    AutoSettleView, Background, BackgroundTask, ConversationObservation, Exit, FileReport,
+    PullRequest, RunRecord, RunRecordExtra, RuntimeCore, RuntimeRecord, TurnStamps,
+};
 use attn_harness::sessionstate::Claim;
 use attn_protocol::SessionState;
-use attn_transcript::sessioncost::SourceTotals;
+use attn_rt::gojson::is_default;
+use attn_transcript::sessioncost::{Checkpoint, SourceTotals};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::autosettle::{AutoSettlePhase, Dismissal};
 use crate::conversation::SavedConversation;
-use crate::home::go_time;
 use crate::registry::Locked;
 use crate::runs::Overtime;
 use crate::state::{Cause, Origin};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "PascalCase", default)]
+#[serde(default)]
 pub struct Key {
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub terminal: TerminalID,
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub conversation: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "PascalCase", default)]
-pub struct FileReport {
-    pub sequence: u64,
-    #[serde(with = "go_time")]
-    pub at: Option<SystemTime>,
-    #[serde(skip_serializing_if = "attn_rt::gojson::is_default")]
-    pub away_from_home: bool,
-}
-
-impl FileReport {
-    pub fn same(&self, other: &FileReport) -> bool {
-        self.sequence == other.sequence && self.at == other.at
-    }
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "PascalCase", default)]
-pub struct PullRequest {
-    pub repository: String,
-    pub number: i64,
-    #[serde(rename = "URL")]
-    pub url: String,
-    pub sequence: u64,
 }
 
 /// One that `Cause::name` answers. Empty for none.
 pub type CauseName = &'static str;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "PascalCase", default)]
+#[serde(default)]
 pub struct StateView {
+    #[serde(skip_serializing_if = "is_default")]
     pub quiet: bool,
+    #[serde(skip_serializing_if = "is_default")]
     pub origin: Origin,
-    #[serde(deserialize_with = "cause_name")]
+    #[serde(deserialize_with = "cause_name", skip_serializing_if = "str::is_empty")]
     pub cause: CauseName,
+    #[serde(skip_serializing_if = "is_default")]
     pub sequence: u64,
+    #[serde(skip_serializing_if = "is_default")]
     pub touch: bool,
+    #[serde(skip_serializing_if = "is_default")]
     pub broadcast: bool,
+    #[serde(skip_serializing_if = "is_default")]
     pub resolve: bool,
+    #[serde(skip_serializing_if = "SessionState::is_empty")]
     pub state: SessionState,
-    #[serde(with = "go_time")]
+    #[serde(with = "moment", skip_serializing_if = "Option::is_none")]
     pub since: Option<SystemTime>,
-    #[serde(with = "go_time")]
+    #[serde(with = "moment", skip_serializing_if = "Option::is_none")]
     pub updated: Option<SystemTime>,
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub reason: String,
     /// The run that ended said nothing to the person.
+    #[serde(skip_serializing_if = "is_default")]
     pub silent: bool,
     /// The kind of the failure that the newest run ended with, or empty.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -77,91 +67,6 @@ pub struct StateView {
     /// The kind of the newest model, harness, effort or mode pick failure, or empty.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub pick_failure: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "PascalCase", default)]
-pub struct TurnStamps {
-    #[serde(with = "go_time")]
-    pub opened_at: Option<SystemTime>,
-    #[serde(with = "go_time")]
-    pub settled_at: Option<SystemTime>,
-    #[serde(with = "settler")]
-    pub settled_by: Option<Settler>,
-    #[serde(with = "go_time")]
-    pub snoozed_until: Option<SystemTime>,
-    #[serde(with = "go_time")]
-    pub agent_at: Option<SystemTime>,
-    #[serde(with = "go_time")]
-    pub requested_at: Option<SystemTime>,
-    #[serde(with = "go_time")]
-    pub capture_at: Option<SystemTime>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Settler {
-    User,
-    Agent,
-    Attn,
-}
-
-impl Settler {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Settler::User => "user",
-            Settler::Agent => "agent",
-            Settler::Attn => "attn",
-        }
-    }
-
-    pub fn read(name: &str) -> Option<Settler> {
-        let mut all = [Settler::User, Settler::Agent, Settler::Attn].into_iter();
-        all.find(|settler| settler.as_str() == name)
-    }
-}
-
-mod settler {
-    use super::{Deserialize, Deserializer, Serializer, Settler};
-
-    pub fn serialize<S: Serializer>(settler: &Option<Settler>, to: S) -> Result<S::Ok, S::Error> {
-        to.serialize_str(settler.map_or("", Settler::as_str))
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Settler>, D::Error> {
-        let name = Option::<String>::deserialize(from)?;
-        Ok(name.and_then(|name| Settler::read(&name)))
-    }
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "PascalCase", default)]
-pub struct AutoSettleView {
-    #[serde(with = "go_time")]
-    pub fires_at: Option<SystemTime>,
-    pub held: bool,
-    pub dismiss_armed: bool,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "PascalCase", default)]
-pub struct RunRecord {
-    pub route: String,
-    pub owner: String,
-    #[serde(rename = "ID")]
-    pub id: String,
-    pub sequence: u64,
-    pub note: String,
-    pub path: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "PascalCase", default)]
-pub struct ConversationObservation {
-    #[serde(rename = "NativeID")]
-    pub native_id: String,
-    pub transcript_path: String,
-    #[serde(skip_serializing_if = "attn_rt::gojson::is_default")]
-    pub forked: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -180,211 +85,227 @@ pub struct Conversation {
     pub run: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "PascalCase", default)]
-pub struct Exit {
-    #[serde(rename = "LifecycleID")]
-    pub lifecycle_id: String,
-    pub terminal: TerminalID,
-    pub stopped: bool,
-    pub held: bool,
-    pub text: String,
-    pub cols: i64,
-    pub rows: i64,
-    pub code: i64,
-    pub signal: String,
-    #[serde(with = "go_time")]
-    pub at: Option<SystemTime>,
-}
-
 /// Everything the home shows and saves of a session, at one revision of its monitor.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(rename_all = "PascalCase", default)]
+#[serde(default)]
 pub struct View {
-    #[serde(with = "value")]
     pub conversation: Conversation,
-    #[serde(with = "value")]
+    #[serde(skip_serializing_if = "is_default")]
     pub cost_initialized: bool,
-    #[serde(with = "entries")]
+    #[serde(with = "arc")]
     pub cost: Arc<BTreeMap<String, SourceTotals>>,
-    #[serde(with = "value")]
+    #[serde(skip_serializing_if = "is_default")]
     pub run: u64,
-    #[serde(with = "value")]
+    #[serde(skip_serializing_if = "is_default")]
     pub user_run: bool,
-    #[serde(with = "value_time")]
+    #[serde(with = "moment", skip_serializing_if = "Option::is_none")]
     pub last_user_run_at: Option<SystemTime>,
-    #[serde(with = "value")]
+    #[serde(skip_serializing_if = "is_default")]
     pub notification_run: bool,
-    #[serde(with = "value")]
+    #[serde(skip_serializing_if = "is_default")]
     pub notification_stop: bool,
-    #[serde(with = "value")]
+    #[serde(skip_serializing_if = "is_default")]
     pub user_stop: bool,
-    #[serde(with = "value")]
+    #[serde(skip_serializing_if = "is_default")]
     pub overtime: Overtime,
-    #[serde(with = "value_time")]
+    #[serde(with = "moment", skip_serializing_if = "Option::is_none")]
     pub first_report_at: Option<SystemTime>,
-    #[serde(with = "value")]
+    #[serde(skip_serializing_if = "is_default")]
     pub awaiting_harness: bool,
-    #[serde(with = "value")]
+    #[serde(skip_serializing_if = "is_default")]
     pub initial_prompt_owed: bool,
-    #[serde(with = "value")]
+    #[serde(skip_serializing_if = "is_default")]
     pub key: Key,
     /// Empty for no view.
-    #[serde(with = "value")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub epoch: String,
-    #[serde(with = "value")]
+    #[serde(skip_serializing_if = "is_default")]
     pub revision: u64,
-    #[serde(with = "value")]
+    #[serde(skip_serializing_if = "is_default")]
     pub succeeds: Key,
-    #[serde(with = "value")]
+    #[serde(skip_serializing_if = "is_default")]
     pub state: StateView,
-    #[serde(with = "value")]
+    #[serde(skip_serializing_if = "is_default")]
     pub turn: TurnStamps,
-    #[serde(with = "value")]
+    #[serde(skip_serializing_if = "is_default")]
     pub auto_settle: AutoSettleView,
-    #[serde(with = "value_time")]
+    #[serde(with = "moment", skip_serializing_if = "Option::is_none")]
     pub last_model_request_at: Option<SystemTime>,
-    #[serde(with = "value_time")]
+    #[serde(with = "moment", skip_serializing_if = "Option::is_none")]
     pub last_step_at: Option<SystemTime>,
-    #[serde(with = "value")]
+    #[serde(skip_serializing_if = "is_default")]
     pub run_record: RunRecord,
-    #[serde(with = "value")]
+    #[serde(skip_serializing_if = "is_default")]
     pub branch: BranchInfo,
-    #[serde(with = "entries")]
+    #[serde(with = "arc")]
     pub pull_requests: Arc<BTreeMap<String, PullRequest>>,
-    #[serde(with = "entries")]
+    #[serde(with = "arc")]
     pub sent_files: Arc<BTreeMap<String, FileReport>>,
-    #[serde(with = "entries")]
+    #[serde(with = "arc")]
     pub edited_files: Arc<BTreeMap<String, FileReport>>,
-    #[serde(with = "value")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub harness_title: String,
-    #[serde(with = "value")]
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub terminal_title: String,
-    #[serde(with = "value_time")]
+    #[serde(with = "moment", skip_serializing_if = "Option::is_none")]
     pub last_seen: Option<SystemTime>,
-    #[serde(with = "value")]
     pub pending_conversation: Conversation,
-    #[serde(with = "value_exit")]
+    #[serde(with = "opt_arc", skip_serializing_if = "Option::is_none")]
     pub exit: Option<Arc<Exit>>,
-    #[serde(with = "value")]
+    #[serde(skip_serializing_if = "is_default")]
     pub live: bool,
-    #[serde(with = "value")]
+    #[serde(skip_serializing_if = "is_default")]
     pub assistant_window: u64,
-    #[serde(with = "value")]
-    pub server_completion: i64,
-    #[serde(with = "value_time")]
+    #[serde(with = "moment", skip_serializing_if = "Option::is_none")]
     pub judged_through: Option<SystemTime>,
-    #[serde(with = "value_list")]
+    #[serde(with = "arc")]
     pub background_tasks: Arc<Vec<BackgroundTask>>,
-    #[serde(with = "value")]
+    #[serde(skip_serializing_if = "is_default")]
     pub background_reported: bool,
 }
 
-/// The JSON that Go's outposts and homes send each other: a value is under V, and what is kept by key under Entries.
-mod value {
-    use super::{Deserialize, Deserializer, Serialize, Serializer};
-
-    #[derive(Serialize, Deserialize)]
-    struct Value<T> {
-        #[serde(rename = "V")]
-        value: T,
+impl View {
+    pub fn core(&self) -> RuntimeCore {
+        RuntimeCore {
+            epoch: self.epoch.clone(),
+            revision: self.revision,
+            live: self.live,
+            state: self.state.state.clone(),
+            state_since: self.state.since,
+            state_updated: self.state.updated,
+            state_sequence: self.state.sequence,
+            state_reason: self.state.reason.clone(),
+            quiet: self.state.quiet,
+            silent: self.state.silent,
+            failure: self.state.failure.clone(),
+            pick_failure: self.state.pick_failure.clone(),
+            auto_settle: self.auto_settle.clone(),
+            user_run: self.user_run,
+            last_user_run_at: self.last_user_run_at,
+            user_stop: self.user_stop,
+            notification_stop: self.notification_stop,
+            turn: self.turn,
+            harness_title: self.harness_title.clone(),
+            branch: self.branch.clone(),
+            last_model_request_at: self.last_model_request_at,
+            last_seen: self.last_seen,
+            driver_run_id: self.run_record.id.clone(),
+            driver_path: self.run_record.path.clone(),
+        }
     }
 
-    pub fn serialize<T: Serialize, S: Serializer>(value: &T, to: S) -> Result<S::Ok, S::Error> {
-        Value { value }.serialize(to)
+    pub fn to_runtime_record(&self) -> RuntimeRecord {
+        RuntimeRecord {
+            core: self.core(),
+            judged_through: self.judged_through,
+            conversation: self.conversation.observation.clone(),
+            run_record_extra: RunRecordExtra {
+                route: self.run_record.route.clone(),
+                owner: self.run_record.owner.clone(),
+                sequence: self.run_record.sequence,
+                note: self.run_record.note.clone(),
+            },
+            cost: Checkpoint::default(),
+            exit: self.exit.as_deref().cloned(),
+            pull_requests: (*self.pull_requests).clone(),
+            sent_files: (*self.sent_files).clone(),
+            edited_files: (*self.edited_files).clone(),
+            background: Background {
+                reported: self.background_reported,
+                tasks: (*self.background_tasks).clone(),
+            },
+        }
     }
 
-    pub fn deserialize<'de, T, D>(from: D) -> Result<T, D::Error>
-    where
-        T: Deserialize<'de> + Default,
-        D: Deserializer<'de>,
-    {
-        let read = Value::<Option<T>>::deserialize(from)?;
-        Ok(read.value.unwrap_or_default())
+    pub fn from_runtime_record(record: RuntimeRecord) -> View {
+        let run_record = record.run_record();
+        let cost_initialized = record.cost.initialized;
+        let cost = Arc::new(record.cost.source_totals());
+        let core = record.core;
+        View {
+            epoch: core.epoch,
+            revision: core.revision,
+            live: core.live,
+            state: StateView {
+                state: core.state,
+                since: core.state_since,
+                updated: core.state_updated,
+                sequence: core.state_sequence,
+                reason: core.state_reason,
+                quiet: core.quiet,
+                silent: core.silent,
+                failure: core.failure,
+                pick_failure: core.pick_failure,
+                ..StateView::default()
+            },
+            turn: core.turn,
+            auto_settle: core.auto_settle,
+            user_run: core.user_run,
+            last_user_run_at: core.last_user_run_at,
+            user_stop: core.user_stop,
+            notification_stop: core.notification_stop,
+            branch: core.branch,
+            last_seen: core.last_seen,
+            last_model_request_at: core.last_model_request_at,
+            harness_title: core.harness_title,
+            run_record,
+            conversation: Conversation {
+                observation: record.conversation,
+                ..Conversation::default()
+            },
+            pull_requests: Arc::new(record.pull_requests),
+            sent_files: Arc::new(record.sent_files),
+            edited_files: Arc::new(record.edited_files),
+            cost_initialized,
+            cost,
+            exit: record.exit.map(Arc::new),
+            background_reported: record.background.reported,
+            background_tasks: Arc::new(record.background.tasks),
+            judged_through: record.judged_through,
+            ..View::default()
+        }
     }
 }
 
-mod value_time {
-    use super::{Deserialize, Deserializer, Serialize, Serializer, SystemTime, go_time, value};
-
-    #[derive(Default, Serialize, Deserialize)]
-    struct Time(#[serde(with = "go_time")] Option<SystemTime>);
-
-    pub fn serialize<S: Serializer>(at: &Option<SystemTime>, to: S) -> Result<S::Ok, S::Error> {
-        value::serialize(&Time(*at), to)
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Option<SystemTime>, D::Error> {
-        value::deserialize(from).map(|Time(at)| at)
-    }
-}
-
-mod value_list {
-    use super::{Arc, Deserialize, Deserializer, Serialize, Serializer, value};
+mod arc {
+    use super::{Arc, Deserialize, Deserializer, Serialize, Serializer};
 
     pub fn serialize<T: Serialize, S: Serializer>(
-        list: &Arc<Vec<T>>,
+        value: &Arc<T>,
         to: S,
     ) -> Result<S::Ok, S::Error> {
-        value::serialize(&**list, to)
+        (**value).serialize(to)
+    }
+
+    pub fn deserialize<'de, T: Deserialize<'de> + Default, D: Deserializer<'de>>(
+        from: D,
+    ) -> Result<Arc<T>, D::Error> {
+        Ok(Arc::new(
+            Option::<T>::deserialize(from)?.unwrap_or_default(),
+        ))
+    }
+}
+
+mod opt_arc {
+    use super::{Arc, Deserialize, Deserializer, Serialize, Serializer};
+
+    pub fn serialize<T: Serialize, S: Serializer>(
+        value: &Option<Arc<T>>,
+        to: S,
+    ) -> Result<S::Ok, S::Error> {
+        value.as_deref().serialize(to)
     }
 
     pub fn deserialize<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
         from: D,
-    ) -> Result<Arc<Vec<T>>, D::Error> {
-        value::deserialize(from).map(Arc::new)
-    }
-}
-
-mod value_exit {
-    use super::{Arc, Deserializer, Exit, Serializer, value};
-
-    pub fn serialize<S: Serializer>(exit: &Option<Arc<Exit>>, to: S) -> Result<S::Ok, S::Error> {
-        value::serialize(&exit.as_deref(), to)
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Arc<Exit>>, D::Error> {
-        value::deserialize(from).map(|exit: Option<Exit>| exit.map(Arc::new))
-    }
-}
-
-mod entries {
-    use super::{Arc, BTreeMap, Deserialize, Deserializer, Serialize, Serializer};
-
-    #[derive(Serialize, Deserialize)]
-    struct Entries<T> {
-        #[serde(rename = "Entries")]
-        entries: T,
-    }
-
-    pub fn serialize<T: Serialize, S: Serializer>(
-        entries: &Arc<BTreeMap<String, T>>,
-        to: S,
-    ) -> Result<S::Ok, S::Error> {
-        let entries = &**entries;
-        Entries { entries }.serialize(to)
-    }
-
-    pub fn deserialize<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
-        from: D,
-    ) -> Result<Arc<BTreeMap<String, T>>, D::Error> {
-        let read = Entries::<Option<BTreeMap<String, T>>>::deserialize(from)?;
-        Ok(Arc::new(read.entries.unwrap_or_default()))
+    ) -> Result<Option<Arc<T>>, D::Error> {
+        Option::<T>::deserialize(from).map(|value| value.map(Arc::new))
     }
 }
 
 fn cause_name<'de, D: Deserializer<'de>>(from: D) -> Result<CauseName, D::Error> {
     let name = String::deserialize(from)?;
     Ok(Cause::named(&name))
-}
-
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(default)]
-pub struct BackgroundTask {
-    #[serde(flatten)]
-    pub task: attn_protocol::BackgroundTask,
-    #[serde(rename = "StartedAt", with = "go_time")]
-    pub started_at: Option<SystemTime>,
 }
 
 impl Locked<'_> {
@@ -421,7 +342,7 @@ impl Locked<'_> {
                 reason: self.reason.clone(),
                 ..self.state.clone()
             },
-            turn: self.turn.clone(),
+            turn: self.turn,
             auto_settle,
             last_model_request_at: self.last_model_request_at,
             last_step_at: self.last_step_at,
@@ -447,7 +368,6 @@ impl Locked<'_> {
             exit: self.exit.clone(),
             live: self.exit.is_none() && !process_exited,
             assistant_window: self.window_revision,
-            server_completion: self.completions.applied,
             judged_through: self.judged.applied,
             background_tasks: self.background_tasks.clone(),
             background_reported: self.background_reported,

@@ -19,7 +19,6 @@ mod lane_keys;
 mod lane_pty;
 mod lane_wire;
 mod link_rest;
-pub mod moment;
 mod pausepoints;
 mod poll;
 mod reactions;
@@ -29,7 +28,6 @@ mod resolver;
 mod run_record;
 mod runs;
 mod saver;
-mod server_completion;
 pub mod session_lifecycle;
 mod silence;
 mod state;
@@ -42,6 +40,12 @@ mod unseen_run;
 mod usage;
 mod view;
 
+pub use attn_harness::moment;
+pub use attn_harness::runtime::{
+    AutoSettleView, Background, BackgroundTask, ConversationObservation, Exit, FileReport,
+    PullRequest, RunRecord, RunRecordExtra, RuntimeCore, RuntimeRecord, SavedFileReports, Settler,
+    TurnStamps,
+};
 pub use autosettle::*;
 pub use classify::*;
 pub use commands::*;

@@ -4,6 +4,8 @@ use std::time::SystemTime;
 use attn_foundation::crashpoint;
 use attn_harness::Error;
 use attn_harness::harness::{Kind, SessionFacts, TerminalID};
+use attn_harness::moment;
+use attn_harness::runtime::{ConversationObservation, TurnStamps};
 use attn_harness::sessionstate::{Claim, Observation, Source, standing_observations};
 use attn_protocol::go_values::STATE_IDLE;
 use attn_rt::{CancelCtx, pausepoint};
@@ -11,13 +13,10 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
-use crate::home::go_time;
 use crate::judged_replies::JudgedReplies;
 use crate::pausepoints;
 use crate::registry::{Host, Known, Locked, Monitor, Registry, TerminalWatch};
-use crate::view::{
-    Conversation, ConversationObservation, ConversationProposal, StateView, TurnStamps, View,
-};
+use crate::view::{Conversation, ConversationProposal, StateView, View};
 
 pub const CRASH_CONVERSATION_PENDING: &str = "monitor-conversation-pending";
 
@@ -129,14 +128,14 @@ impl From<SavedConversation> for Conversation {
 #[serde(rename_all = "PascalCase", default)]
 pub struct ConversationProgress {
     pub state: String,
-    #[serde(with = "go_time")]
+    #[serde(with = "moment")]
     pub since: Option<SystemTime>,
-    #[serde(with = "go_time")]
+    #[serde(with = "moment")]
     pub updated: Option<SystemTime>,
     pub turn: TurnStamps,
-    #[serde(with = "go_time")]
+    #[serde(with = "moment")]
     pub last_model_request_at: Option<SystemTime>,
-    #[serde(with = "go_time")]
+    #[serde(with = "moment")]
     pub judged_through: Option<SystemTime>,
     #[serde(skip_serializing_if = "attn_rt::gojson::is_default")]
     pub judgement_waits: bool,
@@ -149,10 +148,11 @@ pub struct ConversationProgress {
 mod observation {
     use std::time::SystemTime;
 
+    use attn_harness::moment;
     use attn_rt::golang::zero_time;
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-    use super::{Claim, Observation, Source, go_time};
+    use super::{Claim, Observation, Source};
     use attn_harness::Named;
 
     #[derive(Default, Serialize, Deserialize)]
@@ -161,7 +161,7 @@ mod observation {
         source: String,
         claim: String,
         detail: String,
-        #[serde(with = "go_time")]
+        #[serde(with = "moment")]
         observed_at: Option<SystemTime>,
     }
 
@@ -244,7 +244,7 @@ impl Monitor {
             state: locked.state.state.clone(),
             since: locked.state.since,
             updated: locked.state.updated,
-            turn: locked.turn.clone(),
+            turn: locked.turn,
             last_model_request_at: locked.last_model_request_at,
             judged_through: locked.judged.observed,
             judgement_waits: locked.judged.waits_to_apply(),
@@ -771,7 +771,7 @@ impl Monitor {
             (
                 locked.state.clone(),
                 locked.evidence.clone(),
-                locked.turn.clone(),
+                locked.turn,
                 locked.last_model_request_at,
                 locked.judged.clone(),
             )

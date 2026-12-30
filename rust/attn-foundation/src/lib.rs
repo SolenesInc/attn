@@ -1,6 +1,7 @@
 //! The small modules that the rest of attn's daemon uses.
 
 pub mod automode;
+pub mod branch;
 pub mod buildinfo;
 pub mod colors;
 pub mod command;

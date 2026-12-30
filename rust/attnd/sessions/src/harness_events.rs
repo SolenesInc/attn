@@ -146,9 +146,6 @@ impl Daemon {
             },
             Turn::Unknown => {}
         }
-        if event.completion != 0 {
-            monitor.record_server_completion(event.completion);
-        }
         if let Some(said) = event.said.filter(|_| event.status) {
             self.go_held("classifyServerAnswer", |_| async move {
                 let stop = StopClassification::default();

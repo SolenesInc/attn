@@ -23,8 +23,6 @@ impl Monitor {
             let policy = sessionstate::policy_for(&locked.policy.signals);
             let resolution =
                 sessionstate::resolve(&evidence.terminal, &evidence.conversation, &policy, now);
-            let pending =
-                sessionstate::classifier_verdict_pending(&evidence.conversation, &policy, now);
             let dwell = sessionstate::dwell_for(
                 resolution.state.unwrap_or_default(),
                 &evidence.terminal,
@@ -35,10 +33,6 @@ impl Monitor {
                 current: locked.state.state.clone(),
                 unseen_run: locked.unseen_run.clone(),
                 resolution,
-                completion: match pending {
-                    true => 0,
-                    false => locked.completions.observed,
-                },
                 judged_through: locked.judged.observed,
                 dwell,
             };
@@ -56,7 +50,6 @@ pub(crate) struct Resolved {
     pub current: String,
     pub unseen_run: Option<sessionstate::Resolution>,
     pub resolution: sessionstate::Resolution,
-    pub completion: i64,
     pub judged_through: Option<SystemTime>,
     pub dwell: std::time::Duration,
 }

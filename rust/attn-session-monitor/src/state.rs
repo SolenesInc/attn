@@ -1,12 +1,12 @@
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use attn_harness::moment;
 use attn_harness::sessionstate::Reason;
 use attn_machine::statetrace::Outcome;
 use attn_protocol::go_values::{STATE_IDLE, STATE_WAITING_INPUT, STATE_WORKING};
 use serde::{Deserialize, Serialize};
 
-use crate::home::go_time;
 use crate::registry::{Locked, Monitor};
 use crate::runs::{Run, RunStop};
 
@@ -40,7 +40,6 @@ pub struct Change {
     pub cause: Cause,
     pub request_started_at: Option<SystemTime>,
     pub origin: Origin,
-    pub server_completion: i64,
     pub judged_through: Option<SystemTime>,
 }
 
@@ -51,18 +50,19 @@ impl Change {
             cause,
             request_started_at: None,
             origin: Origin::default(),
-            server_completion: 0,
             judged_through: None,
         }
     }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "PascalCase", default)]
+#[serde(default)]
 pub struct Origin {
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub source: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub detail: String,
-    #[serde(with = "go_time")]
+    #[serde(with = "moment", skip_serializing_if = "Option::is_none")]
     pub observed_at: Option<SystemTime>,
 }
 
@@ -246,7 +246,6 @@ impl Locked<'_> {
         let now = self.wall();
         let runs = self.observe_run(&previous, &change.cause, stop, now);
         ended.runs.extend(runs);
-        self.completions.apply(change.server_completion);
         self.judged.apply(change.judged_through);
         true
     }

@@ -25,7 +25,7 @@ use crate::poll::TranscriptPoll;
 use crate::registry::{Monitor, Registry};
 use crate::turns::stamp;
 use crate::usage::{FileStamp, UsageTracker};
-use crate::view::ConversationObservation;
+use attn_harness::runtime::ConversationObservation;
 
 pub use attn_harness::harness::AssistantWindow;
 
