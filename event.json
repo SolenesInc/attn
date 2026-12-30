@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: relayed stalled-app test dropped its own app",
+  "at": "2026-12-30T22:05:14.728Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52843959820"
+}
