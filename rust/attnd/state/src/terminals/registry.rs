@@ -31,6 +31,13 @@ impl std::fmt::Display for TerminalHolder {
     }
 }
 
+/// Which of its views of a session the home has.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ViewMark {
+    pub epoch: String,
+    pub revision: u64,
+}
+
 #[derive(Default)]
 pub struct Shown {
     pub session: String,
@@ -39,12 +46,16 @@ pub struct Shown {
     pub order: u64,
     pub last_key: Option<Duration>,
     pub started: Option<SystemTime>,
+    /// The view that the home had when it asked for the start.
+    pub started_from: Option<ViewMark>,
 }
 
 pub struct Expected {
     pub session: String,
     pub copied: bool,
     pub started: Option<SystemTime>,
+    /// The view that the home had when it asked for the start.
+    pub started_from: Option<ViewMark>,
 }
 
 pub struct Ending {

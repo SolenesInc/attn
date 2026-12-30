@@ -52,7 +52,9 @@ func TestTerminalRunWaitsForTheFirstPromptAfterReload(t *testing.T) {
 			machine.Vars = append(machine.Vars, "SHELL="+shell)
 			var host string
 			var app *testworld.Peer
+			var reports *testworld.Pause
 			if placement == "outpost" {
+				reports = machine.PauseAt(pausepoint.OutpostViewsSending)
 				agent := testworld.NewSSH(t)
 				for _, stack := range []*testworld.Stack{machine, home} {
 					agent.Use(stack.World)
@@ -79,9 +81,15 @@ func TestTerminalRunWaitsForTheFirstPromptAfterReload(t *testing.T) {
 			if err := os.WriteFile(gate, nil, 0o600); err != nil {
 				t.Fatal(err)
 			}
+			if reports != nil {
+				reports.Await()
+			}
 			result := testworld.Request(app, protocol.ReloadSessionMessage{Cmd: protocol.CmdReloadSession, ID: protocol.SessionID(id), Cols: 80, Rows: 24}, protocol.EventReloadSessionResult, func(r protocol.ReloadSessionResultMessage) bool { return string(r.ID) == id })
 			if !result.Success {
 				t.Fatalf("reload: %s", protocol.Deref(result.Error))
+			}
+			if reports != nil {
+				reports.Release()
 			}
 			held := openHeldPipe(t, ready)
 			readyText := make([]byte, len("ready"))

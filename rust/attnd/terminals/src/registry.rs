@@ -31,6 +31,7 @@ impl Terminals {
             session: session.into(),
             copied,
             started: None,
+            started_from: None,
         };
         self.mu.lock().expected.insert(terminal.into(), expected);
     }

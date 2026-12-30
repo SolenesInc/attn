@@ -8,7 +8,9 @@ use attn_terminals::pty::TerminalTheme;
 use crate::prelude::*;
 use attnd_macros::methods;
 use attnd_state::terminals::pty_size_owner::{ClientId, PtySize};
-use attnd_state::terminals::registry::{Ending, Registry, Shown, TerminalHolder, Terminals};
+use attnd_state::terminals::registry::{
+    Ending, Registry, Shown, TerminalHolder, Terminals, ViewMark,
+};
 
 /// Go's own number, unmeasured there too.
 const ENDING_GRACE: Duration = Duration::from_mins(1);
@@ -77,7 +79,9 @@ impl Terminals {
                 registry.shown += 1;
                 shown.session = session.into();
                 shown.order = registry.shown;
-                shown.started = expected.and_then(|expected| expected.started);
+                (shown.started, shown.started_from) = expected
+                    .map(|expected| (expected.started, expected.started_from))
+                    .unwrap_or_default();
             }
             shown.copied = binding.copied;
             shown.holder = TerminalHolder {
@@ -160,14 +164,27 @@ impl Terminals {
         self.mu.lock().by_id.get(terminal)?.last_key
     }
 
-    pub fn note_started(&self, terminal: &str) {
+    pub fn note_started(&self, terminal: &str, from: ViewMark) {
         let mut registry = self.mu.lock();
         let registry = &mut *registry;
         if let Some(shown) = registry.by_id.get_mut(terminal) {
             shown.started = Some(now());
+            shown.started_from = Some(from);
         } else if let Some(expected) = registry.expected.get_mut(terminal) {
             expected.started = Some(now());
+            expected.started_from = Some(from);
         }
+    }
+
+    /// Whether a terminal of the session has started and this is still the view from before.
+    pub fn started_since(&self, session: &str, view: &ViewMark) -> bool {
+        let registry = self.mu.lock();
+        let shown = registry.by_id.values();
+        let expected = registry.expected.values();
+        shown
+            .map(|shown| (&shown.session, &shown.started_from))
+            .chain(expected.map(|expected| (&expected.session, &expected.started_from)))
+            .any(|(shows, from)| shows == session && from.as_ref() == Some(view))
     }
 
     pub fn started_after(&self, session: &str, cutoff: SystemTime) -> bool {

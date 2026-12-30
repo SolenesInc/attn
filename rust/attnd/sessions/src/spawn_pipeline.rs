@@ -1074,6 +1074,7 @@ impl Daemon {
         let terminal = &plan.options.id;
         let start = self.machine_launch_of(&session, plan).await?;
         self.expect_terminal(terminal, &session.id).await;
+        let from = self.latest_view_mark(&session.id).await;
         let asked = TerminalStartMessage {
             host: deref(&session.host).into(),
             host_name: start.host_name,
@@ -1085,7 +1086,7 @@ impl Daemon {
             ..TerminalStartMessage::default()
         };
         self.call::<_, Nothing>(ctx, asked).await?;
-        self.terminals.note_started(terminal);
+        self.terminals.note_started(terminal, from);
         Ok(())
     }
 

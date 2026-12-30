@@ -7,6 +7,7 @@ use attn_session_monitor::session_lifecycle::SessionPhase;
 use crate::prelude::*;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
+use attnd_state::terminals::registry::ViewMark;
 
 const RECOVERABLE: &str = "recoverable";
 
@@ -44,6 +45,15 @@ impl Liveness {
 
 #[methods]
 impl Daemon {
+    pub async fn latest_view_mark(&self, session: &str) -> ViewMark {
+        let view = self.session_runtime_view(session).await;
+        let view = view.unwrap_or_default();
+        ViewMark {
+            epoch: view.epoch,
+            revision: view.revision,
+        }
+    }
+
     async fn liveness(&self, session: &Session) -> Liveness {
         let mut facts = Liveness {
             changing: self.session_teardown_in_flight(&session.id)
@@ -57,6 +67,14 @@ impl Daemon {
         };
         if facts.changing {
             return facts;
+        }
+        if !facts.host.is_empty() {
+            let latest = self.latest_view_mark(&session.id).await;
+            if self.terminals.started_since(&session.id, &latest) {
+                facts.seen_live = Some(true);
+                facts.state.clear();
+                return facts;
+            }
         }
         let mut shown_state = String::new();
         if let Some(view) = self.committed_session_view(&session.id) {
