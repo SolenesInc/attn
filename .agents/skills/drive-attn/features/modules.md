@@ -7,13 +7,13 @@ Modules let you and your agents change what attn shows without building attn. Ea
   - The palette also reloads a folder module (`module-reload-<module>`) or updates a Git module (`module-update-<module>`), sorting to the top when its tile is active and reporting the outcome in a notice. Modules running as built-in or from a plugin, or with no recorded source, offer neither.
   - A module screen for the title bar appears as soon as its module runs, with nothing to choose. Only a screen in the middle of the title bar waits for the conditions under "Title bar" below.
   - Any module command that has a title and needs no arguments appears in the palette, and people can give that command a shortcut ([shortcuts.md](shortcuts.md)). After the command runs, a notice says how it ended.
-  - People can scaffold a starter module folder on their machine with `attn module new <module> [--to <folder>]` without registering it until `attn module install`.
+  - People can scaffold a starter module folder with `attn module new` without registering it until `attn module install`.
   - When an agent opens a surface, the surface appears in a tile beside that agent's session. What the user sends from the surface arrives in that session as a message from the user.
   - When an ask links to a surface or to a file that a module screen opens, pressing the link shows that surface or file beside the question in the Asks panel ([asks.md](asks.md)).
   - `drawing.open` and the launcher open or make a board.
 - **Agents:**
-  - `attn module` lets agents list, install (from a Git URL or local folder), update, reload, fork, open, undo, restore, and remove modules, as well as read and write module data. `attn module guide` explains the workflow, and its parts cover scripts, programs, types, and surfaces.
-  - `attn module open <module> [<screen>] [--subject <value>]` shows a module screen in a tile without moving keyboard focus.
+  - `attn module` manages modules (list, install from Git or a folder, update, reload, fork, open, undo, restore, remove, and data). `attn module guide` covers the workflow, scripts, programs, types, and surfaces.
+  - `attn module open` shows a module screen in a tile without moving keyboard focus (with `--subject` when the screen takes one).
   - `attn surface open` shows a surface, and `attn surface read` returns the surface's text and any answers. `attn surface shot` takes a picture of a surface or a module screen, and `attn surface press` presses that surface or screen.
   - `attn tile call` runs a module command from its tile, and `attn tile wait` waits for an event that the module declares ([desktops.md](desktops.md)).
   - `attn chat place` places a module screen as a card in the caller's chat, and works only for a chat's own agent.
@@ -44,7 +44,7 @@ The repository also holds example modules that you can install with `attn module
 - **Agents' presses:** an agent's press has the same effect as a user's press, except that it sends no message to an agent from a module screen. On a surface, the message that the press sends names the agent instead of the user. In a tile that is scrolled out of view, attn refuses any command that would open or move something in the window, such as `session.goToDashboard` or `agent.open`. Other commands still run.
 - **Messages to an agent:** a module screen can send an agent the user's message, with or without a picture of the tile. The message names the module, and only the user's own click or key on a screen that they see sends it. attn refuses to send it from an agent's press, a drag or a timer. Phones send it too.
 - **Approving a pull request:** a module that attn did not ship can approve a pull request only after the user confirms the approval in a dialog.
-- **Versions:** `attn module undo` runs the version that ran before the current one and restores its source, and running `attn module undo` again goes one version further back. Passing `--to` runs any version. `attn module restore` returns a built-in or plugin module to version 0, or a locally forked Git module to its newest Git version in history offline.
+- **Versions:** `attn module undo` steps back one version at a time (or `--to` any version) and restores its source. `attn module restore` returns a built-in or plugin module to version 0, or a locally forked Git module to its newest Git version offline.
 - **Plugin modules:** if a built-in module has the same name as a plugin module, the built-in module wins. When a profile changes a plugin's module, the profile runs its own version and plugin updates leave that version alone until someone runs `attn module restore`. A plugin update that changes a program stops that program until someone starts it.
 - **Built-in module programs:** a module program runs only from a version that the profile owns or from a plugin, so `attn module start` refuses a module that runs as attn ships it.
 - **Profiles:** each module, its data, its programs, and the chosen sidebar and shelf belong to one profile. Deleting that profile removes all of them.
