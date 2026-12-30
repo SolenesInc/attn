@@ -21,6 +21,7 @@ elsewhere=(
   TestAnOutpostCarriesOnAfterItsBridgeIsCutAnywhere
 )
 in_files="$(awk '/^func Test/ { sub(/^func /, ""); sub(/\(.*/, ""); print }' \
-  cmd/attnd/notebook_sync_stack_test.go cmd/attnd/notebook_sync_crash_stack_test.go cmd/attnd/home_move_stack_test.go)"
+  cmd/attnd/notebook_sync_stack_test.go cmd/attnd/notebook_sync_crash_stack_test.go cmd/attnd/home_move_stack_test.go \
+  cmd/attnd/attnsync_stack_test.go cmd/attnd/attnsync_move_stack_test.go)"
 names="$(printf '%s\n' "$in_files" "${elsewhere[@]}" | paste -sd '|' -)"
 ATTN_HARNESS_NOTEBOOK_ENGINE=attnsync exec ./scripts/test-go.sh --packages -count=1 "$@" -run "^($names)$" ./cmd/attnd
