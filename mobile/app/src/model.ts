@@ -517,6 +517,8 @@ export const Board = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   usedAt: Schema.NullOr(Schema.Finite),
+  pages: Schema.Array(Schema.String),
+  isLast: Schema.Boolean,
 })
 export type Board = typeof Board.Type
 /** The boards of a pairing's profile, or none while its Board does not run. */
@@ -827,6 +829,13 @@ const screenCases = {
   PressedBoard: { pairingId: Schema.String, board: Schema.String },
   PressedNewBoard: { pairingId: Schema.String },
   PressedAllBoards: {},
+  PressedBoardOptions: { board: Schema.String },
+  PressedRenameBoard: { name: Schema.String },
+  TypedBoardName: { value: Schema.String },
+  PressedSaveBoardName: {},
+  PressedDeleteBoard: { board: Board },
+  /** A rename or a deletion ended. `error` says why not all of it was done. */
+  EndedBoardChange: { board: Schema.String, error: Schema.String },
   ChangedBoards: BoardsOf,
   PressedRetrySessionFiles: {},
   PressedNotebookFolder: { pairingId: Schema.String, folder: Schema.String },

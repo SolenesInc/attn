@@ -70,7 +70,14 @@ import {
   hideKeyboard,
 } from './Owner'
 import { KeepComment, ReadComments, SendComment } from './fileComments'
-import { FindNotes, ListNotebookFolder, Notebook, NotebookFolder } from './NotebookScreen'
+import {
+  DeleteBoard,
+  FindNotes,
+  ListNotebookFolder,
+  Notebook,
+  NotebookFolder,
+  RenameBoard,
+} from './NotebookScreen'
 import { paletteOf } from './Page'
 import { Pairings } from './PairingsScreen'
 import { Phone } from './Phone'
@@ -406,6 +413,8 @@ export const appLayers = Layer.mergeAll(
   LoadArtifact.layer,
   ListNotebookFolder.layer,
   FindNotes.layer,
+  RenameBoard.layer,
+  DeleteBoard.layer,
   ListSessionFiles.layer,
   SendComment.layer,
   KeepComment.layer,

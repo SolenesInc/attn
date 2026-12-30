@@ -402,7 +402,9 @@ screen, such as an iPhone held upright, has no **Fill** button.
   empty board of paper pages with the pen picked, named by its day and time. attn
   keeps the board once something is on it. The computer must be connected when you
   tap **New**.
-- To rename the open board, or to change it to open space, tap its name.
+- To rename or delete a board, tap **⋯** beside it in the list. Deleting asks
+  first and removes all its pages, and you can't undo it.
+- To rename or delete the open board, or to change it to open space, tap its name.
 - With the first tool, **Select, move and resize**, tap an item to select it, then
   drag to move it. Drag beside the items to move the page. A touch draws nothing
   with this tool, and the Board opens with it.

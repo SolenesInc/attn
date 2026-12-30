@@ -345,6 +345,90 @@ describe('the Notebook on the phone', () => {
     ),
   )
 
+  it.effect('renames a board in the list, and says when its home did not', () =>
+    onNotebook((w) =>
+      Effect.gen(function* () {
+        yield* w.home(personal).sessions([], [], [], true)
+        yield* w.home(personal).moduleChanged(keptBoards(2))
+        const field = textbox('Name of the board')
+        const names = (name: string) =>
+          Effect.gen(function* () {
+            yield* w.press(role('button', 'Options of Board 1'))
+            yield* w.press(role('button', 'Rename'))
+            yield* w.type(field, name)
+          })
+        yield* names('  ')
+        assert.deepStrictEqual(yield* w.prop(role('button', 'Save'), 'accessibilityState'), {
+          disabled: true,
+        })
+        yield* w.press(role('button', 'Cancel'))
+        yield* w.expect(field).toBeAbsent()
+        assert.isFalse(w.sent().some(({ command }) => command.cmd === 'module_write'))
+
+        yield* names('Sums')
+        yield* w.fire(field, 'submit', {})
+        const write = w.home(personal).request('module_write')
+        assert.deepInclude(write.command, {
+          module: 'draw',
+          path: ['boards', 'b1', 'name'],
+          value: 'Sums',
+        })
+        yield* w.replyTo(write, { event: 'module_result', outcome: 'refused', reason: 'the disk is full' })
+        yield* w.expect(role('alert', 'Not renamed: the disk is full')).toExist()
+        yield* w.expect(field).toBeAbsent()
+      }),
+    ),
+  )
+
+  it.effect('deletes a board and all that belongs to it once the person agrees, the board itself first', () =>
+    onNotebook((w) =>
+      Effect.gen(function* () {
+        yield* w.home(personal).sessions([], [], [], true)
+        yield* w.home(personal).moduleChanged(keptBoards(2))
+        const pages = { path: ['draw', 'pages', 'b2'], value: { 'b2/9': { place: 1 } } }
+        yield* w.home(personal).moduleChanged({ module: 'draw', changes: [pages] })
+        const writes = () => w.sent().filter(({ command }) => command.cmd === 'module_write')
+        const deletes = Effect.gen(function* () {
+          yield* w.press(role('button', 'Options of Board 2'))
+          yield* w.press(role('button', 'Delete'))
+          return w.take('confirm')
+        })
+        const first = yield* deletes
+        assert.deepStrictEqual(first.question, {
+          title: 'Delete “Board 2”?',
+          lead: 'Deletes its 2 pages and everything on them. This cannot be undone.',
+          yes: 'Delete board',
+        })
+        yield* w.answer(first, false)
+        assert.strictEqual(writes().length, 0)
+
+        yield* w.answer(yield* deletes, true)
+        const removed: Array<unknown> = []
+        for (let left = 7; left > 0; left--) {
+          const write = w.home(personal).request('module_write')
+          assert.notProperty(write.command, 'value')
+          removed.push(write.command['path'])
+          yield* w.replyTo(write, { event: 'module_result', outcome: 'ok' })
+        }
+        assert.deepStrictEqual(removed, [
+          ['boards', 'b2'],
+          ['items', 'b2'],
+          ['items', 'b2/9'],
+          ['pages', 'b2'],
+          ['last', 'opened', 'b2'],
+          ['last', 'pages', 'b2'],
+          ['last', 'board'],
+        ])
+        assert.strictEqual(writes().length, 7)
+        yield* w
+          .home(personal)
+          .moduleChanged({ module: 'draw', changes: [{ path: ['draw', 'boards', 'b2'] }] })
+        assert.strictEqual((yield* w.texts(testId('notebook-board'))).length, 1)
+        yield* w.expect(role('alert')).toBeAbsent()
+      }),
+    ),
+  )
+
   it.effect(
     'opens the Board of a home that shows it, to change it there, and says when it is turned off',
     () =>
