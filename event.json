@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: bot_run_ended kept bot skills on non-run resting state changes",
+  "at": "2026-12-30T21:25:11.885Z",
+  "fixesBug": "af9b2afde5ade7edec86ada766154022ea9b5e35"
+}
