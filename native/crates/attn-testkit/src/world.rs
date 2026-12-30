@@ -225,20 +225,28 @@ impl<S: 'static> Driver<'_, S> {
     /// Right-clicks the element `target` names, as the secondary button presses and lets go on
     /// it.
     pub fn right_click(&mut self, target: Target) {
+        self.click_with(rune::PointerButton::Secondary, target);
+    }
+
+    /// Clicks the element `target` names with the middle button.
+    pub fn middle_click(&mut self, target: Target) {
+        self.click_with(rune::PointerButton::Middle, target);
+    }
+
+    fn click_with(&mut self, button: rune::PointerButton, target: Target) {
         let screen = Screen(attn_automation::tree(self.runtime));
         let key = screen
             .get(target.clone())
             .key
-            .unwrap_or_else(|| panic!("{target:?} has no key to right-click by:\n{screen}"));
+            .unwrap_or_else(|| panic!("{target:?} has no key to click by:\n{screen}"));
         let (x, y) = self
             .runtime
             .find(&key)
             .unwrap_or_else(|| panic!("{key} is not laid out:\n{screen}"));
         attn_app::acts::acted_now();
         self.runtime.pointer_move(x, y);
-        self.runtime
-            .button_down(x, y, rune::PointerButton::Secondary);
-        self.runtime.button_up(x, y, rune::PointerButton::Secondary);
+        self.runtime.button_down(x, y, button);
+        self.runtime.button_up(x, y, button);
     }
 
     /// Presses and lets go at `at` in window points.

@@ -1496,6 +1496,14 @@ pub(crate) fn pages_in(state: &State, page: &TileKey) -> Vec<Tab> {
     held.into_iter().filter(|tab| !tab.is_empty()).collect()
 }
 
+/// Where the tab with this id stands in the tile's open page, or `None` while the page is not open.
+fn open_tab_at(state: &State, page: &TileKey, id: &str) -> Option<Option<usize>> {
+    let shared = state.shared.browser.lock().unwrap();
+    shared.pages.contains_key(page).then(|| {
+        (shared.tabs.get(page)).and_then(|strip| strip.tabs.iter().position(|tab| tab.id == id))
+    })
+}
+
 pub(crate) fn show_stored_tab(
     state: &mut State,
     page: TileKey,
@@ -1507,20 +1515,7 @@ pub(crate) fn show_stored_tab(
         desktop: page.desktop.clone(),
         tile: page.tile.clone(),
     };
-    let live_index = {
-        let shared = state.shared.browser.lock().unwrap();
-        if shared.pages.contains_key(&page) {
-            Some(
-                shared
-                    .tabs
-                    .get(&page)
-                    .and_then(|strip| strip.tabs.iter().position(|tab| tab.id == id)),
-            )
-        } else {
-            None
-        }
-    };
-    if let Some(live_at) = live_index {
+    if let Some(live_at) = open_tab_at(state, &page, id) {
         if let Some(at) = live_at {
             show_tab(state, &page, at);
         }
@@ -1691,35 +1686,83 @@ fn tile_of_control(state: &State, control: &str) -> Option<TileKey> {
 /// Closes the shown tab, or says why it stays when it is pinned; false when the tile lists no
 /// tabs.
 pub(crate) fn close_shown_tab(state: &mut State, page: &TileKey, tx: &mut Tx) -> bool {
-    let Some((index, is_empty, pinned)) = (state.shared.browser.lock().unwrap().tabs.get(page))
-        .map(|strip| {
-            let tab = &strip.tabs[strip.shown];
-            (strip.shown, tab.is_empty(), tab.pinned)
-        })
-    else {
+    let shown = (state.shared.browser.lock().unwrap().tabs.get(page))
+        .map(|strip| strip.tabs[strip.shown].id.clone());
+    let Some(id) = shown else {
         return false;
     };
+    close_tab(state, page, &id, tx);
+    true
+}
+
+/// Closes the tab with this id, shown or not, or says why it stays when it is pinned.
+pub(crate) fn close_tab(state: &mut State, page: &TileKey, id: &str, tx: &mut Tx) {
+    let Some(open_at) = open_tab_at(state, page, id) else {
+        return close_stored_tab(state, page, id, tx);
+    };
+    let Some(index) = open_at else {
+        return;
+    };
+    let (pinned, is_agents) = {
+        let shared = state.shared.browser.lock().unwrap();
+        (
+            shared.tabs[page].tabs[index].pinned,
+            shared.pages[page].agents_tab.as_deref() == Some(id),
+        )
+    };
     if pinned {
-        let notice = "This tab is pinned. Unpin it to close it.".to_owned();
-        state.window.notify(notice, tx);
-        return true;
+        return say_pinned(state, tx);
     }
-    let id = PageId::Tile(page.clone());
-    if is_empty {
-        host::with_host(|h| h.close_tab(&id, index));
-        return true;
-    }
-    let mut abandoned = host::forget_shown_tab(&id);
-    for wait_id in take_waits(state, page) {
-        if !abandoned.contains(&wait_id) {
-            abandoned.push(wait_id);
+    let on = PageId::Tile(page.clone());
+    if is_agents {
+        let mut abandoned = host::forget_agents_tab(&on);
+        for wait_id in take_waits(state, page) {
+            if !abandoned.contains(&wait_id) {
+                abandoned.push(wait_id);
+            }
+        }
+        for request_id in abandoned {
+            answer(state, request_id, Err("the browser tab closed".into()));
         }
     }
-    for request_id in abandoned {
-        answer(state, request_id, Err("the browser tab closed".into()));
+    host::with_host(|h| h.close_tab(&on, index));
+}
+
+fn say_pinned(state: &mut State, tx: &mut Tx) {
+    let notice = "This tab is pinned. Unpin it to close it.".to_owned();
+    state.window.notify(notice, tx);
+}
+
+/// Closes a tab of a tile whose page is not open, in what the daemon keeps of it.
+fn close_stored_tab(state: &mut State, page: &TileKey, id: &str, tx: &mut Tx) {
+    let Some(mut stored) = stored_tabs(state, page) else {
+        return;
+    };
+    let Some(index) = stored.tabs.iter().position(|tab| tab.id == id) else {
+        return;
+    };
+    if stored.tabs[index].pinned {
+        return say_pinned(state, tx);
     }
-    host::with_host(|h| h.close_tab(&id, index));
-    true
+    stored.tabs.remove(index);
+    if index < stored.shown {
+        stored.shown -= 1;
+    }
+    stored.shown = stored.shown.min(stored.tabs.len() - 1);
+    let (desktop_id, tile_id) = (page.desktop.clone(), page.tile.clone());
+    state.act(
+        |request_id| DesktopUpdateTileMessage {
+            request_id,
+            desktop_id,
+            tile_id,
+            tile_tabs: Some(wire_tabs(&stored)),
+            tile_tab_shown: Some(stored.shown as i64),
+            ..DesktopUpdateTileMessage::new()
+        },
+        Refused::Prefixed("Could not close the tab"),
+        |_, _, _| {},
+        tx,
+    );
 }
 
 pub(crate) fn close_shown_tab_out(state: &mut State, tx: &mut Tx) -> bool {

@@ -1225,7 +1225,7 @@ pub fn forget_tab(page: &PageId, tab: u64) -> Vec<String> {
     gone.running.into_iter().collect()
 }
 
-pub(super) fn forget_shown_tab(page: &PageId) -> Vec<String> {
+pub(super) fn forget_agents_tab(page: &PageId) -> Vec<String> {
     forget_tab(page, agents_tab(page))
 }
 

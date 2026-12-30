@@ -524,8 +524,18 @@ fn tabs_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
         .fold(
             Tabs::new("story.tabs", "Open review documents"),
             |tabs, (i, name)| {
-                let tab = Tab::new(format!("story.tabs.tab.{i}"), *name)
+                let key = format!("story.tabs.tab.{i}");
+                let close = icon_button(
+                    format!("{key}.close"),
+                    format!("Close {name}"),
+                    crate::glyph::TIMES,
+                    IconSize::Small,
+                )
+                .size(Size::Small)
+                .on_press(pressed);
+                let tab = Tab::new(key, *name)
                     .shown(i == 0)
+                    .close((!s.on).then_some(close))
                     .corner_pin(s.on)
                     .unread(match i {
                         1 if s.on => Some(Unread::Some),

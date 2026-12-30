@@ -1,16 +1,17 @@
 # In-app browser
 
-The in-app browser shows a web page in a tile beside your agents. Both you and your agents can open and drive the tile. An agent opens a page next to its tile, reads the page as a structured snapshot, clicks, types, and saves screenshots and PDFs while you watch the same page. When a site asks for a sign-in, you sign in inside the tile yourself, and the sign-in survives restarts. Only the macOS app shows pages.
+The in-app browser shows a web page in a tile beside your agents. You and your agents can both drive the tile. When a site asks for a sign-in, you sign in inside the tile yourself, and the sign-in survives restarts. Only the macOS app shows pages.
 
 - **People:**
   - `browser.openTile` and the palette command "Open the browser" go to the address field of the current desktop's browser tile. If the desktop has none, they create one first.
   - ⇧⌘-click on a web link in attn opens it in the browser tile, as does "Open in browser tile" in the link's menu ([markdown.md](markdown.md), [terminals.md](terminals.md)). A module can also open a link in the browser tile ([modules.md](modules.md)).
-  - The tile's header holds the address field and buttons for back, forward, reload, favorite, pin, find, DevTools (Chromium), new tab, pop-out, and close. When the header is too narrow, it leaves out DevTools first, then find, pin, and favorite.
-  - The sidebar has a row for each browser tile ([sidebar.md](sidebar.md)).
+  - When the tile's header is too narrow, it leaves out DevTools (Chromium) first, then find, pin, and favorite.
+  - The sidebar has a row for each browser tile and each of its tabs ([sidebar.md](sidebar.md)).
+  - A tab's × and a middle-click close it, in the strip or the sidebar, unless it is pinned. The sidebar also closes a tab whose page is not loaded.
   - `browser.newTab` and `browser.find` work only when a browser tile has keyboard focus. `browser.previousTab`, `browser.nextTab`, and `browser.togglePin` also work while another tile on the desktop has keyboard focus.
   - `ui.actionMenu` finds any browser tab in the profile and goes to that tab ([palette.md](palette.md)).
   - **Settings → Browser** holds the "Chromium browser tiles" switch, the engine's state, and browser history. While browser tiles run on Chromium and the switch is on, that page also shows camera and microphone choices, Chrome extensions, and **Import from Chrome**.
-  - The [guide to tiles](../../../../docs/guide/reference/desktops.md#tiles) explains tabs, pins, names, unread marks, favorites, and find to the user. It also says how to remove a suggestion and clear the history.
+  - The [guide to tiles](../../../../docs/guide/reference/desktops.md#tiles) explains the tile to the user.
   - In their own shell, people run the same commands as agents. Without `--session`, a command acts on the current desktop of the most recently used profile.
 - **Agents:**
   - Agents run `attn browser` to open and act on a page. An agent's script has the same functions as `attn browser`, without `browser_wait`.
@@ -55,7 +56,8 @@ These steps need a macOS VM ([macOS VM](../../../../docs/internal/macos-vm.md)),
 - **Links:** in a browser page, ⌘-click a link. The current page stays shown, and a tab opens behind it. When you ⇧⌘-click a link in a browser page, the link opens in the default browser. When you ⇧⌘-click a web link in a terminal or a document, the browser tile shows the page.
 - **Back and forward:** follow a link in a new browser tile, press back, and ⌘-click forward. The next page opens in a tab behind the current tab.
 - **Tabs and a restart:** open three tabs, show the second tab, and relaunch the app. The same tabs return in the same order with the second tab shown, and any empty tab is gone.
-- **Pinned tabs, favorites, and names:** pin the only tab, then run `attn browser open`. The new page opens in a second tab. Pressing `session.close` on the pinned tab closes nothing, and a notice says so. Rename the pinned tab, star a page, and rename the favorite. The favorites bar shows on another desktop's browser tile too, and both names remain after a relaunch.
+- **Close tabs with the mouse:** open five tabs. In the strip and in the sidebar, close one tab behind the shown one with its × and another with a middle-click (system input). The shown page stays. Also on Chromium.
+- **Pinned tabs, favorites, and names:** pin the only tab, then run `attn browser open`. The new page opens in a second tab. Neither `session.close` nor a middle-click closes the pinned tab, and a notice says so. Rename the pinned tab, star a page, and rename the favorite. The favorites bar shows on another desktop's browser tile too, and both names remain after a relaunch.
 - **Find:** use system input to press the find key in a long page. The find bar counts and marks matches, and its buttons step through them. On a page that handles the find key itself, the find bar stays closed.
 - **Pages that stay loaded:** have agents type in browser pages on eleven desktops, one after another. A command on the page that went unused longest fails once with "attn unloaded the browser tile's page to free memory", while every other page still holds what its agent typed.
 - **A page out of sight:** serve a page that fades from red to blue when a script changes it. Go to another desktop, change the page with `attn browser command execute_script`, and take a screenshot. The screenshot is blue, and the desktop on screen stays the same.

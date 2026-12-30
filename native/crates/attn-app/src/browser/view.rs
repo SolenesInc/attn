@@ -219,18 +219,36 @@ fn tab_strip(state: &State, page: &TileKey, strip: &super::Tabs, t: &Tokens) -> 
                 move |state, tx| super::toggle_pin(state, &toggled, Some(index), tx),
             )
         });
+        let close = (!tab.pinned).then(|| {
+            let (closed, id) = (page.clone(), tab.id.clone());
+            icon_button(
+                format!("{tab_key}.close"),
+                format!("Close tab {name}"),
+                attn_ui::glyph::TIMES,
+                IconSize::Small,
+            )
+            .size(Size::Small)
+            .on_press(move |state: &mut State, tx: &mut Tx| {
+                super::close_tab(state, &closed, &id, tx)
+            })
+        });
+        let (middle, middle_id) = (page.clone(), tab.id.clone());
         let unread = (tab.pinned)
             .then(|| unread::in_tab(state, page, &tab.id))
             .flatten();
         let mut drawn = Tab::new(tab_key, name.clone())
             .shown(shown)
             .control(pin)
+            .close(close)
             .corner_pin(named)
             .unread(unread)
             .build(t)
             .on_press(move |state: &mut State, tx: &mut Tx| {
                 rename::save(state, tx);
                 super::show_tab(state, &pressed, index)
+            })
+            .on_middle_press(move |state: &mut State, tx: &mut Tx| {
+                super::close_tab(state, &middle, &middle_id, tx)
             });
         if !tab.is_empty() {
             drawn = drawn.help(page_help(&tab.title, &tab.url));

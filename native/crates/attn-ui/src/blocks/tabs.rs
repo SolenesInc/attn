@@ -37,6 +37,7 @@ pub struct Tab {
     name: String,
     shown: bool,
     control: Option<IconButton>,
+    close: Option<IconButton>,
     corner_pin: bool,
     unread: Option<Unread>,
 }
@@ -49,6 +50,7 @@ impl Tab {
             name: name.into(),
             shown: false,
             control: None,
+            close: None,
             corner_pin: false,
             unread: None,
         }
@@ -62,6 +64,13 @@ impl Tab {
     /// A control before the name.
     pub fn control(mut self, control: Option<IconButton>) -> Self {
         self.control = control;
+        self
+    }
+
+    /// The control that closes the tab, after the name: in view on the tab shown, and on another
+    /// while the pointer is over it, which keeps its room.
+    pub fn close(mut self, close: Option<IconButton>) -> Self {
+        self.close = close;
         self
     }
 
@@ -106,11 +115,20 @@ impl Tab {
             Unread::Some => unread_dot(t).pin(None, inset, inset, None),
             Unread::Count(_) => unread_mark(unread, t),
         });
+        let close = self.close.map(|close| {
+            let close = El::from(close.build(t));
+            if self.shown {
+                close
+            } else {
+                close.group_opacity(0.0, 1.0)
+            }
+        });
         let tab = door::gap(row().center(), Space::S4)
             .children(self.control.map(|control| El::from(control.build(t))))
             .child(said)
             .children(pin)
             .children(unread)
+            .children(close)
             .key(self.key)
             .role("tab")
             .label(self.name)
@@ -121,6 +139,7 @@ impl Tab {
             .min_h(if self.corner_pin { PINNED_HEIGHT } else { 0.0 })
             .fill(fill)
             .border(1.0, edge)
+            .hover_group()
             .hover(if self.shown {
                 fill
             } else {

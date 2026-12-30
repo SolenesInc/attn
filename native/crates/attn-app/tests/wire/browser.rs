@@ -288,6 +288,9 @@ impl BrowserHost for Scripted {
         self.note(page, Asked::CloseTab(index));
         with_open(page, |open| {
             open.tabs.remove(index);
+            if index < open.shown {
+                open.shown -= 1;
+            }
             open.shown = open.shown.min(open.tabs.len() - 1);
         });
     }
@@ -2083,6 +2086,9 @@ fn a_popped_out_browser_tile_shows_its_tabs_in_its_window_and_close_there_closes
         app.click(Target::key(format!("{}.1", strip_key())))
     });
     assert!(engine.take().contains(&Asked::SelectTab(1)));
+    page_says(&mut world, tabs(&[START, OTHER], 1));
+    world.tile_gesture(&window, |app| app.middle_click(strip_tab(0)));
+    assert_eq!(tab_asks(engine.take()), [Asked::CloseTab(0)]);
     page_says(&mut world, tabs(&[START, OTHER], 1));
     world.tile_gesture(&window, |app| app.key(chord_of(Action::SessionClose)));
     assert!(engine.take().contains(&Asked::CloseTab(1)));
@@ -5383,6 +5389,167 @@ fn close_says_a_pinned_tab_is_pinned_docked_and_popped_out() {
     let screen = world.tile_screen(&window).to_string();
     assert!(screen.contains("tab is pinned"), "{screen}");
     assert!(world.daemon.sent_of("desktop_remove_leaf").is_empty());
+}
+
+/// A control of one of the tile's tabs, by the tab's id: in the strip, and in the sidebar.
+type Closer = fn(&mut World, &str);
+
+fn strip_place(world: &World, id: &str) -> String {
+    let open = OPEN.with_borrow(|open| open[&page_id()].clone());
+    let at = (open.tabs.iter().position(|tab| tab.id == id)).expect("the tab is open");
+    let place = format!("{}.{at}", strip_key());
+    assert!(world.screen().find(Target::key(&place)).is_some());
+    place
+}
+
+const CLOSERS: [(&str, Closer); 4] = [
+    ("the X in the strip", |world, id| {
+        let close = format!("{}.close", strip_place(world, id));
+        world.gesture(|app| app.click(Target::key(close)));
+    }),
+    ("a middle click in the strip", |world, id| {
+        let tab = strip_place(world, id);
+        world.gesture(|app| app.middle_click(Target::key(tab)));
+    }),
+    ("the X in the sidebar", |world, id| {
+        let close = format!("{}.close", tab_row_key(DESKTOP, id));
+        world.gesture(|app| app.click(Target::key(close)));
+    }),
+    ("a middle click in the sidebar", |world, id| {
+        world.gesture(|app| app.middle_click(Target::key(tab_row_key(DESKTOP, id))));
+    }),
+];
+
+/// The browser holding `urls` as tabs `tab-0`, `tab-1` and so on, the ones in `pinned` pinned.
+fn start_with_tabs(urls: &[&str], shown: usize, pinned: &[usize]) -> (World, Engine) {
+    let mut browser = browser_with_tabs(urls, shown);
+    for &at in pinned {
+        browser["tabs"][at]["pinned"] = json!(true);
+    }
+    let (mut world, engine) = start_on(daemon(row(vec![pane("a"), browser])));
+    engine_tells(&mut world);
+    engine.take();
+    (world, engine)
+}
+
+fn waits_for_an_element(world: &mut World, id: &str) {
+    ask(
+        world,
+        id,
+        "wait_for",
+        json!({"using": "css", "value": "h1", "timeout": 60_000}),
+    );
+    assert_eq!(result(world, id), None);
+}
+
+#[test]
+fn an_x_and_a_middle_click_close_the_shown_tab_or_one_behind_it_in_the_strip_and_the_sidebar() {
+    for (closer, close) in CLOSERS {
+        let (mut world, engine) = start_with_tabs(&[START, OTHER, THIRD], 1, &[]);
+        waits_for_an_element(&mut world, "waits");
+
+        close(&mut world, "tab-0");
+        assert_eq!(tab_asks(engine.take()), [Asked::CloseTab(0)], "{closer}");
+        engine_tells(&mut world);
+        assert_eq!(open_tabs(), holds(&[OTHER, THIRD], 0), "{closer}");
+        assert_eq!(address(&world), OTHER, "{closer}");
+        assert_eq!(
+            result(&world, "waits"),
+            None,
+            "{closer}: the agent waits on the tab that stays"
+        );
+
+        close(&mut world, "tab-1");
+        assert_eq!(tab_asks(engine.take()), [Asked::CloseTab(0)], "{closer}");
+        assert_eq!(
+            result(&world, "waits"),
+            Some(failed("waits", "the browser tab closed")),
+            "{closer}"
+        );
+        engine_tells(&mut world);
+        assert_eq!(open_tabs(), holds(&[THIRD], 0), "{closer}");
+        assert!(
+            world.screen().find(Target::key(strip_key())).is_none(),
+            "{closer}: the last tab stands without a strip"
+        );
+        assert!(world.daemon.sent_of("desktop_remove_leaf").is_empty());
+        rest(&mut world);
+    }
+}
+
+#[test]
+fn an_agent_waiting_behind_a_pinned_tab_hears_that_its_tab_closed() {
+    let (mut world, engine) = start_with_tabs(&[MAIL, START, OTHER], 1, &[0]);
+    world.gesture(|app| app.click(strip_tab(0)));
+    engine_tells(&mut world);
+    waits_for_an_element(&mut world, "waits");
+    engine.take();
+
+    world.gesture(|app| app.middle_click(strip_tab(2)));
+    assert_eq!(tab_asks(engine.take()), [Asked::CloseTab(2)]);
+    engine_tells(&mut world);
+    assert_eq!(result(&world, "waits"), None);
+
+    world.gesture(|app| app.middle_click(strip_tab(1)));
+    assert_eq!(tab_asks(engine.take()), [Asked::CloseTab(1)]);
+    assert_eq!(
+        result(&world, "waits"),
+        Some(failed("waits", "the browser tab closed"))
+    );
+}
+
+#[test]
+fn a_pinned_tab_has_no_x_and_a_middle_click_only_says_that_it_is_pinned() {
+    let in_strip = format!("{}.0", strip_key());
+    for tab in [in_strip, tab_row_key(DESKTOP, "tab-0")] {
+        let (mut world, engine) = start_with_tabs(&[MAIL, START], 0, &[0]);
+        let x = Target::key(format!("{tab}.close"));
+        assert!(world.screen().find(x).is_none(), "{tab}");
+        world.gesture(|app| app.middle_click(Target::key(&tab)));
+        assert_eq!(tab_asks(engine.take()), [], "{tab}");
+        let said = notice(&world);
+        assert!(said.is_some_and(|said| said.contains("pinned")), "{tab}");
+    }
+}
+
+#[test]
+fn the_sidebar_closes_a_tab_of_a_page_that_is_not_loaded_without_going_there() {
+    let away = |shown| {
+        let mut browser = browser_with_tabs(&[MAIL, START, OTHER, THIRD], shown);
+        browser["tabs"][0]["pinned"] = json!(true);
+        let stored = || row(vec![pane("a"), browser.clone()]);
+        let (mut world, engine) = start_on(daemon(stored()));
+        engine_tells(&mut world);
+        switch_with(&mut world, "work/desktop_2", stored(), 1);
+        switch_with(&mut world, "work/desktop_3", stored(), 1);
+        assert_eq!(tab_asks(engine.take()).last(), Some(&Asked::Close));
+        (world, engine)
+    };
+    let stores = |world: &World| world.daemon.sent_of("desktop_update_tile");
+
+    let (mut world, _engine) = away(1);
+    let before = stores(&world).len();
+    world.gesture(|app| app.middle_click(Target::key(tab_row_key(DESKTOP, "tab-0"))));
+    assert_eq!(stores(&world).len(), before, "the pinned tab stays");
+    assert!(notice(&world).is_some_and(|said| said.contains("pinned")));
+
+    for (was, closed, kept, shown) in [
+        (2, "tab-1", ["tab-0", "tab-2", "tab-3"], "tab-2"),
+        (3, "tab-3", ["tab-0", "tab-1", "tab-2"], "tab-2"),
+    ] {
+        let (mut world, engine) = away(was);
+        let x = format!("{}.close", tab_row_key(DESKTOP, closed));
+        world.gesture(|app| app.click(Target::key(x)));
+        let last = stores(&world).pop().expect("the tabs are stored");
+        let ids: Vec<_> = (last["tile_tabs"].as_array().unwrap().iter())
+            .map(|tab| tab["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, kept, "{closed}");
+        let at = last["tile_tab_shown"].as_u64().unwrap() as usize;
+        assert_eq!(ids[at], shown, "{closed}");
+        assert_eq!(tab_asks(engine.take()), [], "{closed}");
+        assert!(world.daemon.sent_of("desktop_show_leaf").is_empty());
+    }
 }
 
 #[test]

@@ -135,13 +135,16 @@ inside a frame of another site, and "1000+ matches" when there are more than 1,0
 Once the tile has more than one tab, or one pinned tab, a strip of tabs shows
 above the page. Click a tab to show it, or press Cmd+Shift+[ and Cmd+Shift+] for
 the previous and next tab. Cmd+W closes the tab you see, and closes the tile once
-one unpinned tab is left.
+one unpinned tab is left. To close an unpinned tab with the mouse, middle-click it
+or click its ×, which shows on the tab you see and on another while the pointer is
+over it.
 
 With more than one tab, the sidebar lists them under the browser's row, with the
-one you see marked. Click one to show it. The arrow at the start of the browser's
-row hides the list and brings it back, for that tile only, and attn remembers your
-choice on this machine. While the list is hidden, the row shows how many tabs there
-are, and a dot when something is unread in any of them.
+one you see marked. Click one to show it, or close it as in the strip. The arrow
+at the start of the browser's row hides the list and brings it back, for that
+tile only, and attn remembers your choice on this machine. While the list is
+hidden, the row shows how many tabs there are, and a dot when something is unread
+in any of them.
 
 To go to a tab on any desktop of the profile, press Cmd+K and type part of its
 name, its page's title or its address. While a page has the keyboard, Cmd+K is the
@@ -152,7 +155,7 @@ To keep a page, such as your mail, pin its tab: click the pin on the tab, or in
 the tile's header while there is one tab, or press Cmd+Option+Shift+P. While you
 see a pinned tab, a link from a session, a document or an agent opens in another
 tab, and the next one reuses it. Only you change a pinned tab's address, and
-Cmd+W leaves it open. Closing the tile closes it.
+Cmd+W and a middle-click leave it open. Closing the tile closes it.
 
 To give a pinned tab a name of your own, right-click it and choose **Rename**, or
 double-click it. Any text works, and an emoji alone makes the tab as small as a

@@ -1410,6 +1410,17 @@ fn tab_row(key: String, tab: &TabRow, in_current: bool, t: &Tokens) -> El {
         (false, false) => system::dot(ink, DotShape::Hollow, DotSize::Regular),
     };
     let what = if tab.pinned { "pinned tab" } else { "tab" };
+    let close = (!tab.pinned).then(|| {
+        let (closed, id) = (page.clone(), tab.id.clone());
+        control(
+            &key,
+            "close",
+            format!("Close tab {}", tab.title),
+            attn_ui::glyph::TIMES,
+            move |state, tx| crate::browser::close_tab(state, &closed, &id, tx),
+        )
+    });
+    let (middle, middle_id) = (page.clone(), tab.id.clone());
     let row = ListRow::new(key, format!("Show {what} {}", tab.title))
         .on(surface)
         .opaque()
@@ -1438,9 +1449,19 @@ fn tab_row(key: String, tab: &TabRow, in_current: bool, t: &Tokens) -> El {
         true => row,
         false => row.value(said.join(", ")),
     };
+    let row = match close {
+        Some(close) if tab.shown => {
+            let close = close.size(system::Size::Small).build(t);
+            row.controls([El::from(close)], system::Reveal::Always)
+        }
+        close => row.hover_controls(close),
+    };
     row.build(t)
         .on_press(move |state: &mut State, tx: &mut Tx| {
             crate::browser::show_stored_tab(state, page.clone(), &id, index, tx)
+        })
+        .on_middle_press(move |state: &mut State, tx: &mut Tx| {
+            crate::browser::close_tab(state, &middle, &middle_id, tx)
         })
 }
 
