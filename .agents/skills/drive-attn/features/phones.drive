@@ -1325,6 +1325,28 @@ drive "In the phone app, the user can message a chat, stop a running turn, and a
   tap Now
   becomes "answered yes" answers
 
+drive "In the phone app, a message whose agent cannot start goes back into the message field, before what was typed since"
+  chat unread
+  printf '#!/bin/sh\nwhile [ ! -e "%s" ]; do sleep 0.1; done\nexit 1\n' "$W/fails$N" > "$W/no-start"
+  chmod +x "$W/no-start"
+  trap 'setting agy_chat_executable "$W/chat.mjs"' EXIT
+  setting agy_chat_executable "$W/no-start"
+  tab Queue
+  tap "unread$N"
+  enters "Message.*" "Count the boats"
+  tap Send
+  enters "Message.*" "And the oars"
+  touch "$W/fails$N"
+  app_shows ".*did not start.*"
+  tap "Message.*"
+  _until _field_is "Count the boats&#10;&#10;And the oars" || _fail "the message is not back in the field" "$FIELD"
+  [ "$(rows '[.rows[] | select(._tag == "user")] | length')" -eq 0 ] || _fail "the chat still shows the message as sent"
+  hide_keyboard
+  setting agy_chat_executable "$W/chat.mjs"
+  tap Send
+  becomes "you said: Count the boats" answers
+  [ "$(rows '[.rows[] | select(._tag == "user")] | length')" -eq 1 ] || _fail "the chat shows more than the message sent again"
+
 drive "In the phone app, the user can revoke an always-allowed command at the call that made the rule or in Approvals, and the command asks again"
   chat sails
   tab Queue
