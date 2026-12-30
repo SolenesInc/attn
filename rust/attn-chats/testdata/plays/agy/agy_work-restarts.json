@@ -21,9 +21,6 @@
     "said": [
       "[\"begin\",\"chat\",\"\",\"\"]"
     ],
-    "timers": [
-      "chat-answer about 10m"
-    ],
     "rows": [
       "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=306 | out_seq=1 | journal_state.launched.tools_hash=392ae6a5b380b63c36c25ce01f5e4753 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.harness=agy | desired.instructions_version=1 | desired.tools_hash=392ae6a5b380b63c36c25ce01f5e4753 | desired_gen=1",
       "new table=waiting | chat=chat | rpc_id=1 | method=initialize | input="
@@ -38,9 +35,6 @@
     "said": [
       "[\"restore\",\"chat\"]"
     ],
-    "timers": [
-      "chat-answer about 10m"
-    ],
     "at": [
       5,
       306
@@ -50,9 +44,6 @@
     "did": "write {\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"_meta\":{\"steering\":{\"supported\":true}},\"agentCapabilities\":{\"_meta\":{\"opencode/child-session-updates\":true},\"loadSessio",
     "read": [
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/work\",\"mcpServers\":[]}}"
-    ],
-    "timers": [
-      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=7 | journal_offset=1023 | out_seq=2 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true | journal_state.sessionCapabilities=",
@@ -69,9 +60,6 @@
     "said": [
       "[\"restore\",\"chat\"]"
     ],
-    "timers": [
-      "chat-answer about 10m"
-    ],
     "at": [
       7,
       1023
@@ -81,9 +69,6 @@
     "did": "write {\"id\":2,\"jsonrpc\":\"2.0\",\"result\":{\"configOptions\":[{\"category\":\"model\",\"currentValue\":\"opencode/big-pickle\",\"id\":\"model\",\"name\":\"Model\",\"options\":[{\"name\"",
     "read": [
       "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"session/resume\",\"params\":{\"sessionId\":\"@session@\",\"cwd\":\"<root>/work\",\"mcpServers\":[{\"type\":\"http\",\"name\":\"attn\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"headers\":[{\"name\":\"Authorization\",\"value\":\"Bearer secret-chat\"}]},{\"name\":\"files\",\"command\":\"/opt/files\",\"args\":[\"--root\",\"/tmp\"],\"env\":[{\"name\":\"ALSO\",\"value\":\"x\"},{\"name\":\"MODE\",\"value\":\"ro\"}]},{\"type\":\"http\",\"name\":\"notes\",\"url\":\"http://127.0.0.1:2/mcp\",\"headers\":[{\"name\":\"A-Header\",\"value\":\"a\"},{\"name\":\"X-Token\",\"value\":\"t-1\"}]}],\"_meta\":{\"antigravity\":{\"systemPrompt\":{\"append\":\"You run inside attn.\\ntools: true\\nUse them.\"}}}}}"
-    ],
-    "timers": [
-      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=9 | agent_session=@session@ | journal_offset=2339 | out_seq=3",
@@ -100,9 +85,6 @@
     "said": [
       "[\"restore\",\"chat\"]"
     ],
-    "timers": [
-      "chat-answer about 10m"
-    ],
     "at": [
       9,
       2339
@@ -113,9 +95,6 @@
     "gives": "[1,true,\"\",0,false]",
     "said": [
       "[\"turn\",\"chat\",true,1,10,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=10",
@@ -131,9 +110,6 @@
     "said": [
       "[\"restore\",\"chat\"]",
       "[\"turn\",\"chat\",true,1,10,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 10m"
     ],
     "at": [
       10,
@@ -1713,9 +1689,6 @@
       "start [\"acp\"] in \"<root>/work\" with ATTN_AGENT=agy ATTN_INSIDE_APP=1 ATTN_PLAYS=routing ATTN_TERMINAL_ID=chat/chat ATTN_WRAPPER_PATH=<root>/attn/attn HOME=<root>/home PATH=<root>/attn:/usr/bin:/bin TOKEN=plugin-secret USER=ada",
       "{\"id\":34,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
     ],
-    "timers": [
-      "chat-answer about 10m"
-    ],
     "rows": [
       "chat chat: position=130 | journal_host=<host>/<agent2> | journal_offset=308 | out_seq=34 | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | journal_state.sessionCapabilities.resume= | journal_state.steering=",
       "new table=waiting | chat=chat | rpc_id=34 | method=initialize | input=",
@@ -1732,9 +1705,6 @@
       "[\"restore\",\"chat\"]",
       "[\"turn\",\"chat\",true,1,130,false,false,false,\"\",null,0,null,false]"
     ],
-    "timers": [
-      "chat-answer about 10m"
-    ],
     "at": [
       130,
       308
@@ -1743,9 +1713,6 @@
   {
     "did": "{\"do\":\"deliver\",\"input\":\"input-4\",\"text\":\"and now\"}",
     "gives": "[1,true,\"\",0,false]",
-    "timers": [
-      "chat-answer about 10m"
-    ],
     "rows": [
       "chat chat: position=131",
       "new table=input | chat=chat | id=input-4 | seq=8 | author_id=ada | author_name=Ada | text=and now | turn=steer | state=stored | ring_settled=1"
@@ -1761,9 +1728,6 @@
       "[\"restore\",\"chat\"]",
       "[\"turn\",\"chat\",true,1,131,false,false,false,\"\",null,0,null,false]"
     ],
-    "timers": [
-      "chat-answer about 10m"
-    ],
     "at": [
       131,
       308
@@ -1773,9 +1737,6 @@
     "did": "write {\"id\":34,\"jsonrpc\":\"2.0\",\"result\":{\"agentCapabilities\":{\"loadSession\":true},\"protocolVersion\":1}}",
     "read": [
       "{\"id\":35,\"jsonrpc\":\"2.0\",\"method\":\"session/load\",\"params\":{\"sessionId\":\"@session@\",\"cwd\":\"<root>/work\",\"mcpServers\":[{\"type\":\"http\",\"name\":\"attn\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"headers\":[{\"name\":\"Authorization\",\"value\":\"Bearer secret-chat\"}]},{\"name\":\"files\",\"command\":\"/opt/files\",\"args\":[\"--root\",\"/tmp\"],\"env\":[{\"name\":\"ALSO\",\"value\":\"x\"},{\"name\":\"MODE\",\"value\":\"ro\"}]},{\"type\":\"http\",\"name\":\"notes\",\"url\":\"http://127.0.0.1:2/mcp\",\"headers\":[{\"name\":\"A-Header\",\"value\":\"a\"},{\"name\":\"X-Token\",\"value\":\"t-1\"}]}],\"_meta\":{\"antigravity\":{\"systemPrompt\":{\"append\":\"New instructions.\\ntools: true\\nUse them.\"}}}}}"
-    ],
-    "timers": [
-      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=133 | journal_offset=1086 | out_seq=35 | journal_state.loadSession=true",
@@ -1793,9 +1754,6 @@
       "[\"restore\",\"chat\"]",
       "[\"turn\",\"chat\",true,1,133,false,false,false,\"\",null,0,null,false]"
     ],
-    "timers": [
-      "chat-answer about 10m"
-    ],
     "at": [
       133,
       1086
@@ -1803,9 +1761,6 @@
   },
   {
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"tex",
-    "timers": [
-      "chat-answer about 10m"
-    ],
     "rows": [
       "chat chat: position=134 | journal_offset=1270"
     ],
@@ -1820,9 +1775,6 @@
       "[\"restore\",\"chat\"]",
       "[\"turn\",\"chat\",true,1,134,false,false,false,\"\",null,0,null,false]"
     ],
-    "timers": [
-      "chat-answer about 10m"
-    ],
     "at": [
       134,
       1270
@@ -1831,9 +1783,6 @@
   {
     "did": "{\"do\":\"compact\",\"input\":\"compact-1\",\"text\":\"\",\"turn\":\"\"}",
     "gives": "[1,true,\"\",0,false]",
-    "timers": [
-      "chat-answer about 10m"
-    ],
     "rows": [
       "chat chat: position=135",
       "new table=input | chat=chat | id=compact-1 | seq=9 | author_id=attn | author_name=attn | text= | turn=queue | state=stored | compact=request | ring_settled=1"
@@ -1848,9 +1797,6 @@
     "said": [
       "[\"restore\",\"chat\"]",
       "[\"turn\",\"chat\",true,1,135,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 10m"
     ],
     "at": [
       135,
@@ -2136,9 +2082,6 @@
     "said": [
       "[\"compaction\",\"chat\",\"compact-1\",1,\"stopped\",false]"
     ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=154 | journal_offset=3149 | out_seq=41 | stopped_at=<time>",
       "new table=entry | chat=chat | seq=28 | id=stop/stop-9 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.request_id=stop-9 | data.text= | changed=152",
@@ -2158,9 +2101,6 @@
       "[\"restore\",\"chat\"]",
       "[\"turn\",\"chat\",true,1,155,false,false,false,\"\",null,0,null,false]"
     ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=156 | journal_offset=3247 | out_seq=42"
     ],
@@ -2171,9 +2111,6 @@
   },
   {
     "did": "write {\"id\":40,\"jsonrpc\":\"2.0\",\"result\":{\"stopReason\":\"end_turn\"}}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=157 | journal_offset=3324",
       "gone waiting chat 40"
@@ -2192,9 +2129,6 @@
       "[\"restore\",\"chat\"]",
       "[\"turn\",\"chat\",true,1,158,false,false,false,\"\",null,0,null,false]"
     ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=159 | journal_offset=3422 | out_seq=43"
     ],
@@ -2206,9 +2140,6 @@
   {
     "did": "{\"do\":\"model\",\"effort\":\"high\",\"model\":\"opencode/deepseek-v4.1-flash-free\"}",
     "gives": "\"opencode/deepseek-v4.1-flash-free\"",
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=160 | desired.effort=high | desired.model=opencode/deepseek-v4.1-flash-free | desired_gen=3",
       "new table=entry | chat=chat | seq=29 | id=<notice1> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=model | data.model.effort=high | data.model.harness=agy | data.model.id=opencode/deepseek-v4.1-flash-free | data.text= | changed=160"
@@ -2227,9 +2158,6 @@
       "[\"restore\",\"chat\"]",
       "[\"turn\",\"chat\",true,1,161,false,false,false,\"\",null,0,null,false]"
     ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=162 | journal_offset=3520 | out_seq=44"
     ],
@@ -2240,9 +2168,6 @@
   },
   {
     "did": "{\"do\":\"mode\",\"mode\":\"yolo\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "at": [
       162,
       3520
@@ -2257,9 +2182,6 @@
       "[\"restore\",\"chat\"]",
       "[\"turn\",\"chat\",true,1,163,false,false,false,\"\",null,0,null,false]"
     ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=164 | journal_offset=3618 | out_seq=45"
     ],
@@ -2271,9 +2193,6 @@
   {
     "did": "{\"do\":\"deliver\",\"input\":\"input-6\",\"text\":\"with the other model\"}",
     "gives": "[1,true,\"\",1,false]",
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=165 | stopped_at=",
       "new table=input | chat=chat | id=input-6 | seq=12 | author_id=ada | author_name=Ada | text=with the other model | turn=steer | state=stored | ring_settled=1"
@@ -2292,9 +2211,6 @@
       "[\"restore\",\"chat\"]",
       "[\"turn\",\"chat\",true,1,166,false,false,false,\"\",null,0,null,false]"
     ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=167 | journal_offset=3716 | out_seq=46"
     ],
@@ -2305,9 +2221,6 @@
   },
   {
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"tex",
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=168 | journal_offset=3908",
       "new table=entry | chat=chat | seq=30 | id=m/<agent2>/3908 | kind=assistant | data.at=<time> | data.text=Hello again. | changed=168"
@@ -2325,9 +2238,6 @@
     "said": [
       "[\"restore\",\"chat\"]",
       "[\"turn\",\"chat\",true,1,169,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
     ],
     "rows": [
       "chat chat: position=170 | journal_offset=4006 | out_seq=47"
@@ -2376,9 +2286,6 @@
     "said": [
       "[\"turn\",\"chat\",true,1,174,false,false,false,\"\",null,0,null,false]"
     ],
-    "timers": [
-      "chat-answer about 10m"
-    ],
     "rows": [
       "chat chat: position=175 | journal_host=<host>/<agent3> | journal_offset=308 | out_seq=48 | journal_state.loadSession=false | journal_ended=",
       "new table=input | chat=chat | id=input-7 | seq=13 | author_id=ada | author_name=Ada | text=are you there | turn=steer | state=stored | ring_settled=1",
@@ -2395,9 +2302,6 @@
       "[\"restore\",\"chat\"]",
       "[\"turn\",\"chat\",true,1,175,false,false,false,\"\",null,0,null,false]"
     ],
-    "timers": [
-      "chat-answer about 10m"
-    ],
     "at": [
       175,
       308
@@ -2407,9 +2311,6 @@
     "did": "write {\"id\":48,\"jsonrpc\":\"2.0\",\"result\":{\"_meta\":{\"steering\":{\"supported\":true}},\"agentCapabilities\":{\"_meta\":{\"opencode/child-session-updates\":true},\"loadSessi",
     "read": [
       "{\"id\":49,\"jsonrpc\":\"2.0\",\"method\":\"session/resume\",\"params\":{\"sessionId\":\"@session@\",\"cwd\":\"<root>/work\",\"mcpServers\":[{\"type\":\"http\",\"name\":\"attn\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"headers\":[{\"name\":\"Authorization\",\"value\":\"Bearer secret-chat\"}]},{\"name\":\"files\",\"command\":\"/opt/files\",\"args\":[\"--root\",\"/tmp\"],\"env\":[{\"name\":\"ALSO\",\"value\":\"x\"},{\"name\":\"MODE\",\"value\":\"ro\"}]},{\"type\":\"http\",\"name\":\"notes\",\"url\":\"http://127.0.0.1:2/mcp\",\"headers\":[{\"name\":\"A-Header\",\"value\":\"a\"},{\"name\":\"X-Token\",\"value\":\"t-1\"}]}],\"_meta\":{\"antigravity\":{\"systemPrompt\":{\"append\":\"New instructions.\\ntools: true\\nUse them.\"}}}}}"
-    ],
-    "timers": [
-      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=177 | journal_offset=1562 | out_seq=49 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true | journal_state.sessionCapabilities=",
@@ -2427,9 +2328,6 @@
       "[\"restore\",\"chat\"]",
       "[\"turn\",\"chat\",true,1,177,false,false,false,\"\",null,0,null,false]"
     ],
-    "timers": [
-      "chat-answer about 10m"
-    ],
     "at": [
       177,
       1562
@@ -2439,9 +2337,6 @@
     "did": "write {\"error\":{\"code\":-32002,\"message\":\"no such session\"},\"id\":49,\"jsonrpc\":\"2.0\"}",
     "read": [
       "{\"id\":50,\"jsonrpc\":\"2.0\",\"method\":\"session/load\",\"params\":{\"sessionId\":\"@session@\",\"cwd\":\"<root>/work\",\"mcpServers\":[{\"type\":\"http\",\"name\":\"attn\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\",\"headers\":[{\"name\":\"Authorization\",\"value\":\"Bearer secret-chat\"}]},{\"name\":\"files\",\"command\":\"/opt/files\",\"args\":[\"--root\",\"/tmp\"],\"env\":[{\"name\":\"ALSO\",\"value\":\"x\"},{\"name\":\"MODE\",\"value\":\"ro\"}]},{\"type\":\"http\",\"name\":\"notes\",\"url\":\"http://127.0.0.1:2/mcp\",\"headers\":[{\"name\":\"A-Header\",\"value\":\"a\"},{\"name\":\"X-Token\",\"value\":\"t-1\"}]}],\"_meta\":{\"antigravity\":{\"systemPrompt\":{\"append\":\"New instructions.\\ntools: true\\nUse them.\"}}}}}"
-    ],
-    "timers": [
-      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=179 | journal_offset=2320 | out_seq=50",
@@ -2458,9 +2353,6 @@
     "said": [
       "[\"restore\",\"chat\"]",
       "[\"turn\",\"chat\",true,1,179,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 10m"
     ],
     "at": [
       179,

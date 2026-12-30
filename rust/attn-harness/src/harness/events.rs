@@ -5,7 +5,7 @@ use attn_rt::CancelCtx;
 use attn_transcript::sessioncost::{Observation, Usage};
 use futures_util::future::BoxFuture;
 
-use super::{Choice, PickTurn, Reach, SessionID, TerminalID, TurnUse};
+use super::{Choice, Reach, SessionID, TerminalID, TurnUse};
 use crate::Error;
 use crate::chatlog::FailureKind;
 
@@ -177,16 +177,7 @@ pub trait Events: Send + Sync {
 
     fn reloaded<'a>(&'a self, session: &'a str) -> BoxFuture<'a, ()>;
 
-    /// Waits for the turn to say what the chat runs on, behind who asked before.
-    fn pick_turn<'a>(&'a self, session: &'a str) -> BoxFuture<'a, PickTurn>;
-
-    /// A harness set the chat aside for another. Returns once that one has it.
-    fn left<'a>(
-        &'a self,
-        ctx: &'a CancelCtx,
-        session: &'a str,
-        to: Choice,
-    ) -> BoxFuture<'a, Result<(), Error>>;
+    fn left<'a>(&'a self, session: &'a str, to: Choice) -> BoxFuture<'a, ()>;
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

@@ -3,7 +3,6 @@
 use std::io;
 use std::path::Path;
 use std::process::Stdio;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use attn_adapters::chatdef::GoesBack;
@@ -23,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use super::compaction::{client_capabilities, initialize};
 use super::handler::{Fx, Handler, INVALID_PARAMS};
 use super::model::Asking;
-use crate::chat::{NotSupported, Uncut, doing};
+use crate::chat::{NotSupported, doing};
 
 /// Ends a cut whose agent never answers. Receipt (2026-12-27): codex-acp 2.17.0 opened a session of 26,000 tokens in 1.7 s
 /// and cut it at once, and OpenCode 2.4.5 copied one of 23,000 in 1.4 s.
@@ -233,19 +232,14 @@ impl Handler {
         again: bool,
     ) -> Result<(), Error> {
         let agents = self.agents();
-        let has_asked = AtomicBool::new(false);
-        let uncut = |err: Error| match again || has_asked.load(Ordering::Relaxed) {
-            true => err,
-            false => Uncut(err).into(),
-        };
-        let executable = agents.executable().await.map_err(uncut)?;
-        let cwd = self.cwd().await;
-        let rewind = |agent| rewind_session(agent, session, &cwd, cursor, &has_asked);
-        let answer = agents.run_for(ctx, &executable, &cwd, CUT_TRIPWIRE, rewind);
-        match answer.await.map_err(uncut)? {
+        let (executable, cwd) = (agents.executable().await?, self.cwd().await);
+        let rewind = |agent| rewind_session(agent, session, &cwd, cursor);
+        let answer = agents
+            .run_for(ctx, &executable, &cwd, CUT_TRIPWIRE, rewind)
+            .await?;
+        match answer {
             Err(NoResult::Refused(refused)) if again && refused.code == INVALID_PARAMS => Ok(()),
-            Err(refused) if again => Err(refused.into()),
-            Err(refused) => Err(Uncut(refused.into()).into()),
+            Err(refused) => Err(refused.into()),
             Ok(()) => Ok(()),
         }
     }
@@ -387,7 +381,6 @@ async fn rewind_session(
     session: &str,
     cwd: &str,
     cursor: &str,
-    has_asked: &AtomicBool,
 ) -> Result<Result<(), NoResult>, Error> {
     let hello = initialize(client_capabilities());
     let said = agent.call(METHOD_INITIALIZE, &hello).await?;
@@ -408,7 +401,6 @@ async fn rewind_session(
         session_id: session.into(),
         cursor_id: cursor.into(),
     };
-    has_asked.store(true, Ordering::Relaxed);
     let answer = agent.call(METHOD_SESSION_REWIND, &params).await?;
     Ok(answer
         .error

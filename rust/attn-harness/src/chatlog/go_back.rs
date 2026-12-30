@@ -3,7 +3,7 @@ use std::fmt;
 use attn_rt::gojson::is_default;
 use serde::{Deserialize, Serialize};
 
-use super::{Chat, Input, Log, MovedFiles, Result};
+use super::{Chat, Input, Log, Mark, MovedFiles, Result};
 use crate::harness;
 
 /// Which rows of a chat a read gives.
@@ -48,25 +48,6 @@ pub struct GoBack {
     /// The session has the turns again that it goes on from, and the harness kept them there.
     #[serde(skip_serializing_if = "is_default")]
     pub restored: bool,
-    /// What the chat goes on with, stored once the harness and the files are ready.
-    #[serde(skip_serializing_if = "is_default")]
-    pub ready: Option<Ready>,
-    /// Why the chat stays where it was, stored before the sessions and the files return.
-    #[serde(skip_serializing_if = "is_default")]
-    pub failed: Option<CouldNot>,
-}
-
-/// Why a go-back failed.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct CouldNot {
-    pub why: String,
-    /// The harness changed no session since the last step.
-    #[serde(skip_serializing_if = "is_default")]
-    pub is_uncut: bool,
-    /// The files did not go back, so none have to return.
-    #[serde(skip_serializing_if = "is_default")]
-    pub files_stay: bool,
 }
 
 /// Names where in the harness's session an entry ends.
@@ -146,8 +127,7 @@ pub struct Leaving {
 }
 
 /// What the caller of a go-back has ready for the chat.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, Default)]
 pub struct Ready {
     /// Where the harness opens the chat's next session, or None for a new one.
     pub open: Option<SessionRef>,
@@ -155,6 +135,13 @@ pub struct Ready {
     pub files: Option<MovedFiles>,
     /// What the agent is told of the files that the turns which leave changed.
     pub told_files: String,
+}
+
+/// What a go-back did, for what its caller does after it.
+#[derive(Clone, Debug, Default)]
+pub struct Turned {
+    /// How far the journal of the agent before it was read.
+    pub left: Mark,
 }
 
 /// The chat cannot do what a go-back asks, for the reason given to the person.
@@ -277,5 +264,12 @@ impl Chat {
             Ok(told.filter(|told| !told.is_empty()).collect())
         })
         .await
+    }
+
+    /// Does what the input's go-back asks, once, and gives nothing when it was done before.
+    pub async fn turn(&self, input: &str, harness: &str, ready: Ready) -> Result<Option<Turned>> {
+        let (input, harness) = (input.to_string(), harness.to_string());
+        self.change(async move |kept| kept.turn(&input, &harness, ready).await)
+            .await
     }
 }

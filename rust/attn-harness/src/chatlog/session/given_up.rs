@@ -1,133 +1,16 @@
 use super::super::go_back::Side;
 use super::super::{
     Add, Approval, ApprovalState, Batch, CallStatus, Change, Compaction, Data, End, Failure,
-    FailureKind, Head, Input, InputChange, InputState, Move, NEWEST, Notice, NoticeEvent, Result,
-    Withdrawn,
+    FailureKind, Head, NEWEST, Notice, NoticeEvent, Result,
 };
 use super::Kept;
 
-/// Gives the words of an input whose go-back failed back to the person, and says why.
-pub fn stays(input: &Input, why: &str, at: i64) -> Batch {
-    let words = !input.text.is_empty() || !input.pictures.is_empty();
-    let withdrawn = words.then(|| Withdrawn {
-        input: input.id.clone(),
-        author: input.author.clone(),
-        text: input.text.clone(),
-        pictures: input.pictures.clone(),
-    });
-    let asked = input.go_back.as_ref();
-    let notice = Notice {
-        event: NoticeEvent::INTERRUPTED,
-        text: format!("The chat did not go on from there: {why}"),
-        author: Some(input.author.clone()),
-        request_id: asked.map_or_else(String::new, |asked| asked.request_id.clone()),
-        withdrawn: withdrawn.into_iter().collect(),
-        at,
-        ..Notice::default()
-    };
-    Batch {
-        inputs: vec![InputChange::Move(Move {
-            id: input.id.clone(),
-            to: InputState::WITHDRAWN,
-            ..Move::default()
-        })],
-        entries: vec![Change::Add(Add {
-            id: format!("stay/{}", input.id),
-            data: Data::Notice(notice),
-        })],
-        ..Batch::default()
-    }
-}
-
-/// Says that the agent goes on in a new session.
-pub fn starts_over(input: &str, why: &str, at: i64) -> Change {
-    Change::Add(Add {
-        id: format!("reset/{input}"),
-        data: Data::Notice(Notice {
-            event: NoticeEvent::RESET,
-            text: format!("The agent starts a new session, which reads this chat: {why}"),
-            at,
-            ..Notice::default()
-        }),
-    })
-}
-
-/// Ends the switch of a chat, which this harness has now.
-pub fn unswitched(head: &Head, harness: &str, why: String, at: i64) -> Batch {
-    let end = End {
-        harness: harness.into(),
-        not_started: true,
-        at,
-        ..End::failed(Failure::new(FailureKind::AttnFailed, why))
-    };
-    Batch {
-        stays: true,
-        entries: vec![Change::Add(Add {
-            id: format!("end/switch/{}", head.position),
-            data: Data::End(end),
-        })],
-        ..Batch::default()
-    }
-}
-
 impl Kept {
-    /// Ends the switch, which leaves the chat with the harness that it was set aside by: the other clears the pick as it takes
-    /// the chat.
-    pub(in super::super) async fn give_up_switch(
-        &mut self,
-        from: &str,
-        to: &str,
-        why: &str,
-        at: i64,
-    ) -> Result<(Head, bool)> {
-        let head = self.head();
-        let waits = head.leaving_for.as_ref();
-        if !head.harness.is_empty() || waits.is_none_or(|waits| waits.harness != to) {
-            return Ok((head, false));
-        }
-        let why = format!("The chat stays with the harness that it had. The switch failed: {why}");
-        self.commit(unswitched(&head, from, why, at)).await
-    }
-
-    /// Ends the go-back of the input where it is. What it did outside of the log returns before the next agent starts. When
-    /// that was given up too, nothing goes on in the session that it may have changed.
-    pub(in super::super) async fn give_up_go_back(
-        &mut self,
-        input: &str,
-        why: &str,
-        at: i64,
-    ) -> Result<(Head, bool)> {
-        let head = self.head();
-        let row = self.input(input).await?.input;
-        let asked = row.go_back.clone().unwrap_or_default();
-        if head.undoes == input {
-            let way = self.way(asked.to).unwrap_or_default();
-            let changed = way.keeps.unwrap_or_else(|| self.runs_in().into());
-            return self
-                .commit(Batch {
-                    lost_session: changed,
-                    undone: true,
-                    entries: vec![starts_over(input, why, at)],
-                    ..Batch::default()
-                })
-                .await;
-        }
-        if row.state != InputState::STORED || row.go_back.is_none() {
-            return Ok((head, false));
-        }
-        if asked.begun {
-            self.small.head.undoes = input.into();
-        }
-        let why = asked.failed.map_or(why.to_string(), |failed| failed.why);
-        self.commit(stays(&row, &why, at)).await
-    }
-
     /// Ends all that is open for the agent with that journal, with why as the reason. The next agent finds no state of a mapper,
     /// so that it does not go on with the run.
     pub(in super::super) async fn give_up(
         &mut self,
         journal: &str,
-        kind: FailureKind,
         why: &str,
         at: i64,
     ) -> Result<(Head, bool)> {
@@ -136,7 +19,7 @@ impl Kept {
             return Ok((head, false));
         }
         let agent = journal.split_once('/').map_or(journal, |(_, agent)| agent);
-        let mut failure = Failure::new(kind, why);
+        let mut failure = Failure::new(FailureKind::AttnFailed, why);
         if head.applied.agent == agent {
             failure.model.clone_from(&head.applied.model);
         }

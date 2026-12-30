@@ -1,12 +1,11 @@
-use attn_foundation::launchmodel::LaunchModel;
 use attn_rt::golang::quote;
 
 use super::super::entry::SENT_ALONE;
-use super::super::go_back::{GoBack, Side};
+use super::super::go_back::Side;
 use super::super::{
     Add, Answer, Applied, ApprovalChoice, Assistant, Batch, Card, Change, Data, Desired, End,
     Ending, Head, Hold, Input, InputChange, InputState, Kind, Mark as JournalMark, NEWEST,
-    NoMessage, NotRunning, Notice, NoticeEvent, Outcome, PersonWrote, Result, Still, Wait,
+    NoMessage, NotRunning, Notice, NoticeEvent, Outcome, PersonWrote, Result, Wait,
     applied_in_session, conflict, optional_text, replace, sent_alone_end,
 };
 use super::{
@@ -36,7 +35,7 @@ impl Kept {
             self.running(entry).await?;
         }
         let head = &mut self.small.head;
-        if batch.fails_a_run() && (head.leaving_for.is_none() || batch.stays) {
+        if batch.fails_a_run() && head.leaving_for.is_none() {
             head.waits_after_failure = true;
         }
         if head.open_journal().is_none() && batch.entries.iter().any(shows_no_start) {
@@ -50,11 +49,6 @@ impl Kept {
             let expected = batch.desired_expected_gen;
             if expected.is_some_and(|expected| head.desired_gen != expected) {
                 return Err(conflict(""));
-            }
-            if batch.leaving.is_some() && head.picked_before.is_none() {
-                head.picked_before = Some(head.desired.clone());
-            } else if batch.stays {
-                head.picked_before = None;
             }
             if replace(&mut head.desired, desired) {
                 head.desired_gen += 1;
@@ -96,15 +90,10 @@ impl Kept {
                 self.small.state.clear();
                 self.small.head.journal_ended.clear();
                 self.small.head.ending = None;
-                self.small.head.still = Still::default();
             }
             changed |= replace(&mut self.small.head.journal, journal);
         }
-        if let Some(still) = batch.still {
-            changed |= replace(&mut self.small.head.still, still);
-        }
         if !batch.journal_ended.is_empty() {
-            self.small.head.still = Still::default();
             changed |= replace(&mut self.small.head.journal_ended, batch.journal_ended);
         }
         if let Some(state) = batch.state {
@@ -127,12 +116,6 @@ impl Kept {
             changed |= replace(&mut head.agent_session, String::new());
             changed |= replace(&mut head.open_from, None);
         }
-        if !batch.lost_session.is_empty() {
-            changed |= self.lose(&batch.lost_session);
-        }
-        if batch.undone {
-            changed |= replace(&mut self.small.head.undoes, String::new());
-        }
         if !batch.agent_session.is_empty() {
             let head = &mut self.small.head;
             changed |= replace(&mut head.agent_session, batch.agent_session);
@@ -151,10 +134,9 @@ impl Kept {
         if batch.stays {
             changed |= replace(&mut head.leaving_for, None);
         }
-        if let Some(Ending { again, at }) = batch.ending {
+        if let Some(Ending { again }) = batch.ending {
             let again = again || head.ending.is_some_and(|ending| ending.again);
-            let at = head.ending.map_or(at, |ending| ending.at);
-            changed |= replace(&mut head.ending, Some(Ending { again, at }));
+            changed |= replace(&mut head.ending, Some(Ending { again }));
         }
         if batch.caught_up {
             changed |= replace(&mut head.owed, None);
@@ -434,8 +416,17 @@ impl Kept {
                 Ok(true)
             }
             InputChange::Keep { id, kept } => {
-                let keep = |to: &mut GoBack| (to.begun, to.kept) = (true, kept);
-                self.note_go_back(&id, keep).await
+                let place = self.inputs.now.get(&id);
+                if !place.is_some_and(|at| at.goes_back && at.state == InputState::STORED) {
+                    return Ok(false);
+                }
+                let mut row = self.input(&id).await?;
+                if let Some(to) = &mut row.input.go_back {
+                    to.begun = true;
+                    to.kept = kept;
+                }
+                self.set_input(row);
+                Ok(true)
             }
             InputChange::KeepRestored { id, kept } => {
                 let mut row = self.input(&id).await?;
@@ -446,26 +437,7 @@ impl Kept {
                 self.set_input(row);
                 Ok(true)
             }
-            InputChange::Ready { id, ready } => {
-                self.note_go_back(&id, |to| to.ready = Some(ready)).await
-            }
-            InputChange::CouldNot { id, failed } => {
-                self.note_go_back(&id, |to| to.failed = Some(failed)).await
-            }
         }
-    }
-
-    async fn note_go_back(&mut self, id: &str, note: impl FnOnce(&mut GoBack)) -> Result<bool> {
-        let place = self.inputs.now.get(id);
-        if !place.is_some_and(|at| at.goes_back && at.state == InputState::STORED) {
-            return Ok(false);
-        }
-        let mut row = self.input(id).await?;
-        if let Some(to) = &mut row.input.go_back {
-            note(to);
-        }
-        self.set_input(row);
-        Ok(true)
     }
 
     /// The lines attn owes the agent, and the calls it waits for the agent to answer.
@@ -545,7 +517,7 @@ impl Kept {
     }
 
     /// The harness no longer has the session, so no mark in it can be opened.
-    pub(super) fn forget_marks(&mut self, session: &str) {
+    fn forget_marks(&mut self, session: &str) {
         let marks = self.marks.now.iter();
         let gone = marks.filter(|(_, mark)| mark.place.session == session);
         let gone: Vec<_> = gone.map(|(id, _)| id.clone()).collect();
@@ -610,21 +582,6 @@ impl Kept {
             }
         };
         let head = &mut self.small.head;
-        let before = head.picked_before.take();
-        let picked = &head.desired.harness;
-        if !picked.is_empty() && picked != harness {
-            let before = before.filter(|before| before.harness == harness);
-            let before = before.map(|before| (before.model, before.effort));
-            let ran = (applied.harness == harness).then(|| {
-                let model = LaunchModel::recorded(&applied.model);
-                (model, applied.effort.clone())
-            });
-            if let Some((model, effort)) = before.or(ran) {
-                head.desired.harness = harness.into();
-                (head.desired.model, head.desired.effort) = (model, effort);
-                head.desired_gen += 1;
-            }
-        }
         head.harness = harness.into();
         head.agent_session = session;
         head.agent_config = config;

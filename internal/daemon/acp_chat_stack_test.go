@@ -19,9 +19,6 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-// chatIdleAfter is how long the agent of a chat runs on with nothing to do.
-const chatIdleAfter = 15 * time.Minute
-
 func acpChatStack(t *testing.T, h fakeagent.Harness) (*testworld.Stack, *testworld.Peer, string) {
 	t.Helper()
 	s := testworld.NewStack(t, testworld.WithAgents(h))
@@ -273,7 +270,7 @@ func TestAnIdleClaudeChatsCLIStopsAndItsNextInputResumesItsSessionInANewCLIWithE
 	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "hi" })
 
 	s.AwaitArmed(harness.ChatIdleTimer)
-	s.Advance(chatIdleAfter)
+	s.FirePending(harness.ChatIdleTimer)
 	first.AwaitExited()
 
 	requireTalked(t, "a send after the idle time", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: "are you back?"}))
@@ -294,7 +291,7 @@ func TestAChatWhoseAgentLeftACommandRunningKeepsItsAgentPastItsIdleTimeAndADaemo
 	t.Parallel()
 	s, app, session := acpChatStack(t, fakeagent.Codex)
 	talkUntilIdle(t, app, session, "words-1", "background")
-	s.Advance(chatIdleAfter)
+	defer s.FireTimers(harness.ChatIdleTimer)()
 
 	s.Signal(syscall.SIGKILL)
 	s.AwaitCrash()
@@ -319,7 +316,7 @@ func TestAnAttnxChatKeepsItsCommandInTheBackgroundPastItsIdleTimeAndADaemonResta
 	mark := len(app.Log())
 	requireTalked(t, "a send", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: "leave " + path}))
 	restsOnBackground(app, session, mark)
-	s.Advance(chatIdleAfter)
+	defer s.FireTimers(harness.ChatIdleTimer)()
 
 	s.Signal(syscall.SIGKILL)
 	s.AwaitCrash()
@@ -393,7 +390,7 @@ func TestAChatWhoseAgentMarksNoCommandItLeavesRunningKeepsItsAgentPastItsIdleTim
 	t.Parallel()
 	s, app, session := acpChatStack(t, fakeagent.Codex)
 	talkUntilIdle(t, app, session, "words-1", "hello")
-	s.Advance(chatIdleAfter)
+	defer s.FireTimers(harness.ChatIdleTimer)()
 
 	talkUntilIdle(t, app, session, "words-2", "next")
 	rows := talkUntilIdle(t, app, session, "words-3", "last")
@@ -414,7 +411,7 @@ func TestAChatWhoseAgentCannotStartShowsTheWordsFailedAndContinueSendsThemAgain(
 	first.Answer("ok")
 	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "ok" })
 	s.AwaitArmed(harness.ChatIdleTimer)
-	s.Advance(chatIdleAfter)
+	s.FirePending(harness.ChatIdleTimer)
 	first.AwaitExited()
 	gone := filepath.Join(t.TempDir(), "claude")
 	if err := fakeagent.WriteExecutable(gone, []byte("#!/bin/sh\n"), 0o755); err != nil {
@@ -826,7 +823,7 @@ func TestAnIdleClaudeCompactionSurvivesADaemonRestartAndFiresAtCacheExpiryLead(t
 	turnEnded(app, session, mark)
 	s.AwaitArmed(harness.ChatIdleTimer)
 	s.AwaitArmed(harness.ChatCompactTimer)
-	s.Advance(chatIdleAfter)
+	s.FirePending(harness.ChatIdleTimer)
 	first.AwaitExited()
 
 	s.Signal(syscall.SIGKILL)
@@ -836,11 +833,7 @@ func TestAnIdleClaudeCompactionSurvivesADaemonRestartAndFiresAtCacheExpiryLead(t
 	testworld.AwaitSessionFromConnect(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
 	s.AwaitArmed(harness.ChatCompactTimer)
 
-	s.Signal(syscall.SIGKILL)
-	s.AwaitCrash()
-	s.Advance(43 * time.Minute)
-	s.Start()
-	app = s.App()
+	s.Advance(58 * time.Minute)
 	compact := s.HeadlessTask()
 	if !slices.ContainsFunc(compact.Argv, func(arg string) bool { return strings.HasPrefix(arg, "--resume=fake-claude-") }) || compact.Prompt != "/compact" || compact.Composed {
 		t.Fatalf("after daemon restart idle compaction started Claude as %q with %q (composed=%v), want --resume and uncomposed \"/compact\"", compact.Argv, compact.Prompt, compact.Composed)

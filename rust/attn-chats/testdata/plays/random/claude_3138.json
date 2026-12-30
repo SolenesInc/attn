@@ -154,9 +154,6 @@
     "read": [
       "{\"request_id\":\"<request2>\",\"type\":\"control_request\",\"request\":{\"subtype\":\"interrupt\",\"cancel_queued\":true}}"
     ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=15 | journal_offset=23939 | out_seq=3 | journal_state.core.calls=[{\"id\":\"<request2>\",\"ref\":\"interrupt/13\"}] | journal_state.core.frames.by_running=true | journal_state.core.frames.open=true | journal_state.core.minted=2 | journal_state.core.rev=38 | journal_state.interrupted=true | journal_state.core.frames.prompted="
     ],
@@ -167,9 +164,6 @@
   },
   {
     "did": "write {\"sdk_host_only\":true,\"session_id\":\"<uuid1>\",\"state\":\"running\",\"subtype\":\"session_state_changed\",\"type\":\"system\",\"uuid\":\"<uuid3>\",\"written_at\":\"<time>\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=16 | journal_offset=24184"
     ],
@@ -180,9 +174,6 @@
   },
   {
     "did": "write {\"response\":{\"request_id\":\"<request2>\",\"response\":{},\"subtype\":\"success\"},\"type\":\"control_response\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=17 | journal_offset=24302 | journal_state.core.rev=39 | journal_state.core.calls="
     ],
@@ -193,9 +184,6 @@
   },
   {
     "did": "write {\"additional_directories\":[],\"agents\":[\"claude\",\"claude-code-guide\",\"Explore\",\"general-purpose\",\"Plan\",\"statusline-setup\"],\"analytics_disabled\":true,\"apiK",
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=18 | agent_session=<uuid1> | journal_offset=27970 | agent_config.model=claude-opus-5-6 | journal_state.model.id=claude-opus-5-6 | desired.model=claude-opus-5-6 | desired_gen=2 | applied.desired_gen=2 | applied.model=claude-opus-5-6"
     ],
@@ -206,9 +194,6 @@
   },
   {
     "did": "write {\"session_id\":\"<uuid1>\",\"status\":\"requesting\",\"subtype\":\"status\",\"type\":\"system\",\"uuid\":\"<uuid5>\",\"written_at\":\"<time>\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=19 | journal_offset=28183"
     ],
@@ -219,9 +204,6 @@
   },
   {
     "did": "write {\"api_message_id\":\"msg_ee3b8eed4da64c2bb68805ab\",\"event\":{\"message\":{\"content\":[],\"id\":\"msg_ee3b8eed4da64c2bb68805ab\",\"model\":\"claude-opus-5-6\",\"role\":\"as",
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=20 | journal_offset=28740 | journal_state.stream.message=msg_ee3b8eed4da64c2bb68805ab | journal_state.tokens.at=<time> | journal_state.tokens.input_tokens=1200 | journal_state.tokens.output_tokens=2"
     ],
@@ -232,9 +214,6 @@
   },
   {
     "did": "write {\"api_message_id\":\"msg_ee3b8eed4da64c2bb68805ab\",\"event\":{\"content_block\":{\"id\":\"toolu_24a554c54c8a4bde9a3a7e7c\",\"input\":{},\"name\":\"Bash\",\"type\":\"tool_use",
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=21 | journal_offset=29100",
       "new table=entry | chat=chat | seq=4 | id=c/<agent1>/toolu_24a554c54c8a4bde9a3a7e7c | kind=call | data.name=Bash | data.output.text= | data.started=<time> | data.status=running | data.tool=execute | changed=21"
@@ -246,9 +225,6 @@
   },
   {
     "did": "write {\"api_message_id\":\"msg_ee3b8eed4da64c2bb68805ab\",\"event\":{\"delta\":{\"partial_json\":\"{\\n              \\\"command\\\": \\\"sleep 600\\\",\\n              \\\"descripti",
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=22 | journal_offset=29529"
     ],
@@ -259,9 +235,6 @@
   },
   {
     "did": "write {\"message\":{\"content\":[{\"id\":\"toolu_24a554c54c8a4bde9a3a7e7c\",\"input\":{\"command\":\"sleep 600\",\"description\":\"Run the slow check\"},\"name\":\"Bash\",\"type\":\"too",
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=23 | journal_offset=30164",
       "entry chat 4: data.input.command=sleep 600 | data.input.description=Run the slow check | data.subject=sleep 600 | data.title=Run the slow check | changed=23"
@@ -273,9 +246,6 @@
   },
   {
     "did": "put {\"botNotes\":[]}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "at": [
       23,
       30164
@@ -283,9 +253,6 @@
   },
   {
     "did": "write {\"api_message_id\":\"msg_ee3b8eed4da64c2bb68805ab\",\"event\":{\"index\":0,\"type\":\"content_block_stop\"},\"parent_tool_use_id\":null,\"session_id\":\"<uuid1>\",\"type\":\"",
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=24 | journal_offset=30424"
     ],
@@ -296,9 +263,6 @@
   },
   {
     "did": "write {\"api_message_id\":\"msg_ee3b8eed4da64c2bb68805ab\",\"event\":{\"delta\":{\"stop_reason\":\"tool_use\",\"stop_sequence\":null},\"type\":\"message_delta\",\"usage\":{\"output_",
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=25 | journal_offset=30753"
     ],
@@ -309,9 +273,6 @@
   },
   {
     "did": "write {\"api_message_id\":\"msg_ee3b8eed4da64c2bb68805ab\",\"event\":{\"type\":\"message_stop\"},\"parent_tool_use_id\":null,\"session_id\":\"<uuid1>\",\"type\":\"stream_event\",\"u",
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=26 | journal_offset=30997"
     ],
@@ -322,9 +283,6 @@
   },
   {
     "did": "write {\"description\":\"Run the slow check\",\"is_backgrounded\":false,\"run_id\":\"0my0fnwzr-8ac7bc29\",\"session_id\":\"<uuid1>\",\"subtype\":\"task_started\",\"task_id\":\"bx5uo",
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=27 | journal_offset=31366"
     ],
@@ -335,9 +293,6 @@
   },
   {
     "did": "{\"do\":\"interrupt\",\"request\":\"stop-1\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=28 | stopped_at=<time>",
       "new table=entry | chat=chat | seq=5 | id=stop/stop-1 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.request_id=stop-1 | data.text= | changed=28"
@@ -350,9 +305,6 @@
   {
     "did": "{\"do\":\"model\",\"effort\":\"max\",\"model\":\"\"}",
     "gives": "\"claude-opus-5-6\"",
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=29 | desired.effort=max | desired_gen=3",
       "new table=entry | chat=chat | seq=6 | id=<notice1> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=model | data.model.effort=max | data.model.harness=claude | data.model.id=claude-opus-5-6 | data.text= | changed=29"
@@ -364,9 +316,6 @@
   },
   {
     "did": "write {\"response\":{\"request_id\":\"<request3>\",\"response\":{\"cancelled\":[],\"still_queued\":[]},\"subtype\":\"success\"},\"type\":\"control_response\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=30 | journal_offset=31516"
     ],
@@ -377,9 +326,6 @@
   },
   {
     "did": "write {\"duration_ms\":3004,\"output_file\":\"\",\"run_id\":\"0my0fnwzr-8ac7bc29\",\"session_id\":\"<uuid1>\",\"status\":\"stopped\",\"subtype\":\"task_notification\",\"summary\":\"Run ",
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=31 | journal_offset=31903"
     ],
@@ -390,9 +336,6 @@
   },
   {
     "did": "write {\"message\":{\"content\":[{\"content\":\"The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_stri",
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=32 | journal_offset=33021",
       "entry chat 4: data.ended=<time> | data.output.text=The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed. Correction to the text above: this call was stopped while running, not refused before it ran. It may have run in part or in full, and its changes may have been written. No permission prompt was involved. Work it started elsewhere (a remote command, a background process) may still be running, so check before starting the same work again. The instruction to stop and wait still stands. | data.status=failed | changed=32"
@@ -404,9 +347,6 @@
   },
   {
     "did": "write {\"message\":{\"content\":[{\"text\":\"[Request interrupted by user for tool use]\",\"type\":\"text\"}],\"role\":\"user\"},\"parent_tool_use_id\":null,\"session_id\":\"<uuid1>",
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=33 | journal_offset=33322"
     ],
@@ -418,9 +358,6 @@
   {
     "did": "{\"do\":\"place\",\"key\":\"card-2\",\"module\":\"notes\",\"screen\":\"row\",\"subject\":{\"n\":22},\"text\":\"Card 22\"}",
     "gives": "\"card/card-2\"",
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=34",
       "new table=entry | chat=chat | seq=7 | id=card/card-2 | kind=card | data.at=<time> | data.module=notes | data.run=u/input-1 | data.screen=row | data.subject.n=22 | data.text=Card 22 | changed=34"
@@ -433,7 +370,7 @@
   {
     "did": "write {\"begun_message_ids\":[\"msg_ee3b8eed4da64c2bb68805ab\"],\"duration_api_ms\":23,\"duration_ms\":3091,\"errors\":[\"[ede_diagnostic] result_type=user last_content_ty",
     "timers": [
-      "chat-answer about 2m"
+      "chat-wake about 10m"
     ],
     "rows": [
       "chat chat: position=35 | journal_offset=35475 | journal_state.core.errors.result_error=true | journal_state.core.frames.due=<time after minutes> | journal_state.core.frames.result.begun_message_ids=[\"msg_ee3b8eed4da64c2bb68805ab\"] | journal_state.core.frames.result.duration_api_ms=23 | journal_state.core.frames.result.duration_ms=3091 | journal_state.core.frames.result.errors=[\"[ede_diagnostic] result_type=user last_content_type=n/a stop_reason=tool_use\"] | journal_state.core.frames.result.fast_mode_disabled_reason=sdk_opt_in_required | journal_state.core.frames.result.fast_mode_state=off | journal_state.core.frames.result.is_error=true | journal_state.core.frames.result.modelUsage.claude-opus-5-6.cacheCreationEphemeral1hInputTokens=0 | journal_state.core.frames.result.modelUsage.claude-opus-5-6.cacheCreationEphemeral5mInputTokens=0 | journal_state.core.frames.result.modelUsage.claude-opus-5-6.cacheCreationInputTokens=0 | journal_state.core.frames.result.modelUsage.claude-opus-5-6.cacheReadInputTokens=0 | journal_state.core.frames.result.modelUsage.claude-opus-5-6.canonicalModel=claude-opus-5-6 | journal_state.core.frames.result.modelUsage.claude-opus-5-6.contextWindow=1000000 | journal_state.core.frames.result.modelUsage.claude-opus-5-6.costBasis=list | journal_state.core.frames.result.modelUsage.claude-opus-5-6.costUSD=0.00484 | journal_state.core.frames.result.modelUsage.claude-opus-5-6.inputTokens=1200 | journal_state.core.frames.result.modelUsage.claude-opus-5-6.maxOutputTokens=128000 | journal_state.core.frames.result.modelUsage.claude-opus-5-6.outputTokens=2 | journal_state.core.frames.result.modelUsage.claude-opus-5-6.provider=firstParty | journal_state.core.frames.result.modelUsage.claude-opus-5-6.thinkingTokens=0 | journal_state.core.frames.result.modelUsage.claude-opus-5-6.webSearchRequests=0 | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.cacheCreationEphemeral1hInputTokens=0 | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.cacheCreationEphemeral5mInputTokens=0 | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.cacheCreationInputTokens=0 | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.cacheReadInputTokens=0 | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.canonicalModel=claude-opus-5-6 | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.contextWindow=1000000 | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.costBasis=list | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.costUSD=0.00484 | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.inputTokens=1200 | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.maxOutputTokens=128000 | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.outputTokens=2 | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.provider=firstParty | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.thinkingTokens=0 | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.webSearchRequests=0 | journal_state.core.frames.result.num_turns=3 | journal_state.core.frames.result.queued_turn_count=0 | journal_state.core.frames.result.result_index=0 | journal_state.core.frames.result.safety_stops=0 | journal_state.core.frames.result.session_id=<uuid1> | journal_state.core.frames.result.stop_reason=tool_use | journal_state.core.frames.result.subagent_stats.by_type={} | journal_state.core.frames.result.subagent_stats.completed=0 | journal_state.core.frames.result.subagent_stats.failed=0 | journal_state.core.frames.result.subagent_stats.killed.parent=0 | journal_state.core.frames.result.subagent_stats.killed.system=0 | journal_state.core.frames.result.subagent_stats.killed.user=0 | journal_state.core.frames.result.subagent_stats.max_depth=0 | journal_state.core.frames.result.subagent_stats.refused.budget=0 | journal_state.core.frames.result.subagent_stats.refused.concurrency_limit=0 | journal_state.core.frames.result.subagent_stats.refused.depth_limit=0 | journal_state.core.frames.result.subagent_stats.requested.background=0 | journal_state.core.frames.result.subagent_stats.requested.foreground=0 | journal_state.core.frames.result.subagent_stats.requested.unset=0 | journal_state.core.frames.result.subagent_stats.spawned=0 | journal_state.core.frames.result.subagent_stats.spawned_by_subagents=0 | journal_state.core.frames.result.subagent_stats.started_in_background=0 | journal_state.core.frames.result.subtype=error_during_execution | journal_state.core.frames.result.terminal_reason=aborted_tools | journal_state.core.frames.result.total_cost_usd=0.00484 | journal_state.core.frames.result.type=result | journal_state.core.frames.result.usage.cache_creation.ephemeral_1h_input_tokens=0 | journal_state.core.frames.result.usage.cache_creation.ephemeral_5m_input_tokens=0 | journal_state.core.frames.result.usage.cache_creation_input_tokens=0 | journal_state.core.frames.result.usage.cache_read_input_tokens=0 | journal_state.core.frames.result.usage.fallback_credit=null | journal_state.core.frames.result.usage.inference_geo= | journal_state.core.frames.result.usage.input_tokens=1200 | journal_state.core.frames.result.usage.output_tokens=2 | journal_state.core.frames.result.usage.output_tokens_details.thinking_tokens=0 | journal_state.core.frames.result.usage.server_tool_use.web_fetch_requests=0 | journal_state.core.frames.result.usage.server_tool_use.web_search_requests=0 | journal_state.core.frames.result.usage.service_tier=standard | journal_state.core.frames.result.usage.speed=standard | journal_state.core.frames.result.uuid=<uuid17> | journal_state.core.frames.result.written_at=<time> | journal_state.core.frames.results=1 | journal_state.core.rev=41 | journal_state.replied=true"
@@ -453,7 +390,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/35717\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"]]]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-idle about 15m"
     ],
     "rows": [
       "chat chat: position=37 | journal_offset=35866 | out_seq=4 | journal_state.core.calls=[{\"id\":\"<request4>\",\"ref\":\"switch\"}] | journal_state.core.frames.ended=1 | journal_state.core.minted=3 | journal_state.core.rev=43 | journal_state.switching.effort=max | journal_state.switching.id=claude-opus-5-6 | journal_state.core.frames.by_running= | journal_state.core.frames.due= | journal_state.core.frames.open= | journal_state.core.frames.result.begun_message_ids= | journal_state.core.frames.result.duration_api_ms= | journal_state.core.frames.result.duration_ms= | journal_state.core.frames.result.errors= | journal_state.core.frames.result.fast_mode_disabled_reason= | journal_state.core.frames.result.fast_mode_state= | journal_state.core.frames.result.is_error= | journal_state.core.frames.result.modelUsage.claude-opus-5-6.cacheCreationEphemeral1hInputTokens= | journal_state.core.frames.result.modelUsage.claude-opus-5-6.cacheCreationEphemeral5mInputTokens= | journal_state.core.frames.result.modelUsage.claude-opus-5-6.cacheCreationInputTokens= | journal_state.core.frames.result.modelUsage.claude-opus-5-6.cacheReadInputTokens= | journal_state.core.frames.result.modelUsage.claude-opus-5-6.canonicalModel= | journal_state.core.frames.result.modelUsage.claude-opus-5-6.contextWindow= | journal_state.core.frames.result.modelUsage.claude-opus-5-6.costBasis= | journal_state.core.frames.result.modelUsage.claude-opus-5-6.costUSD= | journal_state.core.frames.result.modelUsage.claude-opus-5-6.inputTokens= | journal_state.core.frames.result.modelUsage.claude-opus-5-6.maxOutputTokens= | journal_state.core.frames.result.modelUsage.claude-opus-5-6.outputTokens= | journal_state.core.frames.result.modelUsage.claude-opus-5-6.provider= | journal_state.core.frames.result.modelUsage.claude-opus-5-6.thinkingTokens= | journal_state.core.frames.result.modelUsage.claude-opus-5-6.webSearchRequests= | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.cacheCreationEphemeral1hInputTokens= | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.cacheCreationEphemeral5mInputTokens= | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.cacheCreationInputTokens= | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.cacheReadInputTokens= | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.canonicalModel= | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.contextWindow= | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.costBasis= | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.costUSD= | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.inputTokens= | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.maxOutputTokens= | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.outputTokens= | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.provider= | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.thinkingTokens= | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.webSearchRequests= | journal_state.core.frames.result.num_turns= | journal_state.core.frames.result.queued_turn_count= | journal_state.core.frames.result.result_index= | journal_state.core.frames.result.safety_stops= | journal_state.core.frames.result.session_id= | journal_state.core.frames.result.stop_reason= | journal_state.core.frames.result.subagent_stats.by_type= | journal_state.core.frames.result.subagent_stats.completed= | journal_state.core.frames.result.subagent_stats.failed= | journal_state.core.frames.result.subagent_stats.killed.parent= | journal_state.core.frames.result.subagent_stats.killed.system= | journal_state.core.frames.result.subagent_stats.killed.user= | journal_state.core.frames.result.subagent_stats.max_depth= | journal_state.core.frames.result.subagent_stats.refused.budget= | journal_state.core.frames.result.subagent_stats.refused.concurrency_limit= | journal_state.core.frames.result.subagent_stats.refused.depth_limit= | journal_state.core.frames.result.subagent_stats.requested.background= | journal_state.core.frames.result.subagent_stats.requested.foreground= | journal_state.core.frames.result.subagent_stats.requested.unset= | journal_state.core.frames.result.subagent_stats.spawned= | journal_state.core.frames.result.subagent_stats.spawned_by_subagents= | journal_state.core.frames.result.subagent_stats.started_in_background= | journal_state.core.frames.result.subtype= | journal_state.core.frames.result.terminal_reason= | journal_state.core.frames.result.total_cost_usd= | journal_state.core.frames.result.type= | journal_state.core.frames.result.usage.cache_creation.ephemeral_1h_input_tokens= | journal_state.core.frames.result.usage.cache_creation.ephemeral_5m_input_tokens= | journal_state.core.frames.result.usage.cache_creation_input_tokens= | journal_state.core.frames.result.usage.cache_read_input_tokens= | journal_state.core.frames.result.usage.fallback_credit= | journal_state.core.frames.result.usage.inference_geo= | journal_state.core.frames.result.usage.input_tokens= | journal_state.core.frames.result.usage.output_tokens= | journal_state.core.frames.result.usage.output_tokens_details.thinking_tokens= | journal_state.core.frames.result.usage.server_tool_use.web_fetch_requests= | journal_state.core.frames.result.usage.server_tool_use.web_search_requests= | journal_state.core.frames.result.usage.service_tier= | journal_state.core.frames.result.usage.speed= | journal_state.core.frames.result.uuid= | journal_state.core.frames.result.written_at= | journal_state.core.frames.results= | journal_state.interrupted= | journal_state.replied= | journal_state.sent= | journal_state.sent_input= | journal_state.tokens.at= | journal_state.tokens.input_tokens= | journal_state.tokens.output_tokens=",
@@ -468,7 +405,7 @@
     "did": "{\"do\":\"rows\"}",
     "gives": "{\"rows\":[{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"run the slow check\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":3,\"event\":\"interrupted\",\"id\":\"stop/storm-stop-6\",\"requestId\":\"storm-stop-6\",\"text\":\"Ada interrupted\"},{\"_tag\":\"call\",\"entry\":4,\"id\":\"c/<agent1>/toolu_24a554c54c8a4bde9a3a7e7c\",\"kind\":\"execute\",\"ms\":<took>,\"name\":\"Bash\",\"output\":{\"text\":\"The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed. Correction to the text above: this call was stopped while running, not refused before it ran. It may have run in part or in full, and its changes may have been written. No permission prompt was involved. Work it started elsewhere (a remote command, a background process) may still be running, so check before starting the same work again. The instruction to stop and wait still stands.\"},\"status\":\"failed\",\"subject\":\"sleep 600\",\"summary\":\"Run the slow check\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":5,\"event\":\"interrupted\",\"id\":\"stop/stop-1\",\"requestId\":\"stop-1\",\"text\":\"Ada interrupted\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":6,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":8,\"harness\":\"claude\",\"id\":\"end/<agent1>/35717\",\"ms\":<took>,\"outcome\":\"interrupted\"},{\"_tag\":\"card\",\"at\":<time>,\"entry\":7,\"id\":\"card/card-2\",\"module\":\"notes\",\"screen\":\"row\",\"subject\":{\"n\":22},\"text\":\"Card 22\"}]}",
     "timers": [
-      "chat-answer about 2m"
+      "chat-idle about 15m"
     ],
     "at": [
       37,
@@ -479,7 +416,7 @@
     "did": "{\"do\":\"deliver\",\"input\":\"storm-1\",\"shown\":\"what the person sees\",\"text\":\" \",\"turn\":\"\",\"voice\":\"attn\"}",
     "gives": "[4,true,\"\",0,false]",
     "timers": [
-      "chat-answer about 2m"
+      "chat-idle about 15m"
     ],
     "at": [
       37,

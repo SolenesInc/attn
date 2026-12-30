@@ -29,18 +29,17 @@ fn named(value: &str) -> Option<String> {
 #[methods]
 impl Daemon {
     /// The harness that a chat leaves has ended, and the chosen one takes over.
-    pub async fn chat_left(
-        self: &Arc<Self>,
-        ctx: &CancelCtx,
-        session: &str,
-        to: &Choice,
-    ) -> Result<(), Error> {
-        crashpoint::at(pausepoints::CHAT_SWITCH_LEFT).await;
-        pausepoint::at(pausepoints::CHAT_SWITCH_LEFT).await;
-        let switched = self.switch_chat(ctx, session, to).await;
-        let failed = switched.as_ref().err().map(ToString::to_string);
-        pausepoint::done(pausepoints::CHAT_SWITCH_DONE, failed.as_deref()).await;
-        switched
+    pub fn chat_left(self: &Arc<Self>, session: &str, to: Choice) {
+        let (d, session) = (self.clone(), session.to_string());
+        self.life.go("chatLeft", async move {
+            pausepoint::at(pausepoints::CHAT_SWITCH_LEFT).await;
+            let switched = d.switch_chat(d.life.ctx(), &session, &to).await;
+            let failed = switched.err().map(|err| err.to_string());
+            if let Some(err) = &failed {
+                d.logf(&format!("chat {session}: switch to {}: {err}", to.harness));
+            }
+            pausepoint::done(pausepoints::CHAT_SWITCH_DONE, failed.as_deref()).await;
+        });
     }
 
     async fn chat_leaves_for(&self, session: &str, to: &Choice) -> Result<bool, Error> {
@@ -57,10 +56,7 @@ impl Daemon {
     ) -> Result<(), Error> {
         let _switching = ctx.wait(self.chats.switching.lock(session.into())).await?;
         if !self.chat_leaves_for(session, to).await? {
-            return match self.agent_of(session).await == to.harness {
-                true => Ok(()),
-                false => Err(format!("chat {session} did not switch to {}", to.harness).into()),
-            };
+            return Ok(());
         }
         let save = SessionAgentSaveMessage {
             session_id: session.into(),

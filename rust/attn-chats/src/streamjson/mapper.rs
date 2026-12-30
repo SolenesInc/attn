@@ -23,8 +23,8 @@ use super::effects::Fx;
 use super::state::{Model, Saved, Steering};
 use crate::approval;
 use crate::chat::{
-    self, Asked, Block, COMPACT_COMMAND, Chat, Convergence, Drift, Got, Offered, PumpOptions,
-    Pumping, ReconcilePlan, Spawn, Spawning, Step, Tail, TailOptions, Turn, end_id, is_open, pump,
+    self, Block, COMPACT_COMMAND, Chat, Convergence, Drift, Got, Offered, PumpOptions, Pumping,
+    ReconcilePlan, Spawn, Spawning, Step, Tail, TailOptions, Turn, end_id, is_open, pump,
 };
 
 const PRIORITY_LATER: &str = "later";
@@ -207,8 +207,6 @@ impl Mapper {
         fx.m.turn
             .report_activity(fx.st, open, exited, fx.quiet_compact, &fx.stored)
             .await;
-        let asked = fx.has_to_answer();
-        fx.st.has_asked(asked);
         fx.st.compacting(is_open(fx.m.tail.compaction()));
         fx.st.wake(wake_at(fx.s.core.due()));
         let rev = fx.s.core.rev();
@@ -456,19 +454,6 @@ impl Fx<'_> {
         let at = self.m.now();
         self.feed(Event::Send { at, message }).await;
         self.failed()
-    }
-
-    /// What Claude Code answers without a model. The core has its own limit for the setup.
-    fn has_to_answer(&self) -> Option<Asked> {
-        if self.exit.is_some() {
-            return None;
-        }
-        if self.s.core.run_open() {
-            return (self.s.interrupted).then(|| Asked::to_stop(""));
-        }
-        let next = self.s.switching.as_ref()?;
-        let next = format!("{} {}", next.id, next.effort);
-        Some(Asked::new("a change of its model", next))
     }
 
     async fn ask_for(&mut self, next: Model, request: Request) {

@@ -908,7 +908,7 @@
       "{\"request_id\":\"<request3>\",\"type\":\"control_request\",\"request\":{\"subtype\":\"set_model\",\"model\":\"claude-haiku-5-5\"}}"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-idle about 15m"
     ],
     "rows": [
       "chat chat: position=88 | journal_offset=39339 | out_seq=8 | journal_state.core.calls=[{\"id\":\"<request3>\",\"ref\":\"switch\"}] | journal_state.core.minted=2 | journal_state.core.rev=15 | journal_state.switching.id=claude-haiku-5-5 | desired.model=claude-haiku-5-5 | desired_gen=3",
@@ -923,7 +923,7 @@
     "did": "{\"do\":\"model\",\"effort\":\"\",\"model\":\"\"}",
     "gives": "\"claude-haiku-5-5\"",
     "timers": [
-      "chat-answer about 2m"
+      "chat-idle about 15m"
     ],
     "at": [
       88,
@@ -933,7 +933,7 @@
   {
     "did": "{\"do\":\"setting\",\"key\":\"chat_idle_compaction\"}",
     "timers": [
-      "chat-answer about 2m"
+      "chat-idle about 15m"
     ],
     "at": [
       88,

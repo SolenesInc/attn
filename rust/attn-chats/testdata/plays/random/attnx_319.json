@@ -26,9 +26,6 @@
       "[\"run\",\"account\"]",
       "[\"run\",\"account\"]"
     ],
-    "timers": [
-      "chat-answer about 10m"
-    ],
     "rows": [
       "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=252 | out_seq=1 | agent_config={} | journal_state.dir=<root>/work | journal_state.keys=[\"openai\",\"anthropic\"] | journal_state.session=<agent1> | desired.harness=attnx | desired.instructions_version=1 | desired.model=openai/gpt-6.1-terra | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1 | applied.agent=<agent1> | applied.agent_mode=* | applied.desired_gen=1 | applied.harness=attnx | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.model=openai/gpt-6.1-terra | applied.tools_hash=a202eb86df87496257b7b160b7c9247e"
     ],
@@ -187,9 +184,6 @@
     "read": [
       "{\"type\":\"stop\"}"
     ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=22 | journal_offset=2436 | out_seq=4 | journal_state.stopping=true",
       "new table=entry | chat=chat | seq=6 | id=stop/input-4 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.text= | changed=21",
@@ -203,9 +197,6 @@
   {
     "did": "{\"do\":\"deliver\",\"input\":\"storm-2\",\"text\":\"/no-such-command now\",\"turn\":\"\",\"voice\":\"\"}",
     "gives": "[1,true,\"\",1,false]",
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=23",
       "new table=input | chat=chat | id=storm-2 | seq=6 | author_id=ada | author_name=Ada | text=/no-such-command now | turn=steer | state=stored | ring_settled=1"
@@ -371,9 +362,6 @@
     "read": [
       "{\"type\":\"stop\"}"
     ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=38 | journal_offset=6391 | out_seq=8 | journal_state.stopping=true",
       "new table=entry | chat=chat | seq=13 | id=stop/input-6 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.text= | changed=37",
@@ -498,9 +486,6 @@
     "gives": "[1,true,\"\",2,false]",
     "read": [
       "{\"type\":\"stop\"}"
-    ],
-    "timers": [
-      "chat-answer about 2m"
     ],
     "rows": [
       "chat chat: position=54 | journal_offset=9860 | out_seq=14 | journal_state.stopping=true",
@@ -639,9 +624,6 @@
     "gives": "[1,true,\"\",2,false]",
     "read": [
       "{\"type\":\"stop\"}"
-    ],
-    "timers": [
-      "chat-answer about 2m"
     ],
     "rows": [
       "chat chat: position=68 | journal_offset=12588 | out_seq=20 | journal_state.stopping=true",

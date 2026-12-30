@@ -1,4 +1,3 @@
-use std::any::Any;
 use std::fmt;
 
 use attn_machine::courier;
@@ -15,23 +14,11 @@ use crate::{Error, RawJson};
 /// The wait after which a chat's agent that has nothing to do stops.
 pub const CHAT_IDLE_TIMER: &str = "chat-idle";
 
-/// The wait after which an agent that did not answer attn is given up.
-pub const CHAT_ANSWER_TIMER: &str = "chat-answer";
-
-/// The wait after which an agent that was told to end is given up.
-pub const CHAT_END_TIMER: &str = "chat-end";
-
 /// The wait until the time a chat's mapper asked to step again with nothing new to read.
 pub const CHAT_WAKE_TIMER: &str = "chat-wake";
 
-/// The wait after which a chat that no harness took over stays where it is.
-pub const CHAT_SWITCH_TIMER: &str = "chat-switch";
-
 /// The wait until an idle chat compacts before its prompt cache expires.
 pub const CHAT_COMPACT_TIMER: &str = "chat-compact";
-
-/// The turn of a pick of what a chat runs on. The next pick has its turn once this drops.
-pub type PickTurn = Box<dyn Any + Send>;
 
 pub trait ChatAdapter: Adapter + ChatPart {}
 
@@ -146,13 +133,11 @@ pub trait ChatPart: Send + Sync {
         mode: &'a str,
     ) -> BoxFuture<'a, Result<(), Error>>;
 
-    /// Has the chat go to another harness. When that begins at once, it keeps the turn until the switch is over.
     fn leave<'a>(
         &'a self,
         ctx: &'a CancelCtx,
         session: &'a str,
         to: Choice,
-        turn: PickTurn,
     ) -> BoxFuture<'a, Result<(), Error>>;
 
     fn approve<'a>(

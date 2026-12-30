@@ -82,12 +82,7 @@ pub trait AgentsInterface {
     fn chat_agent_pids(&self) -> Vec<(String, i32)>;
     async fn chats_holding(&self, conversation: &str) -> Vec<String>;
     async fn sync_chat_desired(&self, session: &str, refused: Refused);
-    async fn chat_left(
-        self: &Arc<Self>,
-        ctx: &CancelCtx,
-        session: &str,
-        to: &Choice,
-    ) -> Result<(), Error>;
+    fn chat_left(self: &Arc<Self>, session: &str, to: Choice);
     async fn switch_chat(
         self: &Arc<Self>,
         ctx: &CancelCtx,

@@ -127,12 +127,6 @@ impl App {
         serde_json::from_slice(&page).unwrap()
     }
 
-    /// The page of a chat that answers the command with this request id.
-    pub(crate) fn page<T: DeserializeOwned>(&self, command: &impl Serialize, request: &str) -> T {
-        self.send(command);
-        self.await_page(request)
-    }
-
     pub fn await_event<T: DeserializeOwned>(&self, event: &str, matches: impl Fn(&T) -> bool) -> T {
         let mut scanned = 0;
         self.wait(

@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use attn_harness::Error;
 use attn_harness::chatlog::{
-    Add, AgentWork, Assistant, Batch, Change, Chat, Data, Log, Mark, Next, SESSION_CHECKPOINTED,
+    Add, AgentWork, Assistant, Batch, Change, Chat, Data, Log, Mark, SESSION_CHECKPOINTED,
     TaskStep, User,
 };
 use attn_rt::bus::Logf;
@@ -93,7 +93,7 @@ impl AgentWork for Agent {
                     journal: Some(at(to)),
                     ..Batch::default()
                 };
-                step.commit(line, Next::GoOn(to)).await?;
+                step.commit(line, Some(to)).await?;
             }
             Ok(())
         })
@@ -105,14 +105,6 @@ impl AgentWork for Agent {
 
     fn stop(self: Arc<Self>, _: String) -> BoxFuture<'static, Result<(), Error>> {
         Box::pin(async { Ok(()) })
-    }
-
-    fn go_back(self: Arc<Self>, _: String, _: TaskStep) -> BoxFuture<'static, Result<(), Error>> {
-        Box::pin(async { panic!("nothing goes back") })
-    }
-
-    fn switch(self: Arc<Self>, _: String, _: TaskStep) -> BoxFuture<'static, Result<(), Error>> {
-        Box::pin(async { panic!("nothing switches") })
     }
 }
 

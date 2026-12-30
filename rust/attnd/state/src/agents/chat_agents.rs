@@ -21,9 +21,6 @@ pub struct ChatAgents {
     pub hosts: OnceLock<Arc<Hosts>>,
     pub running_agents: Mutex<HashMap<String, RunningChatAgent>>,
     pub couriers: Couriers,
-    /// Taken by session for each pick of what a chat runs on, before it reads where the chat is, and kept by the switch that
-    /// comes of it until that is over.
-    pub picking: KeyedLocks<String>,
     /// Held by session while a chat moves to another harness, or to another model.
     pub switching: KeyedLocks<String>,
 }

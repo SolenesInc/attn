@@ -990,10 +990,8 @@ func TestAnIdleCompactionAfterClaudeStoppedResumesItShowsTheLineAndOpensNoTurnOr
 
 	w.awaitArmed(harness.ChatIdleTimer)
 	w.awaitArmed(harness.ChatCompactTimer)
-	handled := w.PassesOf(pausepoint.ChatAgentEndHandled)
 	w.advance(15 * time.Minute)
 	first.AwaitExited()
-	<-handled
 
 	beforeCompact := len(app.Log())
 	w.advance(43 * time.Minute)
@@ -1025,7 +1023,7 @@ func TestAnIdleCompactionAfterClaudeStoppedResumesItShowsTheLineAndOpensNoTurnOr
 	}
 
 	w.awaitArmed(harness.ChatIdleTimer)
-	handled = w.PassesOf(pausepoint.ChatAgentEndHandled)
+	handled := w.PassesOf(pausepoint.ChatAgentEndHandled)
 	w.advance(15 * time.Minute)
 	compact.AwaitExited()
 	<-handled

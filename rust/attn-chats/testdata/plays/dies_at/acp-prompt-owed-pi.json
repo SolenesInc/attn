@@ -21,9 +21,6 @@
     "said": [
       "[\"begin\",\"chat\",\"\",\"\"]"
     ],
-    "timers": [
-      "chat-answer about 10m"
-    ],
     "rows": [
       "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=306 | out_seq=1 | journal_state.launched.instructions_version=1 | journal_state.launched.tools_hash=a202eb86df87496257b7b160b7c9247e | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={} | desired.harness=pi | desired.instructions_version=1 | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1",
       "new table=waiting | chat=chat | rpc_id=1 | method=initialize | input="
@@ -37,9 +34,6 @@
     "did": "write {\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"_meta\":{\"steering\":{\"supported\":true}},\"agentCapabilities\":{\"loadSession\":true,\"mcpCapabilities\":{\"http\":false,\"sse\":fa",
     "read": [
       "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{\"cwd\":\"<root>/work\",\"mcpServers\":[]}}"
-    ],
-    "timers": [
-      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=7 | journal_offset=1055 | out_seq=2 | journal_state.loadSession=true | journal_state.promptCapabilities.image=true | journal_state.steering=true",

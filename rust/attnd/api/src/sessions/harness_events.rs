@@ -3,13 +3,12 @@ use std::time::SystemTime;
 
 use attn_harness::Error;
 use attn_harness::harness::{
-    Adoption, Choice, Compaction, Events, ModelCall, Move, PickTurn, Prompt, Reach, Receipt,
-    Reporter, ToolUse, TurnEvent, TurnUse,
+    Adoption, Choice, Compaction, Events, ModelCall, Move, Prompt, Reach, Receipt, Reporter,
+    ToolUse, TurnEvent, TurnUse,
 };
 use attn_protocol::{
     ClaudeModReachReportMessage, InboxRingRecord, InboxRingSettleMessage, PeerTurn,
 };
-use attn_rt::CancelCtx;
 use attn_rt::bus::Event;
 use attn_transcript::sessioncost::Observation;
 use futures_util::future::BoxFuture;
@@ -192,19 +191,7 @@ impl Events for HarnessEvents {
         Box::pin(async move { self.d().place_returned(session) })
     }
 
-    fn pick_turn<'a>(&'a self, session: &'a str) -> BoxFuture<'a, PickTurn> {
-        Box::pin(async move {
-            let turn = self.d().chats.picking.lock(session.to_string()).await;
-            Box::new(turn) as PickTurn
-        })
-    }
-
-    fn left<'a>(
-        &'a self,
-        ctx: &'a CancelCtx,
-        session: &'a str,
-        to: Choice,
-    ) -> BoxFuture<'a, Result<(), Error>> {
-        Box::pin(async move { self.d().chat_left(ctx, session, &to).await })
+    fn left<'a>(&'a self, session: &'a str, to: Choice) -> BoxFuture<'a, ()> {
+        Box::pin(async move { self.d().chat_left(session, to) })
     }
 }

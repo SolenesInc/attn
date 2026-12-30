@@ -231,7 +231,6 @@ const (
 	ChatRunEndReported             = "chat-run-end-reported"
 	ChatAgentEnded                 = "chat-agent-ended"
 	ChatAgentEndHandled            = "chat-agent-end-handled"
-	ChatFilesWentBack              = "chat-files-went-back"
 	ChatGoingBack                  = "chat-going-back"
 	ChatWentBack                   = "chat-went-back"
 	ChatSwitchLeaving              = "chat-switch-leaving"

@@ -566,15 +566,10 @@ impl Sessions {
                     open.driving.push(on_this_thread(drives.drive()));
                 }
                 open.driving.push(on_this_thread(async move {
-                    let asked = async { answer.send(waits.finishes(&begun).await) };
-                    let read = async {
-                        waits.drains_rest(&begun).await;
-                        drop(held);
-                    };
-                    let _ = tokio::join!(asked, read);
-                    waits.all_beside_end().await;
+                    let _ = answer.send(waits.finishes(&begun).await);
+                    waits.drains_rest(&begun).await;
                     rested.notify_one();
-                    drop(handed);
+                    drop((held, handed));
                 }));
             }
             Err(err) => {

@@ -5,7 +5,6 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::App;
-use crate::chats::shown;
 
 /// What an app that shows a chat has of it. The daemon sends the whole chat first and then each change.
 pub struct ChatScreen {
@@ -61,14 +60,6 @@ impl ChatScreen {
         self.wait(|chat| {
             let rows = chat["rows"].as_array()?;
             matches(rows).then(|| rows.clone())
-        })
-    }
-
-    /// Waits until the rows are such, as `App::chat_shows` gives them.
-    pub fn await_shown(&mut self, matches: impl Fn(&[String]) -> bool) -> Vec<String> {
-        self.wait(|chat| {
-            let shown = shown(serde_json::from_value(chat.get("rows")?.clone()).unwrap());
-            matches(&shown).then_some(shown)
         })
     }
 

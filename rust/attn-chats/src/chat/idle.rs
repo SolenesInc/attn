@@ -133,15 +133,12 @@ impl Chat {
     async fn read_idle_facts(self: &Arc<Self>) -> Result<IdleRead, Error> {
         {
             let state = self.state.lock().await;
-            if state.closing {
+            if state.closing || (state.follows.is_some() && !state.idle) {
                 return Ok(IdleRead::default());
             }
         }
         let id = self.h.id();
         let head = self.log.head().await?;
-        if head.open_journal().is_some() && head.still.idle_since == 0 {
-            return Ok(IdleRead::default());
-        }
         let elsewhere = !head.harness.is_empty() && head.harness != *id;
         if head.taken_from(id) || self.leaves_for(&head).is_some() || elsewhere {
             return Ok(IdleRead::default());

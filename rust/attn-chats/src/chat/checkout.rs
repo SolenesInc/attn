@@ -352,27 +352,39 @@ impl Chat {
     }
 
     /// Returns the files of a go-back that failed after they had moved.
-    pub(super) async fn return_files(&self, ctx: &CancelCtx, input: &Input) -> Result<(), String> {
-        let aside = self.left_at(&input.id);
-        let has_moved = async {
-            let root = self.checkout(ctx).await?;
-            Ok::<_, Error>(Client.resolve_commit(ctx, &root, &aside).await.is_ok())
-        };
-        if !has_moved.await.unwrap_or(false) {
-            return Ok(());
-        }
+    pub(super) async fn return_files(
+        &self,
+        ctx: &CancelCtx,
+        input: &Input,
+        files: &MovedFiles,
+        why: Error,
+    ) -> Error {
         let returned: Result<(), Error> = async {
             let folder = self.works_in().await;
             let again = named(&(self.refs() + "undone/"), &input.id);
             let message = "attn chat: before the files returned";
             Client
-                .restore_worktree(ctx, &folder, &aside, &again, message, UNTRACKED_LIMITS)
+                .restore_worktree(
+                    ctx,
+                    &folder,
+                    &files.aside,
+                    &again,
+                    message,
+                    UNTRACKED_LIMITS,
+                )
                 .await?;
             Ok(())
         }
         .await;
-        returned.map_err(|err| {
-            format!("the files went back, and git keeps them as they were at {aside}: {err}")
-        })
+        match returned {
+            Ok(()) => why,
+            Err(err) => {
+                let aside = &files.aside;
+                format!(
+                    "{why}; the files went back, and git keeps them as they were at {aside}: {err}"
+                )
+                .into()
+            }
+        }
     }
 }

@@ -26,7 +26,7 @@ use attn_protocol::{
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
 use attn_rt::golang::text::to_lower;
-use attn_rt::receive::{Beside, Chooses, From, PartError, Recovery, Rules, Way, within_profile};
+use attn_rt::receive::{Beside, From, PartError, Recovery, Rules, within_profile};
 use attn_session_monitor::{Delivery, Stage};
 use parking_lot::Mutex;
 use serde::de::DeserializeOwned;
@@ -93,17 +93,9 @@ fn app<M: ToChat, F: Future<Output = ()> + Send + 'static>(
     f: &mut Features,
     handler: impl Fn(Arc<Daemon>, From<Daemon>, M) -> F + Send + Sync + 'static,
 ) {
-    app_that_goes(f, Beside, handler);
-}
-
-fn app_that_goes<M: ToChat, F: Future<Output = ()> + Send + 'static>(
-    f: &mut Features,
-    way: impl Chooses<Daemon, M>,
-    handler: impl Fn(Arc<Daemon>, From<Daemon>, M) -> F + Send + Sync + 'static,
-) {
     f.commands.app(
         handler,
-        way,
+        Beside,
         within_profile(|d: &Daemon, profile, m: &M| {
             Box::pin(d.require_chat_in_profile(profile, m.session()))
         }),
@@ -132,13 +124,7 @@ pub fn register(f: &mut Features) {
     app(f, Daemon::receive_to_chat::<ChatStopMessage>);
     app(f, Daemon::receive_to_chat::<ChatContinueMessage>);
     app(f, Daemon::receive_to_chat::<ChatDismissFailureMessage>);
-    app_that_goes(
-        f,
-        |_: &Daemon, m: &ChatModelMessage| {
-            Way::InOrderBeside(format!("chat-pick/{}", m.session_id))
-        },
-        Daemon::receive_to_chat::<ChatModelMessage>,
-    );
+    app(f, Daemon::receive_to_chat::<ChatModelMessage>);
     app(f, Daemon::receive_to_chat::<ChatPermissionModeMessage>);
     f.commands.machine(false, Daemon::stop_chat);
     f.commands.machine(false, Daemon::approve_chat_call);
@@ -439,9 +425,6 @@ impl Daemon {
         mut to: Choice,
         given: ModelGiven,
     ) -> Result<(), PartError> {
-        let turn = ctx
-            .wait(self.chats.picking.lock(session.to_string()))
-            .await?;
         let _switching = ctx
             .wait(self.chats.switching.lock(session.to_string()))
             .await?;
@@ -483,7 +466,7 @@ impl Daemon {
                 .await?;
         }
         if leaves {
-            chat.leave(ctx, session, to, Box::new(turn)).await?;
+            chat.leave(ctx, session, to).await?;
             return Ok(());
         }
         chat.model(ctx, session, &to.model, &to.effort, model_given)

@@ -67,7 +67,6 @@ const RecordedPrompt = "recorded"
 //	mute <fifo>      as gate, in a turn that leaves each steer to attn, but says so only once it has ended
 //	chatty <fifo>    as gate, in a turn that says a line after each steer it takes, as pi does when it streams on
 //	belated <fifo>   as gate, in a turn that takes each steer, but says so only once it has ended
-//	stubborn         says that it goes on, and never ends the turn, not when attn cancels it either
 //	call <n>         makes n calls that each end at once
 //	warn <fifo>      answers, leaving a call running, and once a writer opens fifo sends ACPModelWarning with no run
 //	                 open, as codex-acp does after session/load, then ends the call
@@ -990,9 +989,6 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "background", "status": "completed"})
 		a.say(session, "the server runs in the background")
 		ended("end_turn")
-	case "stubborn":
-		a.say(session, "i go on")
-		select {}
 	case "refuse":
 		a.say(session, "i will not")
 		ended("refusal")

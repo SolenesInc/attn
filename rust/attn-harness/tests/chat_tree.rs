@@ -4,15 +4,14 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use attn_harness::cause;
 use attn_harness::chatlog::{
-    Add, AgentWork, Applied, Assistant, Batch, Call, CannotGoBack, CannotGoOn, Change, Chat, Data,
-    Diff, End, GoBack, Input, InputChange, InputState, Log, Move, Outcome, Place, Ready,
-    SessionRef, TaskStep, TreeAt, User, Way,
+    Add, Applied, Assistant, Batch, Call, CannotGoBack, CannotGoOn, Change, Chat, Data, Diff, End,
+    GoBack, Input, InputChange, InputState, Log, Move, Outcome, Place, Ready, SessionRef, TreeAt,
+    User, Way,
 };
 use attn_harness::harness::Choice;
-use attn_harness::{Error, cause};
 use attn_rt::files::here;
-use futures_util::future::BoxFuture;
 use tempfile::TempDir;
 
 fn open(folder: &Path) -> Log {
@@ -117,35 +116,6 @@ async fn changes(chat: &Chat, change: InputChange) -> Result<(), attn_harness::E
     chat.commit(batch).await.map(drop)
 }
 
-/// Turns the chat of this harness to the place that an input has ready.
-struct Turns(String);
-
-impl AgentWork for Turns {
-    fn drain(self: Arc<Self>, _: TaskStep) -> BoxFuture<'static, Result<(), Error>> {
-        Box::pin(async { panic!("nothing reads a journal") })
-    }
-
-    fn start(self: Arc<Self>, _: String, _: TaskStep) -> BoxFuture<'static, Result<(), Error>> {
-        Box::pin(async { panic!("nothing starts an agent") })
-    }
-
-    fn stop(self: Arc<Self>, _: String) -> BoxFuture<'static, Result<(), Error>> {
-        Box::pin(async { panic!("nothing stops an agent") })
-    }
-
-    fn switch(self: Arc<Self>, _: String, _: TaskStep) -> BoxFuture<'static, Result<(), Error>> {
-        Box::pin(async { panic!("nothing switches the chat") })
-    }
-
-    fn go_back(
-        self: Arc<Self>,
-        input: String,
-        step: TaskStep,
-    ) -> BoxFuture<'static, Result<(), Error>> {
-        Box::pin(async move { step.turn(&input, &self.0).await.map(drop) })
-    }
-}
-
 /// Goes on from the place, with what the harness keeps of the turns that leave, and where it opens the next session.
 async fn goes(chat: &Chat, place: i64, kept: Option<&str>, opens: Option<&str>) {
     let input = asks(chat, place).await.unwrap();
@@ -165,16 +135,9 @@ async fn goes(chat: &Chat, place: i64, kept: Option<&str>, opens: Option<&str>) 
         open: opens.map(whole),
         ..Ready::default()
     };
-    let id = input.clone();
-    changes(chat, InputChange::Ready { id, ready })
-        .await
-        .unwrap();
     let harness = chat.head().await.unwrap().harness;
-    let before = chat.head().await.unwrap().turned_at;
-    chat.go_back(&input, Arc::new(Turns(harness)))
-        .await
-        .unwrap();
-    assert!(chat.head().await.unwrap().turned_at > before);
+    let turned = chat.turn(&input, &harness, ready).await.unwrap();
+    assert!(turned.is_some());
     let sent = Move {
         id: input,
         to: InputState::SENT,

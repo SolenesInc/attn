@@ -404,9 +404,6 @@
       "[\"restore\",\"chat\"]",
       "[\"turn\",\"chat\",true,1,25,false,false,false,\"\",null,0,null,false]"
     ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=26 | journal_offset=31014 | out_seq=3 | journal_state.core.calls=[{\"id\":\"<request2>\",\"ref\":\"interrupt/24\"}] | journal_state.core.minted=2 | journal_state.core.rev=38 | journal_state.interrupted=true | stopped_at=<time>",
       "new table=entry | chat=chat | seq=4 | id=stop/stop-1 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.request_id=stop-1 | data.text= | changed=24"
@@ -429,9 +426,6 @@
       "[\"restore\",\"chat\"]",
       "[\"turn\",\"chat\",true,1,27,false,false,false,\"\",null,0,null,false]"
     ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=27 | journal_offset=31132 | journal_state.core.rev=39 | journal_state.core.calls="
     ],
@@ -452,9 +446,6 @@
       "the daemon died",
       "[\"restore\",\"chat\"]",
       "[\"turn\",\"chat\",true,1,28,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
     ],
     "rows": [
       "chat chat: position=28 | journal_offset=31282"
@@ -477,9 +468,6 @@
       "[\"restore\",\"chat\"]",
       "[\"turn\",\"chat\",true,1,29,false,false,false,\"\",null,0,null,false]"
     ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=29 | journal_offset=31669"
     ],
@@ -500,9 +488,6 @@
       "the daemon died",
       "[\"restore\",\"chat\"]",
       "[\"turn\",\"chat\",true,1,30,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
     ],
     "rows": [
       "chat chat: position=30 | journal_offset=32787",
@@ -526,9 +511,6 @@
       "[\"restore\",\"chat\"]",
       "[\"turn\",\"chat\",true,1,31,false,false,false,\"\",null,0,null,false]"
     ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
     "rows": [
       "chat chat: position=31 | journal_offset=33088"
     ],
@@ -551,7 +533,7 @@
       "[\"turn\",\"chat\",true,1,32,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
-      "chat-answer about 2m"
+      "chat-wake about 10m"
     ],
     "rows": [
       "chat chat: position=32 | journal_offset=35241 | journal_state.core.errors.result_error=true | journal_state.core.frames.due=<time after minutes> | journal_state.core.frames.result.begun_message_ids=[\"msg_ee3b8eed4da64c2bb68805ab\"] | journal_state.core.frames.result.duration_api_ms=23 | journal_state.core.frames.result.duration_ms=3091 | journal_state.core.frames.result.errors=[\"[ede_diagnostic] result_type=user last_content_type=n/a stop_reason=tool_use\"] | journal_state.core.frames.result.fast_mode_disabled_reason=sdk_opt_in_required | journal_state.core.frames.result.fast_mode_state=off | journal_state.core.frames.result.is_error=true | journal_state.core.frames.result.modelUsage.claude-opus-5-6.cacheCreationEphemeral1hInputTokens=0 | journal_state.core.frames.result.modelUsage.claude-opus-5-6.cacheCreationEphemeral5mInputTokens=0 | journal_state.core.frames.result.modelUsage.claude-opus-5-6.cacheCreationInputTokens=0 | journal_state.core.frames.result.modelUsage.claude-opus-5-6.cacheReadInputTokens=0 | journal_state.core.frames.result.modelUsage.claude-opus-5-6.canonicalModel=claude-opus-5-6 | journal_state.core.frames.result.modelUsage.claude-opus-5-6.contextWindow=1000000 | journal_state.core.frames.result.modelUsage.claude-opus-5-6.costBasis=list | journal_state.core.frames.result.modelUsage.claude-opus-5-6.costUSD=0.00484 | journal_state.core.frames.result.modelUsage.claude-opus-5-6.inputTokens=1200 | journal_state.core.frames.result.modelUsage.claude-opus-5-6.maxOutputTokens=128000 | journal_state.core.frames.result.modelUsage.claude-opus-5-6.outputTokens=2 | journal_state.core.frames.result.modelUsage.claude-opus-5-6.provider=firstParty | journal_state.core.frames.result.modelUsage.claude-opus-5-6.thinkingTokens=0 | journal_state.core.frames.result.modelUsage.claude-opus-5-6.webSearchRequests=0 | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.cacheCreationEphemeral1hInputTokens=0 | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.cacheCreationEphemeral5mInputTokens=0 | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.cacheCreationInputTokens=0 | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.cacheReadInputTokens=0 | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.canonicalModel=claude-opus-5-6 | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.contextWindow=1000000 | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.costBasis=list | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.costUSD=0.00484 | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.inputTokens=1200 | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.maxOutputTokens=128000 | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.outputTokens=2 | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.provider=firstParty | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.thinkingTokens=0 | journal_state.core.frames.result.model_usage_since_last_result.claude-opus-5-6.webSearchRequests=0 | journal_state.core.frames.result.num_turns=3 | journal_state.core.frames.result.queued_turn_count=0 | journal_state.core.frames.result.result_index=0 | journal_state.core.frames.result.safety_stops=0 | journal_state.core.frames.result.session_id=<uuid1> | journal_state.core.frames.result.stop_reason=tool_use | journal_state.core.frames.result.subagent_stats.by_type={} | journal_state.core.frames.result.subagent_stats.completed=0 | journal_state.core.frames.result.subagent_stats.failed=0 | journal_state.core.frames.result.subagent_stats.killed.parent=0 | journal_state.core.frames.result.subagent_stats.killed.system=0 | journal_state.core.frames.result.subagent_stats.killed.user=0 | journal_state.core.frames.result.subagent_stats.max_depth=0 | journal_state.core.frames.result.subagent_stats.refused.budget=0 | journal_state.core.frames.result.subagent_stats.refused.concurrency_limit=0 | journal_state.core.frames.result.subagent_stats.refused.depth_limit=0 | journal_state.core.frames.result.subagent_stats.requested.background=0 | journal_state.core.frames.result.subagent_stats.requested.foreground=0 | journal_state.core.frames.result.subagent_stats.requested.unset=0 | journal_state.core.frames.result.subagent_stats.spawned=0 | journal_state.core.frames.result.subagent_stats.spawned_by_subagents=0 | journal_state.core.frames.result.subagent_stats.started_in_background=0 | journal_state.core.frames.result.subtype=error_during_execution | journal_state.core.frames.result.terminal_reason=aborted_tools | journal_state.core.frames.result.total_cost_usd=0.00484 | journal_state.core.frames.result.type=result | journal_state.core.frames.result.usage.cache_creation.ephemeral_1h_input_tokens=0 | journal_state.core.frames.result.usage.cache_creation.ephemeral_5m_input_tokens=0 | journal_state.core.frames.result.usage.cache_creation_input_tokens=0 | journal_state.core.frames.result.usage.cache_read_input_tokens=0 | journal_state.core.frames.result.usage.fallback_credit=null | journal_state.core.frames.result.usage.inference_geo= | journal_state.core.frames.result.usage.input_tokens=1200 | journal_state.core.frames.result.usage.output_tokens=2 | journal_state.core.frames.result.usage.output_tokens_details.thinking_tokens=0 | journal_state.core.frames.result.usage.server_tool_use.web_fetch_requests=0 | journal_state.core.frames.result.usage.server_tool_use.web_search_requests=0 | journal_state.core.frames.result.usage.service_tier=standard | journal_state.core.frames.result.usage.speed=standard | journal_state.core.frames.result.uuid=<uuid17> | journal_state.core.frames.result.written_at=<time> | journal_state.core.frames.results=1 | journal_state.core.rev=41 | journal_state.replied=true"
