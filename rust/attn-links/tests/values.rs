@@ -90,7 +90,7 @@ fn values() -> Values {
 }
 
 #[test]
-fn an_install_is_known_and_a_version_ordered_as_in_go() {
+fn an_install_is_known_and_versions_are_ordered() {
     for of in values().kinds {
         let install = Install::detect(Facts {
             channel: of.facts.channel,
@@ -129,6 +129,9 @@ fn an_install_is_known_and_a_version_ordered_as_in_go() {
         "1.2.3-",
         "1.2.+3",
         "１.2.3",
+        "1.2.3-nightly.20261231",
+        "1.2.3-nightly.20261231.2",
+        "1.2.3-nightly.20270101",
     ];
     assert_eq!(newer.len(), ordered.len());
     for current in ordered {

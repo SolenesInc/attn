@@ -46,6 +46,7 @@ pub fn register(f: &mut Features) {
     home_update::register(f);
     update_outposts::register(f);
     update_run::register(f);
+    update_status::register(f);
     ws_tasks::register(f);
 }
 

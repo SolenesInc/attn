@@ -177,6 +177,7 @@ var (
 	NotebookSyncLastError        = add(&Setting{Key: "notebook_sync_last_error", Class: Machine, Kind: Computed, Description: "Current Notebook sync error and its reason."})
 	OutpostState                 = add(&Setting{Key: "outpost_state", Class: Machine, Kind: Computed, Description: "Whether this machine's home bridge is connected: bridged or off. A machine that dials its home also shows dialing or refused."})
 	OutpostHome                  = add(&Setting{Key: "outpost_home", Class: Machine, Kind: Computed, Description: "Recorded home id. Release it with attn enrollment leave."})
+	UpdateChannel                = add(&Setting{Key: "update_channel", Class: Machine, Kind: Checked, Description: "Which new versions attn offers to an installed release or nightly: release, or nightly for a new version every night from the newest reviewed code. Empty follows the kind of the installed version."})
 	UpdateInstallKind            = add(&Setting{Key: "update_install_kind", Class: Machine, Kind: Computed, Description: "How attn was installed on this machine."})
 	UpdateCurrentVersion         = add(&Setting{Key: "update_current_version", Class: Machine, Kind: Computed, Description: "The version of the running build."})
 	UpdateCurrentCommit          = add(&Setting{Key: "update_current_commit", Class: Machine, Kind: Computed, Description: "The commit of the running build."})

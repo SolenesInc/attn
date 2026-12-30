@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use attn_foundation::setting::Setting;
 use attn_foundation::{buildinfo, config, setting};
-use attn_links::selfupdate::{Facts, Install, Kind, find_latest, is_newer};
+use attn_links::selfupdate::{Facts, Install, Kind, Line, find_latest, is_newer};
 use attn_protocol::{Response, UpdateStatus};
 use attn_rt::golang::rfc3339;
 use attn_store::{NotificationAction, NotificationRecord, NotificationSeverity};
@@ -14,6 +14,7 @@ use crate::update_run::START_UPDATE;
 use attnd_base::daemon::facts::{NOTIFICATION_CREATED, NOTIFICATION_READ, SETTING_CHANGED};
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
+use attnd_state::daemon::features::Features;
 
 const RELEASE_CHECK_TIMER: &str = "daemon-release-check";
 
@@ -28,6 +29,24 @@ fn filled(text: &str) -> Option<String> {
     Some(text.to_string()).filter(|text| !text.is_empty())
 }
 
+pub fn register(f: &mut Features) {
+    f.setting_check(&setting::UPDATE_CHANNEL, |_, _, value| async move {
+        match &value[..] {
+            "" | "release" | "nightly" => Ok(()),
+            _ => Err(format!(
+                "invalid update channel: {value} (must be release or nightly, or empty for the kind of the installed version)"
+            )),
+        }
+    });
+    f.setting_changed([&setting::UPDATE_CHANNEL], |d, _| async move {
+        *d.home.updates.releases.lock() = Default::default();
+        let checking = d.clone();
+        d.life.go("checkLatestOfChannel", async move {
+            checking.check_latest_release().await
+        });
+    });
+}
+
 #[methods]
 impl Daemon {
     /// Looks for a newer release now and again and again.
@@ -39,30 +58,39 @@ impl Daemon {
         .await;
     }
 
+    /// Which versions this install gets.
+    pub(super) fn update_line(&self) -> Line {
+        let chosen = self.setting(&setting::UPDATE_CHANNEL);
+        Line::followed(&chosen, &buildinfo::get().version)
+    }
+
     async fn check_latest_release(&self) {
         if !self.install().gets_releases() {
             return;
         }
         let build = buildinfo::get();
         let (ctx, _limit) = self.life.ctx().with_timeout(RELEASE_LOOKUP_TIMEOUT);
-        let latest = find_latest(&ctx, &build.release_source).await;
+        let line = self.update_line();
+        let latest = find_latest(&ctx, &build.release_source, line).await;
+        if self.update_line() != line {
+            return;
+        }
         let failed = latest.as_ref().err().cloned();
         let available = {
             let mut known = self.home.updates.releases.lock();
             known.checked_at = Some(self.clock.wall());
             known.last_error = failed.clone().unwrap_or_default();
             if let Ok(latest) = latest {
-                (known.version, known.url) = match is_newer(&build.version, &latest.version) {
-                    true => (latest.version, latest.url),
-                    false => Default::default(),
-                };
+                let newer = latest.filter(|latest| is_newer(&build.version, &latest.version));
+                let newer = newer.unwrap_or_default();
+                (known.version, known.url) = (newer.version, newer.url);
             }
             known.version.clone()
         };
         if let Some(err) = failed {
             self.logf(&format!("release check: {err}"));
         }
-        self.offer_release(&available).await;
+        self.offer_release(&available, line).await;
         let key = &setting::UPDATE_AVAILABLE_VERSION.key;
         #[expect(
             clippy::disallowed_methods,
@@ -71,7 +99,7 @@ impl Daemon {
         self.publish_fact(SETTING_CHANGED, key).await;
     }
 
-    async fn offer_release(&self, offered: &str) {
+    async fn offer_release(&self, offered: &str, line: Line) {
         let running = &buildinfo::get().version;
         let existing = match self
             .store
@@ -88,7 +116,8 @@ impl Daemon {
             let version = &note.source_id;
             let reached = !is_newer(running, version);
             let replaced = !offered.is_empty() && is_newer(version, offered);
-            if note.kind != RELEASE_AVAILABLE || !(reached || replaced) {
+            let not_followed = Line::of_version(version) != line;
+            if note.kind != RELEASE_AVAILABLE || !(reached || replaced || not_followed) {
                 continue;
             }
             let now = self.clock.wall();

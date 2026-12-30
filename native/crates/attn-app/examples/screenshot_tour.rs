@@ -6379,6 +6379,43 @@ fn settings_updates(dark: bool) {
     );
 }
 
+fn settings_nightly(dark: bool) {
+    let nightly = "0.20.1-nightly.20261231";
+    for (name, facts) in [
+        (
+            "settings-updates-nightly-offered",
+            vec![
+                ("update_current_version", nightly),
+                ("update_available_version", "0.20.1-nightly.20270101"),
+            ],
+        ),
+        (
+            "settings-updates-nightly-back-to-releases",
+            vec![
+                ("update_current_version", nightly),
+                ("update_channel", "release"),
+                ("update_checked_at", "2026-12-31T08:00:00Z"),
+            ],
+        ),
+        (
+            "settings-updates-release-to-nightly",
+            vec![
+                ("update_current_version", "0.20.0"),
+                ("update_channel", "nightly"),
+                ("update_available_version", nightly),
+            ],
+        ),
+    ] {
+        let mut settings = vec![
+            ("update_install_kind", "release_app"),
+            ("update_current_commit", "36d9996a2ea7"),
+        ];
+        settings.extend(facts);
+        let mut world = settings_world(dark, "updates", "updates", &settings, |_| {}, |_| {});
+        snap(&mut world, name, dark);
+    }
+}
+
 fn settings_brout(dark: bool) {
     const TWO: &str = r#"{"routing":["typesafe/jev-latest","gateway/gpt-6-luna"],"providers":{"typesafe":{"api_key":true},"gateway":{"protocol":"openai","base_url":"https://gateway.example.com/openai","headers":{"x-api-key":true}}}}"#;
     let answer = |daemon: &Daemon| {
@@ -16138,6 +16175,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
             settings_section(dark, "plugins", "plugins", &[], failing_plugin)
         });
         scene("settings_updates", || settings_updates(dark));
+        scene("settings_nightly", || settings_nightly(dark));
         scene("settings_event_bus", || settings_event_bus(dark));
         scene("settings_desktop", || {
             let mut world = settings_world(

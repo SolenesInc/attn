@@ -14,7 +14,7 @@ use attn_harness::harness::environ;
 use attn_links::bridge;
 use attn_links::bridge::{Build, version_of};
 use attn_links::selfupdate::{
-    BUILD_TIMEOUT_ENV, Install, Kind, Log, Plan, StagedBuild, build_timeout_from_env,
+    BUILD_TIMEOUT_ENV, Install, Kind, Line, Log, Plan, StagedBuild, build_timeout_from_env,
     check_database, read_staged_build, restart_marker_path, take_failure,
 };
 use attn_machine::supervise::{START_DEADLINE, exit_of};
@@ -231,6 +231,17 @@ fn staged_target(staged: StagedBuild) -> Build {
         version: staged.version,
         source_fingerprint: staged.source_fingerprint,
         protocol_version: staged.protocol_version,
+    }
+}
+
+fn already_on(latest: Option<String>, followed: Line, own: Line) -> String {
+    match (latest, followed, own) {
+        (None, ..) => "No nightly is published yet.".into(),
+        (Some(latest), Line::Nightly, _) => format!("Already on the latest nightly, {latest}."),
+        (Some(latest), _, Line::Nightly) => {
+            format!("This nightly is newer than the latest release, {latest}.")
+        }
+        (Some(latest), ..) => format!("Already on the latest release, {latest}."),
     }
 }
 
@@ -871,10 +882,11 @@ impl Daemon {
             _ => err,
         };
         if matches!(plan.kind, Kind::ReleaseApp | Kind::ReleaseBinary) {
-            let fetched = plan.download(&limited, &own.release_source, &own.version, env, log);
+            let (source, line) = (&own.release_source, self.update_line());
+            let fetched = plan.download(&limited, source, line, &own.version, env, log);
             let (latest, newer) = fetched.await.map_err(|err| failed("download", err))?;
-            let latest = latest.version;
-            return Ok((!newer).then(|| format!("Already on the latest release, {latest}.")));
+            let latest = latest.map(|latest| latest.version);
+            return Ok((!newer).then(|| already_on(latest, line, Line::of_version(&own.version))));
         }
         let commit = plan.checkout(ctx, env, log).await?;
         let known = !own.dirty && !own.git_commit.is_empty();

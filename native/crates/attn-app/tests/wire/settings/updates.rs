@@ -1,5 +1,6 @@
 use attn_protocol::{InitialStateMessage, UpdateChangedMessage, UpdateOutpostProgress, UpdateRun};
 use attn_testkit::{Daemon, Target, World};
+use serde_json::json;
 
 use super::{accepting, click, named, open};
 
@@ -61,6 +62,44 @@ fn update_attn_starts_one_run_and_offers_again_only_once_the_run_ends() {
     });
     world.settle();
     assert_eq!(action(&world), Some(("Update to 0.14.0".into(), false)));
+}
+
+#[test]
+fn a_nightly_says_so_and_leads_back_to_releases() {
+    let (daemon, stored) = accepting(&[
+        ("update_install_kind", "release_app"),
+        ("update_current_version", "0.20.1-nightly.20261230"),
+    ]);
+    let mut world = World::start(daemon);
+    on_updates(&mut world);
+    assert_eq!(fact(&world, "install"), "Installed as Nightly app");
+
+    let chosen = |world: &World| {
+        world
+            .screen()
+            .descendants(Target::key("settings.choice.update_channel"))
+            .into_iter()
+            .find(|n| n.role == "radio-button" && n.is("checked"))
+            .and_then(|n| n.name)
+    };
+    assert_eq!(chosen(&world).as_deref(), Some("Nightly"));
+
+    world
+        .automate(
+            "press",
+            json!({"target": {"role": "radio-button", "name": "Releases"}}),
+        )
+        .unwrap();
+    world.settle();
+    assert_eq!(chosen(&world).as_deref(), Some("Releases"));
+    assert_eq!(
+        stored
+            .lock()
+            .unwrap()
+            .get("update_channel")
+            .map(String::as_str),
+        Some("release")
+    );
 }
 
 #[test]

@@ -185,6 +185,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "notebook_sync_last_error", machine: true, secret: false, default: "" },
     Setting { key: "outpost_state", machine: true, secret: false, default: "" },
     Setting { key: "outpost_home", machine: true, secret: false, default: "" },
+    Setting { key: "update_channel", machine: true, secret: false, default: "" },
     Setting { key: "update_install_kind", machine: true, secret: false, default: "" },
     Setting { key: "update_current_version", machine: true, secret: false, default: "" },
     Setting { key: "update_current_commit", machine: true, secret: false, default: "" },

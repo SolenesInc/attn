@@ -17,7 +17,7 @@ pub use plan::{
     install_root, install_staged, limited_step, make_args, read_staged_build,
     step_timeout_from_env,
 };
-pub use release::{BUNDLE_NAME, Release, find_latest, is_newer};
+pub use release::{BUNDLE_NAME, Line, Release, find_latest, is_newer};
 
 use attn_rt::files::Fs;
 use attn_rt::golang::quote;

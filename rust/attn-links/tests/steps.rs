@@ -14,7 +14,7 @@ use attn_links::bridge::Build;
 use attn_links::outpostbuild::{Binaries, Request, acquire, cached};
 use attn_links::outpostssh::{self, Client, Failure, Pusher, control_path, exit_instance_masters};
 use attn_links::preflight;
-use attn_links::selfupdate::{Facts, Install, Log, Plan, check_database, read_staged_build};
+use attn_links::selfupdate::{Facts, Install, Line, Log, Plan, check_database, read_staged_build};
 use attn_network::enrollment::Home;
 use attn_protocol::PROTOCOL_VERSION;
 use attn_rt::golang::{quote, tolerant_text};
@@ -454,8 +454,12 @@ async fn update(world: &World, ctx: &CancelCtx) -> Result<(), String> {
     ));
     if install.gets_releases() {
         let (source, current) = (world.with("release_source"), world.with("current"));
-        let got = plan.download(ctx, &source, &current, &env, &log).await;
+        let line = Line::of_version(&current);
+        let got = plan
+            .download(ctx, &source, line, &current, &env, &log)
+            .await;
         let (release, newer) = got.map_err(|err| format!("download: {err}"))?;
+        let release = release.unwrap_or_default();
         world.say(format!(
             "download: {} {} {newer}",
             release.version, release.url

@@ -6,12 +6,14 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,7 +31,25 @@ type releaseServer struct {
 	mu        sync.Mutex
 	assets    map[string][]byte
 	truncated map[string]bool
+	latest    string
+	feed      []string
 	source    string
+}
+
+func (s *releaseServer) list(latest string, feed ...string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.latest, s.feed = latest, feed
+}
+
+func (s *releaseServer) feedPage() string {
+	var page strings.Builder
+	page.WriteString(`<?xml version="1.0" encoding="UTF-8"?><feed><link type="text/html" rel="alternate" href="` + strings.TrimSuffix(s.source, "/download") + `"/>`)
+	for _, version := range s.feed {
+		fmt.Fprintf(&page, `<entry><link rel="alternate" type="text/html" href="%s/tag/v%s"/><title>attn v%s</title></entry>`, strings.TrimSuffix(s.source, "/download"), version, version)
+	}
+	page.WriteString("</feed>")
+	return page.String()
 }
 
 func (s *releaseServer) put(name string, content []byte) {
@@ -45,18 +65,23 @@ func (s *releaseServer) truncate(name string) {
 }
 
 func (s *releaseServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path == "/latest" {
-		http.Redirect(w, r, "/tag/v"+updateReleaseVersion, http.StatusFound)
-		return
-	}
-	if strings.HasPrefix(r.URL.Path, "/tag/") {
+	if strings.HasPrefix(r.URL.Path, "/releases/tag/") {
 		return
 	}
 	name := filepath.Base(r.URL.Path)
 	s.mu.Lock()
+	latest, feed := s.latest, s.feedPage()
 	content, found := s.assets[name]
 	truncated := s.truncated[name]
 	s.mu.Unlock()
+	switch r.URL.Path {
+	case "/releases/latest":
+		http.Redirect(w, r, "/releases/tag/v"+latest, http.StatusFound)
+		return
+	case "/releases.atom":
+		io.WriteString(w, feed)
+		return
+	}
 	if !found {
 		http.NotFound(w, r)
 		return
@@ -71,10 +96,10 @@ func (s *releaseServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func newReleaseServer(t *testing.T) *releaseServer {
 	t.Helper()
-	server := &releaseServer{assets: map[string][]byte{}, truncated: map[string]bool{}}
+	server := &releaseServer{assets: map[string][]byte{}, truncated: map[string]bool{}, latest: updateReleaseVersion}
 	running := httptest.NewServer(server)
 	t.Cleanup(running.Close)
-	server.source = running.URL + "/download"
+	server.source = running.URL + "/releases/download"
 	return server
 }
 
@@ -90,9 +115,9 @@ type releaseBinaryInstall struct {
 	dir    string
 }
 
-func publishLinuxRelease(t *testing.T, server *releaseServer, attnd []byte) {
+func publishLinuxRelease(t *testing.T, server *releaseServer, version string, attnd []byte) {
 	t.Helper()
-	attn, _ := releaseBuild(t, server, updateReleaseVersion)
+	attn, _ := releaseBuild(t, server, version)
 	arch := runtime.GOARCH
 	files := map[string][]byte{"attn-linux-" + arch: attn, "attnd-linux-" + arch: attnd, ptyhost.BinaryName + "-linux-" + arch: []byte("the released host")}
 	var sums strings.Builder
@@ -111,7 +136,7 @@ func newReleaseBinaryInstall(t *testing.T, vars ...string) *releaseBinaryInstall
 	stack := testworld.NewStack(t, testworld.WithAgents(fakeagent.Harness(protocol.SessionAgentShell)))
 	server := newReleaseServer(t)
 	_, attnd := releaseBuild(t, server, updateReleaseVersion)
-	publishLinuxRelease(t, server, attnd)
+	publishLinuxRelease(t, server, updateReleaseVersion, attnd)
 	install := &releaseBinaryInstall{stack: stack, server: server, dir: filepath.Join(stack.Dir, "dot-local-bin")}
 	if err := os.MkdirAll(install.dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -191,6 +216,64 @@ func TestAReleaseBinaryUpdatesOnlyItsOwnFilesAndKeepsTerminals(t *testing.T) {
 	app.AwaitScreen(shell, "__after_yes")
 }
 
+func followChannel(t *testing.T, app *testworld.Peer, channel, offered string) {
+	t.Helper()
+	mark := len(app.Log())
+	set := testworld.Request(app, protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: "update_channel", Value: channel, RequestID: protocol.Ptr("channel " + channel)},
+		protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool { return protocol.Deref(m.RequestID) == "channel "+channel })
+	if !protocol.Deref(set.Success) {
+		t.Fatalf("follow channel %q: %s", channel, protocol.Deref(set.Error))
+	}
+	testworld.AwaitSince(app, mark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
+		return m.RequestID == nil && m.Settings["update_checked_at"] != "" && m.Settings["update_available_version"] == offered
+	})
+	mark = len(app.Log())
+	app.Send(protocol.NotificationListMessage{Cmd: protocol.CmdNotificationList, RequestID: protocol.Ptr("offers")})
+	listed := testworld.AwaitSince(app, mark, protocol.EventNotificationListResult, func(protocol.NotificationListResultMessage) bool { return true })
+	var offers, want []string
+	for _, n := range listed.Notifications {
+		if n.Kind == "update_available" && n.ReadAt == "" {
+			offers = append(offers, n.Title)
+		}
+	}
+	if offered != "" {
+		want = []string{"attn " + offered + " is available"}
+	}
+	if !slices.Equal(offers, want) {
+		t.Fatalf("on %q the offers are %q, want %q", channel, offers, want)
+	}
+}
+
+func TestAnInstallIsOfferedOnlyTheVersionsOfItsChannel(t *testing.T) {
+	t.Parallel()
+	const nightly, nextNightly, lastNightly = "1.0.1-nightly.20261231", "1.0.1-nightly.20270101", "1.0.1-nightly.20270101.2"
+	install := newReleaseBinaryInstall(t)
+	_, attnd := releaseBuild(t, install.server, nightly)
+	publishLinuxRelease(t, install.server, nightly, attnd)
+	install.server.list("1.0.0", "1.0.1-nightly.20261230", nightly, "1.0.0", "1.0.0-nightly.20270102")
+	carrier := &sourceInstall{stack: install.stack}
+	carrier.expectRestart()
+	app := startReleaseStack(t, install.stack)
+
+	followChannel(t, app, "release", "")
+	followChannel(t, app, "nightly", nightly)
+	startUpdate(t, app)
+	app = carrier.restarted()
+	if done := finalRun(app); done.Phase != protocol.UpdatePhaseDone || !strings.HasPrefix(done.TargetBuild, nightly+" ") {
+		t.Fatalf("final run = %+v", done)
+	}
+	if status := updateStatus(t, install.stack); status.Version != nightly {
+		t.Fatalf("status after the update = %+v", status)
+	}
+
+	install.server.list("1.0.0", nextNightly, nightly, "1.0.0")
+	followChannel(t, app, "", nextNightly)
+	followChannel(t, app, "release", "")
+	install.server.list("1.0.1", nextNightly, lastNightly, "1.0.1", nightly)
+	followChannel(t, app, "nightly", lastNightly)
+	followChannel(t, app, "release", "1.0.1")
+}
+
 func TestABadReleaseDownloadIsRefusedAndChangesNothing(t *testing.T) {
 	t.Parallel()
 	arch := runtime.GOARCH
@@ -243,7 +326,7 @@ func TestAReleaseBinaryThatFailsToStartGoesBackToTheOldFiles(t *testing.T) {
 	install := newReleaseBinaryInstall(t)
 	real := testworld.AttnUpdateBinary(t, updateReleaseVersion, "release", install.server.source)
 	broken := fmt.Sprintf("#!/bin/sh\ncase \"$1\" in --build-info-json|--check-schema|_update-apply) exec %q \"$@\";; esac\n%q daemon stop\necho the new build cannot start >&2\nexit 1\n", filepath.Join(filepath.Dir(real), "attnd"), filepath.Join(filepath.Dir(real), "attnd"))
-	publishLinuxRelease(t, install.server, []byte(broken))
+	publishLinuxRelease(t, install.server, updateReleaseVersion, []byte(broken))
 	carrier := &sourceInstall{stack: install.stack}
 	carrier.expectRestart()
 	app := startReleaseStack(t, install.stack)

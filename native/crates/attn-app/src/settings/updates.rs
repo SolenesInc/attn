@@ -6,10 +6,15 @@ use attn_ui::blocks::{Actions, Block, Notice, SettingGroup, SettingItem};
 use attn_ui::system::{Button, Look, Said};
 use rune::Tx;
 
+use super::autosave;
+use super::controls::segmented;
 use crate::State;
 use crate::update_run;
 
 const UPDATABLE_KINDS: &[&str] = &["release_app", "release_binary", "source", "named_instance"];
+
+const UPDATE_CHANNEL: &str = "update_channel";
+const CHANNELS: &[(&str, &str)] = &[("release", "Releases"), ("nightly", "Nightly")];
 
 #[derive(Default)]
 pub(crate) struct Updates {
@@ -22,8 +27,14 @@ pub(super) fn arrive(state: &mut State) {
     }
 }
 
-fn install_label(kind: &str) -> Said {
+fn is_nightly(version: &str) -> bool {
+    version.contains("-nightly.")
+}
+
+fn install_label(kind: &str, version: &str) -> Said {
     match kind {
+        "release_app" if is_nightly(version) => "Nightly app".into(),
+        "release_binary" if is_nightly(version) => "Nightly binary".into(),
         "release_app" => "Release app".into(),
         "release_binary" => "Release binary".into(),
         "source" => "Built from source".into(),
@@ -159,7 +170,7 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
         .row(SettingItem::fact(
             "settings.updates.install",
             "Installed as",
-            install_label(kind),
+            install_label(kind, get("update_current_version")),
         ))
         .row(SettingItem::code(
             "settings.updates.build",
@@ -171,6 +182,38 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
             "Available",
             availability(settings),
         ));
+    if kind.starts_with("release_") {
+        let nightly_build = is_nightly(get("update_current_version"));
+        let chosen = match get(UPDATE_CHANNEL) {
+            "" if nightly_build => "nightly",
+            "" => "release",
+            chosen => chosen,
+        };
+        let says = match (chosen, nightly_build) {
+            ("nightly", _) => {
+                "A new version every night, from the newest reviewed code. Expect more bugs than in a release."
+            }
+            (_, true) => {
+                "You keep this nightly until the next release comes out. attn then offers you that release."
+            }
+            _ => "A new version when a release comes out.",
+        };
+        this_machine = this_machine.row(
+            SettingItem::new(
+                "settings.updates.channel",
+                "Get",
+                segmented(
+                    UPDATE_CHANNEL,
+                    "Get",
+                    CHANNELS,
+                    chosen,
+                    t,
+                    |state, value, tx| autosave::apply(state, UPDATE_CHANNEL, value, tx),
+                ),
+            )
+            .copy(says),
+        );
+    }
     if updatable(settings) {
         let running = running(state);
         let label = match settings.get("update_available_version") {
