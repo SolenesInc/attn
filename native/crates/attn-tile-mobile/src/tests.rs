@@ -560,7 +560,7 @@ return {
     assert_eq!(view.take_asks(), None);
 }
 
-fn bots_screen(entry: &str, subject: &Value, changes: &Value) -> View {
+fn bots_files() -> BTreeMap<String, String> {
     let folder = std::path::PathBuf::from(
         std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into()),
     )
@@ -569,12 +569,20 @@ fn bots_screen(entry: &str, subject: &Value, changes: &Value) -> View {
         .unwrap()
         .map(|file| file.unwrap().path());
     let scripts = scripts.filter(|path| path.extension().is_some_and(|kind| kind == "luau"));
-    let files: BTreeMap<String, String> = scripts
+    scripts
         .map(|path| {
             let name = path.file_name().unwrap().to_string_lossy().into_owned();
             (name, std::fs::read_to_string(&path).unwrap())
         })
-        .collect();
+        .collect()
+}
+
+fn bots_screen_with(
+    files: BTreeMap<String, String>,
+    entry: &str,
+    subject: &Value,
+    changes: &Value,
+) -> View {
     let mut view = View::new(LayerHost::new(
         spec(),
         Phone::new(true, 1.0),
@@ -589,33 +597,38 @@ fn bots_screen(entry: &str, subject: &Value, changes: &Value) -> View {
     view
 }
 
+fn bots_screen(entry: &str, subject: &Value, changes: &Value) -> View {
+    bots_screen_with(bots_files(), entry, subject, changes)
+}
+
+fn bots_details_data() -> Value {
+    json!([
+        { "path": ["attn", "bots", "b-iris"], "value": {
+            "id": "b-iris", "name": "Iris", "session_id": "iris", "folder": "~/iris",
+            "description": "Keeps the week in order", "instructions": "Ask before you spend money.",
+            "memory": [{ "fact": 1, "versions": [
+                { "version": 2, "text": "The rent limit is 4 000 a month", "removed": false, "saved_at": "2026-11-12T08:57:00Z",
+                    "quote": { "words": "4 000 is fine", "at": "2026-11-12T08:57:00Z" } },
+                { "version": 1, "text": "The rent limit is 3 500 a month", "removed": false, "saved_at": "2026-11-10T08:57:00Z" },
+            ] }],
+            "skills": [{
+                "skill": "pay-a-bill", "title": "Pay a bill", "description": "When a bill arrives",
+                "steps": "Check the **sum**", "version": 1, "files": [
+                    { "path": "notes.md", "full_path": "/iris/notes.md", "size": 19, "text": "See **bank** rules." },
+                    { "path": "scripts/sum.py", "full_path": "/iris/sum.py", "size": 8, "text": "return 3" },
+                    { "path": "stamp.png", "full_path": "/iris/stamp.png", "size": 90 },
+                ],
+            }],
+        } },
+        { "path": ["attn", "automations", "7"], "value": {
+            "id": 7, "name": "Monday tidy-up", "when": "Mondays at 08:00", "prompt": "Sort the invoices.",
+            "bot": "b-iris", "enabled": false, "removed": false, "revision": 1, "runs": [], "session": "tidy",
+        } },
+    ])
+}
+
 fn bots_details(subject: &Value) -> View {
-    bots_screen(
-        "page.luau",
-        subject,
-        &json!([
-            { "path": ["attn", "bots", "b-iris"], "value": {
-                "id": "b-iris", "name": "Iris", "session_id": "iris", "folder": "~/iris",
-                "description": "Keeps the week in order", "instructions": "Ask before you spend money.",
-                "memory": [{ "fact": 1, "versions": [
-                    { "version": 2, "text": "The rent limit is 4 000 a month", "removed": false, "saved_at": "2026-11-12T08:57:00Z",
-                        "quote": { "words": "4 000 is fine", "at": "2026-11-12T08:57:00Z" } },
-                    { "version": 1, "text": "The rent limit is 3 500 a month", "removed": false, "saved_at": "2026-11-10T08:57:00Z" },
-                ] }],
-                "skills": [{
-                    "skill": "pay-a-bill", "title": "Pay a bill", "description": "When a bill arrives",
-                    "steps": "Check the **sum**", "version": 1, "files": [
-                        { "path": "scripts/sum.py", "full_path": "/iris/sum.py", "size": 8, "text": "return 3" },
-                        { "path": "stamp.png", "full_path": "/iris/stamp.png", "size": 90 },
-                    ],
-                }],
-            } },
-            { "path": ["attn", "automations", "7"], "value": {
-                "id": 7, "name": "Monday tidy-up", "when": "Mondays at 08:00", "prompt": "Sort the invoices.",
-                "bot": "b-iris", "enabled": false, "removed": false, "revision": 1, "runs": [], "session": "tidy",
-            } },
-        ]),
-    )
+    bots_screen("page.luau", subject, &bots_details_data())
 }
 
 fn finds(view: &mut View, seeds: &Value) {
@@ -690,6 +703,27 @@ fn a_bots_details_open_on_the_tab_they_are_asked_for() {
     let mut view = bots_details(&json!({ "bot": "b-iris", "tab": "workers" }));
     finds(&mut view, &json!([]));
     assert!(says(&view, "No workers yet."));
+}
+
+#[test]
+fn a_bots_skills_show_on_a_phone_without_ui_editor() {
+    let mut files = bots_files();
+    files.insert(
+        "without_editor.luau".into(),
+        "require(\"@rune/ui\").editor = nil\nreturn require(\"./page\")\n".into(),
+    );
+    let mut view = bots_screen_with(
+        files,
+        "without_editor.luau",
+        &json!({ "bot": "b-iris", "tab": "skills/pay-a-bill" }),
+        &bots_details_data(),
+    );
+    assert!(says(&view, "When a bill arrives") && says(&view, "Check the sum"));
+    tap(&mut view, "file.notes.md.open");
+    assert!(says(&view, "See bank rules."));
+    tap(&mut view, "file.back");
+    tap(&mut view, "file.scripts/sum.py.open");
+    assert!(says(&view, "return 3"));
 }
 
 #[test]

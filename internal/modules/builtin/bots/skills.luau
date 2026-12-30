@@ -318,6 +318,17 @@ local function change_buttons(bot: any, skill: any, file: any?)
 	})
 end
 
+local function read_only(key: string, title: string, text: string, language: string?)
+	if ui.editor then
+		local drawn = ui.editor({ key = key, label = title, language = language, readOnly = true, text = text })
+		return if language then drawn else boxed(drawn)
+	end
+	if language then
+		return boxed(ui.text(text, { key = key, size = 13, mono = true, wrap = true }))
+	end
+	return boxed(ui.md({ key = key, text = text }))
+end
+
 local function draw_file(bot: any, skill: any, file: any): { any }
 	local parts: { any } = {
 		back("file.back", skill.title, function()
@@ -342,9 +353,7 @@ local function draw_file(bot: any, skill: any, file: any): { any }
 		table.insert(parts, actions(bot, form))
 		return parts
 	end
-	local text =
-		ui.editor({ key = "file.shown.text", label = file.path, language = language, readOnly = true, text = file.text })
-	table.insert(parts, if language then text else boxed(text))
+	table.insert(parts, read_only("file.shown.text", file.path, file.text, language))
 	table.insert(parts, change_buttons(bot, skill, file))
 	table.insert(parts, refusal("skill.refused", refused))
 	return parts
@@ -366,7 +375,7 @@ local function draw_skill(bot: any, skill: any): { any }
 		}),
 		ui.col({ gap = 6 }, {
 			label("Steps"),
-			boxed(ui.editor({ key = "skill.shown.steps", label = "Steps", readOnly = true, text = skill.steps })),
+			read_only("skill.shown.steps", "Steps", skill.steps, nil),
 		}),
 	}
 	if #skill.files > 0 then
