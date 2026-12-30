@@ -2132,3 +2132,416 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
         "{head:?}"
     );
 }
+
+#[tokio::test]
+async fn paged_timeline_rows_preserve_run_shapes_across_restart_and_page_sizes() {
+    use attn_harness::chatlog::{
+        Approval, ApprovalState, Attn, CallStatus, Card, Context, Diff, Failure, FailureKind,
+        Notice, NoticeEvent, Reasoning, SlashCommand, SlashCommands, Usage,
+    };
+
+    let (folder, log) = new_log();
+    let chat = log.chat("complex");
+
+    let mut entries = Vec::new();
+    let mut push = |id: &str, data: Data| {
+        entries.push(Change::Add(Add {
+            id: id.into(),
+            data,
+        }));
+    };
+
+    // Run 1: commands notice, user, reasoning, 3 calls (2 edits on same file + 1 read), assistant, card, answered end.
+    push(
+        "n/cmds",
+        Data::Notice(Notice {
+            event: NoticeEvent::COMMANDS,
+            commands: Some(SlashCommands {
+                harness: "claude".into(),
+                items: vec![SlashCommand {
+                    name: "review".into(),
+                    ..SlashCommand::default()
+                }],
+            }),
+            at: 100,
+            ..Notice::default()
+        }),
+    );
+    push(
+        "u/1",
+        Data::User(User {
+            text: "fix bug".into(),
+            at: 1000,
+            ..User::default()
+        }),
+    );
+    push(
+        "r/1",
+        Data::Reasoning(Reasoning {
+            text: "checking".into(),
+            at: 1100,
+        }),
+    );
+    push(
+        "c/1",
+        Data::Call(Box::new(Call {
+            tool: ToolKind::EDIT,
+            name: "Edit".into(),
+            subject: "src/a.rs".into(),
+            status: CallStatus::DONE,
+            diff: Some(Diff {
+                added: 4,
+                removed: 1,
+                patch: "+a".into(),
+                truncated: false,
+            }),
+            started: 1200,
+            ended: 1300,
+            ..Call::default()
+        })),
+    );
+    push(
+        "c/2",
+        Data::Call(Box::new(Call {
+            tool: ToolKind::EDIT,
+            name: "Edit".into(),
+            subject: "src/a.rs".into(),
+            status: CallStatus::DONE,
+            started: 1400,
+            ended: 1500,
+            ..Call::default()
+        })),
+    );
+    push(
+        "c/3",
+        Data::Call(Box::new(Call {
+            tool: ToolKind::READ,
+            name: "Read".into(),
+            subject: "src/b.rs".into(),
+            status: CallStatus::DONE,
+            started: 1600,
+            ended: 1700,
+            ..Call::default()
+        })),
+    );
+    push(
+        "card/1",
+        Data::Card(Card {
+            module: "mod".into(),
+            screen: "scr".into(),
+            text: "card 1".into(),
+            run: "u/1".into(),
+            at: 1750,
+            by_agent: true,
+            ..Card::default()
+        }),
+    );
+    push(
+        "a/1",
+        Data::Assistant(Assistant {
+            text: "Fixed it.".into(),
+            at: 1800,
+            ..Assistant::default()
+        }),
+    );
+    push(
+        "e/1",
+        Data::End(End {
+            outcome: Outcome::ANSWERED,
+            harness: "claude".into(),
+            model: "opus".into(),
+            usage: Some(Usage {
+                input: 100,
+                output: 50,
+                ..Usage::default()
+            }),
+            context: Some(Context {
+                used: 150,
+                size: 200_000,
+            }),
+            at: 1900,
+            ..End::default()
+        }),
+    );
+
+    // Run 2: silent NO_REPLY run with a card, a non-quiet notice, and a subagent call tree with a waiting child.
+    push(
+        "attn/2",
+        Data::Attn(Attn {
+            text: "check inbox".into(),
+            at: 2000,
+            ..Attn::default()
+        }),
+    );
+    push(
+        "c/2/parent",
+        Data::Call(Box::new(Call {
+            tool: ToolKind::AGENT,
+            name: "Agent".into(),
+            subject: "sub".into(),
+            status: CallStatus::DONE,
+            started: 2100,
+            ended: 2300,
+            ..Call::default()
+        })),
+    );
+    push(
+        "c/2/child",
+        Data::Call(Box::new(Call {
+            tool: ToolKind::EXECUTE,
+            name: "Bash".into(),
+            subject: "rm -rf".into(),
+            status: CallStatus::RUNNING,
+            parent: "c/2/parent".into(),
+            approval: Some(Approval {
+                state: ApprovalState::WAITING,
+                ..Approval::default()
+            }),
+            started: 2150,
+            ..Call::default()
+        })),
+    );
+    push(
+        "n/2/info",
+        Data::Notice(Notice {
+            event: NoticeEvent::INFO,
+            text: "info note".into(),
+            at: 2200,
+            ..Notice::default()
+        }),
+    );
+    push(
+        "card/2",
+        Data::Card(Card {
+            module: "mod".into(),
+            screen: "scr".into(),
+            text: "silent card".into(),
+            run: "attn/2".into(),
+            at: 2250,
+            ..Card::default()
+        }),
+    );
+    push(
+        "e/2",
+        Data::End(End {
+            outcome: Outcome::NO_REPLY,
+            at: 2400,
+            ..End::default()
+        }),
+    );
+
+    // Run 3: lone non-folded call, taken-back reasoning, subagent parent + child, failed end.
+    push(
+        "u/3",
+        Data::User(User {
+            text: "next".into(),
+            at: 3000,
+            ..User::default()
+        }),
+    );
+    push(
+        "r/3/empty",
+        Data::Reasoning(Reasoning {
+            text: String::new(),
+            at: 3050,
+        }),
+    );
+    push(
+        "c/3/lone",
+        Data::Call(Box::new(Call {
+            tool: ToolKind::SEARCH,
+            name: "Grep".into(),
+            subject: "foo".into(),
+            status: CallStatus::DONE,
+            started: 3100,
+            ended: 3150,
+            ..Call::default()
+        })),
+    );
+    push(
+        "c/3/parent",
+        Data::Call(Box::new(Call {
+            tool: ToolKind::AGENT,
+            name: "Agent".into(),
+            subject: "helper".into(),
+            status: CallStatus::DONE,
+            started: 3200,
+            ended: 3400,
+            ..Call::default()
+        })),
+    );
+    push(
+        "c/3/child",
+        Data::Call(Box::new(Call {
+            tool: ToolKind::READ,
+            name: "Read".into(),
+            subject: "lib.rs".into(),
+            status: CallStatus::DONE,
+            parent: "c/3/parent".into(),
+            started: 3250,
+            ended: 3300,
+            ..Call::default()
+        })),
+    );
+    push(
+        "e/3",
+        Data::End(End {
+            outcome: Outcome::FAILED,
+            failure: Some(Failure::new(FailureKind::AttnFailed, "boom")),
+            at: 3500,
+            ..End::default()
+        }),
+    );
+
+    // Run 4: open tail run with a running call (must stay unfolded!).
+    push(
+        "u/4",
+        Data::User(User {
+            text: "still running".into(),
+            at: 4000,
+            ..User::default()
+        }),
+    );
+    push(
+        "c/4/1",
+        Data::Call(Box::new(Call {
+            tool: ToolKind::READ,
+            name: "Read".into(),
+            subject: "x.rs".into(),
+            status: CallStatus::DONE,
+            started: 4100,
+            ended: 4150,
+            ..Call::default()
+        })),
+    );
+    push(
+        "c/4/2",
+        Data::Call(Box::new(Call {
+            tool: ToolKind::EXECUTE,
+            name: "Bash".into(),
+            subject: "cargo test".into(),
+            status: CallStatus::RUNNING,
+            started: 4200,
+            ..Call::default()
+        })),
+    );
+
+    chat.commit(Batch {
+        entries,
+        desired: Some(Desired {
+            harness: "claude".into(),
+            ..Desired::default()
+        }),
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+
+    let before_restart = rows_of(
+        &chat,
+        Query {
+            limit: 40,
+            ..Query::default()
+        },
+    )
+    .await;
+    log.close().await;
+
+    let log = open(folder.path()).unwrap();
+    let chat = log.chat("complex");
+    let full = rows_of(
+        &chat,
+        Query {
+            limit: 40,
+            ..Query::default()
+        },
+    )
+    .await;
+    assert_eq!(full, before_restart);
+
+    let summary: Vec<(&str, &str)> = full
+        .iter()
+        .map(|row| (row["_tag"].as_str().unwrap(), row["id"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            ("user", "u/1"),
+            ("work", "w3"),
+            ("assistant", "a/1"),
+            ("turn", "e/1"),
+            ("card", "card/1"),
+            ("call", "c/2/parent"),
+            ("notice", "n/2/info"),
+            ("card", "card/2"),
+            ("user", "u/3"),
+            ("call", "c/3/lone"),
+            ("call", "c/3/parent"),
+            ("end", "e/3"),
+            ("user", "u/4"),
+            ("call", "c/4/1"),
+            ("call", "c/4/2"),
+        ]
+    );
+
+    let work = &full[1];
+    assert_eq!(work["calls"], serde_json::json!({ "edit": 2, "read": 1 }));
+    assert_eq!(work["files"], 1);
+    assert_eq!(work["ms"], 500);
+    assert_eq!(full[3]["ms"], 900);
+    assert_eq!(full[3]["at"], 1900);
+    assert_eq!(full[5]["waiting"], 1);
+    assert_eq!(full[5]["calls"], serde_json::json!({ "execute": 1 }));
+    assert_eq!(full[10]["calls"], serde_json::json!({ "read": 1 }));
+    assert_eq!(full[11]["outcome"], "failed");
+    assert_eq!(full[14]["status"], "running");
+
+    for (limit, expected_pages) in [(1, 4), (5, 2), (40, 1)] {
+        let mut collected: Vec<Value> = Vec::new();
+        let mut to = 0;
+        let mut pages = 0;
+        loop {
+            let page = read_rows(
+                &chat,
+                Query {
+                    to,
+                    limit,
+                    ..Query::default()
+                },
+            )
+            .await
+            .unwrap();
+            pages += 1;
+            let mut parsed: Vec<Value> = page
+                .rows
+                .into_iter()
+                .map(|row| serde_json::from_str(row.json.get()).unwrap())
+                .collect();
+            parsed.append(&mut collected);
+            collected = parsed;
+            if page.before == 0 {
+                break;
+            }
+            to = page.before;
+        }
+        assert_eq!(pages, expected_pages, "page count for limit={limit}");
+        assert_eq!(collected, full, "paged rows differed at limit={limit}");
+    }
+
+    let unfolded = rows_of(
+        &chat,
+        Query {
+            from: work["from"].as_i64().unwrap(),
+            to: work["to"].as_i64().unwrap(),
+            work: work["id"].as_str().unwrap().into(),
+            ..Query::default()
+        },
+    )
+    .await;
+    let unfolded_ids: Vec<&str> = unfolded
+        .iter()
+        .map(|row| row["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(unfolded_ids, ["r/1", "c/1", "c/2", "c/3"]);
+    log.close().await;
+}

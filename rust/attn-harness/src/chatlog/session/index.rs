@@ -32,7 +32,7 @@ const CREATE_INDEX_SQL: &str = "CREATE TABLE IF NOT EXISTS chat_row_index_v1 (
 ) STRICT";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(in super::super) struct UserMeta {
+pub(crate) struct UserMeta {
     #[serde(default, skip_serializing_if = "is_default")]
     pub taken_back: bool,
     #[serde(default, skip_serializing_if = "is_default")]
@@ -46,7 +46,7 @@ pub(in super::super) struct UserMeta {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(in super::super) struct NoticeMeta {
+pub(crate) struct NoticeMeta {
     pub event: NoticeEvent,
     #[serde(default, skip_serializing_if = "is_default")]
     pub at: i64,
@@ -69,7 +69,7 @@ pub(in super::super) struct NoticeMeta {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(in super::super) struct CallExtra {
+pub(crate) struct CallExtra {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub edit_subject: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -78,7 +78,7 @@ pub(in super::super) struct CallExtra {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "k")]
-pub(in super::super) enum EntryMeta {
+pub(crate) enum EntryMeta {
     #[serde(rename = "u")]
     User(Box<UserMeta>),
     #[serde(rename = "t")]
@@ -258,6 +258,45 @@ impl EntryMeta {
                 context_used: end.context.map(|context| context.used),
                 context_size: end.context.map(|context| context.size),
             },
+        }
+    }
+
+    pub(crate) fn is_taken_back(&self) -> bool {
+        match self {
+            EntryMeta::User(user) => user.taken_back,
+            EntryMeta::Assistant { taken_back, .. } | EntryMeta::Reasoning { taken_back, .. } => {
+                *taken_back
+            }
+            _ => false,
+        }
+    }
+
+    pub(crate) fn started_at(&self) -> i64 {
+        match self {
+            EntryMeta::User(user) => user.at,
+            EntryMeta::Attn { at, .. }
+            | EntryMeta::Assistant { at, .. }
+            | EntryMeta::Reasoning { at, .. } => *at,
+            EntryMeta::Call { started, .. } => *started,
+            EntryMeta::Notice(_) | EntryMeta::End { .. } | EntryMeta::Card { .. } => 0,
+        }
+    }
+
+    pub(crate) fn call_edit_subject(&self) -> &str {
+        match self {
+            EntryMeta::Call {
+                extra: Some(extra), ..
+            } => &extra.edit_subject,
+            _ => "",
+        }
+    }
+
+    pub(crate) fn call_parent(&self) -> &str {
+        match self {
+            EntryMeta::Call {
+                extra: Some(extra), ..
+            } => &extra.parent,
+            _ => "",
         }
     }
 }
@@ -486,7 +525,7 @@ pub(super) fn load_documents(db: &Connection) -> Result<LoadedDocuments> {
                SELECT max(b.seq) FROM document_contents b
                WHERE b.document = d.id AND b.is_base = 1
            )
-         ORDER BY d.id ASC, dc.seq ASC",
+         ORDER BY d.kind ASC, d.key ASC, d.id ASC, dc.seq ASC",
     )?;
     let mut out = LoadedDocuments {
         rows: Vec::new(),
@@ -577,67 +616,6 @@ pub(super) fn batch_entries(db: &Connection, ids: &[EntryId]) -> Result<HashMap<
             if let Some(entry_row) = decode_entry_record(&record)? {
                 found.insert(entry_id, entry_row);
             }
-        }
-    }
-    Ok(found)
-}
-
-pub(super) fn batch_row_docs(db: &Connection, keys: &[&str]) -> Result<HashMap<String, Row>> {
-    let mut found = HashMap::with_capacity(keys.len());
-    if keys.is_empty() {
-        return Ok(found);
-    }
-    for chunk in keys.chunks(SQL_BATCH) {
-        let placeholders = vec!["?"; chunk.len()].join(",");
-        let sql = format!(
-            "SELECT d.id, d.key, dc.is_base, dc.content
-             FROM documents d
-             JOIN document_contents dc ON dc.document = d.id
-             WHERE d.kind = 'chat.row'
-               AND d.scope = 'conversation'
-               AND d.owner = ?1
-               AND d.retired_at IS NULL
-               AND d.key IN ({placeholders})
-               AND dc.seq >= (
-                   SELECT max(b.seq) FROM document_contents b
-                   WHERE b.document = d.id AND b.is_base = 1
-               )
-             ORDER BY d.id ASC, dc.seq ASC"
-        );
-        let mut stmt = db.prepare(&sql)?;
-        let mut params: Vec<rusqlite::types::Value> = Vec::with_capacity(chunk.len() + 1);
-        params.push(rusqlite::types::Value::Integer(ROOT_CONVERSATION.0 as i64));
-        for &key in chunk {
-            params.push(rusqlite::types::Value::Text(key.to_owned()));
-        }
-        let mut rows = stmt.query(params_from_iter(params))?;
-        let mut current: Option<(i64, String, String, Vec<String>)> = None;
-        while let Some(row) = rows.next()? {
-            let doc_id: i64 = row.get(0)?;
-            let key: String = row.get(1)?;
-            let is_base: i64 = row.get(2)?;
-            let content: String = row.get(3)?;
-            if let Some((prev_id, prev_key, prev_base, prev_deltas)) = current.take() {
-                if prev_id == doc_id {
-                    let mut deltas = prev_deltas;
-                    let mut base = prev_base;
-                    if is_base != 0 {
-                        base = content;
-                        deltas.clear();
-                    } else {
-                        deltas.push(content);
-                    }
-                    current = Some((prev_id, prev_key, base, deltas));
-                    continue;
-                }
-                let doc: RowDoc = decode_doc(&prev_base, &prev_deltas)?;
-                found.insert(prev_key, doc.kept);
-            }
-            current = Some((doc_id, key, content, Vec::new()));
-        }
-        if let Some((_, key, base, deltas)) = current {
-            let doc: RowDoc = decode_doc(&base, &deltas)?;
-            found.insert(key, doc.kept);
         }
     }
     Ok(found)

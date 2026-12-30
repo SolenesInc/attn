@@ -1,10 +1,12 @@
 use serde_json::value::to_raw_value;
 
-use super::project::{Hiding, RunStart, call_row};
-use super::source::READ_PAGE;
+use super::project::{
+    Hiding, MetaEntry, PlanOptions, PlannedRow, RunStart, TextsMeta, call_row, materialize_rows,
+    plan_rows,
+};
 use super::{Options, PAGE_ROWS, Page, Row, rows};
 use crate::Error;
-use crate::chatlog::{Chat, Data, Entry, Kind, Outcome, Texts};
+use crate::chatlog::{Chat, Data, EntryMeta, Kind, NEWEST, Outcome, PageView, Speech};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Query {
@@ -20,119 +22,188 @@ pub async fn read_rows(chat: &Chat, query: Query) -> Result<Page, Error> {
     if query.waiting {
         return waiting_rows(chat).await;
     }
-    let (mut over, mut hides, mut tail) = run_at(chat, query.to).await?;
-    over |= chat.is_branch();
-    let bots_own = tail.bots_own;
     if query.from != 0 {
-        let entries = span(chat, query.from, query.to).await?;
-        if !query.work.is_empty() && hides == Hiding::All {
-            hides = Hiding::Nothing;
-        }
-        let options = Options {
-            over,
-            live: false,
-            run: run_before(chat, query.from).await?,
-            bots_own,
-            hides,
-            tail,
-            work: query.work,
-        };
-        return Ok(Page {
-            rows: rows(&entries, &options),
-            before: 0,
-        });
+        return read_span(chat, query).await;
     }
     let limit = usize::try_from(query.limit).unwrap_or(0);
     let limit = if limit == 0 { PAGE_ROWS } else { limit };
-    let mut found: Vec<Row> = Vec::new();
-    let mut run: Vec<Entry> = Vec::new();
-    let mut project = |run: &mut Vec<Entry>, found: &mut Vec<Row>| {
-        run.reverse();
-        let options = Options {
-            over,
-            bots_own,
-            hides,
-            tail: std::mem::take(&mut tail),
-            ..Options::default()
-        };
-        found.splice(0..0, rows(run, &options));
-        run.clear();
-        (over, hides) = (false, Hiding::Nothing);
-    };
-    let mut next = after(query.to);
-    loop {
-        let page = chat.page(next, READ_PAGE).await?;
-        let Some(oldest) = page.entries.first() else {
-            break;
-        };
-        next = oldest.seq;
-        for entry in page.entries.into_iter().rev() {
-            if entry.data.kind() == Kind::End && !run.is_empty() {
-                project(&mut run, &mut found);
-                if found.len() >= limit {
-                    return Ok(Page {
-                        rows: found,
-                        before: entry.seq,
-                    });
+    let to = query.to;
+    let ((chunks, before), entries) = chat
+        .load_selected(move |page| {
+            let bots_own = page.head().desired.bot;
+            let (mut over, mut hides, mut tail) = run_at_meta(page, to, bots_own);
+            over |= page.is_branch();
+
+            let mut chunks: Vec<Vec<PlannedRow>> = Vec::new();
+            let mut total_rows = 0usize;
+            let mut needed = Vec::new();
+            let mut run: Vec<MetaEntry<'_>> = Vec::new();
+            let mut project = |run: &mut Vec<MetaEntry<'_>>| -> usize {
+                run.reverse();
+                let options = PlanOptions {
+                    over,
+                    bots_own,
+                    hides,
+                    tail: std::mem::take(&mut tail),
+                };
+                let planned = plan_rows(run, &options, &mut needed);
+                total_rows += planned.len();
+                chunks.push(planned);
+                run.clear();
+                (over, hides) = (false, Hiding::Nothing);
+                total_rows
+            };
+
+            let start_before = after(to);
+            let mut before = 0i64;
+            for (seq, id, kind, meta) in page.before(start_before) {
+                if kind == Kind::End && !run.is_empty() && project(&mut run) >= limit {
+                    before = seq;
+                    break;
                 }
+                run.push(MetaEntry {
+                    seq,
+                    id,
+                    kind,
+                    meta,
+                    strip_card_run: false,
+                });
             }
-            run.push(entry);
-        }
+            if before == 0 {
+                project(&mut run);
+            }
+            ((chunks, before), needed)
+        })
+        .await?;
+
+    let mut rows = Vec::new();
+    for chunk in chunks.into_iter().rev() {
+        rows.extend(materialize_rows(chunk, &entries));
     }
-    project(&mut run, &mut found);
+    Ok(Page { rows, before })
+}
+
+struct SpanPlan {
+    over: bool,
+    bots_own: bool,
+    hides: Hiding,
+    tail: TextsMeta,
+    run_entry: i64,
+    run_at: i64,
+    run_speech: Speech,
+    run_texts: TextsMeta,
+    span_seqs: Vec<i64>,
+}
+
+async fn read_span(chat: &Chat, query: Query) -> Result<Page, Error> {
+    let from = query.from;
+    let to = query.to;
+    let work = query.work;
+    let has_work = !work.is_empty();
+    let (plan, entries) = chat
+        .load_selected(move |page| {
+            let bots_own = page.head().desired.bot;
+            let (mut over, mut hides, tail) = run_at_meta(page, to, bots_own);
+            over |= page.is_branch();
+            if has_work && hides == Hiding::All {
+                hides = Hiding::Nothing;
+            }
+            let (run_entry, run_at) = match page.run_start(from) {
+                Some((seq, _, _, meta)) => (seq, meta.started_at()),
+                None => (0, 0),
+            };
+            let run_speech = page.speech_before(from);
+            let run_texts = texts_before_meta(page, from, bots_own);
+
+            let mut span_seqs: Vec<i64> = page
+                .before(after(to))
+                .take_while(|(seq, _, _, _)| *seq >= from)
+                .map(|(seq, _, _, _)| seq)
+                .collect();
+            span_seqs.reverse();
+
+            let mut needed = span_seqs.clone();
+            tail.needed_seqs(&mut needed);
+            run_texts.needed_seqs(&mut needed);
+            let plan = SpanPlan {
+                over,
+                bots_own,
+                hides,
+                tail,
+                run_entry,
+                run_at,
+                run_speech,
+                run_texts,
+                span_seqs,
+            };
+            (plan, needed)
+        })
+        .await?;
+
+    let span_entries: Vec<_> = plan
+        .span_seqs
+        .into_iter()
+        .filter_map(|seq| entries.get(&seq).cloned())
+        .collect();
+    let options = Options {
+        over: plan.over,
+        live: false,
+        run: RunStart {
+            entry: plan.run_entry,
+            at: plan.run_at,
+            speech: plan.run_speech,
+            texts: plan.run_texts.into_texts(&entries),
+        },
+        bots_own: plan.bots_own,
+        hides: plan.hides,
+        tail: plan.tail.into_texts(&entries),
+        work,
+    };
     Ok(Page {
-        rows: found,
+        rows: rows(&span_entries, &options),
         before: 0,
     })
 }
 
 /// What a page is read before so that it ends with the entry at that place, or with the newest for 0.
 fn after(to: i64) -> i64 {
-    if to == 0 { 0 } else { to.wrapping_add(1) }
+    if to <= 0 {
+        NEWEST
+    } else {
+        to.saturating_add(1)
+    }
 }
 
-async fn span(chat: &Chat, from: i64, to: i64) -> Result<Vec<Entry>, Error> {
-    let mut span = Vec::new();
-    let mut next = after(to);
-    loop {
-        let page = chat.page(next, READ_PAGE).await?.entries;
-        let more = page.len() as i64 == READ_PAGE && page[0].seq > from;
-        next = page.first().map_or(0, |oldest| oldest.seq);
-        let wanted = page.into_iter().rev();
-        span.extend(wanted.take_while(|entry| entry.seq >= from));
-        if !more {
-            break;
+fn texts_before_meta(page: &PageView<'_>, before: i64, bots_own: bool) -> TextsMeta {
+    let mut texts = TextsMeta::of(bots_own);
+    if !bots_own {
+        return texts;
+    }
+    for (seq, _, kind, meta) in page.run(before) {
+        if matches!(kind, Kind::Assistant | Kind::Card | Kind::User) {
+            texts.hear(seq, meta, false);
         }
     }
-    span.reverse();
-    Ok(span)
-}
-
-pub(super) async fn run_before(chat: &Chat, before: i64) -> Result<RunStart, Error> {
-    let mut run = RunStart::default();
-    if let Some(entry) = chat.run_before(before).await? {
-        run.learn(&entry);
-    }
-    run.speech = chat.speech_before(before).await?;
-    run.texts = chat.texts_before(before).await?;
-    Ok(run)
+    texts
 }
 
 /// Whether the run that holds the entry at that place has ended, what of it a person does not see, and which of its texts
 /// are messages.
-async fn run_at(chat: &Chat, to: i64) -> Result<(bool, Hiding, Texts), Error> {
+fn run_at_meta(page: &PageView<'_>, to: i64, bots_own: bool) -> (bool, Hiding, TextsMeta) {
     if to != 0
-        && let Some(entry) = chat.first(to, Kind::End).await?
-        && let Data::End(end) = &*entry.data
+        && let Some((seq, _, _, meta)) = page.after(to).find(|(_, _, kind, _)| *kind == Kind::End)
+        && let EntryMeta::End { outcome, .. } = meta
     {
-        let hides = match end.outcome == Outcome::NO_REPLY {
+        let hides = match *outcome == Outcome::NO_REPLY {
             true => Hiding::All,
             false => Hiding::Nothing,
         };
-        return Ok((true, hides, chat.texts_until(&entry).await?));
+        let mut texts = texts_before_meta(page, seq, bots_own);
+        texts.hear(seq, meta, false);
+        return (true, hides, texts);
     }
-    let hides = Hiding::of(&chat.speech().await?);
-    Ok((false, hides, chat.open_texts().await?))
+    let hides = Hiding::of(&page.speech_before(NEWEST));
+    (false, hides, texts_before_meta(page, NEWEST, bots_own))
 }
 
 async fn waiting_rows(chat: &Chat) -> Result<Page, Error> {

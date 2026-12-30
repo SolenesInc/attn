@@ -6,13 +6,16 @@
 
 use std::fs;
 use std::path::Path;
+use std::process::Command;
 use std::sync::Arc;
 
 use attn_harness::Error;
 use attn_harness::chatlog::{
-    Add, AgentWork, Assistant, Batch, Change, Chat, Data, End, Failure, FailureKind, InputState,
-    Log, Next, Outcome, RequestStatus, TaskStep, User, is_storage_failure, rows_in_session,
+    Add, AgentWork, Assistant, Batch, Change, Chat, Data, End, FILE_NAME, Failure, FailureKind,
+    InputState, Log, Next, Outcome, RequestStatus, TaskStep, User, is_storage_failure,
+    rows_in_session,
 };
+use attn_harness::timeline::{Query, read_rows};
 use attn_rt::bus::Logf;
 use attn_rt::files::here;
 use attnx_kernel::SQLITE_SCHEMA_VERSION;
@@ -734,82 +737,180 @@ async fn mapper_state_survives_restart_without_growing_the_session_file() {
     })
     .await
     .unwrap();
-    assert_eq!(chat.state().await.unwrap(), payload(40));
+    log.close().await;
+
+    let log = opened(folder.path());
+    assert_eq!(log.chat("c").state().await.unwrap(), payload(40));
     log.close().await;
 }
 
-#[tokio::test]
-async fn a_session_without_or_with_a_partial_row_index_reads_identically() {
-    let (folder, log) = new_log();
-    let chat = log.chat("c");
-    for round in 1..=6 {
-        chat.commit(Batch {
-            entries: vec![
-                Change::Add(Add {
-                    id: format!("u/{round}"),
-                    data: Data::User(User {
-                        text: format!("prompt {round}"),
-                        at: round * 1000,
-                        ..User::default()
-                    }),
-                }),
-                Change::Add(Add {
-                    id: format!("a/{round}"),
-                    data: Data::Assistant(Assistant {
-                        text: format!("reply {round}"),
-                        at: round * 1000 + 100,
-                        ..Assistant::default()
-                    }),
-                }),
-                Change::Add(Add {
-                    id: format!("e/{round}"),
-                    data: Data::End(End {
-                        outcome: Outcome::ANSWERED,
-                        at: round * 1000 + 200,
-                        ..End::default()
-                    }),
-                }),
-            ],
-            ..Batch::default()
-        })
-        .await
-        .unwrap();
-    }
-    let expected_entries = entries(&chat).await;
-    let expected_tree = chat.tree().await.unwrap();
-    assert_eq!(expected_tree.len(), 6);
-    log.close().await;
+const CRASH_INDEX_HOME: &str = "ATTN_TEST_HOME_CRASH_INDEX";
 
-    let path = folder.path().join("chat-sessions/c.db");
-    let db = Connection::open(&path).unwrap();
-    db.execute("DROP TABLE chat_row_index_v1", []).unwrap();
+fn round_batch(round: i64) -> Batch {
+    Batch {
+        entries: vec![
+            Change::Add(Add {
+                id: format!("u/{round}"),
+                data: Data::User(User {
+                    text: format!("prompt {round}"),
+                    at: round * 1000,
+                    ..User::default()
+                }),
+            }),
+            Change::Add(Add {
+                id: format!("a/{round}"),
+                data: Data::Assistant(Assistant {
+                    text: format!("reply {round}"),
+                    at: round * 1000 + 100,
+                    ..Assistant::default()
+                }),
+            }),
+            Change::Add(Add {
+                id: format!("e/{round}"),
+                data: Data::End(End {
+                    outcome: Outcome::ANSWERED,
+                    at: round * 1000 + 200,
+                    ..End::default()
+                }),
+            }),
+        ],
+        ..Batch::default()
+    }
+}
+
+fn whole_db(path: &Path) -> Vec<String> {
+    let db = Connection::open(path).unwrap();
+    let rows = |sql: &str| -> Vec<String> {
+        let mut query = db.prepare(sql).unwrap();
+        let columns = query.column_count();
+        let rows = query.query_map([], |row| {
+            let values = (0..columns).map(|column| Ok(format!("{:?}", row.get_ref(column)?)));
+            values.collect::<rusqlite::Result<Vec<_>>>()
+        });
+        rows.unwrap().map(|row| row.unwrap().join(" ")).collect()
+    };
+    let mut query = db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+        .unwrap();
+    let tables = query.query_map([], |row| row.get::<_, String>(0)).unwrap();
+    let mut whole = rows("SELECT name, sql FROM sqlite_master ORDER BY name");
+    for table in tables {
+        whole.extend(rows(&format!("SELECT * FROM {}", table.unwrap())));
+    }
+    whole
+}
+
+#[tokio::test]
+async fn a_converted_session_stays_read_only_beside_and_reads_identically() {
+    let home = tempfile::tempdir().unwrap();
+    let db = Connection::open(home.path().join(FILE_NAME)).unwrap();
+    db.execute_batch(include_str!("../testdata/chatlog-of-plays.sql"))
+        .unwrap();
     drop(db);
 
-    let dir = folder.path().to_str().unwrap().to_owned();
+    opened(home.path()).close().await;
+
+    let path = home.path().join("chat-sessions/went-back.db");
+    let before = whole_db(&path);
+    let dir = home.path().to_str().unwrap().to_owned();
     let beside = tokio::task::spawn_blocking(move || {
-        here(|fs| rows_in_session(fs, &dir, "c")).unwrap().unwrap()
+        here(|fs| rows_in_session(fs, &dir, "went-back"))
+            .unwrap()
+            .unwrap()
     })
     .await
     .unwrap();
-    assert_eq!(beside["entry"].len(), expected_entries.len());
+    assert!(!beside["entry"].is_empty());
+    assert_eq!(
+        whole_db(&path),
+        before,
+        "rows_in_session must not mutate a pre-index session file"
+    );
 
-    let log = opened(folder.path());
-    let chat = log.chat("c");
-    assert_eq!(entries(&chat).await, expected_entries);
-    assert_eq!(chat.tree().await.unwrap(), expected_tree);
+    let log = opened(home.path());
+    let chat = log.chat("went-back");
+    let first_entries = entries(&chat).await;
+    let first_tree = chat.tree().await.unwrap();
+    let first_page = read_rows(&chat, Query::default()).await.unwrap();
+    assert_eq!(first_entries.len(), beside["entry"].len());
+    assert!(!first_tree.is_empty());
+    assert!(!first_page.rows.is_empty());
     log.close().await;
 
-    let db = Connection::open(&path).unwrap();
-    db.execute(
-        "DELETE FROM chat_row_index_v1 WHERE entry_id > (SELECT MIN(entry_id) + 2 FROM chat_row_index_v1)",
-        [],
-    )
-    .unwrap();
-    drop(db);
-
-    let log = opened(folder.path());
-    let chat = log.chat("c");
-    assert_eq!(entries(&chat).await, expected_entries);
-    assert_eq!(chat.tree().await.unwrap(), expected_tree);
+    let log = opened(home.path());
+    let chat = log.chat("went-back");
+    assert_eq!(entries(&chat).await, first_entries);
+    assert_eq!(chat.tree().await.unwrap(), first_tree);
+    let second_page = read_rows(&chat, Query::default()).await.unwrap();
+    assert_eq!(
+        second_page
+            .rows
+            .iter()
+            .map(|r| r.json.get())
+            .collect::<Vec<_>>(),
+        first_page
+            .rows
+            .iter()
+            .map(|r| r.json.get())
+            .collect::<Vec<_>>()
+    );
     log.close().await;
+}
+
+#[test]
+fn a_commit_cut_off_before_indexing_reads_identically_on_restart() {
+    if let Ok(home) = std::env::var(CRASH_INDEX_HOME) {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        rt.block_on(async {
+            let log = opened(Path::new(&home));
+            log.chat("c").commit(round_batch(4)).await.unwrap();
+            log.close().await;
+        });
+        return;
+    }
+
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (folder, log) = new_log();
+    rt.block_on(async {
+        let chat = log.chat("c");
+        for round in 1..=3 {
+            chat.commit(round_batch(round)).await.unwrap();
+        }
+        log.close().await;
+    });
+
+    let status = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "a_commit_cut_off_before_indexing_reads_identically_on_restart",
+            "--exact",
+        ])
+        .env(CRASH_INDEX_HOME, folder.path())
+        .env("ATTN_CRASH_AT", "chat-row-index")
+        .output()
+        .unwrap()
+        .status;
+    assert!(!status.success(), "child should crash at chat-row-index");
+
+    let beside = here(|fs| rows_in_session(fs, folder.path().to_str().unwrap(), "c"))
+        .unwrap()
+        .unwrap();
+    assert_eq!(beside["entry"].len(), 12);
+
+    rt.block_on(async {
+        let log = opened(folder.path());
+        let chat = log.chat("c");
+        assert_eq!(entries(&chat).await.len(), 12);
+        assert_eq!(chat.tree().await.unwrap().len(), 4);
+        let page = read_rows(&chat, Query::default()).await.unwrap();
+        let row_ids: Vec<&str> = page.rows.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(
+            row_ids,
+            [
+                "u/1", "a/1", "e/1", "u/2", "a/2", "e/2", "u/3", "a/3", "e/3", "u/4", "a/4", "e/4",
+            ]
+        );
+        chat.commit(round_batch(5)).await.unwrap();
+        assert_eq!(chat.tree().await.unwrap().len(), 5);
+        log.close().await;
+    });
 }

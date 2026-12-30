@@ -10,21 +10,18 @@ use attn_rt::CancelCtx;
 use tokio::sync::{Mutex, watch};
 
 use super::present::{optional, truthy};
-use super::project::{Hiding, RunStart, author};
-use super::rows::run_before;
+use super::project::{Hiding, MetaEntry, RunStart, TextsMeta, author, shown_silent_meta};
 use super::{
     Options, Timeline, WINDOW_MAX, WINDOW_MIN, change, conversation, diff, nonzero, rows, start,
 };
 use crate::Error;
 use crate::chat_commands::is_builtin_command;
 use crate::chatlog::{
-    self, Applied, BackgroundTask, Chat, CompactTrigger, Data, Desired, End, Entry, Failure, Input,
-    Notice, NoticeEvent, Outcome, Read, SlashCommands, TreeAt, Usage,
+    self, Applied, BackgroundTask, Card, Chat, CompactTrigger, Data, Desired, End, Entry,
+    EntryMeta, Failure, Input, Kind, NEWEST, Notice, NoticeEvent, Outcome, PageView, Read,
+    SlashCommands, Speech, TreeAt, Usage,
 };
 use crate::harness::TurnUse;
-
-/// How many entries one read of the log takes when the timeline pages through it.
-pub(super) const READ_PAGE: i64 = 256;
 
 /// From a harness, its model and the size of its context to the size at which it compacts.
 pub type CompactThreshold = Arc<dyn Fn(&str, &str, i64) -> i64 + Send + Sync>;
@@ -92,8 +89,8 @@ struct Source {
 impl Source {
     async fn open(&mut self) -> Result<Load, Error> {
         let harnesses = self.harnesses.clone();
-        let view = View::open(&self.chat, &self.session, harnesses).await?;
-        let timeline = view.timeline(&self.chat).await?;
+        let (view, stored) = View::open(&self.chat, &self.session, harnesses).await?;
+        let timeline = view.timeline_with(stored);
         let bytes = start(&timeline)?;
         self.shown = Some((view, timeline));
         Ok(Load { bytes, fresh: true })
@@ -167,75 +164,307 @@ struct Compacting {
     cause: CompactTrigger,
 }
 
-impl View {
-    async fn open(chat: &Chat, session: &str, harnesses: Harnesses) -> Result<View, Error> {
-        let newest = chat.page(0, 1).await?;
-        let mut view = View {
-            conversation: conversation(session, newest.turned_at),
-            turned_at: newest.turned_at,
-            harnesses,
-            position: newest.position,
-            newest: newest.entries.last().map_or(0, |entry| entry.seq),
-            desired: newest.desired,
-            applied: newest.applied,
-            applied_agent_runs: newest.applied_agent_runs,
-            background: newest.background,
-            tree: newest.tree,
-            pick_failure: newest.pick_failure,
-            ..View::default()
+struct OpenPlan {
+    turned_at: i64,
+    position: i64,
+    newest: i64,
+    desired: Desired,
+    applied: Applied,
+    applied_agent_runs: bool,
+    background: Vec<BackgroundTask>,
+    tree: TreeAt,
+    pick_failure: Option<Failure>,
+    tokens: HashMap<i64, i64>,
+    context: i64,
+    context_at: i64,
+    compacted_at: i64,
+    sized_end: Option<(i64, i64)>,
+    compacting: Option<Compacting>,
+    stops: Vec<(i64, i64)>,
+    commands_notice: Option<i64>,
+    run: RunPlan,
+    window: Vec<(i64, bool)>,
+    before: i64,
+    window_run: RunPlan,
+}
+
+struct RunPlan {
+    entry: i64,
+    at: i64,
+    speech: Speech,
+    texts: TextsMeta,
+}
+
+impl RunPlan {
+    fn from_view(view: &PageView<'_>, before: i64, bots_own: bool) -> RunPlan {
+        let (entry, at) = match view.run_start(before) {
+            Some((seq, _, _, meta)) => (seq, meta.started_at()),
+            None => (0, 0),
         };
-        if view.turned_at != 0 {
-            for entry in chat.every_end().await?.entries {
-                view.count(&entry);
+        let speech = view.speech_before(before);
+        let mut texts = TextsMeta::of(bots_own);
+        if bots_own {
+            for (seq, _, kind, meta) in view.run(before) {
+                if matches!(kind, Kind::Assistant | Kind::Card | Kind::User) {
+                    texts.hear(seq, meta, false);
+                }
             }
         }
-        for entry in chat.marks(view.newest + 1).await?.entries {
-            view.learn(&entry);
+        RunPlan {
+            entry,
+            at,
+            speech,
+            texts,
         }
-        view.refresh_commands();
-        view.run = run_before(chat, view.newest + 1).await?;
-        view.open_window(chat).await?;
-        view.window_run = run_before(chat, view.before + 1).await?;
-        Ok(view)
     }
 
-    /// Reads back to the newest WINDOW_MIN entries that show. It holds every entry of an open run that shows nothing yet,
-    /// because one word makes them all show.
-    async fn open_window(&mut self, chat: &Chat) -> Result<(), Error> {
-        let mut back = Backwards {
-            open: true,
-            ..Backwards::default()
-        };
-        let mut silent = self.run.speech.waits();
-        let (mut next, mut size) = (self.newest + 1, WINDOW_MIN as i64);
-        'reading: while next > 1 {
-            let page = chat.page(next, size).await?;
-            size = READ_PAGE;
-            let Some(oldest) = page.entries.first() else {
-                break;
-            };
-            next = oldest.seq;
-            for entry in page.entries.into_iter().rev() {
-                if let Data::End(end) = &*entry.data {
-                    back.close_run();
-                    silent = end.outcome == Outcome::NO_REPLY;
-                }
-                if back.showing >= WINDOW_MIN {
-                    self.before = entry.seq;
-                    break 'reading;
-                }
-                if silent {
-                    back.run.push(entry);
-                } else {
-                    back.window.push(entry);
-                    back.showing += 1;
-                }
-            }
+    fn into_run_start(self, entries: &HashMap<i64, Entry>) -> RunStart {
+        RunStart {
+            entry: self.entry,
+            at: self.at,
+            speech: self.speech,
+            texts: self.texts.into_texts(entries),
         }
-        back.close_run();
-        back.window.reverse();
-        self.window = back.window;
-        Ok(())
+    }
+}
+
+impl View {
+    async fn open(
+        chat: &Chat,
+        session: &str,
+        harnesses: Harnesses,
+    ) -> Result<(View, Vec<Input>), Error> {
+        let (plan, entries, stored) = chat
+            .load_selected_with_stored(move |page| {
+                let head = page.head();
+                let newest = page.before(NEWEST).next().map_or(0, |(seq, _, _, _)| seq);
+                let desired = head.desired.clone();
+                let applied = head.applied.clone();
+                let active_harness = match desired.harness.is_empty() {
+                    true => applied.harness.as_str(),
+                    false => desired.harness.as_str(),
+                };
+                let left = |harness: &str| {
+                    !active_harness.is_empty() && !harness.is_empty() && active_harness != harness
+                };
+
+                let mut tokens = HashMap::new();
+                if head.turned_at != 0 {
+                    for (seq, meta) in page.all_ends() {
+                        if let EntryMeta::End { spent, .. } = meta {
+                            tokens.insert(seq, *spent);
+                        }
+                    }
+                }
+
+                let mut stops = Vec::new();
+                let mut context = 0i64;
+                let mut context_at = 0i64;
+                let mut compacted_at = 0i64;
+                let mut sized_end: Option<(i64, i64)> = None;
+                let mut compacting: Option<Compacting> = None;
+                let mut commands_notice: Option<i64> = None;
+                for (seq, _, _, meta) in page.after(0) {
+                    if seq > newest {
+                        break;
+                    }
+                    match meta {
+                        EntryMeta::End {
+                            spent,
+                            context_used,
+                            context_size,
+                            ..
+                        } => {
+                            tokens.insert(seq, *spent);
+                            stops.clear();
+                            if let (Some(used), Some(size)) = (*context_used, *context_size)
+                                && seq >= context_at
+                            {
+                                (context, context_at) = (used, seq);
+                                if size > 0 {
+                                    sized_end = Some((seq, size));
+                                }
+                            }
+                        }
+                        EntryMeta::Notice(notice) => {
+                            if notice.compacting
+                                && let Some(cause) = &notice.compaction_trigger
+                            {
+                                compacting = Some(Compacting {
+                                    seq,
+                                    since: notice.at,
+                                    cause: cause.clone(),
+                                });
+                            } else {
+                                compacting.take_if(|c| c.seq == seq);
+                                if notice.event == NoticeEvent::COMPACTED && seq >= compacted_at {
+                                    compacted_at = seq;
+                                    if notice.compaction_after > 0 && seq >= context_at {
+                                        (context, context_at) = (notice.compaction_after, seq);
+                                    }
+                                }
+                            }
+                            if notice.is_stop {
+                                stops.push((seq, notice.at));
+                            }
+                            if let Some(harness) = &notice.commands_harness
+                                && !left(harness)
+                            {
+                                commands_notice = Some(seq);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+
+                let run = RunPlan::from_view(page, newest + 1, desired.bot);
+
+                let mut window: Vec<(i64, bool)> = Vec::with_capacity(WINDOW_MIN);
+                let mut silent_run: Vec<MetaEntry<'_>> = Vec::new();
+                let mut showing = 0usize;
+                let mut open = true;
+                let mut silent = run.speech.waits();
+                let mut before = 0i64;
+                let close_silent = |silent_run: &mut Vec<MetaEntry<'_>>,
+                                    window: &mut Vec<(i64, bool)>,
+                                    showing: &mut usize,
+                                    open: &mut bool| {
+                    silent_run.reverse();
+                    let shows = shown_silent_meta(silent_run);
+                    *showing += shows.len();
+                    if *open {
+                        for entry in silent_run.drain(..).rev() {
+                            window.push((entry.seq, false));
+                        }
+                    } else {
+                        silent_run.clear();
+                        for entry in shows.into_iter().rev() {
+                            window.push((entry.seq, entry.strip_card_run));
+                        }
+                    }
+                    *open = false;
+                };
+                for (seq, id, kind, meta) in page.before(newest + 1) {
+                    if let EntryMeta::End { outcome, .. } = meta {
+                        close_silent(&mut silent_run, &mut window, &mut showing, &mut open);
+                        silent = *outcome == Outcome::NO_REPLY;
+                    }
+                    if showing >= WINDOW_MIN {
+                        before = seq;
+                        break;
+                    }
+                    if silent {
+                        silent_run.push(MetaEntry {
+                            seq,
+                            id,
+                            kind,
+                            meta,
+                            strip_card_run: false,
+                        });
+                    } else {
+                        window.push((seq, false));
+                        showing += 1;
+                    }
+                }
+                close_silent(&mut silent_run, &mut window, &mut showing, &mut open);
+                window.reverse();
+
+                let window_run = RunPlan::from_view(page, before + 1, desired.bot);
+
+                let mut needed = Vec::with_capacity(window.len() + 6);
+                for &(seq, _) in &window {
+                    needed.push(seq);
+                }
+                if let Some((seq, _)) = sized_end {
+                    needed.push(seq);
+                }
+                if let Some(seq) = commands_notice {
+                    needed.push(seq);
+                }
+                run.texts.needed_seqs(&mut needed);
+                window_run.texts.needed_seqs(&mut needed);
+
+                let plan = OpenPlan {
+                    turned_at: head.turned_at,
+                    position: head.position,
+                    newest,
+                    desired,
+                    applied,
+                    applied_agent_runs: page.applied_agent_runs(),
+                    background: head.background.clone(),
+                    tree: page.tree_at(),
+                    pick_failure: head.pick_failure.clone(),
+                    tokens,
+                    context,
+                    context_at,
+                    compacted_at,
+                    sized_end,
+                    compacting,
+                    stops,
+                    commands_notice,
+                    run,
+                    window,
+                    before,
+                    window_run,
+                };
+                (plan, needed)
+            })
+            .await?;
+
+        let window: Vec<Entry> = plan
+            .window
+            .into_iter()
+            .filter_map(|(seq, strip_card_run)| {
+                let mut entry = entries.get(&seq)?.clone();
+                if strip_card_run && let Data::Card(card) = &*entry.data {
+                    entry.data = Arc::new(Data::Card(Card {
+                        run: String::new(),
+                        ..card.clone()
+                    }));
+                }
+                Some(entry)
+            })
+            .collect();
+
+        let mut view = View {
+            conversation: conversation(session, plan.turned_at),
+            turned_at: plan.turned_at,
+            harnesses,
+            position: plan.position,
+            window,
+            before: plan.before,
+            newest: plan.newest,
+            tokens: plan.tokens,
+            context: plan.context,
+            context_at: plan.context_at,
+            compacted_at: plan.compacted_at,
+            compacting: plan.compacting,
+            run: plan.run.into_run_start(&entries),
+            window_run: plan.window_run.into_run_start(&entries),
+            desired: plan.desired,
+            applied: plan.applied,
+            applied_agent_runs: plan.applied_agent_runs,
+            background: plan.background,
+            stops: plan.stops,
+            tree: plan.tree,
+            pick_failure: plan.pick_failure,
+            ..View::default()
+        };
+        if let Some((seq, size)) = plan.sized_end
+            && let Some(entry) = entries.get(&seq)
+            && let Data::End(end) = &*entry.data
+        {
+            view.sized(end, size);
+        }
+        if let Some(seq) = plan.commands_notice
+            && let Some(entry) = entries.get(&seq)
+            && let Data::Notice(notice) = &*entry.data
+            && let Some(commands) = &notice.commands
+        {
+            view.apply_commands(commands);
+        }
+        view.refresh_commands();
+        Ok((view, stored))
     }
 
     fn count(&mut self, entry: &Entry) {
@@ -446,6 +675,10 @@ impl View {
 
     async fn timeline(&self, chat: &Chat) -> Result<Timeline, Error> {
         let inputs = chat.stored().await?;
+        Ok(self.timeline_with(inputs))
+    }
+
+    fn timeline_with(&self, inputs: Vec<Input>) -> Timeline {
         let options = Options {
             live: true,
             run: self.window_run.clone(),
@@ -453,13 +686,13 @@ impl View {
             hides: Hiding::of(&self.run.speech),
             ..Options::default()
         };
-        Ok(Timeline {
+        Timeline {
             conversation: self.conversation.clone(),
             rows: rows(&self.window, &options),
             before: self.before,
             state: self.state(inputs),
             commands: self.commands.clone(),
-        })
+        }
     }
 
     fn state(&self, inputs: Vec<Input>) -> ChatState {
@@ -571,30 +804,6 @@ fn same_commands(a: &[ChatSlashCommand], b: &[ChatSlashCommand]) -> bool {
 
 fn some<T>(list: Vec<T>) -> Option<Vec<T>> {
     (!list.is_empty()).then_some(list)
-}
-
-/// The entries read so far of a window, newest first.
-#[derive(Default)]
-struct Backwards {
-    window: Vec<Entry>,
-    showing: usize,
-    /// The entries of the silent run that is being read.
-    run: Vec<Entry>,
-    /// Whether that run is the open one.
-    open: bool,
-}
-
-impl Backwards {
-    fn close_run(&mut self) {
-        self.run.reverse();
-        let shows = chatlog::shown(&self.run);
-        self.showing += shows.len();
-        if !self.open {
-            self.run = shows;
-        }
-        self.window.extend(self.run.drain(..).rev());
-        self.open = false;
-    }
 }
 
 /// The harness, model and effort that a chat uses, as its composer shows them.

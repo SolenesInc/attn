@@ -66,6 +66,46 @@ impl Speech {
         }
     }
 
+    pub(crate) fn hear_meta(&mut self, meta: &super::EntryMeta) {
+        if let super::EntryMeta::Notice(notice) = meta
+            && notice.event == NoticeEvent::CONTINUED
+            && !self.begun
+        {
+            self.continued = true;
+            self.by_attn = notice.by_attn;
+        }
+        if let super::EntryMeta::Notice(notice) = meta
+            && notice.event == NoticeEvent::HIDDEN
+        {
+            self.hidden = true;
+        }
+        let in_run = matches!(
+            meta,
+            super::EntryMeta::User(_)
+                | super::EntryMeta::Attn { .. }
+                | super::EntryMeta::Assistant { .. }
+                | super::EntryMeta::Reasoning { .. }
+                | super::EntryMeta::Call { .. }
+        );
+        if !in_run {
+            return;
+        }
+        if !self.begun {
+            let attns = matches!(meta, super::EntryMeta::Attn { .. });
+            self.held = matches!(meta, super::EntryMeta::Attn { held: true, .. });
+            self.begun = true;
+            self.by_attn = attns && (self.by_attn || !self.continued);
+        }
+        match meta {
+            super::EntryMeta::User(_) => self.wrote = true,
+            super::EntryMeta::Assistant {
+                has_trim_words: true,
+                ..
+            } => self.words = true,
+            _ => {}
+        }
+    }
+
     /// Holds for a run that attn's input started, and for one that continues such a run.
     pub fn by_attn(&self) -> bool {
         self.begun && self.by_attn

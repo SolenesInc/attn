@@ -12,8 +12,9 @@ mod tree;
 mod writer;
 
 pub use given_up::{STOP_UNSENT, given_back, given_up_end, handed, starts_over, stays, unswitched};
-pub(super) use index::EntryMeta;
+pub(crate) use index::EntryMeta;
 pub(super) use old::Old;
+pub(crate) use reads::PageView;
 pub use rows::{Row as KeptRow, Rows as KeptRows};
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -784,7 +785,10 @@ impl Kept {
         } else if !indexed.is_empty() || !self.pending_index.is_empty() {
             let mut batch = std::mem::take(&mut self.pending_index);
             batch.extend(indexed);
-            index::write_rows(&self.db, &batch)?;
+            attn_foundation::crashpoint::at_blocking("chat-row-index");
+            if index::write_rows(&self.db, &batch).is_err() {
+                self.pending_index = batch;
+            }
         }
         Ok(())
     }

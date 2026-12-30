@@ -13,8 +13,8 @@ use super::{Row, nonzero};
 use crate::RawJson;
 use crate::chatlog::{
     self, Approval, ApprovalChoice, ApprovalState, Author, Call, CallStatus, Card, CompactTrigger,
-    Compaction, Data, End, Entry, Failure, FailureKind, Kind, Notice, NoticeEvent, Outcome, Speech,
-    Texts, ToolKind,
+    Compaction, Data, End, Entry, EntryMeta, Failure, FailureKind, Kind, Notice, NoticeEvent,
+    Outcome, Speech, Texts, ToolKind,
 };
 use crate::names::Named;
 
@@ -197,44 +197,12 @@ fn place(entries: &[Entry], options: &Options) -> (Vec<Placed>, HashMap<String, 
         };
         match &*entry.data {
             Data::User(said) => {
-                let start = said.branch.as_ref();
-                let restored = start.and_then(|start| {
-                    let files = start.files.as_ref()?;
-                    Some(ChatRestored {
-                        changes: files.changed,
-                        after: start.after,
-                    })
-                });
-                let text = match said.shown.is_empty() {
-                    true => &said.text,
-                    false => &said.shown,
-                };
-                placed.row = drawn(&ChatUserRow {
-                    id,
-                    entry: seq,
-                    author: author(Some(&said.author)),
-                    text: text.clone(),
-                    pictures: some_of(&said.pictures),
-                    ask: optional(&said.ask),
-                    at: nonzero(said.at),
-                    versions: some_of(&entry.versions),
-                    restored,
-                    note: start.and_then(|start| optional(&start.note)),
-                    reaction: optional(&said.reaction),
-                    ..ChatUserRow::default()
-                });
+                placed.row = drawn(&user_row(entry, said));
                 placed.message = true;
                 placed.began = said.at;
             }
             Data::Attn(said) => {
-                placed.row = drawn(&ChatAttnRow {
-                    id,
-                    entry: seq,
-                    from: said.from.clone(),
-                    text: said.text.clone(),
-                    at: nonzero(said.at),
-                    ..ChatAttnRow::default()
-                });
+                placed.row = drawn(&attn_row(entry, said));
                 (placed.message, placed.work) = (true, true);
                 placed.began = said.at;
             }
@@ -245,24 +213,10 @@ fn place(entries: &[Entry], options: &Options) -> (Vec<Placed>, HashMap<String, 
                 if placed.text && !chatlog::has_words(&said.text) {
                     continue;
                 }
-                placed.row = drawn(&ChatAssistantRow {
-                    id,
-                    entry: nonzero(seq),
-                    text: said.text.clone(),
-                    streaming,
-                    at: nonzero(said.at),
-                    ..ChatAssistantRow::default()
-                });
+                placed.row = drawn(&assistant_row(entry, said, streaming));
             }
             Data::Reasoning(thought) => {
-                placed.row = drawn(&ChatReasoningRow {
-                    id,
-                    entry: nonzero(seq),
-                    text: thought.text.clone(),
-                    streaming,
-                    at: nonzero(thought.at),
-                    ..ChatReasoningRow::default()
-                });
+                placed.row = drawn(&reasoning_row(entry, thought, streaming));
                 (placed.folds, placed.work) = (true, true);
                 placed.began = thought.at;
             }
@@ -355,6 +309,76 @@ fn messages(entries: &[Entry], options: &Options) -> Vec<bool> {
     texts.join(&options.tail);
     run_to(&mut shows, entries.len(), &texts);
     shows
+}
+
+fn user_row(entry: &Entry, said: &chatlog::User) -> ChatUserRow {
+    let start = said.branch.as_ref();
+    let restored = start.and_then(|start| {
+        let files = start.files.as_ref()?;
+        Some(ChatRestored {
+            changes: files.changed,
+            after: start.after,
+        })
+    });
+    let text = match said.shown.is_empty() {
+        true => &said.text,
+        false => &said.shown,
+    };
+    ChatUserRow {
+        id: entry.id.clone(),
+        entry: entry.seq,
+        author: author(Some(&said.author)),
+        text: text.clone(),
+        pictures: some_of(&said.pictures),
+        ask: optional(&said.ask),
+        at: nonzero(said.at),
+        versions: some_of(&entry.versions),
+        restored,
+        note: start.and_then(|start| optional(&start.note)),
+        reaction: optional(&said.reaction),
+        ..ChatUserRow::default()
+    }
+}
+
+fn attn_row(entry: &Entry, said: &chatlog::Attn) -> ChatAttnRow {
+    ChatAttnRow {
+        id: entry.id.clone(),
+        entry: entry.seq,
+        from: said.from.clone(),
+        text: said.text.clone(),
+        at: nonzero(said.at),
+        ..ChatAttnRow::default()
+    }
+}
+
+fn assistant_row(
+    entry: &Entry,
+    said: &chatlog::Assistant,
+    streaming: Option<bool>,
+) -> ChatAssistantRow {
+    ChatAssistantRow {
+        id: entry.id.clone(),
+        entry: nonzero(entry.seq),
+        text: said.text.clone(),
+        streaming,
+        at: nonzero(said.at),
+        ..ChatAssistantRow::default()
+    }
+}
+
+fn reasoning_row(
+    entry: &Entry,
+    thought: &chatlog::Reasoning,
+    streaming: Option<bool>,
+) -> ChatReasoningRow {
+    ChatReasoningRow {
+        id: entry.id.clone(),
+        entry: nonzero(entry.seq),
+        text: thought.text.clone(),
+        streaming,
+        at: nonzero(thought.at),
+        ..ChatReasoningRow::default()
+    }
 }
 
 fn some_of<T: Clone>(list: &[T]) -> Option<Vec<T>> {
@@ -671,4 +695,591 @@ fn work_row(stretch: &[Placed], next: Option<i64>) -> ChatWorkRow {
         },
         ..ChatWorkRow::default()
     }
+}
+
+/// Metadata-only entry view for planning window selection and fold-aware pagination without reading SQLite payloads.
+#[derive(Clone, Copy)]
+pub(super) struct MetaEntry<'a> {
+    pub seq: i64,
+    pub id: &'a str,
+    pub kind: Kind,
+    pub meta: &'a EntryMeta,
+    pub strip_card_run: bool,
+}
+
+#[derive(Clone, Default)]
+pub(super) struct TextsMeta {
+    pub bots_own: bool,
+    pub outcome: Outcome,
+    pub card: bool,
+    pub reacted: bool,
+    pub newest_seq: i64,
+    pub sent_seq: i64,
+}
+
+impl TextsMeta {
+    pub(super) fn of(bots_own: bool) -> TextsMeta {
+        TextsMeta {
+            bots_own,
+            ..TextsMeta::default()
+        }
+    }
+
+    pub(super) fn hear(&mut self, seq: i64, meta: &EntryMeta, strip_card_run: bool) {
+        match meta {
+            EntryMeta::End { outcome, .. } => self.outcome.clone_from(outcome),
+            EntryMeta::User(user) => self.reacted |= user.reacted,
+            EntryMeta::Card {
+                by_agent, has_run, ..
+            } => self.card |= *by_agent && (*has_run && !strip_card_run),
+            EntryMeta::Assistant {
+                has_words: true,
+                sent,
+                ..
+            } => {
+                if seq > self.newest_seq {
+                    self.newest_seq = seq;
+                }
+                if *sent && seq > self.sent_seq {
+                    self.sent_seq = seq;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub(super) fn join(&mut self, part: &TextsMeta) {
+        self.bots_own |= part.bots_own;
+        if !part.outcome.is_empty() {
+            self.outcome.clone_from(&part.outcome);
+        }
+        self.card |= part.card;
+        self.reacted |= part.reacted;
+        self.newest_seq = self.newest_seq.max(part.newest_seq);
+        self.sent_seq = self.sent_seq.max(part.sent_seq);
+    }
+
+    fn newest(&self) -> Option<i64> {
+        let answered_without_words = self.card || self.reacted;
+        let sent_nothing =
+            self.outcome == Outcome::ANSWERED && self.sent_seq == 0 && !answered_without_words;
+        if self.outcome == Outcome::NO_REPLY {
+            None
+        } else if self.bots_own && !sent_nothing {
+            (self.sent_seq != 0).then_some(self.sent_seq)
+        } else {
+            (self.newest_seq != 0).then_some(self.newest_seq)
+        }
+    }
+
+    fn message(&self, seq: i64, meta: &EntryMeta) -> bool {
+        let EntryMeta::Assistant {
+            has_words, sent, ..
+        } = meta
+        else {
+            return false;
+        };
+        if self.outcome == Outcome::NO_REPLY {
+            false
+        } else if !self.bots_own {
+            true
+        } else if *sent {
+            *has_words
+        } else {
+            self.newest() == Some(seq)
+        }
+    }
+
+    pub(super) fn needed_seqs(&self, out: &mut Vec<i64>) {
+        if !self.bots_own {
+            return;
+        }
+        if self.newest_seq != 0 {
+            out.push(self.newest_seq);
+        }
+        if self.sent_seq != 0 {
+            out.push(self.sent_seq);
+        }
+    }
+
+    pub(super) fn into_texts(self, entries: &HashMap<i64, Entry>) -> Texts {
+        let newest = (self.newest_seq != 0)
+            .then(|| entries.get(&self.newest_seq).cloned())
+            .flatten();
+        let sent = (self.sent_seq != 0)
+            .then(|| entries.get(&self.sent_seq).cloned())
+            .flatten();
+        Texts::from_parts(
+            self.bots_own,
+            self.outcome,
+            self.card,
+            self.reacted,
+            newest,
+            sent,
+        )
+    }
+}
+
+/// Metadata equivalent of `chatlog::shown(run)`.
+pub(super) fn shown_silent_meta<'a>(run: &[MetaEntry<'a>]) -> Vec<MetaEntry<'a>> {
+    let mut asked = HashSet::<&str>::new();
+    let mut shown = Vec::new();
+    for &entry in run.iter().rev() {
+        let mut entry = entry;
+        match entry.meta {
+            EntryMeta::Card { .. } => {
+                entry.strip_card_run = true;
+            }
+            EntryMeta::Notice(_) => {}
+            EntryMeta::Call { waits, .. } => {
+                if !*waits && !asked.contains(entry.id) {
+                    continue;
+                }
+                let parent = entry.meta.call_parent();
+                if !parent.is_empty() {
+                    asked.insert(parent);
+                }
+            }
+            _ => continue,
+        }
+        shown.push(entry);
+    }
+    shown.reverse();
+    shown
+}
+
+fn shown_meta<'a>(entries: &[MetaEntry<'a>], hides: Hiding) -> Vec<MetaEntry<'a>> {
+    let open = entries
+        .iter()
+        .rposition(|entry| entry.kind == Kind::End)
+        .map_or(0, |end| end + 1);
+    let mut kept = Vec::with_capacity(entries.len());
+    let mut run = 0;
+    for (i, entry) in entries[..open].iter().enumerate() {
+        if let EntryMeta::End { outcome, .. } = entry.meta {
+            let ended = &entries[run..=i];
+            if *outcome == Outcome::NO_REPLY {
+                kept.extend(shown_silent_meta(ended));
+            } else {
+                kept.extend_from_slice(ended);
+            }
+            run = i + 1;
+        }
+    }
+    kept.extend_from_slice(&entries[run..open]);
+    match hides {
+        Hiding::All => kept.extend(shown_silent_meta(&entries[open..])),
+        Hiding::Words => kept.extend(
+            entries[open..]
+                .iter()
+                .copied()
+                .filter(|entry| entry.kind != Kind::Assistant),
+        ),
+        Hiding::Nothing => kept.extend_from_slice(&entries[open..]),
+    }
+    kept
+}
+
+#[derive(Default)]
+pub(super) struct PlanOptions {
+    pub over: bool,
+    pub bots_own: bool,
+    pub hides: Hiding,
+    pub tail: TextsMeta,
+}
+
+pub(super) enum PlannedRow {
+    Ready(Row),
+    Fetch(FetchRow),
+}
+
+pub(super) struct FetchRow {
+    seq: i64,
+    run_over: bool,
+    ended_at: i64,
+    held_children: Vec<(ToolKind, i64, bool)>,
+}
+
+enum PlannedKind {
+    Marker,
+    Ready(Row),
+    Fetch(FetchRow),
+}
+
+struct PlannedItem {
+    kind: PlannedKind,
+    seq: i64,
+    end: bool,
+    message: bool,
+    work: bool,
+    folds: bool,
+    text: bool,
+    call: Option<(ToolKind, String)>,
+    began: i64,
+    ended_at: i64,
+}
+
+fn messages_meta(entries: &[MetaEntry<'_>], options: &PlanOptions) -> Vec<bool> {
+    let mut shows = Vec::with_capacity(entries.len());
+    let mut texts = TextsMeta::of(options.bots_own);
+    let run_to = |shows: &mut Vec<bool>, end: usize, texts: &TextsMeta| {
+        let run = &entries[shows.len()..end];
+        shows.extend(run.iter().map(|entry| texts.message(entry.seq, entry.meta)));
+    };
+    for (i, entry) in entries.iter().enumerate() {
+        texts.hear(entry.seq, entry.meta, entry.strip_card_run);
+        if entry.kind == Kind::End {
+            run_to(&mut shows, i + 1, &texts);
+            texts = TextsMeta::of(options.bots_own);
+        }
+    }
+    texts.join(&options.tail);
+    run_to(&mut shows, entries.len(), &texts);
+    shows
+}
+
+/// Plans one run of `read_rows` (with `query.from == 0`) from metadata alone, emitting ready `ChatWorkRow` /
+/// `ChatTurnRow` rows in memory and recording only the surviving entry sequence numbers that must be fetched from SQLite.
+pub(super) fn plan_rows(
+    entries: &[MetaEntry<'_>],
+    options: &PlanOptions,
+    needed_seqs: &mut Vec<i64>,
+) -> Vec<PlannedRow> {
+    let visible = shown_meta(entries, options.hides);
+    let last_end = visible.iter().rposition(|entry| entry.kind == Kind::End);
+    let shows = messages_meta(&visible, options);
+    let mut cards: Vec<PlannedItem> = Vec::new();
+    let mut parents: HashMap<&str, usize> = HashMap::new();
+    let mut items: Vec<PlannedItem> = Vec::with_capacity(visible.len());
+    let (mut next_entry, mut next_at) = (0i64, 0i64);
+    for (i, entry) in visible.iter().enumerate() {
+        let (ended_entry, ended_at) = if entry.kind == Kind::End {
+            let ended = (next_entry, next_at);
+            (next_entry, next_at) = (0, 0);
+            ended
+        } else {
+            let in_run = matches!(
+                entry.kind,
+                Kind::User | Kind::Attn | Kind::Assistant | Kind::Reasoning | Kind::Call
+            );
+            if next_entry == 0 && in_run {
+                next_entry = entry.seq;
+                next_at = entry.meta.started_at();
+            }
+            (0, 0)
+        };
+        if entry.meta.is_taken_back() {
+            continue;
+        }
+        let run_over = options.over || last_end.is_some_and(|end| i < end);
+        let seq = entry.seq;
+        let mut item = PlannedItem {
+            kind: PlannedKind::Marker,
+            seq,
+            end: false,
+            message: false,
+            work: false,
+            folds: false,
+            text: false,
+            call: None,
+            began: 0,
+            ended_at: 0,
+        };
+        match entry.meta {
+            EntryMeta::User(user) => {
+                item.kind = PlannedKind::Fetch(FetchRow {
+                    seq,
+                    run_over,
+                    ended_at: 0,
+                    held_children: Vec::new(),
+                });
+                item.message = true;
+                item.began = user.at;
+            }
+            EntryMeta::Attn { at, .. } => {
+                item.kind = PlannedKind::Fetch(FetchRow {
+                    seq,
+                    run_over,
+                    ended_at: 0,
+                    held_children: Vec::new(),
+                });
+                (item.message, item.work) = (true, true);
+                item.began = *at;
+            }
+            EntryMeta::Assistant { at, has_words, .. } => {
+                item.message = shows[i];
+                (item.text, item.folds, item.work) = (!shows[i], !shows[i], !shows[i]);
+                item.began = *at;
+                if item.text && !*has_words {
+                    continue;
+                }
+                item.kind = PlannedKind::Fetch(FetchRow {
+                    seq,
+                    run_over,
+                    ended_at: 0,
+                    held_children: Vec::new(),
+                });
+            }
+            EntryMeta::Reasoning { at, .. } => {
+                item.kind = PlannedKind::Fetch(FetchRow {
+                    seq,
+                    run_over,
+                    ended_at: 0,
+                    held_children: Vec::new(),
+                });
+                (item.folds, item.work) = (true, true);
+                item.began = *at;
+            }
+            EntryMeta::Call {
+                tool,
+                started,
+                ended,
+                running,
+                waits,
+                ..
+            } => {
+                let effective_running = *running && !run_over;
+                item.folds = !effective_running;
+                item.kind = PlannedKind::Fetch(FetchRow {
+                    seq,
+                    run_over,
+                    ended_at: 0,
+                    held_children: Vec::new(),
+                });
+                item.call = Some((tool.clone(), entry.meta.call_edit_subject().to_owned()));
+                item.work = !*waits;
+                (item.began, item.ended_at) = (*started, *ended);
+                let parent_id = entry.meta.call_parent();
+                if let Some(&parent_idx) = parents.get(parent_id) {
+                    let parent = &mut items[parent_idx];
+                    parent.folds = false;
+                    parent.work &= !*waits;
+                    if let PlannedKind::Fetch(fetch) = &mut parent.kind {
+                        fetch.held_children.push((tool.clone(), seq, *waits));
+                    }
+                    continue;
+                }
+                if !parent_id.is_empty() && !*waits {
+                    continue;
+                }
+                parents.insert(entry.id, items.len());
+            }
+            EntryMeta::Notice(notice) => {
+                if notice.quiet {
+                    continue;
+                }
+                item.kind = PlannedKind::Fetch(FetchRow {
+                    seq,
+                    run_over,
+                    ended_at: 0,
+                    held_children: Vec::new(),
+                });
+                item.work = notice.is_work;
+                item.began = notice.at;
+            }
+            EntryMeta::Card { at, has_run, .. } => {
+                item.kind = PlannedKind::Fetch(FetchRow {
+                    seq,
+                    run_over,
+                    ended_at: 0,
+                    held_children: Vec::new(),
+                });
+                item.began = *at;
+                if *has_run && !entry.strip_card_run {
+                    cards.push(item);
+                    continue;
+                }
+            }
+            EntryMeta::End { outcome, at, .. } => {
+                items.push(PlannedItem {
+                    kind: PlannedKind::Marker,
+                    seq,
+                    end: true,
+                    message: false,
+                    work: false,
+                    folds: false,
+                    text: false,
+                    call: None,
+                    began: *at,
+                    ended_at: 0,
+                });
+                if *outcome != Outcome::ANSWERED {
+                    item.kind = PlannedKind::Fetch(FetchRow {
+                        seq,
+                        run_over,
+                        ended_at,
+                        held_children: Vec::new(),
+                    });
+                    items.push(item);
+                } else if ended_entry != 0 {
+                    let lasted = match ended_at != 0 && *at >= ended_at {
+                        true => nonzero(*at - ended_at),
+                        false => None,
+                    };
+                    if let Ok(json) = to_raw_value(&ChatTurnRow {
+                        id: entry.id.to_owned(),
+                        entry: seq,
+                        at: nonzero(*at),
+                        ms: lasted,
+                        ..ChatTurnRow::default()
+                    }) {
+                        item.kind = PlannedKind::Ready(Row {
+                            id: entry.id.to_owned(),
+                            json,
+                        });
+                        items.push(item);
+                    }
+                }
+                items.append(&mut cards);
+                continue;
+            }
+        }
+        items.push(item);
+    }
+    items.append(&mut cards);
+
+    if options.bots_own {
+        items.retain(|item| !item.work);
+    }
+
+    let settles = |item: &PlannedItem| item.end || item.message || item.text;
+    let settled = match options.over {
+        true => items.len(),
+        false => items
+            .iter()
+            .rposition(settles)
+            .map_or(0, |last| last + usize::from(items[last].text)),
+    };
+    let mut out = Vec::new();
+    let mut stretch: Vec<PlannedItem> = Vec::new();
+    for (i, item) in items.into_iter().enumerate() {
+        if i < settled && item.folds {
+            stretch.push(item);
+            continue;
+        }
+        close_planned(&mut stretch, item.began, &mut out, needed_seqs);
+        push_planned(item, &mut out, needed_seqs);
+    }
+    close_planned(&mut stretch, 0, &mut out, needed_seqs);
+    out
+}
+
+fn push_planned(item: PlannedItem, out: &mut Vec<PlannedRow>, needed_seqs: &mut Vec<i64>) {
+    match item.kind {
+        PlannedKind::Marker => {}
+        PlannedKind::Ready(row) => out.push(PlannedRow::Ready(row)),
+        PlannedKind::Fetch(fetch) => {
+            needed_seqs.push(fetch.seq);
+            out.push(PlannedRow::Fetch(fetch));
+        }
+    }
+}
+
+fn close_planned(
+    stretch: &mut Vec<PlannedItem>,
+    next: i64,
+    out: &mut Vec<PlannedRow>,
+    needed_seqs: &mut Vec<i64>,
+) {
+    let text = stretch.iter().any(|item| item.text);
+    let calls = stretch.iter().filter(|item| item.call.is_some()).count();
+    if calls < 2 && !text {
+        for item in stretch.drain(..) {
+            push_planned(item, out, needed_seqs);
+        }
+        return;
+    }
+    let work = work_row_planned(stretch, text.then_some(next));
+    stretch.clear();
+    if let Ok(json) = to_raw_value(&work) {
+        out.push(PlannedRow::Ready(Row { id: work.id, json }));
+    }
+}
+
+fn work_row_planned(stretch: &[PlannedItem], next: Option<i64>) -> ChatWorkRow {
+    let mut calls: BTreeMap<String, i64> = BTreeMap::new();
+    let mut files = HashSet::new();
+    let (mut began, mut ended) = (0, 0);
+    for item in stretch {
+        if let Some((tool, subject)) = &item.call {
+            *calls.entry(tool.to_string()).or_default() += 1;
+            if *tool == ToolKind::EDIT && !subject.is_empty() {
+                files.insert(subject);
+            }
+        } else if next.is_none() {
+            continue;
+        }
+        if began == 0 {
+            began = item.began;
+        }
+        ended = ended.max(item.began).max(item.ended_at);
+    }
+    ended = ended.max(next.unwrap_or(0));
+    let from = stretch.first().map_or(0, |item| item.seq);
+    let to = stretch.last().map_or(0, |item| item.seq);
+    ChatWorkRow {
+        id: format!("w{from}"),
+        from,
+        to,
+        calls,
+        files: files.len() as i64,
+        ms: match began != 0 && ended >= began {
+            true => nonzero(ended - began),
+            false => None,
+        },
+        ..ChatWorkRow::default()
+    }
+}
+
+pub(super) fn materialize_rows(
+    planned: Vec<PlannedRow>,
+    entries: &HashMap<i64, Entry>,
+) -> Vec<Row> {
+    let mut out = Vec::with_capacity(planned.len());
+    for item in planned {
+        match item {
+            PlannedRow::Ready(row) => out.push(row),
+            PlannedRow::Fetch(fetch) => {
+                let Some(entry) = entries.get(&fetch.seq) else {
+                    continue;
+                };
+                let json = match &*entry.data {
+                    Data::User(said) => to_raw_value(&user_row(entry, said)).ok(),
+                    Data::Attn(said) => to_raw_value(&attn_row(entry, said)).ok(),
+                    Data::Assistant(said) => to_raw_value(&assistant_row(entry, said, None)).ok(),
+                    Data::Reasoning(thought) => {
+                        to_raw_value(&reasoning_row(entry, thought, None)).ok()
+                    }
+                    Data::Call(call) => {
+                        let mut row = call_row(entry, call, fetch.run_over);
+                        for (tool, child_seq, waits) in fetch.held_children {
+                            let calls = row.calls.get_or_insert_default();
+                            *calls.entry(tool.to_string()).or_default() += 1;
+                            row.to = nonzero(child_seq);
+                            if waits {
+                                *row.waiting.get_or_insert_default() += 1;
+                            }
+                        }
+                        to_raw_value(&row).ok()
+                    }
+                    Data::Notice(notice) => to_raw_value(&notice_row(entry, notice)).ok(),
+                    Data::Card(card) => to_raw_value(&CardRow::new(entry, card)).ok(),
+                    Data::End(end) => {
+                        let run = RunStart {
+                            at: fetch.ended_at,
+                            ..RunStart::default()
+                        };
+                        to_raw_value(&end_row(entry, end, &run)).ok()
+                    }
+                };
+                if let Some(json) = json {
+                    out.push(Row {
+                        id: entry.id.clone(),
+                        json,
+                    });
+                }
+            }
+        }
+    }
+    out
 }

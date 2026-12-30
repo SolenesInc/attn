@@ -1,3 +1,4 @@
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -6,12 +7,92 @@ use attnx_kernel::ROOT_CONVERSATION;
 
 use super::super::go_back::Side;
 use super::super::{
-    CompactTrigger, Data, Entry, HANDED_ENTRY, Hold, Input, InputState, Kind, Line, NoticeEvent,
-    Outcome, RUN_KINDS, Read, Result, Speech, StepState, StoredRequest, from_text,
+    CompactTrigger, Data, Entry, HANDED_ENTRY, Head, Hold, Input, InputState, Kind, Line,
+    NoticeEvent, Outcome, RUN_KINDS, Read, Result, Speech, StepState, StoredRequest, TreeAt,
+    from_text,
 };
-use super::{Kept, Placed, Stored, index};
+use super::{EntryMeta, Kept, Placed, Stored, index, tree};
 use crate::RawJson;
 use crate::harness::BotTold;
+
+/// Read-only in-memory metadata view of one chat on a branch, for planning batched reads in one kernel turn.
+pub(crate) struct PageView<'a> {
+    kept: &'a Kept,
+    side: Side,
+    line: tree::Line,
+}
+
+impl<'a> PageView<'a> {
+    pub(crate) fn head(&self) -> &'a Head {
+        &self.kept.small.head
+    }
+
+    pub(crate) fn applied_agent_runs(&self) -> bool {
+        self.kept.small.head.applied_agent_runs()
+    }
+
+    pub(crate) fn is_branch(&self) -> bool {
+        self.side != Side::Live
+    }
+
+    pub(crate) fn tree_at(&self) -> TreeAt {
+        self.kept.tree_at()
+    }
+
+    pub(crate) fn all_ends(&self) -> impl Iterator<Item = (i64, &'a EntryMeta)> + 'a {
+        self.kept
+            .timeline
+            .rows
+            .iter()
+            .filter(|(_, placed)| placed.kind == Kind::End)
+            .map(|(seq, placed)| (*seq, &*placed.meta))
+    }
+
+    pub(crate) fn before(
+        &self,
+        before: i64,
+    ) -> impl Iterator<Item = (i64, &'a str, Kind, &'a EntryMeta)> + '_ {
+        let before = if before <= 0 {
+            super::super::NEWEST
+        } else {
+            before
+        };
+        self.kept
+            .timeline
+            .before(&self.line, before)
+            .map(|(seq, placed)| (seq, &*placed.id, placed.kind, &*placed.meta))
+    }
+
+    pub(crate) fn after(
+        &self,
+        after: i64,
+    ) -> impl Iterator<Item = (i64, &'a str, Kind, &'a EntryMeta)> + '_ {
+        self.kept
+            .timeline
+            .after(&self.line, after)
+            .map(|(seq, placed)| (seq, &*placed.id, placed.kind, &*placed.meta))
+    }
+
+    pub(crate) fn run(&self, before: i64) -> Vec<(i64, &'a str, Kind, &'a EntryMeta)> {
+        self.kept
+            .timeline
+            .run(&self.line, before)
+            .into_iter()
+            .map(|(seq, placed)| (seq, &*placed.id, placed.kind, &*placed.meta))
+            .collect()
+    }
+
+    pub(crate) fn run_start(&self, before: i64) -> Option<(i64, &'a str, Kind, &'a EntryMeta)> {
+        self.kept
+            .timeline
+            .run_start(&self.line, before)
+            .map(|(seq, placed)| (seq, &*placed.id, placed.kind, &*placed.meta))
+    }
+
+    pub(crate) fn speech_before(&self, before: i64) -> Speech {
+        self.kept.speech_before_on(&self.line, before)
+    }
+}
 
 impl Kept {
     async fn entry_of(&self, seq: i64, placed: &Placed) -> Result<Entry> {
@@ -40,19 +121,15 @@ impl Kept {
             return Ok(entries);
         }
         let mut entry_ids = Vec::new();
-        let mut doc_keys = Vec::new();
         for &(_, placed) in &list {
             if self.new_data.contains_key(&*placed.id) {
                 continue;
             }
-            match placed.stored {
-                Stored::Entry(id) => entry_ids.push(id),
-                Stored::Document => doc_keys.push(&*placed.id),
-                Stored::Nowhere => {}
+            if let Stored::Entry(id) = placed.stored {
+                entry_ids.push(id);
             }
         }
         let fetched_entries = index::batch_entries(&self.db, &entry_ids)?;
-        let fetched_docs = index::batch_row_docs(&self.db, &doc_keys)?;
         let mut entries = Vec::with_capacity(list.len());
         for (seq, placed) in list {
             let data = if let Some(data) = self.new_data.get(&*placed.id) {
@@ -65,11 +142,9 @@ impl Kept {
                             format!("chatlog: entry {} is not stored", quote(&placed.id))
                         })?
                         .data()?,
-                    Stored::Document => fetched_docs
-                        .get(&*placed.id)
-                        .ok_or_else(|| {
-                            format!("chatlog: entry {} is not stored", quote(&placed.id))
-                        })?
+                    Stored::Document => self
+                        .stored_row(&placed.id, Stored::Document)
+                        .await?
                         .data()?,
                     Stored::Nowhere => {
                         return Err(
@@ -216,23 +291,59 @@ impl Kept {
         self.read(named.into_iter()).await
     }
 
+    /// Plans against in-memory metadata and fetches only the selected sequence numbers in one batched SQLite read.
+    pub(in super::super) async fn load_selected<T>(
+        &self,
+        side: Side,
+        with_stored: bool,
+        plan: impl FnOnce(&PageView<'_>) -> (T, Vec<i64>),
+    ) -> Result<(T, HashMap<i64, Entry>, Vec<Input>)> {
+        let view = PageView {
+            kept: self,
+            side,
+            line: self.line(side),
+        };
+        let (planned, seqs) = plan(&view);
+        let mut seen = HashSet::with_capacity(seqs.len());
+        let selected: Vec<(i64, &Placed)> = seqs
+            .into_iter()
+            .filter(|seq| seen.insert(*seq))
+            .filter_map(|seq| self.timeline.rows.get(&seq).map(|placed| (seq, placed)))
+            .collect();
+        let fetched = self.entries_of(selected).await?;
+        let entries: HashMap<i64, Entry> = fetched
+            .into_iter()
+            .map(|entry| (entry.seq, entry))
+            .collect();
+        let stored = if with_stored {
+            self.stored().await?
+        } else {
+            Vec::new()
+        };
+        Ok((planned, entries, stored))
+    }
+
+    fn speech_before_on(&self, line: &tree::Line, before: i64) -> Speech {
+        if let Some((_, opener)) = self.timeline.run_start(line, before)
+            && opener.kind != Kind::Attn
+        {
+            return Speech::begun(opener.kind == Kind::User);
+        }
+        let heard = [Kind::Notice, Kind::Attn, Kind::User, Kind::Assistant];
+        let mut speech = Speech::default();
+        for (_, row) in self.timeline.run(line, before) {
+            if heard.contains(&row.kind) {
+                speech.hear_meta(&row.meta);
+            }
+        }
+        speech
+    }
+
     /// What the run open at that place had said by then. It holds nothing said when a person's message or the agent started
     /// the run.
     pub(in super::super) async fn speech_before(&self, side: Side, before: i64) -> Result<Speech> {
         let line = self.line(side);
-        if let Some((_, opener)) = self.timeline.run_start(&line, before)
-            && opener.kind != Kind::Attn
-        {
-            return Ok(Speech::begun(opener.kind == Kind::User));
-        }
-        let heard = [Kind::Notice, Kind::Attn, Kind::User, Kind::Assistant];
-        let mut speech = Speech::default();
-        for (_, row) in self.timeline.run(&line, before) {
-            if heard.contains(&row.kind) {
-                speech.hear(&self.data_of(row).await?);
-            }
-        }
-        Ok(speech)
+        Ok(self.speech_before_on(&line, before))
     }
 
     /// The entries of the kinds between two places.

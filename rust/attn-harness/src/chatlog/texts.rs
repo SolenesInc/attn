@@ -16,7 +16,7 @@ pub struct Texts {
 }
 
 pub fn has_words(text: &str) -> bool {
-    !statemarker::strip(text).trim().is_empty()
+    statemarker::has_other_words(text)
 }
 
 fn keep_newer(held: &mut Option<Entry>, entry: &Entry) {
@@ -37,6 +37,24 @@ impl Texts {
         Texts {
             bots_own,
             ..Texts::default()
+        }
+    }
+
+    pub(crate) fn from_parts(
+        bots_own: bool,
+        outcome: Outcome,
+        card: bool,
+        reacted: bool,
+        newest: Option<Entry>,
+        sent: Option<Entry>,
+    ) -> Texts {
+        Texts {
+            bots_own,
+            outcome,
+            card,
+            reacted,
+            newest,
+            sent,
         }
     }
 

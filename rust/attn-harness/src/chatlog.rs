@@ -33,6 +33,7 @@ pub use kernel::{
 };
 pub use pictures::*;
 pub use requests::*;
+pub(crate) use session::{EntryMeta, PageView};
 pub use session::{
     KeptRow, KeptRows, STOP_UNSENT, given_back, given_up_end, handed, starts_over, stays,
     unswitched,
@@ -840,6 +841,26 @@ impl Chat {
     pub async fn park(&self, harness: &str) -> Result<(Mark, Option<Choice>)> {
         let harness = harness.to_string();
         self.change(async move |kept| Ok(kept.park(&harness))).await
+    }
+
+    pub(crate) async fn load_selected<T: Send + 'static>(
+        &self,
+        plan: impl FnOnce(&PageView<'_>) -> (T, Vec<i64>) + Send + 'static,
+    ) -> Result<(T, HashMap<i64, Entry>)> {
+        let side = self.side;
+        let (planned, entries, _) = self
+            .read(async move |kept| kept.load_selected(side, false, plan).await)
+            .await?;
+        Ok((planned, entries))
+    }
+
+    pub(crate) async fn load_selected_with_stored<T: Send + 'static>(
+        &self,
+        plan: impl FnOnce(&PageView<'_>) -> (T, Vec<i64>) + Send + 'static,
+    ) -> Result<(T, HashMap<i64, Entry>, Vec<Input>)> {
+        let side = self.side;
+        self.read(async move |kept| kept.load_selected(side, true, plan).await)
+            .await
     }
 
     pub async fn count(&self, after: i64, before: i64, kinds: &[Kind]) -> Result<i64> {
