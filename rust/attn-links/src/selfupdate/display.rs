@@ -300,7 +300,7 @@ fn format_row_state(row: &UpdateOutpostProgress, style: Style, include_metadata:
     let build = given(&row.build)
         .map(version_of)
         .filter(|text| !text.is_empty());
-    let action = given(&row.action).filter(|_| include_metadata);
+    let action = given(&row.action);
 
     let mut out = match row.state.as_str() {
         "staging" => match detail {
@@ -374,10 +374,12 @@ fn format_row_state(row: &UpdateOutpostProgress, style: Style, include_metadata:
         }
     };
 
-    if matches!(
-        row.state.as_str(),
-        "staged" | "done" | "staging" | "switching"
-    ) && let Some(action) = action
+    if include_metadata
+        && matches!(
+            row.state.as_str(),
+            "staged" | "done" | "staging" | "switching"
+        )
+        && let Some(action) = action
     {
         out += &format!("; {action}");
     }
@@ -435,8 +437,7 @@ pub struct FollowView {
     live_tty: bool,
     verbose: bool,
     term_width: usize,
-    rendered_rows: usize,
-    last_frame: Option<String>,
+    last_lines: Option<Vec<String>>,
     header_printed: bool,
     staging_announced: bool,
     home_announced: bool,
@@ -458,8 +459,7 @@ impl FollowView {
             live_tty,
             verbose,
             term_width: term_width.max(1),
-            rendered_rows: 0,
-            last_frame: None,
+            last_lines: None,
             header_printed: false,
             staging_announced: false,
             home_announced: false,
@@ -603,18 +603,17 @@ impl FollowView {
             ));
         }
 
-        let frame = lines.join("\n") + "\n";
-        let visual_rows = visual_rows_for_frame(&lines, self.term_width);
-        if self.last_frame.as_deref() == Some(frame.as_str()) {
+        if self.last_lines.as_deref() == Some(lines.as_slice()) {
             return Ok(());
         }
-        if self.rendered_rows > 0 {
-            write!(out, "\r\x1b[{}A\x1b[J", self.rendered_rows)?;
+        if let Some(prev_lines) = &self.last_lines {
+            let prev_rows = visual_rows_for_frame(prev_lines, self.term_width);
+            write!(out, "\r\x1b[{prev_rows}A\x1b[J")?;
         }
+        let frame = lines.join("\n") + "\n";
         out.write_all(frame.as_bytes())?;
         out.flush()?;
-        self.rendered_rows = visual_rows;
-        self.last_frame = Some(frame);
+        self.last_lines = Some(lines);
         Ok(())
     }
 
@@ -1084,6 +1083,7 @@ mod tests {
         let mut lynx = outpost("2", "lynx", "failed");
         lynx.reason = Some("refused".into());
         lynx.detail = Some("build signature mismatch".into());
+        lynx.action = Some("Update outpost".into());
         let mut failed = run("failed", vec![sand, lynx]);
         failed.outcome = Some(
             "could not stage lynx: build signature mismatch. attn did not restart. Log: /tmp/update.log"
@@ -1095,7 +1095,7 @@ mod tests {
             &fail_text,
             &[
                 "Staging outposts",
-                "failed (refused): build signature mismatch",
+                "failed (refused): build signature mismatch; Update outpost",
                 "Update failed:",
                 "WITHOUT=lynx",
                 "Log: /tmp/update.log",
@@ -1112,6 +1112,7 @@ mod tests {
         let mut skip_out = Vec::new();
         let mut skipped = outpost("1", "outpost", "skipped");
         skipped.detail = Some("Left out of this update.".into());
+        skipped.action = Some("Update outpost".into());
         skip_view
             .render(&run("staging", vec![skipped.clone()]), &mut skip_out)
             .unwrap();
@@ -1122,7 +1123,11 @@ mod tests {
         assert!(!skip_text.contains("Switching outposts"), "{skip_text}");
         assert_in_order(
             &skip_text,
-            &["skipped", "Restarting home", "running 0.20.0"],
+            &[
+                "skipped: Left out of this update.; Update outpost",
+                "Restarting home",
+                "running 0.20.0",
+            ],
         );
 
         let mut away_view = FollowView::new(Style::PLAIN, false, false);
@@ -1202,6 +1207,54 @@ mod tests {
             );
             assert!(final_delta.contains("attn is now running 0.20.0."));
         }
+
+        let mut resize_view = FollowView::with_width(Style::COLOR, true, false, 80);
+        let mut resize_out = Vec::new();
+        let mut lynx = outpost("1", "lynx", "staging");
+        lynx.detail = Some("sending binaries to outpost".into());
+        let mut oma = outpost("2", "oma", "skipped");
+        oma.reason = Some("unreachable".into());
+        oma.detail = Some("ssh refused".into());
+        oma.action = Some("Update outpost".into());
+        resize_view
+            .render(
+                &run("staging", vec![lynx.clone(), oma.clone()]),
+                &mut resize_out,
+            )
+            .unwrap();
+        let wide_text = String::from_utf8(resize_out.clone()).unwrap();
+        assert!(wide_text.contains("; Update outpost"), "{wide_text}");
+        let wide_lines: Vec<String> = wide_text.lines().map(str::to_string).collect();
+        let rows_at_80 = visual_rows_for_frame(&wide_lines, 80);
+        let rows_at_30 = visual_rows_for_frame(&wide_lines, 30);
+        assert!(
+            rows_at_30 > rows_at_80,
+            "narrowing 80 -> 30 must increase visual rows ({rows_at_80} -> {rows_at_30})"
+        );
+
+        resize_view.set_term_width(30);
+        lynx.state = "failed".into();
+        lynx.reason = Some("refused".into());
+        lynx.detail = Some("build signature mismatch".into());
+        lynx.action = Some("Update outpost".into());
+        let before_redraw = resize_out.len();
+        let mut failed = run("failed", vec![lynx, oma]);
+        failed.outcome = Some("could not stage lynx: build signature mismatch.".into());
+        resize_view.finish(&failed, 1, &mut resize_out).unwrap();
+        let redraw_delta = String::from_utf8(resize_out[before_redraw..].to_vec()).unwrap();
+        let expect_narrow_up = format!("\r\x1b[{rows_at_30}A\x1b[J");
+        assert!(
+            redraw_delta.starts_with(&expect_narrow_up),
+            "expected cursor-up by {rows_at_30} (at 30 cols, not {rows_at_80} at 80 cols), got {redraw_delta:?}"
+        );
+        assert!(
+            redraw_delta.contains("build signature mismatch; Update outpost"),
+            "failed row in TTY view must include action: {redraw_delta:?}"
+        );
+        assert!(
+            redraw_delta.contains("ssh refused; Update outpost"),
+            "skipped row in TTY view must include action: {redraw_delta:?}"
+        );
     }
 
     #[test]
