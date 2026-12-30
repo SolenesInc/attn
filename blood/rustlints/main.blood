@@ -1,0 +1,60 @@
+namespace rustlints
+
+@derive(std.Json)
+priv struct Member {
+    manifest_path: str
+}
+
+@derive(std.Json)
+priv struct Workspace {
+    workspace_root: str
+    packages: Vec<Member>
+}
+
+priv fn workspace(folder: str) -> Workspace needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero, std.json.Bad } {
+    let command = std.sys.command("cargo")
+    for arg in ["metadata", "--locked", "--no-deps", "--format-version", "1", "--manifest-path", "$folder/Cargo.toml"] {
+        std.sys.arg(mut command, arg)
+    }
+    std.json.decode<Workspace>(std.sys.Process.run(command)?.stdout)?
+}
+
+fn problem(path: str, text: str) -> Option<str> {
+    if path == "rust/attn-features/Cargo.toml" || path == "native/crates/attn-features/Cargo.toml" {
+        return .None
+    }
+    let manifest = toml.parse(text) catch {
+        toml.Error { line, col, msg, .. } => return .Some("$path:$line:$col: $msg"),
+    }
+    if manifest.get_table("lints") is .Some(lints) {
+        if lints.get_bool("workspace") ?? false { return .None }
+    }
+    .Some("$path does not inherit the workspace lints. Use this table in place of any local lint settings.\n[lints]\nworkspace = true")
+}
+
+priv fn refuse(why: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(why)
+    2
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let result: u8 = 0
+    for folder in ["rust", "native", "cli"] {
+        try {
+            let ws = workspace(folder)?
+            for member in ws.packages {
+                let path = member.manifest_path.replace(ws.workspace_root, folder)
+                if problem(path, std.sys.Fs.read_text(member.manifest_path)?) is .Some(why) {
+                    std.sys.Stdio.eprintln(why)
+                    result = 1
+                }
+            }
+        } catch {
+            std.sys.Nonzero { output } => return refuse(output.stderr),
+            std.sys.IoError { path, kind } => return refuse("$path: ${kind.message()}"),
+            std.json.Bad => return refuse("Cannot read cargo metadata for $folder"),
+            std.Malformed => return refuse("A manifest under $folder is not UTF-8"),
+        }
+    }
+    result
+}

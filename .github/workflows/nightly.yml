@@ -88,6 +88,9 @@ jobs:
       - name: Check, lint and test the Blood tools
         run: make check-blood
 
+      - name: Check that Rust crates inherit their workspace lints
+        run: make check-workspace-lints
+
   go-lint:
     name: Go vet and lint
     permissions:

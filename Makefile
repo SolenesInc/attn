@@ -337,6 +337,10 @@ check-native: $(NATIVE_VT_DEP)
 	cd native && cargo fmt --all --check
 	cd native && cargo clippy --locked --workspace --all-targets -- -D warnings
 
+.PHONY: check-workspace-lints
+check-workspace-lints:
+	./scripts/blood run rustlints.main
+
 check-rust:
 	scripts/cargo-feature-drift rust
 	scripts/check-attnd-unit-tests

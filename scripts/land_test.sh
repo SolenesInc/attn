@@ -341,8 +341,8 @@ gate() {
 }
 
 checks_beside_the_tests_last() {
-  awk '!/^(check-(blood|go|mobile|native|rust)|test-scripts)( |$)/' "$1"
-  awk '/^(check-(blood|go|mobile|native|rust)|test-scripts)( |$)/' "$1" | LC_ALL=C sort
+  awk '!/^(check-(blood|go|mobile|native|rust|workspace-lints)|test-scripts)( |$)/' "$1"
+  awk '/^(check-(blood|go|mobile|native|rust|workspace-lints)|test-scripts)( |$)/' "$1" | LC_ALL=C sort
 }
 
 expect_checks() {
@@ -386,7 +386,7 @@ expect_checks 'check-blood'
 
 printf 'Workspace {}\n' >workspace.blood
 gate 'Blood version change'
-expect_checks 'check-types' 'check-blood'
+expect_checks 'check-types' 'check-blood' 'check-workspace-lints'
 
 mkdir -p app/scripts/real-app-harness
 printf 'export {};\n' >app/scripts/real-app-harness/example.mjs
@@ -404,7 +404,7 @@ printf '[workspace]\n' >native/Cargo.toml
 printf '[package]\n' >native/crates/demo/Cargo.toml
 printf '\n' >native/crates/demo/src/lib.rs
 gate 'Native workspace arrives'
-expect_checks 'land --group native' 'lint-harness' 'check-native' "landing-tests --app-crates demo $selected_units"
+expect_checks 'land --group native' 'lint-harness' 'check-native' 'check-workspace-lints' "landing-tests --app-crates demo $selected_units"
 
 printf '\n' >>native/crates/demo/src/lib.rs
 gate 'Native crate change'
@@ -438,11 +438,11 @@ printf 'const BUILTIN: &str = "../../internal/modules/builtin";\nconst ROOT: &st
 { package_from attnd 0.0.0; package_from serde 1.0.0 "$registry"; } >rust/Cargo.lock
 printf '[workspace]\n' >rust/Cargo.toml
 gate 'The Rust workspace arrives'
-expect_checks 'land --group rust' 'lint-harness' 'check-rust' "landing-tests --rust-crates attn-chats attn-modules attnd $selected_units"
+expect_checks 'land --group rust' 'lint-harness' 'check-rust' 'check-workspace-lints' "landing-tests --rust-crates attn-chats attn-modules attnd $selected_units"
 
 printf '# every crate reads this file, and none is named by the change\n' >>rust/Cargo.toml
 gate 'The Rust workspace manifest changes'
-expect_checks 'land --group rust' 'lint-harness' 'check-rust' "landing-tests --rust-crates  $selected_units"
+expect_checks 'land --group rust' 'lint-harness' 'check-rust' 'check-workspace-lints' "landing-tests --rust-crates  $selected_units"
 
 printf '\n' >rust/attnd/src/main.rs
 gate 'Rust crate change'
@@ -451,7 +451,7 @@ expect_checks 'land --group rust' 'lint-harness' 'check-rust' "landing-tests --r
 { package_from attnd 0.0.1; package_from new-in-attnd 1.0.0 "$registry"; package_from serde 1.0.0 "$registry"; } >rust/Cargo.lock
 printf '\n' >>rust/attnd/Cargo.toml
 gate 'A Rust crate takes a new dependency'
-expect_checks 'land --group rust' 'lint-harness' 'check-rust' "landing-tests --rust-crates attnd $selected_units"
+expect_checks 'land --group rust' 'lint-harness' 'check-rust' 'check-workspace-lints' "landing-tests --rust-crates attnd $selected_units"
 
 { package_from attnd 0.0.1; package_from new-in-attnd 1.0.0 "$registry"; package_from serde 1.0.1 "$registry"; } >rust/Cargo.lock
 gate 'A dependency that every Rust crate may use moves to another version'
@@ -480,10 +480,24 @@ gate 'A gate that takes longer than its limit'
 grep -qE '^land: the gate took [0-9]+ min, over its limit of 0 min\. Longest steps: ([a-z-]+ [0-9]+ s(, |$)){3}' "$work/output" || { echo 'a gate over its limit did not name its steps' >&2; cat "$work/output" >&2; exit 1; }
 cp "$root/scripts/check-limits" scripts/check-limits
 
+recheck() {
+  : >"$LAND_CHECK_LOG"
+  env LAND_CHECKED_BASE="$1" LAND_BASE="$2" "${@:3}" bash "$root/scripts/land-recheck.sh" >"$work/output" 2>&1
+}
+
+mkdir -p blood/rustlints
+printf 'namespace rustlints\n' >blood/rustlints/main.blood
+gate 'The workspace lint check changes'
+expect_checks 'check-blood' 'check-workspace-lints'
+
 mkdir -p cli
 printf '[workspace]\n' >cli/Cargo.toml
 ln -s ../cli rust/cli
-git add cli/Cargo.toml rust/cli
+gate 'The CLI workspace arrives'
+grep -qxF 'check-workspace-lints' "$LAND_CHECK_LOG" || { echo 'the CLI workspace missed the lint check' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+recheck HEAD~2 HEAD~1
+expect_checks check-workspace-lints
+
 for embedded in rust/attnd-linked/approval/src/lib.rs cli/attn/src/example.rs internal/colors/schemes/example.json internal/modules/builtin/example/module.toml internal/modules/builtin/example/logo.png internal/claudemod/mod/example.tsx internal/attndoc/testdata/golden/example.attndoc; do
   mkdir -p "$(dirname "$embedded")"
   printf '\n' >"$embedded"
@@ -500,10 +514,6 @@ gate 'A folder that a Rust crate reads moves away'
 grep -qF -- '--rust-crates attn-modules --unit' "$LAND_CHECK_LOG" || { echo 'a landing that moves files away did not test the crate that names their old folder' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 
 # scripts/land-recheck.sh checks the Rust when both the landing and what arrived on main change what that check reads.
-recheck() {
-  : >"$LAND_CHECK_LOG"
-  env LAND_CHECKED_BASE="$1" LAND_BASE="$2" "${@:3}" bash "$root/scripts/land-recheck.sh" >"$work/output" 2>&1
-}
 expect_no_build() {
   [ ! -s "$LAND_CHECK_LOG" ] || { echo "a recheck built the Rust although only $1 touches it" >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 }
