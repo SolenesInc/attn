@@ -7,6 +7,6 @@
   "values": {
     "module": "Board",
     "message": "Add a database under this.",
-    "files": "File \"Board.png\" (image/png, 52428 bytes). To save the file, run:\n  attn agent attachment <attachment-id> --out <path>\nInspect the saved file with your tools.\n"
+    "files": "File \"Board.png\" (image/png, 52428 bytes). To see it, save it with: attn agent attachment <attachment-id> --out <path>\n"
   }
 }

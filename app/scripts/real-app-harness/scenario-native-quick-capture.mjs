@@ -166,7 +166,7 @@ import crypto from 'node:crypto';
 import { execFileSync, spawn } from 'node:child_process';
 const attn = process.env.ATTN_WRAPPER_PATH || ${JSON.stringify(appCliInTree(options.appPath))};
 const receipts = [];
-for (const [, quotedName, mediaType, , id] of process.argv[2].matchAll(/File ("(?:[^"\\\\]|\\\\.)*") \\(([^,]+), (\\d+) bytes\\)\\. To save the file, run:\\s*attn agent attachment ([0-9a-f-]{36}) /g)) {
+for (const [, quotedName, mediaType, , id] of process.argv[2].matchAll(/File ("(?:[^"\\\\]|\\\\.)*") \\(([^,]+), (\\d+) bytes\\)\\. To see it, save it with: attn agent attachment ([0-9a-f-]{36}) /g)) {
   const name = JSON.parse(quotedName);
   const out = path.join(process.cwd(), id + path.extname(name));
   execFileSync(attn, ['agent', 'attachment', id, '--out', out]);
