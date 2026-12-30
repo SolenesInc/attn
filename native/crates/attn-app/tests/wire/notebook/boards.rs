@@ -35,7 +35,7 @@ struct Notes {
 
 /// The Notebook in the tile `n` with its files shown, beside a tile of the Board.
 fn beside_the_board() -> Notes {
-    let disk = Disk::with(&[("costs.md", "# Costs\n"), ("roadmap.md", "# Roadmap\n")]);
+    let disk = Disk::with(&[("costs.md", "# Costs\n"), ("fitness.md", "# Fitness\n")]);
     let board = json!({"type": "tile", "tile_id": "b", "tile_kind": "module",
         "tile_params": r#"{"module":"draw","screen":"board"}"#});
     let tree = row(vec![pane("a"), editor_tile("n", "{}"), board]);
@@ -138,6 +138,28 @@ fn the_notebook_lists_boards_by_last_use_and_opens_and_finds_them() {
     );
     notes.clicks("notebook.finder.board.costs");
     assert_eq!(notes.shown().as_deref(), Some("Costs"));
+}
+
+#[test]
+fn enter_in_the_finder_opens_the_note_that_matches_better_than_a_board() {
+    let mut notes = beside_the_board();
+    let board = json!({"name": "My first board", "style": "hand"});
+    let path = vec!["boards".to_owned(), "first".to_owned()];
+    (notes.world.daemon).emit(data_changed("draw", path, Some(board)));
+    notes.world.settle();
+    notes.clicks("notebook.tile.n.search");
+    notes.world.gesture(|d| d.type_text("fit"));
+    notes.world.settle();
+    let screen = notes.world.screen();
+    let top = |key: &str| screen.bounds(Target::key(key.to_owned())).unwrap()[1];
+    assert!(top("notebook.finder.row.fitness.md") < top("notebook.finder.board.first"));
+    notes.world.gesture(|d| d.press("enter"));
+    notes.world.settle();
+    let title = notes
+        .world
+        .screen()
+        .get(Target::key("notebook.tile.n.document.title"));
+    assert_eq!(title.name.as_deref(), Some("fitness"));
 }
 
 #[test]

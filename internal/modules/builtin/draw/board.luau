@@ -2417,7 +2417,7 @@ local function menus()
 				end
 			end,
 			onDismiss = function() naming = nil end,
-		}, { ui.text(`Deletes {if #all == 1 then "its page and everything on it" else `its {#all} pages and everything on them`}. This cannot be undone.`, { size = 13, color = "text-2" }) })
+		}, { ui.text(`Deletes {if #all == 1 then "its page and everything on it" else `its {#all} pages and everything on them`}. This cannot be undone.`, { size = 13, color = "text-2", wrap = true }) })
 	elseif naming then
 		local function finish(text: string, pressed: string?)
 			text = string.match(text, "^%s*(.-)%s*$") or ""
@@ -2561,8 +2561,6 @@ return {
 			board, page, menu, naming = nil, nil, nil, nil
 			mine, written, done, undone = {}, {}, {}, {}
 			redraw()
-		elseif board then
-			deleted.know(board)
 		end
 		if not (board or scratch.waits or deleted.shown) then
 			local subject = attn.subject()
@@ -2572,6 +2570,9 @@ return {
 			else
 				board = boards:keys("all", 1)[1]
 			end
+		end
+		if board then
+			deleted.know(board)
 		end
 		if board and (not page or not table.find(pages(), page)) then
 			local last: any = store.read.value("last", "pages", board)

@@ -82,7 +82,6 @@ fn row(id: &SurfaceId, board: Kept, t: &Tokens) -> El {
     let id = id.clone();
     ListRow::new(row_key, name.clone())
         .role("link")
-        .lead(icon(WORDS.mark, IconSize::Small, t.text_secondary))
         .quiet_title(name)
         .hover_controls([rename, delete])
         .build(t)

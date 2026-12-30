@@ -51,18 +51,27 @@ impl Found {
             Found::Board(board) => format!("notebook.finder.board.{}", board.id),
         }
     }
+
+    fn score(&self, query: &str) -> f64 {
+        let (Found::Note(name, _) | Found::Board(Kept { name, .. })) = self;
+        crate::opener::rank::score(name, query)
+    }
 }
 
-/// The notes that the finder finds, after the boards whose name holds what is typed.
+/// The notes and boards that the finder finds, the best match first. A board goes before a note that matches as well.
 fn rows(finder: &Finder, boards: Option<&Facts>) -> Vec<Found> {
     let query = finder.query.text.trim();
     let boards = (boards.filter(|_| !query.is_empty()))
         .map(|facts| board::found(facts, query))
         .unwrap_or_default();
     let notes = ranked(finder).into_iter();
-    (boards.into_iter().map(Found::Board))
+    let mut rows: Vec<Found> = (boards.into_iter().map(Found::Board))
         .chain(notes.map(|(path, touch)| Found::Note(path, touch)))
-        .collect()
+        .collect();
+    if !query.is_empty() {
+        rows.sort_by(|a, b| b.score(query).total_cmp(&a.score(query)));
+    }
+    rows
 }
 
 fn shows_boards(notebook: &super::Notebook, id: &SurfaceId, facts: &Facts) -> bool {
