@@ -188,6 +188,7 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"module_folder_read":             {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 		"module_folder_write":            {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 		"module_program_set":             {Placement{LocatorHome, ""}},
+		"module_refresh":                 {Placement{LocatorHome, ""}},
 		"monitor_assistant_window":       {Placement{LocatorSession, "session_id"}},
 		"monitor_command":                {Placement{LocatorSession, "session_id"}},
 		"monitor_last_assistant":         {Placement{LocatorSession, "session_id"}},
@@ -2284,6 +2285,18 @@ func (m ModuleProgramSetMessage) Placement() Placement {
 }
 
 func (m ModuleProgramSetMessage) Locate() string {
+	return ""
+}
+
+func (ModuleRefreshMessage) CommandName() string {
+	return "module_refresh"
+}
+
+func (m ModuleRefreshMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m ModuleRefreshMessage) Locate() string {
 	return ""
 }
 

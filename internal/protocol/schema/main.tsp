@@ -5337,6 +5337,25 @@ model ModuleProgramSetResultEvent {
   program?: ModuleProgramListing; // The program as it runs after the change
 }
 
+// The person reloads a folder-sourced module or updates a Git-sourced module from an app, as attn module reload and
+// update do, while modules_enabled is on.
+@extension("x-on", #{ home: true })
+model ModuleRefreshMessage {
+  cmd: "module_refresh";
+  module: string;
+  action: "reload" | "update";
+  request_id?: string;
+}
+
+model ModuleRefreshResultEvent {
+  event: "module_refresh_result";
+  request_id?: string;
+  success: boolean;
+  version?: int32;
+  changed?: boolean;
+  error?: string;
+}
+
 // How a run of a module's command ended. ok: the program did it; refused: the program declined, saying why;
 // unknown: the program answered that it cannot tell, or it ended, or the home restarted, before it answered, so it may or may not have acted.
 enum ModuleCommandOutcome {
@@ -13312,6 +13331,7 @@ alias DaemonEvent =
   | ModuleProgramsEvent
   | ModuleDataChangedEvent
   | ModuleProgramSetResultEvent
+  | ModuleRefreshResultEvent
   | RunModuleCommandResultEvent
   | ChangeModuleDataResultEvent
   | ModelCostsResultEvent

@@ -14236,6 +14236,40 @@ type ModuleProgramsResult struct {
 	Programs []ModuleProgramListing `json:"programs"`
 }
 
+type ModuleRefreshMessage struct {
+	// Action corresponds to the JSON schema field "action".
+	Action interface{} `json:"action"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+}
+
+type ModuleRefreshResultEvent struct {
+	// Changed corresponds to the JSON schema field "changed".
+	Changed *bool `json:"changed,omitempty,omitzero"`
+
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version *int `json:"version,omitempty,omitzero"`
+}
+
 type ModuleRemoveResult struct {
 	// Module corresponds to the JSON schema field "module".
 	Module string `json:"module"`

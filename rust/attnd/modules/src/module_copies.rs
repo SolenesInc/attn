@@ -7,6 +7,7 @@ use attn_foundation::command::{
     ModuleReloadArgs, ModuleUpdateArgs, Then, refuse,
 };
 use attn_foundation::config;
+use attn_foundation::protocol::cli_text;
 use attn_garden::layouttree::{Node, TILE_KIND_MODULE, TileLeaf};
 use attn_garden::profiles::Code;
 use attn_modules::git_source::{
@@ -19,10 +20,10 @@ use attn_modules::modules::{
 use attn_protocol::{
     ModuleFile, ModuleFolderRead, ModuleFolderReadMessage, ModuleFolderRefusal,
     ModuleFolderWriteMessage, ModuleFolderWritten, ModuleForkResult, ModuleInstallResult,
-    ModuleNewResult, ModuleOpenResult,
+    ModuleNewResult, ModuleOpenResult, ModuleRefreshMessage, ModuleRefreshResultEvent,
 };
 use attn_rt::golang::{filepath, quote};
-use attn_rt::receive::PartError;
+use attn_rt::receive::{Beside, From, PartError, Recovery, Rules, own_view};
 use attn_rt::{CancelCtx, files, gojson, golang};
 use attn_store::Kind;
 use base64::Engine as _;
@@ -257,7 +258,16 @@ impl Daemon {
         caller: Caller,
         a: ModuleUpdateArgs,
     ) -> Result<Then, HandlerError> {
-        let (key, _turn) = self.module_turn(&caller, &a.module).await?;
+        Then::answer(&self.update_module(&ctx, &caller, &a.module).await?)
+    }
+
+    async fn update_module(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        caller: &Caller,
+        module_name: &str,
+    ) -> Result<ModuleInstallResult, HandlerError> {
+        let (key, _turn) = self.module_turn(caller, module_name).await?;
         let of = key.clone();
         let module = self
             .modules
@@ -315,7 +325,7 @@ impl Daemon {
             )
             .into());
         }
-        let (copy, origin) = self.clone_module_git(&ctx, &url, &git_ref).await?;
+        let (copy, origin) = self.clone_module_git(ctx, &url, &git_ref).await?;
         let found = copy.module_name().map_err(refused_module)?;
         if found != key.module {
             return Err(refuse(
@@ -327,10 +337,7 @@ impl Daemon {
             )
             .into());
         }
-        let result = self
-            .commit_module_in_turn(&caller, &key, copy, origin)
-            .await?;
-        Then::answer(&result)
+        self.commit_module_in_turn(caller, &key, copy, origin).await
     }
 
     async fn run_module_reload(
@@ -339,7 +346,16 @@ impl Daemon {
         caller: Caller,
         a: ModuleReloadArgs,
     ) -> Result<Then, HandlerError> {
-        let (key, _turn) = self.module_turn(&caller, &a.module).await?;
+        Then::answer(&self.reload_module(&ctx, &caller, &a.module).await?)
+    }
+
+    async fn reload_module(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        caller: &Caller,
+        module_name: &str,
+    ) -> Result<ModuleInstallResult, HandlerError> {
+        let (key, _turn) = self.module_turn(caller, module_name).await?;
         let of = key.clone();
         let module = self
             .modules
@@ -396,7 +412,7 @@ impl Daemon {
             host: host.clone(),
             ..ModuleFolderReadMessage::default()
         };
-        let answer: ModuleFolderRead = match self.call(&ctx, read).await {
+        let answer: ModuleFolderRead = match self.call(ctx, read).await {
             Ok(answer) => answer,
             Err(err) => {
                 if host.is_some() && (self.outpost_unreachable(&err) || !self.bridge_answered(&err))
@@ -443,10 +459,41 @@ impl Daemon {
             .into());
         }
         let origin = Origin::Folder { machine, path };
-        let result = self
-            .commit_module_in_turn(&caller, &key, copy, origin)
-            .await?;
-        Then::answer(&result)
+        self.commit_module_in_turn(caller, &key, copy, origin).await
+    }
+
+    async fn handle_module_refresh(self: Arc<Self>, from: From<Daemon>, msg: ModuleRefreshMessage) {
+        let person = Caller {
+            profile: from.profile,
+            ..Caller::default()
+        };
+        let ctx = self.life.ctx();
+        let result = match msg.action.as_str() {
+            "reload" => self.reload_module(ctx, &person, &msg.module).await,
+            "update" => self.update_module(ctx, &person, &msg.module).await,
+            other => Err(refuse(
+                codes::BAD_VALUE,
+                format!(
+                    "unknown module refresh action {other:?}; expected \"reload\" or \"update\""
+                ),
+            )
+            .into()),
+        };
+        let mut event = ModuleRefreshResultEvent {
+            request_id: msg.request_id,
+            success: result.is_ok(),
+            ..Default::default()
+        };
+        match result {
+            Ok(installed) => {
+                event.version = Some(installed.version);
+                event.changed = Some(installed.ran);
+            }
+            Err(err) => {
+                event.error = Some(cli_text(&err.to_string()).into_owned());
+            }
+        }
+        self.send_to_client(&from.client, &event);
     }
 
     async fn clone_module_git(
@@ -846,6 +893,13 @@ pub fn register(f: &mut Features) {
     f.catalog("module update", Daemon::run_module_update);
     f.catalog("module reload", Daemon::run_module_reload);
     f.catalog("module open", Daemon::run_module_open);
+    f.commands.app(
+        Daemon::handle_module_refresh,
+        Beside,
+        own_view(),
+        Recovery::Served,
+        Rules::default(),
+    );
     f.commands.machine(true, Daemon::read_module_folder);
     f.commands.machine(false, Daemon::write_module_folder);
 }

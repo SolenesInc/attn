@@ -577,6 +577,45 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
             false => command,
         });
     }
+    if crate::module::enabled(facts) {
+        for (module, source) in &*facts.modules {
+            let Some(origin) = source.origin.as_ref() else {
+                continue;
+            };
+            let command = match origin.kind.as_str() {
+                "folder" => Command::new(
+                    &format!("module-reload-{module}"),
+                    &format!("Reload {}", source.title),
+                    &[
+                        "module",
+                        "reload",
+                        "refresh",
+                        "folder",
+                        module,
+                        &source.title,
+                    ],
+                    Action::ReloadModule {
+                        module: module.clone(),
+                    },
+                ),
+                "git" => Command::new(
+                    &format!("module-update-{module}"),
+                    &format!("Update {}", source.title),
+                    &["module", "update", "refresh", "git", module, &source.title],
+                    Action::UpdateModule {
+                        module: module.clone(),
+                    },
+                ),
+                _ => continue,
+            };
+            let command = match crate::module::refresh::description(facts, origin) {
+                Some(described) => command.describe(&described),
+                None => command,
+            };
+            let active = crate::module::offered::acted(state, module).is_some_and(|a| a.active);
+            commands.push(if active { command.pin() } else { command });
+        }
+    }
     commands.push(
         Command::new(
             "sessions",

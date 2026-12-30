@@ -153,6 +153,7 @@ mod wire {
     mod module_programs;
     mod module_pull_requests;
     mod module_reads;
+    mod module_refresh;
     mod module_screens;
     mod module_seeds;
     mod module_sessions_home;

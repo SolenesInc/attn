@@ -165,6 +165,8 @@ fn dispatch_global(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
                 state.window.notify(why, tx);
             }
         }
+        Action::ReloadModule { module } => crate::module::refresh::reload(state, &module, tx),
+        Action::UpdateModule { module } => crate::module::refresh::update(state, &module, tx),
         Action::OpenInEditor { session } => crate::editor::open_session(state, &session, tx),
         Action::OpenStake { session, seed } => {
             crate::garden::open_tile_beside(state, &seed, Some(session), tx)
