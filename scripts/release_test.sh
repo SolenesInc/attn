@@ -18,7 +18,11 @@ case "$1 $2" in
   'run view') echo "$FAKE_RUN_STATUS" ;;
   'repo view') echo example/attn ;;
   'run cancel' | 'release view' | 'api repos/example/attn/git/matching-refs/tags/'*) ;;
-  'api --paginate') printf '%s' "$FAKE_READY" ;;
+  'api --paginate')
+    jq -Rn --arg name "$READY_JOB" '{jobs: ([{name: "Another job", run_attempt: 9, conclusion: "failure"}] +
+      [inputs | split(" ") | {name: $name, run_attempt: (.[0] | tonumber), conclusion: (if .[1] == "running" then null else .[1] end)}])}' \
+      "$FAKE_READY" | jq -r "$5"
+    ;;
   'api repos/example/attn/releases') echo 5 ;;
   'api --method') printf '%s\n' "$*" >>"$FAKE_PUBLISHED" ;;
   *) echo "unexpected gh command: $*" >&2; exit 2 ;;
@@ -46,10 +50,18 @@ cat >"$work/bin/uname" <<'EOF'
 #!/usr/bin/env bash
 echo "$FAKE_SYSTEM"
 EOF
+cat >"$work/bin/sleep" <<'EOF'
+#!/usr/bin/env bash
+[ ! -s "$FAKE_PUBLISHED" ] || { echo 'published before everything passed' >&2; exit 1; }
+[ -s "$FAKE_READY_NEXT" ] || { echo 'waits for something that has happened' >&2; exit 1; }
+mv "$FAKE_READY_NEXT" "$FAKE_READY"
+EOF
 chmod +x "$work/bin/"*
 export PATH="$work/bin:$PATH" TMPDIR="$work/tmp"
 export FAKE_RUNS="$work/runs" FAKE_CLAUDE_INPUT="$work/claude-input" FAKE_PUBLISHED="$work/published" FAKE_MAC_TESTS="$work/mac-tests"
-export FAKE_SYSTEM=Linux FAKE_READY='' FAKE_RUN_STATUS=in_progress
+export FAKE_SYSTEM=Linux FAKE_READY="$work/ready" FAKE_READY_NEXT="$work/ready-next" FAKE_RUN_STATUS=in_progress
+READY_JOB="$(sed -n '/^  ready:$/,/^    name:/s/^    name: //p' "$root/.github/workflows/release.yml")"
+export READY_JOB
 
 origin="$work/origin.git"
 repo="$work/repo"
@@ -145,6 +157,7 @@ leaves_nothing 'a release'
 starts v0.2.1 --yes --commit "$newest"
 [ "$(on_origin rev-parse release/v0.2.1~1)" = "$newest" ] || fail 'the release does not take the commit it was given'
 says '1 commits since the last release, 1 of them not reviewed'
+! grep -Fq 'feat: reviewed work' "$FAKE_CLAUDE_INPUT" || fail 'the notes repeat the release before'
 for text in 'The first release.' "..$reviewed -->" "$reviewed..$newest -->"; do
   on_origin show release/v0.2.1:CHANGELOG.md | grep -Fq -- "$text" || fail "the changelog lost $text"
 done
@@ -191,6 +204,17 @@ for text in 'The first release.' "..$reviewed -->"; do
   on_origin show main:CHANGELOG.md | grep -Fq -- "$text" || fail "the changelog lost $text"
 done
 
+sections() { on_origin show main:CHANGELOG.md | grep -c '^## \['; }
+before="$(sections)"
+git -C "$repo" pull -q --ff-only origin main
+commit 'fix: what stopped v0.2.4' >/dev/null
+git -C "$repo" push -q origin main main:reviewed
+starts v0.2.4 --yes
+for text in 'Written after the pick.' 'fix: what stopped v0.2.4'; do
+  grep -Fq -- "$text" "$FAKE_CLAUDE_INPUT" || fail "a version released again has notes without: $text"
+done
+[ "$(sections)" -eq "$before" ] || fail 'a version released again is in the changelog twice'
+
 published() {
   grep -Fq "git/refs -f ref=refs/tags/$1 -f sha=$(on_origin rev-parse "release/$1")" "$FAKE_PUBLISHED" || fail "$1 has no tag"
   grep -Fq 'releases/5 -F draft=false' "$FAKE_PUBLISHED" || fail "$1 is not public"
@@ -203,21 +227,50 @@ export FAKE_SYSTEM=Darwin
 git -C "$repo" pull -q --ff-only origin main
 commit 'feat: work for a Mac at home' >/dev/null
 git -C "$repo" push -q origin main main:reviewed
-FAKE_READY=$'1 success\n' starts v0.3.0 --yes --mac local
+ready() { printf '%s\n' "$@" >"$FAKE_READY"; }
+ready '1 running'
+echo '1 success' >"$FAKE_READY_NEXT"
+starts v0.3.0 --yes --mac local
+[ ! -e "$FAKE_READY_NEXT" ] || fail 'v0.3.0 was published before everything but the Mac tests had passed'
 started 'workflow run release.yml --ref release/v0.3.0 -f mac=local'
 [ "$(cat "$FAKE_MAC_TESTS")" = "$(on_origin rev-parse release/v0.3.0)" ] || fail 'the Mac tested another commit than the release'
 published v0.3.0
 
 : >"$FAKE_RUNS"
-FAKE_READY=$'1 success\n' FAKE_MAC_TESTS_FAIL=1 refuses 'did not pass, so v0.3.0 is not public' v0.3.0 --finish --mac local
-FAKE_READY=$'1 success\n2 failure\n' refuses 'failed outside the Mac tests' v0.3.0 --finish --mac skip
+FAKE_MAC_TESTS_FAIL=1 refuses 'did not pass, so v0.3.0 is not public' v0.3.0 --finish --mac local
+ready '1 success' '2 failure'
+refuses 'failed outside the Mac tests' v0.3.0 --finish --mac skip
+: >"$FAKE_READY"
 FAKE_RUN_STATUS=completed refuses 'ended before' v0.3.0 --finish --mac skip
 tested="$(on_origin rev-parse release/v0.3.0)"
-FAKE_READY=$'1 success\n' FAKE_REPLACED_BY="$newest" refuses 'another release of v0.3.0 replaced this one' v0.3.0 --finish --mac local
+ready '1 success'
+FAKE_REPLACED_BY="$newest" refuses 'another release of v0.3.0 replaced this one' v0.3.0 --finish --mac local
 git -C "$repo" push -q --force origin "$tested:refs/heads/release/v0.3.0"
 publishes_nothing 'a release that cannot be finished'
-FAKE_READY=$'1 failure\n2 success\n' starts v0.3.0 --finish --mac skip
+ready '1 failure' '2 success'
+starts v0.3.0 --finish --mac skip
 started ''
 published v0.3.0
+
+gate="$(awk '/- name: Require every check and every build/ { step = 1 } step && /^$/ { exit } script { print } step && /run: \|/ { script = 1 }' \
+  "$root/.github/workflows/release.yml")"
+while read -r mac everything_else mac_tests verdict; do
+  got=refused
+  ! READY="$everything_else" MAC="$mac" MAC_TESTS="$mac_tests" bash -e <<<"$gate" >/dev/null || got=allowed
+  [ "$got" = "$verdict" ] || fail "with --mac $mac, builds and Linux tests $everything_else and Mac tests $mac_tests, publishing is $got"
+done <<'EOF'
+github success success allowed
+github success failure refused
+github success skipped refused
+github success cancelled refused
+github failure success refused
+blacksmith success success allowed
+blacksmith success failure refused
+skip success skipped allowed
+skip failure skipped refused
+skip skipped skipped refused
+local success skipped allowed
+local failure skipped refused
+EOF
 
 echo "release: OK"

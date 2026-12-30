@@ -1,8 +1,8 @@
 # Making a release
 
 A release is one run of the workflow `Release` on a branch of its own. The run
-checks one commit, builds it, and publishes it when every check has passed.
-`main` stays open the whole time.
+checks one commit, builds it, and publishes it when the checks you asked for
+have passed. `main` stays open the whole time.
 
 ```mermaid
 flowchart LR
@@ -36,35 +36,43 @@ For a milestone, first land What's New (`native/crates/attn-app/src/whats_new/`)
    landing fails, the release goes on. Fix what `land` reported in the worktree
    that the command names, and run `land` there.
 
+The notes take in what somebody wrote into `CHANGELOG.md` by hand since the last
+release. An entry whose commit this release leaves out disappears from the file,
+and comes back in the notes of the release that ships it.
+
 Then follow the run with `gh run list --workflow release.yml`, which gives its
-id, and `gh run watch <run id>`. If it fails, GitHub gets an issue
-`Release health: vX.Y.Z`, which closes when a later run of the version succeeds.
+id, and `gh run watch <run id>`. With `--mac local`, a green run is not yet a
+release: the version is public when the command prints `published`. If the run
+fails, GitHub gets an issue `Release health: vX.Y.Z`, which closes when a later
+run of the version succeeds. Close it yourself if you publish from your machine.
 
 **To release another commit**, pass `--commit <ref>`, such as a commit that
 nobody has reviewed yet, or a branch with one fix on top of the last release.
-The run uses the workflows of the commit it releases, so the commit needs this
-version of `release.yml`.
+The run uses the workflows, scripts and `Makefile` of the commit it releases, so
+the commit must contain the release process that this page describes.
 
 ## Choose where the Mac tests run
 
 | `--mac` | Where | Choose it when |
 |---|---|---|
 | `github` | GitHub's Macs, free | always, unless they are short |
-| `blacksmith` | Blacksmith's Macs, billed by the minute | GitHub has no Macs, and the release is worth the money |
-| `local` | the Mac you run the command on, with `make mac-checks` | neither of them can, and you want to know that the Mac works |
+| `blacksmith` | Blacksmith's Macs, billed by the minute | GitHub has too few Macs for the tests, and the release is worth the money |
+| `local` | the Mac you run the command on, with `make mac-checks` | neither of them can run the tests, and you want to know that attn works on a Mac |
 | `skip` | nowhere | you accept a release that no Mac has tested |
 
 In all four, GitHub runs the Linux tests and builds the programs. It also builds
 the signed app, on one of its Macs, because only GitHub holds the signing keys.
+So every release needs one GitHub Mac, whatever you choose here.
 
 With `local`, the tests run on your Mac while GitHub does the rest. The command
 publishes with your login once both are done, so keep it running. It
 needs what building attn needs, and `bash` 5, `bun`, `fish`, `neovim`, `openssl@3`
-and `pnpm`. The tests of the app come first. For a minute, test windows show at the edge of
-the screen, take the focus and type. Until they are done, leave the keyboard and
-the mouse alone and the screen unlocked, and allow the terminal under
-Accessibility if macOS asks. The rest takes a bit over an hour on an M-series
-MacBook Air. The command keeps the Mac awake as long as its lid is open.
+and `pnpm`. The tests of the app come first, once the notes have landed and the
+app is built. For about a minute, test windows show at the edge of the screen,
+take the focus and type. Until they are done, leave the keyboard and the mouse
+alone and the screen unlocked, and allow the terminal under Accessibility if
+macOS asks. The rest takes over an hour on an M-series MacBook Air. The command
+keeps the Mac awake as long as its lid is open.
 
 It leaves out one test of CI, `native-quick-capture`: that one replaces your
 clipboard, and it needs the shortcut that your own attn holds.
@@ -81,8 +89,9 @@ built. The command waits until everything but the Mac tests has passed:
 
 - **No machine picked up a Mac job.** Wait. The workflow
   `Restart lost macOS jobs` starts such jobs again for six hours when no other
-  job failed. Or finish the release without them, as above. Or start the same
-  branch again on Blacksmith, which replaces the run and keeps the notes:
+  job failed. If only Mac tests are missing, you can instead finish the release
+  without them, as above, or start the same branch again on Blacksmith, which
+  replaces the run and keeps the notes:
 
   ```sh
   gh workflow run release.yml --ref release/vX.Y.Z -f mac=blacksmith
@@ -124,9 +133,11 @@ gh workflow run release-macos-app.yml -f version=0.16.0
 gh workflow run release-linux.yml -f version=0.16.0
 ```
 
-In the Mac app, attn has the Cargo profile `public`, while attnd keeps
-`release`, because `public` takes too long to build on GitHub's `macos-15`
-machine.
+## Build profiles
+
+The Linux programs and the Mac app's `attn` have the Cargo profile `public`. The
+Mac app's `attnd` keeps `release`, because `public` takes too long to build on
+GitHub's `macos-15` machine.
 
 ## The Chromium engine in a release
 

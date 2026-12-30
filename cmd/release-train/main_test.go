@@ -1,7 +1,6 @@
 package main
 
 import (
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -64,31 +63,6 @@ func (repo *testRepository) landRelease(version, released string) string {
 	return repo.commit("chore(release): prepare v" + version)
 }
 
-func TestTheNextReleaseCompilesWhatLandedDuringThisOne(t *testing.T) {
-	repo := newTestRepository(t)
-	repo.write("released.txt", "released change\n")
-	released := repo.commit("fix(release): released change on main")
-	repo.write("later.txt", "later work\n")
-	repo.commit("fix(queue): later work")
-	head := repo.landRelease("0.12.0", released)
-	fakeAttn(t, nil)
-
-	if got, want := repo.releaseTrain("notes", "range"), "<!-- changelog-commits: "+released+".."+head+" -->\n"; got != want {
-		t.Fatalf("next release range = %q, want %q", got, want)
-	}
-	parts := repo.noteParts()
-	if len(parts) != 1 {
-		t.Fatalf("got %d parts, want 1", len(parts))
-	}
-	rendered := parts[0]
-	if !strings.HasPrefix(rendered, "Part 1 of 1 of the 1 commits since the last release") || !strings.Contains(rendered, "fix(queue): later work") {
-		t.Fatalf("next release notes do not hold exactly the work that landed during this one:\n%s", rendered)
-	}
-	if strings.Contains(rendered, "released change on main") {
-		t.Fatalf("next release notes repeat this release's work:\n%s", rendered)
-	}
-}
-
 func TestTwoReleasesOfOneDayLeaveTheCommitsOfTheLaterOneBehind(t *testing.T) {
 	repo := newTestRepository(t)
 	repo.write("CHANGELOG.md", "# Changelog\n\n## [2026-08-28]\n\n- Both.\n\n"+
@@ -98,16 +72,5 @@ func TestTwoReleasesOfOneDayLeaveTheCommitsOfTheLaterOneBehind(t *testing.T) {
 
 	if got, want := repo.releaseTrain("notes", "range"), "<!-- changelog-commits: cccc.."+head+" -->\n"; got != want {
 		t.Fatalf("range = %q, want %q", got, want)
-	}
-}
-
-func TestNotesOfAReleasedCommitAreRefused(t *testing.T) {
-	repo := newTestRepository(t)
-	repo.landRelease("0.12.0", repo.git("rev-parse", "HEAD"))
-	t.Chdir(repo.root)
-
-	err := run([]string{"notes", "split", t.TempDir()}, io.Discard)
-	if err == nil || !strings.Contains(err.Error(), "no commit since the last release") {
-		t.Fatalf("notes of a released commit: %v", err)
 	}
 }

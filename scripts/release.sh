@@ -72,6 +72,15 @@ clean_up() {
 }
 trap clean_up EXIT
 
+without_newest_release() {
+  awk '
+    function keep() { if (released && !dropped) dropped = 1; else printf "%s", section; section = ""; released = 0 }
+    /^## \[/ { keep() }
+    /^<!-- changelog-commits: / { released = 1 }
+    { section = section $0 "\n" }
+    END { keep() }'
+}
+
 run_mac_tests_here() {
   (cd "$release_tree" && CI=true make mac-checks) ||
     fail "the Mac tests did not pass, so $tag is not public. To publish it anyway: scripts/release.sh $tag --finish --mac skip"
@@ -128,7 +137,11 @@ sha="$(git rev-parse --verify --quiet "${commit:-$(git merge-base "$main" origin
   fail "$commit names no commit of this clone"
 
 git worktree add --quiet --detach "$release_tree" "$sha"
-git show "$main:CHANGELOG.md" >"$release_tree/CHANGELOG.md"
+if [ "$(git show "$main:VERSION")" = "${tag#v}" ]; then
+  git show "$main:CHANGELOG.md" | without_newest_release >"$release_tree/CHANGELOG.md"
+else
+  git show "$main:CHANGELOG.md" >"$release_tree/CHANGELOG.md"
+fi
 marker="$(cd "$release_tree" && go run ./cmd/release-train notes range)"
 range="$(sed -E 's/^.*commits: (.*) -->$/\1/; s/^\.\.//' <<<"$marker")"
 
