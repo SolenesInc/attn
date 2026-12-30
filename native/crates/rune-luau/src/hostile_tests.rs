@@ -283,3 +283,31 @@ return {
         Some(2)
     );
 }
+
+#[test]
+fn a_script_that_keeps_most_of_its_heap_can_go_on_making_garbage() {
+    let src = r#"
+local kept = table.create(80)
+for i = 1, 80 do
+	kept[i] = table.create(2048, i)
+end
+return {
+	turn = function()
+		for i = 1, 8 do
+			table.create(2048, i)
+		end
+		return #kept
+	end,
+}
+"#;
+    let options = ScriptOptions::new().memory_limit(4 << 20);
+    let script = Script::with_options("turns", Sources::single(src), options);
+    for turn in 0..100 {
+        let answer = script.query("turn", []);
+        assert_eq!(
+            answer.map(|d| d.as_i64()).map_err(|e| e.message),
+            Ok(Some(80)),
+            "turn {turn}"
+        );
+    }
+}

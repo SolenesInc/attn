@@ -378,6 +378,7 @@ impl Inner {
     /// [`Inner::timed`] under `limit`.
     fn timed_in<R>(&self, limit: Duration, vm: &Vm, f: impl FnOnce(&Vm) -> R) -> R {
         vm.collect();
+        vm.make_room(self.options.memory_limit);
         let _armed = watchdog::arm(limit);
         let start = rune::time::now();
         let out = f(vm);

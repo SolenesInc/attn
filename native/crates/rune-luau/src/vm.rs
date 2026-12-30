@@ -3,7 +3,7 @@
 
 #![allow(unsafe_code)]
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::os::raw::c_int;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -51,6 +51,8 @@ pub(crate) struct Vm {
     pub(crate) templates: Rc<RefCell<crate::ui::Templates>>,
     signals: Rc<RefCell<FxHashMap<String, Value>>>,
     fire: Function,
+    /// The heap after the last [`Vm::make_room`] that collected.
+    kept: Cell<usize>,
 }
 
 /// What a host binds into each new VM, in [`ScriptOptions::setup`](crate::ScriptOptions::setup).
@@ -247,6 +249,7 @@ impl Vm {
             templates: Rc::default(),
             signals,
             fire,
+            kept: Cell::new(0),
         };
         Ok((vm, entry))
     }
@@ -285,6 +288,20 @@ impl Vm {
             self.lua.exec_raw((), |state| {
                 ffi::lua_rawgeti(state, ffi::LUA_REGISTRYINDEX, r as ffi::lua_Integer);
             })
+        }
+    }
+
+    /// Collects all garbage once the heap is past three quarters of `limit`. An allocation past
+    /// the limit fails even when the rest of the heap is garbage, and Luau by itself lets
+    /// garbage double the heap. What a script keeps past that mark costs a collection only for
+    /// each further sixteenth of `limit`.
+    pub(crate) fn make_room(&self, limit: usize) {
+        let used = self.lua.used_memory();
+        if used <= limit / 4 * 3 {
+            self.kept.set(0);
+        } else if used > self.kept.get() + limit / 16 {
+            self.lua.gc_collect().ok();
+            self.kept.set(self.lua.used_memory());
         }
     }
 
