@@ -414,7 +414,8 @@ impl Daemon {
     async fn overtime_note(self: &Arc<Self>, recipient: &str) -> &'static str {
         let view = self.session_runtime_view(recipient).await;
         let in_overtime = view.is_some_and(|view| {
-            view.overtime.began() && !prompt_ready(&view.state.state, &view.state.reason)
+            view.overtime.began()
+                && !prompt_ready(&view.record.core.state, &view.record.core.state_reason)
         });
         match in_overtime {
             true => "; it takes the message at its next step, because its run is in overtime",

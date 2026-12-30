@@ -19,45 +19,48 @@ pub(super) fn rests(state: &str) -> bool {
 }
 
 fn parked(view: &View) -> bool {
-    view.state.reason == Reason::BackgroundParked.as_str()
+    view.record.core.state_reason == Reason::BackgroundParked.as_str()
 }
 
 pub(super) fn waits_on_background(view: &View) -> bool {
-    !view.background_tasks.is_empty() || parked(view)
+    !view.record.background.tasks.is_empty() || parked(view)
 }
 
 pub(super) fn wait_rests(view: &View) -> bool {
-    !runs_in(&view.state.state) || parked(view)
+    !runs_in(&view.record.core.state) || parked(view)
 }
 
 pub(super) fn last_heard_from(view: &View) -> Option<SystemTime> {
-    view.last_model_request_at.max(view.last_step_at)
+    view.record
+        .core
+        .last_model_request_at
+        .max(view.last_step_at)
 }
 
 pub(super) fn silent_since(view: &View) -> Option<SystemTime> {
-    last_heard_from(view).or(view.state.since)
+    last_heard_from(view).or(view.record.core.state_since)
 }
 
 pub(super) fn turn_owed(view: &View) -> bool {
-    view.turn.opened_at > view.turn.settled_at
+    view.record.core.turn.opened_at > view.record.core.turn.settled_at
 }
 
 pub(super) fn view_changed(before: &View, after: &View) -> bool {
     let seen = |view: &View| {
         (
-            view.state.sequence,
+            view.record.core.state_sequence,
             view.run,
-            view.last_model_request_at,
+            view.record.core.last_model_request_at,
             view.last_step_at,
             wait_rests(view),
             waits_on_background(view),
         )
     };
     let turn = |view: &View| {
-        let turn = &view.turn;
+        let turn = &view.record.core.turn;
         (turn.opened_at, turn.settled_at, turn.snoozed_until)
     };
-    before.state.state != after.state.state
+    before.record.core.state != after.record.core.state
         || seen(before) != seen(after)
         || turn(before) != turn(after)
 }
@@ -66,8 +69,8 @@ pub(super) fn view_changed(before: &View, after: &View) -> bool {
 pub(super) fn judged_key(facts: &Facts, view: &View) -> String {
     let mut key = [
         facts.fingerprint(),
-        stamp(view.last_model_request_at),
-        stamp(view.turn.settled_at),
+        stamp(view.record.core.last_model_request_at),
+        stamp(view.record.core.turn.settled_at),
     ]
     .join("|");
     if let Some(checkpoint) = facts.checkpoint.filter(|checkpoint| checkpoint.elapsed()) {
@@ -132,10 +135,10 @@ impl Judged {
         }
         let judged_stop = checkpoint == Checkpoint::DaemonStart
             && self.stop.is_some()
-            && self.stop == view.last_model_request_at;
+            && self.stop == view.record.core.last_model_request_at;
         let rested_since_verdict = checkpoint == Checkpoint::DaemonStart
             && self.undecided_while_off()
-            && view.state.since.is_some_and(|since| {
+            && view.record.core.state_since.is_some_and(|since| {
                 attn_rt::golang::parse_rfc3339(&self.verdict.at).is_some_and(|at| since <= at)
             });
         same || judged_stop || rested_since_verdict
@@ -170,7 +173,7 @@ impl Kept {
             return WaitMoved::No;
         };
         let mut moved = false;
-        if view.last_model_request_at != previous.last_model_request_at {
+        if view.record.core.last_model_request_at != previous.record.core.last_model_request_at {
             if wait.answered {
                 moved = true;
             } else {
@@ -182,8 +185,9 @@ impl Kept {
         if moved || rests && !waits_on_background(view) {
             return WaitMoved::Over(wait.id);
         }
-        let stopped =
-            rests && (!wait_rests(previous) || view.state.sequence != previous.state.sequence);
+        let stopped = rests
+            && (!wait_rests(previous)
+                || view.record.core.state_sequence != previous.record.core.state_sequence);
         let last_check = wait.notice == Some(Checkpoint::Elapsed4h);
         if !stopped || !wait.answered || !last_check || wait.kept_waiting {
             return WaitMoved::No;

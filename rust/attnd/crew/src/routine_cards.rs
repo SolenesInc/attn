@@ -179,7 +179,7 @@ impl Daemon {
         let (cards, line) = match failure {
             RunFailure::NotStarted(why) => {
                 let view = self.session_runtime_view(session).await;
-                let rested = view.is_some_and(|view| view.state.state == STATE_IDLE);
+                let rested = view.is_some_and(|view| view.record.core.state == STATE_IDLE);
                 subject["not_started"] = true.into();
                 subject[STARTED_THE_WAIT] = rested.into();
                 let line = format!("did not start: {}", bot::first_line(&why));
@@ -251,7 +251,7 @@ impl Daemon {
         };
         let session = &bot.session_id;
         let view = self.session_runtime_view(session).await;
-        if !view.is_some_and(|view| view.state.state == STATE_WAITING_INPUT) {
+        if !view.is_some_and(|view| view.record.core.state == STATE_WAITING_INPUT) {
             return;
         }
         match self.waits_since_unstarted_run(session).await {

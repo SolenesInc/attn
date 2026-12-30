@@ -240,7 +240,10 @@ impl Daemon {
         };
         let view = self.session_runtime_view(&bot.session_id).await;
         let rests = view.is_none_or(|view| {
-            matches!(&view.state.state[..], "" | STATE_IDLE | STATE_WAITING_INPUT)
+            matches!(
+                &view.record.core.state[..],
+                "" | STATE_IDLE | STATE_WAITING_INPUT
+            )
         });
         if rests {
             self.keep_skills(&bot).await;

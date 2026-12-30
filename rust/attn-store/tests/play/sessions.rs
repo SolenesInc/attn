@@ -101,7 +101,7 @@ fn given_runtime(given: &Fields) -> RuntimeRecord {
             sequence: driver.seq,
             note: given.text("DriverMetadata"),
         },
-        pull_requests: decode_stored_json(&given.text("PullRequests")),
+        pull_requests: std::sync::Arc::new(decode_stored_json(&given.text("PullRequests"))),
         background: decode_stored_json(&given.text("Background")),
         ..RuntimeRecord::default()
     }

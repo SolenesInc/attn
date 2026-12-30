@@ -129,7 +129,7 @@ impl Daemon {
 
     async fn session_automation_works(&self, session: &Session) -> bool {
         match self.session_runtime_view(&session.id).await {
-            Some(view) => works(&view.state.state),
+            Some(view) => works(&view.record.core.state),
             None => works(&session.state),
         }
     }
@@ -182,7 +182,7 @@ impl Daemon {
                 continue;
             }
             let view = self.session_runtime_view(&session.id).await;
-            let since = view.and_then(|view| view.state.since);
+            let since = view.and_then(|view| view.record.core.state_since);
             let since = since.filter(|since| *since != golang::zero_time());
             agents.push(MoveAgent {
                 shown: HomeMoveAgent {

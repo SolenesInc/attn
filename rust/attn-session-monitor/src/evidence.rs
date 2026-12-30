@@ -207,8 +207,8 @@ impl Monitor {
             if core.last_seen.is_some() {
                 locked.touched_at = core.last_seen;
             }
-            if launch.record.cost.initialized {
-                locked.load_cost(launch.record.cost);
+            if launch.cost.initialized {
+                locked.load_cost(launch.cost);
             }
             locked.first_report_at = None;
             locked.reason.clear();

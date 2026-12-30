@@ -47,11 +47,12 @@ pub(crate) async fn run_after(after: After) {
 }
 
 fn newer_release(view: View, saved: View) -> View {
-    let other_epoch = !view.epoch.is_empty() && saved.epoch != view.epoch;
-    if saved.epoch.is_empty() || other_epoch {
+    let (v, s) = (&view.record.core, &saved.record.core);
+    let other_epoch = !v.epoch.is_empty() && s.epoch != v.epoch;
+    if s.epoch.is_empty() || other_epoch {
         return view;
     }
-    match view.epoch.is_empty() || saved.revision > view.revision {
+    match v.epoch.is_empty() || s.revision > v.revision {
         true => saved,
         false => view,
     }
@@ -143,10 +144,11 @@ impl Monitor {
     pub(crate) fn release_save(self: &Arc<Self>, view: &View) -> After {
         let saver = self.registry.saver.as_ref()?;
         let session = self.session();
-        if view.epoch.is_empty() || session.is_empty() {
+        let core = &view.record.core;
+        if core.epoch.is_empty() || session.is_empty() {
             return None;
         }
-        saver.release_save(&session, &view.epoch, view.revision)
+        saver.release_save(&session, &core.epoch, core.revision)
     }
 
     /// Opens the gate, after it let go of the view's save unless an apply still needs that.
@@ -161,7 +163,7 @@ impl Monitor {
     }
 
     pub(crate) async fn release_save_if_idle(self: &Arc<Self>, view: &View) {
-        if !view.epoch.is_empty() {
+        if !view.record.core.epoch.is_empty() {
             let gate = self.commit_gate.lock().await;
             self.open_gate(gate, view).await;
         }
@@ -173,7 +175,7 @@ impl Monitor {
 
     pub(crate) async fn publish_acknowledged(self: &Arc<Self>, mut view: View) -> bool {
         loop {
-            let revision = view.revision;
+            let revision = view.record.core.revision;
             let (applied, queued) = self.publish_or_queue(view).await;
             let Some(queued) = queued else {
                 return applied;
@@ -197,7 +199,7 @@ impl Monitor {
             self.trace_applied(&view);
             self.save_progress().await;
             drop(gate);
-            if view.turn.opened_at.is_some() {
+            if view.record.core.turn.opened_at.is_some() {
                 pausepoint::at(pausepoints::CONVERSATION_CANDIDATE_TURN).await;
             }
             self.react(&view);
@@ -210,10 +212,10 @@ impl Monitor {
         }
         let already_applied = {
             let locked = self.lock();
-            if locked.saved.view.revision > view.revision {
+            if locked.saved.view.record.core.revision > view.record.core.revision {
                 view = locked.saved.view.clone();
             }
-            locked.applied_revision >= view.revision
+            locked.applied_revision >= view.record.core.revision
                 && !locked.saved.force
                 && view.pending_conversation.observation.native_id.is_empty()
         };
@@ -248,7 +250,7 @@ impl Monitor {
             run_after(release).await;
             return (applied, None);
         }
-        let apply = ConversationApply::new(view.revision);
+        let apply = ConversationApply::new(view.record.core.revision);
         self.lock().conversation_applying = Some(apply.clone());
         drop(gate);
         let host = &self.registry.host;
@@ -279,7 +281,7 @@ impl Monitor {
         self.react(view);
         if applied {
             let mut locked = self.lock();
-            locked.applied_revision = locked.applied_revision.max(view.revision);
+            locked.applied_revision = locked.applied_revision.max(view.record.core.revision);
         }
         (applied, after)
     }
@@ -295,7 +297,7 @@ impl Monitor {
             {
                 let locked = monitor.lock();
                 let saved = &locked.saved.view;
-                if saved.revision > view.revision
+                if saved.record.core.revision > view.record.core.revision
                     && saved.pending_conversation == view.pending_conversation
                 {
                     view = saved.clone();
@@ -317,7 +319,7 @@ impl Monitor {
             let (saved, refreshes) = {
                 let mut locked = monitor.lock();
                 locked.conversation_applying = None;
-                let newer = locked.revision > view.revision;
+                let newer = locked.revision > view.record.core.revision;
                 let moved = locked.pending_head() != view.pending_conversation;
                 if !applied {
                     locked.retry_save();
@@ -357,7 +359,9 @@ impl Monitor {
             if locked.stopped {
                 return false;
             }
-            if !locked.saved.force && locked.saved.view.revision >= view.revision {
+            if !locked.saved.force
+                && locked.saved.view.record.core.revision >= view.record.core.revision
+            {
                 return true;
             }
             let cost = SavedCost {
@@ -378,7 +382,7 @@ impl Monitor {
         let point = format!(
             "{}:{}",
             pausepoints::MONITOR_RUNTIME_SAVED,
-            view.state.state
+            view.record.core.state
         );
         pausepoint::at(&point).await;
         {

@@ -26,11 +26,15 @@ pub fn is_chat(session: &Session) -> bool {
 impl Daemon {
     pub async fn lifetime(&self, id: &str) -> Lifetime {
         let (agent, kind, lifetime) = self.store.session_lifetime(id).await;
+        self.effective_lifetime(&agent, &kind, lifetime)
+    }
+
+    pub fn effective_lifetime(&self, agent: &str, kind: &str, lifetime: Lifetime) -> Lifetime {
         if lifetime != Lifetime::InServer || kind == Kind::Chat.as_str() {
             return lifetime;
         }
-        let kind = Kind::read(&kind).unwrap_or(Kind::Terminal);
-        let facts = self.harnesses().adapter_of(&agent, kind).facts();
+        let kind = Kind::read(kind).unwrap_or(Kind::Terminal);
+        let facts = self.harnesses().adapter_of(agent, kind).facts();
         match facts.server_terminal {
             Some(_) => lifetime,
             None => Lifetime::InTerminal,

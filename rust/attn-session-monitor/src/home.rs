@@ -6,6 +6,7 @@ use attn_harness::moment;
 use attn_harness::runtime::RuntimeRecord;
 use attn_protocol::SessionID;
 use attn_rt::CancelCtx;
+use attn_transcript::sessioncost::Checkpoint;
 use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 
@@ -90,6 +91,7 @@ pub struct Launch {
     pub started_at: Option<SystemTime>,
     pub directory: String,
     pub record: RuntimeRecord,
+    pub cost: Checkpoint,
     #[serde(
         skip_serializing_if = "Vec::is_empty",
         deserialize_with = "attn_rt::golang::zero_if_null"

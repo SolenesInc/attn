@@ -15,7 +15,7 @@ use attn_protocol::{ApplyMonitorViewMessage, ApplyMonitorViewResult};
 use attn_rt::receive::PartError;
 use attn_rt::{CancelCtx, golang, pausepoint};
 use attn_session_monitor::{
-    Cause, ConversationOutcome, ConversationOutcomeKind, Monitor, StateView, View,
+    Cause, ConversationOutcome, ConversationOutcomeKind, Monitor, Origin, View,
 };
 
 use crate::prelude::*;
@@ -61,7 +61,7 @@ impl Daemon {
             return Err(format!("session {session} does not run on {}", origin.name).into());
         }
         let view: View = serde_json::from_str(&m.view)?;
-        if view.epoch != m.epoch {
+        if view.record.core.epoch != m.epoch {
             return Err("monitor epoch differs from its view".into());
         }
         let proposed = view.pending_conversation.clone();
@@ -95,11 +95,11 @@ impl Daemon {
 
     /// An outpost knows no bots, so it opens a turn when a worker stops. Only a turn that the worker asked for stays open.
     async fn without_a_workers_own_turn(&self, session: &str, mut view: View) -> View {
-        let turn = &view.turn;
+        let turn = &view.record.core.turn;
         let owed = turn.opened_at > turn.settled_at;
         let asked_for = attention::turn_by_agent(turn.opened_at, turn.settled_at, turn.agent_at);
         if owed && !asked_for && self.bot_of_worker(session).await.is_some() {
-            view.turn.opened_at = None;
+            view.record.core.turn.opened_at = None;
         }
         view
     }
@@ -123,32 +123,7 @@ impl Daemon {
         let view = self.without_a_workers_own_turn(session, view).await;
         let index = &self.monitors.index;
         if index.binding(session).is_none() {
-            let mut stored = self
-                .store
-                .load_runtime_record(session)
-                .await
-                .filter(|loaded| loaded.session_known)
-                .map(|mut loaded| {
-                    loaded.record.conversation = loaded.bound_conversation;
-                    View::from_runtime_record(loaded.record)
-                })
-                .unwrap_or_default();
-            let links = self
-                .store
-                .session_pull_requests(session)
-                .await
-                .into_iter()
-                .map(|record| {
-                    let link = attn_session_monitor::PullRequest {
-                        repository: record.repository,
-                        number: record.number,
-                        url: record.url,
-                        ..attn_session_monitor::PullRequest::default()
-                    };
-                    (record.pr_id, link)
-                })
-                .collect();
-            stored.pull_requests = Arc::new(links);
+            let stored = self.stored_runtime_view(session).await.unwrap_or_default();
             index.bind_if_absent(session, stored);
         }
         let from = Applying {
@@ -216,17 +191,20 @@ impl Daemon {
                 continue;
             };
             let terminal = &view.key.terminal;
-            if !live.contains(terminal) && *terminal != chat_anchor(&id) && view.exit.is_none() {
+            if !live.contains(terminal)
+                && *terminal != chat_anchor(&id)
+                && view.record.exit.is_none()
+            {
                 continue;
             }
             let previous = acknowledged.get(&id).unwrap_or(&nothing_sent);
-            let same_epoch = previous.epoch == view.epoch;
-            if same_epoch && previous.revision >= view.revision {
+            let same_epoch = previous.record.core.epoch == view.record.core.epoch;
+            if same_epoch && previous.record.core.revision >= view.record.core.revision {
                 continue;
             }
             let message = ApplyMonitorViewMessage {
                 session_id: id.clone(),
-                epoch: view.epoch.clone(),
+                epoch: view.record.core.epoch.clone(),
                 view: golang::json(&view)?,
                 ..ApplyMonitorViewMessage::default()
             };
@@ -234,8 +212,8 @@ impl Daemon {
             if let Some(outcome) = result.outcome {
                 self.apply_outpost_conversation(&monitor, outcome).await;
             }
-            let known = same_epoch && previous.exit == view.exit;
-            let exit = view.exit.clone().filter(|exit| !exit.held && !known);
+            let known = same_epoch && previous.record.exit == view.record.exit;
+            let exit = view.record.exit.clone().filter(|exit| !exit.held && !known);
             acknowledged.insert(id, view);
             if let Some(exit) = exit {
                 monitor.record_exit_published(&exit).await;
@@ -266,18 +244,24 @@ impl Daemon {
         }
         let mut view = self.runtime_view(id).await;
         let now = Some(self.clock.wall());
-        view.state = StateView {
-            state: STATE_RECOVERABLE.into(),
-            since: now,
-            updated: now,
-            sequence: view.state.sequence + 1,
-            broadcast: true,
-            cause: Cause::StartupRecovery.name(),
-            ..StateView::default()
-        };
-        view.live = false;
-        view.epoch = format!("home:{}", self.daemon_instance_id);
-        view.revision += 1;
+        let core = &mut view.record.core;
+        core.state = STATE_RECOVERABLE.into();
+        core.state_since = now;
+        core.state_updated = now;
+        core.state_sequence += 1;
+        core.state_reason.clear();
+        core.quiet = false;
+        core.silent = false;
+        core.failure.clear();
+        core.pick_failure.clear();
+        core.live = false;
+        core.epoch = format!("home:{}", self.daemon_instance_id);
+        core.revision += 1;
+        view.state_origin = Origin::default();
+        view.state_cause = Cause::StartupRecovery.name();
+        view.state_touch = false;
+        view.state_broadcast = true;
+        view.state_resolve = false;
         self.apply_home_view(id, view, None).await;
         self.mark_session_recoverable(id).await;
     }

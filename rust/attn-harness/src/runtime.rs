@@ -1,17 +1,65 @@
-//! Runtime state shared across `attn-store`, `attn-session-monitor`, and `attnd`.
-
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::time::SystemTime;
 
 pub use attn_foundation::branch::BranchInfo;
 use attn_protocol::SessionState;
+use attn_rt::bus::Event;
 use attn_rt::gojson::is_default;
 use attn_rt::golang;
-use attn_transcript::sessioncost::Checkpoint;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::harness::TerminalID;
 use crate::moment::{self, Moment};
+
+pub mod arc {
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
+
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub fn serialize<T: Serialize, S: Serializer>(
+        value: &Arc<T>,
+        to: S,
+    ) -> Result<S::Ok, S::Error> {
+        (**value).serialize(to)
+    }
+
+    pub fn deserialize<'de, T: Deserialize<'de> + Default, D: Deserializer<'de>>(
+        from: D,
+    ) -> Result<Arc<T>, D::Error> {
+        Ok(Arc::new(
+            Option::<T>::deserialize(from)?.unwrap_or_default(),
+        ))
+    }
+
+    pub fn map_is_empty<K, V>(value: &Arc<BTreeMap<K, V>>) -> bool {
+        value.is_empty()
+    }
+
+    pub fn vec_is_empty<T>(value: &Arc<Vec<T>>) -> bool {
+        value.is_empty()
+    }
+}
+
+pub mod opt_arc {
+    use std::sync::Arc;
+
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub fn serialize<T: Serialize, S: Serializer>(
+        value: &Option<Arc<T>>,
+        to: S,
+    ) -> Result<S::Ok, S::Error> {
+        value.as_deref().serialize(to)
+    }
+
+    pub fn deserialize<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
+        from: D,
+    ) -> Result<Option<Arc<T>>, D::Error> {
+        Option::<T>::deserialize(from).map(|value| value.map(Arc::new))
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Settler {
@@ -202,16 +250,10 @@ impl FileReport {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
 pub struct SavedFileReports {
-    #[serde(
-        skip_serializing_if = "BTreeMap::is_empty",
-        deserialize_with = "golang::zero_if_null"
-    )]
-    pub sent: BTreeMap<String, FileReport>,
-    #[serde(
-        skip_serializing_if = "BTreeMap::is_empty",
-        deserialize_with = "golang::zero_if_null"
-    )]
-    pub edited: BTreeMap<String, FileReport>,
+    #[serde(with = "arc", skip_serializing_if = "arc::map_is_empty")]
+    pub sent: Arc<BTreeMap<String, FileReport>>,
+    #[serde(with = "arc", skip_serializing_if = "arc::map_is_empty")]
+    pub edited: Arc<BTreeMap<String, FileReport>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -237,14 +279,16 @@ pub struct BackgroundTask {
 #[serde(default)]
 pub struct Background {
     pub reported: bool,
-    #[serde(
-        skip_serializing_if = "Vec::is_empty",
-        deserialize_with = "golang::zero_if_null"
-    )]
-    pub tasks: Vec<BackgroundTask>,
+    #[serde(with = "arc", skip_serializing_if = "arc::vec_is_empty")]
+    pub tasks: Arc<Vec<BackgroundTask>>,
 }
 
-/// Compact runtime state embedded in `RuntimeRecord` and carried directly in `bus_events`.
+impl Background {
+    pub fn is_empty(&self) -> bool {
+        !self.reported && self.tasks.is_empty()
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RuntimeCore {
@@ -298,7 +342,6 @@ pub struct RuntimeCore {
     pub driver_path: String,
 }
 
-/// Full runtime state of one session, shared by `attn-store`, `attn-session-monitor`, and `attnd`.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RuntimeRecord {
@@ -309,24 +352,15 @@ pub struct RuntimeRecord {
     pub conversation: ConversationObservation,
     #[serde(skip_serializing_if = "is_default")]
     pub run_record_extra: RunRecordExtra,
-    pub cost: Checkpoint,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub exit: Option<Exit>,
-    #[serde(
-        skip_serializing_if = "BTreeMap::is_empty",
-        deserialize_with = "golang::zero_if_null"
-    )]
-    pub pull_requests: BTreeMap<String, PullRequest>,
-    #[serde(
-        skip_serializing_if = "BTreeMap::is_empty",
-        deserialize_with = "golang::zero_if_null"
-    )]
-    pub sent_files: BTreeMap<String, FileReport>,
-    #[serde(
-        skip_serializing_if = "BTreeMap::is_empty",
-        deserialize_with = "golang::zero_if_null"
-    )]
-    pub edited_files: BTreeMap<String, FileReport>,
+    #[serde(with = "opt_arc", skip_serializing_if = "Option::is_none")]
+    pub exit: Option<Arc<Exit>>,
+    #[serde(with = "arc", skip_serializing_if = "arc::map_is_empty")]
+    pub pull_requests: Arc<BTreeMap<String, PullRequest>>,
+    #[serde(with = "arc", skip_serializing_if = "arc::map_is_empty")]
+    pub sent_files: Arc<BTreeMap<String, FileReport>>,
+    #[serde(with = "arc", skip_serializing_if = "arc::map_is_empty")]
+    pub edited_files: Arc<BTreeMap<String, FileReport>>,
+    #[serde(skip_serializing_if = "Background::is_empty")]
     pub background: Background,
 }
 
@@ -370,7 +404,7 @@ impl RuntimeRecord {
     }
 
     pub fn encode_background(&self) -> String {
-        if !self.background.reported && self.background.tasks.is_empty() {
+        if self.background.is_empty() {
             return String::new();
         }
         golang::json(&self.background).unwrap_or_default()
@@ -387,7 +421,6 @@ impl RuntimeRecord {
         golang::json(&reports).unwrap_or_default()
     }
 
-    /// Whether every column written by `UPSERT_SESSION_RUNTIME` matches `other`.
     pub fn same_persisted(&self, other: &RuntimeRecord) -> bool {
         let (a, b) = (&self.core, &other.core);
         a.live == b.live
@@ -413,10 +446,66 @@ impl RuntimeRecord {
     }
 }
 
-/// Text that does not read is as good as none.
 pub fn decode_stored_json<T: serde::de::DeserializeOwned + Default>(raw: &str) -> T {
     if raw.is_empty() {
         return T::default();
     }
     serde_json::from_str(raw).unwrap_or_default()
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RuntimeFactPayload {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub settled_by: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub core: Option<RuntimeCore>,
+}
+
+pub fn session_runtime_fact(
+    name: &'static str,
+    session: &str,
+    core: RuntimeCore,
+    settled_by: Option<Settler>,
+) -> Event {
+    let payload = RuntimeFactPayload {
+        settled_by: settled_by.map(Settler::as_str).unwrap_or_default().into(),
+        core: Some(core),
+    };
+    Event::with_payload(name, session, &payload)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn runtime_fact_payload_keeps_settled_by_and_falls_back_on_pre_upgrade_snapshot() {
+        let core = RuntimeCore {
+            state: "waiting_input".into(),
+            user_stop: true,
+            ..RuntimeCore::default()
+        };
+        let event = session_runtime_fact(
+            "session.state.changed",
+            "s-1",
+            core.clone(),
+            Some(Settler::User),
+        );
+        let raw: serde_json::Value = serde_json::from_str(&event.payload).unwrap();
+        assert_eq!(raw["settled_by"], "user");
+        assert!(raw.get("snapshot").is_none());
+        let decoded: RuntimeFactPayload = event.decode().unwrap();
+        assert_eq!(decoded.settled_by, "user");
+        assert_eq!(decoded.core, Some(core));
+
+        let pre_upgrade = Event {
+            payload: r#"{"settled_by":"agent","snapshot":{"state":"waiting_input","live":true}}"#
+                .into(),
+            ..Event::new("session.state.changed", "s-1")
+        };
+        let old: RuntimeFactPayload = pre_upgrade.decode().unwrap();
+        assert_eq!(old.settled_by, "agent");
+        assert!(old.core.is_none());
+    }
 }

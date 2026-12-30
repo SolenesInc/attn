@@ -1,32 +1,126 @@
 {
  "empty": {
-  "conversation": {
-   "NativeID": "",
-   "TranscriptPath": "",
-   "Proposal": 0,
-   "Terminal": ""
+  "record": {
+   "core": {}
   },
   "cost": {},
-  "pull_requests": {},
-  "sent_files": {},
-  "edited_files": {},
   "pending_conversation": {
    "NativeID": "",
    "TranscriptPath": "",
    "Proposal": 0,
    "Terminal": ""
-  },
-  "background_tasks": []
+  }
  },
  "full": {
-  "conversation": {
-   "NativeID": "one",
-   "TranscriptPath": "/t/one",
-   "Forked": true,
-   "Proposal": 1,
-   "Terminal": "term",
-   "Run": "run"
+  "record": {
+   "core": {
+    "epoch": "epoch",
+    "revision": 7,
+    "live": true,
+    "state": "working",
+    "state_since": "2026-12-25T09:10:11.123456789Z",
+    "state_updated": "2026-12-25T09:11:11.123456789Z",
+    "state_sequence": 9,
+    "state_reason": "busy",
+    "quiet": true,
+    "silent": true,
+    "auto_settle": {
+     "fires_at": "2026-12-25T09:11:11.123456789Z",
+     "held": true,
+     "dismiss_armed": true
+    },
+    "user_run": true,
+    "last_user_run_at": "2026-12-25T09:10:11.123456789Z",
+    "user_stop": true,
+    "notification_stop": true,
+    "turn": {
+     "opened_at": "2026-12-25T09:10:11.123456789Z",
+     "settled_at": "2026-12-25T09:11:11.123456789Z",
+     "settled_by": "agent",
+     "snoozed_until": "2026-12-25T09:11:11.123456789Z",
+     "agent_at": "2026-12-25T09:10:11.123456789Z",
+     "requested_at": "2026-12-25T09:10:11.123456789Z",
+     "capture_at": "2026-12-25T09:10:11.123456789Z"
+    },
+    "harness_title": "harness",
+    "branch": {
+     "branch": "main",
+     "is_worktree": true,
+     "main_repo": "/m",
+     "repository": "/r",
+     "origin": "git@x"
+    },
+    "last_model_request_at": "2026-12-25T09:10:11.123456789Z",
+    "last_seen": "2026-12-25T09:10:11.123456789Z",
+    "driver_run_id": "i",
+    "driver_path": "/p"
+   },
+   "judged_through": "2026-12-25T09:10:11.123456789Z",
+   "conversation": {
+    "native_id": "one",
+    "transcript_path": "/t/one",
+    "forked": true
+   },
+   "run_record_extra": {
+    "route": "r",
+    "owner": "o",
+    "sequence": 2,
+    "note": "n"
+   },
+   "exit": {
+    "lifecycle_id": "life",
+    "terminal": "term",
+    "stopped": true,
+    "held": true,
+    "text": "bye",
+    "cols": 80,
+    "rows": 24,
+    "code": 1,
+    "signal": "SIGTERM",
+    "at": "2026-12-25T09:10:11.123456789Z"
+   },
+   "pull_requests": {
+    "https://x/1": {
+     "Repository": "a/b",
+     "Number": 1,
+     "URL": "https://x/1",
+     "Sequence": 5
+    }
+   },
+   "sent_files": {
+    "/sent": {
+     "Sequence": 3,
+     "At": "2026-12-25T09:10:11.123456789Z",
+     "AwayFromHome": true
+    }
+   },
+   "edited_files": {
+    "/edited": {
+     "Sequence": 3,
+     "At": "2026-12-25T09:10:11.123456789Z",
+     "AwayFromHome": true
+    }
+   },
+   "background": {
+    "reported": true,
+    "tasks": [
+     {
+      "command": "make",
+      "id": "task",
+      "StartedAt": "2026-12-25T09:10:11.123456789Z"
+     }
+    ]
+   }
   },
+  "state_origin": {
+   "source": "link",
+   "detail": "why",
+   "observed_at": "2026-12-25T09:10:11.123456789Z"
+  },
+  "state_cause": "live_signal",
+  "state_touch": true,
+  "state_broadcast": true,
+  "state_resolve": true,
   "cost_initialized": true,
   "cost": {
    "root": {
@@ -35,11 +129,7 @@
    }
   },
   "run": 4,
-  "user_run": true,
-  "last_user_run_at": "2026-12-25T09:10:11.123456789Z",
   "notification_run": true,
-  "notification_stop": true,
-  "user_stop": true,
   "overtime": {
    "since": "2026-12-25T09:10:11.123456789Z"
   },
@@ -50,86 +140,12 @@
    "terminal": "term",
    "conversation": "one"
   },
-  "epoch": "epoch",
-  "revision": 7,
   "succeeds": {
    "terminal": "old",
    "conversation": "zero"
   },
-  "state": {
-   "quiet": true,
-   "origin": {
-    "source": "link",
-    "detail": "why",
-    "observed_at": "2026-12-25T09:10:11.123456789Z"
-   },
-   "cause": "live_signal",
-   "sequence": 9,
-   "touch": true,
-   "broadcast": true,
-   "resolve": true,
-   "state": "working",
-   "since": "2026-12-25T09:10:11.123456789Z",
-   "updated": "2026-12-25T09:11:11.123456789Z",
-   "reason": "busy",
-   "silent": true
-  },
-  "turn": {
-   "opened_at": "2026-12-25T09:10:11.123456789Z",
-   "settled_at": "2026-12-25T09:11:11.123456789Z",
-   "settled_by": "agent",
-   "snoozed_until": "2026-12-25T09:11:11.123456789Z",
-   "agent_at": "2026-12-25T09:10:11.123456789Z",
-   "requested_at": "2026-12-25T09:10:11.123456789Z",
-   "capture_at": "2026-12-25T09:10:11.123456789Z"
-  },
-  "auto_settle": {
-   "fires_at": "2026-12-25T09:11:11.123456789Z",
-   "held": true,
-   "dismiss_armed": true
-  },
-  "last_model_request_at": "2026-12-25T09:10:11.123456789Z",
   "last_step_at": "2026-12-25T09:10:11.123456789Z",
-  "run_record": {
-   "route": "r",
-   "owner": "o",
-   "id": "i",
-   "sequence": 2,
-   "note": "n",
-   "path": "/p"
-  },
-  "branch": {
-   "branch": "main",
-   "is_worktree": true,
-   "main_repo": "/m",
-   "repository": "/r",
-   "origin": "git@x"
-  },
-  "pull_requests": {
-   "https://x/1": {
-    "Repository": "a/b",
-    "Number": 1,
-    "URL": "https://x/1",
-    "Sequence": 5
-   }
-  },
-  "sent_files": {
-   "/sent": {
-    "Sequence": 3,
-    "At": "2026-12-25T09:10:11.123456789Z",
-    "AwayFromHome": true
-   }
-  },
-  "edited_files": {
-   "/edited": {
-    "Sequence": 3,
-    "At": "2026-12-25T09:10:11.123456789Z",
-    "AwayFromHome": true
-   }
-  },
-  "harness_title": "harness",
   "terminal_title": "terminal",
-  "last_seen": "2026-12-25T09:10:11.123456789Z",
   "pending_conversation": {
    "NativeID": "two",
    "TranscriptPath": "/t/two",
@@ -138,28 +154,6 @@
    "Terminal": "term",
    "Run": "run"
   },
-  "exit": {
-   "lifecycle_id": "life",
-   "terminal": "term",
-   "stopped": true,
-   "held": true,
-   "text": "bye",
-   "cols": 80,
-   "rows": 24,
-   "code": 1,
-   "signal": "SIGTERM",
-   "at": "2026-12-25T09:10:11.123456789Z"
-  },
-  "live": true,
-  "assistant_window": 6,
-  "judged_through": "2026-12-25T09:10:11.123456789Z",
-  "background_tasks": [
-   {
-    "command": "make",
-    "id": "task",
-    "StartedAt": "2026-12-25T09:10:11.123456789Z"
-   }
-  ],
-  "background_reported": true
+  "assistant_window": 6
  }
 }

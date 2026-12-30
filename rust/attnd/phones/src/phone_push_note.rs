@@ -252,7 +252,7 @@ impl Pushing {
         let core = core.unwrap_or_default();
         if d.carried_core(event).is_some()
             && let Some(live) = d.session_runtime_view(id).await
-            && d.phone_push_turn_superseded(&core, &live.core())
+            && d.phone_push_turn_superseded(&core, &live.record.core)
         {
             return None;
         }
@@ -384,7 +384,10 @@ impl Daemon {
         };
         let core = match told {
             Some(core) => Some(core),
-            None => self.session_runtime_view(id).await.map(|view| view.core()),
+            None => self
+                .session_runtime_view(id)
+                .await
+                .map(|view| view.record.core),
         };
         if let Some(core) = &core {
             apply_committed_core(&mut session, core);

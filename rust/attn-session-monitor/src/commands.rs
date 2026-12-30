@@ -106,7 +106,8 @@ impl Monitor {
         }
         let action = kind.action();
         let view = decided.map_err(|err| format!("{action} was not saved because {err}"))?;
-        let state = view.state.clone();
+        let state = view.record.core.state.clone();
+        let reason = view.record.core.state_reason.clone();
         if !self.publish(view).await {
             let pending = format!("{action} is pending; attn will keep retrying until it is saved");
             return Err(pending.into());
@@ -122,8 +123,8 @@ impl Monitor {
         };
         self.trace(Observation {
             source: "user".into(),
-            claim: state.state,
-            detail: state.reason,
+            claim: state,
+            detail: reason,
             cause: cause.into(),
             outcome: Outcome::Applied,
             ..Observation::default()

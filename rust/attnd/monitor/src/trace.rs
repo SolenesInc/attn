@@ -207,22 +207,22 @@ impl Daemon {
         let recorded: Option<Vec<Traced>> = serde_json::from_str(&answer.observations)?;
         let recorded = recorded.unwrap_or_default().into_iter();
         let view = self.session_runtime_view(&session.id).await;
-        let state = view.as_ref().map(|view| &view.state);
+        let core = view.as_ref().map(|view| &view.record.core);
         let stamp = |at: Option<SystemTime>, stored: &str| {
             let at = at.map(golang::rfc3339_nano);
             said(at.unwrap_or_else(|| stored.trim().into()))
         };
         let requested = session.last_model_request_at.as_deref().unwrap_or_default();
-        let requested_at = view.as_ref().and_then(|view| view.last_model_request_at);
+        let requested_at = core.and_then(|core| core.last_model_request_at);
         let now = self.clock.wall();
         let (facts, _) = self.attention_facts(ctx, session, view.as_ref(), now).await;
         Ok(StateExplainResult {
             session_id: session.id.clone(),
             agent: session.agent.clone(),
-            state: state.map_or_else(|| session.state.clone(), |state| state.state.clone()),
+            state: core.map_or_else(|| session.state.clone(), |core| core.state.clone()),
             observations: recorded.map(StateExplainEntry::from).collect(),
             capacity: DEFAULT_CAPACITY as i64,
-            state_since: stamp(state.and_then(|state| state.since), &session.state_since),
+            state_since: stamp(core.and_then(|core| core.state_since), &session.state_since),
             last_model_request_at: stamp(requested_at, requested),
             facts: Some(serde_json::to_value(&facts)?),
             verdict: self.latest_attention_verdict(&session.id),

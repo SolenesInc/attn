@@ -560,7 +560,7 @@ impl Registry {
                     locked.open_turn(now, false);
                 }
             }
-            locked.load_cost(launch.record.cost);
+            locked.load_cost(launch.cost);
             locked.saved.cost = locked.saved_cost();
             locked.cost_initialized |= start.fresh_cost;
             if !locked.policy.titles_allowed {
@@ -711,11 +711,10 @@ impl Monitor {
     }
 
     fn every_revision(&self) -> View {
-        View {
-            epoch: self.epoch.clone(),
-            revision: u64::MAX,
-            ..View::default()
-        }
+        let mut view = View::default();
+        view.record.core.epoch = self.epoch.clone();
+        view.record.core.revision = u64::MAX;
+        view
     }
 }
 
@@ -746,8 +745,8 @@ impl Locked<'_> {
         self.last_model_request_at = core.last_model_request_at;
         self.turn = core.turn;
         self.run_record = run_record;
-        self.load_cost(record.cost);
-        self.exit = record.exit.map(Arc::new);
+        self.load_cost(launch.cost);
+        self.exit = record.exit;
         self.conversation_input = Conversation {
             observation: record.conversation,
             ..Conversation::default()
@@ -758,11 +757,11 @@ impl Locked<'_> {
             .extend(pending.map(PendingConversation::stored));
         let now = self.wall();
         self.judged = JudgedReplies::through(record.judged_through, Some(now));
-        self.pull_requests = Arc::new(record.pull_requests);
-        self.sent_files = Arc::new(record.sent_files);
-        self.edited_files = Arc::new(record.edited_files);
+        self.pull_requests = record.pull_requests;
+        self.sent_files = record.sent_files;
+        self.edited_files = record.edited_files;
         self.background_reported = record.background.reported;
-        self.background_tasks = Arc::new(record.background.tasks);
+        self.background_tasks = record.background.tasks;
         self.restore_background_stop();
         self.initialized = launch.known;
     }

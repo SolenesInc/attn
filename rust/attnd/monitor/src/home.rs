@@ -39,7 +39,7 @@ impl Home for MonitorHome {
             let point = format!(
                 "{}:{}",
                 pausepoints::MONITOR_VIEW_APPLYING,
-                view.state.state
+                view.record.core.state
             );
             pausepoint::at(&point).await;
             let applying = Applying {
@@ -62,7 +62,7 @@ impl Home for MonitorHome {
             let pending = &view.pending_conversation;
             let native = &pending.observation.native_id;
             if d.monitors.index.copied(&session) {
-                let current = &view.conversation.observation.native_id;
+                let current = &view.record.conversation.native_id;
                 if !pending.terminal.is_empty() && !current.is_empty() && native != current {
                     pausepoint::at(pausepoints::OUTPOST_CONVERSATION_APPLIED).await;
                 }
@@ -118,8 +118,9 @@ impl Daemon {
         }
         let session = &*from.session;
         let unbound = async || {
-            if !session.is_empty() && !view.epoch.is_empty() {
-                let holds = index.release_holds_up_to(session, &view.epoch, view.revision);
+            let core = &view.record.core;
+            if !session.is_empty() && !core.epoch.is_empty() {
+                let holds = index.release_holds_up_to(session, &core.epoch, core.revision);
                 self.release_and_announce(holds).await;
             }
             (true, None)
@@ -134,14 +135,15 @@ impl Daemon {
             return unbound().await;
         }
         let previous = committed.applied.clone();
-        let old = previous.epoch == view.epoch && previous.revision >= view.revision;
+        let (prev_core, next_core) = (&previous.record.core, &view.record.core);
+        let old = prev_core.epoch == next_core.epoch && prev_core.revision >= next_core.revision;
         if binding.copied || old {
             if !old {
                 committed.applied = view.clone();
                 index.commit_snapshot(session, &view);
                 index.views_changed.send_replace(());
             }
-            let taken = index.take_committed_facts(session, &view.epoch, view.revision);
+            let taken = index.take_committed_facts(session, &next_core.epoch, next_core.revision);
             drop(committed);
             self.release_and_announce(taken.holds).await;
             if binding.copied {
@@ -155,7 +157,10 @@ impl Daemon {
             return (true, None);
         }
         let saved = &committed.saved;
-        if from.save && (saved.epoch != view.epoch || saved.revision < view.revision) {
+        let saved_core = &saved.record.core;
+        if from.save
+            && (saved_core.epoch != next_core.epoch || saved_core.revision < next_core.revision)
+        {
             if self.save_applied(session, saved, &view).await.is_err() {
                 return (false, None);
             }
@@ -164,7 +169,7 @@ impl Daemon {
         let linked = match self.record_pull_requests(session, &previous, &view).await {
             Ok(linked) => linked,
             Err(err) => {
-                let applied = previous.revision;
+                let applied = prev_core.revision;
                 self.catch_up(&from, &binding, applied, Some(err));
                 let holds = index.release_holds(session);
                 drop(committed);
@@ -174,11 +179,11 @@ impl Daemon {
         };
         committed.applied = view.clone();
         index.commit_snapshot(session, &view);
-        let recoverable = view.state.state == STATE_RECOVERABLE || !view.live;
+        let recoverable = next_core.state == STATE_RECOVERABLE || !next_core.live;
         self.sync_session_monitor_liveness(session, recoverable)
             .await;
-        self.catch_up(&from, &binding, view.revision, None);
-        let taken = index.take_committed_facts(session, &view.epoch, view.revision);
+        self.catch_up(&from, &binding, next_core.revision, None);
+        let taken = index.take_committed_facts(session, &next_core.epoch, next_core.revision);
         let reacting = Reacting {
             session,
             previous: &previous,
@@ -200,8 +205,13 @@ impl Daemon {
         view: &View,
     ) -> Result<bool, String> {
         let mut inserted = false;
-        for (id, link) in view.pull_requests.iter() {
-            let known = previous.pull_requests.get(id).cloned().unwrap_or_default();
+        for (id, link) in view.record.pull_requests.iter() {
+            let known = previous
+                .record
+                .pull_requests
+                .get(id)
+                .cloned()
+                .unwrap_or_default();
             let target = |link: &attn_session_monitor::PullRequest| {
                 (link.repository.clone(), link.number, link.url.clone())
             };

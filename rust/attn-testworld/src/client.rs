@@ -146,6 +146,15 @@ impl Client {
         }
     }
 
+    pub fn run_in_allowing_crash(&self, session: &str, command: &str, args: Value) {
+        let _ = self.ended(&RunCommandMessage {
+            session_id: Some(session.into()),
+            command: command.into(),
+            args: Some(serde_json::from_value(args).unwrap()),
+            ..RunCommandMessage::new()
+        });
+    }
+
     /// Has the session start an agent of the harness on a new task, as a terminal or as a chat, and waits until it runs.
     pub fn delegate(
         &self,

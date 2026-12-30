@@ -248,7 +248,7 @@ impl Daemon {
                 since,
                 notice: entry.checkpoint,
                 noticed_at: Some(noticed_at),
-                silent: view.last_model_request_at,
+                silent: view.record.core.last_model_request_at,
                 ..Wait::default()
             };
             self.arm_wait_deadline(session, &mut wait, noticed_at + NOTICE_ANSWER_WINDOW);
@@ -280,7 +280,7 @@ impl Daemon {
             to: session.clone(),
             checkpoint: entry.checkpoint,
             wait_since: since,
-            silent_since: view.last_model_request_at,
+            silent_since: view.record.core.last_model_request_at,
             ..LogEntry::default()
         })
         .await;
@@ -312,7 +312,7 @@ impl Daemon {
                 return;
             }
             let view = self.runtime_view(&session).await;
-            if view.last_model_request_at != silent {
+            if view.record.core.last_model_request_at != silent {
                 return;
             }
             let reason = format!(
@@ -389,7 +389,7 @@ impl Daemon {
                 if wait.answered || wait.deadline.is_some() {
                     return;
                 }
-                if view.last_model_request_at != wait.silent {
+                if view.record.core.last_model_request_at != wait.silent {
                     wait.answered = true;
                     return;
                 }
@@ -479,8 +479,8 @@ impl Daemon {
             session: delegate.clone(),
             to: dispatcher.into(),
             checkpoint: entry.checkpoint,
-            stop: view.last_model_request_at,
-            silent_since: asking.last_model_request_at,
+            stop: view.record.core.last_model_request_at,
+            silent_since: asking.record.core.last_model_request_at,
             verdict_at: entry.at,
             verdict: entry.verdict,
             decider: entry.decider.clone(),
@@ -540,10 +540,11 @@ impl Daemon {
                 kept.dispatcher_asks.remove(delegate);
             }
             let asked = self.session_runtime_view(dispatcher).await;
-            let answered =
-                asked.is_some_and(|view| view.last_model_request_at != notice.silent_since);
+            let answered = asked
+                .is_some_and(|view| view.record.core.last_model_request_at != notice.silent_since);
             let view = self.runtime_view(delegate).await;
-            let moved = notice.stop.is_some() && view.last_model_request_at != notice.stop;
+            let moved =
+                notice.stop.is_some() && view.record.core.last_model_request_at != notice.stop;
             let open = self
                 .store
                 .across_profiles("attention supervisor checks whether the delegate is still open")
@@ -579,8 +580,8 @@ impl Daemon {
         let elapsed = notice.checkpoint.is_some_and(Checkpoint::elapsed);
         if !self.on(&setting::ATTENTION_SUPERVISOR)
             || turn_owed(view)
-            || self.snoozing(view.turn.snoozed_until)
-            || !elapsed && !rests(&view.state.state)
+            || self.snoozing(view.record.core.turn.snoozed_until)
+            || !elapsed && !rests(&view.record.core.state)
             || self.bot_of_worker(&notice.session).await.is_some()
         {
             return true;

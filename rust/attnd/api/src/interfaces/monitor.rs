@@ -31,6 +31,7 @@ pub trait MonitorInterface {
     fn run_replaced(&self, session: &str, run: &str) -> bool;
     fn replacing_run(&self, session: &str, run: &str) -> Option<index::ReplacingRun<'_>>;
     fn reset_session_activity(&self, session: &str);
+    async fn stored_runtime_view(&self, session: &str) -> Option<View>;
     async fn session_runtime_view(&self, session: &str) -> Option<View>;
     async fn runtime_view(self: &Arc<Self>, session: &str) -> View;
     fn recheck_workers_read_by(self: &Arc<Self>, session: &str);

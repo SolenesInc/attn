@@ -131,7 +131,7 @@ impl Daemon {
             None => self
                 .session_runtime_view(&event.subject)
                 .await
-                .map(|view| view.core()),
+                .map(|view| view.record.core),
         }
     }
 
@@ -166,9 +166,10 @@ impl Daemon {
         }
         let live = self.session_runtime_view(session).await;
         let went_on = live.is_some_and(|live| {
+            let live = &live.record.core;
             !turn_owed(&live.turn)
                 || live.turn.opened_at != core.turn.opened_at
-                || live.state.state != STATE_IDLE
+                || live.state != STATE_IDLE
         });
         if went_on {
             return;
@@ -235,11 +236,12 @@ impl Daemon {
         let Some(view) = self.session_runtime_view(session).await else {
             return;
         };
-        if !said.asks || view.state.state != STATE_IDLE {
+        let core = &view.record.core;
+        if !said.asks || core.state != STATE_IDLE {
             return;
         }
-        if turn_owed(&view.turn)
-            || said.at <= view.turn.settled_at
+        if turn_owed(&core.turn)
+            || said.at <= core.turn.settled_at
             || self.seen_chats().contains(session)
         {
             return;
@@ -278,10 +280,8 @@ impl Daemon {
         let Some(view) = self.session_runtime_view(session).await else {
             return;
         };
-        if view.state.state != STATE_IDLE
-            || !turn_owed(&view.turn)
-            || said.at > view.turn.settled_at
-        {
+        let core = &view.record.core;
+        if core.state != STATE_IDLE || !turn_owed(&core.turn) || said.at > core.turn.settled_at {
             return;
         }
         if let Err(err) = self.monitor_command(session, "settle", None, "").await {
@@ -345,11 +345,12 @@ impl Daemon {
     /// None when that cannot be read.
     async fn unread_of(&self, session: &str, counted: &mut CountedChat) -> Option<i64> {
         let view = self.session_runtime_view(session).await?;
-        let settles = view.state.state == STATE_IDLE && self.bot_chat_seen(session);
-        if !turn_owed(&view.turn) || settles {
+        let core = &view.record.core;
+        let settles = core.state == STATE_IDLE && self.bot_chat_seen(session);
+        if !turn_owed(&core.turn) || settles {
             return Some(0);
         }
-        let since = view.turn.settled_at.map_or(i64::MIN, millis_of);
+        let since = core.turn.settled_at.map_or(i64::MIN, millis_of);
         if counted.since != since {
             *counted = CountedChat {
                 since,
@@ -549,7 +550,9 @@ impl Daemon {
 
     async fn settle_seen_chat(self: &Arc<Self>, session: &str) {
         let view = self.session_runtime_view(session).await;
-        if !view.is_some_and(|view| view.state.state == STATE_IDLE && turn_owed(&view.turn)) {
+        if !view.is_some_and(|view| {
+            view.record.core.state == STATE_IDLE && turn_owed(&view.record.core.turn)
+        }) {
             return;
         }
         if let Err(err) = self.monitor_command(session, "settle", None, "").await {

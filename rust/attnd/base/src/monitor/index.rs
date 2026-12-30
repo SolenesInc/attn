@@ -75,7 +75,7 @@ impl Index {
         };
         let views = bound.into_iter().filter_map(|(id, monitor)| {
             let (view, live) = monitor?.live_view(&id);
-            let state = view.state.state;
+            let state = view.record.core.state;
             Some((id, ViewLiveness { live, state }))
         });
         views.collect()

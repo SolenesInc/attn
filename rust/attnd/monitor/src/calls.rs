@@ -100,7 +100,7 @@ impl Daemon {
             _ => self.session_runtime_view(&session.id).await,
         };
         match view {
-            Some(view) => (view.state.state, view.state.reason),
+            Some(view) => (view.record.core.state, view.record.core.state_reason),
             None => (session.state.clone(), String::new()),
         }
     }

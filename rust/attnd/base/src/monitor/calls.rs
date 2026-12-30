@@ -38,5 +38,5 @@ pub fn apply_committed_core(session: &mut Session, core: &RuntimeCore) {
 }
 
 pub fn apply_committed_view(session: &mut Session, view: &View) {
-    apply_committed_core(session, &view.core());
+    apply_committed_core(session, &view.record.core);
 }

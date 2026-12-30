@@ -613,14 +613,14 @@ impl HostSessions for AdapterHost {
     fn evidence(&self, id: &str) -> Option<SessionEvidence> {
         let monitor = self.d().session_monitor(id)?;
         let evidence = monitor.evidence();
-        let state = monitor.snapshot().state;
+        let core = monitor.snapshot().record.core;
         let status = evidence.terminal.program_status.as_ref();
         let conversation = &evidence.conversation;
         Some(SessionEvidence {
             turn_open: conversation.turn_open,
             tool_open: conversation.tool_open,
             compacting: conversation.compacting,
-            turn_ended: attn_session_monitor::prompt_ready(&state.state, &state.reason),
+            turn_ended: attn_session_monitor::prompt_ready(&core.state, &core.state_reason),
             terminal_claims_working: status.is_some_and(|status| {
                 status.source == Source::ProgramStatus && status.claim == Claim::Busy
             }),

@@ -189,7 +189,7 @@ async fn load_runtime_record_reads_a_saved_runtime_bundle_in_one_load() {
     let t1 = UNIX_EPOCH + Duration::from_secs(1_750_000_001);
     let t2 = UNIX_EPOCH + Duration::from_secs(1_750_000_002);
     let t3 = UNIX_EPOCH + Duration::from_secs(1_750_000_003);
-    let mut record = RuntimeRecord {
+    let record = RuntimeRecord {
         core: RuntimeCore {
             live: true,
             state: "waiting_input".into(),
@@ -233,7 +233,7 @@ async fn load_runtime_record_reads_a_saved_runtime_bundle_in_one_load() {
             sequence: 7,
             note: "{\"k\":1}".into(),
         },
-        pull_requests: BTreeMap::from([(
+        pull_requests: std::sync::Arc::new(BTreeMap::from([(
             "o/r#1".into(),
             PullRequest {
                 repository: "o/r".into(),
@@ -241,26 +241,26 @@ async fn load_runtime_record_reads_a_saved_runtime_bundle_in_one_load() {
                 url: "https://github.com/o/r/pull/1".into(),
                 sequence: 0,
             },
-        )]),
-        sent_files: BTreeMap::from([(
+        )])),
+        sent_files: std::sync::Arc::new(BTreeMap::from([(
             "/a".into(),
             FileReport {
                 sequence: 3,
                 at: Some(t1),
                 away_from_home: true,
             },
-        )]),
-        edited_files: BTreeMap::from([(
+        )])),
+        edited_files: std::sync::Arc::new(BTreeMap::from([(
             "/b".into(),
             FileReport {
                 sequence: 4,
                 at: Some(t2),
                 away_from_home: false,
             },
-        )]),
+        )])),
         background: Background {
             reported: true,
-            tasks: Vec::new(),
+            tasks: std::sync::Arc::default(),
         },
         ..RuntimeRecord::default()
     };
@@ -278,7 +278,6 @@ async fn load_runtime_record_reads_a_saved_runtime_bundle_in_one_load() {
             ..Source::default()
         },
     );
-    record.cost = checkpoint.clone();
     let bundle = SessionRuntimeBundle {
         runtime: Some(record.clone()),
         cost: Some(SessionCostWrite {
@@ -317,8 +316,8 @@ async fn load_runtime_record_reads_a_saved_runtime_bundle_in_one_load() {
     assert_eq!(loaded.record.sent_files, record.sent_files);
     assert_eq!(loaded.record.edited_files, record.edited_files);
     assert!(loaded.record.background.reported);
-    assert!(loaded.record.cost.initialized);
-    assert_eq!(loaded.record.cost.sources["root"].cursor, "42");
+    assert!(loaded.cost.initialized);
+    assert_eq!(loaded.cost.sources["root"].cursor, "42");
     let exit = loaded.record.exit.unwrap();
     assert_eq!(
         (exit.text.as_str(), exit.cols, exit.rows, exit.code),
@@ -326,6 +325,7 @@ async fn load_runtime_record_reads_a_saved_runtime_bundle_in_one_load() {
     );
     assert_eq!(exit.signal, "SIGTERM");
     assert_eq!(exit.at, Some(t3));
+    assert_eq!(store.session_runtime_home_id("rt-1").await, "");
     assert!(store.load_runtime_record("missing").await.is_none());
 }
 

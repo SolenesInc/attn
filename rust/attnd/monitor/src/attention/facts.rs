@@ -107,7 +107,11 @@ impl Daemon {
         let none = View::default();
         let view = known.unwrap_or(&none);
         let (state, since, reason) = match known {
-            Some(view) => (&view.state.state, view.state.since, &*view.state.reason),
+            Some(view) => (
+                &view.record.core.state,
+                view.record.core.state_since,
+                &*view.record.core.state_reason,
+            ),
             None => (
                 &session.state,
                 golang::parse_rfc3339(&session.state_since),
@@ -123,9 +127,9 @@ impl Daemon {
             &session.agent,
             Kind::read(&session.kind).unwrap_or(Kind::Terminal),
         );
-        let notified = view.notification_run || view.notification_stop;
+        let notified = view.notification_run || view.record.core.notification_stop;
         let focused = self.session_focused_at(id).await;
-        let (turn, heard) = (&view.turn, last_heard_from(view));
+        let (turn, heard) = (&view.record.core.turn, last_heard_from(view));
         let open_tool = (state == STATE_PENDING_APPROVAL).then(|| Tool {
             reason: reason.into(),
             open_for: some_age(since, now),
@@ -142,8 +146,8 @@ impl Daemon {
             report_unread: turn.opened_at.is_some() && turn.opened_at > focused,
             user_focused_after_stop: state != STATE_WORKING && focused > since,
             open_tool,
-            background: match signals.reports_background_tasks && view.background_reported {
-                true => Background::Reported(background_facts(&view.background_tasks, now)),
+            background: match signals.reports_background_tasks && view.record.background.reported {
+                true => Background::Reported(background_facts(&view.record.background.tasks, now)),
                 false => Background::Unknown,
             },
             launch: Launch::ByUser,
@@ -456,7 +460,7 @@ impl Daemon {
 
     async fn session_state_of(self: &Arc<Self>, session: &str) -> (SessionState, TurnStamps) {
         if let Some(view) = self.session_runtime_view(session).await {
-            return (view.state.state, view.turn);
+            return (view.record.core.state, view.record.core.turn);
         }
         let record = self
             .store
@@ -614,7 +618,7 @@ impl Daemon {
                 continue;
             };
             let (state, owes_user_turn) = match self.session_runtime_view(delegate).await {
-                Some(view) => (view.state.state.clone(), turn_owed(&view)),
+                Some(view) => (view.record.core.state.clone(), turn_owed(&view)),
                 None => (record.state, record.turn_opened_at.is_some()),
             };
             let live = self.session_live(delegate).await;

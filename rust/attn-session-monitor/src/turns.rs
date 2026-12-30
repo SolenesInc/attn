@@ -300,7 +300,7 @@ impl Monitor {
             locked.surface_turn(now)?;
             locked.view()
         };
-        let state = view.state.state.clone();
+        let state = view.record.core.state.clone();
         self.publish(view).await;
         self.trace(Observation {
             source: "supervisor".into(),

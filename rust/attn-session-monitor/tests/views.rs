@@ -18,16 +18,20 @@ fn a_view_round_trips_without_go_wrappers() {
     assert_eq!(written["empty"], printed["empty"]);
 
     let empty: View = serde_json::from_value(written["empty"].clone()).unwrap();
-    assert!(empty.epoch.is_empty() && empty.exit.is_none() && empty.last_seen.is_none());
+    assert!(
+        empty.record.core.epoch.is_empty()
+            && empty.record.exit.is_none()
+            && empty.record.core.last_seen.is_none()
+    );
 }
 
 #[test]
 fn a_view_of_a_cause_that_this_build_does_not_know_is_still_read() {
     let mut views: BTreeMap<String, Value> = serde_json::from_str(VIEWS).unwrap();
     let mut view = views.remove("full").unwrap();
-    view["state"]["cause"] = "newer".into();
+    view["state_cause"] = "newer".into();
 
     let read: View = serde_json::from_value(view).unwrap();
 
-    assert_eq!((read.state.cause, read.revision), ("", 7));
+    assert_eq!((read.state_cause, read.record.core.revision), ("", 7));
 }

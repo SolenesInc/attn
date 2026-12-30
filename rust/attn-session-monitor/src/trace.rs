@@ -4,8 +4,8 @@ use std::time::SystemTime;
 use attn_machine::statetrace::{DEFAULT_CAPACITY, Observation, Outcome, Ring};
 
 use crate::registry::{Locked, Monitor};
-use crate::state::Change;
-use crate::view::{StateView, View};
+use crate::state::{Change, Origin};
+use crate::view::{CauseName, View};
 
 pub const STATE_SOURCE_HOOK: &str = "hook_state";
 pub const STATE_SOURCE_STOP_HOOK: &str = "hook_stop";
@@ -70,7 +70,14 @@ impl Monitor {
     pub(crate) fn trace_applied(self: &Arc<Self>, view: &View) {
         let line = {
             let mut locked = self.lock();
-            let observed = locked.applied_observation(&view.state);
+            let core = &view.record.core;
+            let observed = locked.applied_observation(
+                core.state_sequence,
+                core.quiet,
+                &core.state,
+                &view.state_origin,
+                view.state_cause,
+            );
             observed.map(|observed| observed.log_line(&locked.label))
         };
         if let Some(line) = line {
@@ -94,25 +101,32 @@ impl Monitor {
 }
 
 impl Locked<'_> {
-    pub(crate) fn applied_observation(&mut self, state: &StateView) -> Option<Observation> {
-        if state.sequence <= self.applied_state {
+    pub(crate) fn applied_observation(
+        &mut self,
+        sequence: u64,
+        quiet: bool,
+        state: &str,
+        origin: &Origin,
+        cause: CauseName,
+    ) -> Option<Observation> {
+        if sequence <= self.applied_state {
             return None;
         }
-        self.applied_state = state.sequence;
-        if state.quiet {
+        self.applied_state = sequence;
+        if quiet {
             return None;
         }
-        let source = match state.origin.source.as_str() {
-            "" => state.cause,
+        let source = match origin.source.as_str() {
+            "" => cause,
             source => source,
         };
         let observed = Observation {
             source: source.into(),
-            claim: state.state.clone(),
-            detail: state.origin.detail.clone(),
-            cause: state.cause.into(),
+            claim: state.into(),
+            detail: origin.detail.clone(),
+            cause: cause.into(),
             outcome: Outcome::Applied,
-            observed_at: state.origin.observed_at,
+            observed_at: origin.observed_at,
             ..Observation::default()
         };
         let observed = stamped(observed, self.wall());

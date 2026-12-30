@@ -54,7 +54,7 @@ impl Daemon {
             if !loaded.home_id.is_empty() {
                 launch.record.conversation = loaded.record.conversation;
             }
-            launch.record.cost = loaded.record.cost;
+            launch.cost = loaded.cost;
         }
         let links = Arc::new(self.recorded_links(id).await);
         let copied = self.copied_session(id).await;
@@ -70,13 +70,12 @@ impl Daemon {
             fresh_cost: false,
             policy: self.monitor_policy_from(&sources, shown).await,
             launch: Box::pin(async move { launch }),
-            on_start: Some(Box::new(move |monitor: &Arc<Monitor>, initial: View| {
-                let initial = View {
-                    pull_requests: links,
-                    ..initial
-                };
-                index.bind(&bound, Some(monitor.clone()), initial, copied);
-            })),
+            on_start: Some(Box::new(
+                move |monitor: &Arc<Monitor>, mut initial: View| {
+                    initial.record.pull_requests = links;
+                    index.bind(&bound, Some(monitor.clone()), initial, copied);
+                },
+            )),
         };
         self.monitor_registry().start(None, start).await;
     }

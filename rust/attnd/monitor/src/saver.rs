@@ -90,7 +90,7 @@ impl Daemon {
         let point = format!(
             "{}:{}",
             pausepoints::MONITOR_RUNTIME_SAVING,
-            view.state.state
+            view.record.core.state
         );
         pausepoint::at(&point).await;
         if self
@@ -108,25 +108,26 @@ impl Daemon {
             cost,
             ..SessionRuntimeBundle::default()
         };
-        let exit = view.exit.as_deref();
-        if let Some(exit) = exit.filter(|exit| !same_exit_screen(exit, saved.exit.as_deref())) {
+        let exit = view.record.exit.as_deref();
+        if let Some(exit) =
+            exit.filter(|exit| !same_exit_screen(exit, saved.record.exit.as_deref()))
+        {
             bundle.exit_screen = Some(exit_write(session, exit));
             if !copied && ended_normally(exit) {
                 bundle.after_exit = Some(close_job(session));
             }
         }
-        let record = view.to_runtime_record();
-        if !same_reports(&view.sent_files, &saved.sent_files)
-            || !same_reports(&view.edited_files, &saved.edited_files)
+        if !same_reports(&view.record.sent_files, &saved.record.sent_files)
+            || !same_reports(&view.record.edited_files, &saved.record.edited_files)
         {
-            bundle.file_reports = Some(record.encode_file_reports());
+            bundle.file_reports = Some(view.record.encode_file_reports());
         }
         let facts = match copied {
             true => Vec::new(),
             false => self.monitor_runtime_facts(session, saved, view).await,
         };
-        if !record.same_persisted(&saved.to_runtime_record()) || !facts.is_empty() {
-            bundle.runtime = Some(record);
+        if !view.record.same_persisted(&saved.record) || !facts.is_empty() {
+            bundle.runtime = Some(view.record.clone());
         }
         let kept = bundle.exit_screen.as_ref().map(|exit| exit.screen.clone());
         let (index, bus) = (self.monitors.index.clone(), self.bus.clone());
@@ -134,7 +135,8 @@ impl Daemon {
         let on_commit = move |seqs: &[i64]| {
             index.commit_snapshot(&id, &committed);
             if let Some(first) = seqs.iter().min() {
-                let view = (&*committed.epoch, committed.revision);
+                let core = &committed.record.core;
+                let view = (&*core.epoch, core.revision);
                 index.note_committed_facts(&id, view, names, bus.hold(*first));
             }
         };

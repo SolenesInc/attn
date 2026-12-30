@@ -1,9 +1,12 @@
 use std::sync::Arc;
 
 use attn_harness::attention;
+use attn_harness::runtime::session_runtime_fact;
 use attn_rt::bus::Event;
 use attn_rt::{BoxFuture, pausepoint};
-use attn_session_monitor::{Exit, FileReport, Settler, View, prompt_ready, runs_in};
+use attn_session_monitor::{
+    Exit, FileReport, RuntimeCore, RuntimeRecord, Settler, View, prompt_ready, runs_in,
+};
 use attn_store::{FILE_ACTIVITY_EDITED, FileActivity};
 
 use crate::index::Taken;
@@ -13,7 +16,6 @@ use attnd_base::daemon::facts::{
     SESSION_LIVE_CHANGED, SESSION_STATE_CHANGED, SESSION_TITLE_CHANGED,
 };
 use attnd_base::pausepoints;
-use attnd_base::sessions::runtime_facts::session_runtime_fact;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 
@@ -45,7 +47,7 @@ impl Daemon {
         previous: &View,
         view: &View,
     ) -> Vec<Event> {
-        let named = previous.harness_title != view.harness_title
+        let named = previous.record.core.harness_title != view.record.core.harness_title
             && self
                 .store
                 .session_labels(session)
@@ -53,7 +55,7 @@ impl Daemon {
                 .user_label
                 .is_empty();
         let facts = Changes::between(previous, view).runtime_facts(named);
-        let core = view.core();
+        let core = &view.record.core;
         let events = facts.into_iter();
         let events = events
             .map(|(name, settler)| session_runtime_fact(name, session, core.clone(), settler));
@@ -66,12 +68,13 @@ impl Daemon {
         from: Reacting<'_>,
     ) -> Option<BoxFuture<()>> {
         let (session, previous, view) = (from.session, from.previous, from.view);
-        let (state, turn) = (&view.state, &view.turn);
-        let point = format!("{}:{}", pausepoints::MONITOR_VIEW_REACTING, state.state);
+        let (prev_core, core) = (&previous.record.core, &view.record.core);
+        let turn = &core.turn;
+        let point = format!("{}:{}", pausepoints::MONITOR_VIEW_REACTING, core.state);
         pausepoint::at(&point).await;
         let changes = Changes::between(previous, view);
         if changes.branch {
-            let (branch, is_worktree) = (&view.branch.branch, view.branch.is_worktree);
+            let (branch, is_worktree) = (&core.branch.branch, core.branch.is_worktree);
             self.logf(&format!(
                 "Branch changed: session={session} branch={branch} isWorktree={is_worktree}"
             ));
@@ -82,8 +85,8 @@ impl Daemon {
             self.note_launch_started(session);
         }
         let opens =
-            changes.state && attention::opens_turn(&state.state) && turn.snoozed_until.is_none();
-        if turn.opened_at > previous.turn.opened_at || opens {
+            changes.state && attention::opens_turn(&core.state) && turn.snoozed_until.is_none();
+        if turn.opened_at > prev_core.turn.opened_at || opens {
             self.enqueue_session_activity(session).await;
         }
         if input_may_place(previous, view) {
@@ -93,17 +96,17 @@ impl Daemon {
             self.kick_compacting_close(session);
         }
         let overtime_began = !previous.overtime.began() && view.overtime.began();
-        if (changes.state && !state.quiet) || overtime_began {
-            self.kick_session_inbox(session, &state.state);
+        if (changes.state && !core.quiet) || overtime_began {
+            self.kick_session_inbox(session, &core.state);
         }
-        if self.policy_of(session).bot && runs_in(&previous.state.state) && !runs_in(&state.state) {
+        if self.policy_of(session).bot && runs_in(&prev_core.state) && !runs_in(&core.state) {
             self.keep_skills_after_run(session);
         }
-        let conversation = |view: &View| view.conversation.observation.native_id.clone();
+        let conversation = |view: &View| view.record.conversation.native_id.clone();
         if ready_by_reason(previous, view)
             || harness_started(previous, view)
             || initial_prompt_taken(previous, view)
-            || previous.run_record.id != view.run_record.id
+            || prev_core.driver_run_id != core.driver_run_id
             || conversation(previous) != conversation(view)
         {
             self.kick_session_inbox_addresses(session.into());
@@ -138,8 +141,8 @@ impl Daemon {
         };
         self.snapshots.coalesce(tell).await;
 
-        let exit = view.exit.as_deref().filter(|exit| !exit.held);
-        let exit = exit.filter(|exit| !same_applied_exit(exit, previous.exit.as_deref()));
+        let exit = view.record.exit.as_deref().filter(|exit| !exit.held);
+        let exit = exit.filter(|exit| !same_applied_exit(exit, previous.record.exit.as_deref()));
         if after_attention.is_none() && exit.is_none() {
             return None;
         }
@@ -158,11 +161,12 @@ impl Daemon {
         let new = |known: Option<&FileReport>, report: &FileReport| {
             !known.is_some_and(|known| known.same(report))
         };
-        let sent = view.sent_files.iter();
-        let sent = sent.filter(|(path, report)| new(previous.sent_files.get(*path), report));
+        let sent = view.record.sent_files.iter();
+        let sent = sent.filter(|(path, report)| new(previous.record.sent_files.get(*path), report));
         let (away, bridged): (Vec<_>, Vec<_>) = sent.partition(|(_, report)| report.away_from_home);
-        let edited = view.edited_files.iter();
-        let edited = edited.filter(|(path, report)| new(previous.edited_files.get(*path), report));
+        let edited = view.record.edited_files.iter();
+        let edited =
+            edited.filter(|(path, report)| new(previous.record.edited_files.get(*path), report));
         let edited: Vec<_> = edited.collect();
         if away.is_empty() && bridged.is_empty() && edited.is_empty() {
             return;
@@ -224,58 +228,79 @@ impl Changes {
     /// does not compile until it is told here or is listed among those that are not.
     fn between(previous: &View, view: &View) -> Changes {
         let View {
-            live,
-            state,
-            turn,
-            auto_settle,
-            user_run,
-            run_record,
-            branch,
-            last_model_request_at,
+            record:
+                RuntimeRecord {
+                    core:
+                        RuntimeCore {
+                            live,
+                            state_sequence,
+                            state_reason,
+                            quiet,
+                            failure,
+                            pick_failure,
+                            turn,
+                            auto_settle,
+                            user_run,
+                            driver_path,
+                            branch,
+                            last_model_request_at,
+                            epoch: _,
+                            revision: _,
+                            state: _,
+                            state_since: _,
+                            state_updated: _,
+                            silent: _,
+                            last_user_run_at: _,
+                            user_stop: _,
+                            notification_stop: _,
+                            harness_title: _,
+                            last_seen: _,
+                            driver_run_id: _,
+                        },
+                    judged_through: _,
+                    conversation: _,
+                    run_record_extra: _,
+                    exit: _,
+                    pull_requests: _,
+                    sent_files: _,
+                    edited_files: _,
+                    background: _,
+                },
+            state_broadcast,
             terminal_title,
             assistant_window,
-            harness_title: _,
-            conversation: _,
+            state_origin: _,
+            state_cause: _,
+            state_touch: _,
+            state_resolve: _,
             cost_initialized: _,
             cost: _,
-            pull_requests: _,
-            exit: _,
             run: _,
-            last_user_run_at: _,
             notification_run: _,
-            notification_stop: _,
-            user_stop: _,
             overtime: _,
             first_report_at: _,
             awaiting_harness: _,
             initial_prompt_owed: _,
             key: _,
-            epoch: _,
-            revision: _,
             succeeds: _,
             last_step_at: _,
-            sent_files: _,
-            edited_files: _,
-            last_seen: _,
             pending_conversation: _,
-            judged_through: _,
-            background_tasks: _,
-            background_reported: _,
         } = view;
-        let moved = state.sequence != previous.state.sequence;
-        let shown_with_state = *turn != previous.turn
-            || *auto_settle != previous.auto_settle
-            || state.reason != previous.state.reason
-            || state.failure != previous.state.failure
-            || state.pick_failure != previous.state.pick_failure;
-        let shown = run_record.path != previous.run_record.path
-            || (moved && !state.quiet && state.broadcast)
+        let prev = &previous.record.core;
+        let moved = *state_sequence != prev.state_sequence;
+        let shown_with_state = *turn != prev.turn
+            || *auto_settle != prev.auto_settle
+            || *state_reason != prev.state_reason
+            || *failure != prev.failure
+            || *pick_failure != prev.pick_failure;
+        let shown = *driver_path != prev.driver_path
+            || (moved && !*quiet && *state_broadcast)
             || (!moved && shown_with_state)
-            || (*user_run && !previous.user_run);
+            || (*user_run && !prev.user_run);
         Changes {
-            live: *live != previous.live,
-            branch: *branch != previous.branch,
-            model_request: *last_model_request_at != previous.last_model_request_at,
+            live: *live != prev.live,
+            branch: *branch != prev.branch,
+            model_request: *last_model_request_at != prev.last_model_request_at,
             state: moved,
             shown,
             settled_by: settled_by(previous, view),
@@ -306,7 +331,7 @@ impl Changes {
 }
 
 fn settled_by(previous: &View, view: &View) -> Option<Settler> {
-    let (before, now) = (&previous.turn, &view.turn);
+    let (before, now) = (&previous.record.core.turn, &view.record.core.turn);
     let owed = before.opened_at > before.settled_at;
     let settled = now.settled_at > before.settled_at;
     now.settled_by.filter(|_| owed && settled)
@@ -322,7 +347,7 @@ fn same_applied_exit(exit: &Exit, applied: Option<&Exit>) -> bool {
 
 /// Input that was returned to the user may be placed again.
 pub(super) fn input_may_place(previous: &View, view: &View) -> bool {
-    view.state.sequence != previous.state.sequence
+    view.record.core.state_sequence != previous.record.core.state_sequence
         || ready_by_reason(previous, view)
         || harness_started(previous, view)
         || initial_prompt_taken(previous, view)
@@ -330,8 +355,8 @@ pub(super) fn input_may_place(previous: &View, view: &View) -> bool {
 
 /// A session that is compacted before its close may take the request now.
 pub(super) fn may_close_compacting(previous: &View, view: &View) -> bool {
-    let unknown = |view: &View| view.conversation.observation.native_id.is_empty();
-    view.state.sequence != previous.state.sequence
+    let unknown = |view: &View| view.record.conversation.native_id.is_empty();
+    view.record.core.state_sequence != previous.record.core.state_sequence
         || ready_by_reason(previous, view)
         || (unknown(previous) && !unknown(view))
 }
@@ -345,8 +370,8 @@ fn harness_started(previous: &View, view: &View) -> bool {
 }
 
 fn ready_by_reason(previous: &View, view: &View) -> bool {
-    let (before, now) = (&previous.state, &view.state);
-    now.sequence == before.sequence
-        && !prompt_ready(&before.state, &before.reason)
-        && prompt_ready(&now.state, &now.reason)
+    let (before, now) = (&previous.record.core, &view.record.core);
+    now.state_sequence == before.state_sequence
+        && !prompt_ready(&before.state, &before.state_reason)
+        && prompt_ready(&now.state, &now.state_reason)
 }

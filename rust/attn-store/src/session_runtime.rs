@@ -1,4 +1,5 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 use std::time::SystemTime;
 
 use attn_harness::runtime::{
@@ -49,14 +50,10 @@ pub struct SessionRuntimeBundle {
     pub after_exit: Option<NewJob>,
 }
 
-/// Everything the store knows of a session's runtime state, loaded in one query.
 #[derive(Debug, Clone, Default)]
 pub struct LoadedRuntime {
-    /// Whether an open `sessions` row exists for this id.
     pub session_known: bool,
-    /// Whether a `session_runtime` row exists for this id.
     pub runtime_known: bool,
-    /// The home that the runtime is copied from, or "" for the home's own.
     pub home_id: String,
     pub agent: String,
     pub profile_id: String,
@@ -64,10 +61,10 @@ pub struct LoadedRuntime {
     pub kind: String,
     pub session_lifetime: String,
     pub started_at: Option<SystemTime>,
-    /// The conversation bound on the `sessions` row (`resume_session_id`, `transcript_path`).
     pub bound_conversation: ConversationObservation,
     pub pending_conversations: String,
     pub record: RuntimeRecord,
+    pub cost: Checkpoint,
 }
 
 const UPSERT_SESSION_RUNTIME: &str = "INSERT INTO session_runtime (session_id, state, state_since, state_updated_at,
@@ -90,13 +87,14 @@ const UPSERT_SESSION_RUNTIME: &str = "INSERT INTO session_runtime (session_id, s
 	background = excluded.background, notification_stop = excluded.notification_stop,
 	judged_through = excluded.judged_through, failure = excluded.failure, pick_failure = excluded.pick_failure";
 
-const LOAD_RUNTIME_HOME: &str = "SELECT
-	1, (r.session_id IS NOT NULL),
-	s.agent, s.profile_id, s.directory, s.kind, s.lifetime, s.launched_at,
-	s.resume_session_id, s.transcript_path,
+const LOAD_RUNTIME: &str = "SELECT
+	(s.id IS NOT NULL), (r.session_id IS NOT NULL),
+	COALESCE(s.agent, ''), COALESCE(s.profile_id, ''), COALESCE(s.directory, ''),
+	COALESCE(s.kind, ''), COALESCE(s.lifetime, ''), COALESCE(s.launched_at, ''),
+	COALESCE(s.resume_session_id, ''), COALESCE(s.transcript_path, ''),
 	COALESCE(r.agent, ''), COALESCE(r.live, 0),
-	COALESCE(r.state, 'launching'), COALESCE(r.state_since, s.created_at), COALESCE(r.state_updated_at, s.created_at),
-	COALESCE(r.last_seen, s.created_at), r.last_model_request_at,
+	COALESCE(r.state, 'launching'), COALESCE(r.state_since, s.created_at, ''), COALESCE(r.state_updated_at, s.created_at, ''),
+	COALESCE(r.last_seen, s.created_at, ''), r.last_model_request_at,
 	COALESCE(r.turn_opened_at, ''), COALESCE(r.turn_settled_at, ''), COALESCE(r.turn_snoozed_until, ''),
 	COALESCE(r.turn_agent_at, ''), COALESCE(r.turn_requested_at, ''), COALESCE(r.turn_capture_at, ''),
 	COALESCE(r.agent_driver_plugin_name, ''), COALESCE(r.agent_driver_run_id, ''), COALESCE(r.agent_driver_report_seq, 0),
@@ -106,80 +104,11 @@ const LOAD_RUNTIME_HOME: &str = "SELECT
 	COALESCE(r.pending_conversations, ''), COALESCE(r.pull_requests, ''), COALESCE(r.file_reports, ''),
 	COALESCE(r.conversation_native_id, ''), COALESCE(r.conversation_transcript_path, ''),
 	COALESCE(r.background, ''), COALESCE(r.notification_stop, 0), COALESCE(r.judged_through, ''),
-	COALESCE(r.failure, ''), COALESCE(r.pick_failure, ''),
-	e.text, e.cols, e.rows, e.exit_code, e.exit_signal, e.exited_at
-	FROM sessions s
-	LEFT JOIN session_runtime r ON r.session_id = s.id
-	LEFT JOIN session_exit_screens e ON e.session_id = s.id
-	WHERE s.id = ?1 AND s.closed_at = ''
-UNION ALL
-SELECT
-	0, 1,
-	'', '', '', '', '', '',
-	'', '',
-	r.agent, r.live,
-	r.state, r.state_since, r.state_updated_at,
-	r.last_seen, r.last_model_request_at,
-	r.turn_opened_at, r.turn_settled_at, r.turn_snoozed_until,
-	r.turn_agent_at, r.turn_requested_at, r.turn_capture_at,
-	r.agent_driver_plugin_name, r.agent_driver_run_id, r.agent_driver_report_seq,
-	r.agent_driver_route, r.agent_metadata, r.agent_driver_transcript_path,
-	COALESCE(r.branch, ''), r.is_worktree, COALESCE(r.main_repo, ''), r.repository, r.repository_origin,
-	r.harness_title, r.session_cost_json,
-	r.pending_conversations, r.pull_requests, r.file_reports,
-	r.conversation_native_id, r.conversation_transcript_path,
-	r.background, r.notification_stop, r.judged_through,
-	r.failure, r.pick_failure,
-	NULL, NULL, NULL, NULL, NULL, NULL
-	FROM session_runtime r
-	WHERE r.session_id = ?1
-	AND NOT EXISTS (SELECT 1 FROM sessions WHERE id = ?1 AND closed_at = '')
-LIMIT 1";
-
-const LOAD_RUNTIME_MIRROR: &str = "SELECT
-	1, (r.session_id IS NOT NULL),
-	s.agent, s.profile_id, s.directory, s.kind, s.lifetime, s.launched_at,
-	s.resume_session_id, s.transcript_path,
-	COALESCE(r.agent, ''), COALESCE(r.live, 0),
-	COALESCE(r.state, 'launching'), COALESCE(r.state_since, s.created_at), COALESCE(r.state_updated_at, s.created_at),
-	COALESCE(r.last_seen, s.created_at), r.last_model_request_at,
-	COALESCE(r.turn_opened_at, ''), COALESCE(r.turn_settled_at, ''), COALESCE(r.turn_snoozed_until, ''),
-	COALESCE(r.turn_agent_at, ''), COALESCE(r.turn_requested_at, ''), COALESCE(r.turn_capture_at, ''),
-	COALESCE(r.agent_driver_plugin_name, ''), COALESCE(r.agent_driver_run_id, ''), COALESCE(r.agent_driver_report_seq, 0),
-	COALESCE(r.agent_driver_route, ''), COALESCE(r.agent_metadata, ''), COALESCE(r.agent_driver_transcript_path, ''),
-	COALESCE(r.branch, ''), COALESCE(r.is_worktree, 0), COALESCE(r.main_repo, ''), COALESCE(r.repository, ''), COALESCE(r.repository_origin, ''),
-	COALESCE(r.harness_title, ''), COALESCE(r.session_cost_json, ''),
-	COALESCE(r.pending_conversations, ''), COALESCE(r.pull_requests, ''), COALESCE(r.file_reports, ''),
-	COALESCE(r.conversation_native_id, ''), COALESCE(r.conversation_transcript_path, ''),
-	COALESCE(r.background, ''), COALESCE(r.notification_stop, 0), COALESCE(r.judged_through, ''),
-	COALESCE(r.failure, ''), COALESCE(r.pick_failure, ''),
-	NULL, NULL, NULL, NULL, NULL, NULL
-	FROM sessions s
-	LEFT JOIN session_runtime r ON r.session_id = s.id
-	WHERE s.id = ?1 AND s.closed_at = ''
-UNION ALL
-SELECT
-	0, 1,
-	'', '', '', '', '', '',
-	'', '',
-	r.agent, r.live,
-	r.state, r.state_since, r.state_updated_at,
-	r.last_seen, r.last_model_request_at,
-	r.turn_opened_at, r.turn_settled_at, r.turn_snoozed_until,
-	r.turn_agent_at, r.turn_requested_at, r.turn_capture_at,
-	r.agent_driver_plugin_name, r.agent_driver_run_id, r.agent_driver_report_seq,
-	r.agent_driver_route, r.agent_metadata, r.agent_driver_transcript_path,
-	COALESCE(r.branch, ''), r.is_worktree, COALESCE(r.main_repo, ''), r.repository, r.repository_origin,
-	r.harness_title, r.session_cost_json,
-	r.pending_conversations, r.pull_requests, r.file_reports,
-	r.conversation_native_id, r.conversation_transcript_path,
-	r.background, r.notification_stop, r.judged_through,
-	r.failure, r.pick_failure,
-	NULL, NULL, NULL, NULL, NULL, NULL
-	FROM session_runtime r
-	WHERE r.session_id = ?1
-	AND NOT EXISTS (SELECT 1 FROM sessions WHERE id = ?1 AND closed_at = '')
-LIMIT 1";
+	COALESCE(r.failure, ''), COALESCE(r.pick_failure, '')
+	FROM (SELECT ?1 AS id) q
+	LEFT JOIN sessions s ON s.id = q.id AND s.closed_at = ''
+	LEFT JOIN session_runtime r ON r.session_id = q.id
+	WHERE s.id IS NOT NULL OR r.session_id IS NOT NULL";
 
 fn stamp(at: Option<SystemTime>) -> String {
     at.map(golang::rfc3339_nano).unwrap_or_default()
@@ -235,12 +164,16 @@ fn read_loaded_runtime(
     row: &Row,
     id: &str,
     files: &Files<'_>,
-    home_id: String,
+    mirrored: bool,
 ) -> rusqlite::Result<LoadedRuntime> {
     let text = |col| row.get::<String>(col);
     let time = |col| Ok::<_, rusqlite::Error>(parse_store_time(&row.get::<String>(col)?));
     let session_known = row.get::<i64>(0)? != 0;
     let runtime_known = row.get::<i64>(1)? != 0;
+    let home_id = match mirrored && runtime_known {
+        true => files.store.mirror.read().home_id.clone(),
+        false => String::new(),
+    };
     let session_agent = text(2)?;
     let runtime_agent = text(10)?;
     let agent = if session_known {
@@ -282,24 +215,9 @@ fn read_loaded_runtime(
             }
         },
     };
-    let pull_requests: std::collections::BTreeMap<String, PullRequest> =
-        decode_stored_json(&text(37)?);
+    let pull_requests: BTreeMap<String, PullRequest> = decode_stored_json(&text(37)?);
     let file_reports: SavedFileReports = decode_stored_json(&text(38)?);
     let background: Background = decode_stored_json(&text(41)?);
-    let exit = row
-        .get::<Option<String>>(51)?
-        .map(|exited_at| -> rusqlite::Result<Exit> {
-            Ok(Exit {
-                text: row.get::<Option<String>>(46)?.unwrap_or_default(),
-                cols: row.get::<Option<i64>>(47)?.unwrap_or_default(),
-                rows: row.get::<Option<i64>>(48)?.unwrap_or_default(),
-                code: row.get::<Option<i64>>(49)?.unwrap_or_default(),
-                signal: row.get::<Option<String>>(50)?.unwrap_or_default(),
-                at: parse_store_time(&exited_at),
-                ..Exit::default()
-            })
-        })
-        .transpose()?;
     let core = RuntimeCore {
         live: row.get(11)?,
         state: text(12)?,
@@ -345,9 +263,8 @@ fn read_loaded_runtime(
             route: text(26)?,
             note: text(27)?.trim().into(),
         },
-        cost,
-        exit,
-        pull_requests,
+        exit: None,
+        pull_requests: Arc::new(pull_requests),
         sent_files: file_reports.sent,
         edited_files: file_reports.edited,
         background,
@@ -369,6 +286,7 @@ fn read_loaded_runtime(
         },
         pending_conversations: text(36)?,
         record,
+        cost,
     })
 }
 
@@ -598,36 +516,49 @@ impl Store {
         self.0.locked(mark).await
     }
 
-    /// Loads everything the store knows of a session's runtime state in one SQLite query.
     pub async fn load_runtime_record(&self, id: &str) -> Option<LoadedRuntime> {
         let failed = format!("load runtime record for session {id}");
         let id = id.to_string();
         let read = move |files: &Files| {
             let (session_conn, session_mirrored) = files.of_session(&id);
             let (runtime_conn, runtime_mirrored) = files.of_runtime(&id);
-            let (conn, mirrored) = match (session_mirrored, runtime_mirrored) {
-                (true, _) => (session_conn, true),
-                (false, true) => (runtime_conn, true),
-                (false, false) => (session_conn, false),
-            };
-            let home_id = match runtime_mirrored {
-                true => files.store.mirror.read().home_id.clone(),
-                false => String::new(),
-            };
-            let query = match mirrored {
-                true => LOAD_RUNTIME_MIRROR,
-                false => LOAD_RUNTIME_HOME,
+            let conn = match (session_mirrored, runtime_mirrored) {
+                (true, _) => session_conn,
+                (false, true) => runtime_conn,
+                (false, false) => session_conn,
             };
             let mut loaded = conn
-                .one(query, [&id], |row| {
-                    read_loaded_runtime(row, &id, files, home_id.clone())
+                .one(LOAD_RUNTIME, [&id], |row| {
+                    read_loaded_runtime(row, &id, files, runtime_mirrored)
                 })
                 .optional()?;
-            if mirrored && let Some(loaded) = loaded.as_mut().filter(|loaded| loaded.session_known)
-            {
-                loaded.record.exit = files.home_exit_screen(&id)?;
+            if let Some(loaded) = loaded.as_mut().filter(|loaded| loaded.session_known) {
+                loaded.record.exit = files.home_exit_screen(&id)?.map(Arc::new);
             }
             Ok(loaded)
+        };
+        self.0.or_log(failed, self.0.read(read).await)
+    }
+
+    pub async fn session_runtime_home_id(&self, id: &str) -> String {
+        if !self.0.mirror.read().has_runtime(id) {
+            return String::new();
+        }
+        let failed = format!("session {id} runtime home");
+        let id = id.to_string();
+        let read = move |files: &Files| {
+            let (conn, mirrored) = files.of_runtime(&id);
+            if !mirrored {
+                return Ok(String::new());
+            }
+            let exists: bool = conn.value(
+                "SELECT EXISTS(SELECT 1 FROM session_runtime WHERE session_id = ?)",
+                [&id],
+            )?;
+            Ok(match exists {
+                true => files.store.mirror.read().home_id.clone(),
+                false => String::new(),
+            })
         };
         self.0.or_log(failed, self.0.read(read).await)
     }

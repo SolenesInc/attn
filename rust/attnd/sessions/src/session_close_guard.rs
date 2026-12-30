@@ -76,7 +76,7 @@ impl Daemon {
     pub async fn chat_works(&self, session: &str) -> bool {
         let view = self.session_runtime_view(session).await;
         view.is_some_and(|view| {
-            [STATE_WORKING, STATE_PENDING_APPROVAL].contains(&&*view.state.state)
+            [STATE_WORKING, STATE_PENDING_APPROVAL].contains(&&*view.record.core.state)
         })
     }
 }

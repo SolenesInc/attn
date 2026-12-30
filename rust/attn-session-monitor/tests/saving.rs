@@ -20,7 +20,7 @@ fn shows_work(session: &Session) -> bool {
     let shown = session.world.shown.lock();
     shown
         .last()
-        .is_some_and(|view| view.state.state == "working")
+        .is_some_and(|view| view.record.core.state == "working")
 }
 
 fn conversation(id: &str) -> ConversationObservation {

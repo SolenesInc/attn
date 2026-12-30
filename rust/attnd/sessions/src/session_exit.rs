@@ -53,7 +53,7 @@ impl Daemon {
                 .session_exit(session)
                 .await;
         };
-        view.exit.map(|exit| TerminalExit {
+        view.record.exit.map(|exit| TerminalExit {
             code: exit.code,
             at: exit.at.map(rfc3339_nano).unwrap_or_default(),
             signal: Some(exit.signal.clone()).filter(|signal| !signal.is_empty()),
@@ -116,7 +116,7 @@ impl Daemon {
             return Ok(());
         }
         let view = self.session_runtime_view(session).await;
-        let Some(exit) = view.and_then(|view| view.exit) else {
+        let Some(exit) = view.and_then(|view| view.record.exit) else {
             return Ok(());
         };
         if !ended_normally(&exit) || self.launch_decides_after(session, &exit).await {

@@ -3,7 +3,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Weak};
 
 use attn_harness::Named;
-use attn_harness::harness::{Kind, Lifetime, SessionFacts};
+use attn_harness::harness::{Lifetime, SessionFacts};
 use attn_protocol::Session;
 use attn_rt::pausepoint;
 use attn_session_monitor::{Evidence, Launch, Monitor, PullRequest, Registry, Start, View};
@@ -112,15 +112,7 @@ impl Daemon {
             bound.stop().await;
         }
         let stored = match candidate {
-            Some(_) => self
-                .store
-                .load_runtime_record(session)
-                .await
-                .filter(|loaded| loaded.session_known)
-                .map(|mut loaded| {
-                    loaded.record.conversation = loaded.bound_conversation;
-                    View::from_runtime_record(loaded.record)
-                }),
+            Some(_) => self.stored_runtime_view(session).await,
             None => None,
         };
         pausepoint::at(pausepoints::MONITOR_START_BINDING).await;
@@ -144,10 +136,8 @@ impl Daemon {
             let (index, released) = (index.clone(), released.clone());
             let (id, previous) = (session.to_string(), starting.previous.to_string());
             start.on_start = Some(Box::new(move |monitor: &Arc<Monitor>, initial: View| {
-                let applied = View {
-                    pull_requests: links,
-                    ..applied.unwrap_or(initial)
-                };
+                let mut applied = applied.unwrap_or(initial);
+                applied.record.pull_requests = links;
                 index.bind(&id, Some(monitor.clone()), applied, copied);
                 if previous != id {
                     *released.lock() = index.unbind_moved(&previous, monitor);
@@ -218,6 +208,22 @@ impl Daemon {
         }
     }
 
+    pub(crate) async fn stored_runtime_view(&self, id: &str) -> Option<View> {
+        let mut loaded = self
+            .store
+            .load_runtime_record(id)
+            .await
+            .filter(|loaded| loaded.session_known)?;
+        loaded.record.conversation = loaded.bound_conversation;
+        loaded.record.pull_requests = Arc::new(self.recorded_links(id).await);
+        Some(View {
+            cost_initialized: loaded.cost.initialized,
+            cost: Arc::new(loaded.cost.source_totals()),
+            record: loaded.record,
+            ..View::default()
+        })
+    }
+
     pub(crate) async fn monitor_launch(&self, id: &str) -> Launch {
         let Some(mut loaded) = self
             .store
@@ -229,21 +235,7 @@ impl Daemon {
         };
         self.monitors.index.note_kind(id, &loaded.kind);
         let lifetime = Lifetime::read(&loaded.session_lifetime).unwrap_or(Lifetime::InTerminal);
-        let lifetime = match lifetime == Lifetime::InServer && loaded.kind != Kind::Chat.as_str() {
-            true => {
-                let kind = Kind::read(&loaded.kind).unwrap_or(Kind::Terminal);
-                match self
-                    .harnesses()
-                    .adapter_of(&loaded.agent, kind)
-                    .facts()
-                    .server_terminal
-                {
-                    Some(_) => lifetime,
-                    None => Lifetime::InTerminal,
-                }
-            }
-            false => lifetime,
-        };
+        let lifetime = self.effective_lifetime(&loaded.agent, &loaded.kind, lifetime);
         loaded.record.conversation = loaded.bound_conversation;
         Launch {
             known: true,
@@ -253,6 +245,7 @@ impl Daemon {
             started_at: loaded.started_at,
             directory: loaded.directory,
             record: loaded.record,
+            cost: loaded.cost,
             pending_conversations: decode_pending(&loaded.pending_conversations),
         }
     }

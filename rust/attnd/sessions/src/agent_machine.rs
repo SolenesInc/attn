@@ -239,7 +239,7 @@ impl Daemon {
             && !options.resume_session_id.is_empty()
         {
             let view = self.session_runtime_view(&session.id).await;
-            if view.is_some_and(|view| view.state.state == STATE_RECOVERABLE) {
+            if view.is_some_and(|view| view.record.core.state == STATE_RECOVERABLE) {
                 monitor.begin(seed).await;
             }
             monitor.record_reviewer(reviewer_in_loop(options)).await;

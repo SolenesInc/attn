@@ -12,17 +12,17 @@ pub(crate) struct Reacted {
 
 impl Monitor {
     pub(crate) fn react(self: &Arc<Self>, view: &View) {
-        let state = &view.state;
+        let core = &view.record.core;
         let mut locked = self.lock();
-        if locked.reacted.revision >= view.revision {
+        if locked.reacted.revision >= core.revision {
             return;
         }
-        let changed = state.sequence != locked.reacted.state_sequence;
+        let changed = core.state_sequence != locked.reacted.state_sequence;
         locked.reacted = Reacted {
-            revision: view.revision,
-            state_sequence: state.sequence,
+            revision: core.revision,
+            state_sequence: core.state_sequence,
         };
-        if changed && !state.quiet && state.resolve {
+        if changed && !core.quiet && view.state_resolve {
             locked.resolve_soon();
         }
     }

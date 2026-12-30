@@ -37,12 +37,9 @@
    "lifetime": "",
    "directory": "",
    "record": {
-    "core": {},
-    "cost": {},
-    "background": {
-     "reported": false
-    }
-   }
+    "core": {}
+   },
+   "cost": {}
   },
   "InstallWorkflowSkill": false,
   "RequireWorkflowSkill": false,
@@ -137,15 +134,6 @@
      "sequence": 12,
      "note": "{\"thread\":7}"
     },
-    "cost": {
-     "initialized": true,
-     "sources": {
-      "main": {
-       "root": true,
-       "cursor": "9"
-      }
-     }
-    },
     "exit": {
      "lifecycle_id": "run-0",
      "terminal": "t-1",
@@ -196,6 +184,15 @@
        "StartedAt": "2027-01-15T08:00:17.005Z"
       }
      ]
+    }
+   },
+   "cost": {
+    "initialized": true,
+    "sources": {
+     "main": {
+      "root": true,
+      "cursor": "9"
+     }
     }
    },
    "pending_conversations": [

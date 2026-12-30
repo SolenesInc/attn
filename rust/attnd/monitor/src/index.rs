@@ -103,7 +103,8 @@ impl Index {
         let Some(current) = snapshots.get_mut(id) else {
             return;
         };
-        if current.epoch != view.epoch || view.revision >= current.revision {
+        let (cur, next) = (&current.record.core, &view.record.core);
+        if cur.epoch != next.epoch || next.revision >= cur.revision {
             *current = view.clone();
         }
     }

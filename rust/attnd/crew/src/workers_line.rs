@@ -27,7 +27,9 @@ impl Daemon {
         let rests = self
             .session_runtime_view(&bot.session_id)
             .await
-            .is_some_and(|view| [STATE_IDLE, STATE_WAITING_INPUT].contains(&&*view.state.state));
+            .is_some_and(|view| {
+                [STATE_IDLE, STATE_WAITING_INPUT].contains(&&*view.record.core.state)
+            });
         if rests {
             self.place_workers_lines(&bot).await;
         }

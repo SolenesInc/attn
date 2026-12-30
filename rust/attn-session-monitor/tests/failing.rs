@@ -18,7 +18,7 @@ async fn turn(session: &Session, state: &str, seq: u64, failure: &str) -> bool {
 
 fn shown(session: &Session) -> String {
     let shown = session.world.shown.lock();
-    shown.last().unwrap().state.failure.clone()
+    shown.last().unwrap().record.core.failure.clone()
 }
 
 async fn failed() -> Session {

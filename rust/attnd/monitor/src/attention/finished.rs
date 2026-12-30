@@ -51,7 +51,7 @@ impl Daemon {
             return;
         }
         let view = self.runtime_view(session).await;
-        let (noticed_at, silent) = (self.clock.wall(), view.last_model_request_at);
+        let (noticed_at, silent) = (self.clock.wall(), view.record.core.last_model_request_at);
         self.append_attention_log(&LogEntry {
             kind: Some(LogKind::Notice),
             at: Some(noticed_at),
@@ -101,7 +101,7 @@ impl Daemon {
         };
         let view = self.runtime_view(session).await;
         if let Some((verdict, silent)) = noticed
-            && view.last_model_request_at == silent
+            && view.record.core.last_model_request_at == silent
         {
             self.mark_finished(&verdict).await;
         }
@@ -129,10 +129,10 @@ impl Daemon {
             return;
         }
         let view = self.runtime_view(session).await;
-        if !rests(&view.state.state) {
+        if !rests(&view.record.core.state) {
             return;
         }
-        let silent = view.last_model_request_at;
+        let silent = view.record.core.last_model_request_at;
         {
             let mut kept = self.monitors.attention.kept.lock();
             let id = kept.next_id();
@@ -163,7 +163,8 @@ impl Daemon {
         let marked = {
             let mut kept = self.monitors.attention.kept.lock();
             let agent = kept.finished.get_mut(session);
-            let moved = agent.filter(|agent| agent.silent != view.last_model_request_at);
+            let moved =
+                agent.filter(|agent| agent.silent != view.record.core.last_model_request_at);
             moved.is_some_and(|agent| {
                 agent.deadline = None;
                 agent.mark.take().is_some()
@@ -202,7 +203,10 @@ impl Daemon {
         let Some(agent) = kept.finished.get_mut(session) else {
             return;
         };
-        if agent.mark.is_some() || agent.asked || agent.silent != view.last_model_request_at {
+        if agent.mark.is_some()
+            || agent.asked
+            || agent.silent != view.record.core.last_model_request_at
+        {
             return;
         }
         agent.id = id;

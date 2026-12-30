@@ -2,18 +2,17 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use attn_git::git::BranchInfo;
 use attn_harness::harness::TerminalID;
 use attn_harness::moment;
 use attn_harness::runtime::{
-    AutoSettleView, Background, BackgroundTask, ConversationObservation, Exit, FileReport,
-    PullRequest, RunRecord, RunRecordExtra, RuntimeCore, RuntimeRecord, TurnStamps,
+    AutoSettleView, Background, ConversationObservation, RunRecordExtra, RuntimeCore,
+    RuntimeRecord, arc,
 };
 use attn_harness::sessionstate::Claim;
 use attn_protocol::SessionState;
 use attn_rt::gojson::is_default;
-use attn_transcript::sessioncost::{Checkpoint, SourceTotals};
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use attn_transcript::sessioncost::SourceTotals;
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::autosettle::{AutoSettlePhase, Dismissal};
 use crate::conversation::SavedConversation;
@@ -33,39 +32,24 @@ pub struct Key {
 /// One that `Cause::name` answers. Empty for none.
 pub type CauseName = &'static str;
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct StateView {
-    #[serde(skip_serializing_if = "is_default")]
     pub quiet: bool,
-    #[serde(skip_serializing_if = "is_default")]
     pub origin: Origin,
-    #[serde(deserialize_with = "cause_name", skip_serializing_if = "str::is_empty")]
     pub cause: CauseName,
-    #[serde(skip_serializing_if = "is_default")]
     pub sequence: u64,
-    #[serde(skip_serializing_if = "is_default")]
     pub touch: bool,
-    #[serde(skip_serializing_if = "is_default")]
     pub broadcast: bool,
-    #[serde(skip_serializing_if = "is_default")]
     pub resolve: bool,
-    #[serde(skip_serializing_if = "SessionState::is_empty")]
     pub state: SessionState,
-    #[serde(with = "moment", skip_serializing_if = "Option::is_none")]
     pub since: Option<SystemTime>,
-    #[serde(with = "moment", skip_serializing_if = "Option::is_none")]
     pub updated: Option<SystemTime>,
-    #[serde(skip_serializing_if = "String::is_empty")]
     pub reason: String,
     /// The run that ended said nothing to the person.
-    #[serde(skip_serializing_if = "is_default")]
     pub silent: bool,
     /// The kind of the failure that the newest run ended with, or empty.
-    #[serde(skip_serializing_if = "String::is_empty")]
     pub failure: String,
     /// The kind of the newest model, harness, effort or mode pick failure, or empty.
-    #[serde(skip_serializing_if = "String::is_empty")]
     pub pick_failure: String,
 }
 
@@ -89,7 +73,17 @@ pub struct Conversation {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct View {
-    pub conversation: Conversation,
+    pub record: RuntimeRecord,
+    #[serde(skip_serializing_if = "is_default")]
+    pub state_origin: Origin,
+    #[serde(deserialize_with = "cause_name", skip_serializing_if = "str::is_empty")]
+    pub state_cause: CauseName,
+    #[serde(skip_serializing_if = "is_default")]
+    pub state_touch: bool,
+    #[serde(skip_serializing_if = "is_default")]
+    pub state_broadcast: bool,
+    #[serde(skip_serializing_if = "is_default")]
+    pub state_resolve: bool,
     #[serde(skip_serializing_if = "is_default")]
     pub cost_initialized: bool,
     #[serde(with = "arc")]
@@ -97,15 +91,7 @@ pub struct View {
     #[serde(skip_serializing_if = "is_default")]
     pub run: u64,
     #[serde(skip_serializing_if = "is_default")]
-    pub user_run: bool,
-    #[serde(with = "moment", skip_serializing_if = "Option::is_none")]
-    pub last_user_run_at: Option<SystemTime>,
-    #[serde(skip_serializing_if = "is_default")]
     pub notification_run: bool,
-    #[serde(skip_serializing_if = "is_default")]
-    pub notification_stop: bool,
-    #[serde(skip_serializing_if = "is_default")]
-    pub user_stop: bool,
     #[serde(skip_serializing_if = "is_default")]
     pub overtime: Overtime,
     #[serde(with = "moment", skip_serializing_if = "Option::is_none")]
@@ -116,191 +102,15 @@ pub struct View {
     pub initial_prompt_owed: bool,
     #[serde(skip_serializing_if = "is_default")]
     pub key: Key,
-    /// Empty for no view.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub epoch: String,
-    #[serde(skip_serializing_if = "is_default")]
-    pub revision: u64,
     #[serde(skip_serializing_if = "is_default")]
     pub succeeds: Key,
-    #[serde(skip_serializing_if = "is_default")]
-    pub state: StateView,
-    #[serde(skip_serializing_if = "is_default")]
-    pub turn: TurnStamps,
-    #[serde(skip_serializing_if = "is_default")]
-    pub auto_settle: AutoSettleView,
-    #[serde(with = "moment", skip_serializing_if = "Option::is_none")]
-    pub last_model_request_at: Option<SystemTime>,
     #[serde(with = "moment", skip_serializing_if = "Option::is_none")]
     pub last_step_at: Option<SystemTime>,
-    #[serde(skip_serializing_if = "is_default")]
-    pub run_record: RunRecord,
-    #[serde(skip_serializing_if = "is_default")]
-    pub branch: BranchInfo,
-    #[serde(with = "arc")]
-    pub pull_requests: Arc<BTreeMap<String, PullRequest>>,
-    #[serde(with = "arc")]
-    pub sent_files: Arc<BTreeMap<String, FileReport>>,
-    #[serde(with = "arc")]
-    pub edited_files: Arc<BTreeMap<String, FileReport>>,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub harness_title: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub terminal_title: String,
-    #[serde(with = "moment", skip_serializing_if = "Option::is_none")]
-    pub last_seen: Option<SystemTime>,
     pub pending_conversation: Conversation,
-    #[serde(with = "opt_arc", skip_serializing_if = "Option::is_none")]
-    pub exit: Option<Arc<Exit>>,
-    #[serde(skip_serializing_if = "is_default")]
-    pub live: bool,
     #[serde(skip_serializing_if = "is_default")]
     pub assistant_window: u64,
-    #[serde(with = "moment", skip_serializing_if = "Option::is_none")]
-    pub judged_through: Option<SystemTime>,
-    #[serde(with = "arc")]
-    pub background_tasks: Arc<Vec<BackgroundTask>>,
-    #[serde(skip_serializing_if = "is_default")]
-    pub background_reported: bool,
-}
-
-impl View {
-    pub fn core(&self) -> RuntimeCore {
-        RuntimeCore {
-            epoch: self.epoch.clone(),
-            revision: self.revision,
-            live: self.live,
-            state: self.state.state.clone(),
-            state_since: self.state.since,
-            state_updated: self.state.updated,
-            state_sequence: self.state.sequence,
-            state_reason: self.state.reason.clone(),
-            quiet: self.state.quiet,
-            silent: self.state.silent,
-            failure: self.state.failure.clone(),
-            pick_failure: self.state.pick_failure.clone(),
-            auto_settle: self.auto_settle.clone(),
-            user_run: self.user_run,
-            last_user_run_at: self.last_user_run_at,
-            user_stop: self.user_stop,
-            notification_stop: self.notification_stop,
-            turn: self.turn,
-            harness_title: self.harness_title.clone(),
-            branch: self.branch.clone(),
-            last_model_request_at: self.last_model_request_at,
-            last_seen: self.last_seen,
-            driver_run_id: self.run_record.id.clone(),
-            driver_path: self.run_record.path.clone(),
-        }
-    }
-
-    pub fn to_runtime_record(&self) -> RuntimeRecord {
-        RuntimeRecord {
-            core: self.core(),
-            judged_through: self.judged_through,
-            conversation: self.conversation.observation.clone(),
-            run_record_extra: RunRecordExtra {
-                route: self.run_record.route.clone(),
-                owner: self.run_record.owner.clone(),
-                sequence: self.run_record.sequence,
-                note: self.run_record.note.clone(),
-            },
-            cost: Checkpoint::default(),
-            exit: self.exit.as_deref().cloned(),
-            pull_requests: (*self.pull_requests).clone(),
-            sent_files: (*self.sent_files).clone(),
-            edited_files: (*self.edited_files).clone(),
-            background: Background {
-                reported: self.background_reported,
-                tasks: (*self.background_tasks).clone(),
-            },
-        }
-    }
-
-    pub fn from_runtime_record(record: RuntimeRecord) -> View {
-        let run_record = record.run_record();
-        let cost_initialized = record.cost.initialized;
-        let cost = Arc::new(record.cost.source_totals());
-        let core = record.core;
-        View {
-            epoch: core.epoch,
-            revision: core.revision,
-            live: core.live,
-            state: StateView {
-                state: core.state,
-                since: core.state_since,
-                updated: core.state_updated,
-                sequence: core.state_sequence,
-                reason: core.state_reason,
-                quiet: core.quiet,
-                silent: core.silent,
-                failure: core.failure,
-                pick_failure: core.pick_failure,
-                ..StateView::default()
-            },
-            turn: core.turn,
-            auto_settle: core.auto_settle,
-            user_run: core.user_run,
-            last_user_run_at: core.last_user_run_at,
-            user_stop: core.user_stop,
-            notification_stop: core.notification_stop,
-            branch: core.branch,
-            last_seen: core.last_seen,
-            last_model_request_at: core.last_model_request_at,
-            harness_title: core.harness_title,
-            run_record,
-            conversation: Conversation {
-                observation: record.conversation,
-                ..Conversation::default()
-            },
-            pull_requests: Arc::new(record.pull_requests),
-            sent_files: Arc::new(record.sent_files),
-            edited_files: Arc::new(record.edited_files),
-            cost_initialized,
-            cost,
-            exit: record.exit.map(Arc::new),
-            background_reported: record.background.reported,
-            background_tasks: Arc::new(record.background.tasks),
-            judged_through: record.judged_through,
-            ..View::default()
-        }
-    }
-}
-
-mod arc {
-    use super::{Arc, Deserialize, Deserializer, Serialize, Serializer};
-
-    pub fn serialize<T: Serialize, S: Serializer>(
-        value: &Arc<T>,
-        to: S,
-    ) -> Result<S::Ok, S::Error> {
-        (**value).serialize(to)
-    }
-
-    pub fn deserialize<'de, T: Deserialize<'de> + Default, D: Deserializer<'de>>(
-        from: D,
-    ) -> Result<Arc<T>, D::Error> {
-        Ok(Arc::new(
-            Option::<T>::deserialize(from)?.unwrap_or_default(),
-        ))
-    }
-}
-
-mod opt_arc {
-    use super::{Arc, Deserialize, Deserializer, Serialize, Serializer};
-
-    pub fn serialize<T: Serialize, S: Serializer>(
-        value: &Option<Arc<T>>,
-        to: S,
-    ) -> Result<S::Ok, S::Error> {
-        value.as_deref().serialize(to)
-    }
-
-    pub fn deserialize<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
-        from: D,
-    ) -> Result<Option<Arc<T>>, D::Error> {
-        Option::<T>::deserialize(from).map(|value| value.map(Arc::new))
-    }
 }
 
 fn cause_name<'de, D: Deserializer<'de>>(from: D) -> Result<CauseName, D::Error> {
@@ -331,46 +141,69 @@ impl Locked<'_> {
             process.is_some_and(|process| process.claim == Claim::Exited)
         };
         View {
-            conversation: self.conversation_input.clone(),
-            succeeds: self.succeeds.clone(),
+            record: RuntimeRecord {
+                core: RuntimeCore {
+                    epoch: self.monitor.epoch.clone(),
+                    revision: self.revision,
+                    live: self.exit.is_none() && !process_exited,
+                    state: self.state.state.clone(),
+                    state_since: self.state.since,
+                    state_updated: self.state.updated,
+                    state_sequence: self.state.sequence,
+                    state_reason: self.reason.clone(),
+                    quiet: self.state.quiet,
+                    silent: self.state.silent,
+                    failure: self.state.failure.clone(),
+                    pick_failure: self.state.pick_failure.clone(),
+                    auto_settle,
+                    user_run: self.input.current_user_run().is_some(),
+                    last_user_run_at: self.input.last_user_run_at,
+                    user_stop: self.runs.user_stop,
+                    notification_stop: self.notification_stop(),
+                    turn: self.turn,
+                    harness_title: self.harness_title.clone(),
+                    branch: self.branch.clone(),
+                    last_model_request_at: self.last_model_request_at,
+                    last_seen: self.touched_at,
+                    driver_run_id: self.run_record.id.clone(),
+                    driver_path: self.run_record.path.clone(),
+                },
+                judged_through: self.judged.applied,
+                conversation: self.conversation_input.observation.clone(),
+                run_record_extra: RunRecordExtra {
+                    route: self.run_record.route.clone(),
+                    owner: self.run_record.owner.clone(),
+                    sequence: self.run_record.sequence,
+                    note: self.run_record.note.clone(),
+                },
+                exit: self.exit.clone(),
+                pull_requests: self.pull_requests.clone(),
+                sent_files: self.sent_files.clone(),
+                edited_files: self.edited_files.clone(),
+                background: Background {
+                    reported: self.background_reported,
+                    tasks: self.background_tasks.clone(),
+                },
+            },
+            state_origin: self.state.origin.clone(),
+            state_cause: self.state.cause,
+            state_touch: self.state.touch,
+            state_broadcast: self.state.broadcast,
+            state_resolve: self.state.resolve,
             cost_initialized: self.cost_initialized,
             cost: self.cost_totals.clone(),
-            key: self.key(),
-            epoch: self.monitor.epoch.clone(),
-            revision: self.revision,
-            state: StateView {
-                reason: self.reason.clone(),
-                ..self.state.clone()
-            },
-            turn: self.turn,
-            auto_settle,
-            last_model_request_at: self.last_model_request_at,
-            last_step_at: self.last_step_at,
-            run_record: self.run_record.clone(),
+            run: self.input.epoch,
+            notification_run: self.quiet_notification_run(),
+            overtime: self.runs.overtime,
             first_report_at: self.first_report_at,
             awaiting_harness: self.awaiting_harness,
             initial_prompt_owed: self.evidence.initial_prompt_owed,
-            run: self.input.epoch,
-            user_run: self.input.current_user_run().is_some(),
-            last_user_run_at: self.input.last_user_run_at,
-            notification_run: self.quiet_notification_run(),
-            notification_stop: self.notification_stop(),
-            user_stop: self.runs.user_stop,
-            overtime: self.runs.overtime,
-            branch: self.branch.clone(),
-            pull_requests: self.pull_requests.clone(),
-            sent_files: self.sent_files.clone(),
-            edited_files: self.edited_files.clone(),
-            harness_title: self.harness_title.clone(),
+            key: self.key(),
+            succeeds: self.succeeds.clone(),
+            last_step_at: self.last_step_at,
             terminal_title: self.terminal_title.clone(),
-            last_seen: self.touched_at,
             pending_conversation: self.pending_head(),
-            exit: self.exit.clone(),
-            live: self.exit.is_none() && !process_exited,
             assistant_window: self.window_revision,
-            judged_through: self.judged.applied,
-            background_tasks: self.background_tasks.clone(),
-            background_reported: self.background_reported,
         }
     }
 

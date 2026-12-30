@@ -603,13 +603,12 @@ impl Replayer {
                 notification_stop: yes(&value["NotificationStop"]),
                 ..attn_session_monitor::RuntimeCore::default()
             },
-            cost: self.stored(&value["Cost"]),
-            exit: stated(&value["Exit"], |exit| self.exit(exit)),
+            exit: stated(&value["Exit"], |exit| self.exit(exit)).map(Arc::new),
             conversation: self.observation(&value["Conversation"]),
             judged_through: self.at(&value["JudgedThrough"]),
             background: Background {
                 reported: yes(&value["Background"]["Reported"]),
-                tasks: Vec::new(),
+                tasks: Arc::default(),
             },
             ..attn_session_monitor::RuntimeRecord::default()
         };
@@ -622,6 +621,7 @@ impl Replayer {
             started_at: self.at(&value["StartedAt"]),
             directory: self.text(&value["Directory"]),
             record,
+            cost: self.stored(&value["Cost"]),
             pending_conversations: list(&value["PendingConversations"], |saved| {
                 SavedConversation {
                     conversation: self.conversation_of(&saved["Conversation"]),
@@ -653,27 +653,34 @@ impl Replayer {
     fn view(&self, value: &Value) -> View {
         let fact = |name: &str| &value[name]["V"];
         let state = fact("State");
+        let mut record = RuntimeRecord {
+            core: RuntimeCore {
+                last_model_request_at: self.at(fact("LastModelRequestAt")),
+                last_seen: self.at(fact("LastSeen")),
+                live: yes(fact("Live")),
+                state: text(&state["State"]),
+                state_since: self.at(&state["Since"]),
+                state_updated: self.at(&state["Updated"]),
+                turn: self.turn(fact("Turn")),
+                ..RuntimeCore::default()
+            },
+            conversation: self.conversation_of(fact("Conversation")).observation,
+            judged_through: self.at(fact("JudgedThrough")),
+            background: Background {
+                reported: yes(fact("BackgroundReported")),
+                tasks: Arc::default(),
+            },
+            ..RuntimeRecord::default()
+        };
+        record.set_run_record(self.run_record(fact("RunRecord")));
         View {
-            conversation: self.conversation_of(fact("Conversation")),
-            background_reported: yes(fact("BackgroundReported")),
             cost_initialized: yes(fact("CostInitialized")),
             cost: Arc::new(
                 self.stored::<BTreeMap<String, sessioncost::SourceTotals>>(
                     &value["Cost"]["Entries"],
                 ),
             ),
-            judged_through: self.at(fact("JudgedThrough")),
-            last_model_request_at: self.at(fact("LastModelRequestAt")),
-            last_seen: self.at(fact("LastSeen")),
-            live: yes(fact("Live")),
-            run_record: self.run_record(fact("RunRecord")),
-            state: StateView {
-                state: text(&state["State"]),
-                since: self.at(&state["Since"]),
-                updated: self.at(&state["Updated"]),
-                ..StateView::default()
-            },
-            turn: self.turn(fact("Turn")),
+            record,
             ..View::default()
         }
     }
@@ -1421,12 +1428,13 @@ impl Home for ReplayedHome {
         let root = r.root.to_str().unwrap();
         let costs = view.cost.iter();
         let costs = costs.map(|(id, cost)| (id.replace(root, "$W"), json!(cost)));
-        let (state, turn, settle) = (&view.state, &view.turn, &view.auto_settle);
+        let core = &view.record.core;
+        let (turn, settle) = (&core.turn, &core.auto_settle);
         r.shown(
             self.monitor,
-            json!({ "state": state.state, "reason": state.reason, "cause": state.cause,
-                "since": r.step(state.since), "quiet": state.quiet, "silent": state.silent,
-                "touch": state.touch, "broadcast": state.broadcast,
+            json!({ "state": core.state, "reason": core.state_reason, "cause": view.state_cause,
+                "since": r.step(core.state_since), "quiet": core.quiet, "silent": core.silent,
+                "touch": view.state_touch, "broadcast": view.state_broadcast,
                 "turn": {
                     "opened": r.step(turn.opened_at), "settled": r.step(turn.settled_at),
                     "settled by": turn.settled_by.map_or("", Settler::as_str),
@@ -1434,18 +1442,18 @@ impl Home for ReplayedHome {
                     "requested": r.step(turn.requested_at), "capture": r.step(turn.capture_at),
                 },
                 "auto settle": [r.step(settle.fires_at), settle.held, settle.dismiss_armed],
-                "titles": [view.harness_title, view.terminal_title],
+                "titles": [core.harness_title, view.terminal_title],
                 "cost": costs.collect::<BTreeMap<_, _>>(), "cost known": view.cost_initialized,
-                "run": view.run, "user run": view.user_run, "user stop": view.user_stop,
-                "notification": [view.notification_run, view.notification_stop],
+                "run": view.run, "user run": core.user_run, "user stop": core.user_stop,
+                "notification": [view.notification_run, core.notification_stop],
                 "overtime": r.step(view.overtime.since),
-                "request": r.step(view.last_model_request_at),
-                "judged": r.step(view.judged_through), "seen": r.step(view.last_seen),
-                "conversation": view.conversation.observation.native_id,
-                "pending": view.pending_conversation.observation.native_id, "live": view.live,
+                "request": r.step(core.last_model_request_at),
+                "judged": r.step(view.record.judged_through), "seen": r.step(core.last_seen),
+                "conversation": view.record.conversation.native_id,
+                "pending": view.pending_conversation.observation.native_id, "live": core.live,
                 "awaiting": view.awaiting_harness, "prompt owed": view.initial_prompt_owed,
-                "completion": 0, "background": view.background_tasks.len(),
-                "branch": view.branch.branch,
+                "completion": 0, "background": view.record.background.tasks.len(),
+                "branch": core.branch.branch,
             }),
         );
         Box::pin(async { (true, None) })
@@ -1469,11 +1477,12 @@ impl Saver for Replayer {
         cost: Option<CostSave>,
     ) -> BoxFuture<'a, Result<(), Error>> {
         Box::pin(async move {
-            let key = (session.to_string(), view.epoch.clone());
+            let core = &view.record.core;
+            let key = (session.to_string(), core.epoch.clone());
             let mut told = self.told.lock();
-            told.held.entry(key).or_default().push(view.revision);
+            told.held.entry(key).or_default().push(core.revision);
             drop(told);
-            let mut save = json!({"state": [saved.state.state, view.state.state]});
+            let mut save = json!({"state": [saved.record.core.state, core.state]});
             if let Some(cost) = cost {
                 let checkpoint = cost.checkpoint();
                 let root = self.root.to_str().unwrap();

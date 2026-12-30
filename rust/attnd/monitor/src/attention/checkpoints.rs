@@ -66,11 +66,12 @@ fn user_settled(before: &TurnStamps, after: &TurnStamps) -> bool {
 }
 
 fn elapsed_applies(view: &View, signals: &Signals) -> bool {
-    waits_on_background(view) || signals.reports_steps && view.state.state == STATE_WORKING
+    waits_on_background(view) || signals.reports_steps && view.record.core.state == STATE_WORKING
 }
 
 fn user_ran(previous: &View, view: &View) -> bool {
-    view.user_run && !previous.user_run || view.last_user_run_at > previous.last_user_run_at
+    let (prev, now) = (&previous.record.core, &view.record.core);
+    now.user_run && !prev.user_run || now.last_user_run_at > prev.last_user_run_at
 }
 
 #[methods]
@@ -88,7 +89,9 @@ impl Daemon {
     }
 
     pub(super) fn stopped_with_no_turn(&self, view: &View) -> bool {
-        rests(&view.state.state) && !turn_owed(view) && !self.snoozing(view.turn.snoozed_until)
+        rests(&view.record.core.state)
+            && !turn_owed(view)
+            && !self.snoozing(view.record.core.turn.snoozed_until)
     }
 
     /// What it answers runs once the session's view is applied.
@@ -103,8 +106,8 @@ impl Daemon {
             .across_profiles("attention supervisor observes state changes across all sessions")
             .session(session)
             .await;
-        let (state, before) = (&view.state, &previous.state);
-        let moved = state.sequence != before.sequence;
+        let (core, before) = (&view.record.core, &previous.record.core);
+        let moved = core.state_sequence != before.state_sequence;
         if !self.attention_watches(record.as_ref()).await {
             if let Some(record) = record.filter(|_| moved && self.role.active()) {
                 self.observe_unwatched(&record, view).await;
@@ -113,12 +116,12 @@ impl Daemon {
         }
         let record = record?;
         let user_ran = user_ran(previous, view);
-        let started = moved && state.state == STATE_WORKING && before.state != STATE_WORKING;
+        let started = moved && core.state == STATE_WORKING && before.state != STATE_WORKING;
         if (started || user_ran) && !view.notification_run {
             self.end_finished(session).await;
         }
         let turn_closed =
-            turn_owed(previous) && !turn_owed(view) && !self.snoozing(view.turn.snoozed_until);
+            turn_owed(previous) && !turn_owed(view) && !self.snoozing(core.turn.snoozed_until);
         if moved {
             self.clear_deferred_stop(session);
             self.arm_stop(session, view, STOP_WAIT, false);
@@ -126,18 +129,18 @@ impl Daemon {
             if self.has_unanswered_asks(session).await {
                 self.clear_deferred_stop(session);
                 self.arm_stop(session, view, STOP_WAIT, true);
-            } else if rests(&state.state) {
+            } else if rests(&core.state) {
                 self.recheck_watchers_of_session(session).await;
             }
         }
         if user_ran {
             self.resolve_follow_ups(session, TYPED).await;
         }
-        if user_settled(&previous.turn, &view.turn) {
+        if user_settled(&before.turn, &core.turn) {
             self.resolve_follow_ups(session, SETTLED).await;
         }
         let after_wait = self.observe_wait(session, previous, view).await;
-        if view.last_model_request_at != previous.last_model_request_at {
+        if core.last_model_request_at != before.last_model_request_at {
             self.unmark_after_model_request(session, view).await;
         }
         self.arm_elapsed(session, &record.agent, view).await;
@@ -150,7 +153,7 @@ impl Daemon {
         if !self.stopped_with_no_turn(view) {
             return;
         }
-        let (id, stopped) = (kept.next_id(), view.state.sequence);
+        let (id, stopped) = (kept.next_id(), view.record.core.state_sequence);
         let (d, stopping) = (self.clone(), session.to_string());
         let timer = self
             .life
@@ -158,7 +161,7 @@ impl Daemon {
                 Box::pin(async move {
                     d.take_stop(&stopping, id);
                     let current = d.runtime_view(&stopping).await;
-                    if current.state.sequence == stopped
+                    if current.record.core.state_sequence == stopped
                         && d.stopped_with_no_turn(&current)
                         && (!needs_ask || d.has_unanswered_asks(&stopping).await)
                     {
@@ -423,7 +426,10 @@ impl Daemon {
         if !self.stopped_with_no_turn(&view) {
             return;
         }
-        let (since, settled) = (view.state.since, view.turn.settled_at);
+        let (since, settled) = (
+            view.record.core.state_since,
+            view.record.core.turn.settled_at,
+        );
         let reopens = self.has_unanswered_asks(id).await && settled > since;
         let since = if reopens { settled } else { since };
         let waited = since.map_or(Duration::MAX, |since| {
@@ -522,7 +528,11 @@ impl Daemon {
             self.defer_attention(session, checkpoint).await;
             return false;
         }
-        let stop = view.last_model_request_at.filter(|_| !checkpoint.elapsed());
+        let stop = view
+            .record
+            .core
+            .last_model_request_at
+            .filter(|_| !checkpoint.elapsed());
         let entry = verdict_entry(session, now, &facts, key, stop, &verdict);
         let (acted, notified) = self.act_on_verdict(&entry, &facts, &verdict).await;
         if !acted {
@@ -531,7 +541,7 @@ impl Daemon {
         }
         self.arm_read_rest(&facts, now);
         self.clear_deferred(session, checkpoint);
-        if rests(&current.state.state)
+        if rests(&current.record.core.state)
             && !attention::closes_agent(&entry.decider)
             && entry.decider != WAKE_REGISTERED
         {
@@ -558,7 +568,7 @@ impl Daemon {
             kept.stops.remove(session);
             kept.has_quiet_watcher(session)
         };
-        if !watched || !rests(&view.state.state) {
+        if !watched || !rests(&view.record.core.state) {
             return;
         }
         let subjects = self.session_subjects(record).await;
@@ -566,7 +576,7 @@ impl Daemon {
         if kept.quiet_watchers(session, &subjects, None).is_empty() {
             return;
         }
-        let (id, stopped) = (kept.next_id(), view.state.sequence);
+        let (id, stopped) = (kept.next_id(), view.record.core.state_sequence);
         let (d, stopping) = (self.clone(), session.clone());
         let timer = self
             .life
@@ -574,7 +584,9 @@ impl Daemon {
                 Box::pin(async move {
                     d.take_stop(&stopping, id);
                     let current = d.runtime_view(&stopping).await;
-                    if current.state.sequence == stopped && rests(&current.state.state) {
+                    if current.record.core.state_sequence == stopped
+                        && rests(&current.record.core.state)
+                    {
                         d.recheck_watchers_of_session(&stopping).await;
                     }
                 })

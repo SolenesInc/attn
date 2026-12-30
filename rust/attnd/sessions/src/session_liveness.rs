@@ -49,8 +49,8 @@ impl Daemon {
         let view = self.session_runtime_view(session).await;
         let view = view.unwrap_or_default();
         ViewMark {
-            epoch: view.epoch,
-            revision: view.revision,
+            epoch: view.record.core.epoch,
+            revision: view.record.core.revision,
         }
     }
 
@@ -78,11 +78,11 @@ impl Daemon {
         }
         let mut shown_state = String::new();
         if let Some(view) = self.committed_session_view(&session.id) {
-            facts.seen_live = Some(view.live);
-            shown_state = view.state.state;
+            facts.seen_live = Some(view.record.core.live);
+            shown_state = view.record.core.state;
         } else if let Some(view) = self.session_runtime_view(&session.id).await {
-            facts.kept_live = view.live;
-            shown_state = view.state.state;
+            facts.kept_live = view.record.core.live;
+            shown_state = view.record.core.state;
         }
         if !shown_state.is_empty() {
             facts.state = shown_state;

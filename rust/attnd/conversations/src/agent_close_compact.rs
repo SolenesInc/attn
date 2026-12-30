@@ -334,7 +334,9 @@ impl Daemon {
 
     async fn turn_has_ended(self: &Arc<Self>, session: &str) -> bool {
         let view = self.session_runtime_view(session).await;
-        view.is_some_and(|view| prompt_ready(&view.state.state, &view.state.reason))
+        view.is_some_and(|view| {
+            prompt_ready(&view.record.core.state, &view.record.core.state_reason)
+        })
     }
 
     fn compact_outcome_tripwire(self: &Arc<Self>, asked: &Arc<Asked>) -> FuncTimer {

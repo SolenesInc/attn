@@ -147,7 +147,13 @@ impl Monitor {
                 accepted = true;
                 if i < changes.len() - 1 {
                     let state = locked.state.clone();
-                    passed_through.extend(locked.applied_observation(&state));
+                    passed_through.extend(locked.applied_observation(
+                        state.sequence,
+                        state.quiet,
+                        &state.state,
+                        &state.origin,
+                        state.cause,
+                    ));
                 }
             }
             accepted.then(|| locked.view())
@@ -156,7 +162,9 @@ impl Monitor {
             self.log(observed.log_line(&self.label()));
         }
         self.report_runs(ended.runs).await;
-        let reason = view.as_ref().map(|view| view.state.reason.clone());
+        let reason = view
+            .as_ref()
+            .map(|view| view.record.core.state_reason.clone());
         let applied = match view {
             Some(view) => self.publish(view).await,
             None => false,

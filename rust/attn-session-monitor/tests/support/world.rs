@@ -165,7 +165,11 @@ impl Saver for World {
     ) -> BoxFuture<'a, Result<(), Error>> {
         Box::pin(async move {
             refused(&self.refuses_saves)?;
-            let save = (session.into(), view.epoch.clone(), view.revision);
+            let save = (
+                session.into(),
+                view.record.core.epoch.clone(),
+                view.record.core.revision,
+            );
             self.held.lock().push(save);
             Ok(())
         })
