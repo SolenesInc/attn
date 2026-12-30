@@ -4,9 +4,8 @@
 # - every AGENTS.md has a sibling CLAUDE.md -> AGENTS.md symlink (no dangling links)
 # - local relative markdown links resolve inside the repo
 # - .agents/skills/drive-attn/features/README.md indexes every features/*.md file
-#   and each feature's ## Sub-features bullets stay concise (one user-facing line)
-# - a feature card (a features/*.md with a .drive file beside it) stays short,
-#   and no line of its checks starts with a ! that bash ignores
+# - each feature card (features/*.md) stays short and has its checks beside it in a
+#   .drive file, and no line of the checks starts with a ! that bash ignores
 # - docs/internal/glossary.md starts with text trees and has no markdown tables
 # - no calendar dates and no "the user decided this" history in prose
 set -euo pipefail
@@ -146,54 +145,13 @@ if os.path.isfile(features_readme):
     for missing in sorted(disk_features - linked):
         problems.append(f".agents/skills/drive-attn/features/{missing} is not linked from features/README.md")
 
-    # Measured max across 535 sub-feature bullets in 42 feature files: 270 chars
-    # (2026-12-17); 400 catches multi-sentence implementation ledgers without
-    # cramping one-line summaries.
-    MAX_SUBFEATURE_BULLET_CHARS = 400
-
-    def check_subfeature_bullets(fname, fpath):
-        in_subfeatures = False
-        bullet_line = 0
-        bullet_parts = []
-
-        def flush_bullet():
-            nonlocal bullet_line, bullet_parts
-            if not bullet_parts:
-                return
-            joined = ' '.join(bullet_parts)
-            if len(joined) > MAX_SUBFEATURE_BULLET_CHARS:
-                problems.append(
-                    f".agents/skills/drive-attn/features/{fname}:{bullet_line}: "
-                    f"## Sub-features bullet is {len(joined)} chars (limit {MAX_SUBFEATURE_BULLET_CHARS}); "
-                    "keep each sub-feature to one user-facing line (see features/README.md)"
-                )
-            bullet_line = 0
-            bullet_parts = []
-
-        for lineno, line in enumerate(open(fpath, 'r', encoding='utf-8').read().splitlines(), 1):
-            if line.startswith('## '):
-                flush_bullet()
-                in_subfeatures = (line.strip() == '## Sub-features')
-                continue
-            if not in_subfeatures:
-                continue
-            stripped = line.strip()
-            if not stripped:
-                flush_bullet()
-            elif line.startswith('- '):
-                flush_bullet()
-                bullet_line = lineno
-                bullet_parts = [stripped]
-            elif bullet_parts:
-                bullet_parts.append(stripped)
-        flush_bullet()
-
-    for f in sorted(disk_features):
-        check_subfeature_bullets(f, os.path.join(features_dir, f))
-
     MAX_CARD_BYTES = 14000
 
     drive_files = {f for f in os.listdir(features_dir) if f.endswith('.drive')}
+    for card in sorted(disk_features):
+        checks = card[:-len('.md')] + '.drive'
+        if checks not in drive_files:
+            problems.append(f".agents/skills/drive-attn/features/{card} has no checks {checks} beside it (see features/README.md)")
     for f in sorted(drive_files):
         card = f[:-len('.drive')] + '.md'
         if card not in disk_features:

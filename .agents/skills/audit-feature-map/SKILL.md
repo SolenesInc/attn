@@ -72,20 +72,18 @@ Start one subagent per feature file, all at the same time. Each subagent only
 reads. It never drives an instance and never edits a file. Tell each subagent
 to:
 
-1. Read its feature file, its `.drive` file when it has one, and the section
-   of `features/README.md` on the form it is in.
+1. Read its card, its `.drive` file, and the sections of
+   `features/README.md` on the form of a card and of a check.
 2. Read attn's source to learn how people and agents reach the feature today.
 3. Check that every shortcut id, palette id, `attn` command, path and scenario
    id the file names still exists.
 4. Return a short summary of the feature, the ways in with their source files,
    and anything in the file that looks out of date (with the source that shows
-   it). For a card, add the ways in that neither a check nor "By hand" drives.
-   For the older form, add one recipe for driving the feature live.
+   it). Add the ways in that neither a check nor "By hand" drives.
 
 ### 3. Combine the results
 
-Check that every feature file got a summary back. Where several recipes of the
-older form need the same setup, combine the recipes so you set up once. Check the out-of-date
+Check that every feature file got a summary back. Check the out-of-date
 claims the subagents raised, but don't re-check the parts they found correct.
 
 Then look for ways into features that no map file lists yet. Find the
@@ -107,8 +105,7 @@ yourself, one after another, on one instance, as drive-attn describes. Build
 with `make build build-pty-host`, and name the instance
 `audit-$(date +%y%m%d%H%M)`.
 
-Run `drive <id>` for each feature with a `.drive` file, then its "By hand"
-steps. Follow the recipe of each other feature.
+Run `drive <id>` for each feature, then the steps under "By hand" on its card.
 
 Three rules hold for the whole step:
 
@@ -157,7 +154,7 @@ commit that changed the behavior, its seed, `docs/guide` and the glossary.
 Then sort each finding:
 
 - **The map is wrong**: the map describes the feature wrongly or leaves out a
-  way in. Fix the feature file, and its `.drive` file when it has one.
+  way in. Fix the card, and the checks that it makes wrong.
 - **drive-attn can't drive it**: attn works, but the instructions, checks or
   scripts can't reach the feature. Fix them, and when you add a script, say in
   `SKILL.md` how to run it.
@@ -170,7 +167,7 @@ Then sort each finding:
   asks the same question, name that stake in your note instead of asking
   again. Carry on with the other findings while the ask is open.
 
-Never make a recipe or a check weaker so that it passes.
+Never make a check weaker so that it passes.
 
 ### 6. Finish
 

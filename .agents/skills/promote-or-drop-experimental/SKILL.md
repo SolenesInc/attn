@@ -135,7 +135,7 @@ compiler catches the first layer only, so keep going until a pass finds nothing:
 
 ## Verify
 
-Run the feature's `drive-attn` checks, or its recipe, on a named instance, with a
+Run the feature's `drive-attn` checks on a named instance, with a
 database copied from real data or one that holds a stored value for the key.
 Show these results in your report:
 

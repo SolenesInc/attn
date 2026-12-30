@@ -271,8 +271,8 @@ instance's data folder by hand.
 ## The feature map
 
 Read `features/README.md`, which holds the driving conventions, then
-`features/<id>.md` for the feature you changed. A feature with a
-`features/<id>.drive` file has checks that run its ways in:
+`features/<id>.md` for the feature you changed. The checks in
+`features/<id>.drive` run its ways in:
 
 ```bash
 drive palette                    # every check of the feature
@@ -287,10 +287,7 @@ sessions, withers the seeds, puts back the settings and removes the folders that
 it made. The checks are the first part of your proof. Then drive what your change does that no check covers, and
 the steps under "By hand" that your change touches.
 
-A feature without checks lists its ways in and a recipe in prose. Drive every
-way in that the file lists before you call a change done.
-
-When you find a way in, a trap or a test that the file lacks, fix the file in
+When you find a way in or a trap that the card lacks, fix the file in
 the same change. When your change alters what a check proves, change the check.
 
 To read the whole map as one page, with search and with keys in place of action

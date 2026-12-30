@@ -1,0 +1,685 @@
+app
+W=$(cd "$(folder)" && pwd -P)
+BIN=$(dirname "$(./attn instance resolve --field appCli 2> /dev/null)")
+setting chat_agents_enabled false
+setting projects_directory "$W/projects"
+tidy() {
+  if [ -n "${MACHINE:-}" ]; then
+    "$BIN/attn" daemon stop --terminals > /dev/null 2>&1
+  elif [ -n "${SWEEPS:-}" ]; then
+    (restart_daemon)
+  fi
+  rm -rf "${W:?}"/*
+}
+sweeping() {
+  SWEEPS=1
+  run ./attn worktree list --json --limit 0
+  [ -z "$(sed -n '/^{/,$p' <<< "$OUT" | jq -r '.repositories[].main_repo | select(test("^(/private)?/tmp/") | not)')" ] || _fail "attn tracks a repository outside /tmp, and these checks would clean up its worktrees" "$OUT"
+  restart_daemon ATTN_WORKTREE_SWEEP_IDLE_DAYS=0 ATTN_WORKTREE_SWEEP_NOTICE_DAYS=365 "$@"
+}
+repository() {
+  trap tidy EXIT
+  R=${1:-$(mktemp -d "$W/r.XXXX")/shop}
+  git init -q -b main "$R"
+  git -C "$R" config user.name Ada
+  git -C "$R" config user.email ada@example.com
+  mkdir "$R/.attn"
+  printf '/built\n/.attn-mock-agent\n' > "$R/.attn/rebuildable"
+  printf '/built\n/.attn-mock-agent\n.env\n' > "$R/.gitignore"
+  cat > "$R/.attn-mock-agent.json" <<'J'
+{"version": 1, "minimumWorkingMs": 300, "turns": [{"includes": "Your assignment", "actions": [{"type": "reply", "text": "I read my assignment"}]}]}
+J
+  git -C "$R" add .
+  git -C "$R" commit -q -m first
+}
+makes() {
+  run wsctl request --event create_worktree_result --json "{\"cmd\": \"create_worktree\", \"main_repo\": \"$1\", \"branch\": \"$2\", \"request_id\": \"$2\"}"
+  prints '"success": true'
+}
+tree() {
+  makes "$R" "$1"
+  echo "$R--$1"
+}
+unmerged() {
+  tree "$1"
+  echo "$1" > "$R--$1/$1.txt"
+  git -C "$R--$1" add .
+  git -C "$R--$1" commit -q -m "$1"
+}
+rows() { ./attn worktree list --json --limit 0 2> /dev/null | jq -r --arg path "$1" "$2"; }
+row() { rows "$1" ".worktrees[] | select(.path == \$path) | $2"; }
+save_of() { rows "$1" '.saved[]? | select(.path == $path) | .generation'; }
+_decided() { [ "$(rows "$MARK" 'all(.worktrees[]; .path != $path or (.sweep_status // "") != "")')" = true ]; }
+passes() {
+  local branch=pass-$RANDOM$RANDOM
+  MARK=$W/zz--$branch
+  [ -d "$W/zz" ] || (repository "$W/zz"; trap - EXIT)
+  makes "$W/zz" "$branch"
+  attn worktree refresh
+  exits 0
+  WITHIN=60 _until _decided || _fail "no pass of the sweep ends" "$(./attn worktree list --repo "$W/zz" 2>&1)"
+}
+stays() {
+  there "$1/.git"
+  OUT=$(row "$1" '"\(.sweep_status): \(.sweep_reason)"')
+  prints "$2: "
+  prints "$3"
+}
+untracked() {
+  attn worktree list --repo "$R"
+  prints "no worktrees tracked yet"
+}
+logged() { ./attn worktree log --json --limit 100 2> /dev/null | jq -r --arg path "$1" 'first(.entries[] | select(.path == $path)) | "\(.action): \(.reason)"'; }
+removed() {
+  _until test ! -e "$1" || _fail "still there: $1" "$(row "$1" '"\(.sweep_status): \(.sweep_reason)"')"
+  becomes "$2" logged "$1"
+}
+worktrees() {
+  pick "Open worktrees" worktrees
+  reads ledger.tab.worktrees pressed
+  is ledger.list focused
+}
+leave() {
+  key escape
+  hides ledger.panel
+}
+machine() {
+  MACHINE=$W/machine
+  mkdir -p "$MACHINE/.attn-$ATTN_INSTANCE"
+  node -e 'const s = require("net").createServer().listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); })' > "$MACHINE/.attn-$ATTN_INSTANCE/ws-port"
+  export HOME=$MACHINE
+}
+machine_starts() {
+  "$BIN/attn" daemon stop > /dev/null 2>&1 || :
+  run env "$@" "$BIN/attn" daemon ensure
+  exits 0
+}
+warnings() { wsctl request --event notification_list_result --json '{"cmd": "notification_list", "request_id": "drive"}' 2> /dev/null | jq -r "[.notifications[]? | select(.kind == \"worktree_sweep_start\")] | $1"; }
+in_three_days() { date -d "+3 days" "+%B %-d" 2> /dev/null || date -v+3d "+%B %-d"; }
+warning() {
+  NOTICE=notifications.row.$(warnings '.[0].id')
+  press titlebar.notifications
+  named "$NOTICE" "Worktree cleanup on *"
+  _bridge find "$(_target "$NOTICE.impact")"
+  [ "$OUT" != null ] || press "$NOTICE.head"
+}
+choose() {
+  press "ledger.row.$1"
+  reads "ledger.row.$1" selected
+}
+switch() {
+  page desktop
+  press "settings.switch.$1"
+  becomes "$2" ./attn settings get "$1"
+  key ui.openSettings
+  hides settings-dialog
+}
+away() {
+  WSCTL_PROFILE=$SIDE wsctl rm-session --id "$A" > /dev/null 2>&1
+  _until _side_gone
+  tidy
+}
+_side_gone() { run wsctl request --event profile_action_result --json "{\"cmd\": \"profile_delete\", \"request_id\": \"drive\", \"profile_id\": \"$SIDE\", \"expected_revision\": $(./attn list 2> /dev/null | jq --arg id "$SIDE" '.profiles[] | select(.id == $id) | .revision')}" && _has '"success": true'; }
+_is_open() { wsctl list 2> /dev/null | jq -e --arg id "$1" 'any(.sessions[]; .id == $id)' > /dev/null; }
+_is_closed() { ! _is_open "$1"; }
+is_open() { _is_open "$1" || _fail "$1 is closed"; }
+is_closed() { _until _is_closed "$1" || _fail "$1 is still open"; }
+token() { sed -nE "s/.*--$1 ([^ ]+) .*/\\1/p" <<< "$OUT" | tail -1 | grep . || _fail "no command names --$1" "$OUT"; }
+delegates() {
+  attn delegate --source-session "$1" --agent claude --model default --cwd "$R" --new-worktree --branch "$2" --from main --name "$2$RANDOM" --brief "Fold the maps"
+  exits 0
+  D=$(id_in 'session_id=[0-9a-f-]{36}')
+  D=${D#*=}
+  SEED=$(id_in 's-[a-z0-9]{6}')
+  closes "$D"
+  settle "$D"
+}
+
+drive "Once attn makes a worktree in a repository, attn lists every worktree of that repository, and a worktree made by hand is cleaned up only after an agent has worked in it"
+  repository
+  HAND=$W/hand
+  git -C "$R" worktree add -q -b hand "$HAND"
+  passes
+  untracked
+  T=$(tree counter)
+  passes
+  stays "$HAND" kept_outside_attn "no attn session or seed ever worked in it"
+  stays "$T" scheduled "used 0 days ago; the idle window is 7 days"
+  A=$(agent wt-hand "$HAND")
+  passes
+  stays "$HAND" kept_live_session "$A is running in it"
+  wsctl rm-session --id "$A" > /dev/null
+  passes
+  stays "$HAND" scheduled "used 0 days ago"
+
+drive "A cleanup pass removes an idle worktree that nothing holds, keeps the others, and says why for each"
+  sweeping
+  repository
+  IDLE=$(tree idle)
+  BUILT=$(tree built)
+  mkdir "$BUILT/built"
+  echo build > "$BUILT/built/out"
+  PRIVATE=$(tree private)
+  echo key > "$PRIVATE/.env"
+  DRAFT=$(tree draft)
+  echo wip > "$DRAFT/wip.txt"
+  LOCKED=$(tree locked)
+  git -C "$R" worktree lock "$LOCKED"
+  LOOSE=$(tree loose)
+  git -C "$LOOSE" checkout -q --detach
+  LIVE=$(tree live)
+  A=$(agent wt-live "$LIVE")
+  BUSY=$(tree busy)
+  (cd "$BUSY" && exec sleep 600) &
+  SLEEPER=$!
+  trap 'kill "$SLEEPER"; tidy' EXIT
+  passes
+  removed "$IDLE" "removed: merged (ancestor), idle 0 days, past the 0 days idle window"
+  removed "$BUILT" "removed: "
+  stays "$PRIVATE" kept_unsaveable "ignored .env may hold files no build or plugin recreates"
+  stays "$DRAFT" kept_dirty "1 unfinished change"
+  stays "$LOCKED" kept_in_use "git reports it locked"
+  stays "$LOOSE" kept_detached "it is on no branch"
+  stays "$LIVE" kept_live_session "$A is running in it"
+  stays "$BUSY" kept_in_use "sleep (pid $SLEEPER) works inside it"
+  [ -n "$(git -C "$R" branch --list idle)" ] || _fail "the branch is gone"
+
+drive "Removing a worktree adds a note to the seed worked on in it, and the log and the Removed list say why"
+  sweeping
+  repository
+  A=$(agent wt-caller "$R")
+  delegates "$A" maps
+  T=$R--maps
+  attn agent close "$D" --source-session "$A" -m "the work is done"
+  exits 0
+  passes
+  removed "$T" "removed: merged"
+  becomes "attn removed the worktree $T (branch maps of $R): merged" ./attn seed notes "$SEED"
+  ENTRY=$(./attn worktree log --json --limit 100 2> /dev/null | jq -r --arg path "$T" '.entries[] | select(.path == $path) | .id')
+  worktrees
+  press ledger.scope.removed
+  named "ledger.row.$ENTRY.meta" "maps  ·  removed  ·  merged (ancestor), idle 0 days*"
+  named ledger.counts "* removed"
+  press ledger.scope.active
+  hides "ledger.row.$ENTRY"
+  leave
+
+drive "Before a machine's first cleanup of unmerged worktrees, a warning lists them, Keep all pins them, and Undo takes that back"
+  sweeping
+  repository
+  A=$(unmerged count)
+  B=$(unmerged fold)
+  M=$(tree landed)
+  passes
+  removed "$M" "removed: merged"
+  stays "$A" leaving "attn can remove it after"
+  stays "$B" leaving "attn can remove it after"
+  attn worktree list --repo "$R"
+  prints "about to be deleted"
+  warning
+  named "$NOTICE.impact" "Idle worktrees will be deleted after *. Branches stay, and resuming a session brings a worktree back."
+  shows "$NOTICE.leaving.$A"
+  shows "$NOTICE.leaving.$B"
+  press "$NOTICE.keep-all"
+  named "$NOTICE.kept" "Kept 2 worktrees."
+  hides "$NOTICE.leaving.$A"
+  becomes true row "$A" .pinned
+  becomes true row "$B" .pinned
+  passes
+  stays "$A" pinned "kept forever by you"
+  press "$NOTICE.undo"
+  shows "$NOTICE.leaving.$A"
+  hides "$NOTICE.kept"
+  becomes false row "$A" .pinned
+  becomes false row "$B" .pinned
+  stays "$B" leaving "attn can remove it after"
+  press "$NOTICE.leaving.$B"
+  hides notifications.panel
+  reads "ledger.row.$B" selected
+  named "ledger.row.$B.leaving" "about to be deleted"
+  leave
+
+drive "A cleanup warning for more than five worktrees shows five of them and opens the Worktrees list filtered to the worktrees that will be removed"
+  sweeping
+  repository
+  for name in one two three four five six; do T=$(unmerged "$name"); done
+  STAYS=$(tree stays)
+  echo wip > "$STAYS/wip.txt"
+  passes
+  warning
+  named "$NOTICE.show-all" "Show all 6 in Worktrees →"
+  [ "$(bridge tree | jq --arg row "$NOTICE.leaving./" '[.. | objects | .key? // empty | select(startswith($row))] | unique | length')" = 5 ] || _fail "the warning does not list five worktrees"
+  press "$NOTICE.show-all"
+  reads ledger.query.field "deleting*"
+  shows "ledger.row.$T"
+  hides "ledger.row.$STAYS"
+  key /
+  key escape
+  shows "ledger.row.$STAYS"
+  key escape
+  leave
+
+drive "Cleanup runs on its own at its set interval"
+  repository
+  sweeping ATTN_WORKTREE_SWEEP_INTERVAL=2s
+  tree first > /dev/null
+  removed "$R--first" "removed: merged"
+  tree second > /dev/null
+  removed "$R--second" "removed: merged"
+
+drive "On a new machine, the first unmerged worktree is removed three days after the warning, later unmerged worktrees are removed at once, and restoring a removed worktree brings it back with its commits"
+  machine
+  machine_starts ATTN_WORKTREE_SWEEP_IDLE_DAYS=0
+  repository
+  A=$(unmerged early)
+  passes
+  stays "$A" leaving "attn can remove it after $(in_three_days) at"
+  [ "$(warnings length)" = 1 ] || _fail "the user is not told once" "$(warnings .)"
+  machine_starts ATTN_WORKTREE_SWEEP_IDLE_DAYS=0 ATTN_WORKTREE_SWEEP_NOTICE_DAYS=0
+  passes
+  removed "$A" "removed: idle 0 days, past the 0 days idle window"
+  machine_starts ATTN_WORKTREE_SWEEP_IDLE_DAYS=0
+  B=$(unmerged later)
+  passes
+  removed "$B" "removed: idle 0 days, past the 0 days idle window"
+  [ "$(warnings length)" = 1 ] || _fail "the user is told again" "$(warnings .)"
+  attn worktree restore "$A"
+  prints "restored $A"
+  there "$A/early.txt"
+  [ "$(git -C "$A" branch --show-current)" = early ] || _fail "it is on another branch"
+
+drive "With the cleanup switch off, cleanup removes nothing, and the list says that the worktree could be removed"
+  sweeping
+  setting worktree_sweep_enabled true
+  repository
+  T=$(tree held)
+  switch worktree_sweep_enabled false
+  passes
+  stays "$T" scheduled "eligible now; the sweep is off (Settings › Files and locations › Worktree cleanup)"
+  switch worktree_sweep_enabled true
+  passes
+  removed "$T" "removed: "
+
+drive "The switch for unfinished changes lets cleanup save those changes, and restoring the worktree puts them back as they were"
+  sweeping
+  setting worktree_sweep_dirty_enabled false
+  repository
+  T=$(tree draft)
+  echo staged > "$T/staged.txt"
+  git -C "$T" add staged.txt
+  echo wip > "$T/wip.txt"
+  passes
+  stays "$T" kept_dirty "2 unfinished changes"
+  switch worktree_sweep_dirty_enabled true
+  passes
+  removed "$T" "removed: "
+  attn worktree restore "$T"
+  exits 0
+  run git -C "$T" status --porcelain
+  prints "A  staged.txt"
+  prints "?? wip.txt"
+
+drive "The idle days in Settings set the cleanup window, from 1 to 365 days"
+  setting worktree_cleanup_idle_days 7
+  repository
+  T=$(tree young)
+  attn worktree preview
+  prints "idle window 7 days"
+  prints "used 0 days ago; the idle window is 7 days"
+  page desktop
+  press settings.setting.worktree_cleanup_idle_days
+  key mod+a
+  text 3
+  key enter
+  shows settings.saved.worktree_cleanup_idle_days
+  key ui.openSettings
+  hides settings-dialog
+  attn worktree preview
+  prints "idle window 3 days"
+  passes
+  stays "$T" scheduled "the idle window is 3 days"
+  attn settings set worktree_cleanup_idle_days 1
+  exits 0
+  attn settings set worktree_cleanup_idle_days 365
+  exits 0
+  attn settings set worktree_cleanup_idle_days 3
+  exits 0
+  attn settings set worktree_cleanup_idle_days 0
+  exits 1
+  attn settings set worktree_cleanup_idle_days 366
+  exits 1
+  [ "$(./attn settings get worktree_cleanup_idle_days 2> /dev/null)" = 3 ] || _fail "the refused value changed the setting"
+
+drive "In both the shell and the app, a cleanup preview lists which worktrees would be removed and what keeps the rest, and removes nothing"
+  sweeping
+  repository
+  IDLE=$(tree idle)
+  DRAFT=$(tree draft)
+  echo wip > "$DRAFT/wip.txt"
+  attn worktree preview --json
+  sed -n '/^{/,$p' <<< "$OUT" > "$W/preview"
+  [ "$(jq -r --arg path "$IDLE" '.decisions[] | select(.path == $path) | "\(.action) \(.reclaimable_bytes > 0) \(.reasons[0])"' "$W/preview")" = "idle true idle 0 days, past the 0 days idle window" ] || _fail "it does not say that the idle worktree goes" "$(cat "$W/preview")"
+  [ "$(jq -r --arg path "$DRAFT" '.decisions[] | select(.path == $path) | "\(.action) \(.reasons[0])"' "$W/preview")" = "keep 1 unfinished change" ] || _fail "it does not say what keeps the other" "$(cat "$W/preview")"
+  worktrees
+  press ledger.preview
+  named ledger.preview "preview cleanup · * would go"
+  holds "ledger.row.$IDLE.meta" "cleanup removes it: idle, frees"
+  holds "ledger.row.$DRAFT.meta" "cleanup keeps it"
+  there "$IDLE/.git"
+  [ -z "$(logged "$IDLE")" ] || [ "$(logged "$IDLE")" = null ] || _fail "the log holds it" "$(logged "$IDLE")"
+  leave
+
+drive "Keep pins a worktree against every cleanup, and Unpin or attn worktree unkeep returns it to cleanup"
+  sweeping
+  repository
+  T=$(tree pinned)
+  worktrees
+  choose "$T"
+  named "ledger.row.$T.verb" Keep
+  holds ledger.inspector "next check "
+  key enter
+  named "ledger.row.$T.verb" Unpin
+  becomes true row "$T" .pinned
+  omits ledger.inspector "next check "
+  passes
+  stays "$T" pinned "kept forever by you"
+  key enter
+  named "ledger.row.$T.verb" Keep
+  becomes false row "$T" .pinned
+  attn worktree keep "$T"
+  prints "pinned $T; the sweep will never reclaim it"
+  named "ledger.row.$T.verb" Unpin
+  attn worktree unkeep "$T"
+  prints "unpinned $T; the next sweep decides again"
+  named "ledger.row.$T.verb" Keep
+  passes
+  removed "$T" "removed: "
+  hides "ledger.row.$T"
+  leave
+
+drive "From a row in the Worktrees list, you can open Sessions filtered to the worktree and jump to an agent working in it"
+  repository
+  T=$(tree busy)
+  A=$(agent wt-busy "$T")
+  B=$(shell wt-away "$W")
+  press "sidebar.session.$B"
+  onscreen "$B"
+  worktrees
+  choose "$T"
+  holds "ledger.row.$T.meta" "1 live session"
+  key .
+  named "ledger.row.$T.menu.1" "Sessions here"
+  named "ledger.row.$T.menu.2" "Go to *"
+  key 2
+  reads ledger.tab.sessions pressed
+  reads ledger.query.field "dir:$T*"
+  shows "ledger.row.$A"
+  hides "ledger.row.$B"
+  key ]
+  reads ledger.tab.worktrees pressed
+  choose "$T"
+  key 3
+  hides ledger.panel
+  onscreen "$A"
+
+drive "Refresh in the Worktrees list and in the shell both start a cleanup pass at once"
+  sweeping
+  repository
+  A=$(tree first)
+  attn worktree refresh
+  prints "refreshing worktree state in the background"
+  removed "$A" "removed: "
+  B=$(tree second)
+  worktrees
+  shows "ledger.row.$B"
+  press ledger.refresh
+  named ledger.refresh "refresh · asked *"
+  hides "ledger.row.$B"
+  removed "$B" "removed: "
+  leave
+
+drive "attn worktree delete refuses to delete a worktree while a session works in it, --close-sessions closes that session only when the worktree has no unfinished changes, and the seed gets a note"
+  repository
+  A=$(agent wt-owner "$R")
+  delegates "$A" maps
+  T=$R--maps
+  attn worktree delete "$T"
+  exits 1
+  prints "sessions work in it (maps"
+  prints "attn worktree delete --close-sessions $T"
+  echo wip > "$T/wip.txt"
+  attn worktree delete --close-sessions "$T"
+  exits 1
+  prints "wip.txt"
+  is_open "$D"
+  there "$T/wip.txt"
+  rm "$T/wip.txt"
+  attn worktree delete --close-sessions "$T"
+  exits 0
+  prints "deleted $T; its branch stays"
+  removed "$T" "deleted: at your request"
+  is_closed "$D"
+  [ -n "$(git -C "$R" branch --list maps)" ] || _fail "the branch is gone"
+  becomes "attn deleted the worktree $T (branch maps of $R): at your request." ./attn seed notes "$SEED"
+
+drive "attn worktree delete refuses while a program works in the worktree, and names the program"
+  repository
+  T=$(tree served)
+  (cd "$T" && exec sleep 600) &
+  SLEEPER=$!
+  trap 'kill "$SLEEPER" 2> /dev/null || :; tidy' EXIT
+  becomes "sleep (pid $SLEEPER) works inside it" ./attn worktree preview
+  attn worktree delete "$T"
+  exits 1
+  prints "sleep (pid $SLEEPER) works inside it; stop it first"
+  there "$T/.git"
+  kill "$SLEEPER"
+  wait "$SLEEPER" || :
+  attn worktree delete "$T"
+  exits 0
+  removed "$T" "deleted: at your request"
+
+drive "The Worktrees list deletes a worktree that a session works in only after you choose Close sessions and delete"
+  repository
+  T=$(tree used)
+  A=$(agent wt-used "$T")
+  worktrees
+  choose "$T"
+  key 4
+  named ledger.inspector.action.1 "Close sessions and delete"
+  holds "ledger.row.$T.note" "sessions work in it"
+  is_open "$A"
+  key 4
+  hides "ledger.row.$T"
+  gone "$T"
+  is_closed "$A"
+  leave
+
+drive "attn worktree delete saves unfinished changes only with the token for those exact changes, and restoring the worktree puts them back"
+  repository
+  T=$(tree draft)
+  echo staged > "$T/staged.txt"
+  git -C "$T" add staged.txt
+  echo wip > "$T/wip.txt"
+  attn worktree delete "$T"
+  exits 1
+  prints "staged.txt"
+  prints "wip.txt"
+  prints "into the repository's local Git"
+  FIRST=$(token save-changes)
+  echo more >> "$T/wip.txt"
+  attn worktree delete --save-changes "$FIRST" "$T"
+  exits 1
+  prints "its unfinished changes are not the ones you approved"
+  there "$T/wip.txt"
+  SECOND=$(token save-changes)
+  [ "$FIRST" != "$SECOND" ] || _fail "the token did not change"
+  attn worktree delete --save-changes "$SECOND" "$T"
+  exits 0
+  removed "$T" "deleted: at your request, with its unfinished changes saved to local Git"
+  attn worktree restore "$T"
+  prints "restored $T"
+  run git -C "$T" status --porcelain
+  prints "A  staged.txt"
+  prints "?? wip.txt"
+  [ "$(cat "$T/wip.txt")" = "wip
+more" ] || _fail "the file came back changed" "$(cat "$T/wip.txt")"
+
+drive "Restore refuses until the path and the branch are free, and says what is in the way"
+  repository
+  T=$(tree away)
+  attn worktree delete "$T"
+  exits 0
+  ELSEWHERE=$W/elsewhere
+  git -C "$R" worktree add -q "$ELSEWHERE" away
+  attn worktree restore "$T"
+  exits 1
+  prints "branch away is checked out at $ELSEWHERE; open that checkout, or free the branch there and restore again"
+  passes
+  S=saved:$(save_of "$T")
+  worktrees
+  choose "$S"
+  holds "ledger.row.$S.meta" "branch away is checked out at $ELSEWHERE"
+  key .
+  named "ledger.row.$S.menu.2" "Show elsewhere"
+  key 3
+  reads "ledger.row.$ELSEWHERE" selected
+  leave
+  git -C "$R" worktree remove "$ELSEWHERE"
+  mkdir "$T"
+  echo mine > "$T/mine.txt"
+  attn worktree restore "$T"
+  exits 1
+  prints "$T is taken, so the saved worktree stays saved"
+  [ "$(cat "$T/mine.txt")" = mine ] || _fail "the file at the path is gone"
+  rm -r "$T"
+  attn worktree restore "$T"
+  prints "restored $T"
+  there "$T/.git"
+
+drive "attn worktree discard drops a save only with the token for exactly what would be lost"
+  repository
+  T=$(unmerged only)
+  LOST=$(git -C "$T" rev-parse --short=12 HEAD)
+  attn worktree delete "$T"
+  exits 0
+  SAVE=$(save_of "$T")
+  git -C "$R" branch -q -f only main
+  attn worktree discard "$T"
+  exits 1
+  prints "1 commit no branch, remote or tag reaches:"
+  prints "$LOST  only"
+  FIRST=$(token confirm)
+  git -C "$R" branch kept "$LOST"
+  attn worktree discard --confirm "$FIRST" "$T"
+  exits 1
+  prints "is not what you approved"
+  [ "$(save_of "$T")" = "$SAVE" ] || _fail "the save is gone"
+  [ -n "$(git -C "$R" for-each-ref refs/attn/worktrees/)" ] || _fail "Git holds no save"
+  attn worktree discard --confirm "$(token confirm)" "$T"
+  exits 0
+  prints "discarded what attn saved of $T; its branch stays"
+  untracked
+  [ -z "$(git -C "$R" for-each-ref refs/attn/worktrees/)" ] || _fail "Git still holds the save"
+  [ -n "$(git -C "$R" branch --list only)" ] || _fail "the branch is gone"
+
+drive "The Worktrees list shows the files before saving and deleting a worktree, restores the worktree with Restore, and drops a save with Discard"
+  repository
+  T=$(tree listed)
+  echo wip > "$T/wip.txt"
+  worktrees
+  choose "$T"
+  key 3
+  named ledger.inspector.action.1 "Save changes and delete"
+  holds ledger.inspector.unsaved "??  wip.txt"
+  key escape
+  named ledger.inspector.action.1 Delete
+  there "$T/wip.txt"
+  key 3
+  named ledger.inspector.action.1 "Save changes and delete"
+  key 3
+  hides "ledger.row.$T"
+  gone "$T"
+  S=saved:$(save_of "$T")
+  choose "$S"
+  named "ledger.row.$S.verb" Restore
+  key enter
+  shows "ledger.row.$T"
+  hides "ledger.row.$S"
+  there "$T/wip.txt"
+  rm "$T/wip.txt"
+  choose "$T"
+  key 3
+  hides "ledger.row.$T"
+  S=saved:$(save_of "$T")
+  choose "$S"
+  key 2
+  named ledger.inspector.loss.cost "Discarding it loses nothing*"
+  named ledger.inspector.action.1 "Discard for good"
+  key 2
+  hides "ledger.row.$S"
+  untracked
+  [ -n "$(git -C "$R" branch --list listed)" ] || _fail "the branch is gone"
+  leave
+
+drive "The launcher deletes the highlighted worktree, unless it has unfinished changes"
+  repository
+  T=$W/older
+  git -C "$R" worktree add -q -b older "$T"
+  echo wip > "$T/wip.txt"
+  B=$(shell wt-beside "$W")
+  press "sidebar.session.$B"
+  key session.new
+  text "$R"
+  key tab
+  named new-session.where.row.2 older
+  text older
+  marked new-session.where.row.2
+  key mod+backspace
+  shows new-session.error
+  holds new-session.error "unfinished changes"
+  there "$T/wip.txt"
+  rm "$T/wip.txt"
+  key mod+backspace
+  hides new-session.where.row.2
+  removed "$T" "deleted: at your request"
+  key escape
+  hides new-session.where
+  key escape
+  key escape
+  hides new-session
+
+drive "attn forgets a repository whose folder is gone, and making a new worktree in that repository brings its worktrees and pins back"
+  repository
+  T=$(tree lost)
+  attn worktree keep "$T"
+  exits 0
+  mv "$R" "$W/away"
+  passes
+  untracked
+  becomes "forgotten: its repository folder is gone; attn tracks the repository again when you create a worktree there" logged "$T"
+  becomes "forgotten: " logged "$R"
+  mv "$W/away" "$R"
+  passes
+  untracked
+  tree back > /dev/null
+  passes
+  [ "$(row "$T" .pinned)" = true ] || _fail "the pin is gone" "$(row "$T" .)"
+
+drive "A session in another profile keeps a worktree, and attn neither names nor closes that session"
+  repository
+  T=$(tree shared)
+  HERE=$(wsctl list 2> /dev/null | jq -r '.desktops[0].profile_id')
+  NAME=$(./attn list 2> /dev/null | jq -r --arg id "$HERE" '.profiles[] | select(.id == $id) | .name')
+  run wsctl request --event profile_action_result --json '{"cmd": "profile_create", "request_id": "drive", "name": "Worktrees side"}'
+  prints '"success": true'
+  SIDE=$(jq -r .profile.id <<< "${OUT#*]}")
+  trap away EXIT
+  A=$(WSCTL_PROFILE=$SIDE shell wt-side "$T")
+  attn worktree delete --close-sessions --profile "$NAME" "$T"
+  exits 1
+  prints "a session of another profile works in it"
+  lacks "$A"
+  lacks wt-side
+  there "$T/.git"
+  WSCTL_PROFILE=$SIDE _is_open "$A" || _fail "the session is closed"

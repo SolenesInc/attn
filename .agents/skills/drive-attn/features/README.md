@@ -6,16 +6,8 @@ instance. Read the map before checking a change live. Find the feature's file in
 the index, then drive every way in. A proof through one convenient way in is
 incomplete while the file lists other ways in.
 
-A feature is in one of two forms. A **card** is a short `<id>.md` with its
-checks beside it in `<id>.drive`, which `drive <id>` runs on an instance. A
-feature without a `.drive` file is still in the **older form**, where a recipe
-in its "Driving it" section holds the steps in prose. Write a new feature as a
-card. In the older form, change what your change made wrong, and leave the
-rewrite to work of its own.
-
-Where a file names Go of the daemon as a source, such as
-`rust/attnd/sessions/src/launch.rs`, the running code is its counterpart in `rust/`,
-mostly a file of the same name: `git ls-files 'rust/**/launch.rs'`.
+Each feature has a **card**, a short `<id>.md`, with its **checks** beside it in
+`<id>.drive`, which `drive <id>` runs on an instance.
 
 ## Audiences
 
@@ -38,10 +30,9 @@ In the index, "both" means people and agents.
   and most shortcuts. Close it first: `bridge wait
   '{"target":{"key":"whats-new-dialog"}}'`, then
   `bridge key '{"chord":"escape"}'`.
-- If a feature needs realistic data, its file says so: a card under Traps, the
-  older form in the preconditions.
+- If a feature needs realistic data, its card says so under Traps.
   Copy production data out read-only, and never point an instance at `~/.attn`.
-- If a feature needs more in the daemon's environment, its file says so in the
+- If a feature needs more in the daemon's environment, its card says so in the
   same place. Append the feature's `export` line to the env file, stop the
   daemon, and start the daemon again as [../SKILL.md](../SKILL.md) describes.
   Of the env file, the daemon keeps only the login basics, such as `PATH`,
@@ -92,12 +83,12 @@ In the index, "both" means people and agents.
   [quick-capture.md](quick-capture.md) sets it up.
 - Plain shell tools set up state and read it: files, `git`, `jq`, `curl` against the
   mock GitHub, `file`, `stat`, `pbpaste`, `python3 -m http.server` for a
-  local page, and the repository's own scripts a file names. A recipe that
-  starts a process in the background keeps the PID from `$!` in the env file
-  and stops the process by that PID. A recipe never stops a process it did not
-  start, and never by name or by a PID it looked up.
+  local page, and the repository's own scripts a file names. When you
+  start a process in the background, keep the PID from `$!` in the env file
+  and stop the process by that PID. Never stop a process you did not
+  start, and never stop one by name or by a PID you looked up.
 - A verb that calls a harness CLI itself, outside the daemon, never reaches
-  the mock agent. The recipe for such a verb puts a stand-in on `PATH`, as
+  the mock agent. A check of such a verb puts a stand-in on `PATH`, as
   [vision-check.md](vision-check.md) does.
 - `./attn` is this checkout's build, run in the instance shell. `wsctl` and
   `bridge` are the shell functions the env file defines. Every command is
@@ -115,13 +106,11 @@ In the index, "both" means people and agents.
   `session_id` is the session. A reload, a resume or a crew start can start a
   new terminal, so read a terminal id again after one.
 - A shell's id, which `bridge` actions take as `sessionId`, is the `id` of
-  its entry with `"agent": "shell"` in `wsctl list`. Files call the id
-  `<shell-id>`.
+  its entry with `"agent": "shell"` in `wsctl list`.
 - The mock reads `.attn-mock-agent.json` from the session's folder at launch.
   A fixture is literal JSON: the mock expands no environment variables, so
-  write each path in the fixture in full, such as the path that `<A>` stands
-  for. The mock tries turns in order, and the first turn whose `includes`
-  matches runs.
+  write each path in the fixture in full. The mock tries turns in order, and
+  the first turn whose `includes` matches runs.
 - A mock turn stays `working` for at least 1.5 seconds, so a reply on screen
   does not mean the turn ended. Before the next prompt, re-read
   `./attn agent peek <session>` until the `state:` line no longer shows
@@ -182,18 +171,9 @@ In the index, "both" means people and agents.
 
 ### Runs
 
-- In the older form, start each recipe from the baseline unless the recipe's preconditions say
-  otherwise. When the next recipe needs a clean instance, remove what the
-  earlier recipe created, but never remove the proof.
-- In the older form, make a proof folder in each recipe's preconditions with `P=$(mktemp -d
-  /tmp/drive-attn-<feature>.XXXX)` and append `P` to the env file as above.
-  `bridge` JSON is single-quoted, so write the path out in the JSON. `<P>`
-  stands for the path of that folder.
 - Drive each way in once, in the file that documents the way in. Other files
-  link to that file. When the harnesses cannot reach a way in, a card lists the
-  way in under By hand with what it needs. The older form keeps the step, states
-  in it that the harnesses cannot reach the way in, makes the step fail, and
-  puts the reason in Gotchas.
+  link to that file. When the harnesses cannot reach a way in, the card lists the
+  way in under By hand with what it needs.
 
 ## Proof and skip reporting
 
@@ -207,9 +187,8 @@ Follow [Evidence](../SKILL.md#evidence) for what to capture, and add these:
 - Report a way in you could not reach with the command you tried and the
   precondition that failed. Never report a skipped way in as verified
   through another.
-- When a precondition the baseline lacks blocks a check or a recipe, it fails.
-  Put the reason under Traps, or under Gotchas in the older form. Never weaken a
-  check or a recipe to make it pass.
+- When a precondition the baseline lacks blocks a check, the check fails. Put
+  the reason under Traps. Never weaken a check to make it pass.
 
 ## The form of a card
 
@@ -310,67 +289,17 @@ drive "Typing narrows the list, and Enter goes to the agent"
 - A failed check means that the map is wrong or that attn is. Find out which.
   Change the check only when attn does what it is meant to do.
 
-## The older form
-
-A feature without a `.drive` file has these sections, in this order:
-
-1. `# <Name>`, then one short paragraph from the user's point of view: what
-   the feature is and what it is for. The paragraph may end by naming the
-   files that own related behavior.
-2. `## Sub-features`: short ids in backticks, one line each.
-3. `## How to get to it`, with `### People` and `### Agents` always present.
-   Add `### Triggers` only when something starts the feature without anyone
-   invoking it.
-   - People: shortcuts as the macOS binding with the action id, palette
-     command ids, native menus, deep links, controls, where people see and
-     steer what agents do, and "Their own shell:" for the verbs they run.
-   - Agents: every `attn` verb and subcommand an agent can run for the
-     feature, whatever audience the index names, and the prompts attn sends
-     the agents it runs. People's "Their own shell:" points at these verbs
-     instead of repeating them. A setting the feature only reads through
-     `attn settings` may sit under People's own shell alone, with
-     [settings.md](settings.md) owning the verb.
-   - Write "None." when an audience has no way in, so the gap shows. One
-     sentence may follow, saying where that audience sees the feature
-     instead.
-   - Each way in names its source file once.
-4. `## Driving it`: a `Preconditions:` list, then labeled bullets that pair
-   one action with an exact command and what you observe: "- **Action.** What
-   the person or agent does. Run `<command>`. <What you see>." Chain the
-   commands for an action that needs setup, a native action and a read in one
-   bullet. Use only the harnesses and conventions above. Cover every way in
-   the file documents, and end with a **Proof.** bullet naming what to capture.
-5. `## Contexts`: only the contexts below that apply, one bullet each saying
-   how the feature behaves under it. A context left out does not apply.
-6. `## Tests`: pointers by kind, as paths or scenario ids, and nothing else.
-   Leave out a kind with no tests.
-   - Wire: a real daemon driven as a protocol client:
-     `internal/daemon/*_wire_test.go`, and the other `internal/daemon` tests
-     that drive a daemon; and the app's wire tests,
-     `native/crates/*/tests/wire/*.rs`.
-   - Stack: real processes together: `*_stack_test.go` in any package.
-   - Scenario: ids in `app/scripts/real-app-harness/scenarioCatalog.mjs`
-     that prove this feature. List a `scenario-*.mjs` script outside the
-     catalog by its path, after "outside the catalog".
-   - Kernel: package tests that start no daemon, such as a specified
-     function's tables or properties.
-   - A `scripts/verify-*` bundle sits under the kind of the tests it runs,
-     and under Stack when it runs more than one kind.
-7. `## Gotchas`: traps that waste or invalidate a run, and what "working but
-   wrong" looks like for the feature.
-
-## In both forms
+## Wording
 
 Write from the user's point of view. Name user paths, stable handles, required
-state, commands and observable results, never how the code works inside. Only
-the older form names source paths, to anchor a way in, a test, or a prompt whose
-text a gotcha quotes. Link another feature as `[<id>.md](<id>.md)`. Use the terms in
+state, commands and observable results, never how the code works inside.
+Link another feature as `[<id>.md](<id>.md)`. Use the terms in
 `docs/internal/glossary.md` and none of the glossary's legacy names in prose.
 Exact handles and output are literal. Write a command, flag, id, selector,
 JSON key, CLI output or UI label as the product has it, in backticks or
 quotes, even when the item carries an older name the glossary lists
 (`waiting_input`, `activeLeaf`, `panes`, `runtime_id`, "Close Pane",
-"Reopen"). Under Traps or Gotchas, name such a label as working but wrong. Every
+"Reopen"). Under Traps, name such a label as working but wrong. Every
 command, shortcut id, palette id, verb, path and scenario id must exist at
 HEAD.
 
@@ -379,8 +308,7 @@ HEAD.
 - **Durability across restarts**: what the feature keeps across app, daemon
   and machine restarts.
 - **Linux**: how the feature works where the daemon and CLI run on Linux,
-  and its Linux key bindings, which add Ctrl, Shift or Alt where macOS uses
-  ⌘. Each file writes its bindings out in full.
+  and where its keys behave differently there.
 - **Outposts**: how the feature behaves when a terminal, delegation or
   notebook lives on an outpost, including while its host is offline.
 - **Profiles**: what belongs to one profile, and what another profile cannot

@@ -287,6 +287,24 @@ drive "Tab on a repository offers a new worktree, the main checkout, and each ot
   started "$W/projects/shop--fix-cart"
   [ "$(git -C "$W/projects/shop--fix-cart" branch --show-current)" = fix-cart ] || _fail "the worktree is on another branch"
 
+drive "While the main checkout is on another branch, Tab offers a new worktree from the default branch and one from that branch"
+  repository "$W/projects/loom"
+  git -C "$W/projects/loom" checkout -q -b weave
+  git -C "$W/projects/loom" -c user.name=Ada -c user.email=ada@example.com commit -q --allow-empty -m "only on weave"
+  desktop
+  launcher "$W/projects/loom"
+  key tab
+  named new-session.where.row.0 "from main"
+  named new-session.where.row.1 "from weave"
+  named new-session.where.row.2 "main checkout"
+  text "fix-weft"
+  key down
+  marked new-session.where.row.1
+  key enter
+  started "$W/projects/loom--fix-weft"
+  run git -C "$W/projects/loom--fix-weft" log -1 --format=%s
+  prints "only on weave"
+
 drive "Enter on a repository goes where its last start went, either a new worktree or the main checkout"
   repository "$W/projects/till"
   desktop
