@@ -55,7 +55,7 @@ local zoom, ox, oy = 1, 0, 0
 local scroll = { x = 0, y = 0 }
 local selected: { [string]: boolean } = {}
 local live: { [string]: any }? = nil
-local editing: { id: string, key: string, was: string, filled: boolean }? = nil
+local editing: { id: string, key: string, was: string, filled: boolean, item: Item?, kept: Item | false }? = nil
 local texts = 0
 local menu: string? = nil
 local naming: string? = nil
@@ -1381,7 +1381,7 @@ local function open_text(id: string)
 	texts += 1
 	local key = `words-{started}-{texts}`
 	local text = if items[id] then items[id].text else ""
-	local e = { id = id, key = key, was = text, filled = text == "" }
+	local e = { id = id, key = key, was = text, filled = text == "", item = items[id], kept = saved(id) }
 	editing = e
 	redraw()
 	attn.focus(key)
@@ -1393,7 +1393,13 @@ local function open_text(id: string)
 	end
 end
 
-local function close_text(text: string?)
+local function beginning(text: string): string
+	local past = utf8.offset(text, 81)
+	return if past then string.sub(text, 1, past - 1) .. "…" else text
+end
+
+--- Saves what was written and closes the field. `stays` leaves the keyboard where it is.
+local function close_text(text: string?, stays: boolean?)
 	local e = editing
 	editing = nil
 	local it = if e then items[e.id] else nil
@@ -1409,11 +1415,25 @@ local function close_text(text: string?)
 		if emptied and (it.text == "" or e.was ~= "") then
 			commit({ [e.id] = { before = saved(e.id), after = false } })
 		elseif text ~= e.was and text ~= it.text then
+			if it.text ~= e.was then
+				say(`Your words replaced "{beginning(it.text)}", written meanwhile. Undo brings that back.`)
+			end
 			commit({ [e.id] = { before = saved(e.id), after = with(it, { text = if text == "" then "none!" else text }) } })
 		end
+	elseif e and e.item and e.kept and text and text ~= "" and text ~= e.was and e.filled then
+		say("Your words brought back what was erased meanwhile. Undo erases it again.")
+		commit({ [e.id] = { before = false, after = with(e.item, { text = text }, e.kept) } })
 	end
 	redraw()
-	attn.focus("board.keys")
+	if not stays then
+		attn.focus("board.keys")
+	end
+end
+
+local function close_open_text(stays: boolean?)
+	if editing then
+		close_text(attn.text(editing.key), stays)
+	end
 end
 
 
@@ -1446,9 +1466,7 @@ local function pages(): { string }
 end
 
 local function open_page(id: string)
-	if editing then
-		close_text(attn.text(editing.key))
-	end
+	close_open_text()
 	local left = page and watched[page]
 	if left and page ~= id then
 		left.parsed, left.why, left.touched = {}, {}, {}
@@ -1866,9 +1884,7 @@ local function on_drag(e: any)
 	local x, y = (e.x - scroll.x) / zoom + ox, (e.y - scroll.y) / zoom + oy
 	if e.phase == "down" then
 		menu = nil
-		if editing then
-			close_text(attn.text(editing.key))
-		end
+		close_open_text()
 		attn.focus("board.keys")
 		down(x, y, e)
 	elseif live then
@@ -1930,6 +1946,7 @@ local NUDGE: { [string]: { number } } = {
 }
 
 local function on_key(e: any)
+	close_open_text()
 	local name = e.name
 	local nudge = NUDGE[name]
 	if nudge then
@@ -1999,43 +2016,13 @@ local function agent(): any
 	return if type(id) == "string" then from_attn.read.value("sessions", id) else nil
 end
 
-local GUIDE = [[
----
-This is about %sthe board "%s" in attn (module draw, board id %s). %s They see %s of the page. The attached picture is what the person sees now.
-
-Read it: attn module data get draw '["items","PAGE"]'   (a map of item id to item)
-Add or change one item: attn module data put draw '["items","PAGE","<id>"]' '<the whole item as JSON>'
-Erase one: attn module data remove draw '["items","PAGE","<id>"]'
-See it: attn surface shot draw/board --to board.png
-The person sees each change at once. Put one item at a time, and keep the ids of the items you change.
-Keep new items in what the person sees when they fit there, and leave the person's items where they are unless asked. The board offers to show what lands outside.
-
-Items (x grows to the right, y down, in points; name a new item for what it is, such as orders-db, and never a kind and a number, such as box-7, which the person's next item may get):
-- {"type":"box","x":0,"y":0,"w":160,"h":80,"text":"API"}; also "ellipse" and "database"
-- {"type":"arrow","from":"box-1","to":"box-2","text":"reads"}: stays attached when a box moves. A loose end: x,y for the start, x2,y2 for the end
-- {"type":"text","x":0,"y":0,"text":"a note","size":20}: does not wrap, so break lines with \n. At size 20 a letter is about 10 wide and a line 25 high
-- {"type":"pen","x":0,"y":0,"points":[0,0,10,5]}: points from x,y
-Optional: "color" and "fill_color" text, accent, success, warning, error or muted; "fill" none, light or hatch; "z" to put it above lower ones.
-Leave 80 points or more between boxes, so that arrows and their words fit. New items glow for a moment.]]
-
-local GUIDE_PAGES = [[
-
-The commands above are for this page. List the board's other pages: attn module data get draw '["pages","BOARD"]'   (a map of page id to its place; the first page is "BOARD" itself)]]
-local GUIDE_PAPER = [[
-
-The page is a white sheet from x 0, y 0 to x 800, y 1130. Keep to it.]]
-
 local function message(text: string): string
-	local ids = chosen()
-	local all = pages()
-	local many = #all > 1
-	local whole = if many then "page" else "board"
-	local selected = if #ids > 0 then `Selected: {table.concat(ids, ", ")}.` else `Nothing is selected, so it is about the whole {whole}.`
-	local at = if many then `page {table.find(all, page :: any)} of {#all} of ` else ""
-	local told = GUIDE .. (if many then GUIDE_PAGES else "") .. (if has_paper() then GUIDE_PAPER else "")
-	local ids_in = { BOARD = board :: string, PAGE = page :: string }
-	told = string.gsub(told, "%u+", function(word) return ids_in[word] end)
-	return text .. "\n" .. string.format(told, at, board_name(), board :: string, selected, view())
+	local ids, all = chosen(), pages()
+	local whole = if #all > 1 then "page" else "board"
+	local at = if #all > 1 then `, page {table.find(all, page :: any)} of {#all}` else ""
+	local about = if #ids > 0 then `Selected: {table.concat(ids, ", ")}` else `About the whole {whole}`
+	local paper = if has_paper() then " of white paper" else ""
+	return `{text}\n\nFrom the board "{board_name()}"{at} (board {board}, page {page}). {about}. In view: {view()}{paper}.\nTo read or change it, first run: attn module guide board`
 end
 
 local function send()
@@ -2048,6 +2035,7 @@ local function send()
 	if text == "" or sending or not board then
 		return
 	end
+	close_open_text(true)
 	sending = true
 	local out = attn.run("agent.message", { id = to.id, text = message(text), picture = true })
 	sending = false
@@ -2135,6 +2123,7 @@ local function toolbar()
 			key = "tool-" .. t.tool, w = 32, h = 32, radius = 7, center = true, cursor = "pointer", role = "button",
 			label = t.says, help = `{t.says} ({string.upper(t.key)})`, fill = if on then "selected" else nil, hover = "selected",
 			onPress = function()
+				close_open_text()
 				tool = t.tool
 				attn.focus("board.keys")
 			end,
@@ -2155,20 +2144,33 @@ local function toolbar()
 		next_fill()
 		redraw()
 	end }))
-	table.insert(parts, ui.button({ key = "undo", label = "Undo", look = "quiet", disabled = #done == 0, onPress = function() step(done, undone, true) end }))
-	table.insert(parts, ui.button({ key = "redo", label = "Redo", look = "quiet", disabled = #undone == 0, onPress = function() step(undone, done, false) end }))
+	table.insert(parts, ui.button({ key = "undo", label = "Undo", look = "quiet", disabled = #done == 0, onPress = function()
+		close_open_text()
+		step(done, undone, true)
+	end }))
+	table.insert(parts, ui.button({ key = "redo", label = "Redo", look = "quiet", disabled = #undone == 0, onPress = function()
+		close_open_text()
+		step(undone, done, false)
+	end }))
 	if next(selected) then
-		table.insert(parts, ui.button({ key = "erase", icon = "trash", label = "Erase what is selected", onPress = erase }))
+		table.insert(parts, ui.button({ key = "erase", icon = "trash", label = "Erase what is selected", onPress = function()
+			close_open_text()
+			erase()
+		end }))
 	end
 	return island({ key = "toolbar", px = 6, py = 4, gap = 2, wrap = true }, parts)
 end
 
 local function words_field()
 	local e = editing
-	local it = e and items[e.id]
+	local here = e and items[e.id]
+	local it = here or e and e.item
 	if not e or not it then
 		return nil
 	end
+	local changed = if not here then "Erased meanwhile"
+		elseif it.text ~= e.was and e.id ~= NEW_TEXT then `Changed meanwhile to "{beginning(it.text)}"`
+		else nil
 	local x, y, w, h = box_of(it)
 	local wide = math.clamp(w * zoom - 12, 160, 420)
 	local sx = (x + w / 2 - ox) * zoom - wide / 2
@@ -2177,7 +2179,7 @@ local function words_field()
 		sx = (x - ox) * zoom - 8
 		wide = math.max(wide, 240)
 	end
-	return ui.box({ pin = { left = math.max(sx, 4), top = math.max(sy, 4) }, w = wide, key = "words.at" }, {
+	return ui.box({ pin = { left = math.max(sx, 4), top = math.max(sy, 4) }, w = wide, key = "words.at" }, { ui.col({ grow = 1, gap = 4 }, {
 		ui.field({
 			key = e.key, label = "Text", placeholder = "Text, then Return", grow = 1, keys = { "Escape" },
 			onSubmit = function(event) close_text(event.text) end,
@@ -2187,7 +2189,8 @@ local function words_field()
 				end
 			end,
 		}),
-	})
+		if changed then island({ key = "words.changed", px = 8, py = 4 }, { ui.text(changed, { size = 12 }) }) else nil,
+	}) })
 end
 
 local function send_bar()
@@ -2198,6 +2201,7 @@ local function send_bar()
 		if to then ui.dot({ state = to.state }) else nil,
 		ui.button({ key = "to", label = if to then (to.label or to.id) else "Pick an agent", look = "quiet", onPress = function() menu = "agents" end }),
 		ui.field({ key = "say", label = "Message", grow = 1, placeholder = `Ask about {about}, such as: add a database under it`, onSubmit = send,
+			onFocus = function() close_open_text(true) end,
 			onKey = function(event)
 				if event.name == "Escape" then
 					attn.focus("board.keys")

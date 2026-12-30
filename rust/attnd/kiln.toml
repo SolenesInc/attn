@@ -27,6 +27,7 @@ inputs = [
   "internal/livedoc/testdata",
   "internal/machinename/testdata",
   "internal/modules/attn.d.luau",
+  "internal/modules/board.md",
   "internal/modules/builtin",
   "internal/modules/guide.md",
   "internal/modules/luau.md",

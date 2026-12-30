@@ -64,6 +64,7 @@ func (e *editor) surfacesReport(ctx context.Context, base string) (surfacesRepor
 		{"internal/modules", "module guide luau", utf8.RuneCountInString(modules.LuauGuide()), 0},
 		{"internal/modules", "module guide programs", utf8.RuneCountInString(modules.ProgramsGuide()), 0},
 		{"internal/modules", "module guide surface", utf8.RuneCountInString(modules.SurfaceGuide() + "\n" + surface.Reference()), 0},
+		{"internal/modules", "module guide board", utf8.RuneCountInString(modules.BoardGuide()), 0},
 		{"internal/modules", "module guide types", utf8.RuneCountInString(modules.Types()), 0},
 		{"internal/surface", "surface guide", utf8.RuneCountInString(surface.Guide()), 0},
 	}

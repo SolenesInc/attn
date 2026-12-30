@@ -14,6 +14,7 @@ const (
 	maxOverviewGuideChars = 7000
 	maxLuauGuideChars     = 17800
 	maxProgramsGuideChars = 7500
+	maxBoardGuideChars    = 2900
 )
 
 func TestModuleGuidesStayConcise(t *testing.T) {
@@ -25,6 +26,7 @@ func TestModuleGuidesStayConcise(t *testing.T) {
 		{"overview", Guide(), maxOverviewGuideChars},
 		{"luau", LuauGuide(), maxLuauGuideChars},
 		{"programs", ProgramsGuide(), maxProgramsGuideChars},
+		{"board", BoardGuide(), maxBoardGuideChars},
 	} {
 		if n := utf8.RuneCountInString(tc.text); n > tc.limit {
 			t.Errorf("module guide %s is %d chars, over tripwire %d; cut dead narration or split before bumping", tc.name, n, tc.limit)

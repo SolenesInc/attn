@@ -133,7 +133,7 @@ load_recipe() {
       esac
       roots=(rust/Cargo.toml rust/Cargo.lock rust/clippy.toml rust/.cargo rust/cli/Cargo.toml rust/cli/attn rust/cli/protocol internal/store internal/colors/schemes
         internal/attnskill/retired_attn_skill_blobs.txt internal/chatlog/migrations internal/prompts docs/guide internal/catalog/content
-        internal/modules/{attn.d.luau,builtin,guide.md,luau.md,programs.md,surface.md} internal/surface/{guide.md,reference.md}
+        internal/modules/{attn.d.luau,board.md,builtin,guide.md,luau.md,programs.md,surface.md} internal/surface/{guide.md,reference.md}
         internal/daemon/agent_tools_generated.json internal/daemon/artifact_page internal/claudemod/mod internal/harness/internal/acp/pi internal/harness/internal/marks internal/harness/internal/opencode/observer internal/script/prelude.js
         cmd/attn-notebook-sync go.mod go.sum scripts/build-notebook-sync.sh)
       while IFS= read -r crate; do roots+=("$crate"); done < <(cd "$repo" && compgen -G 'rust/attn*' | grep -vx rust/attn-testworld)

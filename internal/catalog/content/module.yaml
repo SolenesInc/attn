@@ -29,11 +29,11 @@ commands:
     grant: any
     effect: read
     doc: |
-      Returns the module guide overview, workflow, and `module.toml` reference. Pass `part` for a focused guide: `luau` (Luau screens and `@rune/ui`), `programs` (program lifecycle, outposts, JSON stdio protocol, and data), `types` (Luau types and `attn.run` actions), or `surface` (program-driven module surfaces and node kinds).
+      Returns the module guide overview, workflow, and `module.toml` reference. Pass `part` for a focused guide: `luau` (Luau screens and `@rune/ui`), `programs` (program lifecycle, outposts, JSON stdio protocol, and data), `types` (Luau types and `attn.run` actions), `surface` (program-driven module surfaces and node kinds), or `board` (how to read and change the user's Board).
     args:
-      - {name: part, type: name, cli: pos, placeholder: "luau|programs|types|surface", doc: "focused guide part: luau, programs, types, or surface"}
+      - {name: part, type: name, cli: pos, placeholder: "luau|programs|types|surface|board", doc: "focused guide part: luau, programs, types, surface, or board"}
     errors:
-      - {code: not_found, fix: "Name luau, programs, types, or surface, or leave the part out."}
+      - {code: not_found, fix: "Name luau, programs, types, surface, or board, or leave the part out."}
 
   - name: module ls
     summary: list this profile's modules, their sources, and the version each runs

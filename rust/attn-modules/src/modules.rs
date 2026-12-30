@@ -12,7 +12,7 @@ mod versions;
 pub use copy::{Copy, MAX_COPY_BYTES, read_copy, write_copy};
 pub use data::{Change, SaveError, Tree, decode_value, format_path};
 pub use folder::{Executables, Files, part_of_module};
-pub use guide::{GUIDE, LUAU_GUIDE, PROGRAMS_GUIDE, SURFACE_GUIDE, types};
+pub use guide::{BOARD_GUIDE, GUIDE, LUAU_GUIDE, PROGRAMS_GUIDE, SURFACE_GUIDE, types};
 pub use manifest::{
     ApiFit, ApiRange, At, BASELINE_API, Command, DataName, Error, Event, MANIFEST_NAME, Manifest,
     Place, Program, RESERVED_NAME, Refusal, Screen, When, codes, parse_manifest, valid_name,

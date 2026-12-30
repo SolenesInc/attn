@@ -373,33 +373,145 @@ fn sends_a_message(board: &mut Board, words: &str) -> String {
 }
 
 #[test]
-fn a_message_from_the_board_tells_the_agent_what_is_selected_and_how_to_draw_on_it() {
+fn a_message_from_the_board_says_what_is_selected_and_where_to_read_how_to_draw_in_four_lines() {
     let mut board = Board::with(json!({"box-1": api(0, 0, "API")}));
     let middle = board.middle();
     board.world.gesture(|app| app.click_at(middle));
     let words = sends_a_message(&mut board, "Add a database");
-    assert!(words.starts_with("Add a database\n"), "{words}");
-    for told in [
-        r#"the board "Plan" in attn (module draw, board id plan). Selected: box-1."#,
-        r#"attn module data put draw '["items","plan","<id>"]'"#,
-    ] {
-        assert!(words.contains(told), "{words}");
-    }
+    let lines: Vec<&str> = words.lines().collect();
+    assert_eq!(lines.len(), 4, "{words}");
+    assert_eq!(lines[0], "Add a database");
+    let about = r#"From the board "Plan" (board plan, page plan). Selected: box-1. In view: x "#;
+    assert!(lines[2].starts_with(about), "{words}");
+    assert!(lines[3].ends_with("attn module guide board"), "{words}");
 }
 
 #[test]
-fn a_message_from_a_later_page_tells_the_agent_which_page_it_is_and_how_to_draw_there() {
+fn a_message_from_a_later_page_tells_the_agent_which_page_it_is() {
     let mut board = Board::with(json!({"box-1": api(0, 0, "API")}));
     board.clicks("Add a page");
     let added = board.added_page();
     let words = sends_a_message(&mut board, "Add a database");
-    for told in [
-        r#"page 2 of 2 of the board "Plan" in attn (module draw, board id plan). Nothing is selected, so it is about the whole page."#.to_owned(),
-        format!(r#"attn module data put draw '["items","{added}","<id>"]'"#),
-        r#"attn module data get draw '["pages","plan"]'"#.to_owned(),
-    ] {
-        assert!(words.contains(&told), "{words}");
-    }
+    let about = format!(
+        r#"From the board "Plan", page 2 of 2 (board plan, page {added}). About the whole page."#
+    );
+    assert!(words.contains(&about), "{words}");
+}
+
+#[test]
+fn a_message_sent_while_a_box_is_written_in_saves_its_words_first() {
+    let mut board = Board::with(json!({"box-1": api(0, 0, "hi")}));
+    take_messages(&board.world);
+    let agent = ["boards", "plan", "agent"].map(str::to_owned).to_vec();
+    (board.world.daemon).emit(data_changed("draw", agent, Some(json!("a1"))));
+    board.world.settle();
+    board.writes_in_the_middle_item();
+    board.world.gesture(|app| {
+        app.press("mod+a");
+        app.type_text("1+1=");
+    });
+    board
+        .world
+        .gesture(|app| app.click(Target::role("text-input").name("Message")));
+    board.world.gesture(|app| {
+        app.type_text("What is it?");
+        app.press("Enter");
+    });
+    board.world.settle_until("the message is sent", |world| {
+        !world.daemon.sent_of("quick_capture_send").is_empty()
+    });
+    assert_eq!(board.items()["box-1"]["text"], "1+1=");
+    board.agent_changes("box-1", Some(api(0, 0, "2")));
+    assert!(!board.shows("Changed meanwhile"), "the box is still open");
+    board.click_beside_the_items();
+    assert_eq!(board.items()["box-1"]["text"], "2");
+}
+
+#[test]
+fn the_send_button_saves_an_open_box_before_the_message_goes() {
+    let mut board = Board::with(json!({"box-1": api(0, 0, "hi")}));
+    take_messages(&board.world);
+    let agent = ["boards", "plan", "agent"].map(str::to_owned).to_vec();
+    (board.world.daemon).emit(data_changed("draw", agent, Some(json!("a1"))));
+    board.world.settle();
+    board.world.gesture(|app| {
+        app.click(Target::role("text-input").name("Message"));
+        app.type_text("What is it?");
+    });
+    board.writes_in_the_middle_item();
+    board.world.gesture(|app| {
+        app.press("mod+a");
+        app.type_text("1+1=");
+    });
+    (board.world).gesture(|app| app.click(Target::role("button").name("Send")));
+    board.world.settle_until("the message is sent", |world| {
+        !world.daemon.sent_of("quick_capture_send").is_empty()
+    });
+    assert_eq!(board.items()["box-1"]["text"], "1+1=");
+}
+
+#[test]
+fn words_written_in_a_box_that_an_agent_erases_bring_the_box_back() {
+    let mut board = Board::with(json!({"box-1": api(0, 0, "hi")}));
+    board.writes_in_the_middle_item();
+    board.world.gesture(|app| {
+        app.press("mod+a");
+        app.type_text("mine");
+    });
+    board.agent_changes("box-1", None);
+    assert!(board.shows("Erased meanwhile"));
+    board.press("Enter");
+    assert_eq!(board.items()["box-1"], api(0, 0, "mine"));
+    assert!(board.shows("Your words brought back"));
+    board.press("u");
+    assert!(board.items().get("box-1").is_none());
+}
+
+#[test]
+fn a_box_erased_by_its_button_while_written_in_stays_erased_and_undo_brings_its_words_back() {
+    let mut board = Board::with(json!({"box-1": api(0, 0, "hi")}));
+    board.writes_in_the_middle_item();
+    board.world.gesture(|app| {
+        app.press("mod+a");
+        app.type_text("mine");
+    });
+    board.clicks("Erase what is selected");
+    assert!(board.items().get("box-1").is_none());
+    board.clicks("Undo");
+    assert_eq!(board.items()["box-1"]["text"], "mine");
+}
+
+#[test]
+fn a_box_erased_with_a_key_after_a_tool_was_picked_while_writing_stays_erased() {
+    let mut board = Board::with(json!({"box-1": api(0, 0, "hi")}));
+    board.writes_in_the_middle_item();
+    board.world.gesture(|app| {
+        app.press("mod+a");
+        app.type_text("mine");
+    });
+    board.clicks("Select, move and resize");
+    assert_eq!(board.items()["box-1"]["text"], "mine");
+    board.press("x");
+    assert!(board.items().get("box-1").is_none());
+    board.click_beside_the_items();
+    assert!(board.items().get("box-1").is_none());
+}
+
+#[test]
+fn an_open_box_shows_what_an_agent_wrote_there_and_undo_brings_that_back_over_the_persons_words() {
+    let mut board = Board::with(json!({"box-1": api(0, 0, "hi")}));
+    board.writes_in_the_middle_item();
+    board.world.gesture(|app| {
+        app.press("mod+a");
+        app.type_text("mine");
+    });
+    board.agent_changes("box-1", Some(api(0, 0, "theirs")));
+    assert!(board.shows(r#"Changed meanwhile to \"theirs\""#));
+    board.press("Enter");
+    assert_eq!(board.items()["box-1"]["text"], "mine");
+    assert!(board.shows("Your words replaced"));
+    board.press("u");
+    assert_eq!(board.items()["box-1"]["text"], "theirs");
 }
 
 impl Board {

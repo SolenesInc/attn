@@ -358,7 +358,9 @@ To ask for a change, pick an agent at the bottom, write a line and press Return.
 The agent gets your message, a picture of the page you see and the names of the
 items you selected. What the agent draws appears on the board and glows for a moment.
 You can keep drawing meanwhile. If you both change the same item, the last change
-wins.
+wins. When the agent changes a box that you are writing in, the Board shows what it
+wrote, and `u` brings that back after yours replaced it. When the agent erases
+that box, your words bring it back.
 
 | Key | What it does |
 |---|---|

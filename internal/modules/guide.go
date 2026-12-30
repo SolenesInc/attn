@@ -22,6 +22,9 @@ var programsGuide string
 //go:embed surface.md
 var surfaceGuide string
 
+//go:embed board.md
+var boardGuide string
+
 //go:embed attn.d.luau
 var storeTypes string
 
@@ -36,6 +39,9 @@ func ProgramsGuide() string { return programsGuide }
 
 // SurfaceGuide teaches writing program-driven module surface screens and their frame/action protocol.
 func SurfaceGuide() string { return surfaceGuide }
+
+// BoardGuide teaches an agent to read and change the user's Board.
+func BoardGuide() string { return boardGuide }
 
 // Types is the Luau types of the data a module screen reads: attn.d.luau, then Session and the
 // types it uses as the protocol defines them.

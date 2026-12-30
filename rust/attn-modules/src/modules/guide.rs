@@ -9,6 +9,9 @@ pub const PROGRAMS_GUIDE: &str = include_str!("../../../../internal/modules/prog
 /// Teaches writing program-driven module surface screens and their frame/action protocol.
 pub const SURFACE_GUIDE: &str = include_str!("../../../../internal/modules/surface.md");
 
+/// Teaches an agent to read and change the user's Board.
+pub const BOARD_GUIDE: &str = include_str!("../../../../internal/modules/board.md");
+
 mod generated;
 
 /// The Luau types of the data a module screen reads: attn.d.luau, then Session and the types it uses as the protocol

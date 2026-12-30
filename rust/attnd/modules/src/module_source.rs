@@ -558,6 +558,7 @@ impl Daemon {
             "luau" => Then::teach(modules::LUAU_GUIDE),
             "programs" => Then::teach(modules::PROGRAMS_GUIDE),
             "types" => Then::teach(modules::types()),
+            "board" => Then::teach(modules::BOARD_GUIDE),
             "surface" => Then::teach(format!(
                 "{}\n{}",
                 modules::SURFACE_GUIDE,
@@ -566,7 +567,7 @@ impl Daemon {
             part => Err(refuse(
                 codes::NOT_FOUND,
                 format!(
-                    "the module guide has no part {part}, only luau, programs, types and surface"
+                    "the module guide has no part {part}, only luau, programs, types, surface and board"
                 ),
             )
             .into()),

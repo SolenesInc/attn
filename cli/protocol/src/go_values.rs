@@ -424,7 +424,7 @@ pub mod prompts {
 
     #[must_use]
     pub fn session_quick_capture_file(values: &SessionQuickCaptureFile<'_>) -> String {
-        ["File ".to_string(), values.name.to_string(), " (".to_string(), values.media_type.to_string(), ", ".to_string(), values.bytes.to_string(), " bytes). To save the file, run:\n  attn agent attachment ".to_string(), values.attachment_id.to_string(), " --out <path>\nInspect the saved file with your tools.".to_string()].concat()
+        ["File ".to_string(), values.name.to_string(), " (".to_string(), values.media_type.to_string(), ", ".to_string(), values.bytes.to_string(), " bytes). To see it, save it with: attn agent attachment ".to_string(), values.attachment_id.to_string(), " --out <path>".to_string()].concat()
     }
 
     pub struct SessionQuickCaptureFileSaved<'a> {
@@ -512,7 +512,7 @@ pub mod prompts {
 
         #[test]
         fn session_quick_capture_file_matches_go() {
-            assert_eq!(session_quick_capture_file(&SessionQuickCaptureFile { attachment_id: "value of attachment_id", bytes: "value of bytes", media_type: "value of media_type", name: "value of name" }), "File value of name (value of media_type, value of bytes bytes). To save the file, run:\n  attn agent attachment value of attachment_id --out <path>\nInspect the saved file with your tools.");
+            assert_eq!(session_quick_capture_file(&SessionQuickCaptureFile { attachment_id: "value of attachment_id", bytes: "value of bytes", media_type: "value of media_type", name: "value of name" }), "File value of name (value of media_type, value of bytes bytes). To see it, save it with: attn agent attachment value of attachment_id --out <path>");
         }
 
         #[test]

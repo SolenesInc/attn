@@ -145,7 +145,7 @@ mkdir -p "$work/repo/rust/attnd/src" "$work/repo/rust/attn-low/src" "$work/repo/
 for input in internal/{store,colors/schemes,chatlog/migrations,prompts,catalog/content,modules/builtin,surface,daemon/artifact_page,attnskill,claudemod/mod,harness/internal/{acp/pi,marks,opencode/observer},script} cli/protocol docs/guide cmd/attn-notebook-sync; do
   mkdir -p "$work/repo/$input" && printf 'fixture\n' > "$work/repo/$input/input"
 done
-for input in internal/attnskill/retired_attn_skill_blobs.txt internal/modules/{attn.d.luau,guide.md,luau.md,programs.md,surface.md} internal/surface/{guide,reference}.md internal/daemon/agent_tools_generated.json internal/script/prelude.js go.mod go.sum .tool-versions rust/clippy.toml; do
+for input in internal/attnskill/retired_attn_skill_blobs.txt internal/modules/{attn.d.luau,board.md,guide.md,luau.md,programs.md,surface.md} internal/surface/{guide,reference}.md internal/daemon/agent_tools_generated.json internal/script/prelude.js go.mod go.sum .tool-versions rust/clippy.toml; do
   printf 'fixture\n' > "$work/repo/$input"
 done
 : > "$work/repo/rust/clippy.toml"
