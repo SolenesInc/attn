@@ -5,7 +5,6 @@ use std::borrow::Cow;
 use super::{Applies, Class, Group, Info, Kind, Scope, Setting, Stage};
 
 pub const WORKTREE_CLEANUP_IDLE_DAYS_DEFAULT: &str = "7";
-pub const MAX_PROFILE_INSTRUCTIONS_BYTES: &str = "";
 pub const LAUNCHER_LISTS_CLIS_FIRST: &str = "clis_first";
 pub const LAUNCHER_LISTS_CHATS_FIRST: &str = "chats_first";
 pub const LAUNCHER_LISTS_CLIS: &str = "clis";

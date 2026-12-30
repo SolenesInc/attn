@@ -113,7 +113,7 @@ func writeConstants(out *strings.Builder) {
 		{"AGENT_MESSAGE_MAX_CHARS", protocol.AgentMessageMaxChars},
 		{"ASK_MAX_IMAGE_BYTES", ask.MaxImageBytes},
 		{"ASK_MAX_MARKDOWN_BYTES", ask.MaxMarkdownBytes},
-		{"PROFILE_INSTRUCTIONS_MAX_BYTES", setting.MaxProfileInstructionsBytes},
+		{"PROFILE_INSTRUCTIONS_MAX_BYTES", protocol.ProfileInstructionsMaxBytes},
 		{"INBOX_DEFAULT_LIMIT", inbox.DefaultInboxLimit},
 		{"INBOX_MAX_LIMIT", inbox.MaxInboxLimit},
 		{"SEARCH_DEFAULT_RESULTS", garden.DefaultSearchResults},

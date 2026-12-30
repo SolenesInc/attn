@@ -3,8 +3,6 @@ package setting
 // Decided by the user on 2026-12-27; it was 14.
 const worktreeCleanupIdleDaysDefault = "7"
 
-const MaxProfileInstructionsBytes = 16 << 10
-
 var (
 	AsksEnabled = feature("asks_enabled", "Enable agent asks: true or false. On by default; applies to new agents.", Info{
 		Name:    "Asks",

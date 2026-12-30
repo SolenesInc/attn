@@ -23,7 +23,7 @@ pub(super) const SWITCH: &str = "profile.instructions";
 const FILE: &str = "profile.instructions.file";
 const EDITOR: &str = "settings.instructions.editor";
 const PAUSE_SECONDS: f64 = 0.7;
-const EDITOR_HEIGHT: f32 = 390.0;
+const EDITOR_HEIGHT: f32 = 300.0;
 
 const CHOICES: &[(&str, &str)] = &[
     ("shared", "Same as every profile"),
@@ -430,7 +430,7 @@ fn text(state: &State, file: &str, t: &Tokens) -> Vec<Block> {
                 .role("status")
                 .label(said),
         );
-    let body = Stack::tight()
+    let body = Stack::loose()
         .w_full()
         .child(head)
         .child(area_box(area, FieldState::Ready, t).into())
@@ -442,7 +442,7 @@ fn text(state: &State, file: &str, t: &Tokens) -> Vec<Block> {
             )
             .wrap(),
         );
-    let mut blocks = vec![Block::custom("settings.instructions.text", body)];
+    let mut blocks = Vec::new();
     if edit.draft.len() > PROFILE_INSTRUCTIONS_MAX_BYTES as usize {
         blocks.push(
             Notice::warn(
@@ -505,5 +505,6 @@ fn text(state: &State, file: &str, t: &Tokens) -> Vec<Block> {
                 .build(),
         );
     }
+    blocks.push(Block::custom("settings.instructions.text", body));
     blocks
 }
