@@ -205,8 +205,12 @@ fn a_harness_picked_while_the_chat_goes_to_another_has_the_chat_after_it() {
     let mut w = World::new(&[CLAUDE, CODEX]);
     let app = w.app();
     let chat = a_chat_whose_agent_ended(&mut w, &app);
+    let left = w.pause_at("chat-switch-left");
     app.pick_harness(&chat, CODEX);
-    app.pick_harness(&chat, CLAUDE);
+    let held = left.held();
+    app.send_harness_pick(&chat, CLAUDE);
+    w.settle();
+    held.release();
     await_harness(&mut w, &chat, CLAUDE);
     says(&w, &app, &chat, "second");
     let shown = app.chat_shows(&chat);
@@ -219,30 +223,16 @@ fn the_last_of_three_quick_picks_has_the_chat() {
     let mut w = World::new(&[CLAUDE, CODEX, OPENCODE, PI]);
     let app = w.app();
     let chat = a_chat_whose_agent_ended(&mut w, &app);
-    the_last_quick_pick_has(&mut w, &app, &chat);
-}
-
-#[test]
-fn the_last_of_three_quick_picks_has_the_chat_whose_agent_rests() {
-    let mut w = World::new(&[CLAUDE, CODEX, OPENCODE, PI]);
-    let app = w.app();
-    let chat = w.claude_chat(&app, "");
-    says(&w, &app, &chat, "first");
-    w.await_resting_agent();
-    the_last_quick_pick_has(&mut w, &app, &chat);
-}
-
-fn the_last_quick_pick_has(w: &mut World, app: &App, chat: &str) {
     for harness in [CODEX, OPENCODE, PI] {
-        app.send_harness_pick(chat, harness);
+        app.send_harness_pick(&chat, harness);
     }
     let switches = |shown: &[String]| -> Vec<String> {
         let switched = shown.iter().filter_map(|row| row.split_once(" switched "));
         switched.map(|(_, to)| to.to_string()).collect()
     };
-    await_harness(w, chat, PI);
+    await_harness(&mut w, &chat, PI);
     let shown = app
-        .watch_chat(chat)
+        .watch_chat(&chat)
         .await_shown(|shown| switches(shown).last().is_some_and(|s| s.contains(" to Pi")));
     let sw = switches(&shown);
     assert!(

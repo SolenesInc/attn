@@ -41,6 +41,7 @@ pub struct WindowEphemeral {
     pub(crate) hints: crate::hints::Hints,
     pub(crate) words: crate::markdown::ids::Pointed,
     pub(crate) terminal_vis: Option<crate::visibility::TerminalVisibilityKey>,
+    pub(crate) pane_vis: Option<crate::visibility::PaneVisibilityKey>,
     pub(crate) acting_override: Option<Holder>,
     pub(crate) merging: Option<crate::home::pull_requests::Merging>,
     pub(crate) snooze: Option<crate::sidebar::snooze::Menu>,

@@ -283,29 +283,40 @@ fn working_next_change(state: &State, now_ms: i64, window_visible: bool) -> Opti
     if !crate::visibility::tiles_show(state, window_visible) {
         return None;
     }
-    let working = state.window.desk.chats.tiles.iter().any(|(session, tile)| {
-        state
-            .facts
-            .chats
-            .get(session)
-            .filter(|chat| tile.works(chat))
-            .and_then(|chat| chat.state())
-            .filter(|chat_state| {
-                let stopping = chat_state
-                    .get("stoppingSince")
-                    .and_then(Value::as_f64)
-                    .is_some();
-                let compacts =
-                    chat_state.get("status").and_then(Value::as_str) == Some("compacting");
-                stopping
-                    || !super::approval::waits(tile)
-                        && (compacts || super::bot_of(&state.facts, session).is_none())
-            })
-            .is_some_and(|state| {
-                state.get("stoppingSince").and_then(Value::as_f64).is_some()
-                    || state.get("since").and_then(Value::as_f64).is_some()
-            })
-    });
+    let working = crate::visibility::SurfaceVisibility::layout(state)
+        .seen_by_the_person()
+        .visible_panes(&state.facts)
+        .into_iter()
+        .any(|pane| {
+            let session = pane.session_id.as_str();
+            let Some(tile) = state.window.desk.chats.tiles.get(session) else {
+                return false;
+            };
+            state
+                .facts
+                .chats
+                .get(session)
+                .filter(|chat| tile.works(chat))
+                .and_then(|chat| chat.state())
+                .filter(|chat_state| {
+                    let stopping = chat_state
+                        .get("stoppingSince")
+                        .and_then(Value::as_f64)
+                        .is_some();
+                    let compacts =
+                        chat_state.get("status").and_then(Value::as_str) == Some("compacting");
+                    stopping
+                        || !super::approval::waits(tile)
+                            && (compacts || super::bot_of(&state.facts, session).is_none())
+                })
+                .is_some_and(|chat_state| {
+                    chat_state
+                        .get("stoppingSince")
+                        .and_then(Value::as_f64)
+                        .is_some()
+                        || chat_state.get("since").and_then(Value::as_f64).is_some()
+                })
+        });
     working.then(|| (now_ms / 1000 + 1) * 1000)
 }
 

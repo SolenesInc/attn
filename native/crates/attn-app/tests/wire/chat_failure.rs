@@ -1,18 +1,19 @@
 use std::time::Duration;
 
+use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     ChatConnection, ChatPayer, ChatProvider, ChatProvidersResultMessage, HarnessModel,
     HarnessModelsResultMessage, Session, SessionStateChangedMessage,
 };
-use attn_testkit::tree::{pane, row as split};
-use attn_testkit::{Daemon, Target, World, message};
+use attn_testkit::tree::{below, pane, row as split};
+use attn_testkit::{Daemon, Target, World, key_event, message};
 use rune::Key;
 use serde_json::{Value, json};
 
 use super::chat_sign_in::with_opencode;
 use super::chat_tile::{
     COMPOSER, OTHER_SESSION, arrange, chat_session, emit, failure, focused, idle, press,
-    press_chord, refused, says, start_as, talked, timeline, two_chats,
+    press_chord, refused, says, start_as, talked, timeline, two_chats, two_chats_with,
 };
 
 const CARD: &str = "tile.c.chat.failed.end";
@@ -1687,4 +1688,141 @@ fn accepted_switch_that_fails_shows_one_pick_bar_and_dismisses_on_one_esc() {
         "one Esc must dismiss the single visible bar: {sent:?}"
     );
     assert_eq!(sent[0]["target"], "pick", "{sent:?}");
+}
+
+#[test]
+fn folded_working_chat_stays_at_rest_until_shown() {
+    let mut stack = below(pane("c"), pane("d"));
+    stack["children"][0]["accordion"] = true.into();
+    let tree_json = stack.to_string();
+    let mut unfolded = None;
+    let mut world = two_chats_with(Daemon::scripted(), |mut state| {
+        let desktop = &mut state.desktops.as_mut().unwrap()[0];
+        desktop.tree_json = tree_json.clone();
+        desktop.active_pane_id = "c".into();
+        let mut next = desktop.clone();
+        next.active_pane_id = "d".into();
+        next.revision += 1;
+        unfolded = Some((state.profiles.as_ref().unwrap()[0].clone(), next));
+        state
+    });
+
+    let working = json!({
+        "status": "working",
+        "since": 1_700_000_000_000i64,
+        "model": {"harness": "opencode", "model": "north/model-a"},
+        "permissions": {"mode": "yolo", "offered": ["yolo"]},
+    });
+    world.daemon.deliver(
+        "wire-client/sess-chat-2",
+        2,
+        true,
+        &timeline(json!([said()]), working),
+    );
+    world.settle();
+    assert!(
+        world.runtime_is_at_rest(),
+        "working chat folded in an accordion stack must not schedule 1 Hz ticks"
+    );
+
+    let (profile, desktop) = unfolded.unwrap();
+    world
+        .daemon
+        .emit(attn_protocol::ProfileArrangementChangedMessage {
+            profile,
+            desktops: vec![desktop],
+            ..attn_protocol::ProfileArrangementChangedMessage::new()
+        });
+    world.settle();
+    assert!(
+        !world.runtime_is_at_rest(),
+        "unfolding the working chat must resume the elapsed-time tick"
+    );
+}
+
+fn toggle_focus(world: &mut World) {
+    let ev = match Keymap::from_setting(None, attn_testkit::platform())
+        .binding(&Action::TerminalToggleMaximize)
+    {
+        Some(Binding::Chord(chord)) => key_event(&chord),
+        other => panic!("TerminalToggleMaximize has no single chord: {other:?}"),
+    };
+    world.gesture(|app| app.key(ev));
+    world.settle();
+}
+
+#[test]
+fn locally_revealed_working_chat_shows_elapsed_time_and_ticks() {
+    let working = json!({
+        "status": "working",
+        "since": attn_testkit::WALL_START_MS,
+        "model": {"harness": "opencode", "model": "north/model-a"},
+        "permissions": {"mode": "yolo", "offered": ["yolo"]},
+    });
+
+    let mut focus_world = two_chats(Daemon::scripted());
+    toggle_focus(&mut focus_world);
+    focus_world.daemon.deliver(
+        "wire-client/sess-chat-2",
+        2,
+        true,
+        &timeline(json!([said()]), working.clone()),
+    );
+    focus_world.settle();
+    assert!(
+        focus_world.runtime_rests_for(Duration::from_secs(30)),
+        "hidden working chat in Focus Mode must not wake for 30s"
+    );
+    focus_world.advance(Duration::from_secs(30));
+    assert!(
+        focus_world.runtime_is_at_rest(),
+        "hidden working chat must remain at rest after 30s"
+    );
+    toggle_focus(&mut focus_world);
+    assert_eq!(
+        named(&focus_world, "tile.d.chat.status").as_deref(),
+        Some("Working for 30s"),
+        "exiting Focus Mode must show 30s immediately: {}",
+        focus_world.screen()
+    );
+    focus_world.advance(Duration::from_secs(2));
+    assert_eq!(
+        named(&focus_world, "tile.d.chat.status").as_deref(),
+        Some("Working for 32s"),
+        "revealed working chat must keep ticking: {}",
+        focus_world.screen()
+    );
+
+    let mut resize_world = two_chats(Daemon::scripted());
+    resize_world.resize((500.0, 900.0));
+    resize_world.daemon.deliver(
+        "wire-client/sess-chat-2",
+        2,
+        true,
+        &timeline(json!([said()]), working),
+    );
+    resize_world.settle();
+    assert!(
+        resize_world.runtime_rests_for(Duration::from_secs(30)),
+        "shelved working chat must not wake for 30s"
+    );
+    resize_world.advance(Duration::from_secs(30));
+    assert!(
+        resize_world.runtime_is_at_rest(),
+        "shelved working chat must remain at rest after 30s"
+    );
+    resize_world.resize((1600.0, 900.0));
+    assert_eq!(
+        named(&resize_world, "tile.d.chat.status").as_deref(),
+        Some("Working for 30s"),
+        "widening from shelf must show 30s immediately: {}",
+        resize_world.screen()
+    );
+    resize_world.advance(Duration::from_secs(2));
+    assert_eq!(
+        named(&resize_world, "tile.d.chat.status").as_deref(),
+        Some("Working for 32s"),
+        "widened working chat must keep ticking: {}",
+        resize_world.screen()
+    );
 }

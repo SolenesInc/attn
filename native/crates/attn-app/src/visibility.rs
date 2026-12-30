@@ -44,6 +44,32 @@ impl TerminalVisibilityKey {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct PaneVisibilityKey {
+    window_visible: bool,
+    tiles_obscured: bool,
+    desktop_id: Option<String>,
+    body_leaves: Vec<String>,
+}
+
+impl PaneVisibilityKey {
+    pub(crate) fn from_visibility(vis: &SurfaceVisibility) -> Self {
+        Self {
+            window_visible: vis.window_visible,
+            tiles_obscured: vis.tiles_obscured,
+            desktop_id: vis.desktop_id.clone(),
+            body_leaves: vis.body_leaves.clone(),
+        }
+    }
+
+    pub(crate) fn matches(&self, vis: &SurfaceVisibility) -> bool {
+        self.window_visible == vis.window_visible
+            && self.tiles_obscured == vis.tiles_obscured
+            && self.desktop_id == vis.desktop_id
+            && self.body_leaves == vis.body_leaves
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct SurfaceVisibility {
     pub(crate) window_visible: bool,

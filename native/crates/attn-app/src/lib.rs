@@ -683,6 +683,32 @@ fn sync_terminal_visibility(
     true
 }
 
+fn sync_pane_tick(
+    state: &mut State,
+    vis: &visibility::SurfaceVisibility,
+    tile_window: bool,
+    tx: &mut Tx,
+) -> bool {
+    if state
+        .window
+        .ephemeral
+        .pane_vis
+        .as_ref()
+        .is_some_and(|seen| seen.matches(vis))
+    {
+        return false;
+    }
+    state.window.ephemeral.pane_vis = Some(visibility::PaneVisibilityKey::from_visibility(vis));
+    let before_now = state.window.now_ms;
+    let before_wake = state.age_wake.map(|wake| wake.at_ms);
+    if tile_window {
+        state.tick_tile_window(tx);
+    } else {
+        state.tick(tx);
+    }
+    state.window.now_ms != before_now || state.age_wake.map(|wake| wake.at_ms) != before_wake
+}
+
 pub fn connect(
     store: &Store,
     last_profile: LastProfile,
@@ -765,6 +791,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let answered = requests::drain(state, tx);
     let mut vis = visibility::SurfaceVisibility::of(state, tx);
     let synced_terminals = sync_terminal_visibility(state, &vis, tx);
+    let synced_panes = sync_pane_tick(state, &vis, false, tx);
     let covered_chats = chat::follow_cover(state, tx);
 
     let asks_open = asks::is_open(state);
@@ -864,10 +891,12 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         || drafted
         || drains
         || synced_terminals
+        || synced_panes
         || covered_chats;
     if pre_changed {
         vis = visibility::SurfaceVisibility::of(state, tx);
         sync_terminal_visibility(state, &vis, tx);
+        sync_pane_tick(state, &vis, false, tx);
     }
 
     let pictured = markdown::follow_images(state, now, &vis, tx)
@@ -898,6 +927,7 @@ fn poll_tile_window(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let answered = requests::drain(state, tx);
     let mut vis = visibility::SurfaceVisibility::of(state, tx);
     let synced_terminals = sync_terminal_visibility(state, &vis, tx);
+    let synced_panes = sync_pane_tick(state, &vis, true, tx);
     let followed = draft_keeping::poll(state, now, tx);
 
     let parked = state
@@ -973,10 +1003,12 @@ fn poll_tile_window(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         || reviewed
         || noted
         || drafted
-        || synced_terminals;
+        || synced_terminals
+        || synced_panes;
     if pre_changed {
         vis = visibility::SurfaceVisibility::of(state, tx);
         sync_terminal_visibility(state, &vis, tx);
+        sync_pane_tick(state, &vis, true, tx);
     }
 
     let pictured = markdown::follow_images(state, now, &vis, tx)
