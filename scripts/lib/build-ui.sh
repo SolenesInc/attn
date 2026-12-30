@@ -143,7 +143,7 @@ ui_quiet() {
   fi
   local tmp="${TMPDIR:-/tmp}" log
   log="$(mktemp "${tmp%/}/attn-ui.XXXXXX")"
-  "$@" >"$log" 2>&1 || rc=$?
+  "$@" </dev/null >"$log" 2>&1 || rc=$?
   if [[ "$rc" -eq 0 ]]; then
     rm -f "$log"
     ui_row "$label" ok "ok" "$((SECONDS - started))s"

@@ -32,6 +32,9 @@ master, slave = pty.openpty()
 if fd_mode == "stdout":
     with open(err_path, "wb") as err_f:
         proc = subprocess.Popen(cmd, stdout=slave, stderr=err_f)
+elif fd_mode == "stdio":
+    with open(err_path, "wb") as err_f:
+        proc = subprocess.Popen(cmd, stdin=slave, stdout=slave, stderr=err_f)
 else:
     with open(out_path, "wb") as out_f:
         proc = subprocess.Popen(cmd, stdout=out_f, stderr=slave)
@@ -63,7 +66,7 @@ while True:
         break
 os.close(master)
 rc = proc.wait()
-target = out_path if fd_mode == "stdout" else err_path
+target = out_path if fd_mode in ("stdout", "stdio") else err_path
 with open(target, "wb") as f:
     f.write(b"".join(chunks))
 sys.exit(rc)
@@ -170,6 +173,23 @@ grep -qF 'verbose-out' "$work/q-v.out" && grep -qF 'verbose-err' "$work/q-v.err"
 
 "$bash_under_test" -euo pipefail -c "source '$lib'; before=\"\$PWD\"; ui_quiet_in '$work/subdir' 'in-dir' bash -c '[[ \"\$(pwd -P)\" == \"$work/subdir\" ]]'; [[ \"\$PWD\" == \"\$before\" ]]" >"$work/qin.out" 2>"$work/qin.err"
 grep -qE '^  in-dir             ok · [0-9]+s$' "$work/qin.out" || { cat "$work/qin.out"; exit 1; }
+
+# ui_quiet detaches stdin from the terminal at V=0 so interactive prompts cannot hang unseen;
+# V=1 and ui_stream keep stdin on the terminal because prompts are visible.
+run_with_pty stdio "$work/q-stdin.out" "$work/q-stdin.err" \
+  env -u NO_COLOR -u CLICOLOR -u CLICOLOR_FORCE -u ATTN_COLOR -u V TERM=xterm-256color \
+  "$bash_under_test" -euo pipefail -c "source '$lib'; ui_quiet 'no-tty-stdin' bash -c 'if [[ -t 0 ]]; then echo tty; else echo notty; fi > \"$work/q-stdin.state\"'"
+[[ "$(cat "$work/q-stdin.state")" == "notty" ]] || { echo "ui_quiet left stdin on TTY: $(cat "$work/q-stdin.state")" >&2; exit 1; }
+
+run_with_pty stdio "$work/qv-stdin.out" "$work/qv-stdin.err" \
+  env -u NO_COLOR -u CLICOLOR -u CLICOLOR_FORCE -u ATTN_COLOR V=1 TERM=xterm-256color \
+  "$bash_under_test" -euo pipefail -c "source '$lib'; ui_quiet 'v1-tty-stdin' bash -c 'if [[ -t 0 ]]; then echo tty; else echo notty; fi > \"$work/qv-stdin.state\"'"
+[[ "$(cat "$work/qv-stdin.state")" == "tty" ]] || { echo "ui_quiet V=1 detached stdin from TTY: $(cat "$work/qv-stdin.state")" >&2; exit 1; }
+
+run_with_pty stdio "$work/stream-stdin.out" "$work/stream-stdin.err" \
+  env -u NO_COLOR -u CLICOLOR -u CLICOLOR_FORCE -u ATTN_COLOR -u V TERM=xterm-256color \
+  "$bash_under_test" -euo pipefail -c "source '$lib'; ui_stream 'stream-tty-stdin' bash -c 'if [[ -t 0 ]]; then echo tty; else echo notty; fi > \"$work/stream-stdin.state\"'"
+[[ "$(cat "$work/stream-stdin.state")" == "tty" ]] || { echo "ui_stream detached stdin from TTY: $(cat "$work/stream-stdin.state")" >&2; exit 1; }
 
 # ui_stream and ui_stream_in: stay attached to stdout/stderr/TTY and print aligned ok/failed rows.
 run_with_pty stdout "$work/stream-ok.out" "$work/stream-ok.err" \
