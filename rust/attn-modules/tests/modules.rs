@@ -1562,3 +1562,252 @@ fn a_change_of_two_keys_that_cannot_be_saved_leaves_both_as_they_were() {
         assert_eq!(before.get(&name), Some(&held));
     }
 }
+
+#[test]
+fn file_and_folder_declare_in_args_result_event_and_screen_subject() {
+    let manifest = br#"
+name = "board"
+title = "Board"
+
+[screen.viewer]
+script = "board.luau"
+place = "tile"
+opens = ["mp4"]
+
+[screen.explicit]
+script = "board.luau"
+place = "tile"
+opens = ["csv"]
+subject = "file"
+
+[screen.browser]
+script = "board.luau"
+place = "tile"
+subject = "folder"
+
+[screen.pair]
+script = "board.luau"
+place = "tile"
+subject = { left = "file", "right?" = "file", items = [{ dir = "folder" }] }
+
+[program.worker]
+run = ["./worker.sh"]
+when = "on-call"
+
+[command.compare]
+program = "worker"
+args = { left = "file", right = "file", "dirs?" = ["folder"] }
+result = { clip = "file", "parent?" = "folder" }
+
+[event.selected]
+value = { "file?" = "file", "folder?" = "folder" }
+"#;
+    let parsed = modules::parse_manifest("board", &files_of(manifest)).expect("valid manifest");
+    let screen = |name: &str| {
+        parsed
+            .screens
+            .iter()
+            .find(|s| s.name == name)
+            .expect("screen")
+    };
+    assert_eq!(
+        screen("viewer")
+            .subject
+            .as_ref()
+            .map(|t| kept(&t.declared())),
+        Some(json!("file"))
+    );
+    assert_eq!(
+        screen("explicit")
+            .subject
+            .as_ref()
+            .map(|t| kept(&t.declared())),
+        Some(json!("file"))
+    );
+    assert_eq!(
+        screen("browser")
+            .subject
+            .as_ref()
+            .map(|t| kept(&t.declared())),
+        Some(json!("folder"))
+    );
+    let pair = screen("pair").subject.as_ref().expect("pair subject");
+    assert!(pair.takes_located());
+    assert_eq!(
+        kept(&pair.declared()),
+        json!({"items": [{"dir": "folder"}], "left": "file", "right?": "file"})
+    );
+
+    let cmd = parsed.command_named("compare").expect("compare");
+    assert!(cmd.args.as_ref().expect("args").takes_located());
+    assert!(cmd.result.as_ref().expect("result").takes_located());
+    assert_eq!(
+        kept(&cmd.result.as_ref().expect("result").declared()),
+        json!({"clip": "file", "parent?": "folder"})
+    );
+
+    let ev = parsed.event_named("selected").expect("selected");
+    assert!(ev.value.as_ref().expect("value").takes_located());
+    let valid_event = br#"{"file":{"attn":"file","path":"/tmp/a.mp4","machine":"m-home"}}"#;
+    ev.check_value(Some(valid_event)).expect("tagged file");
+    let untagged_event = br#"{"file":{"path":"/tmp/a.mp4","machine":"m-home"}}"#;
+    assert!(ev.check_value(Some(untagged_event)).is_err());
+    let wrong_kind = br#"{"file":{"attn":"folder","path":"/tmp/dir","machine":"m-home"}}"#;
+    let err = ev.check_value(Some(wrong_kind)).unwrap_err().to_string();
+    assert!(err.contains("must be a file, not a folder"), "{err}");
+    let missing_machine = br#"{"file":{"attn":"file","path":"/tmp/a.mp4"}}"#;
+    assert!(ev.check_value(Some(missing_machine)).is_err());
+    let extra_field =
+        br#"{"file":{"attn":"file","path":"/tmp/a.mp4","machine":"m-home","extra":1}}"#;
+    assert!(ev.check_value(Some(extra_field)).is_err());
+}
+
+#[test]
+fn opens_refuses_a_conflicting_explicit_subject() {
+    for subject in [r#""folder""#, r#"{ id = "string" }"#] {
+        let manifest = format!(
+            "name = \"board\"\ntitle = \"Board\"\n[screen.v]\nscript = \"board.luau\"\nplace = \"tile\"\nopens = [\"mp4\"]\nsubject = {subject}\n"
+        );
+        let Err(Error::Refused(refused)) =
+            modules::parse_manifest("board", &files_of(manifest.as_bytes()))
+        else {
+            panic!("subject {subject} with opens must be refused");
+        };
+        assert!(
+            refused
+                .message
+                .contains("opens already gives subject = \"file\""),
+            "{}",
+            refused.message
+        );
+    }
+}
+
+#[test]
+fn command_where_validates_home_subject_and_located_args() {
+    let valid = br#"
+name = "board"
+title = "Board"
+[program.w]
+run = ["./w.sh"]
+when = "on-call"
+[command.at-home]
+program = "w"
+where = "home"
+[command.on-subject]
+program = "w"
+where = "subject"
+[command.on-arg]
+program = "w"
+where = "args.folder"
+args = { "folder?" = "folder", tag = "string" }
+[command.on-nested-arg]
+program = "w"
+where = "args.batch"
+args = { batch = [{ clip = "file" }] }
+"#;
+    let parsed = modules::parse_manifest("board", &files_of(valid)).expect("valid where");
+    assert_eq!(
+        parsed.command_named("at-home").unwrap().where_runs,
+        Some(modules::CommandWhere::Home)
+    );
+    assert_eq!(
+        parsed.command_named("on-subject").unwrap().where_runs,
+        Some(modules::CommandWhere::Subject)
+    );
+    assert_eq!(
+        parsed.command_named("on-arg").unwrap().where_runs,
+        Some(modules::CommandWhere::Arg("folder".into()))
+    );
+    assert_eq!(
+        parsed.command_named("on-nested-arg").unwrap().where_runs,
+        Some(modules::CommandWhere::Arg("batch".into()))
+    );
+
+    for (snippet, expected) in [
+        (
+            "where = \"outpost\"\n",
+            "must be \"home\", \"subject\", or \"args.<field>\"",
+        ),
+        (
+            "where = \"args.\"\nargs = { f = \"file\" }\n",
+            "must be \"home\", \"subject\", or \"args.<field>\"",
+        ),
+        (
+            "where = \"args.a.b\"\nargs = { a = { b = \"file\" } }\n",
+            "must be \"home\", \"subject\", or \"args.<field>\"",
+        ),
+        (
+            "where = \"args.missing\"\nargs = { f = \"file\" }\n",
+            "names no field of args",
+        ),
+        ("where = \"args.missing\"\n", "names no field of args"),
+        (
+            "where = \"args.name\"\nargs = { name = \"string\" }\n",
+            "holds a file or folder",
+        ),
+    ] {
+        let manifest = format!(
+            "name = \"board\"\ntitle = \"Board\"\n[program.w]\nrun = [\"./w.sh\"]\nwhen = \"on-call\"\n[command.go]\nprogram = \"w\"\n{snippet}"
+        );
+        let Err(Error::Refused(refused)) =
+            modules::parse_manifest("board", &files_of(manifest.as_bytes()))
+        else {
+            panic!("{snippet} must be refused");
+        };
+        assert!(
+            refused.message.contains(expected),
+            "{snippet}: {}",
+            refused.message
+        );
+    }
+}
+
+#[test]
+fn tagged_values_parse_stamp_collect_and_rekey_without_guessing_untagged_fields() {
+    let mut data = modules::decode_value(
+        br#"{
+            "fresh": {"attn": "file", "path": "/tmp/a/../b.mp4"},
+            "kept": {"attn": "folder", "path": "/srv/out", "machine": "m-home"},
+            "untagged": {"path": "/api", "machine": "m-old"},
+            "nested": [{"attn": "file", "path": "/srv/c.mp4", "machine": "m-old"}]
+        }"#,
+    )
+    .expect("json");
+
+    assert!(modules::stamp_untyped(&mut data, "m-studio"));
+    assert!(!modules::stamp_untyped(&mut data, "m-other"));
+    assert_eq!(
+        kept(&data),
+        json!({
+            "fresh": {"attn": "file", "machine": "m-studio", "path": "/tmp/b.mp4"},
+            "kept": {"attn": "folder", "machine": "m-home", "path": "/srv/out"},
+            "untagged": {"path": "/api", "machine": "m-old"},
+            "nested": [{"attn": "file", "machine": "m-old", "path": "/srv/c.mp4"}]
+        })
+    );
+
+    assert_eq!(
+        modules::located_machines(&data),
+        vec![
+            "m-studio".to_string(),
+            "m-home".to_string(),
+            "m-old".to_string()
+        ]
+    );
+    let found = modules::located_values("data", &data);
+    assert_eq!(found.len(), 3);
+    assert!(found.iter().all(|(at, _)| !at.contains("untagged")));
+
+    assert!(modules::rekey_located(&mut data, "m-old", "m-new"));
+    assert!(!modules::rekey_located(&mut data, "m-old", "m-new"));
+    assert_eq!(
+        kept(&data),
+        json!({
+            "fresh": {"attn": "file", "machine": "m-studio", "path": "/tmp/b.mp4"},
+            "kept": {"attn": "folder", "machine": "m-home", "path": "/srv/out"},
+            "untagged": {"path": "/api", "machine": "m-old"},
+            "nested": [{"attn": "file", "machine": "m-new", "path": "/srv/c.mp4"}]
+        })
+    );
+}

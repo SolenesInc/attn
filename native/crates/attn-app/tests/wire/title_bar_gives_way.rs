@@ -528,6 +528,7 @@ fn listing(start: &str) -> ModuleSourceEvent {
         script: Some(format!("{name}.luau")),
         surface: None,
         at: at.map(Into::into),
+        ..ModuleScreen::default()
     };
     ModuleSourceEvent {
         module: "bar".into(),

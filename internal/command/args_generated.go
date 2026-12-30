@@ -1096,6 +1096,7 @@ type ModuleReloadArgs struct {
 type ModuleOpenArgs struct {
 	Module  string `json:"module,omitempty"`
 	Screen  string `json:"screen,omitempty"`
+	Subject string `json:"subject,omitempty"`
 	Desktop string `json:"desktop,omitempty"`
 }
 

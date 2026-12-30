@@ -1593,6 +1593,8 @@ pub struct ModuleOpenArgs {
     #[serde(deserialize_with = "zero_if_null")]
     pub screen: String,
     #[serde(deserialize_with = "zero_if_null")]
+    pub subject: String,
+    #[serde(deserialize_with = "zero_if_null")]
     pub desktop: String,
 }
 

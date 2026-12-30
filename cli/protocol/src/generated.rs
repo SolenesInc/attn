@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "c6b8ac0fb628";
+pub const PROTOCOL_VERSION: &str = "20e8909d2734";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 2;
 
@@ -15304,6 +15304,8 @@ pub struct InitialStateMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub home_groups: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub home_machine_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub home_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub outposts: Option<Vec<OutpostInfo>>,
@@ -15356,6 +15358,7 @@ impl Default for InitialStateMessage {
             github_polling_off_reason: Default::default(),
             home_build: Default::default(),
             home_groups: Default::default(),
+            home_machine_id: Default::default(),
             home_name: Default::default(),
             outposts: Default::default(),
             profiles: Default::default(),
@@ -15377,7 +15380,7 @@ impl Default for InitialStateMessage {
     }
 }
 
-read_object!(InitialStateMessage requires [7] reads [0 "asks" asks many_or_none, 1 "authors" authors many_or_none, 2 "bots" bots many_or_none, 3 "crew" crew many_or_none, 4 "daemon_instance_id" daemon_instance_id plain, 5 "desktops" desktops many_or_none, 6 "drafts" drafts many_or_none, 7 "event" event required, 8 "garden_beds" garden_beds many_or_none, 9 "garden_closed_counts" garden_closed_counts plain, 10 "github_hosts" github_hosts many_or_none, 11 "github_polling_off_reason" github_polling_off_reason plain, 12 "home_build" home_build plain, 13 "home_groups" home_groups many_or_none, 14 "home_name" home_name plain, 15 "outposts" outposts many_or_none, 16 "profiles" profiles many_or_none, 17 "protocol_version" protocol_version plain, 18 "prs" prs many_or_none, 19 "repos" repos many_or_none, 20 "seeds" seeds many_or_none, 21 "seeds_total" seeds_total plain, 22 "selected_profile_id" selected_profile_id plain, 23 "sessions" sessions many_or_none, 24 "settings" settings many_or_none, 25 "shared_codex" shared_codex plain, 26 "source_fingerprint" source_fingerprint plain, 27 "terminal_bindings" terminal_bindings many_or_none, 28 "update_run" update_run plain, 29 "vents" vents many_or_none, 30 "warnings" warnings many_or_none]);
+read_object!(InitialStateMessage requires [7] reads [0 "asks" asks many_or_none, 1 "authors" authors many_or_none, 2 "bots" bots many_or_none, 3 "crew" crew many_or_none, 4 "daemon_instance_id" daemon_instance_id plain, 5 "desktops" desktops many_or_none, 6 "drafts" drafts many_or_none, 7 "event" event required, 8 "garden_beds" garden_beds many_or_none, 9 "garden_closed_counts" garden_closed_counts plain, 10 "github_hosts" github_hosts many_or_none, 11 "github_polling_off_reason" github_polling_off_reason plain, 12 "home_build" home_build plain, 13 "home_groups" home_groups many_or_none, 14 "home_machine_id" home_machine_id plain, 15 "home_name" home_name plain, 16 "outposts" outposts many_or_none, 17 "profiles" profiles many_or_none, 18 "protocol_version" protocol_version plain, 19 "prs" prs many_or_none, 20 "repos" repos many_or_none, 21 "seeds" seeds many_or_none, 22 "seeds_total" seeds_total plain, 23 "selected_profile_id" selected_profile_id plain, 24 "sessions" sessions many_or_none, 25 "settings" settings many_or_none, 26 "shared_codex" shared_codex plain, 27 "source_fingerprint" source_fingerprint plain, 28 "terminal_bindings" terminal_bindings many_or_none, 29 "update_run" update_run plain, 30 "vents" vents many_or_none, 31 "warnings" warnings many_or_none]);
 
 impl InitialStateMessage {
     #[must_use]
@@ -18138,9 +18141,11 @@ pub struct ModuleCommand {
     pub result: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub r#where: Option<String>,
 }
 
-read_object!(ModuleCommand requires [1, 3] reads [0 "args" args plain, 1 "name" name required, 2 "program" program plain, 3 "read_only" read_only required, 4 "result" result plain, 5 "title" title plain]);
+read_object!(ModuleCommand requires [1, 3] reads [0 "args" args plain, 1 "name" name required, 2 "program" program plain, 3 "read_only" read_only required, 4 "result" result plain, 5 "title" title plain, 6 "where" r#where plain]);
 pub type ModuleCommandOutcome = String;
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleCommandRunResult {
@@ -18728,12 +18733,14 @@ pub struct ModuleScreen {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub script: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub subject: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub surface: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
 }
 
-read_object!(ModuleScreen requires [1, 3] reads [0 "at" at plain, 1 "name" name required, 2 "opens" opens many_or_none, 3 "place" place required, 4 "script" script plain, 5 "surface" surface plain, 6 "title" title plain]);
+read_object!(ModuleScreen requires [1, 3] reads [0 "at" at plain, 1 "name" name required, 2 "opens" opens many_or_none, 3 "place" place required, 4 "script" script plain, 5 "subject" subject plain, 6 "surface" surface plain, 7 "title" title plain]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleScreenProgram {
     pub program: String,
@@ -18800,13 +18807,15 @@ pub struct ModuleScreenShown {
     pub script: Option<String>,
     pub shown: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub subject: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub surface: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     pub warnings: Vec<String>,
 }
 
-read_object!(ModuleScreenShown requires [1, 3, 4, 6, 9] reads [0 "at" at plain, 1 "name" name required, 2 "opens" opens many_or_none, 3 "place" place required, 4 "problems" problems many, 5 "script" script plain, 6 "shown" shown required, 7 "surface" surface plain, 8 "title" title plain, 9 "warnings" warnings many]);
+read_object!(ModuleScreenShown requires [1, 3, 4, 6, 10] reads [0 "at" at plain, 1 "name" name required, 2 "opens" opens many_or_none, 3 "place" place required, 4 "problems" problems many, 5 "script" script plain, 6 "shown" shown required, 7 "subject" subject plain, 8 "surface" surface plain, 9 "title" title plain, 10 "warnings" warnings many]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleShowResult {
     pub commands: Vec<ModuleCommand>,

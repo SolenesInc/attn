@@ -3,6 +3,7 @@ use attn_markdown::nested::{Nested, deep};
 use attn_rt::golang::{float, quote, tolerant_text};
 
 use super::manifest::{Error, codes, refused};
+use super::values::{AttnKind, read_resolved_tagged};
 use crate::toml_read::Data;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -12,6 +13,8 @@ pub enum TypeKind {
     Integer,
     Number,
     Boolean,
+    File,
+    Folder,
     List,
     Table,
 }
@@ -23,8 +26,18 @@ impl TypeKind {
             TypeKind::Integer => "integer",
             TypeKind::Number => "number",
             TypeKind::Boolean => "boolean",
+            TypeKind::File => "file",
+            TypeKind::Folder => "folder",
             TypeKind::List => "list",
             TypeKind::Table => "table",
+        }
+    }
+
+    pub fn attn_kind(self) -> Option<AttnKind> {
+        match self {
+            TypeKind::File => Some(AttnKind::File),
+            TypeKind::Folder => Some(AttnKind::Folder),
+            _ => None,
         }
     }
 }
@@ -43,7 +56,7 @@ pub struct Field {
     pub field_type: Type,
 }
 
-const TYPE_FORMS: &str = r#""string", "integer", "number", "boolean", a list such as ["string"], or a table of names to types"#;
+const TYPE_FORMS: &str = r#""string", "integer", "number", "boolean", "file", "folder", a list such as ["string"], or a table of names to types"#;
 
 pub(super) fn parse_type(at: &str, raw: &Data) -> (Type, Vec<String>) {
     match raw {
@@ -53,6 +66,8 @@ pub(super) fn parse_type(at: &str, raw: &Data) -> (Type, Vec<String>) {
                 TypeKind::Integer,
                 TypeKind::Number,
                 TypeKind::Boolean,
+                TypeKind::File,
+                TypeKind::Folder,
             ]
             .into_iter()
             .find(|kind| kind.text() == declared);
@@ -168,6 +183,75 @@ fn parse_table(at: &str, declared: &crate::toml_read::Table) -> (Type, Vec<Strin
 }
 
 impl Type {
+    pub fn file() -> Type {
+        Type {
+            kind: TypeKind::File,
+            ..Type::default()
+        }
+    }
+
+    pub fn folder() -> Type {
+        Type {
+            kind: TypeKind::Folder,
+            ..Type::default()
+        }
+    }
+
+    pub fn takes_located(&self) -> bool {
+        deep(|| match self.kind {
+            TypeKind::File | TypeKind::Folder => true,
+            TypeKind::List => self.of.as_deref().is_some_and(Type::takes_located),
+            TypeKind::Table => self
+                .fields
+                .iter()
+                .any(|field| field.field_type.takes_located()),
+            _ => false,
+        })
+    }
+
+    pub fn located_in<'a>(
+        &'a self,
+        at: &str,
+        value: &'a Value,
+    ) -> Vec<(String, AttnKind, &'a Value)> {
+        let mut out = Vec::new();
+        self.collect_located(at, value, &mut out);
+        out
+    }
+
+    fn collect_located<'a>(
+        &'a self,
+        at: &str,
+        value: &'a Value,
+        out: &mut Vec<(String, AttnKind, &'a Value)>,
+    ) {
+        deep(|| match self.kind {
+            TypeKind::File => out.push((at.to_owned(), AttnKind::File, value)),
+            TypeKind::Folder => out.push((at.to_owned(), AttnKind::Folder, value)),
+            TypeKind::List => {
+                if let (Value::Array(items), Some(of)) = (value, &self.of) {
+                    for (i, item) in items.iter().enumerate() {
+                        of.collect_located(&format!("{at}[{i}]"), item, out);
+                    }
+                }
+            }
+            TypeKind::Table => {
+                if let Value::Object(fields) = value {
+                    for field in &self.fields {
+                        if let Some(given) = fields.get(&field.name) {
+                            field.field_type.collect_located(
+                                &format!("{at}.{}", field.name),
+                                given,
+                                out,
+                            );
+                        }
+                    }
+                }
+            }
+            _ => {}
+        });
+    }
+
     /// The type as module.toml writes it.
     pub fn declared(&self) -> Value {
         deep(|| match (self.kind, &self.of) {
@@ -288,6 +372,12 @@ impl Type {
             TypeKind::Boolean => matches!(value, Value::Bool(_)),
             TypeKind::Number => number_of(value).is_some(),
             TypeKind::Integer => number_of(value).is_some_and(|number| number == number.trunc()),
+            TypeKind::File => {
+                read_resolved_tagged(value).is_some_and(|tagged| tagged.kind == AttnKind::File)
+            }
+            TypeKind::Folder => {
+                read_resolved_tagged(value).is_some_and(|tagged| tagged.kind == AttnKind::Folder)
+            }
             TypeKind::List | TypeKind::Table => false,
         }
     }
@@ -310,6 +400,9 @@ fn number_of(value: &Value) -> Option<f64> {
 fn json_noun(value: &Value) -> String {
     if let Some(number) = number_of(value) {
         return format!("the number {}", float(number));
+    }
+    if let Some(tagged) = read_resolved_tagged(value) {
+        return format!("a {}", tagged.kind.text());
     }
     match value {
         Value::Null => "null",

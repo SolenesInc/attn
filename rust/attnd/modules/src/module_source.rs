@@ -180,6 +180,10 @@ pub fn module_screen(screen: &modules::Screen) -> ModuleScreen {
         title: filled(&screen.title),
         at: screen.at.map(|at| at.text().into()),
         opens: (!screen.opens.is_empty()).then(|| screen.opens.clone()),
+        subject: screen
+            .subject
+            .as_ref()
+            .and_then(|subject| serde_json::from_str(&subject.declared().to_string()).ok()),
     }
 }
 
@@ -754,6 +758,7 @@ impl Daemon {
                 place: declared.place,
                 at: declared.at,
                 opens: declared.opens,
+                subject: declared.subject,
                 shown: state.shown,
                 problems: state.problems,
                 warnings: state.warnings,
