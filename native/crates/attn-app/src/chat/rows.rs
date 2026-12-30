@@ -127,6 +127,7 @@ pub(super) fn build(
     };
     let failed = super::failure::of_row(state, session, &item.row);
     let error_open = (failed.as_ref()).is_some_and(|failed| failed.is_open(tile, session));
+    let bare_compaction_failed = super::failure::hides_compaction_reason(state, session, &item.row);
     let drawn_pictures =
         (text(item.row.value(), "text").contains("![")).then_some(state.pictures.revision);
     let sent = match item.row.kind() {
@@ -145,7 +146,12 @@ pub(super) fn build(
         (tall, shown_whole, item.within.is_some()),
         standing.clone(),
         (card_selected, pick, can_go_yolo),
-        (made.clone(), failed.clone(), error_open),
+        (
+            made.clone(),
+            failed.clone(),
+            error_open,
+            bare_compaction_failed,
+        ),
         (width_key, copied),
         (ids.clone(), drawn_pictures),
         doc,
@@ -191,6 +197,7 @@ pub(super) fn build(
                 can_go_yolo,
                 made: made.as_ref(),
                 failed: failed.as_ref().map(|failed| (failed, error_open)),
+                bare_compaction_failed,
                 standing: standing.as_ref(),
                 reason: reason.as_ref(),
                 sent,
@@ -314,6 +321,7 @@ struct RowCtx<'a> {
     can_go_yolo: bool,
     made: Option<&'a super::approval::Made>,
     failed: Option<(&'a Failure, bool)>,
+    bare_compaction_failed: bool,
     standing: Option<&'a Standing>,
     reason: Option<&'a rune::TextEdit>,
     sent: Vec<attn_protocol::ChatPicture>,
@@ -440,7 +448,10 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
         Some(RowKind::Work) => work(value, ctx.open, ctx.reading, t),
         Some(RowKind::Notice) => match compaction(ctx.row) {
             Some(stage) => chat_compaction(
-                text(value, "text").to_owned(),
+                match ctx.bare_compaction_failed {
+                    true => "Compaction failed".to_owned(),
+                    false => text(value, "text").to_owned(),
+                },
                 value
                     .get("at")
                     .and_then(Value::as_i64)

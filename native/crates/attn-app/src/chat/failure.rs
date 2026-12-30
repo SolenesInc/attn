@@ -411,8 +411,15 @@ fn worded(
         ),
         _ => ("Something went wrong".to_owned(), Vec::new(), true),
     };
-    let details =
-        Some(told.details.to_owned()).filter(|details| !details.is_empty() && *details != sentence);
+    let is_over = left || limit_is_over || is_fixed;
+    let details = match (stands && told.kind == "context_full" && !is_over)
+        .then(|| compaction_failure_since_end(chat))
+        .flatten()
+    {
+        Some(why) => Some(why.to_owned()),
+        None => Some(told.details.to_owned())
+            .filter(|details| !details.is_empty() && *details != sentence),
+    };
     Some(Failure {
         row: None,
         sentence,
@@ -420,11 +427,49 @@ fn worded(
         details,
         folds,
         steps,
-        is_over: left || limit_is_over || is_fixed,
+        is_over,
         marks_chat: stands,
         keyed: !talk::is_away(state, session) && talk::attempted_pick(state, session).is_none(),
         closes: Closes::Failure,
     })
+}
+
+fn compaction_failure_since_end(chat: &Chat) -> Option<&str> {
+    (chat.rows().rev())
+        .take_while(|row| row.kind() != Some(RowKind::End))
+        .find_map(|row| {
+            (row.kind() == Some(RowKind::Notice)
+                && row.value().get("event").and_then(Value::as_str) == Some("compaction_failed"))
+            .then(|| {
+                row.value()
+                    .get("text")
+                    .and_then(Value::as_str)
+                    .and_then(|text| text.strip_prefix("Compaction failed: "))
+                    .map(str::trim)
+                    .filter(|why| !why.is_empty())
+            })
+            .flatten()
+        })
+}
+
+pub(super) fn hides_compaction_reason(state: &State, session: &str, row: &Row) -> bool {
+    if row.kind() != Some(RowKind::Notice)
+        || row.value().get("event").and_then(Value::as_str) != Some("compaction_failed")
+    {
+        return false;
+    }
+    let Some(chat) = state.facts.chats.get(session) else {
+        return false;
+    };
+    let Some(end) = failed_end(&state.facts, session) else {
+        return false;
+    };
+    if said(end.value(), "kind") != "context_full" || standing(state, session).is_none() {
+        return false;
+    }
+    (chat.rows().rev())
+        .take_while(|r| r.id() != end.id())
+        .any(|r| r.id() == row.id())
 }
 
 pub(super) fn reached<'a>(

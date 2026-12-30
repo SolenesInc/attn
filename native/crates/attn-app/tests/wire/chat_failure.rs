@@ -1217,3 +1217,58 @@ fn stopping_state_counts_in_quiet_colour_disables_stop_and_hides_interrupted_unt
     world.advance(Duration::from_secs(2));
     assert!(world.runtime_is_at_rest(), "idle chat must not repaint");
 }
+
+#[test]
+fn failed_compact_moves_reason_to_standing_context_full_details_and_keeps_it_without_card() {
+    let why = "Not enough room to write a summary";
+    let compaction_notice = json!({
+        "_tag": "notice",
+        "id": "compact-fail",
+        "entry": 91,
+        "event": "compaction_failed",
+        "text": format!("Compaction failed: {why}"),
+    });
+    let mut world = start_as(with_two_providers("ready"), failed_session("context_full"));
+    let end = ended(told(
+        "context_full",
+        json!({"details": "Prompt is too long"}),
+    ));
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(json!([said(), end, compaction_notice.clone()]), on_north()),
+    );
+    assert!(
+        says(&world, "Compaction failed") && !says(&world, why),
+        "divider should say only Compaction failed while card stands: {}",
+        world.screen()
+    );
+    assert!(has(&world, &format!("{CARD}.compact")));
+    click(&mut world, &format!("{CARD}.details"));
+    assert_eq!(
+        named(&world, &format!("{CARD}.error")).as_deref(),
+        Some(why),
+        "standing context_full Details should show compaction failure reason: {}",
+        world.screen()
+    );
+
+    let mut healthy = start_as(
+        with_two_providers("ready"),
+        Session {
+            state: "idle".into(),
+            ..Default::default()
+        },
+    );
+    emit(
+        &mut healthy,
+        1,
+        true,
+        timeline(json!([said(), compaction_notice]), on_north()),
+    );
+    assert!(
+        says(&healthy, &format!("Compaction failed: {why}")),
+        "without a standing card, compaction_failed line keeps its reason: {}",
+        healthy.screen()
+    );
+}
