@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: module outpost tests still sent untagged file subjects",
+  "at": "2026-12-30T21:23:13.957Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52835103405",
+  "repairs": "89ab234695"
+}
