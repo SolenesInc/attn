@@ -109,6 +109,8 @@ pub struct Outcome {
     run: Option<String>,
     result: Option<Data>,
     answered: Rc<Cell<bool>>,
+    /// Set too when what ended is a change that the screen saved.
+    saved: Option<Rc<Cell<bool>>>,
 }
 
 impl Outcome {
@@ -149,6 +151,9 @@ impl Outcome {
                     fields.insert("result".to_owned(), result);
                 }
                 self.answered.set(true);
+                if let Some(saved) = &self.saved {
+                    saved.set(true);
+                }
                 done.complete(Data::Map(fields));
             }
             Some(Done::Surface(done)) => done(outcome, reason),
@@ -319,6 +324,8 @@ struct Tile<K> {
     asks_drawn: Cell<Option<u64>>,
     place_drawn: Cell<Option<u64>>,
     answered: Rc<Cell<bool>>,
+    /// An answer that waits is to a change that the screen saved.
+    saved: Rc<Cell<bool>>,
     shown: Cell<bool>,
     hidden_at: Cell<f64>,
     away: Cell<Option<f64>>,
@@ -335,6 +342,13 @@ struct Tile<K> {
 impl<K> Tile<K> {
     fn running(&self) -> bool {
         matches!(*self.life.borrow(), Life::Running)
+    }
+
+    /// Whether this tile hears that a change was saved soon enough after it was hidden to earn it a
+    /// turn, in which it saves the rest.
+    fn finishes(&self, now: f64) -> bool {
+        let hidden_for = now - self.hidden_at.get();
+        self.saved.get() && (self.shown.get() || hidden_for <= fences::FINISH_HIDDEN_S)
     }
 
     /// The `ui.keys` that can hear a key with the keyboard where `tx` says, innermost first: those
@@ -926,6 +940,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             asks_drawn: Cell::default(),
             place_drawn: Cell::default(),
             answered: Rc::default(),
+            saved: Rc::default(),
             shown: Cell::new(true),
             hidden_at: Cell::new(0.0),
             away: Cell::new(None),
@@ -1061,7 +1076,8 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
     /// `update_ms` of the drawing thread, then gives the tiles in `shown` their turns inside
     /// [`fences::TILE_SLICE_MS`]. A tile in debt skips turns, so the app keeps its frame and
     /// the tile's own rate drops: only the answer to a command it ran earns it a turn then, at most
-    /// one each [`fences::ANSWER_EVERY_S`]. No tile outside `shown` runs an entry.
+    /// one each [`fences::ANSWER_EVERY_S`]. A tile outside `shown` runs an entry only when a
+    /// change it saved is answered within [`fences::FINISH_HIDDEN_S`] of its hiding.
     pub fn follow(
         &mut self,
         shown: &HashSet<K>,
@@ -1082,11 +1098,16 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         for tile in &tiles {
             tile.account.borrow_mut().turn &= same_frame;
         }
-        self.charge_update(&tiles, shown, update_ms, now, &mut follow);
+        let turning: HashSet<K> = (tiles.iter())
+            .filter(|tile| shown.contains(&*tile.key.borrow()) || tile.finishes(now))
+            .map(|tile| tile.key.borrow().clone())
+            .collect();
+        self.charge_update(&tiles, &turning, update_ms, now, &mut follow);
         for tile in &tiles {
             let here = shown.contains(&*tile.key.borrow());
             if here && !tile.shown.get() {
                 tile.away.set(Some(now - tile.hidden_at.get()));
+                tile.last_frame.set(None);
             }
             if !here && tile.shown.get() {
                 tile.hidden_at.set(now);
@@ -1099,7 +1120,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         }
         let mut cheapest_first: Vec<&Rc<Tile<K>>> = tiles
             .iter()
-            .filter(|tile| shown.contains(&*tile.key.borrow()) && tile.running())
+            .filter(|tile| turning.contains(&*tile.key.borrow()) && tile.running())
             .collect();
         cheapest_first.sort_by(|a, b| {
             a.account
@@ -1150,6 +1171,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                 }
             }
             tile.answered.set(false);
+            tile.saved.set(false);
             follow.changed |= tile.owes_draw.take();
             let script = tile.script.borrow().clone();
             if let Some(away) = tile.away.take() {
@@ -1285,7 +1307,6 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                 owner: call.owner,
                 command: call.command,
                 args: call.args,
-                write: call.write,
                 agent: call.agent,
                 pressed: call.pressed,
                 outcome: Outcome {
@@ -1293,7 +1314,9 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                     run: None,
                     result: None,
                     answered: tile.answered.clone(),
+                    saved: call.write.is_some().then(|| tile.saved.clone()),
                 },
+                write: call.write,
             }));
         }
         called
@@ -1697,7 +1720,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
     fn charge_update(
         &self,
         tiles: &[Rc<Tile<K>>],
-        shown: &HashSet<K>,
+        turning: &HashSet<K>,
         update_ms: f64,
         now: f64,
         follow: &mut Follow<K>,
@@ -1716,7 +1739,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             .iter()
             .zip(&caused)
             .filter(|(tile, ms)| {
-                shown.contains(&*tile.key.borrow())
+                turning.contains(&*tile.key.borrow())
                     && tile.running()
                     && (tile.doors.borrow().animate || **ms > 0.0)
             })
@@ -1725,7 +1748,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         for (tile, ms) in tiles.iter().zip(caused) {
             tile.script.borrow().begin_frame();
             let mut account = tile.account.borrow_mut();
-            if shown.contains(&*tile.key.borrow()) {
+            if turning.contains(&*tile.key.borrow()) {
                 let charged_ms = if script_ms > 0.0 {
                     (update_ms * ms / script_ms).min(fences::CHARGE_MS)
                 } else {

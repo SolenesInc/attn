@@ -5,8 +5,8 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use attn_tile::store::Change;
-use attn_tile::{Data, Report};
-use world::{Window, example, files, hostile};
+use attn_tile::{Called, Data, Report};
+use world::{FRAME, Window, example, files, hostile};
 
 const NEIGHBOR: &str = "motion";
 
@@ -548,6 +548,69 @@ fn a_forgotten_tile_is_reported_as_running_no_more() {
             warnings: vec![],
         }]
     );
+}
+
+/// Saves again on the frame after each answer, and also on every timer.
+const SAVES_ON: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local store = require("@attn/store")
+local waits = false
+attn.everyFrame(true)
+task.spawn(function()
+    while true do
+        task.wait(0.05)
+        store.put("ticks", "a", 1)
+    end
+end)
+return {
+    render = function() return ui.text("saves") end,
+    frame = function()
+        if not waits then
+            waits = true
+            task.spawn(function()
+                store.put("items", "a", 1)
+                waits = false
+            end)
+        end
+    end,
+}
+"#;
+
+fn saving(window: &mut Window) -> Vec<Called> {
+    std::mem::take(&mut window.world_mut().called)
+}
+
+#[test]
+fn a_hidden_screen_goes_on_saving_as_its_changes_are_saved_for_ten_seconds_at_most() {
+    let mut window = Window::new(&[("saves", SAVES_ON)]);
+    window.frames(2);
+    window.update(|w| w.shown.clear());
+    let mut hidden_s = 0.0;
+    let mut last_saved_at = 0.0;
+    while hidden_s < 15.0 {
+        for call in saving(&mut window) {
+            last_saved_at = hidden_s;
+            window.update(|_| call.outcome.ok());
+        }
+        window.frames(1);
+        hidden_s += FRAME;
+    }
+    assert!((9.0..=10.5).contains(&last_saved_at), "{last_saved_at}");
+}
+
+#[test]
+fn a_hidden_screen_whose_changes_are_not_answered_runs_neither_its_frames_nor_its_timers() {
+    let mut window = Window::new(&[("saves", SAVES_ON)]);
+    window.frames(2);
+    window.update(|w| w.shown.clear());
+    window.frames(2);
+    let unanswered = saving(&mut window);
+    assert!(!unanswered.is_empty());
+    let turns = window.stats("saves").turns;
+    window.frames(120);
+    assert_eq!(window.stats("saves").turns, turns);
+    assert!(saving(&mut window).is_empty());
 }
 
 const STILL: &str = r#"

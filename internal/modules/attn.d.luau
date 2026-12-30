@@ -720,7 +720,7 @@ declare attn: {
 	appendText: (key: string, text: string) -> boolean,
 	canvas: (key: string) -> Canvas, -- the drawing of the screen's ui.canvas part with that key (at most 16 canvases)
 	video: (key: string) -> Video, -- controls and reads the ui.video part with that key
-	everyFrame: (on: boolean) -> (), -- while on and the screen is shown, calls exported frame(dt); return true only when parts must rebuild
+	everyFrame: (on: boolean) -> (), -- while on and the screen is shown, calls exported frame(dt); return true only when parts must rebuild. For 10 s after the screen is hidden, each answer to store.put or store.remove still runs its task and one frame
 	keyHeld: (name: string) -> boolean, -- true while a key listed in ui.keys is held and the screen has focus (case-insensitive)
 }
 

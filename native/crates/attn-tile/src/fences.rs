@@ -20,6 +20,9 @@ pub(crate) const TILE_SLICE_MS: f64 = 8.0;
 /// (module-rows-branch.md, s-berm8f). At 0, a costly screen that asks again on every answer
 /// earned a turn on every frame, 120 in 2 s.
 pub(crate) const ANSWER_EVERY_S: f64 = 0.1;
+/// How long the answers to changes a screen saved still earn it turns once it is hidden, so that
+/// it saves the rest. Nothing else gives a hidden screen a turn.
+pub(crate) const FINISH_HIDDEN_S: f64 = 10.0;
 /// The drawing thread's time a turn spends placing a screen's waiting items, the rest of the
 /// slice left to the rows it moves and a collector step: a turn of the Sessions module's first load
 /// of 1,000 agents takes 6.0 ms at p99 and 6.5 ms at worst on an M5 (`measure shipped`, 2026-12-23).
