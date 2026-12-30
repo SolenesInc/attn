@@ -236,6 +236,18 @@ impl Talk {
         (self.pending_sends.in_flight()).is_some_and(|flight| flight.dispatched)
     }
 
+    pub(super) fn has_pending_sends(&self) -> bool {
+        self.pending_sends.has_pending()
+    }
+
+    pub(super) fn left_profile(&mut self) -> Option<String> {
+        let dispatched = (self.pending_sends.in_flight())
+            .filter(|flight| flight.dispatched)
+            .map(|flight| flight.id.clone());
+        self.pending_sends.on_disconnected();
+        dispatched
+    }
+
     /// A composer with `draft` and the pictures and files of this one.
     pub(super) fn with_draft(&self, draft: TextEdit) -> Talk {
         Talk {
@@ -256,6 +268,7 @@ impl Talk {
             false => Message::default(),
         };
         let mine = std::mem::replace(self, held);
+        self.pending_sends.take_over(mine.pending_sends);
         self.uploading.extend(mine.uploading);
         self.awaiting_uploads.extend(mine.awaiting_uploads);
         self.seen_failure = mine.seen_failure.or(self.seen_failure.take());
@@ -1296,6 +1309,15 @@ fn stop_guarded(state: &State, session: &str) -> bool {
 }
 
 fn flush_sends(state: &mut State, session: &str, tx: &mut Tx) {
+    let selected = &state.facts.profiles.selected;
+    if !state
+        .facts
+        .sessions
+        .iter()
+        .any(|s| s.id == session && (s.profile_id.is_empty() || s.profile_id == *selected))
+    {
+        return;
+    }
     let request_id = state.next_request_id();
     let Some((request, message)) = talk_of(state, session)
         .pending_sends

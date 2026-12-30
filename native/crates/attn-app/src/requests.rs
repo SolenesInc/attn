@@ -230,6 +230,10 @@ impl<S> Requests<S> {
         })
     }
 
+    pub(crate) fn forget(&mut self, id: &str) {
+        self.waiting.remove(id);
+    }
+
     pub(crate) fn unanswerable(&mut self, on: attn_client::Reach) -> Vec<Then<S>> {
         self.unanswerable_matched(on)
             .into_iter()

@@ -806,16 +806,36 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
         chats.revision += 1;
         state.daemon.close_chat(&session);
     }
+    let mut left_requests = Vec::new();
     if state.facts.connection == attn_client::Connection::Connected {
         let sessions = &state.facts.sessions;
+        let selected = &state.facts.profiles.selected;
         let copies = state.shared.draft_copies();
         chats.talks.retain(|talking, talk| {
-            let open = sessions.iter().any(|s| s.id == *talking);
-            if !open && talk.kept_in() == state.facts.profiles.selected {
+            let open = sessions.iter().any(|s| {
+                s.id == *talking && (s.profile_id.is_empty() || s.profile_id == *selected)
+            });
+            if open {
+                return true;
+            }
+            if talk.has_pending_sends() {
+                if !talk.kept_in().is_empty()
+                    && talk.kept_in() != *selected
+                    && let Some(id) = talk.left_profile()
+                {
+                    left_requests.push(id);
+                }
+                return true;
+            }
+            if talk.kept_in() == *selected {
                 talk.chat_closed(copies, talking);
             }
-            open
+            false
         });
+    }
+    for id in left_requests {
+        state.requests.forget(&id);
+        state.shared.release_request(&id);
     }
     let mut to_unfold: Vec<(String, String)> = Vec::new();
     let mut arrived: Vec<String> = Vec::new();
@@ -838,6 +858,17 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
             chats.revision += 1;
         }
         let talk = chats.talks.entry(session.clone()).or_default();
+        if talk.keeping.profile.is_empty()
+            && let Some(profile) = state
+                .facts
+                .sessions
+                .iter()
+                .find(|s| s.id == session)
+                .map(|s| s.profile_id.as_str())
+                .filter(|p| !p.is_empty())
+        {
+            talk.keeping.profile = profile.to_owned();
+        }
         if let Some(chat) = state.facts.chats.get(&session) {
             talk.follow_place(chat);
             let showing = talk.showing();

@@ -1,9 +1,12 @@
 use std::path::Path;
 use std::time::Duration;
 
-use attn_protocol::{ChatDraft, Draft, InitialStateMessage, Session};
+use attn_protocol::{
+    ChatDraft, Desktop, Draft, InitialStateMessage, Profile, ProfileArrangementChangedMessage,
+    Session, SessionsUpdatedMessage,
+};
 use attn_testkit::tree::{pane, row as split};
-use attn_testkit::{Answer, Daemon, Target, World};
+use attn_testkit::{Answer, Daemon, Target, World, message};
 use serde_json::{Value, json};
 
 use super::chat_pictures::{attached, composed, paste, png, sends, taken};
@@ -478,4 +481,160 @@ fn go_offline(world: &mut World) {
 fn press_send(world: &mut World) {
     world.gesture(|app| app.click(Target::key("tile.c.chat.send")));
     world.settle();
+}
+
+#[test]
+fn a_message_in_flight_or_queued_survives_a_profile_switch() {
+    let (held, data) = (Drafts::default(), tempfile::tempdir().unwrap());
+    let base = chat_state(chat_session(None));
+    let work_profile = base.profiles.as_ref().unwrap()[0].clone();
+    let work_desktop = base.desktops.clone().unwrap();
+    let side_profile = Profile {
+        id: "side".into(),
+        name: "Side".into(),
+        current_desktop_id: "side-d1".into(),
+        revision: 1,
+        ..Profile::default()
+    };
+    let daemon = Daemon::scripted();
+    let mut world = launch_with(daemon, &held, data.path(), chat_session(None), |state| {
+        InitialStateMessage {
+            profiles: Some(vec![work_profile.clone(), side_profile.clone()]),
+            ..state
+        }
+    });
+    world.daemon.answer_in_turn(
+        "chat_send",
+        [
+            Answer::Hold,
+            Answer::Reply(talked()),
+            Answer::Reply(talked()),
+        ],
+    );
+
+    write(&mut world, "first before switch");
+    press_send(&mut world);
+    write(&mut world, "second queued");
+    press_send(&mut world);
+    let before = world.daemon.sent_of("chat_send");
+    assert_eq!(before.len(), 1);
+    let first_id = before[0]["request_id"].clone();
+
+    world.daemon.emit(message(ProfileArrangementChangedMessage {
+        profile: side_profile,
+        desktops: vec![Desktop {
+            id: "side-d1".into(),
+            profile_id: "side".into(),
+            ..Desktop::default()
+        }],
+        ..ProfileArrangementChangedMessage::new()
+    }));
+    world.daemon.emit(message(SessionsUpdatedMessage {
+        sessions: Some(Vec::new()),
+        ..SessionsUpdatedMessage::new()
+    }));
+    world.settle();
+    assert_eq!(
+        world.daemon.sent_of("chat_send").len(),
+        1,
+        "must not send profile work's messages while profile side is selected"
+    );
+
+    world.daemon.emit(message(ProfileArrangementChangedMessage {
+        profile: work_profile,
+        desktops: work_desktop,
+        ..ProfileArrangementChangedMessage::new()
+    }));
+    world.daemon.emit(message(SessionsUpdatedMessage {
+        sessions: Some(vec![chat_session(None)]),
+        ..SessionsUpdatedMessage::new()
+    }));
+    world.settle();
+
+    let after = world.daemon.sent_of("chat_send");
+    assert_eq!(
+        after.len(),
+        3,
+        "first must resend under its request id and second must follow once back on profile work"
+    );
+    assert_eq!(after[1]["request_id"], first_id);
+    assert_eq!(after[1]["text"], "first before switch");
+    assert_eq!(after[2]["text"], "second queued");
+    assert_ne!(after[2]["request_id"], first_id);
+}
+
+#[test]
+fn messages_sent_in_a_pop_out_survive_handover_from_the_main_window() {
+    let (held, data) = (Drafts::default(), tempfile::tempdir().unwrap());
+    let daemon = Daemon::scripted();
+    let mut world = launch(daemon, &held, data.path());
+    world.daemon.answer_in_turn(
+        "chat_send",
+        [Answer::Hold, Answer::Hold, Answer::Reply(talked())],
+    );
+
+    write(&mut world, "from main");
+    press_send(&mut world);
+    write(&mut world, "draft on main");
+    assert_eq!(world.daemon.sent_of("chat_send").len(), 1);
+    let main_req = world.daemon.sent_of("chat_send")[0]["request_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let window = pop_out(&mut world);
+    world.tile_gesture(&window, |app| {
+        app.click(Target::key("tile.c.chat.composer"));
+        app.type_text("first in pop-out");
+    });
+    world.tile_gesture(&window, |app| app.click(Target::key("tile.c.chat.send")));
+    world.settle();
+    world.tile_gesture(&window, |app| {
+        app.click(Target::key("tile.c.chat.composer"));
+        app.type_text("second in pop-out");
+    });
+    world.tile_gesture(&window, |app| app.click(Target::key("tile.c.chat.send")));
+    world.settle();
+
+    assert_eq!(world.daemon.sent_of("chat_send").len(), 2);
+    let pop_req = world.daemon.sent_of("chat_send")[1]["request_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let mut main_done = talked();
+    main_done["request_id"] = json!(main_req);
+    world.daemon.emit(main_done);
+    world.settle();
+
+    assert_eq!(composed_in(&world, &window), "draft on main");
+    let pop_tray = |world: &World, item: usize| -> Vec<String> {
+        world
+            .tile_screen(&window)
+            .descendants(Target::key(format!("tile.c.chat.queue_tray.{item}")))
+            .iter()
+            .filter_map(|node| node.name.clone().or(node.value.clone()))
+            .collect()
+    };
+    assert_eq!(pop_tray(&world, 0), ["Sending", "first in pop-out"]);
+    assert_eq!(pop_tray(&world, 1), ["Queued", "second in pop-out"]);
+
+    let mut pop_done = talked();
+    pop_done["request_id"] = json!(pop_req);
+    world.daemon.emit(pop_done);
+    world.settle();
+
+    let sent = world.daemon.sent_of("chat_send");
+    assert_eq!(
+        sent.len(),
+        3,
+        "pop-out's queued second message must still send after main hands over its Talk"
+    );
+    assert_eq!(sent[2]["text"], "second in pop-out");
+    assert!(
+        world
+            .tile_screen(&window)
+            .find(Target::key("tile.c.chat.queue_tray"))
+            .is_none()
+    );
 }

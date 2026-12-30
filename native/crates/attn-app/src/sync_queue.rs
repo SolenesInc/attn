@@ -80,6 +80,28 @@ impl<Op> PendingMutations<Op> {
         std::mem::take(&mut self.queued)
     }
 
+    pub(crate) fn take_over(&mut self, mut newer: Self) {
+        if !self.has_pending() {
+            *self = newer;
+            return;
+        }
+        if newer.in_flight.as_ref().is_some_and(|f| f.dispatched) {
+            let mut older = VecDeque::new();
+            if let Some(flight) = self.in_flight.take() {
+                older.push_back(flight.op);
+            }
+            older.append(&mut self.queued);
+            older.append(&mut newer.queued);
+            newer.queued = older;
+            *self = newer;
+            return;
+        }
+        if let Some(flight) = newer.in_flight.take() {
+            self.queued.push_back(flight.op);
+        }
+        self.queued.append(&mut newer.queued);
+    }
+
     pub(crate) fn last_error(&self) -> Option<&str> {
         self.last_error.as_deref()
     }
