@@ -438,6 +438,32 @@ impl Page {
         self.index_of(agents_tab(&self.id)).unwrap_or(self.shown)
     }
 
+    fn insert(&mut self, index: usize, tab: Tab, opener_url: Option<&str>) {
+        let acting_id = self.next_id;
+        self.next_id += 1;
+        self.tabs.insert(
+            index,
+            TabPage {
+                id: tab.id,
+                acting_id,
+                url: tab.url,
+                title: tab.title,
+                name: tab.name,
+                pinned: tab.pinned,
+                asked: false,
+                opener: None,
+                opener_url: opener_url.map(str::to_owned),
+                kept: None,
+                made: None,
+                waiting: Vec::new(),
+                document: Document::default(),
+            },
+        );
+        if index <= self.shown {
+            self.shown += 1;
+        }
+    }
+
     fn told(&self) -> Heard {
         let followed: Vec<_> = (self.tabs.iter())
             .map(|tab| Followed {
@@ -1589,26 +1615,19 @@ impl BrowserHost for ChromiumHost {
         };
         let index = {
             let mut page = shared.borrow_mut();
-            let acting_id = page.next_id;
-            page.next_id += 1;
-            page.tabs.push(TabPage {
-                id: tab.id,
-                acting_id,
-                url: tab.url,
-                title: tab.title,
-                name: tab.name,
-                pinned: tab.pinned,
-                asked: false,
-                opener: None,
-                opener_url: opener_url.map(str::to_owned),
-                kept: None,
-                made: None,
-                waiting: Vec::new(),
-                document: Document::default(),
-            });
-            page.tabs.len() - 1
+            let index = page.tabs.len();
+            page.insert(index, tab, opener_url);
+            index
         };
         make(shared, index);
+        tell(shared.borrow().told());
+    }
+
+    fn insert_tab(&mut self, page: &PageId, index: usize, tab: Tab) {
+        let Some(shared) = &self.page(page) else {
+            return;
+        };
+        shared.borrow_mut().insert(index, tab, None);
         tell(shared.borrow().told());
     }
 

@@ -99,6 +99,12 @@ fn dispatch_surface(state: &mut State, action: &Action, tx: &mut Tx) -> Option<O
             crate::browser::new_tab(state, &page, tx);
             Some(Outcome::Ran)
         }
+        Action::BrowserReopenTab => {
+            let keys = crate::browser::tile_with_keys(state, tx);
+            Some(Outcome::from_bool(crate::browser::closed::reopen_last(
+                state, keys, tx,
+            )))
+        }
         Action::BrowserFind => Some(Outcome::from_bool(crate::browser::find::open_in_front(
             state, tx,
         ))),

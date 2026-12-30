@@ -5053,6 +5053,7 @@ struct NoPages;
 impl browser::BrowserHost for NoPages {
     fn open(&mut self, _: &PageId, _: &str, _: &[browser::Tab], _: usize) {}
     fn open_tab(&mut self, _: &PageId, _: browser::Tab) {}
+    fn insert_tab(&mut self, _: &PageId, _: usize, _: browser::Tab) {}
     fn tabs(&self, _: &PageId) -> Option<browser::OpenTabs> {
         None
     }

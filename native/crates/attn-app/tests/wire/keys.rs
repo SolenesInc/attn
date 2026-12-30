@@ -166,7 +166,10 @@ fn needs_no_terminal(action: &Action) -> bool {
 
 /// Whether `action` runs only from a browser tile, whose tests press its keys.
 fn needs_a_browser_tile(action: &Action) -> bool {
-    matches!(action, Action::BrowserNewTab | Action::BrowserFind)
+    matches!(
+        action,
+        Action::BrowserNewTab | Action::BrowserReopenTab | Action::BrowserFind
+    )
 }
 
 #[test]

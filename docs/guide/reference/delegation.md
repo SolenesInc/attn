@@ -458,7 +458,8 @@ A seed with other seeds is called a plot. Agents tend a seed to take it,
 harvest it to complete it, wither it to drop it, and park it to put it on hold.
 
 Cmd+Shift+T (Ctrl+Alt+G on Linux) opens the garden, with every seed and where it
-stands.
+stands. While a browser tile has the keyboard, Cmd+Shift+T reopens a closed tab
+instead.
 
 Agents work the garden with `attn seed`: `plant`, `tend`, `park`, `harvest`,
 `wither`, `replant`, `note`, `show` and `ls` are the everyday verbs.

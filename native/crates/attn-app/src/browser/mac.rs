@@ -217,6 +217,25 @@ impl TabViews {
         id
     }
 
+    fn insert(&mut self, index: usize, tab: super::Tab) {
+        let acting_id = self.alloc_id();
+        self.tabs.insert(
+            index,
+            TabView {
+                id: tab.id,
+                acting_id,
+                url: tab.url,
+                title: tab.title,
+                name: tab.name,
+                pinned: tab.pinned,
+                web: None,
+            },
+        );
+        if index <= self.shown {
+            self.shown += 1;
+        }
+    }
+
     fn told(&self) -> Vec<super::Tab> {
         (self.tabs.iter())
             .map(|tab| super::Tab {
@@ -633,21 +652,17 @@ impl BrowserHost for WebKitHost {
         if shown.artifact {
             return tell(Heard::OpenExternal { url: tab.url });
         }
-        let index = {
-            let mut tabs = shown.tabs.borrow_mut();
-            let acting_id = tabs.alloc_id();
-            tabs.tabs.push(TabView {
-                id: tab.id,
-                acting_id,
-                url: tab.url,
-                title: tab.title,
-                name: tab.name,
-                pinned: tab.pinned,
-                web: None,
-            });
-            tabs.tabs.len() - 1
-        };
+        let index = shown.tabs.borrow().tabs.len();
+        shown.tabs.borrow_mut().insert(index, tab);
         self.loaded(shown, index);
+        tell_tabs(page, &shown.tabs.borrow());
+    }
+
+    fn insert_tab(&mut self, page: &PageId, index: usize, tab: super::Tab) {
+        let Some(shown) = self.pages.get(page) else {
+            return;
+        };
+        shown.tabs.borrow_mut().insert(index, tab);
         tell_tabs(page, &shown.tabs.borrow());
     }
 

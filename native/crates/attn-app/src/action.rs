@@ -351,6 +351,7 @@ actions! {
     UiResetFontSize = "ui.resetFontSize", App, "Reset font size";
     BrowserOpenTile = "browser.openTile", App, "Open the browser";
     BrowserNewTab = "browser.newTab", App, "New browser tab";
+    BrowserReopenTab = "browser.reopenTab", App, "Reopen closed tab";
     BrowserFind = "browser.find", App, "Find in the browser page";
     BrowserPreviousTab = "browser.previousTab", App, "Show the browser's previous tab";
     BrowserNextTab = "browser.nextTab", App, "Show the browser's next tab";
@@ -400,6 +401,7 @@ impl Action {
                 Action::FileOpen
                     | Action::BrowserOpenTile
                     | Action::BrowserNewTab
+                    | Action::BrowserReopenTab
                     | Action::BrowserFind
                     | Action::BrowserPreviousTab
                     | Action::BrowserNextTab

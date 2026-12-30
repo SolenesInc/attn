@@ -1088,6 +1088,11 @@ fn close(state: &mut State, tx: &mut Tx) {
 const CLOSE_REFUSED: &str = "Could not close that tile";
 
 pub(crate) fn remove_tile(state: &mut State, desktop_id: String, leaf_id: String, tx: &mut Tx) {
+    let page = attn_client::TileKey {
+        desktop: desktop_id.clone(),
+        tile: leaf_id.clone(),
+    };
+    let closed = crate::browser::closed::tile(state, &page);
     state.act(
         |request_id| DesktopRemoveLeafMessage {
             request_id,
@@ -1096,7 +1101,7 @@ pub(crate) fn remove_tile(state: &mut State, desktop_id: String, leaf_id: String
             ..DesktopRemoveLeafMessage::new()
         },
         Refused::Prefixed(CLOSE_REFUSED),
-        |_, _, _| {},
+        move |state, _, _| crate::browser::closed::remember(state, closed),
         tx,
     );
 }

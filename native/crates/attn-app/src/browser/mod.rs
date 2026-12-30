@@ -1,5 +1,6 @@
 mod address;
 pub mod chrome;
+pub(crate) mod closed;
 mod downloads;
 pub mod engine;
 pub mod extensions;
@@ -145,6 +146,7 @@ pub(crate) struct SharedBrowser {
     visits: visits::Visits,
     /// The address the person opens in a tile whose page has not taken it yet.
     person_opens: HashMap<TileKey, String>,
+    closes: closed::Closes,
     pub(crate) revision: u64,
 }
 
@@ -597,7 +599,9 @@ fn keep_pages(state: &mut State, tx: &mut Tx) -> bool {
     for (key, url, artifact) in wanted {
         let action = {
             let mut shared = state.shared.browser.lock().unwrap();
+            let shared = &mut *shared;
             match shared.pages.get_mut(&key) {
+                None if shared.closes.lands_on(&key) => None,
                 None => Some(None),
                 Some(page) if page.stored == url => None,
                 Some(page) => {
@@ -1697,23 +1701,26 @@ pub(crate) fn close_shown_tab(state: &mut State, page: &TileKey, tx: &mut Tx) ->
 
 /// Closes the tab with this id, shown or not, or says why it stays when it is pinned.
 pub(crate) fn close_tab(state: &mut State, page: &TileKey, id: &str, tx: &mut Tx) {
-    let Some(open_at) = open_tab_at(state, page, id) else {
+    if open_tab_at(state, page, id).is_none() {
         return close_stored_tab(state, page, id, tx);
-    };
-    let Some(index) = open_at else {
-        return;
-    };
-    let (pinned, is_agents) = {
-        let shared = state.shared.browser.lock().unwrap();
-        (
-            shared.tabs[page].tabs[index].pinned,
-            shared.pages[page].agents_tab.as_deref() == Some(id),
-        )
-    };
-    if pinned {
-        return say_pinned(state, tx);
     }
     let on = PageId::Tile(page.clone());
+    let Some(open) = host::open_tabs(&on) else {
+        return;
+    };
+    let Some(index) = open.tabs.iter().position(|tab| tab.id == id) else {
+        return;
+    };
+    if open.tabs[index].pinned {
+        return say_pinned(state, tx);
+    }
+    if open.tabs.len() < 2 {
+        return;
+    }
+    let is_agents = {
+        let shared = state.shared.browser.lock().unwrap();
+        shared.pages[page].agents_tab.as_deref() == Some(id)
+    };
     if is_agents {
         let mut abandoned = host::forget_agents_tab(&on);
         for wait_id in take_waits(state, page) {
@@ -1725,6 +1732,8 @@ pub(crate) fn close_tab(state: &mut State, page: &TileKey, id: &str, tx: &mut Tx
             answer(state, request_id, Err("the browser tab closed".into()));
         }
     }
+    let closed = closed::tab(state, page, &open.tabs[index], index);
+    closed::remember(state, closed);
     host::with_host(|h| h.close_tab(&on, index));
 }
 
@@ -1744,6 +1753,7 @@ fn close_stored_tab(state: &mut State, page: &TileKey, id: &str, tx: &mut Tx) {
     if stored.tabs[index].pinned {
         return say_pinned(state, tx);
     }
+    let closed = closed::tab(state, page, &stored.tabs[index], index);
     stored.tabs.remove(index);
     if index < stored.shown {
         stored.shown -= 1;
@@ -1760,7 +1770,7 @@ fn close_stored_tab(state: &mut State, page: &TileKey, id: &str, tx: &mut Tx) {
             ..DesktopUpdateTileMessage::new()
         },
         Refused::Prefixed("Could not close the tab"),
-        |_, _, _| {},
+        move |state, _, _| closed::remember(state, closed),
         tx,
     );
 }

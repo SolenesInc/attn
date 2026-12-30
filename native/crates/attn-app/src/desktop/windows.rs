@@ -484,6 +484,13 @@ pub(crate) fn run_from(state: &mut State, desktop: &str, leaf: &str, action: Act
     match action {
         TilePopOut | SessionClose | TerminalClose => bring_back(state, desktop, leaf, tx),
         BrowserOpenTile => crate::browser::open_for_address(state, tx),
+        BrowserReopenTab => {
+            let keys = attn_client::TileKey {
+                desktop: desktop.into(),
+                tile: leaf.into(),
+            };
+            crate::browser::closed::reopen_last(state, Some(keys), tx);
+        }
         TerminalSplitVertical => {
             super::actions::split_at(state, desktop, leaf, Direction::Vertical, tx)
         }

@@ -816,12 +816,13 @@ impl Keymap {
 }
 
 /// Each shares its key with an action that works everywhere, and wins where it applies: close and
-/// send-annotations while a terminal holds the keyboard, a new tab and find while a browser tile
-/// does.
-const NARROWER: [Action; 4] = [
+/// send-annotations while a terminal holds the keyboard, a new tab, reopening one and find while a
+/// browser tile does.
+const NARROWER: [Action; 5] = [
     Action::TerminalClose,
     Action::TerminalSendAnnotations,
     Action::BrowserNewTab,
+    Action::BrowserReopenTab,
     Action::BrowserFind,
 ];
 
@@ -840,6 +841,8 @@ fn may_share_keys(a: &Action, b: &Action) -> bool {
             )
             | (Action::BrowserNewTab, Action::SessionNewTerminal)
             | (Action::SessionNewTerminal, Action::BrowserNewTab)
+            | (Action::BrowserReopenTab, Action::BoardOpen)
+            | (Action::BoardOpen, Action::BrowserReopenTab)
             | (Action::BrowserFind, Action::TerminalFind)
             | (Action::TerminalFind, Action::BrowserFind)
     )
@@ -856,7 +859,9 @@ fn applies(entry: &Entry, focus: Focus) -> bool {
     }
     match entry.action {
         Action::TerminalClose | Action::TerminalSendAnnotations => focus.terminal,
-        Action::BrowserNewTab | Action::BrowserFind => focus.browser_tile,
+        Action::BrowserNewTab | Action::BrowserReopenTab | Action::BrowserFind => {
+            focus.browser_tile
+        }
         Action::SessionRefreshPrs => !focus.terminal,
         _ => true,
     }
@@ -1161,6 +1166,7 @@ const MAC: &[(Action, &str)] = &[
     (Action::UiResetFontSize, "mod+0"),
     (Action::BrowserOpenTile, "mod+shift+b"),
     (Action::BrowserNewTab, "mod+t"),
+    (Action::BrowserReopenTab, "mod+shift+t"),
     (Action::BrowserFind, "mod+f"),
     (Action::BrowserPreviousTab, "mod+shift+["),
     (Action::BrowserNextTab, "mod+shift+]"),
@@ -1269,6 +1275,7 @@ const LINUX: &[(Action, &str)] = &[
     (Action::UiResetFontSize, "mod+shift+0"),
     (Action::BrowserOpenTile, "mod+shift+b"),
     (Action::BrowserNewTab, "mod+shift+t"),
+    (Action::BrowserReopenTab, "mod+alt+shift+b"),
     (Action::BrowserFind, "mod+shift+f"),
     (Action::BrowserPreviousTab, "mod+alt+pageup"),
     (Action::BrowserNextTab, "mod+alt+pagedown"),

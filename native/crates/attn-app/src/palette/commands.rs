@@ -471,6 +471,16 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
         );
         commands.push(
             Command::new(
+                "browser-reopen-tab",
+                "Reopen closed tab",
+                &["browser", "reopen", "restore", "undo", "closed", "tab"],
+                Action::BrowserReopenTab,
+            )
+            .describe("The browser tab or tile you closed last, with its page")
+            .shortcut(Some(Action::BrowserReopenTab)),
+        );
+        commands.push(
+            Command::new(
                 "browser-pin",
                 "Pin or unpin the browser tab",
                 &["browser", "pin", "unpin", "tab", "keep"],

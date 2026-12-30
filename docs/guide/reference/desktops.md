@@ -139,6 +139,18 @@ one unpinned tab is left. To close an unpinned tab with the mouse, middle-click 
 or click its ×, which shows on the tab you see and on another while the pointer is
 over it.
 
+To bring back the tab you closed last, press Cmd+Shift+T while the browser tile has
+the keyboard, and press it again for the one before. Anywhere else, Cmd+Shift+T opens
+the garden. To reopen from there, choose **Reopen closed tab** in the command
+palette, for instance after you closed the last tab and its tile with it. A tab
+returns to its old place and shows. When its tile is gone, it joins the browser tile
+you are in or the one on this desktop, and otherwise opens a new one. A browser tile
+you closed counts as one close: its tabs come back together, with their pins and
+names, by the same rule. attn remembers your last ten closes in each profile until it
+quits, and keeps them on this Mac, out of agents' sight. It does not remember an
+empty tab, a page's back and forward history, or tabs that go when you close a whole
+desktop.
+
 With more than one tab, the sidebar lists them under the browser's row, with the
 one you see marked. Click one to show it, or close it as in the strip. The arrow
 at the start of the browser's row hides the list and brings it back, for that

@@ -413,6 +413,7 @@ pub fn bind(
                 state.module_pastes.moved(&state.facts.moved_tiles);
                 files::videos::moved(state);
                 sidebar::tab_folds::moved(state);
+                browser::closed::moved(state);
                 places::moved(state);
             }
             desktop::keep_away_active(state);

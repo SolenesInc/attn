@@ -25,6 +25,8 @@ pub trait BrowserHost {
         let _ = opener_url;
         self.open_tab(page, tab);
     }
+    /// Puts `tab` at `index` among the page's tabs, unloaded until it shows.
+    fn insert_tab(&mut self, page: &PageId, index: usize, tab: Tab);
     fn tabs(&self, page: &PageId) -> Option<OpenTabs>;
     /// Pins or unpins a tab and moves it behind the pinned ones ([`move_behind_pinned`]).
     fn pin_tab(&mut self, page: &PageId, index: usize, pinned: bool);
@@ -597,6 +599,9 @@ impl BrowserHost for Hosts {
     }
     fn open_tab_from(&mut self, page: &PageId, tab: Tab, opener_url: Option<&str>) {
         self.host(page).open_tab_from(page, tab, opener_url);
+    }
+    fn insert_tab(&mut self, page: &PageId, index: usize, tab: Tab) {
+        self.host(page).insert_tab(page, index, tab);
     }
     fn tabs(&self, page: &PageId) -> Option<OpenTabs> {
         match &self.tiles {

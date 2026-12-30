@@ -37,6 +37,7 @@ pub(super) enum Asked {
     /// Made the page, or restored it, and loaded this address in the tab it shows.
     Open(String),
     OpenTab(String),
+    InsertTab(usize, String),
     SelectTab(usize),
     CloseTab(usize),
     PinTab(usize, bool),
@@ -206,7 +207,10 @@ fn follow(page: &PageId, open: &mut OpenTabs) {
 
 /// The engine telling the window the tabs it holds now, as a real one does after each change.
 fn engine_tells(world: &mut World) {
-    let page = page_id();
+    engine_tells_of(world, page_id());
+}
+
+fn engine_tells_of(world: &mut World, page: PageId) {
     let open = OPEN.with_borrow(|open| open[&page].clone());
     let url = open.tabs[open.shown].url.clone();
     if !url.is_empty() {
@@ -259,6 +263,15 @@ impl BrowserHost for Scripted {
         assert!(!tab.id.is_empty(), "a new tab comes with its id");
         self.note(page, Asked::OpenTab(tab.url.clone()));
         with_open(page, |open| open.tabs.push(tab));
+    }
+    fn insert_tab(&mut self, page: &PageId, index: usize, tab: Tab) {
+        self.note(page, Asked::InsertTab(index, tab.url.clone()));
+        with_open(page, |open| {
+            open.tabs.insert(index, tab);
+            if index <= open.shown {
+                open.shown += 1;
+            }
+        });
     }
     fn open_tab_from(&mut self, page: &PageId, tab: Tab, opener_url: Option<&str>) {
         self.0
@@ -2195,6 +2208,7 @@ fn tab_asks(asked: Vec<Asked>) -> Vec<Asked> {
                 Asked::Restore(..)
                     | Asked::Open(_)
                     | Asked::OpenTab(_)
+                    | Asked::InsertTab(..)
                     | Asked::SelectTab(_)
                     | Asked::CloseTab(_)
                     | Asked::PinTab(..)
@@ -5550,6 +5564,459 @@ fn the_sidebar_closes_a_tab_of_a_page_that_is_not_loaded_without_going_there() {
         assert_eq!(tab_asks(engine.take()), [], "{closed}");
         assert!(world.daemon.sent_of("desktop_show_leaf").is_empty());
     }
+}
+
+/// The desktops of a daemon that docks, changes, shows and removes browser tiles as asked, each
+/// with the browser tiles beside its agent.
+struct Desktops {
+    browsers: [Vec<Value>; 2],
+    current: usize,
+    revision: i64,
+}
+
+const DESKTOPS: [&str; 2] = [DESKTOP, SECOND_DESKTOP];
+
+impl Desktops {
+    fn laid_out(&self) -> Vec<Desktop> {
+        let [first, second] = self.browsers.clone();
+        let mut desktops = two_desktops(row([vec![pane("a")], first].concat()), second);
+        for desktop in &mut desktops {
+            desktop.revision = self.revision;
+        }
+        desktops
+    }
+
+    fn change(&mut self, r: &Value) {
+        let on = DESKTOPS.iter().position(|id| r["desktop_id"] == *id);
+        let on = on.expect("a desktop the test has");
+        let browsers = &mut self.browsers[on];
+        let id = r["tile_id"].as_str().or(r["leaf_id"].as_str()).unwrap();
+        let at = browsers.iter().position(|tile| tile["tile_id"] == id);
+        match r["cmd"].as_str().unwrap() {
+            "desktop_dock_tile" => {
+                assert_eq!(at, None, "the desktop has no such tile yet");
+                browsers.push(tile(id, "browser"));
+            }
+            "desktop_update_tile" => {
+                let stored = &mut browsers[at.expect("the tile is there")];
+                if r["tile_tabs"].is_array() {
+                    let shown = r["tile_tab_shown"].as_u64().unwrap_or(0) as usize;
+                    stored["tile_params"] = r["tile_tabs"][shown]["url"].clone();
+                    stored["tabs"] = r["tile_tabs"].clone();
+                    stored["tab_shown"] = json!(shown);
+                } else {
+                    stored["tile_params"] = r["tile_params"].clone();
+                }
+            }
+            "desktop_remove_leaf" => drop(browsers.remove(at.expect("the tile is there"))),
+            "desktop_show_leaf" => self.current = on,
+            other => panic!("{other} changes no desktop"),
+        }
+        self.revision += 1;
+    }
+}
+
+/// The app on the first of two desktops, over a daemon that keeps what the app changes.
+fn start_with_desktops(first: Vec<Value>, second: Vec<Value>) -> (World, Engine) {
+    let kept = Desktops {
+        browsers: [first, second],
+        current: 0,
+        revision: 1,
+    };
+    let state = InitialStateMessage {
+        desktops: Some(kept.laid_out()),
+        ..initial_state(pane("a"), &[])
+    };
+    let daemon = daemon_of(state);
+    let kept = std::sync::Arc::new(std::sync::Mutex::new(kept));
+    for cmd in [
+        "desktop_dock_tile",
+        "desktop_update_tile",
+        "desktop_remove_leaf",
+        "desktop_show_leaf",
+    ] {
+        let kept = kept.clone();
+        daemon.on(cmd, move |r| {
+            let mut kept = kept.lock().unwrap();
+            kept.change(r);
+            let arranged = ProfileArrangementChangedMessage {
+                profile: Profile {
+                    current_desktop_id: DESKTOPS[kept.current].into(),
+                    ..profile()
+                },
+                desktops: kept.laid_out(),
+                ..ProfileArrangementChangedMessage::new()
+            };
+            let answer = json!({
+                "event": format!("{cmd}_result"),
+                "request_id": r["request_id"],
+                "success": true,
+            });
+            vec![attn_testkit::push(arranged), answer]
+        });
+    }
+    let (mut world, engine) = start_on(daemon);
+    if OPEN.with_borrow(|open| open.contains_key(&page_id())) {
+        engine_tells(&mut world);
+    }
+    engine.take();
+    (world, engine)
+}
+
+fn page_on(desktop: &str, tile: &str) -> PageId {
+    PageId::Tile(TileKey {
+        desktop: desktop.into(),
+        tile: tile.into(),
+    })
+}
+
+fn new_tile_on(desktop: &str) -> PageId {
+    page_on(desktop, attn_protocol::go_values::BROWSER_TILE_ID)
+}
+
+fn tabs_of(page: &PageId) -> Option<(Vec<String>, usize)> {
+    let open = OPEN.with_borrow(|open| open.get(page).cloned())?;
+    let tabs = (open.tabs.iter())
+        .map(|tab| format!("{}{}", if tab.pinned { "*" } else { "" }, tab.url))
+        .collect();
+    Some((tabs, open.shown))
+}
+
+fn closes(world: &mut World, index: usize) {
+    world.gesture(|app| app.middle_click(strip_tab(index)));
+    engine_tells(world);
+}
+
+fn reopens(world: &mut World) {
+    press(world, Action::BrowserReopenTab);
+    engine_tells(world);
+}
+
+fn reopens_from_the_palette(world: &mut World) {
+    world.daemon.on("get_command_usage", |r| {
+        message(attn_protocol::GetCommandUsageResultMessage {
+            request_id: r["request_id"].as_str().unwrap().into(),
+            success: true,
+            ..attn_protocol::GetCommandUsageResultMessage::new()
+        })
+    });
+    super::palette::run_command(world, "Reopen closed tab");
+}
+
+fn garden_shows(world: &World) -> bool {
+    let screen = world.screen();
+    ["dialog", "region"]
+        .into_iter()
+        .any(|role| screen.find(Target::role(role).name("The garden")).is_some())
+}
+
+#[test]
+fn the_reopen_key_brings_a_closed_tab_back_from_the_browser_tile_and_opens_the_garden_elsewhere() {
+    type Take = fn(&mut World);
+    let from_the_tile: [(&str, Take); 3] = [
+        ("page", |world| {
+            page_says(world, Heard::Focused { page: page_id() });
+        }),
+        ("address", |world| {
+            world.gesture(|app| app.click(Target::key(address_key())));
+        }),
+        ("strip", |world| {
+            world.gesture(|app| app.click(strip_tab(0)));
+        }),
+    ];
+    for (place, take_keys) in from_the_tile {
+        let browser = browser_with_tabs(&[START, OTHER, THIRD], 0);
+        let (mut world, engine) = start_with_desktops(vec![browser], vec![]);
+        closes(&mut world, 1);
+        take_keys(&mut world);
+        engine.take();
+        assert!(browser::claims_key(&chord_of(Action::BrowserReopenTab)));
+        reopens(&mut world);
+        assert_eq!(open_tabs(), holds(&[START, OTHER, THIRD], 1), "{place}");
+        assert_eq!(address(&world), OTHER, "{place}");
+        assert!(!garden_shows(&world), "{place}");
+        rest(&mut world);
+
+        press(&mut world, Action::BrowserReopenTab);
+        assert_eq!(open_tabs(), holds(&[START, OTHER, THIRD], 1), "{place}");
+        let said = notice(&world);
+        assert!(
+            said.is_some_and(|said| said.contains("No closed")),
+            "{place}"
+        );
+        assert!(!garden_shows(&world), "{place}");
+        assert_eq!(shortcut_records(&world), ["browser.reopenTab"; 2]);
+    }
+
+    let browser = browser_with_tabs(&[START, OTHER, THIRD], 0);
+    let (mut world, _engine) = start_with_desktops(vec![browser], vec![]);
+    closes(&mut world, 1);
+    world.gesture(|app| app.click(Target::key("tile.a")));
+    press(&mut world, Action::BoardOpen);
+    assert!(garden_shows(&world), "{}", world.screen());
+    assert_eq!(open_tabs(), holds(&[START, THIRD], 0));
+    assert_eq!(shortcut_records(&world), ["board.open"]);
+
+    let browser = browser_with_tabs(&[START, OTHER, THIRD], 0);
+    let (mut world, _engine) = start_with_desktops(vec![browser], vec![]);
+    closes(&mut world, 1);
+    page_says(&mut world, Heard::Focused { page: page_id() });
+    world.gesture(|app| app.click(Target::key("titlebar.garden")));
+    assert!(garden_shows(&world));
+    press(&mut world, Action::BoardOpen);
+    assert_eq!(
+        shortcut_records(&world),
+        ["board.open"],
+        "a garden opened over the browser has the keyboard"
+    );
+    assert_eq!(open_tabs(), holds(&[START, THIRD], 0));
+}
+
+#[test]
+fn closed_tabs_come_back_newest_first_each_at_its_old_place() {
+    let urls = [START, OTHER, THIRD, DOCS];
+    let (mut world, _engine) = start_with_desktops(vec![browser_with_tabs(&urls, 3)], vec![]);
+    closes(&mut world, 0);
+    closes(&mut world, 2);
+    closes(&mut world, 0);
+    assert_eq!(open_tabs(), holds(&[THIRD], 0));
+    waits_for_an_element(&mut world, "waits");
+    page_says(&mut world, Heard::Focused { page: page_id() });
+
+    reopens(&mut world);
+    assert_eq!(open_tabs(), holds(&[OTHER, THIRD], 0));
+    assert_eq!(
+        result(&world, "waits"),
+        Some(failed("waits", "the browser tab changed while waiting"))
+    );
+    reopens(&mut world);
+    assert_eq!(open_tabs(), holds(&[OTHER, THIRD, DOCS], 2));
+    reopens(&mut world);
+    assert_eq!(open_tabs(), holds(&urls, 0));
+    rest(&mut world);
+}
+
+#[test]
+fn two_quick_closes_take_the_tabs_the_person_pointed_at_and_both_come_back() {
+    let urls = [START, OTHER, THIRD, DOCS];
+    let (mut world, _engine) = start_with_desktops(vec![browser_with_tabs(&urls, 3)], vec![]);
+    world.gesture(|app| app.middle_click(strip_tab(0)));
+    world.gesture(|app| app.middle_click(strip_tab(1)));
+    engine_tells(&mut world);
+    assert_eq!(open_tabs(), holds(&[THIRD, DOCS], 1));
+    page_says(&mut world, Heard::Focused { page: page_id() });
+    reopens(&mut world);
+    reopens(&mut world);
+    assert_eq!(open_tabs(), holds(&urls, 0));
+}
+
+#[test]
+fn only_the_ten_newest_closes_come_back() {
+    let urls: Vec<String> = (0..12).map(|n| format!("https://{n}.example/")).collect();
+    let urls: Vec<&str> = urls.iter().map(String::as_str).collect();
+    let (mut world, _engine) = start_with_desktops(vec![browser_with_tabs(&urls, 11)], vec![]);
+    for _ in 0..11 {
+        closes(&mut world, 0);
+    }
+    page_says(&mut world, Heard::Focused { page: page_id() });
+    for _ in 0..11 {
+        reopens(&mut world);
+    }
+    assert_eq!(open_tabs(), holds(&urls[1..], 0));
+}
+
+#[test]
+fn an_empty_tab_does_not_come_back() {
+    let (mut world, _engine) = start_with_desktops(vec![browser_at(START)], vec![]);
+    world.gesture(|app| app.click(Target::key(format!("tile.{TILE}.new-tab"))));
+    engine_tells(&mut world);
+    closes(&mut world, 1);
+    page_says(&mut world, Heard::Focused { page: page_id() });
+    press(&mut world, Action::BrowserReopenTab);
+    assert!(notice(&world).is_some_and(|said| said.contains("No closed")));
+    assert_eq!(open_tabs(), holds(&[START], 0));
+
+    world.gesture(|app| app.click(Target::key(format!("tile.{TILE}.new-tab"))));
+    engine_tells(&mut world);
+    world.gesture(|app| app.click(Target::key(format!("tile.{TILE}.close"))));
+    reopens_from_the_palette(&mut world);
+    assert_eq!(tabs_of(&new_tile_on(DESKTOP)), Some(holds(&[START], 0)));
+}
+
+#[test]
+fn a_closed_tile_comes_back_from_the_palette_with_all_its_tabs_pins_and_names() {
+    let mut browser = browser_with_tabs(&[MAIL, START, OTHER], 1);
+    browser["tabs"][0]["pinned"] = json!(true);
+    browser["tabs"][0]["name"] = json!("Post");
+    let (mut world, _engine) = start_with_desktops(vec![browser], vec![]);
+    world.gesture(|app| app.click(Target::key(format!("tile.{TILE}.close"))));
+    assert_eq!(world.daemon.sent_of("desktop_remove_leaf").len(), 1);
+    assert_eq!(tabs_of(&page_id()), None);
+
+    reopens_from_the_palette(&mut world);
+    let new = new_tile_on(DESKTOP);
+    assert_eq!(
+        tabs_of(&new),
+        Some(holds(&[&format!("*{MAIL}"), START, OTHER], 1))
+    );
+    let names = OPEN.with_borrow(|open| open[&new].tabs[0].name.clone());
+    assert_eq!(names, "Post");
+    engine_tells_of(&mut world, new);
+    rest(&mut world);
+}
+
+#[test]
+fn a_closed_tile_comes_back_without_the_tabs_that_show_no_web_page() {
+    let (mut world, _engine) = start_with_desktops(vec![browser_at(START)], vec![]);
+    let held = Heard::Tabs {
+        page: page_id(),
+        tabs: tabs_at(&[START, "about:blank", OTHER, ""]),
+        shown: 3,
+        agents: 0,
+    };
+    page_says(&mut world, held);
+    world.gesture(|app| app.click(Target::key(format!("tile.{TILE}.close"))));
+    reopens_from_the_palette(&mut world);
+    let back = tabs_of(&new_tile_on(DESKTOP));
+    assert_eq!(back, Some(holds(&[START, OTHER], 0)));
+}
+
+#[test]
+fn closing_the_last_tab_closes_the_tile_and_the_palette_brings_both_back() {
+    let (mut world, _engine) = start_with_desktops(vec![browser_at(START)], vec![]);
+    world.gesture(|app| app.click(Target::key(address_key())));
+    press(&mut world, Action::SessionClose);
+    assert_eq!(tabs_of(&page_id()), None);
+    reopens_from_the_palette(&mut world);
+    assert_eq!(tabs_of(&new_tile_on(DESKTOP)), Some(holds(&[START], 0)));
+}
+
+#[test]
+fn a_tab_whose_tile_is_gone_joins_the_browser_tile_that_is_there() {
+    let mut away = browser_with_tabs(&[MAIL, OTHER, THIRD], 1);
+    away["tabs"][0]["pinned"] = json!(true);
+    let (mut world, _engine) = start_with_desktops(vec![browser_at(START)], vec![away]);
+    let x = |tab: &str| Target::key(format!("{}.close", tab_row_key(SECOND_DESKTOP, tab)));
+    world.gesture(|app| app.click(x("tab-1")));
+    let tile = format!("{}.close", browser_row(SECOND_DESKTOP));
+    world.gesture(|app| app.click(Target::key(tile)));
+    assert_eq!(world.daemon.sent_of("desktop_remove_leaf").len(), 1);
+
+    page_says(&mut world, Heard::Focused { page: page_id() });
+    reopens(&mut world);
+    let pinned = format!("*{MAIL}");
+    let joined = tabs_of(&page_id());
+    assert_eq!(joined, Some(holds(&[&pinned, START, THIRD], 2)));
+    reopens(&mut world);
+    let joined = tabs_of(&page_id());
+    assert_eq!(joined, Some(holds(&[&pinned, START, THIRD, OTHER], 3)));
+    assert!(world.daemon.sent_of("desktop_dock_tile").is_empty());
+}
+
+#[test]
+fn quick_presses_bring_every_closed_tab_back_to_a_tile_whose_page_is_not_loaded() {
+    let away = browser_with_tabs(&[START, OTHER, THIRD], 2);
+    let (mut world, _engine) = start_with_desktops(vec![browser_at(DOCS)], vec![away]);
+    for tab in ["tab-0", "tab-1"] {
+        let row = Target::key(tab_row_key(SECOND_DESKTOP, tab));
+        world.gesture(|app| app.middle_click(row));
+    }
+    page_says(&mut world, Heard::Focused { page: page_id() });
+    world.gesture(|app| {
+        app.key(chord_of(Action::BrowserReopenTab));
+        app.key(chord_of(Action::BrowserReopenTab));
+    });
+    let page = page_on(SECOND_DESKTOP, TILE);
+    assert_eq!(tabs_of(&page), Some(holds(&[START, OTHER, THIRD], 0)));
+    assert_eq!(open_tabs(), holds(&[DOCS], 0));
+}
+
+#[test]
+fn a_tab_comes_back_to_its_tile_on_the_desktop_it_moved_to() {
+    let browser = browser_with_tabs(&[START, OTHER, THIRD], 0);
+    let (mut world, _engine) = start_on(daemon_of(InitialStateMessage {
+        desktops: Some(two_desktops(row(vec![pane("a"), browser.clone()]), vec![])),
+        ..initial_state(pane("a"), &[])
+    }));
+    engine_tells(&mut world);
+    closes(&mut world, 1);
+    let moved = attn_protocol::LeafMoved {
+        from_desktop_id: DESKTOP.into(),
+        from_leaf_id: TILE.into(),
+        to_desktop_id: SECOND_DESKTOP.into(),
+        to_leaf_id: TILE.into(),
+    };
+    let there = browser_with_tabs(&[START, THIRD], 0);
+    rearranged(
+        &mut world,
+        two_desktops(pane("a"), vec![there]),
+        Some(vec![moved]),
+    );
+    reopens_from_the_palette(&mut world);
+    let stored = world.daemon.sent_of("desktop_update_tile").pop().unwrap();
+    assert_eq!(stored["desktop_id"], SECOND_DESKTOP);
+    let (told, shown) = told_tabs(&world).unwrap();
+    let urls: Vec<_> = told.iter().map(|(url, _)| url.as_str()).collect();
+    assert_eq!((urls, shown), (vec![START, OTHER, THIRD], 1));
+}
+
+#[test]
+fn a_refused_close_or_reopen_loses_and_invents_nothing() {
+    let refuses = |world: &World, cmd: &'static str| {
+        world.daemon.on(cmd, move |r| {
+            json!({"event": format!("{cmd}_result"), "request_id": r["request_id"],
+                "success": false, "error": "the disk is full"})
+        });
+    };
+    let (mut world, _engine) = start_with_desktops(vec![browser_at(START)], vec![]);
+    refuses(&world, "desktop_remove_leaf");
+    world.gesture(|app| app.click(Target::key(address_key())));
+    press(&mut world, Action::SessionClose);
+    press(&mut world, Action::BrowserReopenTab);
+    assert!(notice(&world).is_some_and(|said| said.contains("No closed")));
+
+    let (mut world, _engine) = start_with_desktops(vec![browser_at(START)], vec![]);
+    world.gesture(|app| app.click(Target::key(address_key())));
+    press(&mut world, Action::SessionClose);
+    refuses(&world, "desktop_dock_tile");
+    for _ in 0..2 {
+        reopens_from_the_palette(&mut world);
+        assert!(notice(&world).is_some_and(|said| said.contains("the disk is full")));
+    }
+    assert_eq!(world.daemon.sent_of("desktop_dock_tile").len(), 2);
+}
+
+#[test]
+fn a_tab_closed_in_one_profile_does_not_come_back_in_another() {
+    let browser = browser_with_tabs(&[START, OTHER], 0);
+    let (mut world, _engine) = start_with_desktops(vec![browser], vec![]);
+    closes(&mut world, 1);
+    show_profile_home(&mut world);
+    reopens_from_the_palette(&mut world);
+    assert!(notice(&world).is_some_and(|said| said.contains("No closed")));
+    assert!(world.daemon.sent_of("desktop_dock_tile").is_empty());
+}
+
+#[test]
+fn the_reopen_key_of_a_popped_out_browser_tile_brings_the_tab_back_in_its_window() {
+    let (mut world, _engine, window) = start_popped_out(START);
+    page_says(&mut world, tabs(&[START, OTHER], 1));
+    page_says(&mut world, Heard::Focused { page: page_id() });
+    world.tile_gesture(&window, |app| app.key(chord_of(Action::SessionClose)));
+    engine_tells(&mut world);
+    assert_eq!(open_tabs(), holds(&[START], 0));
+    world.tile_gesture(&window, |app| app.key(chord_of(Action::BrowserReopenTab)));
+    engine_tells(&mut world);
+    assert_eq!(open_tabs(), holds(&[START, OTHER], 1));
+    assert_eq!(tile_address(&world, &window), OTHER);
+
+    world.tile_gesture(&window, |app| app.key(chord_of(Action::BrowserReopenTab)));
+    let said = world
+        .tile_screen(&window)
+        .find(Target::key("notice.text"))
+        .and_then(|n| n.name);
+    assert!(said.is_some_and(|said| said.contains("No closed")));
+    assert!(!garden_shows(&world));
 }
 
 #[test]
