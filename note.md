@@ -1,0 +1,11 @@
+# Stored chat requests (commits 1 & 2 of s-p9kpwx)
+
+First landing of [s-p9kpwx](attn://seed/s-p9kpwx) (part of plot [s-2rgk7z](attn://seed/s-2rgk7z)):
+
+1. **Idle compaction race fix (`6db5d339eb`):** Unifies `Chat::is_at_rest` / `Batch::only_when_idle_at` across timer read and commit (including `InputRow.compact_open` for Claude's sent `/compact` window and `!head.undoes.is_empty()`), withdraws a queued idle compaction atomically on typed `/compact` (`Batch::drop_idle_compact`), keeps `Kept::due()` after failure restricted to `CompactTrigger::REQUEST`, and drops only idle-compaction `Move(SENT)` `Conflict` in `Conn::read_on` without advancing the task offset.
+2. **Stored client chat requests (`9b607053aa`):** Admits client chat commands (`send`, `stop`, `compact`, `approve`, `dismiss_failure`, `permission_mode`, `continue`, and same-harness `model`/`effort`) into the chat log under `request_id` using kernel submissions, projecting all pending plus the newest 32 settled requests (pruned by settlement order) onto `ChatState.requests` behind an `Arc` diffed by `Arc::ptr_eq`. Cross-harness `switch` and `go_back` request settling follow in their own landing (`s-p9kpwx` commit 3), and client migration follows in `s-sc34qg`.
+
+## Review & Verification
+
+- Reviewed across 3 rounds by Reviewer delegate `bb569c02` (`s-5mna76`, final verdict: Yes, 0 P0/P1 remaining on `ba12dd3898..9b607053aa`), plus `verify-harness` (`make lint-harness`: 0 violations + fresh contract reader), `verify-tests`, and `verify-perf` (pinned-core release `timeline::source` benchmark: ~0 us/pull at 0 requests, < 1 us/pull at 32 requests).
+- Verified on `9b607053aa`: `./scripts/check-no-new-go origin/main`, `make check-types`, `make lint-harness`, `make lint-go`, `cargo clippy -D warnings`, `make check-mobile` (450/450), `make check-native`, `attn-harness` (3/3), `attn-chats --test plays` (41/41 including all 11 `stopping_state_*` and all 5 `whose_callers_leave::*`), `attn-testworld --test wire` (62/62 including 10/10 `chat_requests::*`, 2/2 `idle_compaction::*`, 4/4 `go_back::*`, 10/10 `switch::*`, 13/13 `silent_agent::*`), and all 250 chat-log Go tests from `s-c3h8en/go-tests-by-name.txt` (235/235 `./internal/daemon`, 15/15 `./cmd/attnd`).
