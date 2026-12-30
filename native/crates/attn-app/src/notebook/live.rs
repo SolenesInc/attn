@@ -941,7 +941,7 @@ impl Client {
             .in_flight()
             .into_iter()
             .flat_map(|f| f.op.iter())
-            .chain(self.queue.queued().iter().flat_map(|v| v.iter()))
+            .chain(self.queue.queued().flat_map(|v| v.iter()))
     }
 
     pub(crate) fn suggestions(&self) -> Vec<Suggestion> {

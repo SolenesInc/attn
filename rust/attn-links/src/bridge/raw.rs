@@ -51,7 +51,10 @@ impl RawControl {
     ) -> Result<T, Error> {
         tokio::select! {
             biased;
-            () = self.closed.cancelled() => Err(Error::new("use of closed network connection")),
+            () = self.closed.cancelled() => Err(Error::of(
+                super::error::Kind::Closed,
+                "use of closed network connection",
+            )),
             () = self.expired.cancelled() => Err(Error::timeout()),
             done = waits => done.map_err(Error::from),
         }

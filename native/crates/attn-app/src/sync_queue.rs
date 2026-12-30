@@ -16,10 +16,16 @@ pub(crate) enum RefusalOutcome {
 }
 
 #[derive(Clone, Debug)]
+struct Queued<Op> {
+    id: Option<String>,
+    op: Op,
+}
+
+#[derive(Clone, Debug)]
 pub(crate) struct PendingMutations<Op> {
     confirmed_rev: i64,
     in_flight: Option<InFlight<Op>>,
-    queued: VecDeque<Op>,
+    queued: VecDeque<Queued<Op>>,
     last_error: Option<String>,
     halted: bool,
     max_refusals: u32,
@@ -72,12 +78,15 @@ impl<Op> PendingMutations<Op> {
         self.in_flight.as_ref().map(|f| f.id.as_str())
     }
 
-    pub(crate) fn queued(&self) -> &VecDeque<Op> {
-        &self.queued
+    pub(crate) fn queued(&self) -> impl Iterator<Item = &Op> + Clone {
+        self.queued.iter().map(|item| &item.op)
     }
 
     pub(crate) fn take_queued(&mut self) -> VecDeque<Op> {
         std::mem::take(&mut self.queued)
+            .into_iter()
+            .map(|item| item.op)
+            .collect()
     }
 
     pub(crate) fn take_over(&mut self, mut newer: Self) {
@@ -88,7 +97,10 @@ impl<Op> PendingMutations<Op> {
         if newer.in_flight.as_ref().is_some_and(|f| f.dispatched) {
             let mut older = VecDeque::new();
             if let Some(flight) = self.in_flight.take() {
-                older.push_back(flight.op);
+                older.push_back(Queued {
+                    id: Some(flight.id),
+                    op: flight.op,
+                });
             }
             older.append(&mut self.queued);
             older.append(&mut newer.queued);
@@ -97,7 +109,10 @@ impl<Op> PendingMutations<Op> {
             return;
         }
         if let Some(flight) = newer.in_flight.take() {
-            self.queued.push_back(flight.op);
+            self.queued.push_back(Queued {
+                id: Some(flight.id),
+                op: flight.op,
+            });
         }
         self.queued.append(&mut newer.queued);
     }
@@ -121,7 +136,7 @@ impl<Op> PendingMutations<Op> {
     }
 
     pub(crate) fn enqueue(&mut self, op: Op) {
-        self.queued.push_back(op);
+        self.queued.push_back(Queued { id: None, op });
         if self.halted {
             self.halted = false;
             if let Some(flight) = &mut self.in_flight {
@@ -136,7 +151,7 @@ impl<Op> PendingMutations<Op> {
             self.in_flight = None;
         }
         self.queued.clear();
-        self.queued.push_back(op);
+        self.queued.push_back(Queued { id: None, op });
         self.halted = false;
     }
 
@@ -176,11 +191,11 @@ impl<Op> PendingMutations<Op> {
             flight.base_rev = self.confirmed_rev;
             return self.in_flight.as_ref();
         }
-        let op = self.queued.pop_front()?;
-        let id = self.mint_id();
+        let item = self.queued.pop_front()?;
+        let id = item.id.unwrap_or_else(|| self.mint_id());
         self.in_flight = Some(InFlight {
             id,
-            op,
+            op: item.op,
             base_rev: self.confirmed_rev,
             refusals: 0,
             dispatched: true,
@@ -200,10 +215,11 @@ impl<Op> PendingMutations<Op> {
             flight.base_rev = self.confirmed_rev;
             return self.in_flight.as_ref();
         }
-        let op = self.queued.pop_front()?;
+        let item = self.queued.pop_front()?;
+        let id = item.id.unwrap_or(id);
         self.in_flight = Some(InFlight {
             id,
-            op,
+            op: item.op,
             base_rev: self.confirmed_rev,
             refusals: 0,
             dispatched: true,
@@ -229,7 +245,7 @@ impl<Op> PendingMutations<Op> {
         if self.queued.is_empty() {
             return None;
         }
-        let batch: Vec<Op> = self.queued.drain(..).collect();
+        let batch: Vec<Op> = self.queued.drain(..).map(|item| item.op).collect();
         let op = merge(batch);
         let id = self.mint_id();
         self.in_flight = Some(InFlight {
@@ -341,8 +357,8 @@ impl<Op> PendingMutations<Op> {
         if let Some(flight) = &mut self.in_flight {
             transform(&mut flight.op);
         }
-        for op in &mut self.queued {
-            transform(op);
+        for item in &mut self.queued {
+            transform(&mut item.op);
         }
     }
 
@@ -357,6 +373,6 @@ impl<Op> PendingMutations<Op> {
         {
             self.in_flight = None;
         }
-        self.queued.retain(|op| !is_empty(op));
+        self.queued.retain(|item| !is_empty(&item.op));
     }
 }

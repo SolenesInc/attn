@@ -521,7 +521,7 @@ fn a_message_in_flight_or_queued_survives_a_profile_switch() {
     let first_id = before[0]["request_id"].clone();
 
     world.daemon.emit(message(ProfileArrangementChangedMessage {
-        profile: side_profile,
+        profile: side_profile.clone(),
         desktops: vec![Desktop {
             id: "side-d1".into(),
             profile_id: "side".into(),
@@ -541,8 +541,8 @@ fn a_message_in_flight_or_queued_survives_a_profile_switch() {
     );
 
     world.daemon.emit(message(ProfileArrangementChangedMessage {
-        profile: work_profile,
-        desktops: work_desktop,
+        profile: work_profile.clone(),
+        desktops: work_desktop.clone(),
         ..ProfileArrangementChangedMessage::new()
     }));
     world.daemon.emit(message(SessionsUpdatedMessage {
@@ -561,6 +561,52 @@ fn a_message_in_flight_or_queued_survives_a_profile_switch() {
     assert_eq!(after[1]["text"], "first before switch");
     assert_eq!(after[2]["text"], "second queued");
     assert_ne!(after[2]["request_id"], first_id);
+
+    world.daemon.answer_in_turn(
+        "chat_send",
+        [
+            Answer::Hold,
+            Answer::Reply(json!({
+                "event": "chat_result",
+                "success": false,
+                "error": "session not found",
+            })),
+        ],
+    );
+    write(&mut world, "closed while away");
+    press_send(&mut world);
+    world.daemon.emit(message(ProfileArrangementChangedMessage {
+        profile: side_profile,
+        desktops: vec![Desktop {
+            id: "side-d1".into(),
+            profile_id: "side".into(),
+            ..Desktop::default()
+        }],
+        ..ProfileArrangementChangedMessage::new()
+    }));
+    world.daemon.emit(message(SessionsUpdatedMessage {
+        sessions: Some(Vec::new()),
+        ..SessionsUpdatedMessage::new()
+    }));
+    world.settle();
+    assert_eq!(copies(data.path()), 1);
+
+    world.daemon.emit(message(ProfileArrangementChangedMessage {
+        profile: work_profile,
+        desktops: work_desktop,
+        ..ProfileArrangementChangedMessage::new()
+    }));
+    world.daemon.emit(message(SessionsUpdatedMessage {
+        sessions: Some(Vec::new()),
+        ..SessionsUpdatedMessage::new()
+    }));
+    world.settle();
+    assert_eq!(
+        world.daemon.sent_of("chat_send").len(),
+        5,
+        "returning to profile flushes the pending send so a closed session refuses and cleans up"
+    );
+    assert_eq!(copies(data.path()), 0);
 }
 
 #[test]
@@ -636,5 +682,49 @@ fn messages_sent_in_a_pop_out_survive_handover_from_the_main_window() {
             .tile_screen(&window)
             .find(Target::key("tile.c.chat.queue_tray"))
             .is_none()
+    );
+
+    arrange(&mut world, split(vec![pane("a"), pane("c")]), 3);
+    world.daemon.answer_in_turn(
+        "chat_send",
+        [
+            Answer::Hold,
+            Answer::Hold,
+            Answer::Reply(talked()),
+            Answer::Reply(talked()),
+        ],
+    );
+    write(&mut world, "; main before drop");
+    press_send(&mut world);
+    let r1 = world.daemon.sent_of("chat_send")[3]["request_id"].clone();
+
+    let mut popped = pane("c");
+    popped["window"] = json!({"x": 60.0, "y": 60.0, "width": 900.0, "height": 700.0});
+    arrange(&mut world, split(vec![pane("a"), popped]), 4);
+    let window = world.tile_windows()[0].key.clone();
+    world.tile_gesture(&window, |app| {
+        app.click(Target::key("tile.c.chat.composer"));
+        app.type_text("pop before drop");
+    });
+    world.tile_gesture(&window, |app| app.click(Target::key("tile.c.chat.send")));
+    world.settle();
+    let r2 = world.daemon.sent_of("chat_send")[4]["request_id"].clone();
+
+    world.daemon.disconnect();
+    world.settle();
+    world.advance(Duration::from_millis(1000));
+    world.settle();
+
+    let after = world.daemon.sent_of("chat_send");
+    assert_eq!(after.len(), 7);
+    assert_eq!(after[5]["text"], "draft on main; main before drop");
+    assert_eq!(
+        after[5]["request_id"], r1,
+        "main's in-flight send keeps its original request_id across offline handover"
+    );
+    assert_eq!(after[6]["text"], "pop before drop");
+    assert_eq!(
+        after[6]["request_id"], r2,
+        "pop-out's in-flight send keeps its original request_id across non-empty handover"
     );
 }

@@ -1310,11 +1310,13 @@ fn stop_guarded(state: &State, session: &str) -> bool {
 
 fn flush_sends(state: &mut State, session: &str, tx: &mut Tx) {
     let selected = &state.facts.profiles.selected;
-    if !state
-        .facts
-        .sessions
-        .iter()
-        .any(|s| s.id == session && (s.profile_id.is_empty() || s.profile_id == *selected))
+    if state
+        .window
+        .desk
+        .chats
+        .talks
+        .get(session)
+        .is_some_and(|talk| !talk.kept_in().is_empty() && talk.kept_in() != *selected)
     {
         return;
     }
@@ -1401,10 +1403,32 @@ fn answered(
             return;
         }
     };
-    let talk = talk_of(state, session);
-    let Some(message) = talk.pending_sends.take_in_flight(request) else {
+    let Some(message) = talk_of(state, session)
+        .pending_sends
+        .take_in_flight(request)
+    else {
         return;
     };
+    let open = state.facts.sessions.iter().any(|s| {
+        s.id == session
+            && (s.profile_id.is_empty() || s.profile_id == state.facts.profiles.selected)
+    });
+    let same_profile = state
+        .window
+        .desk
+        .chats
+        .talks
+        .get(session)
+        .is_some_and(|talk| talk.kept_in() == state.facts.profiles.selected);
+    if !open && same_profile {
+        let copies = state.shared.draft_copies();
+        if let Some(mut closed) = state.window.desk.chats.talks.remove(session) {
+            closed.chat_closed(copies, session);
+        }
+        changed(state);
+        return;
+    }
+    let talk = talk_of(state, session);
     let is_compact = message.files.is_empty()
         && message.pictures.is_empty()
         && message
