@@ -1575,15 +1575,12 @@ local function open_board(id: string)
 	end)
 end
 
---- Makes a board and opens it. With `later` it is saved with the first thing on it.
+--- Makes a board and opens it. Its id is never used again, so that it does not take up what is left of a board that is
+--- gone, or of one that another device makes at the same time. With `later` it is saved with the first thing on it.
 local function make_board(name: string, paper: boolean?, later: boolean?)
 	local base = string.gsub(string.gsub(string.lower(name), "[^%w]+", "-"), "^%-*(.-)%-*$", "%1")
 	base = if base == "" then "board" else base
-	local id, n = base, 1
-	while store.read.value("boards", id) do
-		n += 1
-		id = `{base}-{n}`
-	end
+	local id = string.format("%s-%x%06x", base, os.time(), math.random(0, 0xffffff))
 	local record = { name = name, style = "hand", paper = paper, made = attn.now() }
 	if later then
 		scratch.id, scratch.record = id, record

@@ -612,16 +612,10 @@ fn a_board_picked_on_the_phone_opens_and_becomes_the_last_one_opened() {
 fn a_new_board_from_the_phone_is_kept_with_its_first_stroke_and_leaves_nothing_before() {
     let mut board = Board::opened_about(json!({}), r#"{"hand":true,"new":true}"#);
     board.view.act("new:Wed 30 Dec, 21:45");
-    board.rest();
-    let mut kept = two_boards();
-    let named = json!({"name": "Wed 30 Dec, 21:45", "made": 3});
-    kept.push(json!({"path": ["draw", "boards", "wed-30-dec-21-45"], "value": named}));
-    board.see(kept);
-    assert_eq!(
-        board.wanted,
-        [json!(["items", "wed-30-dec-21-45-2"])],
-        "it opens beside the board of the same name, and shows no other one before"
-    );
+    board.see(two_boards());
+    assert_eq!(board.wanted.len(), 1, "it shows no other board before");
+    let id = board.wanted[0][1].as_str().unwrap().to_owned();
+    assert!(id.starts_with("wed-30-dec-21-45-"), "{id}");
     assert_eq!(
         board.wrote,
         Vec::<Value>::new(),
@@ -634,10 +628,10 @@ fn a_new_board_from_the_phone_is_kept_with_its_first_stroke_and_leaves_nothing_b
     assert_eq!(board.made[0]["name"], "Wed 30 Dec, 21:45");
     assert_eq!(board.made[0]["paper"], true);
     let paths: Vec<_> = board.wrote.iter().map(|wrote| &wrote["path"]).collect();
-    assert_eq!(paths[0], &json!(["boards", "wed-30-dec-21-45-2"]));
-    let drawn = |path: &&&Value| path[0] == "items" && path[1] == "wed-30-dec-21-45-2";
+    assert_eq!(paths[0], &json!(["boards", id]));
+    let drawn = |path: &&&Value| path[0] == "items" && path[1] == id.as_str();
     assert_eq!(paths.iter().filter(drawn).count(), 2);
-    assert!(paths.contains(&&json!(["last", "opened", "wed-30-dec-21-45-2"])));
+    assert!(paths.contains(&&json!(["last", "opened", id])));
 }
 
 #[test]
