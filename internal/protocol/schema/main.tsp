@@ -14442,25 +14442,9 @@ model ChatState {
   branches?: int32;
   // Beside place: whether the harness that runs the chat answers chat_note.
   writesNotes?: boolean;
-  // Active (pending) and recent settled client requests for this chat, keyed by request_id.
-  // Older settled requests age out here while staying deduplicated in the log: a client that
-  // does not see its request retries with the same request_id to read its stored outcome.
-  // A refusal that never reached the chat (such as an unreachable outpost or empty text) is
-  // not stored, and the same request_id may be sent again later.
-  requests?: Record<ChatRequest>;
   // The newest model, harness, effort or mode pick that failed after being accepted; independent of
   // run failures, cleared by a newer pick or chat_dismiss_failure with target "pick".
   pick_failure?: ChatFailure;
-}
-
-enum ChatRequestStatus { pending, done, refused, failed }
-
-// A client command stored in the chat's log, with its id and outcome.
-model ChatRequest {
-  id: string;
-  command: string;
-  status: ChatRequestStatus;
-  failure?: ChatFailure;
 }
 
 // One run of a chat, by the entry it began with, or a compaction outside a

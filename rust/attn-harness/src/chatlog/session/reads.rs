@@ -1,8 +1,6 @@
-use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use attn_protocol::ChatRequest;
 use attnx_kernel::ROOT_CONVERSATION;
 
 use super::super::go_back::Side;
@@ -40,7 +38,6 @@ impl Kept {
             background: head.background.clone(),
             turned_at: head.turned_at,
             tree: self.tree_at(),
-            requests: self.requests(),
             pick_failure: head.pick_failure.clone(),
         })
     }
@@ -66,10 +63,6 @@ impl Kept {
             .read(move |records| records.submission_by_request(ROOT_CONVERSATION, &id))
             .await?;
         Ok(record.as_ref().and_then(StoredRequest::from_submission))
-    }
-
-    fn requests(&self) -> Arc<BTreeMap<String, ChatRequest>> {
-        Arc::clone(&self.requests_wire)
     }
 
     /// Whether a run is open that the agent with that journal goes on with.

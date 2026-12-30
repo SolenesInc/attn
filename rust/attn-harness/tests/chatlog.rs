@@ -1200,12 +1200,11 @@ async fn stored_requests_dedupe_settle_stops_and_outlive_the_settled_window() {
     let mut watching = source(chat.clone(), "c", Harnesses::default());
     let initial = watching(CancelCtx::background()).await.unwrap();
     let initial_json: Value = serde_json::from_slice(&initial.bytes).unwrap();
-    let initial_reqs = &initial_json[0]["timeline"]["state"]["requests"];
-    assert_eq!(initial_reqs["req-send"]["status"], "done");
-    assert_eq!(initial_reqs["req-refused"]["status"], "refused");
-    assert_eq!(
-        initial_reqs["req-refused"]["failure"]["kind"],
-        "model_not_offered"
+    assert!(
+        initial_json[0]["timeline"]["state"]
+            .get("requests")
+            .is_none(),
+        "requests must stay off the wire: {initial_json}"
     );
 
     chat.commit_request(Batch {
@@ -1240,13 +1239,7 @@ async fn stored_requests_dedupe_settle_stops_and_outlive_the_settled_window() {
         chat.request("req-stop-ok").await.unwrap().unwrap().status,
         RequestStatus::Pending
     );
-    let snap_before_append = chat.page(0, 1).await.unwrap().requests;
-    let stop_pending = watching(CancelCtx::background()).await.unwrap();
-    let stop_pending_json: Value = serde_json::from_slice(&stop_pending.bytes).unwrap();
-    assert!(
-        stop_pending_json.to_string().contains("\"req-stop-ok\""),
-        "{stop_pending_json}"
-    );
+    let _ = watching(CancelCtx::background()).await.unwrap();
 
     chat.commit(Batch {
         entries: vec![Change::Append {
@@ -1257,11 +1250,6 @@ async fn stored_requests_dedupe_settle_stops_and_outlive_the_settled_window() {
     })
     .await
     .unwrap();
-    let snap_after_append = chat.page(0, 1).await.unwrap().requests;
-    assert!(std::sync::Arc::ptr_eq(
-        &snap_before_append,
-        &snap_after_append
-    ));
     let _ = watching(CancelCtx::background()).await.unwrap();
 
     for i in 0..=(SETTLED_REQUEST_WINDOW + 2) {
@@ -1272,13 +1260,9 @@ async fn stored_requests_dedupe_settle_stops_and_outlive_the_settled_window() {
         .await
         .unwrap();
     }
-    let _ = watching(CancelCtx::background()).await.unwrap();
-    assert!(
-        chat.page(0, 1)
-            .await
-            .unwrap()
-            .requests
-            .contains_key("req-stop-ok")
+    assert_eq!(
+        chat.request("req-stop-ok").await.unwrap().unwrap().status,
+        RequestStatus::Pending
     );
 
     chat.commit(Batch {
@@ -1297,14 +1281,6 @@ async fn stored_requests_dedupe_settle_stops_and_outlive_the_settled_window() {
     assert_eq!(
         chat.request("req-stop-ok").await.unwrap().unwrap().status,
         RequestStatus::Done
-    );
-    assert!(
-        chat.page(0, 1)
-            .await
-            .unwrap()
-            .requests
-            .contains_key("req-stop-ok"),
-        "long-pending stop must stay in ChatState.requests when settled"
     );
 
     chat.commit_request(Batch {
@@ -1457,10 +1433,6 @@ async fn stored_requests_dedupe_settle_stops_and_outlive_the_settled_window() {
         .await
         .unwrap();
     }
-    let active = chat.page(0, 1).await.unwrap().requests;
-    assert_eq!(active.len(), SETTLED_REQUEST_WINDOW);
-    assert!(!active.contains_key("req-refused"));
-    assert!(!active.contains_key("req-send"));
 
     drop(watching);
     drop(chat);

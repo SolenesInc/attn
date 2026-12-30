@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "3bf5c9cb3c53";
+pub const PROTOCOL_VERSION: &str = "227413013ec5";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 2;
 
@@ -6033,17 +6033,6 @@ impl Command for ChatRemoveMessage {
     const CMD: &'static str = "chat_remove";
 }
 #[derive(Debug, Clone, Default, Serialize)]
-pub struct ChatRequest {
-    pub command: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub failure: Option<ChatFailure>,
-    pub id: String,
-    pub status: ChatRequestStatus,
-}
-
-read_object!(ChatRequest requires [0, 2, 3] reads [0 "command" command required, 1 "failure" failure plain, 2 "id" id required, 3 "status" status required]);
-pub type ChatRequestStatus = String;
-#[derive(Debug, Clone, Default, Serialize)]
 pub struct ChatRestored {
     pub after: i64,
     pub changes: i64,
@@ -6451,8 +6440,6 @@ pub struct ChatState {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub place: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub requests: Option<BTreeMap<String, ChatRequest>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub silent: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub since: Option<i64>,
@@ -6467,7 +6454,7 @@ pub struct ChatState {
     pub writesNotes: Option<bool>,
 }
 
-read_object!(ChatState requires [16] reads [0 "background" background many_or_none, 1 "bot" bot plain, 2 "branches" branches plain, 3 "commands" commands many_or_none, 4 "compactThreshold" compactThreshold plain, 5 "compaction" compaction plain, 6 "context" context plain, 7 "contextWindow" contextWindow plain, 8 "inbox" inbox many_or_none, 9 "model" model plain, 10 "permission" permission plain, 11 "pick_failure" pick_failure plain, 12 "place" place plain, 13 "requests" requests many_or_none, 14 "silent" silent plain, 15 "since" since plain, 16 "status" status required, 17 "stopTarget" stopTarget plain, 18 "stoppingSince" stoppingSince plain, 19 "tokens" tokens plain, 20 "writesNotes" writesNotes plain]);
+read_object!(ChatState requires [15] reads [0 "background" background many_or_none, 1 "bot" bot plain, 2 "branches" branches plain, 3 "commands" commands many_or_none, 4 "compactThreshold" compactThreshold plain, 5 "compaction" compaction plain, 6 "context" context plain, 7 "contextWindow" contextWindow plain, 8 "inbox" inbox many_or_none, 9 "model" model plain, 10 "permission" permission plain, 11 "pick_failure" pick_failure plain, 12 "place" place plain, 13 "silent" silent plain, 14 "since" since plain, 15 "status" status required, 16 "stopTarget" stopTarget plain, 17 "stoppingSince" stoppingSince plain, 18 "tokens" tokens plain, 19 "writesNotes" writesNotes plain]);
 pub type ChatStatus = String;
 #[derive(Debug, Clone, Serialize)]
 pub struct ChatStopMessage {

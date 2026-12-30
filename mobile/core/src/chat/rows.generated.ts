@@ -277,7 +277,6 @@ export interface ChatState {
     readonly permission?:       Permission;
     readonly pick_failure?:     Failure;
     readonly place?:            number;
-    readonly requests?:         { [key: string]: ChatRequest };
     readonly silent?:           boolean;
     readonly since?:            number;
     readonly status:            ChatStateStatus;
@@ -335,16 +334,6 @@ export interface Permission {
 }
 
 export type Mode = "accept_edits" | "auto" | "yolo";
-
-export interface ChatRequest {
-    readonly command:  string;
-    readonly failure?: Failure;
-    readonly id:       string;
-    readonly status:   RequestStatus;
-    [property: string]: unknown;
-}
-
-export type RequestStatus = "pending" | "done" | "refused" | "failed";
 
 export type ChatStateStatus = "idle" | "working" | "compacting";
 

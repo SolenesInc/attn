@@ -3,8 +3,8 @@ use std::time::Duration;
 use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
 use attn_protocol::{
     ChatApproveMessage, ChatContinueMessage, ChatDismissFailureMessage, ChatFailure,
-    ChatModelMessage, ChatPermissionModeMessage, ChatRequest, ChatResultMessage, ChatSendMessage,
-    ChatState, ChatStopMessage, Session, SessionAnnotationsSubmitMessage,
+    ChatModelMessage, ChatPermissionModeMessage, ChatResultMessage, ChatSendMessage,
+    ChatStopMessage, Session, SessionAnnotationsSubmitMessage,
     SessionAnnotationsSubmitResultMessage,
 };
 use attn_testworld::{App, CLAUDE, CODEX, Gate, OPENCODE, PI, World, git_repository};
@@ -30,10 +30,6 @@ fn send_with_id<T: Serialize>(app: &App, request_id: &str, command: &T) -> ChatR
     app.request(command, "chat_result", |result: &ChatResultMessage| {
         result.request_id == request_id
     })
-}
-
-fn request_of<'a>(state: &'a ChatState, id: &str) -> Option<&'a ChatRequest> {
-    state.requests.as_ref()?.get(id)
 }
 
 type FailureKey = (
@@ -63,7 +59,6 @@ fn duplicate_send_and_refused_commands_act_once_and_replay_their_stored_outcome(
     let mut w = World::with_attnx_providers();
     let (app, idle) = attnx_chat(&mut w);
     let chat = idle.id.clone();
-    let mut screen = app.watch_chat(&chat);
 
     let send_id = "req-send-dup";
     let send = ChatSendMessage {
@@ -79,12 +74,6 @@ fn duplicate_send_and_refused_commands_act_once_and_replay_their_stored_outcome(
 
     let second = send_with_id(&app, send_id, &send);
     assert!(second.success, "{second:?}");
-
-    let state =
-        screen.await_state(|s| request_of(s, send_id).is_some_and(|req| req.status == "done"));
-    let req = request_of(&state, send_id).unwrap();
-    assert_eq!(req.command, "send");
-    assert!(req.failure.is_none(), "{req:?}");
 
     let rows = app.watch_chat(&chat).await_rows(|rows| {
         rows.iter()
@@ -114,15 +103,6 @@ fn duplicate_send_and_refused_commands_act_once_and_replay_their_stored_outcome(
         failure_key(&first_refused.failure)
     );
 
-    let state = screen
-        .await_state(|s| request_of(s, bad_mode_id).is_some_and(|req| req.status == "refused"));
-    let req = request_of(&state, bad_mode_id).unwrap();
-    assert_eq!(req.command, "permission_mode");
-    assert_eq!(
-        failure_key(&req.failure),
-        failure_key(&first_refused.failure)
-    );
-
     let bad_continue_id = "req-continue-refused";
     let bad_continue = ChatContinueMessage {
         request_id: bad_continue_id.into(),
@@ -134,12 +114,6 @@ fn duplicate_send_and_refused_commands_act_once_and_replay_their_stored_outcome(
     let c2 = send_with_id(&app, bad_continue_id, &bad_continue);
     assert!(!c2.success, "{c2:?}");
     assert_eq!(failure_key(&c1.failure), failure_key(&c2.failure));
-
-    let state = app.chat_state(&chat);
-    let req = request_of(&state, bad_continue_id).unwrap();
-    assert_eq!(req.command, "continue");
-    assert_eq!(req.status, "refused");
-    assert_eq!(failure_key(&req.failure), failure_key(&c1.failure));
     let _ = answered;
 }
 
@@ -151,54 +125,53 @@ fn a_request_whose_reply_is_dropped_is_found_with_its_outcome_after_reconnect() 
 
     let caller = w.app();
     let send_id = "req-send-dropped";
-    caller.send(&ChatSendMessage {
+    let send_cmd = ChatSendMessage {
         request_id: send_id.into(),
         session_id: chat.clone(),
         text: "survived disconnect".into(),
         ..ChatSendMessage::new()
-    });
+    };
+    caller.send(&send_cmd);
     let refused_id = "req-approve-dropped";
-    caller.send(&ChatApproveMessage {
+    let approve_cmd = ChatApproveMessage {
         request_id: refused_id.into(),
         session_id: chat.clone(),
         call: "missing-call".into(),
         choice: "not_a_choice".into(),
         ..ChatApproveMessage::new()
-    });
+    };
+    caller.send(&approve_cmd);
     w.disconnect(caller);
 
     let working = observer.await_state_after(&idle, |s| s.state == STATE_WORKING);
     observer.await_state_after(&working, |s| s.state == STATE_IDLE);
 
     let reconnected = w.app();
-    let mut screen = reconnected.watch_chat(&chat);
-    let state = screen.await_state(|s| {
-        request_of(s, send_id).is_some_and(|r| r.status == "done")
-            && request_of(s, refused_id).is_some_and(|r| r.status == "refused")
-    });
-    let sent = request_of(&state, send_id).unwrap();
-    assert_eq!(sent.command, "send");
-    assert!(sent.failure.is_none(), "{sent:?}");
-
-    let refused = request_of(&state, refused_id).unwrap();
-    assert_eq!(refused.command, "approve");
-    assert!(refused.failure.is_some(), "{refused:?}");
+    let retry_send = send_with_id(&reconnected, send_id, &send_cmd);
+    assert!(retry_send.success, "{retry_send:?}");
+    let retry_refused = send_with_id(&reconnected, refused_id, &approve_cmd);
+    assert!(!retry_refused.success, "{retry_refused:?}");
+    assert!(retry_refused.failure.is_some(), "{retry_refused:?}");
 
     w.restart();
     let after_restart = w.app();
-    let state = after_restart.chat_state(&chat);
+    let after_send = send_with_id(&after_restart, send_id, &send_cmd);
+    assert!(after_send.success, "{after_send:?}");
+    let after_refused = send_with_id(&after_restart, refused_id, &approve_cmd);
+    assert!(!after_refused.success, "{after_refused:?}");
     assert_eq!(
-        request_of(&state, send_id).map(|r| r.status.as_str()),
-        Some("done")
+        failure_key(&after_refused.failure),
+        failure_key(&retry_refused.failure)
     );
-    assert_eq!(
-        request_of(&state, refused_id).map(|r| r.status.as_str()),
-        Some("refused")
-    );
-    assert_eq!(
-        failure_key(&request_of(&state, refused_id).and_then(|r| r.failure.clone())),
-        failure_key(&refused.failure)
-    );
+    let rows = after_restart.watch_chat(&chat).await_rows(|rows| {
+        rows.iter()
+            .any(|row| row["_tag"] == "user" && row["text"] == "survived disconnect")
+    });
+    let user_count = rows
+        .iter()
+        .filter(|row| row["_tag"] == "user" && row["text"] == "survived disconnect")
+        .count();
+    assert_eq!(user_count, 1, "replayed send acted twice: {rows:?}");
 }
 
 #[test]
@@ -206,7 +179,6 @@ fn a_stop_request_stays_pending_until_the_run_ends_and_fails_with_the_runs_failu
     let mut w = World::with_attnx_providers();
     let (app, idle) = attnx_chat(&mut w);
     let chat = idle.id.clone();
-    let mut screen = app.watch_chat(&chat);
 
     let gate = Gate::new(&w, "stop-ok");
     app.say_to_chat(&chat, &gate.words());
@@ -226,11 +198,11 @@ fn a_stop_request_stays_pending_until_the_run_ends_and_fails_with_the_runs_failu
     assert!(reply2.success, "{reply2:?}");
 
     let rested = app.await_state_after(&working, |s| s.state == STATE_IDLE);
-    let state =
-        screen.await_state(|s| request_of(s, stop_ok_id).is_some_and(|r| r.status == "done"));
-    let req = request_of(&state, stop_ok_id).unwrap();
-    assert_eq!(req.command, "stop");
-    assert!(req.failure.is_none(), "{req:?}");
+    let retry_ok = send_with_id(&app, stop_ok_id, &stop_ok);
+    assert!(
+        retry_ok.success,
+        "settled stop must replay done: {retry_ok:?}"
+    );
 
     let rows = app.watch_chat(&chat).await_rows(|rows| {
         rows.iter()
@@ -259,35 +231,27 @@ fn a_stop_request_stays_pending_until_the_run_ends_and_fails_with_the_runs_failu
     };
     let stop_reply = send_with_id(&app, stop_fail_id, &stop_fail);
     assert!(stop_reply.success, "{stop_reply:?}");
-
-    let pending_state =
-        screen.await_state(|s| request_of(s, stop_fail_id).is_some_and(|r| r.status == "pending"));
-    assert_eq!(
-        request_of(&pending_state, stop_fail_id).unwrap().command,
-        "stop"
+    let pending_reply = send_with_id(&app, stop_fail_id, &stop_fail);
+    assert!(
+        pending_reply.success,
+        "pending stop replay must succeed: {pending_reply:?}"
     );
 
     held.release();
-    app.await_state_after(&working2, |s| s.state == STATE_IDLE);
-
-    let failed_state =
-        screen.await_state(|s| request_of(s, stop_fail_id).is_some_and(|r| r.status == "failed"));
-    let failed_req = request_of(&failed_state, stop_fail_id).unwrap();
-    let failure = failed_req.failure.clone().expect("stop failed failure");
-    assert!(!failure.kind.is_empty(), "{failure:?}");
+    app.await_state_after(&working2, |s| s.state == STATE_IDLE && s.failure.is_some());
 
     let retry_reply = send_with_id(&app, stop_fail_id, &stop_fail);
     assert!(!retry_reply.success, "{retry_reply:?}");
-    assert_eq!(
-        failure_key(&retry_reply.failure),
-        failure_key(&Some(failure.clone()))
-    );
+    let failure = retry_reply.failure.clone().expect("stop failed failure");
+    assert!(!failure.kind.is_empty(), "{failure:?}");
 
     let reconnected = w.app();
-    let seen = reconnected.chat_state(&chat);
-    let seen_req = request_of(&seen, stop_fail_id).unwrap();
-    assert_eq!(seen_req.status, "failed");
-    assert_eq!(failure_key(&seen_req.failure), failure_key(&Some(failure)));
+    let seen_reply = send_with_id(&reconnected, stop_fail_id, &stop_fail);
+    assert!(!seen_reply.success, "{seen_reply:?}");
+    assert_eq!(
+        failure_key(&seen_reply.failure),
+        failure_key(&Some(failure))
+    );
 }
 
 #[test]
@@ -332,6 +296,7 @@ fn stored_requests_cover_compact_dismiss_continue_model_and_permission_mode() {
     };
     let model_reply = send_with_id(&app, model_id, &model);
     assert!(model_reply.success, "{model_reply:?}");
+    assert!(send_with_id(&app, model_id, &model).success);
 
     let bad_effort_id = "req-effort-bad";
     let bad_effort = ChatModelMessage {
@@ -372,24 +337,10 @@ fn stored_requests_cover_compact_dismiss_continue_model_and_permission_mode() {
     assert!(send_with_id(&app, dismiss_id, &dismiss).success);
     app.await_state_after(&failed2, |s| s.state == STATE_IDLE && s.failure.is_none());
     assert!(send_with_id(&app, dismiss_id, &dismiss).success);
-
-    let state = app.chat_state(&chat);
-    for (id, command, status) in [
-        (compact_id, "compact", "done"),
-        (mode_id, "permission_mode", "done"),
-        (model_id, "model", "done"),
-        (bad_effort_id, "model", "refused"),
-        (continue_id, "continue", "done"),
-        (dismiss_id, "dismiss_failure", "done"),
-    ] {
-        let req = request_of(&state, id).unwrap_or_else(|| panic!("missing {id} in {state:?}"));
-        assert_eq!(req.command, command, "{req:?}");
-        assert_eq!(req.status, status, "{req:?}");
-    }
 }
 
 #[test]
-fn requests_past_the_settled_window_evict_from_chat_state_but_still_dedupe_on_retry() {
+fn requests_past_the_settled_window_still_dedupe_on_retry() {
     let mut w = World::with_attnx_providers();
     let (app, idle) = attnx_chat(&mut w);
     let chat = idle.id.clone();
@@ -426,15 +377,6 @@ fn requests_past_the_settled_window_evict_from_chat_state_but_still_dedupe_on_re
         let reply = send_with_id(&app, &id, &msg);
         assert!(reply.success, "{id}: {reply:?}");
     }
-
-    let state = app.chat_state(&chat);
-    let requests = state.requests.as_ref().expect("requests map");
-    assert_eq!(requests.len(), 32);
-    assert!(!requests.contains_key(first_send_id));
-    assert!(!requests.contains_key(first_refused_id));
-    assert!(!requests.contains_key("req-fill-0"));
-    assert!(!requests.contains_key("req-fill-1"));
-    assert!(requests.contains_key("req-fill-33"));
 
     let replayed_refused = send_with_id(&app, first_refused_id, &bad_mode);
     assert!(!replayed_refused.success, "{replayed_refused:?}");
@@ -516,11 +458,11 @@ fn a_send_whose_words_come_back_stays_done_and_continue_agrees_with_stored_outco
     assert!(reply.success, "{reply:?}");
     app.await_session(&chat, |s| s.state == STATE_IDLE && s.failure.is_some());
 
-    let state = app.chat_state(&chat);
-    let sent_req = request_of(&state, send_id).expect("stored send request");
-    assert_eq!(sent_req.command, "send");
-    assert_eq!(sent_req.status, "done");
-    assert!(sent_req.failure.is_none(), "{sent_req:?}");
+    let retry_send = send_with_id(&app, send_id, &send);
+    assert!(
+        retry_send.success,
+        "send stays done when words return: {retry_send:?}"
+    );
 
     let cont_id = "req-continue-while-hidden";
     let cont = ChatContinueMessage {
@@ -529,14 +471,6 @@ fn a_send_whose_words_come_back_stays_done_and_continue_agrees_with_stored_outco
         ..ChatContinueMessage::new()
     };
     let c1 = send_with_id(&app, cont_id, &cont);
-    let state = app.chat_state(&chat);
-    let cont_req = request_of(&state, cont_id).expect("stored continue request");
-    assert_eq!(cont_req.command, "continue");
-    assert_eq!(
-        c1.success,
-        cont_req.status == "done",
-        "reply={c1:?} stored={cont_req:?}"
-    );
     let c2 = send_with_id(&app, cont_id, &cont);
     assert_eq!(c2.success, c1.success);
     assert_eq!(failure_key(&c2.failure), failure_key(&c1.failure));
@@ -566,11 +500,8 @@ fn stored_requests_dedupe_and_survive_reconnect_on_stream_json_and_acp_chats() {
         assert!(second.success, "{label}: {second:?}");
 
         let reconnected = w.app();
-        let state = reconnected.chat_state(&chat);
-        let req =
-            request_of(&state, &send_id).unwrap_or_else(|| panic!("{label}: missing {send_id}"));
-        assert_eq!(req.command, "send", "{label}: {req:?}");
-        assert_eq!(req.status, "done", "{label}: {req:?}");
+        let third = send_with_id(&reconnected, &send_id, &send);
+        assert!(third.success, "{label}: {third:?}");
 
         let rows = reconnected.watch_chat(&chat).await_rows(|rows| {
             rows.iter()
@@ -607,22 +538,20 @@ fn a_stop_while_attnx_restarts_mid_run_stays_pending_and_stops_the_run() {
     };
     let reply = send_with_id(&app, stop_id, &stop);
     assert!(reply.success, "{reply:?}");
-
-    let state = app.chat_state(&idle.id);
-    let pending = request_of(&state, stop_id).expect("stop request while attnx restarts mid-run");
-    assert_eq!(pending.command, "stop");
-    assert_eq!(
-        pending.status, "pending",
-        "stop while attnx restarts mid-run must stay pending: {pending:?}"
+    let pending_retry = send_with_id(&app, stop_id, &stop);
+    assert!(
+        pending_retry.success,
+        "stop while attnx restarts mid-run must stay pending: {pending_retry:?}"
     );
 
     held.release();
     app.await_state_after(&working, |s| s.state == STATE_IDLE);
 
-    let state = app.chat_state(&idle.id);
-    let settled = request_of(&state, stop_id).expect("settled stop request");
-    assert_eq!(settled.status, "done", "{settled:?}");
-    assert!(settled.failure.is_none(), "{settled:?}");
+    let settled = send_with_id(&app, stop_id, &stop);
+    assert!(
+        settled.success,
+        "settled stop must replay done: {settled:?}"
+    );
 
     let rows = screen.await_rows(|rows| rows.iter().any(|row| row["_tag"] == "end"));
     let end = rows.iter().find(|row| row["_tag"] == "end").unwrap();
@@ -662,22 +591,20 @@ fn a_stop_after_daemon_restart_before_chat_recovery_stays_pending_and_stops_the_
     };
     let reply = send_with_id(&app, stop_id, &stop);
     assert!(reply.success, "{reply:?}");
-
-    let state = app.chat_state(&chat);
-    let pending = request_of(&state, stop_id).expect("stop request before chat recovery");
-    assert_eq!(pending.command, "stop");
-    assert_eq!(
-        pending.status, "pending",
-        "stop before chat recovery must stay pending: {pending:?}"
+    let pending_retry = send_with_id(&app, stop_id, &stop);
+    assert!(
+        pending_retry.success,
+        "stop before chat recovery must stay pending: {pending_retry:?}"
     );
 
     held.release();
     app.await_session(&chat, |s| s.state == STATE_IDLE);
 
-    let state = app.chat_state(&chat);
-    let settled = request_of(&state, stop_id).expect("settled stop request");
-    assert_eq!(settled.status, "done", "{settled:?}");
-    assert!(settled.failure.is_none(), "{settled:?}");
+    let settled = send_with_id(&app, stop_id, &stop);
+    assert!(
+        settled.success,
+        "settled stop must replay done: {settled:?}"
+    );
 
     let rows = app
         .watch_chat(&chat)
@@ -714,25 +641,15 @@ fn a_switch_request_stays_pending_settles_done_on_handoff_and_dedupes_on_retry()
     assert!(reply.success, "{reply:?}");
     let held = left.held();
 
-    let state = app.chat_state(&chat);
-    let pending = request_of(&state, switch_id).expect("pending switch request");
-    assert_eq!(pending.command, "model");
-    assert_eq!(pending.status, "pending", "{pending:?}");
-
     let reconnected = w.app();
-    let reconnected_state = reconnected.chat_state(&chat);
-    let seen =
-        request_of(&reconnected_state, switch_id).expect("pending switch visible after reconnect");
-    assert_eq!(seen.status, "pending", "{seen:?}");
+    let pending = send_with_id(&reconnected, switch_id, &switch);
+    assert!(
+        pending.success,
+        "pending switch after reconnect: {pending:?}"
+    );
 
     held.release();
     app.await_shown(&chat, |session| session.agent == OPENCODE);
-    let settled_state = app
-        .watch_chat(&chat)
-        .await_state(|state| request_of(state, switch_id).is_some_and(|req| req.status == "done"));
-    let settled = request_of(&settled_state, switch_id).unwrap();
-    assert_eq!(settled.command, "model");
-    assert!(settled.failure.is_none(), "{settled:?}");
 
     let retry = send_with_id(&app, switch_id, &switch);
     assert!(retry.success, "{retry:?}");
@@ -756,16 +673,12 @@ fn a_switch_request_stays_pending_settles_done_on_handoff_and_dedupes_on_retry()
     };
     let first_bad = send_with_id(&app, bad_id, &bad);
     assert!(!first_bad.success, "{first_bad:?}");
-    let bad_state = app.chat_state(&chat);
-    let stored_bad = request_of(&bad_state, bad_id).expect("stored refused switch");
-    assert_eq!(stored_bad.command, "model");
-    assert_eq!(stored_bad.status, "refused", "{stored_bad:?}");
-    assert!(stored_bad.failure.is_some(), "{stored_bad:?}");
+    assert!(first_bad.failure.is_some(), "{first_bad:?}");
     let second_bad = send_with_id(&app, bad_id, &bad);
     assert!(!second_bad.success, "{second_bad:?}");
     assert_eq!(
         failure_key(&second_bad.failure),
-        failure_key(&stored_bad.failure)
+        failure_key(&first_bad.failure)
     );
 }
 
@@ -790,9 +703,6 @@ fn a_switch_cancelled_by_picking_the_old_model_settles_done() {
     };
     let reply = send_with_id(&app, switch_id, &switch);
     assert!(reply.success, "{reply:?}");
-    let pending_state = app.chat_state(&chat);
-    let pending = request_of(&pending_state, switch_id).expect("pending switch");
-    assert_eq!(pending.status, "pending", "{pending:?}");
 
     let cancel_id = "req-switch-cancel-pick-old";
     let cancel = ChatModelMessage {
@@ -805,12 +715,8 @@ fn a_switch_cancelled_by_picking_the_old_model_settles_done() {
     let cancel_reply = send_with_id(&app, cancel_id, &cancel);
     assert!(cancel_reply.success, "{cancel_reply:?}");
 
-    let state = app.chat_state(&chat);
-    let settled = request_of(&state, switch_id).expect("cancelled switch settled");
-    assert_eq!(settled.status, "done", "{settled:?}");
-    assert!(settled.failure.is_none(), "{settled:?}");
-    let cancel_req = request_of(&state, cancel_id).expect("cancel pick stored");
-    assert_eq!(cancel_req.status, "done", "{cancel_req:?}");
+    assert!(send_with_id(&app, switch_id, &switch).success);
+    assert!(send_with_id(&app, cancel_id, &cancel).success);
 
     gate.open();
     app.await_state_after(&working, |s| s.state == STATE_IDLE);
@@ -836,28 +742,28 @@ fn a_switch_request_that_fails_settles_failed_with_failure_and_replays_on_retry(
     let reply = send_with_id(&app, switch_id, &switch);
     assert!(reply.success, "{reply:?}");
     let held = left.held();
-    assert_eq!(
-        request_of(&app.chat_state(&chat), switch_id)
-            .unwrap()
-            .status,
-        "pending"
-    );
+    assert!(send_with_id(&app, switch_id, &switch).success);
 
     w.advance(SWITCH_TRIPWIRE);
     held.release();
 
     let state = app.watch_chat(&chat).await_state(|state| {
-        request_of(state, switch_id).is_some_and(|req| req.status == "failed")
+        state
+            .pick_failure
+            .as_ref()
+            .is_some_and(|f| f.kind == "switch_failed")
     });
-    let failed = request_of(&state, switch_id).unwrap();
-    assert_eq!(failed.command, "model");
-    let failure = failed.failure.as_ref().expect("failed switch failure");
-    assert_eq!(failure.kind, "switch_failed", "{failure:?}");
     assert_eq!(
         state.pick_failure.as_ref().map(|f| f.kind.as_str()),
         Some("switch_failed"),
         "{state:?}"
     );
+
+    let reconnected = w.app();
+    let retry = send_with_id(&reconnected, switch_id, &switch);
+    assert!(!retry.success, "{retry:?}");
+    let failure = retry.failure.as_ref().expect("failed switch failure");
+    assert_eq!(failure.kind, "switch_failed", "{failure:?}");
     assert!(
         failure
             .details
@@ -866,17 +772,9 @@ fn a_switch_request_that_fails_settles_failed_with_failure_and_replays_on_retry(
             .contains("The switch to OpenCode failed"),
         "{failure:?}"
     );
-
-    let reconnected = w.app();
-    let reconnected_state = reconnected.chat_state(&chat);
-    let seen =
-        request_of(&reconnected_state, switch_id).expect("failed switch visible after reconnect");
-    assert_eq!(seen.status, "failed");
-    assert_eq!(failure_key(&seen.failure), failure_key(&failed.failure));
-
-    let retry = send_with_id(&reconnected, switch_id, &switch);
-    assert!(!retry.success, "{retry:?}");
-    assert_eq!(failure_key(&retry.failure), failure_key(&failed.failure));
+    let retry2 = send_with_id(&reconnected, switch_id, &switch);
+    assert!(!retry2.success, "{retry2:?}");
+    assert_eq!(failure_key(&retry2.failure), failure_key(&retry.failure));
     assert_eq!(
         app.chat_shows(&chat)
             .into_iter()
@@ -907,16 +805,12 @@ fn a_go_back_request_stays_pending_settles_done_and_dedupes_on_retry() {
     };
     let refused_reply = send_with_id(&app, refused_id, &refused_cmd);
     assert!(!refused_reply.success, "{refused_reply:?}");
-    let refused_state = app.chat_state(&chat);
-    let refused_req = request_of(&refused_state, refused_id).expect("stored refused go-back");
-    assert_eq!(refused_req.command, "send");
-    assert_eq!(refused_req.status, "refused", "{refused_req:?}");
-    assert!(refused_req.failure.is_some(), "{refused_req:?}");
+    assert!(refused_reply.failure.is_some(), "{refused_reply:?}");
     let retry_refused = send_with_id(&app, refused_id, &refused_cmd);
     assert!(!retry_refused.success, "{retry_refused:?}");
     assert_eq!(
         failure_key(&retry_refused.failure),
-        failure_key(&refused_req.failure)
+        failure_key(&refused_reply.failure)
     );
 
     let first_place = app.place_in_chat(&chat, "first");
@@ -934,19 +828,14 @@ fn a_go_back_request_stays_pending_settles_done_and_dedupes_on_retry() {
     let held = going_back.held();
 
     let reconnected = w.app();
-    let reconnected_state = reconnected.chat_state(&chat);
-    let pending =
-        request_of(&reconnected_state, ok_id).expect("pending go-back visible after reconnect");
-    assert_eq!(pending.command, "send");
-    assert_eq!(pending.status, "pending", "{pending:?}");
+    let pending = send_with_id(&reconnected, ok_id, &ok_cmd);
+    assert!(
+        pending.success,
+        "pending go-back after reconnect: {pending:?}"
+    );
 
     held.release();
     app.await_chat_row(&chat, "assistant: you said: another way");
-    let ok_state = app
-        .watch_chat(&chat)
-        .await_state(|state| request_of(state, ok_id).is_some_and(|req| req.status == "done"));
-    let done_req = request_of(&ok_state, ok_id).unwrap();
-    assert!(done_req.failure.is_none(), "{done_req:?}");
 
     let retry_ok = send_with_id(&app, ok_id, &ok_cmd);
     assert!(retry_ok.success, "{retry_ok:?}");
@@ -986,12 +875,18 @@ fn a_go_back_request_that_fails_settles_failed_with_failure_and_replays_on_retry
     }
     w.start();
     let app = w.app();
-    let failed_state = app
-        .watch_chat(&chat)
-        .await_state(|state| request_of(state, fail_id).is_some_and(|req| req.status == "failed"));
-    let failed_req = request_of(&failed_state, fail_id).unwrap();
-    assert_eq!(failed_req.command, "send");
-    let failure = failed_req.failure.as_ref().expect("failed go-back failure");
+    app.watch_chat(&chat).await_rows(|rows| {
+        rows.iter().any(|row| {
+            row["_tag"] == "notice"
+                && row["text"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .contains("The chat did not go on from there")
+        })
+    });
+    let retry_fail = send_with_id(&app, fail_id, &fail_cmd);
+    assert!(!retry_fail.success, "{retry_fail:?}");
+    let failure = retry_fail.failure.as_ref().expect("failed go-back failure");
     assert_eq!(failure.kind, "attn_failed", "{failure:?}");
     assert!(
         failure
@@ -1001,11 +896,11 @@ fn a_go_back_request_that_fails_settles_failed_with_failure_and_replays_on_retry
             .contains("The chat did not go on from there"),
         "{failure:?}"
     );
-    let retry_fail = send_with_id(&app, fail_id, &fail_cmd);
-    assert!(!retry_fail.success, "{retry_fail:?}");
+    let retry_again = send_with_id(&app, fail_id, &fail_cmd);
+    assert!(!retry_again.success, "{retry_again:?}");
     assert_eq!(
-        failure_key(&retry_fail.failure),
-        failure_key(&failed_req.failure)
+        failure_key(&retry_again.failure),
+        failure_key(&retry_fail.failure)
     );
 }
 
@@ -1030,27 +925,27 @@ fn a_same_daemon_retry_of_a_failed_go_back_returns_stored_failure() {
     let reply = send_with_id(&app, fail_id, &cmd);
     assert!(reply.success, "{reply:?}");
     let held = stopping.held();
-    assert_eq!(
-        request_of(&app.chat_state(&chat), fail_id).unwrap().status,
-        "pending"
-    );
+    assert!(send_with_id(&app, fail_id, &cmd).success);
 
     w.advance(END_TRIPWIRE);
-    let state = app
-        .watch_chat(&chat)
-        .await_state(|state| request_of(state, fail_id).is_some_and(|req| req.status == "failed"));
+    app.watch_chat(&chat).await_rows(|rows| {
+        rows.iter().any(|row| {
+            row["_tag"] == "notice"
+                && row["text"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .contains("The chat did not go on from there")
+        })
+    });
     held.release();
-    let failed = request_of(&state, fail_id).unwrap();
-    assert_eq!(failed.command, "send");
-    let failure = failed.failure.as_ref().expect("failed go-back failure");
-    assert_eq!(failure.kind, "attn_failed", "{failure:?}");
 
     let retry = send_with_id(&app, fail_id, &cmd);
     assert!(
         !retry.success,
         "same-daemon retry of failed go-back must return stored failure, got {retry:?}"
     );
-    assert_eq!(failure_key(&retry.failure), failure_key(&failed.failure));
+    let failure = retry.failure.as_ref().expect("failed go-back failure");
+    assert_eq!(failure.kind, "attn_failed", "{failure:?}");
 }
 
 #[test]
@@ -1078,16 +973,10 @@ fn repeating_a_pending_switch_id_while_parked_returns_without_blocking() {
         repeat.success,
         "repeat of pending switch while parked must reply without blocking: {repeat:?}"
     );
-    let pending_state = app.chat_state(&chat);
-    assert_eq!(
-        request_of(&pending_state, switch_id).unwrap().status,
-        "pending"
-    );
 
     held.release();
     app.await_shown(&chat, |session| session.agent == OPENCODE);
-    app.watch_chat(&chat)
-        .await_state(|state| request_of(state, switch_id).is_some_and(|req| req.status == "done"));
+    assert!(send_with_id(&app, switch_id, &switch).success);
 }
 
 #[test]
@@ -1134,15 +1023,12 @@ fn a_failed_go_back_does_not_strand_a_queued_switch() {
     });
     held.release();
 
-    let state = app.watch_chat(&chat).await_state(|state| {
-        request_of(state, gb_id).is_some_and(|req| req.status == "failed")
-            && request_of(state, sw_id).is_some_and(|req| req.status == "done")
-    });
-    let gb_req = request_of(&state, gb_id).unwrap();
-    assert_eq!(gb_req.failure.as_ref().unwrap().kind, "attn_failed");
-    let sw_req = request_of(&state, sw_id).unwrap();
-    assert!(sw_req.failure.is_none(), "{sw_req:?}");
     app.await_shown(&chat, |session| session.agent == CODEX);
+    let gb_retry = send_with_id(&app, gb_id, &gb_cmd);
+    assert!(!gb_retry.success, "{gb_retry:?}");
+    assert_eq!(gb_retry.failure.as_ref().unwrap().kind, "attn_failed");
+    let sw_retry = send_with_id(&app, sw_id, &sw_cmd);
+    assert!(sw_retry.success, "{sw_retry:?}");
 }
 
 #[test]
@@ -1158,28 +1044,28 @@ fn a_second_switch_to_same_harness_and_a_newer_switch_replacing_pending() {
 
     let same_1 = "req-sw-same-1";
     let same_2 = "req-sw-same-2";
-    for id in [same_1, same_2] {
-        let cmd = ChatModelMessage {
-            request_id: id.into(),
-            session_id: chat.clone(),
-            harness: Some(OPENCODE.into()),
-            model: String::new(),
-            ..ChatModelMessage::new()
-        };
-        let reply = send_with_id(&app, id, &cmd);
-        assert!(reply.success, "{id}: {reply:?}");
-    }
-    let state = app.chat_state(&chat);
-    assert_eq!(request_of(&state, same_1).unwrap().status, "pending");
-    assert_eq!(request_of(&state, same_2).unwrap().status, "pending");
+    let same_cmds: Vec<_> = [same_1, same_2]
+        .into_iter()
+        .map(|id| {
+            let cmd = ChatModelMessage {
+                request_id: id.into(),
+                session_id: chat.clone(),
+                harness: Some(OPENCODE.into()),
+                model: String::new(),
+                ..ChatModelMessage::new()
+            };
+            let reply = send_with_id(&app, id, &cmd);
+            assert!(reply.success, "{id}: {reply:?}");
+            (id, cmd)
+        })
+        .collect();
 
     gate_same.open();
     app.await_state_after(&working, |s| s.state == STATE_IDLE);
     app.await_shown(&chat, |session| session.agent == OPENCODE);
-    app.watch_chat(&chat).await_state(|state| {
-        request_of(state, same_1).is_some_and(|req| req.status == "done")
-            && request_of(state, same_2).is_some_and(|req| req.status == "done")
-    });
+    for (id, cmd) in &same_cmds {
+        assert!(send_with_id(&app, id, cmd).success);
+    }
 
     app.pick_harness(&chat, CODEX);
     app.await_shown(&chat, |session| session.agent == CODEX);
@@ -1198,10 +1084,6 @@ fn a_second_switch_to_same_harness_and_a_newer_switch_replacing_pending() {
         ..ChatModelMessage::new()
     };
     assert!(send_with_id(&app, old_id, &old_cmd).success);
-    assert_eq!(
-        request_of(&app.chat_state(&chat), old_id).unwrap().status,
-        "pending"
-    );
 
     let new_id = "req-sw-replacing-new";
     let new_cmd = ChatModelMessage {
@@ -1213,15 +1095,12 @@ fn a_second_switch_to_same_harness_and_a_newer_switch_replacing_pending() {
     };
     assert!(send_with_id(&app, new_id, &new_cmd).success);
 
-    let state = app.chat_state(&chat);
-    assert_eq!(request_of(&state, old_id).unwrap().status, "done");
-    assert_eq!(request_of(&state, new_id).unwrap().status, "pending");
-
     gate_replace.open();
     app.await_state_after(&working, |s| s.state == STATE_IDLE);
     app.await_shown(&chat, |session| session.agent == PI);
-    app.watch_chat(&chat)
-        .await_state(|state| request_of(state, new_id).is_some_and(|req| req.status == "done"));
+    assert!(send_with_id(&app, old_id, &old_cmd).success);
+    assert!(send_with_id(&app, new_id, &new_cmd).success);
+    assert_eq!(app.chat_state(&chat).model.as_ref().unwrap().harness, PI);
 }
 
 #[test]
@@ -1243,33 +1122,23 @@ fn refused_switch_and_go_back_commands_store_refusal_and_replay_on_retry() {
     let first_place = app.place_in_chat(&chat, "first");
     let second_place = app.place_in_chat(&chat, "second");
 
-    let assert_refused = |label: &str, target: &str, id: &str, command: &str, msg: &Value| {
+    let assert_refused = |label: &str, id: &str, msg: &Value| {
         let first = send_with_id(&app, id, msg);
         assert!(!first.success, "{label}: expected refusal, got {first:?}");
         assert!(first.failure.is_some(), "{label}: missing failure");
-        let state = app.chat_state(target);
-        let stored = request_of(&state, id).unwrap_or_else(|| panic!("{label}: not stored"));
-        assert_eq!(stored.command, command, "{label}");
-        assert_eq!(stored.status, "refused", "{label}: {stored:?}");
-        assert_eq!(
-            failure_key(&stored.failure),
-            failure_key(&first.failure),
-            "{label}"
-        );
         let retry = send_with_id(&app, id, msg);
         assert!(!retry.success, "{label}: retry must replay refusal");
         assert_eq!(
             failure_key(&retry.failure),
-            failure_key(&stored.failure),
+            failure_key(&first.failure),
             "{label}: retry failure mismatch"
         );
     };
 
-    let cases: [(&str, &str, &str, Value); 5] = [
+    let cases: [(&str, &str, Value); 5] = [
         (
             "switch invalid harness",
             "req-ref-sw-harness",
-            "model",
             serde_json::to_value(ChatModelMessage {
                 request_id: "req-ref-sw-harness".into(),
                 session_id: chat.clone(),
@@ -1282,7 +1151,6 @@ fn refused_switch_and_go_back_commands_store_refusal_and_replay_on_retry() {
         (
             "switch invalid model",
             "req-ref-sw-model",
-            "model",
             serde_json::to_value(ChatModelMessage {
                 request_id: "req-ref-sw-model".into(),
                 session_id: chat.clone(),
@@ -1295,7 +1163,6 @@ fn refused_switch_and_go_back_commands_store_refusal_and_replay_on_retry() {
         (
             "switch invalid effort",
             "req-ref-sw-effort",
-            "model",
             serde_json::to_value(ChatModelMessage {
                 request_id: "req-ref-sw-effort".into(),
                 session_id: chat.clone(),
@@ -1309,7 +1176,6 @@ fn refused_switch_and_go_back_commands_store_refusal_and_replay_on_retry() {
         (
             "go-back stays at current place",
             "req-ref-gb-stays",
-            "send",
             serde_json::to_value(ChatSendMessage {
                 request_id: "req-ref-gb-stays".into(),
                 session_id: chat.clone(),
@@ -1323,7 +1189,6 @@ fn refused_switch_and_go_back_commands_store_refusal_and_replay_on_retry() {
         (
             "go-back unknown place",
             "req-ref-gb-missing",
-            "send",
             serde_json::to_value(ChatSendMessage {
                 request_id: "req-ref-gb-missing".into(),
                 session_id: chat.clone(),
@@ -1334,8 +1199,8 @@ fn refused_switch_and_go_back_commands_store_refusal_and_replay_on_retry() {
             .unwrap(),
         ),
     ];
-    for (label, id, command, msg) in &cases {
-        assert_refused(label, &chat, id, command, msg);
+    for (label, id, msg) in &cases {
+        assert_refused(label, id, msg);
     }
 
     let other = w.spawn(&app, CODEX, &repo, |m| {
@@ -1344,9 +1209,7 @@ fn refused_switch_and_go_back_commands_store_refusal_and_replay_on_retry() {
     app.await_session(&other, |s| s.state == STATE_IDLE);
     assert_refused(
         "go-back preview_files shared folder",
-        &chat,
         "req-ref-gb-files",
-        "send",
         &serde_json::to_value(ChatSendMessage {
             request_id: "req-ref-gb-files".into(),
             session_id: chat.clone(),
@@ -1364,9 +1227,7 @@ fn refused_switch_and_go_back_commands_store_refusal_and_replay_on_retry() {
     w.await_chat_prompt(&gate.words());
     assert_refused(
         "go-back while working",
-        &chat,
         "req-ref-gb-working",
-        "send",
         &serde_json::to_value(ChatSendMessage {
             request_id: "req-ref-gb-working".into(),
             session_id: chat.clone(),
@@ -1385,9 +1246,7 @@ fn refused_switch_and_go_back_commands_store_refusal_and_replay_on_retry() {
     app.await_session(&bot_chat, |s| s.state == STATE_IDLE);
     assert_refused(
         "go-back on bot chat without branches",
-        &bot_chat,
         "req-ref-gb-bot",
-        "send",
         &serde_json::to_value(ChatSendMessage {
             request_id: "req-ref-gb-bot".into(),
             session_id: bot_chat.clone(),
@@ -1422,16 +1281,11 @@ fn a_refused_send_from_check_model_stores_refusal_and_replays_on_retry() {
         "model_not_offered",
         "{first:?}"
     );
-    let state = app.chat_state(&chat);
-    let stored = request_of(&state, req_id).expect("stored check_model refusal");
-    assert_eq!(stored.command, "send");
-    assert_eq!(stored.status, "refused");
-    assert_eq!(failure_key(&stored.failure), failure_key(&first.failure));
 
     app.set(OPEN_AI, "sk-attnx");
     let retry = send_with_id(&app, req_id, &cmd);
     assert!(!retry.success, "retry must replay refusal: {retry:?}");
-    assert_eq!(failure_key(&retry.failure), failure_key(&stored.failure));
+    assert_eq!(failure_key(&retry.failure), failure_key(&first.failure));
 }
 
 #[test]
@@ -1478,23 +1332,17 @@ fn a_switch_refused_during_recovery_stores_refusal_and_replays_on_retry() {
             .contains("is switching to OpenCode"),
         "{refused:?}"
     );
-    let state = app.chat_state(&chat);
-    let stored = request_of(&state, second_id).expect("stored recovery refusal");
-    assert_eq!(stored.command, "model");
-    assert_eq!(stored.status, "refused");
-    assert_eq!(failure_key(&stored.failure), failure_key(&refused.failure));
 
     held.release();
     app.await_shown(&chat, |session| session.agent == OPENCODE);
-    app.watch_chat(&chat)
-        .await_state(|state| request_of(state, first_id).is_some_and(|req| req.status == "done"));
+    assert!(send_with_id(&app, first_id, &first_switch).success);
 
     let retry = send_with_id(&app, second_id, &second_switch);
     assert!(
         !retry.success,
         "retry must replay stored refusal: {retry:?}"
     );
-    assert_eq!(failure_key(&retry.failure), failure_key(&stored.failure));
+    assert_eq!(failure_key(&retry.failure), failure_key(&refused.failure));
     assert_eq!(
         app.chat_state(&chat).model.as_ref().unwrap().harness,
         OPENCODE
@@ -1560,17 +1408,13 @@ fn a_switch_whose_start_batch_fails_unswitches_settles_failed_and_replays_on_ret
     );
 
     let state = app.chat_state(&chat);
-    let stored = request_of(&state, sw_id).expect("stored failed switch");
-    assert_eq!(stored.command, "model");
-    assert_eq!(stored.status, "failed");
-    assert_eq!(failure_key(&stored.failure), failure_key(&first.failure));
     let model = state.model.as_ref().expect("restored model");
     assert_eq!(model.harness, CODEX);
     assert_eq!(model.model.as_deref(), Some("gpt-6.1-terra"));
 
     let retry = send_with_id(&app, sw_id, &sw_cmd);
     assert!(!retry.success, "retry must replay failed switch: {retry:?}");
-    assert_eq!(failure_key(&retry.failure), failure_key(&stored.failure));
+    assert_eq!(failure_key(&retry.failure), failure_key(&first.failure));
 
     refusing.let_go();
     let sw2_id = "req-sw-after-host-recovers";
@@ -1585,11 +1429,9 @@ fn a_switch_whose_start_batch_fails_unswitches_settles_failed_and_replays_on_ret
     assert!(sw2.success, "{sw2:?}");
 
     app.await_shown(&chat, |session| session.agent == OPENCODE);
-    app.watch_chat(&chat).await_state(|state| {
-        request_of(state, sw2_id).is_some_and(|req| req.status == "done")
-            && request_of(state, gb_id).is_some_and(|req| req.status == "done")
-    });
     let shown = app.await_chat_row(&chat, "assistant: you said: branch while host refuses");
+    assert!(send_with_id(&app, sw2_id, &sw2_cmd).success);
+    assert!(send_with_id(&app, gb_id, &gb_cmd).success);
     assert!(
         !shown.iter().any(|row| row.contains("second")),
         "turned branch should not contain abandoned turn: {shown:?}"
@@ -1752,8 +1594,6 @@ fn outpost_bridge_drop_mid_send_reports_unanswered_details_and_dedupes_on_return
     outpost.await_chat_prompt("placed before bridge dropped");
 
     paired.restore_link(&app);
-    app.watch_chat(&chat)
-        .await_state(|state| request_of(state, req_id).is_some_and(|req| req.status == "done"));
     let shown = app.await_chat_row(&chat, "assistant: you said: placed before bridge dropped");
     assert_eq!(
         shown

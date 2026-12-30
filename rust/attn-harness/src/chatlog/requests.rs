@@ -1,4 +1,3 @@
-use attn_protocol::{ChatRequest, ChatRequestStatus};
 use attn_rt::gojson::is_default;
 use attnx_kernel::{
     ContinueProgress, EntryId, Settlement, SubmissionProgress, SubmissionRecord, Unanswered,
@@ -8,10 +7,9 @@ use serde::{Deserialize, Serialize};
 use super::{Failure, FailureKind};
 use crate::Error;
 
-/// How many settled client requests stay in `ChatState.requests` and `RequestDoc` beside all pending ones.
-/// Receipt (2026-12-30): a client looks in `ChatState.requests` only for commands it had in flight across
-/// a disconnect or restart; 32 covers any in-flight burst while keeping fresh watches small, and kernel
-/// `submissions` keep every request permanently so an older id is still found by sending it again.
+/// How many settled client requests stay in `RequestDoc` beside all pending ones.
+/// Receipt (2026-12-30): 32 covers any in-flight burst in memory without scanning kernel
+/// `submissions`, which keep every request permanently so an older id is still found by sending it again.
 pub const SETTLED_REQUEST_WINDOW: usize = 32;
 
 /// Sentinel `EntryId` used when a request settles `Done` in a commit that appends no kernel `Entry`.
@@ -59,15 +57,6 @@ pub enum RequestStatus {
 }
 
 impl RequestStatus {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            RequestStatus::Pending => "pending",
-            RequestStatus::Done => "done",
-            RequestStatus::Refused => "refused",
-            RequestStatus::Failed => "failed",
-        }
-    }
-
     pub fn is_settled(self) -> bool {
         !matches!(self, RequestStatus::Pending)
     }
@@ -89,15 +78,6 @@ pub struct StoredRequest {
 }
 
 impl StoredRequest {
-    pub fn wire(&self) -> ChatRequest {
-        ChatRequest {
-            id: self.id.clone(),
-            command: self.command.clone(),
-            status: ChatRequestStatus::from(self.status.as_str()),
-            failure: self.failure.as_ref().map(Failure::wire),
-        }
-    }
-
     pub fn into_result(&self) -> Result<(), Error> {
         match self.status {
             RequestStatus::Pending | RequestStatus::Done => Ok(()),

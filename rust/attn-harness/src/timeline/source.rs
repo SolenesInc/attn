@@ -1,10 +1,10 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use attn_machine::courier::{self, Load};
 use attn_protocol::{
-    ChatBackgroundTask, ChatModelSelection, ChatPermission, ChatQueuedInput, ChatRequest,
-    ChatSlashCommand, ChatState, ChatStopTarget,
+    ChatBackgroundTask, ChatModelSelection, ChatPermission, ChatQueuedInput, ChatSlashCommand,
+    ChatState, ChatStopTarget,
 };
 use attn_rt::CancelCtx;
 use tokio::sync::Mutex;
@@ -138,7 +138,6 @@ struct View {
     commands_harness: String,
     harness_commands: Vec<ChatSlashCommand>,
     commands: Arc<[ChatSlashCommand]>,
-    requests: Arc<BTreeMap<String, ChatRequest>>,
     pick_failure: Option<Failure>,
 }
 
@@ -162,7 +161,6 @@ impl View {
             applied_agent_runs: newest.applied_agent_runs,
             background: newest.background,
             tree: newest.tree,
-            requests: newest.requests,
             pick_failure: newest.pick_failure,
             ..View::default()
         };
@@ -381,7 +379,6 @@ impl View {
         self.applied_agent_runs = read.applied_agent_runs;
         self.background = read.background;
         self.tree = read.tree;
-        self.requests = read.requests;
         self.pick_failure = read.pick_failure;
         if self.left(&self.commands_harness) {
             self.commands_harness.clear();
@@ -442,7 +439,6 @@ impl View {
             before: self.before,
             state: self.state(inputs),
             commands: self.commands.clone(),
-            requests: Arc::clone(&self.requests),
         })
     }
 

@@ -16,9 +16,7 @@ pub use rows::{Row as KeptRow, Rows as KeptRows};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
-use std::sync::Arc;
 
-use attn_protocol::ChatRequest;
 use attn_rt::gojson::is_default;
 use attn_rt::golang::quote;
 use attnx_kernel::{
@@ -453,7 +451,6 @@ pub(super) struct Kept {
     marks: Undoable<Mark>,
     inputs: Undoable<InputPlace>,
     requests: Undoable<StoredRequest>,
-    requests_wire: Arc<BTreeMap<String, ChatRequest>>,
     next_request_seq: i64,
     /// What the change that runs gave rows and inputs.
     new_data: BTreeMap<String, Data>,
@@ -558,7 +555,6 @@ impl Kept {
             Ok(())
         })
         .await?;
-        let requests_wire = wire_requests(&requests);
         Ok(Kept {
             chat: chat.into(),
             session,
@@ -576,7 +572,6 @@ impl Kept {
                 now: requests,
                 before: BTreeMap::new(),
             },
-            requests_wire,
             next_request_seq,
             new_data: BTreeMap::new(),
             new_inputs: BTreeMap::new(),
@@ -680,8 +675,6 @@ impl Kept {
         let admit_request = self.admit_request.take();
         let settle_requests = std::mem::take(&mut self.settle_requests);
         let retire_requests = std::mem::take(&mut self.retire_requests);
-        let requests_changed =
-            admit_request.is_some() || !settle_requests.is_empty() || !retire_requests.is_empty();
         let (open, timeline) = (&self.timeline.open, &self.timeline);
         let new_branch = self.new_branch.take();
         let commit = async |tx: &mut Tx<'_>| {
@@ -779,9 +772,6 @@ impl Kept {
         {
             req.submission_id = sub_id;
         }
-        if requests_changed {
-            self.requests_wire = wire_requests(&self.requests.now);
-        }
         for (id, stored) in stored {
             let (seq, mut placed) = self.timeline.take(&id).expect("a stored row has a place");
             placed.stored = stored;
@@ -877,15 +867,6 @@ impl Kept {
     pub(super) fn agent_sessions(&self) -> BTreeSet<String> {
         self.small.agent_sessions()
     }
-}
-
-fn wire_requests(requests: &BTreeMap<String, StoredRequest>) -> Arc<BTreeMap<String, ChatRequest>> {
-    Arc::new(
-        requests
-            .iter()
-            .map(|(id, req)| (id.clone(), req.wire()))
-            .collect(),
-    )
 }
 
 /// The same as of an open chat, without reading its rows.

@@ -12,10 +12,9 @@ pub use project::*;
 pub use rows::*;
 pub use source::*;
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use attn_protocol::{ChatRequest, ChatSlashCommand, ChatState};
+use attn_protocol::{ChatSlashCommand, ChatState};
 use attn_rt::golang::json;
 use serde::ser::SerializeStruct;
 use serde::{Serialize, Serializer};
@@ -35,10 +34,9 @@ pub struct Timeline {
     pub rows: Vec<Row>,
     /// The entry that older rows come before, 0 when there are none.
     pub before: i64,
-    /// Holds no commands or requests: they are beside it, because they seldom change and are many.
+    /// Holds no commands: they are beside it, because they seldom change and are many.
     pub state: ChatState,
     pub commands: Arc<[ChatSlashCommand]>,
-    pub requests: Arc<BTreeMap<String, ChatRequest>>,
 }
 
 #[derive(Clone, Debug)]
@@ -57,7 +55,6 @@ impl Serialize for Timeline {
     fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
         let state = ChatState {
             commands: (!self.commands.is_empty()).then(|| self.commands.to_vec()),
-            requests: (!self.requests.is_empty()).then(|| (*self.requests).clone()),
             ..self.state.clone()
         };
         let mut wire = to.serialize_struct("ChatTimeline", 4)?;

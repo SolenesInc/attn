@@ -616,7 +616,6 @@ pub struct Read {
     pub background: Vec<BackgroundTask>,
     pub turned_at: i64,
     pub tree: TreeAt,
-    pub requests: Arc<std::collections::BTreeMap<String, attn_protocol::ChatRequest>>,
     pub pick_failure: Option<Failure>,
 }
 

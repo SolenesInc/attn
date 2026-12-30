@@ -4896,27 +4896,6 @@ type ChatRemoveMessage struct {
 	RequestID string `json:"request_id"`
 }
 
-type ChatRequest struct {
-	// Command corresponds to the JSON schema field "command".
-	Command string `json:"command"`
-
-	// Failure corresponds to the JSON schema field "failure".
-	Failure *ChatFailure `json:"failure,omitempty,omitzero"`
-
-	// ID corresponds to the JSON schema field "id".
-	ID string `json:"id"`
-
-	// Status corresponds to the JSON schema field "status".
-	Status ChatRequestStatus `json:"status"`
-}
-
-type ChatRequestStatus string
-
-const ChatRequestStatusDone ChatRequestStatus = "done"
-const ChatRequestStatusFailed ChatRequestStatus = "failed"
-const ChatRequestStatusPending ChatRequestStatus = "pending"
-const ChatRequestStatusRefused ChatRequestStatus = "refused"
-
 type ChatRestored struct {
 	// After corresponds to the JSON schema field "after".
 	After int `json:"after"`
@@ -5214,9 +5193,6 @@ type ChatState struct {
 
 	// Place corresponds to the JSON schema field "place".
 	Place *int `json:"place,omitempty,omitzero"`
-
-	// Requests corresponds to the JSON schema field "requests".
-	Requests RecordChatRequest `json:"requests,omitempty,omitzero"`
 
 	// Silent corresponds to the JSON schema field "silent".
 	Silent *bool `json:"silent,omitempty,omitzero"`
@@ -16498,8 +16474,6 @@ type RecordAnalyticsMessage struct {
 	// Stream corresponds to the JSON schema field "stream".
 	Stream string `json:"stream"`
 }
-
-type RecordChatRequest map[string]interface{}
 
 type RecordCommandUsageMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".

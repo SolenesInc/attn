@@ -1,8 +1,7 @@
-use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use attn_protocol::{ChatRequest, ChatSlashCommand};
+use attn_protocol::ChatSlashCommand;
 use attn_rt::gojson::Decoded;
 use serde::{Serialize, Serializer};
 use serde_json::{Map, Value};
@@ -96,34 +95,7 @@ pub fn diff(before: &Timeline, after: &Timeline) -> Vec<Op> {
             });
         }
     }
-    if !Arc::ptr_eq(&before.requests, &after.requests) {
-        diff_requests(&mut ops, &before.requests, &after.requests);
-    }
     ops
-}
-
-fn diff_requests(
-    ops: &mut Vec<Op>,
-    before: &BTreeMap<String, ChatRequest>,
-    after: &BTreeMap<String, ChatRequest>,
-) {
-    if before.is_empty() && after.is_empty() {
-        return;
-    }
-    let at = vec!["state".into(), "requests".into()];
-    if before.is_empty() {
-        if let Ok(value) = serde_json::to_value(after) {
-            ops.push(Op::Set(at, value));
-        }
-        return;
-    }
-    if after.is_empty() {
-        ops.push(Op::Delete(at));
-        return;
-    }
-    if let (Some(held), Some(next)) = (fields(before), fields(after)) {
-        within(ops, &at, held, next);
-    }
 }
 
 fn commands(of: &Timeline) -> Value {
