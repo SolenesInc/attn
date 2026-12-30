@@ -690,7 +690,7 @@ drive "The palette offers a module's titled command that needs no arguments, and
   pick "count the rows" module-command-drive-lab/count
   named notice.text "Count the rows: rows 1"
 
-drive "The palette reloads a folder module and updates a Git module, pins each on its active tile, and reports each outcome in a notice"
+drive "The palette reloads a folder module and updates a Git module, sorts each to the top when its tile is active, and reports each outcome in a notice"
   SRV_PID=
   cleanup_refresh() {
     [ -z "${SRV_PID:-}" ] || kill "$SRV_PID" 2> /dev/null || :

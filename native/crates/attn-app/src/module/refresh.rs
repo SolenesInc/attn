@@ -155,30 +155,9 @@ fn refresh(state: &mut State, module: &str, kind: Kind, tx: &mut Tx) {
 }
 
 fn refused_text(kind: Kind, title: &str, error: &str) -> String {
-    let why = render_cli_mentions(error);
-    if why.is_empty() {
+    if error.is_empty() {
         format!("Could not {} {title}", kind.verb())
     } else {
-        format!("Could not {} {title}: {why}", kind.verb())
+        format!("Could not {} {title}: {error}", kind.verb())
     }
-}
-
-fn render_cli_mentions(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(open) = rest.find("{attn ") {
-        out.push_str(&rest[..open]);
-        let inside = &rest[open + 1..];
-        if let Some(close) = inside.find('}')
-            && !inside[..close].contains('{')
-        {
-            out.push_str(&inside[..close]);
-            rest = &inside[close + 1..];
-        } else {
-            out.push_str("{attn ");
-            rest = &rest[open + "{attn ".len()..];
-        }
-    }
-    out.push_str(rest);
-    out
 }
