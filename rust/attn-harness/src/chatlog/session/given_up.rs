@@ -6,6 +6,11 @@ use super::super::{
 };
 use super::Kept;
 
+/// How the id of the end begins that a run gets when that agent is given up.
+pub fn given_up_end(agent: &str) -> String {
+    format!("end/{agent}/given-up/")
+}
+
 /// Says of a stored compaction that no agent did it, and why.
 pub fn compaction_given_back(input: &Input, why: &str, at: i64) -> Change {
     let failed = Notice {
@@ -228,7 +233,7 @@ impl Kept {
         let had_done_all = head.ending.is_some() && head.still.idle_since != 0;
         if !had_done_all || kind != FailureKind::AgentSilent {
             entries.push(Change::Add(Add {
-                id: format!("end/{agent}/given-up/{}", head.position),
+                id: format!("{}{}", given_up_end(agent), head.position),
                 data: Data::End(end),
             }));
         }

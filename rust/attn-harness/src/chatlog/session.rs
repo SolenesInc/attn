@@ -10,7 +10,7 @@ mod rows;
 mod tree;
 mod writer;
 
-pub use given_up::{compaction_given_back, starts_over, stays, unswitched};
+pub use given_up::{compaction_given_back, given_up_end, starts_over, stays, unswitched};
 pub(super) use old::Old;
 pub use rows::{Row as KeptRow, Rows as KeptRows};
 

@@ -66,7 +66,8 @@ use attn_harness::chatlog::{
     self, Add, AgentWork, Answer, Approval, ApprovalChoice, ApprovalState, Author, BackgroundTask,
     Batch, CARD_ENTRY, CONTINUING_INPUT, Change, CompactTrigger, Conflict, Data, End, Ending,
     Failure, FailureKind, Head, Input, InputChange, InputState, Mark, Move, Next, NotRunning,
-    Notice, NoticeEvent, Outcome, TaskStep, Withdrawn, is_storage_failure, sent_alone_end, stays,
+    Notice, NoticeEvent, Outcome, TaskStep, Withdrawn, given_up_end, is_storage_failure,
+    sent_alone_end, stays,
 };
 use attn_harness::harness::{
     self as api, CHAT_END_TIMER, CompactionResult, Host, LaunchRequest, Left, PickTurn, Reporter,
@@ -638,7 +639,8 @@ impl Chat {
             if head.open_journal() != Some(&journal) {
                 if !agent.has_ended().await.unwrap_or(false) && exists(&agent.dir()).await? {
                     let why = "its agent was given up";
-                    self.after_given_up(ctx, agent, &head, why).await;
+                    let turned = self.has_turned(&head).await;
+                    self.after_given_up(ctx, agent, &head, turned, why).await;
                 } else {
                     self.end_given_up(ctx, agent).await;
                 }
@@ -673,7 +675,8 @@ impl Chat {
                 self.logf(&format!("agent {}: {err}", agent.id));
                 self.beside.drop_question(&err.to_string());
                 let head = self.log.head().await?;
-                self.after_given_up(ctx, agent, &head, &err.to_string())
+                let turned = self.ended_with(agent).await;
+                self.after_given_up(ctx, agent, &head, turned, &err.to_string())
                     .await;
                 return Ok(());
             }
@@ -691,17 +694,24 @@ impl Chat {
         }
     }
 
+    /// Whether the chat's newest run ended because that agent was given up. One that had nothing to do ends no run.
+    async fn ended_with(&self, agent: &Agent) -> bool {
+        let last = last_run(&self.log, false).await.unwrap_or_default().end;
+        last.is_some_and(|ended| ended.id.starts_with(&given_up_end(&agent.id)))
+    }
+
     /// Ends the agent of a run that was given up.
     async fn after_given_up(
         self: &Arc<Self>,
         ctx: &CancelCtx,
         agent: &Agent,
         head: &Head,
+        turned: bool,
         why: &str,
     ) {
         self.stay_after(why).await;
         self.compaction(false).await;
-        self.report(head, false, true, false).await;
+        self.report(head, false, turned, false).await;
         self.return_unread().await;
         self.end_given_up(ctx, agent).await;
     }

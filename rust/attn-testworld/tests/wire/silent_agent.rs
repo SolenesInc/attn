@@ -1,7 +1,8 @@
 use std::time::Duration;
 
+use attn_protocol::Session;
 use attn_protocol::go_values::STATE_IDLE;
-use attn_testworld::{App, CLAUDE, CODEX, Gate, World, queried_session};
+use attn_testworld::{App, CLAUDE, CODEX, Gate, Pause, World, queried_session, settle_turn};
 
 use crate::go_back::says;
 
@@ -127,6 +128,45 @@ fn a_resting_agent_that_does_not_end_is_no_failure_also_when_a_restart_comes_bet
     held.release();
     says(&w, &app, &chat, "again");
     has_not_failed(&app, &chat);
+}
+
+/// Settles the turn of the chat, whose agent then does not end in time. Gives the chat as the person sees it.
+fn after_its_agent_does_not_end(w: &World, app: &App, chat: &str, stopping: &Pause) -> Session {
+    let held = stopping.held();
+    settle_turn(app, chat);
+    let ended = w.pause_at("chat-agent-ended");
+    w.advance(END_TRIPWIRE);
+    held.release();
+    ended.held().release();
+    queried_session(&w.client(), chat)
+}
+
+#[test]
+fn a_settled_chat_owes_no_turn_when_its_resting_agent_does_not_end() {
+    let mut w = World::new(&[CLAUDE]);
+    let app = w.app();
+    let chat = w.claude_chat(&app, "");
+    w.await_resting_agent();
+    let stopping = w.pause_at("chat-agent-stopping");
+    w.advance(IDLE_AFTER);
+    let shown = after_its_agent_does_not_end(&w, &app, &chat, &stopping);
+    assert_ne!(shown.turn_owed, Some(true), "{shown:?}");
+}
+
+/// attn ends an attnx whose run failed.
+#[test]
+fn a_dismissed_failure_stays_closed_when_the_agent_of_the_failed_run_does_not_end() {
+    let mut w = World::with_attnx_providers();
+    let app = w.app();
+    let chat = w.attnx_chat(&app);
+    let stopping = w.pause_at("chat-agent-stopping");
+    app.say_to_chat(&chat, "noCredit");
+    let failed = app.await_session(&chat, |session| session.failure.is_some());
+    app.dismiss_failure(&chat);
+    app.await_state_after(&failed, |session| session.failure.is_none());
+    let shown = after_its_agent_does_not_end(&w, &app, &chat, &stopping);
+    assert_eq!(shown.failure, None, "{shown:?}");
+    assert_ne!(shown.turn_owed, Some(true), "{shown:?}");
 }
 
 #[test]

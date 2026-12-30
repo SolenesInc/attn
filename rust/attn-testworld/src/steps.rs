@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use attn_protocol::go_values::STATE_LAUNCHING;
-use attn_protocol::{Session, SessionRegisteredMessage, SnoozeTurnMessage};
+use attn_protocol::{Session, SessionRegisteredMessage, SettleTurnMessage, SnoozeTurnMessage};
 use jiff::Timestamp;
 
 use crate::{App, CLAUDE, Client, World};
@@ -32,6 +32,19 @@ pub fn snooze_until(app: &App, session: &str, until: Timestamp) {
         until: until.to_string(),
         ..SnoozeTurnMessage::new()
     });
+}
+
+/// Settles the turn that the session owes.
+pub fn settle_turn(app: &App, session: &str) {
+    let settle = SettleTurnMessage {
+        session_id: session.into(),
+        request_id: Some(format!("settle-{session}")),
+        ..SettleTurnMessage::new()
+    };
+    let answers =
+        |answer: &serde_json::Value| answer["request_id"] == *settle.request_id.as_ref().unwrap();
+    let answer = app.request(&settle, "command_outcome", answers);
+    assert_eq!(answer["outcome"], "ok", "{answer}");
 }
 
 pub fn await_successor(app: &App, predecessor: &str) -> Session {

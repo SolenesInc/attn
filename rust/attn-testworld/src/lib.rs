@@ -37,6 +37,6 @@ pub use pauses::{Held, Pause};
 pub use providers::HeldUsage;
 pub use steps::{
     await_successor, branches, git, git_repository, queried_session, register_sessions,
-    snooze_until,
+    settle_turn, snooze_until,
 };
 pub use world::{Ran, World};
