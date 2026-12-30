@@ -72,6 +72,22 @@ impl Client {
         self.run_from(None, command, args)
     }
 
+    /// Runs a command of the CLI as the person in the named profile (`--profile`).
+    pub fn run_in_profile<T: DeserializeOwned>(
+        &self,
+        profile: &str,
+        command: &str,
+        args: Value,
+    ) -> T {
+        let answer = self.send(&RunCommandMessage {
+            profile_id: Some(profile.into()),
+            command: command.into(),
+            args: Some(serde_json::from_value(args).unwrap()),
+            ..RunCommandMessage::new()
+        });
+        serde_json::from_value(answer.command_result.unwrap()).unwrap()
+    }
+
     /// Runs a command of the CLI as the agent of the session.
     pub fn run_in<T: DeserializeOwned>(&self, session: &str, command: &str, args: Value) -> T {
         self.run_from(Some(session), command, args)

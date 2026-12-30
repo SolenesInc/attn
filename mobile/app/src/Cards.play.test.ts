@@ -246,6 +246,9 @@ describe('a module’s card in a chat', () => {
           closed: true,
           worker_of: 'b-1',
           ids: ['s-9'],
+          bed_id: 'b-9',
+          no_plot: true,
+          tender_id: 'chief',
           first: 20,
           after: 's-10',
         }

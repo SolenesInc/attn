@@ -22,6 +22,12 @@ const SeedsAsk = Schema.Struct({
   closed: Schema.optionalKey(Schema.Boolean),
   worker_of: Schema.optionalKey(Schema.String),
   ids: Schema.optionalKey(Schema.Array(Schema.String)),
+  bed_id: Schema.optionalKey(Schema.String),
+  no_bed: Schema.optionalKey(Schema.Boolean),
+  plot_id: Schema.optionalKey(Schema.String),
+  no_plot: Schema.optionalKey(Schema.Boolean),
+  tender_id: Schema.optionalKey(Schema.String),
+  no_tender: Schema.optionalKey(Schema.Boolean),
   first: Schema.Finite,
   after: Schema.optionalKey(Schema.String),
 })

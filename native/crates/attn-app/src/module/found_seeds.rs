@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use attn_client::TileKey;
 use attn_protocol::{GardenSearchMessage, GardenSearchResultMessage, Seed};
-use attn_tile::{Data, SeedsAsk};
+use attn_tile::{Data, SeedFilter, SeedsAsk};
 use rune::Tx;
 
 use crate::State;
@@ -152,12 +152,21 @@ pub(crate) fn ask_seeds(state: &mut State, seen: &HashSet<TileKey>, tx: &mut Tx)
             Some(false) => "open",
             None => "any",
         };
+        let (bed_id, no_bed) = SeedFilter::split(ask.bed.as_ref());
+        let (plot_id, no_plot) = SeedFilter::split(ask.plot.as_ref());
+        let (tender_id, no_tender) = SeedFilter::split(ask.tender.as_ref());
         let command = GardenSearchMessage {
             request_id: request.clone(),
             terms: (!terms.is_empty()).then_some(terms),
             is: Some(vec![is.to_owned()]),
             worker_of: ask.worker_of.clone(),
             ids: ask.ids.clone(),
+            bed_id,
+            no_bed,
+            plot_id,
+            no_plot,
+            tender_id,
+            no_tender,
             after: ask.after.clone(),
             limit: Some(ask.first),
             ..GardenSearchMessage::new()

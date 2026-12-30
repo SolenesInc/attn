@@ -2879,6 +2879,9 @@
       "after": {
         "type": "string"
       },
+      "bed_id": {
+        "type": "string"
+      },
       "closed": {
         "type": "boolean"
       },
@@ -2897,10 +2900,25 @@
         },
         "type": "array"
       },
+      "no_bed": {
+        "type": "boolean"
+      },
+      "no_plot": {
+        "type": "boolean"
+      },
+      "no_tender": {
+        "type": "boolean"
+      },
+      "plot_id": {
+        "type": "string"
+      },
       "request_id": {
         "type": "string"
       },
       "search": {
+        "type": "string"
+      },
+      "tender_id": {
         "type": "string"
       },
       "worker_of": {

@@ -193,7 +193,12 @@ impl Daemon {
             normalized(&msg.beds),
         );
         let bed_scope = msg.bed_scope.as_deref().unwrap_or_default().trim();
+        let bed_id = msg.bed_id.as_deref().unwrap_or_default().trim();
+        let no_bed = msg.no_bed.unwrap_or_default();
         let plot = msg.plot_id.as_deref().unwrap_or_default().trim();
+        let no_plot = msg.no_plot.unwrap_or_default();
+        let tender_id = msg.tender_id.as_deref().unwrap_or_default().trim();
+        let no_tender = msg.no_tender.unwrap_or_default();
         let wide = msg.wide.unwrap_or_default();
         let above = msg.worker_of.as_deref().unwrap_or_default().trim();
         let after = msg.after.as_deref().unwrap_or_default().trim();
@@ -266,6 +271,21 @@ impl Daemon {
             }
             let tender = tender_of(seed);
             if !tenders.is_empty() && !tenders.iter().any(|wanted| tender.contains(wanted)) {
+                continue;
+            }
+            if no_tender && seed.tender.is_some() {
+                continue;
+            }
+            if !tender_id.is_empty() && !has_tender_id(&read, seed, tender_id) {
+                continue;
+            }
+            if no_bed && read.effective_bed(seed).0.is_some() {
+                continue;
+            }
+            if !bed_id.is_empty() && read.effective_bed(seed).0.as_deref() != Some(bed_id) {
+                continue;
+            }
+            if no_plot && parent_of(seed).is_some() {
                 continue;
             }
             let in_beds = match beds.is_empty() {
@@ -663,6 +683,14 @@ fn is_step(read: &GardenRead, seed: &Seed) -> bool {
     above
         .iter()
         .any(|above| above.last_execution_id.trim() == agent)
+}
+
+fn has_tender_id(read: &GardenRead, seed: &Seed, wanted: &str) -> bool {
+    seed.tender.as_ref().is_some_and(|tender| {
+        tender.as_session() == Some(wanted)
+            || tender.as_member().is_some_and(|key| key.as_str() == wanted)
+            || read.parties.view(tender).session_id.as_deref() == Some(wanted)
+    })
 }
 
 fn is_in_a_bed_named(read: &GardenRead, seed: &Seed, wanted: &[String]) -> bool {

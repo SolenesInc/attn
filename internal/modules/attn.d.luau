@@ -331,11 +331,15 @@ export type AttnRead = Read & {
 	seed: (id: string, ask: { notes: number? }?) -> SeedFound?,
 }
 
+-- A seed must match every filter given. An empty string in bed, plot, or tender raises an error.
 export type SeedsAsk = {
 	search: string?, -- words each seed must match in its title, body, pulse, log, id, or tender's name. Best match first. Blank counts as absent
 	closed: boolean?, -- true: only harvested and withered seeds; false: only the others; absent: all
 	worker_of: string?, -- bot id or session id: only seeds of agents started by that bot or session, directly or through others, and none below another seed of its agent in part_of
-	ids: { string }?, -- only seeds with these ids, of those that the other fields let through. An id that the profile does not have is left out
+	bed: (string | false)?, -- bed id: only seeds in that bed, by bed_id. false: only seeds in no bed
+	plot: (string | false)?, -- seed id: every seed below that plot, at any depth, without the plot itself. false: only seeds in no plot
+	tender: (string | false)?, -- session id or crew member id: only seeds tended by that session or crew member now. false: only seeds with no tender. Closed seeds have no tender
+	ids: { string }?, -- only seeds with these ids. An id that the profile does not have is left out
 	first: number?, -- how many seeds to read, 1 to 200, 50 when absent
 	after: string?, -- the id of the last seed that you have; reads those that come after it in the list
 }

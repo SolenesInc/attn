@@ -21,7 +21,8 @@ local store = require("@attn/store")
 local read = store.of("attn").read
 local asks = {
 	{ closed = true, first = 2 },
-	{ closed = true, first = 2, search = "  tap  letter " , worker_of = "iris", ids = { "s-Tap", "s-gone" }, after = "s-Trip" },
+	{ closed = true, first = 2, search = "  tap  letter " , worker_of = "iris", ids = { "s-Tap", "s-gone" }, bed = "b-1", plot = "s-plot", tender = "chief", after = "s-Trip" },
+	{ bed = false, plot = false, tender = false },
 }
 local at = 1
 local function said(found)
@@ -46,18 +47,21 @@ return {
 	render = function()
 		local found = read.seeds(asks[at])
 		return ui.col({ grow = 1 }, {
+			ui.button({ key = "next", label = "Next", onPress = function()
+				at = (at % #asks) + 1
+			end }),
+			ui.button({ key = "late", label = "Late", onPress = function()
+				read.seeds({})
+			end }),
 			ui.text(said(found), { key = "found" }),
 			ui.text(closed_at(found), { key = "closed" }),
 			ui.text(refused(read, { ids = { true } }), { key = "ids" }),
 			ui.text(refused(store.read, {}), { key = "own" }),
 			ui.text(refused(read, { first = 201 }), { key = "many" }),
-			ui.text(refused(read, { bed = "x" }), { key = "unknown" }),
-			ui.button({ key = "next", label = "Next", onPress = function()
-				at = 3 - at
-			end }),
-			ui.button({ key = "late", label = "Late", onPress = function()
-				read.seeds({})
-			end }),
+			ui.text(refused(read, { bed = "" }), { key = "blank_bed" }),
+			ui.text(refused(read, { plot = true }), { key = "true_plot" }),
+			ui.text(refused(read, { tender = { "a" } }), { key = "list_tender" }),
+			ui.text(refused(read, { nope = "x" }), { key = "unknown" }),
 		})
 	end,
 }
@@ -195,9 +199,26 @@ fn a_screen_reads_the_seeds_that_fit_and_keeps_the_former_ones_until_a_changed_a
     assert_eq!(second["terms"], json!(["tap", "letter"]));
     assert_eq!(second["worker_of"], "iris");
     assert_eq!(second["ids"], json!(["s-Tap", "s-gone"]));
+    assert_eq!(second["bed_id"], "b-1");
+    assert!(second["no_bed"].is_null());
+    assert_eq!(second["plot_id"], "s-plot");
+    assert!(second["no_plot"].is_null());
+    assert_eq!(second["tender_id"], "chief");
+    assert!(second["no_tender"].is_null());
     assert_eq!(second["after"], "s-Trip");
     reading.answers(&second, Ok((&["Tap"], 1)));
     assert_eq!(reading.says("found"), "1 of 1: Tap (done)");
+
+    reading.press("next");
+    let third = reading.takes();
+    assert_eq!(third["no_bed"], true);
+    assert!(third["bed_id"].is_null());
+    assert_eq!(third["no_plot"], true);
+    assert!(third["plot_id"].is_null());
+    assert_eq!(third["no_tender"], true);
+    assert!(third["tender_id"].is_null());
+    reading.answers(&third, Ok((&[], 0)));
+    assert_eq!(reading.says("found"), "0 of 0: ");
 }
 
 #[test]
@@ -236,9 +257,12 @@ fn a_wrong_read_of_the_garden_says_what_is_wrong() {
         ("own", "Call store.of(\"attn\").read.seeds"),
         ("ids", "ids is not a list of text"),
         ("many", "first must be from 1 to 200, got 201"),
+        ("blank_bed", "bed is empty. Pass an id or false"),
+        ("true_plot", "plot is not an id or false"),
+        ("list_tender", "tender is not an id or false"),
         (
             "unknown",
-            "unknown field \"bed\". Use only search, closed, worker_of, ids, first, or after",
+            "unknown field \"nope\". Use only search, closed, worker_of, bed, plot, tender, ids, first, or after",
         ),
     ] {
         let said = reading.says(key);

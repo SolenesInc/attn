@@ -62,3 +62,13 @@ value = { path = "string" }
 ```
 
 `attn tile wait <tile> selected` waits for it and prints the value. With `tile`, a run's tile `id`, the event is about that tile alone; without it, about every tile of the profile that shows the module. attn saves no event, so give the current value a `read_only` command too.
+
+## Read the garden
+
+To read the garden, run the `attn` CLI with `--json`, such as `attn seed search` or `attn seed show`. Pass `--profile "$ATTN_MODULE_PROFILE"` for the module's profile. At the home and on outposts, attn puts its own `attn` first on `PATH`.
+
+```sh
+attn seed search "login timeout" --profile "$ATTN_MODULE_PROFILE" --json
+```
+
+attn does not tell a program when a seed changes. Read again when you need fresh data, for example with `every`.

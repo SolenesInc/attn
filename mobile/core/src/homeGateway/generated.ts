@@ -1755,12 +1755,18 @@ export enum HomeGatewayGardenEvent {
 
 export interface HomeGatewayGardenSearch {
     after?:     string;
+    bed_id?:    string;
     closed?:    boolean;
     cmd:        HomeGatewayGardenSearchCmd;
     first?:     number;
     ids?:       string[];
+    no_bed?:    boolean;
+    no_plot?:   boolean;
+    no_tender?: boolean;
+    plot_id?:   string;
     request_id: string;
     search?:    string;
+    tender_id?: string;
     worker_of?: string;
     [property: string]: any;
 }
@@ -5958,12 +5964,18 @@ const typeMap: any = {
     ], "any"),
     "HomeGatewayGardenSearch": o([
         { json: "after", js: "after", typ: u(undefined, "") },
+        { json: "bed_id", js: "bed_id", typ: u(undefined, "") },
         { json: "closed", js: "closed", typ: u(undefined, true) },
         { json: "cmd", js: "cmd", typ: r("HomeGatewayGardenSearchCmd") },
         { json: "first", js: "first", typ: u(undefined, 0) },
         { json: "ids", js: "ids", typ: u(undefined, a("")) },
+        { json: "no_bed", js: "no_bed", typ: u(undefined, true) },
+        { json: "no_plot", js: "no_plot", typ: u(undefined, true) },
+        { json: "no_tender", js: "no_tender", typ: u(undefined, true) },
+        { json: "plot_id", js: "plot_id", typ: u(undefined, "") },
         { json: "request_id", js: "request_id", typ: "" },
         { json: "search", js: "search", typ: u(undefined, "") },
+        { json: "tender_id", js: "tender_id", typ: u(undefined, "") },
         { json: "worker_of", js: "worker_of", typ: u(undefined, "") },
     ], "any"),
     "HomeGatewayGardenSearchResult": o([

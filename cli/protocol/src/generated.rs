@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "ecaa438d6f69";
+pub const PROTOCOL_VERSION: &str = "8bc8a49397af";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 1;
 
@@ -13171,6 +13171,8 @@ pub struct GardenSearchMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub after: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub bed_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub bed_scope: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub beds: Option<Vec<String>>,
@@ -13182,10 +13184,18 @@ pub struct GardenSearchMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub no_bed: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub no_plot: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub no_tender: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub offset: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plot_id: Option<String>,
     pub request_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tender_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tenders: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -13200,15 +13210,20 @@ impl Default for GardenSearchMessage {
     fn default() -> Self {
         Self {
             after: Default::default(),
+            bed_id: Default::default(),
             bed_scope: Default::default(),
             beds: Default::default(),
             cmd: "garden_search".to_string(),
             ids: Default::default(),
             is: Default::default(),
             limit: Default::default(),
+            no_bed: Default::default(),
+            no_plot: Default::default(),
+            no_tender: Default::default(),
             offset: Default::default(),
             plot_id: Default::default(),
             request_id: Default::default(),
+            tender_id: Default::default(),
             tenders: Default::default(),
             terms: Default::default(),
             wide: Default::default(),
@@ -13217,7 +13232,7 @@ impl Default for GardenSearchMessage {
     }
 }
 
-read_object!(GardenSearchMessage requires [3, 9] reads [0 "after" after plain, 1 "bed_scope" bed_scope plain, 2 "beds" beds many_or_none, 3 "cmd" cmd required, 4 "ids" ids many_or_none, 5 "is" is many_or_none, 6 "limit" limit plain, 7 "offset" offset plain, 8 "plot_id" plot_id plain, 9 "request_id" request_id required, 10 "tenders" tenders many_or_none, 11 "terms" terms many_or_none, 12 "wide" wide plain, 13 "worker_of" worker_of plain]);
+read_object!(GardenSearchMessage requires [4, 13] reads [0 "after" after plain, 1 "bed_id" bed_id plain, 2 "bed_scope" bed_scope plain, 3 "beds" beds many_or_none, 4 "cmd" cmd required, 5 "ids" ids many_or_none, 6 "is" is many_or_none, 7 "limit" limit plain, 8 "no_bed" no_bed plain, 9 "no_plot" no_plot plain, 10 "no_tender" no_tender plain, 11 "offset" offset plain, 12 "plot_id" plot_id plain, 13 "request_id" request_id required, 14 "tender_id" tender_id plain, 15 "tenders" tenders many_or_none, 16 "terms" terms many_or_none, 17 "wide" wide plain, 18 "worker_of" worker_of plain]);
 
 impl GardenSearchMessage {
     #[must_use]

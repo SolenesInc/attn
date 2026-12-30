@@ -2076,6 +2076,18 @@ model HomeGatewayGardenSearch {
   first?: int32;
   // The id of the last seed that the phone has: only those that come after it.
   after?: string;
+  // Exact effective bed id (`Seed.bed_id`), automations included.
+  bed_id?: string;
+  // true: only seeds in no bed (`Seed.bed_id` absent), automations included.
+  no_bed?: boolean;
+  // Plot id: every seed below that seed, without the seed itself.
+  plot_id?: string;
+  // true: only seeds in no plot (`part_of` absent).
+  no_plot?: boolean;
+  // Exact tender id: session id or crew member id.
+  tender_id?: string;
+  // true: only seeds with no tender (`seed.tender` absent).
+  no_tender?: boolean;
 }
 
 // Without search, the last created first; else the best match first. total

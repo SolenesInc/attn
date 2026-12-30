@@ -239,4 +239,43 @@ func TestAPhoneReadsTheGardenPageByPage(t *testing.T) {
 	if rest := phone.searchGarden(page).Seeds; len(rest) != 0 {
 		t.Errorf("after the last seed the phone finds %+v, want none", rest)
 	}
+
+	bed := runBot[protocol.SeedBedResult](t, cli, "seed bed add", command.SeedBedAddArgs{Name: "Studio"}).Bed
+	plot := runBot[protocol.SeedPlantResult](t, cli, "seed plant", command.SeedPlantArgs{Title: "Home plot", Bed: bed.ID})
+	child, err := cli.SeedPlant("planter", "Home child", "", plot.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runBotAs(t, cli, "planter", "seed tend", command.SeedTendArgs{Seed: child.ID})
+	idsOf := func(res homegateway.HomeGatewayGardenSearchResult) []string {
+		out := make([]string, len(res.Seeds))
+		for i, s := range res.Seeds {
+			out[i] = s.ID
+		}
+		slices.Sort(out)
+		return out
+	}
+	wantBed := []string{plot.ID, child.ID}
+	slices.Sort(wantBed)
+	if got := idsOf(phone.searchGarden(homegateway.HomeGatewayGardenSearch{BedID: protocol.Ptr(bed.ID)})); !slices.Equal(got, wantBed) {
+		t.Errorf("phone bed_id=%s found %q, want %q", bed.ID, got, wantBed)
+	}
+	slices.Sort(want)
+	if got := idsOf(phone.searchGarden(homegateway.HomeGatewayGardenSearch{NoBed: protocol.Ptr(true)})); !slices.Equal(got, want) {
+		t.Errorf("phone no_bed found %q, want %q", got, want)
+	}
+	if got := idsOf(phone.searchGarden(homegateway.HomeGatewayGardenSearch{PlotID: protocol.Ptr(plot.ID)})); !slices.Equal(got, []string{child.ID}) {
+		t.Errorf("phone plot_id=%s found %q, want [%s]", plot.ID, got, child.ID)
+	}
+	if got := idsOf(phone.searchGarden(homegateway.HomeGatewayGardenSearch{TenderID: protocol.Ptr("planter")})); !slices.Equal(got, []string{child.ID}) {
+		t.Errorf("phone tender_id=planter found %q, want [%s]", got, child.ID)
+	}
+	wantUntended := append(slices.Clone(want), plot.ID)
+	slices.Sort(wantUntended)
+	if got := idsOf(phone.searchGarden(homegateway.HomeGatewayGardenSearch{NoTender: protocol.Ptr(true)})); !slices.Equal(got, wantUntended) {
+		t.Errorf("phone no_tender found %q, want %q", got, wantUntended)
+	}
+	if got := idsOf(phone.searchGarden(homegateway.HomeGatewayGardenSearch{NoPlot: protocol.Ptr(true)})); !slices.Equal(got, wantUntended) {
+		t.Errorf("phone no_plot found %q, want %q", got, wantUntended)
+	}
 }

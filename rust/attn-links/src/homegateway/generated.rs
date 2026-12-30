@@ -1254,15 +1254,27 @@ gojson::from_json! {
         #[serde(skip_serializing_if = "Option::is_none")]
         pub after: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
+        pub bed_id: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         pub closed: Option<bool>,
         pub cmd: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub first: Option<i64>,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         pub ids: Vec<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub no_bed: Option<bool>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub no_plot: Option<bool>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub no_tender: Option<bool>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub plot_id: Option<String>,
         pub request_id: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub search: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub tender_id: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub worker_of: Option<String>,
     }

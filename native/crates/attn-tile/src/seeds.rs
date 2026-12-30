@@ -10,7 +10,17 @@ use crate::store::Path;
 /// The most seeds one ask can have.
 const MOST: i64 = 200;
 const DEFAULT: i64 = 50;
-const FIELDS: [&str; 6] = ["search", "closed", "worker_of", "ids", "first", "after"];
+const FIELDS: [&str; 9] = [
+    "search",
+    "closed",
+    "worker_of",
+    "bed",
+    "plot",
+    "tender",
+    "ids",
+    "first",
+    "after",
+];
 /// The most notes the home reads of one seed at once. On 28 December 2026 two of 1,002 seeds had more: 11,009 and
 /// 1,706. The newest 1,000 of the longest logs were 0.5 to 0.8 MB and took 0.3 to 0.8 s to read.
 const MOST_NOTES: i64 = attn_protocol::go_values::DOC_MAX_LIMIT;
@@ -26,12 +36,31 @@ pub trait GardenAsk: Clone + PartialEq {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum SeedFilter {
+    Id(String),
+    None,
+}
+
+impl SeedFilter {
+    pub fn split(filter: Option<&SeedFilter>) -> (Option<String>, Option<bool>) {
+        match filter {
+            Some(SeedFilter::Id(id)) => (Some(id.clone()), None),
+            Some(SeedFilter::None) => (None, Some(true)),
+            None => (None, None),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct SeedsAsk {
     /// The words that each seed must hold, one space between them.
     pub search: String,
     pub closed: Option<bool>,
     pub worker_of: Option<String>,
     pub ids: Option<Vec<String>>,
+    pub bed: Option<SeedFilter>,
+    pub plot: Option<SeedFilter>,
+    pub tender: Option<SeedFilter>,
     pub first: i64,
     /// The id of the seed that the ones to read come after.
     pub after: Option<String>,
@@ -47,7 +76,7 @@ impl SeedsAsk {
             if !known.is_some_and(|name| FIELDS.contains(&&*name)) {
                 let name = name.to_string()?;
                 return Err(wrong(format!(
-                    "unknown field \"{name}\". Use only search, closed, worker_of, ids, first, or after"
+                    "unknown field \"{name}\". Use only search, closed, worker_of, bed, plot, tender, ids, first, or after"
                 )));
             }
         }
@@ -55,6 +84,18 @@ impl SeedsAsk {
             Value::Nil => Ok(None),
             Value::String(text) => Ok(Some(text.to_str()?.to_owned())),
             _ => Err(wrong(format!("{name} is not text"))),
+        };
+        let filter = |name: &str| match ask.raw_get::<Value>(name)? {
+            Value::Nil => Ok(None),
+            Value::Boolean(false) => Ok(Some(SeedFilter::None)),
+            Value::String(text) => {
+                let text = text.to_str()?;
+                if text.trim().is_empty() {
+                    return Err(wrong(format!("{name} is empty. Pass an id or false")));
+                }
+                Ok(Some(SeedFilter::Id(text.to_owned())))
+            }
+            _ => Err(wrong(format!("{name} is not an id or false"))),
         };
         let closed = match ask.raw_get::<Value>("closed")? {
             Value::Nil => None,
@@ -86,6 +127,9 @@ impl SeedsAsk {
             closed,
             worker_of: text("worker_of")?,
             ids,
+            bed: filter("bed")?,
+            plot: filter("plot")?,
+            tender: filter("tender")?,
             first,
             after: text("after")?,
         })
@@ -100,6 +144,9 @@ impl SeedsAsk {
                 self.closed,
                 &self.worker_of,
                 &self.ids,
+                &self.bed,
+                &self.plot,
+                &self.tender,
                 self.first,
                 &self.after
             )

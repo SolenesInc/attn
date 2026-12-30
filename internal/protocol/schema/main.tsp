@@ -10419,8 +10419,18 @@ model GardenSearchMessage {
   "beds"?: string[];
   // Active v2 bed filter when `beds` is empty: "all", "unassigned", "automations", or bed id.
   "bed_scope"?: string;
+  // Exact effective bed id (`Seed.bed_id`), automations included.
+  "bed_id"?: string;
+  // True: only seeds in no bed (`Seed.bed_id` absent), automations included.
+  "no_bed"?: boolean;
   // Current plot id when searching inside a plot.
   "plot_id"?: string;
+  // True: only seeds in no plot (`part_of` absent).
+  "no_plot"?: boolean;
+  // Exact tender id: session id, crew member id, or bound live session id of a crew member.
+  "tender_id"?: string;
+  // True: only seeds with no tender (`seed.tender` absent).
+  "no_tender"?: boolean;
   // Id of a bot or an agent: only seeds that an agent works, or worked last, which it started
   // itself or through others. A seed below another seed of the same agent is left out.
   "worker_of"?: string;

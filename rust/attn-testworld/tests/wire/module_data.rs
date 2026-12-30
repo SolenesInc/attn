@@ -8,7 +8,7 @@ use attn_protocol::{
     ModuleDataChangedEvent, ModuleDataResult, ModuleProgramsResult, ModuleShowResult,
     ModuleSourcesEvent, ModuleUndoResult, ProfileActionResultMessage, ProfileCreateMessage,
 };
-use attn_testworld::{App, Client, World, register_sessions};
+use attn_testworld::{App, CLAUDE, Client, World, register_sessions};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -261,6 +261,119 @@ fn a_screen_and_an_agent_change_all_data_that_the_module_declares() {
     );
     let hidden = change(&app, &made.profile.unwrap().id, &done, Some(json!(true)));
     assert!(!hidden.success, "a screen wrote to a profile not shown");
+}
+
+#[test]
+fn a_module_program_reads_its_own_profiles_garden_with_attn_when_several_profiles_exist() {
+    let mut w = World::new(&[CLAUDE]);
+    let (app, cli) = (w.app(), w.client());
+    app.set("modules_enabled", "true");
+    let first_id = app.initial.profiles.as_ref().unwrap()[0].id.clone();
+
+    let second = ProfileCreateMessage {
+        name: "Second".into(),
+        request_id: Uuid::new_v4().to_string(),
+        ..ProfileCreateMessage::new()
+    };
+    let made = app.request(
+        &second,
+        "profile_action_result",
+        |result: &ProfileActionResultMessage| result.request_id == second.request_id,
+    );
+    let second_id = made.profile.expect("second profile").id;
+
+    let run_in = |profile: &str, command: &str, args: Value| -> Value {
+        cli.run_in_profile(profile, command, args)
+    };
+
+    let own = run_in(
+        &first_id,
+        "seed plant",
+        json!({"title": "Own lantern seed"}),
+    );
+    let own_id = own["id"].as_str().unwrap().to_owned();
+    run_in(
+        &second_id,
+        "seed plant",
+        json!({"title": "Other lantern seed"}),
+    );
+
+    let manifest = r#"
+name  = "reader"
+title = "Reader"
+
+[data.out]
+
+[program.worker]
+run  = ["./worker"]
+when = "always"
+"#;
+    let script = format!(
+        r#"#!/bin/sh
+found=$(attn seed search lantern --profile "$ATTN_MODULE_PROFILE" --json 2>search.err | tr '\n' ' ')
+search_rc=$?
+shown=$("$ATTN_WRAPPER_PATH" seed show "{own_id}" --profile "$ATTN_MODULE_PROFILE" --json 2>show.err | tr '\n' ' ')
+show_rc=$?
+search_err=$(tr '\n' ' ' < search.err | sed 's/\\/\\\\/g; s/"/\\"/g')
+show_err=$(tr '\n' ' ' < show.err | sed 's/\\/\\\\/g; s/"/\\"/g')
+printf '{{"put":["out","profile"],"value":"%s"}}\n' "$ATTN_MODULE_PROFILE"
+printf '{{"put":["out","wrapper"],"value":"%s"}}\n' "$ATTN_WRAPPER_PATH"
+printf '{{"put":["out","diag"],"value":"search_rc=%d show_rc=%d search_err=%s show_err=%s"}}\n' "$search_rc" "$show_rc" "$search_err" "$show_err"
+[ -n "$found" ] && printf '{{"put":["out","search"],"value":%s}}\n' "$found"
+[ -n "$shown" ] && printf '{{"put":["out","show"],"value":%s}}\n' "$shown"
+printf '{{"put":["out","done"],"value":true}}\n'
+cat >/dev/null
+"#
+    );
+    let folder = w.write_folder("reader", &[("module.toml", manifest), ("worker", &script)]);
+    run_in(&first_id, "module push", json!({"folder": folder}));
+
+    await_changed(&app, "reader", &["out", "done"], |v| {
+        v == Some(&json!(true))
+    });
+    let diag = run_in(
+        &first_id,
+        "module data get",
+        json!({"module": "reader", "path": ["out", "diag"]}),
+    );
+    let show = run_in(
+        &first_id,
+        "module data get",
+        json!({"module": "reader", "path": ["out", "show"]}),
+    );
+    let shown = show
+        .get("value")
+        .unwrap_or_else(|| panic!("no show value; diag={diag}"));
+    assert_eq!(shown["seed"]["id"], own_id, "diag={diag}");
+    assert_eq!(shown["seed"]["title"], "Own lantern seed", "diag={diag}");
+
+    let search = run_in(
+        &first_id,
+        "module data get",
+        json!({"module": "reader", "path": ["out", "search"]}),
+    );
+    let hits = search["value"]["hits"].as_array().expect("hits array");
+    assert_eq!(hits.len(), 1, "only own profile's seed: {hits:?}");
+    assert_eq!(hits[0]["seed"]["id"], own_id);
+
+    let profile = run_in(
+        &first_id,
+        "module data get",
+        json!({"module": "reader", "path": ["out", "profile"]}),
+    );
+    assert_eq!(profile["value"], first_id);
+
+    let wrapper = run_in(
+        &first_id,
+        "module data get",
+        json!({"module": "reader", "path": ["out", "wrapper"]}),
+    );
+    assert!(
+        wrapper["value"]
+            .as_str()
+            .is_some_and(|path| path.ends_with("/attn")),
+        "ATTN_WRAPPER_PATH should name attn, got {wrapper:?}"
+    );
 }
 
 fn push_feed(w: &World, notes: &str) {

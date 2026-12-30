@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -657,5 +658,79 @@ func TestACrashedProgramAtTheHomeStopsItsProcessOnAnOutpost(t *testing.T) {
 	d.attn("module", "start", "desk", "worker")
 	if again := d.who(); again == outpostPID {
 		t.Errorf("after restarting the parked program, process %d still answered", outpostPID)
+	}
+}
+
+func TestAProgramOnAnOutpostReadsItsProfilesGardenWithAttn(t *testing.T) {
+	t.Parallel()
+	d := connectOutpostDesk(t, nil)
+	d.profile = d.app.SelectedProfile()
+
+	const manifest = `name = "reader"
+title = "Reader"
+
+[program.worker]
+run = ["./worker"]
+when = "on-call"
+
+[command.read-garden]
+program = "worker"
+result = "string"
+`
+	const worker = `#!/bin/sh
+while IFS= read -r line; do
+  id=$(printf '%s\n' "$line" | sed 's/.*"run":"\([^"]*\)".*/\1/')
+  out=$(attn seed search lantern --profile "$ATTN_MODULE_PROFILE" --json 2>&1)
+  code=$?
+  summary=$(printf '%s' "$out" | tr '\n' ' ' | sed 's/\\/\\\\/g; s/"/\\"/g')
+  printf '{"run":"%s","outcome":"ok","result":"rc=%d profile=%s wrapper=%s out=%s"}\n' "$id" "$code" "$ATTN_MODULE_PROFILE" "$ATTN_WRAPPER_PATH" "$summary"
+done
+`
+	d.push("reader", map[string]string{
+		"module.toml": manifest,
+		"worker":      worker,
+	})
+	d.module = "reader"
+
+	reqID := uuid.NewString()
+	d.app.Send(protocol.ProfileCreateMessage{
+		Cmd:       "profile_create",
+		RequestID: reqID,
+		Name:      "Second",
+	})
+	made := testworld.Await(d.app, protocol.EventProfileActionResult, func(m protocol.ProfileActionResultMessage) bool {
+		return m.RequestID == reqID
+	})
+	if !made.Success || made.Profile == nil {
+		t.Fatalf("create second profile failed: %+v", made)
+	}
+	secondProfile := made.Profile.ID
+
+	planted := d.attn("seed", "plant", "Outpost lantern seed", "--profile", d.profile, "--json")
+	var seed struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal([]byte(planted.Stdout), &seed); err != nil {
+		t.Fatalf("unmarshal planted seed %q: %v", planted.Stdout, err)
+	}
+	d.attn("seed", "plant", "Other profile lantern seed", "--profile", secondProfile, "--json")
+	d.attn("module", "start", "reader", "worker", "--profile", d.profile)
+
+	ran := d.run("read-garden", nil)()
+	if !ran.Success || ran.Result == nil || ran.Result.Outcome != protocol.ModuleCommandOutcomeOk {
+		t.Fatalf("outpost read-garden answered %+v (%s), want ok", ran.Result, protocol.Deref(ran.Error))
+	}
+	var got string
+	if err := json.Unmarshal([]byte(jsonOf(t, ran.Result.Result)), &got); err != nil {
+		t.Fatalf("unmarshal result: %v", err)
+	}
+	if !strings.Contains(got, "rc=0") {
+		t.Fatalf("outpost program attn seed search failed: %s", got)
+	}
+	if !strings.Contains(got, "profile="+d.profile) {
+		t.Fatalf("outpost program missing ATTN_MODULE_PROFILE=%s: %s", d.profile, got)
+	}
+	if !strings.Contains(got, seed.ID) || strings.Contains(got, "Other profile lantern seed") {
+		t.Fatalf("outpost program search returned wrong seeds (want only %s): %s", seed.ID, got)
 	}
 }

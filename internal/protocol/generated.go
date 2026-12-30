@@ -9860,6 +9860,9 @@ type GardenSearchMessage struct {
 	// After corresponds to the JSON schema field "after".
 	After *string `json:"after,omitempty,omitzero"`
 
+	// BedID corresponds to the JSON schema field "bed_id".
+	BedID *string `json:"bed_id,omitempty,omitzero"`
+
 	// BedScope corresponds to the JSON schema field "bed_scope".
 	BedScope *string `json:"bed_scope,omitempty,omitzero"`
 
@@ -9878,6 +9881,15 @@ type GardenSearchMessage struct {
 	// Limit corresponds to the JSON schema field "limit".
 	Limit *int `json:"limit,omitempty,omitzero"`
 
+	// NoBed corresponds to the JSON schema field "no_bed".
+	NoBed *bool `json:"no_bed,omitempty,omitzero"`
+
+	// NoPlot corresponds to the JSON schema field "no_plot".
+	NoPlot *bool `json:"no_plot,omitempty,omitzero"`
+
+	// NoTender corresponds to the JSON schema field "no_tender".
+	NoTender *bool `json:"no_tender,omitempty,omitzero"`
+
 	// Offset corresponds to the JSON schema field "offset".
 	Offset *int `json:"offset,omitempty,omitzero"`
 
@@ -9886,6 +9898,9 @@ type GardenSearchMessage struct {
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
+
+	// TenderID corresponds to the JSON schema field "tender_id".
+	TenderID *string `json:"tender_id,omitempty,omitzero"`
 
 	// Tenders corresponds to the JSON schema field "tenders".
 	Tenders []string `json:"tenders,omitempty,omitzero"`

@@ -1730,6 +1730,9 @@ type HomeGatewayGardenSearch struct {
 	// After corresponds to the JSON schema field "after".
 	After *string `json:"after,omitempty,omitzero"`
 
+	// BedID corresponds to the JSON schema field "bed_id".
+	BedID *string `json:"bed_id,omitempty,omitzero"`
+
 	// Closed corresponds to the JSON schema field "closed".
 	Closed *bool `json:"closed,omitempty,omitzero"`
 
@@ -1742,11 +1745,26 @@ type HomeGatewayGardenSearch struct {
 	// Ids corresponds to the JSON schema field "ids".
 	Ids []string `json:"ids,omitempty,omitzero"`
 
+	// NoBed corresponds to the JSON schema field "no_bed".
+	NoBed *bool `json:"no_bed,omitempty,omitzero"`
+
+	// NoPlot corresponds to the JSON schema field "no_plot".
+	NoPlot *bool `json:"no_plot,omitempty,omitzero"`
+
+	// NoTender corresponds to the JSON schema field "no_tender".
+	NoTender *bool `json:"no_tender,omitempty,omitzero"`
+
+	// PlotID corresponds to the JSON schema field "plot_id".
+	PlotID *string `json:"plot_id,omitempty,omitzero"`
+
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
 
 	// Search corresponds to the JSON schema field "search".
 	Search *string `json:"search,omitempty,omitzero"`
+
+	// TenderID corresponds to the JSON schema field "tender_id".
+	TenderID *string `json:"tender_id,omitempty,omitzero"`
 
 	// WorkerOf corresponds to the JSON schema field "worker_of".
 	WorkerOf *string `json:"worker_of,omitempty,omitzero"`

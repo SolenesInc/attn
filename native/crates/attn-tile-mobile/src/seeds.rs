@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use attn_tile::store::Change;
-use attn_tile::{Data, GardenAsk, SeedsAsk, Wanted};
+use attn_tile::{Data, GardenAsk, SeedFilter, SeedsAsk, Wanted};
 use serde_json::{Value, json};
 
 const FAILED: &str = "Could not search the garden";
@@ -51,6 +51,9 @@ impl Seeds {
                 closed,
                 worker_of,
                 ids,
+                bed,
+                plot,
+                tender,
                 first,
                 after,
             } = ask;
@@ -64,6 +67,21 @@ impl Seeds {
             }
             if let Some(ids) = ids {
                 seeds["ids"] = json!(ids);
+            }
+            match bed {
+                Some(SeedFilter::Id(bed_id)) => seeds["bed_id"] = json!(bed_id),
+                Some(SeedFilter::None) => seeds["no_bed"] = json!(true),
+                None => {}
+            }
+            match plot {
+                Some(SeedFilter::Id(plot_id)) => seeds["plot_id"] = json!(plot_id),
+                Some(SeedFilter::None) => seeds["no_plot"] = json!(true),
+                None => {}
+            }
+            match tender {
+                Some(SeedFilter::Id(tender_id)) => seeds["tender_id"] = json!(tender_id),
+                Some(SeedFilter::None) => seeds["no_tender"] = json!(true),
+                None => {}
             }
             if let Some(after) = after {
                 seeds["after"] = json!(after);

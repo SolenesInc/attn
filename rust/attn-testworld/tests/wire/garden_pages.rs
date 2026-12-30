@@ -2,12 +2,12 @@ use std::time::Duration;
 
 use attn_protocol::go_values::DOC_MAX_LIMIT;
 use attn_protocol::{
-    AgentInboxBatchResult, GardenSearchMessage, GardenSearchResultMessage,
+    AgentInboxBatchResult, CrewStartResult, GardenSearchMessage, GardenSearchResultMessage,
     GardenSeedsLookupMessage, GardenSeedsLookupResultMessage, SeedDocumentGetMessage,
     SeedDocumentGetResultMessage, SeedListResult, SeedPlantResult, SeedPlotResult, SeedReadyResult,
     SeedSearchResult, SeedShowResult, SeedTransitionResult, Session,
 };
-use attn_testworld::{App, Client, World};
+use attn_testworld::{App, CLAUDE, Client, World};
 use serde_json::{Value, json};
 
 const PAGE: i64 = 2;
@@ -367,5 +367,180 @@ fn the_garden_is_read_whole_past_one_page_of_seeds_and_notes() {
             .contains(&format!("{old_dependent} moved: unblocked")),
         "{}",
         inbox.items[0].content
+    );
+}
+
+#[test]
+fn garden_search_filters_by_bed_plot_and_tender_ids_or_none() {
+    let mut w = World::new(&[CLAUDE]);
+    let (app, cli) = (w.app(), w.client());
+    for id in ["live-s", "lapsed-s"] {
+        cli.inject_session(Session {
+            id: id.into(),
+            label: id.into(),
+            agent: CLAUDE.into(),
+            directory: w.path(id).to_string_lossy().into_owned(),
+            state: "idle".into(),
+            ..Session::default()
+        });
+    }
+    let _: Value = cli.run("crew create", json!({"name": "Keel", "agent": CLAUDE}));
+    let started: CrewStartResult = cli.run("crew start", json!({"member": "Keel"}));
+    let keel_session = started.session_id;
+    w.launched(&keel_session).prompted();
+
+    let bed_a: Value = cli.run("seed bed add", json!({"name": "Bed Alpha"}));
+    let bed_a_id = bed_a["bed"]["id"].as_str().unwrap().to_owned();
+    let bed_b: Value = cli.run("seed bed add", json!({"name": "Bed Beta"}));
+    let bed_b_id = bed_b["bed"]["id"].as_str().unwrap().to_owned();
+
+    let plant = |args: Value| -> String { cli.run::<SeedPlantResult>("seed plant", args).id };
+    let crown = plant(json!({"title": "Crown plot", "bed": bed_a_id}));
+    let child = plant(json!({"title": "Child subplot", "part_of": crown}));
+    let grandchild = plant(json!({"title": "Grandchild task", "part_of": child}));
+    let beta_seed = plant(json!({"title": "Beta seed", "bed": bed_b_id}));
+    let free_seed = plant(json!({"title": "Free seed"}));
+    let closed_seed = plant(json!({"title": "Closed seed", "bed": bed_a_id}));
+
+    let _: Value = cli.run_as("live-s", "seed tend", json!({"seed": child}));
+    let _: Value = cli.run_as(&keel_session, "seed tend", json!({"seed": grandchild}));
+    let _: Value = cli.run_as("lapsed-s", "seed tend", json!({"seed": beta_seed}));
+    cli.unregister("lapsed-s");
+    let _: Value = cli.run(
+        "seed harvest",
+        json!({"seed": closed_seed, "reason": "done"}),
+    );
+
+    let query = |name: &str, mut msg: GardenSearchMessage| -> Vec<String> {
+        msg.request_id = name.into();
+        msg.is = Some(vec!["any".into()]);
+        msg.limit = Some(50);
+        let found: GardenSearchResultMessage = app.request(
+            &msg,
+            "garden_search_result",
+            |m: &GardenSearchResultMessage| m.request_id == name,
+        );
+        assert!(found.success, "{name}: {:?}", found.error);
+        let mut got = ids(&found);
+        got.sort();
+        got
+    };
+    let sorted = |list: &[&str]| -> Vec<String> {
+        let mut out: Vec<String> = list.iter().map(|s| (*s).to_owned()).collect();
+        out.sort();
+        out
+    };
+
+    assert_eq!(
+        query(
+            "bed-a",
+            GardenSearchMessage {
+                bed_id: Some(bed_a_id.clone()),
+                ..GardenSearchMessage::new()
+            }
+        ),
+        sorted(&[&crown, &child, &grandchild, &closed_seed]),
+        "bed_id matches root and descendants in that bed"
+    );
+    assert_eq!(
+        query(
+            "no-bed",
+            GardenSearchMessage {
+                no_bed: Some(true),
+                ..GardenSearchMessage::new()
+            }
+        ),
+        sorted(&[&free_seed]),
+        "no_bed matches seeds without a bed"
+    );
+    assert_eq!(
+        query(
+            "plot-crown",
+            GardenSearchMessage {
+                plot_id: Some(crown.clone()),
+                ..GardenSearchMessage::new()
+            }
+        ),
+        sorted(&[&child, &grandchild]),
+        "plot_id matches everything below crown, without crown itself"
+    );
+    assert_eq!(
+        query(
+            "no-plot",
+            GardenSearchMessage {
+                no_plot: Some(true),
+                ..GardenSearchMessage::new()
+            }
+        ),
+        sorted(&[&crown, &beta_seed, &free_seed, &closed_seed]),
+        "no_plot matches top-level seeds only"
+    );
+    assert_eq!(
+        query(
+            "tender-session",
+            GardenSearchMessage {
+                tender_id: Some("live-s".into()),
+                ..GardenSearchMessage::new()
+            }
+        ),
+        sorted(&[&child]),
+        "tender_id matches exact session id"
+    );
+    assert_eq!(
+        query(
+            "tender-crew",
+            GardenSearchMessage {
+                tender_id: Some("keel".into()),
+                ..GardenSearchMessage::new()
+            }
+        ),
+        sorted(&[&grandchild]),
+        "tender_id matches crew member id"
+    );
+    assert_eq!(
+        query(
+            "tender-crew-session",
+            GardenSearchMessage {
+                tender_id: Some(keel_session.clone()),
+                ..GardenSearchMessage::new()
+            }
+        ),
+        sorted(&[&grandchild]),
+        "tender_id matches bound live session id of a crew member"
+    );
+    assert_eq!(
+        query(
+            "tender-lapsed",
+            GardenSearchMessage {
+                tender_id: Some("lapsed-s".into()),
+                ..GardenSearchMessage::new()
+            }
+        ),
+        sorted(&[&beta_seed]),
+        "tender_id still matches a lapsed tender"
+    );
+    assert_eq!(
+        query(
+            "no-tender",
+            GardenSearchMessage {
+                no_tender: Some(true),
+                ..GardenSearchMessage::new()
+            }
+        ),
+        sorted(&[&crown, &free_seed, &closed_seed]),
+        "no_tender matches unclaimed and closed seeds, not a lapsed claim"
+    );
+    assert_eq!(
+        query(
+            "combined",
+            GardenSearchMessage {
+                bed_id: Some(bed_a_id),
+                plot_id: Some(crown),
+                tender_id: Some("keel".into()),
+                ..GardenSearchMessage::new()
+            }
+        ),
+        sorted(&[&grandchild]),
+        "filters add up"
     );
 }

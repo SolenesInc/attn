@@ -446,6 +446,12 @@ impl Daemon {
             is: Some(vec![is.into()]),
             worker_of: asked.worker_of,
             ids: Some(asked.ids).filter(|ids| !ids.is_empty()),
+            bed_id: asked.bed_id,
+            no_bed: asked.no_bed,
+            plot_id: asked.plot_id,
+            no_plot: asked.no_plot,
+            tender_id: asked.tender_id,
+            no_tender: asked.no_tender,
             limit: asked.first,
             after: asked.after,
             ..GardenSearchMessage::new()
