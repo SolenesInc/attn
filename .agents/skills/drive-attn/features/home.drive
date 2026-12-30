@@ -108,6 +108,13 @@ stranded() {
   attn seed wait "$SEED" --wake-now
   becomes "resume blocked" ./attn seed show "$SEED"
 }
+chief_rests() {
+  if [ -n "${CHIEF:-}" ]; then
+    settle "$CHIEF"
+    ./attn handoff -m "Home drive" --session "$CHIEF" || :
+  fi
+  ./attn crew set chief --cwd "" || :
+}
 close_tile() {
   hover "sidebar.tile.$1.tile-module-$2"
   press "sidebar.tile.$1.tile-module-$2.close"
@@ -223,6 +230,18 @@ drive "In desktop flow, Home lists each agent under its current state"
   within home.group.waiting "home.session.$B"
   hides home.group.turns
   hides home.settled
+
+drive "On Home, the Chief's row carries the tag chief, and no other agent's row does"
+  go_home
+  trap chief_rests EXIT
+  attn crew set chief --cwd "$W" --agent claude
+  exits 0
+  attn crew start chief --json
+  exits 0
+  CHIEF=$(jq -r .session_id <<< "${OUT#*]}")
+  named "home.session.$CHIEF.chief" chief
+  shows "home.session.$A"
+  hides "home.session.$A.chief"
 
 drive "Snoozed agents collapse on Home with the soonest first, and return when the user presses the unsnooze button or when the snooze ends"
   setting queue_mode_enabled false

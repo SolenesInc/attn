@@ -113,7 +113,7 @@ atlas() {
 }
 requested() {
   local number prs=
-  for number in "$@"; do prs="$prs{\"repo\": \"$REPO\", \"number\": $number, \"title\": \"Sort map $number\", \"author\": \"dana-park\", \"roles\": [\"review-requested\"], \"headRef\": \"sort-$number\", \"headSHA\": \"$(git -C "$CLONE" rev-parse HEAD)\"},"; done
+  for number in "$@"; do prs="$prs{\"repo\": \"$REPO\", \"number\": $number, \"title\": \"Sort map $number\", \"author\": \"dana-park\", \"roles\": [\"review-requested\"], \"headRef\": \"sort-$number\", \"headSHA\": \"${HEAD:-$(git -C "$CLONE" rev-parse HEAD)}\"},"; done
   run curl -sS --fail -H 'content-type: application/json' "$ATTN_MOCK_GH_URL/__control/seed" -d "{\"prs\": [${prs%,}]}"
   exits 0
   run wsctl refresh-prs
@@ -284,6 +284,22 @@ drive "A review request that arrives after the automation was made starts one ag
   requested 7
   requested 7 8
   has_runs 'length == 2 and all(.state == "delivered") and (map(.session_id) | unique) == ["'"$S"'"]'
+
+drive "Withdrawing a review request cancels a run whose agent has not started, and withers the run's seed with the reason"
+  atlas withdrawn
+  requested
+  applies "name: Withdrawn $N" "trigger: {type: github_review_requested, repositories: {mode: all_accessible, include: [$MOCK/$REPO]}}" "${AGENT[@]}" "$PLACE"
+  requested
+  HEAD=$(printf '%040d' "$N") requested 9
+  has_runs 'length == 1 and .[0].state == "pending" and (.[0].last_error | contains("fetch pull request head"))'
+  SEED=$(last_run seed_id)
+  [ "$(seed "$SEED" .status)" != withered ] || _fail "the seed withered before the request was withdrawn"
+  requested
+  has_runs 'length == 1 and .[0].state == "cancelled"'
+  _is_closed "$(last_run session_id)" || _fail "the agent started"
+  [ "$(seed "$SEED" .status)" = withered ] || _fail "the seed is not withered"
+  attn seed show "$SEED"
+  prints "GitHub review request withdrawn before delivery"
 
 drive "A schedule that keeps one agent sends it every run, resumes it when it closes itself, and starts a new agent on the same seed after the prompt changes"
   quick
@@ -520,6 +536,52 @@ drive "The form makes a scheduled shell command with a guard, and shows when it 
   prints "time_zone: Europe/Stockholm"
   prints "guard: cat state.txt"
   prints "run: echo watered"
+
+drive "In the form, the Every, On days, and Monthly controls write the schedule, and a schedule that they cannot write stays as it was written"
+  work controls
+  chooses() {
+    press "automations.form.schedule-$1-trigger"
+    _bridge press "{\"target\": {\"role\": \"option\", \"name\": \"$2\"}, \"timeout_ms\": 5000}" || _fail "choose $2 in $1" "$OUT"
+  }
+  drawer
+  press automations.new
+  fill name "Controls $N"
+  segment "Shell command"
+  fill command "echo watered"
+  fill directory "$HERE"
+  press automations.form.trigger-scheduled
+  segment Every
+  press automations.form.schedule-every-day
+  chooses every-n 15
+  reads automations.form.cron "[*]/15 [*] [*] [*] [*]"
+  press automations.form.schedule-window
+  reads automations.form.cron "[*]/15 9-17 [*] [*] [*]"
+  chooses every-unit hours
+  chooses every-n 2
+  reads automations.form.cron "0 9-17/2 [*] [*] [*]"
+  segment "On days"
+  chooses days-minute 30
+  press automations.form.schedule-weekdays
+  reads automations.form.cron "30 9 [*] [*] 1-5"
+  press automations.form.schedule-day.3
+  reads automations.form.cron "30 9 [*] [*] 1,2,4,5"
+  segment Monthly
+  chooses month-day 31
+  reads automations.form.cron "30 9 31 [*] [*]"
+  press automations.form.save
+  hides automations.form
+  ID=$(./attn automation list 2> /dev/null | jq -r --arg name "Controls $N" '.[] | select(.name == $name) | .id')
+  IDS=$ID
+  trap over EXIT
+  attn automation show "$ID"
+  prints "cron: 30 9 31 * *"
+  press "automations.edit.$ID"
+  fill cron "5 4 1 1 *"
+  holds automations.form "The controls can't express it."
+  segment Every
+  reads automations.form.cron "[*]/30 [*] [*] [*] [*]"
+  press automations.form.schedule-undo
+  reads automations.form.cron "5 4 1 1 [*]"
 
 drive "Runs that do not join the queue wait in the automations queue with the agents they delegate to, are told to close themselves, and move when the setting changes"
   work apart

@@ -40,6 +40,7 @@ Shared Codex runs all Codex terminals of one profile on one machine through one 
 - A new version installed or written outside attn does not appear until attn's next read. `attn codex restart` reads the installed version at once.
 - `attn codex restart` restarts the app-server even when the app-server already runs the installed Codex version. Because the version stays the same in that case, install another version when you want to see that the restart happened.
 - After the last tile leaves a conversation, the app-server holds that conversation for about a minute. Until then, a Codex outside attn cannot resume that conversation and reports `already has an active writer`.
+- Before a new conversation shows, attn has the app-server write that conversation to disk, and gives the app-server 60 seconds to do so. When the write fails or takes longer, a Codex that is starting exits with `thread/start failed during TUI bootstrap`, and a Codex that is already running stays on its previous conversation. `attn debug daemon-log --grep 'shared Codex materialize'` shows how long each write took and how it ended.
 - The stand-in's app-server needs `app/node_modules`. In a fresh worktree, run `pnpm --dir app install` first, or every Codex launch fails with `exited before answering`.
 
 ## By hand

@@ -7,7 +7,9 @@ chmod +x "$W/bin/xdg-open"
 export PATH=$W/bin:$PATH
 [ "$(uname -s)" = Darwin ] || export DBUS_SESSION_BUS_ADDRESS=unix:path=$W/no-bus
 MOD=mod
-[ "$(uname -s)" = Darwin ] || MOD=ctrl
+HOLD=mod
+LETTERS=(mod+s mod+d)
+[ "$(uname -s)" = Darwin ] || { MOD=ctrl; HOLD=mod+shift; LETTERS=(mod+shift+s mod+shift+d); }
 SAVE=$MOD+Enter
 relaunch
 cat > "$W/bin/shop-server" <<'END'
@@ -322,34 +324,48 @@ drive "A link in a document opens text at its line in the editor, a picture in t
   becomes "zzthree" cat "$H/src/main.go"
   [ "$(uname -s)" = Darwin ] || [ "$(wc -l < "$W/opened")" = 3 ] || _fail "the system opened more than three things" "$(cat "$W/opened")"
 
-drive "A link in an ask opens a copy of its file once the file is gone, and says when the copy was made"
+drive "A link in an ask opens a copy of its file once the file is gone, says when the copy was made, and lets nobody type in the copy"
   home_of
   printf '# Copied words\n' > "$H/kept.md"
   printf '%%PDF-1.4\n' > "$H/paper.pdf"
-  printf 'Read [the words](kept.md) and [the paper](paper.pdf).\n\n:::question\nShip it?\n- [ ] Yes\n- [ ] No\n:::\n' > "$H/ask.md"
+  printf 'first line\n' > "$H/kept.txt"
+  printf 'Read [the words](kept.md), [the lines](kept.txt) and [the paper](paper.pdf).\n\n:::question\nShip it?\n- [ ] Yes\n- [ ] No\n:::\n' > "$H/ask.md"
   starts md-asks "$H"
   KEPT=$(./attn instance resolve --field dataDir)/file-cache/files
   before=$(find "$KEPT" -type f 2> /dev/null | wc -l)
   attn ask --session "$A" --subject "Kept words" --file "$H/ask.md"
   ASK=$(id_in 'a-[a-z0-9]{6}')
   trap 'attn ask close "$ASK" --session "$A"; tidy' EXIT
-  becomes "[$((before + 2))]" eval 'echo "[$(find "$KEPT" -type f | wc -l)]"'
+  becomes "[$((before + 3))]" eval 'echo "[$(find "$KEPT" -type f | wc -l)]"'
   press titlebar.asks
   press "asks.row.$ASK"
   named asks.subject "Kept words"
   press paper.pdf
   opened_with "[$H/paper.pdf]"
-  rm "$H/paper.pdf" "$H/kept.md"
+  rm "$H/paper.pdf" "$H/kept.md" "$H/kept.txt"
   press kept.md
   says "kept.md opened from the copy made"
   holds asks.panel "Copied words"
   press paper.pdf
   says "paper.pdf opened from the copy made"
   [ "$(uname -s)" = Darwin ] || tail -1 "$W/opened" | grep -q "file-cache/.*/paper.pdf" || _fail "the system did not get the copy" "$(cat "$W/opened")"
-  press asks.close
+  press kept.txt
+  says "kept.txt opened from the copy made"
+  press asks.panel.move
   hides asks.sheet
+  _copy_opens() { _bridge tree && TILE=$(jq -er 'first(.. | objects | select((.key? // "" | test("^notebook.tile.[^.]+.place$")) and .name == "Read-only copy") | .key | split(".")[2])' <<< "$OUT"); }
+  _until _copy_opens || _fail "no tile says that it shows a read-only copy"
+  holds "tile.$TILE" "first line"
+  press "notebook.tile.$TILE.editor"
+  text zz
+  COPY=$(find "$KEPT" -name kept.txt | xargs ls -t | head -1)
+  holds "tile.$TILE" "first line"
+  omits "tile.$TILE" zz
+  [ "$(cat "$COPY")" = "first line" ] || _fail "the copy changed" "$(cat "$COPY")"
+  press "tile.$TILE.close"
+  hides "tile.$TILE"
 
-drive "Known agent and seed ids in a document are links that show a card and open what they name, and other words are not"
+drive "Known agent and seed ids in a document are links that show a card and open what they name, by pointer or by a letter, and other words are not"
   home_of
   starts md-named "$H"
   SHORT=$(./attn agent list 2> /dev/null | awk '$2 == "md-named" {print $1}')
@@ -369,6 +385,25 @@ drive "Known agent and seed ids in a document are links that show a card and ope
   onscreen "$A"
   press "attn-seed:$SEED"
   shows "tile.tile-seed-$SEED"
+  to_tile "$TILE"
+  labels() {
+    _bridge at_rest
+    _bridge hold "{\"mods\": \"$HOLD\"}"
+    key terminal.labelIds
+    shows words.0.labels
+    key "$1"
+    _bridge hold '{"mods": ""}'
+  }
+  labels "${LETTERS[0]}"
+  named words.agent-card.picked.name md-named
+  key escape
+  hides words.agent-card
+  labels "${LETTERS[1]}"
+  holds words.seed-card "Named in a document"
+  is words.seed-card focused
+  key enter
+  hides words.seed-card
+  state window ".keyboard.pane == \"tile-seed-$SEED\""
   B=$(agent md-gone "$H")
   SHORT=$(./attn agent list 2> /dev/null | awk '$2 == "md-gone" {print $1}')
   printf '# Ids\n\nAsk %s.\n' "$SHORT" > "$H/ids.md"

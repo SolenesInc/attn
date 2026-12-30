@@ -105,6 +105,28 @@ drive "The attention queue bar peeks at the waiting agents and opens the agents"
   key session.toggleSidebar
   shows sidebar.queue
 
+drive "A desktop's chip says that agents there wait for the user or have an open ask, and the chip in the title bar counts the agents that wait"
+  setting queue_mode_enabled true
+  printf ':::question\nWhich cache?\n- [ ] Memory\n- [ ] Disk\n:::\n' > "$W/ask.md"
+  C=$(agent side-c "$W")
+  E=$(agent side-e "$W")
+  for id in "$C" "$E"; do
+    press "queue-turn.$id"
+    onscreen "$id"
+    key desktop.send3
+    becomes "$(desktop_of "$C")" desktop_of "$id"
+  done
+  named queue.desktop.3 "*, has turns waiting"
+  key session.toggleSidebar
+  named queue-bar.desktop.3 "*, 2 turns waiting"
+  key session.settle
+  named queue-bar.desktop.3 "*, 1 turn waiting"
+  attn ask --file "$W/ask.md" --session "$C"
+  exits 0
+  named queue-bar.desktop.3 "*, has open asks"
+  key session.toggleSidebar
+  named queue.desktop.3 "*, has open asks"
+
 drive "A row's menu sets priority and renames, in both flows"
   C=$(agent side-c "$W")
   for flow in true false; do
@@ -145,10 +167,11 @@ drive "A row's menu sets priority and renames, in both flows"
 drive "Dragging the edge sets the width, and stops at 200"
   setting sidebar_width ""
   becomes 240 wide
-  drag sidebar.resize 60 0
+  pulls() { _bridge drag "$(_target sidebar.resize "{\"at\": [0.25, 0.5], \"by\": [$1, 0], \"timeout_ms\": 5000}")" || _fail "drag the edge by $1" "$OUT"; }
+  pulls 60
   width_is 300
   becomes 300 wide
-  drag sidebar.resize -400 0
+  pulls -400
   width_is 200
 
 drive "The width keys step by 40 and say where they stop"

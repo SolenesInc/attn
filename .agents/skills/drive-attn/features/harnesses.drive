@@ -481,6 +481,37 @@ drive "Tab goes to the next card, and YOLO from now on runs every waiting call"
   tell "ask make four"
   says "answers: make four yes"
 
+drive "Keys open a chat's permission menu, and list the commands that still run after its turn ends"
+  cat > "$W/background.mjs" <<E
+#!/usr/bin/env node
+import readline from 'node:readline';
+import { serve } from '$MOCKS/mockClaudeChat.mjs';
+readline.createInterface({ input: process.stdin }).on('line', (line) => {
+  if (!line.includes('start two servers')) return;
+  const tasks = ['web', 'docs'].map((id, i) => ({ task_id: id, task_type: 'local_bash', description: 'Serve ' + id, start_time: Date.now() + i }));
+  process.stdout.write(JSON.stringify({ type: 'system', subtype: 'background_tasks_changed', session_id: 'drive', tasks }) + '\\n');
+});
+serve();
+E
+  chmod +x "$W/background.mjs"
+  setting claude_chat_executable "$W/background.mjs"
+  chat background "$W"
+  press "$T.composer"
+  key mod+alt+y
+  shows "$T.permission.auto"
+  press "$T.permission.auto"
+  hides "$T.permission.auto"
+  says "Ada switched from YOLO to Auto"
+  tell "start two servers"
+  says "you said: start two servers"
+  holds "$T.background" "2 commands"
+  hides "$T.background.web"
+  key mod+alt+shift+c
+  shows "$T.background.web"
+  shows "$T.background.docs"
+  key mod+alt+shift+c
+  hides "$T.background.web"
+
 drive "A command that attn cannot read offers no lasting answer"
   asks_chat unread "$W"
   asked 'eval "$X"'

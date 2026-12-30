@@ -80,6 +80,21 @@ parts.forEach((part, i) => {
 });
 process.stdout.write("\r\nafter the picture\r\n");
 END
+program places <<'END'
+#!/usr/bin/env node
+const data = Buffer.alloc(96 * 48 * 3, 200).toString("base64");
+const parts = data.match(/.{1,4096}/g);
+parts.forEach((part, i) => {
+  const about = i === 0 ? "a=T,U=1,q=2,f=24,s=96,v=48,i=8,c=8,r=2," : "";
+  process.stdout.write(`\x1b_G${about}m=${i === parts.length - 1 ? 0 : 1};${part}\x1b\\`);
+});
+const marks = ["\u0305", "\u030d", "\u030e", "\u0310", "\u0312", "\u033d", "\u033e", "\u033f"];
+for (const row of [0, 1]) {
+  const cells = marks.map((column) => `\u{10eeee}${marks[row]}${column}`);
+  process.stdout.write(`\x1b[38;5;8m${cells.join("")}\x1b[39m\r\n`);
+}
+process.stdout.write("after the cells\r\n");
+END
 terminal_of() { wsctl list 2> /dev/null | jq -r --arg id "$1" '.terminal_bindings[] | select(.session_id == $id) | .terminal_id'; }
 tile_of() { wsctl list 2> /dev/null | jq -r --arg id "$1" '.desktops[].panes[] | select(.session_id == $id) | .pane_id'; }
 on() {
@@ -353,6 +368,21 @@ drive "A picture drawn by a program stays on its rows, scrolls with them, and di
   enters clear
   view '.images == []'
 
+drive "A picture placed with kitty's Unicode placeholders is drawn over the cells that the program wrote, scrolls with them, and disappears on clear"
+  opens_shell term-places
+  press "$T"
+  enters "clear; $W/places"
+  row "after the cells"
+  view '[.images[] | [.image, .row, .col, .source]] == [[8, 0, 0, [0, 0, 96, 24]], [8, 1, 0, [0, 24, 96, 24]]]'
+  enters "$W/lines 100"
+  row line-100
+  view '.images == []'
+  _bridge scroll "$(_target "$T" '{"dy": -9000}')"
+  view '[.images[] | .image] == [8, 8] and .images[1].row == .images[0].row + 1'
+  _bridge scroll "$(_target "$T" '{"dy": 9000}')"
+  enters clear
+  view '.images == []'
+
 drive "The client that the user used last sets the size of the terminal"
   opens_shell term-sizes
   press "$T"
@@ -390,8 +420,11 @@ drive "Known ids in a terminal are marked, show a card, and open what they name,
   view '[.overlays[] | select(.kind == "Underline") | .row] | unique | length == 4'
   on_words hover "$LIVE"
   named "$T.agent-card.picked.name" term-named
-  hover sidebar.home
+  key session.details
+  is "$T.agent-card" focused
+  key escape
   hides "$T.agent-card"
+  hover sidebar.home
   on_words hover "$GONE"
   holds "$T.agent-card.picked.state" closed
   hover sidebar.home
@@ -408,6 +441,28 @@ drive "Known ids in a terminal are marked, show a card, and open what they name,
   is "$T.agent-card" focused
   key Enter
   shows "sidebar.session.$B"
+
+drive "The id of a live agent that has a delegation role shows the icon of its role in a terminal"
+  revision() { ./attn delegate roles show --json 2> /dev/null | jq -r .revision; }
+  [ "$(revision)" != 0 ] || attn delegate roles disable
+  ROLES_WERE=$(revision)
+  trap './attn delegate roles rollback "$ROLES_WERE" > /dev/null 2>&1' EXIT
+  ROLE=term-role$RANDOM
+  attn delegate roles add "$ROLE" --name "Mapmaker" --agent codex --model mock-agent-1
+  exits 0
+  attn delegate roles enable
+  exits 0
+  A=$(agent term-plain "$H")
+  attn delegate --source-session "$A" --role "$ROLE" --brief "Terminals drive" --cwd "$H" --name term-mapper
+  exits 0
+  closes "$(id_in '"session_id": "[^"]+' | cut -d '"' -f 4)"
+  PLAIN=$(short_of term-plain)
+  MAPPER=$(short_of term-mapper)
+  opens_shell term-icons
+  press "$T"
+  enters "clear; $W/says 'ask $PLAIN\\nand $MAPPER\\ndone'"
+  row done
+  view '[.overlays[] | select(.kind | startswith("Sprite")) | [.row, .cols]] == [[1, [4, 7]]]'
 
 drive "Holding the label key puts a letter on each id, and the letter opens its card"
   setting id_labels lantern

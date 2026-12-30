@@ -26,7 +26,9 @@ answer() { jq -r "$1 // empty" <<< "${OUT#*]}"; }
 remove() {
   local closing
   closing=$(desktops 'select(.id == $id) | {desktop_id: .id, expected_revision: .revision}' "$1")
-  [ -z "$closing" ] || does desktop_close "$closing"
+  [ -n "$closing" ] || return 0
+  asks desktop_close "$closing"
+  _has '"success": true' || _has '"error_code": "not_found"' || _fail "desktop $1 stays" "$OUT"
 }
 remove_slot() { remove "$(desktops "select(.shortcut_slot == $1) | .id" "")"; }
 slot() { desktops "select(.shortcut_slot == $1) | .id" "" | grep . || _fail "there is no desktop $1"; }
@@ -212,7 +214,7 @@ drive "The palette makes a desktop, goes to one, and moves the active tile to on
   current "$MADE"
   remove "$MADE"
 
-drive "A sidebar row's menu, and a drag of the row or the tile's header, move it to a desktop"
+drive "A sidebar row's menu or its move button, and a drag of the row or the tile's header, move it to a desktop"
   row a b c d
   new_nine
   hover "sidebar.session.$a_id"
@@ -234,6 +236,19 @@ drive "A sidebar row's menu, and a drag of the row or the tile's header, move it
   drop "tile.$d.header" "sidebar.desktop.$NINE"
   drop "sidebar.session.$d_id" "sidebar.desktop.$NINE"
   desktop_has "$NINE" "$d"
+  desk
+  row e
+  attn seed plant "Desktops drive $RANDOM"
+  SEED=$(id_in 's-[a-z0-9]{6}')
+  attn open "$SEED" --session "$e_id"
+  exits 0
+  PAGE=sidebar.tile.$D.tile-seed-$SEED
+  hover "$PAGE"
+  named "$PAGE.move" "Move * to desktop"
+  press "$PAGE.move"
+  press "palette.row.move-desktop:$NINE"
+  state desktops "any(.[]; .id == \"$NINE\" and (.tree_json | contains(\"tile-seed-$SEED\")))"
+  current "$NINE"
 
 drive "The split keys open a shell beside or below the active one, and close goes back to the tile used last"
   row left right
@@ -573,6 +588,29 @@ drive "An off-screen entry dropped on a tile swaps the two, and a header dropped
   columns "$d" "$b" "$c" "$a"
   drag "tile.$a.header" -500 850
   columns "$d" "$b" "$c/$a"
+
+drive "A header dropped on an off-screen entry puts its tile beside that column, an entry dropped on another one reorders the shelf, and an entry dropped on a desktop in the sidebar moves its whole column there"
+  row a b c d e
+  new_nine
+  go "$NINE"
+  shell nine > /dev/null
+  go "$D"
+  drop "shelf.entry.$a" "shelf.entry.$c"
+  columns "$b" "$c" "$a" "$d" "$e"
+  active "$e"
+  drop "tile.$e.header" "shelf.entry.$b"
+  columns "$b" "$e" "$c" "$a" "$d"
+  shows "tile.$e"
+  under "$c" "$b"
+  columns "$b/$c" "$e" "$a" "$d"
+  press "shelf.entry.$d"
+  active "$d"
+  hides "tile.$b"
+  drop "shelf.entry.$b" "sidebar.desktop.$NINE"
+  desktop_has "$NINE" "$b"
+  desktop_has "$NINE" "$c"
+  columns "$e" "$a" "$d"
+  current "$NINE"
 
 drive "A tile pops out into a window, keeps its place, and comes back"
   row left right

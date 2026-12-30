@@ -54,7 +54,7 @@ The attention supervisor judges agents that rest quietly and opens an attention 
 - Pressing the settle key on an agent that is owed no turn jumps to the head of the attention queue. A jump after pressing the settle key can therefore mean that the turn was already closed.
 - With no countdown on screen, pressing `session.cancelCountdown` keeps the next attention turn of the agent on screen. A stray press shows "Turn kept" later, and a second press undoes it.
 - `wsctl input` counts as the user typing: it arms auto-settle and pauses a countdown.
-- The palette calls the attention queue "the agent queue". It also says "Clear priority" where the row's menu says "Unmark priority", and both do the same thing.
+- The palette calls the attention queue "the agent queue", and the list of shortcuts calls attention queue flow "queue mode" beside `session.prev` and `session.next`. The palette also says "Clear priority" where the row's menu says "Unmark priority", and both do the same thing.
 - The mock agent reads its inbox faster than a real agent does, so the note about a quiet run can be missing from what the mock agent prints. The run is still quiet.
 - `attn turn` works only for the agent that calls it. Run from a shell outside attn, `attn turn` fails with `session : no monitor runs it`, so drive it through the mock agent.
 - `brout.listen` defaults to `127.0.0.1:7979`, where a brout process the user runs may already be listening. Set `brout.listen` to `127.0.0.1:0` before you add a routing entry, and read the actual address from `brout.state`. attn serves that address only while the routing list has an entry.

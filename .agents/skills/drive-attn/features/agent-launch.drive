@@ -349,6 +349,28 @@ drive "A repository that no folder holds is cloned first, and the tile reports w
   holds "launch.$STARTED.failed" "Could not resolve host"
   gone "$W/projects/novel"
 
+drive "While the daemon does not answer, the launcher says that attn could not read the repositories, and it lists them once the daemon answers"
+  repository "$W/projects/inn"
+  git -C "$W/projects/inn" remote add origin https://example.invalid/ada/inn.git
+  desktop
+  DAEMON=$(cat "$(./attn instance resolve --field dataDir)/attn.pid")
+  trap 'kill -CONT "$DAEMON"' EXIT
+  kill -STOP "$DAEMON"
+  launcher
+  WITHIN=20 holds new-session.unread "attn could not read your repositories: "
+  shows new-session.unread.again
+  text "$W/projects/inn"
+  hides new-session.unread
+  key escape
+  shows new-session.unread
+  kill -CONT "$DAEMON"
+  hides new-session.unread
+  text inn
+  named new-session.row.0 inn
+  key escape
+  key escape
+  hides new-session
+
 drive "The launcher's tips go away for good, and a question mark or the palette brings them back"
   desktop
   pick "Launcher tips" launcher-tips
@@ -456,6 +478,58 @@ drive "A failed launch keeps its tile, and Change and Retry continue with the sa
   started "$HERE"
   [ "$STARTED" = "$FAILED" ] || _fail "another session starts in the folder"
   hides "launch.$FAILED"
+
+drive "Closing a failed launch removes the worktree that it made and everything in it, but keeps that worktree while a terminal runs there"
+  repository "$W/projects/barn"
+  mkdir "$W/breaks"
+  cp -r examples/plugins/worktree-deps-hook/. "$W/breaks"
+  jq --arg sdk "file:$PWD/sdk/plugin" '.dependencies["@victorarias/attn-plugin"] = $sdk' examples/plugins/worktree-deps-hook/package.json > "$W/breaks/package.json"
+  cat > "$W/breaks/src/index.ts" <<'J'
+import { AttnPluginClient } from "@victorarias/attn-plugin";
+import { writeFile } from "node:fs/promises";
+const client = new AttnPluginClient({ version: "0.1.0" });
+client.handle<"worktree.after_create">("worktree.after_create", async ({ path }) => {
+  await writeFile(`${path}/half-done`, "");
+  throw new Error("the hook broke");
+});
+await client.connect();
+J
+  trap 'attn plugin remove worktree-deps-hook' EXIT
+  attn plugin install "$W/breaks"
+  exits 0
+  becomes connected eval './attn plugin list 2> /dev/null | jq -r ".plugins[] | select(.name == \"worktree-deps-hook\") | .runtime_state"'
+  fails_in() {
+    launcher "$W/projects/barn"
+    key tab
+    text "$1"
+    marked new-session.where.row.0
+    key enter
+    hides new-session
+    launching .launch.worktree.branch "$1"
+    FAILED=$STARTED
+    TREE=$W/projects/barn--$1
+    holds "launch.$FAILED.failed" "the hook broke"
+    there "$TREE/half-done"
+  }
+  desktop
+  fails_in stall
+  KEPT=$TREE
+  press "launch.$FAILED.terminal"
+  OPENED=
+  _until _opens "$FAILED" || _fail "the button opens no terminal"
+  closes "$OPENED"
+  [ "$(session "$OPENED" .directory)" = "$KEPT" ] || _fail "the terminal opens in another folder"
+  open "$FAILED"
+  holds "launch.$FAILED.made" "Close keeps this worktree while a terminal runs in it:"
+  press "launch.$FAILED.close"
+  ends "$FAILED"
+  fails_in loft
+  holds "launch.$FAILED.made" "Close removes this worktree and everything in it:"
+  press "launch.$FAILED.close"
+  ends "$FAILED"
+  gone "$TREE"
+  becomes "branches: main stall." eval 'echo "branches: $(git -C "$W/projects/barn" branch --format "%(refname:short)" | xargs)."'
+  there "$KEPT/half-done"
 
 drive "While a failed launch tile has keyboard focus, C changes it, T opens a terminal, Enter retries, and Escape closes it"
   HERE=$W/keys
@@ -657,7 +731,7 @@ const args = process.argv.slice(2);
 const say = (message) => process.stdout.write(JSON.stringify(message) + '\\n');
 const answers = (line) => {
   const { type, request_id } = JSON.parse(line);
-  if (type === 'control_request') say({ type: 'control_response', response: { subtype: 'success', request_id, response: { models: [{ value: 'stand-in', displayName: 'Stand-in' }] } } });
+  if (type === 'control_request') say({ type: 'control_response', response: { subtype: 'success', request_id, response: { claude_code_version: '2.1.358', models: [{ value: 'stand-in', displayName: 'Stand-in' }] } } });
   if (type === 'user') say({ type: 'result', subtype: 'success', is_error: false, num_turns: 1, duration_ms: 1, duration_api_ms: 1, total_cost_usd: 0, session_id: 'stand-in', uuid: 'stand-in', usage: { input_tokens: 1, output_tokens: 1 }, modelUsage: {}, permission_denials: [], result: 'Greet the reader' });
 };
 if (args.includes('--input-format')) readline.createInterface({ input: process.stdin }).on('line', answers);

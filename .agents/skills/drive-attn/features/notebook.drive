@@ -187,7 +187,7 @@ drive "The finder opens a note by name and lists recently opened notes first"
   hides notebook.finder.field
   shows notebook.panel
 
-drive "An open note follows changes on disk, and typing saves to the file until undone"
+drive "An open note follows changes on disk, and typing saves to the file until undone, while Tab types a tab and Shift+Tab leaves the text"
   note typing.md '# Typing\n\nBefore.\n'
   opens typing
   echo "Appended by a shell." >> "$NB/typing.md"
@@ -202,6 +202,12 @@ drive "An open note follows changes on disk, and typing saves to the file until 
   grep -q "Appended by a shell." "$NB/typing.md"
   key "$MOD+shift+z"
   saved typing.md "Typed in attn."
+  key tab
+  is "$E" focused
+  text "After a tab."
+  saved typing.md "Typed in attn.$(printf '\t')After a tab."
+  key shift+tab
+  is notebook.close focused
 
 drive "A file that changes under an unsaved edit keeps both until the user overwrites or reloads it"
   note clash.md '# Clash\n\nBefore.\n'
@@ -499,7 +505,7 @@ const say = (message) => process.stdout.write(JSON.stringify(message) + '\\n');
 const alternatives = { alternatives: ['Short words.', 'Other words.'] };
 const answers = (line) => {
   const { type, request_id } = JSON.parse(line);
-  if (type === 'control_request') say({ type: 'control_response', response: { subtype: 'success', request_id, response: { models: [{ value: 'stand-in', displayName: 'Stand-in' }] } } });
+  if (type === 'control_request') say({ type: 'control_response', response: { subtype: 'success', request_id, response: { claude_code_version: '2.1.358', models: [{ value: 'stand-in', displayName: 'Stand-in' }] } } });
   if (type === 'user') say({ type: 'result', subtype: 'success', is_error: false, num_turns: 1, duration_ms: 1, duration_api_ms: 1, total_cost_usd: 0, session_id: 'stand-in', uuid: 'stand-in', usage: { input_tokens: 1, output_tokens: 1 }, modelUsage: {}, permission_denials: [], structured_output: alternatives, result: JSON.stringify(alternatives) });
 };
 if (args.includes('--input-format')) readline.createInterface({ input: process.stdin }).on('line', answers);

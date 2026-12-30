@@ -36,6 +36,7 @@ Annotations let you answer an agent the way you mark up a draft. You mark a pass
 
 - A mark with neither a label nor a comment disappears when its popup closes. A press in any terminal closes the popup unless you are writing a comment, whereas a press on the sidebar or in a document does not. Give each mark a label before you make the next mark.
 - An Alt-drag over anything other than the agent's own words marks nothing and shows a notice for five seconds. In a shell, that notice reads "live transcript watching is unavailable for this session".
+- **Known fault:** when an agent gives the same reply twice in a session, only the first copy on screen can be marked. An Alt-drag over a later copy shows "Only what the agent wrote can be annotated", although the agent wrote it. The replies in a mock agent's fixture never change, so ask for each reply once in a session, or start another session.
 - The app reads the agent's messages from the daemon a moment after they appear. Before you mark a reply, wait until `annotations.messages` in `bridge state '{"of":"terminal-view:<terminal>"}'` has grown.
 - `bridge` has no word for a place in a terminal's text. To find the cell of a word:
   - `bridge state '{"of":"terminal:<terminal>"}'` returns the rows, which give you the row and column of the word.

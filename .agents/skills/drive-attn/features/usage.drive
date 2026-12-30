@@ -401,8 +401,8 @@ drive "A chat's usage shows the same way"
   press "$TILE.chat.composer"
   text hello
   key enter
-  counts "15 tokens, some usage has no price"
-  named "$TILE.usage" "Session usage 15 tokens*"
+  counts '15 tokens, <$0.01'
+  named "$TILE.usage" 'Session usage <$0.01'
 
 drive "Background tasks compact at 128,000 tokens until Settings gives them another cap"
   setting headless_context_window_cap ""

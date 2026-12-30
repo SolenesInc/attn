@@ -610,7 +610,7 @@ drive "On Linux a sound plays for an owed turn and for the test button once soun
   say "$A" "question"
   becomes 2 played
 
-drive "The decision models answer attn's own test and other programs at the listen address until the routing list is empty"
+drive "Settings offers to import a config.toml while there are no decision models, and the models answer attn's own test and other programs at the listen address until the routing list is empty"
   cat > "$W/model.mjs" <<'J'
 import http from 'node:http';
 import { writeFileSync } from 'node:fs';
@@ -636,8 +636,14 @@ J
   there "$W/port"
   setting brout.listen 127.0.0.1:0
   printf '%s\n' 'routing = ["fake/fake-latest"]' '[providers.fake]' 'protocol = "systemone"' "base_url = \"http://127.0.0.1:$(cat "$W/port")\"" 'api_key = "drive-secret"' > "$W/models.toml"
+  key ui.openSettings
+  press settings.nav.decision
+  shows settings.brout.import
   attn brout apply "$W/models.toml"
   exits 0
+  hides settings.brout.import
+  shows settings.brout.route.0
+  key escape
   attn brout show
   prints "fake/fake-latest"
   lacks "drive-secret"

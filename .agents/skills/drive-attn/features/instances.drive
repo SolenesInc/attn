@@ -153,6 +153,49 @@ drive "The app starts its daemon again when the daemon stops"
   prints "$(field "$ME" appDaemon)"
   WITHIN=30 state connection '. == "Connected"'
 
+drive "When the daemon cannot start, because its program is missing or another instance's daemon holds the port, the app says why and keeps trying until the daemon starts"
+  SAYS='The daemon is not answering, and starting it failed: '
+  BINARY=$(field "$ME" appDaemon)
+  PORT=$(field "$ME" wsPort)
+  another
+  back() {
+    [ ! -e "$BINARY.away" ] || mv "$BINARY.away" "$BINARY"
+    clean "$ATTN_INSTANCE"
+    ATTN_INSTANCE=$ME ./attn daemon ensure > /dev/null 2>&1
+  }
+  trap back EXIT
+  mv "$BINARY" "$BINARY.away"
+  ATTN_INSTANCE=$ME attn daemon stop
+  exits 0
+  WITHIN=30 holds connection "${SAYS}no attnd beside "
+  holds connection "make install INSTANCE=<name>"
+  holds connection "Retrying."
+  mkdir -p "$(field "$ATTN_INSTANCE" dataDir)"
+  echo "$PORT" > "$(field "$ATTN_INSTANCE" dataDir)/ws-port"
+  starts
+  mv "$BINARY.away" "$BINARY"
+  WITHIN=30 holds connection "Port $PORT is also used by attn instance: $ATTN_INSTANCE."
+  holds connection "$SAYS"
+  attn daemon stop
+  WITHIN=60 state connection '. == "Connected"'
+  kill -0 "$(cat "$(field "$ME" dataDir)/attn.pid")"
+
+drive "A command that attn refuses also warns when the running daemon speaks another protocol, and says how to look for a stale attn"
+  another
+  starts
+  attn seed show s-zzzzzz
+  exits 1
+  lacks "stale attn"
+  node -e 'require("http").createServer((_, reply) => reply.end(JSON.stringify({protocol: "1"}))).listen(0, "127.0.0.1", function () { require("fs").writeFileSync(process.argv[1], String(this.address().port)); })' "$W/stand-in.port" &
+  STAND_IN=$!
+  trap 'kill "$STAND_IN"; clean "$ATTN_INSTANCE"' EXIT
+  _until test -s "$W/stand-in.port" || _fail "the stand-in does not listen"
+  cp "$W/stand-in.port" "$(field "$ATTN_INSTANCE" dataDir)/ws-port"
+  attn seed show s-zzzzzz
+  exits 1
+  prints "but the running attn app speaks 1. You may be running a stale attn"
+  prints 'check `which -a attn`'
+
 drive "attn instance stop-app quits the app and leaves the daemon running"
   PID=$(daemon_pid)
   APP_PID=$(cat "$(field "$ME" dataDir)/app.pid")

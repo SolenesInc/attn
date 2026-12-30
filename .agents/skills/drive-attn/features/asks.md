@@ -30,7 +30,7 @@ An ask lets an agent put a question to the user and keep working. The user answe
 A link in an ask opens as a tab in a panel beside the question, so a half-written answer stays in view (`ask-panel`). Seeds, markdown files, text and code files, module screens, surfaces, artifacts (macOS), and commands open in this panel. Other files open as [markdown.md](markdown.md) describes.
 
 - Pressing "Move to desktop" turns the open tab into a tile, along with any text that is not saved yet. Moving a command's terminal leaves the asks view open, while moving any other tab closes the asks view and goes to the tile.
-- Pressing "Run" on a command starts the command at once, in the folder and on the machine that the block names. While that shell is open, pressing "Run" again shows the open shell. Once that shell has ended, pressing "Run" starts the command again.
+- Pressing "Run" on a command starts the command at once, in the folder and on the machine that the block names. While that shell is open, pressing "Run" again shows the open shell. Once that shell has ended, pressing "Run" starts the command again. Closing the command's tab ends its shell.
 - When a command ends, the agent hears how the command ended without the user sending anything. The command block specifies whether the last lines or a file go along with that report, and the text beside "Run" says so before the user presses "Run". attn hides secrets in the last lines.
 - While a command runs, "Send" reads "Send and stop". Sending the answer ends that command's shell, unless the user moved the shell to the desktop.
 

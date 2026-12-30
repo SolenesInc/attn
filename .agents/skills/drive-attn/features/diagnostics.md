@@ -3,7 +3,7 @@
 Diagnostics and repair let you find out why attn misbehaves and fix it. A maintainer checks an instance with preflight, reads the daemon log and the app's terminal logs, watches the event bus and background tasks, and restores the database from a backup. A user whose terminal is stuck saves a diagnostic report and hands that file to a maintainer.
 
 - **People:**
-  - **Diagnostic report:** the palette command "Create diagnostic report" opens a dialog. Pressing "Save report" writes one file to Downloads and shows that file in the file manager. The tile that had keyboard focus is already checked, and the report holds the recent output of each checked tile.
+  - **Diagnostic report:** the palette command "Create diagnostic report" opens a dialog. Pressing "Save report" writes one file to Downloads and shows that file in the file manager. When the app cannot write to Downloads, or the machine has no Downloads folder, the system's save dialog asks where to put the report, and canceling that dialog shows why Downloads did not work. The tile that had keyboard focus is already checked, and the report holds the recent output of each checked tile.
   - **Settings → Event bus** shows how large the event log is, which kinds of facts fill the log, and each durable consumer with a button to disable or enable that consumer.
   - **Settings → Task runner** lists background tasks, with the latest change first. A failed or dead task shows its error and a Retry button.
   - **A failed upgrade of the database:** when the daemon cannot open or upgrade its database at startup, the app opens on a screen with the facts and a button that copies them.

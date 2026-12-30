@@ -420,7 +420,7 @@ drive "After a fork, the tile offers to open the original beside the fork, or yo
   onscreen "$NEXT"
   hides "session.$NEXT.fork-offer"
 
-drive "Keeping a conversation saves a copy in attn, and forgetting deletes only that copy"
+drive "Keeping a conversation saves a copy in attn, and forgetting deletes only that copy, whose row Show deleted brings back"
   work keep
   talked ledger-keep
   close "$A"
@@ -443,6 +443,11 @@ drive "Keeping a conversation saves a copy in attn, and forgetting deletes only 
   _copied "$A" || _fail "the copy is gone"
   key 2
   key 2
+  hides "$ROW"
+  press ledger.deleted
+  is ledger.deleted checked
+  holds "$ROW.meta" "Deleted copy"
+  press ledger.deleted
   hides "$ROW"
   leave
   becomes user eval "kept $A | jq -r .kept.deleted_by"

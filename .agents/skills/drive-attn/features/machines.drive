@@ -84,6 +84,7 @@ clears() {
   is machines.filter focused
   lists "machines.group.$HERE.outside"
 }
+clipboard() { if [ "$(uname -s)" = Darwin ]; then pbpaste; else xclip -o -selection clipboard; fi; }
 tile_of() { wsctl list 2> /dev/null | jq -r --arg id "$1" '.desktops[].panes[]? | select(.session_id == $id) | .pane_id'; }
 
 drive "attn machine ls shows each machine's health, how the home reaches it, and why a machine does not answer"
@@ -264,7 +265,7 @@ drive "Arrows choose a row, and Enter or Go to agent opens the agent that owns i
     shut
   done
 
-drive "A group shows three processes and unfolds to all of them, and a process unfolds its command, user and age"
+drive "A group shows three processes and unfolds to all of them, and a process unfolds its command, which a button copies, its user and its age"
   S=$(shell "part$N" "$W")
   starts "$S" drive-parts
   tile
@@ -279,6 +280,8 @@ drive "A group shows three processes and unfolds to all of them, and a process u
   named "$(row "$PID").details.pid" "$PID"
   named "$(row "$PID").details.user" "$(id -un)"
   shows "$(row "$PID").details.started"
+  press "$(row "$PID").details.copy"
+  becomes "/bin/bash $W/drive-parts $W/" clipboard
   press "$(row "$PID")"
   hides "$(row "$PID").details"
   clears
@@ -461,7 +464,7 @@ drive "Removing a machine that new delegations go to asks first, and then they s
   becomes "[here]" eval 'echo "[$(./attn settings get delegation.routing 2> /dev/null)]"'
   key escape
 
-drive "The palette routes one agent's delegations, its delegates follow, and their tiles say so"
+drive "The palette routes one agent's delegations, its delegates follow, and their tiles and the card of their delegation chain say so"
   away
   A=$(agent "from$N" "$W")
   press "sidebar.session.$A"
@@ -477,6 +480,12 @@ drive "The palette routes one agent's delegations, its delegates follow, and the
   press "sidebar.session.$D"
   onscreen "$D"
   named "tile.$(tile_of "$D").routing" "Delegates to away-box, inherited from from$N"
+  CARD=tile.$(tile_of "$D").role.popover
+  hover "tile.$(tile_of "$D").id"
+  hover "tile.$(tile_of "$D").role"
+  named "$CARD.picked.routing" "Delegates to away-box, inherited from from$N"
+  hover "$CARD.agent.0"
+  named "$CARD.picked.routing" "Delegates to away-box, set on this agent"
   press "sidebar.session.$A"
   onscreen "$A"
   pick "delegations" route-delegations

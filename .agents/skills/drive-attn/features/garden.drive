@@ -87,6 +87,15 @@ page_of() {
   press "garden.row.$1"
   shows garden.head.title
 }
+fresh_github() { for verb in stop ensure; do pnpm --dir app run real-app:mock-github "$verb" > /dev/null || :; done; }
+pull_request() { curl -sf -X POST "$ATTN_MOCK_GH_URL/__control/seed" -H 'content-type: application/json' -d "{\"prs\": [{\"repo\": \"northwind/atlas\", \"number\": $NUMBER, \"title\": \"Garden drive\", \"state\": \"$1\", \"merged\": $2}]}" > /dev/null || _fail "the mock GitHub took no pull request"; }
+on_github() {
+  curl -sf "$ATTN_MOCK_GH_URL/__control" > /dev/null || _fail "the mock GitHub does not answer; start it with: pnpm --dir app run real-app:mock-github ensure"
+  trap fresh_github EXIT
+  NUMBER=$((RANDOM + 1000))
+  URL="https://$ATTN_MOCK_GH_HOST/northwind/atlas/pull/$NUMBER"
+  pull_request open false
+}
 shut() {
   key escape
   hides garden.body
@@ -360,14 +369,8 @@ drive "The agent that tends a plot hears of its children without watching, once 
   attn seed note "$BOAT" -m "back in port" --ring
   prints "rang nobody"
 
-drive "A seed armed to harvest on merge is harvested when its pull request merges, and an agent can clear that condition"
-  curl -sf "$ATTN_MOCK_GH_URL/__control" > /dev/null || _fail "the mock GitHub does not answer; start it with: pnpm --dir app run real-app:mock-github ensure"
-  fresh_github() { for verb in stop ensure; do pnpm --dir app run real-app:mock-github "$verb" > /dev/null || :; done; }
-  trap fresh_github EXIT
-  NUMBER=$((RANDOM + 1000))
-  URL="https://$ATTN_MOCK_GH_HOST/northwind/atlas/pull/$NUMBER"
-  pull_request() { curl -sf -X POST "$ATTN_MOCK_GH_URL/__control/seed" -H 'content-type: application/json' -d "{\"prs\": [{\"repo\": \"northwind/atlas\", \"number\": $NUMBER, \"title\": \"Garden drive\", \"state\": \"$1\", \"merged\": $2}]}" > /dev/null || _fail "the mock GitHub took no pull request"; }
-  pull_request open false
+drive "A seed armed to harvest on merge is harvested when its pull request merges, unless an agent cleared that condition or an ask about the seed is open"
+  on_github
   OWN=$(plant "Own arming $N")
   URLS=$(plant "Url arming $N")
   as_agent "$A" seed harvest "$OWN" --when-merged
@@ -386,10 +389,28 @@ drive "A seed armed to harvest on merge is harvested when its pull request merge
   as_agent "$A" seed harvest "$OWN" --when-merged --clear
   exits 1
   prints "has no harvest condition"
+  ASKED=$(plant "Asked arming $N")
+  as_agent "$A" seed harvest "$ASKED" --when-merged "$URL" -m "verified before the merge"
+  exits 0
+  tended "$A" "$ASKED"
+  printf ':::question-text\nWhich day?\n:::\n' > "$W/ask.md"
+  attn ask --file "$W/ask.md" --session "$A" --seed "$ASKED"
+  exits 0
+  ASK=$(id_in 'a-[a-z0-9]{6}')
+  trap './attn ask close "$ASK" --session "$A" > /dev/null 2>&1; as_agent "$A" seed wither "$ASKED" -m "The check is over"; as_agent "$A" pr forget "$URL"; fresh_github' EXIT
+  attn seed show "$ASKED"
+  prints "harvests when"
   pull_request closed true
   WITHIN=60 becomes "harvested" seed "$URLS" .status
   [ "$(seed "$URLS" .reason)" = "verified before the merge" ] || _fail "it kept no reason" "$(seed "$URLS" .reason)"
   [ "$(seed "$OWN" .status)" = planted ] || _fail "the cleared seed moved" "$(seed "$OWN" .status)"
+  WITHIN=60 becomes "Harvest-on-merge cleared: " ./attn seed notes "$ASKED"
+  prints "$ASK"
+  sees "$A" "You have unread items in your attn inbox"
+  as_agent "$A" agent inbox
+  prints "$ASKED"
+  [ "$(seed "$ASKED" .status)" = growing ] || _fail "the seed with an open ask moved" "$(seed "$ASKED" .status)"
+  [ "$(seed "$ASKED" .harvest_when)" = null ] || _fail "the condition is still there" "$(seed "$ASKED" .harvest_when)"
 
 drive "A seed's tender keeps its session open for a wait that ends when another seed closes, and a wait can be cleared"
   S=$(plant "Waiter $N")
@@ -416,6 +437,24 @@ drive "A seed's tender keeps its session open for a wait that ends when another 
   exits 0
   attn seed ls --waiting
   lacks "$S"
+
+drive "A wait on a pull request names it on the seed and takes over the watch that the seed's tender had on it"
+  on_github
+  S=$(plant "Merge waiter $N")
+  tended "$A" "$S"
+  as_agent "$A" pr watch "$URL"
+  exits 0
+  trap 'as_agent "$A" pr forget "$URL"; fresh_github' EXIT
+  attn pr status --session "$A"
+  prints "northwind/atlas#$NUMBER"
+  as_agent "$A" seed wait "$S" -m "Follow the deploy" --in 1h --stay --pr "$URL"
+  exits 0
+  attn pr status --session "$A"
+  prints "has no watched pull requests"
+  attn pr ls --seed "$S" --session "$A"
+  prints "northwind/atlas#$NUMBER"
+  attn seed show "$S"
+  prints "or an update from northwind/atlas#$NUMBER"
 
 drive "A wait closes its tender's session, and waking it resumes the same conversation with the note"
   F=$(folder)
@@ -915,8 +954,9 @@ drive "attn open puts a seed in a tile beside the agent, where you can open a ch
   key terminal.close
   hides "seed-tile.tile-seed-$RUNG.head.title"
 
-drive "A seed's id or slug in a terminal shows the seed on hover and opens it with a click while the shortcut key is held"
+drive "A seed's id or slug in a terminal shows a card of the seed on hover, which the keyboard can hold and open, and a click opens the seed while the shortcut key is held"
   S=$(plant "Pointer $N" -m "Point at me")
+  tended "$A" "$S"
   T=$(shell "shell-$N" "$W")
   press "sidebar.session.$T"
   onscreen "$T"
@@ -935,13 +975,30 @@ drive "A seed's id or slug in a terminal shows the seed on hover and opens it wi
     _bridge hover "$(_target "$SCREEN" '{"at": [0.5, 0.5]}')"
     hides "$SCREEN.seed-card"
   done
+  drops() {
+    named "seed-tile.tile-seed-$S.head.title" "Pointer $N"
+    press "seed-tile.tile-seed-$S.head.title"
+    key terminal.close
+    hides "seed-tile.tile-seed-$S.head.title"
+  }
+  _bridge hover "$(_target "$SCREEN" "$(spot_at 3)")"
+  shows "$SCREEN.seed-card"
+  key session.details
+  is "$SCREEN.seed-card" focused
+  _bridge hover "$(_target "$SCREEN" '{"at": [0.5, 0.5]}')"
+  key enter
+  hides "$SCREEN.seed-card"
+  drops
+  _bridge hover "$(_target "$SCREEN" "$(spot_at 3)")"
+  named "$SCREEN.seed-card.agent" "Go to a-$N"
+  press "$SCREEN.seed-card.agent"
+  onscreen "$A"
+  press "sidebar.session.$T"
+  onscreen "$T"
   _bridge hold '{"mods": "mod"}'
   _bridge press "$(_target "$SCREEN" "$(spot_at 3)")"
   _bridge hold '{"mods": ""}'
-  named "seed-tile.tile-seed-$S.head.title" "Pointer $N"
-  press "seed-tile.tile-seed-$S.head.title"
-  key terminal.close
-  hides "seed-tile.tile-seed-$S.head.title"
+  drops
 
 drive "With vim keys on, j scrolls a seed's tile, ]] and [[ step through its headings, and / finds words in it"
   setting vim_mode_enabled true
@@ -993,7 +1050,7 @@ drive "With vim keys on, j scrolls a seed's tile, ]] and [[ step through its hea
   key terminal.close
   hides "$TILE.head.title"
 
-drive "With vim keys on, j and k move between rows in the fullscreen garden, l focuses the open seed to scroll it, and h returns to its row"
+drive "With vim keys on, j and k move between rows in the fullscreen garden, l focuses the open seed to scroll it and to find words in it, and h returns to its row"
   setting vim_mode_enabled true
   BELOW=$(plant "Lower $N")
   ABOVE=$(plant "Upper $N" -m "$(seq 200 | sed 's/$/ lines\n/')")
@@ -1005,6 +1062,12 @@ drive "With vim keys on, j and k move between rows in the fullscreen garden, l f
   is garden.reader focused
   key j
   becomes "true" eval "bridge find '$(_target garden.head.title)' | jq '.rect[1] < $FROM'"
+  key terminal.find
+  text "77 lines"
+  named garden.reader.find.count "?/2"
+  key escape
+  hides garden.reader.find
+  is garden.reader focused
   key h
   is "garden.row.$ABOVE" focused
   key j
@@ -1042,7 +1105,7 @@ drive "A root seed planted anywhere in a bed's repository goes into that bed, an
   attn seed ls --bed unassigned
   prints "$DEEP"
 
-drive "The user makes a bed in the garden, puts a seed in it with b, and sees only that bed's seeds"
+drive "The user makes a bed in the garden, puts a seed in it with b, sees only that bed's seeds, and renames and removes the bed"
   S=$(plant "Bedded $N")
   OTHER=$(plant "Unbedded $N")
   root list
@@ -1066,6 +1129,49 @@ drive "The user makes a bed in the garden, puts a seed in it with b, and sees on
   shows "garden.row.$OTHER"
   press garden.search.field
   text "bed:tulip-$N "
+  arrives "garden.row.$S"
+  hides "garden.row.$OTHER"
+  hover "garden.bed.$BED"
+  press "garden.bed.$BED.edit"
+  is garden.bed-form.name focused
+  key mod+a
+  text "Orchid $N"
+  key enter
+  hides garden.bed-form
+  becomes "Orchid $N" beds .name
+  named "garden.bed.$BED" "Orchid $N*"
+  hover "garden.bed.$BED"
+  press "garden.bed.$BED.edit"
+  press garden.bed-form.delete
+  hides garden.bed-form
+  hides "garden.bed.$BED"
+  [ "$(seed "$S" .status)" = planted ] || _fail "the seed went with its bed" "$(seed "$S" .status)"
+  attn seed ls --bed unassigned
+  prints "$S"
+  root dock
+  shut
+
+drive "All leaves out the seed of an automation, which the Automations row and a search for bed:automations show"
+  OTHER=$(plant "By hand $N")
+  [ -e "$ATTN_TOOL_HOME/.claude.json" ] || echo '{}' > "$ATTN_TOOL_HOME/.claude.json"
+  printf '%s\n' "api_version: attn.dev/automations/v1alpha1" "name: Robot $N" "trigger: {type: manual}" "prompt: Water the plants." "launch: {driver: claude, model: default}" "location: {type: directory, path: $W}" > "$W/robot.yaml"
+  attn automation apply --file "$W/robot.yaml"
+  exits 0
+  ROBOT=$(jq -r .id <<< "${OUT#*]}")
+  trap './attn automation delete "$ROBOT" > /dev/null 2>&1' EXIT
+  attn automation run "$ROBOT"
+  exits 0
+  closes "$(jq -r .session_id <<< "${OUT#*]}")"
+  S=$(jq -r .seed_id <<< "${OUT#*]}")
+  root list
+  shows "garden.row.$OTHER"
+  hides "garden.row.$S"
+  press garden.bed.automations
+  shows "garden.row.$S"
+  hides "garden.row.$OTHER"
+  press garden.bed.all
+  press garden.search.field
+  text "bed:automations "
   arrives "garden.row.$S"
   hides "garden.row.$OTHER"
   root dock

@@ -8,7 +8,7 @@ A terminal runs a shell, an agent, or any other program in a tile, and shows wha
   - `terminal.find` searches the terminal's screen and history.
   - Clicking a command's output selects the command together with its output. With a command selected, the copy key copies both the command and its output, while the Markdown copy key copies only the command. When you select words instead, the Markdown copy key keeps bold text and colors.
   - On macOS, right-clicking opens a menu that lets you copy a command or its output, filter the output, and scroll to the top or bottom of the output.
-  - Holding the modifier key and clicking opens a link, a path, or an id. Pointing without clicking underlines a link or a path, and shows a card for an agent or a seed.
+  - Holding the modifier key and clicking opens a link, a path, or an id. Pointing without clicking underlines a link or a path, and shows a card for an agent or a seed. `session.details` then moves keyboard focus to that card.
   - Holding `terminal.labelIds` puts a letter on each id on screen, and pressing that letter opens the id's card. The same key labels the links and commands of an ask ([asks.md](asks.md)). **Settings → Appearance → Id Labels** picks between Lantern, which lights up each id and lists the ids in a corner, and Name in place, which writes each name over its id.
   - Dropping a file on a terminal, or copying and pasting a file into it, types the file's path onto the command line.
   - The rename button in the tile's header renames the session.

@@ -575,18 +575,25 @@ drive "An unsent answer with its file survives a restart of the app and of the d
   as "$A" agent attachment "$FILE" --out got.log
   cmp "$H/cart.log" "$H/got.log"
 
-drive "A question for a file takes a picture of its own, and stays unanswered without one"
+drive "A question for a file takes a picture of its own and stays unanswered without one, and a pasted screenshot goes along with the note"
   bridge shot "{\"path\": \"$W/shot.png\"}"
   ask ':::question-file\nWhat does it look like?\n:::\n:::question-file\nAnd the log?\n:::'
   on "$ASK"
   bridge drop "{\"target\": {\"key\": \"asks.q.q1.drop\"}, \"files\": [\"$W/shot.png\"]}"
   holds asks.q.q1.files "shot.png"
+  press asks.note.add
+  bridge paste "{\"image\": \"$W/shot.png\"}"
+  holds asks.files "Pasted screenshot.png"
   key "$SEND"
   hears "($ASK)"
   prints "shot.png"
+  prints "Pasted screenshot.png"
   prints "$(printf '## 2. And the log?\n\nUnanswered.')"
+  FILE=$(grep -A 3 "Pasted screenshot.png" <<< "$OUT" | grep -oE 'attachment [0-9a-f-]{36}' | head -1 | cut -d ' ' -f 2)
+  as "$A" agent attachment "$FILE" --out pasted.png
+  cmp "$W/shot.png" "$H/pasted.png"
 
-drive "Links in an ask open as tabs beside a half-written answer, and a tab moves to the desktop as a tile"
+drive "Links in an ask open as tabs beside a half-written answer, keys change and close the tabs, Escape goes back to the question, and a tab moves to the desktop as a tile"
   tends "Panel $N"
   printf '# Plan\n\nBuy milk.\n' > "$H/plan.md"
   printf 'one\ntwo\nthree\n' > "$H/copy.log"
@@ -606,12 +613,22 @@ drive "Links in an ask open as tabs beside a half-written answer, and a tab move
   press plan.md
   reads asks.panel.tab.0 current
   hides asks.panel.tab.3
-  press asks.panel.close-tab
+  key mod+shift+]
+  reads asks.panel.tab.1 current
+  key mod+shift+[
+  key mod+shift+[
+  reads asks.panel.tab.2 current
+  key terminal.close
   hides asks.panel.tab.2
-  press asks.q.q1.text.field
+  shows asks.panel.text
+  press asks.panel.tab.0
+  press asks.panel.close-tab
+  hides asks.panel.tab.1
+  press copy.log:2
+  key escape
+  is asks.q.q1.text.field focused
   text "day"
   reads asks.q.q1.text.field Friday
-  press asks.panel.tab.0
   press asks.panel.text
   text "zero "
   press asks.panel.move
@@ -626,7 +643,7 @@ drive "Links in an ask open as tabs beside a half-written answer, and a tab move
   named garden.head.title "Panel $N"
   key escape
 
-drive "Run starts a command at once in the panel, and the agent hears its exit status, its last lines and its file while the ask stays open"
+drive "Run starts a command at once in the panel, the agent hears its exit status, its last lines and its file while the ask stays open, and closing its tab ends the shell"
   attn ask --session "$A" --file <(printf '```sh\necho ok\n```\n\n:::question-text\nWhich day?\n:::\n')
   exits 1
   prints "say where this sh block runs"
@@ -650,6 +667,12 @@ drive "Run starts a command at once in the panel, and the agent hears its exit s
   key enter
   _until grep -q again "$H/runs" || _fail "the shell never took the line"
   [ "$(cat "$H/runs")" = "$(printf 'ran\nagain')" ] || _fail "the command ran twice"
+  COMMAND=$(wsctl list 2> /dev/null | jq -r --arg folder "$H" 'last(.sessions[] | select(.agent == "shell" and .directory == $folder)) | .id')
+  [ -n "$(session "$COMMAND" .id)" ] || _fail "no shell runs the command"
+  key terminal.close
+  hides asks.panel.terminal
+  shows asks.sheet
+  becomes gone eval '[ -n "$(session "$COMMAND" .id)" ] || echo gone'
   attn ask list --session "$A"
   prints "$ASK"
 
@@ -742,7 +765,7 @@ drive "A seed or an agent that an ask names is a link, and a made-up id is not"
   shows "attn-session:$A"
   hides attn-seed:s-zzzzzz
 
-drive "A surface beside the question sends its answer to the agent while the ask stays open"
+drive "A surface beside the question takes the keyboard and gives it back by key, and sends its answer to the agent while the ask stays open"
   setting modules_enabled true
   asker asks-form
   printf '%s' '{"title":"Release review","nodes":[{"id":"f","k":"form","p":{"submit":"Send"},"c":[{"id":"tag","k":"field","p":{"label":"Release tag"}}]}]}' > "$H/review.surface.json"
@@ -753,8 +776,13 @@ drive "A surface beside the question sends its answer to the agent while the ask
   on "$ASK"
   press "$SURFACE"
   named asks.panel.tab.0 "Release review"
+  key terminal.focusLeft
+  is asks.q.q1.text.field focused
+  key terminal.focusRight
   FORM=$(bridge tree | jq -r '[.. | objects | .key? // empty | select(endswith("/f.submit"))][0]')
   text "v2"
+  key terminal.focusLeft
+  is asks.q.q1.text.field focused
   press "$FORM"
   sees "$A" "v2"
   key terminal.toggleMaximize

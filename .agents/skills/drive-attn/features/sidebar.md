@@ -30,7 +30,7 @@ The sidebar lists your agents and desktops, and in desktop flow your tiles too, 
 - **Harnesses:** each row shows its harness's logo. When `sidebar_harness_logos_enabled` is off, hovering over a row still names its harness.
 - **Settings:** when `modules_enabled` is on, the desktop sidebar shows the Home desktop's line in place of its Home button ([home.md](home.md)). When `modules_enabled` is on, a module can draw the attention queue sidebar ([modules.md](modules.md)). While bots are on, both flows have a Bots section ([bots.md](bots.md)).
 - **Keyboard:** on macOS, a focused text field keeps `session.toggleSidebar` instead of toggling the sidebar. The width shortcuts match each key's physical place on the keyboard, not its letter. In the attention queue sidebar, ↑ and ↓ walk the rows. In the desktop sidebar, once keyboard focus is out of a terminal, Tab walks the rows and their buttons, and Space presses the focused item.
-- **Accessibility:** in the attention queue sidebar, the list keeps focus and names the row it reached as its active descendant.
+- **Accessibility:** in the attention queue sidebar, the list keeps focus and names the row it reached as its active descendant. A desktop chip tells about an open ask only in its accessible name, and shows no mark for that ask on screen.
 - **Idle cost:** the app wakes to update a turn's age only when the text changes. A settling bar animates only while it counts down.
 
 ## Traps
@@ -38,5 +38,6 @@ The sidebar lists your agents and desktops, and in desktop flow your tiles too, 
 - Opening the agent list puts keyboard focus in its filter field, so `session.prev` and `session.next` do nothing until Escape or a press moves focus elsewhere. On macOS, `session.toggleSidebar` also does nothing while that field has focus.
 - `sidebar.agentList` opens the palette's agent list instead of the sidebar's list in four cases: in desktop flow, on the attention queue bar, while an agent's tile fills the window, and beside a module's sidebar that exports no `action`. That behavior is intentional.
 - While the sidebar is collapsed, the width shortcuts change nothing and show a notice saying so. "Reset sidebar width" still works.
+- Known fault: only the left half of the sidebar's edge can be dragged where Home or a tile draws over the right half, so `drag sidebar.resize`, which starts in the middle, may do nothing. Start the drag with `"at": [0.25, 0.5]`.
 - The title bar has no Home button. Go home with `session.goToDashboard`, the rail, or the sidebar.
 - The notifications bell reads "Show Notifications" and the palette reads "Show notifications". Both run the same command.

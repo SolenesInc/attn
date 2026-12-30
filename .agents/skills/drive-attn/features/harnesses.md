@@ -5,8 +5,7 @@ attn runs Claude Code, Codex, and other coding agents as they are, with your own
 - **People:**
   - `session.new` opens the launcher with its harness list, and `session.newTerminal` opens the launcher on a shell. Running bare `attn` in a folder with no agent starts the default harness, or opens the launcher when none is set.
   - **Settings:** Agents and models sets the default agent, programs, defaults, caps, auto-approve, prices, "Waiting seeds" ([garden.md](garden.md)), and "Ring on my own PR comments" ([pull-requests.md](pull-requests.md)). Models sets tiers, Plugins manages plugins, and `chat_agents_enabled` adds Chat and Approvals.
-  - **Chat tile:** composer, timeline, waiting-call cards, model and permission chips, pasted or dropped files and pictures. The palette offers "Compact this chat".
-  - **Sidebar:** each agent row shows its harness logo, which you can hide or show from the palette.
+  - **Chat tile:** composer, timeline, waiting-call cards, model and permission chips, pasted or dropped files and pictures.
   - **Terminal tile:** a notice over a terminal warns of a shared conversation.
 - **Agents:** agents run `attn plugin`, `attn connections` (never keys or account names), `attn settings`, `attn session transcript`, and `attn delegate` with a harness, in a chat if asked ([delegation.md](delegation.md)).
   - `plugin-driver`: a plugin harness gets attn's launch instructions and tools only when its adapter asks ([agent-tools.md](agent-tools.md), [agent-guidance.md](agent-guidance.md)).
@@ -17,7 +16,7 @@ attn runs Claude Code, Codex, and other coding agents as they are, with your own
 - **Program lookup:** attn checks the setting, then `ATTN_*_EXECUTABLE`, then `PATH`, and finally attn's downloaded copy. Each machine picks its own programs. The home decides other harness settings.
 - **Chat harnesses:** chats use Claude Code, Codex, agy, OpenCode, and Pi, plus Attnx while `attnx_chat_enabled` is on. Attnx takes a ChatGPT sign-in or a key in `attnx.openai_key`, `attnx.anthropic_key`, or `attnx.opencode_key`.
 - **Permission modes:** agy, Claude Code, and Codex have Accept edits, Auto, and YOLO. OpenCode and Attnx lack Auto. Pi has YOLO alone and no menu. Moving a chat to a harness without its mode picks that harness's first mode and notes it in the timeline.
-- **Who pays:** for Attnx, the model chip shows who pays, plus any different payer on a reachable outpost offering that model. "Providers" in the picker opens one machine's connections.
+- **Who pays:** for Attnx, the model chip shows who pays, plus any different payer on a reachable outpost offering that model. "Providers" in the picker opens one machine's connections. On a provider in the picker, `mod+e` opens or closes its connection, and "Remove key…" there disconnects a provider that has a key.
 - **Start mode:** a chat from the launcher starts in Accept edits, or YOLO if the launcher's YOLO switch is on. The switch locks when the harness gives no choice.
 - **New chats:** the model and effort under "Start on" apply only when the launch names no harness.
 - **Branches:** Claude Code, OpenCode, Pi, and Attnx continue in any branch of a chat. Codex and agy truncate their conversation when branching, so an abandoned branch is read-only and the panel over the composer says why.
@@ -28,7 +27,7 @@ attn runs Claude Code, Codex, and other coding agents as they are, with your own
 - **Slash commands:** `/` lists `/compact`, `/effort`, and `/model` beside harness commands. Bare `/effort` and `/model` open pickers; arguments switch directly. OpenCode and no-effort models omit `/effort`. Claude Code, Codex, Pi, and Attnx mark skills.
 - **Background tasks:** a Claude chat's commands and subagents, and an Attnx chat's commands, show over the composer after the turn ends. The agent reads working meanwhile, unless attn judges it waits on the user.
 - **Failed run:** the card says what is wrong, such as "Account is out of credit", with a button per fix. Out of sight, a bar over the composer says it. At the newest message, `⌘↩` takes the first fix. Fixed or dismissed (`×`, Esc), it is a line. The sidebar shows it as failed until then or the next message. A stopped run ends on Continue. At a limit, a warning holds both.
-- **Live line:** press it or `mod+alt+c` to show folded calls and heading-only thoughts. Prose stays, as do calls that wait, run in the background, hold other calls, made a rule or were refused or cancelled.
+- **Live line:** it folds calls and heading-only thoughts. Prose stays, as do calls that wait, run in the background, hold other calls, made a rule or were refused or cancelled.
 - **Rules:** a session rule counts in its chat alone, while an "Always" rule applies to the profile.
 - **Stash and prompt history:** chats in a profile share a stash that survives closing a chat. Prompt history keeps text alone.
 - **Drafts:** a popped-out chat keeps its composer. Edits on two devices show both versions ([phones.md](phones.md)). At quit, pending uploads return as unsent drafts. Closing a chat drops its draft.

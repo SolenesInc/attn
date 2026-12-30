@@ -343,7 +343,7 @@ const args = process.argv.slice(2);
 const say = (message) => process.stdout.write(JSON.stringify(message) + '\\n');
 const answers = (line) => {
   const { type, request_id } = JSON.parse(line);
-  if (type === 'control_request') say({ type: 'control_response', response: { subtype: 'success', request_id, response: { models: [{ value: 'stand-in', displayName: 'Stand-in' }] } } });
+  if (type === 'control_request') say({ type: 'control_response', response: { subtype: 'success', request_id, response: { claude_code_version: '2.1.358', models: [{ value: 'stand-in', displayName: 'Stand-in' }] } } });
   if (type !== 'user') return;
   const judges = args.some((arg) => arg.startsWith('--json-schema'));
   const verdict = judges ? { verdict: readFileSync('$D/verdict', 'utf8').trim() } : undefined;
