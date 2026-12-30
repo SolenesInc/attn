@@ -13,7 +13,7 @@ Modules let you and your agents change what attn shows without building attn. Ea
   - `drawing.open` and the launcher open or make a board.
 - **Agents:**
   - `attn module` lets agents list, install (from a Git URL or local folder), update, reload, fork, open, undo, restore, and remove modules, as well as read and write module data. `attn module guide` explains the workflow, and its parts cover scripts, programs, types, and surfaces.
-  - `attn module open <module> [<screen>]` shows a module screen in a tile without moving keyboard focus.
+  - `attn module open <module> [<screen>] [--subject <value>]` shows a module screen in a tile without moving keyboard focus.
   - `attn surface open` shows a surface, and `attn surface read` returns the surface's text and any answers. `attn surface shot` takes a picture of a surface or a module screen, and `attn surface press` presses that surface or screen.
   - `attn tile call` runs a module command from its tile, and `attn tile wait` waits for an event that the module declares ([desktops.md](desktops.md)).
   - `attn chat place` places a module screen as a card in the caller's chat, and works only for a chat's own agent.
@@ -40,7 +40,7 @@ The repository also holds example modules that you can install with `attn module
 - **Notices above a screen:** a tile and the sidebar show a notice when a script has a problem; an unloaded module tile shows a notice when the module fails to load. Only a tile shows a notice when a program has stopped. In that tile, when no field has keyboard focus, pressing `r` starts every program of the module. The title bar, the shelf, and chat cards show none of these notices.
 - **Settings:** turning `modules_enabled` off stops every module program, hides every module screen, and makes attn refuse to open a surface for a session. Turning `modules_enabled` back on brings the same choices back.
 - **Recordings:** with `modules_enabled` off, a recording opens in the system's app instead of the `video` module. On Linux, a linked or dropped recording does not open in the `video` module either, although `attn open` still docks a tile.
-- **Screens that open files:** a screen that opens files, such as `video/player`, is not in the palette, and `attn module open` refuses it. Open a file instead.
+- **Screens that open files:** a screen that opens files, such as `video/player`, is not in the palette, and `attn module open` refuses it without `--subject`. Pass `--subject <file>` or open a file instead.
 - **Agents' presses:** an agent's press has the same effect as a user's press, except that it sends no message to an agent from a module screen. On a surface, the message that the press sends names the agent instead of the user. In a tile that is scrolled out of view, attn refuses any command that would open or move something in the window, such as `session.goToDashboard` or `agent.open`. Other commands still run.
 - **Messages to an agent:** a module screen can send an agent the user's message, with or without a picture of the tile. The message names the module, and only the user's own click or key on a screen that they see sends it. attn refuses to send it from an agent's press, a drag or a timer. Phones send it too.
 - **Approving a pull request:** a module that attn did not ship can approve a pull request only after the user confirms the approval in a dialog.
@@ -50,7 +50,7 @@ The repository also holds example modules that you can install with `attn module
 - **Profiles:** each module, its data, its programs, and the chosen sidebar and shelf belong to one profile. Deleting that profile removes all of them.
 - **Restart:** a module's versions and saved data survive a daemon restart. Data that is not declared `saved` is gone after a restart, along with every open surface and its tile.
 - **Closing a surface:** closing any tile of a surface closes it unless an open ask links to it. Closing its session always closes it.
-- **Outposts:** modules live at the home. An agent on an outpost forks a copy to its own machine, installs that folder (recording `<machine>:<path>`), and reloads later edits from there. For a file on an outpost, a module program handles the file from a process running on that outpost ([outposts.md](outposts.md)). A file can be dragged out of a screen only in the app on the home's machine.
+- **Outposts:** modules live at the home. An agent on an outpost forks a copy to its own machine, installs that folder (recording `<machine>:<path>`), and reloads later edits from there. For a file or folder on an outpost, a module program handles it from a process running on that outpost unless `where` overrides it ([outposts.md](outposts.md)). A file can be dragged out of a screen only when it is on the desktop app's computer.
 - **Phones:** a phone draws only a module's chat cards, not its other screens ([phones.md](phones.md)).
 
 ## Traps

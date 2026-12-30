@@ -112,7 +112,7 @@ Theme palette colors: `bg`, `panel`, `tile`, `elevated`, `selected`, `input`, `b
   - `ui.field` and `ui.editor` persist drafts across reloads by `(screen, key)`. With `lines = n` or `ui.editor`, Return inserts a newline and Cmd/Ctrl+Return calls `onSubmit`. To keep a draft on refusal, omit `clears`, clear with `attn.setText(key, "")` only when `outcome == "ok"`, and show `failed = true` with `ui.refusal`.
   - Pasted images fire `onPaste({ kind = "image", width, height, src })` (stored under `ATTN_MODULE_FILES`, or `{ error }` over 20 MB). Pass `src` to `ui.image` or a command. Any command or `store.put` naming `src` waits for the upload and fails if the upload fails; other commands run immediately, and later data writes wait in order behind it.
   - `ui.image` requires `w` and `h` in points; `src` is a relative path in `ATTN_MODULE_FILES` at the home or bundled in the module folder. `ui.media` draws images at 320×200 points without explicit size (audio draws as a label and does not play).
-  - `ui.dragFile` drags a regular file on the home's machine out to another app (desktop app on the home only); put `onPress` on `ui.dragFile`, not a child.
+  - `ui.dragFile` takes `file` (a `File` from attn or a full path on the home) and drags a regular file on this computer out to another app. Put `onPress` on `ui.dragFile`, not a child.
   - `ui.ask({ key, ask })` draws an open ask inline (or an answered ask when the screen's subject names it).
 
 ## Module data

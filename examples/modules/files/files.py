@@ -20,16 +20,14 @@ def say(line):
 
 
 def path_of(value):
-    if isinstance(value, dict):
-        return value.get("path")
-    return value if isinstance(value, str) else None
+    if isinstance(value, dict) and value.get("attn") in ("file", "folder") and isinstance(value.get("path"), str):
+        return value["path"]
+    return None
 
 
 def item_of(value):
     if isinstance(value, dict) and value.get("attn") in ("file", "folder") and isinstance(value.get("path"), str):
         return {"attn": value["attn"], "path": value["path"]}
-    if isinstance(value, str):
-        return {"attn": "folder" if os.path.isdir(value) else "file", "path": value}
     return None
 
 
