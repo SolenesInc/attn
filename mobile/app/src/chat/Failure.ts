@@ -325,6 +325,23 @@ export const StandingFailureBar = (
     ...(failure.compacts ? { compacts: { disabled: !options.canAct || options.compacting } } : {}),
   })
 
+export const PickFailureBar = (
+  h: H,
+  palette: ChatPalette,
+  failure: ChatFailureView,
+  options: { readonly key: string; readonly open: boolean; readonly dismissing: boolean },
+) =>
+  BarFrame(h, palette, {
+    key: 'pick-failure-bar',
+    testID: 'chat-pick-failure-bar',
+    sentence: failure.sentence,
+    ...(failure.details === undefined ? {} : { details: failure.details }),
+    open: options.open,
+    onToggleDetails: AppMessage.PressedChatFold({ key: options.key }),
+    onDismiss: () => AppMessage.PressedDismissFailure({ requestId: crypto.randomUUID(), target: 'pick' }),
+    dismissDisabled: options.dismissing,
+  })
+
 export const PressFailureBar = (
   h: H,
   palette: ChatPalette,

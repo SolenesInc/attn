@@ -122,6 +122,7 @@ export const QueueSession = Schema.Struct({
   running: Schema.Finite,
   workerOf: Schema.NullOr(Schema.String),
   failure: Schema.NullOr(ChatFailureKindSchema),
+  pickFailure: Schema.NullOr(ChatFailureKindSchema),
 })
 export type QueueSession = typeof QueueSession.Type
 
@@ -211,6 +212,7 @@ export const fromHomeGatewaySession = (session: HomeGatewaySession): QueueSessio
   running: session.running ?? 0,
   workerOf: session.worker_of ?? null,
   failure: session.failure ?? null,
+  pickFailure: session.pick_failure ?? null,
 })
 
 const isPushRole = (role: string): role is PushRole => (pushRoles as ReadonlyArray<string>).includes(role)
@@ -317,8 +319,9 @@ const isCrew = (session: QueueSession) => session.crewMember !== null || session
 
 export const isWaiting = (state: SessionState) => state === 'waiting' || state === 'needs_approval'
 
-export const isFailed = (session: Pick<QueueSession, 'state' | 'failure'>): boolean =>
-  session.failure !== null && (session.state === 'idle' || session.state === 'waiting')
+export const isFailed = (session: Pick<QueueSession, 'state' | 'failure' | 'pickFailure'>): boolean =>
+  (session.failure !== null || session.pickFailure !== null) &&
+  (session.state === 'idle' || session.state === 'waiting')
 
 const byTitle = (a: SessionRow, b: SessionRow) =>
   a.session.title.localeCompare(b.session.title) || a.key.localeCompare(b.key)

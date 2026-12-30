@@ -5,6 +5,7 @@ import {
   failureOfRow,
   failureSentence,
   hiddenCompactionNotices,
+  pickFailureOf,
   pressFailure,
   refusedSendFailure,
   standingFailure,
@@ -55,6 +56,8 @@ describe('failureSentence', () => {
     ['not_started', 'Agent did not start'],
     ['attn_failed', 'attn ran into a problem'],
     ['storage_failed', 'attn could not read or save this chat'],
+    ['switch_failed', 'Could not switch the model'],
+    ['mode_failed', 'Could not change the mode'],
     ['unknown', 'Something went wrong'],
   ] as const)('formats %s', (kind, expected) => {
     expect(failureSentence({ kind }, noon)).toBe(expected)
@@ -127,8 +130,10 @@ describe('failureOfRow and standingFailure', () => {
     })
     expect(standingFailure(active)?.row).toBe('end/2')
 
-    const workingCtx = ctxOf([first, second], { status: 'working', sessionFailure: null })
-    expect(failureOfRow(second, workingCtx)?.isOver).toBe(true)
+    const workingApi58 = ctxOf([first, second], { status: 'working', sessionFailure: 'signed_out' })
+    expect(failureOfRow(second, workingApi58)?.isOver).toBe(true)
+    const workingPre58 = ctxOf([first, second], { status: 'working', hasSessionFailure: false })
+    expect(failureOfRow(second, workingPre58)?.isOver).toBe(true)
 
     const mismatched = ctxOf([first, second], { sessionFailure: 'overloaded' })
     expect(failureOfRow(second, mismatched)?.isOver).toBe(true)
@@ -235,12 +240,67 @@ describe('failureOfRow and standingFailure', () => {
     }
   })
 
-  it('marks only idle and waiting sessions as failed', () => {
-    expect(isFailed({ state: 'idle', failure: 'signed_out' })).toBe(true)
-    expect(isFailed({ state: 'waiting', failure: 'signed_out' })).toBe(true)
-    expect(isFailed({ state: 'working', failure: 'signed_out' })).toBe(false)
-    expect(isFailed({ state: 'needs_approval', failure: 'signed_out' })).toBe(false)
-    expect(isFailed({ state: 'idle', failure: null })).toBe(false)
+  it('marks only idle and waiting sessions as failed for run or pick failures', () => {
+    expect(isFailed({ state: 'idle', failure: 'signed_out', pickFailure: null })).toBe(true)
+    expect(isFailed({ state: 'waiting', failure: 'signed_out', pickFailure: null })).toBe(true)
+    expect(isFailed({ state: 'working', failure: 'signed_out', pickFailure: null })).toBe(false)
+    expect(isFailed({ state: 'needs_approval', failure: 'signed_out', pickFailure: null })).toBe(false)
+    expect(isFailed({ state: 'idle', failure: null, pickFailure: 'switch_failed' })).toBe(true)
+    expect(isFailed({ state: 'waiting', failure: null, pickFailure: 'mode_failed' })).toBe(true)
+    expect(isFailed({ state: 'working', failure: null, pickFailure: 'switch_failed' })).toBe(false)
+    expect(isFailed({ state: 'needs_approval', failure: null, pickFailure: 'mode_failed' })).toBe(false)
+    expect(isFailed({ state: 'idle', failure: null, pickFailure: null })).toBe(false)
+  })
+
+  it('formats ChatState.pick_failure for switch_failed, mode_failed, and unknown kinds', () => {
+    expect(pickFailureOf(undefined)).toBeUndefined()
+    expect(
+      pickFailureOf({
+        kind: 'switch_failed',
+        text: 'Could not switch the model',
+        details: 'model foo not offered',
+        steps: [],
+      }),
+    ).toEqual({
+      row: 'pick/switch_failed',
+      kind: 'switch_failed',
+      sentence: 'Could not switch the model',
+      details: 'model foo not offered',
+      compacts: false,
+      isOver: false,
+      marksChat: true,
+    })
+    expect(
+      pickFailureOf({
+        kind: 'mode_failed',
+        text: 'Could not change the mode',
+        details: 'Could not change the mode',
+        steps: [],
+      }),
+    ).toEqual({
+      row: 'pick/mode_failed',
+      kind: 'mode_failed',
+      sentence: 'Could not change the mode',
+      compacts: false,
+      isOver: false,
+      marksChat: true,
+    })
+    expect(
+      pickFailureOf({
+        kind: 'future_pick_kind' as ChatFailureKind,
+        text: 'raw',
+        details: '  rpc rejected  ',
+        steps: [],
+      }),
+    ).toEqual({
+      row: 'pick/unknown',
+      kind: 'unknown',
+      sentence: 'Something went wrong',
+      details: 'rpc rejected',
+      compacts: false,
+      isOver: false,
+      marksChat: true,
+    })
   })
 })
 

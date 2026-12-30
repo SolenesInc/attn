@@ -1629,6 +1629,9 @@
       },
       "session_id": {
         "type": "string"
+      },
+      "target": {
+        "$ref": "HomeGatewayChatDismissTarget.json"
       }
     },
     "required": [
@@ -1637,6 +1640,13 @@
       "session_id"
     ],
     "type": "object"
+  },
+  "HomeGatewayChatDismissTarget": {
+    "enum": [
+      "run",
+      "pick"
+    ],
+    "type": "string"
   },
   "HomeGatewayChatDraft": {
     "properties": {
@@ -4501,6 +4511,9 @@
       },
       "offline": {
         "type": "boolean"
+      },
+      "pick_failure": {
+        "$ref": "HomeGatewayChatFailureKind.json"
       },
       "push_bell": {
         "$ref": "HomeGatewayPushBell.json"

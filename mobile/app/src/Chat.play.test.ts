@@ -4182,6 +4182,7 @@ describe('chat failure banner and waiting messages', () => {
           yield* w.expect(testId('chat-stopping')).toExist()
           yield* sees(w, 'Stopping for 8s')
           yield* w.expect(button('Stopping')).toExist()
+          assert.isTrue(yield* disabled(w, 'Stopping'))
           yield* w.expect(button('Stop')).toBeAbsent()
         }),
       ),
@@ -4371,6 +4372,110 @@ describe('chat failure banner and waiting messages', () => {
           yield* w.expect(testId('chat-press-bar')).toExist()
           yield* w.press(testId('chat-press-bar-details-toggle'))
           yield* sees(w, 'still offline')
+        }),
+      ),
+  )
+
+  it.effect(
+    'shows a refused-pick bar alongside a run failure and while working, marks Queue, hides on earlier branches, and dismisses by target',
+    () =>
+      phone({ pairings: [personal] }, (w) =>
+        Effect.gen(function* () {
+          const picked: QueueSession = { ...ordinary, state: 'idle', pickFailure: 'switch_failed' }
+          yield* w.home(personal).welcome(homeFailureApi)
+          yield* w.home(personal).sessions([picked])
+          yield* sees(w, 'YOUR TURN · 1')
+          yield* w.expect(testId('state-mark-failed')).toHaveCount(1)
+
+          yield* w.press(Locator.text(picked.title))
+          yield* w.expect(testId('state-mark-failed')).toHaveCount(1)
+
+          const placeAt = (entry: number, after: number, text: string): TreePlace => ({
+            entry,
+            after,
+            said: text,
+            pictures: 0,
+            added: 0,
+            removed: 0,
+            goesOn: true,
+            whyNot: '',
+          })
+          const tree = treeOf([placeAt(1, 0, 'Root'), placeAt(2, 1, 'Old'), placeAt(4, 1, 'Live')])
+          const runEnd: ChatRow = {
+            _tag: 'end',
+            id: 'end/run',
+            entry: 5,
+            outcome: 'failed',
+            failure: { kind: 'overloaded', text: 'Overloaded', steps: [] },
+          }
+          const switchPickFailure = {
+            kind: 'switch_failed' as const,
+            text: 'Could not switch the model',
+            details: 'Provider rejected model opus-9',
+            steps: [],
+          }
+          yield* w.home(personal).sessions([{ ...picked, failure: 'overloaded' }])
+          const live = chatOf(
+            [asked('u1', 'Root'), asked('u4', 'Live', { entry: 4, versions: [2, 4] }), runEnd],
+            {
+              state: {
+                status: 'idle',
+                place: 4,
+                branches: 2,
+                writesNotes: false,
+                pick_failure: switchPickFailure,
+              },
+              tree,
+            },
+          )
+          yield* shows(w, live)
+          yield* w.expect(testId('chat-failure-card')).toExist()
+          yield* w.expect(testId('chat-pick-failure-bar')).toExist()
+          yield* sees(w, 'Could not switch the model')
+          yield* w.press(testId('chat-pick-failure-bar-details-toggle'))
+          yield* sees(w, 'Provider rejected model opus-9')
+
+          yield* w.press(button('Previous version'))
+          yield* w.showChat({
+            ...live,
+            looked: {
+              place: 2,
+              rows: [asked('u1', 'Root'), asked('u2', 'Old', { entry: 2, versions: [2, 4] })],
+              older: { more: false, reading: false },
+            },
+          })
+          yield* w.expect(testId('chat-pick-failure-bar')).toBeAbsent()
+
+          yield* w.press(button('Back to latest'))
+          yield* w.showChat({
+            ...live,
+            state: {
+              status: 'working',
+              ...working(6).state,
+              place: 4,
+              branches: 2,
+              pick_failure: {
+                kind: 'mode_failed',
+                text: 'Could not change the mode',
+                details: 'Harness refused accept_edits',
+                steps: [],
+              },
+            },
+          })
+          yield* w.expect(testId('chat-pick-failure-bar')).toExist()
+          yield* sees(w, 'Could not change the mode')
+          yield* w.press(testId('chat-pick-failure-bar-dismiss'))
+          const dismissPick = w.take('chat', ({ asked }) => asked === 'dismissFailure')
+          assert.strictEqual(dismissPick.dismissed?.target, 'pick')
+          yield* w.answer(dismissPick, undefined)
+
+          yield* w.showChat({
+            ...live,
+            state: { status: 'idle', place: 4, branches: 2, writesNotes: false },
+          })
+          yield* w.home(personal).sessions([{ ...picked, failure: 'overloaded', pickFailure: null }])
+          yield* w.expect(testId('chat-pick-failure-bar')).toBeAbsent()
+          yield* w.expect(testId('chat-failure-card')).toExist()
         }),
       ),
   )

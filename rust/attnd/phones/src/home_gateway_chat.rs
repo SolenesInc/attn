@@ -189,11 +189,13 @@ pub fn register(f: &mut Features) {
             let HomeGatewayChatDismissFailure {
                 request_id,
                 session_id,
+                target,
                 ..
             } = asked;
             let dismiss = ChatDismissFailureMessage {
                 request_id: request_id.clone(),
                 session_id: session_id.clone(),
+                target,
                 ..ChatDismissFailureMessage::new()
             };
             d.home_gateway_answer_chat(conn, session_id, request_id, dismiss)

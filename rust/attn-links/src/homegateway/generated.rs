@@ -52,6 +52,10 @@ pub const HOME_GATEWAY_CHAT_APPROVAL_CHOICE_SESSION: &str = "session";
 pub const HOME_GATEWAY_CHAT_APPROVAL_CHOICE_ALWAYS: &str = "always";
 pub const HOME_GATEWAY_CHAT_APPROVAL_CHOICE_REFUSE: &str = "refuse";
 
+pub type HomeGatewayChatDismissTarget = String;
+pub const HOME_GATEWAY_CHAT_DISMISS_TARGET_RUN: &str = "run";
+pub const HOME_GATEWAY_CHAT_DISMISS_TARGET_PICK: &str = "pick";
+
 pub type HomeGatewayChatFailureKind = String;
 pub const HOME_GATEWAY_CHAT_FAILURE_KIND_SIGNED_OUT: &str = "signed_out";
 pub const HOME_GATEWAY_CHAT_FAILURE_KIND_KEY_REFUSED: &str = "key_refused";
@@ -795,6 +799,8 @@ gojson::from_json! {
         pub cmd: String,
         pub request_id: String,
         pub session_id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub target: Option<HomeGatewayChatDismissTarget>,
     }
 
     #[derive(Clone, PartialEq, Serialize)]
@@ -1846,6 +1852,8 @@ gojson::from_json! {
         #[serde(skip_serializing_if = "Option::is_none")]
         pub launch: Option<HomeGatewayLaunch>,
         pub offline: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub pick_failure: Option<HomeGatewayChatFailureKind>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub push_bell: Option<HomeGatewayPushBell>,
         #[serde(skip_serializing_if = "Option::is_none")]

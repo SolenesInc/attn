@@ -60,7 +60,7 @@ const stateLabels = {
 
 const sessionMark = (
   palette: ChatPalette,
-  session: Pick<QueueSession, 'state' | 'failure'>,
+  session: Pick<QueueSession, 'state' | 'failure' | 'pickFailure'>,
   live: boolean,
 ): Mark => {
   if (!live) return { drawn: 'ring', color: palette.muted, label: 'Offline' }

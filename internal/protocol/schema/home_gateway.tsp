@@ -242,6 +242,9 @@ model HomeGatewaySession {
   // Since api 58: why the newest run of this chat failed; absent once another
   // run starts, once dismissed, or for a session that is no chat.
   failure?: HomeGatewayChatFailureKind;
+  // Since api 58: why the newest model, harness, effort or mode pick failed;
+  // independent of failure, absent once dismissed or superseded by a newer pick.
+  pick_failure?: HomeGatewayChatFailureKind;
 }
 
 // Since api 37: which of these ids name a closed session of the paired
@@ -487,12 +490,17 @@ model HomeGatewayChatContinue {
   session_id: string;
 }
 
+enum HomeGatewayChatDismissTarget { run, pick }
+
 // Since api 58: closes the standing failure of a chat. Nothing runs: the next
 // message goes on. Answers with chat_result.
 model HomeGatewayChatDismissFailure {
   cmd: "chat_dismiss_failure";
   request_id: string;
   session_id: string;
+  // "run" (or absent) closes the standing run failure; "pick" closes pick_failure,
+  // also while a run is working.
+  target?: HomeGatewayChatDismissTarget;
 }
 
 // Api 42 to 45. The home refuses it.

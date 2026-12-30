@@ -1,6 +1,6 @@
 import { HomeGatewayChatFailureKind } from '../homeGateway/generated'
 import type { ChatRow } from './rows'
-import type { ChatEndRow } from './rows.generated'
+import type { ChatEndRow, ChatState } from './rows.generated'
 import { clockOrWeekday } from './words'
 
 export type ChatFailureKind = `${HomeGatewayChatFailureKind}`
@@ -72,6 +72,10 @@ export const failureSentence = (info: FailureInfo, now: number): string => {
       return 'attn ran into a problem'
     case 'storage_failed':
       return 'attn could not read or save this chat'
+    case 'switch_failed':
+      return 'Could not switch the model'
+    case 'mode_failed':
+      return 'Could not change the mode'
     case 'unknown':
       return 'Something went wrong'
   }
@@ -212,6 +216,27 @@ export const hiddenCompactionNotices = (
     }
   }
   return hidden
+}
+
+export const pickFailureOf = (raw: ChatState['pick_failure']): ChatFailureView | undefined => {
+  if (raw === undefined) return undefined
+  const kind = failureKind(raw.kind)
+  const sentence =
+    kind === 'switch_failed'
+      ? 'Could not switch the model'
+      : kind === 'mode_failed'
+        ? 'Could not change the mode'
+        : 'Something went wrong'
+  const details = failureDetails(kind, sentence, raw.details)
+  return {
+    row: `pick/${kind}`,
+    kind,
+    sentence,
+    ...(details === undefined ? {} : { details }),
+    compacts: false,
+    isOver: false,
+    marksChat: true,
+  }
 }
 
 export const pressFailure = (sentence: string, rawDetails?: string): PressFailure => {

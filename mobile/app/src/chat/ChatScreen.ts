@@ -14,6 +14,7 @@ import { ScrollTarget, ScrollTo } from '@effect/ui/Virtualizer'
 import { ChatRefused, type ChatView } from 'attn-phone-core/chat/chat'
 import {
   hiddenCompactionNotices,
+  pickFailureOf,
   pressFailure,
   refusedSendFailure,
   standingFailure,
@@ -90,7 +91,7 @@ import { navigationOf, openArtifact } from '../routes'
 import { Title, chatDark, chatLight, readable, type ChatPalette, type H } from '../ui'
 import { Elapsed, days } from './Clocks'
 import { Composer, StopDialog, draftNote, showCaret, showStart } from './Composer'
-import { PressFailureBar, StandingFailureBar } from './Failure'
+import { PickFailureBar, PressFailureBar, StandingFailureBar } from './Failure'
 import { Icon, Spinner, StateMark, chatWhere, type ChatIcon } from './Marks'
 import {
   Permission,
@@ -180,24 +181,30 @@ export class ContinueChat extends Command.Service<ContinueChat>()('attn/Continue
 }
 
 export class DismissFailure extends Command.Service<DismissFailure>()('attn/DismissFailure', {
-  args: { pairingId: Schema.String, sessionId: Schema.String, requestId: Schema.String },
+  args: {
+    pairingId: Schema.String,
+    sessionId: Schema.String,
+    requestId: Schema.String,
+    target: Schema.optionalKey(Schema.Literals(['run', 'pick'])),
+  },
   success: AppMessage,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const phone = yield* Phone
-      return ({ pairingId, sessionId, requestId }) =>
+      return ({ pairingId, sessionId, requestId, target }) =>
         phone.followedChat(pairingId, sessionId).pipe(
           Effect.flatMap((chat) =>
             Effect.tryPromise({
-              try: () => chat.dismissFailure(requestId),
+              try: () => chat.dismissFailure(requestId, target),
               catch: (error) =>
                 new PhoneError({ message: error instanceof Error ? error.message : String(error) }),
             }),
           ),
           Effect.match({
-            onSuccess: () => AppMessage.SucceededDismissFailure(),
-            onFailure: ({ message }) => AppMessage.FailedDismissFailure({ message }),
+            onSuccess: () => AppMessage.SucceededDismissFailure(target === undefined ? {} : { target }),
+            onFailure: ({ message }) =>
+              AppMessage.FailedDismissFailure({ message, ...(target === undefined ? {} : { target }) }),
           }),
         )
     }),
@@ -485,6 +492,7 @@ const ChatLocal = Schema.Struct({
   pressDetailsOpen: Schema.Boolean,
   dismissedFailure: Schema.NullOr(Schema.String),
   dismissingFailure: Schema.Boolean,
+  dismissingPickFailure: Schema.Boolean,
   compacting: Schema.Boolean,
   inboxOpen: Schema.Boolean,
   permission: Permission,
@@ -1194,6 +1202,7 @@ export const ChatScreen = Native.component({
     pressDetailsOpen: false,
     dismissedFailure: null,
     dismissingFailure: false,
+    dismissingPickFailure: false,
     compacting: false,
     inboxOpen: false,
     permission: noPermission,
@@ -1415,8 +1424,11 @@ export const ChatScreen = Native.component({
             Math.max(model.now, $.reads.owner.now),
           ),
         )?.row
+        const pickRow = away ? undefined : pickFailureOf(seen?.state?.pick_failure)?.row
         const staysAtEnd =
-          standingRow !== undefined && key === standingRow && (model.atEnd || model.following)
+          ((standingRow !== undefined && key === standingRow) ||
+            (pickRow !== undefined && key === pickRow)) &&
+          (model.atEnd || model.following)
         if (!model.opened.has(key)) {
           const opened = new Set(model.opened).add(key)
           return $.evolve({
@@ -1567,9 +1579,22 @@ export const ChatScreen = Native.component({
           pressDetailsOpen: false,
         })
       case 'PressedDismissFailure': {
-        if (model.dismissingFailure || away || session === undefined) return model
+        if (away || session === undefined) return model
+        if (message.target === 'pick') {
+          if (
+            model.dismissingPickFailure ||
+            home === undefined ||
+            home.api < homeFailureApi ||
+            model.view?.state?.pick_failure === undefined
+          )
+            return model
+          return startPress({ dismissingPickFailure: true }).run(
+            DismissFailure.make({ ...props, requestId: message.requestId, target: 'pick' }),
+          )
+        }
+        if (model.dismissingFailure) return model
         if (home !== undefined && home.api >= homeFailureApi) {
-          if (!isFailed(session)) return model
+          if (session.failure === null || !isFailed(session)) return model
           return startPress({ dismissingFailure: true }).run(
             DismissFailure.make({ ...props, requestId: message.requestId }),
           )
@@ -1588,10 +1613,12 @@ export const ChatScreen = Native.component({
         return startPress({ dismissedFailure: standing.row })
       }
       case 'SucceededDismissFailure':
-        return $.evolve({ dismissingFailure: false })
+        return $.evolve(
+          message.target === 'pick' ? { dismissingPickFailure: false } : { dismissingFailure: false },
+        )
       case 'FailedDismissFailure':
         return $.evolve({
-          dismissingFailure: false,
+          ...(message.target === 'pick' ? { dismissingPickFailure: false } : { dismissingFailure: false }),
           refused: pressFailure('Could not close this card', message.message),
           pressDetailsOpen: false,
         })
@@ -1889,6 +1916,7 @@ export const ChatScreen = Native.component({
     const continues = !away && sends && !local.continuing && canContinue(view)
     const failureContext = standingContextOf(view, away, home, session, local.dismissedFailure, now)
     const standingChatFailure = standingFailure(failureContext)
+    const pickChatFailure = away ? undefined : pickFailureOf(state?.pick_failure)
     const showStandingBar =
       standingChatFailure !== undefined &&
       (standingChatFailure.row === undefined || (!local.atEnd && !local.following))
@@ -2032,6 +2060,13 @@ export const ChatScreen = Native.component({
                       canAct: sends,
                       dismissing: local.dismissingFailure,
                       compacting: local.compacting,
+                    })
+                  : null,
+                pickChatFailure !== undefined
+                  ? PickFailureBar(h, palette, pickChatFailure, {
+                      key: pickChatFailure.row!,
+                      open: local.opened.has(pickChatFailure.row!),
+                      dismissing: local.dismissingPickFailure,
                     })
                   : null,
                 pressBar !== undefined

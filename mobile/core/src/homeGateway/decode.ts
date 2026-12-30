@@ -304,6 +304,11 @@ const withKnownSessions = (sessions: unknown) =>
         ...(session?.failure
           ? { failure: known(chatFailureKinds, HomeGatewayChatFailureKind.Unknown, session.failure) }
           : {}),
+        ...(session?.pick_failure
+          ? {
+              pick_failure: known(chatFailureKinds, HomeGatewayChatFailureKind.Unknown, session.pick_failure),
+            }
+          : {}),
       }))
     : sessions
 
