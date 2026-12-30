@@ -6,13 +6,13 @@ work="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/attn-rust-build-store-test.XXXXXX")" &&
 trap 'rm -rf "$work"' EXIT
 export XDG_CACHE_HOME="$work/cache with spaces"
 store="$XDG_CACHE_HOME/attn/rust-builds"
-unset ATTN_BUILD_STORE_LIMIT_GB ATTN_RUST_APP_PROFILE ATTN_RUST_ATTND_PROFILE ATTN_RUST_CLI_PROFILE CARGO_INCREMENTAL CARGO_PROFILE_DEV_BUILD_OVERRIDE_DEBUG CARGO_PROFILE_DEV_DEBUG CI KILN KILN_HOME KILN_SERVER KILN_PRIORITY
+unset ATTN_BUILD_STORE_LIMIT_GB ATTN_COLOR ATTN_MAKE_UI ATTN_RUST_APP_PROFILE ATTN_RUST_ATTND_PROFILE ATTN_RUST_CLI_PROFILE CARGO_INCREMENTAL CARGO_PROFILE_DEV_BUILD_OVERRIDE_DEBUG CARGO_PROFILE_DEV_DEBUG CI CLICOLOR CLICOLOR_FORCE KILN KILN_HOME KILN_SERVER KILN_PRIORITY NO_COLOR V
 PATH="$(IFS=:; rest=""; for d in $PATH; do [[ -n "$d" && ! -x "$d/kiln" ]] && rest="${rest:+$rest:}$d"; done; printf '%s' "$rest")"
 export PATH
 
 mkdir -p "$work/bin" "$work/repo/scripts/lib" "$work/repo/cli/attn/src"
 cp "$root/scripts/rust-cli.sh" "$root/scripts/rust-zig-linker.sh" "$root/scripts/rust-zig-ar.sh" "$work/repo/scripts/"
-cp "$root/scripts/lib/rust-build-store.sh" "$root/scripts/lib/kiln.sh" "$root/scripts/lib/libghostty-vt.sh" "$root/scripts/lib/sha256.sh" "$root/scripts/lib/lock-fd.sh" "$root/scripts/lib/machine-cargo.sh" "$work/repo/scripts/lib/"
+cp "$root/scripts/lib/rust-build-store.sh" "$root/scripts/lib/build-ui.sh" "$root/scripts/lib/kiln.sh" "$root/scripts/lib/libghostty-vt.sh" "$root/scripts/lib/sha256.sh" "$root/scripts/lib/lock-fd.sh" "$root/scripts/lib/machine-cargo.sh" "$work/repo/scripts/lib/"
 cp "$root/rust-toolchain.toml" "$work/repo/"
 printf '[workspace]\nmembers = ["attn"]\nresolver = "2"\n\n[profile.public]\ninherits = "release"\n' > "$work/repo/cli/Cargo.toml"
 printf '[package]\nname = "attn"\nversion = "0.0.0"\nedition = "2021"\n' > "$work/repo/cli/attn/Cargo.toml"
@@ -446,8 +446,18 @@ case "${KILN_TEST_MODE:-ready}" in
     exec "$KILN_CARGO" "$@"
     ;;
   compile-fail)
-    echo "error[E0425]: cannot find value" >&2
+    if [[ "${CARGO_TERM_COLOR:-}" == always ]]; then
+      printf '\033[1;32m    Building\033[0m on \033[1moma\033[0m\n' >&2
+      printf '\033[1;31merror[E0425]\033[0m: cannot find value\n' >&2
+    else
+      printf '    Building on oma\n' >&2
+      echo "error[E0425]: cannot find value" >&2
+    fi
     exit 101
+    ;;
+  interrupt)
+    printf '    Building on oma\n' >&2
+    exit 130
     ;;
   ready)
     if [[ "${CARGO_TERM_COLOR:-}" == always ]]; then
@@ -456,12 +466,28 @@ case "${KILN_TEST_MODE:-ready}" in
       printf '        Kept result of the same build on lynx\n' >&2
     fi
     ;;
+  ready-diag)
+    if [[ "${CARGO_TERM_COLOR:-}" == always ]]; then
+      printf '\033[1;32m        Kept\033[0m result of the same build on \033[1mlynx\033[0m\n' >&2
+      printf '\033[1;33mwarning\033[0m: unused variable `x`\n' >&2
+    else
+      printf '        Kept result of the same build on lynx\n' >&2
+      printf 'warning: unused variable `x`\n' >&2
+    fi
+    printf 'kiln: server runs newer version 0.2.0\n' >&2
+    ;;
   compiled)
     if [[ "${CARGO_TERM_COLOR:-}" == always ]]; then
       printf '\033[1;32m    Building\033[0m on \033[1moma\033[0m\n' >&2
     else
       printf '    Building on oma\n' >&2
     fi
+    ;;
+  worker-switch)
+    printf '    Building on lynx\n' >&2
+    printf '    Building on oma\n' >&2
+    ;;
+  no-route)
     ;;
 esac
 out_dir="$target_dir/$profile"
@@ -484,34 +510,73 @@ runs="$(cargo_runs)"
 : > "$KILN_TEST_LOG"
 bin_ready="$(KILN_HOME="$work/kiln-home" KILN_TEST_MODE=ready PATH="$work/kiln-bin:$PATH" provide_attn_at "$work/second" 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
 [[ "$("$bin_ready")" == 'from-kiln:ready:host::' && "$(cargo_runs)" == "$runs" && "$(kiln_calls)" == 1 ]] || { echo 'provide did not use ready kiln result' >&2; cat "$work/kiln.log" "$KILN_TEST_LOG" >&2; exit 1; }
-grep -q "^rust-build-store: attn for $triple was ready on kiln (lynx) in [0-9]* s$" "$work/kiln.log" || { cat "$work/kiln.log"; exit 1; }
+grep -qE '^  attn               kiln cache \(lynx\) · [0-9]+s$' "$work/kiln.log" || { cat "$work/kiln.log"; exit 1; }
+! grep -qF 'Kept result of the same build on' "$work/kiln.log" || { echo 'kiln routing line was duplicated in stderr' >&2; cat "$work/kiln.log" >&2; exit 1; }
 only_finished_programs 'after kiln ready'
+
+# Local store hits stay silent without ATTN_MAKE_UI=1 and print dim `cached` with ATTN_MAKE_UI=1 (both provide and provide-in-worktree).
+bin_hit_silent="$(KILN_HOME="$work/kiln-home" PATH="$work/kiln-bin:$PATH" provide_attn_at "$work/second" 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
+[[ "$bin_hit_silent" == "$bin_ready" && ! -s "$work/kiln.log" ]] || { echo 'local store hit without ATTN_MAKE_UI emitted stderr' >&2; cat "$work/kiln.log" >&2; exit 1; }
+bin_hit_ui="$(ATTN_MAKE_UI=1 KILN_HOME="$work/kiln-home" PATH="$work/kiln-bin:$PATH" provide_attn_at "$work/second" 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
+[[ "$bin_hit_ui" == "$bin_ready" ]] || { echo "stdout polluted under ATTN_MAKE_UI=1: $bin_hit_ui" >&2; exit 1; }
+grep -qxF '  attn               cached' "$work/kiln.log" || { cat "$work/kiln.log"; exit 1; }
+bin_wt_hit_ui="$(ATTN_MAKE_UI=1 KILN_HOME="$work/kiln-home" PATH="$work/kiln-bin:$PATH" bash "$work/second/scripts/lib/rust-build-store.sh" provide-in-worktree attn 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
+[[ "$bin_wt_hit_ui" == "$bin_ready" ]] || { echo "provide-in-worktree stdout polluted under ATTN_MAKE_UI=1: $bin_wt_hit_ui" >&2; exit 1; }
+grep -qxF '  attn               cached' "$work/kiln.log" || { cat "$work/kiln.log"; exit 1; }
 
 say 'kiln compiled'
 runs="$(cargo_runs)"
 : > "$KILN_TEST_LOG"
 bin_compiled="$(KILN_HOME="$work/kiln-home" KILN_TEST_MODE=compiled PATH="$work/kiln-bin:$PATH" provide_attn_at "$work/second" 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
 [[ "$("$bin_compiled")" == 'from-kiln:compiled:host::' && "$(cargo_runs)" == "$runs" && "$(kiln_calls)" == 1 ]] || { echo 'provide did not use compiled kiln result' >&2; cat "$work/kiln.log" "$KILN_TEST_LOG" >&2; exit 1; }
-grep -q "^rust-build-store: attn for $triple was compiled on kiln (oma) in [0-9]* s$" "$work/kiln.log" || { cat "$work/kiln.log"; exit 1; }
+grep -qE '^  attn               kiln build \(oma\) · [0-9]+s$' "$work/kiln.log" || { cat "$work/kiln.log"; exit 1; }
+! grep -qF 'Building on oma' "$work/kiln.log" || { echo 'kiln Building line was duplicated in stderr' >&2; cat "$work/kiln.log" >&2; exit 1; }
 only_finished_programs 'after kiln compiled'
+
+say 'kiln worker switch'
+: > "$KILN_TEST_LOG"
+bin_switched="$(KILN_HOME="$work/kiln-home" KILN_TEST_MODE=worker-switch PATH="$work/kiln-bin:$PATH" provide_attn_at "$work/second" 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
+[[ "$("$bin_switched")" == 'from-kiln:worker-switch:host::' ]]
+grep -qE '^  attn               kiln build \(oma\) · [0-9]+s$' "$work/kiln.log" || { cat "$work/kiln.log"; exit 1; }
+! grep -qF 'Building on' "$work/kiln.log" || { cat "$work/kiln.log"; exit 1; }
+
+say 'kiln no route'
+: > "$KILN_TEST_LOG"
+bin_noroute="$(KILN_HOME="$work/kiln-home" KILN_TEST_MODE=no-route PATH="$work/kiln-bin:$PATH" provide_attn_at "$work/second" 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
+[[ "$("$bin_noroute")" == 'from-kiln:no-route:host::' ]]
+grep -qE '^  attn               kiln · [0-9]+s$' "$work/kiln.log" || { cat "$work/kiln.log"; exit 1; }
 
 say 'kiln fallback'
 runs="$(cargo_runs)"
 : > "$KILN_TEST_LOG"
 bin_fb="$(KILN_HOME="$work/kiln-home" KILN_TEST_MODE=fallback PATH="$work/kiln-bin:$PATH" provide_attn_at "$work/second" 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
 [[ "$("$bin_fb")" == 'kiln fallback' && "$(cargo_runs)" == $((runs + 1)) && "$(kiln_calls)" == 1 ]] || { echo 'provide did not fall back locally once when kiln was unreachable' >&2; cat "$work/kiln.log" "$KILN_TEST_LOG" >&2; exit 1; }
-! grep -q '^rust-build-store: ' "$work/kiln.log" || { echo 'kiln_try_provide did not yield to provide fallback path' >&2; cat "$work/kiln.log" >&2; exit 1; }
+grep -qF 'kiln: builds on this machine, because the kiln server did not answer' "$work/kiln.log" || { echo 'fallback reason was suppressed' >&2; cat "$work/kiln.log" >&2; exit 1; }
+grep -qF '  attn               compiling locally…' "$work/kiln.log" || { cat "$work/kiln.log"; exit 1; }
+grep -qE '^  attn               built locally · [0-9]+s$' "$work/kiln.log" || { cat "$work/kiln.log"; exit 1; }
+! grep -qE 'kiln (cache|build)' "$work/kiln.log" || { echo 'kiln_try_provide did not yield to provide fallback path' >&2; cat "$work/kiln.log" >&2; exit 1; }
 ! grep -q 'kiln-wrapper-reentered' "$KILN_TEST_LOG" || { echo 'local fallback re-entered kiln cargo wrapper' >&2; exit 1; }
 only_finished_programs 'after kiln fallback'
 
 say 'kiln compile fail'
 runs="$(cargo_runs)"
 : > "$KILN_TEST_LOG"
-if KILN_HOME="$work/kiln-home" KILN_TEST_MODE=compile-fail PATH="$work/kiln-bin:$PATH" provide_attn_at "$work/second" > "$work/kiln.out" 2> "$work/kiln.log"; then
-  echo 'provide succeeded after kiln compile error' >&2
-  exit 1
-fi
+rc=0
+KILN_HOME="$work/kiln-home" KILN_TEST_MODE=compile-fail PATH="$work/kiln-bin:$PATH" provide_attn_at "$work/second" > "$work/kiln.out" 2> "$work/kiln.log" || rc=$?
+[[ "$rc" -eq 101 ]] || { echo "provide returned $rc on kiln compile error, want 101" >&2; cat "$work/kiln.log" >&2; exit 1; }
+[[ ! -s "$work/kiln.out" ]] || { echo "stdout was non-empty on compile failure: $(cat "$work/kiln.out")" >&2; exit 1; }
+grep -qF 'error[E0425]: cannot find value' "$work/kiln.log" || { cat "$work/kiln.log"; exit 1; }
+grep -qxF '  attn               failed (exit 101)' "$work/kiln.log" || { cat "$work/kiln.log"; exit 1; }
 [[ "$(cargo_runs)" == "$runs" ]] || { echo 'provide recompiled locally after kiln returned compile error 101' >&2; exit 1; }
+
+say 'kiln interrupt'
+runs="$(cargo_runs)"
+: > "$KILN_TEST_LOG"
+rc=0
+KILN_HOME="$work/kiln-home" KILN_TEST_MODE=interrupt PATH="$work/kiln-bin:$PATH" provide_attn_at "$work/second" > "$work/kiln.out" 2> "$work/kiln.log" || rc=$?
+[[ "$rc" -eq 130 ]] || { echo "provide returned $rc on kiln interrupt, want 130" >&2; cat "$work/kiln.log" >&2; exit 1; }
+grep -qxF '  attn               failed (exit 130)' "$work/kiln.log" || { cat "$work/kiln.log"; exit 1; }
+[[ "$(cargo_runs)" == "$runs" ]] || { echo 'provide recompiled locally after kiln returned interrupt 130' >&2; exit 1; }
 
 say 'kiln opt out'
 runs="$(cargo_runs)"
@@ -530,6 +595,7 @@ grep -q 'KILN=remote' "$KILN_TEST_LOG" && grep -q -- '--target x86_64-unknown-li
 printf 'fn main() { println!("kiln attnd"); }\n' > "$work/repo/rust/attnd/src/main.rs"
 : > "$KILN_TEST_LOG"
 attnd_kiln="$(KILN_HOME="$work/kiln-home" KILN_TEST_MODE=ready PATH="$work/kiln-bin:$PATH" bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
+grep -qE '^  attnd              kiln cache \(lynx\) · [0-9]+s$' "$work/kiln.log" || { cat "$work/kiln.log"; exit 1; }
 grep -q 'DEV_DEBUG= | OVERRIDE_DEBUG= |' "$KILN_TEST_LOG" || { echo 'release rust-attnd unexpectedly set dev debug env vars' >&2; cat "$KILN_TEST_LOG" >&2; exit 1; }
 if [[ "$triple" == *-apple-darwin ]]; then
   [[ "$("$attnd_kiln")" == 'from-kiln:ready:host:sect:' ]] || { echo "Mac rust-attnd did not pass KILN_MAC_LINK_SECTCREATE: $("$attnd_kiln")" >&2; cat "$KILN_TEST_LOG" >&2; exit 1; }
@@ -618,9 +684,21 @@ say 'kiln pty unset'
 run_with_pty_stderr "$work/kiln-color.out" "$work/kiln-color.err" \
   env -u CARGO_TERM_COLOR -u NO_COLOR TERM=xterm-256color KILN_HOME="$work/kiln-home" KILN_TEST_MODE=ready PATH="$work/kiln-bin:$PATH" \
   bash "$work/second/scripts/lib/rust-build-store.sh" provide attn || { cat "$work/kiln-color.err"; exit 1; }
+[[ "$(cat "$work/kiln-color.out")" == "$store/attn/"*/attn ]] || { echo "PTY stdout polluted: $(cat "$work/kiln-color.out")" >&2; exit 1; }
 grep -q 'COLOR=always |' "$KILN_TEST_LOG" || { echo 'PTY stderr with unset CARGO_TERM_COLOR did not pass CARGO_TERM_COLOR=always to kiln' >&2; cat "$KILN_TEST_LOG" >&2; exit 1; }
-grep -q $'\033\\[' "$work/kiln-color.err" || { echo 'PTY stderr did not preserve ANSI escape codes from kiln' >&2; cat "$work/kiln-color.err" >&2; exit 1; }
-grep -q "rust-build-store: attn for $triple was ready on kiln (lynx) in [0-9]* s" "$work/kiln-color.err" || { echo 'rust-build-store did not parse worker from ANSI-colored Kept output' >&2; cat "$work/kiln-color.err" >&2; exit 1; }
+grep -qF $'\r\033[K  attn               \033[36mfetching from lynx…\033[0m' "$work/kiln-color.err" || { echo 'PTY stderr did not emit active live fetching line' >&2; cat -v "$work/kiln-color.err" >&2; exit 1; }
+grep -qF $'  attn               \033[1;32mkiln cache\033[0m \033[2m(lynx) · ' "$work/kiln-color.err" || { echo 'rust-build-store did not emit colored kiln cache row from ANSI-colored Kept output' >&2; cat -v "$work/kiln-color.err" >&2; exit 1; }
+! grep -qF 'Kept' "$work/kiln-color.err" || { echo 'PTY stderr duplicated kiln Kept routing line' >&2; cat -v "$work/kiln-color.err" >&2; exit 1; }
+
+say 'kiln pty diag passthrough'
+: > "$KILN_TEST_LOG"
+run_with_pty_stderr "$work/kiln-color.out" "$work/kiln-color.err" \
+  env -u CARGO_TERM_COLOR -u NO_COLOR TERM=xterm-256color KILN_HOME="$work/kiln-home" KILN_TEST_MODE=ready-diag PATH="$work/kiln-bin:$PATH" \
+  bash "$work/second/scripts/lib/rust-build-store.sh" provide attn || { cat "$work/kiln-color.err"; exit 1; }
+grep -qF $'\033[1;33mwarning\033[0m: unused variable `x`' "$work/kiln-color.err" || { echo 'PTY stderr did not preserve ANSI-colored warning verbatim' >&2; cat -v "$work/kiln-color.err" >&2; exit 1; }
+grep -qF 'kiln: server runs newer version 0.2.0' "$work/kiln-color.err" || { echo 'PTY stderr did not pass version notice verbatim' >&2; cat -v "$work/kiln-color.err" >&2; exit 1; }
+! grep -qF 'Kept' "$work/kiln-color.err" || { echo 'PTY stderr duplicated kiln Kept routing line alongside diagnostics' >&2; cat -v "$work/kiln-color.err" >&2; exit 1; }
+grep -qF $'  attn               \033[1;32mkiln cache\033[0m \033[2m(lynx) · ' "$work/kiln-color.err" || { cat -v "$work/kiln-color.err" >&2; exit 1; }
 
 say 'kiln pty auto'
 : > "$KILN_TEST_LOG"
@@ -628,23 +706,26 @@ run_with_pty_stderr "$work/kiln-color.out" "$work/kiln-color.err" \
   env -u NO_COLOR CARGO_TERM_COLOR=auto TERM=xterm-256color KILN_HOME="$work/kiln-home" KILN_TEST_MODE=compiled PATH="$work/kiln-bin:$PATH" \
   bash "$work/second/scripts/lib/rust-build-store.sh" provide attn || { cat "$work/kiln-color.err"; exit 1; }
 grep -q 'COLOR=always |' "$KILN_TEST_LOG" || { echo 'PTY stderr with CARGO_TERM_COLOR=auto did not pass CARGO_TERM_COLOR=always to kiln' >&2; cat "$KILN_TEST_LOG" >&2; exit 1; }
-grep -q $'\033\\[' "$work/kiln-color.err" || { echo 'PTY stderr with CARGO_TERM_COLOR=auto did not preserve ANSI escape codes' >&2; cat "$work/kiln-color.err" >&2; exit 1; }
-grep -q "rust-build-store: attn for $triple was compiled on kiln (oma) in [0-9]* s" "$work/kiln-color.err" || { echo 'rust-build-store did not parse worker from ANSI-colored Building output' >&2; cat "$work/kiln-color.err" >&2; exit 1; }
+grep -qF $'\r\033[K  attn               \033[36mbuilding on oma…\033[0m' "$work/kiln-color.err" || { cat -v "$work/kiln-color.err" >&2; exit 1; }
+grep -qF $'  attn               \033[1;32mkiln build\033[0m \033[2m(oma) · ' "$work/kiln-color.err" || { echo 'rust-build-store did not emit colored kiln build row from ANSI-colored Building output' >&2; cat -v "$work/kiln-color.err" >&2; exit 1; }
+! grep -qF 'Building on oma' "$work/kiln-color.err" || { cat -v "$work/kiln-color.err" >&2; exit 1; }
 
 say 'kiln non-tty'
 : > "$KILN_TEST_LOG"
-env -u CARGO_TERM_COLOR -u NO_COLOR TERM=xterm-256color KILN_HOME="$work/kiln-home" KILN_TEST_MODE=ready PATH="$work/kiln-bin:$PATH" \
+env -u CARGO_TERM_COLOR -u NO_COLOR TERM=xterm-256color KILN_HOME="$work/kiln-home" KILN_TEST_MODE=ready-diag PATH="$work/kiln-bin:$PATH" \
   bash "$work/second/scripts/lib/rust-build-store.sh" provide attn > "$work/kiln-color.out" 2> "$work/kiln-color.err" || { cat "$work/kiln-color.err"; exit 1; }
 grep -q 'COLOR= |' "$KILN_TEST_LOG" || { echo 'non-TTY stderr unexpectedly forced CARGO_TERM_COLOR' >&2; cat "$KILN_TEST_LOG" >&2; exit 1; }
 ! grep -q $'\033\\[' "$work/kiln-color.err" || { echo 'non-TTY stderr unexpectedly emitted ANSI escape codes' >&2; cat "$work/kiln-color.err" >&2; exit 1; }
+grep -qF 'warning: unused variable `x`' "$work/kiln-color.err" || { cat "$work/kiln-color.err"; exit 1; }
 
 say 'kiln pty never'
 : > "$KILN_TEST_LOG"
 run_with_pty_stderr "$work/kiln-color.out" "$work/kiln-color.err" \
-  env -u NO_COLOR CARGO_TERM_COLOR=never TERM=xterm-256color KILN_HOME="$work/kiln-home" KILN_TEST_MODE=ready PATH="$work/kiln-bin:$PATH" \
+  env -u NO_COLOR CARGO_TERM_COLOR=never TERM=xterm-256color KILN_HOME="$work/kiln-home" KILN_TEST_MODE=ready-diag PATH="$work/kiln-bin:$PATH" \
   bash "$work/second/scripts/lib/rust-build-store.sh" provide attn || { cat "$work/kiln-color.err"; exit 1; }
 grep -q 'COLOR=never |' "$KILN_TEST_LOG" || { echo 'CARGO_TERM_COLOR=never was overridden on PTY stderr' >&2; cat "$KILN_TEST_LOG" >&2; exit 1; }
-! grep -q $'\033\\[' "$work/kiln-color.err" || { echo 'CARGO_TERM_COLOR=never emitted ANSI escape codes' >&2; cat "$work/kiln-color.err" >&2; exit 1; }
+grep -qF 'warning: unused variable `x`' "$work/kiln-color.err" || { cat -v "$work/kiln-color.err" >&2; exit 1; }
+! grep -qF $'\033[1;33mwarning' "$work/kiln-color.err" || { echo 'CARGO_TERM_COLOR=never emitted colored Cargo warning' >&2; cat -v "$work/kiln-color.err" >&2; exit 1; }
 
 say 'kiln pty no-color'
 : > "$KILN_TEST_LOG"
@@ -661,6 +742,13 @@ run_with_pty_stderr "$work/kiln-color.out" "$work/kiln-color.err" \
   bash "$work/second/scripts/lib/rust-build-store.sh" provide attn || { cat "$work/kiln-color.err"; exit 1; }
 grep -q 'COLOR= |' "$KILN_TEST_LOG" || { echo 'TERM=dumb did not prevent CARGO_TERM_COLOR=always' >&2; cat "$KILN_TEST_LOG" >&2; exit 1; }
 ! grep -q $'\033\\[' "$work/kiln-color.err" || { echo 'TERM=dumb emitted ANSI escape codes' >&2; cat "$work/kiln-color.err" >&2; exit 1; }
+
+# ATTN_MAKE_UI=1 emits dim `cached` with ANSI color on a PTY while keeping stdout strictly the binary path.
+run_with_pty_stderr "$work/kiln-color.out" "$work/kiln-color.err" \
+  env -u NO_COLOR ATTN_MAKE_UI=1 TERM=xterm-256color KILN_HOME="$work/kiln-home" PATH="$work/kiln-bin:$PATH" \
+  bash "$work/second/scripts/lib/rust-build-store.sh" provide attn || { cat "$work/kiln-color.err"; exit 1; }
+[[ "$(cat "$work/kiln-color.out")" == "$store/attn/"*/attn ]] || { cat "$work/kiln-color.out"; exit 1; }
+grep -qF $'  attn               \033[2mcached\033[0m' "$work/kiln-color.err" || { cat -v "$work/kiln-color.err" >&2; exit 1; }
 
 # Verify native/kiln.toml and pty-host/kiln.toml [[fetch]] entries match ghostty-vt-native.lock (url, sha256, target together per block).
 lock_key="$(sed -n 's/^key=//p' "$root/ghostty-vt-native.lock")"

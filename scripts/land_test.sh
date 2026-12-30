@@ -215,7 +215,7 @@ exit "${LAND_TESTS_EXIT:-0}"
 EOF
 chmod +x scripts/landing-tests.sh
 cp "$root/scripts/lib/github-run.sh" "$root/scripts/lib/gate-steps.sh" "$root/scripts/lib/check-rust-paths.sh" scripts/lib/
-cp "$root/scripts/lib/"{kiln,libghostty-vt,lock-fd,machine-cargo,sha256}.sh scripts/lib/
+cp "$root/scripts/lib/"{build-ui,kiln,libghostty-vt,lock-fd,machine-cargo,sha256}.sh scripts/lib/
 cp "$root/scripts/check-limits" scripts/check-limits
 cp "$root/scripts/land-resolve.sh" scripts/land-resolve.sh
 cp "$root/scripts/land-record.sh" scripts/land-record.sh
@@ -791,7 +791,7 @@ mkdir -p "$work/tests-repo/scripts/lib"
 cd "$work/tests-repo"
 git init -q
 cp "$root/scripts/landing-tests" "$root/scripts/landing-tests.sh" "$root/scripts/native-wire-as-linux" "$root/scripts/refuse-full-list" scripts/
-cp "$root/scripts/lib/"{gate-steps,kiln,libghostty-vt,lock-fd,machine-cargo,sha256,testworld-programs}.sh scripts/lib/
+cp "$root/scripts/lib/"{build-ui,gate-steps,kiln,libghostty-vt,lock-fd,machine-cargo,sha256,testworld-programs}.sh scripts/lib/
 cat >scripts/lib/rust-build-store.sh <<'EOF'
 [ "$*" != 'entry rust-attnd' ] || { echo "$LAND_ATTND_ENTRY"; exit 0; }
 [ "$*" != 'entry attn' ] || { echo "$LAND_ATTN_ENTRY"; exit 0; }

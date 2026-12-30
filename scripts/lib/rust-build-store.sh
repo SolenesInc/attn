@@ -2,9 +2,12 @@
 set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/libghostty-vt.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/build-ui.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/kiln.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/lock-fd.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/machine-cargo.sh"
+
+UI_FD=2
 
 readonly usage="usage: rust-build-store.sh provide <recipe> [--target TRIPLE]
        rust-build-store.sh provide-in-worktree <recipe> [--target TRIPLE]
@@ -453,6 +456,36 @@ clean_the_store() {
 
 ci_caches_this_target_folder() { [[ -n "${GITHUB_ACTIONS:-}" && "$profile" == debug ]]; }
 
+recipe_label() {
+  case "$recipe" in
+    rust-attnd) printf 'attnd' ;;
+    attn-pty-host-variant) printf 'attn-pty-host' ;;
+    *) printf '%s' "$recipe" ;;
+  esac
+}
+
+kiln_parse_route_line() {
+  local line="$1" rest worker
+  line="${line#"${line%%[![:space:]]*}"}"
+  case "$line" in
+    "Kept result of the same build on "*)
+      rest="${line#Kept result of the same build on }"
+      worker="${rest%%[[:space:]]*}"
+      [[ -n "$worker" ]] || return 1
+      printf 'cache %s\n' "$worker"
+      return 0
+      ;;
+    "Building on "*)
+      rest="${line#Building on }"
+      worker="${rest%%[[:space:]]*}"
+      [[ -n "$worker" ]] || return 1
+      printf 'build %s\n' "$worker"
+      return 0
+      ;;
+  esac
+  return 1
+}
+
 kiln_supports_recipe() {
   kiln_is_configured || return 1
   [[ "$profile" != public ]] || return 1
@@ -469,19 +502,26 @@ kiln_supports_recipe() {
 }
 
 kiln_try_provide() {
-  local key="$1" entry="$2" started=$SECONDS
+  local key="$1" entry="$2" started=$SECONDS label
+  label="$(recipe_label)"
   kiln_supports_recipe || return 1
-  local kiln_bin real_cargo kiln_tmp kiln_target kiln_log kiln_sentinel
+  local kiln_bin real_cargo kiln_tmp kiln_target kiln_fifo kiln_sentinel
   kiln_bin="$(kiln_bin_path)" || return 1
   real_cargo="$(kiln_real_cargo)" || return 1
   [[ -n "$real_cargo" ]] || return 1
 
   kiln_tmp="$(mktemp -d "$store/.kiln-build.XXXXXX")"
   kiln_target="$kiln_tmp/target"
-  kiln_log="$kiln_tmp/log"
+  kiln_fifo="$kiln_tmp/stream.fifo"
   kiln_sentinel="$kiln_tmp/cargo-sentinel"
-  local kiln_sync_dir="" kiln_sync_locked="" kiln_cwd="$repo/$workspace"
+  local kiln_sync_dir="" kiln_sync_locked="" kiln_cwd="$repo/$workspace" kiln_pid=""
   cleanup_kiln_provide() {
+    if [[ -n "${kiln_pid:-}" ]]; then
+      kill "$kiln_pid" 2>/dev/null || true
+      wait "$kiln_pid" 2>/dev/null || true
+      kiln_pid=""
+    fi
+    ui_live_end
     rm -rf "$kiln_tmp"
     if [[ -n "$kiln_sync_dir" ]]; then
       rm -rf "$kiln_sync_dir"
@@ -493,6 +533,8 @@ kiln_try_provide() {
     fi
   }
   trap cleanup_kiln_provide EXIT
+  trap 'cleanup_kiln_provide; exit 130' INT
+  trap 'cleanup_kiln_provide; exit 143' TERM
 
   cat > "$kiln_sentinel" <<'SH'
 #!/usr/bin/env bash
@@ -512,7 +554,7 @@ SH
     if [[ "$triple" == *-apple-darwin ]]; then
       if ! provide_notebook_sync_section; then
         cleanup_kiln_provide
-        trap - EXIT
+        trap - EXIT INT TERM
         return 1
       fi
       build_env+=("KILN_MAC_LINK_SECTCREATE=attnd:__DATA:__attn_sync:$notebook_sync_section")
@@ -527,14 +569,15 @@ SH
       kiln_sync_locked=1
       if [[ -f "$entry/$binary" ]]; then
         touch "$entry"
+        [[ "${ATTN_MAKE_UI:-0}" != 1 ]] || ui_row "$label" dim "cached"
         cleanup_kiln_provide
-        trap - EXIT
+        trap - EXIT INT TERM
         return 0
       fi
       sync_staged="$kiln_tmp/attn-notebook-sync"
       if ! bash "$repo/scripts/build-notebook-sync.sh" "$sync_staged" ${link_target:+--target "$triple"} >&2; then
         cleanup_kiln_provide
-        trap - EXIT
+        trap - EXIT INT TERM
         return 1
       fi
       kiln_sync_dir="$repo/rust/.kiln-notebook-sync"
@@ -549,23 +592,57 @@ SH
   [[ -z "$cross_target" ]] || args+=(--target "$triple")
 
   local kiln_color_env=()
-  if [[ "${CARGO_TERM_COLOR:-auto}" == auto && -t 2 && -z "${NO_COLOR:-}" && "${TERM:-}" != dumb ]]; then
+  if [[ "${CARGO_TERM_COLOR:-auto}" == auto ]] && ui_color_enabled 2; then
     kiln_color_env=("CARGO_TERM_COLOR=always")
   fi
 
-  local status=0
+  mkfifo "$kiln_fifo"
+
+  local status=0 last_mode="" last_worker="" saw_diag=0
+  local raw_line clean csi=$'\033[' before after stripped parsed mode worker
   set +e
   (
-    cd "$kiln_cwd"
-    env -u RUSTUP_TOOLCHAIN -u CI -u CARGO_INCREMENTAL \
+    cd "$kiln_cwd" && exec env -u RUSTUP_TOOLCHAIN -u CI -u CARGO_INCREMENTAL \
       ATTN_REAL_CARGO="$real_cargo" \
       KILN_CARGO="$kiln_sentinel" \
       ${kiln_mode_env[@]+"${kiln_mode_env[@]}"} \
       ${kiln_color_env[@]+"${kiln_color_env[@]}"} \
       ${build_env[@]+"${build_env[@]}"} \
       "$kiln_bin" "${args[@]}"
-  ) 5>&- 2>&1 | tee "$kiln_log" >&2
-  status="${PIPESTATUS[0]}"
+  ) 5>&- >"$kiln_fifo" 2>&1 &
+  kiln_pid=$!
+
+  while IFS= read -r raw_line || [[ -n "$raw_line" ]]; do
+    clean="${raw_line%$'\r'}"
+    while [[ "$clean" == *"$csi"* ]]; do
+      before="${clean%%"$csi"*}"
+      after="${clean#*"$csi"}"
+      stripped="${after#*[[:alpha:]]}"
+      [[ "$stripped" != "$after" ]] || break
+      clean="${before}${stripped}"
+    done
+    if parsed="$(kiln_parse_route_line "$clean")"; then
+      mode="${parsed%% *}"
+      worker="${parsed#* }"
+      last_mode="$mode"
+      last_worker="$worker"
+      if [[ "$saw_diag" -eq 0 ]]; then
+        if [[ "$mode" == cache ]]; then
+          ui_live "$label" "fetching from ${worker}…"
+        else
+          ui_live "$label" "building on ${worker}…"
+        fi
+      fi
+    else
+      saw_diag=1
+      ui_live_end
+      printf '%s\n' "$raw_line" >&2
+    fi
+  done < "$kiln_fifo"
+
+  wait "$kiln_pid"
+  status=$?
+  kiln_pid=""
   set -e
 
   if [[ -n "$kiln_sync_dir" ]]; then
@@ -578,13 +655,15 @@ SH
   fi
 
   if [[ "$status" == 101 || "$status" == 130 ]]; then
+    ui_row "$label" err "failed" "(exit $status)"
     cleanup_kiln_provide
-    trap - EXIT
+    trap - EXIT INT TERM
     exit "$status"
   fi
   if [[ "$status" != 0 ]]; then
+    ui_live_clear
     cleanup_kiln_provide
-    trap - EXIT
+    trap - EXIT INT TERM
     return 1
   fi
 
@@ -595,50 +674,53 @@ SH
     built_bin="$kiln_target/$profile/$binary"
   fi
   if [[ ! -f "$built_bin" ]]; then
+    ui_live_end
     echo "rust-build-store: kiln produced no $binary at $built_bin, so $recipe is compiled here" >&2
     cleanup_kiln_provide
-    trap - EXIT
+    trap - EXIT INT TERM
     return 1
   fi
   if [[ "$recipe" == rust-attnd && -f "$repo/scripts/check-attnd-carries-sync.sh" ]]; then
     if ! bash "$repo/scripts/check-attnd-carries-sync.sh" "$built_bin" >&2; then
+      ui_live_end
       echo "rust-build-store: kiln built attnd without attn-notebook-sync, so it is compiled here" >&2
       cleanup_kiln_provide
-      trap - EXIT
+      trap - EXIT INT TERM
       return 1
     fi
   fi
 
-  local clean_log worker source_desc
-  clean_log="$(sed $'s/\033\\[[0-9;]*[[:alpha:]]//g' "$kiln_log")"
-  if worker="$(printf '%s\n' "$clean_log" | sed -nE 's/^[[:space:]]*Kept result of the same build on ([^[:space:]]+).*/\1/p' | tail -n 1)" && [[ -n "$worker" ]]; then
-    source_desc="was ready on kiln ($worker)"
-  elif worker="$(printf '%s\n' "$clean_log" | sed -nE 's/^[[:space:]]*Building on ([^[:space:]]+).*/\1/p' | tail -n 1)" && [[ -n "$worker" ]]; then
-    source_desc="was compiled on kiln ($worker)"
-  else
-    source_desc="came from kiln"
-  fi
-
   if [[ "$(recipe_key)" != "$key" ]]; then
+    ui_live_end
     echo "warning: $recipe's inputs changed during the build, so this binary is not stored" >&2
     place_by_rename "$built_bin" "$(output_dir)/$binary"
     provided="$(output_dir)/$binary" provided_stored=""
   else
     place_by_rename "$built_bin" "$entry/$binary"
   fi
-  echo "rust-build-store: $recipe for $triple $source_desc in $((SECONDS - started)) s" >&2
+
+  local elapsed=$((SECONDS - started))
+  if [[ "$last_mode" == cache && -n "$last_worker" ]]; then
+    ui_row "$label" ok_bold "kiln cache" "(${last_worker}) · ${elapsed}s"
+  elif [[ "$last_mode" == build && -n "$last_worker" ]]; then
+    ui_row "$label" ok_bold "kiln build" "(${last_worker}) · ${elapsed}s"
+  else
+    ui_row "$label" ok_bold "kiln" "${elapsed}s"
+  fi
   cleanup_kiln_provide
-  trap - EXIT
+  trap - EXIT INT TERM
   return 0
 }
 
 provide() {
-  local key entry built_dir
+  local key entry built_dir label
+  label="$(recipe_label)"
   key="$(recipe_key)"
   entry="$(entry_for "$key")"
   provided="$entry/$binary" provided_stored=1
   if [[ -f "$provided" ]]; then
     touch "$entry"
+    [[ "${ATTN_MAKE_UI:-0}" != 1 ]] || ui_row "$label" dim "cached"
     return
   fi
   mkdir -p "$store"
@@ -650,8 +732,14 @@ provide() {
   messages="$(mktemp "$store/.cargo-messages.XXXXXX")"
   trap 'rm -f "$messages"' EXIT
   set_link_vars
+  local started=$SECONDS rc=0
+  ui_row "$label" active "compiling locally…"
   [[ "$recipe" != rust-attnd ]] || build_notebook_sync target/notebook-sync
-  cargo_build "$messages"
+  cargo_build "$messages" || rc=$?
+  if [[ "$rc" -ne 0 ]]; then
+    ui_row "$label" err "failed" "(exit $rc)"
+    exit "$rc"
+  fi
   built_dir="$(output_dir)"
   check_inputs "$messages" "$built_dir"
   rm -f "$messages"
@@ -659,24 +747,28 @@ provide() {
     trap - EXIT
     echo "warning: $recipe's inputs changed during the build, so this binary is not stored" >&2
     provided="$built_dir/$binary" provided_stored=""
+    ui_row "$label" ok_bold "built locally" "$((SECONDS - started))s"
     return
   fi
   place_by_rename "$built_dir/$binary" "$entry/$binary"
   trap - EXIT
+  ui_row "$label" ok_bold "built locally" "$((SECONDS - started))s"
   clean_the_store
 }
 
 provide_in_worktree() {
-  local entry key
+  local entry key label
   if ci_caches_this_target_folder; then
     provide
     return
   fi
+  label="$(recipe_label)"
   key="$(recipe_key)"
   entry="$(entry_for "$key")"
   provided="$entry/$binary"
   if [[ -f "$provided" ]]; then
     touch "$entry"
+    [[ "${ATTN_MAKE_UI:-0}" != 1 ]] || ui_row "$label" dim "cached"
     return
   fi
   mkdir -p "$store"
@@ -687,9 +779,16 @@ provide_in_worktree() {
   use_the_machines_cargo
   unset MBX_INCREMENTAL MBX_SHARE_OUT_DIR MBX_SHARE_WORKSPACE_ROOT MBX_TARGET_VIEWS
   set_link_vars
+  local started=$SECONDS rc=0
+  ui_row "$label" active "compiling locally…"
   [[ "$recipe" != rust-attnd ]] || build_notebook_sync notebook-sync
-  cargo_build /dev/null
+  cargo_build /dev/null || rc=$?
+  if [[ "$rc" -ne 0 ]]; then
+    ui_row "$label" err "failed" "(exit $rc)"
+    exit "$rc"
+  fi
   provided="$(output_dir)/$binary"
+  ui_row "$label" ok_bold "built locally" "$((SECONDS - started))s"
 }
 
 provide_variants() {
@@ -724,50 +823,54 @@ provide_variants() {
   printf '%s\n' "$set_dir"
 }
 
-command="${1:-}"
-[[ $# -gt 0 ]] && shift
-name="${1:-}"
-[[ $# -gt 0 ]] && shift
-target=""
-while [[ $# -gt 0 ]]; do
-  case "$1" in
-    --target) [[ $# -ge 2 ]] || die "--target needs a triple"; target="$2"; shift 2 ;;
-    *) die "unknown argument '$1'"$'\n'"$usage" ;;
-  esac
-done
-[[ -n "$name" ]] || die "$usage"
-
-host="$(host_triple)"
-triple="$host"
-link_target=""
-cross_target=""
-if [[ -n "$target" ]]; then
-  triple="$target"
-  link_target="$(zig_link_target "$target")"
-  cross_target=1
-fi
-
-case "$command" in
-  build-env)
-    load_recipe "$name"
-    set_link_vars
-    [[ "$name" != rust-attnd ]] || build_notebook_sync target/notebook-sync
-    printf '%s\n' ${link_vars[@]+"${link_vars[@]}"} ${declared[@]+"${declared[@]}"}
-    ;;
-  provide-variants)
-    [[ -z "$target" ]] || die "provide-variants builds for the host only"
-    provide_variants "$name"
-    ;;
-  provide | provide-in-worktree | key | entry | ensure-toolchain)
-    [[ "$name" != attn-pty-host-variant ]] || die "variants come from a list: provide-variants <list-file>"
-    load_recipe "$name"
-    case "$command" in
-      provide) provide; printf '%s\n' "$provided" ;;
-      provide-in-worktree) provide_in_worktree; printf '%s\n' "$provided" ;;
-      key) recipe_key ;;
-      entry) entry_for "$(recipe_key)"; echo ;;
-      ensure-toolchain) ensure_toolchain ;;
+main() {
+  command="${1:-}"
+  [[ $# -gt 0 ]] && shift
+  name="${1:-}"
+  [[ $# -gt 0 ]] && shift
+  target=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --target) [[ $# -ge 2 ]] || die "--target needs a triple"; target="$2"; shift 2 ;;
+      *) die "unknown argument '$1'"$'\n'"$usage" ;;
     esac
-    ;;
-  *) die "$usage" ;;
-esac
+  done
+  [[ -n "$name" ]] || die "$usage"
+
+  host="$(host_triple)"
+  triple="$host"
+  link_target=""
+  cross_target=""
+  if [[ -n "$target" ]]; then
+    triple="$target"
+    link_target="$(zig_link_target "$target")"
+    cross_target=1
+  fi
+
+  case "$command" in
+    build-env)
+      load_recipe "$name"
+      set_link_vars
+      [[ "$name" != rust-attnd ]] || build_notebook_sync target/notebook-sync
+      printf '%s\n' ${link_vars[@]+"${link_vars[@]}"} ${declared[@]+"${declared[@]}"}
+      ;;
+    provide-variants)
+      [[ -z "$target" ]] || die "provide-variants builds for the host only"
+      provide_variants "$name"
+      ;;
+    provide | provide-in-worktree | key | entry | ensure-toolchain)
+      [[ "$name" != attn-pty-host-variant ]] || die "variants come from a list: provide-variants <list-file>"
+      load_recipe "$name"
+      case "$command" in
+        provide) provide; printf '%s\n' "$provided" ;;
+        provide-in-worktree) provide_in_worktree; printf '%s\n' "$provided" ;;
+        key) recipe_key ;;
+        entry) entry_for "$(recipe_key)"; echo ;;
+        ensure-toolchain) ensure_toolchain ;;
+      esac
+      ;;
+    *) die "$usage" ;;
+  esac
+}
+
+[[ "${BASH_SOURCE[0]}" != "$0" ]] || main "$@"
