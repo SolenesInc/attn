@@ -6,7 +6,6 @@ use attn_rt::files::{self, Fs};
 use attn_rt::golang::filepath;
 use attn_rt::golang::text::{PathError, os_error};
 use attn_rt::golang::{self};
-use tokio::time::Instant;
 
 use super::holder::pid_holds_pid_file;
 use super::stop_note::{remove_stop_note, write_stop_note};
@@ -150,16 +149,10 @@ pub async fn stop(pid_path: &str, reason: &str) -> Result<StopResult, String> {
     Err(format!("pid {pid} did not exit after SIGKILL"))
 }
 
-#[expect(clippy::disallowed_methods, reason = "it limits a process")]
 async fn gone_within(pid: i32, limit: Duration) -> bool {
-    let deadline = Instant::now() + limit;
-    loop {
-        if is_gone(&kill(pid, 0)) {
-            return true;
-        }
-        if Instant::now() > deadline {
-            return false;
-        }
-        tokio::time::sleep(GONE_POLL).await;
-    }
+    attn_rt::realtime::poll_until(limit, GONE_POLL, || async move {
+        is_gone(&kill(pid, 0)).then_some(())
+    })
+    .await
+    .is_some()
 }

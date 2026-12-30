@@ -9,7 +9,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use serde_json::value::RawValue;
 use tokio::sync::Notify;
-use tokio::time::{Instant, timeout_at};
 use tokio_util::sync::CancellationToken;
 
 use super::{Agent, CALL_TIMEOUT, Config, EXIT_POLL, Error, agent_dir};
@@ -378,10 +377,6 @@ struct RpcConn {
 
 impl RpcConn {
     /// Waits until the deadline of the context, or for CALL_TIMEOUT when it has none. A cancellation does not cut it short.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "it limits an answer over a socket"
-    )]
     async fn call<T: DeserializeOwned>(
         &mut self,
         ctx: &CancelCtx,
@@ -389,16 +384,19 @@ impl RpcConn {
         params: &impl Serialize,
     ) -> Result<T, Error> {
         let deadline = ctx.deadline();
-        let deadline = deadline.unwrap_or_else(|| Instant::now() + CALL_TIMEOUT);
-        if deadline <= Instant::now() {
+        let deadline = deadline.unwrap_or_else(|| attn_rt::realtime::now() + CALL_TIMEOUT);
+        if deadline <= attn_rt::realtime::now() {
             return Err("i/o timeout".to_string().into());
         }
         self.calls += 1;
         let id = format!("{method}-{}", self.calls);
-        let answer = match timeout_at(deadline, self.conn.ask(&id, method, params)).await {
-            Ok(answer) => answer?,
-            Err(_) => return Err("i/o timeout".to_string().into()),
-        };
+        let answer =
+            match attn_rt::realtime::io_timeout_at(deadline, self.conn.ask(&id, method, params))
+                .await
+            {
+                Ok(answer) => answer?,
+                Err(_) => return Err("i/o timeout".to_string().into()),
+            };
         if !answer.ok {
             return Err(Error::Refused(answer.error.unwrap_or_else(|| RpcError {
                 code: "unknown".into(),

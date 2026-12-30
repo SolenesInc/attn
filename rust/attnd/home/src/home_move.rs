@@ -294,15 +294,11 @@ struct StepNow {
 }
 
 impl Steps {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "it times a copy over the network, to show its progress"
-    )]
     pub fn begin(&mut self, name: &'static str) {
         self.end();
         self.now = Some(StepNow {
             name,
-            since: Instant::now(),
+            since: attn_rt::realtime::stopwatch().started(),
             sent: 0,
             wire: 0,
             told: None,
@@ -342,15 +338,11 @@ impl Steps {
         }
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "it times a copy over the network, to show its progress"
-    )]
     pub fn tell(&mut self, total: i64) {
         let Some(now) = &mut self.now else {
             return;
         };
-        now.told = Some(Instant::now());
+        now.told = Some(attn_rt::realtime::stopwatch().started());
         let bytes = Some(now.sent);
         self.report(HomeMoveProgress {
             bytes,

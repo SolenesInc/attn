@@ -151,8 +151,7 @@ async fn run(
                         None => process::reap_group(&mut child).await,
                     };
                     if !read {
-                        #[expect(clippy::disallowed_methods, reason = "it limits a process")]
-                        let _ = tokio::time::timeout(PIPE_DRAIN_LIMIT, reading).await;
+                        let _ = attn_rt::realtime::io_timeout(PIPE_DRAIN_LIMIT, reading).await;
                     }
                     return ended;
                 }
@@ -170,7 +169,6 @@ fn terminate(pid: u32) {
 
 /// Starts the program in a group of its own, waits until it answers, and ends it. `stderr` gets its errors when the command
 /// pipes them.
-#[expect(clippy::disallowed_methods, reason = "it limits a process")]
 pub async fn run_subprocess(
     ctx: &CancelCtx,
     host: &dyn Host,
@@ -212,7 +210,7 @@ pub async fn run_subprocess(
                 running.kill().await;
                 return Err(program.timed_out(last.unwrap_or_else(|| late.into())));
             }
-            () = tokio::time::sleep(POLL_INTERVAL) => {}
+            () = attn_rt::realtime::io_sleep(POLL_INTERVAL) => {}
         }
     }
     if !program.stop() {
@@ -222,7 +220,7 @@ pub async fn run_subprocess(
         let too_long = async {
             match times.stop {
                 Some(grace) => {
-                    let _ = ctx.wait(tokio::time::sleep(grace)).await;
+                    let _ = ctx.wait(attn_rt::realtime::io_sleep(grace)).await;
                     None
                 }
                 None => Some(start.done().await),

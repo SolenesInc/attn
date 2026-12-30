@@ -106,14 +106,13 @@ impl SurfaceStream {
         }
     }
 
-    #[expect(clippy::disallowed_methods, reason = "it limits a socket")]
     async fn write_line(&self, life: &Lifetime, writer: &mut OwnedWriteHalf, line: &str) -> bool {
         let within: Duration = ws_write_timeout();
         tokio::select! {
             biased;
             () = self.cut.cancelled() => false,
             () = life.done().cancelled() => false,
-            written = tokio::time::timeout(within, writer.write_all(line.as_bytes())) => {
+            written = attn_rt::realtime::io_timeout(within, writer.write_all(line.as_bytes())) => {
                 matches!(written, Ok(Ok(())))
             }
         }

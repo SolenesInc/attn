@@ -183,11 +183,7 @@ impl Session {
         let number = self.send_numbered_allowlist().await?;
         let mut answers = self.answers.subscribe();
         let answered = answers.wait_for(|answers| answers.count >= number);
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "it limits an answer over a socket"
-        )]
-        let in_time = tokio::time::timeout(CONNECT_WITHIN, self.ctx.wait(answered));
+        let in_time = attn_rt::realtime::io_timeout(CONNECT_WITHIN, self.ctx.wait(answered));
         match in_time.await {
             Err(_) => Err(format!(
                 "no answer within {}",
@@ -275,10 +271,6 @@ impl Session {
         self.phones.lock().get(&conn_id).cloned()
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "it times a handshake over a socket, for the log"
-    )]
     async fn handle(self: &Arc<Self>, frame: Frame) {
         let Frame {
             kind,
@@ -290,7 +282,7 @@ impl Session {
                 let phone = Arc::new(PhoneConn {
                     conn_id,
                     sign_pub: payload,
-                    opened_at: Instant::now(),
+                    opened_at: attn_rt::realtime::now(),
                     handshake: Mutex::default(),
                     stream: Mutex::default(),
                 });
@@ -405,11 +397,7 @@ impl Session {
         let Some((&kind, first)) = payload.split_first() else {
             return Err("an empty first message".into());
         };
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "it times a handshake over a socket, for the log"
-        )]
-        let first_message_at = Instant::now();
+        let first_message_at = attn_rt::realtime::now();
         let kind = HandshakeKind::of(kind).ok_or_else(|| {
             format!("handshake kind {kind} is not one this home knows (3 paired, 4 pair)")
         })?;
@@ -433,10 +421,6 @@ impl Session {
         }
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "it times a handshake over a socket, for the log"
-    )]
     async fn greet(
         &self,
         phone: &PhoneConn,
@@ -467,7 +451,7 @@ impl Session {
             pairing_id: claim.pairing_id,
             pairing,
             first_message_at,
-            answered_at: Instant::now(),
+            answered_at: attn_rt::realtime::now(),
             transport: answered.transport,
         };
         Ok((answered.reply, greeting))

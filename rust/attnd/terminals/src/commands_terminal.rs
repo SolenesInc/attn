@@ -128,13 +128,9 @@ fn terminal_deadline(
     Ok((ctx, (None, Some(done))))
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "it reads the real deadline of a context"
-)]
 fn timed_out(ctx: &CancelCtx, err: HandlerError) -> HandlerError {
     match ctx.deadline() {
-        Some(at) if at <= tokio::time::Instant::now() => {
+        Some(at) if at <= attn_rt::realtime::now() => {
             refuse("timeout", "context deadline exceeded").into()
         }
         _ => err,

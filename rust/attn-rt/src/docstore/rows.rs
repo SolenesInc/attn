@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
 use rusqlite::types::Value;
 use rusqlite::{
@@ -732,11 +732,7 @@ impl DocStore {
 
     pub(super) async fn timed_query(&self, query: Query) -> Result<(QueryRead, Duration)> {
         query.validate_target()?;
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "it times a read of the database, for the log"
-        )]
-        let started = Instant::now();
+        let started = crate::realtime::stopwatch();
         let read = self
             .db
             .snapshot(move |tx| {
@@ -757,11 +753,7 @@ impl DocStore {
     /// Counts what the query would find without its limit.
     pub async fn count_query(&self, query: Query) -> Result<CountRead> {
         query.validate_target()?;
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "it times a read of the database, for the log"
-        )]
-        let started = Instant::now();
+        let started = crate::realtime::stopwatch();
         let (from, read) = self
             .db
             .snapshot(move |tx| {

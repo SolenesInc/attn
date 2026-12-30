@@ -21,7 +21,6 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use parking_lot::Mutex;
 use serde_json::{Value, json};
 use tokio::process::{Child, ChildStdin};
-use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use super::api::Endpoint;
@@ -850,10 +849,6 @@ impl Runtime {
     }
 
     /// Waits until the server lists the models of every provider, once for each time that it starts.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "it polls a server until its models are listed"
-    )]
     pub async fn warm(&self, ctx: &CancelCtx, server: &ProfileServer, at: &Endpoint) {
         let warmed = {
             let mut reached = server.state.0.lock();
@@ -873,17 +868,17 @@ impl Runtime {
             }
         };
         let (ctx, _limit) = ctx.with_timeout(WARM_LIMIT);
-        let (mut listed, mut since) = (0, Instant::now());
+        let (mut listed, mut since) = (0, attn_rt::realtime::now());
         while ctx.err().is_none() {
             let Ok(models) = at.models(&ctx).await else {
                 return;
             };
             if models.len() != listed {
-                (listed, since) = (models.len(), Instant::now());
+                (listed, since) = (models.len(), attn_rt::realtime::now());
             } else if listed > 0 && since.elapsed() >= WARM_SETTLE {
                 return;
             }
-            let _ = ctx.wait(tokio::time::sleep(WARM_POLL)).await;
+            let _ = ctx.wait(attn_rt::realtime::io_sleep(WARM_POLL)).await;
         }
     }
 

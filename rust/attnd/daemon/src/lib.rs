@@ -44,7 +44,7 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use attn_foundation::logging::Logger;
 use attn_foundation::{buildinfo, config};
@@ -162,10 +162,6 @@ async fn await_running_daemon_exit(
 
 /// A daemon that is gone may have left the lock with its child for a moment. Until then a new holder may not have named
 /// itself yet, so only a named process that lives counts as a running daemon.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "it polls a lock that another process holds"
-)]
 async fn lock_pid_file(
     path: &Path,
     mut file: File,
@@ -174,7 +170,7 @@ async fn lock_pid_file(
 ) -> Result<File, StartError> {
     let mut release = None;
     let mut left_by = None;
-    let mut waited_from: Option<Instant> = None;
+    let mut waited_from: Option<attn_rt::realtime::Stopwatch> = None;
     loop {
         let at = path.to_path_buf();
         let (tried, lock) = files::run(move |fs| {
@@ -202,7 +198,7 @@ async fn lock_pid_file(
             PidLock::Running(_) => left_by.clone().unwrap_or_default(),
             PidLock::LeftBy(pid) => left_by.get_or_insert(pid).clone(),
         };
-        waited_from.get_or_insert_with(Instant::now);
+        waited_from.get_or_insert_with(attn_rt::realtime::stopwatch);
         let release = release.get_or_insert_with(|| {
             clock::process().new_timer("pid-lock-release", PID_LOCK_RELEASE_TRIPWIRE)
         });
@@ -215,7 +211,7 @@ async fn lock_pid_file(
                     golang::duration_string(PID_LOCK_RELEASE_TRIPWIRE)
                 )));
             }
-            () = tokio::time::sleep(PID_FILE_REREAD) => {}
+            () = attn_rt::realtime::io_sleep(PID_FILE_REREAD) => {}
         }
     }
 }

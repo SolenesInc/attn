@@ -29,7 +29,6 @@ pub async fn run_guard(
     run_within(ctx, GUARD_TIMEOUT, dir, env, command).await
 }
 
-#[expect(clippy::disallowed_methods, reason = "it limits a process")]
 async fn run_within(
     ctx: &CancelCtx,
     limit: Duration,
@@ -41,7 +40,7 @@ async fn run_within(
         tokio::select! {
             biased;
             why = ctx.done() => format!("guard cancelled: {why}"),
-            () = tokio::time::sleep(limit) => format!("guard timed out after {}", in_seconds(limit)),
+            () = attn_rt::realtime::io_sleep(limit) => format!("guard timed out after {}", in_seconds(limit)),
         }
     });
     let started = tokio::select! {

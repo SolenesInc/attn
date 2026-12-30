@@ -8,7 +8,6 @@ use attn_rt::{CancelCtx, CancelGuard, Clock, Lifetime, gojson, golang, pausepoin
 use parking_lot::Mutex;
 use serde::Serialize;
 use tokio::sync::{Notify, mpsc, watch};
-use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use super::channels::{Handlers, dispatch};
@@ -348,22 +347,18 @@ impl Conn {
         }
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "it measures the gap between heartbeats of a real connection"
-    )]
     async fn wait_for_life(&self, life: &mut mpsc::Receiver<()>) -> Error {
         let clock = &self.0.clock;
         let mut stall = clock.new_timer(STALL_TIMER, STALL_AFTER);
         let mut lost = clock.new_timer(LOST_TIMER, LOST_AFTER);
         self.publish(State::Connected);
         let mut stalled = false;
-        let mut last = Instant::now();
+        let mut last = attn_rt::realtime::now();
         loop {
             tokio::select! {
                 Some(()) = life.recv() => {
                     let gap = u64::try_from(last.elapsed().as_nanos()).unwrap_or(u64::MAX);
-                    last = Instant::now();
+                    last = attn_rt::realtime::now();
                     self.0.heartbeat_gap.fetch_max(gap, Ordering::Relaxed);
                     stall.reset(STALL_AFTER);
                     lost.reset(LOST_AFTER);

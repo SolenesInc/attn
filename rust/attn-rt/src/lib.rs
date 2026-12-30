@@ -15,6 +15,7 @@ pub mod pausepoint;
 pub mod process;
 pub mod queue;
 pub mod random;
+pub mod realtime;
 pub mod receive;
 pub mod snapshots;
 pub mod socket;

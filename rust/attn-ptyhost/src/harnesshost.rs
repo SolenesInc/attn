@@ -344,7 +344,6 @@ fn open_log(fs: &Fs, path: &str) -> Result<(File, File), Error> {
     })
 }
 
-#[expect(clippy::disallowed_methods, reason = "it limits a process")]
 async fn ready(
     starting: &mut Starting,
     ctx: &CancelCtx,
@@ -353,7 +352,7 @@ async fn ready(
     log_path: &str,
 ) -> Result<HostRegistry, Error> {
     let pid = starting.pid();
-    let mut deadline = std::pin::pin!(tokio::time::sleep(READY_TIMEOUT));
+    let mut deadline = std::pin::pin!(attn_rt::realtime::io_sleep(READY_TIMEOUT));
     loop {
         let read = registry_path.to_string();
         if let Ok(entry) = files::run(move |fs| read_host_registry(fs, &read)).await
@@ -373,7 +372,7 @@ async fn ready(
                 let waited = duration_string(READY_TIMEOUT);
                 return Err(format!("harness host was not ready after {waited}; see {log_path}").into());
             }
-            () = tokio::time::sleep(READY_POLL_INTERVAL) => {}
+            () = attn_rt::realtime::io_sleep(READY_POLL_INTERVAL) => {}
         }
     }
 }

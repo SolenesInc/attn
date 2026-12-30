@@ -1,7 +1,5 @@
 //! The worktree that an instance was installed from.
 
-use std::time::SystemTime;
-
 use attn_foundation::config;
 use attn_git::disk::{make_dirs, read, remove_file_if_any, rename, write};
 use attn_rt::files::Fs;
@@ -48,10 +46,6 @@ impl Origin {
     }
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a command is a process of its own, without the daemon's clock"
-)]
 pub fn run_set(args: &[String]) {
     let mut name = "";
     let mut worktree = "";
@@ -93,7 +87,7 @@ pub fn run_set(args: &[String]) {
     let origin = Origin {
         branch: branch_at(&worktree),
         worktree,
-        recorded_at: golang::rfc3339(SystemTime::now()),
+        recorded_at: golang::rfc3339(attn_rt::realtime::cli_now()),
     };
     if let Err(err) = disk(|fs| origin.write(fs, &instance.data_dir)) {
         fatal(&format!("record origin: {err}"));

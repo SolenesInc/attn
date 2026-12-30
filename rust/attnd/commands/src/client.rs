@@ -7,7 +7,7 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::sync::Mutex;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 use std::{fmt, io, mem};
 
 use attn_adapters::builtinfacts;
@@ -439,11 +439,8 @@ fn explain_connect_error(path: &str, err: &io::Error) -> String {
         );
     }
     let base = format!("connect to daemon at {shown} (instance={instance}): {cause}");
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a command is a process of its own, without the daemon's clock"
-    )]
-    let restarting = disk(|fs| restart_marker_text(fs, &config::data_dir(), SystemTime::now()));
+    let restarting =
+        disk(|fs| restart_marker_text(fs, &config::data_dir(), attn_rt::realtime::cli_now()));
     match restarting.or_else(cross_instance_hint) {
         Some(more) => format!("{base}\n  {more}"),
         None => base,

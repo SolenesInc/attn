@@ -50,10 +50,6 @@ impl Monitor {
         self.registry.host.input(ctx, terminal, data).await
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "it gives the program in a real terminal time to take the paste"
-    )]
     pub(crate) async fn place_pty(
         self: &Arc<Self>,
         ctx: &CancelCtx,
@@ -102,7 +98,7 @@ impl Monitor {
             return Attempt::failed(InputError::Other(text));
         }
         pausepoint::at(pausepoints::SESSION_INPUT_PASTE_GAP).await;
-        tokio::time::sleep(*SUBMIT_DELAY).await;
+        attn_rt::realtime::io_sleep(*SUBMIT_DELAY).await;
         if let Err(err) = host.input(ctx, &terminal, b"\r").await {
             return Attempt::failed(InputError::Other(err.to_string()));
         }

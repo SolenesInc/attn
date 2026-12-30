@@ -128,10 +128,6 @@ async fn read_body(mut body: Incoming) -> Result<Vec<u8>, String> {
 }
 
 impl View {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "it paces retries of a socket that refuses to accept"
-    )]
     async fn serve(self: Arc<Self>, r: Arc<Runtime>, listener: UnixListener) {
         let mut connections = FuturesUnordered::new();
         loop {
@@ -143,7 +139,7 @@ impl View {
                     Ok((conn, _)) => connections.push(self.connection(&r, conn)),
                     Err(err) => {
                         r.logf(&format!("the view of terminal {}: accept: {err}", self.terminal));
-                        tokio::time::sleep(ACCEPT_RETRY).await;
+                        attn_rt::realtime::io_sleep(ACCEPT_RETRY).await;
                     }
                 },
             }

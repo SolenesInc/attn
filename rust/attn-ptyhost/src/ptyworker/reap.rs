@@ -6,7 +6,6 @@ use attn_rt::golang::{duration_string, filepath};
 use attn_rt::{CancelCtx, files};
 use serde::Serialize;
 use serde_json::json;
-use tokio::time::timeout;
 
 use super::{
     HelloParams, METHOD_HELLO, METHOD_REMOVE, RPC_MAJOR, RPC_MINOR, RegistryEntry,
@@ -144,10 +143,6 @@ async fn worker_gone(entry: &RegistryEntry, gone: ReapOutcome) -> (ReapOutcome, 
     (gone, None)
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "it limits an answer over a socket"
-)]
 async fn request_worker_remove(entry: &RegistryEntry) -> Result<(), String> {
     if entry.socket_path.trim().is_empty() {
         return Err("registry entry has no socket path".into());
@@ -161,11 +156,11 @@ async fn request_worker_remove(entry: &RegistryEntry) -> Result<(), String> {
         ..HelloParams::default()
     };
     let greeting = accepted(&mut conn, "reap-hello", METHOD_HELLO, &hello);
-    let greeted = timeout(HELLO_TIMEOUT, greeting).await;
+    let greeted = attn_rt::realtime::io_timeout(HELLO_TIMEOUT, greeting).await;
     greeted.map_err(|_| "i/o timeout")??;
     let params = json!({});
     let removing = accepted(&mut conn, "reap-remove", METHOD_REMOVE, &params);
-    let why = match timeout(TEARDOWN_RPC_TIMEOUT, removing).await {
+    let why = match attn_rt::realtime::io_timeout(TEARDOWN_RPC_TIMEOUT, removing).await {
         Ok(Ok(())) => return Ok(()),
         Ok(Err(NotAccepted::Unsent(why))) => return Err(why),
         Ok(Err(NotAccepted::Answered(why))) => why,

@@ -16,7 +16,6 @@ use attn_rt::golang::{duration_string, quote};
 use attn_rt::{CancelCtx, pausepoint, random};
 use parking_lot::Mutex;
 use tokio::sync::{RwLock, mpsc};
-use tokio::time::Instant;
 
 use super::error::is_retiring_shared_host;
 use super::link::{DEFAULT_RPC_TIMEOUT, Frame, Nothing, next_frame};
@@ -222,8 +221,7 @@ impl WorkerBackend {
             return Ok(());
         }
 
-        #[expect(clippy::disallowed_methods, reason = "it times a process, for the log")]
-        let started = Instant::now();
+        let started = attn_rt::realtime::stopwatch();
         match self.probe_artifact(ctx, &artifact).await {
             Err(err) if err.is(Kind::ArtifactRejected) => {
                 return Err(self.reject_artifact(&artifact, err).await);
@@ -258,10 +256,6 @@ impl WorkerBackend {
         }
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "it is when a real program was tried, read by later processes"
-    )]
     async fn record_artifact(
         &self,
         artifact: &Artifact,
@@ -271,7 +265,7 @@ impl WorkerBackend {
             environment: environment(),
             passed: rejected.is_none(),
             reason: rejected.map(Error::to_string).unwrap_or_default(),
-            checked_at: SystemTime::now(),
+            checked_at: attn_rt::realtime::wall_now(),
         };
         let (dir, id) = (self.artifacts.dir.clone(), artifact.id.clone());
         let written =

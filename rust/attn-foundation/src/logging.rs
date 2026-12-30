@@ -4,7 +4,6 @@ use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::sync::mpsc;
-use std::time::SystemTime;
 
 use attn_rt::files::Fs;
 use attn_rt::golang::filepath;
@@ -57,11 +56,10 @@ impl Logger {
     }
 
     fn log(&self, level: &str, message: &str) {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the log tells the time of the machine"
-        )]
-        let mut line = format!("[{}] {level}: {message}", log_time(SystemTime::now()));
+        let mut line = format!(
+            "[{}] {level}: {message}",
+            log_time(attn_rt::realtime::wall_now())
+        );
         if !line.ends_with('\n') {
             line.push('\n');
         }
@@ -111,10 +109,6 @@ fn serve(mut file: File, entries: &mpsc::Receiver<Entry>) {
 }
 
 /// Cuts a file that grew past its limit to its last lines, under a line that says so.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the log tells the time of the machine"
-)]
 fn keep_tail(file: &mut File) -> std::io::Result<()> {
     let size = file.metadata()?.len();
     if size <= MAX_LOG_BYTES {
@@ -130,7 +124,7 @@ fn keep_tail(file: &mut File) -> std::io::Result<()> {
     }
     let marker = format!(
         "[{}] INFO: daemon.log truncated; retained={} previous={size}\n",
-        log_time(SystemTime::now()),
+        log_time(attn_rt::realtime::wall_now()),
         tail.len()
     );
     file.set_len(0)?;

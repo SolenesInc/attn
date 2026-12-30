@@ -1,7 +1,7 @@
 //! Runs an agent's script of attn's commands, and says what it returned and what it changed.
 
 use std::sync::{Arc, LazyLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use attn_foundation::command::{CODE_USAGE, Refusal};
 use attn_modules::catalog::{Effect, SearchOptions};
@@ -61,8 +61,7 @@ impl Daemon {
             .life
             .after_func(&self.clock, SCRIPT_KILL_TIMER, kill_after, ends(kill));
 
-        #[expect(clippy::disallowed_methods, reason = "it times a script, for the log")]
-        let started = Instant::now();
+        let started = attn_rt::realtime::stopwatch();
         let run = Arc::new(ScriptRun {
             d: self.clone(),
             call: call.clone(),

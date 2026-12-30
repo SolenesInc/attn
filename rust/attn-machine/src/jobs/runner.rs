@@ -958,10 +958,6 @@ impl Queue {
         Ok(changed)
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "it limits a handler, which may wait for a process or a socket"
-    )]
     async fn execute(self, job: Job, entry: Entry, run: Arc<ActiveRun>, _busy: Hold) {
         let given = Job {
             commit_guard: run.guard.clone(),
@@ -973,7 +969,7 @@ impl Queue {
         let outcome = tokio::select! {
             biased;
             outcome = &mut work => outcome,
-            () = tokio::time::sleep(entry.timeout) => {
+            () = attn_rt::realtime::io_sleep(entry.timeout) => {
                 if run.guard.try_fence() {
                     let limit = golang::duration_string(entry.timeout);
                     run.ctx.cancel_cause(CtxError::Cause(format!(

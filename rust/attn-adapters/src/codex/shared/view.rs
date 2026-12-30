@@ -30,7 +30,6 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::oneshot;
-use tokio::time::Instant;
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::handshake::server::create_response_with_body;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
@@ -410,10 +409,6 @@ impl CodexShared {
         }
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "it paces retries of a socket that refuses to accept"
-    )]
     async fn accept(self: Arc<Self>, view: Arc<CodexView>, listener: UnixListener) {
         loop {
             let accepted = tokio::select! {
@@ -427,7 +422,7 @@ impl CodexShared {
                     let serving = self.clone().serve_connection(view.clone(), conn);
                     self.host.life().go("codexViewRequests", serving);
                 }
-                Err(_) => tokio::time::sleep(Duration::from_millis(5)).await,
+                Err(_) => attn_rt::realtime::io_sleep(Duration::from_millis(5)).await,
             }
         }
     }
@@ -954,11 +949,7 @@ impl CodexShared {
             log("outcome=no_connection");
             return Err("no connection to its app-server".into());
         };
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "it times a call to the app-server, for the log"
-        )]
-        let started = Instant::now();
+        let started = attn_rt::realtime::stopwatch();
         let written = self.write_note(connection, &client, conversation).await;
         let took = round(started.elapsed(), Duration::from_millis(1));
         let limit = duration_string(OPENING_NOTE_LIMIT);

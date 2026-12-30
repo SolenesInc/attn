@@ -1,7 +1,6 @@
 //! Whether this daemon is the home, and what changes when that does.
 
 use std::sync::Arc;
-use std::time::Instant;
 
 use attn_rt::CancelCtx;
 
@@ -69,8 +68,7 @@ impl Daemon {
             }
             role.state = State::Held;
         }
-        #[expect(clippy::disallowed_methods, reason = "it times real work, for the log")]
-        let began = Instant::now();
+        let began = attn_rt::realtime::stopwatch();
         self.run_steps(steps::HOLD_HOME, None).await?;
         self.logf(&format!(
             "home move {move_id}: home jobs ended after {} ms",

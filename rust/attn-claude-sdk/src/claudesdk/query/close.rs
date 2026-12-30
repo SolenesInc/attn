@@ -46,7 +46,6 @@ impl Query {
         }
     }
 
-    #[expect(clippy::disallowed_methods, reason = "it limits a process")]
     pub(super) async fn finish(self) {
         let Some(process) = &self.inner.process else {
             return;
@@ -55,7 +54,7 @@ impl Query {
             tokio::select! {
                 biased;
                 _ = self.inner.gone.done() => return,
-                () = tokio::time::sleep(wait) => {}
+                () = attn_rt::realtime::io_sleep(wait) => {}
             }
             if signal == libc::SIGTERM
                 && self.inner.shared.lock().rest.aborted
@@ -67,7 +66,6 @@ impl Query {
         }
     }
 
-    #[expect(clippy::disallowed_methods, reason = "it limits a process")]
     pub(super) async fn stop_after_stdin_ends(self) {
         let Some(process) = &self.inner.process else {
             return;
@@ -80,7 +78,7 @@ impl Query {
         tokio::select! {
             biased;
             _ = self.inner.gone.done() => {}
-            () = tokio::time::sleep(KILL_AFTER) => process.signal(libc::SIGKILL),
+            () = attn_rt::realtime::io_sleep(KILL_AFTER) => process.signal(libc::SIGKILL),
         }
     }
 }

@@ -1,7 +1,7 @@
 //! What agents and attn itself do with a shell's terminal: type into it, read it, and wait for its prompt.
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use attn_foundation::command::HandlerError;
 use attn_foundation::who::Address;
@@ -163,10 +163,6 @@ impl Daemon {
         written.map(drop)
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "it limits a command in a real shell"
-    )]
     pub async fn type_input(
         self: &Arc<Self>,
         ctx: &CancelCtx,
@@ -179,7 +175,7 @@ impl Daemon {
             let typed = TypedCommand {
                 last_block_id: before.last_block_id.clone(),
                 prompt_block_id: before.prompt_block_id.clone(),
-                typed_at: Instant::now(),
+                typed_at: attn_rt::realtime::stopwatch().started(),
             };
             self.terminals.typed.lock().insert(terminal.into(), typed);
         }

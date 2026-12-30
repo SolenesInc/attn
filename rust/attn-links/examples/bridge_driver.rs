@@ -527,10 +527,6 @@ async fn main() {
         });
     }
     life.end();
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "it guards the example against a hang"
-    )]
-    let stopped = tokio::time::timeout(Duration::from_secs(20), life.wait(|_| {})).await;
+    let stopped = attn_rt::realtime::io_timeout(Duration::from_secs(20), life.wait(|_| {})).await;
     say(&json!({"event": "stopped", "clean": stopped.is_ok(), "left": life.stragglers()}));
 }

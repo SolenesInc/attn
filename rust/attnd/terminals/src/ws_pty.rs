@@ -1,6 +1,6 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
 use attn_links::bridge;
 use attn_protocol::{
@@ -623,11 +623,7 @@ impl Daemon {
         let written = self.clock.hold();
         let (d, owner) = (self.clone(), client.clone());
         let write = |unanswered: Unanswered| async move {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "it times a write to a real terminal, for the log"
-            )]
-            let (received, received_at) = (Instant::now(), d.clock.wall());
+            let (received, received_at) = (attn_rt::realtime::stopwatch(), d.clock.wall());
             let source = trimmed(&m.source);
             if d.debug_logging {
                 let (id, bytes) = (&m.id, m.data.len());

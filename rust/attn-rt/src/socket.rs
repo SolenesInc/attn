@@ -39,11 +39,10 @@ pub struct Answers<'a> {
 }
 
 impl Answers<'_> {
-    #[expect(clippy::disallowed_methods, reason = "it limits a write to a socket")]
     pub async fn write(&mut self, line: &[u8]) -> io::Result<()> {
         let stopped = async {
             self.life.done().cancelled().await;
-            tokio::time::sleep(self.write_after_stop).await;
+            crate::realtime::io_sleep(self.write_after_stop).await;
         };
         tokio::select! {
             biased;
@@ -167,10 +166,6 @@ pub async fn bind(path: &Path) -> Result<UnixListener, String> {
 }
 
 /// Serves until the lifetime ends. `connections` outlives it, so a command admitted before the stop is answered.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "it paces retries of a socket that refuses to accept"
-)]
 pub fn serve<D: Host>(d: &Arc<D>, listener: UnixListener, connections: &Lifetime, limits: Limits) {
     let (serving, connections, limits) = (d.clone(), connections.clone(), Arc::new(limits));
     d.life().go("serveSocket", async move {
@@ -192,7 +187,7 @@ pub fn serve<D: Host>(d: &Arc<D>, listener: UnixListener, connections: &Lifetime
                 }
                 Err(err) => {
                     serving.logf(&format!("socket accept error: {err}"));
-                    tokio::time::sleep(ACCEPT_RETRY).await;
+                    crate::realtime::io_sleep(ACCEPT_RETRY).await;
                 }
             }
         }

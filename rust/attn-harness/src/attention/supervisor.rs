@@ -1,5 +1,3 @@
-use std::time::Instant;
-
 use attn_rt::CancelCtx;
 use futures_util::future::BoxFuture;
 
@@ -51,11 +49,7 @@ impl Supervisor {
                 ..Verdict::new(Kind::Quiet, DECIDER_NONE, off)
             };
         }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "it times a call to a model, for its record"
-        )]
-        let started = Instant::now();
+        let started = attn_rt::realtime::stopwatch();
         let mut fallback = None;
         if let Some(brout) = &self.brout {
             match brout(ctx, facts).await {

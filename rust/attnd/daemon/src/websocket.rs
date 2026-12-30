@@ -87,9 +87,10 @@ impl AwaitedPong {
 
 #[methods]
 impl Stages {
-    #[expect(clippy::disallowed_methods, reason = "it times a command, for the log")]
     pub fn finish(&self, name: &'static str) {
-        self.0.lock().push((name, Instant::now()));
+        self.0
+            .lock()
+            .push((name, attn_rt::realtime::stopwatch().started()));
     }
 
     fn begin(&self) {
@@ -285,10 +286,6 @@ async fn bind_error(address: &str, port: &str, err: &str) -> String {
     )
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "it paces retries of a socket that refuses to accept"
-)]
 pub fn serve(d: &Arc<Daemon>, listener: TcpListener) {
     if let Ok(address) = listener.local_addr() {
         d.logf(&format!("WebSocket server starting on ws://{address}/ws"));
@@ -305,7 +302,7 @@ pub fn serve(d: &Arc<Daemon>, listener: TcpListener) {
                 Ok((conn, peer)) => serving.serve_connection(conn, peer),
                 Err(err) => {
                     serving.logf(&format!("HTTP accept error: {err}"));
-                    tokio::time::sleep(ACCEPT_RETRY).await;
+                    attn_rt::realtime::io_sleep(ACCEPT_RETRY).await;
                 }
             }
         }
@@ -506,7 +503,6 @@ impl Daemon {
     }
 
     /// Owns the half of the socket that writes. Go lets any goroutine write, ping and close; here they ask this task.
-    #[expect(clippy::disallowed_methods, reason = "it limits a socket")]
     async fn ws_write_pump(
         &self,
         client: &WsClient,
@@ -534,7 +530,7 @@ impl Daemon {
             let sent = tokio::select! {
                 biased;
                 () = client.aborted.cancelled() => None,
-                sent = tokio::time::timeout(write_timeout, sink.send(message)) => Some(sent),
+                sent = attn_rt::realtime::io_timeout(write_timeout, sink.send(message)) => Some(sent),
             };
             client.writing.store(false, Ordering::Relaxed);
             match sent {
@@ -579,7 +575,7 @@ impl Daemon {
                 biased;
                 () = client.aborted.cancelled() => {}
                 () = goodbye => {}
-                () = tokio::time::sleep(CLOSE_HANDSHAKE_WAIT) => {}
+                () = attn_rt::realtime::io_sleep(CLOSE_HANDSHAKE_WAIT) => {}
             }
         }
         if !gone.is_cancelled() {
@@ -588,7 +584,6 @@ impl Daemon {
         client.raw.lock().take();
     }
 
-    #[expect(clippy::disallowed_methods, reason = "it limits a socket")]
     async fn ws_ping_loop(
         &self,
         client: &Arc<WsClient>,
@@ -599,7 +594,8 @@ impl Daemon {
         let interval = harness_duration("ATTN_HARNESS_WS_PING_INTERVAL", DEFAULT_WS_PING_INTERVAL);
         let ping_timeout =
             harness_duration("ATTN_HARNESS_WS_PING_TIMEOUT", DEFAULT_WS_PING_TIMEOUT);
-        let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + interval, interval);
+        let mut ticker =
+            attn_rt::realtime::io_interval_at(attn_rt::realtime::now() + interval, interval);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         for sent in 1u64.. {
             tokio::select! {
@@ -614,7 +610,7 @@ impl Daemon {
             let answered = tokio::select! {
                 biased;
                 () = gone.cancelled() => return,
-                answered = tokio::time::timeout(ping_timeout, round_trip) => answered == Ok(true),
+                answered = attn_rt::realtime::io_timeout(ping_timeout, round_trip) => answered == Ok(true),
             };
             if !answered {
                 self.logf("WebSocket ping failed: the client did not answer in time");
@@ -630,7 +626,6 @@ impl Daemon {
         }
     }
 
-    #[expect(clippy::disallowed_methods, reason = "it limits a socket")]
     pub fn hang_up(&self, client: &Arc<WsClient>, code: CloseCode, reason: &str) {
         client.close_send_channel_with_status(code, reason);
         client.hang_up.cancel();
@@ -638,7 +633,7 @@ impl Daemon {
         self.transports.go("hangUp", async move {
             tokio::select! {
                 () = client.aborted.cancelled() => {}
-                () = tokio::time::sleep(EVICTION_CLOSE_GRACE) => client.abort_transport(),
+                () = attn_rt::realtime::io_sleep(EVICTION_CLOSE_GRACE) => client.abort_transport(),
             }
         });
     }
@@ -716,7 +711,6 @@ impl Daemon {
         ));
     }
 
-    #[expect(clippy::disallowed_methods, reason = "it times a command, for the log")]
     async fn ws_msg_pump(
         self: &Arc<Self>,
         client: &Arc<WsClient>,
@@ -727,12 +721,12 @@ impl Daemon {
             if refused {
                 continue;
             }
-            let arrived = Instant::now();
+            let arrived = attn_rt::realtime::stopwatch().started();
             if client.queue.control_queued() > COMMAND_CONTROL_BACKLOG {
                 pausepoint::at(pausepoints::CLIENT_COMMAND_AWAITS_ROOM).await;
                 client.queue.await_control_room(&client.written).await;
             }
-            let started = Instant::now();
+            let started = attn_rt::realtime::stopwatch().started();
             client.stages.begin();
             let cmd = self
                 .features

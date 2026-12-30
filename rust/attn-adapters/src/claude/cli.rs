@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::File;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use attn_claude_sdk::claudesdk::query::{self, Params, Prompt, Query};
 use attn_claude_sdk::claudesdk::{
@@ -28,7 +28,6 @@ use futures_util::future::BoxFuture;
 use parking_lot::Mutex;
 use serde::Serialize;
 use serde_json::value::RawValue;
-use tokio::time::Instant;
 
 use super::identity::identity;
 
@@ -436,17 +435,13 @@ pub(super) fn resume_session_id_from_transcript_path(path: &str) -> String {
     id.unwrap_or_default().trim().into()
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "it waits for a file that Claude Code writes"
-)]
 pub(super) async fn extract_last_assistant_with_retry(
     ctx: &CancelCtx,
     transcript_path: &str,
     max_chars: usize,
     ask: &VerdictAsk,
 ) -> Result<AssistantReply, Error> {
-    let deadline = Instant::now() + CLAUDE_TRANSCRIPT_RETRY_WINDOW;
+    let deadline = attn_rt::realtime::now() + CLAUDE_TRANSCRIPT_RETRY_WINDOW;
     let judged_turn = ask.judged_turn.trim();
     loop {
         let path = transcript_path.to_string();
@@ -471,11 +466,11 @@ pub(super) async fn extract_last_assistant_with_retry(
                 });
             }
         }
-        if Instant::now() >= deadline {
+        if attn_rt::realtime::now() >= deadline {
             return Err(turn.map_or_else(Error::from, |_| NoNewAssistantTurn.into()));
         }
         let _hold_again = clock::let_go(ctx);
-        tokio::time::sleep(CLAUDE_TRANSCRIPT_RETRY_INTERVAL).await;
+        attn_rt::realtime::io_sleep(CLAUDE_TRANSCRIPT_RETRY_INTERVAL).await;
     }
 }
 
@@ -517,11 +512,7 @@ pub(super) fn copy_transcript_for_resume(
         }
         Err(err) if !err.not_found() => Err(text(err)),
         Err(_) => {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "it is the time a file gets, which other programs compare with the time of the machine"
-            )]
-            let restored = files.restore(fs, &mut best, &dest, SystemTime::now());
+            let restored = files.restore(fs, &mut best, &dest, attn_rt::realtime::wall_now());
             restored.map_err(text)
         }
     }

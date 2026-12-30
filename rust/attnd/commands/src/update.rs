@@ -190,11 +190,8 @@ fn follow(client: &Client, mut run: UpdateRun) -> i32 {
         let status = match client.update_status_of(&run.id) {
             Ok(status) => status,
             Err(err) => {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "a command is a process of its own, without the daemon's clock"
-                )]
-                let since = *unanswered_since.get_or_insert_with(Instant::now);
+                let since = *unanswered_since
+                    .get_or_insert_with(|| attn_rt::realtime::stopwatch().started());
                 if since.elapsed() > unanswered_limit {
                     let msg = format!(
                         "attn has not answered for {} ({STEP_TIMEOUT_ENV}): {err}. The run's log is {}",

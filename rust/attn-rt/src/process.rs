@@ -516,7 +516,6 @@ pub fn kill_group(leader: &Child) {
 
 /// Asks every process of the group to end, and waits until none is left or `patience` ends. What is left then is killed.
 /// The leader must not have been waited for before.
-#[expect(clippy::disallowed_methods, reason = "it polls processes")]
 pub async fn end_group_gently(leader: &mut Child, patience: impl Future<Output = ()>) {
     let Some(group) = group_of(leader) else {
         return;
@@ -525,7 +524,7 @@ pub async fn end_group_gently(leader: &mut Child, patience: impl Future<Output =
     let emptied = async {
         let _ = leader.wait().await;
         while signal_members(group, 0) {
-            tokio::time::sleep(GROUP_POLL).await;
+            crate::realtime::io_sleep(GROUP_POLL).await;
         }
     };
     tokio::select! {
@@ -588,7 +587,6 @@ fn kill_members(group: i32) -> bool {
 
 /// Waits for a process to end, and until `limit` after that for what reads its pipes: a process that it started can hold them
 /// open. The second answer is None when the reading did not end in time.
-#[expect(clippy::disallowed_methods, reason = "it limits a process")]
 pub async fn drained<E, R>(
     limit: Duration,
     ending: impl Future<Output = E>,
@@ -603,7 +601,7 @@ pub async fn drained<E, R>(
         }
     };
     if read.is_none() {
-        read = tokio::time::timeout(limit, reading).await.ok();
+        read = crate::realtime::io_timeout(limit, reading).await.ok();
     }
     (ended, read)
 }

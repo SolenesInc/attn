@@ -156,11 +156,8 @@ fn execute(args: &[String]) -> i32 {
     }
     let look = block_on(wait(&opts, &gh, cursor));
     let save = |cursor: &Cursor, what: &str| {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "a command is a process of its own, without the daemon's clock"
-        )]
-        let saved = disk(|fs| pr_cursor::save(fs, &dir, &path, cursor, SystemTime::now()));
+        let saved =
+            disk(|fs| pr_cursor::save(fs, &dir, &path, cursor, attn_rt::realtime::cli_now()));
         if let Err(err) = saved {
             errprintln!("pr wait-ready: could not {what} cursor: {err}");
         }
@@ -172,14 +169,10 @@ fn execute(args: &[String]) -> i32 {
 }
 
 /// Looks until there is an outcome, which a passed time limit is too.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a command is a process of its own, without the daemon's clock"
-)]
 async fn wait(opts: &Options, gh: &str, mut cursor: Cursor) -> Look {
     let (ctx, _limit) = CancelCtx::background().with_timeout(opts.timeout);
     loop {
-        let mut look = observe(&ctx, opts, gh, cursor, SystemTime::now()).await;
+        let mut look = observe(&ctx, opts, gh, cursor, attn_rt::realtime::cli_now()).await;
         if !look.outcomes.is_empty() {
             return look;
         }
@@ -190,11 +183,11 @@ async fn wait(opts: &Options, gh: &str, mut cursor: Cursor) -> Look {
             }
         }
         let settles = look.evaluation.settling_until;
-        let settles = settles.and_then(|at| at.duration_since(SystemTime::now()).ok());
+        let settles = settles.and_then(|at| at.duration_since(attn_rt::realtime::cli_now()).ok());
         let pause = settles
             .filter(|left| !left.is_zero())
             .map_or(opts.interval, |left| left.min(opts.interval));
-        if ctx.wait(tokio::time::sleep(pause)).await.is_err() {
+        if ctx.wait(attn_rt::realtime::io_sleep(pause)).await.is_err() {
             look.outcomes = vec![Outcome::Timeout];
             look.unreported = look.cursor.clone();
             return look;

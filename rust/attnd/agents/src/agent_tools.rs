@@ -2,7 +2,6 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock};
-use std::time::Instant;
 
 use attn_asks::reading;
 use attn_foundation::command::{Caller, GuideArgs, LaunchTool, Refusal, SkillArgs, Then};
@@ -352,8 +351,7 @@ impl Daemon {
         let launch = self.launch_tools(&session).await;
         let include_chat_place = is_chat && self.on(&setting::MODULES_ENABLED);
         let server = self.agent_tool_server(&launch, include_chat_place);
-        #[expect(clippy::disallowed_methods, reason = "it times a request, for the log")]
-        let started = Instant::now();
+        let started = attn_rt::realtime::stopwatch();
         let mut after = Vec::new();
         let instructions = || match carries_map {
             true => String::new(),

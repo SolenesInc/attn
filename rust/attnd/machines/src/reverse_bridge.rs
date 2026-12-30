@@ -21,7 +21,6 @@ use attn_rt::{CancelCtx, Clock, files, socket};
 use attn_store::Machine;
 use parking_lot::Mutex;
 use tokio::sync::Notify;
-use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
@@ -94,24 +93,25 @@ pub enum Redial {
     Ended,
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "it finds out that the machine slept, from two clocks that only the machine moves"
-)]
 pub async fn wait_for_redial(
     ctx: &CancelCtx,
     clock: &Clock,
     retry: &Notify,
     delay: Duration,
 ) -> Redial {
-    let (monotonic, wall) = (Instant::now(), std::time::SystemTime::now());
+    let (monotonic, wall) = (
+        attn_rt::realtime::stopwatch(),
+        attn_rt::realtime::wall_now(),
+    );
     let mut timer = clock.new_timer(RETRY_TIMER, delay);
     tokio::select! {
         biased;
         _ = ctx.done() => Redial::Ended,
         () = retry.notified() => Redial::Woke,
         _ = timer.fired() => {
-            let passed = wall.elapsed().unwrap_or_default();
+            let passed = attn_rt::realtime::wall_now()
+                .duration_since(wall)
+                .unwrap_or_default();
             match passed.saturating_sub(monotonic.elapsed()) > delay {
                 true => Redial::Woke,
                 false => Redial::Due,

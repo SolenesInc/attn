@@ -11,7 +11,6 @@ use attn_protocol::{OutpostUpdate, SessionID};
 use attn_rt::CancelCtx;
 use attn_store::Machine;
 use parking_lot::Mutex;
-use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use crate::prelude::*;
@@ -500,10 +499,6 @@ impl Known {
         push.is_some_and(|push| push.view.lock().running)
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "it times a copy over the network, to show its progress"
-    )]
     fn new_push(
         &mut self,
         ctx: CancelCtx,
@@ -515,7 +510,7 @@ impl Known {
             ctx,
             cancel,
             done: CancellationToken::new(),
-            started: Instant::now(),
+            started: attn_rt::realtime::now(),
             view: Mutex::new(PushView {
                 id: id.into(),
                 state,

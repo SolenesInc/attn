@@ -252,11 +252,7 @@ impl SubagentCopy<'_> {
     /// the file it points to keeps its own.
     fn keep_time(&self, name: &str, source: &Metadata) -> io::Result<()> {
         let path = CString::new(self.to.join(name).as_os_str().as_bytes())?;
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "it is the time a file gets, which other programs compare with the time of the machine"
-        )]
-        let accessed = SystemTime::now()
+        let accessed = attn_rt::realtime::wall_now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default();
         let modified_nanos =

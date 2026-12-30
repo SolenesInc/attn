@@ -4,7 +4,7 @@ use std::io;
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use attn_adapters::chatdef::GoesBack;
 use attn_foundation::launchenv::{self, Agent};
@@ -350,15 +350,11 @@ impl Handler {
         }
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "it waits for another program to write a file"
-    )]
     async fn pi_sessions(&self) -> Result<PiSessions, Error> {
         let login = self.chat.host().login_env().await;
         let map = filepath::join(&[launchenv::lookup(&login, "HOME"), PI_SESSIONS]);
         let reading = format!("read Pi's sessions in {map}");
-        let started = Instant::now();
+        let started = attn_rt::realtime::stopwatch();
         loop {
             let at = map.clone();
             let written = files::run(move |fs| fs.read(&at)).await;
@@ -368,7 +364,7 @@ impl Handler {
                 Err(err) if started.elapsed() > PI_REWRITE_TRIPWIRE => {
                     return Err(doing(&reading, err));
                 }
-                Err(_) => tokio::time::sleep(PI_REREAD).await,
+                Err(_) => attn_rt::realtime::io_sleep(PI_REREAD).await,
             }
         }
     }

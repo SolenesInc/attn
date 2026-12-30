@@ -628,10 +628,6 @@ impl Daemon {
         }
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "it gathers the output of a real terminal"
-    )]
     fn flush_phone_terminal_soon(
         self: &Arc<Self>,
         conn: &Arc<PhoneConn>,
@@ -648,7 +644,7 @@ impl Daemon {
         let (d, conn, terminal) = (self.clone(), conn.clone(), terminal.clone());
         self.life.go("homeGatewayFlush", async move {
             if !delay.is_zero()
-                && let Err(_ended) = d.life.ctx().wait(tokio::time::sleep(delay)).await
+                && let Err(_ended) = d.life.ctx().wait(attn_rt::realtime::io_sleep(delay)).await
             {
                 return;
             }

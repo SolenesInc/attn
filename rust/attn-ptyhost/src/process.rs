@@ -3,22 +3,19 @@ use std::time::Duration;
 use attn_machine::procreap::process_alive;
 use attn_machine::run::combined_output;
 use attn_rt::{CancelCtx, files};
-use tokio::time::{Instant, sleep};
 
 pub async fn alive(pid: i32) -> bool {
     files::run(move |fs| process_alive(fs, pid)).await
 }
 
-#[expect(clippy::disallowed_methods, reason = "it limits a process")]
 pub async fn gone_within(pid: i32, limit: Duration, poll: Duration) -> bool {
-    let deadline = Instant::now() + limit;
-    while Instant::now() < deadline {
-        if !alive(pid).await {
-            return true;
-        }
-        sleep(poll).await;
-    }
-    !alive(pid).await
+    attn_rt::realtime::poll_until(
+        limit,
+        poll,
+        || async move { (!alive(pid).await).then_some(()) },
+    )
+    .await
+    .is_some()
 }
 
 /// The processes whose command line, as ps prints it, holds each of the texts.

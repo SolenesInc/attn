@@ -16,7 +16,6 @@ use attn_rt::{CancelCtx, CtxError, files};
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::net::unix::pipe;
 use tokio::process::Child;
-use tokio::time::Instant;
 
 /// A process with no limit still needs one for its start. A year is past every start that ends.
 const NO_LIMIT: Duration = Duration::from_secs(365 * 24 * 60 * 60);
@@ -112,15 +111,15 @@ pub(crate) async fn start(
     }
     let [stdin, stdout, stderr] = pipes;
     made.stdin(stdin).stdout(stdout).stderr(stderr);
-    #[expect(clippy::disallowed_methods, reason = "it limits a process")]
-    let limit = ctx.deadline().map_or(NO_LIMIT, |at| at - Instant::now());
+    let limit = ctx
+        .deadline()
+        .map_or(NO_LIMIT, |at| at - attn_rt::realtime::now());
     let started = attn_rt::process::spawn(limit, made).await;
     started.map_err(|err| format!("fork/exec {program}: {}", os_error(&err)).into())
 }
 
 /// Waits for the process and for what reads its pipes. No answer of the reading means that it did not end within `delay`
 /// after the process.
-#[expect(clippy::disallowed_methods, reason = "it limits a process")]
 pub(crate) async fn finish<R>(
     ctx: &CancelCtx,
     mut child: Child,
@@ -150,7 +149,7 @@ pub(crate) async fn finish<R>(
     if read.is_none() {
         read = match delay {
             None => Some(reading.await),
-            Some(delay) => tokio::time::timeout(delay, reading).await.ok(),
+            Some(delay) => attn_rt::realtime::io_timeout(delay, reading).await.ok(),
         };
     }
     (outcome(&ended, ctx.err().filter(|_| killed)), read)

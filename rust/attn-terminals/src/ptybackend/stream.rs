@@ -71,8 +71,7 @@ impl Stream {
             (self.logf)(format!("worker stream close requested: session={session}"));
             self.done.cancel();
             let detach = to.send(&self.detach_id, METHOD_DETACH, "", &Nothing {});
-            #[expect(clippy::disallowed_methods, reason = "it limits a write to a socket")]
-            let _ = tokio::time::timeout(DETACH_LIMIT, detach).await;
+            let _ = attn_rt::realtime::io_timeout(DETACH_LIMIT, detach).await;
         }
         self.ended.cancelled().await;
     }
@@ -125,10 +124,6 @@ impl Reader {
         }
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "it reports a reader that holds up a real terminal, for the log"
-    )]
     async fn publish(&self, event: OutputEvent, stop: &CancellationToken) -> bool {
         let what = format!(" kind={} seq={}", event.kind(), event.seq());
         let mut waited = false;
@@ -148,7 +143,7 @@ impl Reader {
                     room.send(event);
                     return true;
                 }
-                () = tokio::time::sleep(PUBLISH_WAIT), if !waited => {
+                () = attn_rt::realtime::io_sleep(PUBLISH_WAIT), if !waited => {
                     self.log("publish blocked", &format!("{what} reason=backpressure"));
                     waited = true;
                 }

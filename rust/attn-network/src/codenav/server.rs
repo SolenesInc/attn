@@ -398,22 +398,21 @@ impl Server {
     }
 
     /// Asks the server to exit, and kills it when it does not.
-    #[expect(clippy::disallowed_methods, reason = "it limits a process")]
     pub async fn stop(&self) {
         if self.ready.is_cancelled() {
             let ctx = CancelCtx::background();
             let asking = async {
                 let shutdown = self.conn.call(&ctx, "shutdown", &());
-                let _ = tokio::time::timeout(SHUTDOWN_GRACE, shutdown).await;
+                let _ = attn_rt::realtime::io_timeout(SHUTDOWN_GRACE, shutdown).await;
                 let exit = self.conn.notify("exit", &());
-                let _ = tokio::time::timeout(SHUTDOWN_GRACE, exit).await;
+                let _ = attn_rt::realtime::io_timeout(SHUTDOWN_GRACE, exit).await;
             };
             tokio::select! {
                 () = asking => {}
                 () = self.exited.cancelled() => return,
             }
         }
-        let exited = tokio::time::timeout(SHUTDOWN_GRACE, self.exited.cancelled());
+        let exited = attn_rt::realtime::io_timeout(SHUTDOWN_GRACE, self.exited.cancelled());
         if exited.await.is_err() {
             self.killed.cancel();
             self.exited.cancelled().await;

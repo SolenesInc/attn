@@ -1,6 +1,6 @@
 //! Records of the processes that a daemon started, and the reaping of those that outlived it.
 
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use attn_rt::Clock;
 use attn_rt::files::{self, Fs};
@@ -33,10 +33,6 @@ pub struct Entry {
 }
 
 impl Entry {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "it is when a real process started, read by later processes"
-    )]
     pub fn new(fs: &Fs, id: &str, pid: i32, pgid: i32, command: &[String]) -> Entry {
         Entry {
             version: ENTRY_VERSION,
@@ -45,7 +41,7 @@ impl Entry {
             pgid,
             command: command.into(),
             process_start_time: process_start_time(fs, pid).unwrap_or_default(),
-            started_at: golang::rfc3339(SystemTime::now()),
+            started_at: golang::rfc3339(attn_rt::realtime::wall_now()),
         }
     }
 
@@ -251,14 +247,13 @@ async fn alive(pid: i32) -> bool {
     files::run(move |fs| process_alive(fs, pid)).await
 }
 
-#[expect(clippy::disallowed_methods, reason = "it polls a process")]
 async fn wait_for_gone(clock: &Clock, pid: i32, timeout: Duration) -> bool {
     let mut deadline = clock.new_timer(GONE_DEADLINE_TIMER, timeout);
     while alive(pid).await {
         tokio::select! {
             biased;
             _ = deadline.fired() => return !alive(pid).await,
-            () = tokio::time::sleep(GONE_POLL) => {}
+            () = attn_rt::realtime::io_sleep(GONE_POLL) => {}
         }
     }
     true

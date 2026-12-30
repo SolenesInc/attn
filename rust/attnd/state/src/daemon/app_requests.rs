@@ -38,10 +38,6 @@ impl<R> Default for AppRequests<R> {
 }
 
 impl<R> AppRequests<R> {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "it limits an answer over a socket"
-    )]
     pub async fn ask(
         &self,
         client: &Arc<WsClient>,
@@ -62,7 +58,7 @@ impl<R> AppRequests<R> {
         if !send(&request_id) {
             return unavailable;
         }
-        match tokio::time::timeout(timeout, answered).await {
+        match attn_rt::realtime::io_timeout(timeout, answered).await {
             Ok(Ok(reply)) => reply,
             _ => timed_out,
         }

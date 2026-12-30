@@ -13,7 +13,7 @@ use base64::engine::{GeneralPurpose, GeneralPurposeConfig};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::value::RawValue;
-use tokio::time::{Instant, timeout_at};
+use tokio::time::Instant;
 
 use super::worker::{Session, WorkerBackend};
 use super::{Error, Kind, OutputEvent, observed_at};
@@ -58,13 +58,9 @@ pub(super) async fn answer_to(
 }
 
 /// When a call ends that starts now: where its context ends, or after 5 s for one without a deadline.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "it limits an answer over a socket"
-)]
 pub(super) fn rpc_deadline(ctx: &CancelCtx) -> Instant {
     ctx.deadline()
-        .unwrap_or_else(|| Instant::now() + DEFAULT_RPC_TIMEOUT)
+        .unwrap_or_else(|| attn_rt::realtime::now() + DEFAULT_RPC_TIMEOUT)
 }
 
 fn unanswered(socket: &str) -> ConnError {
@@ -74,10 +70,6 @@ fn unanswered(socket: &str) -> ConnError {
 }
 
 /// One exchange with a host. A cancelled context does not cut it: a request that was sent is waited for.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "it limits an answer over a socket"
-)]
 pub(super) async fn within<T>(
     until: Option<Instant>,
     socket: &str,
@@ -85,8 +77,8 @@ pub(super) async fn within<T>(
 ) -> Result<T, ConnError> {
     match until {
         None => exchange.await,
-        Some(until) if until <= Instant::now() => Err(unanswered(socket)),
-        Some(until) => match timeout_at(until, exchange).await {
+        Some(until) if until <= attn_rt::realtime::now() => Err(unanswered(socket)),
+        Some(until) => match attn_rt::realtime::io_timeout_at(until, exchange).await {
             Ok(done) => done,
             Err(_) => Err(unanswered(socket)),
         },
@@ -94,11 +86,7 @@ pub(super) async fn within<T>(
 }
 
 async fn dial(ctx: &CancelCtx, until: Instant, socket: &str) -> Result<Conn, Error> {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "it limits an answer over a socket"
-    )]
-    let left = until.saturating_duration_since(Instant::now());
+    let left = until.saturating_duration_since(attn_rt::realtime::now());
     let dialed = tokio::select! {
         biased;
         why = ctx.done() => Err(why),
@@ -339,11 +327,7 @@ mod tests {
     #[tokio::test]
     async fn nothing_is_sent_after_the_deadline() {
         let mut sent = false;
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "it is a deadline that has passed"
-        )]
-        let late = within(Some(Instant::now()), "/socket", async {
+        let late = within(Some(attn_rt::realtime::now()), "/socket", async {
             sent = true;
             Ok(())
         });

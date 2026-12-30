@@ -1,5 +1,3 @@
-use std::time::SystemTime;
-
 use attn_foundation::launchcontract::UnattendedLaunchSpec;
 use attn_rt::files::Fs;
 use attn_rt::gojson::is_default;
@@ -44,14 +42,10 @@ pub struct RegistryEntry {
 
 impl RegistryEntry {
     /// An entry of a process that starts now. The caller names the process.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "it is when a real process started, read by later processes"
-    )]
     pub fn starting_now() -> RegistryEntry {
         RegistryEntry {
             version: 1,
-            started_at: golang::rfc3339(SystemTime::now()),
+            started_at: golang::rfc3339(attn_rt::realtime::wall_now()),
             ..RegistryEntry::default()
         }
     }

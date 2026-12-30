@@ -15,7 +15,6 @@ use reqwest::header::{HOST, HeaderMap, HeaderName, HeaderValue, LOCATION};
 use reqwest::redirect::Policy;
 use reqwest::{Method, Request, Response, Url};
 use tokio::sync::{Mutex, OnceCell};
-use tokio::time::Instant;
 use tower_layer::Layer;
 use tower_service::Service;
 
@@ -168,10 +167,6 @@ impl Transport {
         self.gateway.is_some()
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "it limits a request over the network"
-    )]
     pub async fn send(
         &self,
         ctx: &CancelCtx,
@@ -195,14 +190,15 @@ impl Transport {
         if let Some(gateway) = &self.gateway {
             through(gateway, &mut request)?;
         }
-        let deadline = Instant::now() + REQUEST_LIMIT;
+        let deadline = attn_rt::realtime::now() + REQUEST_LIMIT;
         let asked =
             |address: &str| format!("request failed: {} {}", titled(method), quote(address));
         loop {
             let Some(mut again) = request.try_clone() else {
                 return Err(Error::new("create request: its body cannot be sent twice").into());
             };
-            *again.timeout_mut() = Some(deadline.saturating_duration_since(Instant::now()));
+            *again.timeout_mut() =
+                Some(deadline.saturating_duration_since(attn_rt::realtime::now()));
             let sent = CONNECTED.scope(Cell::new(false), async {
                 let answered = client.execute(again).await;
                 (answered, !CONNECTED.with(Cell::get))

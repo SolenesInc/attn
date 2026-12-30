@@ -19,7 +19,6 @@ use attn_rt::{CancelCtx, clock, golang, pausepoint, process, random};
 use parking_lot::Mutex;
 use serde::Serialize;
 use tokio::sync::OwnedMutexGuard;
-use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use super::error::is_retiring_shared_host;
@@ -206,11 +205,10 @@ impl WorkerBackend {
         });
     }
 
-    #[expect(clippy::disallowed_methods, reason = "it limits a process")]
     async fn watch_host(self: &Arc<Self>, monitor: &Arc<Monitor>) {
         let host = &monitor.incarnation;
         let socket = &host.socket_path;
-        let mut unreachable_since: Option<Instant> = None;
+        let mut unreachable_since: Option<attn_rt::realtime::Stopwatch> = None;
         loop {
             let Err(err) = self.follow_host(monitor).await else {
                 return;
@@ -225,7 +223,7 @@ impl WorkerBackend {
                 Ok(false) => return self.host_lost(host).await,
                 Ok(true) => unreachable_since = None,
                 Err(err) => {
-                    let since = *unreachable_since.get_or_insert_with(Instant::now);
+                    let since = *unreachable_since.get_or_insert_with(attn_rt::realtime::stopwatch);
                     if since.elapsed() >= UNREACHABLE_LIMIT {
                         self.logf(format!(
                             "shared PTY host remained unreachable at {socket}: {err}"
@@ -237,7 +235,7 @@ impl WorkerBackend {
             tokio::select! {
                 biased;
                 () = monitor.stop.cancelled() => return,
-                () = tokio::time::sleep(MONITOR_RETRY_INTERVAL) => {}
+                () = attn_rt::realtime::io_sleep(MONITOR_RETRY_INTERVAL) => {}
             }
         }
     }
@@ -266,11 +264,7 @@ impl WorkerBackend {
         let method = ptyhost::METHOD_WATCH_ALL;
         conn.to.send(&request, method, "", &Nothing {}).await?;
         let answer = answer_to(&mut conn.from, &request);
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "it limits an answer over a socket"
-        )]
-        let answer = tokio::time::timeout(WATCH_RESPONSE_TIMEOUT, answer).await;
+        let answer = attn_rt::realtime::io_timeout(WATCH_RESPONSE_TIMEOUT, answer).await;
         let answer = answer.map_err(|_| {
             let limit = golang::duration_string(WATCH_RESPONSE_TIMEOUT);
             Error::new(format!("watch_all handshake timed out after {limit}"))
@@ -719,7 +713,6 @@ impl WorkerBackend {
         Ok(Starting::new(child))
     }
 
-    #[expect(clippy::disallowed_methods, reason = "it limits a process")]
     async fn host_ready(
         self: &Arc<Self>,
         ctx: &CancelCtx,
@@ -729,9 +722,9 @@ impl WorkerBackend {
     ) -> Result<HostRegistry, Error> {
         let pid = starting.pid();
         let stopped = self.tasks.done().clone();
-        let deadline = Instant::now() + SPAWN_READY_TIMEOUT;
+        let deadline = attn_rt::realtime::now() + SPAWN_READY_TIMEOUT;
         let mut last: Option<Error> = None;
-        while Instant::now() < deadline {
+        while attn_rt::realtime::now() < deadline {
             if let Some(why) = ctx.err() {
                 return Err(why.into());
             }
@@ -766,7 +759,7 @@ impl WorkerBackend {
                     let text = format!("shared PTY host exited before ready: {why}: {last}");
                     return Err(Error::new(text));
                 }
-                () = tokio::time::sleep(READY_POLL_INTERVAL) => {}
+                () = attn_rt::realtime::io_sleep(READY_POLL_INTERVAL) => {}
             }
         }
         let last = last.unwrap_or_else(|| Error::new("it recorded another process"));

@@ -10,7 +10,6 @@ use reqwest::Client;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use tokio::sync::{Mutex as Turn, OnceCell};
-use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use super::cloud_relay::{
@@ -455,7 +454,6 @@ impl Link {
     }
 
     /// Keeps the home connected until the context ends. Await it to its end: it waits for the phones it serves.
-    #[expect(clippy::disallowed_methods, reason = "it paces retries of a socket")]
     pub async fn run(self: &Arc<Self>, ctx: &CancelCtx) {
         let mut wait = FIRST_RETRY;
         loop {
@@ -471,7 +469,7 @@ impl Link {
                 "cloudlink: lost the Cloud Relay ({lost}); reconnecting in {after}"
             ));
             self.set_status(State::Connecting, lost).await;
-            if ctx.wait(tokio::time::sleep(wait)).await.is_err() {
+            if ctx.wait(attn_rt::realtime::io_sleep(wait)).await.is_err() {
                 return;
             }
             wait = (wait * 2).min(LAST_RETRY);
@@ -558,11 +556,7 @@ impl Link {
             Err(err) => return (Duration::ZERO, err),
             Ok(dialed) => dialed,
         };
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "it measures how long a socket lasted"
-        )]
-        let began = Instant::now();
+        let began = attn_rt::realtime::stopwatch();
         let (ctx, _guard) = ctx.with_cancel();
         let (session, incoming) = Session::new(self.clone(), socket, push_silent, ctx);
         self.held.lock().session = Some(session.clone());

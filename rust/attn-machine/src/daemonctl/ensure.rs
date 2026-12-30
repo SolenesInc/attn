@@ -183,11 +183,7 @@ impl Ensuring<'_> {
                     Err(NotReady::Failed(why)) => return Err(why),
                     Err(NotReady::LockReleased) => {}
                 }
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "it polls another process, the daemon that starts or stops"
-                )]
-                let waited = self.ctx.wait(tokio::time::sleep(RETRY)).await;
+                let waited = self.ctx.wait(attn_rt::realtime::io_sleep(RETRY)).await;
                 waited.map_err(|ended| format!("wait for {unit} to start the daemon: {ended}"))?;
             }
         }
@@ -250,11 +246,7 @@ impl Ensuring<'_> {
                     }
                 }
             }
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "it polls another process, the daemon that starts or stops"
-            )]
-            let waited = self.ctx.wait(tokio::time::sleep(RETRY)).await;
+            let waited = self.ctx.wait(attn_rt::realtime::io_sleep(RETRY)).await;
             waited.map_err(|ended| format!("wait for competing daemon readiness: {ended}"))?;
         }
     }
@@ -492,11 +484,7 @@ async fn stop_running_daemon(ctx: &CancelCtx, reason: &'static str) -> Result<()
     }
     let (limited, _guard) = ctx.with_timeout(STOP_TIMEOUT);
     while !files::run(pid_lock_available).await? {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "it polls another process, the daemon that starts or stops"
-        )]
-        let waited = limited.wait(tokio::time::sleep(RETRY)).await;
+        let waited = limited.wait(attn_rt::realtime::io_sleep(RETRY)).await;
         waited
             .map_err(|_| format!("timed out waiting for daemon pid {pid} to release its lock"))?;
     }
@@ -558,7 +546,6 @@ async fn socket_is_live() -> bool {
     if path.trim().is_empty() {
         return false;
     }
-    #[expect(clippy::disallowed_methods, reason = "it limits a socket")]
-    let connected = tokio::time::timeout(SOCKET_TIMEOUT, UnixStream::connect(path)).await;
+    let connected = attn_rt::realtime::io_timeout(SOCKET_TIMEOUT, UnixStream::connect(path)).await;
     matches!(connected, Ok(Ok(_)))
 }

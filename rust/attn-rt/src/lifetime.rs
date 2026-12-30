@@ -172,16 +172,12 @@ impl Lifetime {
         self.0.ctx.cancel();
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "it reports tasks that hold up a stop, also under a clock that stands still"
-    )]
     pub async fn wait(&self, logf: impl Fn(&str)) {
         let drained = self.0.tracker.wait();
         tokio::pin!(drained);
         tokio::select! {
             () = &mut drained => return,
-            () = tokio::time::sleep(STRAGGLER_REPORT) => {
+            () = crate::realtime::io_sleep(STRAGGLER_REPORT) => {
                 logf(&format!("daemon stop still waiting after {} on: {}", crate::golang::duration_string(STRAGGLER_REPORT), self.stragglers()));
             }
         }

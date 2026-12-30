@@ -180,11 +180,10 @@ enum Next {
 }
 
 impl Scheduler {
-    #[expect(clippy::disallowed_methods, reason = "it paces output over a socket")]
     fn new(changes: mpsc::UnboundedReceiver<Change>) -> Scheduler {
         Scheduler {
             changes,
-            started: Instant::now(),
+            started: attn_rt::realtime::now(),
             available: BRIDGE_OUTPUT_CREDIT,
             path: OutputPath::default(),
             accounts: HashMap::new(),
@@ -197,13 +196,12 @@ impl Scheduler {
         i64::try_from(self.started.elapsed().as_nanos()).unwrap_or(i64::MAX)
     }
 
-    #[expect(clippy::disallowed_methods, reason = "it paces output over a socket")]
     async fn run(mut self) {
         let mut paced: Option<Instant> = None;
         loop {
             let pause = async {
                 match paced {
-                    Some(at) => tokio::time::sleep_until(at).await,
+                    Some(at) => attn_rt::realtime::io_sleep_until(at).await,
                     None => std::future::pending().await,
                 }
             };
@@ -221,7 +219,7 @@ impl Scheduler {
                 match self.choose() {
                     Next::Grant(at) => self.grant(at),
                     Next::After(wait) => {
-                        paced = Some(Instant::now() + wait);
+                        paced = Some(attn_rt::realtime::now() + wait);
                         break;
                     }
                     Next::Idle => break,

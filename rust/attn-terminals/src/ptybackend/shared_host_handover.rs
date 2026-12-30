@@ -9,7 +9,6 @@ use attn_ptyhost::ptyworker;
 use attn_rt::golang::quote;
 use attn_rt::{CancelCtx, files};
 use parking_lot::Mutex;
-use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use super::link::{DEFAULT_RPC_TIMEOUT, Nothing};
@@ -85,7 +84,6 @@ impl WorkerBackend {
         outcome
     }
 
-    #[expect(clippy::disallowed_methods, reason = "it times a process, for the log")]
     async fn run_handover(
         self: &Arc<Self>,
         ctx: &CancelCtx,
@@ -119,7 +117,7 @@ impl WorkerBackend {
                 target.id
             ))
         })?;
-        let rehearsed = Instant::now();
+        let rehearsed = attn_rt::realtime::stopwatch().started();
         self.rehearse_handover(ctx, &current, &target)
             .await
             .map_err(|err| {
@@ -128,7 +126,7 @@ impl WorkerBackend {
                     current.id, target.id
                 ))
             })?;
-        let started = Instant::now();
+        let started = attn_rt::realtime::stopwatch().started();
         crashpoint::at("shared-handover-before-request").await;
         let handed_over = self.request_handover(ctx, host, &target).await;
         self.close_control(host).await;

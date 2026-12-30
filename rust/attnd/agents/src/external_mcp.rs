@@ -2,7 +2,7 @@
 
 use std::net::SocketAddr;
 use std::sync::{Arc, LazyLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use attn_foundation::buildinfo;
 use attn_foundation::command::{CODE_NOT_ALLOWED, Caller, Client, refuse};
@@ -125,8 +125,7 @@ impl Daemon {
                 return Err(unauthorized(REVOKED));
             }
         }
-        #[expect(clippy::disallowed_methods, reason = "it times a request, for the log")]
-        let started = Instant::now();
+        let started = attn_rt::realtime::stopwatch();
         let (ctx, calling) = (&ctx, &call);
         let run = |tool: String, arguments, _| async move {
             self.call_external_tool(ctx, calling, &tool, arguments)

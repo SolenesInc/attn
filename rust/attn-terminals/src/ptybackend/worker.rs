@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, UNIX_EPOCH};
 
 use attn_foundation::{config::trimmed_env, launchenv::first_executable_path};
 use attn_ptyhost::ptyhost;
@@ -817,7 +817,6 @@ impl WorkerBackend {
         decode(&self.call(ctx, session, method, &Nothing {}).await?)
     }
 
-    #[expect(clippy::disallowed_methods, reason = "it paces retries of a socket")]
     async fn probe_recovery_info(&self, ctx: &CancelCtx, session: &Session) -> Result<(), Error> {
         let mut backoff = RECOVERY_BACKOFF;
         let mut attempt = 1;
@@ -832,7 +831,7 @@ impl WorkerBackend {
             if !is_transient_recovery_error(&err) || attempt == RECOVERY_ATTEMPTS {
                 return Err(err);
             }
-            ctx.wait(tokio::time::sleep(backoff)).await?;
+            ctx.wait(attn_rt::realtime::io_sleep(backoff)).await?;
             backoff *= 2;
             attempt += 1;
         }
@@ -844,11 +843,7 @@ impl WorkerBackend {
     }
 
     fn quarantine(&self, fs: &Fs, path: &str, reason: &str) {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "it only makes the name of a file unlike any other"
-        )]
-        let now = SystemTime::now().duration_since(UNIX_EPOCH);
+        let now = attn_rt::realtime::wall_now().duration_since(UNIX_EPOCH);
         let now = now.unwrap_or_default().as_secs();
         let root = ptyhost::root(&self.cfg.data_root, &self.cfg.daemon_instance_id);
         let name = format!("{}.{reason}.{now}", base(path));

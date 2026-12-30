@@ -7,7 +7,6 @@ use attn_rt::golang::{duration_string, quote, round};
 use attn_rt::{CancelCtx, CtxError};
 use bstr::{BString, ByteSlice};
 use parking_lot::RwLock;
-use tokio::time::Instant;
 
 use super::materialize::authorization_for_git_url;
 use crate::Result;
@@ -267,8 +266,7 @@ pub(super) async fn launch(
     } else {
         ("git", args)
     };
-    #[expect(clippy::disallowed_methods, reason = "it times a process, for the log")]
-    let started = Instant::now();
+    let started = attn_rt::realtime::stopwatch();
     let (output, failure) = process::run(
         &ctx,
         &|| guard.cancel(),

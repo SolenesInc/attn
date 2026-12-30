@@ -504,11 +504,7 @@ async fn run(
                 return;
             };
             engine.take_news(news);
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "it paces a look at work on real disks"
-            )]
-            tokio::time::sleep(every).await;
+            attn_rt::realtime::io_sleep(every).await;
             tokio::select! {
                 _ = events.changed() => {}
                 () = engine.look_again.notified() => {}

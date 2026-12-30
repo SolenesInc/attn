@@ -11,7 +11,6 @@ use attn_rt::files::{self, Fs};
 use attn_rt::golang::text::PathError;
 use attn_rt::golang::{self, compact_json, duration_string, filepath};
 use serde_json::value::RawValue;
-use tokio::time::Instant;
 
 use super::ClaudeHarness;
 use super::harness::CLAUDE_ID;
@@ -218,31 +217,38 @@ pub(super) async fn trust_claude_folder(path: String, folder: String) -> Result<
 struct ConfigLock(String);
 
 impl ConfigLock {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "it waits for a lock file that Claude Code holds"
-    )]
     async fn take(config: &str) -> Result<ConfigLock, String> {
         let lock = format!("{config}.lock");
-        let deadline = Instant::now() + CLAUDE_CONFIG_LOCK_WAIT;
-        loop {
-            let asked = lock.clone();
-            let made = files::outside(move |fs| match fs.create_dir(&asked, 0o700) {
-                Ok(()) => Ok(Some(ConfigLock(asked))),
-                Err(err) if err.kind() == ErrorKind::AlreadyExists => Ok(None),
-                Err(err) => {
-                    let err = PathError::new("mkdir", &asked, err);
-                    Err(format!("lock Claude Code's config: {err}"))
+        let acquired = attn_rt::realtime::poll_until(
+            CLAUDE_CONFIG_LOCK_WAIT,
+            Duration::from_millis(20),
+            || {
+                let asked = lock.clone();
+                async move {
+                    match files::outside(move |fs| match fs.create_dir(&asked, 0o700) {
+                        Ok(()) => Ok(Some(ConfigLock(asked))),
+                        Err(err) if err.kind() == ErrorKind::AlreadyExists => Ok(None),
+                        Err(err) => {
+                            let err = PathError::new("mkdir", &asked, err);
+                            Err(format!("lock Claude Code's config: {err}"))
+                        }
+                    })
+                    .await
+                    {
+                        Ok(Some(held)) => Some(Ok(held)),
+                        Ok(None) => None,
+                        Err(err) => Some(Err(err)),
+                    }
                 }
-            });
-            if let Some(held) = made.await? {
-                return Ok(held);
-            }
-            if Instant::now() > deadline {
+            },
+        )
+        .await;
+        match acquired {
+            Some(result) => result,
+            None => {
                 let limit = duration_string(CLAUDE_CONFIG_LOCK_WAIT);
-                return Err(format!("{lock} stayed held past the {limit} limit"));
+                Err(format!("{lock} stayed held past the {limit} limit"))
             }
-            tokio::time::sleep(Duration::from_millis(20)).await;
         }
     }
 

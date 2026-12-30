@@ -344,7 +344,6 @@ async fn bring_up<T: Server>(
 }
 
 /// Asks again until the server answers, its terminal ends, or the time is up. Zero sets no limit.
-#[expect(clippy::disallowed_methods, reason = "it limits a process")]
 pub async fn poll_ready<T: Server>(
     harness: &T,
     ctx: &CancelCtx,
@@ -368,7 +367,8 @@ pub async fn poll_ready<T: Server>(
         if !running(harness, ctx, terminal).await {
             return Err(waited.exited(last).await);
         }
-        ctx.wait(tokio::time::sleep(DEFAULT_POLL_INTERVAL)).await?;
+        ctx.wait(attn_rt::realtime::io_sleep(DEFAULT_POLL_INTERVAL))
+            .await?;
     }
 }
 
@@ -469,7 +469,6 @@ async fn stop_if_idle<T: Server>(harness: &Arc<T>, server: &Arc<Instance<T::Stat
 
 /// Asks the server's process to end, and kills it after the grace or when attn stops. A grace of zero is the
 /// configuration's.
-#[expect(clippy::disallowed_methods, reason = "it limits a process")]
 pub async fn stop_process<T: Server>(
     harness: &T,
     server: &Arc<Instance<T::State>>,
@@ -513,7 +512,7 @@ pub async fn stop_process<T: Server>(
     tokio::select! {
         biased;
         () = exited.cancelled() => return,
-        () = tokio::time::sleep(grace) => supervisor.logf(&format!(
+        () = attn_rt::realtime::io_sleep(grace) => supervisor.logf(&format!(
             "the server of profile {profile} still ran {} after SIGTERM; killing it",
             duration_string(grace)
         )),

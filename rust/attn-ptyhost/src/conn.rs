@@ -8,7 +8,6 @@ use serde::de::DeserializeOwned;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
-use tokio::time::timeout;
 
 use crate::ptyworker::{RequestEnvelope, ResponseEnvelope};
 
@@ -87,9 +86,8 @@ impl Conn {
         })
     }
 
-    #[expect(clippy::disallowed_methods, reason = "it limits a socket")]
     pub async fn dial_within(limit: Duration, path: &str) -> Result<Conn, ConnError> {
-        match timeout(limit, Conn::dial(path)).await {
+        match attn_rt::realtime::io_timeout(limit, Conn::dial(path)).await {
             Ok(dialed) => dialed,
             Err(_) => {
                 let why = format!("dial unix {path}: i/o timeout");
