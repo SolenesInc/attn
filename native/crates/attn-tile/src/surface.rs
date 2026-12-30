@@ -771,7 +771,7 @@ impl<S: 'static> Walk<'_, S> {
         let el = match props.as_ref().and_then(|p| p.get("drag")) {
             Some(Data::Bool(true)) => kinds::carry(el, &self.place.carried, id),
             _ => match text("file") {
-                Some(path) => crate::files::dragged_out::<S>(el, &self.place.screen, &path),
+                Some(path) => crate::files::dragged_out::<S>(el, &self.place.screen, None, &path),
                 None => el,
             },
         };

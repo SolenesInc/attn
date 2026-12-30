@@ -26,7 +26,7 @@ return {
 	render = function()
 		renders += 1
 		local now = clip:status()
-		local file = chosen or attn.subject() or { path = "/far/clip.mp4" }
+		local file = chosen or attn.subject() or "/far/clip.mp4"
 		return ui.col({ grow = 1, minH = 0, w = "full" }, {
 			ui.col({ key = "room", grow = 1, minH = 0, w = "full" }, {
 				if shows then ui.video({ key = "clip", file = file }) else ui.text("no video"),
@@ -39,7 +39,7 @@ return {
 				button("back", "Back", function() clip:step(-1) end),
 				button("slow", "Slow", function() clip:setSpeed(0.5) end),
 				button("other", "Other", function()
-					chosen = { path = "/far/other.mp4" }
+					chosen = "/far/other.mp4"
 					clip:seek(5)
 					clip:play()
 				end),

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use attn_protocol::{ModuleScreen, ModuleSourceEvent, SettingsUpdatedMessage};
-use attn_testkit::{Target, World};
+use attn_testkit::{HOME_MACHINE_ID, Target, World};
 use serde_json::{Value, json};
 
 use super::file_links::{Shown, follow, linking};
@@ -52,10 +52,8 @@ fn turn_on(world: &mut World) {
 }
 
 fn params(host: Option<&str>, path: &str) -> Value {
-    let mut file = json!({"path": path});
-    if let Some(host) = host {
-        file["machine"] = host.into();
-    }
+    let machine = host.unwrap_or(HOME_MACHINE_ID);
+    let file = json!({"attn": "file", "machine": machine, "path": path});
     json!({"module": "video", "screen": "player", "subject": file})
 }
 
@@ -685,4 +683,30 @@ pub(super) mod on_the_mac {
         press(&mut world, "shift+right");
         assert_eq!(said(&world, "time").as_deref(), Some("0:12 / 0:20"));
     }
+}
+
+#[test]
+fn an_old_untagged_video_tile_asks_to_open_again_without_crashing() {
+    let old_params =
+        json!({"module": "video", "screen": "player", "subject": {"path": "/far/clip.mp4"}});
+    let tile = json!({
+        "type": "tile", "tile_id": "old-video", "tile_kind": "module",
+        "tile_params": old_params.to_string(),
+    });
+    let mut world =
+        super::markdown::start_with_state(tile, attn_protocol::InitialStateMessage::new());
+    turn_on(&mut world);
+    world.settle_until("the old video tile draws", |world| {
+        said(world, "reopen").is_some()
+    });
+    assert_eq!(
+        said(&world, "reopen").as_deref(),
+        Some("Open this video again.")
+    );
+    assert!(
+        world.screen().to_string().contains("Video")
+            && !world.screen().to_string().contains("clip.mp4"),
+        "untagged subject is not guessed as a file title: {}",
+        world.screen()
+    );
 }

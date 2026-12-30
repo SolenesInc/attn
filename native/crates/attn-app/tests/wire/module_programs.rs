@@ -249,7 +249,8 @@ fn link(world: &World, state: &str, reach: &str) {
 
 #[test]
 fn a_tile_whose_program_runs_on_an_outpost_names_it_and_dims_while_nothing_arrives_there() {
-    let subject = serde_json::json!({"machine": "studio-id", "path": "/data/a.csv"});
+    let subject =
+        serde_json::json!({"attn": "file", "machine": "studio-id", "path": "/data/a.csv"});
     let mut world = in_a_tile_for(the_watch_module("tile"), &subject);
     let said = |world: &World| says(world, "tile.module-tile.status");
     link(&world, "stalled", "reachable");
@@ -300,6 +301,47 @@ fn a_tile_whose_program_runs_at_the_home_shows_no_notice_of_an_outpost() {
         notice(world).as_deref() == Some("feed stopped")
     });
     assert_eq!(says(&world, "tile.module-tile.status"), None);
+}
+
+#[test]
+fn link_notice_ignores_untagged_subjects_and_home_files_and_fires_for_tagged_outpost_folders() {
+    let untagged = serde_json::json!({"machine": "studio-id", "path": "/api"});
+    let mut world = in_a_tile_for(the_watch_module("tile"), &untagged);
+    world.daemon.emit(programs(&[("feed", "started")]));
+    link(&world, "lost", "unreachable");
+    world.settle_until("the screen draws", |world| {
+        says(world, "watch.heard").is_some()
+    });
+    assert_eq!(
+        says(&world, "tile.module-tile.status"),
+        None,
+        "untagged path/machine must not trigger outpost link notice"
+    );
+
+    let home_file = serde_json::json!({
+        "attn": "file",
+        "machine": attn_testkit::HOME_MACHINE_ID,
+        "path": "/data/a.csv"
+    });
+    let mut world = in_a_tile_for(the_watch_module("tile"), &home_file);
+    world.daemon.emit(programs(&[("feed", "started")]));
+    link(&world, "lost", "unreachable");
+    world.settle_until("the screen draws", |world| {
+        says(world, "watch.heard").is_some()
+    });
+    assert_eq!(
+        says(&world, "tile.module-tile.status"),
+        None,
+        "home file carrying home_machine_id must not trigger outpost link notice"
+    );
+
+    let folder = serde_json::json!({"attn": "folder", "machine": "studio-id", "path": "/data"});
+    let mut world = in_a_tile_for(the_watch_module("tile"), &folder);
+    world.daemon.emit(programs(&[("feed", "started")]));
+    link(&world, "lost", "unreachable");
+    world.settle_until("outpost folder notice", |world| {
+        says(world, "tile.module-tile.status").as_deref() == Some("studio unreachable")
+    });
 }
 
 fn every_program() -> (String, String, bool) {

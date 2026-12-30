@@ -3366,6 +3366,21 @@ model CallerPaths {
   absent: string[];
 }
 
+// Checks that a path on a machine is a readable folder and returns its clean
+// absolute path (expanding ~).
+@extension("x-on", #[#{ machine: "host" }, #{ here: true }])
+model InspectFolderMessage {
+  cmd: "inspect_folder";
+  host?: string;
+  profile_id: string;
+  path: string;
+}
+
+model InspectFolderResult {
+  path?: string;
+  error?: string;
+}
+
 // Asks the machine that holds the paths which of them it can no longer open,
 // so the home forgets them from recent files.
 @extension("x-on", #[#{ machine: "host" }, #{ here: true }])

@@ -1,7 +1,7 @@
 //! The `ui.video` parts of module screens, on the engine of [`super::videos`]: which ones a window
 //! draws, what their scripts ask, and how each stands.
 
-use attn_client::TileKey;
+use attn_client::{Facts, TileKey};
 use attn_protocol::go_values::PLAYER_FILE_TYPES;
 use attn_tile::{NoVideos, VideoAct, VideoFile, VideoNow, VideoStage};
 use rune::Tx;
@@ -14,9 +14,9 @@ use crate::visibility::SurfaceVisibility;
 
 const LEAP: f64 = 5.0;
 
-fn recording_of(file: &VideoFile) -> Recording {
+fn recording_of(facts: &Facts, file: &VideoFile) -> Recording {
     Recording {
-        host: file.machine.clone(),
+        host: facts.remote_host(file.machine.as_deref()),
         path: file.path.clone(),
     }
 }
@@ -31,7 +31,7 @@ pub(super) fn shown(state: &State, vis: &SurfaceVisibility) -> Vec<Shown> {
     for screen in screens {
         for drawn in state.scripts.videos(&screen).unwrap_or_default() {
             shown.push(Shown {
-                recording: recording_of(&drawn.file),
+                recording: recording_of(&state.facts, &drawn.file),
                 seen: !unseen.contains(&screen),
                 points: drawn.points,
                 place: Place {
@@ -56,7 +56,7 @@ pub(super) fn carry_out(state: &mut State, tx: &mut Tx) {
         if act == VideoAct::OpenElsewhere {
             let drawn = state.scripts.videos(&screen).unwrap_or_default();
             if let Some(part) = drawn.iter().find(|part| part.key == key) {
-                let address = recording_of(&part.file).address();
+                let address = recording_of(&state.facts, &part.file).address();
                 super::open(state, super::Link::in_system_app(address), tx);
             }
             continue;
@@ -163,7 +163,7 @@ pub(crate) fn open(
 pub(crate) fn position(state: &State, screen: &TileKey, file: &ScreenFile) -> Option<f64> {
     let opened = recording_in(file);
     let drawn = state.scripts.videos(screen)?;
-    let part = (drawn.into_iter()).find(|part| recording_of(&part.file) == opened)?;
+    let part = (drawn.into_iter()).find(|part| recording_of(&state.facts, &part.file) == opened)?;
     let place = Place {
         screen: screen.clone(),
         key: part.key,

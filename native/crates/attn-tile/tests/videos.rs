@@ -19,7 +19,7 @@ return {
 		renders += 1
 		local now = clip:status()
 		return ui.col({ grow = 1, w = "full" }, {
-			ui.col({ grow = 1, minH = 0, w = "full" }, { if shows then ui.video({ key = "clip", file = { path = "/tmp/demo.mp4" } }) else ui.text("none") }),
+			ui.col({ grow = 1, minH = 0, w = "full" }, { if shows then ui.video({ key = "clip", file = "/tmp/demo.mp4" }) else ui.text("none") }),
 			ui.row({ w = 212 }, { ui.slider({ key = "position", video = "clip", label = "Position" }) }),
 			ui.row({}, {
 			ui.button({ key = "hide", label = "Hide", onPress = function() shows = not shows end }),
@@ -210,7 +210,7 @@ local clip = attn.video("clip")
 {at_start}
 return {{ render = function()
 	{in_render}
-	return ui.col({{ grow = 1 }}, {{ ui.video({{ key = "clip", file = {{ path = "/tmp/demo.mp4" }} }}) }})
+	return ui.col({{ grow = 1 }}, {{ ui.video({{ key = "clip", file = "/tmp/demo.mp4" }}) }})
 end }}"#
     );
     let mut window = Window::screen("player", &source);
@@ -264,7 +264,7 @@ return {
 	end,
 	render = function()
 		return ui.col({ grow = 1 }, {
-			ui.video({ key = "clip", file = { path = "/tmp/demo.mp4" } }),
+			ui.video({ key = "clip", file = "/tmp/demo.mp4" }),
 			ui.button({ key = "go", label = "Go", onPress = function() attn.everyFrame(true) end }),
 		})
 	end,
@@ -302,7 +302,7 @@ local clip = attn.video("clip")
 return { render = function()
 	local speed = clip:status().speed
 	return ui.col({ grow = 1 }, {
-		ui.video({ key = "clip", file = { path = "/tmp/demo.mp4" } }),
+		ui.video({ key = "clip", file = "/tmp/demo.mp4" }),
 		ui.row({ w = 212 }, {
 			if speed ~= 0.5 then ui.slider({ key = "position", video = "clip", label = "Position", disabled = speed == 2 }) else ui.text("none"),
 		}),
@@ -368,19 +368,27 @@ fn a_failed_video_says_why_and_attns_own_button_tries_again() {
 
 #[test]
 fn a_video_or_its_slider_without_what_it_needs_says_so() {
-    let clip = r#"ui.video({ key = "clip", file = { path = "/tmp/demo.mp4" } })"#;
+    let clip = r#"ui.video({ key = "clip", file = "/tmp/demo.mp4" })"#;
     for (parts, says) in [
         (
-            r#"ui.video({ file = { path = "/a.mp4" } })"#.to_owned(),
+            r#"ui.video({ file = "/a.mp4" })"#.to_owned(),
             "ui.video: needs a key",
         ),
         (
             r#"ui.video({ key = "clip" })"#.to_owned(),
-            "ui.video: needs file, such as attn.subject()",
+            "ui.video: needs file: a File from attn",
         ),
         (
-            r#"ui.video({ key = "clip", file = { path = "demo.mp4" } })"#.to_owned(),
-            "ui.video: needs file.path as a full path",
+            r#"ui.video({ key = "clip", file = { path = "/tmp/demo.mp4" } })"#.to_owned(),
+            "ui.video: needs file: a File from attn",
+        ),
+        (
+            r#"ui.video({ key = "clip", file = { attn = "folder", path = "/tmp/dir", machine = "m-home" } })"#.to_owned(),
+            "ui.video: needs file: a File from attn",
+        ),
+        (
+            r#"ui.video({ key = "clip", file = "demo.mp4" })"#.to_owned(),
+            "ui.video: needs file: a File from attn",
         ),
         (
             format!("{clip}, {clip}"),

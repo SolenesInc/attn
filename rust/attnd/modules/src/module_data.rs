@@ -6,7 +6,9 @@ use attn_foundation::command::{
 };
 use attn_markdown::json::Value;
 use attn_modules::modules;
-use attn_modules::modules::{Change, Manifest, Source, Tree, codes, decode_value, format_path};
+use attn_modules::modules::{
+    Change, Manifest, Source, Tree, codes, decode_value, format_path, rekey_located, stamp_untyped,
+};
 use attn_protocol::{ChangeModuleDataMessage, ModuleDataChangeResult};
 use attn_rt::files::Fs;
 use attn_rt::gojson::Decoded;
@@ -247,6 +249,31 @@ impl Daemon {
         self.modules.data.lock().await.0.clear();
     }
 
+    pub async fn rekey_module_data_host(self: &Arc<Self>, from: &str, to: &str) {
+        let (from, to) = (from.to_owned(), to.to_owned());
+        self.with_module_data(move |d, fs, trees| {
+            if let Err(err) = d.modules.store.rekey_saved(fs, &from, &to) {
+                d.logf(&format!("module data rekey {from} -> {to}: {err}"));
+            }
+            for (key, tree) in trees.0.iter_mut() {
+                let mut changed = Vec::new();
+                for (name, value) in tree.0.iter_mut() {
+                    if rekey_located(value, &from, &to) {
+                        changed.push(holds(name, value));
+                    }
+                }
+                if !changed.is_empty() {
+                    d.to_profile_clients(
+                        &key.profile,
+                        &data_changed(&key.profile, &key.module, changed),
+                    );
+                    d.card_module_changed(&key.module);
+                }
+            }
+        })
+        .await
+    }
+
     /// Fits the data the home holds to a version that declares other names: a name no longer declared, or no longer at the
     /// home, goes, and a saved name newly declared, or read for the first time after a broken version is fixed, comes back
     /// from its file unless it has a value, which the file then gets.
@@ -379,7 +406,10 @@ impl Daemon {
         let target = self.module_data_target(caller, module, path);
         let (profile, manifest, mut change) = target.await?;
         refuse_surface_write(&manifest, &change.path)?;
-        change.value = value;
+        change.value = value.map(|mut value| {
+            stamp_untyped(&mut value, &self.store.machine_id());
+            value
+        });
         let path = change.path.clone();
         let changed = self.with_module_data(move |d, fs, trees| {
             d.change_module_data(fs, trees, &profile, &manifest, |_| Ok(vec![change]))

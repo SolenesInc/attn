@@ -126,6 +126,11 @@ end
 
 local function render()
 	local file = attn.subject()
+	if type(file) ~= "table" or file.attn ~= "file" then
+		return ui.col({ w = "full", h = "full", center = true, pad = 16 }, {
+			ui.words("Open this video again.", { key = "reopen", color = "text-2" }),
+		})
+	end
 	local now = clip:status()
 	local fills = attn.fillsWindow()
 	local keys = {

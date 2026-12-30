@@ -4,7 +4,9 @@ use attn_foundation::command::{Caller, HandlerError, ModuleRunArgs, Then, refuse
 use attn_garden::layouttree::{TILE_KIND_MODULE, tile_leaves};
 use attn_markdown::json::Value;
 use attn_modules::catalog;
-use attn_modules::modules::{Command, Program, Source, When, codes, decode_value};
+use attn_modules::modules::{
+    Command, Program, Source, When, codes, decode_value, located_machines,
+};
 use attn_protocol::{ModuleRunTile, RunModuleCommandMessage};
 use attn_rt::gojson::Raw;
 use attn_rt::golang::{compact_json_unescaped, quote};
@@ -12,7 +14,7 @@ use attn_rt::receive::{Beside, From, Recovery, Rules, within_profile};
 use attn_rt::{CancelCtx, gojson, golang};
 use attn_store::ModuleCommandRun;
 use parking_lot::Mutex;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::value::RawValue;
 use tokio_util::sync::CancellationToken;
 
@@ -80,20 +82,19 @@ pub struct ProgramTile {
     subject: Option<Box<RawValue>>,
 }
 
-/// The subject of a tile that shows a file of an outpost.
-#[derive(Deserialize)]
-struct FileOnOutpost {
-    #[serde(rename = "path")]
-    _path: String,
-    machine: String,
-}
-
 impl ProgramTile {
-    /// The machine that has the tile's file.
-    fn machine(&self) -> String {
-        let subject = self.subject.as_ref();
-        let file = subject.and_then(|subject| serde_json::from_str(subject.get()).ok());
-        file.map_or(AT_HOME.into(), |file: FileOnOutpost| file.machine)
+    fn machine(&self, daemon: &Daemon) -> String {
+        let Some(subject) = self.subject.as_ref() else {
+            return AT_HOME.into();
+        };
+        let Ok(value) = decode_value(subject.get().as_bytes()) else {
+            return AT_HOME.into();
+        };
+        let machines = located_machines(&value);
+        match machines.as_slice() {
+            [only] => daemon.program_machine(only),
+            _ => AT_HOME.into(),
+        }
     }
 }
 
@@ -315,7 +316,9 @@ impl Daemon {
         }
         let of_program = &declared.program;
         let tile = self.run_tile(profile, module, call.tile.as_ref()).await;
-        let machine = tile.as_ref().map_or(AT_HOME.into(), ProgramTile::machine);
+        let machine = tile
+            .as_ref()
+            .map_or(AT_HOME.into(), |tile| tile.machine(self));
         let program = ProgramKey::on(profile, module, of_program, &machine);
         let decl = source.manifest.program_named(of_program);
         let decl = decl.cloned().unwrap_or_default();
@@ -395,7 +398,7 @@ impl Daemon {
         if let Some(subject) = &from.subject {
             return Some(ProgramTile {
                 id: format!("{}/{}", from.desktop_id, from.tile_id),
-                subject: kept_json(&self.located_subject(&subject.to_string())),
+                subject: kept_json(&subject.to_string()),
             });
         }
         let store = self.store.for_profile(profile);
@@ -409,8 +412,16 @@ impl Daemon {
         }
         Some(ProgramTile {
             id: format!("{}/{}", from.desktop_id, leaf.tile_id),
-            subject: kept_json(&self.located_subject(shown.subject.text())),
+            subject: kept_json(shown.subject.text()),
         })
+    }
+
+    pub(crate) fn program_machine(&self, machine: &str) -> String {
+        if self.is_here(machine) {
+            AT_HOME.into()
+        } else {
+            machine.to_owned()
+        }
     }
 
     fn takes_calls(&self, key: &ProgramKey, program: &Program) -> bool {

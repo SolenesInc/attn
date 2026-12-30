@@ -272,6 +272,8 @@ impl Type {
         match self.kind {
             TypeKind::Integer => "an integer".into(),
             TypeKind::List => "a list".into(),
+            TypeKind::File => "the path of a file".into(),
+            TypeKind::Folder => "the path of a folder".into(),
             kind => format!("a {}", kind.text()),
         }
     }

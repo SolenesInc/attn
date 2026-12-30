@@ -5,7 +5,7 @@ use attn_protocol::{
     Session, SettingsUpdatedMessage,
 };
 use attn_testkit::tree::{pane, row};
-use attn_testkit::{Daemon, Target, World};
+use attn_testkit::{Daemon, HOME_MACHINE_ID, Target, World};
 use rune::{Mods, PhysicalInput};
 use serde_json::{Value, json};
 
@@ -25,7 +25,7 @@ return {
 		local children = { ui.text(said, { key = "said" }) }
 		for _, name in { FILES } do
 			table.insert(children, ui.row({ key = "open." .. name, h = 20, role = "button", label = "Open " .. name, onPress = function()
-				local result = attn.run("file.open", { path = "FOLDER/" .. name })
+				local result = attn.run("file.open", { file = "FOLDER/" .. name })
 				runs += 1
 				said = `{runs}: {result.outcome} {result.reason or ""}`
 			end }, { ui.text(name) }))
@@ -188,11 +188,15 @@ fn folder_with(files: &[&str]) -> (tempfile::TempDir, String) {
     (held, folder.to_string_lossy().into_owned())
 }
 
+fn file_subject(machine: &str, path: impl Into<String>) -> Value {
+    json!({"attn": "file", "machine": machine, "path": path.into()})
+}
+
 #[test]
 fn a_csv_opens_in_the_opener_of_its_type_from_a_document_a_terminal_and_a_module() {
     let (_held, folder) = folder_with(&["cities.csv"]);
     let in_screen = |screen: &str| {
-        let subject = json!({"path": format!("{folder}/cities.csv")});
+        let subject = file_subject(HOME_MACHINE_ID, format!("{folder}/cities.csv"));
         json!({"module": "tables", "screen": screen, "subject": subject})
     };
     let mut world = start(&folder, "tables/grid", &["cities.csv"]);
@@ -254,7 +258,7 @@ fn a_document_and_a_module_show_an_executable_in_its_folder_and_never_run_it() {
     for from in [From::Document, From::Terminal, From::Module] {
         let before = docked(&world).len();
         open(&mut world, from, "setup.exe");
-        let subject = json!({"path": format!("{folder}/setup.exe")});
+        let subject = file_subject(HOME_MACHINE_ID, format!("{folder}/setup.exe"));
         assert_eq!(
             docked(&world)[before..],
             [(
@@ -290,19 +294,20 @@ fn a_csv_a_chat_card_opens_shows_in_its_tile_on_the_desktop() {
     world.gesture(|app| app.click(Target::key("open.cities.csv")));
     world.settle();
     let path = format!("{folder}/cities.csv");
-    let opened = json!({"module": "tables", "screen": "grid", "subject": {"path": path}});
+    let opened = json!({"module": "tables", "screen": "grid", "subject": file_subject(HOME_MACHINE_ID, path)});
     assert_eq!(docked(&world), [("module".to_owned(), opened)]);
 }
 
-/// A screen that opens CSV files, whose one row drags `FOLDER/FILE` out and counts its presses.
+/// A screen that opens CSV files, whose one row drags `attn.subject()` (or `FOLDER/FILE`) out and counts its presses.
 const ROW: &str = r#"
 local ui = require("@rune/ui")
+local attn = require("@attn/attn")
 local presses = 0
 return {
 	render = function()
 		return ui.col({ grow = 1, minH = 0 }, {
 			ui.text(`{presses} presses`, { key = "said" }),
-			ui.dragFile({ key = "row", path = "FOLDER/FILE", onPress = function() presses += 1 end }, { ui.text("FILE") }),
+			ui.dragFile({ key = "row", file = attn.subject() or "FOLDER/FILE", onPress = function() presses += 1 end }, { ui.text("FILE") }),
 		})
 	end,
 }
@@ -370,7 +375,7 @@ fn files_dropped_on_a_screen_open_as_attn_open_opens_them_when_it_opens_the_type
     world.gesture(|app| app.runtime.drop_files(both, Some(at)));
     world.settle();
     let in_chart = |name: &str| {
-        let subject = json!({"path": path(name).to_str()});
+        let subject = file_subject(HOME_MACHINE_ID, path(name).to_str().unwrap());
         let params = json!({"module": "tables", "screen": "chart", "subject": subject});
         ("module".to_owned(), params)
     };
@@ -430,14 +435,11 @@ fn a_row_drags_its_file_out_and_a_press_on_it_stays_a_press() {
     let mut missing = start_on_grid(&folder, "gone.csv", opening("csv", "tables/grid"));
     assert!(!drags_out(&mut missing));
 
-    for (machine, drags) in [(None, true), (Some("box"), false)] {
-        let mut subject = json!({"path": format!("{folder}/cities.csv")});
-        if let Some(machine) = machine {
-            subject["machine"] = json!(machine);
-        }
+    for (machine, drags) in [(HOME_MACHINE_ID, true), ("box", false)] {
+        let subject = file_subject(machine, format!("{folder}/cities.csv"));
         let csv = opening("csv", "tables/grid");
         let mut shown = start_on_grid_of(&folder, "cities.csv", csv, Some(subject), |d| d);
-        assert_eq!(drags_out(&mut shown), drags, "the file of {machine:?}");
+        assert_eq!(drags_out(&mut shown), drags, "the file of {machine}");
     }
 }
 
@@ -483,7 +485,7 @@ fn in_grid(subject: Value) -> (String, Value) {
 
 #[test]
 fn a_link_to_a_file_on_an_outpost_opens_the_screen_for_it_there() {
-    let there = json!({"path": "/far/cities.csv", "machine": "box"});
+    let there = file_subject("box", "/far/cities.csv");
     let mut world = linked_on(Some("box"), document(), vec![], |d| d);
     world.gesture(|app| app.click(Target::role("link").name("cities")));
     world.settle();
@@ -503,14 +505,14 @@ local ui = require("@rune/ui")
 local attn = require("@attn/attn")
 return {
 	render = function()
-		return ui.button({ key = "pass", label = "Pass on", onPress = function() attn.run("file.open", attn.subject()) end })
+		return ui.button({ key = "pass", label = "Pass on", onPress = function() attn.run("file.open", { file = attn.subject() }) end })
 	end,
 }
 "#;
 
 #[test]
 fn a_screen_that_passes_its_file_on_opens_it_on_the_machine_it_is_on() {
-    let there = json!({"path": "/far/cities.csv", "machine": "box"});
+    let there = file_subject("box", "/far/cities.csv");
     let params = json!({"module": "passer", "screen": "on", "subject": there.clone()});
     let passer = json!({"type": "tile", "tile_id": "passer", "tile_kind": "module",
         "tile_params": params.to_string()});
@@ -525,11 +527,8 @@ fn a_screen_that_passes_its_file_on_opens_it_on_the_machine_it_is_on() {
 #[test]
 fn a_link_in_a_popped_out_tile_opens_the_screen_in_the_main_window() {
     for (host, subject) in [
-        (None, json!({"path": "/far/cities.csv"})),
-        (
-            Some("box"),
-            json!({"path": "/far/cities.csv", "machine": "box"}),
-        ),
+        (None, file_subject(HOME_MACHINE_ID, "/far/cities.csv")),
+        (Some("box"), file_subject("box", "/far/cities.csv")),
     ] {
         let mut apart = document();
         apart["window"] = json!({"x": 100, "y": 80, "width": 640, "height": 480});
@@ -552,7 +551,7 @@ fn an_app_on_another_machine_than_the_home_opens_files_in_a_module_s_screen() {
     world.settle();
     assert_eq!(
         docked(&world),
-        [in_grid(json!({"path": "/far/cities.csv"}))]
+        [in_grid(file_subject(HOME_MACHINE_ID, "/far/cities.csv"))]
     );
 
     let (_held, folder) = folder_with(&["cities.csv"]);
@@ -567,7 +566,77 @@ fn an_app_on_another_machine_than_the_home_opens_files_in_a_module_s_screen() {
     let file = std::path::PathBuf::from(format!("{folder}/cities.csv"));
     world.gesture(|app| app.runtime.drop_files(vec![file], Some(at)));
     world.settle();
-    let subject = json!({"path": format!("{folder}/cities.csv"), "machine": "mac-1"});
-    assert_eq!(docked(&world), [in_grid(subject)]);
+    let subject = file_subject("mac-1", format!("{folder}/cities.csv"));
+    assert_eq!(docked(&world), [in_grid(subject.clone())]);
     assert!(!drags_out(&mut world));
+
+    let mut local_on_outpost = start_on_grid_of(
+        &folder,
+        "cities.csv",
+        opening("csv", "tables/grid"),
+        Some(subject),
+        away,
+    );
+    assert!(
+        drags_out(&mut local_on_outpost),
+        "a tagged file on this outpost machine drags out"
+    );
+}
+
+#[test]
+fn file_open_and_drag_file_reject_untagged_tables() {
+    let bad_open = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local said = "idle"
+return {
+	render = function()
+		return ui.col({}, {
+			ui.text(said, { key = "said" }),
+			ui.button({ key = "go", label = "Go", onPress = function()
+				local r = attn.run("file.open", { path = "/far/cities.csv" })
+				said = `{r.outcome}: {r.reason or ""}`
+			end }),
+		})
+	end,
+}
+"#;
+    let params = json!({"module": "bad", "screen": "open"});
+    let tile = json!({"type": "tile", "tile_id": "bad", "tile_kind": "module",
+        "tile_params": params.to_string()});
+    let mut world = linked_on(None, document(), vec![tile], |d| d);
+    world.daemon.emit(module("bad", &[("open", bad_open)]));
+    world.settle_until("screen draws", |world| said(world) == "idle");
+    world.gesture(|app| app.click(Target::role("button").name("Go")));
+    world.settle_until("refusal shows", |world| said(world) != "idle");
+    assert!(
+        said(&world).contains("refused") && said(&world).contains("needs file: a File from attn"),
+        "{}",
+        said(&world)
+    );
+    assert!(docked(&world).is_empty());
+
+    let bad_drag = r#"
+local ui = require("@rune/ui")
+return {
+	render = function()
+		return ui.dragFile({ key = "row", file = { path = "/far/cities.csv" } }, { ui.text("x") })
+	end,
+}
+"#;
+    let drag_params = json!({"module": "baddrag", "screen": "row"});
+    let drag_tile = json!({"type": "tile", "tile_id": "baddrag", "tile_kind": "module",
+        "tile_params": drag_params.to_string()});
+    let mut world = linked_on(None, document(), vec![drag_tile], |d| d);
+    world.daemon.emit(module("baddrag", &[("row", bad_drag)]));
+    world.settle_until("dragFile error reported", |world| {
+        world
+            .daemon
+            .sent_of("module_screen_report")
+            .iter()
+            .any(|r| {
+                r.to_string()
+                    .contains("ui.dragFile needs file: a File from attn")
+            })
+    });
 }

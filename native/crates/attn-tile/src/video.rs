@@ -367,18 +367,10 @@ pub(crate) fn bind(lua: &mlua::Lua, attn: &mlua::Table, doors: SharedDoors) -> m
 }
 
 fn file_of(file: Option<Data>) -> Result<VideoFile, String> {
-    let Some(Data::Map(file)) = file else {
-        return Err(
-            "needs file, such as attn.subject() or { path = \"/tmp/demo.mp4\" }".to_owned(),
-        );
-    };
-    let named = |name: &str| file.get(name).and_then(Data::as_str).map(str::to_owned);
-    let path = (named("path").filter(|path| path.starts_with('/')))
-        .ok_or("needs file.path as a full path, such as \"/tmp/demo.mp4\"")?;
-    Ok(VideoFile {
-        machine: named("machine"),
-        path,
-    })
+    crate::files::file_prop(
+        file,
+        "needs file: a File from attn (such as attn.subject()) or a full path on the home, such as \"/tmp/demo.mp4\"",
+    )
 }
 
 fn ask<S: 'static>(

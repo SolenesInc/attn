@@ -22,6 +22,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 pub const CLIENT_TOKEN: &str = "wire-client-token";
 pub const INSTANCE: &str = "wire";
+pub const HOME_MACHINE_ID: &str = "home-machine";
 
 /// A command the app sent, as the daemon read it off the socket.
 pub type Request = Value;
@@ -1163,6 +1164,9 @@ fn initial_state(script: &Script) -> Value {
     state
         .protocol_version
         .get_or_insert_with(|| PROTOCOL_VERSION.into());
+    state
+        .home_machine_id
+        .get_or_insert_with(|| HOME_MACHINE_ID.into());
     message(state)
 }
 

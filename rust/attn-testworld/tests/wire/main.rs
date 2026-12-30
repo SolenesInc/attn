@@ -44,6 +44,7 @@ mod module_messages;
 mod module_programs;
 mod module_screen_reports;
 mod module_store;
+mod module_tagged_subjects;
 mod module_unfinished_command;
 mod outposts;
 mod paused_chat;

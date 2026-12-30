@@ -114,6 +114,40 @@ pub(super) fn notice(state: &State, module: &str, tile: &str, t: &Tokens) -> Opt
     Some(shown.action(start_button).build(t))
 }
 
+fn tagged_machines<'a>(value: &'a serde_json::Value, out: &mut Vec<&'a str>) {
+    match value {
+        serde_json::Value::Array(items) => {
+            for item in items {
+                tagged_machines(item, out);
+            }
+        }
+        serde_json::Value::Object(fields) => {
+            let is_tagged = fields
+                .get("attn")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|kind| matches!(kind, "file" | "folder"))
+                && fields
+                    .get("path")
+                    .and_then(serde_json::Value::as_str)
+                    .is_some_and(|path| path.starts_with('/'));
+            if is_tagged {
+                if let Some(machine) = fields
+                    .get("machine")
+                    .and_then(serde_json::Value::as_str)
+                    .filter(|machine| !machine.is_empty())
+                {
+                    out.push(machine);
+                }
+                return;
+            }
+            for child in fields.values() {
+                tagged_machines(child, out);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// What the tile of `module` says while the link to the outpost that has its `subject`, where the
 /// module's programs run for it, is away.
 pub(super) fn link_notice(
@@ -123,8 +157,15 @@ pub(super) fn link_notice(
 ) -> Option<LinkNotice> {
     let has_programs =
         (facts.module_programs.get(module)).is_some_and(|programs| !programs.is_empty());
-    let machine = subject?.get("machine")?.as_str()?;
-    outpost::link_notice(machine, &facts.outposts).filter(|_| has_programs)
+    if !has_programs {
+        return None;
+    }
+    let mut machines = Vec::new();
+    tagged_machines(subject?, &mut machines);
+    machines
+        .into_iter()
+        .filter(|machine| !facts.is_home_machine(machine))
+        .find_map(|machine| outpost::link_notice(machine, &facts.outposts))
 }
 
 /// The strip under the screen in `tile` that says `notice`.

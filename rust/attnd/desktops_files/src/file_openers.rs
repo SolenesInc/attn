@@ -3,12 +3,13 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use attn_documents::files::Viewer;
+use attn_documents::files::{Error as FileError, Viewer};
 use attn_documents::notebook;
-use attn_foundation::command::HandlerError;
+use attn_foundation::command::{HandlerError, refuse};
 use attn_foundation::{filetypes, setting};
 use attn_garden::layouttree::{TILE_KIND_MODULE, TILE_KIND_NOTEBOOK};
-use attn_protocol::{FileAddress, PathAddress};
+use attn_modules::modules::{AttnKind, LocatedValue, codes};
+use attn_protocol::{FileAddress, InspectFolderMessage, InspectFolderResult, PathAddress};
 use attn_rt::files::outside;
 use attn_rt::golang::{filepath, quote};
 use attn_rt::{CancelCtx, golang};
@@ -183,21 +184,98 @@ impl Daemon {
         }
     }
 
-    /// The machine and the path that the app shows the file under. None when it cannot be read.
-    async fn place_on_outpost(
+    async fn machine_display_label(&self, host: &str) -> String {
+        if self.is_here(host) {
+            return self.name_of_this_machine().await;
+        }
+        if let Ok(machines) = self.machine_names().await
+            && let Some(found) = machines.into_iter().find(|m| m.id == host)
+            && !found.name.is_empty()
+        {
+            return found.name;
+        }
+        host.to_owned()
+    }
+
+    pub async fn placed_file(
         self: &Arc<Self>,
         ctx: &CancelCtx,
         profile: &str,
         host: &str,
         path: &str,
-    ) -> Option<(String, String)> {
-        let at = self.file_address(profile, file_on(host, path)).await.ok()?;
+    ) -> Result<(String, String), HandlerError> {
+        let wire_host = if self.is_here(host) { "" } else { host };
+        let at = self
+            .file_address(profile, file_on(wire_host, path))
+            .await
+            .map_err(|err| HandlerError::from(refuse(codes::BAD_VALUE, err.to_string())))?;
         let by = Viewer {
             profile_id: profile.into(),
         };
         let files = self.addressed_files().await;
-        let file = files.open(ctx, &by, &at).await.ok()?;
-        Some(files.place(&at, &*file)).filter(|(_, path)| !path.is_empty())
+        let file = match files.open(ctx, &by, &at).await {
+            Ok(file) => file,
+            Err(FileError::Unreachable(_)) => {
+                let name = self.machine_display_label(host).await;
+                return Err(refuse(
+                    codes::OFFLINE,
+                    format!("{name} is not connected. Connect it and try again."),
+                )
+                .into());
+            }
+            Err(err) => return Err(refuse(codes::BAD_VALUE, err.to_string()).into()),
+        };
+        let (resolved_host, canonical) = files.place(&at, &*file);
+        if canonical.is_empty() {
+            let name = self.machine_display_label(host).await;
+            return Err(refuse(
+                codes::BAD_VALUE,
+                format!("there is no file at {path} on {name}"),
+            )
+            .into());
+        }
+        Ok((self.machine_id_of(&resolved_host), canonical))
+    }
+
+    pub async fn placed_folder(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        profile: &str,
+        host: &str,
+        path: &str,
+    ) -> Result<(String, String), HandlerError> {
+        let target_host = (!self.is_here(host)).then(|| host.to_owned());
+        let msg = InspectFolderMessage {
+            host: target_host,
+            profile_id: profile.into(),
+            path: path.into(),
+            ..InspectFolderMessage::default()
+        };
+        let found: InspectFolderResult = match self.call(ctx, msg).await {
+            Ok(found) => found,
+            Err(err) => {
+                if !self.is_here(host) {
+                    let name = self.machine_display_label(host).await;
+                    return Err(refuse(
+                        codes::OFFLINE,
+                        format!("{name} is not connected. Connect it and try again."),
+                    )
+                    .into());
+                }
+                return Err(err);
+            }
+        };
+        let shown_path = found.path.as_deref().unwrap_or(path);
+        if let Some(error) = found.error {
+            let name = self.machine_display_label(host).await;
+            let message = match error.as_str() {
+                "not_found" => format!("there is no folder at {shown_path} on {name}"),
+                "not_folder" => format!("{shown_path} on {name} is not a folder"),
+                other => format!("{shown_path} on {name}: {other}"),
+            };
+            return Err(refuse(codes::BAD_VALUE, message).into());
+        }
+        Ok((self.machine_id_of(host), shown_path.to_owned()))
     }
 
     /// Opens the file in the tile that the user or a module chose for its type. False when there is none, or no such file.
@@ -224,17 +302,18 @@ impl Daemon {
             }
             (String::new(), path)
         } else {
-            let found = self.place_on_outpost(ctx, &location.profile, host, &path);
+            let found = self.placed_file(ctx, &location.profile, host, &path);
             match found.await {
-                Some(place) => place,
-                None => return Ok(false),
+                Ok((host, path)) if !path.is_empty() => (host, path),
+                _ => return Ok(false),
             }
         };
         let tile = AgentTile {
             session: location.session.clone(),
             ..self.file_tile(&opener, &host, &path)?
         };
-        self.record_opened_file(&location, &host, &path).await;
+        let record_host = if self.is_here(&host) { "" } else { &host };
+        self.record_opened_file(&location, record_host, &path).await;
         let _opening = self.desktops_files.opening_tiles.lock().await;
         let (desktop, tile) = self.open_agent_tile(location, &tile, false).await?;
         let desktop = desktop.id;
@@ -246,8 +325,9 @@ impl Daemon {
 
     fn file_tile(&self, opener: &str, host: &str, path: &str) -> Result<AgentTile, HandlerError> {
         if opener == TILE_KIND_NOTEBOOK {
+            let record_host = if self.is_here(host) { "" } else { host };
             let shown = NotebookTile {
-                host: host.into(),
+                host: record_host.into(),
                 root: filepath::dir(path),
                 path: filepath::base(path).into(),
             };
@@ -259,10 +339,8 @@ impl Daemon {
             });
         }
         let (module, screen) = parse_module_screen(opener)?;
-        let mut subject = json!({"path": path});
-        if !host.is_empty() {
-            subject["machine"] = host.into();
-        }
+        let machine = self.machine_id_of(host);
+        let subject = LocatedValue::new(AttnKind::File, path, &machine).to_serde_value();
         let requested = json!({"module": module, "screen": screen, "subject": subject});
         let params = self.module_tile_params(&requested.to_string())?;
         let hash = notebook::hash(params.as_bytes());

@@ -169,6 +169,7 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"inject_test_session":              {Placement{LocatorHere, ""}},
 		"inject_test_started_conversation": {Placement{LocatorHere, ""}},
 		"inspect_caller_paths":             {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
+		"inspect_folder":                   {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 		"inspect_path":                     {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 		"join_home":                        {Placement{LocatorHere, ""}},
 		"kept_conversation_forget":         {Placement{LocatorHome, ""}},
@@ -2037,6 +2038,24 @@ func (m InspectCallerPathsMessage) Placement() Placement {
 }
 
 func (m InspectCallerPathsMessage) Locate() string {
+	if m.Host != nil {
+		return string(*m.Host)
+	}
+	return ""
+}
+
+func (InspectFolderMessage) CommandName() string {
+	return "inspect_folder"
+}
+
+func (m InspectFolderMessage) Placement() Placement {
+	if m.Host != nil {
+		return Placement{LocatorMachine, "host"}
+	}
+	return Placement{LocatorHere, ""}
+}
+
+func (m InspectFolderMessage) Locate() string {
 	if m.Host != nil {
 		return string(*m.Host)
 	}

@@ -5,28 +5,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/testworld"
 )
-
-const tablesManifest = `name  = "tables"
-title = "Tables"
-
-[screen.grid]
-script = "tables.luau"
-place  = "tile"
-opens  = ["csv"]
-
-[screen.chart]
-script = "tables.luau"
-place  = "tile"
-opens  = ["csv"]
-`
 
 // openedTile is the tile that attn open of path from s1 puts on the desktop, and false when it goes to one already there.
 func openedTile(t *testing.T, w *world, cli *client.Client, path string) (layoutNode, bool) {
@@ -64,47 +48,6 @@ func assertTile(t *testing.T, w *world, cli *client.Client, path, kind string, p
 	}
 	if again, docked := openedTile(t, w, cli, path); docked {
 		t.Fatalf("open %s again docked %s %s, want its own tile shown", path, again.TileKind, again.TileParams)
-	}
-}
-
-func TestModulesOpenTheFileTypesTheirScreensDeclare(t *testing.T) {
-	requireModuleChecker(t)
-	w := newWorld(t)
-	app, cli := w.App(), w.Client()
-	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
-	path := writeWords(t, filepath.Join(t.TempDir(), "cities.csv"))
-	folder := newModuleFolder(t, cli, "tables")
-	mark := len(app.Log())
-	writeModuleFiles(t, folder, map[string]string{"module.toml": tablesManifest})
-	runFolder(t, cli, "tables")
-	testworld.AwaitSince(app, mark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
-		effective, _ := m.Settings["file_openers.effective"].(string)
-		return strings.HasPrefix(effective, `{"csv":{"opener":"tables/chart","default":"tables/chart","options":["tables/chart","tables/grid","notebook"]}`)
-	})
-	screen := func(name string) map[string]any {
-		return map[string]any{"module": "tables", "screen": name, "subject": map[string]any{"path": path}}
-	}
-
-	assertTile(t, w, cli, path, "module", screen("chart"))
-	setSetting(t, app, "file_openers", `{"csv":"tables/grid"}`)
-	assertTile(t, w, cli, path, "module", screen("grid"))
-	setSetting(t, app, "file_openers", "")
-	if tile, docked := openedTile(t, w, cli, path); docked {
-		t.Fatalf("back on the default, open docked %s %s, want the chart that shows the file", tile.TileKind, tile.TileParams)
-	}
-	setSetting(t, app, "file_openers", `{"csv":"gone/screen"}`)
-	if tile, docked := openedTile(t, w, cli, path); docked {
-		t.Fatalf("with the chosen screen gone, open docked %s %s, want the default", tile.TileKind, tile.TileParams)
-	}
-
-	writeModuleFiles(t, folder, map[string]string{"module.toml": strings.ReplaceAll(tablesManifest, `["csv"]`, `[".CSV"]`)})
-	if code, message := refusedFolder(t, cli, "tables"); code != "bad_manifest" || !strings.Contains(message, "screen.grid: opens") {
-		t.Errorf("opens = [\".CSV\"] was refused with %s %q, want bad_manifest naming the screen", code, message)
-	}
-	writeModuleFiles(t, folder, map[string]string{"module.toml": strings.Replace(tablesManifest, `"tile"`, `"chat"`, 1)})
-	if code, message := refusedFolder(t, cli, "tables"); code != "bad_manifest" || !strings.Contains(message, "opens is only for a tile or sidebar screen") {
-		t.Errorf("opens on a chat screen was refused with %s %q, want bad_manifest saying where opens goes", code, message)
 	}
 }
 

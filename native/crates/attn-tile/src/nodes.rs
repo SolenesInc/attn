@@ -269,35 +269,30 @@ fn drop_on(doors: SharedDoors) -> HostNode {
     .props(|n| matches!(n, "key" | "desktop"))
 }
 
-/// Whether `path` is the file that the screen was opened for, on another machine than the home. The home can have a file
-/// of its own there.
-fn is_on_an_outpost(subject: &Data, path: &str) -> bool {
-    let text = |name| subject.get(name).as_str();
-    text("machine").is_some() && text("path") == Some(path)
-}
-
-/// A script's `ui.dragFile({ key, path, onPress }, { ... })`: its children laid out as `ui.col` lays
-/// them, which the person drags into another app as the file at `path`, or presses.
+/// A script's `ui.dragFile({ key, file, onPress }, { ... })`: its children laid out as `ui.col`
+/// lays them, which the person drags into another app as `file`, or presses.
 fn drag_file<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
     HostNode::new("dragFile", move |args| {
         let key = args.string("key").ok_or("ui.dragFile needs a key")?;
         let key = doors.borrow().part(key);
-        let path = args
-            .string("path")
-            .ok_or("ui.dragFile needs path = the full path of the file it drags out")?
-            .to_owned();
+        let file = crate::files::file_prop(
+            args.data("file"),
+            "ui.dragFile needs file: a File from attn (such as attn.subject()) or a full path on the home, such as \"/tmp/demo.mp4\"",
+        )?;
         let press = args.press_later("onPress");
         let children = std::mem::take(&mut args.children);
         let mut el = col().key(key).children(children);
         if let Some(p) = press {
             el = el.on_press(move |s: &mut S, tx: &mut Tx| p.run(s, tx, vec![]));
         }
-        if is_on_an_outpost(&doors.borrow().subject, &path) {
-            return Ok(el);
-        }
-        Ok(crate::files::dragged_out::<S>(el, &screen, &path))
+        Ok(crate::files::dragged_out::<S>(
+            el,
+            &screen,
+            file.machine.as_deref(),
+            &file.path,
+        ))
     })
-    .props(|n| matches!(n, "key" | "path" | "onPress"))
+    .props(|n| matches!(n, "key" | "file" | "onPress"))
 }
 
 /// A script's `ui.image({ src = "photos/12-345.jpg", w = 240, h = 180, alt = "Photo from Mika" })`:

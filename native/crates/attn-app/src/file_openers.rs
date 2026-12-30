@@ -120,7 +120,7 @@ pub(crate) fn show(
     }
     crate::shell::uncover_tiles(state, tx);
     let (module, screen) = file.opened_in();
-    let subject = file.subject().to_string();
+    let subject = file.subject(&state.facts.home_machine_id).to_string();
     let beside = beside.map(|at| (at.desktop, at.tile));
     match crate::module::show_tile_beside(state, module, screen, Some(&subject), beside, None, tx) {
         Ok(tile) => crate::files::parts::open(state, tile, &file, start, tx),
