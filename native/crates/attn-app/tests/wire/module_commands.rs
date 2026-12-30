@@ -408,3 +408,57 @@ fn a_screen_opens_a_web_address_in_the_browser_tile_the_default_browser_or_as_th
         "nowhere: refused where is tile or system, not window"
     );
 }
+
+const PASS_SUBJECT: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local said = "nothing run"
+return {
+	render = function()
+		return ui.col({ grow = 1, minH = 0 }, {
+			ui.text(said, { key = "said" }),
+			ui.row({ key = "run.compare", h = 20, role = "button", label = "compare", onPress = function()
+				local result = attn.run("compare", { left = attn.subject() })
+				said = "compare: " .. result.outcome
+			end }, { ui.text("compare") }),
+		})
+	end,
+}
+"#;
+
+#[test]
+fn a_screen_hands_its_subject_file_to_a_module_command_unchanged() {
+    let subject = json!({"path": "/far/clip.mp4", "machine": "box"});
+    let module = ModuleSourceEvent {
+        module: "takes".into(),
+        title: "Takes".into(),
+        profile_id: "work".into(),
+        version: 1,
+        files: BTreeMap::from([("clip.luau".to_owned(), PASS_SUBJECT.to_owned())]),
+        screens: vec![ModuleScreen {
+            name: "clip".into(),
+            place: "tile".into(),
+            script: Some("clip.luau".into()),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    };
+    let mut world = super::module_screens::in_a_tile_for(module, &subject);
+    world.settle_until("the clip screen draws", |world| {
+        said(world) == "nothing run"
+    });
+    world.daemon.on("run_module_command", |request| {
+        vec![json!({
+            "event": "run_module_command_result",
+            "request_id": request["request_id"],
+            "success": true,
+            "result": {"module": "takes", "command": "compare", "run_id": request["run_id"], "outcome": "ok"},
+        })]
+    });
+
+    assert_eq!(run(&mut world, "compare"), "compare: ok");
+    let sent = last_sent(&world, "run_module_command");
+    assert_eq!(sent["module"], "takes");
+    assert_eq!(sent["command"], "compare");
+    assert_eq!(sent["args"]["left"], subject);
+}

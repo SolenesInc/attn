@@ -35,6 +35,7 @@ mod late_terminal_state;
 mod mcp;
 mod model_saves;
 mod module_api;
+mod module_command_files;
 mod module_commands;
 mod module_data;
 mod module_lifecycle;

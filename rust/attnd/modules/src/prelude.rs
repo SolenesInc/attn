@@ -12,6 +12,7 @@ pub(crate) use crate::ModulesMethods as _;
 pub(crate) use crate::artifact_comments::DaemonMethods as _;
 pub(crate) use crate::artifact_page::DaemonMethods as _;
 pub(crate) use crate::artifacts::DaemonMethods as _;
+pub(crate) use crate::handed_files::DaemonMethods as _;
 pub(crate) use crate::module_commands::{CommandRunMethods as _, DaemonMethods as _};
 pub(crate) use crate::module_copies::DaemonMethods as _;
 pub(crate) use crate::module_data::DaemonMethods as _;

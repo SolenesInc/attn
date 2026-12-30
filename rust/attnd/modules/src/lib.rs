@@ -3,6 +3,7 @@
 mod artifact_comments;
 mod artifact_page;
 mod artifacts;
+mod handed_files;
 mod module_commands;
 mod module_copies;
 mod module_data;

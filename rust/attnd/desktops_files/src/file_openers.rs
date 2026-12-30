@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use attn_documents::files::Viewer;
+use attn_documents::files::{Error as FileError, Viewer};
 use attn_documents::notebook;
 use attn_foundation::command::HandlerError;
 use attn_foundation::{filetypes, setting};
@@ -183,21 +183,24 @@ impl Daemon {
         }
     }
 
-    /// The machine and the path that the app shows the file under. None when it cannot be read.
-    async fn place_on_outpost(
+    pub async fn placed_file(
         self: &Arc<Self>,
         ctx: &CancelCtx,
         profile: &str,
         host: &str,
         path: &str,
-    ) -> Option<(String, String)> {
-        let at = self.file_address(profile, file_on(host, path)).await.ok()?;
+    ) -> Result<(String, String), FileError> {
+        let path = match path.is_empty() {
+            true => String::new(),
+            false => filepath::clean(path),
+        };
+        let at = self.file_address(profile, file_on(host, &path)).await?;
         let by = Viewer {
             profile_id: profile.into(),
         };
         let files = self.addressed_files().await;
-        let file = files.open(ctx, &by, &at).await.ok()?;
-        Some(files.place(&at, &*file)).filter(|(_, path)| !path.is_empty())
+        let file = files.open(ctx, &by, &at).await?;
+        Ok(files.place(&at, &*file))
     }
 
     /// Opens the file in the tile that the user or a module chose for its type. False when there is none, or no such file.
@@ -224,10 +227,10 @@ impl Daemon {
             }
             (String::new(), path)
         } else {
-            let found = self.place_on_outpost(ctx, &location.profile, host, &path);
+            let found = self.placed_file(ctx, &location.profile, host, &path);
             match found.await {
-                Some(place) => place,
-                None => return Ok(false),
+                Ok((host, path)) if !path.is_empty() => (host, path),
+                _ => return Ok(false),
             }
         };
         let tile = AgentTile {

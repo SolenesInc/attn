@@ -263,11 +263,7 @@ impl Daemon {
             )?;
             return earlier.answer(ctx).await;
         }
-        let by = match is_person(caller) {
-            true => "person",
-            false => "agent",
-        };
-        if let Err(err) = self.hand_over_run(ctx, &source, &run, &call, by).await {
+        if let Err(err) = self.hand_over_run(ctx, &source, &run, &call, caller).await {
             self.settle_command_run(&run, Some(err));
         }
         run.answer(ctx).await
@@ -280,7 +276,7 @@ impl Daemon {
         source: &Source,
         run: &Arc<CommandRun>,
         call: &ModuleCall,
-        caller: &str,
+        caller: &Caller,
     ) -> Result<(), HandlerError> {
         let (declared, RunKey { profile, run_id }) = (&run.command, &run.key);
         let (module, name) = (call.module.as_str(), call.command.as_str());
@@ -308,6 +304,8 @@ impl Daemon {
             args = of.with_luau_empty_lists(args);
             of.check("args", &args).map_err(refused_module)?;
         }
+        self.hand_over_files(ctx, caller, profile, declared, &mut args)
+            .await?;
         let of_program = &declared.program;
         let tile = self.run_tile(profile, module, call.tile.as_ref()).await;
         let machine = tile.as_ref().map_or(AT_HOME.into(), ProgramTile::machine);
@@ -331,13 +329,17 @@ impl Daemon {
             return Err(refuse(codes::NOT_RUNNING, message).into());
         }
         if run.is_recorded() {
+            let by = match is_person(caller) {
+                true => "person",
+                false => "agent",
+            };
             let started = ModuleCommandRun {
                 profile_id: profile.clone(),
                 run_id: run_id.clone(),
                 module: module.into(),
                 command: name.into(),
                 program: of_program.clone(),
-                caller: caller.into(),
+                caller: by.into(),
                 outcome: String::new(),
                 reason: String::new(),
                 result: None,

@@ -725,6 +725,7 @@ fn parse_commands(raw: &RawManifest, manifest: &mut Manifest, problems: &mut Vec
         let result = command.result.as_ref().map(|raw| {
             let (result, bad) = parse_type(&format!("{at}: result"), raw);
             problems.extend(bad);
+            problems.extend(no_file(&format!("{at}: result"), &result));
             result
         });
         manifest.commands.push(Command {
@@ -736,6 +737,11 @@ fn parse_commands(raw: &RawManifest, manifest: &mut Manifest, problems: &mut Vec
             result,
         });
     }
+}
+
+fn no_file(at: &str, declared: &Type) -> Option<String> {
+    let refused = format!("{at}: \"file\" is only for a command's args");
+    declared.takes_files().then_some(refused)
 }
 
 fn inside_type(key: &[String]) -> bool {
@@ -755,6 +761,7 @@ fn parse_events(raw: &RawManifest, manifest: &mut Manifest, problems: &mut Vec<S
         let value = event.value.as_ref().map(|declared| {
             let (value, bad) = parse_type(&format!("{at}: value"), declared);
             problems.extend(bad);
+            problems.extend(no_file(&format!("{at}: value"), &value));
             value
         });
         manifest.events.push(Event {
