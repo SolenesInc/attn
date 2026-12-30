@@ -499,12 +499,14 @@ const NewButton = (h: H, palette: Palette, onPress: AppMessage, disabled: boolea
     })
     .children(h.text.style({ fontSize: 15, fontWeight: '600', color: palette.accent }).children('+ New'))
 
-const Search = (h: H, palette: Palette, words: string) =>
+const searches = (boards: boolean) => (boards ? 'Search notes and boards by name' : 'Search notes by name')
+
+const Search = (h: H, palette: Palette, words: string, boards: boolean) =>
   h.input
     .key('search')
     .value(words)
-    .placeholder('Search notes by name')
-    .prop('accessibilityLabel', 'Search notes by name')
+    .placeholder(searches(boards))
+    .prop('accessibilityLabel', searches(boards))
     .prop('placeholderTextColor', palette.muted)
     .prop('autoCapitalize', 'none')
     .prop('autoCorrect', false)
@@ -665,6 +667,7 @@ export const Notebook = Native.component({
     const away = absence(home, recent !== null || folder !== null)
     const waits = away === null ? 'Loading…' : null
     const boards = model.boards?.pairingId === id ? model.boards.boards : null
+    const named = home.board && words !== '' ? boardsNamed(boards ?? [], words) : []
     const items =
       words === ''
         ? [
@@ -682,15 +685,18 @@ export const Notebook = Native.component({
             ),
             ...folderItems(folder, waits, 'Folders and files'),
           ]
-        : section(
-            'found',
-            null,
-            found,
-            away === null ? 'Searching…' : null,
-            `No note has “${found?.asked}” in its name.`,
-            'More notes match. Add a word to find the one you want.',
-            lineAnywhere,
-          )
+        : [
+            ...(home.board ? boardItems(named, true, waits, model.editedBoard, model.boardError) : []),
+            ...section(
+              'found',
+              named.length === 0 ? null : 'Notes',
+              found,
+              away === null ? 'Searching…' : null,
+              `No note has “${found?.asked}” in its name.`,
+              'More notes match. Add a word to find the one you want.',
+              lineAnywhere,
+            ),
+          ]
     return Page(
       h,
       owner,
@@ -704,7 +710,7 @@ export const Notebook = Native.component({
               ? NewButton(h, palette, AppMessage.PressedNewBoard({ pairingId: id }), away !== null)
               : null,
             Choices(h, owner, palette, id),
-            Search(h, palette, model.words),
+            Search(h, palette, model.words, home.board),
             away === null ? null : Line(h, palette.muted, away).key('away').prop('testID', 'notebook-away'),
             UnsentComments(h, owner, palette, [home], ({ notebook }) => notebook !== undefined),
           ),
@@ -719,6 +725,12 @@ export const Notebook = Native.component({
     )
   },
 })
+
+/** The boards with every one of `words` in their name. */
+const boardsNamed = (boards: ReadonlyArray<Board>, words: string) => {
+  const sought = words.toLowerCase().split(/\s+/)
+  return boards.filter(({ name }) => sought.every((word) => name.toLowerCase().includes(word)))
+}
 
 const latestShown = 10
 

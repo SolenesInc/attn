@@ -344,8 +344,8 @@ The **Notebook** tab shows the notes and files in the paired profile's Notebook.
 When the Board is on, the tab lists your [boards](#draw-on-the-board) first.
 Then come the ten notes that changed last, and then the folders and files.
 
-- To find a note, type part of its name, title or folder in **Search notes by
-  name**. The search does not read the text inside notes.
+- To find a note, type part of its name, title or folder in the search field. It
+  also finds boards by name. The search does not read the text inside notes.
 - Tap a folder to list it, or a note or file to open it. Links to other notes
   open on the phone, and **Back** returns through the notes you came from.
 - A picture in a note shows as a link with its name. Tap it to see the picture.

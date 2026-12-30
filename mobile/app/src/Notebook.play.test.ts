@@ -345,6 +345,21 @@ describe('the Notebook on the phone', () => {
     ),
   )
 
+  it.effect('finds a board by its name beside the notes, and changes it there', () =>
+    onNotebook((w) =>
+      Effect.gen(function* () {
+        yield* w.home(personal).sessions([], [], [], true)
+        yield* w.home(personal).moduleChanged(keptBoards(5))
+        yield* w.type(textbox('Search notes and boards by name'), '5 BOARD')
+        assert.deepStrictEqual(yield* w.texts(testId('notebook-board')), ['Board 51m'])
+        yield* w.press(role('button', 'Options of Board 5'))
+        yield* w.expect(role('button', 'Delete')).toExist()
+        yield* w.type(textbox('Search notes and boards by name'), 'planet')
+        yield* w.expect(testId('notebook-board')).toBeAbsent()
+      }),
+    ),
+  )
+
   it.effect('renames a board in the list, and says when its home did not', () =>
     onNotebook((w) =>
       Effect.gen(function* () {
