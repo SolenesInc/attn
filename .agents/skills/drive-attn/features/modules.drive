@@ -936,8 +936,11 @@ drive "Undo on the Board takes back what the user drew, but not what an agent ad
   exits 0
   BOARD=tile.tile-module-draw-board
   press "$BOARD:first"
-  drawn() { ./attn module data get draw '["items","my-first-board"]' --json 2> /dev/null | jq -c '.value // {} | with_entries(.value |= (.text // "")) | to_entries | map("\(.key):\(.value)") | sort'; }
-  put() { ./attn module data put draw "[\"items\",\"my-first-board\",\"$1\"]" "$2" > /dev/null 2>&1; }
+  opened() { ./attn module data get draw '["last","board"]' --json 2> /dev/null | jq -r '.value // ""'; }
+  _until eval '[ -n "$(opened)" ]' || _fail "no board opened"
+  FIRST=$(opened)
+  drawn() { ./attn module data get draw "[\"items\",\"$FIRST\"]" --json 2> /dev/null | jq -c '.value // {} | with_entries(.value |= (.text // "")) | to_entries | map("\(.key):\(.value)") | sort'; }
+  put() { ./attn module data put draw "[\"items\",\"$FIRST\",\"$1\"]" "$2" > /dev/null 2>&1; }
   press "$BOARD:tool-box"
   drag "$BOARD:sheet" 160 80
   becomes '["box-1:"]' drawn

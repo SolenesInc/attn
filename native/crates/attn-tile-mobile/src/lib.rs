@@ -98,7 +98,8 @@ pub struct Phone {
     picture: PictureOfScreen,
     /// What the screen is to do once it runs and has its module's data, for its script's `action`.
     act: Option<String>,
-    has_data: bool,
+    /// The modules whose data arrived, which can be before the screen itself does.
+    heard: HashSet<String>,
 }
 
 impl Phone {
@@ -133,7 +134,7 @@ impl Phone {
             seeds: Seeds::default(),
             picture: PictureOfScreen::default(),
             act: None,
-            has_data: false,
+            heard: HashSet::new(),
         }
     }
 
@@ -161,7 +162,9 @@ impl Phone {
     }
 
     fn act(&mut self, tx: &mut Tx) {
-        if !(self.shown && self.has_data && self.scripts.runs(&())) {
+        let has_data =
+            (self.module.as_ref()).is_some_and(|module| self.heard.contains(&module.name));
+        if !(self.shown && has_data && self.scripts.runs(&())) {
             return;
         }
         if let Some(action) = self.act.take() {
@@ -382,8 +385,7 @@ impl Phone {
         if !changes.is_empty() {
             self.scripts.apply(changes);
         }
-        let module = self.module.as_ref();
-        self.has_data |= module.is_some_and(|module| fed["module"] == module.name.as_str());
+        self.heard.extend(fed["module"].as_str().map(str::to_owned));
     }
 
     /// Takes the subject of an ask that came to be open or answered, or none once it is not.

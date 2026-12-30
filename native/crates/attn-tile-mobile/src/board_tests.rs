@@ -609,6 +609,29 @@ fn a_board_picked_on_the_phone_opens_and_becomes_the_last_one_opened() {
 }
 
 #[test]
+fn a_new_board_opens_though_the_data_came_before_the_screen() {
+    let mut view = View::new(LayerHost::new(spec(), Phone::new(false, 2.0), IPAD));
+    let fed = json!({"module": "draw", "reset": true, "changes": two_boards()});
+    view.feed(&fed.to_string()).unwrap();
+    let subject = r#"{"hand":true,"new":true}"#;
+    view.set_module("draw", "board.luau", &board_files(), subject)
+        .unwrap();
+    view.act("new:Wed 30 Dec, 21:45");
+    view.set_fits(false, false);
+    view.shown(true);
+    let mut board = Board {
+        view,
+        items: Default::default(),
+        made: Vec::new(),
+        wrote: Vec::new(),
+        wanted: Vec::new(),
+    };
+    board.rest();
+    let id = board.wanted[0][1].as_str().unwrap();
+    assert!(id.starts_with("wed-30-dec-21-45-"), "{id}");
+}
+
+#[test]
 fn a_new_board_from_the_phone_is_kept_with_its_first_stroke_and_leaves_nothing_before() {
     let mut board = Board::opened_about(json!({}), r#"{"hand":true,"new":true}"#);
     board.view.act("new:Wed 30 Dec, 21:45");
