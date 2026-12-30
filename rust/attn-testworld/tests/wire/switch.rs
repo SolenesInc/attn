@@ -135,8 +135,7 @@ fn a_switch_that_takes_each_daemon_with_it_ends_as_failed_and_the_chat_goes_on_w
     w.app().pick_harness(&chat, OPENCODE);
     w.await_crash();
     for _ in 1..RESTARTS_THAT_GIVE_A_TASK_UP {
-        w.start_crashing_at("chat-switch-left");
-        w.await_crash();
+        w.start_into_crash("chat-switch-left");
     }
     w.start();
     let app = w.app();

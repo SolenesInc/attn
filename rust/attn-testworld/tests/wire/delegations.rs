@@ -82,8 +82,7 @@ fn a_failed_delegation_stopped_at(point: &str) {
     w.await_crash();
     fs::remove_dir_all(&worktree).unwrap();
     fs::write(&worktree, "in the way").unwrap();
-    w.start_crashing_at(point);
-    w.await_crash();
+    w.start_into_crash(point);
     fs::remove_file(&worktree).unwrap();
 
     w.start();

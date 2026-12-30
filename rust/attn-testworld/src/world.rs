@@ -40,6 +40,10 @@ const LOGIN_SHELL: &str = "#!/bin/sh\n[ \"$1\" = -l ] && shift\nexec /bin/sh \"$
 
 static REAL_TMP: LazyLock<PathBuf> = LazyLock::new(|| fs::canonicalize("/tmp").unwrap());
 
+fn crashing_at(point: &str) -> (String, String) {
+    ("ATTN_CRASH_AT".into(), point.into())
+}
+
 /// The built programs, by the variables with which `scripts/testworld.sh` and the Go tests name them.
 struct Programs {
     attn: PathBuf,
@@ -245,6 +249,11 @@ impl World {
     }
 
     fn start_with_vars(&mut self, more: &[(String, String)]) {
+        self.launch_with_vars(more);
+        self.daemon.as_ref().unwrap().await_ready();
+    }
+
+    fn launch_with_vars(&mut self, more: &[(String, String)]) {
         assert!(self.daemon.is_none(), "the daemon runs already");
         self.pauses.begin_run();
         let vars = [&self.vars, more].concat();
@@ -273,12 +282,14 @@ impl World {
     /// `crashpoint::at`. Follow the step that leads there with [`World::await_crash`].
     pub fn restart_crashing_at(&mut self, point: &str) {
         self.stop();
-        self.start_crashing_at(point);
+        self.start_with_vars(&[crashing_at(point)]);
     }
 
-    /// [`World::restart_crashing_at`] for a daemon that is down.
-    pub fn start_crashing_at(&mut self, point: &str) {
-        self.start_with_vars(&[("ATTN_CRASH_AT".into(), point.into())]);
+    /// Starts a daemon that goes on to the crash point with work that the last one left, and waits until it has died
+    /// there. That can be before it is ready.
+    pub fn start_into_crash(&mut self, point: &str) {
+        self.launch_with_vars(&[crashing_at(point)]);
+        self.await_crash();
     }
 
     /// Waits until the daemon has died at its crash point. The terminals live on, and [`World::start`] starts the next

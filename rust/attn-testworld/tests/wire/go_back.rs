@@ -59,8 +59,7 @@ fn give_up_going_back(w: &mut World, chat: &str) -> App {
     w.app().go_back_in_chat(chat, "first", "another way");
     w.await_crash();
     for _ in 1..RESTARTS_THAT_GIVE_A_TASK_UP {
-        w.start_crashing_at("chat-going-back");
-        w.await_crash();
+        w.start_into_crash("chat-going-back");
     }
     w.start();
     let app = w.app();

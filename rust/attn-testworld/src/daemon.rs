@@ -19,6 +19,7 @@ const FREE_DESCRIPTOR: i32 = 10;
 
 pub struct Daemon {
     pub pid: u32,
+    said: Receiver<Option<io::Result<String>>>,
     exited: Receiver<ExitStatus>,
     lifeline: Option<File>,
 }
@@ -32,7 +33,7 @@ impl Drop for Daemon {
 }
 
 impl Daemon {
-    /// Starts the daemon and returns once it says that it is ready.
+    /// Starts the daemon. Follow with [`Daemon::await_ready`], unless it dies at a crash point that it can reach before.
     pub fn start(
         program: &Path,
         dir: &Path,
@@ -77,14 +78,19 @@ impl Daemon {
         thread::spawn(move || told.send(child.wait().unwrap()));
         let (told, said) = channel();
         thread::spawn(move || told.send(BufReader::new(ready).lines().next()));
-        let said = said.recv_timeout(HANG_GUARD).expect("the daemon's start");
-        let said = said.map(|line| line.unwrap_or_default());
-        assert_eq!(said.as_deref(), Some("ready"), "the daemon's start");
         Daemon {
             pid,
+            said,
             exited,
             lifeline: Some(holder),
         }
+    }
+
+    pub fn await_ready(&self) {
+        let said = self.said.recv_timeout(HANG_GUARD);
+        let said = said.expect("the daemon's start");
+        let said = said.map(|line| line.unwrap_or_default());
+        assert_eq!(said.as_deref(), Some("ready"), "the daemon's start");
     }
 
     pub fn await_crash(self) {
