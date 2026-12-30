@@ -546,10 +546,16 @@ func TestAnAnswerStartsARestedClaudeChatOnAnOutpostAfterAnUpdateFromABuildThatLo
 	sendToChat(t, pair.App, session, "words-1", "find the flaky test")
 	pair.Outpost.HeadlessTask().Answer("found it")
 	pair.Outpost.AwaitArmed(harness.ChatIdleTimer)
+	lost := pair.App.EventCount()
+	pair.Disconnect()
+	outpostReachSince(pair.App, lost, "outpost", protocol.OutpostReachUnreachable)
 	pair.Outpost.Advance(15 * time.Minute)
 	<-rested
-	pair.Home.Advance(15 * time.Minute)
-	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
+	back := pair.App.EventCount()
+	pair.Reconnect()
+	redialed := pair.Home.FireTimers(bridge.RetryTimer)
+	outpostReachSince(pair.App, back, "outpost", protocol.OutpostReachReachable)
+	redialed()
 
 	answerAnAskAcrossAnUpdateFrom(t, pair, session, mirrorThatLostWhatChatsWereDoing)
 	if got := pair.Outpost.HeadlessTask().Prompt; !strings.Contains(got, "Answer: Postgres") {
