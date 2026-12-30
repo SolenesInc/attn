@@ -208,9 +208,7 @@ impl Delivery {
                 self.id.domain.as_str(),
                 "user-conversation" | "chat-compact"
             );
-        is_client
-            .then(|| self.id.key())
-            .filter(|key| !key.is_empty())
+        is_client.then(|| self.id.key())
     }
 
     fn input(&self, pending_approval: bool, asked_in_turn: bool) -> Input {

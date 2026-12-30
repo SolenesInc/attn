@@ -540,15 +540,6 @@ impl Daemon {
             _ => ModelGiven::Picked,
         };
         if model_given == ModelGiven::Picked && (leaves || !to.model.is_empty()) {
-            let facts = self.adapter(&to.harness, Kind::Chat)?.facts();
-            if !to.model.is_empty() && !facts.options.model_pin {
-                let name = self.harness_display_name(&to.harness);
-                let words = format!("{name} does not support switching models in a chat");
-                let err: PartError = refuse(REFUSAL_INVALID_INPUT, words).into();
-                return self
-                    .refuse_chat_request(session, request, RequestCommand::Model, err)
-                    .await;
-            }
             let model = self.chat_launch_model(ctx, session, &to.harness, &to.model);
             to.model = match model.await {
                 Ok(model) => model.into(),

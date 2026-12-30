@@ -1709,4 +1709,35 @@ async fn stored_requests_settle_cross_harness_switch_and_go_back() {
             .contains("could not restore files"),
         "{failed_gb:?}"
     );
+
+    let settled_again = Input {
+        id: "user-conversation:req-gb-settled-again".into(),
+        text: "branch again".into(),
+        go_back: Some(GoBack {
+            to: first_place,
+            request_id: "req-gb-fail".into(),
+            ..GoBack::default()
+        }),
+        ..Input::default()
+    };
+    chat.commit(Batch {
+        inputs: vec![InputChange::Take(Box::new(settled_again.clone()))],
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    chat.commit(stays(&settled_again, "a later reason", 16))
+        .await
+        .unwrap();
+    let unchanged_gb = chat.request("req-gb-fail").await.unwrap().unwrap();
+    assert_eq!(unchanged_gb.status, RequestStatus::Failed);
+    assert!(
+        unchanged_gb
+            .failure
+            .as_ref()
+            .unwrap()
+            .details
+            .contains("could not restore files"),
+        "{unchanged_gb:?}"
+    );
 }

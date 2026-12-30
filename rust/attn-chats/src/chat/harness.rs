@@ -739,9 +739,6 @@ impl ChatConversation {
         if is_client && let Some(existing) = chat.log.request(&input.request_id).await? {
             return Ok(self.custody_of(&existing, TurnUse::Queue));
         }
-        if input.go_on_from.is_some() && self.knows(&chat, &input).await? {
-            return Ok(self.taken(TurnUse::Queue));
-        }
         if let Some(refused) = self.refused(ctx, &chat, &input).await? {
             return self
                 .refuse_custody(
@@ -828,12 +825,6 @@ impl ChatConversation {
         }
     }
 
-    /// Whether the chat took the input before.
-    async fn knows(&self, chat: &Chat, input: &Input) -> Result<bool, Error> {
-        let mut known = chat.log.inputs_with_prefix(&input.id).await?.into_iter();
-        Ok(known.any(|known| known.id == input.id))
-    }
-
     /// Goes on from a place that the live branch does not end with.
     async fn go_on(
         &self,
@@ -846,12 +837,12 @@ impl ChatConversation {
         let request_id = input.request_id.clone();
         let refusal = if !chat.keeps_branches().await {
             Some(no_place(from.place).into())
-        } else if let Err(err) = chat.log.require_way(from.place).await {
-            Some(for_the_person(err))
-        } else if from.restore_files
-            && let Err(err) = chat.preview_files(ctx, from.place).await
-        {
-            Some(err)
+        } else if from.restore_files {
+            if let Err(err) = chat.log.require_way(from.place).await {
+                Some(for_the_person(err))
+            } else {
+                chat.preview_files(ctx, from.place).await.err()
+            }
         } else {
             None
         };
@@ -866,10 +857,7 @@ impl ChatConversation {
                 )
                 .await;
         }
-        if input.comes_back {
-            chat.return_words().await;
-        }
-        chat.clear_start_refusal();
+        let comes_back = input.comes_back;
         let asked = chatlog::GoBack {
             to: from.place,
             request_id: from.request_id,
@@ -887,16 +875,16 @@ impl ChatConversation {
             ask: input.ask,
             shown: input.shown,
             go_back: Some(asked),
-            comes_back: input.comes_back,
+            comes_back,
             ..chatlog::Input::default()
         };
         let request = is_client.then(|| AdmitRequest::pending(&request_id, RequestCommand::Send));
-        match chat
-            .keep_go_back(ctx, input, request, send_anyway)
-            .await
-            .map_err(for_the_person)
-        {
-            Err(err) if cause::<CannotGoBack>(&*err).is_some() => {
+        match chat.keep_go_back(ctx, input, request, send_anyway).await {
+            Err(err)
+                if cause::<CannotGoBack>(&*err).is_some()
+                    || cause::<CannotGoOn>(&*err).is_some() =>
+            {
+                let err = for_the_person(err);
                 self.refuse_custody(
                     chat,
                     is_client,
@@ -906,8 +894,16 @@ impl ChatConversation {
                 )
                 .await
             }
-            Ok(outcome) => Ok(self.custody_of(outcome.request(), TurnUse::Queue)),
-            Err(err) => Err(err),
+            Ok(outcome) => {
+                if !outcome.is_existing() {
+                    if comes_back {
+                        chat.return_words().await;
+                    }
+                    chat.clear_start_refusal();
+                }
+                Ok(self.custody_of(outcome.request(), TurnUse::Queue))
+            }
+            Err(err) => Err(for_the_person(err)),
         }
     }
 
