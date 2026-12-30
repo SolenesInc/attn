@@ -728,3 +728,94 @@ fn messages_sent_in_a_pop_out_survive_handover_from_the_main_window() {
         "pop-out's in-flight send keeps its original request_id across non-empty handover"
     );
 }
+
+#[test]
+fn a_pop_out_send_retried_from_main_after_a_profile_switch_gets_its_reply_in_main() {
+    let (held, data) = (Drafts::default(), tempfile::tempdir().unwrap());
+    let base = chat_state(chat_session(None));
+    let work_profile = base.profiles.as_ref().unwrap()[0].clone();
+    let work_desktop = base.desktops.clone().unwrap();
+    let side_profile = Profile {
+        id: "side".into(),
+        name: "Side".into(),
+        current_desktop_id: "side-d1".into(),
+        revision: 1,
+        ..Profile::default()
+    };
+    let daemon = Daemon::scripted();
+    let mut world = launch_with(daemon, &held, data.path(), chat_session(None), |state| {
+        InitialStateMessage {
+            profiles: Some(vec![work_profile.clone(), side_profile.clone()]),
+            ..state
+        }
+    });
+    world.daemon.answer_in_turn(
+        "chat_send",
+        [
+            Answer::Hold,
+            Answer::Reply(talked()),
+            Answer::Reply(talked()),
+        ],
+    );
+
+    let window = pop_out(&mut world);
+    world.tile_gesture(&window, |app| {
+        app.click(Target::key("tile.c.chat.composer"));
+        app.type_text("pop M1");
+    });
+    world.tile_gesture(&window, |app| app.click(Target::key("tile.c.chat.send")));
+    world.settle();
+    world.tile_gesture(&window, |app| {
+        app.click(Target::key("tile.c.chat.composer"));
+        app.type_text("pop M2");
+    });
+    world.tile_gesture(&window, |app| app.click(Target::key("tile.c.chat.send")));
+    world.settle();
+
+    let before = world.daemon.sent_of("chat_send");
+    assert_eq!(before.len(), 1);
+    let r1 = before[0]["request_id"].clone();
+
+    world.daemon.emit(message(ProfileArrangementChangedMessage {
+        profile: side_profile,
+        desktops: vec![Desktop {
+            id: "side-d1".into(),
+            profile_id: "side".into(),
+            ..Desktop::default()
+        }],
+        ..ProfileArrangementChangedMessage::new()
+    }));
+    world.daemon.emit(message(SessionsUpdatedMessage {
+        sessions: Some(Vec::new()),
+        ..SessionsUpdatedMessage::new()
+    }));
+    world.settle();
+
+    world.daemon.emit(message(ProfileArrangementChangedMessage {
+        profile: work_profile,
+        desktops: work_desktop,
+        ..ProfileArrangementChangedMessage::new()
+    }));
+    world.daemon.emit(message(SessionsUpdatedMessage {
+        sessions: Some(vec![chat_session(None)]),
+        ..SessionsUpdatedMessage::new()
+    }));
+    world.settle();
+
+    let after = world.daemon.sent_of("chat_send");
+    assert_eq!(
+        after.len(),
+        3,
+        "main must receive R1's reply and flush M2 instead of routing R1 back to the pop-out"
+    );
+    assert_eq!(after[1]["request_id"], r1);
+    assert_eq!(after[1]["text"], "pop M1");
+    assert_eq!(after[2]["text"], "pop M2");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.queue_tray"))
+            .is_none(),
+        "both messages must leave main's queue tray once answered"
+    );
+}

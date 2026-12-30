@@ -322,8 +322,9 @@ impl State {
     }
 
     pub(crate) fn claim_request(&self, id: &str) {
-        if let Some(tile) = &self.window.tile {
-            self.shared.claim_request(id, tile.key());
+        match &self.window.tile {
+            Some(tile) => self.shared.claim_request(id, tile.key()),
+            None => self.shared.release_request(id),
         }
     }
 
