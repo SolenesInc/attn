@@ -14,7 +14,23 @@ use attnd_state::daemon::Daemon;
 #[methods]
 impl Daemon {
     /// Why the session may not close: it is the chat of a bot or of a routine, or a member of the crew is in it.
+    /// For a linked attnx family, every live member of the family must pass the close guards.
     pub async fn session_close_error(&self, session: &str) -> Result<(), PartError> {
+        let main_id = self.store.family_main_session_id(session).await;
+        let links = self.store.open_session_links_for_main(&main_id).await;
+        if main_id == session && links.is_empty() {
+            return self.session_close_error_single(session).await;
+        }
+        if self.store.session(&main_id).await.is_some() {
+            self.session_close_error_single(&main_id).await?;
+        }
+        for link in &links {
+            self.session_close_error_single(&link.session_id).await?;
+        }
+        Ok(())
+    }
+
+    async fn session_close_error_single(&self, session: &str) -> Result<(), PartError> {
         self.bot_or_routine_chat_close_error(session).await?;
         let members = match self.read_crew_members().await {
             Ok(roster) => roster.members,

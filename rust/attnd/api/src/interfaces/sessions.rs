@@ -331,6 +331,7 @@ pub trait SessionsInterface {
     async fn harness_released(&self, agent: &str, profile: &str);
     async fn server_conversation(&self, id: &str) -> String;
     async fn hidden(&self, id: &str) -> bool;
+    async fn runs_without_tile(&self, id: &str) -> bool;
     async fn works_without_tile(&self, id: &str) -> bool;
     async fn mirror_label(self: &Arc<Self>, id: &str);
     async fn session_live(&self, id: &str) -> bool;

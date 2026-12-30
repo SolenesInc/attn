@@ -168,18 +168,9 @@ impl Daemon {
             by: Some(by),
             ..SessionClose::default()
         };
-        let begun = async {
-            let Some(lease) = self.acquire_session_close_lock(&m.id, &closed).await else {
-                return Ok(None);
-            };
-            let prepared = self.prepare_session_teardown_locked(&m.id, lease).await;
-            let teardown = prepared.map_err(|err| format!("prepare session teardown: {err}"))?;
-            let committed = self.commit_session_close(teardown, closed, None).await;
-            committed
-                .map(Some)
-                .map_err(|err| format!("close session: {err}"))
-        };
-        let begun = Box::pin(begun).await;
+        let begun = Box::pin(self.begin_session_close(&m.id, closed, None))
+            .await
+            .map_err(|err| format!("close session: {err}"));
         let answer = match &begun {
             Ok(_) => json!({"ok": true}),
             Err(err) => json!({"ok": false, "error": err}),
@@ -216,7 +207,59 @@ impl Daemon {
     }
 
     /// None when nothing is left to end.
+    /// When `id` belongs to a linked family, closes the main session first (so a teardown
+    /// failure never strands half-closed subagents) and then closes every open linked subagent
+    /// while leaving independent delegations untouched.
     pub async fn begin_session_close(
+        self: &Arc<Self>,
+        id: &str,
+        closed: SessionClose,
+        client: Option<&Arc<WsClient>>,
+    ) -> Result<Option<SessionTeardown>, PartError> {
+        let main_id = self.store.family_main_session_id(id).await;
+        let open_children = self.store.open_session_links_for_main(&main_id).await;
+        if main_id == id && open_children.is_empty() {
+            return self.begin_single_session_close(id, closed, client).await;
+        }
+        let teardown = if self
+            .store
+            .across_profiles(
+                "the caller's profile was already checked on the session, and a linked family belongs to one profile",
+            )
+            .session(&main_id)
+            .await
+            .is_some()
+        {
+            self.begin_single_session_close(&main_id, closed.clone(), client)
+                .await?
+        } else {
+            None
+        };
+        self.close_open_linked_subagents(&main_id, &closed, client)
+            .await;
+        Ok(teardown)
+    }
+
+    async fn close_open_linked_subagents(
+        self: &Arc<Self>,
+        main_id: &str,
+        closed: &SessionClose,
+        client: Option<&Arc<WsClient>>,
+    ) {
+        for link in self.store.open_session_links_for_main(main_id).await {
+            if let Err(err) = self
+                .close_linked_subagent_member(&link.session_id, closed.clone(), client)
+                .await
+            {
+                self.logf(&format!(
+                    "close linked subagent {} for {main_id}: {err}",
+                    link.session_id
+                ));
+            }
+        }
+    }
+
+    async fn begin_single_session_close(
         self: &Arc<Self>,
         id: &str,
         closed: SessionClose,
@@ -231,6 +274,23 @@ impl Daemon {
             .map(Some)
     }
 
+    async fn close_linked_subagent_member(
+        self: &Arc<Self>,
+        id: &str,
+        closed: SessionClose,
+        client: Option<&Arc<WsClient>>,
+    ) -> Result<(), PartError> {
+        let terminals = self.terminals.of(id);
+        self.close_session_record(id, closed).await?;
+        if let Some(client) = client {
+            for terminal in &terminals {
+                self.detach_session(client, terminal).await;
+            }
+        }
+        self.mark_session_closed(id);
+        Ok(())
+    }
+
     /// As `begin_session_close`, but only the record closes when the machine that runs the session is out of reach.
     pub async fn begin_session_close_or_abandon(
         self: &Arc<Self>,
@@ -240,8 +300,14 @@ impl Daemon {
         let begun = self.begin_session_close(id, closed.clone(), None).await;
         match begun {
             Err(err) if self.outpost_unreachable(&err) => {
-                self.close_session_record(id, closed).await?;
-                self.mark_session_closed(id);
+                let main_id = self.store.family_main_session_id(id).await;
+                self.close_session_record(&main_id, closed.clone()).await?;
+                self.mark_session_closed(&main_id);
+                for link in self.store.open_session_links_for_main(&main_id).await {
+                    self.close_session_record(&link.session_id, closed.clone())
+                        .await?;
+                    self.mark_session_closed(&link.session_id);
+                }
                 Ok(None)
             }
             begun => begun,
@@ -430,6 +496,11 @@ impl Daemon {
         {
             let bot = self.bot_of_worker(id).await;
             closed.keeps_log_for = bot.map(|bot| bot.id).unwrap_or_default();
+            if self.store.session_link(id).await.is_some()
+                || !self.store.session_links_for_main(id).await.is_empty()
+            {
+                closed.keeps_log = true;
+            }
         }
         if let Some(session) = session.as_ref().filter(|row| row.agent == SHELL) {
             let titled = self.session_terminal_title(id);
@@ -661,12 +732,13 @@ impl Daemon {
             by: Some(Actor::ATTN),
             ..SessionClose::default()
         };
-        if let Err(err) = self.close_session(id, closed).await {
+        if let Err(err) = self.close_session(id, closed.clone()).await {
             self.logf(&format!(
                 "session teardown recovery close failed for {id}: {err}"
             ));
             return None;
         }
+        self.close_open_linked_subagents(id, &closed, None).await;
         Some(SessionTeardown {
             id: id.into(),
             session,

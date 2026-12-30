@@ -253,6 +253,11 @@ impl World {
         self.root.path().join("data")
     }
 
+    /// The TCP address where the daemon serves WebSocket and HTTP endpoints (including `/mcp`).
+    pub fn addr(&self) -> String {
+        self.listener.local_addr().unwrap().to_string()
+    }
+
     pub(crate) fn home(&self) -> &Path {
         self.home.path()
     }

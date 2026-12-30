@@ -93,6 +93,7 @@ mod session_focus;
 mod session_labels;
 mod session_launches;
 mod session_ledger;
+mod session_links;
 mod session_monitor_cost;
 mod session_pull_requests;
 mod session_routings;
@@ -221,6 +222,7 @@ pub use session_ledger::{
     SessionClose, SessionClosure, SessionDirectoryUse, SessionLedgerPage, SessionLedgerQuery,
     SessionLedgerScope,
 };
+pub use session_links::{EnsureLinkedSubagent, LinkedSubagent, SessionDriver, SessionLink};
 pub use session_pull_requests::{SessionPullRequestRecord, SessionPullRequestStatus};
 pub use session_routings::RoutingFacts;
 pub use session_runtime::{

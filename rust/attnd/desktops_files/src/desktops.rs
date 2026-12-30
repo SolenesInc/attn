@@ -342,7 +342,7 @@ impl Daemon {
         for session in shown {
             let ends = self.lock_terminal_ends(session).await;
             let closing: Vec<&str> = closing[session].iter().map(|id| &**id).collect();
-            if !ends.others_run(&closing).await {
+            if !ends.others_run(&closing).await && !self.runs_without_tile(session).await {
                 ended.push(session.to_string());
             }
         }
@@ -697,7 +697,7 @@ impl Daemon {
             self.detach_session(client, terminal).await;
             return Ok(TileClosed::Terminal);
         }
-        if self.bot_of_worker(&session).await.is_some() {
+        if self.runs_without_tile(&session).await {
             self.detach_session(client, terminal).await;
             return Ok(TileClosed::RunsOn);
         }

@@ -1,5 +1,6 @@
 mod agent_tools_hints;
 mod attnx_chat;
+mod attnx_family_part_a;
 mod attnx_keys;
 mod automations_after_stop;
 mod bot_branches;

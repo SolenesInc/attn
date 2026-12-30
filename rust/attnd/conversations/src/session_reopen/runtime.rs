@@ -21,6 +21,7 @@ use crate::session_reopen::{
 use attnd_base::conversations::session_reopen::runtime::{Outcome, ReopenPlan, Reopened, Result};
 use attnd_base::conversations::session_reopen::{NoReturn, WorktreeReturn};
 use attnd_base::crew::failed;
+use attnd_base::daemon::facts::SESSION_REGISTERED;
 use attnd_base::repositories::error_of;
 use attnd_base::sessions::launch::stored_intent_spawn;
 use attnd_base::sessions::session_profile::LaunchPlacement;
@@ -111,7 +112,8 @@ impl Daemon {
         beside: Option<LaunchPlacement>,
     ) -> Result<SessionReopenResult> {
         let id = id.trim().to_string();
-        self.await_harness_of(&id).await;
+        let driver_id = self.store.family_main_session_id(&id).await;
+        self.await_harness_of(&driver_id).await;
         let reopening = async {
             let background = CancelCtx::background();
             let maintenance = &self.repositories.maintenance;
@@ -121,7 +123,9 @@ impl Daemon {
             self.reopen_session_protected(&protection, &id, action, beside)
                 .await
         };
-        let outcome = self.resume_as_member(&id, Box::pin(reopening)).await?;
+        let outcome = self
+            .resume_as_member(&driver_id, Box::pin(reopening))
+            .await?;
         if let Some(placed) = &outcome.placed {
             self.finish_launch(placed).await;
         }
@@ -159,6 +163,17 @@ impl Daemon {
         if id.is_empty() {
             return Err("session_id is required".into());
         }
+        if let Some(link) = self.store.session_link(id).await {
+            return self
+                .reopen_linked_subagent_protected(
+                    protection,
+                    id,
+                    &link.main_session_id,
+                    action,
+                    beside,
+                )
+                .await;
+        }
         let _lease = self.lock_session_to_reopen(id).await;
         let entry = self.store.session_ledger_entry(id).await.ok_or_else(|| {
             format!(
@@ -195,6 +210,109 @@ impl Daemon {
         }
         self.perform_reopen_locked(protection, verdict, host, action, beside)
             .await
+    }
+
+    /// Reopens a closed linked subagent by resuming its root family driver on `main_id`
+    /// (without opening an extra tile for `main_id`) and placing/focusing `subagent_id`.
+    async fn reopen_linked_subagent_protected(
+        self: &Arc<Self>,
+        protection: &ForegroundProtection,
+        subagent_id: &str,
+        main_id: &str,
+        action: &str,
+        beside: Option<LaunchPlacement>,
+    ) -> Result<Outcome> {
+        let _lease = self.lock_session_to_reopen(main_id).await;
+        if let Some(live_child) = self.store.session(subagent_id).await {
+            return Ok(Outcome {
+                result: SessionReopenResult {
+                    session_id: subagent_id.into(),
+                    profile_id: live_child.profile_id,
+                    directory: live_child.directory,
+                    action: REOPEN.into(),
+                    already_running: Some(true),
+                    ..SessionReopenResult::default()
+                },
+                placed: None,
+            });
+        }
+        let main_entry = self.store.session_ledger_entry(main_id).await.ok_or_else(|| {
+            format!(
+                "no ledger row for main session {main_id} of subagent {subagent_id} on this daemon"
+            )
+        })?;
+        let host = text(&main_entry.host).to_string();
+        let action_name = match action {
+            "" => REOPEN,
+            other => other,
+        };
+        let mut main_outcome: Option<Outcome> = None;
+        if self.store.session(main_id).await.is_none() {
+            let verdict = self.resolve_reopen(protection.ctx(), &main_entry).await;
+            let verdict = verdict.map_err(|err| {
+                format!("resolve reopen eligibility for family main {main_id}: {err}")
+            })?;
+            if !verdict.live {
+                if !verdict.offers(action_name) {
+                    return Err(Box::new(ReopenRefused {
+                        verdict: Box::new(verdict),
+                        action: action_name.into(),
+                    }));
+                }
+                let outcome = self
+                    .perform_reopen_locked(
+                        protection,
+                        verdict,
+                        host,
+                        action_name,
+                        Some(LaunchPlacement::nowhere()),
+                    )
+                    .await?;
+                main_outcome = Some(outcome);
+            }
+        }
+        if self.store.session(subagent_id).await.is_none() {
+            self.store
+                .clear_session_intentional_close(subagent_id)
+                .await;
+            self.store.reopen_session(subagent_id).await?;
+            self.resolve_supervisor_close(subagent_id).await;
+            if let Some(child) = self.store.session(subagent_id).await {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the reopened linked subagent row was just committed"
+                )]
+                self.publish_fact_with(SESSION_REGISTERED, &child.id, &child)
+                    .await;
+            }
+        }
+        let child = self
+            .store
+            .session(subagent_id)
+            .await
+            .ok_or_else(|| format!("subagent session {subagent_id} did not open again"))?;
+        let placement = beside.unwrap_or(LaunchPlacement {
+            reopen: true,
+            ..LaunchPlacement::default()
+        });
+        if self.store.session_placement(subagent_id).await?.is_none() {
+            self.place_announcing(&child, Some(&placement), None, None)
+                .await?;
+        }
+        let worktree_created = main_outcome
+            .as_ref()
+            .and_then(|outcome| outcome.result.worktree_created.clone());
+        Ok(Outcome {
+            result: SessionReopenResult {
+                session_id: child.id,
+                profile_id: child.profile_id,
+                directory: child.directory,
+                action: action_name.into(),
+                already_running: None,
+                worktree_created,
+            },
+            placed: main_outcome.and_then(|outcome| outcome.placed),
+        })
     }
 
     /// The caller holds the session's lease.
@@ -415,7 +533,33 @@ impl Daemon {
     ) -> Result<attn_protocol::Session> {
         let id = &*plan.session;
         self.store.clear_session_intentional_close(id).await;
-        self.store.reopen_session(id).await?;
+        let family_links = self.store.session_links_for_main(id).await;
+        if family_links.is_empty() {
+            self.store.reopen_session(id).await?;
+        } else {
+            let reopened_ids = self.store.reopen_family_sessions(id).await?;
+            for member_id in reopened_ids {
+                if member_id == id {
+                    continue;
+                }
+                self.store.clear_session_intentional_close(&member_id).await;
+                self.resolve_supervisor_close(&member_id).await;
+                if let Some(mut member) = self.store.session(&member_id).await {
+                    if member.directory != directory {
+                        member.directory = directory.clone();
+                        self.store
+                            .add_checked_unless_teardown(member.clone(), "")
+                            .await?;
+                    }
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "the reopened linked subagent row was just committed"
+                    )]
+                    self.publish_fact_with(SESSION_REGISTERED, &member.id, &member)
+                        .await;
+                }
+            }
+        }
         self.resolve_supervisor_close(id).await;
         let session = self.store.session(id).await;
         let mut session = session.ok_or_else(|| format!("session {id} did not open again"))?;

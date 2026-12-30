@@ -163,11 +163,23 @@ impl Daemon {
         self.hidden(id).await || self.works_without_tile(id).await
     }
 
-    /// Whether the session is an open worker of a bot that has no tile.
+    /// Whether an open session can stay live without a tile on any desktop:
+    /// a bot's worker, a linked attnx subagent, or a main chat hosting live linked subagents.
+    pub async fn runs_without_tile(&self, id: &str) -> bool {
+        if self.bot_of_worker(id).await.is_some() {
+            return true;
+        }
+        if self.store.session_link(id).await.is_some() {
+            return true;
+        }
+        !self.store.open_session_links_for_main(id).await.is_empty()
+    }
+
+    /// Whether the session is open, has no tile, and is allowed to run without one.
     pub async fn works_without_tile(&self, id: &str) -> bool {
         matches!(self.store.session_placement(id).await, Ok(None))
             && self.store.session(id).await.is_some()
-            && self.bot_of_worker(id).await.is_some()
+            && self.runs_without_tile(id).await
     }
 
     /// Gives the harness the session's name, unless attn made it up.
