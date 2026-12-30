@@ -990,3 +990,93 @@ fn a_page_of_long_notes_stays_drawn_when_an_agent_changes_one() {
         assert!(!board.shows("stopped"), "after change {turn}");
     }
 }
+
+/// Data that the board "plan" with two pages leaves nothing of.
+fn without_the_plan(board: &Board) {
+    let kept = board.kept.lock().unwrap().clone();
+    for path in ["boards", "items", "pages"] {
+        assert_eq!(kept[path].get("plan"), None, "{kept:#}");
+    }
+    let items = kept["items"].as_object().unwrap();
+    assert!(
+        items.keys().all(|page| !page.starts_with("plan")),
+        "{kept:#}"
+    );
+    for path in ["opened", "pages"] {
+        assert_eq!(kept["last"][path].get("plan"), None, "{kept:#}");
+    }
+    assert_eq!(kept["last"].get("board"), None, "{kept:#}");
+}
+
+impl Board {
+    fn is_deleted_elsewhere(&mut self) {
+        let path = ["boards", "plan"].map(str::to_owned).to_vec();
+        (self.kept.lock().unwrap()["boards"].as_object_mut().unwrap()).remove("plan");
+        self.world.daemon.emit(data_changed("draw", path, None));
+        self.world.settle();
+    }
+}
+
+#[test]
+fn a_board_deleted_from_its_own_menu_goes_whole_and_a_new_one_of_its_name_starts_empty() {
+    let mut board = Board::with(json!({"box-1": api(0, 0, "API")}));
+    board.clicks("Add a page");
+    board.draws_a_stroke();
+    board.opens_board("Plan", "Delete this board");
+    assert!(board.shows("Deletes its 2 pages and everything on them. This cannot be undone."));
+    board.clicks("Cancel");
+    assert_eq!(board.items(), json!({"box-1": api(0, 0, "API")}));
+
+    board.opens_board("Plan", "Delete this board");
+    board.clicks("Delete board");
+    without_the_plan(&board);
+    assert!(board.shows("“Plan” was deleted"));
+
+    board.opens_board("Board", "New board");
+    board.types("Plan");
+    board.press("enter");
+    let made = board.kept.lock().unwrap()["boards"].clone();
+    let (id, _) = (made.as_object().unwrap().iter())
+        .find(|(_, made)| made["name"] == "Plan")
+        .expect("the new board");
+    assert_ne!(id, "plan");
+    assert_eq!(board.page(id), Value::Null);
+}
+
+#[test]
+fn a_stroke_that_waits_to_be_saved_when_its_board_is_deleted_elsewhere_brings_nothing_back() {
+    let mut board = Board::with(json!({"box-1": api(0, 0, "API")}));
+    let mut data = board.kept.lock().unwrap().clone();
+    board.world.daemon.on("change_module_data", |_| Vec::new());
+    board.draws_a_stroke();
+    data["boards"].as_object_mut().unwrap().remove("plan");
+    data["items"].as_object_mut().unwrap().remove("plan");
+    board.comes_back_with(data.clone());
+    board.world.advance(Duration::from_secs(20));
+    board.world.settle();
+
+    assert!(board.shows("“Plan” was deleted"));
+    let kept = board.kept.lock().unwrap().clone();
+    assert_eq!(kept["items"].get("plan"), None, "{kept:#}");
+    assert_eq!(kept["boards"], data["boards"]);
+}
+
+#[test]
+fn a_board_deleted_elsewhere_while_a_person_writes_on_it_ends_there_and_takes_no_more_words() {
+    let mut board = Board::with(json!({"box-1": api(0, 0, "API")}));
+    board.writes_in_the_middle_item();
+    board.types("mine");
+    board.is_deleted_elsewhere();
+    assert!(board.shows("“Plan” was deleted"));
+    let after = board.kept.lock().unwrap().clone();
+    board.press("enter");
+    board.press("u");
+    board.press("p");
+    let to = board.holds_from_the_middle((60.0, 30.0));
+    board.world.gesture(|app| app.release(to));
+    board.world.settle();
+    assert_eq!(*board.kept.lock().unwrap(), after);
+
+    board.opens_board("Board", "Costs");
+    assert!(!board.shows("was deleted"));
+}

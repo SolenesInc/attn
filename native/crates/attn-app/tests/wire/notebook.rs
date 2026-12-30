@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 
 mod agent;
 mod attndoc;
+mod boards;
 mod links;
 mod live;
 mod long_lines;
