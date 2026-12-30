@@ -359,25 +359,20 @@ impl Daemon {
     }
 
     async fn send_home_paths_to_each_app(self: &Arc<Self>) {
-        let mut results: HashMap<String, Option<HomePathsResultMessage>> = HashMap::new();
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "each client gets the paths of the profile it shows"
-        )]
-        let clients = self.hub.clients();
-        for client in clients {
-            let profile = client.selected_profile();
-            if !results.contains_key(&profile) {
-                let read = self.home_paths_result(&profile).await;
-                let read = read.inspect_err(|err| {
-                    self.logf(&format!("home paths for profile {profile}: {err}"));
-                });
-                results.insert(profile.clone(), read.ok());
-            }
-            if let Some(Some(result)) = results.get(&profile) {
-                self.send_to_client(&client, result);
-            }
-        }
+        self.hub
+            .send_each_shown_profile(
+                |profile| async move {
+                    let read = self.home_paths_result(&profile).await;
+                    read.inspect_err(|err| {
+                        self.logf(&format!("home paths for profile {profile}: {err}"));
+                    })
+                    .ok()
+                },
+                |client, result| {
+                    self.send_to_client(client, result);
+                },
+            )
+            .await;
     }
 
     async fn require_home_path_in_profile(

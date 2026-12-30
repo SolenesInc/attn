@@ -176,12 +176,9 @@ impl Daemon {
         let is_host = |client: &WsClient| {
             client.is_trusted() && client.has_capability(BROWSER_HOST_CAPABILITY)
         };
-        let shows = |client: &WsClient| is_host(client) && client.selected_profile() == profile;
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "it picks the app that shows the profile"
-        )]
-        let showing = self.hub.newest_client_matching(|client| shows(client));
+        let showing = self.hub.newest_trusted_client_of(profile, |client| {
+            client.has_capability(BROWSER_HOST_CAPABILITY)
+        });
         #[expect(
             clippy::disallowed_methods,
             reason = "with no app on the profile, any app of the home can host its browser"

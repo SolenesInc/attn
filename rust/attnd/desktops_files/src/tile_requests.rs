@@ -81,13 +81,7 @@ fn not_drawn(target: &str, desktops: &str, why: &str) -> String {
 #[methods]
 impl Daemon {
     fn profile_apps(&self, profile: &str) -> Vec<Arc<WsClient>> {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "it keeps only the trusted apps that show the profile"
-        )]
-        let mut apps = self.hub.clients();
-        apps.retain(|client| client.is_trusted() && client.selected_profile() == profile);
-        apps
+        self.hub.trusted_clients_of(profile)
     }
 
     async fn ask_tile(

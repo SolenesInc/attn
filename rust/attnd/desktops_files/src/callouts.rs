@@ -175,14 +175,7 @@ impl Daemon {
     }
 
     fn callout_app(&self, profile: &str) -> Option<Arc<WsClient>> {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "it picks a trusted app that shows the profile"
-        )]
-        let app = self.hub.newest_client_matching(|client| {
-            client.is_trusted() && client.selected_profile() == profile
-        });
-        app
+        self.hub.newest_trusted_client_of(profile, |_| true)
     }
 
     async fn request_callout<M: Serialize>(

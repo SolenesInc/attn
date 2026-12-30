@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::os::fd::OwnedFd;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -142,7 +142,102 @@ impl WsHub {
     }
 
     pub fn clients(&self) -> Vec<Arc<WsClient>> {
+        self.snapshot()
+    }
+
+    pub fn clients_of(&self, profile: &str) -> Vec<Arc<WsClient>> {
+        self.snapshot()
+            .into_iter()
+            .filter(|client| client.selected_profile() == profile)
+            .collect()
+    }
+
+    pub fn trusted_clients_of(&self, profile: &str) -> Vec<Arc<WsClient>> {
+        self.snapshot()
+            .into_iter()
+            .filter(|client| client.is_trusted() && client.selected_profile() == profile)
+            .collect()
+    }
+
+    pub fn clients_of_profiles_or_machine_links(&self, profiles: &[String]) -> Vec<Arc<WsClient>> {
+        self.snapshot()
+            .into_iter()
+            .filter(|client| {
+                client.machine_link || {
+                    let shown = client.selected_profile();
+                    !shown.is_empty() && profiles.iter().any(|profile| profile == &shown)
+                }
+            })
+            .collect()
+    }
+
+    pub fn newest_trusted_client_of(
+        &self,
+        profile: &str,
+        matches: impl Fn(&WsClient) -> bool,
+    ) -> Option<Arc<WsClient>> {
+        self.snapshot()
+            .into_iter()
+            .filter(|client| {
+                client.is_trusted() && client.selected_profile() == profile && matches(client)
+            })
+            .max_by_key(|client| client.id)
+    }
+
+    pub async fn send_each_shown_profile<M, F, Fut>(
+        &self,
+        mut build: F,
+        mut send: impl FnMut(&Arc<WsClient>, &M),
+    ) where
+        F: FnMut(String) -> Fut,
+        Fut: Future<Output = Option<M>>,
+    {
+        for (profile, clients) in self.grouped_by_shown_profile() {
+            if let Some(message) = build(profile.clone()).await {
+                for client in &clients {
+                    if client.selected_profile() == profile {
+                        send(client, &message);
+                    }
+                }
+            }
+        }
+    }
+
+    pub async fn for_each_shown_profile<F, Fut>(&self, mut visit: F)
+    where
+        F: FnMut(String, Vec<Arc<WsClient>>) -> Fut,
+        Fut: Future<Output = ()>,
+    {
+        for (profile, clients) in self.grouped_by_shown_profile() {
+            visit(profile, clients).await;
+        }
+    }
+
+    pub fn visit_shown_profiles(&self, mut visit: impl FnMut(&str, &[Arc<WsClient>])) {
+        for (profile, clients) in self.grouped_by_shown_profile() {
+            visit(&profile, &clients);
+        }
+    }
+
+    pub fn broadcast_home_wide(&self, mut send: impl FnMut(&Arc<WsClient>)) {
+        for client in self.snapshot() {
+            send(&client);
+        }
+    }
+
+    fn snapshot(&self) -> Vec<Arc<WsClient>> {
         self.0.lock().clients.values().cloned().collect()
+    }
+
+    fn grouped_by_shown_profile(&self) -> BTreeMap<String, Vec<Arc<WsClient>>> {
+        let mut grouped: BTreeMap<String, Vec<Arc<WsClient>>> = BTreeMap::new();
+        for client in self.snapshot() {
+            grouped
+                .entry(client.selected_profile())
+                .or_default()
+                .push(client);
+        }
+        grouped
     }
 
     pub fn newest_client_matching(

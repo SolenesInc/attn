@@ -66,24 +66,13 @@ pub fn register(f: &mut Features) {
         .on([PROFILE_ARRANGEMENT_CHANGED], |d, event| async move {
             d.project_snapshot(PROFILES_CHANGED).await;
             d.project_snapshot(TERMINAL_BINDINGS_UPDATED).await;
-            let shows = |client: &Arc<WsClient>| client.selected_profile() == event.subject;
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "it reads which clients show the profile"
-            )]
-            let clients = d.hub.clients();
-            if !clients.iter().any(shows) {
+            if d.hub.clients_of(&event.subject).is_empty() {
                 return;
             }
             pausepoint::at(pausepoints::ARRANGEMENT_PROJECTION).await;
             if let Some(arrangement) = d.arrangement_message(&event.subject).await {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "only the clients that show the profile get its arrangement"
-                )]
-                let clients = d.hub.clients();
-                for client in clients.iter().filter(|client| shows(client)) {
-                    d.deliver_arrangement(client, &arrangement);
+                for client in d.hub.clients_of(&event.subject) {
+                    d.deliver_arrangement(&client, &arrangement);
                 }
             }
         });

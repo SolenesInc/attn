@@ -358,15 +358,14 @@ impl Daemon {
                 profiles.push(only.id.clone());
             }
         }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "it goes to the clients of the profiles that own the worktree, and to all when it is every profile's"
-        )]
-        let clients = self.hub.clients();
-        for client in clients {
-            if everyone || client.machine_link || profiles.contains(&client.selected_profile()) {
-                self.send_to_client(&client, message);
-            }
+        if everyone {
+            self.hub.broadcast_home_wide(|client| {
+                self.send_to_client(client, message);
+            });
+            return;
+        }
+        for client in self.hub.clients_of_profiles_or_machine_links(&profiles) {
+            self.send_to_client(&client, message);
         }
     }
 

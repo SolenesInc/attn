@@ -145,15 +145,7 @@ impl Daemon {
             self.logf(&format!("delete profile {}: {err}", deleted.id));
         }
         let remaining = self.store.most_recently_used_profile().await?;
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "each client that showed the deleted profile gets the one it now shows"
-        )]
-        let clients = self.hub.clients();
-        for client in clients {
-            if client.selected_profile() != deleted.id {
-                continue;
-            }
+        for client in self.hub.clients_of(&deleted.id) {
             self.select_profile(&client, remaining.id.clone()).await;
             if !Arc::ptr_eq(&client, &from.client) {
                 self.send_arrangement(&client, "").await;

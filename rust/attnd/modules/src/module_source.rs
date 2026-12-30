@@ -962,14 +962,13 @@ impl Daemon {
     }
 
     async fn send_module_sources_to_all(self: &Arc<Self>) {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "each client gets the modules of the profile it shows"
-        )]
-        let clients = self.hub.clients();
-        for client in clients {
-            self.send_module_sources(&client).await;
-        }
+        self.hub
+            .for_each_shown_profile(|_, clients| async move {
+                for client in clients {
+                    self.send_module_sources(&client).await;
+                }
+            })
+            .await;
     }
 
     async fn built_in_module_changed(self: &Arc<Self>, name: &str) {
@@ -984,34 +983,35 @@ impl Daemon {
         if !is_on {
             self.stop_module_programs(|key| key.module == name).await;
         }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "each client gets the module as the profile it shows runs it"
-        )]
-        let clients = self.hub.clients();
-        for client in clients {
-            let profile = client.selected_profile();
-            if profile.is_empty() {
-                continue;
-            }
-            if !is_on {
-                self.send_while_on(&client, &profile, &module_removed(&profile, name));
-                continue;
-            }
-            match self.running_module(&profile, name).await {
-                Ok(source) => {
-                    let event = self.module_source_event(&profile, &source).await;
-                    self.send_while_on(&client, &profile, &event);
-                    self.send_module_data(&client, &profile, &source.manifest)
-                        .await;
-                    let programs = self.module_programs_event(&profile, &source).await;
-                    self.send_while_on(&client, &profile, &programs);
+        self.hub
+            .for_each_shown_profile(|profile, clients| async move {
+                if profile.is_empty() {
+                    return;
                 }
-                Err(err) => self.logf(&format!(
-                    "module {name}: reading the version that runs: {err}"
-                )),
-            }
-        }
+                if !is_on {
+                    let removed = module_removed(&profile, name);
+                    for client in clients {
+                        self.send_while_on(&client, &profile, &removed);
+                    }
+                    return;
+                }
+                for client in clients {
+                    match self.running_module(&profile, name).await {
+                        Ok(source) => {
+                            let event = self.module_source_event(&profile, &source).await;
+                            self.send_while_on(&client, &profile, &event);
+                            self.send_module_data(&client, &profile, &source.manifest)
+                                .await;
+                            let programs = self.module_programs_event(&profile, &source).await;
+                            self.send_while_on(&client, &profile, &programs);
+                        }
+                        Err(err) => self.logf(&format!(
+                            "module {name}: reading the version that runs: {err}"
+                        )),
+                    }
+                }
+            })
+            .await;
         if is_on {
             self.start_saved_module_programs().await;
         }
@@ -1078,12 +1078,7 @@ impl Daemon {
     }
 
     pub fn to_profile_clients(&self, profile: &str, message: &impl Serialize) {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "send_while_on sends only to those that show the profile"
-        )]
-        let clients = self.hub.clients();
-        for client in clients {
+        for client in self.hub.clients_of(profile) {
             self.send_while_on(&client, profile, message);
         }
     }

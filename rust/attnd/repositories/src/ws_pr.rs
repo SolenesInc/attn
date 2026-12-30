@@ -160,14 +160,9 @@ pub fn register(f: &mut Features) {
             rate_limit_reset_at: Some(window.reset_at),
             ..WebSocketEvent::default()
         };
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "GitHub's limit is the whole home's, so every client gets it"
-        )]
-        let clients = d.hub.clients();
-        for client in clients {
-            d.send_to_client(&client, &limited);
-        }
+        d.hub.broadcast_home_wide(|client| {
+            d.send_to_client(client, &limited);
+        });
     });
 }
 

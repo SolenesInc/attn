@@ -1,6 +1,5 @@
 //! The files below a folder that a client names, for reading and writing.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use attn_documents::fsdoc;
@@ -155,22 +154,17 @@ impl Daemon {
     }
 
     async fn send_fs_changed_to_notebook_clients(&self, message: &FsChangedMessage) {
-        let mut roots: HashMap<String, String> = HashMap::new();
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "a client gets it when the folder is its own profile's notebook"
-        )]
-        let clients = self.hub.clients();
-        for client in clients {
-            let profile = client.selected_profile();
-            if !roots.contains_key(&profile) {
-                let own = self.notebook_root(&profile).await.unwrap_or_default();
-                roots.insert(profile.clone(), own);
-            }
-            if roots[&profile] == message.root {
-                self.send_to_client(&client, message);
-            }
-        }
+        self.hub
+            .send_each_shown_profile(
+                |profile| async move {
+                    let own = self.notebook_root(&profile).await.unwrap_or_default();
+                    (own == message.root).then_some(())
+                },
+                |client, ()| {
+                    self.send_to_client(client, message);
+                },
+            )
+            .await;
     }
 
     async fn fs_list(self: Arc<Self>, from: From<Self>, msg: FsListMessage) {

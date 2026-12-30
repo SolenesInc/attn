@@ -360,15 +360,8 @@ impl Daemon {
             hash,
             ..DocCollabChangedMessage::default()
         };
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "only the trusted apps that show the document's profile get it"
-        )]
-        let clients = self.hub.clients();
-        for client in clients {
-            if client.is_trusted() && client.selected_profile() == profile_id {
-                self.send_to_client(&client, &changed);
-            }
+        for client in self.hub.trusted_clients_of(profile_id) {
+            self.send_to_client(&client, &changed);
         }
     }
 

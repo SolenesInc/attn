@@ -1,6 +1,6 @@
 //! Reading and changing settings, and what follows a change.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use attn_foundation::setting;
@@ -446,26 +446,26 @@ impl Daemon {
             true => None,
             false => Some(self.wire_setting_key(changed_key)),
         };
-        let mut built: HashMap<String, SettingsUpdatedMessage> = HashMap::new();
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "each client gets the settings of the profile it shows"
-        )]
-        let clients = self.hub.clients();
-        for client in clients {
-            let profile = client.selected_profile();
-            if !built.contains_key(&profile) {
-                let settings = self.with_profile_settings(base.clone(), &profile).await;
-                let message = SettingsUpdatedMessage {
-                    settings: Some(settings),
-                    profile_id: Some(profile.clone()),
-                    changed_key: changed_key.clone(),
-                    ..SettingsUpdatedMessage::new()
-                };
-                built.insert(profile.clone(), message);
-            }
-            self.send_to_client(&client, &built[&profile]);
-        }
+        self.hub
+            .send_each_shown_profile(
+                |profile| {
+                    let base = base.clone();
+                    let changed_key = changed_key.clone();
+                    async move {
+                        let settings = self.with_profile_settings(base, &profile).await;
+                        Some(SettingsUpdatedMessage {
+                            settings: Some(settings),
+                            profile_id: Some(profile),
+                            changed_key,
+                            ..SettingsUpdatedMessage::new()
+                        })
+                    }
+                },
+                |client, message| {
+                    self.send_to_client(client, message);
+                },
+            )
+            .await;
     }
 
     /// What the settings say to a client that shows the profile.

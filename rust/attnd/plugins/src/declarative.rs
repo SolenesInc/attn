@@ -208,14 +208,13 @@ impl Daemon {
         if !self.on(&setting::MODULES_ENABLED) {
             return;
         }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "each client gets the modules that run in the profile it shows"
-        )]
-        let clients = self.hub.clients();
-        for client in clients {
-            self.send_modules_of_plugins(&client, removed, active).await;
-        }
+        self.hub
+            .for_each_shown_profile(|_, clients| async move {
+                for client in clients {
+                    self.send_modules_of_plugins(&client, removed, active).await;
+                }
+            })
+            .await;
         self.send_file_openers().await;
     }
 

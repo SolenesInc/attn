@@ -210,25 +210,25 @@ impl Daemon {
     async fn send_garden_to_clients(self: &Arc<Self>) {
         let touched = std::mem::take(&mut *self.garden.touched.lock());
         let changed = self.garden.seeds_changed.swap(false, Ordering::AcqRel);
-        let mut windows: HashMap<String, Window> = HashMap::new();
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "each client gets the garden of the profile it shows"
-        )]
-        let clients = self.hub.clients();
-        for client in clients {
-            if !changed {
-                self.send_garden_unchanged(&client, &touched).await;
-                continue;
-            }
-            let profile = client.selected_profile();
-            if !windows.contains_key(&profile) {
-                let window = self.garden_window(&profile).await;
-                windows.insert(profile.clone(), window);
-            }
-            self.send_garden_changes(&client, &windows[&profile], touched.get(&profile))
-                .await;
-        }
+        self.hub
+            .for_each_shown_profile(|profile, clients| {
+                let touched = &touched;
+                async move {
+                    if !changed {
+                        for client in clients {
+                            self.send_garden_unchanged(&client, touched).await;
+                        }
+                        return;
+                    }
+                    let window = self.garden_window(&profile).await;
+                    let touched_profile = touched.get(&profile);
+                    for client in clients {
+                        self.send_garden_changes(&client, &window, touched_profile)
+                            .await;
+                    }
+                }
+            })
+            .await;
     }
 
     async fn queue_garden(self: &Arc<Self>) {
@@ -267,27 +267,23 @@ impl Daemon {
     }
 
     async fn send_beds_to_clients(&self) {
-        let mut shown: HashMap<String, GardenBedsUpdatedMessage> = HashMap::new();
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "each client gets the beds of the profile it shows"
-        )]
-        let clients = self.hub.clients();
-        for client in clients {
-            let profile = client.selected_profile();
-            if profile.is_empty() {
-                continue;
-            }
-            if !shown.contains_key(&profile) {
-                let message = GardenBedsUpdatedMessage {
-                    event: BEDS_UPDATED.into(),
-                    profile_id: profile.clone(),
-                    beds: self.beds_shown(&profile).await,
-                };
-                shown.insert(profile.clone(), message);
-            }
-            self.send_to_client(&client, &shown[&profile]);
-        }
+        self.hub
+            .send_each_shown_profile(
+                |profile| async move {
+                    if profile.is_empty() {
+                        return None;
+                    }
+                    Some(GardenBedsUpdatedMessage {
+                        event: BEDS_UPDATED.into(),
+                        profile_id: profile.clone(),
+                        beds: self.beds_shown(&profile).await,
+                    })
+                },
+                |client, message| {
+                    self.send_to_client(client, message);
+                },
+            )
+            .await;
     }
 
     pub async fn project_garden_beds(self: &Arc<Self>) {
