@@ -11,26 +11,24 @@ gojson::from_json! {
         pub screen: String,
         | pub subject,
     }
-
-    pub struct ModuleTileSubject {
-        pub path: String,
-        pub bot: String,
-    }
 }
 
 impl ModuleTile {
-    fn opened_for(&self) -> ModuleTileSubject {
-        let subject = gojson::read::<ModuleTileSubject>(self.subject.text().as_bytes());
-        subject.unwrap_or_default()
-    }
-
-    /// The screen, and the file or the bot that it was opened for.
+    /// The screen, and the file, folder, or bot that it was opened for.
     pub fn title(&self, bots: &[Bot]) -> String {
-        let subject = self.opened_for();
-        let bot = || bots.iter().find(|bot| bot.id == subject.bot);
-        let shown = match subject.path.is_empty() {
-            true => bot().map_or("", |bot| &bot.name),
-            false => golang::filepath::base(&subject.path),
+        let parsed: Option<serde_json::Value> = serde_json::from_str(self.subject.text()).ok();
+        let shown = if let Some(located) = parsed.as_ref().and_then(modules::read_tagged_json) {
+            golang::filepath::base(&located.path).to_owned()
+        } else if let Some(bot_id) = parsed
+            .as_ref()
+            .and_then(|v| v.get("bot"))
+            .and_then(serde_json::Value::as_str)
+        {
+            bots.iter()
+                .find(|bot| bot.id == bot_id)
+                .map_or_else(String::new, |bot| bot.name.clone())
+        } else {
+            String::new()
         };
         let shown = format!("{}/{} {shown}", self.module, self.screen);
         shown.trim().into()

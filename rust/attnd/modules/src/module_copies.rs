@@ -24,7 +24,7 @@ use attn_protocol::{
 };
 use attn_rt::golang::{filepath, quote};
 use attn_rt::receive::{Beside, From, PartError, Recovery, Rules, own_view};
-use attn_rt::{CancelCtx, files, gojson, golang};
+use attn_rt::{CancelCtx, files, golang};
 use attn_store::Kind;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -34,7 +34,7 @@ use crate::module_programs::STARTED;
 use crate::module_source::{filled, maker_of};
 use crate::prelude::*;
 use attnd_base::desktops_files::caller_paths::{caller_destination, caller_file, explain};
-use attnd_base::modules::module_source::{ModuleTile, refused_module};
+use attnd_base::modules::module_source::refused_module;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
@@ -761,7 +761,7 @@ impl Daemon {
 
     async fn run_module_open(
         self: Arc<Self>,
-        _: CancelCtx,
+        ctx: CancelCtx,
         caller: Caller,
         a: ModuleOpenArgs,
     ) -> Result<Then, HandlerError> {
@@ -777,40 +777,82 @@ impl Daemon {
                 Err(err) => return Err(err.into()),
             };
         }
-        let opened = self.open_module_screen(&id, &desktop, &a.module, &a.screen);
+        let has_subject = !a.subject.trim().is_empty();
+        let screen = self
+            .tile_screen(&id, &a.module, &a.screen, has_subject)
+            .await?;
+        let subject = if has_subject {
+            let Some(declared) = &screen.subject else {
+                let message = format!("{}/{} takes no subject.", a.module, screen.name);
+                return Err(refuse(codes::BAD_VALUE, message).into());
+            };
+            let trimmed = a.subject.trim();
+            let parsed = if matches!(
+                declared.kind,
+                modules::TypeKind::File | modules::TypeKind::Folder
+            ) && !trimmed.starts_with('{')
+                && !trimmed.starts_with('"')
+            {
+                attn_markdown::json::Value::String(a.subject.clone())
+            } else {
+                modules::decode_value(a.subject.as_bytes()).map_err(|_| {
+                    HandlerError::from(refuse(
+                        codes::BAD_VALUE,
+                        format!("subject is not valid JSON: {}", a.subject),
+                    ))
+                })?
+            };
+            let resolved = self
+                .resolve_handed_value(&ctx, &caller, &id, declared, "subject", parsed)
+                .await?;
+            declared
+                .check("subject", &resolved)
+                .map_err(refused_module)?;
+            Some(golang::compact_json_unescaped(&resolved.to_string()))
+        } else {
+            None
+        };
+        let opened =
+            self.open_module_screen(&id, &desktop, &a.module, &screen.name, subject.as_deref());
         Then::answer(&opened.await?)
     }
 
-    /// Shows a module's screen in a tile of the desktop, screen being the one that opens in a tile when it is empty.
+    /// Shows a module's screen in a tile of the desktop, with an optional canonical JSON subject.
     pub async fn open_module_screen(
         self: &Arc<Self>,
         profile: &str,
         desktop: &str,
         module: &str,
         screen: &str,
+        subject: Option<&str>,
     ) -> Result<ModuleOpenResult, HandlerError> {
-        let named = self.tile_screen(profile, module, screen).await?;
-        let (of, on) = (golang::json(&module)?, golang::json(&named)?);
+        let (of, on) = (golang::json(&module)?, golang::json(&screen)?);
+        let raw_params = match subject {
+            Some(subject) => format!(r#"{{"module":{of},"screen":{on},"subject":{subject}}}"#),
+            None => format!(r#"{{"module":{of},"screen":{on}}}"#),
+        };
+        let tile_params = self.module_tile_params(&raw_params)?;
+        let tile_id = match subject {
+            Some(_) => {
+                let hash = attn_documents::notebook::hash(tile_params.as_bytes());
+                format!("tile-module-{}", &hash[..16])
+            }
+            None => format!("tile-module-{module}-{screen}"),
+        };
         let tile = Node {
             kind: "tile".into(),
-            tile_id: format!("tile-module-{module}-{named}"),
+            tile_id,
             tile_kind: TILE_KIND_MODULE.into(),
-            tile_params: format!(r#"{{"module":{of},"screen":{on}}}"#),
+            tile_params: tile_params.clone(),
             ..Node::default()
         };
-        let (module_shown, screen_shown) = (module.to_owned(), named.clone());
+        let expected_params = tile_params;
         let shows = move |leaf: &TileLeaf| {
-            let shown = gojson::read::<Option<ModuleTile>>(leaf.tile_params.as_bytes());
-            leaf.tile_kind == TILE_KIND_MODULE
-                && shown.map(Option::unwrap_or_default).is_some_and(|shown| {
-                    shown.module == module_shown
-                        && shown.screen == screen_shown
-                        && !shown.subject.is_present()
-                })
+            leaf.tile_kind == TILE_KIND_MODULE && leaf.tile_params == expected_params
         };
         let (tile_id, added) = self.show_tile(profile, desktop, tile, shows).await?;
         Ok(ModuleOpenResult {
-            screen: format!("{module}/{named}"),
+            screen: format!("{module}/{screen}"),
             desktop_id: desktop.into(),
             tile_id,
             added,
@@ -823,31 +865,44 @@ impl Daemon {
         profile: &str,
         module: &str,
         screen: &str,
-    ) -> Result<String, HandlerError> {
-        let source = self.running_module(profile, module).await;
-        let source = source?;
-        let in_tiles = (source.manifest.screens.iter()).filter(|screen| screen.opens_in_a_tile());
-        let (bare, of_files): (Vec<_>, Vec<_>) =
-            in_tiles.partition(|screen| screen.opens.is_empty());
+        has_subject: bool,
+    ) -> Result<modules::Screen, HandlerError> {
+        let source = self.running_module(profile, module).await?;
+        let in_tiles: Vec<&modules::Screen> = source
+            .manifest
+            .screens
+            .iter()
+            .filter(|screen| screen.opens_in_a_tile())
+            .collect();
+        let (bare, of_files): (Vec<_>, Vec<_>) = in_tiles
+            .iter()
+            .copied()
+            .partition(|screen| screen.opens.is_empty());
         let opens: Vec<&str> = bare.iter().map(|screen| screen.name.as_str()).collect();
-        let of_a_file = match screen {
-            "" if opens.is_empty() => of_files.first(),
-            _ => of_files.iter().find(|of| of.name == screen),
-        };
-        if let Some(of) = of_a_file {
-            let of = &of.name;
-            let message = format!("{module}/{of} needs a file. Run {{attn open}} <file> instead");
-            return Err(refuse(codes::NOT_ALLOWED, message).into());
+        if !has_subject {
+            let of_a_file = match screen {
+                "" if opens.is_empty() => of_files.first().copied(),
+                _ => of_files.iter().copied().find(|of| of.name == screen),
+            };
+            if let Some(of) = of_a_file {
+                let of = &of.name;
+                let message = format!(
+                    "{module}/{of} needs a file. Run {{attn open}} <file>, or pass {{subject}} <file>."
+                );
+                return Err(refuse(codes::NOT_ALLOWED, message).into());
+            }
         }
         if !screen.is_empty() {
-            if opens.contains(&screen) {
-                return Ok(screen.into());
+            let candidates = if has_subject { &in_tiles } else { &bare };
+            if let Some(found) = candidates.iter().copied().find(|s| s.name == screen) {
+                return Ok(found.clone());
             }
             self.module_screen_named(profile, &format!("{module}/{screen}"))
                 .await?;
-            let others = match opens.is_empty() {
+            let others: Vec<&str> = candidates.iter().map(|s| s.name.as_str()).collect();
+            let others = match others.is_empty() {
                 true => "none".into(),
-                false => opens.join(", "),
+                false => others.join(", "),
             };
             let message = format!(
                 "{module}/{screen} does not open in a tile; the screens of {module} that do: {others}"
@@ -855,12 +910,14 @@ impl Daemon {
             return Err(refuse(codes::NOT_ALLOWED, message).into());
         }
         let none = |message: String| Err(refuse(CODE_NO_TARGET, message).into());
-        match opens[..] {
+        let candidates = if has_subject { &in_tiles } else { &bare };
+        let names: Vec<&str> = candidates.iter().map(|s| s.name.as_str()).collect();
+        match candidates[..] {
             [] => none(format!("no screen of {module} opens in a tile")),
-            [screen] => Ok(screen.into()),
+            [found] => Ok(found.clone()),
             _ => none(format!(
                 "{module} has several screens that open in a tile: {}",
-                opens.join(", ")
+                names.join(", ")
             )),
         }
     }

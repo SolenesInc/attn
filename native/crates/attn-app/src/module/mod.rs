@@ -610,10 +610,15 @@ fn tile_subject(params: &str) -> Option<serde_json::Value> {
     named.get_mut("subject").map(serde_json::Value::take)
 }
 
-/// The path of the file that the tile with `params` was opened for.
+/// The path of the tagged file or folder that the tile with `params` was opened for.
 pub(crate) fn file_shown(params: &str) -> Option<String> {
     let subject = tile_subject(params)?;
-    Some(subject.get("path")?.as_str()?.to_owned())
+    let kind = subject.get("attn")?.as_str()?;
+    if !matches!(kind, "file" | "folder") {
+        return None;
+    }
+    let path = subject.get("path")?.as_str()?;
+    path.starts_with('/').then(|| path.to_owned())
 }
 
 /// The title of a tile that shows a module screen: the name of the file or the bot it was opened for,
@@ -830,8 +835,9 @@ pub(crate) fn places(state: &State) -> Vec<TileKey> {
 }
 
 fn ask_screens(state: &State) -> impl Iterator<Item = (TileKey, String)> {
+    let home = state.facts.home_machine_id.as_str();
     crate::asks::panel::screen_tabs(state)
-        .map(|(key, file)| (key, file.params()))
+        .map(move |(key, file)| (key, file.params(home)))
         .filter(|(_, params)| tile_screen(&state.facts, params).is_ok())
 }
 
@@ -1532,6 +1538,14 @@ pub(crate) fn feed(
     }
     let at_home = crate::machine::Machines::of(&state.facts).on_app_machine(None);
     (state.scripts).let_files_out(at_home);
+    let local_machine = if !state.facts.machine.id.is_empty() {
+        state.facts.machine.id.as_str()
+    } else if at_home {
+        state.facts.home_machine_id.as_str()
+    } else {
+        ""
+    };
+    (state.scripts).set_local_machine(local_machine);
     let chats_global_key = (
         at(&state.facts.harnesses),
         at(&state.facts.settings),

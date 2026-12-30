@@ -65,8 +65,13 @@ fn an_agent_opens_a_recording_in_a_tile_that_keeps_its_file_over_a_restart() {
             .map(|text| serde_json::from_str(text).unwrap())
             .collect()
     };
-    let on = |name: &str| json!({"module": "video", "screen": "player", "subject": {"path": folder.join(name)}});
     let app = w.app();
+    let home_id = app
+        .initial
+        .home_machine_id
+        .clone()
+        .expect("home_machine_id");
+    let on = |name: &str| json!({"module": "video", "screen": "player", "subject": {"attn": "file", "machine": home_id, "path": folder.join(name)}});
     let mut both = shown(&app);
     both.sort_by_key(Value::to_string);
     assert_eq!(both, [on("a.mp4"), on("b.mp4")]);
@@ -83,7 +88,7 @@ fn an_agent_opens_a_recording_in_a_tile_that_keeps_its_file_over_a_restart() {
     assert_eq!(about["opens"], json!(["mp4", "mov", "m4v"]), "{about}");
 
     let desktop = only_desktop(&app);
-    let far = json!({"module": "video", "screen": "player", "subject": {"machine": "box", "path": "/far/c.mp4"}});
+    let far = json!({"module": "video", "screen": "player", "subject": {"attn": "file", "machine": "box", "path": "/far/c.mp4"}});
     let dock = docking(&desktop, "tile-far", "module", &far.to_string());
     assert!(acted(&app, &dock).success);
     let other = DesktopUpdateTileMessage {

@@ -62,9 +62,9 @@ impl ScreenFile {
         }
     }
 
-    pub(crate) fn params(&self) -> String {
+    pub(crate) fn params(&self, home_machine_id: &str) -> String {
         let (module, screen) = self.opened_in();
-        let subject = self.subject();
+        let subject = self.subject(home_machine_id);
         serde_json::json!({ "module": module, "screen": screen, "subject": subject }).to_string()
     }
 
@@ -72,12 +72,19 @@ impl ScreenFile {
         self.opener.split_once('/').unwrap_or((&self.opener, ""))
     }
 
-    /// What the screen is opened for: `{ path, machine }`, without a machine for a file at the home.
-    pub(crate) fn subject(&self) -> serde_json::Value {
-        match &self.host {
-            Some(machine) => serde_json::json!({ "path": self.path, "machine": machine }),
-            None => serde_json::json!({ "path": self.path }),
+    pub(crate) fn subject(&self, home_machine_id: &str) -> serde_json::Value {
+        let machine = self
+            .host
+            .as_deref()
+            .filter(|host| !host.is_empty())
+            .unwrap_or(home_machine_id);
+        let mut fields = serde_json::Map::new();
+        fields.insert("attn".into(), "file".into());
+        if !machine.is_empty() {
+            fields.insert("machine".into(), machine.into());
         }
+        fields.insert("path".into(), self.path.clone().into());
+        serde_json::Value::Object(fields)
     }
 }
 
@@ -1480,7 +1487,8 @@ pub(crate) fn view(state: &State, ask: &str, scale: f32, t: &Tokens) -> Option<E
             }
         }
         Reference::Screen(file) => {
-            let body = crate::module::panel_body(state, &file.place(ask), &file.params(), t);
+            let params = file.params(&state.facts.home_machine_id);
+            let body = crate::module::panel_body(state, &file.place(ask), &params, t);
             let shown = holding_script_keys(tab_name(state, &machines, shown), body);
             sheet.drawing(shown.w_full().grow(1.0).min_h(0.0))
         }

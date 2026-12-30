@@ -12,6 +12,7 @@ use super::folder::{hex, read_file, remove};
 use super::manifest::{DataName, Error, Manifest, Refusal, codes, is_missing, refused};
 use super::programs::{put_in_place, stage_file};
 use super::store::{Store, not_found};
+use super::values::rekey_located;
 
 /// Prints a module data path as a JSON list of text.
 pub fn format_path(path: &[String]) -> String {
@@ -228,6 +229,82 @@ impl Store {
             keys: filepath::join(&[&folder, name]),
         }
     }
+
+    /// Rekeys tagged file and folder values in every saved data file on disk (both whole and split files).
+    pub fn rekey_saved(&self, fs: &Fs, from: &str, to: &str) -> Result<bool, Error> {
+        if from.is_empty() || from == to {
+            return Ok(false);
+        }
+        let root = self.root();
+        let Ok(profiles) = fs.read_dir(root) else {
+            return Ok(false);
+        };
+        let mut changed = false;
+        for profile in profiles {
+            let name = profile.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') || !profile.file_type().is_ok_and(|t| t.is_dir()) {
+                continue;
+            }
+            let data_root = filepath::join(&[root, &name, ".data"]);
+            let Ok(modules) = fs.read_dir(&data_root) else {
+                continue;
+            };
+            for module in modules {
+                if !module.file_type().is_ok_and(|t| t.is_dir()) {
+                    continue;
+                }
+                let mod_name = module.file_name().to_string_lossy().into_owned();
+                let folder = filepath::join(&[&data_root, &mod_name]);
+                let Ok(entries) = fs.read_dir(&folder) else {
+                    continue;
+                };
+                for entry in entries {
+                    let entry_name = entry.file_name().to_string_lossy().into_owned();
+                    let path = filepath::join(&[&folder, &entry_name]);
+                    if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                        let Ok(keys) = fs.read_dir(&path) else {
+                            continue;
+                        };
+                        for key_file in keys {
+                            let key_name = key_file.file_name().to_string_lossy().into_owned();
+                            if !key_file.file_type().is_ok_and(|t| t.is_dir())
+                                && key_name.ends_with(".json")
+                            {
+                                let file = filepath::join(&[&path, &key_name]);
+                                changed |= rekey_saved_file(fs, &file, from, to)?;
+                            }
+                        }
+                    } else if entry_name.ends_with(".json") {
+                        changed |= rekey_saved_file(fs, &path, from, to)?;
+                    }
+                }
+            }
+        }
+        Ok(changed)
+    }
+}
+
+fn rekey_saved_file(fs: &Fs, path: &str, from: &str, to: &str) -> Result<bool, Error> {
+    let content = match read_file(fs, path) {
+        Ok(content) => content,
+        Err(err) if is_missing(&err) => return Ok(false),
+        Err(err) => return Err(err.into()),
+    };
+    let Ok(mut value) = decode_value(&content) else {
+        return Ok(false);
+    };
+    if !rekey_located(&mut value, from, to) {
+        return Ok(false);
+    }
+    let mut rendered = String::new();
+    write_indented(&value, 0, &mut rendered);
+    rendered.push('\n');
+    let staged = stage_file(fs, path, rendered.as_bytes(), false)?;
+    if let Err(err) = put_in_place(fs, &staged, path) {
+        let _ = fs.remove_file(&staged);
+        return Err(err.into());
+    }
+    Ok(true)
 }
 
 fn decode_saved(content: &[u8], doing: impl Fn() -> String) -> Result<Value, Error> {

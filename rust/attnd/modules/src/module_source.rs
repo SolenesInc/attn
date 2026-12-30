@@ -1,4 +1,3 @@
-use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::pin::Pin;
@@ -19,7 +18,7 @@ use attn_garden::profiles;
 use attn_garden::profiles::Code;
 use attn_modules::modules::{
     CHECKER_NAME, Error, Maker, MakerKind, Manifest, Module, Origin, Problem, Source, Store, When,
-    codes, wire_files,
+    codes, decode_value, stamp_untyped, wire_files,
 };
 use attn_modules::{modules, surface};
 use attn_protocol::go_values::REFUSAL_WRONG_STATE;
@@ -118,8 +117,6 @@ const MODULE_CHECKER_ENV: &str = "ATTN_MODULE_CHECK_BIN";
 // Go's own number and receipt: a subject is a small JSON identifier such as {"item":"a","kind":"page"}, ~27 bytes; 4 KiB
 // sits past real use as a tripwire against oversized tile parameters.
 const MODULE_TILE_SUBJECT_MAX_BYTES: usize = 4 << 10;
-
-const SUBJECT_MACHINE: &str = "machine";
 
 /// A module as an app loads it.
 #[derive(Serialize)]
@@ -1108,34 +1105,6 @@ impl Daemon {
         Err(profiles::Error::new(Code::Invalid, reason).into())
     }
 
-    /// What a module's tile was opened for. A file of this machine names no machine, also when it was stored before the
-    /// home moved to its machine.
-    pub fn located_subject<'a>(&self, subject: &'a str) -> Cow<'a, str> {
-        let fields = serde_json::from_str::<BTreeMap<String, Box<RawValue>>>(subject);
-        let Ok(mut fields) = fields else {
-            return subject.into();
-        };
-        let text = |name: &str| {
-            let value = fields.get(name)?.get();
-            serde_json::from_str::<String>(value).ok()
-        };
-        let here = text(SUBJECT_MACHINE).is_some_and(|machine| self.is_here(&machine));
-        if !here || text("path").is_none() {
-            return subject.into();
-        }
-        fields.remove(SUBJECT_MACHINE);
-        serde_json::to_string(&fields).map_or(subject.into(), Cow::Owned)
-    }
-
-    /// The params of a module's tile as the app gets them, when they differ from the stored ones.
-    pub fn wire_module_params(&self, params: &str) -> Option<String> {
-        let tile = module_tile_of(params)?;
-        match self.located_subject(tile.subject.text()) {
-            Cow::Borrowed(_) => None,
-            Cow::Owned(subject) => module_params(&tile.module, &tile.screen, Some(&subject)).ok(),
-        }
-    }
-
     /// The params that a module's tile keeps. A tile opens on a screen that no module has yet, as in Go.
     pub fn module_tile_params(&self, params: &str) -> Result<String, StoreError> {
         self.needs_modules("module")?;
@@ -1152,8 +1121,20 @@ impl Daemon {
             subject,
         } = tile;
         parse_module_screen(&format!("{module}/{screen}")).map_err(invalid)?;
-        let subject = self.located_subject(subject.text());
-        let subject = canonical_module_subject(&subject).map_err(invalid)?;
+        let raw_subject = subject.text();
+        let stamped = if !raw_subject.is_empty() && raw_subject != "null" {
+            if let Ok(mut parsed) = decode_value(raw_subject.as_bytes())
+                && stamp_untyped(&mut parsed, &self.store.machine_id())
+            {
+                Some(parsed.to_string())
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let subject =
+            canonical_module_subject(stamped.as_deref().unwrap_or(raw_subject)).map_err(invalid)?;
         Ok(module_params(&module, &screen, subject.as_deref())?)
     }
 }

@@ -668,7 +668,7 @@ fn parse_screens(
             problems.extend(bad);
             if valid && !opens.is_empty() && parsed.kind != TypeKind::File {
                 problems.push(format!(
-                    "{at}: opens already gives subject = \"file\"; remove subject or remove opens"
+                    "{at}: opens already sets subject = \"file\". Remove subject or remove opens"
                 ));
             }
             subject = Some(parsed);

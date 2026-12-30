@@ -1654,7 +1654,10 @@ value = { "file?" = "file", "folder?" = "folder" }
     assert!(ev.check_value(Some(untagged_event)).is_err());
     let wrong_kind = br#"{"file":{"attn":"folder","path":"/tmp/dir","machine":"m-home"}}"#;
     let err = ev.check_value(Some(wrong_kind)).unwrap_err().to_string();
-    assert!(err.contains("must be a file, not a folder"), "{err}");
+    assert!(
+        err.contains("must be the path of a file, not a folder"),
+        "{err}"
+    );
     let missing_machine = br#"{"file":{"attn":"file","path":"/tmp/a.mp4"}}"#;
     assert!(ev.check_value(Some(missing_machine)).is_err());
     let extra_field =
@@ -1677,7 +1680,7 @@ fn opens_refuses_a_conflicting_explicit_subject() {
         assert!(
             refused
                 .message
-                .contains("opens already gives subject = \"file\""),
+                .contains("opens already sets subject = \"file\". Remove subject or remove opens"),
             "{}",
             refused.message
         );
@@ -1811,4 +1814,65 @@ fn tagged_values_parse_stamp_collect_and_rekey_without_guessing_untagged_fields(
             "nested": [{"attn": "file", "machine": "m-new", "note": "keep", "path": "/srv/c.mp4"}]
         })
     );
+}
+
+#[test]
+fn rekey_saved_updates_tagged_values_in_whole_and_split_files_without_touching_untagged() {
+    let manifest_text = br#"
+name = "browse"
+title = "Browse"
+[data.whole]
+saved = true
+[data.pages]
+saved = true
+split = true
+"#;
+    let manifest = modules::parse_manifest(
+        "browse",
+        &modules::Files::from([("module.toml".into(), manifest_text.to_vec())]),
+    )
+    .unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let store = Store::new(temp.path().to_str().unwrap());
+    attn_rt::files::here(|fs| {
+        std::fs::create_dir_all(temp.path().join("work/.versions/browse")).unwrap();
+        let mut tree = Tree::default();
+        let whole_val = modules::decode_value(
+            br#"{
+                "clip": {"attn": "file", "machine": "old-id", "path": "/srv/a.mp4", "label": "take 1"},
+                "untagged": {"machine": "old-id", "path": "/api"}
+            }"#,
+        )
+        .unwrap();
+        let split_val = modules::decode_value(
+            br#"{
+                "dir": {"attn": "folder", "machine": "old-id", "path": "/srv/dir"},
+                "untagged": {"machine": "old-id", "path": "/api"}
+            }"#,
+        )
+        .unwrap();
+        tree.apply(Change::put(vec!["whole".into()], whole_val));
+        tree.apply(Change::put(vec!["pages".into(), "p1".into()], split_val));
+        store
+            .save(
+                fs,
+                "work",
+                &manifest,
+                &tree,
+                &[vec!["whole".into()], vec!["pages".into(), "p1".into()]],
+            )
+            .unwrap();
+
+        assert!(store.rekey_saved(fs, "old-id", "new-id").unwrap());
+        assert!(!store.rekey_saved(fs, "old-id", "new-id").unwrap());
+
+        let reloaded = store.load_saved(fs, "work", &manifest).unwrap();
+        let whole = kept(reloaded.get(&["whole"]).unwrap());
+        let page = kept(reloaded.get(&["pages", "p1"]).unwrap());
+        assert_eq!(whole["clip"]["machine"], "new-id");
+        assert_eq!(whole["clip"]["label"], "take 1");
+        assert_eq!(whole["untagged"]["machine"], "old-id");
+        assert_eq!(page["dir"]["machine"], "new-id");
+        assert_eq!(page["untagged"]["machine"], "old-id");
+    });
 }

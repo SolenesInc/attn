@@ -179,6 +179,7 @@ pub struct Shared {
     hour_cycle: Cell<HourCycle>,
     inks: Rc<Inks>,
     files_out: Cell<bool>,
+    local_machine: RefCell<String>,
     drew: Cell<u64>,
     card: RefCell<CardShown>,
     /// A count that moves when the card shown makes a row look otherwise.
@@ -228,6 +229,13 @@ impl Shared {
 
     pub(crate) fn let_files_out(&self, out: bool) {
         self.files_out.set(out);
+    }
+
+    pub(crate) fn set_local_machine(&self, id: &str) {
+        let mut held = self.local_machine.borrow_mut();
+        if *held != id {
+            id.clone_into(&mut held);
+        }
     }
 
     pub(crate) fn apply(&self, changes: Vec<Change>) -> Touched {
@@ -861,6 +869,24 @@ impl Screen {
 
     pub(crate) fn lets_files_out(&self) -> bool {
         self.shared.files_out.get()
+    }
+
+    pub(crate) fn local_machine(&self) -> String {
+        self.shared.local_machine.borrow().clone()
+    }
+
+    pub(crate) fn is_local_machine(&self, machine: Option<&str>) -> bool {
+        match machine {
+            Some(machine) => {
+                let local = self.shared.local_machine.borrow();
+                if local.is_empty() {
+                    self.lets_files_out()
+                } else {
+                    *local == machine
+                }
+            }
+            None => self.lets_files_out(),
+        }
     }
 
     pub(crate) fn store(&self) -> std::cell::Ref<'_, Store> {

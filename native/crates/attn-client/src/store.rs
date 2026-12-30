@@ -617,6 +617,16 @@ pub struct TileKey {
 }
 
 impl Facts {
+    pub fn is_home_machine(&self, machine: &str) -> bool {
+        machine.is_empty() || (!self.home_machine_id.is_empty() && machine == self.home_machine_id)
+    }
+
+    pub fn remote_host(&self, machine: Option<&str>) -> Option<String> {
+        machine
+            .filter(|machine| !self.is_home_machine(machine))
+            .map(str::to_owned)
+    }
+
     /// The ask with this id, listed or read by its id.
     pub fn ask(&self, id: &str) -> Option<&Ask> {
         (self.asks.iter().find(|ask| ask.id == id))

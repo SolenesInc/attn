@@ -4,10 +4,13 @@ use std::collections::HashMap;
 use std::io::ErrorKind;
 use std::sync::Arc;
 
+use attn_documents::files::from_home_folder;
 use attn_foundation::command::{Caller, HandlerError};
 use attn_git::git::Operation;
 use attn_git::git_executor::{GitTask, GitTaskKind};
-use attn_protocol::{CallerPath, CallerPaths, InspectCallerPathsMessage};
+use attn_protocol::{
+    CallerPath, CallerPaths, InspectCallerPathsMessage, InspectFolderMessage, InspectFolderResult,
+};
 use attn_rt::files::Fs;
 use attn_rt::golang::text::os_error;
 use attn_rt::golang::{filepath, quote};
@@ -164,6 +167,7 @@ enum Evidence {
 
 pub fn register(f: &mut Features) {
     f.commands.machine(true, Daemon::inspect_caller_paths);
+    f.commands.machine(true, Daemon::inspect_folder);
 }
 
 #[methods]
@@ -251,6 +255,50 @@ impl Daemon {
                 .await;
         }
         Ok(here.found)
+    }
+
+    async fn inspect_folder(
+        self: Arc<Self>,
+        _ctx: CancelCtx,
+        msg: InspectFolderMessage,
+    ) -> Result<InspectFolderResult, PartError> {
+        let expanded = from_home_folder(&msg.path);
+        let path = filepath::clean(&expanded);
+        if !filepath::is_abs(&path) {
+            return Ok(InspectFolderResult {
+                path: Some(path),
+                error: Some("not_found".into()),
+            });
+        }
+        if let Err(err) = self
+            .refuse_other_profiles_notebook(&msg.profile_id, &path)
+            .await
+        {
+            return Ok(InspectFolderResult {
+                path: Some(path),
+                error: Some(err.to_string()),
+            });
+        }
+        let named = path.clone();
+        let meta = files::outside(move |fs| fs.metadata(&named)).await;
+        match meta {
+            Ok(info) if info.is_dir() => Ok(InspectFolderResult {
+                path: Some(path),
+                error: None,
+            }),
+            Ok(_) => Ok(InspectFolderResult {
+                path: Some(path),
+                error: Some("not_folder".into()),
+            }),
+            Err(err) if err.kind() == ErrorKind::NotFound => Ok(InspectFolderResult {
+                path: Some(path),
+                error: Some("not_found".into()),
+            }),
+            Err(err) => Ok(InspectFolderResult {
+                path: Some(path),
+                error: Some(os_error(&err)),
+            }),
+        }
     }
 
     async fn caller_commit(

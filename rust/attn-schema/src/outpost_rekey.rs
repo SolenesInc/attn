@@ -323,15 +323,47 @@ fn located(params: &str) -> Option<Located> {
     Some(located)
 }
 
-/// The params of a module's tile on the machine `to`, when it shows a file on `from`.
+fn rekey_tagged_values(params: &mut Json<'_>, id: Id, from: &str, to: &str) -> bool {
+    match params.kind(id) {
+        "array" => {
+            let items = params.items(id).to_vec();
+            let mut changed = false;
+            for item in items {
+                changed |=
+                    attn_markdown::nested::deep(|| rekey_tagged_values(params, item, from, to));
+            }
+            changed
+        }
+        "object" => {
+            let is_tagged = matches!(params.str_at(id, "attn"), Some("file" | "folder"))
+                && params
+                    .str_at(id, "path")
+                    .is_some_and(|p| p.starts_with('/'));
+            if is_tagged {
+                if params.str_at(id, "machine") == Some(from) {
+                    params.set_string(id, "machine", to.to_string());
+                    return true;
+                }
+                return false;
+            }
+            let children: Vec<Id> = params.members(id).iter().map(|(_, child)| *child).collect();
+            let mut changed = false;
+            for child in children {
+                changed |=
+                    attn_markdown::nested::deep(|| rekey_tagged_values(params, child, from, to));
+            }
+            changed
+        }
+        _ => false,
+    }
+}
+
 fn module_params_on(params: &str, from: &str, to: &str) -> Option<String> {
     let mut params = go_json::decode_first(params.as_bytes()).ok()?;
     let subject = params.get(params.root(), "subject")?;
-    params.str_at(subject, "path")?;
-    if params.str_at(subject, "machine") != Some(from) {
+    if !rekey_tagged_values(&mut params, subject, from, to) {
         return None;
     }
-    params.set_string(subject, "machine", to.to_string());
     let mut moved = String::new();
     params.write(params.root(), Numbers::AsWritten, true, &mut moved);
     Some(moved)
@@ -379,4 +411,28 @@ fn rekey_file_tiles(
         renamed.insert(id, next);
     }
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn module_params_on_rekeys_only_tagged_file_and_folder_values() {
+        let tagged_file = r#"{"module":"video","screen":"player","subject":{"attn":"file","machine":"old","path":"/srv/a.mp4"}}"#;
+        let moved_file = module_params_on(tagged_file, "old", "new").expect("tagged file moved");
+        assert!(moved_file.contains(r#""machine":"new""#), "{moved_file}");
+
+        let tagged_folder = r#"{"module":"files","screen":"browser","subject":{"attn":"folder","machine":"old","path":"/srv/dir"}}"#;
+        let moved_folder =
+            module_params_on(tagged_folder, "old", "new").expect("tagged folder moved");
+        assert!(
+            moved_folder.contains(r#""machine":"new""#),
+            "{moved_folder}"
+        );
+
+        let untagged =
+            r#"{"module":"api","screen":"view","subject":{"machine":"old","path":"/api"}}"#;
+        assert_eq!(module_params_on(untagged, "old", "new"), None);
+    }
 }

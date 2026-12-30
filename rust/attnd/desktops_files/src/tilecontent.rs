@@ -8,9 +8,7 @@ use attn_foundation::filetypes;
 use attn_foundation::setting::{MODULES_ENABLED, OPEN_SENT_FILES_ENABLED};
 use attn_foundation::who::Party;
 use attn_garden::layouttree;
-use attn_garden::layouttree::{
-    Node, TILE_KIND_MARKDOWN, TILE_KIND_MODULE, TILE_KIND_NOTEBOOK, TILE_KIND_SEED,
-};
+use attn_garden::layouttree::{Node, TILE_KIND_MARKDOWN, TILE_KIND_NOTEBOOK, TILE_KIND_SEED};
 use attn_garden::profiles::Desktop;
 use attn_protocol::{
     OpenMarkdownMessage, OpenMarkdownResultMessage, OpenResult, OpenSeedMessage,
@@ -271,7 +269,6 @@ impl Daemon {
                     let elsewhere = shown.filter(|shown| !shown.host.is_empty());
                     elsewhere.and_then(|shown| self.located_notebook_params(shown).ok())
                 }
-                TILE_KIND_MODULE => self.wire_module_params(&leaf.tile_params),
                 _ => None,
             };
             let updated = params

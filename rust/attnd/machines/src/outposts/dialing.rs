@@ -502,9 +502,10 @@ impl Daemon {
         }
     }
 
-    async fn rekey_outpost_runtime(&self, old: &str, new: &str, dial: &Arc<Dial>) {
+    async fn rekey_outpost_runtime(self: &Arc<Self>, old: &str, new: &str, dial: &Arc<Dial>) {
         self.machines.outposts.rekey(old, new, dial);
         self.rekey_live_docs_host(old, new).await;
+        self.rekey_module_data_host(old, new).await;
         self.open_documents.blocks.rekey_host(old, new);
     }
 

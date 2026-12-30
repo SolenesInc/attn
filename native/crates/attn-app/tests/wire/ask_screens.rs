@@ -29,7 +29,7 @@ return {
 				local result = attn.run("sum", { column = 2 })
 				said = `{result.outcome} {result.reason or ""}`
 			end }),
-			ui.button({ key = "grid.other", label = "Other", onPress = function() attn.run("file.open", { path = "/far/towns.csv" }) end }),
+			ui.button({ key = "grid.other", label = "Other", onPress = function() attn.run("file.open", { file = "/far/towns.csv" }) end }),
 			ui.popover({ anchor = "grid.filter", open = menu, label = "Menu", onDismiss = function() menu = false end }, {
 				ui.text("Menu", { key = "grid.menu" }),
 			}),
@@ -286,7 +286,7 @@ fn a_table_on_another_machine_names_it_on_its_tab_and_moves_to_a_tile_of_the_des
     assert_eq!(tiles.len(), 1);
     assert_eq!(tiles[0]["tile_kind"], "module");
     let params: Value = serde_json::from_str(tiles[0]["tile_params"].as_str().unwrap()).unwrap();
-    let subject = json!({"path": "/far/cities.csv", "machine": "box"});
+    let subject = json!({"attn": "file", "path": "/far/cities.csv", "machine": "box"});
     assert_eq!(
         params,
         json!({"module": "tables", "screen": "grid", "subject": subject})

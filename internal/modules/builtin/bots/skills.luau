@@ -113,7 +113,7 @@ end
 
 local function open_outside(file: any)
 	refused = nil
-	local answer = attn.run("file.open", { path = file.full_path })
+	local answer = attn.run("file.open", { file = file.full_path })
 	if answer.outcome ~= "ok" then
 		refused = answer.reason or "attn could not open this file."
 	end

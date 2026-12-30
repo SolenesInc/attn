@@ -611,6 +611,10 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         self.shared.let_files_out(out);
     }
 
+    pub fn set_local_machine(&self, id: &str) {
+        self.shared.set_local_machine(id);
+    }
+
     /// Draws every script in `scheme` from its next drawing on: the one the host draws in.
     pub fn draw_in(&self, scheme: &Rc<attn_ui::colors::ColorScheme>) {
         self.shared.inks().give(scheme);
@@ -2026,6 +2030,7 @@ fn surface<S: 'static, K>(
         tile.screen.revision(),
         tile.screen.look_at(),
         tile.screen.lets_files_out(),
+        tile.screen.local_machine(),
         &typed,
         asks_read,
         place,

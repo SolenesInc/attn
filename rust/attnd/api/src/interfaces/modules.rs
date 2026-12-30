@@ -42,6 +42,7 @@ pub trait ModulesInterface {
     ) -> Result<RunResult, HandlerError>;
     async fn reconcile_module_data(self: &Arc<Self>, profile: &str, manifest: &Manifest);
     async fn forget_module_data(&self, profile: &str, module: &str);
+    async fn rekey_module_data_host(self: &Arc<Self>, from: &str, to: &str);
     async fn write_module_data(
         self: &Arc<Self>,
         caller: &Caller,
@@ -70,7 +71,6 @@ pub trait ModulesInterface {
         removed: &[String],
         active: &[String],
     );
-    fn wire_module_params(&self, params: &str) -> Option<String>;
     fn module_tile_params(&self, params: &str) -> Result<String, StoreError>;
     fn surface_tile_params(&self, profile: &str, params: &str) -> Result<String, StoreError>;
     fn shown_surface(

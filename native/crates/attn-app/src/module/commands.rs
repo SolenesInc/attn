@@ -617,13 +617,27 @@ fn open_link(state: &mut State, tile: &TileKey, args: &Args, tx: &mut Tx) -> Res
 }
 
 fn open_file(state: &mut State, tile: &TileKey, args: &Args, tx: &mut Tx) -> Result<(), String> {
-    let Some(path) = args.text("path").filter(|path| path.starts_with('/')) else {
-        return Err(format!(
-            "attn.run(\"{FILE_OPEN}\") needs path, a file's absolute path"
-        ));
+    let bad = format!(
+        "attn.run(\"{FILE_OPEN}\") needs file: a File from attn (such as attn.subject()) or a full path on the home"
+    );
+    let (machine, path) = match args.get("file") {
+        Some(Data::String(path)) if path.starts_with('/') => (None, path.clone()),
+        Some(Data::Map(fields)) => {
+            let text = |name: &str| fields.get(name).and_then(Data::as_str);
+            let is_file = text("attn") == Some("file");
+            let path = text("path").filter(|path| path.starts_with('/'));
+            let machine = text("machine").filter(|machine| !machine.is_empty());
+            match (is_file, path, machine) {
+                (true, Some(path), Some(machine)) => {
+                    (state.facts.remote_host(Some(machine)), path.to_owned())
+                }
+                _ => return Err(bad),
+            }
+        }
+        _ => return Err(bad),
     };
     let from = From::screen(state, tile);
-    crate::markdown::links::open_path(state, args.text("machine"), &path, from, tx);
+    crate::markdown::links::open_path(state, machine, &path, from, tx);
     Ok(())
 }
 

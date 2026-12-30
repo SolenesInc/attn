@@ -98,6 +98,20 @@ pub trait DesktopsFilesInterface {
     async fn report_linked_files(self: &Arc<Self>, session: &str, message: &str);
     async fn file_openers_setting(&self, profile: &str) -> String;
     async fn send_file_openers(self: &Arc<Self>);
+    async fn placed_file(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        profile: &str,
+        host: &str,
+        path: &str,
+    ) -> Result<(String, String), HandlerError>;
+    async fn placed_folder(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        profile: &str,
+        host: &str,
+        path: &str,
+    ) -> Result<(String, String), HandlerError>;
     async fn addressed_files(self: &Arc<Self>) -> Files<AddressedFiles>;
     async fn find_held_file(self: &Arc<Self>, profile: &str, at: &Address) -> Opened;
     async fn open_file_on_outpost(
