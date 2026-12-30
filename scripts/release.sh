@@ -136,6 +136,10 @@ main="$(git rev-parse origin/main)"
 sha="$(git rev-parse --verify --quiet "${commit:-$(git merge-base "$main" origin/reviewed)}^{commit}")" ||
   fail "$commit names no commit of this clone"
 
+ci_status="$("$scripts/release-green-runs.sh" --commit "$sha")"
+linux_run="$(sed -n 's/^linux_run=//p' <<<"$ci_status")"
+macos_run="$(sed -n 's/^macos_run=//p' <<<"$ci_status")"
+
 git worktree add --quiet --detach "$release_tree" "$sha"
 if [ "$(git show "$main:VERSION")" = "${tag#v}" ]; then
   git show "$main:CHANGELOG.md" | without_newest_release >"$release_tree/CHANGELOG.md"
@@ -145,11 +149,25 @@ fi
 marker="$(cd "$release_tree" && go run ./cmd/release-train notes range)"
 range="$(sed -E 's/^.*commits: (.*) -->$/\1/; s/^\.\.//' <<<"$marker")"
 
+if [ -n "$linux_run" ]; then
+  linux_summary="green, will skip tests ($linux_run)"
+else
+  linux_summary="no green push run, will run the 8 jobs"
+fi
+case "$mac/${macos_run:+green}" in
+  github/green | blacksmith/green) mac_summary="$mac, green Mac run, will skip tests ($macos_run)" ;;
+  local/green) mac_summary="local, will run on this Mac (parent already green: $macos_run)" ;;
+  skip/green) mac_summary="skip (parent already green: $macos_run)" ;;
+  skip/) mac_summary="skip (no green Mac run)" ;;
+  *) mac_summary="$mac, no green Mac run, will run on $mac" ;;
+esac
+
 echo "${rehearse:+Rehearsal of }$tag"
 echo "  commit     $(git log -1 --format='%h %s' "$sha")"
 echo "  brings     $(git rev-list --count --no-merges "$range") commits since the last release, $(git rev-list --count "origin/reviewed..$sha") of them not reviewed"
 echo "  leaves     $(git rev-list --count --no-merges "$sha..$main") newer commits of main for the next release"
-echo "  Mac tests  $mac"
+echo "  Linux CI   $linux_summary"
+echo "  Mac tests  $mac_summary"
 [ -z "$dry_run" ] || exit 0
 
 (cd "$release_tree" && ./scripts/compile-changelog.sh)

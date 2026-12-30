@@ -26,13 +26,18 @@ jobs:
   prepare:
     name: Prepare
     permissions:
+      actions: read
       contents: write
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
       draft: ${{ steps.draft.outputs.tag }}
+      linux_run: ${{ steps.ci.outputs.linux_run }}
+      macos_run: ${{ steps.ci.outputs.macos_run }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
       - name: Require the branch of the version that this commit carries
         id: version
@@ -45,6 +50,28 @@ jobs:
               exit 1
               ;;
           esac
+
+      - name: Check whether the parent commit already passed CI
+        id: ci
+        run: ./scripts/release-green-runs.sh --release-commit "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Summarize the parent CI check
+        env:
+          PARENT: ${{ steps.ci.outputs.parent }}
+          REASON: ${{ steps.ci.outputs.reason }}
+          LINUX: ${{ steps.ci.outputs.linux_run }}
+          MACOS: ${{ steps.ci.outputs.macos_run }}
+          MAC: ${{ inputs.mac }}
+        run: |
+          {
+            echo "${REASON:-Parent commit: \`$PARENT\`}"
+            echo "- Linux: ${LINUX:-runs here}"
+            case "$MAC/${MACOS:+green}" in
+              local/green) echo "- macOS: $MACOS (runs on local)" ;;
+              skip/) echo "- macOS: skipped" ;;
+              *) echo "- macOS: ${MACOS:-runs on $MAC}" ;;
+            esac
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Create the draft that gets the assets
         id: draft
@@ -64,6 +91,7 @@ jobs:
 
   linux-tests:
     name: Linux
+    if: needs.prepare.outputs.linux_run == ''
     needs: prepare
     permissions:
       actions: read
@@ -73,7 +101,7 @@ jobs:
 
   macos-tests:
     name: macOS
-    if: inputs.mac == 'github' || inputs.mac == 'blacksmith'
+    if: (inputs.mac == 'github' || inputs.mac == 'blacksmith') && needs.prepare.outputs.macos_run == ''
     needs: prepare
     permissions:
       actions: read
@@ -105,7 +133,14 @@ jobs:
 
   ready:
     name: Everything but the Mac tests
-    needs: [linux-tests, macos-app, linux-programs]
+    if: >-
+      !cancelled() &&
+      needs.prepare.result == 'success' &&
+      needs.macos-app.result == 'success' &&
+      needs.linux-programs.result == 'success' &&
+      (needs.linux-tests.result == 'success' ||
+        (needs.linux-tests.result == 'skipped' && needs.prepare.outputs.linux_run != ''))
+    needs: [prepare, linux-tests, macos-app, linux-programs]
     permissions: {}
     runs-on: ubuntu-24.04
     steps:
@@ -113,7 +148,7 @@ jobs:
 
   publish:
     name: Publish
-    if: "!cancelled()"
+    if: "!cancelled() && needs.prepare.result == 'success'"
     needs: [prepare, ready, macos-tests]
     permissions:
       contents: write
@@ -124,12 +159,13 @@ jobs:
           READY: ${{ needs.ready.result }}
           MAC: ${{ inputs.mac }}
           MAC_TESTS: ${{ needs.macos-tests.result }}
+          MACOS_RUN: ${{ needs.prepare.outputs.macos_run }}
         run: |
-          echo "Everything but the Mac tests: $READY. Mac tests, $MAC: $MAC_TESTS"
+          echo "Everything but the Mac tests: $READY. Mac tests, $MAC: $MAC_TESTS${MACOS_RUN:+ ($MACOS_RUN)}"
           [ "$READY" = success ]
-          case "$MAC" in
-            local | skip) ;;
-            *) [ "$MAC_TESTS" = success ] ;;
+          case "$MAC/$MAC_TESTS/${MACOS_RUN:+green}" in
+            local/* | skip/* | */success/* | */skipped/green) ;;
+            *) exit 1 ;;
           esac
 
       - uses: actions/checkout@v4

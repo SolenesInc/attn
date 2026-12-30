@@ -1,15 +1,18 @@
 # Making a release
 
-A release is one run of the workflow `Release` on a branch of its own. The run
-checks one commit, builds it, and publishes it when the checks you asked for
-have passed. `main` stays open the whole time.
+A release is one run of the workflow `Release` on a branch of its own.
+`scripts/release.sh` adds a release commit with the notes and `VERSION` on top
+of the commit you are releasing (its parent). The run builds that release
+commit, skips any CI test suite that already passed on its parent, runs any
+missing test suite once, and publishes when the required checks and builds are
+green. `main` stays open the whole time.
 
 ```mermaid
 flowchart LR
   A["scripts/release.sh<br/>writes the notes"] --> B["Branch release/vX.Y.Z"]
   A --> M["Notes and version<br/>land on main"]
-  B --> L["Linux checks"] --> P["Publish:<br/>tag, then public"]
-  B --> T["Mac tests, where you choose"] --> P
+  B --> L["Linux checks<br/>if parent not green"] --> P["Publish:<br/>tag, then public"]
+  B --> T["Mac tests, where you choose<br/>skipped on CI if parent green"] --> P
   B --> S["Signed Mac app"] --> P
   B --> X["Linux programs"] --> P
 ```
@@ -26,10 +29,11 @@ because it reads the seeds that the commits name to write the notes:
 
 For a milestone, first land What's New (`native/crates/attn-app/src/whats_new/`).
 
-1. The command takes the newest reviewed commit of `main`, and prints what it
-   brings and leaves out. Add `--dry-run` to see only that. The branch `reviewed`
-   marks how far the review of `main` has come. To move it, run the
-   `review-main` skill.
+1. The command takes the newest reviewed commit of `main` and prints what it
+   brings, what it leaves out, and whether that commit already has green `CI`
+   and `CI macOS` runs, with links to those runs. Add `--dry-run` to see only
+   that. The branch `reviewed` marks how far the review of `main` has come. To
+   move it, run the `review-main` skill.
 2. It writes the notes and shows them. Answer `e` to edit them, `y` to start.
    An agent, which cannot answer, passes `--yes`.
 3. It starts the run, then lands the notes and the version on `main`. If that
@@ -45,9 +49,10 @@ id, and `gh run watch <run id>`. With `--mac local`, a green run is not yet a
 release: the version is public when the command prints `published`.
 
 **To release another commit**, pass `--commit <ref>`, such as a commit that
-nobody has reviewed yet, or a branch with one fix on top of the last release.
-The run uses the workflows, scripts and `Makefile` of the commit it releases, so
-the commit must contain the release process that this page describes.
+already passed CI, a commit that nobody has reviewed yet, or a branch with one
+fix on top of the last release. The run uses the workflows, scripts and
+`Makefile` of the commit it releases, so the commit must contain the release
+process that this page describes.
 
 ## Choose where the Mac tests run
 
@@ -58,9 +63,20 @@ the commit must contain the release process that this page describes.
 | `local` | the Mac you run the command on, with `make mac-checks` | neither of them can run the tests, and you want to know that attn works on a Mac |
 | `skip` | nowhere | you accept a release that no Mac has tested |
 
-In all four, GitHub runs the Linux tests and builds the programs. It also builds
-the signed app, on one of its Macs, because only GitHub holds the signing keys.
-So every release needs one GitHub Mac, whatever you choose here.
+`Release` skips a test suite when the release commit changes only `CHANGELOG.md`,
+`VERSION`, and `changelog.d` and its exact parent commit already has a green
+run: a `push` run of `ci.yml` for Linux, or a `schedule` or `workflow_dispatch`
+run of `ci-macos.yml` for macOS. `scripts/release.sh` prints those run links
+before it asks, and `Prepare` prints them in its job summary. A GitHub API error
+stops `scripts/release.sh` or `Prepare` instead of guessing. When the parent has
+a green Mac run, `github` and `blacksmith` start no Mac test machine, `local`
+still runs `make mac-checks` on your Mac and publishes from there, and `skip`
+still skips the Mac tests.
+
+In all four choices, GitHub builds the Linux programs and the signed Mac app,
+and runs the Linux tests only when the parent commit has no green `CI` push run.
+Only GitHub holds the signing keys, so every release needs one GitHub Mac to
+build and sign the app.
 
 With `local`, the tests run on your Mac while GitHub does the rest. The command
 publishes with your login once both are done, so keep it running. It

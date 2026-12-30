@@ -24,6 +24,24 @@ case "$1 $2" in
       "$FAKE_READY" | jq -r "$5"
     ;;
   'api repos/example/attn/releases') echo 5 ;;
+  'api repos/'*'/actions/workflows/ci.yml/runs'*)
+    [ -z "${FAKE_CI_API_FAIL:-}" ] || { echo 'gh: HTTP 500 Internal Server Error' >&2; exit 1; }
+    sha="${2#*head_sha=}"; sha="${sha%%&*}"
+    if [ -n "${FAKE_LINUX_GREEN_SHA:-}" ] && [ "$sha" = "$FAKE_LINUX_GREEN_SHA" ]; then
+      jq -r "$4" <<<'{"workflow_runs":[{"event":"push","html_url":"https://example.test/runs/linux-101"}]}'
+    else
+      jq -r "$4" <<<'{"workflow_runs":[]}'
+    fi
+    ;;
+  'api repos/'*'/actions/workflows/ci-macos.yml/runs'*)
+    [ -z "${FAKE_MACOS_API_FAIL:-}" ] || { echo 'gh: HTTP 503 Service Unavailable' >&2; exit 1; }
+    sha="${2#*head_sha=}"; sha="${sha%%&*}"
+    if [ -n "${FAKE_MACOS_GREEN_SHA:-}" ] && [ "$sha" = "$FAKE_MACOS_GREEN_SHA" ]; then
+      jq -r "$4" <<<'{"workflow_runs":[{"event":"schedule","html_url":"https://example.test/runs/macos-202"}]}'
+    else
+      jq -r "$4" <<<'{"workflow_runs":[]}'
+    fi
+    ;;
   'api --method') printf '%s\n' "$*" >>"$FAKE_PUBLISHED" ;;
   *) echo "unexpected gh command: $*" >&2; exit 2 ;;
 esac
@@ -129,12 +147,32 @@ on_origin tag v0.1.1 "$older"
 refuses 'v0.1.1 is already released' v0.1.1 --yes
 FAKE_CLAUDE_FAILS=1 refuses 'the writer failed' v0.2.0 --yes
 leaves_nothing 'a release without notes'
+FAKE_CI_API_FAIL=1 refuses 'could not read ci.yml runs' v0.2.0 --yes
+leaves_nothing 'a release after a GitHub API error'
+FAKE_MACOS_API_FAIL=1 refuses 'could not read ci-macos.yml runs' v0.2.0 --dry-run
+leaves_nothing 'a dry-run after a GitHub API error'
 
 starts v0.2.0 --dry-run
 started ''
 says "$(git -C "$repo" rev-parse --short "$reviewed") feat: reviewed work"
 says '3 commits since the last release, 0 of them not reviewed'
 says '1 newer commits of main'
+says 'Linux CI   no green push run, will run the 8 jobs'
+says 'Mac tests  github, no green Mac run, will run on github'
+
+FAKE_LINUX_GREEN_SHA="$reviewed" FAKE_MACOS_GREEN_SHA="$reviewed" starts v0.2.0 --dry-run
+started ''
+says 'Linux CI   green, will skip tests (https://example.test/runs/linux-101)'
+says 'Mac tests  github, green Mac run, will skip tests (https://example.test/runs/macos-202)'
+
+FAKE_LINUX_GREEN_SHA="$reviewed" FAKE_MACOS_GREEN_SHA="$reviewed" starts v0.2.0 --dry-run --mac blacksmith
+says 'Mac tests  blacksmith, green Mac run, will skip tests (https://example.test/runs/macos-202)'
+
+FAKE_LINUX_GREEN_SHA="$reviewed" FAKE_MACOS_GREEN_SHA="$reviewed" FAKE_SYSTEM=Darwin starts v0.2.0 --dry-run --mac local
+says 'Mac tests  local, will run on this Mac (parent already green: https://example.test/runs/macos-202)'
+
+FAKE_LINUX_GREEN_SHA="$reviewed" FAKE_MACOS_GREEN_SHA="$reviewed" starts v0.2.0 --dry-run --mac skip
+says 'Mac tests  skip (parent already green: https://example.test/runs/macos-202)'
 
 starts v0.2.0 --rehearse --yes
 started 'workflow run release.yml --ref rehearsal/v0.2.0 -f mac=github'
@@ -254,23 +292,28 @@ published v0.3.0
 
 gate="$(awk '/- name: Require every check and every build/ { step = 1 } step && /^$/ { exit } script { print } step && /run: \|/ { script = 1 }' \
   "$root/.github/workflows/release.yml")"
-while read -r mac everything_else mac_tests verdict; do
+while read -r mac everything_else mac_tests macos_run verdict; do
+  [ "$macos_run" != - ] || macos_run=""
   got=refused
-  ! READY="$everything_else" MAC="$mac" MAC_TESTS="$mac_tests" bash -e <<<"$gate" >/dev/null || got=allowed
-  [ "$got" = "$verdict" ] || fail "with --mac $mac, builds and Linux tests $everything_else and Mac tests $mac_tests, publishing is $got"
+  ! READY="$everything_else" MAC="$mac" MAC_TESTS="$mac_tests" MACOS_RUN="$macos_run" bash -e <<<"$gate" >/dev/null || got=allowed
+  [ "$got" = "$verdict" ] || fail "mac=$mac ready=$everything_else mac_tests=$mac_tests macos_run=$macos_run -> $got, want $verdict"
 done <<'EOF'
-github success success allowed
-github success failure refused
-github success skipped refused
-github success cancelled refused
-github failure success refused
-blacksmith success success allowed
-blacksmith success failure refused
-skip success skipped allowed
-skip failure skipped refused
-skip skipped skipped refused
-local success skipped allowed
-local failure skipped refused
+github success success - allowed
+github success skipped https://example.test/runs/mac allowed
+github success failure - refused
+github success skipped - refused
+github success cancelled - refused
+github failure success - refused
+github skipped success - refused
+blacksmith success success - allowed
+blacksmith success skipped https://example.test/runs/mac allowed
+blacksmith success failure - refused
+blacksmith success skipped - refused
+skip success skipped - allowed
+skip failure skipped - refused
+skip skipped skipped - refused
+local success skipped - allowed
+local failure skipped - refused
 EOF
 
 echo "release: OK"
