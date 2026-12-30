@@ -164,6 +164,26 @@ ui_quiet_in() {
   ui_quiet "$label" _ui_run_in "$dir" "$@"
 }
 
+ui_stream() {
+  local label="$1"
+  shift
+  local started=$SECONDS rc=0
+  ui_live_end
+  "$@" || rc=$?
+  if [[ "$rc" -eq 0 ]]; then
+    ui_row "$label" ok "ok" "$((SECONDS - started))s"
+  else
+    ui_row "$label" err "failed" "(exit $rc)"
+  fi
+  return "$rc"
+}
+
+ui_stream_in() {
+  local dir="$1" label="$2"
+  shift 2
+  ui_stream "$label" _ui_run_in "$dir" "$@"
+}
+
 ui_codesign() {
   if _ui_is_verbose; then
     codesign "$@"

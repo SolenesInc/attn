@@ -22,7 +22,7 @@ refused() {
   if in_an_agents_session env PATH="$work/no-tools:$PATH" HOME="$work/home" "$@"; then fail "an agent's session started $*"; fi
   grep -qF 'Run the tests that prove your change, by name:' "$output" || fail "an agent's session started $*"
 }
-for list in test test-v test-watch test-native test-native-wire test-scripts; do
+for list in test test-v test-watch test-native test-native-wire test-scripts mac-checks; do
   refused make "$list"
 done
 refused scripts/test-go.sh

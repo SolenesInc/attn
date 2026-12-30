@@ -171,6 +171,20 @@ grep -qF 'verbose-out' "$work/q-v.out" && grep -qF 'verbose-err' "$work/q-v.err"
 "$bash_under_test" -euo pipefail -c "source '$lib'; before=\"\$PWD\"; ui_quiet_in '$work/subdir' 'in-dir' bash -c '[[ \"\$(pwd -P)\" == \"$work/subdir\" ]]'; [[ \"\$PWD\" == \"\$before\" ]]" >"$work/qin.out" 2>"$work/qin.err"
 grep -qE '^  in-dir             ok · [0-9]+s$' "$work/qin.out" || { cat "$work/qin.out"; exit 1; }
 
+# ui_stream and ui_stream_in: stay attached to stdout/stderr/TTY and print aligned ok/failed rows.
+run_with_pty stdout "$work/stream-ok.out" "$work/stream-ok.err" \
+  env -u NO_COLOR -u CLICOLOR -u CLICOLOR_FORCE -u ATTN_COLOR TERM=xterm-256color \
+  "$bash_under_test" -euo pipefail -c "source '$lib'; ui_stream 'clippy' bash -c '[[ -t 1 ]] && echo live-progress; echo stderr-progress >&2'"
+grep -qF 'live-progress' "$work/stream-ok.out" || { cat "$work/stream-ok.out"; exit 1; }
+grep -qF 'stderr-progress' "$work/stream-ok.err" || { cat "$work/stream-ok.err"; exit 1; }
+grep -qE $'  clippy             \033\\[32mok\033\\[0m \033\\[2m· [0-9]+s\033\\[0m' "$work/stream-ok.out" || { cat -v "$work/stream-ok.out"; exit 1; }
+
+rc=0
+"$bash_under_test" -euo pipefail -c "source '$lib'; before=\"\$PWD\"; rc=0; ui_stream_in '$work/subdir' 'stream-fail' bash -c '[[ \"\$(pwd -P)\" == \"$work/subdir\" ]] && { echo diag-line >&2; exit 101; }' || rc=\$?; [[ \"\$PWD\" == \"\$before\" ]] || exit 98; exit \"\$rc\"" >"$work/stream-fail.out" 2>"$work/stream-fail.err" || rc=$?
+[[ "$rc" -eq 101 ]] || { echo "ui_stream_in returned $rc, want 101" >&2; exit 1; }
+grep -qF 'diag-line' "$work/stream-fail.err" || { cat "$work/stream-fail.err"; exit 1; }
+grep -qxF '  stream-fail        failed (exit 101)' "$work/stream-fail.out" || { cat "$work/stream-fail.out"; exit 1; }
+
 # ui_codesign: silent on success (V=0), dumps stderr on failure, verbose on V=1.
 "$bash_under_test" -euo pipefail -c "source '$lib'; ui_codesign --force --sign - dummy.app" >"$work/cs-ok.out" 2>"$work/cs-ok.err"
 [[ ! -s "$work/cs-ok.out" && ! -s "$work/cs-ok.err" ]] || { cat "$work/cs-ok.out" "$work/cs-ok.err"; exit 1; }

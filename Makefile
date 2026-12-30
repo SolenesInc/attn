@@ -16,6 +16,11 @@ MAKE_QUIET :=
 endif
 export V
 export ATTN_MAKE_UI := 1
+UI_SECTION = @bash -euo pipefail -c 'source ./scripts/lib/build-ui.sh; ui_section "$$@"' _
+UI_QUIET = $(Q)bash -euo pipefail -c 'source ./scripts/lib/build-ui.sh; ui_quiet "$$@"' _
+UI_QUIET_IN = $(Q)bash -euo pipefail -c 'source ./scripts/lib/build-ui.sh; ui_quiet_in "$$@"' _
+UI_STREAM = $(Q)bash -euo pipefail -c 'source ./scripts/lib/build-ui.sh; ui_stream "$$@"' _
+UI_STREAM_IN = $(Q)bash -euo pipefail -c 'source ./scripts/lib/build-ui.sh; ui_stream_in "$$@"' _
 
 export GOFLAGS := $(shell go env GOFLAGS) -trimpath
 export CGO_CFLAGS := $(shell cat go-cgo-cflags)
@@ -120,12 +125,12 @@ endif
 
 .PHONY: $(ATTND_LINKED_FILES)
 $(ATTND_LINKED_FILES):
-	@target='$@'; platform=$${target#internal/linked/native_paths_generated_}; \
+	$(Q)target='$@'; platform=$${target#internal/linked/native_paths_generated_}; \
 		./scripts/build-attnd-linked.sh "$${platform%.go}"
 
 .PHONY: $(NATIVE_VT_LIBS)
 $(NATIVE_VT_LIBS): ghostty-vt.pin scripts/build-libghostty-vt.sh scripts/lib/libghostty-vt.sh $(wildcard ghostty-vt-native.lock)
-	@target='$@'; platform=$${target#third_party/ghostty-vt/}; platform=$${platform%%/*}; \
+	$(Q)target='$@'; platform=$${target#third_party/ghostty-vt/}; platform=$${platform%%/*}; \
 		goos=$${platform%%_*}; goarch=$${platform##*_}; \
 		GHOSTTY_VT_GOOS=$$goos GHOSTTY_VT_GOARCH=$$goarch ./scripts/build-libghostty-vt.sh
 
@@ -134,14 +139,16 @@ $(NATIVE_VT_LIBS): ghostty-vt.pin scripts/build-libghostty-vt.sh scripts/lib/lib
 # zig 0.17.x (cross-compiles all targets from one
 # host) and an authenticated gh. Commit the regenerated ghostty-vt-native.lock.
 publish-native-vt:
-	./scripts/publish-libghostty-vt.sh
+	$(UI_SECTION) "Publishing native ghostty-vt"
+	$(Q)./scripts/publish-libghostty-vt.sh
 
 # Mirror ghostty-org's prebuilt browser ghostty-vt.wasm for the pinned commit
 # onto our own keyed release. Upstream's rolling "tip" is rebuilt on every
 # commit, so the pin must BE that tip when this runs. Commit the regenerated
 # ghostty-vt-wasm.lock.
 publish-ghostty-vt-wasm:
-	./scripts/publish-ghostty-vt-wasm.sh
+	$(UI_SECTION) "Publishing ghostty-vt wasm"
+	$(Q)./scripts/publish-ghostty-vt-wasm.sh
 
 git-hooks:
 	@hooks="$$(git rev-parse --git-common-dir 2>/dev/null)/hooks" || exit 0; \
@@ -198,7 +205,7 @@ build-pty-host-linux-arm64: build-header third_party/ghostty-vt/linux_arm64/lib/
 GOTESTSUM=$(HOME)/go/bin/gotestsum
 
 $(GOTESTSUM):
-	go install gotest.tools/gotestsum@latest
+	$(UI_QUIET) gotestsum go install gotest.tools/gotestsum@latest
 
 DIFF_BASE ?= origin/main
 GO_SUITE_IGNORES := ^(docs/|[^/]*\.md$$)
@@ -212,251 +219,310 @@ refuse-full-list:
 		"make test-scripts SCRIPT_TESTS=scripts/<name>_test.sh"
 
 test: refuse-full-list git-hooks $(NATIVE_VT_DEP)
-	@changed="$$(git diff --name-only "$$(git merge-base HEAD $(DIFF_BASE))" && git ls-files --others --exclude-standard)" || changed=unknown; \
-	if [ -z "$(FORCE)" ] && ! printf '%s' "$$changed" | grep -qE '$(GO_SUITE_READS)' && ! printf '%s' "$$changed" | grep -qvE '$(GO_SUITE_IGNORES)'; then \
-		echo "make test: skipped the Go suite, only docs changed since $(DIFF_BASE). FORCE=1 runs it."; \
-	else ./scripts/test-go.sh; fi
+	$(Q)bash -euo pipefail -c ' \
+		source ./scripts/lib/build-ui.sh; \
+		diff_base="$$1"; force="$$2"; reads="$$3"; ignores="$$4"; \
+		changed="$$(git diff --name-only "$$(git merge-base HEAD "$$diff_base")" && git ls-files --others --exclude-standard)" || changed=unknown; \
+		ui_section "Testing Go"; \
+		if [[ -z "$$force" ]] && ! printf "%s" "$$changed" | grep -qE "$$reads" && ! printf "%s" "$$changed" | grep -qvE "$$ignores"; then \
+			ui_row "go test" dim "skipped" "only docs changed since $$diff_base; FORCE=1 runs it"; \
+		else ./scripts/test-go.sh; fi' _ "$(DIFF_BASE)" "$(FORCE)" '$(GO_SUITE_READS)' '$(GO_SUITE_IGNORES)'
 
 ingest-clickhouse:
-	@./scripts/ingest-clickhouse.sh start
+	$(UI_SECTION) "Starting ClickHouse ingest"
+	$(Q)./scripts/ingest-clickhouse.sh start
 
 ingest-clickhouse-stop:
-	@./scripts/ingest-clickhouse.sh stop
+	$(UI_SECTION) "Stopping ClickHouse ingest"
+	$(Q)./scripts/ingest-clickhouse.sh stop
 
 SCRIPT_TESTS ?= $(sort $(wildcard scripts/*_test.sh))
 test-scripts: $(if $(filter file,$(origin SCRIPT_TESTS)),refuse-full-list)
-	@rustup --quiet toolchain install --no-self-update
-	@bash -euo pipefail -c ' \
+	$(Q)rustup --quiet toolchain install --no-self-update
+	$(Q)bash -euo pipefail -c ' \
 		[ "$$#" -eq 0 ] && exit 0; \
+		source ./scripts/lib/build-ui.sh; \
+		ui_section "Testing scripts" "($$#)"; \
+		col_w=24; \
+		for script_test in "$$@"; do \
+			disp="$${script_test#scripts/}"; \
+			if [[ "$${#disp}" -gt "$$col_w" ]]; then col_w="$${#disp}"; fi; \
+		done; \
 		work="$$(mktemp -d "$${TMPDIR:-/tmp}/attn-script-tests.XXXXXX")"; trap "rm -rf \"$$work\"" EXIT; \
-		pids=(); names=(); logs=(); i=0; \
+		pids=(); names=(); logs=(); times=(); i=0; \
 		for script_test in "$$@"; do \
 			log="$$work/$$i.log"; \
-			bash "$$script_test" >"$$log" 2>&1 & \
-			pids+=("$$!"); names+=("$$script_test"); logs+=("$$log"); i=$$((i + 1)); \
+			tfile="$$work/$$i.sec"; \
+			(started=$$SECONDS; rc=0; bash "$$script_test" >"$$log" 2>&1 || rc=$$?; printf "%s\n" "$$((SECONDS - started))" >"$$tfile"; exit "$$rc") & \
+			pids+=("$$!"); names+=("$$script_test"); logs+=("$$log"); times+=("$$tfile"); i=$$((i + 1)); \
 		done; \
 		failed=0; \
 		for idx in "$${!pids[@]}"; do \
-			if wait "$${pids[$$idx]}"; then cat "$${logs[$$idx]}"; \
-			else cat "$${logs[$$idx]}" >&2; echo "script test failed: $${names[$$idx]}" >&2; failed=1; fi; \
+			rc=0; wait "$${pids[$$idx]}" || rc=$$?; \
+			elapsed="$$(cat "$${times[$$idx]}" 2>/dev/null || printf 0)"; \
+			disp="$${names[$$idx]#scripts/}"; \
+			if [[ "$$rc" -eq 0 ]]; then \
+				if ui_color_enabled 1; then \
+					printf "  %s✓%s %-*s  %s· %ss%s\n" "$$_ui_ok" "$$_ui_reset" "$$col_w" "$$disp" "$$_ui_dim" "$$elapsed" "$$_ui_reset"; \
+				else \
+					printf "  ✓ %-*s  · %ss\n" "$$col_w" "$$disp" "$$elapsed"; \
+				fi; \
+				if _ui_is_verbose && [[ -s "$${logs[$$idx]}" ]]; then cat "$${logs[$$idx]}"; fi; \
+			else \
+				if [[ -s "$${logs[$$idx]}" ]]; then cat "$${logs[$$idx]}" >&2; fi; \
+				if ui_color_enabled 2; then \
+					printf "  %s✗%s %-*s  %s(exit %s) · %ss%s\n" "$$_ui_err" "$$_ui_reset" "$$col_w" "$$disp" "$$_ui_dim" "$$rc" "$$elapsed" "$$_ui_reset" >&2; \
+				else \
+					printf "  ✗ %-*s  (exit %s) · %ss\n" "$$col_w" "$$disp" "$$rc" "$$elapsed" >&2; \
+				fi; \
+				failed=1; \
+			fi; \
 		done; \
 		exit "$$failed"' _ $(SCRIPT_TESTS)
 
 # Verbose test output (shows all test names as they run)
 test-v: refuse-full-list $(NATIVE_VT_DEP)
-	./scripts/test-go.sh -v
+	$(UI_SECTION) "Testing Go" "(verbose)"
+	$(Q)./scripts/test-go.sh -v
 
 # Watch mode - re-runs tests on file changes
 test-watch: refuse-full-list $(GOTESTSUM) $(NATIVE_VT_DEP) $(ATTND_LINKED_DEP)
-	$(GOTESTSUM) --watch --format testdox -- ./...
+	$(UI_SECTION) "Watching Go tests"
+	$(Q)$(GOTESTSUM) --watch --format testdox -- ./...
 
 # Stamped because pnpm leaves the directory's mtime behind the lockfile's,
 # which would otherwise reinstall on every run.
 PHONE_CORE_NODE_MODULES := mobile/core/node_modules/.attn-installed
 $(PHONE_CORE_NODE_MODULES): mobile/core/package.json mobile/core/pnpm-lock.yaml
-	pnpm --dir mobile/core install --frozen-lockfile
-	@touch $@
+	$(UI_QUIET) "mobile/core deps" pnpm --dir mobile/core install --frozen-lockfile
+	$(Q)touch $@
 
 PHONE_APP_NODE_MODULES := mobile/app/node_modules/.attn-installed
 $(PHONE_APP_NODE_MODULES): mobile/app/package.json mobile/app/pnpm-lock.yaml
-	pnpm --dir mobile/app install --frozen-lockfile
-	@touch $@
+	$(UI_QUIET) "mobile/app deps" pnpm --dir mobile/app install --frozen-lockfile
+	$(Q)touch $@
 
 HARNESS_NODE_MODULES := app/node_modules/.attn-installed
 $(HARNESS_NODE_MODULES): app/package.json app/pnpm-lock.yaml
-	pnpm --dir app install --frozen-lockfile
-	@touch $@
+	$(UI_QUIET) "app deps" pnpm --dir app install --frozen-lockfile
+	$(Q)touch $@
 
 BROWSER_RUNTIME_NODE_MODULES := native/browser-runtime/node_modules/.attn-installed
 $(BROWSER_RUNTIME_NODE_MODULES): native/browser-runtime/package.json native/browser-runtime/pnpm-lock.yaml
-	pnpm --dir native/browser-runtime install --frozen-lockfile
-	@touch $@
+	$(UI_QUIET) "browser-rt deps" pnpm --dir native/browser-runtime install --frozen-lockfile
+	$(Q)touch $@
 
 PROMPT_EDITOR_NODE_MODULES := cmd/prompt-editor/node_modules/.attn-installed
 $(PROMPT_EDITOR_NODE_MODULES): cmd/prompt-editor/package.json cmd/prompt-editor/pnpm-lock.yaml
-	pnpm --dir cmd/prompt-editor install --frozen-lockfile
-	@touch $@
+	$(UI_QUIET) "prompt-ed deps" pnpm --dir cmd/prompt-editor install --frozen-lockfile
+	$(Q)touch $@
 
 PROMPT_EDITOR_BUNDLE := cmd/prompt-editor/web/sheet/dist/sheet.js
 $(PROMPT_EDITOR_BUNDLE): $(PROMPT_EDITOR_NODE_MODULES) cmd/prompt-editor/build.mjs $(wildcard cmd/prompt-editor/web/sheet/*.js)
-	node cmd/prompt-editor/build.mjs
+	$(UI_QUIET) "prompt-ed bundle" node cmd/prompt-editor/build.mjs
 
 LINT_NODE_MODULES := lint/node_modules/.attn-installed
 $(LINT_NODE_MODULES): lint/package.json lint/pnpm-lock.yaml
-	pnpm --dir lint install --frozen-lockfile
-	@touch $@
+	$(UI_QUIET) "lint deps" pnpm --dir lint install --frozen-lockfile
+	$(Q)touch $@
 
 SCHEMA_NODE_MODULES := internal/protocol/schema/node_modules/.attn-installed
 $(SCHEMA_NODE_MODULES): internal/protocol/schema/package.json internal/protocol/schema/pnpm-lock.yaml
-	pnpm --dir internal/protocol/schema install --frozen-lockfile
-	@touch $@
+	$(UI_QUIET) "schema deps" pnpm --dir internal/protocol/schema install --frozen-lockfile
+	$(Q)touch $@
 
 # The Chief: every Go test whose name mentions the chief
 test-chief: $(NATIVE_VT_DEP)
-	./scripts/test-go.sh --packages -run '[Cc]hief' -count=1 ./internal/... ./cmd/attnd/...
+	$(UI_SECTION) "Testing Chief"
+	$(Q)./scripts/test-go.sh --packages -run '[Cc]hief' -count=1 ./internal/... ./cmd/attnd/...
 
 lint: lint-go lint-js
 
 GO_PACKAGES ?= ./...
 
-.PHONY: compile-go check-go check-js-tools lint-harness lint-js check-mobile check-harness check-browser-runtime check-cli check-native check-rust harness-table test-rust-claude-sdk test-native test-native-wire
+.PHONY: compile-go go-check-header check-go check-js-tools lint-harness lint-js check-mobile check-harness check-browser-runtime check-cli check-native check-rust harness-table test-rust-claude-sdk test-native test-native-wire
 compile-go: $(NATIVE_VT_DEP)
-	go list -test -deps -export $(GO_PACKAGES) >/dev/null
+	$(UI_SECTION) "Compiling Go"
+	$(UI_QUIET) go-compile bash -euo pipefail -c 'go list -test -deps -export "$$@" >/dev/null' _ $(GO_PACKAGES)
+
+go-check-header:
+	$(UI_SECTION) "$(if $(filter check-go,$(MAKECMDGOALS)),Checking Go,Linting Go)"
 
 # cgocall alone reads the cgo files that a package was compiled from. Under -trimpath the shared build cache names them
 # in the worktree that compiled them first, and vet fails once that worktree is gone.
 check-go: lint-go
-	go vet -cgocall=false ./...
-	go vet -tags realclaude ./cmd/attnd
-	GOFLAGS='$(GOFLAGS) -trimpath=false' go vet -cgocall $$(go list -f '{{if .CgoFiles}}{{.ImportPath}}{{end}}' ./...)
+	$(UI_QUIET) vet go vet -cgocall=false ./...
+	$(UI_QUIET) vet-realclaude go vet -tags realclaude ./cmd/attnd
+	$(UI_QUIET) vet-cgocall bash -euo pipefail -c 'pkgs=$$(go list -f "{{if .CgoFiles}}{{.ImportPath}}{{end}}" ./...); GOFLAGS="$$1 -trimpath=false" go vet -cgocall $$pkgs' _ "$(GOFLAGS)"
 
-lint-go: $(NATIVE_VT_DEP)
-	go tool staticcheck $(GO_PACKAGES)
-	go run ./scripts/testlint
-	@deps=$$(go list -deps ./cmd/...) || exit 1; \
-	if printf '%s\n' "$$deps" | grep -E '/internal/(testworld|fakeagent)$$'; then \
-		echo "the shipped binaries must not import the test worlds listed above" >&2; exit 1; \
-	fi
-	@importers=$$(go list -f '{{.ImportPath}} {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./...) || exit 1; \
-	if printf '%s\n' "$$importers" | grep -v '^github.com/victorarias/attn/internal/script ' | grep 'github.com/buke/quickjs-go'; then \
-		echo "only internal/script may import the QuickJS binding, so attn can replace the binding in one package" >&2; exit 1; \
-	fi
-	@deps=$$(go list -deps ./internal/sessionmonitor) || exit 1; \
-	if printf '%s\n' "$$deps" | grep -E '/internal/(daemon|store|garden)(/|$$)'; then \
-		echo "internal/sessionmonitor must not import the home's packages listed above: it reads only its Policy, View and Host" >&2; exit 1; \
-	fi
+lint-go: go-check-header $(NATIVE_VT_DEP)
+	$(UI_QUIET) staticcheck go tool staticcheck $(GO_PACKAGES)
+	$(UI_QUIET) testlint go run ./scripts/testlint
+	$(UI_QUIET) import-guards bash -euo pipefail -c ' \
+		deps="$$(go list -deps ./cmd/...)"; \
+		if printf "%s\n" "$$deps" | grep -E "/internal/(testworld|fakeagent)\$$"; then \
+			echo "the shipped binaries must not import the test worlds listed above" >&2; exit 1; \
+		fi; \
+		importers="$$(go list -f "{{.ImportPath}} {{join .Imports \" \"}} {{join .TestImports \" \"}} {{join .XTestImports \" \"}}" ./...)"; \
+		if printf "%s\n" "$$importers" | grep -v "^github.com/victorarias/attn/internal/script " | grep "github.com/buke/quickjs-go"; then \
+			echo "only internal/script may import the QuickJS binding, so attn can replace the binding in one package" >&2; exit 1; \
+		fi; \
+		deps="$$(go list -deps ./internal/sessionmonitor)"; \
+		if printf "%s\n" "$$deps" | grep -E "/internal/(daemon|store|garden)(/|\$$)"; then \
+			echo "internal/sessionmonitor must not import the home'\''s packages listed above: it reads only its Policy, View and Host" >&2; exit 1; \
+		fi'
 
 lint-harness:
-	go run ./scripts/harnesslint
+	$(UI_SECTION) "Linting harness"
+	$(UI_QUIET) harnesslint go run ./scripts/harnesslint
 
 lint-js: $(LINT_NODE_MODULES)
-	pnpm --dir lint test
-	lint/node_modules/.bin/oxlint --deny-warnings sdk cmd/prompt-editor/web cmd/prompt-editor/test app/scripts internal/daemon/testdata/artifact-browser
+	$(UI_SECTION) "Linting JS"
+	$(UI_STREAM) "lint rules" pnpm --dir lint test
+	$(UI_QUIET) oxlint lint/node_modules/.bin/oxlint --deny-warnings sdk cmd/prompt-editor/web cmd/prompt-editor/test app/scripts internal/daemon/testdata/artifact-browser
 
 check-js-tools: lint-js check-harness check-browser-runtime
 
 check-mobile: $(LINT_NODE_MODULES) $(PHONE_CORE_NODE_MODULES) $(PHONE_APP_NODE_MODULES)
-	cd mobile/core && pnpm run check
-	cd mobile/app && pnpm run check
+	$(UI_SECTION) "Checking mobile"
+	$(UI_STREAM_IN) mobile/core "mobile/core" pnpm run check
+	$(UI_STREAM_IN) mobile/app "mobile/app" pnpm run check
 
 check-harness: $(HARNESS_NODE_MODULES)
-	pnpm --dir app test
+	$(UI_SECTION) "Checking harness"
+	$(UI_STREAM) "app test" pnpm --dir app test
 
 check-browser-runtime: $(BROWSER_RUNTIME_NODE_MODULES)
-	cd native/browser-runtime && pnpm run check
-	@git diff --quiet -- native/crates/attn-app/src/browser/runtime.js || { \
-		echo "native/crates/attn-app/src/browser/runtime.js differs from a fresh build of native/browser-runtime. Commit the file this check just rebuilt." >&2; \
-		exit 1; \
-	}
+	$(UI_SECTION) "Checking browser runtime"
+	$(UI_STREAM_IN) native/browser-runtime "browser-runtime" pnpm run check
+	$(UI_QUIET) "runtime.js diff" bash -euo pipefail -c 'git diff --quiet -- native/crates/attn-app/src/browser/runtime.js || { echo "native/crates/attn-app/src/browser/runtime.js differs from a fresh build of native/browser-runtime. Commit the file this check just rebuilt." >&2; exit 1; }'
 
 PYTHON_WITH_TOMLLIB = $(shell for python in python3 python3.14 python3.13 python3.12 python3.11; do "$$python" -c 'import tomllib' 2>/dev/null && exec echo "$$python"; done; echo python3)
 
 check-cli:
-	$(PYTHON_WITH_TOMLLIB) -c 'import json, pathlib, subprocess, sys, tomllib; pkgs = json.loads(subprocess.check_output(["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"], cwd="cli"))["packages"]; bad = [p["manifest_path"] for p in pkgs if (l := tomllib.loads(pathlib.Path(p["manifest_path"]).read_text("utf-8")).get("lints")) != {"workspace": True} or l["workspace"] is not True]; sys.exit("cli manifests do not inherit [lints] workspace = true:\n" + "\n".join(f"  {p}" for p in sorted(bad))) if bad else None'
-	cd cli && cargo fmt --all -- --check
-	cd cli && cargo clippy --locked --all-targets -- -D warnings
+	$(UI_SECTION) "Checking cli"
+	$(UI_QUIET) workspace-lints $(PYTHON_WITH_TOMLLIB) -c 'import json, pathlib, subprocess, sys, tomllib; pkgs = json.loads(subprocess.check_output(["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"], cwd="cli"))["packages"]; bad = [p["manifest_path"] for p in pkgs if (l := tomllib.loads(pathlib.Path(p["manifest_path"]).read_text("utf-8")).get("lints")) != {"workspace": True} or l["workspace"] is not True]; sys.exit("cli manifests do not inherit [lints] workspace = true:\n" + "\n".join(f"  {p}" for p in sorted(bad))) if bad else None'
+	$(UI_QUIET_IN) cli rustfmt cargo fmt --all -- --check
+	$(UI_STREAM_IN) cli clippy cargo clippy --locked --all-targets -- -D warnings
 
 check-native: $(NATIVE_VT_DEP)
-	scripts/native-clippy-allows
-	scripts/native-color-policy
-	scripts/native-host-reads
-	scripts/native-test-key-labels
-	$(PYTHON_WITH_TOMLLIB) scripts/cargo-feature-drift native
-	cd native && cargo fmt --all --check
-	cd native && cargo clippy --locked --workspace --all-targets -- -D warnings
+	$(UI_SECTION) "Checking native"
+	$(UI_QUIET) clippy-allows scripts/native-clippy-allows
+	$(UI_QUIET) color-policy scripts/native-color-policy
+	$(UI_QUIET) host-reads scripts/native-host-reads
+	$(UI_QUIET) test-key-labels scripts/native-test-key-labels
+	$(UI_QUIET) feature-drift $(PYTHON_WITH_TOMLLIB) scripts/cargo-feature-drift native
+	$(UI_QUIET_IN) native rustfmt cargo fmt --all -- --check
+	$(UI_STREAM_IN) native clippy cargo clippy --locked --workspace --all-targets -- -D warnings
 
 check-rust:
-	$(PYTHON_WITH_TOMLLIB) scripts/cargo-feature-drift rust
-	scripts/check-attnd-unit-tests
-	scripts/check-attnd-crates
-	scripts/rust-saved-paths
-	cd rust && cargo fmt --all --check
-	cd rust && cargo clippy --locked --workspace --all-targets -- -D warnings
+	$(UI_SECTION) "Checking rust"
+	$(UI_QUIET) feature-drift $(PYTHON_WITH_TOMLLIB) scripts/cargo-feature-drift rust
+	$(UI_QUIET) attnd-unit-tests scripts/check-attnd-unit-tests
+	$(UI_QUIET) attnd-crates scripts/check-attnd-crates
+	$(UI_QUIET) saved-paths scripts/rust-saved-paths
+	$(UI_QUIET_IN) rust rustfmt cargo fmt --all -- --check
+	$(UI_STREAM_IN) rust clippy cargo clippy --locked --workspace --all-targets -- -D warnings
 
 CLAUDESDK_EXAMPLES := $(CURDIR)/rust/target/debug/examples
 
 harness-table:
-	cd rust && ATTN_HARNESS_TABLE_WRITE=1 cargo test --locked -p attn-chats --test plays the_guide_shows_what_each_harness_can_do
+	$(UI_SECTION) "Generating harness table"
+	$(UI_STREAM_IN) rust harness-table env ATTN_HARNESS_TABLE_WRITE=1 cargo test --locked -p attn-chats --test plays the_guide_shows_what_each_harness_can_do
 
 test-rust-claude-sdk:
-	cd rust && cargo test --locked -p attn-claude-sdk --test contract --test sweep
-	cd rust && cargo build --locked -p attn-claude-sdk --example port_driver --example transcript_call
-	ATTN_CLAUDESDK_DRIVER=$(CLAUDESDK_EXAMPLES)/port_driver ATTN_CLAUDESDK_TRANSCRIPTS=$(CLAUDESDK_EXAMPLES)/transcript_call \
+	$(UI_SECTION) "Testing Rust Claude SDK"
+	$(UI_STREAM_IN) rust "contract + sweep" cargo test --locked -p attn-claude-sdk --test contract --test sweep
+	$(UI_STREAM_IN) rust examples cargo build --locked -p attn-claude-sdk --example port_driver --example transcript_call
+	$(UI_STREAM) "sdk parity" env ATTN_CLAUDESDK_DRIVER="$(CLAUDESDK_EXAMPLES)/port_driver" ATTN_CLAUDESDK_TRANSCRIPTS="$(CLAUDESDK_EXAMPLES)/transcript_call" \
 		go tool test-history capture go -- -count=1 -run 'ReplayThroughTheRustDriver|EveryTranscriptCaseReplays' ./internal/sdkparity/portdriver
 
 check-pty-host:
-	cargo fmt --manifest-path pty-host/Cargo.toml -- --check
-	cargo clippy --manifest-path pty-host/Cargo.toml --all-targets -- -D warnings
-	cargo test --manifest-path pty-host/Cargo.toml
+	$(UI_SECTION) "Checking pty-host"
+	$(UI_QUIET) rustfmt cargo fmt --manifest-path pty-host/Cargo.toml -- --check
+	$(UI_STREAM) clippy cargo clippy --manifest-path pty-host/Cargo.toml --all-targets -- -D warnings
+	$(UI_STREAM) test cargo test --manifest-path pty-host/Cargo.toml
 
 SHARED_HOST_WIRE_TESTS := ^(TestAClientAttachingMidFloodContinuesFromItsSnapshotWithoutAGapOrARepeat|TestAPtyResizeIsEchoedOnceInStreamOrderKeepingTheCellSizeWhenPixelsAreUnusable|TestAProgramReadsThePixelGeometryOfItsLastResize|TestAPasteAProgramIsNotReadingLeavesOtherPanesResponsiveAndArrivesWhole|TestInputBeyondTheQueueLimitIsRefusedNamingTheLimit|TestEmptyInputLeavesTheTerminalTakingInput|TestAnnotationsTheAgentsTerminalWillNotTakeKeepTheDraft|TestADeliveryAProgramIsNotReadingFailsAndNeverArrivesLater|TestAQuickCaptureTheAgentsTerminalWillNotTakeStaysUnread|TestInputDuringADeliveryIsAnsweredWhileTheDeliveryWaitsForItsTerminal|TestATypedShellThatReadsPastesHoldsItsLinesAtTheFirstPromptAsOnePasteThatNeverRuns|TestATypedShellThatIgnoresPastesGetsItsLinesAtTheFirstPromptQuotedSoTheyNeverRun)$$
 SHARED_HOST_MAC_TESTS := ^(TestAProgramInAShellTile|TestRestartNowLetsARunningTurnFinish|TestASharedCodexTerminalOpenedAfterADaemonRestart)
 
 test-pty-upgrade: export ATTN_TEST_PTY_HOST = $(abspath $(PTY_HOST_BINARY))
 test-pty-upgrade: build-pty-host
-	env -u ATTN_TEST_PTY_HOST bash scripts/test-pty-upgrade.sh
-	./scripts/test-go.sh --packages -race ./internal/ptybackend -run '^TestSharedHost_' -count=1
-	./scripts/test-go.sh --packages ./internal/daemon -run '$(SHARED_HOST_WIRE_TESTS)' -count=1
-	$(if $(filter Darwin,$(UNAME_S)),./scripts/test-go.sh --packages -race ./cmd/attnd -run '$(SHARED_HOST_MAC_TESTS)' -count=1)
+	$(UI_SECTION) "Testing PTY upgrade"
+	$(UI_STREAM) upgrade-script env -u ATTN_TEST_PTY_HOST bash scripts/test-pty-upgrade.sh
+	$(UI_STREAM) ptybackend ./scripts/test-go.sh --packages -race ./internal/ptybackend -run '^TestSharedHost_' -count=1
+	$(UI_STREAM) daemon-wire ./scripts/test-go.sh --packages ./internal/daemon -run '$(SHARED_HOST_WIRE_TESTS)' -count=1
+	$(if $(filter Darwin,$(UNAME_S)),$(UI_STREAM) mac-shared-host ./scripts/test-go.sh --packages -race ./cmd/attnd -run '$(SHARED_HOST_MAC_TESTS)' -count=1)
 
 MAC_CHECKS := mac-check-app mac-check-modules mac-check-cli mac-check-native mac-check-rust mac-check-daemon mac-check-testworld mac-check-attnsync mac-check-pty-upgrade
 .PHONY: check-pty-host test-pty-upgrade mac-checks mac-check-app-build $(MAC_CHECKS)
 
 # 2026-12-30: at the 256 open files that macOS gives a terminal, 46 of the Rust tests failed on 16 threads.
 mac-checks: refuse-full-list
-	@ulimit -n 10240 && caffeinate -di env $(INSTANCE_SELECT_UNSET) -u ATTN_INSTANCE KILN=local $(MAKE) --keep-going CI=true $(MAC_CHECKS)
+	$(UI_SECTION) "Running macOS release checks"
+	$(Q)ulimit -n 10240 && caffeinate -di env $(INSTANCE_SELECT_UNSET) -u ATTN_INSTANCE KILN=local $(MAKE) $(MAKE_QUIET) --keep-going CI=true $(MAC_CHECKS)
 
 mac-check-cli: check-cli
-	cd cli && cargo test --locked
+	$(UI_SECTION) "Testing cli"
+	$(UI_STREAM_IN) cli "cargo test" cargo test --locked
 
 mac-check-native: check-native
-	cd native && cargo test --locked --no-fail-fast --workspace
-	cd rust/attnd-linked && cargo test --locked --no-fail-fast --workspace
+	$(UI_SECTION) "Testing native"
+	$(UI_STREAM_IN) native "native tests" cargo test --locked --no-fail-fast --workspace
+	$(UI_STREAM_IN) rust/attnd-linked "attnd-linked" cargo test --locked --no-fail-fast --workspace
 
 mac-check-rust: check-rust
-	cd rust && RUST_TEST_THREADS=16 cargo test --locked --no-fail-fast --workspace --exclude attn-testworld
-	$(MAKE) test-rust-claude-sdk
+	$(UI_SECTION) "Testing rust"
+	$(UI_STREAM_IN) rust "rust tests" env RUST_TEST_THREADS=16 cargo test --locked --no-fail-fast --workspace --exclude attn-testworld
+	$(Q)$(MAKE) $(MAKE_QUIET) test-rust-claude-sdk
 
 mac-check-daemon:
-	ATTN_GO_TEST_MAX_JOBS=2 ATTN_GO_TEST_SERIAL_ATTN=1 ./scripts/test-go.sh \
+	$(UI_SECTION) "Testing daemon"
+	$(UI_STREAM) "go suite" env ATTN_GO_TEST_MAX_JOBS=2 ATTN_GO_TEST_SERIAL_ATTN=1 ./scripts/test-go.sh \
 		--job daemon-1 --job daemon-2 --job daemon-3 --job daemon-4 \
 		--job attn-1 --job attn-2 --job attn-3 --job attn-4 --job attn-5 --job attn-6 -v
-	./scripts/test-go.sh --packages -count=1 -v ./internal/bridge ./internal/ptybackend
+	$(UI_STREAM) "bridge + pty" ./scripts/test-go.sh --packages -count=1 -v ./internal/bridge ./internal/ptybackend
 
 mac-check-testworld:
-	scripts/testworld.sh
+	$(UI_SECTION) "Testing testworld"
+	$(UI_STREAM) testworld scripts/testworld.sh
 
 mac-check-attnsync:
-	scripts/test-attnsync.sh -v
+	$(UI_SECTION) "Testing attnsync"
+	$(UI_STREAM) attnsync scripts/test-attnsync.sh -v
 
 mac-check-pty-upgrade: export ATTN_RUST_ATTND_PROFILE = debug
 mac-check-pty-upgrade: check-pty-host
-	$(MAKE) test-pty-upgrade
+	$(Q)$(MAKE) $(MAKE_QUIET) test-pty-upgrade
 
 MAC_CHECK_INSTANCE := release-checks
 MAC_CHECK_SCENARIOS = $(filter-out native-quick-capture,$(shell sed -n 's/^ *SCENARIOS: //p' .github/workflows/ci-macos.yml))
 
 mac-check-app-build:
-	$(MAKE) build-app INSTANCE=$(MAC_CHECK_INSTANCE) ATTN_RUST_ATTND_PROFILE=debug MACOS_CODESIGN_IDENTITY=-
+	$(Q)$(MAKE) $(MAKE_QUIET) build-app INSTANCE=$(MAC_CHECK_INSTANCE) ATTN_RUST_ATTND_PROFILE=debug MACOS_CODESIGN_IDENTITY=-
 
 mac-check-app: mac-check-app-build
-	pnpm --dir app install --frozen-lockfile
-	$(MAKE) install-staged INSTANCE=$(MAC_CHECK_INSTANCE)
-	trap './attn instance clean $(MAC_CHECK_INSTANCE)' EXIT; \
+	$(UI_SECTION) "Testing macOS app scenarios" "($(MAC_CHECK_INSTANCE))"
+	$(UI_QUIET) "app deps" pnpm --dir app install --frozen-lockfile
+	$(Q)$(MAKE) $(MAKE_QUIET) install-staged INSTANCE=$(MAC_CHECK_INSTANCE)
+	$(Q)trap './attn instance clean $(MAC_CHECK_INSTANCE)' EXIT; \
 		ATTN_INSTANCE=$(MAC_CHECK_INSTANCE) ATTN_HARNESS_INSTANCE=$(MAC_CHECK_INSTANCE) \
 		pnpm --dir app run real-app:serial-matrix -- $(addprefix --scenario ,$(MAC_CHECK_SCENARIOS))
 
 mac-check-modules: mac-check-app-build
-	trap './attn instance clean $(MAC_CHECK_INSTANCE)' EXIT; \
+	$(UI_SECTION) "Testing modules" "($(MAC_CHECK_INSTANCE))"
+	$(Q)trap './attn instance clean $(MAC_CHECK_INSTANCE)' EXIT; \
 		bin="$$PWD/native/target/staged/$$(./attn instance resolve --instance $(MAC_CHECK_INSTANCE) --field appName).app/Contents/MacOS" && \
 			ATTN_MODULE_CHECK_BIN="$$bin/attn-module-check" ATTN_E2E_BIN="$$bin/attn" \
 			./scripts/test-go.sh --packages -run '^TestModules' -v ./internal/daemon
 
 test-native: refuse-full-list $(NATIVE_VT_DEP)
-	cd native && cargo test --workspace --locked
+	$(UI_SECTION) "Testing native"
+	$(Q)cd native && cargo test --workspace --locked
 
 test-native-wire: refuse-full-list $(NATIVE_VT_DEP)
-	cd native && cargo test --locked -p attn-app --test wire
+	$(UI_SECTION) "Testing native wire"
+	$(Q)cd native && cargo test --locked -p attn-app --test wire
 
 # Installing the PROD bundle while ATTN_INSTANCE is set is almost always
 # a mistake — it blows away the live install a developer is using. The
@@ -694,11 +760,18 @@ GO_JSONSCHEMA := $(GO_BIN_DIR)/go-jsonschema
 # Installs only on a version mismatch, so the usual run costs one `go version`
 # and never touches the network.
 ensure-go-jsonschema:
-	@have=$$(go version -m $(GO_JSONSCHEMA) 2>/dev/null | awk '$$1=="mod"{print $$3}'); \
-	if [ "$$have" != "$(GO_JSONSCHEMA_VERSION)" ]; then \
-		echo "go-jsonschema: installing $(GO_JSONSCHEMA_VERSION) (have: $${have:-none})"; \
-		go install github.com/atombender/go-jsonschema@$(GO_JSONSCHEMA_VERSION); \
-	fi
+	$(Q)bash -euo pipefail -c ' \
+		source ./scripts/lib/build-ui.sh; \
+		have="$$(go version -m "$$1" 2>/dev/null | awk '\''$$1=="mod"{print $$3}'\'' || true)"; \
+		if [[ "$$have" != "$$2" ]]; then \
+			ui_quiet "go-jsonschema" go install "github.com/atombender/go-jsonschema@$$2"; \
+		elif _ui_is_verbose; then \
+			ui_row "go-jsonschema" dim "cached" "$$have"; \
+		fi' _ "$(GO_JSONSCHEMA)" "$(GO_JSONSCHEMA_VERSION)"
+
+.PHONY: types-header
+types-header:
+	$(UI_SECTION) "$(if $(filter check-types,$(MAKECMDGOALS)),Checking types,Generating types)"
 
 # LC_ALL=C is load-bearing, not hygiene. The `*.json` globs below are sorted by
 # the shell's collation, and quicktype names an anonymous type after whichever
@@ -706,46 +779,50 @@ ensure-go-jsonschema:
 # lockstep down the file (FileElement -> ChangedFileElement, and so on), a
 # ~1200-line diff that says nothing. Generating under C makes the output depend
 # only on the schemas.
+#
+# The @26.0.0 pin on quicktype is the guarantee: npx otherwise resolves
+# whatever's latest on npm on every run, so an unpinned quicktype release can
+# change generated.ts out from under everyone with no signal beyond a
+# check-types diff (or, if flag defaults shift again, no diff at all).
+# --no-prefer-unions/--no-prefer-unknown are a style choice pinned alongside it:
+# real enums (usable as values, not just string literals) and `any` index
+# signatures. Those were quicktype's defaults until 26, which flipped both
+# preferences on — so the flags are only redundant with the version pin for as
+# long as both stay put. Keep them explicit.
 generate-types: export LC_ALL = C
-generate-types: ensure-go-jsonschema $(SCHEMA_NODE_MODULES) $(ATTND_LINKED_DEP)
-	./scripts/blood run surfacegen.main -- internal/surface/kinds_generated.go native/crates/attn-tile/src/kinds/catalog_generated.rs internal/surface/kinds.d.luau internal/surface/reference.md mobile/core/src/surface/kinds.generated.ts rust/attn-modules/src/surface/catalog_generated.rs internal/surface/catalog/kinds_generated.go
-	rm -rf internal/protocol/schema/tsp-output/json-schema
-	cd internal/protocol/schema && pnpm exec tsp compile .
-	$(GO_JSONSCHEMA) -p protocol --only-models --tags json --resolve-extension json \
-		--capitalization ID --capitalization URL --capitalization SHA --capitalization PR --capitalization CI \
-		-o internal/protocol/generated.go \
-		internal/protocol/schema/tsp-output/json-schema/*.json
-	node scripts/generate-protocol-version.mjs
-	node scripts/generate-rust-protocol.mjs
-	go run ./cmd/cligen cli/protocol/src/go_values.rs cli/testdata cli/attn/src internal/prompts/content internal mobile/core/src/goValues.generated.ts app/scripts/real-app-harness/goValues.generated.mjs rust/attn-foundation/src rust/attn-transcript/src rust/attn-modules/src/modules/guide
-	rm -rf internal/protocol/schema/tsp-output-home-gateway
-	cd internal/protocol/schema && pnpm exec tsp compile home_gateway.tsp --output-dir tsp-output-home-gateway
-	$(GO_JSONSCHEMA) -p homegateway --only-models --tags json --resolve-extension json --capitalization ID --capitalization API \
-		-o internal/protocol/homegateway/generated.go \
-		internal/protocol/schema/tsp-output-home-gateway/json-schema/*.json
-	# The @26.0.0 pin is the guarantee: npx otherwise resolves whatever's
-	# latest on npm on every run, so an unpinned quicktype release can change
-	# generated.ts out from under everyone with no signal beyond a
-	# check-types diff (or, if flag defaults shift again, no diff at all).
-	# --no-prefer-unions/--no-prefer-unknown are a style choice pinned
-	# alongside it: real enums (usable as values, not just string literals) and
-	# `any` index signatures. Those were quicktype's defaults until 26, which
-	# flipped both preferences on — so the flags are only redundant with the
-	# version pin for as long as both stay put. Keep them explicit.
-	npx quicktype@26.0.0 \
-		--src internal/protocol/schema/tsp-output-home-gateway/json-schema/*.json \
-		--src-lang schema --lang typescript \
-		--no-prefer-unions --no-prefer-unknown \
-		-o mobile/core/src/homeGateway/generated.ts
-	node scripts/generate-home-gateway.mjs
-	node scripts/generate-rust-home-gateway.mjs
-	npx quicktype@26.0.0 \
-		--src internal/protocol/schema/tsp-output/json-schema/Chat*Row.json \
-		--src internal/protocol/schema/tsp-output/json-schema/ChatState.json \
-		--src internal/protocol/schema/tsp-output/json-schema/ChatStopTarget.json \
-		--src-lang schema --lang typescript \
-		--just-types --readonly --prefer-unions --prefer-unknown \
-		-o mobile/core/src/chat/rows.generated.ts
+generate-types: types-header ensure-go-jsonschema $(SCHEMA_NODE_MODULES) $(ATTND_LINKED_DEP)
+	$(UI_QUIET) surfacegen ./scripts/blood run surfacegen.main -- internal/surface/kinds_generated.go native/crates/attn-tile/src/kinds/catalog_generated.rs internal/surface/kinds.d.luau internal/surface/reference.md mobile/core/src/surface/kinds.generated.ts rust/attn-modules/src/surface/catalog_generated.rs internal/surface/catalog/kinds_generated.go
+	$(UI_QUIET) protocol-schema bash -euo pipefail -c '\
+		rm -rf internal/protocol/schema/tsp-output/json-schema && \
+		(cd internal/protocol/schema && pnpm exec tsp compile .) && \
+		"$$1" -p protocol --only-models --tags json --resolve-extension json \
+			--capitalization ID --capitalization URL --capitalization SHA --capitalization PR --capitalization CI \
+			-o internal/protocol/generated.go \
+			internal/protocol/schema/tsp-output/json-schema/*.json && \
+		node scripts/generate-protocol-version.mjs && \
+		node scripts/generate-rust-protocol.mjs' _ "$(GO_JSONSCHEMA)"
+	$(UI_QUIET) cligen go run ./cmd/cligen cli/protocol/src/go_values.rs cli/testdata cli/attn/src internal/prompts/content internal mobile/core/src/goValues.generated.ts app/scripts/real-app-harness/goValues.generated.mjs rust/attn-foundation/src rust/attn-transcript/src rust/attn-modules/src/modules/guide
+	$(UI_QUIET) home-gateway bash -euo pipefail -c '\
+		rm -rf internal/protocol/schema/tsp-output-home-gateway && \
+		(cd internal/protocol/schema && pnpm exec tsp compile home_gateway.tsp --output-dir tsp-output-home-gateway) && \
+		"$$1" -p homegateway --only-models --tags json --resolve-extension json --capitalization ID --capitalization API \
+			-o internal/protocol/homegateway/generated.go \
+			internal/protocol/schema/tsp-output-home-gateway/json-schema/*.json && \
+		npx quicktype@26.0.0 \
+			--src internal/protocol/schema/tsp-output-home-gateway/json-schema/*.json \
+			--src-lang schema --lang typescript \
+			--no-prefer-unions --no-prefer-unknown \
+			-o mobile/core/src/homeGateway/generated.ts && \
+		node scripts/generate-home-gateway.mjs && \
+		node scripts/generate-rust-home-gateway.mjs' _ "$(GO_JSONSCHEMA)"
+	$(UI_QUIET) chat-rows bash -euo pipefail -c '\
+		npx quicktype@26.0.0 \
+			--src internal/protocol/schema/tsp-output/json-schema/Chat*Row.json \
+			--src internal/protocol/schema/tsp-output/json-schema/ChatState.json \
+			--src internal/protocol/schema/tsp-output/json-schema/ChatStopTarget.json \
+			--src-lang schema --lang typescript \
+			--just-types --readonly --prefer-unions --prefer-unknown \
+			-o mobile/core/src/chat/rows.generated.ts'
 
 # CI check: verify generated files are up-to-date.
 #
@@ -754,41 +831,41 @@ generate-types: ensure-go-jsonschema $(SCHEMA_NODE_MODULES) $(ATTND_LINKED_DEP)
 # diff runs and this passes silently — commit the edit if you are trying to
 # reproduce a drift failure locally.
 check-types: generate-types
-	git diff --exit-code internal/surface/kinds_generated.go internal/surface/catalog/kinds_generated.go native/crates/attn-tile/src/kinds/catalog_generated.rs internal/surface/kinds.d.luau internal/surface/reference.md rust/attn-modules/src/surface/catalog_generated.rs mobile/core/src/surface/kinds.generated.ts internal/protocol/generated.go internal/protocol/placement_generated.go internal/protocol/protocol_version.go internal/protocol/homegateway rust/attn-links/src/homegateway/generated.rs mobile/core/src/homeGateway/generated.ts mobile/core/src/homeGateway/version.ts mobile/core/src/chat/rows.generated.ts mobile/core/src/goValues.generated.ts app/scripts/real-app-harness/goValues.generated.mjs cli/protocol/src/generated.rs cli/protocol/src/go_values.rs cli/protocol/src/placements.rs rust/attn-foundation/src/setting/generated.rs rust/attn-foundation/src/command/generated.rs rust/attn-transcript/src/prompts/hints/generated.rs rust/attn-modules/src/modules/guide/generated.rs cli/testdata 'cli/attn/src/commands/*/help_generated.rs' 'cli/attn/src/commands/*/table_generated.rs' cli/attn/src/commands/top_level_generated.rs internal/protocol/commands_generated.go internal/command/args_generated.go internal/daemon/agent_tools_generated.json internal/prompts/tool_families_generated.go internal/prompts/hints_generated.go internal/prompts/content/agents/references/garden.md || { \
-		echo "generated files are out of date; run \`make generate-types\` and commit the changes" >&2; \
-		exit 1; \
-	}
+	$(UI_QUIET) diff bash -euo pipefail -c 'git diff --exit-code "$$@" || { echo "generated files are out of date; run \`make generate-types\` and commit the changes" >&2; exit 1; }' _ internal/surface/kinds_generated.go internal/surface/catalog/kinds_generated.go native/crates/attn-tile/src/kinds/catalog_generated.rs internal/surface/kinds.d.luau internal/surface/reference.md rust/attn-modules/src/surface/catalog_generated.rs mobile/core/src/surface/kinds.generated.ts internal/protocol/generated.go internal/protocol/placement_generated.go internal/protocol/protocol_version.go internal/protocol/homegateway rust/attn-links/src/homegateway/generated.rs mobile/core/src/homeGateway/generated.ts mobile/core/src/homeGateway/version.ts mobile/core/src/chat/rows.generated.ts mobile/core/src/goValues.generated.ts app/scripts/real-app-harness/goValues.generated.mjs cli/protocol/src/generated.rs cli/protocol/src/go_values.rs cli/protocol/src/placements.rs rust/attn-foundation/src/setting/generated.rs rust/attn-foundation/src/command/generated.rs rust/attn-transcript/src/prompts/hints/generated.rs rust/attn-modules/src/modules/guide/generated.rs cli/testdata 'cli/attn/src/commands/*/help_generated.rs' 'cli/attn/src/commands/*/table_generated.rs' cli/attn/src/commands/top_level_generated.rs internal/protocol/commands_generated.go internal/command/args_generated.go internal/daemon/agent_tools_generated.json internal/prompts/tool_families_generated.go internal/prompts/hints_generated.go internal/prompts/content/agents/references/garden.md
 
 check-blood:
-	./scripts/blood check
-	./scripts/blood lint
-	./scripts/blood test
+	$(UI_SECTION) "Checking blood"
+	$(UI_STREAM) "blood check" ./scripts/blood check
+	$(UI_STREAM) "blood lint" ./scripts/blood lint
+	$(UI_STREAM) "blood test" ./scripts/blood test
 
 # Refuses a Home Gateway API change that is not an addition to the schema on origin/main.
 HOME_GATEWAY_COMPAT_BASE ?= origin/main
 
 check-home-gateway-compat:
-	HOME_GATEWAY_COMPAT_BASE="$(HOME_GATEWAY_COMPAT_BASE)" scripts/check-home-gateway-compat
+	$(UI_SECTION) "Checking home gateway compat" "(base $(HOME_GATEWAY_COMPAT_BASE))"
+	$(UI_QUIET) compat env HOME_GATEWAY_COMPAT_BASE="$(HOME_GATEWAY_COMPAT_BASE)" scripts/check-home-gateway-compat
 
 .PHONY: check-cloud-relay-privacy
 check-cloud-relay-privacy:
-	scripts/check-cloud-relay-privacy
+	$(UI_SECTION) "Checking cloud relay privacy"
+	$(UI_QUIET) relay-privacy scripts/check-cloud-relay-privacy
 
 MIGRATION_BASE ?= origin/main
 
 check-migrations:
-	go run ./cmd/db-migrations check-history --base "$(MIGRATION_BASE)"
+	$(UI_SECTION) "Checking migrations" "(base $(MIGRATION_BASE))"
+	$(UI_QUIET) db-migrations go run ./cmd/db-migrations check-history --base "$(MIGRATION_BASE)"
 
 generate-schema:
-	go run ./scripts/generate-schema --image > internal/store/schema.sqlite.gz
-	go run ./scripts/generate-schema > internal/store/schema.sql
+	$(UI_SECTION) "Generating schema"
+	$(UI_QUIET) schema.sqlite.gz bash -euo pipefail -c 'go run ./scripts/generate-schema --image > internal/store/schema.sqlite.gz'
+	$(UI_QUIET) schema.sql bash -euo pipefail -c 'go run ./scripts/generate-schema > internal/store/schema.sql'
 
 check-schema:
-	@dump=$$(mktemp); image=$$(mktemp); trap 'rm -f "$$dump" "$$image"' EXIT; \
-		go run ./scripts/generate-schema > "$$dump" && \
-		(diff -u internal/store/schema.sql "$$dump" || { echo "internal/store/schema.sql is out of date; run \`make generate-schema\` and commit internal/store/schema.sql and internal/store/schema.sqlite.gz" >&2; exit 1; }) && \
-		go run ./scripts/generate-schema --image > "$$image" && \
-		(cmp internal/store/schema.sqlite.gz "$$image" || { echo "internal/store/schema.sqlite.gz is out of date; run \`make generate-schema\` and commit internal/store/schema.sql and internal/store/schema.sqlite.gz" >&2; exit 1; })
+	$(UI_SECTION) "Checking schema"
+	$(UI_QUIET) schema.sql bash -euo pipefail -c 'dump="$$(mktemp)"; trap "rm -f \"$$dump\"" EXIT; go run ./scripts/generate-schema > "$$dump" && { diff -u internal/store/schema.sql "$$dump" || { echo "internal/store/schema.sql is out of date; run \`make generate-schema\` and commit internal/store/schema.sql and internal/store/schema.sqlite.gz" >&2; exit 1; }; }'
+	$(UI_QUIET) schema.sqlite.gz bash -euo pipefail -c 'image="$$(mktemp)"; trap "rm -f \"$$image\"" EXIT; go run ./scripts/generate-schema --image > "$$image" && { cmp internal/store/schema.sqlite.gz "$$image" || { echo "internal/store/schema.sqlite.gz is out of date; run \`make generate-schema\` and commit internal/store/schema.sql and internal/store/schema.sqlite.gz" >&2; exit 1; }; }'
 
 # Build the packaged app for $(INSTANCE) (empty = prod).
 # scripts/build-app-instance.sh takes the bundle metadata from
@@ -820,7 +897,8 @@ ensure-codesign-identity:
 	fi
 
 app-screenshot:
-	cd app && node scripts/real-app-harness/capture-app-screenshot.mjs $(if $(SCREENSHOT_PATH),--path "$(SCREENSHOT_PATH)",) $(APP_SCREENSHOT_FLAGS)
+	$(UI_SECTION) "Capturing app screenshot"
+	$(Q)cd app && node scripts/real-app-harness/capture-app-screenshot.mjs $(if $(SCREENSHOT_PATH),--path "$(SCREENSHOT_PATH)",) $(APP_SCREENSHOT_FLAGS)
 
 # Sign the installed app and bundled CLI/daemon sidecar using the configured
 # stable identity when available; falls back to ad-hoc without a certificate.
@@ -842,7 +920,8 @@ sign-app: ensure-codesign-identity
 		fi' _ "$(MACOS_CODESIGN_IDENTITY)"
 
 release:
-	./scripts/release.sh $(VERSION_TAG)
+	$(UI_SECTION) "Releasing attn" "$(VERSION_TAG)"
+	$(Q)./scripts/release.sh $(VERSION_TAG)
 
 .PHONY: generate-prompts check-prompts prompt-editor test-prompt-editor
 generate-prompts:
@@ -851,16 +930,19 @@ generate-prompts:
 PROMPT_READERS_BASE ?= origin/main
 
 check-prompts:
-	GOOS=$$(go env GOHOSTOS) GOARCH=$$(go env GOHOSTARCH) CGO_ENABLED=0 go run ./cmd/promptgen --check
-	go run ./cmd/prompt-editor check
-	go test ./internal/prompts ./internal/catalog
-	go test -run 'TestModuleGuides|TestSurfaceGuide' ./internal/modules ./internal/surface
-	./scripts/blood run promptreaders.main -- check "$(PROMPT_READERS_BASE)"
+	$(UI_SECTION) "Checking prompts"
+	$(UI_QUIET) promptgen bash -euo pipefail -c 'GOOS=$$(go env GOHOSTOS) GOARCH=$$(go env GOHOSTARCH) CGO_ENABLED=0 go run ./cmd/promptgen --check'
+	$(UI_QUIET) prompt-editor go run ./cmd/prompt-editor check
+	$(UI_STREAM) "prompt tests" go test ./internal/prompts ./internal/catalog
+	$(UI_STREAM) "guide tests" go test -run 'TestModuleGuides|TestSurfaceGuide' ./internal/modules ./internal/surface
+	$(UI_STREAM) promptreaders ./scripts/blood run promptreaders.main -- check "$(PROMPT_READERS_BASE)"
 
 prompt-editor: $(PROMPT_EDITOR_BUNDLE)
-	go run ./cmd/prompt-editor
+	$(UI_SECTION) "Starting prompt editor"
+	$(Q)go run ./cmd/prompt-editor
 
 test-prompt-editor: $(PROMPT_EDITOR_BUNDLE)
-	go test ./cmd/prompt-editor ./cmd/promptgen ./internal/prompts
-	go run ./cmd/prompt-editor check
-	node cmd/prompt-editor/test/sheet.mjs
+	$(UI_SECTION) "Testing prompt editor"
+	$(UI_STREAM) "go test" go test ./cmd/prompt-editor ./cmd/promptgen ./internal/prompts
+	$(UI_QUIET) check go run ./cmd/prompt-editor check
+	$(UI_STREAM) sheet node cmd/prompt-editor/test/sheet.mjs
