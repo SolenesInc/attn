@@ -81,6 +81,7 @@ local written: { [string]: string } = {}
 local writes = 0
 local bad: { string } = {}
 local unplaced = false
+local fitted, fitting = 0, 0
 local unseen_ids: { [string]: boolean } = {}
 local opened_at = 0
 local glow: { [string]: number } = {}
@@ -522,6 +523,7 @@ local function sync()
 		editing, live = nil, nil
 		table.clear(shapes)
 		painted_ids, painted_as, only_in_view = {}, {}, false
+		fitted, fitting = 0, 0
 	end
 	loaded, dirty = page, false
 	unplaced = unplaced or first
@@ -1055,7 +1057,7 @@ local function write(id: string, value: Item | false)
 end
 
 local function commit(changes: Changes)
-	unplaced = false
+	unplaced, fitting = false, 0
 	if next(changes) == nil then
 		return
 	end
@@ -1376,6 +1378,7 @@ end
 
 
 local function zoom_to(z: number)
+	unplaced, fitting = false, 0
 	local size = attn.size()
 	local cx, cy = ox + size.w / 2 / zoom, oy + size.h / 2 / zoom
 	zoom = math.clamp(z, 0.1, 4)
@@ -1415,6 +1418,7 @@ local JUMP = 2000
 local function on_scroll(e: any)
 	local dx, dy = e.x - scroll.x, e.y - scroll.y
 	if math.abs(dx) < JUMP and math.abs(dy) < JUMP then
+		unplaced, fitting = false, 0
 		ox += dx / zoom
 		oy += dy / zoom
 	end
@@ -1471,6 +1475,7 @@ end
 
 local function down(x: number, y: number, e: any)
 	if attn.keyHeld("Space") then
+		unplaced, fitting = false, 0
 		live = { pan = true, ox = ox, oy = oy }
 		return
 	end
@@ -1767,6 +1772,7 @@ local function on_key(e: any)
 				return shifted(it, nudge[1] * by, nudge[2] * by)
 			end)
 		else
+			unplaced, fitting = false, 0
 			ox += nudge[1] * by * 4 / zoom
 			oy += nudge[2] * by * 4 / zoom
 		end
@@ -2125,13 +2131,20 @@ local function frame()
 		end
 	end
 	shine()
+	local was_full = full
 	if painted < #order and not stale then
 		paint_on()
 	end
-	if next(glow) == nil and painted >= #order and not unread and not stale then
+	if fitting > 0 then
+		fitting -= 1
+		if fitting == 0 then
+			unplaced = false
+		end
+	end
+	if next(glow) == nil and painted >= #order and not unread and not stale and fitting == 0 then
 		attn.everyFrame(false)
 	end
-	return unread or stale
+	return unread or stale or full ~= was_full
 end
 
 local function empty()
@@ -2230,12 +2243,18 @@ return {
 			drawn_style, papered = style(), paper
 			redraw()
 		end
-		if page and size.w > 0 and (placed ~= page or had.w == 0 or (unplaced and #order > 0)) then
+		if page and size.w > 0 and (placed ~= page or had.w == 0 or (unplaced and #order > 0 and #order ~= fitted)) then
 			local stays = paper and placed ~= nil and placed_board == board and had.w > 0
 			placed, placed_board = page, board
-			unplaced = not paper and (#order == 0 or unread)
+			unplaced = not paper
 			if not stays then
 				fit()
+			end
+			if not paper and #order > 0 and not unread then
+				fitted, fitting = #order, 2
+				attn.everyFrame(true)
+			else
+				fitted, fitting = 0, 0
 			end
 		end
 		had = { w = size.w, h = size.h }
