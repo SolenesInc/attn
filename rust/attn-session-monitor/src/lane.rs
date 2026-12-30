@@ -200,8 +200,20 @@ impl Delivery {
     }
 
     fn input(&self, pending_approval: bool, asked_in_turn: bool) -> Input {
+        let request_id = match (self.comes_back || self.compact)
+            && self.origin.user
+            && self.ring.is_none()
+            && self.from.is_none()
+            && matches!(
+                self.id.domain.as_str(),
+                "user-conversation" | "chat-compact"
+            ) {
+            true => self.id.key().into(),
+            false => String::new(),
+        };
         Input {
             id: self.id.to_string(),
+            request_id,
             text: self.text.clone(),
             pictures: self.pictures.clone(),
             voice: self.voice,

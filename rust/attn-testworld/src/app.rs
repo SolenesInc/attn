@@ -71,6 +71,12 @@ struct Arrangement {
 
 impl App {
     pub(crate) fn connect(address: &str, hello: &ClientHelloMessage) -> App {
+        let mut app = App::dial(address, hello);
+        app.initial = Arc::new(app.await_event("initial_state", |_| true));
+        app
+    }
+
+    pub(crate) fn dial(address: &str, hello: &ClientHelloMessage) -> App {
         let stream = TcpStream::connect(address).unwrap();
         let local = stream.local_addr().unwrap().to_string();
         let limits = WebSocketConfig::default()
@@ -83,7 +89,7 @@ impl App {
         let received = Arc::new(Watched::<Received>::default());
         let told = received.clone();
         thread::spawn(move || read(reading, &told));
-        let mut app = App {
+        let app = App {
             initial: Arc::default(),
             address: local,
             out: Arc::new(Mutex::new(WebSocket::from_raw_socket(
@@ -94,7 +100,6 @@ impl App {
             received,
         };
         app.send(hello);
-        app.initial = Arc::new(app.await_event("initial_state", |_| true));
         app
     }
 

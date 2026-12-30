@@ -443,6 +443,7 @@ impl Daemon {
                 };
                 let input = Input {
                     id: order.input.clone(),
+                    request_id: order.request.clone(),
                     text: order.text.clone(),
                     pictures: order.pictures.clone(),
                     voice: match &order.voice[..] {
@@ -498,13 +499,23 @@ impl Daemon {
                 let target = order.target.as_ref();
                 done(h.interrupt(ctx, &id, &order.request, target).await)
             }
-            "continue" => done(h.continue_run(ctx, &id).await),
+            "continue" => done(h.continue_run(ctx, &id, &order.request).await),
             "userActed" => done(h.user_acted(ctx, &id).await),
             "model" => Ok(h
-                .model(ctx, &id, &order.model, &order.effort, ModelGiven::Picked)
+                .model(
+                    ctx,
+                    &id,
+                    &order.request,
+                    &order.model,
+                    &order.effort,
+                    ModelGiven::Picked,
+                )
                 .await?
                 .into()),
-            "mode" => done(h.permission_mode(ctx, &id, &order.mode).await),
+            "mode" => done(
+                h.permission_mode(ctx, &id, &order.request, &order.mode)
+                    .await,
+            ),
             "leave" => done(h.leave(ctx, &id, order.to.clone(), Box::new(())).await),
             "approve" => {
                 let approval = Approval {
@@ -517,7 +528,10 @@ impl Daemon {
                     patterns: order.patterns.clone(),
                     words: order.text.clone(),
                 };
-                done(h.approve(ctx, &id, &order.call, approval).await)
+                done(
+                    h.approve(ctx, &id, &order.request, &order.call, approval)
+                        .await,
+                )
             }
             "sync" => done(h.sync(ctx, &id, Refused::StartsAgain).await),
             "place" => {

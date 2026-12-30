@@ -81,6 +81,7 @@ pub trait ChatPart: Send + Sync {
         &'a self,
         ctx: &'a CancelCtx,
         session: &'a str,
+        request: &'a str,
     ) -> BoxFuture<'a, Result<(), Error>>;
 
     /// Closes the failure that the chat stands on, which starts nothing.
@@ -88,6 +89,7 @@ pub trait ChatPart: Send + Sync {
         &'a self,
         ctx: &'a CancelCtx,
         session: &'a str,
+        request: &'a str,
     ) -> BoxFuture<'a, Result<(), Error>>;
 
     /// Ends what waits for the user's next act: the hold of their Stop, and a refused start.
@@ -134,6 +136,7 @@ pub trait ChatPart: Send + Sync {
         &'a self,
         ctx: &'a CancelCtx,
         session: &'a str,
+        request: &'a str,
         model: &'a str,
         effort: &'a str,
         given: ModelGiven,
@@ -143,6 +146,7 @@ pub trait ChatPart: Send + Sync {
         &'a self,
         ctx: &'a CancelCtx,
         session: &'a str,
+        request: &'a str,
         mode: &'a str,
     ) -> BoxFuture<'a, Result<(), Error>>;
 
@@ -159,6 +163,7 @@ pub trait ChatPart: Send + Sync {
         &'a self,
         ctx: &'a CancelCtx,
         session: &'a str,
+        request: &'a str,
         call: &'a str,
         approval: Approval,
     ) -> BoxFuture<'a, Result<(), Error>>;

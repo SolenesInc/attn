@@ -590,8 +590,11 @@
   },
   {
     "did": "{\"do\":\"interrupt\",\"request\":\"stop-9\"}",
+    "rows": [
+      "chat chat: position=2"
+    ],
     "at": [
-      1,
+      2,
       0
     ]
   },
@@ -599,18 +602,18 @@
     "did": "{\"do\":\"model\",\"effort\":\"high\",\"model\":\"anthropic/claude-opus-5-6\"}",
     "gives": "\"anthropic/claude-opus-5-6\"",
     "rows": [
-      "chat chat: position=3 | harness=attnx | desired.effort=high | desired.model=anthropic/claude-opus-5-6 | desired_gen=2",
-      "new table=entry | chat=chat | seq=1 | id=<notice2> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=model | data.model.effort=high | data.model.harness=attnx | data.model.id=anthropic/claude-opus-5-6 | data.text= | changed=3"
+      "chat chat: position=4 | harness=attnx | desired.effort=high | desired.model=anthropic/claude-opus-5-6 | desired_gen=2",
+      "new table=entry | chat=chat | seq=1 | id=<notice2> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=model | data.model.effort=high | data.model.harness=attnx | data.model.id=anthropic/claude-opus-5-6 | data.text= | changed=4"
     ],
     "at": [
-      3,
+      4,
       0
     ]
   },
   {
     "did": "{\"do\":\"interrupt\",\"request\":\"stop-9\"}",
     "at": [
-      3,
+      4,
       0
     ]
   },
@@ -623,17 +626,17 @@
     ],
     "said": [
       "[\"run\",\"account\"]",
-      "[\"turn\",\"chat\",true,1,6,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,1,7,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
       "chat-answer about 10m"
     ],
     "rows": [
-      "chat chat: position=7 | journal_host=<host>/<agent4> | journal_offset=268 | out_seq=1 | agent_config={} | journal_state.dir=<root>/work | journal_state.keys=[\"openai\",\"anthropic\"] | journal_state.session=<agent4> | applied.agent=<agent4> | applied.agent_mode=* | applied.desired_gen=2 | applied.effort=high | applied.harness=attnx | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=4 | applied.model=anthropic/claude-opus-5-6 | applied.tools_hash=a202eb86df87496257b7b160b7c9247e",
+      "chat chat: position=8 | journal_host=<host>/<agent4> | journal_offset=268 | out_seq=1 | agent_config={} | journal_state.dir=<root>/work | journal_state.keys=[\"openai\",\"anthropic\"] | journal_state.session=<agent4> | applied.agent=<agent4> | applied.agent_mode=* | applied.desired_gen=2 | applied.effort=high | applied.harness=attnx | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=4 | applied.model=anthropic/claude-opus-5-6 | applied.tools_hash=a202eb86df87496257b7b160b7c9247e",
       "new table=input | chat=chat | id=input-10 | seq=1 | author_id=attn | author_name=attn | text= | turn=queue | state=stored | compact=request | ring_settled=1"
     ],
     "at": [
-      7,
+      8,
       268
     ]
   },
@@ -643,27 +646,27 @@
       "{\"type\":\"compact\",\"request\":\"input-10\"}"
     ],
     "said": [
-      "[\"turn\",\"chat\",true,1,8,false,false,false,\"\",null,0,null,false]",
+      "[\"turn\",\"chat\",true,1,9,false,false,false,\"\",null,0,null,false]",
       "[\"compacting\",\"chat\",true,\"auto\"]"
     ],
     "rows": [
-      "chat chat: position=9 | agent_session=<agent4> | journal_offset=985 | out_seq=2 | agent_config.models=[{\"id\":\"openai/gpt-6.1-terra\",\"window\":1050000},{\"id\":\"anthropic/claude-opus-5-6\",\"window\":1000000}] | journal_state.opened=true | journal_state.running=true | journal_state.sending=[{\"compacts\":true,\"mode\":\"\",\"request\":\"input-10\",\"text\":\"\"}] | agent_config=",
-      "new table=entry | chat=chat | seq=2 | id=cmds/<agent4>/696 | kind=notice | data.at=<time> | data.commands.harness=attnx | data.commands.items=[{\"description\":\"Review a change\",\"kind\":\"skill\",\"name\":\"review\"}] | data.event=commands | data.text= | changed=8",
-      "new table=entry | chat=chat | seq=3 | id=n/<agent4>/c/in/input-10 | kind=notice | data.at=<time> | data.compaction.trigger=request | data.event=compacting | data.text= | changed=8",
+      "chat chat: position=10 | agent_session=<agent4> | journal_offset=985 | out_seq=2 | agent_config.models=[{\"id\":\"openai/gpt-6.1-terra\",\"window\":1050000},{\"id\":\"anthropic/claude-opus-5-6\",\"window\":1000000}] | journal_state.opened=true | journal_state.running=true | journal_state.sending=[{\"compacts\":true,\"mode\":\"\",\"request\":\"input-10\",\"text\":\"\"}] | agent_config=",
+      "new table=entry | chat=chat | seq=2 | id=cmds/<agent4>/696 | kind=notice | data.at=<time> | data.commands.harness=attnx | data.commands.items=[{\"description\":\"Review a change\",\"kind\":\"skill\",\"name\":\"review\"}] | data.event=commands | data.text= | changed=9",
+      "new table=entry | chat=chat | seq=3 | id=n/<agent4>/c/in/input-10 | kind=notice | data.at=<time> | data.compaction.trigger=request | data.event=compacting | data.text= | changed=9",
       "input chat input-10: state=sent"
     ],
     "at": [
-      9,
+      10,
       985
     ]
   },
   {
     "did": "write {\"request\":\"input-10\",\"status\":\"queued\",\"type\":\"submission\"}",
     "rows": [
-      "chat chat: position=10 | journal_offset=1062 | journal_state.sending=[{\"compacts\":true,\"mode\":\"\",\"request\":\"input-10\",\"taken\":true,\"text\":\"\"}]"
+      "chat chat: position=11 | journal_offset=1062 | journal_state.sending=[{\"compacts\":true,\"mode\":\"\",\"request\":\"input-10\",\"taken\":true,\"text\":\"\"}]"
     ],
     "at": [
-      10,
+      11,
       1062
     ]
   },
@@ -671,18 +674,18 @@
     "did": "{\"do\":\"deliver\",\"input\":\"input-11\",\"text\":\"go on\",\"turn\":\"steer\"}",
     "gives": "[1,true,\"\",0,false]",
     "rows": [
-      "chat chat: position=11",
+      "chat chat: position=12",
       "new table=input | chat=chat | id=input-11 | seq=2 | author_id=ada | author_name=Ada | text=go on | turn=steer | state=stored | ring_settled=1"
     ],
     "at": [
-      11,
+      12,
       1062
     ]
   },
   {
     "did": "advance 121s",
     "at": [
-      11,
+      12,
       1062
     ]
   },
@@ -692,28 +695,8 @@
       "[\"modelCalled\",\"chat\",true,\"openai\",\"gpt-6.1-terra\",1,true,5,4,\"10 5 3 2 0 0 0.000000000\"]"
     ],
     "rows": [
-      "chat chat: position=12 | journal_offset=1752 | agent_config.after=8",
-      "new table=entry | chat=chat | seq=4 | id=c/<agent4>/8/call0 | kind=call | data.input.code=await tools.bash({command: 'ls'}) | data.name=codemode | data.output.text= | data.started=<time> | data.status=running | data.subject=await tools.bash({command: 'ls'}) | data.tool=execute | changed=12"
-    ],
-    "at": [
-      12,
-      1752
-    ]
-  },
-  {
-    "did": "{\"do\":\"model\",\"effort\":\"\",\"model\":\"haiku\"}",
-    "err": "Attnx offers no model \"haiku\"",
-    "at": [
-      12,
-      1752
-    ]
-  },
-  {
-    "did": "{\"do\":\"deliver\",\"input\":\"input-12\",\"text\":\"go on\",\"turn\":\"\"}",
-    "gives": "[1,true,\"\",1,false]",
-    "rows": [
-      "chat chat: position=13",
-      "new table=input | chat=chat | id=input-12 | seq=3 | author_id=ada | author_name=Ada | text=go on | turn=steer | state=stored | ring_settled=1"
+      "chat chat: position=13 | journal_offset=1752 | agent_config.after=8",
+      "new table=entry | chat=chat | seq=4 | id=c/<agent4>/8/call0 | kind=call | data.input.code=await tools.bash({command: 'ls'}) | data.name=codemode | data.output.text= | data.started=<time> | data.status=running | data.subject=await tools.bash({command: 'ls'}) | data.tool=execute | changed=13"
     ],
     "at": [
       13,
@@ -721,22 +704,30 @@
     ]
   },
   {
-    "did": "write {\"id\":\"8/call0\",\"item\":{\"arguments\":{\"code\":\"await tools.bash({command: 'ls'})\"},\"end\":\"done\",\"images\":0,\"kind\":\"call\",\"status\":\"done\",\"text\":\"it ran\",\"to",
-    "rows": [
-      "chat chat: position=14 | journal_offset=1999 | agent_config.after=9",
-      "entry chat 4: data.ended=<time> | data.output.text=it ran | data.status=done | changed=14"
-    ],
+    "did": "{\"do\":\"model\",\"effort\":\"\",\"model\":\"haiku\"}",
+    "err": "Attnx offers no model \"haiku\"",
     "at": [
-      14,
-      1999
+      13,
+      1752
     ]
   },
   {
-    "did": "{\"do\":\"deliver\",\"input\":\"storm-6\",\"text\":\" \",\"turn\":\"steer\",\"voice\":\"\"}",
+    "did": "{\"do\":\"deliver\",\"input\":\"input-12\",\"text\":\"go on\",\"turn\":\"\"}",
     "gives": "[1,true,\"\",1,false]",
     "rows": [
-      "chat chat: position=15",
-      "new table=input | chat=chat | id=storm-6 | seq=4 | author_id=ada | author_name=Ada | text=  | turn=steer | state=stored | ring_settled=1"
+      "chat chat: position=14",
+      "new table=input | chat=chat | id=input-12 | seq=3 | author_id=ada | author_name=Ada | text=go on | turn=steer | state=stored | ring_settled=1"
+    ],
+    "at": [
+      14,
+      1752
+    ]
+  },
+  {
+    "did": "write {\"id\":\"8/call0\",\"item\":{\"arguments\":{\"code\":\"await tools.bash({command: 'ls'})\"},\"end\":\"done\",\"images\":0,\"kind\":\"call\",\"status\":\"done\",\"text\":\"it ran\",\"to",
+    "rows": [
+      "chat chat: position=15 | journal_offset=1999 | agent_config.after=9",
+      "entry chat 4: data.ended=<time> | data.output.text=it ran | data.status=done | changed=15"
     ],
     "at": [
       15,
@@ -744,12 +735,24 @@
     ]
   },
   {
-    "did": "write {\"answer\":10,\"texts\":0,\"type\":\"answer\"}\n{\"at\":0,\"id\":\"10.0\",\"text\":\"Well, \",\"type\":\"text\"}\n{\"at\":6,\"id\":\"10.0\",\"text\":\"this \",\"type\":\"text\"}",
+    "did": "{\"do\":\"deliver\",\"input\":\"storm-6\",\"text\":\" \",\"turn\":\"steer\",\"voice\":\"\"}",
+    "gives": "[1,true,\"\",1,false]",
     "rows": [
-      "chat chat: position=16 | journal_offset=2188"
+      "chat chat: position=16",
+      "new table=input | chat=chat | id=storm-6 | seq=4 | author_id=ada | author_name=Ada | text=  | turn=steer | state=stored | ring_settled=1"
     ],
     "at": [
       16,
+      1999
+    ]
+  },
+  {
+    "did": "write {\"answer\":10,\"texts\":0,\"type\":\"answer\"}\n{\"at\":0,\"id\":\"10.0\",\"text\":\"Well, \",\"type\":\"text\"}\n{\"at\":6,\"id\":\"10.0\",\"text\":\"this \",\"type\":\"text\"}",
+    "rows": [
+      "chat chat: position=17 | journal_offset=2188"
+    ],
+    "at": [
+      17,
       2188
     ]
   },
@@ -757,7 +760,7 @@
     "did": "{\"do\":\"model\",\"effort\":\"\",\"model\":\"openai/gpt-6.2-codex\"}",
     "err": "Attnx offers no model \"openai/gpt-6.2-codex\"",
     "at": [
-      16,
+      17,
       2188
     ]
   },
@@ -765,11 +768,11 @@
     "did": "{\"do\":\"compact\",\"input\":\"input-13\",\"text\":\"go on\",\"turn\":\"interrupt\"}",
     "gives": "[1,true,\"\",0,false]",
     "rows": [
-      "chat chat: position=17",
+      "chat chat: position=18",
       "new table=input | chat=chat | id=input-13 | seq=5 | author_id=attn | author_name=attn | text= | turn=queue | state=stored | compact=request | ring_settled=1"
     ],
     "at": [
-      17,
+      18,
       2188
     ]
   },
@@ -779,31 +782,19 @@
       "[\"modelCalled\",\"chat\",true,\"openai\",\"gpt-6.1-terra\",1,true,5,4,\"10 5 3 2 0 0 0.000000000\"]"
     ],
     "rows": [
-      "chat chat: position=18 | journal_offset=2881 | agent_config.after=10",
-      "new table=entry | chat=chat | seq=5 | id=c/<agent4>/10/call0 | kind=call | data.input.code=await tools.bash({command: 'ls'}) | data.name=codemode | data.output.text= | data.started=<time> | data.status=running | data.subject=await tools.bash({command: 'ls'}) | data.tool=execute | changed=18"
+      "chat chat: position=19 | journal_offset=2881 | agent_config.after=10",
+      "new table=entry | chat=chat | seq=5 | id=c/<agent4>/10/call0 | kind=call | data.input.code=await tools.bash({command: 'ls'}) | data.name=codemode | data.output.text= | data.started=<time> | data.status=running | data.subject=await tools.bash({command: 'ls'}) | data.tool=execute | changed=19"
     ],
     "at": [
-      18,
+      19,
       2881
     ]
   },
   {
     "did": "write {\"id\":\"10/call0\",\"item\":{\"arguments\":{\"code\":\"await tools.bash({command: 'ls'})\"},\"end\":\"failed\",\"images\":0,\"kind\":\"call\",\"status\":\"done\",\"text\":\"it broke",
     "rows": [
-      "chat chat: position=19 | journal_offset=3134 | agent_config.after=11",
-      "entry chat 5: data.ended=<time> | data.output.text=it broke | data.status=failed | changed=19"
-    ],
-    "at": [
-      19,
-      3134
-    ]
-  },
-  {
-    "did": "{\"do\":\"compact\",\"input\":\"input-14\",\"text\":\"go on\",\"turn\":\"steer\"}",
-    "gives": "[1,true,\"\",0,false]",
-    "rows": [
-      "chat chat: position=20",
-      "new table=input | chat=chat | id=input-14 | seq=6 | author_id=attn | author_name=attn | text= | turn=queue | state=stored | compact=request | ring_settled=1"
+      "chat chat: position=20 | journal_offset=3134 | agent_config.after=11",
+      "entry chat 5: data.ended=<time> | data.output.text=it broke | data.status=failed | changed=20"
     ],
     "at": [
       20,
@@ -811,12 +802,24 @@
     ]
   },
   {
-    "did": "write {\"answer\":12,\"texts\":0,\"type\":\"answer\"}\n{\"at\":11,\"id\":\"12.0\",\"text\":\"Well, \",\"type\":\"text\"}\n{\"at\":17,\"id\":\"12.0\",\"text\":\"this \",\"type\":\"text\"}",
+    "did": "{\"do\":\"compact\",\"input\":\"input-14\",\"text\":\"go on\",\"turn\":\"steer\"}",
+    "gives": "[1,true,\"\",0,false]",
     "rows": [
-      "chat chat: position=21 | journal_offset=3325"
+      "chat chat: position=21",
+      "new table=input | chat=chat | id=input-14 | seq=6 | author_id=attn | author_name=attn | text= | turn=queue | state=stored | compact=request | ring_settled=1"
     ],
     "at": [
       21,
+      3134
+    ]
+  },
+  {
+    "did": "write {\"answer\":12,\"texts\":0,\"type\":\"answer\"}\n{\"at\":11,\"id\":\"12.0\",\"text\":\"Well, \",\"type\":\"text\"}\n{\"at\":17,\"id\":\"12.0\",\"text\":\"this \",\"type\":\"text\"}",
+    "rows": [
+      "chat chat: position=22 | journal_offset=3325"
+    ],
+    "at": [
+      22,
       3325
     ]
   },
@@ -826,48 +829,36 @@
       "[\"modelCalled\",\"chat\",true,\"openai\",\"gpt-6.1-terra\",1,true,5,4,\"10 5 3 2 0 0 0.000000000\"]"
     ],
     "rows": [
-      "chat chat: position=22 | journal_offset=3990 | agent_config.after=12",
-      "new table=entry | chat=chat | seq=6 | id=c/<agent4>/12/call0 | kind=call | data.input.command=touch marker && make | data.name=bash | data.output.text= | data.started=<time> | data.status=running | data.subject=touch marker && make | data.tool=execute | changed=22"
+      "chat chat: position=23 | journal_offset=3990 | agent_config.after=12",
+      "new table=entry | chat=chat | seq=6 | id=c/<agent4>/12/call0 | kind=call | data.input.command=touch marker && make | data.name=bash | data.output.text= | data.started=<time> | data.status=running | data.subject=touch marker && make | data.tool=execute | changed=23"
     ],
     "at": [
-      22,
+      23,
       3990
     ]
   },
   {
     "did": "advance 1s",
     "at": [
-      22,
+      23,
       3990
     ]
   },
   {
     "did": "write {\"id\":\"12/call0\",\"item\":{\"arguments\":{\"command\":\"touch marker && make\"},\"end\":\"done\",\"images\":0,\"kind\":\"call\",\"status\":\"done\",\"text\":\"it ran\",\"tool\":\"bash",
     "rows": [
-      "chat chat: position=23 | journal_offset=4225 | agent_config.after=13",
-      "entry chat 6: data.ended=<time> | data.output.text=it ran | data.status=done | changed=23"
+      "chat chat: position=24 | journal_offset=4225 | agent_config.after=13",
+      "entry chat 6: data.ended=<time> | data.output.text=it ran | data.status=done | changed=24"
     ],
     "at": [
-      23,
+      24,
       4225
     ]
   },
   {
     "did": "write {\"answer\":14,\"texts\":0,\"type\":\"answer\"}\n{\"at\":22,\"id\":\"14.0\",\"text\":\"Well, \",\"type\":\"text\"}\n{\"at\":28,\"id\":\"14.0\",\"text\":\"this \",\"type\":\"text\"}",
     "rows": [
-      "chat chat: position=24 | journal_offset=4416"
-    ],
-    "at": [
-      24,
-      4416
-    ]
-  },
-  {
-    "did": "{\"ask\":\"ask-1\",\"do\":\"deliver\",\"input\":\"storm-7\",\"text\":\"/compact\",\"turn\":\"\",\"voice\":\"attn\"}",
-    "gives": "[1,true,\"\",0,false]",
-    "rows": [
-      "chat chat: position=25",
-      "new table=input | chat=chat | id=storm-7 | seq=7 | author_id=attn | author_name=attn | text=/compact | turn=queue | state=stored | ring_settled=1 | origin.kind=attn | origin.name=attn | ask=ask-1"
+      "chat chat: position=25 | journal_offset=4416"
     ],
     "at": [
       25,
@@ -875,25 +866,25 @@
     ]
   },
   {
+    "did": "{\"ask\":\"ask-1\",\"do\":\"deliver\",\"input\":\"storm-7\",\"text\":\"/compact\",\"turn\":\"\",\"voice\":\"attn\"}",
+    "gives": "[1,true,\"\",0,false]",
+    "rows": [
+      "chat chat: position=26",
+      "new table=input | chat=chat | id=storm-7 | seq=7 | author_id=attn | author_name=attn | text=/compact | turn=queue | state=stored | ring_settled=1 | origin.kind=attn | origin.name=attn | ask=ask-1"
+    ],
+    "at": [
+      26,
+      4416
+    ]
+  },
+  {
     "did": "write {\"event\":{\"attempt\":1,\"conversation\":1,\"end\":\"answered\",\"event\":\"modelCalled\",\"firstPieceMilliseconds\":4,\"milliseconds\":5,\"model\":\"gpt-6.1-terra\",\"provide",
     "said": [
       "[\"modelCalled\",\"chat\",true,\"openai\",\"gpt-6.1-terra\",1,true,5,4,\"10 5 3 2 0 0 0.000000000\"]"
     ],
     "rows": [
-      "chat chat: position=26 | journal_offset=5081 | agent_config.after=14",
-      "new table=entry | chat=chat | seq=7 | id=c/<agent4>/14/call0 | kind=call | data.input.command=touch marker && make | data.name=bash | data.output.text= | data.started=<time> | data.status=running | data.subject=touch marker && make | data.tool=execute | changed=26"
-    ],
-    "at": [
-      26,
-      5081
-    ]
-  },
-  {
-    "did": "{\"do\":\"deliver\",\"input\":\"input-15\",\"text\":\"go on\",\"turn\":\"steer\"}",
-    "gives": "[1,true,\"\",1,false]",
-    "rows": [
-      "chat chat: position=27",
-      "new table=input | chat=chat | id=input-15 | seq=8 | author_id=ada | author_name=Ada | text=go on | turn=steer | state=stored | ring_settled=1"
+      "chat chat: position=27 | journal_offset=5081 | agent_config.after=14",
+      "new table=entry | chat=chat | seq=7 | id=c/<agent4>/14/call0 | kind=call | data.input.command=touch marker && make | data.name=bash | data.output.text= | data.started=<time> | data.status=running | data.subject=touch marker && make | data.tool=execute | changed=27"
     ],
     "at": [
       27,
@@ -901,45 +892,57 @@
     ]
   },
   {
-    "did": "write {\"id\":\"14/call0\",\"item\":{\"arguments\":{\"command\":\"touch marker && make\"},\"end\":\"done\",\"images\":0,\"kind\":\"call\",\"status\":\"done\",\"text\":\"The command runs in ",
+    "did": "{\"do\":\"deliver\",\"input\":\"input-15\",\"text\":\"go on\",\"turn\":\"steer\"}",
+    "gives": "[1,true,\"\",1,false]",
     "rows": [
-      "chat chat: position=28 | journal_offset=5404 | agent_config.after=15 | journal_state.background=[{\"description\":\"touch marker && make\",\"id\":\"c/<agent4>/14/call0\",\"kind\":\"command\",\"started\":<time>}] | background=[{\"id\":\"c/<agent4>/14/call0\",\"kind\":\"command\",\"description\":\"touch marker \\u0026\\u0026 make\",\"started\":<time>}]",
-      "entry chat 7: data.ended=<time> | data.output.text=The command runs in the background. | data.status=done | changed=28"
+      "chat chat: position=28",
+      "new table=input | chat=chat | id=input-15 | seq=8 | author_id=ada | author_name=Ada | text=go on | turn=steer | state=stored | ring_settled=1"
     ],
     "at": [
       28,
+      5081
+    ]
+  },
+  {
+    "did": "write {\"id\":\"14/call0\",\"item\":{\"arguments\":{\"command\":\"touch marker && make\"},\"end\":\"done\",\"images\":0,\"kind\":\"call\",\"status\":\"done\",\"text\":\"The command runs in ",
+    "rows": [
+      "chat chat: position=29 | journal_offset=5404 | agent_config.after=15 | journal_state.background=[{\"description\":\"touch marker && make\",\"id\":\"c/<agent4>/14/call0\",\"kind\":\"command\",\"started\":<time>}] | background=[{\"id\":\"c/<agent4>/14/call0\",\"kind\":\"command\",\"description\":\"touch marker \\u0026\\u0026 make\",\"started\":<time>}]",
+      "entry chat 7: data.ended=<time> | data.output.text=The command runs in the background. | data.status=done | changed=29"
+    ],
+    "at": [
+      29,
       5404
     ]
   },
   {
     "did": "{\"do\":\"canCompact\"}",
     "at": [
-      28,
+      29,
       5404
     ]
   },
   {
     "did": "write {\"id\":\"16.0\",\"item\":{\"kind\":\"thinking\",\"text\":\"Hm.\"},\"type\":\"item\"}\n{\"after\":16,\"type\":\"position\"}",
     "rows": [
-      "chat chat: position=29 | journal_offset=5535 | agent_config.after=16 | journal_state.answer=16 | journal_state.said=[{\"at\":<time>,\"entry\":\"m/<agent4>/16.0\",\"kind\":\"reasoning\"}]",
-      "new table=entry | chat=chat | seq=8 | id=m/<agent4>/16.0 | kind=reasoning | data.at=<time> | data.text=Hm. | changed=29"
+      "chat chat: position=30 | journal_offset=5535 | agent_config.after=16 | journal_state.answer=16 | journal_state.said=[{\"at\":<time>,\"entry\":\"m/<agent4>/16.0\",\"kind\":\"reasoning\"}]",
+      "new table=entry | chat=chat | seq=8 | id=m/<agent4>/16.0 | kind=reasoning | data.at=<time> | data.text=Hm. | changed=30"
     ],
     "at": [
-      29,
+      30,
       5535
     ]
   },
   {
     "did": "put {\"botNotes\":[\"Another agent finished.\"]}",
     "at": [
-      29,
+      30,
       5535
     ]
   },
   {
     "did": "{\"do\":\"mode\",\"mode\":\"yolo\"}",
     "at": [
-      29,
+      30,
       5535
     ]
   },
@@ -947,11 +950,11 @@
     "did": "{\"do\":\"compact\",\"input\":\"storm-8\",\"text\":\"/no-such-command now\",\"turn\":\"\",\"voice\":\"attn\"}",
     "gives": "[1,true,\"\",0,false]",
     "rows": [
-      "chat chat: position=30",
+      "chat chat: position=31",
       "new table=input | chat=chat | id=storm-8 | seq=9 | author_id=attn | author_name=attn | text= | turn=queue | state=stored | compact=request | ring_settled=1"
     ],
     "at": [
-      30,
+      31,
       5535
     ]
   },
@@ -961,22 +964,22 @@
       "[\"modelCalled\",\"chat\",true,\"openai\",\"gpt-6.1-terra\",1,true,5,4,\"10 5 3 2 0 0 0.000000000\"]"
     ],
     "rows": [
-      "chat chat: position=31 | journal_offset=6200 | agent_config.after=17",
-      "new table=entry | chat=chat | seq=9 | id=c/<agent4>/17/call0 | kind=call | data.input.command=touch marker && make | data.name=bash | data.output.text= | data.started=<time> | data.status=running | data.subject=touch marker && make | data.tool=execute | changed=31"
+      "chat chat: position=32 | journal_offset=6200 | agent_config.after=17",
+      "new table=entry | chat=chat | seq=9 | id=c/<agent4>/17/call0 | kind=call | data.input.command=touch marker && make | data.name=bash | data.output.text= | data.started=<time> | data.status=running | data.subject=touch marker && make | data.tool=execute | changed=32"
     ],
     "at": [
-      31,
+      32,
       6200
     ]
   },
   {
     "did": "write {\"id\":\"17/call0\",\"item\":{\"arguments\":{\"command\":\"touch marker && make\"},\"end\":\"done\",\"images\":0,\"kind\":\"call\",\"status\":\"done\",\"text\":\"it ran\",\"tool\":\"bash",
     "rows": [
-      "chat chat: position=32 | journal_offset=6435 | agent_config.after=18",
-      "entry chat 9: data.ended=<time> | data.output.text=it ran | data.status=done | changed=32"
+      "chat chat: position=33 | journal_offset=6435 | agent_config.after=18",
+      "entry chat 9: data.ended=<time> | data.output.text=it ran | data.status=done | changed=33"
     ],
     "at": [
-      32,
+      33,
       6435
     ]
   },
@@ -986,11 +989,11 @@
       "[\"modelCalled\",\"chat\",true,\"openai\",\"gpt-6.1-terra\",1,true,5,4,\"10 5 3 2 0 0 0.000000000\"]"
     ],
     "rows": [
-      "chat chat: position=33 | journal_offset=6906 | agent_config.after=19 | journal_state.answer=19 | journal_state.said=[{\"at\":<time>,\"entry\":\"m/<agent4>/19.0\",\"kind\":\"assistant\"}]",
-      "new table=entry | chat=chat | seq=10 | id=m/<agent4>/19.0 | kind=assistant | data.at=<time> | data.text=Well, this is it. | changed=33"
+      "chat chat: position=34 | journal_offset=6906 | agent_config.after=19 | journal_state.answer=19 | journal_state.said=[{\"at\":<time>,\"entry\":\"m/<agent4>/19.0\",\"kind\":\"assistant\"}]",
+      "new table=entry | chat=chat | seq=10 | id=m/<agent4>/19.0 | kind=assistant | data.at=<time> | data.text=Well, this is it. | changed=34"
     ],
     "at": [
-      33,
+      34,
       6906
     ]
   },
@@ -998,15 +1001,15 @@
     "did": "{\"do\":\"rows\"}",
     "gives": "{\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice2>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":3,\"event\":\"compacting\",\"id\":\"n/<agent4>/c/in/input-10\",\"text\":\"Compacting on request…\"},{\"_tag\":\"work\",\"calls\":{\"execute\":5},\"files\":0,\"from\":4,\"id\":\"w4\",\"ms\":<took>,\"to\":9},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":10,\"id\":\"m/<agent4>/19.0\",\"text\":\"Well, this is it.\"}]}",
     "at": [
-      33,
+      34,
       6906
     ]
   },
   {
     "did": "{\"do\":\"timeline\"}",
-    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice2>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":3,\"event\":\"compacting\",\"id\":\"n/<agent4>/c/in/input-10\",\"text\":\"Compacting on request…\"},{\"_tag\":\"work\",\"calls\":{\"execute\":5},\"files\":0,\"from\":4,\"id\":\"w4\",\"ms\":<took>,\"to\":9},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":10,\"id\":\"m/<agent4>/19.0\",\"streaming\":true,\"text\":\"Well, this is it.\"}],\"state\":{\"background\":[{\"call\":\"c/<agent4>/14/call0\",\"description\":\"touch marker && make\",\"id\":\"c/<agent4>/14/call0\",\"kind\":\"command\",\"since\":<time>}],\"branches\":0,\"commands\":[{\"description\":\"Compact the conversation context\",\"kind\":\"command\",\"name\":\"compact\"},{\"description\":\"Change reasoning effort\",\"hint\":\"[low|high]\",\"kind\":\"command\",\"name\":\"effort\"},{\"description\":\"Switch model\",\"hint\":\"[id]\",\"kind\":\"command\",\"name\":\"model\"},{\"description\":\"Review a change\",\"kind\":\"skill\",\"name\":\"review\"}],\"compaction\":\"request\",\"inbox\":[{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-11\",\"steer\":true,\"text\":\"go on\"},{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-12\",\"steer\":true,\"text\":\"go on\"},{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"storm-6\",\"steer\":true,\"text\":\" \"},{\"author\":{\"id\":\"attn\",\"name\":\"attn\"},\"from\":{\"kind\":\"attn\",\"name\":\"attn\"},\"input\":\"storm-7\",\"steer\":false,\"text\":\"/compact\"},{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-15\",\"steer\":true,\"text\":\"go on\"}],\"model\":{\"effort\":\"high\",\"harness\":\"attnx\",\"model\":\"anthropic/claude-opus-5-6\"},\"permission\":{\"mode\":\"yolo\",\"modes\":[\"accept_edits\",\"yolo\"]},\"place\":0,\"since\":<time>,\"status\":\"compacting\",\"stopTarget\":{\"conversation\":\"chat\",\"entry\":4},\"writesNotes\":true}}}],true]",
+    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":1,\"event\":\"model\",\"id\":\"<notice2>\",\"text\":\"Ada switched the model\"},{\"_tag\":\"notice\",\"at\":<time>,\"entry\":3,\"event\":\"compacting\",\"id\":\"n/<agent4>/c/in/input-10\",\"text\":\"Compacting on request…\"},{\"_tag\":\"work\",\"calls\":{\"execute\":5},\"files\":0,\"from\":4,\"id\":\"w4\",\"ms\":<took>,\"to\":9},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":10,\"id\":\"m/<agent4>/19.0\",\"streaming\":true,\"text\":\"Well, this is it.\"}],\"state\":{\"background\":[{\"call\":\"c/<agent4>/14/call0\",\"description\":\"touch marker && make\",\"id\":\"c/<agent4>/14/call0\",\"kind\":\"command\",\"since\":<time>}],\"branches\":0,\"commands\":[{\"description\":\"Compact the conversation context\",\"kind\":\"command\",\"name\":\"compact\"},{\"description\":\"Change reasoning effort\",\"hint\":\"[low|high]\",\"kind\":\"command\",\"name\":\"effort\"},{\"description\":\"Switch model\",\"hint\":\"[id]\",\"kind\":\"command\",\"name\":\"model\"},{\"description\":\"Review a change\",\"kind\":\"skill\",\"name\":\"review\"}],\"compaction\":\"request\",\"inbox\":[{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-11\",\"steer\":true,\"text\":\"go on\"},{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-12\",\"steer\":true,\"text\":\"go on\"},{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"storm-6\",\"steer\":true,\"text\":\" \"},{\"author\":{\"id\":\"attn\",\"name\":\"attn\"},\"from\":{\"kind\":\"attn\",\"name\":\"attn\"},\"input\":\"storm-7\",\"steer\":false,\"text\":\"/compact\"},{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-15\",\"steer\":true,\"text\":\"go on\"}],\"model\":{\"effort\":\"high\",\"harness\":\"attnx\",\"model\":\"anthropic/claude-opus-5-6\"},\"permission\":{\"mode\":\"yolo\",\"modes\":[\"accept_edits\",\"yolo\"]},\"place\":0,\"requests\":{\"stop-9\":{\"command\":\"stop\",\"id\":\"stop-9\",\"status\":\"done\"}},\"since\":<time>,\"status\":\"compacting\",\"stopTarget\":{\"conversation\":\"chat\",\"entry\":4},\"writesNotes\":true}}}],true]",
     "at": [
-      33,
+      34,
       6906
     ]
   },
@@ -1014,14 +1017,14 @@
     "did": "{\"do\":\"page\",\"limit\":50}",
     "gives": "{\"AtEnd\":true,\"AtStart\":true,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:9:2\",\"kind\":\"tool_result\",\"text\":\"it ran\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent4>/17/call0\",\"tool_name\":\"bash\"},{\"cursor\":\"c1:9:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"command\\\":\\\"touch marker \\\\u0026\\\\u0026 make\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent4>/17/call0\",\"tool_name\":\"bash\"},{\"cursor\":\"c1:8:1\",\"kind\":\"thinking\",\"role\":\"assistant\",\"text\":\"Hm.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:7:2\",\"kind\":\"tool_result\",\"text\":\"The command runs in the background.\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent4>/14/call0\",\"tool_name\":\"bash\"},{\"cursor\":\"c1:7:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"command\\\":\\\"touch marker \\\\u0026\\\\u0026 make\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent4>/14/call0\",\"tool_name\":\"bash\"},{\"cursor\":\"c1:6:2\",\"kind\":\"tool_result\",\"text\":\"it ran\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent4>/12/call0\",\"tool_name\":\"bash\"},{\"cursor\":\"c1:6:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"command\\\":\\\"touch marker \\\\u0026\\\\u0026 make\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent4>/12/call0\",\"tool_name\":\"bash\"},{\"cursor\":\"c1:5:2\",\"is_error\":true,\"kind\":\"tool_result\",\"text\":\"it broke\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent4>/10/call0\",\"tool_name\":\"codemode\"},{\"cursor\":\"c1:5:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"code\\\":\\\"await tools.bash({command: 'ls'})\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent4>/10/call0\",\"tool_name\":\"codemode\"},{\"cursor\":\"c1:4:2\",\"kind\":\"tool_result\",\"text\":\"it ran\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent4>/8/call0\",\"tool_name\":\"codemode\"},{\"cursor\":\"c1:4:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"code\\\":\\\"await tools.bash({command: 'ls'})\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent4>/8/call0\",\"tool_name\":\"codemode\"}],\"NextCursor\":\"c1:3:0\"}",
     "at": [
-      33,
+      34,
       6906
     ]
   },
   {
     "did": "nothing more",
     "at": [
-      33,
+      34,
       6906
     ]
   }

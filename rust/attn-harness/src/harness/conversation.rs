@@ -88,6 +88,7 @@ pub struct GoOnFrom {
 #[derive(Clone, Debug, Default)]
 pub struct Input {
     pub id: String,
+    pub request_id: String,
     pub text: String,
     pub pictures: Vec<SessionPlacePicture>,
     pub voice: Voice,

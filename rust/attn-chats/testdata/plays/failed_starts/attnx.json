@@ -95,17 +95,17 @@
       "[\"run\",\"models --all\"]",
       "[\"run\",\"account\"]",
       "[\"run\",\"account\"]",
-      "[\"turn\",\"chat\",true,4,5,false,false,false,\"\",null,0,null,true]"
+      "[\"turn\",\"chat\",true,4,4,false,false,false,\"\",null,0,null,true]"
     ],
     "timers": [
       "chat-answer about 10m"
     ],
     "rows": [
-      "chat chat: position=7 | journal_host=<host>/<agent1> | journal_offset=252 | out_seq=1 | agent_config={} | harness=attnx | journal_state.dir=<root>/work | journal_state.keys=[\"openai\",\"anthropic\"] | journal_state.session=<agent1> | applied.agent=<agent1> | applied.agent_mode=* | applied.desired_gen=1 | applied.harness=attnx | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.model=openai/gpt-6.1-terra | applied.tools_hash=a202eb86df87496257b7b160b7c9247e",
-      "new table=entry | chat=chat | seq=2 | id=continue/end/start | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=continued | data.text= | changed=5"
+      "chat chat: position=6 | journal_host=<host>/<agent1> | journal_offset=252 | out_seq=1 | agent_config={} | harness=attnx | journal_state.dir=<root>/work | journal_state.keys=[\"openai\",\"anthropic\"] | journal_state.session=<agent1> | applied.agent=<agent1> | applied.agent_mode=* | applied.desired_gen=1 | applied.harness=attnx | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.model=openai/gpt-6.1-terra | applied.tools_hash=a202eb86df87496257b7b160b7c9247e",
+      "new table=entry | chat=chat | seq=2 | id=continue/end/start | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=continued | data.text= | changed=4"
     ],
     "at": [
-      7,
+      6,
       252
     ]
   },
@@ -116,7 +116,7 @@
       "chat-answer about 10m"
     ],
     "at": [
-      7,
+      6,
       252
     ]
   },
@@ -127,7 +127,7 @@
       "chat-answer about 10m"
     ],
     "at": [
-      7,
+      6,
       252
     ]
   },
@@ -137,10 +137,10 @@
       "ended"
     ],
     "rows": [
-      "chat chat: position=8 | journal_offset=270 | journal_ended=<host>/<agent1>"
+      "chat chat: position=7 | journal_offset=270 | journal_ended=<host>/<agent1>"
     ],
     "at": [
-      8,
+      7,
       270
     ]
   },
@@ -152,14 +152,14 @@
       "[\"restore\",\"chat\"]"
     ],
     "at": [
-      8,
+      7,
       270
     ]
   },
   {
     "did": "nothing more",
     "at": [
-      8,
+      7,
       270
     ]
   }

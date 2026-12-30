@@ -9,7 +9,9 @@ use attn_foundation::{modeltiers, setting};
 use attn_harness::chat_commands::{
     BuiltinChatCommand, normalize_effort, parse_builtin_chat_command,
 };
-use attn_harness::chatlog;
+use attn_harness::chatlog::{
+    self, AdmitRequest, RequestCommand, StoredRequest, is_storage_failure,
+};
 use attn_harness::harness::{Approval, ApprovalChoice, Choice, Kind, ModelGiven};
 use attn_harness::timeline::current_model;
 use attn_harness::{Error, Named};
@@ -38,6 +40,7 @@ use crate::approval_rules::chat_result;
 use crate::prelude::*;
 use attnd_base::agents::chat_page::PageAsked;
 use attnd_base::asks::one_of;
+use attnd_base::conversations::chat_failure::failure_of;
 use attnd_base::daemon::route::Nothing;
 use attnd_base::sessions::launch_model::LaunchTarget;
 use attnd_macros::methods;
@@ -316,17 +319,15 @@ impl Daemon {
                     return Ok(());
                 }
                 BuiltinChatCommand::Effort(None) => {
-                    return Err(bare_effort_usage(self, ctx, profile, &m.session_id)
-                        .await?
-                        .into());
+                    let usage = bare_effort_usage(self, ctx, profile, &m.session_id).await?;
+                    return Err(usage.into());
                 }
                 BuiltinChatCommand::Model(Some(model)) => {
                     return switch_chat_model_command(self, ctx, profile, m, model).await;
                 }
                 BuiltinChatCommand::Model(None) => {
-                    return Err(bare_model_usage(self, ctx, profile, &m.session_id)
-                        .await?
-                        .into());
+                    let usage = bare_model_usage(self, ctx, profile, &m.session_id).await?;
+                    return Err(usage.into());
                 }
             }
         }
@@ -346,6 +347,45 @@ impl Daemon {
         match placed.err {
             Some(err) if placed.stage != Stage::Placed => Err(err.into()),
             _ => Ok(()),
+        }
+    }
+
+    async fn stored_chat_request(
+        &self,
+        session: &str,
+        request: &str,
+    ) -> Result<Option<StoredRequest>, Error> {
+        if request.is_empty() {
+            return Ok(None);
+        }
+        self.open_chat_log()
+            .await?
+            .chat(session)
+            .request(request)
+            .await
+    }
+
+    async fn refuse_chat_request(
+        &self,
+        session: &str,
+        request: &str,
+        command: RequestCommand,
+        err: PartError,
+    ) -> Result<(), PartError> {
+        if request.is_empty() || is_storage_failure(&err) {
+            return Err(err);
+        }
+        let Ok(log) = self.open_chat_log().await else {
+            return Err(err);
+        };
+        let failure = failure_of(&err);
+        match log
+            .chat(session)
+            .record_request(AdmitRequest::refused(request, command, failure))
+            .await
+        {
+            Ok(stored) => stored.into_result(),
+            Err(_) => Err(err),
         }
     }
 
@@ -377,13 +417,34 @@ impl Daemon {
         m: ChatApproveMessage,
     ) -> Result<Nothing, PartError> {
         let chat = self.chat_of(&m.session_id).await?;
+        if let Some(existing) = self
+            .stored_chat_request(&m.session_id, &m.request_id)
+            .await?
+        {
+            existing.into_result()?;
+            return Ok(Nothing {});
+        }
+        let choice = match ApprovalChoice::read(&m.choice) {
+            Some(choice) => choice,
+            None => {
+                let err: PartError = format!("a chat takes no answer {}", quote(&m.choice)).into();
+                self.refuse_chat_request(
+                    &m.session_id,
+                    &m.request_id,
+                    RequestCommand::Approve,
+                    err,
+                )
+                .await?;
+                return Ok(Nothing {});
+            }
+        };
         let approval = Approval {
-            choice: ApprovalChoice::read(&m.choice)
-                .ok_or_else(|| format!("a chat takes no answer {}", quote(&m.choice)))?,
+            choice,
             patterns: m.patterns.unwrap_or_default(),
             words: m.words.unwrap_or_default(),
         };
-        chat.approve(&ctx, &m.session_id, &m.call, approval).await?;
+        chat.approve(&ctx, &m.session_id, &m.request_id, &m.call, approval)
+            .await?;
         Ok(Nothing {})
     }
 
@@ -393,7 +454,8 @@ impl Daemon {
         m: ChatContinueMessage,
     ) -> Result<Nothing, PartError> {
         let chat = self.chat_of(&m.session_id).await?;
-        chat.continue_run(&ctx, &m.session_id).await?;
+        chat.continue_run(&ctx, &m.session_id, &m.request_id)
+            .await?;
         Ok(Nothing {})
     }
 
@@ -403,7 +465,8 @@ impl Daemon {
         m: ChatDismissFailureMessage,
     ) -> Result<Nothing, PartError> {
         let chat = self.chat_of(&m.session_id).await?;
-        chat.dismiss_failure(&ctx, &m.session_id).await?;
+        chat.dismiss_failure(&ctx, &m.session_id, &m.request_id)
+            .await?;
         Ok(Nothing {})
     }
 
@@ -417,7 +480,7 @@ impl Daemon {
             model: m.model,
             effort: m.effort.unwrap_or_default(),
         };
-        self.change_chat_model(&ctx, &m.session_id, to, ModelGiven::Picked)
+        self.change_chat_model(&ctx, &m.session_id, &m.request_id, to, ModelGiven::Picked)
             .await?;
         Ok(Nothing {})
     }
@@ -429,7 +492,7 @@ impl Daemon {
         session: &str,
         to: Choice,
     ) -> Result<(), PartError> {
-        self.change_chat_model(ctx, session, to, ModelGiven::Recorded)
+        self.change_chat_model(ctx, session, "", to, ModelGiven::Recorded)
             .await
     }
 
@@ -437,6 +500,7 @@ impl Daemon {
         self: &Arc<Self>,
         ctx: &CancelCtx,
         session: &str,
+        request: &str,
         mut to: Choice,
         given: ModelGiven,
     ) -> Result<(), PartError> {
@@ -447,6 +511,9 @@ impl Daemon {
             .wait(self.chats.switching.lock(session.to_string()))
             .await?;
         let chat = self.chat_of(session).await?;
+        if let Some(existing) = self.stored_chat_request(session, request).await? {
+            return existing.into_result();
+        }
         let agent = self.agent_of(session).await;
         if to.harness.is_empty() {
             to.harness = agent.clone();
@@ -473,21 +540,44 @@ impl Daemon {
             if !to.model.is_empty() && !facts.options.model_pin {
                 let name = self.harness_display_name(&to.harness);
                 let words = format!("{name} does not support switching models in a chat");
-                return Err(refuse(REFUSAL_INVALID_INPUT, words).into());
+                let err: PartError = refuse(REFUSAL_INVALID_INPUT, words).into();
+                if !leaves {
+                    return self
+                        .refuse_chat_request(session, request, RequestCommand::Model, err)
+                        .await;
+                }
+                return Err(err);
             }
             let model = self.chat_launch_model(ctx, session, &to.harness, &to.model);
-            to.model = model.await?.into();
+            to.model = match model.await {
+                Ok(model) => model.into(),
+                Err(err) if !leaves => {
+                    return self
+                        .refuse_chat_request(session, request, RequestCommand::Model, err)
+                        .await;
+                }
+                Err(err) => return Err(err),
+            };
         }
         if picked && !to.effort.is_empty() {
-            to.effort = self
+            to.effort = match self
                 .validate_chat_effort(ctx, session, &to.harness, &to.model, &head, &to.effort)
-                .await?;
+                .await
+            {
+                Ok(effort) => effort,
+                Err(err) if !leaves => {
+                    return self
+                        .refuse_chat_request(session, request, RequestCommand::Model, err)
+                        .await;
+                }
+                Err(err) => return Err(err),
+            };
         }
         if leaves {
             chat.leave(ctx, session, to, Box::new(turn)).await?;
             return Ok(());
         }
-        chat.model(ctx, session, &to.model, &to.effort, model_given)
+        chat.model(ctx, session, request, &to.model, &to.effort, model_given)
             .await?;
         self.card_module_changed(RESERVED_NAME);
         Ok(())
@@ -598,7 +688,8 @@ impl Daemon {
         m: ChatPermissionModeMessage,
     ) -> Result<Nothing, PartError> {
         let chat = self.chat_of(&m.session_id).await?;
-        chat.permission_mode(&ctx, &m.session_id, &m.mode).await?;
+        chat.permission_mode(&ctx, &m.session_id, &m.request_id, &m.mode)
+            .await?;
         Ok(Nothing {})
     }
 

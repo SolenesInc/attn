@@ -5,9 +5,11 @@ use super::super::entry::SENT_ALONE;
 use super::super::go_back::{GoBack, Side};
 use super::super::{
     Add, Answer, Applied, ApprovalChoice, Assistant, Batch, Card, Change, CompactTrigger, Data,
-    Desired, End, Ending, HANDED_ENTRY, Head, Hold, Input, InputChange, InputState, Kind,
-    Mark as JournalMark, NEWEST, NoMessage, NotRunning, Notice, NoticeEvent, Outcome, PersonWrote,
-    Result, Still, Wait, applied_in_session, conflict, optional_text, replace, sent_alone_end,
+    Desired, End, Ending, Failure, FailureKind, HANDED_ENTRY, Head, Hold, Input, InputChange,
+    InputState, Kind, Mark as JournalMark, NEWEST, NoMessage, NotRunning, Notice, NoticeEvent,
+    Outcome, PersonWrote, RequestCommand, RequestOutcome, RequestStatus, Result,
+    SETTLED_REQUEST_WINDOW, Still, StoredRequest, Wait, applied_in_session, conflict,
+    optional_text, replace, sent_alone_end,
 };
 use super::{
     Held, InputPlace, InputRow, Kept, Mark, Parked, Placed, Said, SessionRef, Stored, lines_of,
@@ -22,11 +24,111 @@ impl Kept {
 
     /// Gives the chat's head after the batch.
     pub(in super::super) async fn commit(&mut self, batch: Batch) -> Result<(Head, bool)> {
+        if batch.request.is_some() {
+            let (head, _, changed) = self.commit_request(batch).await?;
+            return Ok((head, changed));
+        }
         let changed = self.apply(batch).await?;
         if changed {
             self.small.head.position += 1;
         }
         Ok((self.small.head.clone(), changed))
+    }
+
+    pub(in super::super) async fn commit_request(
+        &mut self,
+        mut batch: Batch,
+    ) -> Result<(Head, RequestOutcome, bool)> {
+        let admit = batch.request.take().filter(|req| !req.id.is_empty());
+        if let Some(req) = &admit
+            && let Some(existing) = self.find_request(&req.id).await?
+        {
+            return Ok((
+                self.small.head.clone(),
+                RequestOutcome::Existing(existing),
+                false,
+            ));
+        }
+        let mut changed = self.apply(batch).await?;
+        let outcome = if let Some(mut req) = admit {
+            let agent_can_end = self.small.head.open_journal().is_some()
+                || self.small.head.ending.is_some_and(|ending| ending.again);
+            if req.command == RequestCommand::Stop
+                && req.status == RequestStatus::Pending
+                && !(self.has_open_run().await? && agent_can_end)
+            {
+                req.status = RequestStatus::Done;
+            }
+            self.next_request_seq += 1;
+            let stored = StoredRequest {
+                id: req.id,
+                command: req.command.as_str().into(),
+                status: req.status,
+                failure: req.failure,
+                seq: self.next_request_seq,
+                submission_id: 0,
+            };
+            self.requests.set(&stored.id, Some(stored.clone()));
+            self.admit_request = Some(stored.clone());
+            self.prune_settled_requests();
+            changed = true;
+            RequestOutcome::Committed(stored)
+        } else {
+            RequestOutcome::Committed(StoredRequest::default())
+        };
+        if changed {
+            self.small.head.position += 1;
+        }
+        Ok((self.small.head.clone(), outcome, changed))
+    }
+
+    fn prune_settled_requests(&mut self) {
+        let mut settled: Vec<(i64, String)> = self
+            .requests
+            .now
+            .values()
+            .filter(|req| req.status.is_settled())
+            .map(|req| (req.seq, req.id.clone()))
+            .collect();
+        if settled.len() <= SETTLED_REQUEST_WINDOW {
+            return;
+        }
+        settled.sort_by_key(|(seq, _)| *seq);
+        let drop_count = settled.len() - SETTLED_REQUEST_WINDOW;
+        for (_, id) in settled.into_iter().take(drop_count) {
+            self.requests.set(&id, None);
+            if !self.retire_requests.contains(&id) {
+                self.retire_requests.push(id);
+            }
+        }
+    }
+
+    fn settle_pending_stops(&mut self, status: RequestStatus, failure: Option<Failure>) -> bool {
+        let mut pending: Vec<(i64, String)> = self
+            .requests
+            .now
+            .values()
+            .filter(|req| {
+                req.status == RequestStatus::Pending && req.command == RequestCommand::Stop.as_str()
+            })
+            .map(|req| (req.seq, req.id.clone()))
+            .collect();
+        if pending.is_empty() {
+            return false;
+        }
+        pending.sort_by_key(|(seq, _)| *seq);
+        for (_, id) in pending {
+            if let Some(mut req) = self.requests.now.get(&id).cloned() {
+                self.next_request_seq += 1;
+                req.seq = self.next_request_seq;
+                req.status = status;
+                req.failure = failure.clone();
+                self.requests.set(&id, Some(req.clone()));
+                self.settle_requests.push(req);
+            }
+        }
+        self.prune_settled_requests();
+        true
     }
 
     /// Whether the batch changed anything.
@@ -90,10 +192,14 @@ impl Kept {
                 changed = true;
             }
         }
-        let closes_compact = batch.entries.iter().any(|change| match change {
+        let run_end = batch.entries.iter().rev().find_map(|change| match change {
             Change::Add(Add {
-                data: Data::End(_), ..
-            }) => true,
+                data: Data::End(end),
+                ..
+            }) => Some(end.clone()),
+            _ => None,
+        });
+        let compaction_ended = batch.entries.iter().any(|change| match change {
             Change::Set {
                 data: Data::Notice(notice),
                 ..
@@ -107,8 +213,25 @@ impl Kept {
         for change in batch.entries {
             self.entry_change(change).await?;
         }
-        if closes_compact {
+        if let Some(end) = run_end {
             self.close_open_compacts().await?;
+            let (status, failure) = if end.outcome == Outcome::FAILED
+                || (end.outcome == Outcome::CUT_SHORT && end.failure.is_some())
+            {
+                let failure = end
+                    .failure
+                    .clone()
+                    .unwrap_or_else(|| Failure::new(FailureKind::AttnFailed, end.why()));
+                (RequestStatus::Failed, Some(failure))
+            } else {
+                (RequestStatus::Done, None)
+            };
+            changed |= self.settle_pending_stops(status, failure);
+        } else if compaction_ended {
+            self.close_open_compacts().await?;
+            if self.timeline.run_start(&self.live(), NEWEST).is_none() {
+                changed |= self.settle_pending_stops(RequestStatus::Done, None);
+            }
         }
         if batch.drop_idle_compact {
             let stored = self
@@ -146,11 +269,25 @@ impl Kept {
         if let Some(still) = batch.still {
             changed |= replace(&mut self.small.head.still, still);
         }
-        if !batch.journal_ended.is_empty() {
+        let closed_journal = !batch.journal_ended.is_empty();
+        if closed_journal {
             self.small.head.still = Still::default();
+            let restarts = batch.ending.is_some_and(|ending| ending.again)
+                || self.small.head.ending.is_some_and(|ending| ending.again);
             changed |= replace(&mut self.small.head.journal_ended, batch.journal_ended);
-            if self.small.head.open_journal().is_none() {
+            if self.small.head.open_journal().is_none() && !restarts {
+                let (status, failure) = match self.has_open_run().await? {
+                    true => (
+                        RequestStatus::Failed,
+                        Some(Failure::new(
+                            FailureKind::AgentExited,
+                            "the agent ended before stopping",
+                        )),
+                    ),
+                    false => (RequestStatus::Done, None),
+                };
                 self.close_open_compacts().await?;
+                changed |= self.settle_pending_stops(status, failure);
             }
         }
         if let Some(state) = batch.state {

@@ -122,6 +122,8 @@ impl Mapper {
         let folder = chat.folder();
         files::run(move |fs| filepath::mkdir_all(fs, &folder, 0o700)).await?;
         let mut config = Config::at(&head);
+        self.main.sync(&state.session, head.position).await?;
+        state.stream.stopping |= self.main.turn.stopped;
         config.stream.stop_on_open |= state.stream.given_up;
         let open = Command::Open {
             protocol: PROTOCOL_VERSION,
@@ -135,7 +137,7 @@ impl Mapper {
             out.extend(self.main.sent_again(&state.stream, &config.stream).await?);
         }
         let database = format!("{}.db", state.session);
-        let database = filepath::join(&[&chat.folder(), &database]);
+        let database = filepath::join(&[&self.main.chat.folder(), &database]);
         let args = ["serve", "--stdio", "--session", &database];
         Ok(Spawn {
             argv: [vec![executable], args.map(String::from).into()].concat(),

@@ -16,18 +16,24 @@ pub use rows::{Row as KeptRow, Rows as KeptRows};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
+use attn_protocol::ChatRequest;
 use attn_rt::gojson::is_default;
 use attn_rt::golang::quote;
 use attnx_kernel::{
     ConversationId, Document, DocumentAddress, DocumentQuery, EntryId, EntryQuery, History,
-    LatestFork, NewEntry, Place, Point, ROOT_CONVERSATION, ScanOrder, Scope, Session, SessionError,
-    Tx, delta,
+    LatestFork, NewEntry, NewSubmission, Place, Point, ROOT_CONVERSATION, ScanOrder, Scope,
+    Session, SessionError, SubmissionId, Tx, delta,
 };
 use serde::{Deserialize, Serialize};
 
 use super::go_back::SessionRef;
-use super::{Applied, ApprovalChoice, Data, Head, Input, InputState, Kind, Result, Wait, conflict};
+use super::requests::NO_ENTRY;
+use super::{
+    Applied, ApprovalChoice, Data, Head, Input, InputState, Kind, Result, StoredRequest, Wait,
+    conflict,
+};
 use crate::Named;
 use crate::harness::{self, BotTold};
 use tree::{Fork, Line, Said, Tree};
@@ -80,6 +86,7 @@ documents! {
     /// A row of the timeline that is no entry yet, by its id.
     RowDoc(Row) = "chat.row", String, Some;
     InputDoc(InputRow) = "chat.input", String, Some;
+    RequestDoc(StoredRequest) = "chat.request", String, Some;
 }
 
 /// One entry of the chat, as it is stored.
@@ -445,9 +452,15 @@ pub(super) struct Kept {
     timeline: Timeline,
     marks: Undoable<Mark>,
     inputs: Undoable<InputPlace>,
+    requests: Undoable<StoredRequest>,
+    requests_wire: Arc<BTreeMap<String, ChatRequest>>,
+    next_request_seq: i64,
     /// What the change that runs gave rows and inputs.
     new_data: BTreeMap<String, Data>,
     new_inputs: BTreeMap<String, InputRow>,
+    admit_request: Option<StoredRequest>,
+    settle_requests: Vec<StoredRequest>,
+    retire_requests: Vec<String>,
     /// The branch that the change makes live, until the kernel gives it a name.
     new_branch: Option<Fork>,
     /// The change leaves the live branch, so that no row of it stays open.
@@ -537,6 +550,15 @@ impl Kept {
             Ok(())
         })
         .await?;
+        let mut requests = BTreeMap::new();
+        let mut next_request_seq = 0i64;
+        each::<RequestDoc>(&session, |id, RequestDoc { kept: req }| {
+            next_request_seq = next_request_seq.max(req.seq);
+            requests.insert(id, req);
+            Ok(())
+        })
+        .await?;
+        let requests_wire = wire_requests(&requests);
         Ok(Kept {
             chat: chat.into(),
             session,
@@ -550,8 +572,17 @@ impl Kept {
                 now: inputs,
                 before: BTreeMap::new(),
             },
+            requests: Undoable {
+                now: requests,
+                before: BTreeMap::new(),
+            },
+            requests_wire,
+            next_request_seq,
             new_data: BTreeMap::new(),
             new_inputs: BTreeMap::new(),
+            admit_request: None,
+            settle_requests: Vec::new(),
+            retire_requests: Vec::new(),
             new_branch: None,
             leaves: false,
             in_a_commit: false,
@@ -575,6 +606,7 @@ impl Kept {
         rules: impl AsyncFnOnce(&mut Kept) -> Result<(T, bool)>,
     ) -> Result<(T, Option<i64>)> {
         let small = self.small.clone();
+        let prev_request_seq = self.next_request_seq;
         self.in_a_commit = C::IN_A_COMMIT;
         let done = match rules(self).await {
             Ok((value, true)) => {
@@ -586,16 +618,22 @@ impl Kept {
         };
         if !matches!(done, Ok((_, Some(_)))) {
             self.small = small;
+            self.next_request_seq = prev_request_seq;
             self.timeline.undo();
             self.marks.undo();
             self.inputs.undo();
+            self.requests.undo();
         }
         self.timeline.before.clear();
         self.timeline.gone.clear();
         self.marks.before.clear();
         self.inputs.before.clear();
+        self.requests.before.clear();
         self.new_data.clear();
         self.new_inputs.clear();
+        self.admit_request = None;
+        self.settle_requests.clear();
+        self.retire_requests.clear();
         self.new_branch = None;
         self.leaves = false;
         self.in_a_commit = false;
@@ -639,6 +677,11 @@ impl Kept {
         let small = &self.small;
         let marks: Vec<_> = self.marks.before.keys().cloned().collect();
         let (marked, new_inputs) = (&self.marks.now, std::mem::take(&mut self.new_inputs));
+        let admit_request = self.admit_request.take();
+        let settle_requests = std::mem::take(&mut self.settle_requests);
+        let retire_requests = std::mem::take(&mut self.retire_requests);
+        let requests_changed =
+            admit_request.is_some() || !settle_requests.is_empty() || !retire_requests.is_empty();
         let (open, timeline) = (&self.timeline.open, &self.timeline);
         let new_branch = self.new_branch.take();
         let commit = async |tx: &mut Tx<'_>| {
@@ -690,10 +733,55 @@ impl Kept {
                     .await?;
                 stored.push((id, Stored::Entry(entry)));
             }
-            Ok::<_, SessionError>((stored, tree))
+            let commit_entry = stored
+                .iter()
+                .rev()
+                .find_map(|(_, place)| match *place {
+                    Stored::Entry(id) => Some(id),
+                    _ => None,
+                })
+                .unwrap_or(NO_ENTRY);
+            let mut admitted_id = None;
+            if let Some(mut req) = admit_request {
+                let sub = tx
+                    .create_submission(NewSubmission {
+                        conversation: ROOT_CONVERSATION,
+                        request_id: Some(req.id.clone()),
+                        notify: None,
+                        progress: req.initial_progress(commit_entry),
+                    })
+                    .await?;
+                req.submission_id = sub.0;
+                let id = req.id.clone();
+                admitted_id = Some((id.clone(), sub.0));
+                tx.doc::<RequestDoc>(id, RequestDoc::default).await?.kept = req;
+            }
+            for req in settle_requests {
+                if req.submission_id != 0 {
+                    tx.settle_submission(
+                        SubmissionId(req.submission_id),
+                        req.settlement(commit_entry),
+                    )
+                    .await?;
+                }
+                let id = req.id.clone();
+                tx.doc::<RequestDoc>(id, RequestDoc::default).await?.kept = req;
+            }
+            for id in retire_requests {
+                tx.retire_doc::<RequestDoc>(id).await?;
+            }
+            Ok::<_, SessionError>((stored, tree, admitted_id))
         };
-        let (stored, tree) = commits.store(commit).await?;
+        let (stored, tree, admitted_id) = commits.store(commit).await?;
         self.small.tree = tree;
+        if let Some((id, sub_id)) = admitted_id
+            && let Some(req) = self.requests.now.get_mut(&id)
+        {
+            req.submission_id = sub_id;
+        }
+        if requests_changed {
+            self.requests_wire = wire_requests(&self.requests.now);
+        }
         for (id, stored) in stored {
             let (seq, mut placed) = self.timeline.take(&id).expect("a stored row has a place");
             placed.stored = stored;
@@ -789,6 +877,15 @@ impl Kept {
     pub(super) fn agent_sessions(&self) -> BTreeSet<String> {
         self.small.agent_sessions()
     }
+}
+
+fn wire_requests(requests: &BTreeMap<String, StoredRequest>) -> Arc<BTreeMap<String, ChatRequest>> {
+    Arc::new(
+        requests
+            .iter()
+            .map(|(id, req)| (id.clone(), req.wire()))
+            .collect(),
+    )
 }
 
 /// The same as of an open chat, without reading its rows.

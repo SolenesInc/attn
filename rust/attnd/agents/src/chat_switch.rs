@@ -81,7 +81,7 @@ impl Daemon {
         }
         let chat = self.chat_of(session).await?;
         let given = ModelGiven::Recorded;
-        chat.model(ctx, session, &to.model, &to.effort, given)
+        chat.model(ctx, session, "", &to.model, &to.effort, given)
             .await?;
         Ok(())
     }

@@ -1,7 +1,8 @@
 use attn_foundation::launchmodel::LaunchModel;
 use attn_harness::Error;
 use attn_harness::chatlog::{
-    self, Add, Batch, Change, Data, Desired, Head, Model, NEWEST, Notice, NoticeEvent, SlashCommand,
+    self, Add, AdmitRequest, Batch, Change, Data, Desired, FailureKind, Head, Model, NEWEST,
+    Notice, NoticeEvent, RequestCommand, SlashCommand,
 };
 use attn_harness::harness::{Choice, LaunchRequest, ModelGiven};
 use attn_rt::golang::quote;
@@ -131,23 +132,40 @@ impl Harness {
         &self,
         ctx: &CancelCtx,
         session: &str,
+        request: &str,
         model: &str,
         effort: &str,
         given: ModelGiven,
     ) -> Result<String, Error> {
         let chat = self.held_chat(session).await?;
+        if let Some(existing) = chat.log.request(request).await? {
+            return existing.into_result().map(|()| model.to_string());
+        }
         let id = self.id();
         let mut head = chat.log.head().await?;
         let leaves = chat.leaves_for(&head).cloned();
         let stays = leaves.is_some();
         if head.harness != *id {
             if let Some(to) = leaves {
-                return Err(switching(session, &to));
+                let err = switching(session, &to);
+                return chat
+                    .refuse_request(request, RequestCommand::Model, err)
+                    .await
+                    .map(|()| model.to_string());
             }
-            chat.claim(ctx, None).await?;
+            if let Err(err) = chat.claim(ctx, None).await {
+                return chat
+                    .refuse_request(request, RequestCommand::Model, err)
+                    .await
+                    .map(|()| model.to_string());
+            }
             head = chat.log.head().await?;
             if head.harness != *id {
-                return Err(chat.not_held(&head));
+                let err = chat.not_held(&head);
+                return chat
+                    .refuse_request(request, RequestCommand::Model, err)
+                    .await
+                    .map(|()| model.to_string());
             }
         }
         let offers = chat.mapper().offered(&head.agent_config);
@@ -157,7 +175,16 @@ impl Harness {
             && !offered.iter().any(|known| known == model)
         {
             let name = &self.def().harness.display_name;
-            return Err(format!("{name} offers no model {}", quote(model)).into());
+            let err: Error = format!("{name} offers no model {}", quote(model)).into();
+            return chat
+                .refuse_request_kind(
+                    request,
+                    RequestCommand::Model,
+                    FailureKind::ModelNotOffered,
+                    err,
+                )
+                .await
+                .map(|()| model.to_string());
         }
         let (desired, applied) = (&head.desired, &head.applied);
         let model = if !model.is_empty() {
@@ -172,7 +199,10 @@ impl Harness {
         let same =
             desired.harness == *id && desired.model.id() == model && desired.effort == effort;
         if !stays && same {
-            return Ok(model);
+            return chat
+                .done_request(request, RequestCommand::Model)
+                .await
+                .map(|()| model);
         }
         let next = Desired {
             harness: id.clone(),
@@ -209,9 +239,14 @@ impl Harness {
             })],
             desired: Some(next),
             stays,
+            request: (!request.is_empty())
+                .then(|| AdmitRequest::done(request, RequestCommand::Model)),
             ..Batch::default()
         };
-        chat.log.commit(batch).await?;
+        let (_, outcome) = chat.log.commit_request(batch).await?;
+        if outcome.is_existing() {
+            return outcome.request().into_result().map(|()| model);
+        }
         chat.clear_start_refusal();
         chat.sync_compact_timer(ctx).await;
         Ok(model)

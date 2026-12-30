@@ -289,6 +289,7 @@ impl BatchAsked {
             stopped_at: self.stopped_at,
             background: self.background,
             running: self.running,
+            ..Batch::default()
         }
     }
 }

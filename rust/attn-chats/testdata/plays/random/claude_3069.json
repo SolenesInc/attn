@@ -96,8 +96,11 @@
   },
   {
     "did": "{\"do\":\"interrupt\",\"request\":\"storm-stop-5\"}",
+    "rows": [
+      "chat chat: position=10"
+    ],
     "at": [
-      9,
+      10,
       3169
     ]
   },
@@ -109,17 +112,17 @@
       "{\"request_id\":\"<request2>\",\"type\":\"control_request\",\"request\":{\"subtype\":\"initialize\",\"appendSystemPrompt\":\"You run inside attn.\\ntools: true\\nUse them.\",\"systemPromptSnapshot\":false,\"mcpServers\":{\"attn\":{\"headers\":{\"Authorization\":\"Bearer ${ATTN_AGENT_CREDENTIAL}\"},\"type\":\"http\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\"}},\"title\":\"attn chat\"}}"
     ],
     "said": [
-      "[\"turn\",\"chat\",true,1,12,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,1,13,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
       "chat-wake about 1m"
     ],
     "rows": [
-      "chat chat: position=13 | journal_host=<host>/<agent2> | journal_offset=395 | out_seq=2 | journal_state.core.calls=[{\"id\":\"<request2>\",\"ref\":\"initialize\"}] | journal_state.core.interrupt.start=<time> | journal_state.core.lifecycle.startup.due=<time> | journal_state.core.rev=1 | journal_state.core.<time> | applied.agent=<agent2> | journal_state.core.ended= | journal_state.core.lifecycle.startup.mark= | journal_state.core.lifecycle.startup.mark_at= | journal_ended=",
+      "chat chat: position=14 | journal_host=<host>/<agent2> | journal_offset=395 | out_seq=2 | journal_state.core.calls=[{\"id\":\"<request2>\",\"ref\":\"initialize\"}] | journal_state.core.interrupt.start=<time> | journal_state.core.lifecycle.startup.due=<time> | journal_state.core.rev=1 | journal_state.core.<time> | applied.agent=<agent2> | journal_state.core.ended= | journal_state.core.lifecycle.startup.mark= | journal_state.core.lifecycle.startup.mark_at= | journal_ended=",
       "new table=input | chat=chat | id=input-1 | seq=1 | author_id=ada | author_name=Ada | text=finish the notes | turn=steer | state=stored | ring_settled=1"
     ],
     "at": [
-      13,
+      14,
       395
     ]
   },
@@ -129,7 +132,7 @@
       "chat-wake about 1m"
     ],
     "at": [
-      13,
+      14,
       395
     ]
   },
@@ -140,16 +143,16 @@
     ],
     "said": [
       "[\"unread\",\"chat\",[{\"id\":\"input-1\",\"text\":\"finish the notes\"}]]",
-      "[\"turn\",\"chat\",true,7,14,false,false,false,\"\",null,0,null,false,\"not_started\"]"
+      "[\"turn\",\"chat\",true,7,15,false,false,false,\"\",null,0,null,false,\"not_started\"]"
     ],
     "rows": [
-      "chat chat: position=16 | journal_offset=531 | journal_state.core.ended=true | journal_state.core.input_closed=true | journal_state.core.rev=5 | journal_ended=<host>/<agent2> | journal_state.core.calls= | journal_state.core.lifecycle.startup.due=",
-      "new table=entry | chat=chat | seq=1 | id=u/input-1 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-1 | data.text= | changed=14",
-      "new table=entry | chat=chat | seq=2 | id=end/input-1 | kind=end | data.at=<time> | data.failure.details=claudesdk: Claude Code did not confirm it applied the mcpServers sent in initialize | data.failure.kind=not_started | data.harness=claude | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=14",
+      "chat chat: position=17 | journal_offset=531 | journal_state.core.ended=true | journal_state.core.input_closed=true | journal_state.core.rev=5 | journal_ended=<host>/<agent2> | journal_state.core.calls= | journal_state.core.lifecycle.startup.due=",
+      "new table=entry | chat=chat | seq=1 | id=u/input-1 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-1 | data.text= | changed=15",
+      "new table=entry | chat=chat | seq=2 | id=end/input-1 | kind=end | data.at=<time> | data.failure.details=claudesdk: Claude Code did not confirm it applied the mcpServers sent in initialize | data.failure.kind=not_started | data.harness=claude | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=15",
       "input chat input-1: state=unsent"
     ],
     "at": [
-      16,
+      17,
       531
     ]
   },
@@ -157,7 +160,7 @@
     "did": "{\"do\":\"mode\",\"mode\":\"no-such-mode\"}",
     "err": "Claude Code has no : pick Accept edits or Auto or YOLO",
     "at": [
-      16,
+      17,
       531
     ]
   },
@@ -165,14 +168,14 @@
     "did": "{\"afterTurn\":true,\"do\":\"deliver\",\"input\":\"storm-1\",\"text\":\"look at @file.rs and\\nsay why\",\"turn\":\"\",\"voice\":\"attn\"}",
     "gives": "[0,false,\"attn could not start the agent: claudesdk: Claude Code did not confirm it applied the mcpServers sent in initialize\",0,false]",
     "at": [
-      16,
+      17,
       531
     ]
   },
   {
     "did": "exit 0 ",
     "at": [
-      16,
+      17,
       531
     ]
   },
@@ -184,17 +187,17 @@
       "{\"request_id\":\"<request3>\",\"type\":\"control_request\",\"request\":{\"subtype\":\"initialize\",\"appendSystemPrompt\":\"You run inside attn.\\ntools: true\\nUse them.\",\"systemPromptSnapshot\":false,\"mcpServers\":{\"attn\":{\"headers\":{\"Authorization\":\"Bearer ${ATTN_AGENT_CREDENTIAL}\"},\"type\":\"http\",\"url\":\"http://127.0.0.1:1/mcp/attn?map=launch\"}},\"title\":\"attn chat\"}}"
     ],
     "said": [
-      "[\"turn\",\"chat\",true,1,19,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,1,20,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
       "chat-wake about 1m"
     ],
     "rows": [
-      "chat chat: position=20 | journal_host=<host>/<agent3> | journal_offset=395 | out_seq=3 | journal_state.core.calls=[{\"id\":\"<request3>\",\"ref\":\"initialize\"}] | journal_state.core.interrupt.start=<time> | journal_state.core.lifecycle.startup.due=<time> | journal_state.core.rev=1 | journal_state.core.<time> | applied.agent=<agent3> | journal_state.core.ended= | journal_state.core.input_closed= | journal_ended=",
+      "chat chat: position=21 | journal_host=<host>/<agent3> | journal_offset=395 | out_seq=3 | journal_state.core.calls=[{\"id\":\"<request3>\",\"ref\":\"initialize\"}] | journal_state.core.interrupt.start=<time> | journal_state.core.lifecycle.startup.due=<time> | journal_state.core.rev=1 | journal_state.core.<time> | applied.agent=<agent3> | journal_state.core.ended= | journal_state.core.input_closed= | journal_ended=",
       "new table=input | chat=chat | id=storm-2 | seq=2 | author_id=ada | author_name=Ada | text=/no-such-command now | turn=steer | state=stored | ring_settled=1 | ask=ask-1"
     ],
     "at": [
-      20,
+      21,
       395
     ]
   },
@@ -205,16 +208,16 @@
     ],
     "said": [
       "[\"unread\",\"chat\",[{\"id\":\"storm-2\",\"text\":\"/no-such-command now\"}]]",
-      "[\"turn\",\"chat\",true,7,21,false,false,false,\"\",null,0,null,false,\"not_started\"]"
+      "[\"turn\",\"chat\",true,7,22,false,false,false,\"\",null,0,null,false,\"not_started\"]"
     ],
     "rows": [
-      "chat chat: position=23 | journal_offset=531 | journal_state.core.ended=true | journal_state.core.input_closed=true | journal_state.core.rev=5 | journal_ended=<host>/<agent3> | journal_state.core.calls= | journal_state.core.lifecycle.startup.due=",
-      "new table=entry | chat=chat | seq=3 | id=u/storm-2 | kind=user | data.ask=ask-1 | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=storm-2 | data.text= | changed=21",
-      "new table=entry | chat=chat | seq=4 | id=end/storm-2 | kind=end | data.at=<time> | data.failure.details=claudesdk: Claude Code did not confirm it applied the mcpServers sent in initialize | data.failure.kind=not_started | data.harness=claude | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=21",
+      "chat chat: position=24 | journal_offset=531 | journal_state.core.ended=true | journal_state.core.input_closed=true | journal_state.core.rev=5 | journal_ended=<host>/<agent3> | journal_state.core.calls= | journal_state.core.lifecycle.startup.due=",
+      "new table=entry | chat=chat | seq=3 | id=u/storm-2 | kind=user | data.ask=ask-1 | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=storm-2 | data.text= | changed=22",
+      "new table=entry | chat=chat | seq=4 | id=end/storm-2 | kind=end | data.at=<time> | data.failure.details=claudesdk: Claude Code did not confirm it applied the mcpServers sent in initialize | data.failure.kind=not_started | data.harness=claude | data.not_started=true | data.outcome=failed | data.stop_reason=unsent | changed=22",
       "input chat storm-2: state=unsent"
     ],
     "at": [
-      23,
+      24,
       531
     ]
   },

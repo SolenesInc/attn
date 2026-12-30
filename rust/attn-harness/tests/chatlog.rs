@@ -9,10 +9,11 @@ use attn_foundation::launchmodel::LaunchModel;
 use attn_harness::cause;
 use attn_harness::chat_commands::{EffortAvailability, builtin_chat_commands};
 use attn_harness::chatlog::{
-    self, Add, Applied, Approval, ApprovalState, Assistant, Attn, Author, Batch, Call, CallInput,
-    Change, Chat, CompactTrigger, Compaction, Conflict, Data, Desired, End, FILE_NAME, Failure,
-    FailureKind, Hold, Input, InputChange, InputState, Log, Move, Notice, NoticeEvent, Outcome,
-    Reasoning, Removed, SlashCommand, SlashCommands, ToolKind, User, migrations,
+    self, Add, AdmitRequest, Applied, Approval, ApprovalState, Assistant, Attn, Author, Batch,
+    Call, CallInput, Change, Chat, CompactTrigger, Compaction, Conflict, Data, Desired, End,
+    Ending, FILE_NAME, Failure, FailureKind, Hold, Input, InputChange, InputState, Log, Mark, Move,
+    Notice, NoticeEvent, Outcome, Reasoning, Removed, RequestCommand, RequestStatus,
+    SETTLED_REQUEST_WINDOW, SlashCommand, SlashCommands, ToolKind, User, migrations,
 };
 use attn_harness::timeline::{Harnesses, Query, read_rows, source};
 use attn_protocol::{ChatFromKind, SessionPlacePicture};
@@ -971,6 +972,10 @@ async fn idle_compaction_commits_only_when_idle_and_typed_compact_replaces_it() 
     .await
     .unwrap();
     chat.commit(Batch {
+        journal: Some(Mark {
+            host: "h/c1".into(),
+            offset: 0,
+        }),
         inputs: vec![InputChange::Move(Move {
             id: "req-compact-sent".into(),
             to: InputState::SENT,
@@ -991,6 +996,15 @@ async fn idle_compaction_commits_only_when_idle_and_typed_compact_replaces_it() 
         .unwrap_err();
     assert!(cause::<Conflict>(&*err).is_some(), "{err}");
 
+    let (_, stop_sent) = chat
+        .commit_request(Batch {
+            request: Some(AdmitRequest::pending("stop-sent", RequestCommand::Stop)),
+            ..Batch::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(stop_sent.request().status, RequestStatus::Pending);
+
     chat.commit(Batch {
         entries: vec![Change::Add(Add {
             id: "e2".into(),
@@ -1005,7 +1019,12 @@ async fn idle_compaction_commits_only_when_idle_and_typed_compact_replaces_it() 
     .await
     .unwrap();
     assert!(chat.is_at_rest().await.unwrap());
+    assert_eq!(
+        chat.request("stop-sent").await.unwrap().unwrap().status,
+        RequestStatus::Done
+    );
     let end2 = chat.last_end().await.unwrap();
+    assert!(chat.is_at_rest().await.unwrap());
 
     chat.commit(Batch {
         inputs: vec![InputChange::Take(Box::new(idle_input("idle/1")))],
@@ -1121,4 +1140,355 @@ async fn idle_compaction_commits_only_when_idle_and_typed_compact_replaces_it() 
         .map(|i| i.id)
         .collect();
     assert_eq!(due_ids, vec!["req-after-fail"]);
+}
+
+#[tokio::test]
+async fn stored_requests_dedupe_settle_stops_and_outlive_the_settled_window() {
+    let (folder, log) = new_log();
+    let chat = log.chat("c");
+
+    let (_, first) = chat
+        .commit_request(Batch {
+            inputs: vec![InputChange::Take(Box::new(Input {
+                id: "req-send".into(),
+                text: "hello".into(),
+                ..Input::default()
+            }))],
+            request: Some(AdmitRequest::done("req-send", RequestCommand::Send)),
+            ..Batch::default()
+        })
+        .await
+        .unwrap();
+    assert!(!first.is_existing());
+    assert_eq!(first.request().status, RequestStatus::Done);
+    let pos_after_first = chat.head().await.unwrap().position;
+
+    let (_, dup) = chat
+        .commit_request(Batch {
+            inputs: vec![InputChange::Take(Box::new(Input {
+                id: "req-send-dup-side-effect".into(),
+                text: "should not be added".into(),
+                ..Input::default()
+            }))],
+            request: Some(AdmitRequest::done("req-send", RequestCommand::Send)),
+            ..Batch::default()
+        })
+        .await
+        .unwrap();
+    assert!(dup.is_existing());
+    assert_eq!(dup.request().status, RequestStatus::Done);
+    assert_eq!(chat.head().await.unwrap().position, pos_after_first);
+    assert_eq!(chat.stored().await.unwrap().len(), 1);
+
+    let refused = chat
+        .record_request(AdmitRequest::refused(
+            "req-refused",
+            RequestCommand::Model,
+            Failure::new(FailureKind::ModelNotOffered, "no such model"),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(refused.status, RequestStatus::Refused);
+    assert_eq!(
+        refused.failure.as_ref().unwrap().kind,
+        FailureKind::ModelNotOffered
+    );
+
+    let mut watching = source(chat.clone(), "c", Harnesses::default());
+    let initial = watching(CancelCtx::background()).await.unwrap();
+    let initial_json: Value = serde_json::from_slice(&initial.bytes).unwrap();
+    let initial_reqs = &initial_json[0]["timeline"]["state"]["requests"];
+    assert_eq!(initial_reqs["req-send"]["status"], "done");
+    assert_eq!(initial_reqs["req-refused"]["status"], "refused");
+    assert_eq!(
+        initial_reqs["req-refused"]["failure"]["kind"],
+        "model_not_offered"
+    );
+
+    chat.commit_request(Batch {
+        journal: Some(Mark {
+            host: "h/a0".into(),
+            offset: 0,
+        }),
+        entries: vec![
+            Change::Add(Add {
+                id: "u1".into(),
+                data: Data::User(User {
+                    text: "work".into(),
+                    at: 1,
+                    ..User::default()
+                }),
+            }),
+            Change::Add(Add {
+                id: "a1".into(),
+                data: Data::Assistant(Assistant {
+                    text: "hel".into(),
+                    at: 1,
+                    ..Assistant::default()
+                }),
+            }),
+        ],
+        request: Some(AdmitRequest::pending("req-stop-ok", RequestCommand::Stop)),
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        chat.request("req-stop-ok").await.unwrap().unwrap().status,
+        RequestStatus::Pending
+    );
+    let snap_before_append = chat.page(0, 1).await.unwrap().requests;
+    let stop_pending = watching(CancelCtx::background()).await.unwrap();
+    let stop_pending_json: Value = serde_json::from_slice(&stop_pending.bytes).unwrap();
+    assert!(
+        stop_pending_json.to_string().contains("\"req-stop-ok\""),
+        "{stop_pending_json}"
+    );
+
+    chat.commit(Batch {
+        entries: vec![Change::Append {
+            id: "a1".into(),
+            text: "lo".into(),
+        }],
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    let snap_after_append = chat.page(0, 1).await.unwrap().requests;
+    assert!(std::sync::Arc::ptr_eq(
+        &snap_before_append,
+        &snap_after_append
+    ));
+    let _ = watching(CancelCtx::background()).await.unwrap();
+
+    for i in 0..=(SETTLED_REQUEST_WINDOW + 2) {
+        chat.record_request(AdmitRequest::done(
+            format!("req-while-stop-{i}"),
+            RequestCommand::DismissFailure,
+        ))
+        .await
+        .unwrap();
+    }
+    let _ = watching(CancelCtx::background()).await.unwrap();
+    assert!(
+        chat.page(0, 1)
+            .await
+            .unwrap()
+            .requests
+            .contains_key("req-stop-ok")
+    );
+
+    chat.commit(Batch {
+        entries: vec![Change::Add(Add {
+            id: "e1".into(),
+            data: Data::End(End {
+                outcome: Outcome::INTERRUPTED,
+                at: 2,
+                ..End::default()
+            }),
+        })],
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        chat.request("req-stop-ok").await.unwrap().unwrap().status,
+        RequestStatus::Done
+    );
+    assert!(
+        chat.page(0, 1)
+            .await
+            .unwrap()
+            .requests
+            .contains_key("req-stop-ok"),
+        "long-pending stop must stay in ChatState.requests when settled"
+    );
+
+    chat.commit_request(Batch {
+        journal: Some(Mark {
+            host: "h/a1".into(),
+            offset: 0,
+        }),
+        entries: vec![Change::Add(Add {
+            id: "u2".into(),
+            data: Data::User(User {
+                text: "restart-then-fail".into(),
+                at: 3,
+                ..User::default()
+            }),
+        })],
+        request: Some(AdmitRequest::pending(
+            "req-stop-restart",
+            RequestCommand::Stop,
+        )),
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    chat.commit(Batch {
+        journal_ended: "h/a1".into(),
+        ending: Some(Ending { again: true, at: 0 }),
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        chat.request("req-stop-restart")
+            .await
+            .unwrap()
+            .unwrap()
+            .status,
+        RequestStatus::Pending,
+        "journal_ended with ending.again must not prematurely settle pending stop"
+    );
+    let (_, stop_while_restarting) = chat
+        .commit_request(Batch {
+            request: Some(AdmitRequest::pending(
+                "req-stop-while-restarting",
+                RequestCommand::Stop,
+            )),
+            ..Batch::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        stop_while_restarting.request().status,
+        RequestStatus::Pending
+    );
+    chat.commit(Batch {
+        entries: vec![Change::Add(Add {
+            id: "e2".into(),
+            data: Data::End(End {
+                outcome: Outcome::CUT_SHORT,
+                not_started: true,
+                failure: Some(Failure::new(FailureKind::NotStarted, "replacement failed")),
+                at: 4,
+                ..End::default()
+            }),
+        })],
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        chat.request("req-stop-restart")
+            .await
+            .unwrap()
+            .unwrap()
+            .status,
+        RequestStatus::Failed
+    );
+    assert_eq!(
+        chat.request("req-stop-while-restarting")
+            .await
+            .unwrap()
+            .unwrap()
+            .status,
+        RequestStatus::Failed
+    );
+
+    chat.commit_request(Batch {
+        journal: Some(Mark {
+            host: "h/a2".into(),
+            offset: 0,
+        }),
+        entries: vec![Change::Add(Add {
+            id: "u3".into(),
+            data: Data::User(User {
+                text: "lost-journal".into(),
+                at: 5,
+                ..User::default()
+            }),
+        })],
+        request: Some(AdmitRequest::pending("req-stop-lost", RequestCommand::Stop)),
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    chat.commit(Batch {
+        journal_ended: "h/a2".into(),
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    let lost_stop = chat.request("req-stop-lost").await.unwrap().unwrap();
+    assert_eq!(lost_stop.status, RequestStatus::Failed);
+    assert_eq!(
+        lost_stop.failure.as_ref().unwrap().kind,
+        FailureKind::AgentExited
+    );
+    let (_, stop_no_agent) = chat
+        .commit_request(Batch {
+            request: Some(AdmitRequest::pending(
+                "req-stop-no-agent",
+                RequestCommand::Stop,
+            )),
+            ..Batch::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        stop_no_agent.request().status,
+        RequestStatus::Done,
+        "stop on open run with no open journal and no ending.again settles Done at once"
+    );
+
+    chat.commit(Batch {
+        entries: vec![Change::Add(Add {
+            id: "e3".into(),
+            data: Data::End(End {
+                at: 6,
+                ..End::failed(Failure::new(FailureKind::AgentSilent, "stopped responding"))
+            }),
+        })],
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+
+    for i in 0..=(SETTLED_REQUEST_WINDOW + 5) {
+        chat.record_request(AdmitRequest::done(
+            format!("req-fill-{i}"),
+            RequestCommand::DismissFailure,
+        ))
+        .await
+        .unwrap();
+    }
+    let active = chat.page(0, 1).await.unwrap().requests;
+    assert_eq!(active.len(), SETTLED_REQUEST_WINDOW);
+    assert!(!active.contains_key("req-refused"));
+    assert!(!active.contains_key("req-send"));
+
+    drop(watching);
+    drop(chat);
+    drop(log);
+    let reopened = open(folder.path()).unwrap();
+    let chat = reopened.chat("c");
+    let old_send = chat.request("req-send").await.unwrap().unwrap();
+    assert_eq!(old_send.status, RequestStatus::Done);
+    let old_refused = chat.request("req-refused").await.unwrap().unwrap();
+    assert_eq!(old_refused.status, RequestStatus::Refused);
+    assert_eq!(
+        old_refused.failure.as_ref().unwrap().kind,
+        FailureKind::ModelNotOffered
+    );
+    let (_, retry_past_window) = chat
+        .commit_request(Batch {
+            inputs: vec![InputChange::Take(Box::new(Input {
+                id: "should-not-run".into(),
+                text: "nope".into(),
+                ..Input::default()
+            }))],
+            request: Some(AdmitRequest::done("req-refused", RequestCommand::Model)),
+            ..Batch::default()
+        })
+        .await
+        .unwrap();
+    assert!(retry_past_window.is_existing());
+    assert_eq!(retry_past_window.request().status, RequestStatus::Refused);
+    assert_eq!(
+        retry_past_window.request().failure.as_ref().unwrap().kind,
+        FailureKind::ModelNotOffered
+    );
+    assert_eq!(chat.stored().await.unwrap().len(), 1);
 }

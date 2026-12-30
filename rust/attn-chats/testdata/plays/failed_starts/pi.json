@@ -96,18 +96,18 @@
       "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
     ],
     "said": [
-      "[\"turn\",\"chat\",true,4,7,false,false,false,\"\",null,0,null,true]"
+      "[\"turn\",\"chat\",true,4,6,false,false,false,\"\",null,0,null,true]"
     ],
     "timers": [
       "chat-answer about 10m"
     ],
     "rows": [
-      "chat chat: position=9 | journal_host=<host>/<agent1> | journal_offset=306 | out_seq=1 | journal_state.launched.instructions_version=1 | journal_state.launched.tools_hash=a202eb86df87496257b7b160b7c9247e | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={}",
-      "new table=entry | chat=chat | seq=2 | id=continue/end/start | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=continued | data.text= | changed=7",
+      "chat chat: position=8 | journal_host=<host>/<agent1> | journal_offset=306 | out_seq=1 | journal_state.launched.instructions_version=1 | journal_state.launched.tools_hash=a202eb86df87496257b7b160b7c9247e | journal_state.loadSession=false | journal_state.mcpCapabilities.http=false | journal_state.mcpCapabilities.sse=false | journal_state.promptCapabilities.audio=false | journal_state.promptCapabilities.embeddedContext=false | journal_state.promptCapabilities.image=false | journal_state.sessionCapabilities={}",
+      "new table=entry | chat=chat | seq=2 | id=continue/end/start | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=continued | data.text= | changed=6",
       "new table=waiting | chat=chat | rpc_id=1 | method=initialize | input="
     ],
     "at": [
-      9,
+      8,
       306
     ]
   },
@@ -118,7 +118,7 @@
       "chat-answer about 10m"
     ],
     "at": [
-      9,
+      8,
       306
     ]
   },
@@ -129,7 +129,7 @@
       "chat-answer about 10m"
     ],
     "at": [
-      9,
+      8,
       306
     ]
   },
@@ -139,11 +139,11 @@
       "ended"
     ],
     "rows": [
-      "chat chat: position=10 | journal_offset=324 | journal_ended=<host>/<agent1>",
+      "chat chat: position=9 | journal_offset=324 | journal_ended=<host>/<agent1>",
       "gone waiting chat 1"
     ],
     "at": [
-      10,
+      9,
       324
     ]
   },
@@ -153,14 +153,14 @@
       "[\"restore\",\"chat\"]"
     ],
     "at": [
-      10,
+      9,
       324
     ]
   },
   {
     "did": "nothing more",
     "at": [
-      10,
+      9,
       324
     ]
   }

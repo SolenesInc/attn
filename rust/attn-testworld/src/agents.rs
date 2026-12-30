@@ -76,6 +76,7 @@ impl State {
 #[serde(default)]
 pub struct ChatRead {
     method: String,
+    pid: u32,
     pub text: String,
     env: Vec<String>,
     servers: Vec<Value>,
@@ -326,6 +327,25 @@ impl Agents {
             },
             |state| (state.running.is_empty() && state.launching.is_empty()).then_some(()),
         );
+    }
+
+    pub fn kill_latest_attnx(&self) {
+        let pid = self.state.wait(
+            |state| format!("an attnx open pid; read so far: {:?}", state.chat_reads),
+            |state| {
+                state
+                    .chat_reads
+                    .iter()
+                    .rev()
+                    .find(|read| read.method == "attnx open" && read.pid != 0)
+                    .map(|read| read.pid)
+            },
+        );
+        let status = Command::new("kill")
+            .args(["-9", &pid.to_string()])
+            .status()
+            .expect("kill stand-in attnx");
+        assert!(status.success(), "kill -9 {pid}: {status}");
     }
 
     fn await_chat_read(&self, what: &str, matches: impl Fn(&ChatRead) -> bool) -> String {

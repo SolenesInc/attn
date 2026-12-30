@@ -339,6 +339,13 @@ impl World {
         self.app_with(None)
     }
 
+    pub fn app_during_recovery(&mut self) -> App {
+        let hello = self.hello(None, None);
+        let app = App::dial(&self.listener.local_addr().unwrap().to_string(), &hello);
+        self.apps.push(app.clone());
+        app
+    }
+
     pub fn disconnect(&mut self, app: App) {
         self.apps.retain(|tracked| tracked.address != app.address);
         app.close();
@@ -358,9 +365,9 @@ impl World {
         app
     }
 
-    fn connect(&self, profile: Option<String>, host_token: Option<String>) -> App {
+    fn hello(&self, profile: Option<String>, host_token: Option<String>) -> ClientHelloMessage {
         let token = fs::read_to_string(self.data().join("client-token")).unwrap();
-        let hello = ClientHelloMessage {
+        ClientHelloMessage {
             client_kind: CLIENT_KIND_NATIVE_APP.into(),
             version: format!("protocol-{PROTOCOL_VERSION}"),
             capabilities: vec!["binary_pty_output".into(), "kitty_images".into()],
@@ -371,7 +378,11 @@ impl World {
             app_pid: Some(std::process::id().into()),
             profile_id: profile,
             ..ClientHelloMessage::new()
-        };
+        }
+    }
+
+    fn connect(&self, profile: Option<String>, host_token: Option<String>) -> App {
+        let hello = self.hello(profile, host_token);
         App::connect(&self.listener.local_addr().unwrap().to_string(), &hello)
     }
 
@@ -552,6 +563,10 @@ impl World {
 
     pub fn await_no_agents_running(&self) {
         self.agents.await_no_agents_running();
+    }
+
+    pub fn kill_latest_attnx(&self) {
+        self.agents.kill_latest_attnx();
     }
 
     pub fn await_refused_open(&self) {

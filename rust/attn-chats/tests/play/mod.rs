@@ -385,7 +385,7 @@ fn regex(pattern: &str) -> Regex {
     Regex::new(pattern).unwrap()
 }
 
-static NOTICE: LazyLock<Regex> = LazyLock::new(|| regex(r"\b(model|mode)/[0-9a-f]{16}\b"));
+static NOTICE: LazyLock<Regex> = LazyLock::new(|| regex(r"\b(model|mode|stop)/[0-9a-f]{16}\b"));
 static DISCOVERY: LazyLock<Regex> =
     LazyLock::new(|| regex(r"attn-(model-discovery|acp-probe)-[0-9A-Za-z]+"));
 /// The name of this machine can be a part of a word that an agent wrote: "oma" stands in "domain".

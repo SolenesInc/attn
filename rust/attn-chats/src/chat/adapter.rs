@@ -172,22 +172,28 @@ impl ChatPart for Chats {
         &'a self,
         ctx: &'a CancelCtx,
         session: &'a str,
+        request: &'a str,
     ) -> BoxFuture<'a, Result<(), Error>> {
-        let (ctx, session) = (ctx.clone(), session.to_string());
-        self.0
-            .chats()
-            .to_the_end(|chats| async move { chats.held_chat(&session).await?.resume(&ctx).await })
+        let (ctx, session, request) = (ctx.clone(), session.to_string(), request.to_string());
+        self.0.chats().to_the_end(|chats| async move {
+            chats
+                .held_chat(&session)
+                .await?
+                .resume(&ctx, &request)
+                .await
+        })
     }
 
     fn dismiss_failure<'a>(
         &'a self,
         ctx: &'a CancelCtx,
         session: &'a str,
+        request: &'a str,
     ) -> BoxFuture<'a, Result<(), Error>> {
-        let (ctx, session) = (ctx.clone(), session.to_string());
+        let (ctx, session, request) = (ctx.clone(), session.to_string(), request.to_string());
         self.0.chats().to_the_end(|chats| async move {
             let chat = chats.held_chat(&session).await?;
-            chat.dismiss_failure(&ctx).await
+            chat.dismiss_failure(&ctx, &request).await
         })
     }
 
@@ -242,18 +248,22 @@ impl ChatPart for Chats {
         &'a self,
         ctx: &'a CancelCtx,
         session: &'a str,
+        request: &'a str,
         model: &'a str,
         effort: &'a str,
         given: ModelGiven,
     ) -> BoxFuture<'a, Result<String, Error>> {
-        let (ctx, session, model, effort) = (
+        let (ctx, session, request, model, effort) = (
             ctx.clone(),
             session.to_string(),
+            request.to_string(),
             model.to_string(),
             effort.to_string(),
         );
         self.0.chats().to_the_end(|chats| async move {
-            chats.model(&ctx, &session, &model, &effort, given).await
+            chats
+                .model(&ctx, &session, &request, &model, &effort, given)
+                .await
         })
     }
 
@@ -261,12 +271,13 @@ impl ChatPart for Chats {
         &'a self,
         _: &'a CancelCtx,
         session: &'a str,
+        request: &'a str,
         mode: &'a str,
     ) -> BoxFuture<'a, Result<(), Error>> {
-        let (session, mode) = (session.to_string(), mode.to_string());
-        self.0
-            .chats()
-            .to_the_end(|chats| async move { chats.permission_mode(&session, &mode).await })
+        let (session, request, mode) = (session.to_string(), request.to_string(), mode.to_string());
+        self.0.chats().to_the_end(|chats| async move {
+            chats.permission_mode(&session, &request, &mode).await
+        })
     }
 
     fn leave<'a>(
@@ -286,13 +297,21 @@ impl ChatPart for Chats {
         &'a self,
         ctx: &'a CancelCtx,
         session: &'a str,
+        request: &'a str,
         call: &'a str,
         approval: Approval,
     ) -> BoxFuture<'a, Result<(), Error>> {
-        let (ctx, session, call) = (ctx.clone(), session.to_string(), call.to_string());
-        self.0
-            .chats()
-            .to_the_end(|chats| async move { chats.approve(&ctx, &session, &call, approval).await })
+        let (ctx, session, request, call) = (
+            ctx.clone(),
+            session.to_string(),
+            request.to_string(),
+            call.to_string(),
+        );
+        self.0.chats().to_the_end(|chats| async move {
+            chats
+                .approve(&ctx, &session, &request, &call, approval)
+                .await
+        })
     }
 
     fn sync<'a>(

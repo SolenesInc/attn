@@ -12,6 +12,7 @@ mod browser_names;
 mod chat_commands;
 mod chat_model;
 mod chat_processes;
+mod chat_requests;
 mod command_automations;
 mod connections;
 mod continuing_automations;

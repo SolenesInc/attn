@@ -63,11 +63,12 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use attn_claude_sdk::approvaljudge;
 use attn_foundation::crashpoint;
 use attn_harness::chatlog::{
-    self, Add, AgentWork, Answer, Approval, ApprovalChoice, ApprovalState, Author, BackgroundTask,
-    Batch, CARD_ENTRY, CONTINUING_INPUT, Change, CompactTrigger, Conflict, Data, End, Ending,
-    Failure, FailureKind, Head, Input, InputChange, InputState, Mark, Move, Next, NotRunning,
-    Notice, NoticeEvent, Outcome, STOP_UNSENT, TaskStep, Withdrawn, given_back, given_up_end,
-    is_storage_failure, sent_alone_end, stays,
+    self, Add, AdmitRequest, AgentWork, Answer, Approval, ApprovalChoice, ApprovalState, Author,
+    BackgroundTask, Batch, CARD_ENTRY, CONTINUING_INPUT, Change, CompactTrigger, Conflict, Data,
+    End, Ending, Failure, FailureKind, Head, Input, InputChange, InputState, Mark, Move, Next,
+    NotRunning, Notice, NoticeEvent, Outcome, RequestCommand, RequestOutcome, STOP_UNSENT,
+    StoredRequest, TaskStep, Withdrawn, given_back, given_up_end, is_storage_failure,
+    sent_alone_end, stays,
 };
 use attn_harness::harness::{
     self as api, CHAT_END_TIMER, CompactionResult, Host, LaunchRequest, Left, PickTurn, Reporter,
@@ -90,7 +91,7 @@ use beside::{Beside, GOT_MESSAGE, STOPPED};
 use conn::{AgentWatch, cannot_be_told};
 use deadlines::{Due, END_TRIPWIRE};
 use idle::CompactTimer;
-use model::from_model;
+use model::{from_model, pick_id};
 use resume::{failure_it_stands_on, last_run, open_compaction, run_open};
 
 pub const PAGE_SIZE: i64 = 64;
@@ -364,7 +365,11 @@ fn offers(approval: &Approval, patterns: &[String]) -> bool {
 }
 
 fn changes_inputs(batch: &Batch) -> bool {
-    !batch.inputs.is_empty() || batch.cancel_holds || batch.stopped_at.is_some()
+    !batch.inputs.is_empty()
+        || !batch.entries.is_empty()
+        || batch.request.is_some()
+        || batch.cancel_holds
+        || batch.stopped_at.is_some()
 }
 
 impl Chat {
@@ -417,6 +422,11 @@ impl Chat {
         let mut state = self.state.lock().await;
         if state.closing {
             return Err("the chat is closing".into());
+        }
+        if let Some(req) = &extra.request
+            && let Some(existing) = self.log.request(&req.id).await?
+        {
+            return existing.into_result();
         }
         if self.go_on(&mut state).await?.follows {
             let mut ends = self.log.head().await?.ending.is_some();
@@ -1564,21 +1574,26 @@ impl Chat {
         target: Option<&ChatStopTarget>,
     ) -> Result<(), Error> {
         self.beside.drop_question(STOPPED);
-        let stop = format!("stop/{request}");
+        let stop = match request.is_empty() {
+            true => pick_id("stop"),
+            false => format!("stop/{request}"),
+        };
         loop {
-            if self.log.entry(&stop).await?.is_some() {
-                return Ok(());
+            if let Some(existing) = self.log.request(request).await? {
+                return existing.into_result();
             }
             let turned_at = self.log.head().await?.turned_at;
             let conversation = timeline::conversation(&self.id, turned_at);
             if target.is_some_and(|target| target.conversation != conversation) {
-                return Err(StopTargetOver.into());
+                return self
+                    .refuse_request(request, RequestCommand::Stop, StopTargetOver.into())
+                    .await;
             }
             let inputs = self.log.stored().await?;
             let running = self.run_working(ctx).await?;
             if target.is_none() {
                 if !running && inputs.is_empty() {
-                    return Ok(());
+                    return self.done_request(request, RequestCommand::Stop).await;
                 }
                 self.state.lock().await.stop_asked += 1;
             }
@@ -1605,6 +1620,10 @@ impl Chat {
             let withdraw = inputs
                 .iter()
                 .map(|input| moved(input, InputState::WITHDRAWN));
+            let admit = (!request.is_empty()).then(|| match running {
+                true => AdmitRequest::pending(request, RequestCommand::Stop),
+                false => AdmitRequest::done(request, RequestCommand::Stop),
+            });
             let batch = Batch {
                 inputs: withdraw.collect(),
                 entries: vec![Change::Add(Add {
@@ -1614,15 +1633,21 @@ impl Chat {
                 cancel_holds: true,
                 stopped_at: Some(now),
                 running: target.map(|target| target.entry),
+                request: admit,
                 ..Batch::default()
             };
-            match self.commit(self.host().life().ctx(), batch).await {
+            let (_, outcome) = match self.commit_request(self.host().life().ctx(), batch).await {
                 Err(err) if cause::<NotRunning>(&*err).is_some() => {
-                    return Err(StopTargetOver.into());
+                    return self
+                        .refuse_request(request, RequestCommand::Stop, StopTargetOver.into())
+                        .await;
                 }
                 Err(err) if cause::<Conflict>(&*err).is_some() => continue,
                 Err(err) => return Err(err),
-                Ok(_) => {}
+                Ok(committed) => committed,
+            };
+            if outcome.is_existing() {
+                return outcome.request().into_result();
             }
             self.asked.notify_waiters();
             self.return_unread().await;
@@ -1754,6 +1779,66 @@ impl Chat {
         Ok(head)
     }
 
+    async fn commit_request(
+        &self,
+        ctx: &CancelCtx,
+        batch: Batch,
+    ) -> Result<(Head, RequestOutcome), Error> {
+        if let Some(ended) = ctx.err() {
+            return Err(ended.into());
+        }
+        let allowed = self.allowed_in(&batch);
+        let committed = self.log.commit_request(batch).await?;
+        self.forget_allowed(&allowed);
+        Ok(committed)
+    }
+
+    async fn record_request(&self, admit: AdmitRequest) -> Result<StoredRequest, Error> {
+        self.log.record_request(admit).await
+    }
+
+    pub(super) async fn done_request(
+        &self,
+        request: &str,
+        command: RequestCommand,
+    ) -> Result<(), Error> {
+        if request.is_empty() {
+            return Ok(());
+        }
+        self.record_request(AdmitRequest::done(request, command))
+            .await?
+            .into_result()
+    }
+
+    pub(super) async fn refuse_request_kind(
+        &self,
+        request: &str,
+        command: RequestCommand,
+        kind: FailureKind,
+        err: Error,
+    ) -> Result<(), Error> {
+        if request.is_empty() || is_storage_failure(&err) {
+            return Err(err);
+        }
+        self.record_request(AdmitRequest::refused(
+            request,
+            command,
+            Failure::from_error(&err, kind),
+        ))
+        .await?
+        .into_result()
+    }
+
+    pub(super) async fn refuse_request(
+        &self,
+        request: &str,
+        command: RequestCommand,
+        err: Error,
+    ) -> Result<(), Error> {
+        self.refuse_request_kind(request, command, FailureKind::Unknown, err)
+            .await
+    }
+
     /// The inputs of the batch that the person sends in spite of a warning.
     fn allowed_in(&self, batch: &Batch) -> Vec<String> {
         let moved = batch.inputs.iter().filter_map(|change| match change {
@@ -1861,6 +1946,7 @@ impl Chat {
         ctx: &CancelCtx,
         id: &str,
         reason: &Error,
+        request: Option<AdmitRequest>,
     ) -> Result<(), Error> {
         self.logf(&format!("start its agent: {reason}"));
         let failure = Failure::from_error(reason, FailureKind::NotStarted);
@@ -1875,6 +1961,7 @@ impl Chat {
         };
         let batch = Batch {
             entries: vec![entry],
+            request,
             ..Batch::default()
         };
         let head = self.commit(ctx, batch).await?;
@@ -1888,38 +1975,81 @@ impl Chat {
         ctx: &CancelCtx,
         failed: &str,
         notice: Change,
+        request: &str,
     ) -> Result<(), Error> {
-        if let Err(reason) = self.start(ctx).await {
-            let shown = self.show_start_failed(ctx, failed, &reason).await;
-            return match shown {
-                Ok(()) => Err(reason),
-                Err(err) => Err(format!("{reason}\n{err}").into()),
-            };
-        }
-        let batch = Batch {
+        self.beside.drop_question(GOT_MESSAGE);
+        let extra = Batch {
             entries: vec![notice],
             stopped_at: Some(0),
+            request: (!request.is_empty())
+                .then(|| AdmitRequest::done(request, RequestCommand::Continue)),
             ..Batch::default()
         };
-        self.continued(ctx, batch).await?;
-        self.report_started().await
+        match self.start_batch(ctx, None, extra, None).await {
+            Ok(()) => self.report_started().await,
+            Err(err) if cause::<Conflict>(&*err).is_some() => {
+                self.refuse_request(
+                    request,
+                    RequestCommand::Continue,
+                    "the chat's last run was continued already".into(),
+                )
+                .await
+            }
+            Err(reason) => {
+                let fail = (!request.is_empty() && !is_storage_failure(&reason)).then(|| {
+                    AdmitRequest::failed(
+                        request,
+                        RequestCommand::Continue,
+                        Failure::from_error(&reason, FailureKind::NotStarted),
+                    )
+                });
+                let shown = self.show_start_failed(ctx, failed, &reason, fail).await;
+                if let Some(existing) = self.log.request(request).await? {
+                    return existing.into_result();
+                }
+                match shown {
+                    Ok(()) => Err(reason),
+                    Err(err) => Err(format!("{reason}\n{err}").into()),
+                }
+            }
+        }
     }
 
-    async fn continued(&self, ctx: &CancelCtx, batch: Batch) -> Result<Head, Error> {
+    async fn continued(&self, ctx: &CancelCtx, batch: Batch) -> Result<RequestOutcome, Error> {
         self.beside.drop_question(GOT_MESSAGE);
-        self.commit(ctx, batch).await.map_err(|err| {
-            if cause::<Conflict>(&*err).is_some() {
-                return "the chat's last run was continued already".into();
-            }
-            err
-        })
+        self.commit_request(ctx, batch)
+            .await
+            .map(|(_, outcome)| outcome)
+            .map_err(|err| {
+                if cause::<Conflict>(&*err).is_some() {
+                    return "the chat's last run was continued already".into();
+                }
+                err
+            })
     }
 
     /// Closes the failure. A run that attn lost sight of is still open in the log, so attn reads its agent again.
-    async fn dismiss_failure(self: &Arc<Self>, ctx: &CancelCtx) -> Result<(), Error> {
+    async fn dismiss_failure(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        request: &str,
+    ) -> Result<(), Error> {
+        if let Some(existing) = self.log.request(request).await? {
+            return existing.into_result();
+        }
         if self.mapper().working(ctx).await? {
+            if !request.is_empty() {
+                let batch = Batch {
+                    request: Some(AdmitRequest::done(request, RequestCommand::DismissFailure)),
+                    ..Batch::default()
+                };
+                let (_, outcome) = self.commit_request(ctx, batch).await?;
+                if outcome.is_existing() {
+                    return outcome.request().into_result();
+                }
+            }
             if self.is_shown_as_failed().await {
-                self.serve(ctx).await?;
+                let _ = self.serve(ctx).await;
             }
             return Ok(());
         }
@@ -1937,19 +2067,47 @@ impl Chat {
                     id: format!("dismiss/{ended}"),
                     data: Data::Notice(notice),
                 })],
+                request: (!request.is_empty())
+                    .then(|| AdmitRequest::done(request, RequestCommand::DismissFailure)),
                 ..Batch::default()
             };
-            self.commit(ctx, batch).await?;
+            let (_, outcome) = self.commit_request(ctx, batch).await?;
+            if outcome.is_existing() {
+                return outcome.request().into_result();
+            }
+        } else {
+            self.done_request(request, RequestCommand::DismissFailure)
+                .await?;
         }
         self.report_started().await
     }
 
-    async fn resume(self: &Arc<Self>, ctx: &CancelCtx) -> Result<(), Error> {
+    async fn resume(self: &Arc<Self>, ctx: &CancelCtx, request: &str) -> Result<(), Error> {
+        if let Some(existing) = self.log.request(request).await? {
+            return existing.into_result();
+        }
         if self.mapper().working(ctx).await? {
             if !self.is_shown_as_failed().await && self.has_agent().await {
-                return Err("the chat is working".into());
+                return self
+                    .refuse_request(
+                        request,
+                        RequestCommand::Continue,
+                        "the chat is working".into(),
+                    )
+                    .await;
             }
-            return self.serve(ctx).await;
+            if !request.is_empty() {
+                let batch = Batch {
+                    request: Some(AdmitRequest::done(request, RequestCommand::Continue)),
+                    ..Batch::default()
+                };
+                let (_, outcome) = self.commit_request(ctx, batch).await?;
+                if outcome.is_existing() {
+                    return outcome.request().into_result();
+                }
+            }
+            let _ = self.serve(ctx).await;
+            return Ok(());
         }
         let mut run = last_run(&self.log, true).await?;
         run.leave_rings(&self.log).await?;
@@ -1958,12 +2116,24 @@ impl Chat {
             .as_ref()
             .filter(|ended| !ended.end.outcome.completed())
         else {
-            return Err("the chat's last run did not end short of an answer".into());
+            return self
+                .refuse_request(
+                    request,
+                    RequestCommand::Continue,
+                    "the chat's last run did not end short of an answer".into(),
+                )
+                .await;
         };
         let head = self.log.head().await?;
-        self.h
+        if let Err(err) = self
+            .h
             .check_model(ctx, &head.desired, true, api::Voice::User)
-            .await?;
+            .await
+        {
+            return self
+                .refuse_request(request, RequestCommand::Continue, err)
+                .await;
+        }
         let speech = self.log.speech_before(ended.seq).await?;
         let id = format!("{CONTINUING_INPUT}{}", ended.id);
         let notice = Notice {
@@ -1980,7 +2150,7 @@ impl Chat {
         let was_unsent = ended.end.stop_reason == STOP_UNSENT;
         if was_unsent && run.prompt.is_empty() {
             self.clear_start_refusal();
-            return self.start_again(ctx, &ended.id, notice).await;
+            return self.start_again(ctx, &ended.id, notice, request).await;
         }
         let inputs = match was_unsent {
             true => run.resend(&id),
@@ -1998,23 +2168,39 @@ impl Chat {
             inputs: vec![InputChange::TakeFirst(inputs)],
             entries: vec![notice],
             stopped_at: Some(0),
+            request: (!request.is_empty())
+                .then(|| AdmitRequest::done(request, RequestCommand::Continue)),
             ..Batch::default()
         };
         self.allow(&allowed);
-        if let Err(why) = self.continued(ctx, batch).await {
+        let outcome = match self.continued(ctx, batch).await {
+            Ok(outcome) => outcome,
+            Err(why) => {
+                self.forget_allowed(&allowed);
+                return self
+                    .refuse_request(request, RequestCommand::Continue, why)
+                    .await;
+            }
+        };
+        if outcome.is_existing() {
             self.forget_allowed(&allowed);
-            return Err(why);
+            return outcome.request().into_result();
         }
         self.clear_start_refusal();
-        self.serve(ctx).await
+        let _ = self.serve(ctx).await;
+        Ok(())
     }
 
     async fn approve(
         &self,
         ctx: &CancelCtx,
+        request: &str,
         call: &str,
         approval: api::Approval,
     ) -> Result<(), Error> {
+        if let Some(existing) = self.log.request(request).await? {
+            return existing.into_result();
+        }
         let (choice, keeps) = match approval.choice {
             api::ApprovalChoice::Now => (ApprovalChoice::NOW, false),
             api::ApprovalChoice::Session => (ApprovalChoice::SESSION, true),
@@ -2031,25 +2217,44 @@ impl Chat {
             let held = self.log.held().await?;
             let hold = held.iter().find(|hold| hold.call == call);
             if hold.is_none_or(|hold| !hold.answer.choice.is_empty()) {
-                return self.answered(call, &answer.choice).await;
+                return match self.answered(call, &answer.choice).await {
+                    Ok(()) if !request.is_empty() => self
+                        .record_request(AdmitRequest::done(request, RequestCommand::Approve))
+                        .await?
+                        .into_result(),
+                    Ok(()) => Ok(()),
+                    Err(err) => {
+                        self.refuse_request(request, RequestCommand::Approve, err)
+                            .await
+                    }
+                };
             }
             if answer.rule.is_none() && keeps {
                 let scope = approval.choice.to_string();
-                let rule = self
-                    .keep_rule(ctx, call, &scope, &approval.patterns)
-                    .await?;
+                let rule = match self.keep_rule(ctx, call, &scope, &approval.patterns).await {
+                    Ok(rule) => rule,
+                    Err(err) => {
+                        return self
+                            .refuse_request(request, RequestCommand::Approve, err)
+                            .await;
+                    }
+                };
                 answer.rule = Some(rule);
             }
             let batch = Batch {
                 answers: vec![answer.clone()],
+                request: (!request.is_empty())
+                    .then(|| AdmitRequest::done(request, RequestCommand::Approve)),
                 ..Batch::default()
             };
-            match self.log.commit(batch).await {
+            match self.log.commit_request(batch).await {
                 Err(err) if cause::<Conflict>(&*err).is_some() => {}
                 Err(err) => return Err(err),
-                Ok(_) => {
-                    self.asked.notify_waiters();
-                    return Ok(());
+                Ok((_, outcome)) => {
+                    if !outcome.is_existing() {
+                        self.asked.notify_waiters();
+                    }
+                    return outcome.request().into_result();
                 }
             }
         }

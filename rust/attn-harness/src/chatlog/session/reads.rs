@@ -1,10 +1,14 @@
+use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
+
+use attn_protocol::ChatRequest;
+use attnx_kernel::ROOT_CONVERSATION;
 
 use super::super::go_back::Side;
 use super::super::{
     CompactTrigger, Data, Entry, HANDED_ENTRY, Hold, Input, InputState, Kind, Line, NoticeEvent,
-    Outcome, RUN_KINDS, Read, Result, Speech, StepState, from_text,
+    Outcome, RUN_KINDS, Read, Result, Speech, StepState, StoredRequest, from_text,
 };
 use super::{Kept, Placed};
 use crate::RawJson;
@@ -36,6 +40,7 @@ impl Kept {
             background: head.background.clone(),
             turned_at: head.turned_at,
             tree: self.tree_at(),
+            requests: self.requests(),
         })
     }
 
@@ -48,6 +53,22 @@ impl Kept {
 
     pub(in super::super) fn head(&self) -> super::Head {
         self.small.head.clone()
+    }
+
+    pub(in super::super) async fn find_request(&self, id: &str) -> Result<Option<StoredRequest>> {
+        if let Some(req) = self.requests.now.get(id) {
+            return Ok(Some(req.clone()));
+        }
+        let id = id.to_string();
+        let record = self
+            .session
+            .read(move |records| records.submission_by_request(ROOT_CONVERSATION, &id))
+            .await?;
+        Ok(record.as_ref().and_then(StoredRequest::from_submission))
+    }
+
+    fn requests(&self) -> Arc<BTreeMap<String, ChatRequest>> {
+        Arc::clone(&self.requests_wire)
     }
 
     /// Whether a run is open that the agent with that journal goes on with.

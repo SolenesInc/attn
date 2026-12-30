@@ -12,6 +12,7 @@ mod failure;
 mod go_back;
 mod kernel;
 mod pictures;
+mod requests;
 mod session;
 mod silence;
 mod tasks;
@@ -31,6 +32,7 @@ pub use kernel::{
     rows_in_session,
 };
 pub use pictures::*;
+pub use requests::*;
 pub use session::{
     KeptRow, KeptRows, STOP_UNSENT, given_back, given_up_end, handed, starts_over, stays,
     unswitched,
@@ -384,6 +386,8 @@ pub struct Batch {
     pub lost_session: String,
     /// The sessions and the files of a go-back that was given up have returned.
     pub undone: bool,
+    /// Client request admitted (and optionally settled) in this commit.
+    pub request: Option<AdmitRequest>,
 }
 
 #[derive(Clone, Debug)]
@@ -536,6 +540,7 @@ pub struct Read {
     pub background: Vec<BackgroundTask>,
     pub turned_at: i64,
     pub tree: TreeAt,
+    pub requests: Arc<std::collections::BTreeMap<String, attn_protocol::ChatRequest>>,
 }
 
 /// The batch contradicts the log. The words say how, or nothing.
@@ -610,6 +615,41 @@ impl Chat {
             .await
     }
 
+    pub async fn commit_request(&self, batch: Batch) -> Result<(Head, RequestOutcome)> {
+        self.change(async move |kept| {
+            let (head, outcome, changed) = kept.commit_request(batch).await?;
+            Ok(((head, outcome), changed))
+        })
+        .await
+    }
+
+    pub async fn record_request(&self, request: AdmitRequest) -> Result<StoredRequest> {
+        let (_, outcome) = self
+            .commit_request(Batch {
+                request: Some(request),
+                ..Batch::default()
+            })
+            .await?;
+        Ok(match outcome {
+            RequestOutcome::Committed(req) | RequestOutcome::Existing(req) => req,
+        })
+    }
+
+    pub async fn request(&self, id: &str) -> Result<Option<StoredRequest>> {
+        if id.is_empty() {
+            return Ok(None);
+        }
+        let id = id.to_string();
+        self.read(async move |kept| kept.find_request(&id).await)
+            .await
+    }
+
+    /// Whether the chat is at rest: no run or compaction open, nothing stored or held, no failure standing, and no switch under way.
+    pub async fn is_at_rest(&self) -> Result<bool> {
+        self.read(async move |kept| kept.is_at_rest(None).await)
+            .await
+    }
+
     /// Has the work read the agent's journal from that place to its end. A drain that the last daemon left goes on instead. When
     /// a step fails, the run's end is in the log and the journal is closed, and this gives the error.
     pub async fn drain(&self, from: Mark, work: Arc<dyn AgentWork>) -> Result<()> {
@@ -665,12 +705,6 @@ impl Chat {
 
     pub async fn state(&self) -> Result<Vec<u8>> {
         self.read(async move |kept| Ok(kept.state())).await
-    }
-
-    /// Whether the chat is at rest: no run or compaction open, nothing stored or held, no failure standing, and no switch under way.
-    pub async fn is_at_rest(&self) -> Result<bool> {
-        self.read(async move |kept| kept.is_at_rest(None).await)
-            .await
     }
 
     /// Makes the harness the chat's own, and gives how far the journal of the one it takes the chat from was read. None when

@@ -5,8 +5,8 @@ use attn_adapters::chatdef::{self, Definition, EffortSource};
 use attn_foundation::setting::{self, CHAT_AGENTS_ENABLED, YOUR_NAME};
 use attn_harness::chat_commands::{ModelEfforts, builtin_chat_commands};
 use attn_harness::chatlog::{
-    self, Author, Batch, CannotGoBack, CannotGoOn, CompactTrigger, Failure, FailureKind,
-    InputChange,
+    self, AdmitRequest, Author, Batch, CannotGoBack, CannotGoOn, CompactTrigger, Failure,
+    FailureKind, InputChange, RequestCommand, RequestOutcome, RequestStatus, StoredRequest,
 };
 use attn_harness::harness::{
     AdapterFacts, AgentTools, Approval, AssistantWindow, Availability, CHAT_LOG_GONE, Card,
@@ -273,7 +273,8 @@ impl Harness {
         };
         match started {
             Err(reason) if req.keeps_failed_start && ctx.err().is_none() => {
-                chat.show_start_failed(ctx, FIRST_START, &reason).await
+                chat.show_start_failed(ctx, FIRST_START, &reason, None)
+                    .await
             }
             started => started,
         }
@@ -551,11 +552,12 @@ impl Harness {
         &self,
         ctx: &CancelCtx,
         session: &str,
+        request: &str,
         call: &str,
         approval: Approval,
     ) -> Result<(), Error> {
         let chat = self.held_chat(session).await?;
-        chat.approve(ctx, call, approval).await
+        chat.approve(ctx, request, call, approval).await
     }
 
     pub async fn hear(&self, ctx: &CancelCtx, session: &str) -> Result<(), Error> {
@@ -689,6 +691,24 @@ impl ChatConversation {
         }
     }
 
+    fn custody_of(&self, req: &StoredRequest, took_as: TurnUse) -> Custody {
+        match req.status {
+            RequestStatus::Done | RequestStatus::Pending => self.taken(took_as),
+            RequestStatus::Refused | RequestStatus::Failed => {
+                let failure = req
+                    .failure
+                    .clone()
+                    .unwrap_or_else(|| Failure::new(FailureKind::Unknown, req.error().to_string()));
+                Custody {
+                    outcome: Outcome::Rejected,
+                    reason: failure.to_string(),
+                    failure: Some(failure),
+                    ..Custody::default()
+                }
+            }
+        }
+    }
+
     async fn try_deliver(&self, ctx: &CancelCtx, input: Input) -> Result<Custody, Error> {
         let chat = self.h.held_chat(&self.session).await?;
         match input.go_on_from.clone() {
@@ -706,11 +726,30 @@ impl ChatConversation {
             Some(_) => return Ok(self.taken(TurnUse::Queue)),
             None => {}
         }
-        if let Some(refused) = self.refused(ctx, &chat, &input).await? {
-            return Ok(refused);
-        }
         let users = input.voice == Voice::User;
         let the_persons = users && input.ring.is_none();
+        let is_client = the_persons && input.from.is_none() && !input.request_id.is_empty();
+        if is_client && let Some(existing) = chat.log.request(&input.request_id).await? {
+            return Ok(self.custody_of(&existing, TurnUse::Queue));
+        }
+        if let Some(refused) = self.refused(ctx, &chat, &input).await? {
+            if is_client && refused.outcome == Outcome::Rejected {
+                let failure = refused
+                    .failure
+                    .clone()
+                    .unwrap_or_else(|| Failure::new(FailureKind::Unknown, refused.reason.clone()));
+                let stored = chat
+                    .log
+                    .record_request(AdmitRequest::refused(
+                        &input.request_id,
+                        RequestCommand::Send,
+                        failure,
+                    ))
+                    .await?;
+                return Ok(self.custody_of(&stored, TurnUse::Queue));
+            }
+            return Ok(refused);
+        }
         if input.comes_back {
             chat.return_words().await;
         }
@@ -727,9 +766,12 @@ impl ChatConversation {
             turn = TurnUse::Queue;
         }
         let took = chat.took_as(ctx, turn).await?;
+        let request =
+            is_client.then(|| AdmitRequest::done(&input.request_id, RequestCommand::Send));
         let mut batch = Batch {
             cancel_holds: took == TurnUse::Interrupt,
             stopped_at: the_persons.then_some(0),
+            request,
             ..Batch::default()
         };
         let from = came_from(&input);
@@ -760,10 +802,11 @@ impl ChatConversation {
             chat.beside.drop_question(GOT_MESSAGE);
             chat.start_batch(ctx, None, batch, None).await?;
             chat.disarm_compact_timer().await;
+            Ok(self.taken(took))
         } else {
-            chat.keep_and_serve(ctx, batch, input.send_anyway).await?;
+            let outcome = chat.keep_and_serve(ctx, batch, input.send_anyway).await?;
+            Ok(self.custody_of(outcome.request(), took))
         }
-        Ok(self.taken(took))
     }
 
     /// Whether the chat took the input before.
@@ -822,13 +865,34 @@ impl ChatConversation {
 
     async fn try_compact(&self, ctx: &CancelCtx, input: Input) -> Result<Custody, Error> {
         let chat = self.h.held_chat(&self.session).await?;
+        let the_persons = input.voice == Voice::User && input.ring.is_none();
+        let is_client = the_persons && input.from.is_none() && !input.request_id.is_empty();
+        if is_client && let Some(existing) = chat.log.request(&input.request_id).await? {
+            return Ok(self.custody_of(&existing, TurnUse::Queue));
+        }
         if let Some(refused) = self.refused(ctx, &chat, &input).await? {
+            if is_client && refused.outcome == Outcome::Rejected {
+                let failure = refused
+                    .failure
+                    .clone()
+                    .unwrap_or_else(|| Failure::new(FailureKind::Unknown, refused.reason.clone()));
+                let stored = chat
+                    .log
+                    .record_request(AdmitRequest::refused(
+                        &input.request_id,
+                        RequestCommand::Compact,
+                        failure,
+                    ))
+                    .await?;
+                return Ok(self.custody_of(&stored, TurnUse::Queue));
+            }
             return Ok(refused);
         }
-        let the_persons = input.voice == Voice::User && input.ring.is_none();
         if the_persons {
             chat.clear_start_refusal();
         }
+        let request =
+            is_client.then(|| AdmitRequest::done(&input.request_id, RequestCommand::Compact));
         let batch = Batch {
             inputs: vec![InputChange::TakeFirst(vec![chatlog::Input {
                 id: input.id,
@@ -837,12 +901,13 @@ impl ChatConversation {
                 compact: CompactTrigger::REQUEST,
                 ..chatlog::Input::default()
             }])],
-            stopped_at: the_persons.then_some(0),
             drop_idle_compact: true,
+            stopped_at: the_persons.then_some(0),
+            request,
             ..Batch::default()
         };
-        chat.keep_and_serve(ctx, batch, input.send_anyway).await?;
-        Ok(self.taken(TurnUse::Queue))
+        let outcome = chat.keep_and_serve(ctx, batch, input.send_anyway).await?;
+        Ok(self.custody_of(outcome.request(), TurnUse::Queue))
     }
 }
 
@@ -853,7 +918,7 @@ impl Chat {
         ctx: &CancelCtx,
         batch: Batch,
         send_anyway: bool,
-    ) -> Result<(), Error> {
+    ) -> Result<RequestOutcome, Error> {
         self.beside.drop_question(GOT_MESSAGE);
         let _ = self.sync_desired().await;
         let allowed: Vec<_> = batch
@@ -868,13 +933,20 @@ impl Chat {
             .map(|input| input.id.clone())
             .collect();
         self.allow(&allowed);
-        if let Err(why) = self.commit(ctx, batch).await {
+        let (_, outcome) = match self.commit_request(ctx, batch).await {
+            Err(why) => {
+                self.forget_allowed(&allowed);
+                return Err(why);
+            }
+            Ok(committed) => committed,
+        };
+        if outcome.is_existing() {
             self.forget_allowed(&allowed);
-            return Err(why);
+            return Ok(outcome);
         }
         self.disarm_compact_timer().await;
         let _ = self.serve(ctx).await;
-        Ok(())
+        Ok(outcome)
     }
 
     /// Keeps an input that takes the chat back once what runs has stopped.
@@ -889,7 +961,8 @@ impl Chat {
             stopped_at: Some(0),
             ..Batch::default()
         };
-        self.keep_and_serve(ctx, batch, false).await
+        self.keep_and_serve(ctx, batch, false).await?;
+        Ok(())
     }
 }
 

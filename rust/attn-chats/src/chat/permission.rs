@@ -1,5 +1,7 @@
 use attn_adapters::chatdef::{self, permission_mode};
-use attn_harness::chatlog::{Add, Batch, Change, Conflict, Data, Notice, NoticeEvent};
+use attn_harness::chatlog::{
+    Add, AdmitRequest, Batch, Change, Conflict, Data, Notice, NoticeEvent, RequestCommand,
+};
 use attn_harness::{Error, cause};
 
 use super::model::pick_id;
@@ -17,25 +19,41 @@ fn mode_name(mode: &str) -> &'static str {
 }
 
 impl Harness {
-    pub async fn permission_mode(&self, session: &str, mode: &str) -> Result<(), Error> {
+    pub async fn permission_mode(
+        &self,
+        session: &str,
+        request: &str,
+        mode: &str,
+    ) -> Result<(), Error> {
         let chat = self.held_chat(session).await?;
+        if let Some(existing) = chat.log().request(request).await? {
+            return existing.into_result();
+        }
         let name = &self.def().harness.display_name;
         let offered = self.def().permission_modes();
         if !offered.contains(&mode) {
             let names: Vec<&str> = offered.into_iter().map(mode_name).collect();
             let (mode, names) = (mode_name(mode), names.join(" or "));
-            return Err(format!("{name} has no {mode}: pick {names}").into());
+            let err: Error = format!("{name} has no {mode}: pick {names}").into();
+            return chat
+                .refuse_request(request, RequestCommand::PermissionMode, err)
+                .await;
         }
         let id = pick_id("mode");
         let who = self.person().await;
         loop {
             let head = chat.log().head().await?;
             if let Some(to) = chat.leaves_for(&head) {
-                return Err(switching(session, to));
+                let err = switching(session, to);
+                return chat
+                    .refuse_request(request, RequestCommand::PermissionMode, err)
+                    .await;
             }
             let current = self.def().permission_mode(&head.desired.permission_mode);
             if current == mode {
-                return Ok(());
+                return chat
+                    .done_request(request, RequestCommand::PermissionMode)
+                    .await;
             }
             let mut next = chat.desired_from(&head).await;
             next.permission_mode = mode.into();
@@ -54,11 +72,14 @@ impl Harness {
                 })],
                 desired: Some(next),
                 desired_expected_gen: Some(head.desired_gen),
+                request: (!request.is_empty())
+                    .then(|| AdmitRequest::done(request, RequestCommand::PermissionMode)),
                 ..Batch::default()
             };
-            match chat.log().commit(batch).await {
+            match chat.log().commit_request(batch).await {
                 Err(err) if cause::<Conflict>(&*err).is_some() => {}
-                committed => return committed.map(|_| ()),
+                Ok((_, outcome)) => return outcome.request().into_result(),
+                Err(err) => return Err(err),
             }
         }
     }
