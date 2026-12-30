@@ -23,6 +23,7 @@ printf '/cli/target/\n' > "$work/repo/.gitignore"
 (cd "$work/repo/cli" && cargo generate-lockfile --offline -q)
 
 real_cargo="$(command -v cargo)"
+real_python="$(python3 -c 'import sys; print(sys.executable)')"
 zig_bin="$(bash -c "source \"$root/scripts/lib/libghostty-vt.sh\" && vt_zig")"
 printf '#!/usr/bin/env bash\necho build >> "%s"\nPATH="${PATH#"%s:"}" exec "%s" "$@"\n' "$work/cargo-runs" "$work/bin" "$real_cargo" > "$work/bin/cargo"
 chmod +x "$work/bin/cargo"
@@ -697,7 +698,7 @@ KILN_HOME="$work/kiln-home" KILN_TEST_MODE=ready PATH="$work/kiln-bin:$PATH" ATT
 run_with_pty_stderr() {
   local out_file="$1" err_file="$2"
   shift 2
-  python3 - "$out_file" "$err_file" "$@" <<'PY'
+  "$real_python" - "$out_file" "$err_file" "$@" <<'PY'
 import errno, os, pty, select, subprocess, sys
 out_path, err_path, *cmd = sys.argv[1:]
 master, slave = pty.openpty()
