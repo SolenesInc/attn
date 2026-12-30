@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "attnx chat drops the background command notice while attn's turn is open before attnx reads the message",
+  "at": "2026-12-30T15:13:17.138Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52567377071",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "ffbd37b19636f3eb91022e6991b32bd24b56b73b"
+}
