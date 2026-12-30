@@ -168,6 +168,29 @@ starts v0.2.2 --yes
 grep -Fq 'One more thing works.' "$FAKE_CLAUDE_INPUT" || fail 'the notes leave out what an author wrote'
 [ -z "$(on_origin ls-tree -r --name-only main changelog.d)" ] || fail 'main keeps notes that are released'
 
+describe_by_hand() {
+  { sed -n '1,2p' "$repo/CHANGELOG.md"; printf '## [2099-01-01]\n\n### Changed\n- **%s**\n\n---\n\n' "$1"; sed '1,2d' "$repo/CHANGELOG.md"; } >"$work/changelog"
+  cp "$work/changelog" "$repo/CHANGELOG.md"
+  commit "feat: $1" >/dev/null
+}
+git -C "$repo" pull -q --ff-only origin main
+describe_by_hand 'Written before the pick.'
+git -C "$repo" push -q origin main main:reviewed
+describe_by_hand 'Written after the pick.'
+git -C "$repo" push -q origin main
+starts v0.2.3 --yes
+grep -Fq -- '- **Written before the pick.**' "$FAKE_CLAUDE_INPUT" || fail 'the notes leave out what was written into the changelog by hand'
+! grep -Fq 'Written after the pick.' "$FAKE_CLAUDE_INPUT" || fail 'the notes announce work that the release does not hold'
+! on_origin show release/v0.2.3:CHANGELOG.md | grep -Fq 'Written after the pick.' || fail 'the changelog announces work that the release does not hold'
+git -C "$repo" pull -q --ff-only origin main
+git -C "$repo" push -q origin main:reviewed
+starts v0.2.4 --yes
+grep -Fq -- '- **Written after the pick.**' "$FAKE_CLAUDE_INPUT" || fail 'the next release lost what was written by hand after the pick'
+! grep -Fq 'Written before the pick.' "$FAKE_CLAUDE_INPUT" || fail 'the next release repeats what was released'
+for text in 'The first release.' "..$reviewed -->"; do
+  on_origin show main:CHANGELOG.md | grep -Fq -- "$text" || fail "the changelog lost $text"
+done
+
 published() {
   grep -Fq "git/refs -f ref=refs/tags/$1 -f sha=$(on_origin rev-parse "release/$1")" "$FAKE_PUBLISHED" || fail "$1 has no tag"
   grep -Fq 'releases/5 -F draft=false' "$FAKE_PUBLISHED" || fail "$1 is not public"

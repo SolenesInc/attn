@@ -28,23 +28,6 @@ PARTS="$(mktemp -d "${TMPDIR:-/tmp}/attn-changelog.XXXXXX")"
 trap 'rm -rf "$PARTS"' EXIT
 go run ./cmd/release-train notes split "$PARTS"
 MARKER="$(go run ./cmd/release-train notes range)"
-MARKER_PATTERN='^<!-- changelog-(fragments-sha256: [0-9a-f]{64}|commits: [0-9a-f]*\.\.[0-9a-f]+) -->$'
-
-EXISTING_SECTION=""
-EXISTING_MARKERS=""
-FOLD_COUNT="$(awk -v today="## [${TODAY}]" -v marker='^<!-- changelog-(fragments-sha256|commits): ' '
-  function close_section() {
-    if (n && !stop) { if (!marked || current) folded = n; if (marked) stop = 1 }
-  }
-  /^## \[/ { close_section(); n++; marked = 0; current = ($0 == today) }
-  $0 ~ marker { marked = 1 }
-  END { close_section(); print folded + 0 }
-' CHANGELOG.md)"
-if [[ "$FOLD_COUNT" -gt 0 ]]; then
-  EXISTING_SECTION="$(awk -v count="$FOLD_COUNT" '/^## \[/{n++} n>=1 && n<=count && !/^---$/' CHANGELOG.md)"
-  EXISTING_MARKERS="$(printf '%s\n' "$EXISTING_SECTION" | grep -E "$MARKER_PATTERN" || true)"
-  EXISTING_SECTION="$(printf '%s\n' "$EXISTING_SECTION" | grep -Ev "$MARKER_PATTERN" || true)"
-fi
 
 STYLE="Style rules — these matter more than fidelity to the commit wording:
 - Write for the app's user, not the codebase. Lead every bullet with a bold
@@ -72,17 +55,6 @@ Output format: ONLY the markdown section, starting with the line
 ## [${TODAY}]
 and nothing after the last bullet. No preamble, no code fences.
 If no change merits a user-facing bullet, output exactly: EMPTY"
-
-FOLD_EXISTING=""
-if [[ "$FOLD_COUNT" -gt 0 ]]; then
-  FOLD_EXISTING="
-
-CHANGELOG.md already describes some of these changes in the text below. Fold
-its bullets into the one section you write, with one bullet for each change
-(rewriting bullets is fine):
-
-${EXISTING_SECTION}"
-fi
 
 PART_FILES=("$PARTS"/part-*.txt)
 
@@ -112,7 +84,7 @@ once, so each part of them was drafted into its own CHANGELOG.md section.
 Merge the drafts below into one dated section. When drafts describe the same
 change, write one bullet for it.
 
-${STYLE}${FOLD_EXISTING}
+${STYLE}
 
 Drafts:
 "
@@ -143,7 +115,7 @@ write_section() {
 if [[ "$DRY_RUN" -eq 1 ]]; then
   echo "--- prompts (dry run, no changes made) ---"
   for part in "${PART_FILES[@]}"; do
-    part_prompt "$(<"$part")${FOLD_EXISTING}"
+    part_prompt "$(<"$part")"
     printf '\n'
   done
   exit 0
@@ -152,7 +124,7 @@ fi
 DRAFTS=()
 if [[ "${#PART_FILES[@]}" -eq 1 ]]; then
   echo "writing section with claude..."
-  SECTION="$(part_prompt "$(<"${PART_FILES[0]}")${FOLD_EXISTING}" | write_section)"
+  SECTION="$(part_prompt "$(<"${PART_FILES[0]}")" | write_section)"
 else
   for part in "${PART_FILES[@]}"; do
     echo "writing a draft for $(basename "$part") of ${#PART_FILES[@]} with claude..."
@@ -161,7 +133,7 @@ else
       DRAFTS+=("$draft")
     fi
   done
-  if [[ "${#DRAFTS[@]}" -eq 0 && "$FOLD_COUNT" -eq 0 ]]; then
+  if [[ "${#DRAFTS[@]}" -eq 0 ]]; then
     SECTION=""
   else
     echo "merging ${#DRAFTS[@]} drafts with claude..."
@@ -170,32 +142,25 @@ else
 fi
 
 if [[ -z "$SECTION" ]]; then
-  if [[ "$FOLD_COUNT" -gt 0 ]]; then
-    SECTION="$EXISTING_SECTION"
-  else
-    SECTION="## [${TODAY}]"$'\n\n'"No changes users will notice."
-  fi
+  SECTION="## [${TODAY}]"$'\n\n'"No changes users will notice."
 fi
 
-if [[ -n "$EXISTING_MARKERS" ]]; then
-  SECTION+=$'\n\n'"$EXISTING_MARKERS"
-fi
 SECTION+=$'\n\n'"$MARKER"
 
-SECTION="$SECTION" FOLD_COUNT="$FOLD_COUNT" python3 - <<'PY'
+SECTION="$SECTION" python3 - <<'PY'
 import os, re
 
 section = os.environ["SECTION"].strip()
-fold_count = int(os.environ["FOLD_COUNT"])
 
 with open("CHANGELOG.md") as fh:
     content = fh.read()
 
-starts = [m.start() for m in re.finditer(r"(?m)^## \[", content)] + [len(content)]
-if len(starts) == 1:
-    raise SystemExit("CHANGELOG.md has no dated sections; refusing to guess")
+starts = [m.start() for m in re.finditer(r"(?m)^## \[", content)]
+marker = re.search(r"(?m)^<!-- changelog-commits: ", content)
+if not starts or not marker:
+    raise SystemExit("CHANGELOG.md has no released section; refusing to guess")
 
-head, rest = content[: starts[0]], content[starts[fold_count] :]
+head, rest = content[: starts[0]], content[max(s for s in starts if s < marker.start()) :]
 
 with open("CHANGELOG.md", "w") as fh:
     fh.write(head + section + "\n\n---\n\n" + rest)

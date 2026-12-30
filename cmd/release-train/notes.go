@@ -202,7 +202,55 @@ func readReleaseCommit(root, sha string) (releaseCommit, error) {
 		}
 		commit.fragments = append(commit.fragments, releaseFragment{path: path, content: strings.TrimSpace(string(content))})
 	}
+	written, err := handwrittenEntries(root, sha)
+	if err != nil {
+		return releaseCommit{}, err
+	}
+	if written != "" {
+		commit.fragments = append(commit.fragments, releaseFragment{path: "CHANGELOG.md", content: written})
+	}
 	return commit, nil
+}
+
+func handwrittenEntries(root, sha string) (string, error) {
+	touched, err := gitOutput(root, "diff-tree", "--no-commit-id", "--name-only", "-r", sha, "--", "CHANGELOG.md")
+	if err != nil || len(touched) == 0 {
+		return "", err
+	}
+	after, err := gitOutput(root, "show", sha+":CHANGELOG.md")
+	if err != nil {
+		return "", err
+	}
+	before, err := gitOutput(root, "show", sha+"^:CHANGELOG.md")
+	if err != nil {
+		return "", err
+	}
+	known := map[string]bool{}
+	for line := range strings.Lines(unreleasedSections(string(before))) {
+		known[line] = true
+	}
+	var added strings.Builder
+	for line := range strings.Lines(unreleasedSections(string(after))) {
+		if !known[line] {
+			added.WriteString(line)
+		}
+	}
+	return strings.TrimSpace(added.String()), nil
+}
+
+func unreleasedSections(changelog string) string {
+	var unreleased, section strings.Builder
+	for line := range strings.Lines(changelog) {
+		if releasedMarker.MatchString(line) {
+			return unreleased.String()
+		}
+		if strings.HasPrefix(line, "## [") {
+			unreleased.WriteString(section.String())
+			section.Reset()
+		}
+		section.WriteString(line)
+	}
+	return unreleased.String() + section.String()
 }
 
 func renderNotes(root string, r releaseRange) (string, []string, error) {
