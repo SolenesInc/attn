@@ -324,8 +324,10 @@ check-browser-runtime: $(BROWSER_RUNTIME_NODE_MODULES)
 		exit 1; \
 	}
 
+PYTHON_WITH_TOMLLIB = $(shell for python in python3 python3.14 python3.13 python3.12 python3.11; do "$$python" -c 'import tomllib' 2>/dev/null && exec echo "$$python"; done; echo python3)
+
 check-cli:
-	python3 -c 'import json, pathlib, subprocess, sys, tomllib; pkgs = json.loads(subprocess.check_output(["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"], cwd="cli"))["packages"]; bad = [p["manifest_path"] for p in pkgs if (l := tomllib.loads(pathlib.Path(p["manifest_path"]).read_text("utf-8")).get("lints")) != {"workspace": True} or l["workspace"] is not True]; sys.exit("cli manifests do not inherit [lints] workspace = true:\n" + "\n".join(f"  {p}" for p in sorted(bad))) if bad else None'
+	$(PYTHON_WITH_TOMLLIB) -c 'import json, pathlib, subprocess, sys, tomllib; pkgs = json.loads(subprocess.check_output(["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"], cwd="cli"))["packages"]; bad = [p["manifest_path"] for p in pkgs if (l := tomllib.loads(pathlib.Path(p["manifest_path"]).read_text("utf-8")).get("lints")) != {"workspace": True} or l["workspace"] is not True]; sys.exit("cli manifests do not inherit [lints] workspace = true:\n" + "\n".join(f"  {p}" for p in sorted(bad))) if bad else None'
 	cd cli && cargo fmt --all -- --check
 	cd cli && cargo clippy --locked --all-targets -- -D warnings
 
@@ -334,12 +336,12 @@ check-native: $(NATIVE_VT_DEP)
 	scripts/native-color-policy
 	scripts/native-host-reads
 	scripts/native-test-key-labels
-	scripts/cargo-feature-drift native
+	$(PYTHON_WITH_TOMLLIB) scripts/cargo-feature-drift native
 	cd native && cargo fmt --all --check
 	cd native && cargo clippy --locked --workspace --all-targets -- -D warnings
 
 check-rust:
-	scripts/cargo-feature-drift rust
+	$(PYTHON_WITH_TOMLLIB) scripts/cargo-feature-drift rust
 	scripts/check-attnd-unit-tests
 	scripts/check-attnd-crates
 	scripts/rust-profile-store
