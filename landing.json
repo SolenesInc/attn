@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "a741d9fbfb4fc18c24faa1790be06002fd1527ab",
+  "head": "37cd4de03ba039cf35c90c95a27f17d8b48a0913",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 15.788,
+    "ranOn": "37cd4de03ba039cf35c90c95a27f17d8b48a0913"
+  },
+  "noMediaReason": "The change is guidance and check scripts for maintainers; the note shows a diagram and what a run prints",
+  "recordings": []
+}
