@@ -110,6 +110,8 @@ export type AttnTileView = {
   readonly feed: (instance: string, fed: string) => void
   /** Tells the screen how a command or write it asked for ended. */
   readonly answer: (instance: string, answer: string) => void
+  /** Has the screen's script do something once it runs and has its data. */
+  readonly act: (instance: string, action: string) => void
   readonly moduleTiming: (instance: string) => Promise<string | null>
 }
 

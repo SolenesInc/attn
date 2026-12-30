@@ -1556,6 +1556,14 @@ end
 
 local by_hand = type(attn.subject()) == "table" and (attn.subject() :: any).hand == true
 
+--- Whether the Board was opened to make a new board that is not there yet. Until then it shows no other board.
+local awaits_new = by_hand and (attn.subject() :: any).new == true
+if awaits_new then
+	task.delay(5, function()
+		awaits_new = false
+	end)
+end
+
 --- How large the Board was last time. `tall` is how tall it is without the keyboard of a phone.
 local had = { w = 0, h = 0, tall = 0 }
 
@@ -2331,8 +2339,8 @@ local function menus()
 	return nil
 end
 
-local placed: string? = nil
-local placed_board: string? = nil
+--- Which page of which board the view was last placed on.
+local placed: { page: string?, board: string? } = {}
 
 local function frame()
 	local now = os.clock()
@@ -2426,6 +2434,7 @@ local function action(wanted: string)
 		fit()
 	elseif what == "new" then
 		make_board(if which == "" then "Untitled board" else which :: string)
+		awaits_new = false
 	end
 end
 
@@ -2433,7 +2442,7 @@ return {
 	action = action,
 	frame = frame,
 	render = function()
-		if not board then
+		if not (board or awaits_new) then
 			local subject = attn.subject()
 			local wanted = if type(subject) == "table" and type(subject.board) == "string" then subject.board else store.read.value("last", "board")
 			if type(wanted) == "string" and store.read.value("boards", wanted) then
@@ -2469,13 +2478,13 @@ return {
 		end
 		local paper = has_paper()
 		if drawn_style ~= style() or papered ~= paper then
-			placed = if papered ~= paper then nil else placed
+			placed.page = if papered ~= paper then nil else placed.page
 			drawn_style, papered = style(), paper
 			redraw()
 		end
-		if page and size.w > 0 and (placed ~= page or had.w == 0 or (unplaced and #order > 0 and #order ~= fitted)) then
-			local stays = paper and placed ~= nil and placed_board == board and had.w > 0
-			placed, placed_board = page, board
+		if page and size.w > 0 and (placed.page ~= page or had.w == 0 or (unplaced and #order > 0 and #order ~= fitted)) then
+			local stays = paper and placed.page ~= nil and placed.board == board and had.w > 0
+			placed.page, placed.board = page, board
 			unplaced = not paper
 			if not stays then
 				fit()
@@ -2515,7 +2524,7 @@ return {
 				sheet_box(sheets[2]),
 				ui.box({ pin = all }, { ui.canvas({ key = "ink", w = "full", h = "full" }) }),
 				if ui.touch then ui.touch({ onTouch = on_touch }, { paper_to_draw_on }) else paper_to_draw_on,
-				if board then nil else empty(),
+				if board or awaits_new then nil else empty(),
 				words_field(),
 				if board then ui.box({ pin = { left = 0, right = 0, top = 10 }, justify = "center" }, { toolbar() }) else nil,
 				ui.box({ pin = { left = 10, right = 10, top = if by_hand and size.w < 700 then 116 elseif size.w > 0 and size.w < 1200 then (if by_hand then 70 else 62) else 14 } }, {

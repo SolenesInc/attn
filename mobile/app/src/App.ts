@@ -23,6 +23,7 @@ import {
 } from './chat/ChatScreen'
 import {
   AnswerCard,
+  ActOnCard,
   FeedCard,
   FindSeeds,
   OpenUnlisted,
@@ -206,7 +207,7 @@ const ScreenOf = (
     NotebookFolder: ({ params, search }) => NotebookFolder(s, { props: { ...params, ...search, place } }),
     SessionFiles: ({ params }) => SessionFiles(s, { props: params }),
     BotDetails: ({ params, search }) => BotDetails(s, { props: { ...params, ...search } }),
-    Board: ({ params }) => Board(s, { props: params }),
+    Board: ({ params, search }) => Board(s, { props: { ...params, ...search } }),
     Timing: () => Timing(s, {}),
     Ask: ({ params }) => Ask(s, { props: { ...params, place: 'page' } }),
     Seed: ({ params }) => Seed(s, { props: { ...params, under } }),
@@ -391,6 +392,7 @@ export const appLayers = Layer.mergeAll(
   FindSeeds.layer,
   OpenUnlisted.layer,
   AnswerCard.layer,
+  ActOnCard.layer,
   FeedCard.layer,
   WantCardData.layer,
   LoadPicture.layer,

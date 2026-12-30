@@ -96,6 +96,9 @@ pub struct Phone {
     pictures: Pictures,
     seeds: Seeds,
     picture: PictureOfScreen,
+    /// What the screen is to do once it runs and has its module's data, for its script's `action`.
+    act: Option<String>,
+    has_data: bool,
 }
 
 impl Phone {
@@ -129,6 +132,8 @@ impl Phone {
             pictures: Pictures::new(scale),
             seeds: Seeds::default(),
             picture: PictureOfScreen::default(),
+            act: None,
+            has_data: false,
         }
     }
 
@@ -141,6 +146,7 @@ impl Phone {
             self.tell_time();
         }
         let follow = self.scripts.follow(&shown, now, self.update_ms, tx);
+        self.act(tx);
         for called in follow.called {
             self.carry_out(called);
         }
@@ -152,6 +158,16 @@ impl Phone {
             }
         }
         self.pictures.settle() || follow.changed
+    }
+
+    fn act(&mut self, tx: &mut Tx) {
+        if !(self.shown && self.has_data && self.scripts.runs(&())) {
+            return;
+        }
+        if let Some(action) = self.act.take() {
+            self.scripts.act(&(), &action, tx);
+            tx.wake_after(Duration::ZERO);
+        }
     }
 
     /// Asks the phone app for what the screen reads of its module's split data,
@@ -366,6 +382,8 @@ impl Phone {
         if !changes.is_empty() {
             self.scripts.apply(changes);
         }
+        let module = self.module.as_ref();
+        self.has_data |= module.is_some_and(|module| fed["module"] == module.name.as_str());
     }
 
     /// Takes the subject of an ask that came to be open or answered, or none once it is not.
@@ -723,6 +741,14 @@ impl View {
             .runtime_mut()
             .update(move |phone, _| phone.module = Some(module));
         Ok(())
+    }
+
+    /// Has the screen's script do `action` once, when it runs and has its module's data.
+    pub fn act(&mut self, action: &str) {
+        let action = action.to_owned();
+        self.host
+            .runtime_mut()
+            .update(move |phone, _| phone.act = Some(action));
     }
 
     /// How something the screen asked ended, as [`Phone::answer`] takes it.

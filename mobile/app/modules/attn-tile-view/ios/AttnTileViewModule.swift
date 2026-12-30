@@ -18,6 +18,10 @@ public class AttnTileViewModule: Module {
       DispatchQueue.main.async { TileHost.all[instance]?.answer(answer) }
     }
 
+    Function("act") { (instance: String, action: String) in
+      DispatchQueue.main.async { TileHost.all[instance]?.act(action) }
+    }
+
     AsyncFunction("moduleTiming") { (instance: String) -> String? in
       guard let view = TileHost.all[instance]?.view, let out = attn_tile_view_change_times(view, machineLine()) else { return nil }
       defer { attn_tile_string_free(out) }
@@ -229,6 +233,11 @@ final class TileHost {
 
   func answer(_ answer: String) {
     attn_tile_view_answer(view, answer)
+    want()
+  }
+
+  func act(_ action: String) {
+    attn_tile_view_act(view, action)
     want()
   }
 

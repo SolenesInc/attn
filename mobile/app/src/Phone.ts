@@ -45,10 +45,10 @@ import { phoneKeysFromSecrets, randomPhoneKeySecrets, type PhoneKeys } from 'att
 import { Clock, Context, Data, Effect, Layer, Queue, Schema, Stream } from 'effect'
 import * as TurboModuleRegistry from 'react-native/Libraries/TurboModule/TurboModuleRegistry'
 import type { RecentUse } from 'attn-phone-core/share'
-import type { CardOf, CardShown } from 'attn-phone-core/moduleCards'
+import type { CardOf, CardShown, ModuleData } from 'attn-phone-core/moduleCards'
 import { KeptComment, type DiscardOutcome } from './model'
 import * as native from './native'
-import { tileCards, type CardAnswer } from './tileCards'
+import { tileCards, type CardAction, type CardAnswer } from './tileCards'
 import {
   commentPath,
   draftPath,
@@ -469,6 +469,13 @@ export class Phone extends Context.Service<
       instance: string,
       wants: ReadonlyArray<ReadonlyArray<string>>,
     ) => Effect.Effect<void>
+    readonly actOnCard: (instance: string, action: CardAction) => Effect.Effect<void>
+    /** What a module of a home keeps under `names`, or null while it does not run, for as long as the stream runs. */
+    readonly readModuleData: (
+      pairingId: string,
+      module: string,
+      names: ReadonlyArray<string>,
+    ) => Stream.Stream<ModuleData | null>
     readonly answerCard: (instance: string, answer: CardAnswer) => Effect.Effect<void>
     /** Asks the person in the phone's own dialog, and answers whether they agreed. */
     readonly confirm: (question: Confirm) => Effect.Effect<boolean>
@@ -984,6 +991,11 @@ export class Phone extends Context.Service<
           }),
         feedCard: (instance) => Effect.sync(() => cards.feed(instance)),
         wantCardData: (instance, wants) => Effect.sync(() => cards.want(instance, wants)),
+        actOnCard: (instance, action) => Effect.sync(() => cards.act(instance, action)),
+        readModuleData: (pairingId, module, names) =>
+          watching<ModuleData | null>(pairingId, (link, changed) =>
+            link.readModuleData(module, names, changed),
+          ),
         answerCard: (instance, answer) => Effect.sync(() => cards.answer(instance, answer)),
         confirm: ({ title, lead, yes }) =>
           Alert.alert({

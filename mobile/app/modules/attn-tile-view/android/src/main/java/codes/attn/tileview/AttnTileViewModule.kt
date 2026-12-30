@@ -54,6 +54,7 @@ object TileNative {
   @JvmStatic external fun setModule(handle: Long, name: String, entry: String, files: String, subject: String)
   @JvmStatic external fun feed(handle: Long, fed: String)
   @JvmStatic external fun answer(handle: Long, answer: String)
+  @JvmStatic external fun act(handle: Long, action: String)
   @JvmStatic external fun takeAsks(handle: Long): String?
   @JvmStatic external fun free(handle: Long)
 }
@@ -71,6 +72,10 @@ class AttnTileViewModule : Module() {
 
     Function("answer") { instance: String, answer: String ->
       Handler(Looper.getMainLooper()).post { TileHost.all[instance]?.answer(answer) }
+    }
+
+    Function("act") { instance: String, action: String ->
+      Handler(Looper.getMainLooper()).post { TileHost.all[instance]?.act(action) }
     }
 
     View(AttnTileView::class) {
@@ -135,6 +140,7 @@ class TileHost : Choreographer.FrameCallback {
   private var surface = false
   private var module: Shown? = null
   private val fed = mutableListOf<String>()
+  private var action: String? = null
   var onAsk: ((String) -> Unit)? = null
   var onEditor: ((String?) -> Unit)? = null
   var onHeight: ((Float) -> Unit)? = null
@@ -165,6 +171,8 @@ class TileHost : Choreographer.FrameCallback {
         fed.forEach { TileNative.feed(handle, it) }
         fed.clear()
         giveModule()
+        action?.let { TileNative.act(handle, it) }
+        action = null
       }
       handle != 0L
     } else {
@@ -213,6 +221,11 @@ class TileHost : Choreographer.FrameCallback {
 
   fun answer(value: String) {
     if (handle != 0L) TileNative.answer(handle, value)
+    want()
+  }
+
+  fun act(value: String) {
+    if (handle != 0L) TileNative.act(handle, value) else action = value
     want()
   }
 

@@ -507,6 +507,15 @@ export const NotebookListing = Schema.Struct({
 })
 export type NotebookListing = typeof NotebookListing.Type
 
+export const Board = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  usedAt: Schema.NullOr(Schema.Finite),
+})
+export type Board = typeof Board.Type
+/** The boards of a pairing's profile, or none while its Board does not run. */
+export const BoardsOf = { pairingId: Schema.String, boards: Schema.NullOr(Schema.Array(Board)) }
+
 const Seeded = { pairingId: Schema.String, seedId: Schema.String }
 const Asked = { pairingId: Schema.String, askId: Schema.String }
 /** The rows of a terminal around a tap, and the places in them that it may have meant, the likeliest first. */
@@ -808,7 +817,10 @@ const screenCases = {
     bot: Schema.String,
     tab: Schema.optional(Schema.String),
   },
-  PressedBoard: { pairingId: Schema.String },
+  PressedBoard: { pairingId: Schema.String, board: Schema.String },
+  PressedNewBoard: { pairingId: Schema.String },
+  PressedAllBoards: {},
+  ChangedBoards: BoardsOf,
   PressedRetrySessionFiles: {},
   PressedNotebookFolder: { pairingId: Schema.String, folder: Schema.String },
   ListedNotebookFolder: { listing: NotebookListing },

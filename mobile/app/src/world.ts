@@ -46,7 +46,7 @@ import type {
 } from 'attn-phone-core/link'
 import type { FileLink } from 'attn-phone-core/files'
 import type { HomeGatewayModuleChanged } from 'attn-phone-core/homeGateway/generated'
-import { cardSurface, moduleCards, type CardShown } from 'attn-phone-core/moduleCards'
+import { cardSurface, moduleCards, type CardShown, type ModuleData } from 'attn-phone-core/moduleCards'
 import type { Box } from 'attn-phone-core/surface/places'
 import type { ImageSource } from 'attn-phone-core/images'
 import type { Pairing } from 'attn-phone-core/pairing'
@@ -622,6 +622,7 @@ const makeWorld = (options: Options) =>
     }
     const fed: Array<{ readonly instance: string; readonly fed: Record<string, unknown> }> = []
     const cardAnswers: Array<CardAnswer> = []
+    const cardActions: Array<string> = []
     const cardViews = new Set<string>()
     const cards = tileCards(() => ({
       feed: (instance, text) => {
@@ -629,6 +630,7 @@ const makeWorld = (options: Options) =>
         fed.push({ instance, fed: JSON.parse(text) as Record<string, unknown> })
       },
       answer: (_, text) => void cardAnswers.push(JSON.parse(text) as CardAnswer),
+      act: (_, action) => void cardActions.push(action),
       forget: (instance) => void cardViews.delete(instance),
       timing: () => Promise.reject(new Error('no timing')),
       moduleTiming: () => Promise.resolve(null),
@@ -776,6 +778,16 @@ const makeWorld = (options: Options) =>
         }),
       feedCard: (instance) => Effect.sync(() => cards.feed(instance)),
       wantCardData: (instance, wants) => Effect.sync(() => cards.want(instance, wants)),
+      actOnCard: (instance, action) => Effect.sync(() => cards.act(instance, action)),
+      readModuleData: (pairingId, module, names) =>
+        Stream.callback<ModuleData | null>((queue) =>
+          Effect.acquireRelease(
+            Effect.sync(() =>
+              cardsOf(pairingId).readData(module, names, (data) => void Queue.offerUnsafe(queue, data)),
+            ),
+            (stop) => Effect.sync(stop),
+          ).pipe(Effect.andThen(Effect.never)),
+        ),
       answerCard: (instance, answer) => Effect.sync(() => cards.answer(instance, answer)),
       confirm: (question) => Effect.orDie(pending((answer) => ({ kind: 'confirm', question, ...answer }))),
       watchSurface: (pairingId, surface) =>
@@ -1265,6 +1277,8 @@ const makeWorld = (options: Options) =>
       /** What the native views of cards were given to read, in order. */
       fed: () => fed.map((entry) => entry.fed),
       cardAnswers: () => cardAnswers,
+      /** What presses had the screens of cards do, in order. */
+      cardActions: () => cardActions,
       /** The native views of cards that hold data now. */
       cardViews: () => cardViews.size,
       /** Says where a view stands on the screen, by its testID, for what measures it. */

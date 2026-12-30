@@ -311,7 +311,8 @@ unreachable or connecting, until the home sends its Garden again.
 ## Read the Notebook
 
 The **Notebook** tab shows the notes and files in the paired profile's Notebook.
-It lists the ten notes that changed last, then the folders and files.
+It lists the ten notes that changed last, then the folders and files. When the
+Board is on, your [boards](#draw-on-the-board) come first.
 
 - To find a note, type part of its name, title or folder in **Search notes by
   name**. The search does not read the text inside notes.
@@ -360,13 +361,16 @@ computer needs an update.
 ## Draw on the Board
 
 When **Modules** and **Board** are on in the computer's **Settings →
-Experimental**, the **Notebook** tab has a button, **Open the Board**. It opens
-the same boards and pages as [the Board on the computer](desktops.md#the-board),
-with the same tools. A narrow screen, such as an iPhone held upright, has no
-**Fill** button.
+Experimental**, the **Notebook** tab lists your boards, the one opened last first,
+in the order of the computer's list. These are the same boards and pages as
+[the Board on the computer](desktops.md#the-board), with the same tools. A narrow
+screen, such as an iPhone held upright, has no **Fill** button.
 
-- Tap **New board** beside the board's name to start another one, of open space or
-  of paper pages. When there is no board yet, the first screen offers both.
+- Tap a board to open it. The tab shows three; tap **Show all** for the rest.
+- Tap **New board** at the top of the tab to start an empty one, named **Untitled
+  board**. It needs the computer to be connected.
+- On an open board, tap **New board** beside its name to name the new one yourself
+  and to choose open space or paper pages.
 - With the first tool, **Select, move and resize**, tap an item to select it, then
   drag to move it. Drag beside the items to move the page. A touch draws nothing
   with this tool, and the Board opens with it.

@@ -16,7 +16,7 @@ import { paletteOf } from '../Page'
 import { Phone, type HomeCommand } from '../Phone'
 import { AppRoute, open } from '../routes'
 import { Surface } from '../Surface'
-import { cardInstance, type CardAnswer } from '../tileCards'
+import { cardInstance, type CardAction, type CardAnswer } from '../tileCards'
 import { tileView } from '../TileView'
 
 const SeedsAsk = Schema.Struct({
@@ -67,6 +67,8 @@ const readAsks = Schema.decodeSync(Schema.fromJsonString(Schema.Array(CardAsk)))
 
 const View = Schema.declare((input): input is CardShown => typeof input === 'object')
 const Opens = Schema.declare((input): input is HomeGatewayCardOpens => typeof input === 'object')
+
+const Action = Schema.declare((input): input is CardAction => typeof input === 'object')
 
 const Message = UiSchema.TaggedEnum({
   Changed: { view: View },
@@ -261,6 +263,18 @@ export class FeedCard extends Command.Service<FeedCard>()('attn/FeedCard', {
   )
 }
 
+export class ActOnCard extends Command.Service<ActOnCard>()('attn/ActOnCard', {
+  args: { instance: Schema.String, action: Action },
+  success: Schema.Void,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ instance, action }) => phone.actOnCard(instance, action)
+    }),
+  )
+}
+
 export class WantCardData extends Command.Service<WantCardData>()('attn/WantCardData', {
   args: { instance: Schema.String, wants: Wants },
   success: Schema.Void,
@@ -407,6 +421,8 @@ export const Card = Native.component({
     fills: Schema.optional(Schema.Boolean),
     /** Whether the person may change something here. A screen that fills a page changes nothing unless it says so. */
     changes: Schema.optional(Schema.Boolean),
+    /** What the press that opened the screen has it do. */
+    action: Schema.optional(Action),
   }),
   model: Schema.Struct({ instance: Schema.String, view: View, height: Schema.Finite }),
   message: Message,
@@ -421,7 +437,14 @@ export const Card = Native.component({
   }),
   update: {
     Changed: ($, { view }) => $.evolve({ view, height: (height) => (view.status === 'script' ? height : 0) }),
-    Readied: ($) => $.set($.model).run(FeedCard.make({ instance: $.model.instance }).pipe(Command.asNoop)),
+    Readied: ($) => {
+      const { instance } = $.model
+      const { action } = $.props
+      return $.set($.model).run(
+        FeedCard.make({ instance }).pipe(Command.asNoop),
+        ...(action === undefined ? [] : [ActOnCard.make({ instance, action }).pipe(Command.asNoop)]),
+      )
+    },
     Measured: ($, { height }) => $.evolve({ height }),
     Asked: ($, { asks }) => {
       const { pairingId, row, fills = false, changes = !fills } = $.props

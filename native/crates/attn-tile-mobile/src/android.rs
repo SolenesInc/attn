@@ -419,6 +419,19 @@ pub extern "system" fn Java_codes_attn_tileview_TileNative_answer(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_codes_attn_tileview_TileNative_act(
+    mut env: JNIEnv,
+    _: JClass,
+    h: jlong,
+    action: JString,
+) {
+    let action = string(&mut env, &action);
+    if let Some(handle) = handle(h) {
+        guard((), || handle.view.act(&action));
+    }
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_codes_attn_tileview_TileNative_takeAsks(
     env: JNIEnv,
     _: JClass,

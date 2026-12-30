@@ -1,29 +1,27 @@
 import { Pressable } from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
 import * as Command from '@effect/ui/Command'
+import * as Subscription from '@effect/ui/Subscription'
+import { boardData, boardModule, boardsIn } from 'attn-phone-core/boards'
 import { homeNotebookApi } from 'attn-phone-core/link'
 import type { Home } from 'attn-phone-core/queue'
-import { Effect, Schema } from 'effect'
-import { AppMessage, NotebookListing, isOwnerMessage, type NotebookEntry, type OwnerModel } from './model'
+import { Effect, Schema, Stream } from 'effect'
+import {
+  AppMessage,
+  type Board,
+  BoardsOf,
+  NotebookListing,
+  isOwnerMessage,
+  type NotebookEntry,
+  type OwnerModel,
+} from './model'
 import { Owner, replyFailure } from './Owner'
 import { Page, PairHint, PushNotes, pageScroll, paletteOf } from './Page'
 import { Phone, type HomeCommand } from './Phone'
 import { UnsentComments } from './CommentBar'
 import { Grouped, ItemList, Words, absenceOf, type WordsItem } from './itemList'
 import { ListPlace, listNavigationOf, mounted, opensBeside } from './routes'
-import {
-  Chevron,
-  Line,
-  Main,
-  QuietButton,
-  Row,
-  Side,
-  Title,
-  waitedFor,
-  where,
-  type H,
-  type Palette,
-} from './ui'
+import { Chevron, Line, Main, Row, Side, Title, waitedFor, where, type H, type Palette } from './ui'
 
 const AskedArgs = { pairingId: Schema.String, asked: Schema.String }
 
@@ -113,6 +111,14 @@ const absence = (home: Home, shows: boolean) =>
 type Item =
   | WordsItem
   | {
+      readonly kind: 'board'
+      readonly key: string
+      readonly board: Board
+      readonly first: boolean
+      readonly last: boolean
+    }
+  | { readonly kind: 'more-boards'; readonly key: string; readonly count: number }
+  | {
       readonly kind: 'entry'
       readonly key: string
       readonly entry: NotebookEntry
@@ -170,6 +176,41 @@ const folderItems = (shown: NotebookListing | null, waits: string | null, headin
     lineInFolder,
   )
 
+const boardsShown = 3
+
+const boardItems = (
+  boards: ReadonlyArray<Board> | null,
+  showsAll: boolean,
+  waits: string | null,
+): ReadonlyArray<Item> => {
+  const heading: Item = { kind: 'heading', key: 'boards/heading', text: 'Boards' }
+  if (boards === null)
+    return waits === null ? [] : [heading, { kind: 'said', key: 'boards/said', text: waits }]
+  if (boards.length === 0) return []
+  const shown = showsAll ? boards : boards.slice(0, boardsShown)
+  const hidden = boards.length - shown.length
+  return [
+    heading,
+    ...shown.map((board, index): Item => ({
+      kind: 'board',
+      key: `boards/${board.id}`,
+      board,
+      first: index === 0,
+      last: index === shown.length - 1 && hidden === 0,
+    })),
+    ...(hidden === 0 ? [] : [{ kind: 'more-boards', key: 'boards/more', count: boards.length } as const]),
+  ]
+}
+
+const boardsOf = (pairingId: string) =>
+  Subscription.make('boards', [pairingId], () =>
+    Stream.unwrap(Effect.map(Phone, (phone) => phone.readModuleData(pairingId, boardModule, boardData))).pipe(
+      Stream.map((data) =>
+        AppMessage.ChangedBoards({ pairingId, boards: data === null ? null : boardsIn(data) }),
+      ),
+    ),
+  )
+
 const ItemView = (h: H, palette: Palette, pairingId: string, item: Item, now: number, place: ListPlace) => {
   switch (item.kind) {
     case 'entry': {
@@ -200,6 +241,24 @@ const ItemView = (h: H, palette: Palette, pairingId: string, item: Item, now: nu
         ),
       )
     }
+    case 'board': {
+      const { board, first, last } = item
+      const press = AppMessage.PressedBoard({ pairingId, board: board.id })
+      return Grouped(h, palette, item.key, first, last).children(
+        Row(h, palette, item.key, press, 'notebook-board').children(
+          Main(h).children(Title(h, palette, palette.text, board.name, false)),
+          Side(h).children(
+            board.usedAt === null ? null : Line(h, palette.muted, waitedFor(board.usedAt, now)),
+          ),
+        ),
+      )
+    }
+    case 'more-boards':
+      return Grouped(h, palette, item.key, false, true).children(
+        Row(h, palette, item.key, AppMessage.PressedAllBoards(), 'notebook-more-boards').children(
+          Main(h).children(Line(h, palette.accent, `Show all ${item.count} boards`)),
+        ),
+      )
     default:
       return Words(h, palette, item, AppMessage.PressedRetryNotebook())
   }
@@ -242,6 +301,27 @@ const Choices = (h: H, owner: OwnerModel, palette: Palette, chosen: string) =>
           }),
         )
 
+/** What a person starts in the Notebook, side by side above the lists. */
+const NewButton = (h: H, palette: Palette, label: string, onPress: AppMessage, disabled: boolean) =>
+  Pressable(h, { onPress, props: { disabled, pressedStyle: { backgroundColor: palette.line } } })
+    .key(label)
+    .prop('accessible', true)
+    .prop('accessibilityRole', 'button')
+    .prop('accessibilityLabel', label)
+    .prop('accessibilityState', { disabled })
+    .style({
+      flex: 1,
+      minHeight: 44,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: palette.line,
+      backgroundColor: palette.surface,
+      opacity: disabled ? 0.5 : 1,
+    })
+    .children(h.text.style({ fontSize: 15, fontWeight: '600', color: palette.accent }).children(`+ ${label}`))
+
 const Search = (h: H, palette: Palette, words: string) =>
   h.input
     .key('search')
@@ -276,13 +356,27 @@ export const Notebook = Native.component({
     recent: Listed,
     folder: Listed,
     found: Listed,
+    /** The pairing whose boards the list shows, or none while its Board is off. */
+    boardsOf: Schema.NullOr(Schema.String),
+    boards: Schema.NullOr(Schema.Struct(BoardsOf)),
+    showsAllBoards: Schema.Boolean,
   }),
   message: AppMessage,
   reads: {
     owner: { owner: Owner, onChange: () => AppMessage.ChangedOwner(), report: () => visuals },
   },
 }).make({
-  init: ($) => $.set({ servedOf: null, words: '', recent: null, folder: null, found: null }).run(mounted),
+  init: ($) =>
+    $.set({
+      servedOf: null,
+      words: '',
+      recent: null,
+      folder: null,
+      found: null,
+      boardsOf: null,
+      boards: null,
+      showsAllBoards: false,
+    }).run(mounted),
   update: ($, message) => {
     const { model } = $
     const home = shownHome($.reads.owner)
@@ -294,11 +388,18 @@ export const Notebook = Native.component({
     ]
     switch (message._tag) {
       case 'Mounted':
-      case 'ChangedOwner':
-        if (served === model.servedOf) return model
-        return served === null
-          ? $.evolve({ servedOf: null })
-          : $.evolve({ servedOf: served }).run(...asks(served))
+      case 'ChangedOwner': {
+        const boardsOf = home?.board ? home.pairing.id : null
+        const next = $.evolve({
+          servedOf: served,
+          ...(boardsOf === model.boardsOf ? {} : { boardsOf, showsAllBoards: false }),
+        })
+        return served === model.servedOf || served === null ? next : next.run(...asks(served))
+      }
+      case 'ChangedBoards':
+        return $.evolve({ boards: { pairingId: message.pairingId, boards: message.boards } })
+      case 'PressedAllBoards':
+        return $.evolve({ showsAllBoards: true })
       case 'PressedRetryNotebook':
         return served === null
           ? model
@@ -326,6 +427,7 @@ export const Notebook = Native.component({
       }
     }
   },
+  subscriptions: ({ model }) => [model.boardsOf !== null && boardsOf(model.boardsOf)],
   view: (h, model) => {
     const owner = h.reads.owner
     const palette = paletteOf(owner)
@@ -345,12 +447,14 @@ export const Notebook = Native.component({
     const found = ofPairing(model.found, id)
     const away = absence(home, recent !== null || folder !== null)
     const waits = away === null ? 'Loading…' : null
+    const boards = model.boards?.pairingId === id ? model.boards.boards : null
     const items =
       words === ''
         ? [
+            ...(home.board ? boardItems(boards, model.showsAllBoards, waits) : []),
             ...section(
               'recent',
-              'Recent',
+              'Recent notes',
               recent && latest(recent),
               waits,
               'This Notebook has no notes yet.',
@@ -378,9 +482,18 @@ export const Notebook = Native.component({
           .style({ paddingHorizontal: 16, paddingBottom: 8, gap: 10 })
           .children(
             home.board
-              ? QuietButton(h, palette, 'Open the Board', AppMessage.PressedBoard({ pairingId: id })).key(
-                  'board',
-                )
+              ? h.view
+                  .key('new')
+                  .style({ flexDirection: 'row', gap: 8 })
+                  .children(
+                    NewButton(
+                      h,
+                      palette,
+                      'New board',
+                      AppMessage.PressedNewBoard({ pairingId: id }),
+                      away !== null,
+                    ),
+                  )
               : null,
             Choices(h, owner, palette, id),
             Search(h, palette, model.words),

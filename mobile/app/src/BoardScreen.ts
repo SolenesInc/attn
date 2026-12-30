@@ -1,4 +1,5 @@
 import * as Native from '@effect/ui-native/Native'
+import { boardModule } from 'attn-phone-core/boards'
 import { Schema } from 'effect'
 import { Card } from './chat/Card'
 import { absenceOf } from './itemList'
@@ -11,7 +12,11 @@ import { Empty, where } from './ui'
 /** The Board of a home on a page of its own, to write and draw on. */
 export const Board = Native.component({
   name: 'Board',
-  props: Schema.Struct({ pairingId: Schema.String }),
+  props: Schema.Struct({
+    pairingId: Schema.String,
+    board: Schema.optional(Schema.String),
+    press: Schema.String,
+  }),
   model: Schema.Null,
   message: AppMessage,
   reads: { owner: Owner },
@@ -24,7 +29,7 @@ export const Board = Native.component({
   view: (h) => {
     const owner = h.reads.owner
     const palette = paletteOf(owner)
-    const { pairingId } = h.props
+    const { pairingId, board, press } = h.props
     const home = owner.homes.find(({ pairing }) => pairing.id === pairingId)
     if (home === undefined || !home.board) {
       const waits = home === undefined ? !owner.loaded : !home.listed
@@ -55,13 +60,14 @@ export const Board = Native.component({
             pairingId,
             fills: true,
             changes: true,
+            action: { press, action: board === undefined ? 'new:' : `open:${board}` },
             row: {
               _tag: 'card',
               id: 'board',
               entry: 0,
-              module: 'draw',
+              module: boardModule,
               screen: 'board',
-              subject: { hand: true },
+              subject: { hand: true, ...(board === undefined ? { new: true } : { board }) },
               text: 'Loading…',
             },
           },

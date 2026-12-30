@@ -37,6 +37,8 @@ struct Board {
     view: View,
     items: Map<String, Value>,
     made: Vec<Value>,
+    /// Every write that the board asked for.
+    wrote: Vec<Value>,
     /// What the board asked the home for: the home withholds every other page that has items.
     wanted: Vec<Value>,
 }
@@ -56,8 +58,12 @@ impl Board {
     }
 
     fn opened(items: Value) -> Board {
+        Board::opened_about(items, r#"{"hand":true}"#)
+    }
+
+    fn opened_about(items: Value, subject: &str) -> Board {
         let mut view = View::new(LayerHost::new(spec(), Phone::new(false, 2.0), IPAD));
-        view.set_module("draw", "board.luau", &board_files(), r#"{"hand":true}"#)
+        view.set_module("draw", "board.luau", &board_files(), subject)
             .unwrap();
         view.set_fits(false, false);
         view.shown(true);
@@ -65,6 +71,7 @@ impl Board {
             view,
             items: items.as_object().unwrap().clone(),
             made: Vec::new(),
+            wrote: Vec::new(),
             wanted: Vec::new(),
         }
     }
@@ -94,6 +101,7 @@ impl Board {
                 self.wanted.extend(wants.iter().cloned());
                 continue;
             }
+            self.wrote.push(ask.clone());
             let path = ask["path"].as_array().unwrap().clone();
             if path[0] == "boards" && path.len() == 2 {
                 self.made.push(ask["value"].clone());
@@ -581,6 +589,58 @@ fn a_phone_with_no_board_offers_a_new_one_and_one_of_paper_pages() {
         board.line(1, (300.0, 600.0), (500.0, 700.0), 6.0, true);
         assert_eq!(board.strokes(), 2);
     }
+}
+
+fn two_boards() -> Vec<Value> {
+    let mut boards = Board::named_page();
+    boards.push(json!({"path": ["draw", "boards", "plan"], "value": {"name": "Plan", "made": 2}}));
+    boards.push(json!({"path": ["draw", "items", "plan"], "withheld": true}));
+    boards
+}
+
+#[test]
+fn a_board_picked_on_the_phone_opens_and_becomes_the_last_one_opened() {
+    let mut board = Board::opened_about(json!({}), r#"{"hand":true,"board":"plan"}"#);
+    board.view.act("open:plan");
+    board.rest();
+    assert!(board.wrote.is_empty(), "it acted before its data was there");
+    board.see(two_boards());
+    assert_eq!(board.wanted, [json!(["items", "plan"])]);
+    let opened = |wrote: &Value| wrote["path"] == json!(["last", "opened", "plan"]);
+    assert_eq!(board.wrote.iter().filter(|wrote| opened(wrote)).count(), 1);
+}
+
+#[test]
+fn a_new_board_from_the_phone_is_made_once_and_shows_no_other_board_before_it() {
+    let mut board = Board::opened_about(
+        json!({"mark": {"type": "pen", "x": 0, "y": 0, "points": [0, 0, 90, 40], "z": 7}}),
+        r#"{"hand":true,"new":true}"#,
+    );
+    board.view.act("new:");
+    board.see(two_boards());
+    assert_eq!(board.made.len(), 1);
+    assert_eq!(board.made[0]["name"], "Untitled board");
+    assert_eq!(board.wanted, [json!(["items", "untitled-board"])]);
+
+    board.pick("tool-pen");
+    board.line(1, (300.0, 400.0), (500.0, 500.0), 5.0, true);
+    let drawn = |wrote: &&Value| wrote["path"][0] == "items";
+    let on: Vec<_> = board.wrote.iter().filter(drawn).collect();
+    assert_eq!(on.len(), 1);
+    assert_eq!(on[0]["path"][1], "untitled-board");
+}
+
+#[test]
+fn a_screen_drawn_anew_after_its_board_was_made_shows_the_last_one_instead_of_nothing() {
+    let mut board = Board::opened_about(json!({}), r#"{"hand":true,"new":true}"#);
+    board.see(two_boards());
+    assert!(board.wanted.is_empty());
+    for _ in 0..6 * 60 {
+        board.frame();
+    }
+    board.rest();
+    assert!(board.made.is_empty());
+    assert_eq!(board.wanted.len(), 1);
 }
 
 #[test]

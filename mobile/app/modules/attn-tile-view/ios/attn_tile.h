@@ -29,6 +29,7 @@ void attn_tile_view_set_dark(AttnTileHandle *v, bool dark);
 void attn_tile_view_set_module(AttnTileHandle *v, const char *name, const char *entry, const char *files, const char *subject);
 void attn_tile_view_feed(AttnTileHandle *v, const char *fed);
 void attn_tile_view_answer(AttnTileHandle *v, const char *answer);
+void attn_tile_view_act(AttnTileHandle *v, const char *action);
 char *attn_tile_view_change_times(AttnTileHandle *v, const char *machine);
 char *attn_tile_view_take_asks(AttnTileHandle *v);
 char *attn_tile_timing(uint32_t reps, const char *machine, bool *stopped);

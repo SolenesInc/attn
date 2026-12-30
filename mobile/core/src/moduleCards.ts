@@ -86,6 +86,16 @@ type SurfaceWatcher = {
   readonly changed: (nodes: SurfaceNodes | null) => void
 }
 
+/** Reads some of a module's data without drawing a screen of the module. */
+type DataReader = {
+  readonly module: string
+  readonly names: ReadonlyArray<string>
+  readonly changed: (data: ModuleData | null) => void
+}
+
+/** What a module's data holds under each name and key. */
+export type ModuleData = Readonly<Record<string, Readonly<Record<string, unknown>>>>
+
 const asText: CardShown = { status: 'text' }
 
 const keyOf = (path: ReadonlyArray<string>) => JSON.stringify(path)
@@ -98,6 +108,7 @@ export const moduleCards = (send: (command: object) => void) => {
   const held = new Map<string, Held>()
   const cards = new Set<Card>()
   const surfaces = new Set<SurfaceWatcher>()
+  const readers = new Set<DataReader>()
   let told = new Map<string, Watch>()
   let telling = false
 
@@ -137,10 +148,25 @@ export const moduleCards = (send: (command: object) => void) => {
     return (from.data.get(keyOf([module, data, 'nodes']))?.value ?? {}) as SurfaceNodes
   }
 
+  const dataOf = ({ module, names }: DataReader): ModuleData | null => {
+    const from = held.get(module)
+    if (!from) return null
+    const data = Object.fromEntries(names.map((name) => [name, {} as Record<string, unknown>]))
+    for (const { path, value } of from.data.values()) {
+      const [, name, key] = path
+      if (key !== undefined && path.length === 3 && value !== undefined && name !== undefined && name in data)
+        data[name]![key] = value
+    }
+    return data
+  }
+
   const watched = () => {
     const now = new Map<string, Watch>()
+    for (const { module } of readers) now.set(module, {})
+    const done = new Set<string>()
     for (const { of } of cards) {
-      if (now.has(of.module)) continue
+      if (done.has(of.module)) continue
+      done.add(of.module)
       const all = [...cards].filter((card) => card.of.module === of.module)
       const subjects: Array<unknown> = []
       for (const {
@@ -201,6 +227,11 @@ export const moduleCards = (send: (command: object) => void) => {
       }
       for (const card of cards) if (module === attnsData || card.of.module === module) show(card)
       for (const watcher of surfaces) if (watcher.module === module) watcher.changed(nodesOf(watcher))
+      for (const reader of readers) {
+        const isOf = ({ path }: { readonly path: ReadonlyArray<string> }) => reader.names.includes(path[1]!)
+        if (reader.module === module && (reset || gone || event.changes.some(isOf)))
+          reader.changed(dataOf(reader))
+      }
     },
     gardenChanged: () => {
       for (const { sink } of cards) sink.fed({ module: attnsData, reset: false, changes: [], garden: true })
@@ -236,7 +267,18 @@ export const moduleCards = (send: (command: object) => void) => {
       if (held.has(module)) changed(nodesOf(watcher))
       return () => void surfaces.delete(watcher)
     },
+    /** What a module keeps under `names`, or null while the module does not run. The home sends it while someone reads. */
+    readData: (module: string, names: ReadonlyArray<string>, changed: (data: ModuleData | null) => void) => {
+      const reader: DataReader = { module, names, changed }
+      readers.add(reader)
+      if (held.has(module)) changed(dataOf(reader))
+      tellSoon()
+      return () => {
+        if (readers.delete(reader)) tellSoon()
+      }
+    },
     clear: () => {
+      readers.clear()
       cards.clear()
       surfaces.clear()
       telling = false

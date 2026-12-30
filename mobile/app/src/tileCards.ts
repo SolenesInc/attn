@@ -11,6 +11,9 @@ export type CardAnswer = {
   readonly file?: string
 }
 
+/** What a press outside a card has its screen do, for the `action` that the screen's script exports. */
+export type CardAction = { readonly press: string; readonly action: string }
+
 type Drawn = {
   ready: boolean
   open: OpenCard | null
@@ -25,6 +28,7 @@ export const cardInstance = (pairingId: string) => `${pairingId} ${++named}`
 /** The module cards that native views on this phone draw. */
 export const tileCards = (tile: () => AttnTileView) => {
   const drawn = new Map<string, Drawn>()
+  const acted = new Set<string>()
 
   return {
     draw: (instance: string, card: CardOf) => {
@@ -62,6 +66,12 @@ export const tileCards = (tile: () => AttnTileView) => {
       const drawing = drawn.get(instance)
       drawing?.wants.push(...wants)
       drawing?.open?.want(wants)
+    },
+    /** Has a screen do what the person pressed, only once for each press, however often the screen is drawn anew. */
+    act: (instance: string, { press, action }: CardAction) => {
+      if (!drawn.has(instance) || acted.has(press)) return
+      acted.add(press)
+      tile().act(instance, action)
     },
     answer: (instance: string, answer: CardAnswer) => {
       if (drawn.has(instance)) tile().answer(instance, JSON.stringify(answer))

@@ -26,7 +26,14 @@ import type {
 } from './homeGateway/generated'
 import { HOME_GATEWAY_API_VERSION } from './homeGateway/version'
 import { fromBase64, fromBase64Url, toBase64Url } from './bytes'
-import { cardSurface, moduleCards, type CardOf, type CardSink, type OpenCard } from './moduleCards'
+import {
+  cardSurface,
+  moduleCards,
+  type CardOf,
+  type CardSink,
+  type ModuleData,
+  type OpenCard,
+} from './moduleCards'
 import { relayToken, signChallenge, type PhoneKeys } from './phoneKeys'
 import { HandshakeKind, startHandshake, type NoiseCrypto, type Transport } from './noise'
 
@@ -204,6 +211,12 @@ export type Link = Omit<Socket, 'send'> & {
   readonly watchArtifact: (artifactId: string, changed: (change: ArtifactChange) => void) => () => void
   readonly watchSurface: (surface: string, changed: (change: SurfaceChange) => void) => () => void
   readonly openCard: (card: CardOf, sink: CardSink) => OpenCard
+  /** Reads what a module keeps under `names`, for as long as the caller does not stop, across dropped connections. */
+  readonly readModuleData: (
+    module: string,
+    names: ReadonlyArray<string>,
+    changed: (data: ModuleData | null) => void,
+  ) => () => void
   readonly openChat: (chat: LinkedChat) => () => void
   readonly closeFile: (file: string) => void
 }
@@ -814,6 +827,7 @@ export const runLink = (
       )
     },
     openCard: cards.openCard,
+    readModuleData: cards.readData,
     openTerminal: (terminalId, request, sink) => {
       const attached: Attached = { request, sink }
       terminals.set(terminalId, attached)

@@ -41,6 +41,42 @@ const opens = (w: World, path: string, text: string, extra: Partial<SavedFile> =
 
 const asked = (w: World) => w.openedLinks().map(({ link }) => link)
 
+/** A home with `count` boards. The later a board's number, the later it was opened, but board 2 is the last one. */
+const keptBoards = (count: number) => {
+  const all = Array.from({ length: count }, (_, index) => index + 1)
+  const opened = (board: number) =>
+    new Date(now - (board === 2 ? 10 : count - board + 1) * 60_000).toISOString()
+  return {
+    module: 'draw',
+    reset: true,
+    source: {
+      version: 'v1',
+      files: { 'board.luau': 'return {}' },
+      screens: [{ name: 'board', script: 'board.luau' }],
+    },
+    changes: [
+      ...all.map((board) => ({ path: ['draw', 'boards', `b${board}`], value: { name: `Board ${board}` } })),
+      {
+        path: ['draw', 'last', 'opened'],
+        value: Object.fromEntries(all.map((board) => [`b${board}`, opened(board)])),
+      },
+      { path: ['draw', 'last', 'board'], value: 'b2' },
+      { path: ['draw', 'items', 'b1'], withheld: true },
+    ],
+  }
+}
+
+const watchedBoard = (w: World) =>
+  w.sent().flatMap(({ command }) => (command.cmd === 'card_watch' ? [command] : []))
+
+/** What the presses that opened the Board had it do, once its native view is there. */
+const pressed = (w: World) =>
+  Effect.gen(function* () {
+    yield* w.home(personal).moduleChanged({ module: 'attn', reset: true })
+    yield* w.fire(testId('chat-card-screen'), 'ready', {})
+    return w.cardActions()
+  })
+
 const onNotebook = <E>(
   body: (w: World) => Effect.Effect<void, E, TestHost.TestHost>,
   api: number = homeNotebookApi,
@@ -235,15 +271,82 @@ describe('the Notebook on the phone', () => {
     ),
   )
 
+  it.effect('lists the boards by last use, the first few until the person asks for all, and opens one', () =>
+    onNotebook((w) =>
+      Effect.gen(function* () {
+        yield* lists(w, 'notebook_folder', [])
+        yield* lists(w, 'notebook_notes', [note('home.md', 'Home')])
+        yield* w.home(personal).sessions([], [], [], true)
+        assert.deepStrictEqual(watchedBoard(w), [{ cmd: 'card_watch', module: 'draw' }])
+        yield* w.home(personal).moduleChanged(keptBoards(5))
+        assert.deepStrictEqual(yield* w.texts(testId('notebook-board')), [
+          'Board 210m',
+          'Board 51m',
+          'Board 42m',
+        ])
+
+        yield* w.press(testId('notebook-more-boards'))
+        assert.deepStrictEqual(yield* w.texts(testId('notebook-board')), [
+          'Board 210m',
+          'Board 51m',
+          'Board 42m',
+          'Board 33m',
+          'Board 15m',
+        ])
+        yield* w.expect(testId('notebook-more-boards')).toBeAbsent()
+
+        const name = { path: ['draw', 'boards', 'b5'], value: { name: 'Sums' } }
+        yield* w.home(personal).moduleChanged({ module: 'draw', changes: [name] })
+        yield* w.press(nth(testId('notebook-board'), 1))
+        assert.deepStrictEqual(yield* pressed(w), ['open:b5'])
+      }),
+    ),
+  )
+
+  it.effect('makes one new board for each press, however often its screen is drawn anew', () =>
+    onNotebook((w) =>
+      Effect.gen(function* () {
+        yield* w.home(personal).sessions([], [], [], true)
+        yield* w.home(personal).moduleChanged(keptBoards(0))
+        yield* w.expect(testId('notebook-board')).toBeAbsent()
+        yield* w.press(role('button', 'New board'))
+        assert.deepStrictEqual(yield* pressed(w), ['new:'])
+        yield* w.fire(testId('chat-card-screen'), 'ready', {})
+        yield* w.home(personal).sessions([])
+        yield* w.home(personal).sessions([], [], [], true)
+        yield* w.home(personal).moduleChanged(keptBoards(0))
+        assert.deepStrictEqual(yield* pressed(w), ['new:'])
+
+        yield* w.press(role('button', '‹ Back'))
+        yield* w.press(role('button', 'New board'))
+        assert.deepStrictEqual(yield* pressed(w), ['new:', 'new:'])
+      }),
+    ),
+  )
+
+  it.effect('keeps the boards in sight while the home is away, and offers no new one until it is back', () =>
+    onNotebook((w) =>
+      Effect.gen(function* () {
+        yield* w.home(personal).sessions([], [], [], true)
+        yield* w.home(personal).moduleChanged(keptBoards(1))
+        yield* w.home(personal).offline()
+        assert.deepStrictEqual(yield* w.texts(testId('notebook-board')), ['Board 11m'])
+        const newBoard = role('button', 'New board')
+        assert.deepStrictEqual(yield* w.prop(newBoard, 'accessibilityState'), { disabled: true })
+      }),
+    ),
+  )
+
   it.effect(
     'opens the Board of a home that shows it, to change it there, and says when it is turned off',
     () =>
       onNotebook((w) =>
         Effect.gen(function* () {
           const screen = testId('chat-card-screen')
-          yield* w.expect(role('button', 'Open the Board')).toBeAbsent()
+          yield* w.expect(role('button', 'New board')).toBeAbsent()
           yield* w.home(personal).sessions([], [], [], true)
-          yield* w.press(role('button', 'Open the Board'))
+          yield* w.home(personal).moduleChanged(keptBoards(1))
+          yield* w.press(testId('notebook-board'))
           yield* w.expect(role('tab', 'Notebook')).toBeAbsent()
           yield* w.home(personal).moduleChanged({ module: 'attn', reset: true })
           const source = {
@@ -269,7 +372,7 @@ describe('the Notebook on the phone', () => {
           assert.deepStrictEqual(watched.at(-1)?.command, {
             cmd: 'card_watch',
             module: 'draw',
-            subjects: [{ hand: true }],
+            subjects: [{ hand: true, board: 'b1' }],
             wants,
           })
           w.device.setAppState('background')

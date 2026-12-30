@@ -284,6 +284,14 @@ pub unsafe extern "C" fn attn_tile_view_answer(v: *mut View, answer: *const c_ch
     }
 }
 
+/// # Safety
+/// `v` is a live view from `attn_tile_view_new`; `action` is NUL-terminated.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_act(v: *mut View, action: *const c_char) {
+    // SAFETY: as the function's contract says.
+    view!(v).act(unsafe { text(action) });
+}
+
 /// Module code's time per change as markdown headed by `machine`, which the caller frees with
 /// `attn_tile_string_free`, or null.
 ///
