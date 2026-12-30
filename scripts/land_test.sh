@@ -381,6 +381,11 @@ printf 'namespace example\n' >blood/example/main.blood
 gate 'Blood tool change'
 expect_checks 'check-blood'
 
+mkdir -p blood/silentdrops
+printf 'namespace silentdrops\n' >blood/silentdrops/scan.blood
+gate 'Silent drops check change'
+expect_checks 'check-blood' 'check-rust'
+
 printf 'Workspace {}\n' >workspace.blood
 gate 'Blood version change'
 expect_checks 'check-types' 'check-blood'

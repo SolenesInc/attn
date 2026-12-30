@@ -1,0 +1,6 @@
+Package {
+    name: "silentdrops"
+    version: "0.1.0"
+    entry: "silentdrops.main"
+    caps: [.Env, .Fs, .Stdio]
+}

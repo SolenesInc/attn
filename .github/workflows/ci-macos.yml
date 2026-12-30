@@ -169,6 +169,11 @@ jobs:
       - id: setup
         uses: ./.github/actions/setup-rust-daemon
 
+      # make check-rust runs blood/silentdrops; installs the version that workspace.blood pins.
+      - name: Set up Blood
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        uses: anomalyco/blood/.github/actions/setup-blood@5e39bf1df33b6f948a10ad29dc8060682bf0233d # v0.0.26
+
       - name: Feature check, rustfmt and clippy
         if: "!cancelled() && steps.setup.outcome == 'success'"
         run: make check-rust

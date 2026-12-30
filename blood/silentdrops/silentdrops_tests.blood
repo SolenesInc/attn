@@ -1,0 +1,112 @@
+namespace silentdrops
+
+test "sqlite and store let _ = drops are rejected" {
+    let src = """
+fn bad() {
+    let _ = files.home().exec("DELETE FROM t WHERE id = ?", [id]);
+    let _ = conn.each(sql, params, |row| { ControlFlow::Continue(()) });
+    let _ = conn.column::<String>(sql, params);
+    let _ = tx.commit();
+    let _ = self.0.locked(purge).await;
+    let _ = store.set_setting("k", "v", vec![]).await;
+}
+"""
+    let found = scan_source("sample.rs", src)?
+    assert found.len() == 6
+    assert found[0].line == 2
+    assert found[1].line == 3
+    assert found[2].line == 4
+    assert found[3].line == 5
+    assert found[4].line == 6
+    assert found[5].line == 7
+}
+
+test "multi-line persistence and file-write let _ = drops are rejected" {
+    let src = """
+async fn bad() {
+    let _ = self
+        .store
+        .forget_saved_checkout(&row.generation)
+        .await;
+    let _ = self
+        .save_block_sidecar(doc, state)
+        .await;
+    let _ = std::fs::write(&path, bytes);
+    let _ = fs.rename(
+        format!("{a}"),
+        format!("{b}"),
+    );
+}
+"""
+    let found = scan_source("multi.rs", src)?
+    assert found.len() == 4
+    assert found[0].api == "self.store."
+    assert found[0].line == 2
+    assert found[1].api == ".save_block_sidecar("
+    assert found[1].line == 6
+    assert found[2].api == "std::fs::write("
+    assert found[2].line == 9
+    assert found[3].api == "fs.rename("
+    assert found[3].line == 10
+}
+
+test "channels, fmt::Write, temp cleanup, and propagated ? pass" {
+    let src = """
+async fn ok() -> Result<(), String> {
+    let _ = tx.send(msg);
+    let _ = tx.try_send(msg);
+    let _ = write!(out, "hello {}", 1);
+    let _ = writeln!(out, "done");
+    let _ = std::fs::remove_file(&tmp);
+    let _ = fs::remove_dir_all(&tmp);
+    let _ = fs.remove_file(&tmp);
+    let _ = store.close().await;
+    let _ = self.store.set_setting("k", "v", vec![]).await?;
+    if let Err(err) = self.save_block_sidecar(doc, state).await {
+        log(err);
+    }
+    Ok(())
+}
+"""
+    let found = scan_source("ok.rs", src)?
+    assert found.is_empty()
+}
+
+test "comments, strings, and cfg(test) blocks are ignored" {
+    let src = """
+fn prod() {
+    // let _ = std::fs::write(&p, b"x");
+    /* let _ = conn.exec("UPDATE x", []); */
+    let _ = "let _ = std::fs::write(&p, b\"x\");";
+    let _ = r#"let _ = self.store.forget_saved_checkout("a").await;"#;
+    let quote = '"';
+    let _ = tx.send(quote);
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn allows_in_tests() {
+        let _ = std::fs::write("x", "y");
+        let _ = conn.exec("DELETE FROM t", []);
+    }
+}
+"""
+    let found = scan_source("ignored.rs", src)?
+    assert found.is_empty()
+}
+
+test "check_tree skips test modules and flags prod files" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("rust/demo/src")?
+        std.sys.Fs.make_dir_all("rust/demo/tests")?
+        std.sys.write_text("rust/demo/src/lib.rs", "#[cfg(test)]\nmod helper;\nfn f() {\n    let _ = std::fs::write(\"a\", \"b\");\n}\n")?
+        std.sys.write_text("rust/demo/src/helper.rs", "fn t() { let _ = std::fs::write(\"a\", \"b\"); }\n")?
+        std.sys.write_text("rust/demo/tests/int.rs", "fn t() { let _ = std::fs::write(\"a\", \"b\"); }\n")?
+        let (checked, found) = check_tree("rust")?
+        assert checked == 1
+        assert found.len() == 1
+        assert found[0].path == "rust/demo/src/lib.rs"
+        assert found[0].line == 4
+    }
+}
