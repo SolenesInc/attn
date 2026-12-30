@@ -358,11 +358,9 @@ impl Daemon {
         if request.is_empty() {
             return Ok(None);
         }
-        self.open_chat_log()
-            .await?
-            .chat(session)
-            .request(request)
-            .await
+        let log = self.open_chat_log().await?;
+        log.asked(session);
+        log.chat(session).request(request).await
     }
 
     async fn refuse_chat_request(

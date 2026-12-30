@@ -1,5 +1,5 @@
-use attn_protocol::Session;
 use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
+use attn_protocol::{ChatModelMessage, ChatResultMessage, Session};
 use attn_testworld::{App, CODEX, Gate, World, queried_session};
 
 fn works(session: &Session) -> bool {
@@ -152,4 +152,28 @@ fn a_chat_whose_log_cannot_be_read_shows_its_run_as_failed_right_after_a_restart
     w.ruin_chat_log(&chat);
     w.start();
     w.app().await_shown(&chat, rests_on_a_storage_failure);
+}
+
+#[test]
+fn picking_a_model_of_a_chat_that_can_be_written_again_succeeds() {
+    let mut w = World::new(&[CODEX]);
+    let app = w.app();
+    let (chat, gate, working) = at_work(&w, &app);
+    let disk = w.fail_chat_log(&chat);
+    gate.open();
+    app.await_state_after(&working, rests_on_a_storage_failure);
+
+    disk.mend();
+    let pick_id = "req-model-after-mend";
+    let pick: ChatResultMessage = app.request(
+        &ChatModelMessage {
+            request_id: pick_id.into(),
+            session_id: chat.clone(),
+            model: "gpt-6.1-terra".into(),
+            ..ChatModelMessage::new()
+        },
+        "chat_result",
+        |result: &ChatResultMessage| result.request_id == pick_id,
+    );
+    assert!(pick.success, "model pick after disk mend: {pick:?}");
 }
