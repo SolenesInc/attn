@@ -172,6 +172,7 @@ commands:
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
       - {name: screen, type: name, cli: pos, placeholder: "<screen>", doc: "a tile or sidebar screen; defaults to the module's sole such screen"}
+      - {name: subject, type: text, cli: "--subject", placeholder: "<value>", doc: "what the screen opens for: a path or tagged value for a file or folder subject, or JSON matching the screen's declared subject"}
       - {name: desktop, type: desktop, cli: "--desktop", placeholder: "<desktop>", doc: "target desktop: digit, name, or id (current desktop by default)"}
     result: ModuleOpenResult
     receipt: [screen, desktop_id, tile_id, added]

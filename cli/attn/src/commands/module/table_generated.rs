@@ -90,6 +90,7 @@ pub const COMMANDS: &[Command] = &[
         args: &[
             Arg { name: "module", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
             Arg { name: "screen", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "subject", cli: Cli::Flag("subject"), value: Value::Text, source: Source::Given, required: false, list: false },
             Arg { name: "desktop", cli: Cli::Flag("desktop"), value: Value::Text, source: Source::Given, required: false, list: false },
         ],
     },

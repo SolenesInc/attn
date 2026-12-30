@@ -196,6 +196,8 @@ pub struct Facts {
     pub outposts: Arc<Vec<OutpostInfo>>,
     /// The name of the home's own machine, which an address names it by as well as `home`.
     pub home_name: String,
+    /// The lasting machine id of the home's own machine.
+    pub home_machine_id: String,
     /// The groups the person put the home's own machine in, for delegation routing.
     pub home_groups: Vec<String>,
     /// The machine this app runs on, as its own daemon's `/health` last said.
@@ -1165,6 +1167,7 @@ impl Store {
             facts.profile_settings_ready = true;
             facts.outposts = Arc::new(state.outposts.unwrap_or_default());
             facts.home_name = state.home_name.unwrap_or_default();
+            facts.home_machine_id = state.home_machine_id.unwrap_or_default();
             facts.home_groups = state.home_groups.unwrap_or_default();
             facts.home_build = state.home_build.unwrap_or_default();
             facts.crew = Arc::new(state.crew.unwrap_or_default());
@@ -2208,4 +2211,39 @@ fn same_bot(a: &Bot, b: &Bot) -> bool {
         && a.last_line == b.last_line
         && a.last_line_at == b.last_line_at
         && a.unread == b.unread
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn initial_state_keeps_home_machine_id_on_home_and_outpost_connections() {
+        let home_store = Store::default();
+        home_store.set_machine("m-home".into(), None);
+        let mut home_state = InitialStateMessage::new();
+        home_state.home_name = Some("macbook".into());
+        home_state.home_machine_id = Some("m-home".into());
+        home_store.apply_initial_state(home_state);
+        let home_facts = home_store.facts();
+        assert_eq!(home_facts.home_machine_id, "m-home");
+        assert_eq!(home_facts.machine.id, "m-home");
+
+        let outpost_store = Store::default();
+        outpost_store.set_machine("m-studio".into(), Some("m-home".into()));
+        let mut relayed_state = InitialStateMessage::new();
+        relayed_state.home_name = Some("macbook".into());
+        relayed_state.home_machine_id = Some("m-home".into());
+        outpost_store.apply_initial_state(relayed_state);
+        outpost_store.machine_greeted(
+            "d-studio".into(),
+            Vec::new(),
+            Vec::new(),
+            Default::default(),
+            None,
+        );
+        let outpost_facts = outpost_store.facts();
+        assert_eq!(outpost_facts.home_machine_id, "m-home");
+        assert_eq!(outpost_facts.machine.id, "m-studio");
+    }
 }

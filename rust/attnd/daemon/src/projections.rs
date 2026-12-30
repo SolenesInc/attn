@@ -370,6 +370,7 @@ impl Daemon {
                 ),
                 ("home_build", json!(self.home_build())),
                 ("home_name", json!(self.home_name)),
+                ("home_machine_id", json!(self.store.machine_id())),
                 ("daemon_instance_id", json!(self.daemon_instance_id)),
                 ("settings", json!(settings)),
             ] {

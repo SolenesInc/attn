@@ -152,6 +152,7 @@ pub struct Screen {
     pub place: Place,
     pub at: Option<At>,
     pub opens: Vec<String>,
+    pub subject: Option<Type>,
 }
 
 impl Screen {
@@ -177,12 +178,30 @@ pub struct Program {
     pub every: Duration,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CommandWhere {
+    Home,
+    Subject,
+    Arg(String),
+}
+
+impl CommandWhere {
+    pub fn text(&self) -> String {
+        match self {
+            CommandWhere::Home => "home".into(),
+            CommandWhere::Subject => "subject".into(),
+            CommandWhere::Arg(field) => format!("args.{field}"),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Command {
     pub name: String,
     pub title: String,
     pub read_only: bool,
     pub program: String,
+    pub where_runs: Option<CommandWhere>,
     pub args: Option<Type>,
     pub result: Option<Type>,
 }
@@ -340,6 +359,7 @@ struct RawScreen {
     place: String,
     at: String,
     opens: Vec<String>,
+    subject: Option<Toml>,
 }
 
 #[derive(Default)]
@@ -360,6 +380,7 @@ struct RawCommand {
     title: String,
     read_only: bool,
     program: String,
+    where_runs: String,
     args: Option<Toml>,
     result: Option<Toml>,
 }
@@ -402,7 +423,9 @@ fn decode_manifest(decoder: &mut Decoder, root: &toml_read::Table) -> Result<Raw
                 data,
                 &mut raw.screen,
                 "modules.rawScreen",
-                &["title", "script", "surface", "place", "at", "opens"],
+                &[
+                    "title", "script", "surface", "place", "at", "opens", "subject",
+                ],
                 |decoder, screen, name, data| {
                     match name {
                         "title" => screen.title = decoder.string(data)?,
@@ -410,7 +433,8 @@ fn decode_manifest(decoder: &mut Decoder, root: &toml_read::Table) -> Result<Raw
                         "surface" => screen.surface = decoder.string(data)?,
                         "place" => screen.place = decoder.string(data)?,
                         "at" => screen.at = decoder.string(data)?,
-                        _ => screen.opens = decoder.strings(data)?,
+                        "opens" => screen.opens = decoder.strings(data)?,
+                        _ => screen.subject = Some(data.copy()),
                     }
                     Ok(())
                 },
@@ -449,12 +473,13 @@ fn decode_manifest(decoder: &mut Decoder, root: &toml_read::Table) -> Result<Raw
                 data,
                 &mut raw.command,
                 "modules.rawCommand",
-                &["title", "program", "read_only", "args", "result"],
+                &["title", "program", "read_only", "where", "args", "result"],
                 |decoder, command, name, data| {
                     match name {
                         "title" => command.title = decoder.string(data)?,
                         "program" => command.program = decoder.string(data)?,
                         "read_only" => command.read_only = decoder.bool(data)?,
+                        "where" => command.where_runs = decoder.string(data)?,
                         "args" => command.args = Some(data.copy()),
                         _ => command.result = Some(data.copy()),
                     }
@@ -636,6 +661,20 @@ fn parse_screens(
         }
         let (opens, bad) = parse_opens(&at, place, &screen.opens);
         problems.extend(bad);
+        let mut subject = None;
+        if let Some(raw_subject) = &screen.subject {
+            let (parsed, bad) = parse_type(&format!("{at}: subject"), raw_subject);
+            let valid = bad.is_empty();
+            problems.extend(bad);
+            if valid && !opens.is_empty() && parsed.kind != TypeKind::File {
+                problems.push(format!(
+                    "{at}: opens already gives subject = \"file\"; remove subject or remove opens"
+                ));
+            }
+            subject = Some(parsed);
+        } else if !opens.is_empty() {
+            subject = Some(Type::file());
+        }
         manifest.screens.push(Screen {
             name: key.clone(),
             title: screen.title.trim().to_owned(),
@@ -644,6 +683,7 @@ fn parse_screens(
             place: place.unwrap_or(Place::Tile),
             at: stands,
             opens,
+            subject,
         });
     }
 }
@@ -722,12 +762,16 @@ fn parse_commands(raw: &RawManifest, manifest: &mut Manifest, problems: &mut Vec
         if !program.is_empty() && declared.is_none_or(|program| program.run.is_none()) {
             problems.push(format!("{at}: program {} is not declared", quote(&program)));
         }
+        let mut args_valid = true;
         let args = command.args.as_ref().map(|raw| {
             let (args, mut bad) = parse_type(&format!("{at}: args"), raw);
             if bad.is_empty() && args.kind != TypeKind::Table {
                 bad = vec![format!(
                     "{at}: args is a table of names to types, such as args = {{ path = \"string\" }}"
                 )];
+            }
+            if !bad.is_empty() {
+                args_valid = false;
             }
             problems.extend(bad);
             args
@@ -737,14 +781,75 @@ fn parse_commands(raw: &RawManifest, manifest: &mut Manifest, problems: &mut Vec
             problems.extend(bad);
             result
         });
+        let where_runs = parse_where(
+            &at,
+            command.where_runs.trim(),
+            args.as_ref(),
+            args_valid,
+            problems,
+        );
         manifest.commands.push(Command {
             name: key.clone(),
             title: command.title.trim().to_owned(),
             read_only: command.read_only,
             program,
+            where_runs,
             args,
             result,
         });
+    }
+}
+
+fn parse_where(
+    at: &str,
+    word: &str,
+    args: Option<&Type>,
+    args_valid: bool,
+    problems: &mut Vec<String>,
+) -> Option<CommandWhere> {
+    if word.is_empty() {
+        return None;
+    }
+    match word {
+        "home" => Some(CommandWhere::Home),
+        "subject" => Some(CommandWhere::Subject),
+        _ => {
+            let Some(field) = word.strip_prefix("args.") else {
+                problems.push(format!(
+                    "{at}: where {} must be \"home\", \"subject\", or \"args.<field>\"",
+                    quote(word)
+                ));
+                return None;
+            };
+            if field.is_empty() || field.contains('.') {
+                problems.push(format!(
+                    "{at}: where {} must be \"home\", \"subject\", or \"args.<field>\"",
+                    quote(word)
+                ));
+                return None;
+            }
+            if !args_valid {
+                return None;
+            }
+            let declared = args.and_then(|table| table.fields.iter().find(|f| f.name == field));
+            match declared {
+                None => {
+                    problems.push(format!(
+                        "{at}: where {} names no field of args",
+                        quote(word)
+                    ));
+                    None
+                }
+                Some(declared) if !declared.field_type.takes_located() => {
+                    problems.push(format!(
+                        "{at}: where {} must name a field of args that holds a file or folder",
+                        quote(word)
+                    ));
+                    None
+                }
+                Some(_) => Some(CommandWhere::Arg(field.to_owned())),
+            }
+        }
     }
 }
 
@@ -753,6 +858,7 @@ fn inside_type(key: &[String]) -> bool {
         [first, _, third, _, ..] => {
             first == "command" && (third == "args" || third == "result")
                 || first == "event" && third == "value"
+                || first == "screen" && third == "subject"
         }
         _ => false,
     }

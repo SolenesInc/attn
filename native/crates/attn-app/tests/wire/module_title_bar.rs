@@ -147,6 +147,7 @@ fn drawn(script: &str, mode: &str) -> World {
             script: Some("top.luau".into()),
             surface: None,
             at: Some("start".into()),
+            ..ModuleScreen::default()
         }],
         ..ModuleSourceEvent::new()
     });

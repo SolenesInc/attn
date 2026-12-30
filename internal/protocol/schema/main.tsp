@@ -5210,6 +5210,7 @@ model ModuleScreen {
   place: ModulePlace;
   at?: ModuleAt; // Where a title-bar screen stands in the title bar: start, middle or end
   opens?: string[]; // The file types it opens; absent when it opens none. The app offers such a screen through a file alone
+  subject?: unknown; // The type of subject it opens for, as module.toml declares it (or "file" when opens is set); absent when it declares none
 }
 
 // The line is in the screen's script, and 0 when the problem names none.
@@ -5248,6 +5249,7 @@ model ModuleCommand {
   title?: string; // The title module.toml gives it, which offers it to the person in the app; absent when it gives none
   program?: string; // The program that carries it out
   read_only: boolean; // An agent may run it in attn_record, and attn saves no run of it
+  where?: string; // Where the command runs ("home", "subject", or "args.<field>"); absent when placed by its files and subject
   args?: Record<unknown>; // The type of each argument, as module.toml declares it: a name ending in ? is optional. Absent when it declares none
   result?: unknown; // The type of the result, as module.toml declares it; absent when it declares none
 }
@@ -6939,6 +6941,8 @@ model InitialStateMessage {
   outposts?: OutpostInfo[];
   // The name of the home's own machine, as outposts_updated carries it.
   home_name?: string;
+  // The lasting machine id of the home's own machine.
+  home_machine_id?: string;
   // The groups of the home's own machine, as outposts_updated carries them.
   home_groups?: string[];
   update_run?: UpdateRun;

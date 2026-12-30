@@ -11376,6 +11376,9 @@ type InitialStateMessage struct {
 	// HomeGroups corresponds to the JSON schema field "home_groups".
 	HomeGroups []string `json:"home_groups,omitempty,omitzero"`
 
+	// HomeMachineID corresponds to the JSON schema field "home_machine_id".
+	HomeMachineID *string `json:"home_machine_id,omitempty,omitzero"`
+
 	// HomeName corresponds to the JSON schema field "home_name".
 	HomeName *string `json:"home_name,omitempty,omitzero"`
 
@@ -13736,6 +13739,9 @@ type ModuleCommand struct {
 
 	// Title corresponds to the JSON schema field "title".
 	Title *string `json:"title,omitempty,omitzero"`
+
+	// Where corresponds to the JSON schema field "where".
+	Where *string `json:"where,omitempty,omitzero"`
 }
 
 type ModuleCommandOutcome string
@@ -14319,6 +14325,9 @@ type ModuleScreen struct {
 	// Script corresponds to the JSON schema field "script".
 	Script *string `json:"script,omitempty,omitzero"`
 
+	// Subject corresponds to the JSON schema field "subject".
+	Subject interface{} `json:"subject,omitempty,omitzero"`
+
 	// Surface corresponds to the JSON schema field "surface".
 	Surface *string `json:"surface,omitempty,omitzero"`
 
@@ -14387,6 +14396,9 @@ type ModuleScreenShown struct {
 
 	// Shown corresponds to the JSON schema field "shown".
 	Shown bool `json:"shown"`
+
+	// Subject corresponds to the JSON schema field "subject".
+	Subject interface{} `json:"subject,omitempty,omitzero"`
 
 	// Surface corresponds to the JSON schema field "surface".
 	Surface *string `json:"surface,omitempty,omitzero"`
