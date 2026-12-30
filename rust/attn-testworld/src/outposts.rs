@@ -45,7 +45,7 @@ impl World {
             env_args.push_str(&shell_quote(&format!("{k}={v}")));
         }
         let script = format!(
-            "#!/bin/sh\nfor last; do :; done\nMASTER={master}\nOFFLINE={offline}\nBRIDGE_PID={bridge_pid}\ncase \"$*\" in\n  *\"-O check\"*) [ -e \"$MASTER\" ] || {{ echo \"Control socket connect: No such file\" >&2; exit 255; }};;\n  *\"-O exit\"*) [ -e \"$MASTER\" ] || {{ echo \"Control socket connect: No such file\" >&2; exit 255; }}; rm -f \"$MASTER\";;\n  *\" -N \"*)\n    [ -e \"$OFFLINE\" ] && {{ echo \"ssh: connect to host {name} port 22: No route to host\" >&2; exit 255; }}\n    echo up > \"$MASTER\";;\n  *)\n    [ -e \"$OFFLINE\" ] && {{ echo \"ssh: connect to host {name} port 22: No route to host\" >&2; exit 255; }}\n    case \"$last\" in\n      *_bridge*) echo $$ > \"$BRIDGE_PID\";;\n    esac\n    exec env -i{env_args} /bin/sh -c \"$last\";;\nesac\n",
+            "#!/bin/sh\nfor last; do :; done\nMASTER={master}\nOFFLINE={offline}\nBRIDGE_PID={bridge_pid}\ncase \"$*\" in\n  *\"-O check\"*) [ -e \"$MASTER\" ] || {{ echo \"Control socket connect: No such file\" >&2; exit 255; }};;\n  *\"-O exit\"*) [ -e \"$MASTER\" ] || {{ echo \"Control socket connect: No such file\" >&2; exit 255; }}; rm -f \"$MASTER\";;\n  *\" -N \"*)\n    [ -e \"$OFFLINE\" ] && {{ echo \"ssh: connect to host {name} port 22: No route to host\" >&2; exit 255; }}\n    echo up > \"$MASTER\";;\n  *)\n    [ -e \"$OFFLINE\" ] && {{ echo \"ssh: connect to host {name} port 22: No route to host\" >&2; exit 255; }}\n    case \"$last\" in\n      *_bridge*) echo $$ > \"$BRIDGE_PID\"; exec env -i{env_args} /bin/sh -c \"exec $last\";;\n      *) exec env -i{env_args} /bin/sh -c \"$last\";;\n    esac;;\nesac\n",
             master = shell_quote(master.to_str().unwrap()),
             offline = shell_quote(offline.to_str().unwrap()),
             bridge_pid = shell_quote(bridge_pid.to_str().unwrap()),
@@ -99,6 +99,7 @@ impl PairedOutpost {
                 .any(|o| o.id == self.id && o.state != "connected")
         });
     }
+
     pub fn disconnect(&self, app: &App, outpost: &mut World) {
         app.take_events::<OutpostsUpdatedMessage>("outposts_updated");
         fs::write(&self.offline, "offline").unwrap();
