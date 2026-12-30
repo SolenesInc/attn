@@ -4,10 +4,10 @@ use attn_rt::golang::quote;
 use super::super::entry::SENT_ALONE;
 use super::super::go_back::{GoBack, Side};
 use super::super::{
-    Add, Answer, Applied, ApprovalChoice, Assistant, Batch, Card, Change, Data, Desired, End,
-    Ending, HANDED_ENTRY, Head, Hold, Input, InputChange, InputState, Kind, Mark as JournalMark,
-    NEWEST, NoMessage, NotRunning, Notice, NoticeEvent, Outcome, PersonWrote, Result, Still, Wait,
-    applied_in_session, conflict, optional_text, replace, sent_alone_end,
+    Add, Answer, Applied, ApprovalChoice, Assistant, Batch, Card, Change, CompactTrigger, Data,
+    Desired, End, Ending, HANDED_ENTRY, Head, Hold, Input, InputChange, InputState, Kind,
+    Mark as JournalMark, NEWEST, NoMessage, NotRunning, Notice, NoticeEvent, Outcome, PersonWrote,
+    Result, Still, Wait, applied_in_session, conflict, optional_text, replace, sent_alone_end,
 };
 use super::{
     Held, InputPlace, InputRow, Kept, Mark, Parked, Placed, Said, SessionRef, Stored, lines_of,
@@ -34,6 +34,11 @@ impl Kept {
         let mut changed = false;
         if let Some(entry) = batch.running {
             self.running(entry).await?;
+        }
+        if let Some(expected_end) = batch.only_when_idle_at
+            && !self.is_at_rest(Some(expected_end)).await?
+        {
+            return Err(conflict("chat is not idle"));
         }
         let head = &mut self.small.head;
         let fails = batch.fails_a_run() && (head.leaving_for.is_none() || batch.stays);
@@ -85,9 +90,43 @@ impl Kept {
                 changed = true;
             }
         }
+        let closes_compact = batch.entries.iter().any(|change| match change {
+            Change::Add(Add {
+                data: Data::End(_), ..
+            }) => true,
+            Change::Set {
+                data: Data::Notice(notice),
+                ..
+            } => {
+                notice.event == NoticeEvent::COMPACTED
+                    || notice.event == NoticeEvent::COMPACTION_FAILED
+            }
+            _ => false,
+        });
         changed |= !batch.entries.is_empty();
         for change in batch.entries {
             self.entry_change(change).await?;
+        }
+        if closes_compact {
+            self.close_open_compacts().await?;
+        }
+        if batch.drop_idle_compact {
+            let stored = self
+                .inputs_where(|_, at| at.state == InputState::STORED)
+                .await?;
+            for mut row in stored {
+                if row.input.compact == CompactTrigger::IDLE {
+                    row.input.state = InputState::WITHDRAWN;
+                    row.ring_settled = true;
+                    self.set_input(row);
+                    changed = true;
+                }
+            }
+        }
+        if let Some(journal) = &batch.journal
+            && journal.host != self.small.head.journal.host
+        {
+            self.close_open_compacts().await?;
         }
         for change in batch.inputs {
             changed |= self.input_change(change, waited).await?;
@@ -110,6 +149,9 @@ impl Kept {
         if !batch.journal_ended.is_empty() {
             self.small.head.still = Still::default();
             changed |= replace(&mut self.small.head.journal_ended, batch.journal_ended);
+            if self.small.head.open_journal().is_none() {
+                self.close_open_compacts().await?;
+            }
         }
         if let Some(state) = batch.state {
             let state = attn_rt::golang::tolerant_text(&state).into();
@@ -179,6 +221,72 @@ impl Kept {
             head.applied.desired_gen = head.desired_gen;
         }
         Ok(changed)
+    }
+
+    pub(in super::super) async fn is_at_rest(&self, expected_end: Option<i64>) -> Result<bool> {
+        let head = &self.small.head;
+        if head.waits_after_failure
+            || head.leaving_for.is_some()
+            || !head.undoes.is_empty()
+            || !self.small.holds.is_empty()
+        {
+            return Ok(false);
+        }
+        if self
+            .inputs
+            .now
+            .values()
+            .any(|place| place.state == InputState::STORED)
+        {
+            return Ok(false);
+        }
+        if self.has_open_run().await? {
+            return Ok(false);
+        }
+        if let Some(expected) = expected_end
+            && self.last_end(Side::Live, NEWEST) != expected
+        {
+            return Ok(false);
+        }
+        Ok(true)
+    }
+
+    async fn close_open_compacts(&mut self) -> Result<()> {
+        if !self.inputs.now.values().any(|place| place.compact_open) {
+            return Ok(());
+        }
+        let open = self.inputs_where(|_, at| at.compact_open).await?;
+        for mut row in open {
+            row.compact_open = false;
+            self.set_input(row);
+        }
+        Ok(())
+    }
+
+    async fn has_open_run(&self) -> Result<bool> {
+        if self.inputs.now.values().any(|place| place.compact_open) {
+            return Ok(true);
+        }
+        let live = self.live();
+        if self.timeline.run_start(&live, NEWEST).is_some() {
+            return Ok(true);
+        }
+        for (&seq, placed) in self.timeline.rows.iter().rev() {
+            if !live.shows(seq, placed) {
+                continue;
+            }
+            match placed.kind {
+                Kind::End => return Ok(false),
+                Kind::Notice => {
+                    if matches!(self.data_of(placed).await?, Data::Notice(notice) if notice.compacting())
+                    {
+                        return Ok(true);
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(false)
     }
 
     async fn running(&self, entry: i64) -> Result<()> {
@@ -442,8 +550,10 @@ impl Kept {
                     row.bot_skills = to.bot_told.skills;
                     row.bot_memory = to.bot_told.memory;
                     row.ring_settled = true;
+                    row.compact_open = !row.input.compact.is_empty();
                 } else {
                     row.ring_settled = row.input.ring.is_none();
+                    row.compact_open = false;
                 }
                 if to.to == InputState::UNSENT {
                     self.give_words_back(&mut row).await?;
@@ -461,6 +571,7 @@ impl Kept {
                 for mut row in carried {
                     row.input.state = InputState::UNSENT;
                     row.ring_settled = row.input.ring.is_none();
+                    row.compact_open = false;
                     self.give_words_back(&mut row).await?;
                     self.set_input(row);
                 }

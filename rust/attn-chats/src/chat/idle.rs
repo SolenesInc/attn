@@ -3,9 +3,9 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use attn_foundation::setting::{self, CHAT_IDLE_COMPACTION};
-use attn_harness::Error;
-use attn_harness::chatlog::{self, Batch, CompactTrigger, Data, End, Input, InputChange};
+use attn_harness::chatlog::{self, Batch, CompactTrigger, Conflict, Data, End, Input, InputChange};
 use attn_harness::harness::{CHAT_COMPACT_TIMER, TurnUse};
+use attn_harness::{Error, cause};
 use attn_rt::CancelCtx;
 use attn_rt::clock::FuncTimer;
 
@@ -146,8 +146,7 @@ impl Chat {
         if head.taken_from(id) || self.leaves_for(&head).is_some() || elsewhere {
             return Ok(IdleRead::default());
         }
-        let stored = self.log.stored().await?;
-        let held = self.log.held().await?;
+        let at_rest = self.log.is_at_rest().await?;
         let mut last = last_idle_end(&self.log).await?;
         if !last.end.harness.is_empty() && last.end.harness != *id {
             return Ok(IdleRead::default());
@@ -164,7 +163,7 @@ impl Chat {
         if mapper.runs_model(&last.end.model, &current) {
             last.end.model.clone_from(&current);
         }
-        let idle = !last.open && stored.is_empty() && held.is_empty() && !switched;
+        let idle = at_rest && !switched;
         Ok(IdleRead {
             facts: IdleFacts {
                 end: last.end,
@@ -248,10 +247,13 @@ impl Chat {
         };
         let batch = Batch {
             inputs: vec![InputChange::Take(Box::new(compact))],
+            only_when_idle_at: Some(read.end_seq),
             ..Batch::default()
         };
         if let Err(err) = self.commit(ctx, batch).await {
-            self.logf(&format!("commit idle compaction: {err}"));
+            if cause::<Conflict>(&*err).is_none() {
+                self.logf(&format!("commit idle compaction: {err}"));
+            }
             return;
         }
         if self

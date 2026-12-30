@@ -147,6 +147,8 @@ struct InputRow {
     /// No agent read it, and the person does not have its words back yet.
     #[serde(default)]
     owes_words: bool,
+    #[serde(default, skip_serializing_if = "is_default")]
+    compact_open: bool,
     bot_routines: Option<i64>,
     bot_skills: Option<i64>,
     bot_memory: Option<i64>,
@@ -388,6 +390,7 @@ struct InputPlace {
     seq: i64,
     state: InputState,
     prompt: String,
+    compact_open: bool,
     goes_back: bool,
     owes_ring: bool,
     owes_words: bool,
@@ -400,6 +403,7 @@ impl InputPlace {
             seq: row.seq,
             state: row.input.state.clone(),
             prompt: row.prompt.clone(),
+            compact_open: row.compact_open,
             goes_back: row.input.go_back.is_some(),
             owes_ring: row.input.ring.is_some() && !row.ring_settled,
             owes_words: row.owes_words,

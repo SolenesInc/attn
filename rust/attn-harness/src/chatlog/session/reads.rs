@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use super::super::go_back::Side;
 use super::super::{
-    Data, Entry, HANDED_ENTRY, Hold, Input, InputState, Kind, Line, NoticeEvent, Outcome,
-    RUN_KINDS, Read, Result, Speech, StepState, from_text,
+    CompactTrigger, Data, Entry, HANDED_ENTRY, Hold, Input, InputState, Kind, Line, NoticeEvent,
+    Outcome, RUN_KINDS, Read, Result, Speech, StepState, from_text,
 };
 use super::{Kept, Placed};
 use crate::RawJson;
@@ -337,7 +337,7 @@ impl Kept {
         Ok(rows
             .into_iter()
             .map(|row| row.input)
-            .filter(|input| !input.compact.is_empty())
+            .filter(|input| input.compact == CompactTrigger::REQUEST)
             .collect())
     }
 

@@ -373,6 +373,10 @@ pub struct Batch {
     pub background: Option<Vec<BackgroundTask>>,
     /// Commits the batch only while this entry begins the open run, or is the open compaction outside a run.
     pub running: Option<i64>,
+    /// Commits the batch only while the chat is at rest at this last end entry.
+    pub only_when_idle_at: Option<i64>,
+    /// Withdraws any stored idle compaction in the same commit.
+    pub drop_idle_compact: bool,
     pub places: Vec<Place>,
     pub ending: Option<Ending>,
     pub still: Option<Still>,
@@ -661,6 +665,12 @@ impl Chat {
 
     pub async fn state(&self) -> Result<Vec<u8>> {
         self.read(async move |kept| Ok(kept.state())).await
+    }
+
+    /// Whether the chat is at rest: no run or compaction open, nothing stored or held, no failure standing, and no switch under way.
+    pub async fn is_at_rest(&self) -> Result<bool> {
+        self.read(async move |kept| kept.is_at_rest(None).await)
+            .await
     }
 
     /// Makes the harness the chat's own, and gives how far the journal of the one it takes the chat from was read. None when

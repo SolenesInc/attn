@@ -838,6 +838,7 @@ impl ChatConversation {
                 ..chatlog::Input::default()
             }])],
             stopped_at: the_persons.then_some(0),
+            drop_idle_compact: true,
             ..Batch::default()
         };
         chat.keep_and_serve(ctx, batch, input.send_anyway).await?;

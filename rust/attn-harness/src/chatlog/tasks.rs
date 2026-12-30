@@ -496,8 +496,8 @@ pub(super) struct Begun {
 struct AgentTask(Drives);
 
 impl AgentTask {
-    /// True when the commit took the task on.
-    async fn commit(&self, run: &Run<Self>, at: Reached, commit: Commit) -> bool {
+    /// Returns whether the commit succeeded and whether it advanced the chat.
+    async fn commit(&self, run: &Run<Self>, at: Reached, commit: Commit) -> (bool, bool) {
         let Commit {
             changes,
             next,
@@ -532,12 +532,13 @@ impl AgentTask {
         });
         let stored = stored.await;
         drop(kept);
+        let ok = stored.is_ok();
         let position = stored.as_ref().ok().and_then(|(_, position)| *position);
         if let Some(position) = position {
             (self.0.shelf.hands().tell)(position);
         }
         let _ = answer.send(stored.map(|(head, _)| head));
-        position.is_some()
+        (ok, position.is_some())
     }
 
     /// Takes steps until one is stored. A drain reads only when it is asked to, also the one that the last daemon left: whoever
@@ -605,10 +606,15 @@ impl AgentTask {
         let mut work = Beside(self.0.runtime.spawn(panics::catch_in(work)));
         let (mut has_stepped, mut reached) = (false, at.offset);
         while let Some(commit) = commits.recv().await {
-            if let Next::GoOn(offset) = commit.next {
+            let next = match commit.next {
+                Next::GoOn(offset) => Some(offset),
+                Next::Done | Next::Failed(_) => None,
+            };
+            let (ok, stepped) = self.commit(run, at, commit).await;
+            if ok && let Some(offset) = next {
                 reached = offset;
             }
-            has_stepped = self.commit(run, at, commit).await;
+            has_stepped |= stepped;
         }
         match (&mut work.0).await {
             Ok(Ok(done)) => done?,

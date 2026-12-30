@@ -3,13 +3,13 @@ use std::sync::Arc;
 use attn_adapters::chatdef::Protocol;
 use attn_foundation::crashpoint;
 use attn_foundation::launchmodel::LaunchModel;
-use attn_harness::Error;
 use attn_harness::chatlog::{
-    self, Add, Applied, Author, BackgroundTask, Batch, Change, Data, Desired, Ending, Head, Hold,
-    Input, InputChange, InputState, MAX_BATCH_LINES, Mark, Next, Outcome, Place, SessionRef,
-    SettleModel, Still, TaskStep, Wait,
+    self, Add, Applied, Author, BackgroundTask, Batch, Change, CompactTrigger, Conflict, Data,
+    Desired, Ending, Head, Hold, Input, InputChange, InputState, MAX_BATCH_LINES, Mark, Next,
+    Outcome, Place, SessionRef, SettleModel, Still, TaskStep, Wait,
 };
 use attn_harness::harness::{self, CompactionResult, ModelCall, TurnUse};
+use attn_harness::{Error, cause};
 use attn_ptyhost::harnesshost::{self, Host, Watch, journal_path, read_exit};
 use attn_rt::{CancelCtx, clock, files, pausepoint};
 use attn_transcript::sessioncost::Observation;
@@ -705,10 +705,8 @@ impl Conn {
         lines: Vec<JournalLine>,
         host_gone: bool,
     ) -> Result<(), Error> {
-        self.chat.sync_desired().await?;
-        let mut step = self.next_step().await?;
         let journaled = lines.last().map(|line| line.end);
-        let (mut passed, mut ended) = (0, false);
+        let (mut passed, mut ended, mut received) = (0, false, Vec::new());
         for JournalLine { at, event, end } in lines {
             let what = match event {
                 JournalEvent::Started { .. } => continue,
@@ -722,19 +720,30 @@ impl Conn {
                     let dir = self.agent.dir();
                     let exit = files::run(move |fs| read_exit(fs, &dir)).await;
                     let stderr = exit.map(|exit| exit.stderr).unwrap_or_default();
+                    let head = self.chat.log.head().await?;
                     Got::Exited(Exit {
                         code,
                         host_gone,
                         stderr,
-                        read: self.read_by_agent(&step.head, passed).await?,
+                        read: self.read_by_agent(&head, passed).await?,
                     })
                 }
             };
             let at = millis_of(clock::process().wall_at(at_millis(at)));
-            step.got.push(Received { end, at, what });
+            received.push(Received { end, at, what });
         }
+        self.chat.sync_desired().await?;
+        let mut step = self.next_step().await?;
+        step.got = received;
         self.mapper.step(&mut step).await?;
-        self.commit(ctx, task, step, journaled, passed, ended).await
+        let drops_idle_compact = moves_idle_compact(&step);
+        match self.commit(ctx, task, step, journaled, passed, ended).await {
+            Err(err) if drops_idle_compact && cause::<Conflict>(&*err).is_some() => {
+                self.mapper = self.chat.mapper();
+                Ok(())
+            }
+            committed => committed,
+        }
     }
 
     async fn next_step(&self) -> Result<Step, Error> {
@@ -827,10 +836,14 @@ impl Conn {
         let stops = (batch.ending.is_some() || was_to_stop) && !ended;
         let next = journaled.unwrap_or(task.from.offset);
         let allowed = self.chat.allowed_in(&batch);
-        let head = task.commit(batch, Next::GoOn(next)).await.map_err(|err| {
-            let to = journaled.unwrap_or(-1);
-            super::doing(format!("chat: commit journal to {to}"), err)
-        })?;
+        let head = match task.commit(batch, Next::GoOn(next)).await {
+            Ok(head) => head,
+            Err(err) => {
+                self.chat.forget_allowed(&allowed);
+                let to = journaled.unwrap_or(-1);
+                return Err(super::doing(format!("chat: commit journal to {to}"), err));
+            }
+        };
         self.chat.forget_allowed(&allowed);
         pausepoint::at(committed).await;
         crashpoint::at(committed).await;
@@ -949,6 +962,16 @@ fn ends_with_usage(change: &Change) -> bool {
         return false;
     };
     end.usage.is_some()
+}
+
+fn moves_idle_compact(step: &Step) -> bool {
+    step.batch.inputs.iter().any(|change| match change {
+        InputChange::Move(to) if to.to == InputState::SENT => step
+            .stored
+            .iter()
+            .any(|input| input.id == to.id && input.compact == CompactTrigger::IDLE),
+        _ => false,
+    })
 }
 
 fn rolls_back_input(change: &InputChange) -> bool {

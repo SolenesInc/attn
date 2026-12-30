@@ -6,11 +6,13 @@ use std::path::Path;
 use std::sync::Arc;
 
 use attn_foundation::launchmodel::LaunchModel;
+use attn_harness::cause;
 use attn_harness::chat_commands::{EffortAvailability, builtin_chat_commands};
 use attn_harness::chatlog::{
     self, Add, Applied, Approval, ApprovalState, Assistant, Attn, Author, Batch, Call, CallInput,
-    Change, Chat, Data, Desired, End, FILE_NAME, Failure, FailureKind, Log, Notice, NoticeEvent,
-    Outcome, Reasoning, Removed, SlashCommand, SlashCommands, ToolKind, User, migrations,
+    Change, Chat, CompactTrigger, Compaction, Conflict, Data, Desired, End, FILE_NAME, Failure,
+    FailureKind, Hold, Input, InputChange, InputState, Log, Move, Notice, NoticeEvent, Outcome,
+    Reasoning, Removed, SlashCommand, SlashCommands, ToolKind, User, migrations,
 };
 use attn_harness::timeline::{Harnesses, Query, read_rows, source};
 use attn_protocol::{ChatFromKind, SessionPlacePicture};
@@ -832,4 +834,291 @@ async fn timeline_projects_builtin_commands_deduplicates_and_stays_quiet_while_i
         !sets_effort,
         "cleared effort must not fall back to stale applied.effort: {cleared_ops}"
     );
+}
+
+#[tokio::test]
+async fn idle_compaction_commits_only_when_idle_and_typed_compact_replaces_it() {
+    let (_folder, log) = new_log();
+    let chat = log.chat("c");
+
+    let idle_input = |id: &str| Input {
+        id: id.into(),
+        compact: CompactTrigger::IDLE,
+        ..Input::default()
+    };
+
+    chat.commit(Batch {
+        entries: vec![Change::Add(Add {
+            id: "u1".into(),
+            data: Data::User(User {
+                text: "hi".into(),
+                at: 1,
+                ..User::default()
+            }),
+        })],
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    assert!(!chat.is_at_rest().await.unwrap());
+    let err = chat
+        .commit(Batch {
+            inputs: vec![InputChange::Take(Box::new(idle_input("idle/open")))],
+            only_when_idle_at: Some(0),
+            ..Batch::default()
+        })
+        .await
+        .unwrap_err();
+    assert!(cause::<Conflict>(&*err).is_some(), "{err}");
+    assert!(chat.stored().await.unwrap().is_empty());
+
+    chat.commit(Batch {
+        entries: vec![
+            Change::Add(Add {
+                id: "e1".into(),
+                data: Data::End(End {
+                    outcome: Outcome::ANSWERED,
+                    at: 2,
+                    ..End::default()
+                }),
+            }),
+            Change::Add(Add {
+                id: "n/c1".into(),
+                data: Data::Notice(Notice {
+                    event: NoticeEvent::COMPACTING,
+                    compaction: Some(Compaction {
+                        trigger: CompactTrigger::REQUEST,
+                        ..Compaction::default()
+                    }),
+                    at: 3,
+                    ..Notice::default()
+                }),
+            }),
+        ],
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    let end1 = chat.last_end().await.unwrap();
+    assert!(!chat.is_at_rest().await.unwrap());
+    let err = chat
+        .commit(Batch {
+            inputs: vec![InputChange::Take(Box::new(idle_input("idle/compacting")))],
+            only_when_idle_at: Some(end1),
+            ..Batch::default()
+        })
+        .await
+        .unwrap_err();
+    assert!(cause::<Conflict>(&*err).is_some(), "{err}");
+
+    chat.commit(Batch {
+        entries: vec![Change::Set {
+            id: "n/c1".into(),
+            data: Data::Notice(Notice {
+                event: NoticeEvent::COMPACTED,
+                compaction: Some(Compaction {
+                    trigger: CompactTrigger::REQUEST,
+                    ..Compaction::default()
+                }),
+                at: 4,
+                ..Notice::default()
+            }),
+        }],
+        hold: vec![Hold {
+            call: "call-1".into(),
+            ..Hold::default()
+        }],
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    assert!(!chat.is_at_rest().await.unwrap());
+    let err = chat
+        .commit(Batch {
+            inputs: vec![InputChange::Take(Box::new(idle_input("idle/held")))],
+            only_when_idle_at: Some(end1),
+            ..Batch::default()
+        })
+        .await
+        .unwrap_err();
+    assert!(cause::<Conflict>(&*err).is_some(), "{err}");
+
+    chat.commit(Batch {
+        released: vec!["call-1".into()],
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    assert!(chat.is_at_rest().await.unwrap());
+    let err = chat
+        .commit(Batch {
+            inputs: vec![InputChange::Take(Box::new(idle_input("idle/stale")))],
+            only_when_idle_at: Some(end1 - 1),
+            ..Batch::default()
+        })
+        .await
+        .unwrap_err();
+    assert!(cause::<Conflict>(&*err).is_some(), "{err}");
+
+    chat.commit(Batch {
+        inputs: vec![InputChange::Take(Box::new(Input {
+            id: "req-compact-sent".into(),
+            compact: CompactTrigger::REQUEST,
+            ..Input::default()
+        }))],
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    chat.commit(Batch {
+        inputs: vec![InputChange::Move(Move {
+            id: "req-compact-sent".into(),
+            to: InputState::SENT,
+            ..Move::default()
+        })],
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    assert!(!chat.is_at_rest().await.unwrap());
+    let err = chat
+        .commit(Batch {
+            inputs: vec![InputChange::Take(Box::new(idle_input("idle/during-sent")))],
+            only_when_idle_at: Some(end1),
+            ..Batch::default()
+        })
+        .await
+        .unwrap_err();
+    assert!(cause::<Conflict>(&*err).is_some(), "{err}");
+
+    chat.commit(Batch {
+        entries: vec![Change::Add(Add {
+            id: "e2".into(),
+            data: Data::End(End {
+                outcome: Outcome::ANSWERED,
+                at: 5,
+                ..End::default()
+            }),
+        })],
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    assert!(chat.is_at_rest().await.unwrap());
+    let end2 = chat.last_end().await.unwrap();
+
+    chat.commit(Batch {
+        inputs: vec![InputChange::Take(Box::new(idle_input("idle/1")))],
+        only_when_idle_at: Some(end2),
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+
+    let err = chat
+        .commit(Batch {
+            inputs: vec![InputChange::Take(Box::new(idle_input("idle/2")))],
+            only_when_idle_at: Some(end2),
+            ..Batch::default()
+        })
+        .await
+        .unwrap_err();
+    assert!(cause::<Conflict>(&*err).is_some(), "{err}");
+
+    chat.commit(Batch {
+        inputs: vec![InputChange::Take(Box::new(Input {
+            id: "msg-1".into(),
+            text: "hello".into(),
+            ..Input::default()
+        }))],
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    let ids: Vec<_> = chat
+        .stored()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|i| i.id)
+        .collect();
+    assert_eq!(ids, vec!["idle/1", "msg-1"]);
+
+    chat.commit(Batch {
+        inputs: vec![InputChange::TakeFirst(vec![Input {
+            id: "req-compact".into(),
+            compact: CompactTrigger::REQUEST,
+            ..Input::default()
+        }])],
+        drop_idle_compact: true,
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    let ids: Vec<_> = chat
+        .stored()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|i| i.id)
+        .collect();
+    assert_eq!(ids, vec!["msg-1", "req-compact"]);
+
+    chat.commit(Batch {
+        inputs: vec![
+            InputChange::Move(Move {
+                id: "msg-1".into(),
+                to: InputState::WITHDRAWN,
+                ..Move::default()
+            }),
+            InputChange::Move(Move {
+                id: "req-compact".into(),
+                to: InputState::WITHDRAWN,
+                ..Move::default()
+            }),
+        ],
+        entries: vec![Change::Add(Add {
+            id: "e3".into(),
+            data: Data::End(End {
+                at: 6,
+                ..End::failed(Failure::new(FailureKind::Unknown, "boom"))
+            }),
+        })],
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    let end3 = chat.last_end().await.unwrap();
+    assert!(!chat.is_at_rest().await.unwrap());
+    let err = chat
+        .commit(Batch {
+            inputs: vec![InputChange::Take(Box::new(idle_input("idle/after-fail")))],
+            only_when_idle_at: Some(end3),
+            ..Batch::default()
+        })
+        .await
+        .unwrap_err();
+    assert!(cause::<Conflict>(&*err).is_some(), "{err}");
+
+    chat.commit(Batch {
+        inputs: vec![
+            InputChange::Take(Box::new(idle_input("idle/queued-after-fail"))),
+            InputChange::Take(Box::new(Input {
+                id: "req-after-fail".into(),
+                compact: CompactTrigger::REQUEST,
+                ..Input::default()
+            })),
+        ],
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    let due_ids: Vec<_> = chat
+        .due()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|i| i.id)
+        .collect();
+    assert_eq!(due_ids, vec!["req-after-fail"]);
 }

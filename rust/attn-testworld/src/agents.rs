@@ -57,6 +57,7 @@ struct State {
     claude_goes_over_to: Option<String>,
     claude_caches: Option<i64>,
     model_answers: Vec<(String, String)>,
+    headless_answers: Vec<(String, VecDeque<Value>)>,
     finished: bool,
     failures: Vec<String>,
 }
@@ -305,6 +306,28 @@ impl Agents {
             .change(|state| state.model_answers.push((words.into(), answer.into())));
     }
 
+    /// Queued raw headless answers for prompts containing `words`, consumed in order.
+    pub fn claude_answers_json(&self, words: &str, answers: Vec<Value>) {
+        self.state.change(|state| {
+            state
+                .headless_answers
+                .push((words.into(), answers.into_iter().collect()));
+        });
+    }
+
+    pub fn await_no_agents_running(&self) {
+        self.state.wait(
+            |state| {
+                format!(
+                    "all stand-in agents to exit (running={}, launching={})",
+                    state.running.len(),
+                    state.launching.len()
+                )
+            },
+            |state| (state.running.is_empty() && state.launching.is_empty()).then_some(()),
+        );
+    }
+
     fn await_chat_read(&self, what: &str, matches: impl Fn(&ChatRead) -> bool) -> String {
         self.state.wait(
             |state| format!("{what}; read so far: {:?}", state.chat_reads),
@@ -509,7 +532,21 @@ fn answer(
         }
         "headless" => {
             let turn: ChatTurn = serde_json::from_value(params).map_err(|err| err.to_string())?;
-            let (answer, goes_over_to, cached) = state.change(|state| {
+            let reply = state.change(|state| {
+                let queued = state
+                    .headless_answers
+                    .iter_mut()
+                    .find(|(words, answers)| turn.prompt.contains(words) && !answers.is_empty())
+                    .and_then(|(_, answers)| answers.pop_front());
+                if let Some(mut reply) = queued {
+                    if let Some(goes) = state.claude_goes_over_to.take()
+                        && let Some(obj) = reply.as_object_mut()
+                    {
+                        obj.insert("goes_over_to".into(), goes.into());
+                    }
+                    state.chat_turns.push(turn);
+                    return reply;
+                }
                 let mut answers = state.model_answers.iter();
                 let answer = answers.find(|(words, _)| turn.prompt.contains(words));
                 let answer = match answer {
@@ -517,16 +554,17 @@ fn answer(
                     None => format!("done: {}", turn.prompt),
                 };
                 state.chat_turns.push(turn);
+                let goes = state.claude_goes_over_to.take().unwrap_or_default();
                 let cached = state.claude_caches.take();
-                (answer, state.claude_goes_over_to.take(), cached)
+                let holds = cached.map_or(Duration::ZERO, |_| Duration::from_hours(1));
+                json!({
+                    "text": answer,
+                    "goes_over_to": goes,
+                    "used": cached.unwrap_or_default(),
+                    "cache_ttl": holds.as_nanos() as u64,
+                })
             });
-            let holds = cached.map_or(Duration::ZERO, |_| Duration::from_hours(1));
-            return Ok(json!({
-                "text": answer,
-                "goes_over_to": goes_over_to.unwrap_or_default(),
-                "used": cached.unwrap_or_default(),
-                "cache_ttl": holds.as_nanos() as u64,
-            }));
+            return Ok(reply);
         }
         "exiting" | "compacted" | "model_discovery" => {}
         _ => {

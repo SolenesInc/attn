@@ -233,6 +233,8 @@ impl BatchAsked {
             out: self.out,
             passed: self.passed,
             places: Vec::new(),
+            only_when_idle_at: None,
+            drop_idle_compact: false,
             ending: None,
             lost_session: String::new(),
             undone: false,

@@ -339,6 +339,11 @@ impl World {
         self.app_with(None)
     }
 
+    pub fn disconnect(&mut self, app: App) {
+        self.apps.retain(|tracked| tracked.address != app.address);
+        app.close();
+    }
+
     pub fn trusted_app(&mut self) -> App {
         let token = Uuid::new_v4().to_string();
         fs::write(self.data().join("browser-host-token"), &token).unwrap();
@@ -541,6 +546,14 @@ impl World {
         self.agents.model_answers(words, answer);
     }
 
+    pub fn claude_answers_json(&self, words: &str, answers: Vec<Value>) {
+        self.agents.claude_answers_json(words, answers);
+    }
+
+    pub fn await_no_agents_running(&self) {
+        self.agents.await_no_agents_running();
+    }
+
     pub fn await_refused_open(&self) {
         self.agents.await_refused_open();
     }
@@ -583,8 +596,17 @@ impl World {
         self.settle();
     }
 
+    /// Moves the daemon's clock without waiting for the daemon to settle (for pause points).
+    pub fn elapse(&self, by: Duration) {
+        self.clock.advance(by);
+    }
+
     pub fn clock_armings(&self) -> u64 {
         self.clock.armings()
+    }
+
+    pub fn await_timer_since(&self, timer: &str, since: u64) {
+        self.clock.await_armed_since(timer, since);
     }
 
     pub fn fire_when_armed(&self, timer: &str, since: u64) {
