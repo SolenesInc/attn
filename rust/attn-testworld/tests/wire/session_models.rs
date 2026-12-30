@@ -9,7 +9,9 @@ use attn_protocol::{
     DocumentRefineResultMessage, LaunchChoices, RetryLaunchMessage, RetryLaunchResultMessage,
     Routine, SessionReopenMessage, SessionReopenResultMessage,
 };
-use attn_testworld::{App, CLAUDE, CODEX, Client, Run, World, queried_session, register_sessions};
+use attn_testworld::{
+    App, CLAUDE, CODEX, Client, OPENCODE, Run, World, queried_session, register_sessions,
+};
 use serde_json::{Value, json};
 
 const DEFAULT: &str = "claude-opus-fake";
@@ -314,6 +316,127 @@ fn a_routine_runs_on_the_model_of_its_bot_after_the_harness_stops_listing_it() {
         Some("claude-haiku-fake"),
         "a later run"
     );
+}
+
+#[test]
+fn a_bots_routines_start_after_its_chat_moves_to_a_harness_without_efforts() {
+    const DEEPSEEK: &str = "opencode/deepseek-v4.1-flash-free";
+    const CODEX_LUNA: &str = "gpt-6-luna";
+
+    let mut w = World::new(&[CLAUDE, OPENCODE, CODEX]);
+    let (app, cli) = (w.app(), w.client());
+    for setting in ["chat_agents_enabled", "modules_enabled", "bots_enabled"] {
+        app.set(setting, "true");
+    }
+    let start = Start {
+        w: &w,
+        app: &app,
+        cli: &cli,
+    };
+    let bot = start.bot();
+    let await_turn_settled = |chat: &str, words: &str| {
+        let mut screen = app.watch_chat(chat);
+        screen.await_row(|row| {
+            row["_tag"] == "assistant"
+                && row["text"]
+                    .as_str()
+                    .is_some_and(|text| text.contains(words))
+        });
+        screen
+            .await_state(|s| s.status == "idle")
+            .model
+            .expect("settled chat model")
+    };
+
+    app.say_to_chat(&bot, "/effort high");
+    let mut bot_screen = app.watch_chat(&bot);
+    bot_screen.await_state(|s| s.model.as_ref().and_then(|m| m.effort.as_deref()) == Some("high"));
+    let claude_routine = start.routine();
+    let on_claude = await_turn_settled(&claude_routine, "Count the till.");
+    assert_eq!(
+        on_claude.effort.as_deref(),
+        Some("high"),
+        "a routine on a harness with efforts keeps the effort the user picked"
+    );
+
+    app.pick_for_chat(&bot, OPENCODE, DEEPSEEK);
+    app.say_to_chat(&bot, "Note the rent cap.");
+    let on_opencode = await_turn_settled(&bot, "Note the rent cap.");
+    assert_eq!(on_opencode.harness, OPENCODE);
+    assert_eq!(on_opencode.model.as_deref(), Some(DEEPSEEK));
+    assert_eq!(
+        on_opencode.effort, None,
+        "a harness without effort pins keeps no effort even when the agent reports thought_level"
+    );
+
+    let made: Routine = cli.run(
+        "routine new",
+        json!({"bot": "Ledger", "name": "Weekly look", "prompt": "Check the notes.", "cron": "0 9 * * 1", "time_zone": "UTC"}),
+    );
+    let weekly = json!({"bot": "Ledger", "routine": made.id.to_string()});
+    let _: Value = cli.run("routine run", weekly.clone());
+    let shown: Routine = cli.run("routine show", weekly);
+    let weekly_chat = shown.session.expect("a session of the new routine");
+    let weekly_model = await_turn_settled(&weekly_chat, "Check the notes.");
+    assert_eq!(weekly_model.harness, OPENCODE);
+    assert_eq!(weekly_model.model.as_deref(), Some(DEEPSEEK));
+    assert_eq!(weekly_model.effort, None);
+
+    let _: Value = cli.run(
+        "routine set",
+        json!({"bot": "Ledger", "routine": "1", "prompt": "Recount the till."}),
+    );
+    let _: Value = cli.run("routine run", json!({"bot": "Ledger", "routine": "1"}));
+    let switched_routine = await_turn_settled(&claude_routine, "Recount the till.");
+    assert_eq!(switched_routine.harness, OPENCODE);
+    assert_eq!(switched_routine.model.as_deref(), Some(DEEPSEEK));
+    assert_eq!(switched_routine.effort, None);
+
+    let refused = app.request(
+        &ChatModelMessage {
+            request_id: "bad-codex-effort".into(),
+            session_id: bot.clone(),
+            harness: Some(CODEX.into()),
+            model: CODEX_LUNA.into(),
+            effort: Some("ultra".into()),
+            ..ChatModelMessage::new()
+        },
+        "chat_result",
+        |told: &ChatResultMessage| told.request_id == "bad-codex-effort",
+    );
+    assert!(
+        !refused.success,
+        "an effort that the chosen model does not list must be refused"
+    );
+
+    let picked = app.request(
+        &ChatModelMessage {
+            request_id: "codex-xhigh".into(),
+            session_id: bot.clone(),
+            harness: Some(CODEX.into()),
+            model: CODEX_LUNA.into(),
+            effort: Some("xhigh".into()),
+            ..ChatModelMessage::new()
+        },
+        "chat_result",
+        |told: &ChatResultMessage| told.request_id == "codex-xhigh",
+    );
+    assert!(picked.success, "{:?}", picked.failure);
+    app.say_to_chat(&bot, "Check codex.");
+    let bot_on_codex = await_turn_settled(&bot, "Check codex.");
+    assert_eq!(bot_on_codex.harness, CODEX);
+    assert_eq!(bot_on_codex.model.as_deref(), Some(CODEX_LUNA));
+    assert_eq!(bot_on_codex.effort.as_deref(), Some("xhigh"));
+
+    let _: Value = cli.run(
+        "routine set",
+        json!({"bot": "Ledger", "routine": "1", "prompt": "Codex recount."}),
+    );
+    let _: Value = cli.run("routine run", json!({"bot": "Ledger", "routine": "1"}));
+    let on_codex = await_turn_settled(&claude_routine, "Codex recount.");
+    assert_eq!(on_codex.harness, CODEX);
+    assert_eq!(on_codex.model.as_deref(), Some(CODEX_LUNA));
+    assert_eq!(on_codex.effort.as_deref(), Some("xhigh"));
 }
 
 #[test]

@@ -473,13 +473,17 @@ impl Daemon {
             true => self.agent_of(&bot.session_id).await,
             false => desired.harness.to_string(),
         };
+        let effort = match self.facts_or_none(&agent, Kind::Chat).options.effort_pin {
+            true => filled(&desired.effort),
+            false => None,
+        };
         let message = SpawnSessionMessage {
             id: session.clone(),
             cwd: self.bot_folder(bot).await,
             profile_id: bot.profile_id.clone(),
             kind: Some(Kind::Chat.as_str().into()),
             agent,
-            effort: filled(&desired.effort),
+            effort,
             cols: 80,
             rows: 24,
             label: Some(name.into()),
@@ -513,8 +517,18 @@ impl Daemon {
                 effort: desired.effort,
             });
         }
-        let (current, wanted) = (chosen.remove(1), chosen.remove(0));
-        if wanted.harness.is_empty() || wanted == current {
+        let (current, mut wanted) = (chosen.remove(1), chosen.remove(0));
+        if wanted.harness.is_empty() {
+            return Ok(());
+        }
+        if !self
+            .facts_or_none(&wanted.harness, Kind::Chat)
+            .options
+            .effort_pin
+        {
+            wanted.effort.clear();
+        }
+        if wanted == current {
             return Ok(());
         }
         self.match_chat_model(ctx, session, wanted.clone()).await?;

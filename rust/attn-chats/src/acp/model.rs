@@ -351,7 +351,10 @@ fn catalog(def: &Definition, said: &Probed) -> Vec<HarnessModel> {
         return Vec::new();
     };
     let current = offered.current(CATEGORY_MODEL);
-    let effort = offered.current(CATEGORY_THOUGHT_LEVEL);
+    let effort = match def.efforts {
+        EffortSource::None => String::new(),
+        _ => offered.current(CATEGORY_THOUGHT_LEVEL),
+    };
     let listed = models.options.iter().map(|model| {
         let levels = said.efforts.get(&model.value);
         let effort_support = match levels.map(Vec::is_empty) {

@@ -148,8 +148,10 @@ func SweptEfforts(agent string) map[string][]string {
 // it, with the thought_level option the sweep's agent answered for that model.
 func (s sweep) on(recorded []map[string]any, runs map[any]string) []any {
 	options := make([]any, 0, len(recorded))
+	hasEffort := false
 	for _, o := range recorded {
 		if option, swept := s[runs["model"]]; o["category"] == "thought_level" && swept {
+			hasEffort = true
 			if option == nil {
 				continue
 			}
@@ -160,6 +162,15 @@ func (s sweep) on(recorded []map[string]any, runs map[any]string) []any {
 			o["currentValue"] = value
 		}
 		options = append(options, o)
+	}
+	if !hasEffort {
+		if option := s[runs["model"]]; option != nil {
+			o := maps.Clone(option)
+			if value := runs["thought_level"]; offersValue(o, value) {
+				o["currentValue"] = value
+			}
+			options = append(options, o)
+		}
 	}
 	return options
 }

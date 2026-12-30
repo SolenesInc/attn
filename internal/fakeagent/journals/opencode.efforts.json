@@ -1,0 +1,97 @@
+{
+  "opencode/big-pickle": null,
+  "opencode/deepseek-v4.1-flash-free": {
+    "id": "effort",
+    "name": "Effort",
+    "description": "Available effort levels for this model",
+    "category": "thought_level",
+    "type": "select",
+    "currentValue": "default",
+    "options": [
+      {
+        "value": "low",
+        "name": "Low"
+      },
+      {
+        "value": "high",
+        "name": "High"
+      },
+      {
+        "value": "max",
+        "name": "Max"
+      },
+      {
+        "value": "default",
+        "name": "Default"
+      }
+    ]
+  },
+  "opencode/flint-40b-free": null,
+  "opencode/hy4-flash-free": {
+    "id": "effort",
+    "name": "Effort",
+    "description": "Available effort levels for this model",
+    "category": "thought_level",
+    "type": "select",
+    "currentValue": "default",
+    "options": [
+      {
+        "value": "none",
+        "name": "None"
+      },
+      {
+        "value": "high",
+        "name": "High"
+      },
+      {
+        "value": "default",
+        "name": "Default"
+      }
+    ]
+  },
+  "opencode/iceman-free": null,
+  "opencode/mimo-v2.6-flash-free": null,
+  "opencode/nemotron-3.5-lightning-free": null,
+  "opencode/nemotron-3.5-super-vl-free": {
+    "id": "effort",
+    "name": "Effort",
+    "description": "Available effort levels for this model",
+    "category": "thought_level",
+    "type": "select",
+    "currentValue": "default",
+    "options": [
+      {
+        "value": "none",
+        "name": "None"
+      },
+      {
+        "value": "minimal",
+        "name": "Minimal"
+      },
+      {
+        "value": "low",
+        "name": "Low"
+      },
+      {
+        "value": "medium",
+        "name": "Medium"
+      },
+      {
+        "value": "high",
+        "name": "High"
+      },
+      {
+        "value": "xhigh",
+        "name": "Xhigh"
+      },
+      {
+        "value": "default",
+        "name": "Default"
+      }
+    ]
+  },
+  "opencode/seaglass-alpha-free": null,
+  "opencode/subq-savant-1.4-free": null,
+  "opencode/tidepool-alpha-free": null,
+  "opencode/tinsel-alpha-free": null
+}

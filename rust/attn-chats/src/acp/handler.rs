@@ -664,8 +664,17 @@ impl<'a> Fx<'a> {
         !self.session.is_empty() && self.waiting(&SETUP_METHODS).is_none()
     }
 
+    fn supports_effort(&self) -> bool {
+        self.h.chat.harness().facts().options.effort_pin
+    }
+
     fn model(&self) -> chatlog::Model {
-        self.config.model(self.h.chat.harness().id())
+        let harness = self.h.chat.harness();
+        let mut model = self.config.model(harness.id());
+        if !self.supports_effort() {
+            model.effort.clear();
+        }
+        model
     }
 
     fn settle_model(&mut self, model: &str, effort: &str, notice: Option<Add>) {
@@ -1395,7 +1404,10 @@ impl<'a> Fx<'a> {
         }
         self.st.set_applied(applied);
         if self.st.desired.model.is_unknown() && !now.id.is_empty() {
-            let effort = or(&self.st.desired.effort, &now.effort).to_string();
+            let effort = match self.supports_effort() {
+                true => or(&self.st.desired.effort, &now.effort).to_string(),
+                false => String::new(),
+            };
             self.settle_model(&now.id, &effort, None);
         }
         Ok(())
@@ -1473,12 +1485,18 @@ impl<'a> Fx<'a> {
             let notice = self.model_notice(at, now.clone(), text);
             self.settle_model(&now.id, &now.effort, notice);
         } else if drift.effort {
-            if self.config.offers(CATEGORY_THOUGHT_LEVEL, &desired.effort) {
+            if self.supports_effort() && self.config.offers(CATEGORY_THOUGHT_LEVEL, &desired.effort)
+            {
                 let set = self.set_option(CATEGORY_THOUGHT_LEVEL, desired.effort);
                 return set.map(Some);
             }
-            let text = format!("{name} offers no effort {} on {}", desired.effort, now.id);
-            let notice = self.model_notice(at, now.clone(), text);
+            let notice = match self.supports_effort() {
+                true => {
+                    let text = format!("{name} offers no effort {} on {}", desired.effort, now.id);
+                    self.model_notice(at, now.clone(), text)
+                }
+                false => None,
+            };
             self.settle_model(&now.id, &now.effort, notice);
         } else if (desired.model.is_unknown() && !now.id.is_empty())
             || (desired.effort.is_empty() && !now.effort.is_empty())
