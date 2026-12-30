@@ -1,0 +1,6 @@
+Run only changed Go tests and directly named script tests in `land`'s gate (Decision D6, seed `s-xs60xh`, plot `s-0rz853`).
+
+- **Go tests in the gate:** removed all `go` lines and empty groups from `scripts/landing-tests`, removed history-based selection (`go tool test-history land` and `select`, `testhistory/select.go`, `recipes.go`, `testworld.go`, `ATTN_LAND_BASELINE` / `--baseline`), and added `go tool test-history changed --main <ref>` using `go/parser` + `go/build` to run only Go tests (and `rust/attn-testworld/tests/wire/` tests) touched by the landing without contacting the history service.
+- **Script tests in the gate:** restricted `script_tests_for` in `scripts/land-gate.sh` to changed files under `scripts/` directly named by a `scripts/*_test.sh` file (no `root/*` or transitive script traversal).
+- **Kept unchanged:** changed-crate Rust/native tests, `check-rust`, `check-native`, generators/linters, Linux clippy for macOS landings, `go tool test-history capture/recover/summary/explain`, flaky-test health/wait rules, and all `testhistory` exports imported by `SolenesInc/attn-test-history`.
+- **100-landing choice proof (`ae6da63c1e~100..ae6da63c1e`):** 0/100 crate mismatches, 0/100 cargo unit differences, Go tests cut from 40 landings (1,164 units) to 17 landings (51 units), script tests cut from 66 landings (262 runs) to 13 landings (26 runs).
