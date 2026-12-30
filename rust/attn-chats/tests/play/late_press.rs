@@ -332,6 +332,12 @@ pub async fn claude_late_model_refusal_replaces_line_sets_pick_failure_and_clear
         tl["state"]["pick_failure"].is_null(),
         "stale model refusal must not set pick_failure: {tl}"
     );
+    let before_cancel_model_notices = tl["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["_tag"] == "notice" && r["event"] == "model")
+        .count();
 
     tell(
         stage,
@@ -360,6 +366,11 @@ pub async fn claude_late_model_refusal_replaces_line_sets_pick_failure_and_clear
         .iter()
         .filter(|r| r["_tag"] == "notice" && r["event"] == "model")
         .collect();
+    assert_eq!(
+        model_notices.len(),
+        before_cancel_model_notices,
+        "cancel-back must hide the optimistic pick notice without adding a replacement: {model_notices:?}"
+    );
     assert!(
         !model_notices.iter().any(|n| n["text"]
             .as_str()
@@ -569,6 +580,12 @@ pub async fn claude_two_step_mode_refusal_restores_once_and_mid_turn_mode_bar_su
         tl["state"]["pick_failure"].is_null(),
         "dismiss(target=pick) must work while working: {tl}"
     );
+    let before_cancel_info_notices = tl["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["_tag"] == "notice" && r["event"] == "info")
+        .count();
 
     tell(
         stage,
@@ -604,6 +621,11 @@ pub async fn claude_two_step_mode_refusal_restores_once_and_mid_turn_mode_bar_su
         .filter(|r| r["_tag"] == "notice" && r["event"] == "info")
         .filter_map(|r| r["text"].as_str())
         .collect();
+    assert_eq!(
+        info_texts.len(),
+        before_cancel_info_notices,
+        "cancel-back must hide the optimistic mode pick notice without adding a replacement: {info_texts:?}"
+    );
     assert!(
         !info_texts
             .iter()
@@ -613,6 +635,79 @@ pub async fn claude_two_step_mode_refusal_restores_once_and_mid_turn_mode_bar_su
     assert!(
         !info_texts.iter().any(|t| t.contains("stale mode err")),
         "stale mode refusal after cancel-back must not add a grey notice: {info_texts:?}"
+    );
+
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "claude", "mode": "accept_edits"}),
+    )
+    .await;
+    let (ae_id, ae_req) = await_control(stage, &mut seen, "set_permission_mode").await;
+    assert_eq!(ae_req["mode"], "acceptEdits");
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "claude", "mode": "yolo"}),
+    )
+    .await;
+    say(stage, control_response_ok(&ae_id)).await;
+    let (stale_bypass_id, stale_bypass_req) =
+        await_control(stage, &mut seen, "set_permission_mode").await;
+    assert_eq!(stale_bypass_req["mode"], "bypassPermissions");
+
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "claude", "mode": "auto"}),
+    )
+    .await;
+    say(
+        stage,
+        control_response_err(&stale_bypass_id, "stale bypass err"),
+    )
+    .await;
+    let (auto_id, auto_req) = await_control(stage, &mut seen, "set_permission_mode").await;
+    assert_eq!(auto_req["mode"], "auto");
+    let before_auto_err = seen;
+    say_step(
+        stage,
+        control_response_err(&auto_id, "auto denied after stale bypass"),
+    )
+    .await;
+    let restore_line = stage.running().unwrap().reads[before_auto_err..]
+        .iter()
+        .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
+        .find(|msg| {
+            msg["type"] == "control_request"
+                && msg["request"]["subtype"] == "set_permission_mode"
+                && msg["request"]["mode"] == "bypassPermissions"
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "stale bypass refusal must not poison mode_tried and block restoring bypassPermissions: {:?}",
+                &stage.running().unwrap().reads[before_auto_err..]
+            )
+        });
+    seen = stage.running().unwrap().reads.len();
+    let restore_id = restore_line["request_id"].as_str().unwrap().to_owned();
+    say_step(stage, control_response_ok(&restore_id)).await;
+    tell(
+        stage,
+        json!({"do": "dismiss", "harness": "claude", "dismissTarget": "pick"}),
+    )
+    .await;
+    let tl = timeline(stage).await;
+    assert!(
+        tl["state"]["pick_failure"].is_null(),
+        "dismiss after restore must clear pick_failure: {tl}"
+    );
+    assert_eq!(tl["state"]["permission"]["mode"], "yolo", "{tl}");
+    assert!(
+        !tl["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|r| r["text"].as_str())
+            .any(|t| t.contains("stale bypass err")),
+        "stale bypass refusal must not add a notice: {tl}"
     );
 
     tell(
@@ -1585,18 +1680,23 @@ pub async fn codex_shared_agent_mode_refusal_reverts_to_current_not_stale_applie
 pub async fn acp_idle_mode_pick_rpc_err_reverts(stage: &mut Stage) {
     start(stage).await;
     stage
-        .tell(json!({"do": "launch", "harness": "opencode", "reason": "start"}))
+        .tell(json!({"do": "launch", "harness": "codex", "reason": "start"}))
         .await;
     tell(
         stage,
-        json!({"do": "mode", "harness": "opencode", "mode": "accept_edits"}),
+        json!({"do": "mode", "harness": "codex", "mode": "accept_edits"}),
+    )
+    .await;
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "codex", "mode": "auto"}),
     )
     .await;
     stage
-        .tell(json!({"do": "deliver", "harness": "opencode", "input": "in-0", "text": "hello"}))
+        .tell(json!({"do": "deliver", "harness": "codex", "input": "in-0", "text": "hello"}))
         .await;
     while stage.running().is_none() {
-        next(stage, "opencode never started").await;
+        next(stage, "codex never started").await;
     }
     let mut seen = 0;
     let config_options = json!([
@@ -1604,18 +1704,18 @@ pub async fn acp_idle_mode_pick_rpc_err_reverts(stage: &mut Stage) {
             "category": "mode",
             "id": "mode",
             "name": "Mode",
-            "currentValue": "build",
+            "currentValue": "workspace-write",
             "options": [
-                {"value": "build", "name": "Build"},
-                {"value": "accept-edits", "name": "Accept edits"}
+                {"value": "workspace-write", "name": "Workspace write"},
+                {"value": "agent", "name": "Agent"}
             ]
         },
         {
             "category": "model",
             "id": "model",
             "name": "Model",
-            "currentValue": "m1",
-            "options": [{"value": "m1", "name": "M1"}]
+            "currentValue": "gpt-6",
+            "options": [{"value": "gpt-6", "name": "GPT 6"}]
         }
     ]);
     let mut mode_refused = false;
@@ -1645,7 +1745,7 @@ pub async fn acp_idle_mode_pick_rpc_err_reverts(stage: &mut Stage) {
                             "result": {
                                 "protocolVersion": 1,
                                 "agentCapabilities": {"loadSession": true},
-                                "agentInfo": {"name": "opencode", "version": "1"}
+                                "agentInfo": {"name": "codex", "version": "1"}
                             }
                         }),
                     )
@@ -1657,13 +1757,13 @@ pub async fn acp_idle_mode_pick_rpc_err_reverts(stage: &mut Stage) {
                         json!({
                             "jsonrpc": "2.0",
                             "id": id,
-                            "result": {"sessionId": "oc-idle-1", "configOptions": config_options}
+                            "result": {"sessionId": "codex-idle-1", "configOptions": config_options}
                         }),
                     )
                     .await;
                 }
                 "session/set_config_option" if msg["params"]["configId"] == "mode" => {
-                    assert_eq!(msg["params"]["value"], "accept-edits", "{msg}");
+                    assert_eq!(msg["params"]["value"], "agent", "{msg}");
                     say_step(
                         stage,
                         json!({
@@ -1682,7 +1782,7 @@ pub async fn acp_idle_mode_pick_rpc_err_reverts(stage: &mut Stage) {
                             "jsonrpc": "2.0",
                             "method": "session/update",
                             "params": {
-                                "sessionId": "oc-idle-1",
+                                "sessionId": "codex-idle-1",
                                 "update": {
                                     "sessionUpdate": "agent_message_chunk",
                                     "content": {"type": "text", "text": "ok"}
@@ -1705,7 +1805,7 @@ pub async fn acp_idle_mode_pick_rpc_err_reverts(stage: &mut Stage) {
     let tl = timeline(stage).await;
     assert_eq!(tl["state"]["pick_failure"]["kind"], "mode_failed", "{tl}");
     assert_eq!(
-        tl["state"]["permission"]["mode"], "yolo",
-        "idle ACP mode pick refused via RPC must revert to yolo: {tl}"
+        tl["state"]["permission"]["mode"], "accept_edits",
+        "idle ACP mode pick refused via RPC must revert to accept_edits, not default yolo: {tl}"
     );
 }

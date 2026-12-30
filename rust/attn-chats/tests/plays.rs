@@ -1399,7 +1399,7 @@ async fn late_press_codex_shared_agent_mode_refusal_reverts_to_current_not_stale
 
 #[tokio::test(flavor = "multi_thread")]
 async fn late_press_acp_idle_mode_pick_rpc_err_reverts() {
-    let mut stage = Stage::new("opencode", None);
+    let mut stage = Stage::new("codex", None);
     play::late_press::acp_idle_mode_pick_rpc_err_reverts(&mut stage).await;
     stage.end().await;
 }
