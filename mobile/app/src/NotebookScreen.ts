@@ -334,6 +334,8 @@ const ItemView = (h: H, palette: Palette, pairingId: string, item: Item, now: nu
                     onInput: (value) => AppMessage.TypedBoardName({ value }),
                   })
                     .prop('autoFocus', true)
+                    .prop('autoCorrect', false)
+                    .prop('spellCheck', false)
                     .prop('returnKeyType', 'done')
                     .on('submit', () => AppMessage.PressedSaveBoardName()),
                   h.view
