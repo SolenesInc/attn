@@ -47,21 +47,24 @@ impl Chat {
     /// Takes the chat to another place when an input waits for that, and says whether one did. The chat has no
     /// agent, and the caller has the state. What cannot be done gives the input's words back to the person.
     pub(super) async fn go_back(self: &Arc<Self>, ctx: &CancelCtx) -> Result<bool, Error> {
+        let mut ran = false;
         loop {
             let head = self.log.head().await?;
             if head.harness != *self.h.id() {
-                return Ok(false);
+                return Ok(ran);
             }
             if !head.undoes.is_empty() {
                 self.outlast(ctx, &head).await?;
                 self.run_go_back(&head.undoes).await?;
+                ran = true;
                 continue;
             }
             let Some(input) = self.log.going_back().await? else {
-                return Ok(false);
+                return Ok(ran);
             };
             self.outlast(ctx, &head).await?;
             self.run_go_back(&input.id).await?;
+            ran = true;
             if self.log.head().await?.undoes.is_empty() {
                 return Ok(true);
             }
@@ -72,12 +75,14 @@ impl Chat {
         let life = self.host().life().ctx();
         let gone = life.wait(self.log.go_back(input, self.clone())).await?;
         let Err(err) = gone else {
+            self.return_words().await;
             return Ok(());
         };
         if is_storage_failure(&err) {
             return Err(err);
         }
         self.logf(&format!("go back: {err}"));
+        self.return_words().await;
         Ok(())
     }
 

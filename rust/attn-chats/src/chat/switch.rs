@@ -93,7 +93,7 @@ impl Harness {
         chat.disarm_compact_timer().await;
         let life = chat.host().life().ctx();
         let Err(err) = chat
-            .start_batch(life, None, Batch::default(), Some(turn))
+            .start_batch(life, None, Batch::default(), Some(turn), false)
             .await
         else {
             return Ok(());

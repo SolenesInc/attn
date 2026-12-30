@@ -425,8 +425,11 @@ impl Kept {
         {
             self.close_open_compacts().await?;
         }
+        let mut go_back_failed = false;
         for change in batch.inputs {
-            changed |= self.input_change(change, waited).await?;
+            changed |= self
+                .input_change(change, waited, &mut go_back_failed)
+                .await?;
         }
         let held_by_agent = match batch.journal_ended.is_empty() {
             true => batch.holding,
@@ -434,6 +437,8 @@ impl Kept {
         };
         if fails {
             self.small.head.failed_after_input = self.last_input_seq();
+        }
+        if fails || go_back_failed {
             let gave_back = self.return_waiting_on_failure(&held_by_agent).await?;
             changed |= gave_back;
             returned_words |= gave_back;
@@ -922,7 +927,12 @@ impl Kept {
         Ok(true)
     }
 
-    async fn input_change(&mut self, change: InputChange, waited: bool) -> Result<bool> {
+    async fn input_change(
+        &mut self,
+        change: InputChange,
+        waited: bool,
+        go_back_failed: &mut bool,
+    ) -> Result<bool> {
         match change {
             InputChange::Take(input) => self.take(*input),
             InputChange::TakeFirst(inputs) => {
@@ -983,6 +993,7 @@ impl Kept {
                 {
                     let failure = Failure::new(FailureKind::AttnFailed, notice.text.clone());
                     self.settle_request_id(&asked.request_id, RequestStatus::Failed, Some(failure));
+                    *go_back_failed = true;
                 }
                 row.input.state = to.to;
                 self.set_input(row);

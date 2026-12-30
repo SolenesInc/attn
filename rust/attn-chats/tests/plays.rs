@@ -1350,6 +1350,36 @@ async fn in_doubt_attnx_non_person_steer_give_up_stops_on_open_before_new_submit
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn failed_go_back_returns_waiting_messages_behind_it() {
+    let mut stage = Stage::new("codex", None);
+    play::in_doubt_steers::failed_go_back_returns_waiting_messages_behind_it(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stop_soon_failure_returns_words_behind_go_back() {
+    let mut stage = Stage::new("codex", None);
+    play::in_doubt_steers::stop_soon_failure_returns_words_behind_go_back(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn keep_and_serve_racing_failed_go_back_starts_no_empty_agent() {
+    let mut stage = Stage::new("codex", None);
+    play::in_doubt_steers::keep_and_serve_racing_failed_go_back_starts_no_empty_agent(&mut stage)
+        .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn undoes_recovery_after_given_up_go_back_starts_no_empty_agent() {
+    let mut stage = Stage::new("codex", None);
+    play::in_doubt_steers::undoes_recovery_after_given_up_go_back_starts_no_empty_agent(&mut stage)
+        .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn late_press_claude_model_refusal_replaces_line_sets_pick_failure_and_clears() {
     let mut stage = Stage::new("claude", None);
     play::late_press::claude_late_model_refusal_replaces_line_sets_pick_failure_and_clears(

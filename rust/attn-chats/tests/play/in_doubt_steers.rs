@@ -2345,3 +2345,600 @@ pub async fn attnx_non_person_steer_give_up_stops_on_open_before_new_submit(stag
         "stop on open must precede submitting stored bot steer under new request id: {reads:?}"
     );
 }
+
+async fn codex_two_turns_for_go_back(stage: &mut Stage) {
+    stage.sees_rests = true;
+    stage.again(None).await;
+    stage
+        .tell(json!({"do": "launch", "harness": "codex", "reason": "start"}))
+        .await;
+    stage
+        .tell(json!({"do": "deliver", "harness": "codex", "input": "in-0", "text": "first"}))
+        .await;
+    while stage.running().is_none() {
+        next(stage, "codex never started").await;
+    }
+
+    let config_options = json!([
+        {
+            "category": "mode",
+            "id": "mode",
+            "name": "Mode",
+            "currentValue": "workspace-write",
+            "options": [
+                {"value": "workspace-write", "name": "Workspace write"},
+                {"value": "agent", "name": "Agent"}
+            ]
+        },
+        {
+            "category": "model",
+            "id": "model",
+            "name": "Model",
+            "currentValue": "gpt-6",
+            "options": [{"value": "gpt-6", "name": "GPT 6"}]
+        }
+    ]);
+    let mut seen = 0;
+    let mut first_done = false;
+    while !first_done {
+        let reads: Vec<String> = stage.running().unwrap().reads[seen..].to_vec();
+        if reads.is_empty() {
+            next(stage, "codex first prompt never arrived").await;
+            continue;
+        }
+        seen += reads.len();
+        for raw in reads {
+            let Ok(msg) = serde_json::from_str::<Value>(&raw) else {
+                continue;
+            };
+            let Some(method) = msg["method"].as_str() else {
+                continue;
+            };
+            let id = msg["id"].clone();
+            match method {
+                "initialize" => {
+                    say(
+                        stage,
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": {
+                                "protocolVersion": 1,
+                                "agentCapabilities": {"loadSession": true},
+                                "agentInfo": {"name": "codex", "version": "1"}
+                            }
+                        }),
+                    )
+                    .await;
+                }
+                "session/new" => {
+                    say(
+                        stage,
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": {"sessionId": "codex-gb-1", "configOptions": config_options}
+                        }),
+                    )
+                    .await;
+                }
+                "session/prompt" => {
+                    say(
+                        stage,
+                        json!({
+                            "jsonrpc": "2.0",
+                            "method": "session/update",
+                            "params": {
+                                "sessionId": "codex-gb-1",
+                                "update": {
+                                    "sessionUpdate": "agent_message_chunk",
+                                    "content": {"type": "text", "text": "reply one"}
+                                }
+                            }
+                        }),
+                    )
+                    .await;
+                    say(
+                        stage,
+                        json!({"jsonrpc": "2.0", "id": id, "result": {"stopReason": "end_turn"}}),
+                    )
+                    .await;
+                    first_done = true;
+                }
+                _ => {}
+            }
+        }
+    }
+    while rows_of(stage, "end") < 1 {
+        next(stage, "first codex turn never ended").await;
+    }
+
+    stage
+        .tell(json!({"do": "deliver", "harness": "codex", "input": "in-1", "text": "second"}))
+        .await;
+    let second_prompt_id = loop {
+        let reads: Vec<String> = stage.running().unwrap().reads[seen..].to_vec();
+        if reads.is_empty() {
+            next(stage, "second codex prompt never arrived").await;
+            continue;
+        }
+        seen += reads.len();
+        if let Some(msg) = reads
+            .iter()
+            .filter_map(|r| serde_json::from_str::<Value>(r).ok())
+            .find(|m| m["method"] == "session/prompt")
+        {
+            break msg["id"].clone();
+        }
+    };
+    say_batch(
+        stage,
+        &[
+            json!({
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                    "sessionId": "codex-gb-1",
+                    "update": {
+                        "sessionUpdate": "cursor_update",
+                        "cursorId": "cur-after-first",
+                        "capabilities": {"rewind": {}}
+                    }
+                }
+            }),
+            json!({
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                    "sessionId": "codex-gb-1",
+                    "update": {
+                        "sessionUpdate": "agent_message_chunk",
+                        "content": {"type": "text", "text": "reply two"}
+                    }
+                }
+            }),
+            json!({"jsonrpc": "2.0", "id": second_prompt_id, "result": {"stopReason": "end_turn"}}),
+        ],
+    )
+    .await;
+    while rows_of(stage, "end") < 2 {
+        next(stage, "second codex turn never ended").await;
+    }
+    let settled = stage.position();
+    assert!(stage.rests(settled).await, "daemon died before go-back");
+}
+
+pub async fn failed_go_back_returns_waiting_messages_behind_it(stage: &mut Stage) {
+    codex_two_turns_for_go_back(stage).await;
+
+    let before_rewind = stage.started();
+    let gb_answer = stage
+        .tell(json!({
+            "do": "deliver",
+            "harness": "codex",
+            "input": "in-gb",
+            "request": "req-gb",
+            "place": "in-0",
+            "text": "new branch"
+        }))
+        .await
+        .expect("daemon died on go-back");
+    assert_eq!(
+        gb_answer["gives"][0], 1,
+        "go-back must be admitted: {gb_answer}"
+    );
+
+    let follow_answer = stage
+        .tell(json!({
+            "do": "deliver",
+            "harness": "codex",
+            "input": "in-after",
+            "request": "req-after",
+            "text": "follow-up on new branch"
+        }))
+        .await
+        .expect("daemon died on follow-up message");
+    assert_eq!(
+        follow_answer["gives"][0], 1,
+        "follow-up message behind go-back must be admitted: {follow_answer}"
+    );
+
+    stage.replies = Some(|line| match line["method"].as_str() {
+        Some("session/rewind") => Some(json!({
+            "jsonrpc": "2.0",
+            "id": line["id"],
+            "error": {"code": -32603, "message": "rewind refused"},
+        })),
+        _ => super::accounts::ready(line),
+    });
+    exit_agent(stage, 0).await;
+
+    while rows_of(stage, "notice") == 0 || returned_words(stage).is_empty() {
+        next(
+            stage,
+            "stay/<id> notice and returned words never arrived after failed go-back",
+        )
+        .await;
+    }
+    stage.replies = None;
+    let settled = stage.position();
+    assert!(
+        stage.rests(settled).await,
+        "daemon died before resting after failed go-back"
+    );
+
+    assert_eq!(
+        stage.started(),
+        before_rewind + 1,
+        "failed go-back must not start an agent on the old branch for messages queued behind it"
+    );
+    let follow_state: String = stage
+        .db()
+        .query_row("SELECT state FROM input WHERE id = 'in-after'", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(
+        follow_state, "unsent",
+        "message queued behind failed go-back must be moved to unsent in the same commit"
+    );
+    assert_eq!(
+        returned_words(stage),
+        ["follow-up on new branch"],
+        "message queued behind failed go-back must come back as returned words"
+    );
+    let stay = stage.newest("notice");
+    assert!(
+        stay["text"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("The chat did not go on from there"),
+        "expected stay notice, got {stay}"
+    );
+    assert_eq!(
+        stay["withdrawn"][0]["text"], "new branch",
+        "go-back's own message must still come back in stay/<id>: {stay}"
+    );
+}
+
+struct GatedRefusingHost {
+    socket: String,
+    serves: JoinHandle<()>,
+}
+
+impl GatedRefusingHost {
+    fn instead_of(
+        socket: String,
+        mut release: tokio::sync::watch::Receiver<bool>,
+    ) -> GatedRefusingHost {
+        std::fs::rename(&socket, format!("{socket}.away")).unwrap();
+        let host = UnixListener::bind(&socket).unwrap();
+        let serves = tokio::spawn(async move {
+            while let Ok((connection, _)) = host.accept().await {
+                let mut wait = release.clone();
+                tokio::spawn(async move {
+                    use tokio::io::AsyncBufReadExt;
+                    let (asks, mut answers) = connection.into_split();
+                    let mut asks = tokio::io::BufReader::new(asks).lines();
+                    while let Ok(Some(asked)) = asks.next_line().await {
+                        let _ = wait.wait_for(|go| *go).await;
+                        let asked: Value = serde_json::from_str(&asked).unwrap();
+                        let why =
+                            json!({"code": "io_error", "message": "the agent cannot be stopped"});
+                        let refused =
+                            json!({"type": "res", "id": asked["id"], "ok": false, "error": why});
+                        if answers
+                            .write_all(format!("{refused}\n").as_bytes())
+                            .await
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
+                });
+            }
+            let _ = &mut release;
+        });
+        GatedRefusingHost { socket, serves }
+    }
+}
+
+impl Drop for GatedRefusingHost {
+    fn drop(&mut self) {
+        self.serves.abort();
+        std::fs::rename(format!("{}.away", self.socket), &self.socket).unwrap();
+    }
+}
+
+pub async fn stop_soon_failure_returns_words_behind_go_back(stage: &mut Stage) {
+    codex_two_turns_for_go_back(stage).await;
+
+    let (release_tx, release_rx) = tokio::sync::watch::channel(false);
+    let _refusing = GatedRefusingHost::instead_of(socket_of(stage), release_rx);
+
+    let gb_answer = stage
+        .tell(json!({
+            "do": "deliver",
+            "harness": "codex",
+            "input": "in-gb",
+            "request": "req-gb",
+            "place": "in-0",
+            "text": "new branch"
+        }))
+        .await
+        .expect("daemon died on go-back");
+    assert_eq!(gb_answer["gives"][0], 1, "{gb_answer}");
+
+    let follow_answer = stage
+        .tell(json!({
+            "do": "deliver",
+            "harness": "codex",
+            "input": "in-after",
+            "request": "req-after",
+            "text": "stranded behind stop_soon"
+        }))
+        .await
+        .expect("daemon died on follow-up");
+    assert_eq!(follow_answer["gives"][0], 1, "{follow_answer}");
+
+    let _ = release_tx.send(true);
+
+    while rows_of(stage, "notice") == 0 {
+        next(stage, "stay_after notice never arrived").await;
+    }
+    let settled = stage.position();
+    assert!(
+        stage.rests(settled).await,
+        "daemon died before resting after stop_soon failure"
+    );
+
+    let follow_state: String = stage
+        .db()
+        .query_row("SELECT state FROM input WHERE id = 'in-after'", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(follow_state, "unsent");
+    assert_eq!(
+        returned_words(stage),
+        ["stranded behind stop_soon"],
+        "stay_after must return queued person words after moving them to unsent"
+    );
+}
+
+pub async fn keep_and_serve_racing_failed_go_back_starts_no_empty_agent(stage: &mut Stage) {
+    codex_two_turns_for_go_back(stage).await;
+    exit_agent(stage, 0).await;
+    while stage.running().is_some() {
+        next(stage, "resting codex never exited").await;
+    }
+    let settled = stage.position();
+    assert!(stage.rests(settled).await, "daemon died after idle exit");
+
+    let before_rewind = stage.started();
+    let journal_before_rewind = stage
+        .tell(json!({"do": "at"}))
+        .await
+        .expect("daemon died reading position before rewind")["gives"][3]
+        .as_str()
+        .unwrap()
+        .to_string();
+    stage.replies = Some(|line| match line["method"].as_str() {
+        Some("session/rewind") => None,
+        _ => super::accounts::ready(line),
+    });
+
+    let gb_order = json!({
+        "do": "deliver",
+        "harness": "codex",
+        "input": "in-gb",
+        "request": "req-gb",
+        "place": "in-0",
+        "text": "new branch",
+        "later": true
+    });
+    let gb_id = stage.send(gb_order.clone()).await;
+
+    let rewind_id = loop {
+        if let Some(id) = stage.programs.iter().skip(before_rewind).find_map(|p| {
+            p.reads.iter().find_map(|raw| {
+                let msg: Value = serde_json::from_str(raw).ok()?;
+                (msg["method"] == "session/rewind").then(|| msg["id"].clone())
+            })
+        }) {
+            break id;
+        }
+        next(stage, "session/rewind request never arrived").await;
+    };
+
+    let pos_before_follow = stage.position();
+    let follow_order = json!({
+        "do": "deliver",
+        "harness": "codex",
+        "input": "in-after",
+        "request": "req-after",
+        "text": "follow-up racing failed go-back",
+        "later": true
+    });
+    let follow_id = stage.send(follow_order.clone()).await;
+    let waited = stage
+        .tell(json!({"do": "wait", "position": pos_before_follow}))
+        .await
+        .expect("daemon died waiting for racing follow-up commit");
+    assert!(
+        waited["err"].is_null(),
+        "waiting for racing follow-up commit failed: {waited}"
+    );
+
+    let err_reply = format!(
+        "{}\n",
+        json!({
+            "write": format!(
+                "{}\n",
+                json!({
+                    "jsonrpc": "2.0",
+                    "id": rewind_id,
+                    "error": {"code": -32603, "message": "rewind refused"},
+                })
+            )
+        })
+    );
+    let helper = stage
+        .programs
+        .iter_mut()
+        .skip(before_rewind)
+        .find(|p| p.is_asked)
+        .expect("rewind helper program");
+    helper.says.write_all(err_reply.as_bytes()).await.unwrap();
+
+    let gb_answer = stage
+        .answer_to(gb_id, &gb_order)
+        .await
+        .expect("daemon died on go-back");
+    assert_eq!(gb_answer["gives"][0], 1, "{gb_answer}");
+    let follow_answer = stage
+        .answer_to(follow_id, &follow_order)
+        .await
+        .expect("daemon died on racing follow-up");
+    assert_eq!(follow_answer["gives"][0], 1, "{follow_answer}");
+
+    while rows_of(stage, "notice") == 0 || returned_words(stage).is_empty() {
+        next(
+            stage,
+            "stay notice and returned words never arrived after racing go-back",
+        )
+        .await;
+    }
+    stage.replies = None;
+    let settled = stage.position();
+    assert!(
+        stage.rests(settled).await,
+        "daemon died before resting after racing go-back"
+    );
+
+    let journal_after = stage
+        .tell(json!({"do": "at"}))
+        .await
+        .expect("daemon died reading position after racing go-back")["gives"][3]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(
+        journal_after, journal_before_rewind,
+        "keep_and_serve racing a failed go-back must not start a new empty agent journal"
+    );
+    assert_eq!(
+        stage.started(),
+        before_rewind + 1,
+        "keep_and_serve racing a failed go-back must not start an empty idle agent"
+    );
+    assert_eq!(returned_words(stage), ["follow-up racing failed go-back"]);
+}
+
+pub async fn undoes_recovery_after_given_up_go_back_starts_no_empty_agent(stage: &mut Stage) {
+    codex_two_turns_for_go_back(stage).await;
+    exit_agent(stage, 0).await;
+    while stage.running().is_some() {
+        next(stage, "resting codex never exited").await;
+    }
+    let settled = stage.position();
+    assert!(stage.rests(settled).await, "daemon died after idle exit");
+
+    stage.replies = Some(|line| match line["method"].as_str() {
+        Some("session/rewind") => Some(json!({
+            "jsonrpc": "2.0",
+            "id": line["id"],
+            "error": {"code": -32603, "message": "rewind refused"},
+        })),
+        _ => super::accounts::ready(line),
+    });
+    stage.env.push(("ATTN_CRASH_AT", "chat-coming-back".into()));
+    stage.again(None).await;
+
+    let gb_answer = stage
+        .tell(json!({
+            "do": "deliver",
+            "harness": "codex",
+            "input": "in-gb",
+            "request": "req-gb",
+            "place": "in-0",
+            "text": "new branch"
+        }))
+        .await;
+    let _ = gb_answer;
+    while !stage.gone {
+        next(stage, "daemon never crashed at chat-coming-back (1)").await;
+    }
+    for attempt in 2..=5 {
+        stage.again(None).await;
+        while !stage.gone {
+            next(
+                stage,
+                &format!("daemon never crashed at chat-coming-back ({attempt})"),
+            )
+            .await;
+        }
+    }
+
+    stage.env.retain(|(k, _)| *k != "ATTN_CRASH_AT");
+    stage.replies = Some(super::accounts::ready);
+    let before_recovery = stage.started();
+    stage.again(None).await;
+
+    while rows_of(stage, "notice") == 0 {
+        next(stage, "given-up go-back notice never appeared").await;
+    }
+    let settled = stage.position();
+    assert!(
+        stage.rests(settled).await,
+        "daemon died before resting after undoes recovery"
+    );
+    let journal_before_reload = stage
+        .tell(json!({"do": "at"}))
+        .await
+        .expect("daemon died reading position before reload")["gives"][3]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let reloaded = stage
+        .tell(json!({"do": "launch", "harness": "codex", "reason": "reload"}))
+        .await
+        .expect("daemon died on reload after given-up go-back");
+    assert!(reloaded["err"].is_null(), "reload failed: {reloaded}");
+    stage.replies = None;
+    let settled = stage.position();
+    assert!(
+        stage.rests(settled).await,
+        "daemon died before resting after reload clears head.undoes"
+    );
+    let journal_after_reload = stage
+        .tell(json!({"do": "at"}))
+        .await
+        .expect("daemon died reading position after reload")["gives"][3]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(
+        journal_after_reload, journal_before_reload,
+        "clearing head.undoes in go_back must not start a new empty agent journal"
+    );
+
+    let agents_started_after_recovery = stage
+        .programs
+        .iter()
+        .skip(before_recovery)
+        .filter(|p| !p.is_asked)
+        .count();
+    assert_eq!(
+        agents_started_after_recovery, 0,
+        "finishing head.undoes on recovery must not start an empty idle agent"
+    );
+    let gb_state: String = stage
+        .db()
+        .query_row("SELECT state FROM input WHERE id = 'in-gb'", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(gb_state, "withdrawn");
+}

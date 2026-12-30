@@ -268,7 +268,7 @@ impl Harness {
                 })));
         }
         let started = match off {
-            Ok(()) => chat.start_batch(ctx, Some(&req), first, None).await,
+            Ok(()) => chat.start_batch(ctx, Some(&req), first, None, false).await,
             off => off,
         };
         match started {
@@ -816,7 +816,7 @@ impl ChatConversation {
             })));
         if ring {
             chat.beside.drop_question(GOT_MESSAGE);
-            chat.start_batch(ctx, None, batch, None).await?;
+            chat.start_batch(ctx, None, batch, None, false).await?;
             chat.disarm_compact_timer().await;
             Ok(self.taken(took))
         } else {
@@ -966,7 +966,7 @@ impl Chat {
             return Ok(outcome);
         }
         self.disarm_compact_timer().await;
-        let _ = self.serve(ctx).await;
+        let _ = self.serve_stored(ctx).await;
         Ok(outcome)
     }
 

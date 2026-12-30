@@ -408,7 +408,8 @@ impl Chat {
     }
 
     async fn start(self: &Arc<Self>, ctx: &CancelCtx) -> Result<(), Error> {
-        self.start_batch(ctx, None, Batch::default(), None).await
+        self.start_batch(ctx, None, Batch::default(), None, false)
+            .await
     }
 
     /// Commits the batch and has an agent serve the chat's stored inputs: the one that runs, or a new one. A chat that leaves
@@ -419,6 +420,7 @@ impl Chat {
         launch: Option<&LaunchRequest>,
         extra: Batch,
         turn: Option<PickTurn>,
+        need_stored: bool,
     ) -> Result<(), Error> {
         let mut state = self.state.lock().await;
         if state.closing {
@@ -455,7 +457,8 @@ impl Chat {
             }
             return self.park(&mut state, turn).await;
         }
-        if turned && extra.inputs.is_empty() && self.log.stored().await?.is_empty() {
+        if (turned || need_stored) && extra.inputs.is_empty() && self.log.stored().await?.is_empty()
+        {
             return Ok(());
         }
         if !self.hold(&head).await? {
@@ -685,13 +688,15 @@ impl Chat {
     }
 
     /// Gives the words back that wait to go on from another place, as the agent does not make room for that.
-    async fn stay_after(&self, why: &str) {
+    async fn stay_after(self: &Arc<Self>, why: &str) {
         let Ok(Some(input)) = self.log.going_back().await else {
             return;
         };
         if let Err(err) = self.log.commit(stays(&input, why, self.now())).await {
             self.logf(&format!("give back the words of its go-back: {err}"));
+            return;
         }
+        self.return_words().await;
     }
 
     /// The end of the chat's newest run, when it ended because that agent was given up. One that had nothing to do ends no run.
@@ -1907,12 +1912,27 @@ impl Chat {
         self.serve_in_turn(ctx, None).await
     }
 
+    async fn serve_stored(self: &Arc<Self>, ctx: &CancelCtx) -> Result<(), Error> {
+        self.serve_for(ctx, None, true).await
+    }
+
     async fn serve_in_turn(
         self: &Arc<Self>,
         ctx: &CancelCtx,
         turn: Option<PickTurn>,
     ) -> Result<(), Error> {
-        let started = self.start_batch(ctx, None, Batch::default(), turn).await;
+        self.serve_for(ctx, turn, false).await
+    }
+
+    async fn serve_for(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        turn: Option<PickTurn>,
+        need_stored: bool,
+    ) -> Result<(), Error> {
+        let started = self
+            .start_batch(ctx, None, Batch::default(), turn, need_stored)
+            .await;
         if let Err(reason) = &started {
             self.logf(&format!("start its agent: {reason}"));
             if ctx.err().is_some() {
@@ -2038,7 +2058,7 @@ impl Chat {
                 .then(|| AdmitRequest::done(request, RequestCommand::Continue)),
             ..Batch::default()
         };
-        match self.start_batch(ctx, None, extra, None).await {
+        match self.start_batch(ctx, None, extra, None, false).await {
             Ok(()) => self.report_started().await,
             Err(err) if cause::<Conflict>(&*err).is_some() => {
                 self.refuse_request(
