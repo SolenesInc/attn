@@ -1658,8 +1658,9 @@ value = { "file?" = "file", "folder?" = "folder" }
     let missing_machine = br#"{"file":{"attn":"file","path":"/tmp/a.mp4"}}"#;
     assert!(ev.check_value(Some(missing_machine)).is_err());
     let extra_field =
-        br#"{"file":{"attn":"file","path":"/tmp/a.mp4","machine":"m-home","extra":1}}"#;
-    assert!(ev.check_value(Some(extra_field)).is_err());
+        br#"{"file":{"attn":"file","path":"/tmp/a.mp4","machine":"m-home","label":"x"}}"#;
+    ev.check_value(Some(extra_field))
+        .expect("extra fields on a tagged value are kept");
 }
 
 #[test]
@@ -1767,10 +1768,10 @@ args = { batch = [{ clip = "file" }] }
 fn tagged_values_parse_stamp_collect_and_rekey_without_guessing_untagged_fields() {
     let mut data = modules::decode_value(
         br#"{
-            "fresh": {"attn": "file", "path": "/tmp/a/../b.mp4"},
+            "fresh": {"attn": "file", "path": "/tmp/a/../b.mp4", "label": "take 1"},
             "kept": {"attn": "folder", "path": "/srv/out", "machine": "m-home"},
             "untagged": {"path": "/api", "machine": "m-old"},
-            "nested": [{"attn": "file", "path": "/srv/c.mp4", "machine": "m-old"}]
+            "nested": [{"attn": "file", "path": "/srv/c.mp4", "machine": "m-old", "note": "keep"}]
         }"#,
     )
     .expect("json");
@@ -1780,10 +1781,10 @@ fn tagged_values_parse_stamp_collect_and_rekey_without_guessing_untagged_fields(
     assert_eq!(
         kept(&data),
         json!({
-            "fresh": {"attn": "file", "machine": "m-studio", "path": "/tmp/b.mp4"},
+            "fresh": {"attn": "file", "label": "take 1", "machine": "m-studio", "path": "/tmp/b.mp4"},
             "kept": {"attn": "folder", "machine": "m-home", "path": "/srv/out"},
             "untagged": {"path": "/api", "machine": "m-old"},
-            "nested": [{"attn": "file", "machine": "m-old", "path": "/srv/c.mp4"}]
+            "nested": [{"attn": "file", "machine": "m-old", "note": "keep", "path": "/srv/c.mp4"}]
         })
     );
 
@@ -1804,10 +1805,10 @@ fn tagged_values_parse_stamp_collect_and_rekey_without_guessing_untagged_fields(
     assert_eq!(
         kept(&data),
         json!({
-            "fresh": {"attn": "file", "machine": "m-studio", "path": "/tmp/b.mp4"},
+            "fresh": {"attn": "file", "label": "take 1", "machine": "m-studio", "path": "/tmp/b.mp4"},
             "kept": {"attn": "folder", "machine": "m-home", "path": "/srv/out"},
             "untagged": {"path": "/api", "machine": "m-old"},
-            "nested": [{"attn": "file", "machine": "m-new", "path": "/srv/c.mp4"}]
+            "nested": [{"attn": "file", "machine": "m-new", "note": "keep", "path": "/srv/c.mp4"}]
         })
     );
 }
