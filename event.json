@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: testworld tests move on before a fired timer is handled (macOS)",
+  "at": "2026-12-30T23:40:50.503Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52839611179"
+}
