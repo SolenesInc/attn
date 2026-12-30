@@ -455,6 +455,18 @@ pub fn instance_origin_worktree(fs: &Fs, data_dir: &str) -> String {
     worktree.trim().to_string()
 }
 
+pub fn routing_env(fs: &Fs, data_dir: &str) -> [String; 7] {
+    [
+        format!("ATTN_DATA_DIR={data_dir}"),
+        format!("ATTN_INSTANCE={}", instance()),
+        format!("ATTN_DB_PATH={}", db_path()),
+        format!("ATTN_SOCKET_PATH={}", socket_path()),
+        format!("ATTN_WS_PORT={}", ws_port(fs)),
+        format!("ATTN_CONFIG_PATH={}", config_path()),
+        format!("ATTN_PLUGIN_DIR={}", plugin_dir()),
+    ]
+}
+
 pub fn session_marker_env(fs: &Fs, data_dir: &str) -> [String; 2] {
     let or_given = |path: &str| canonical_runtime_path(fs, path).unwrap_or_else(|_| path.into());
     let binary = executable().unwrap_or_default();

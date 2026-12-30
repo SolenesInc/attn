@@ -527,21 +527,15 @@ impl Daemon {
         errors: Stdio,
     ) -> Result<(LocalProcess, ChildStdout), NoStart> {
         let attn = files::outside(active_attn_executable).await;
-        let ws_port = files::run(config::ws_port).await;
         let data_dir = self.data_root.to_string_lossy().into_owned();
+        let routing = files::run(move |fs| config::routing_env(fs, &data_dir)).await;
         let mut extra = vec![
             format!("ATTN_MODULE={}", key.module),
             format!("ATTN_MODULE_PROGRAM={}", key.program),
             format!("ATTN_MODULE_FILES={kept}"),
             format!("ATTN_MODULE_PROFILE={}", key.profile),
-            format!("ATTN_DATA_DIR={data_dir}"),
-            format!("ATTN_INSTANCE={}", config::instance()),
-            format!("ATTN_DB_PATH={}", config::db_path()),
-            format!("ATTN_SOCKET_PATH={}", config::socket_path()),
-            format!("ATTN_WS_PORT={ws_port}"),
-            format!("ATTN_CONFIG_PATH={}", config::config_path()),
-            format!("ATTN_PLUGIN_DIR={}", config::plugin_dir()),
         ];
+        extra.extend(routing);
         if !attn.is_empty() {
             extra.push(format!("ATTN_WRAPPER_PATH={attn}"));
         }

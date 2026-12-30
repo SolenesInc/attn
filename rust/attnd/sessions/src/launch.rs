@@ -96,17 +96,8 @@ pub fn register(f: &mut Features) {
 
 /// What tells the attn commands in a terminal which daemon and data they belong to.
 pub fn spawn_routing_env(fs: &Fs, data_dir: &str) -> Vec<String> {
-    let routes = [
-        ("ATTN_INSTANCE", config::instance()),
-        ("ATTN_DB_PATH", config::db_path()),
-        ("ATTN_SOCKET_PATH", config::socket_path()),
-        ("ATTN_WS_PORT", config::ws_port(fs)),
-        ("ATTN_CONFIG_PATH", config::config_path()),
-        ("ATTN_PLUGIN_DIR", config::plugin_dir()),
-    ];
     let mut env = config::session_marker_env(fs, data_dir).to_vec();
-    env.push(format!("ATTN_DATA_DIR={data_dir}"));
-    env.extend(routes.map(|(name, value)| format!("{name}={value}")));
+    env.extend(config::routing_env(fs, data_dir));
     env
 }
 
