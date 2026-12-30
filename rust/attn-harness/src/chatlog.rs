@@ -23,17 +23,17 @@ pub use convert::{FILE_NAME, migrations};
 pub use entry::*;
 pub use failure::*;
 pub use go_back::{
-    BranchStart, CannotGoBack, CannotGoOn, GoBack, Leaving, Place, Ready, SessionRef, TreeAt,
-    TreePlace, Turned, Way,
+    BranchStart, CannotGoBack, CannotGoOn, CouldNot, GoBack, Leaving, Place, Ready, SessionRef,
+    TreeAt, TreePlace, Way,
 };
 pub use kernel::{
     SESSION_CHECKPOINTED, SESSIONS_NAME, UNUSED_SESSION_CLOSED, UNUSED_SESSION_TIMER,
     rows_in_session,
 };
 pub use pictures::*;
-pub use session::{KeptRow, KeptRows};
+pub use session::{KeptRow, KeptRows, starts_over, stays, unswitched};
 pub use silence::*;
-pub use tasks::{AgentWork, TaskStep};
+pub use tasks::{AgentWork, Next, TaskStep};
 pub use texts::*;
 
 use std::collections::HashMap;
@@ -252,6 +252,9 @@ pub struct Head {
     pub out_seq: i64,
     pub harness: harness::ID,
     pub leaving_for: Option<Choice>,
+    /// What was picked before the chat was to leave, until a harness has it.
+    #[serde(skip_serializing_if = "is_default")]
+    pub picked_before: Option<Desired>,
     pub owed: Option<i64>,
     pub desired: Desired,
     pub desired_gen: i64,
@@ -268,6 +271,12 @@ pub struct Head {
     pub waits_after_failure: bool,
     /// The highest input seq at the commit in which the run failed.
     pub failed_after_input: i64,
+    /// The input whose go-back was given up in the middle. The harness's session and the files can differ from the log until
+    /// they have returned, which comes before the next agent starts.
+    #[serde(skip_serializing_if = "is_default")]
+    pub undoes: String,
+    #[serde(skip_serializing_if = "is_default")]
+    pub still: Still,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -275,6 +284,23 @@ pub struct Head {
 pub struct Ending {
     /// Another agent starts once this one has ended.
     pub again: bool,
+    /// When the agent was first to end, 0 where no build noted it.
+    pub at: i64,
+}
+
+/// What the chat's agent and attn wait for in each other, and since when.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Still {
+    /// Since when the agent has nothing to do, 0 while it has.
+    pub idle_since: i64,
+    /// What the agent has to do soon, empty for nothing.
+    pub asked: String,
+    /// Which request that is, among those of the same name.
+    pub request: String,
+    /// Whether the agent's session is open only once it has answered that.
+    pub opens: bool,
+    pub asked_at: i64,
 }
 
 impl Head {
@@ -346,6 +372,11 @@ pub struct Batch {
     pub running: Option<i64>,
     pub places: Vec<Place>,
     pub ending: Option<Ending>,
+    pub still: Option<Still>,
+    /// The harness's session with that id can lack turns that the log has, so nothing goes on in it.
+    pub lost_session: String,
+    /// The sessions and the files of a go-back that was given up have returned.
+    pub undone: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -407,6 +438,16 @@ pub enum InputChange {
     KeepRestored {
         id: String,
         kept: Option<SessionRef>,
+    },
+    /// Notes that the harness's sessions and the files are ready for the chat to go on from the place.
+    Ready {
+        id: String,
+        ready: Ready,
+    },
+    /// Notes that the go-back of this input failed, before anything returns.
+    CouldNot {
+        id: String,
+        failed: CouldNot,
     },
 }
 
@@ -584,8 +625,22 @@ impl Chat {
         self.run(Asked::Stop { journal }, work).await
     }
 
-    /// Goes on with the starts and stops that the last daemon left, and returns once they have ended, with the error of one that
-    /// failed. A drain that it left goes on when the chat drains next.
+    /// Has the work take the chat to the place that the input goes on from, or return what a go-back that was given up left. When
+    /// it fails, the log has why, and this gives the error.
+    pub async fn go_back(&self, input: &str, work: Arc<dyn AgentWork>) -> Result<()> {
+        let input = input.into();
+        self.run(Asked::GoBack { input }, work).await
+    }
+
+    /// Has the work give the chat, which is set aside, from one harness to another. When it fails, the log has why, the chat waits
+    /// for no harness, and this gives the error.
+    pub async fn switch(&self, from: &str, to: &str, work: Arc<dyn AgentWork>) -> Result<()> {
+        let (from, to) = (from.into(), to.into());
+        self.run(Asked::Switch { from, to }, work).await
+    }
+
+    /// Goes on with the tasks that the last daemon left, but for a drain, and returns once they have ended, with the error of one
+    /// that failed. A drain that it left goes on when the chat drains next.
     pub async fn finish(&self, work: Arc<dyn AgentWork>) -> Result<()> {
         self.run(None, work).await
     }

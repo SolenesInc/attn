@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use play::storm::Storm;
 use play::{
     Stage, Step, accounts, attnx, background, closing, daemon, failed_start, given_up,
-    harness_table, left, program, recorded, stops, unkept,
+    harness_table, left, program, recorded, silent, stops, unkept,
 };
 
 #[tokio::test(flavor = "multi_thread")]
@@ -263,6 +263,7 @@ plays! {
     super::Stage::with_places =>
     branch "claude" claude("branch");
     branch_after_a_stop "claude" claude("branch-after-a-stop");
+    stop_as_another_run_starts "claude" claude("stop-as-another-run-starts");
     branch_twice "claude" claude("branch-twice");
     branch_returns "claude" claude("branch-returns");
     branch_past_a_switch "codex" acp("branch-past-a-switch");
@@ -939,6 +940,7 @@ chats_that_give_up! {
     a_chat_whose_agent_cannot_be_stopped_keeps_what_waited_when_the_run_fails: on_a_host_that_refuses_a_stop_before_the_run_fails;
     a_chat_whose_agent_cannot_be_stopped_sends_what_waited_after_the_agent_exits: on_a_host_that_refuses_a_stop_before_the_agent_exits;
     a_chat_whose_agent_cannot_be_stopped_stays_at_work_while_its_run_goes_on: on_a_host_that_refuses_a_stop_beside_the_run;
+    a_chat_whose_silent_agent_cannot_be_stopped_ends_its_run_with_nothing_waiting: on_a_host_that_refuses_a_stop_of_a_silent_agent;
     a_chat_whose_agent_cannot_be_stopped_still_stops_its_run: on_a_host_that_refuses_a_stop_before_the_person_stops;
     a_chat_whose_agent_never_can_be_stopped_gives_back_what_waited_once: on_a_host_that_refuses_a_stop_before_and_after_the_run;
     a_chat_whose_agent_never_can_be_stopped_gives_back_what_waited_once_after_a_restart: on_a_host_that_refuses_a_stop_before_and_after_the_run_and_a_restart;
@@ -1059,6 +1061,27 @@ async fn stopping_state_stopped_compact_keeps_stopping_when_agent_writes_before_
     play::stopping::stopped_compact_keeps_stopping_when_agent_writes_before_exit(&mut stage).await;
     stage.end().await;
 }
+
+macro_rules! silent_agents {
+    ($($harness:ident)*) => {mod a_silent_agent_is_given_up_in_a_chat_of {$(
+        #[tokio::test(flavor = "multi_thread")]
+        async fn $harness() {
+            let mut stage = super::Stage::new(stringify!($harness), None);
+            super::silent::play(&mut stage).await;
+            stage.end().await;
+        }
+    )*}};
+}
+
+silent_agents! { claude pi attnx }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_claude_that_does_not_change_its_model_is_given_up() {
+    let mut stage = Stage::new("claude", None);
+    silent::as_its_model_changes(&mut stage).await;
+    stage.end().await;
+}
+
 /// Sessions in which chance picks what the person, the program and the clock do. They reach what no recording does.
 macro_rules! random_sessions {
     ($($name:ident: $harness:literal $recording:literal $seed:literal;)*) => {$(

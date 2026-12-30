@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use uuid::Uuid;
 
-use crate::agents::{self, Agents, ChatTurn, Dirs, Run, Transcript};
+use crate::agents::{self, Agents, ChatRead, ChatTurn, Dirs, Run, Transcript};
 use crate::app::App;
 use crate::client::Client;
 use crate::clock::Clock;
@@ -540,6 +540,21 @@ impl World {
         self.agents.await_refused_open();
     }
 
+    /// Returns once the agent of a chat has read that it shall open a session.
+    pub fn await_new_session(&self) {
+        self.agents.await_new_session();
+    }
+
+    /// Returns once the agent of a chat has read that it shall end its turn.
+    pub fn await_cancel(&self) {
+        self.agents.await_cancel();
+    }
+
+    /// What the agent of a chat read last.
+    pub fn last_chat_prompt(&self) -> ChatRead {
+        self.agents.last_chat_prompt()
+    }
+
     pub fn claude_transcript(&self, cwd: &Path, conversation: &str) -> Transcript {
         Transcript::of(&self.data().join("toolhome"), cwd, conversation)
     }
@@ -579,6 +594,11 @@ impl World {
         self.sync_apps();
         self.clock.await_idle();
         self.sync_apps();
+    }
+
+    /// Waits until the log of a chat has since when its agent rests, which the daemon times from then on.
+    pub fn await_resting_agent(&self) {
+        self.clock.await_armed_since("chat-idle", 0);
     }
 
     fn sync_apps(&self) {

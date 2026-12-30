@@ -8,8 +8,8 @@ use attnx_kernel::{ConversationId, ROOT_CONVERSATION, SessionError, Tx};
 use serde::{Deserialize, Serialize};
 
 use super::super::go_back::{
-    AT_PLACE, BranchStart, CannotGoOn, GoBack, Leaving, NOT_IN_CHAT, Ready, STILL_GOING_BACK,
-    SWITCHING, SessionRef, Side, TreePlace, Turned, WAITING, WORKING, Way,
+    AT_PLACE, BranchStart, CannotGoOn, GoBack, Leaving, NOT_IN_CHAT, STILL_GOING_BACK, SWITCHING,
+    SessionRef, Side, TreePlace, WAITING, WORKING, Way,
 };
 use super::super::{
     Applied, Data, Input, InputState, Kind, Mark as JournalMark, NEWEST, Result, TreeAt,
@@ -405,7 +405,7 @@ impl Kept {
         }
     }
 
-    fn runs_in(&self) -> &str {
+    pub(super) fn runs_in(&self) -> &str {
         let head = &self.small.head;
         match &head.open_from {
             Some(from) if head.agent_session.is_empty() => &from.session,
@@ -631,23 +631,40 @@ impl Kept {
         Ok(())
     }
 
-    /// Makes the place that the input goes on from the live one, once, and gives nothing when it was done before.
-    pub(in super::super) async fn turn(
-        &mut self,
-        input: &str,
-        harness: &str,
-        ready: Ready,
-    ) -> Result<(Option<Turned>, bool)> {
+    /// Lets no branch go on in the session. The live one opens a new session, which is told all of the chat.
+    pub(super) fn lose(&mut self, session: &str) -> bool {
+        let Some(owner) = self.owner(session) else {
+            return false;
+        };
+        self.forget_marks(session);
+        self.tree_mut().forget_parked(session);
+        if let Some(left) = self.tree_mut().left_mut(owner) {
+            left.keep(None);
+            return true;
+        }
+        let head = &mut self.small.head;
+        head.agent_session.clear();
+        head.open_from = None;
+        head.owed = Some(0);
+        head.applied = Applied {
+            harness: head.harness.clone(),
+            ..Applied::default()
+        };
+        true
+    }
+
+    /// Makes the place that the input goes on from the live one, once. False when it was done before.
+    pub(in super::super) async fn turn(&mut self, input: &str, harness: &str) -> Result<bool> {
         let going = self.going_back().await?.filter(|going| going.id == input);
         let Some(asked) = going.and_then(|going| going.go_back) else {
-            return Ok((None, false));
+            return Ok(false);
         };
+        let ready = asked.ready.clone().unwrap_or_default();
         if self.small.head.harness != harness {
             return Err(conflict(format!("{harness} does not hold the chat")));
         }
         let from = self.go_on_from(asked.to)?;
         let way = self.way_from(&from);
-        let journal = self.small.head.journal.clone();
         let owner = way.keeps.as_ref().and_then(|session| self.owner(session));
         let was = self.leave();
         let left = owner.and_then(|owner| self.tree_mut().left_mut(owner));
@@ -722,7 +739,7 @@ impl Kept {
             told_files: ready.told_files,
         };
         self.finish(input, start).await?;
-        Ok((Some(Turned { left: journal }), true))
+        Ok(true)
     }
 
     fn tree_mut(&mut self) -> &mut Tree {

@@ -43,6 +43,14 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   start, or ends before it reads your message, the message leaves the chat and is
   in the message box again, with its pictures. It goes before anything you typed
   since. Nothing is sent until you send it.
+- **A chat no longer waits forever for an agent that went silent.** An agent that
+  does not open its session within 10 minutes, or set an option, stop or end
+  within 2 minutes, is ended. The chat says so and takes your next message.
+- **A chat that cannot move to another agent app says where it is.** When the new
+  app does not take over within 2 minutes, the chat stays on the one it had and
+  shows why.
+- **Going back in a chat survives a restart of attn.** It goes on from the step it
+  had reached. When it cannot, your message comes back to you.
 
 ## [2026-12-29]
 

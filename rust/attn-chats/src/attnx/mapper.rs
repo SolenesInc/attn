@@ -13,7 +13,7 @@ use super::Attnx;
 use super::state::{Config, Offered, Saved};
 use super::stream::{Stream, StreamContext, StreamStep};
 use super::wire::{Command, Message, PROTOCOL_VERSION};
-use crate::chat::{self, Chat, Exit, Got, Spawn, Spawning, Step};
+use crate::chat::{self, Asked, Chat, Exit, Got, Spawn, Spawning, Step};
 use crate::{approval, points};
 
 /// How often in a row attn starts an attnx again that ends in the middle of a run and stores nothing. Receipt: attnx itself
@@ -81,6 +81,8 @@ impl Mapper {
         let is_ready = drv.is_ready();
         let exited = drv.exit.is_some();
         drv.main_stream().finish(is_ready, exited).await;
+        let asked = drv.asked();
+        drv.st.has_asked(asked);
         drv.save()
     }
 
@@ -172,6 +174,18 @@ struct DriverStep<'a> {
 impl DriverStep<'_> {
     fn is_ready(&self) -> bool {
         self.exit.is_none() && self.s.opened && !self.s.refused
+    }
+
+    /// What the attnx has not answered yet.
+    fn asked(&self) -> Option<Asked> {
+        if self.exit.is_some() || self.s.refused {
+            return None;
+        }
+        if !self.s.opened {
+            return Some(Asked::to_open("open", ""));
+        }
+        let is_stopping = self.m.main.is_stopping(&self.s.stream);
+        is_stopping.then(|| Asked::to_stop(""))
     }
 
     fn main_stream(&mut self) -> StreamStep<'_> {

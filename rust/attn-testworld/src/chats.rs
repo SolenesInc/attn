@@ -11,13 +11,13 @@ use std::thread;
 use attn_protocol::go_values::STATE_IDLE;
 use attn_protocol::{
     AttachmentOwner, AttachmentPutMessage, AttachmentResultMessage, ChatContinueMessage,
-    ChatDismissFailureMessage, ChatModelMessage, ChatResultMessage, ChatSendMessage,
-    ChatStopMessage, ChatTree, ChatTreeMessage, ChatTreePlace, SetSettingMessage,
+    ChatDismissFailureMessage, ChatFailure, ChatModelMessage, ChatResultMessage, ChatRowsMessage,
+    ChatSendMessage, ChatStopMessage, ChatTree, ChatTreeMessage, ChatTreePlace, SetSettingMessage,
     SettingsUpdatedMessage,
 };
 use attn_test_programs::write_program;
 use rusqlite::Connection;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -54,6 +54,18 @@ impl Gate {
     /// An attnx that reads these loses its session, and the next one refuses to open it once the gate opens.
     pub fn loss_words(&self) -> String {
         format!("lose {}", self.0.display())
+    }
+
+    /// Holds each new session of the chats' stand-in agents until it opens, or goes with [`Gate::remove`].
+    pub fn for_new_sessions(world: &World) -> Gate {
+        let gate = Gate::new(world, "new-sessions");
+        let program = world.data().join("bin/acp-session-new-gate");
+        std::os::unix::fs::symlink(&gate.0, program).unwrap();
+        gate
+    }
+
+    pub fn remove(self) {
+        fs::remove_file(self.0).unwrap();
     }
 
     /// Returns once the agent has gone on.
@@ -203,7 +215,7 @@ impl World {
         FileBeingRewritten::empty(self.home().join(".pi/pi-acp/session-map.json"))
     }
 
-    fn chat_on(&self, harness: &str, model: &str, app: &App) -> String {
+    pub fn chat_on(&self, harness: &str, model: &str, app: &App) -> String {
         app.set("chat_agents_enabled", "true");
         let chat = self.spawn(app, harness, &self.path("shop"), |m| {
             m.kind = Some("chat".into());
@@ -244,6 +256,18 @@ impl World {
             let _ = fs::remove_file(format!("{}{suffix}", log.display()));
         }
         fs::write(log, "no database ".repeat(1000)).unwrap();
+    }
+
+    /// How many sessions of the stand-in Codex and OpenCode have the words in them.
+    pub fn agent_sessions_with(&self, words: &str) -> usize {
+        let files = fs::read_dir(self.data().join("bin")).unwrap();
+        let files = files.map(|file| file.unwrap());
+        let sessions = files.filter(|file| {
+            let name = file.file_name();
+            name.to_str().unwrap().starts_with("acp-session-")
+        });
+        let said = sessions.map(|file| fs::read_to_string(file.path()).unwrap());
+        said.filter(|said| said.contains(words)).count()
     }
 
     fn chat_log(&self, chat: &str) -> PathBuf {
@@ -450,6 +474,107 @@ impl App {
             result.request_id == pick.request_id
         });
         assert!(picked.success, "pick {model}: {:?}", picked.failure);
+    }
+
+    /// Sends words without waiting for the daemon's answer.
+    pub fn send_to_chat(&self, chat: &str, words: &str) {
+        self.send(&words_for(chat, words));
+    }
+
+    /// Sends words that go on after the message that said `place`. It does not wait for the daemon's answer.
+    pub fn go_back_in_chat(&self, chat: &str, place: &str, words: &str) {
+        self.send(&ChatSendMessage {
+            place: Some(self.place_in_chat(chat, place)),
+            ..words_for(chat, words)
+        });
+    }
+
+    /// Picks a harness without waiting for the daemon's answer.
+    pub fn send_harness_pick(&self, chat: &str, harness: &str) {
+        self.send(&pick_of(chat, harness));
+    }
+
+    pub fn pick_harness(&self, chat: &str, harness: &str) {
+        let pick = pick_of(chat, harness);
+        let answers = |result: &ChatResultMessage| result.request_id == pick.request_id;
+        let picked = self.request(&pick, "chat_result", answers);
+        assert!(picked.success, "pick {harness}: {:?}", picked.failure);
+    }
+
+    /// What the chat shows, as the kind of each row and its text, or why a run failed. The notices that have words to give back
+    /// end with them.
+    pub fn chat_shows(&self, chat: &str) -> Vec<String> {
+        let request = request_id("rows");
+        let asked = ChatRowsMessage {
+            request_id: Some(request.clone()),
+            session_id: chat.into(),
+            ..ChatRowsMessage::new()
+        };
+        let page: Rows = self.page(&asked, &request);
+        shown(page.rows)
+    }
+
+    /// What the chat shows once it has a row that begins like that.
+    pub fn await_chat_row(&self, chat: &str, start: &str) -> Vec<String> {
+        let has_it = |rows: &[String]| rows.iter().any(|row| row.starts_with(start));
+        self.watch_chat(chat).await_shown(has_it)
+    }
+}
+
+pub(crate) fn shown(rows: Vec<Row>) -> Vec<String> {
+    let rows = rows.iter().filter(|row| row.kind != "turn");
+    rows.map(Row::shown).collect()
+}
+
+fn pick_of(chat: &str, harness: &str) -> ChatModelMessage {
+    ChatModelMessage {
+        request_id: request_id("pick"),
+        session_id: chat.into(),
+        harness: Some(harness.into()),
+        ..ChatModelMessage::new()
+    }
+}
+
+#[derive(Deserialize)]
+struct Rows {
+    rows: Vec<Row>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+pub(crate) struct Row {
+    #[serde(rename = "_tag")]
+    kind: String,
+    text: String,
+    withdrawn: Vec<Withdrawn>,
+    failure: Option<ChatFailure>,
+}
+
+#[derive(Deserialize)]
+struct Withdrawn {
+    text: String,
+}
+
+impl Row {
+    fn shown(&self) -> String {
+        let given_back = self.withdrawn.iter().map(|words| &words.text);
+        let given_back: String = given_back.map(|words| format!(" [{words}]")).collect();
+        let failure = self.failure.as_ref();
+        let failure = failure.map(|failure| {
+            let details = failure.details.as_deref().unwrap_or_default();
+            format!("{} {details}", failure.kind)
+        });
+        let failure = failure.unwrap_or_default();
+        format!("{}: {}{failure}{given_back}", self.kind, self.text)
+    }
+}
+
+fn words_for(chat: &str, words: &str) -> ChatSendMessage {
+    ChatSendMessage {
+        request_id: request_id("words"),
+        session_id: chat.into(),
+        text: words.into(),
+        ..ChatSendMessage::new()
     }
 }
 

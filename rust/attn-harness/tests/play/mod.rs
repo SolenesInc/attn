@@ -222,6 +222,7 @@ fn input_change(asked: InputChangeAsked) -> InputChange {
 impl BatchAsked {
     fn batch(self) -> Batch {
         Batch {
+            still: None,
             entries: self.entries.into_iter().map(change).collect(),
             inputs: self.inputs.into_iter().map(input_change).collect(),
             journal: self.journal.map(|mark| Mark {
@@ -233,6 +234,8 @@ impl BatchAsked {
             passed: self.passed,
             places: Vec::new(),
             ending: None,
+            lost_session: String::new(),
+            undone: false,
             waits: self
                 .waits
                 .into_iter()

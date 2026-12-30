@@ -489,7 +489,13 @@ pub const CHAT_RUN_END_REPORTED: &str = "chat-run-end-reported";
 
 pub const CHAT_AGENT_ENDED: &str = "chat-agent-ended";
 
+pub const CHAT_AGENT_STOPPING: &str = "chat-agent-stopping";
+
 pub const CHAT_AGENT_END_HANDLED: &str = "chat-agent-end-handled";
+
+pub const CHAT_FILES_WENT_BACK: &str = "chat-files-went-back";
+
+pub const CHAT_COMING_BACK: &str = "chat-coming-back";
 
 pub const CHAT_GOING_BACK: &str = "chat-going-back";
 

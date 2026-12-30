@@ -26,6 +26,9 @@
       "[\"run\",\"account\"]",
       "[\"run\",\"account\"]"
     ],
+    "timers": [
+      "chat-answer about 10m"
+    ],
     "rows": [
       "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=252 | out_seq=1 | agent_config={} | journal_state.dir=<root>/work | journal_state.keys=[\"openai\",\"anthropic\"] | journal_state.session=<agent1> | desired.harness=attnx | desired.instructions_version=1 | desired.model=openai/gpt-6.1-terra | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1 | applied.agent=<agent1> | applied.agent_mode=* | applied.desired_gen=1 | applied.harness=attnx | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.model=openai/gpt-6.1-terra | applied.tools_hash=a202eb86df87496257b7b160b7c9247e"
     ],
@@ -109,6 +112,9 @@
     "read": [
       "{\"type\":\"stop\"}"
     ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=17 | journal_offset=1417 | out_seq=4 | journal_state.stopping=true",
       "new table=entry | chat=chat | seq=3 | id=stop/input-3 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.text= | changed=16",
@@ -177,6 +183,9 @@
     "gives": "[1,true,\"\",2,false]",
     "read": [
       "{\"type\":\"stop\"}"
+    ],
+    "timers": [
+      "chat-answer about 2m"
     ],
     "rows": [
       "chat chat: position=26 | journal_offset=2839 | out_seq=7 | journal_state.stopping=true",
@@ -251,6 +260,9 @@
     "gives": "[1,true,\"\",2,false]",
     "read": [
       "{\"type\":\"stop\"}"
+    ],
+    "timers": [
+      "chat-answer about 2m"
     ],
     "rows": [
       "chat chat: position=37 | journal_offset=4386 | out_seq=11 | journal_state.stopping=true",
@@ -703,6 +715,9 @@
     ],
     "said": [
       "[\"said\",\"chat\",\"Well, this is it.\"]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
     ],
     "rows": [
       "chat chat: position=90 | journal_offset=12943 | out_seq=22 | journal_state.stopping=true",

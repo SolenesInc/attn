@@ -460,7 +460,7 @@
     ],
     "timers": [
       "chat-compact about 2m",
-      "chat-idle about 15m"
+      "chat-idle about 14m"
     ],
     "at": [
       22,
@@ -1789,7 +1789,7 @@
       "{\"request_id\":\"<request3>\",\"type\":\"control_request\",\"request\":{\"subtype\":\"set_model\",\"model\":\"claude-haiku-5-5\"}}"
     ],
     "timers": [
-      "chat-idle about 15m"
+      "chat-answer about 2m"
     ],
     "rows": [
       "chat chat: position=88 | journal_offset=39339 | out_seq=8 | journal_state.core.calls=[{\"id\":\"<request3>\",\"ref\":\"switch\"}] | journal_state.core.minted=2 | journal_state.core.rev=15 | journal_state.switching.id=claude-haiku-5-5 | desired.model=claude-haiku-5-5 | desired_gen=3",
@@ -1807,7 +1807,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/30276\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"],[\"end/<agent1>/48081\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"],[\"end/<agent2>/29906\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"],[\"end/<agent2>/39206\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"]]]"
     ],
     "timers": [
-      "chat-idle about 15m"
+      "chat-answer about 2m"
     ],
     "at": [
       88,
@@ -1818,7 +1818,7 @@
     "did": "{\"do\":\"model\",\"effort\":\"\",\"model\":\"\"}",
     "gives": "\"claude-haiku-5-5\"",
     "timers": [
-      "chat-idle about 15m"
+      "chat-answer about 2m"
     ],
     "at": [
       88,
@@ -1832,7 +1832,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/30276\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"],[\"end/<agent1>/48081\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"],[\"end/<agent2>/29906\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"],[\"end/<agent2>/39206\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"]]]"
     ],
     "timers": [
-      "chat-idle about 15m"
+      "chat-answer about 2m"
     ],
     "at": [
       88,
@@ -1842,7 +1842,7 @@
   {
     "did": "{\"do\":\"setting\",\"key\":\"chat_idle_compaction\"}",
     "timers": [
-      "chat-idle about 15m"
+      "chat-answer about 2m"
     ],
     "at": [
       88,
@@ -1856,7 +1856,7 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/30276\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.004840000\"],[\"end/<agent1>/48081\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"],[\"end/<agent2>/29906\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"],[\"end/<agent2>/39206\",\"claude-opus-5-6\",\"1200 2 0 0 0 0 0.000000000\"]]]"
     ],
     "timers": [
-      "chat-idle about 15m"
+      "chat-answer about 2m"
     ],
     "at": [
       88,

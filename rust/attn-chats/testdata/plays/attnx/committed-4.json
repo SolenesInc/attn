@@ -30,6 +30,9 @@
       "[\"cron\",\"attnx_catalog_refresh\",43200000,false]",
       "[\"restore\",\"chat\"]"
     ],
+    "timers": [
+      "chat-answer about 10m"
+    ],
     "rows": [
       "chat chat: position=5 | journal_host=<host>/<agent1> | journal_offset=252 | out_seq=1 | agent_config={} | journal_state.dir=<root>/work | journal_state.keys=[\"openai\",\"anthropic\"] | journal_state.session=<agent1> | desired.harness=attnx | desired.instructions_version=1 | desired.model=openai/gpt-6.1-terra | desired.tools_hash=a202eb86df87496257b7b160b7c9247e | desired_gen=1 | applied.agent=<agent1> | applied.agent_mode=* | applied.desired_gen=1 | applied.harness=attnx | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.model=openai/gpt-6.1-terra | applied.tools_hash=a202eb86df87496257b7b160b7c9247e"
     ],
@@ -86,6 +89,9 @@
       "[\"restore\",\"chat\"]",
       "[\"turn\",\"chat\",true,1,10,false,false,false,\"\",null,0,null,false]"
     ],
+    "timers": [
+      "chat-answer about 10m"
+    ],
     "rows": [
       "chat chat: position=11 | journal_host=<host>/<agent2> | journal_offset=252 | out_seq=2 | applied.agent=<agent2> | journal_state.opened= | journal_ended=",
       "new table=input | chat=chat | id=input-1 | seq=1 | author_id=ada | author_name=Ada | text=go on | turn=queue | state=stored | ring_settled=1"
@@ -119,6 +125,9 @@
       "[\"run\",\"account\"]",
       "[\"turn\",\"chat\",true,1,12,false,false,false,\"\",null,0,null,false]",
       "[\"run\",\"account\"]"
+    ],
+    "timers": [
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=16 | journal_host=<host>/<agent3> | out_seq=3 | applied.agent=<agent3>"
@@ -240,6 +249,9 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"]]]",
       "[\"turn\",\"chat\",true,1,25,false,false,false,\"\",null,0,null,false]"
     ],
+    "timers": [
+      "chat-answer about 10m"
+    ],
     "rows": [
       "chat chat: position=26 | journal_host=<host>/<agent4> | journal_offset=278 | out_seq=5 | applied.agent=<agent4> | applied.desired_gen=2 | applied.effort=high | journal_state.opened= | journal_ended=",
       "new table=input | chat=chat | id=input-2 | seq=2 | author_id=ada | author_name=Ada | text=go on | turn=steer | state=stored | ring_settled=1"
@@ -275,6 +287,9 @@
       "[\"turn\",\"chat\",true,1,27,false,false,false,\"\",null,0,null,false]",
       "[\"run\",\"account\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"]]]"
+    ],
+    "timers": [
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=31 | journal_host=<host>/<agent5> | out_seq=6 | applied.agent=<agent5>"
@@ -375,6 +390,9 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"]]]",
       "[\"turn\",\"chat\",true,1,37,false,false,false,\"\",null,0,null,false]"
     ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=38 | journal_offset=1247 | out_seq=8 | journal_state.stopping=true",
       "new table=entry | chat=chat | seq=6 | id=stop/input-4 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.text= | changed=37",
@@ -411,6 +429,9 @@
       "[\"turn\",\"chat\",true,1,39,false,false,false,\"\",null,0,null,false]",
       "[\"run\",\"account\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"]]]"
+    ],
+    "timers": [
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=43 | journal_host=<host>/<agent6> | journal_offset=278 | out_seq=9 | agent_config.after=4 | journal_state.ended=4 | applied.agent=<agent6> | journal_state.opened= | journal_state.running= | journal_state.stopping=",
@@ -501,6 +522,9 @@
       "[\"turn\",\"chat\",true,1,47,false,false,false,\"\",null,0,null,false]",
       "[\"run\",\"account\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"]]]"
+    ],
+    "timers": [
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=51 | journal_host=<host>/<agent7> | journal_offset=279 | out_seq=11 | agent_config.after=6 | journal_state.ended=6 | applied.agent=<agent7> | journal_state.opened= | journal_state.running=",
@@ -618,6 +642,9 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"]]]",
       "[\"turn\",\"chat\",true,1,59,false,false,false,\"\",null,0,null,false]"
     ],
+    "timers": [
+      "chat-answer about 10m"
+    ],
     "rows": [
       "chat chat: position=60 | journal_host=<host>/<agent8> | journal_offset=279 | out_seq=13 | applied.agent=<agent8> | journal_state.opened= | journal_ended=",
       "new table=input | chat=chat | id=input-5 | seq=5 | author_id=ada | author_name=Ada | text=go on | turn=steer | state=stored | ring_settled=1"
@@ -653,6 +680,9 @@
       "[\"turn\",\"chat\",true,1,61,false,false,false,\"\",null,0,null,false]",
       "[\"run\",\"account\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"]]]"
+    ],
+    "timers": [
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=65 | journal_host=<host>/<agent9> | out_seq=14 | applied.agent=<agent9>"
@@ -829,6 +859,9 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"]]]",
       "[\"turn\",\"chat\",true,1,76,false,false,false,\"\",null,0,null,false]"
     ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=77 | journal_offset=2110 | out_seq=17 | journal_state.stopping=true",
       "new table=entry | chat=chat | seq=14 | id=stop/input-7 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.text= | changed=76",
@@ -865,6 +898,9 @@
       "[\"turn\",\"chat\",true,1,78,false,false,false,\"\",null,0,null,false]",
       "[\"run\",\"account\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/12\",\"gpt-6.1-terra\",\"11000 50 300 20 0 0 0.000000000\"]]]"
+    ],
+    "timers": [
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=82 | journal_host=<host>/<agent10> | journal_offset=280 | out_seq=18 | agent_config.after=12 | journal_state.ended=12 | applied.agent=<agent10> | journal_state.answer= | journal_state.opened= | journal_state.running= | journal_state.said= | journal_state.sending= | journal_state.steering= | journal_state.stopping=",
@@ -1008,6 +1044,9 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/12\",\"gpt-6.1-terra\",\"11000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"]]]",
       "[\"turn\",\"chat\",true,1,92,false,false,false,\"\",null,0,null,false]"
     ],
+    "timers": [
+      "chat-answer about 10m"
+    ],
     "rows": [
       "chat chat: position=93 | journal_host=<host>/<agent11> | journal_offset=398 | out_seq=22 | applied.agent=<agent11> | journal_state.opened= | journal_ended=",
       "new table=input | chat=chat | id=input-8 | seq=8 | author_id=ada | author_name=Ada | text=go on | turn=steer | state=stored | ring_settled=1"
@@ -1070,6 +1109,9 @@
       "[\"turn\",\"chat\",true,1,96,false,false,false,\"\",null,0,null,false]",
       "[\"run\",\"account\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/12\",\"gpt-6.1-terra\",\"11000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"]]]"
+    ],
+    "timers": [
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=100 | journal_host=<host>/<agent12> | journal_offset=280 | out_seq=24 | applied.agent=<agent12> | journal_state.opened= | journal_state.sending= | journal_state.steering="
@@ -1292,6 +1334,9 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/12\",\"gpt-6.1-terra\",\"11000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"gpt-6.1-terra\",\"16000 50 300 20 0 0 0.000000000\"]]]",
       "[\"turn\",\"chat\",true,1,114,false,false,false,\"\",null,0,null,false]"
     ],
+    "timers": [
+      "chat-answer about 10m"
+    ],
     "rows": [
       "chat chat: position=115 | journal_host=<host>/<agent13> | journal_offset=399 | out_seq=29 | journal_state.cut=1 | applied.agent=<agent13> | journal_state.opened= | journal_state.running="
     ],
@@ -1359,6 +1404,9 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/12\",\"gpt-6.1-terra\",\"11000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"gpt-6.1-terra\",\"16000 50 300 20 0 0 0.000000000\"]]]",
       "[\"turn\",\"chat\",true,1,121,false,false,false,\"\",null,0,null,false]"
     ],
+    "timers": [
+      "chat-answer about 10m"
+    ],
     "rows": [
       "chat chat: position=122 | journal_host=<host>/<agent14> | journal_offset=269 | out_seq=30 | journal_state.session=<agent14> | applied.agent=<agent14> | journal_state.ended= | journal_state.refused= | journal_ended=",
       "new table=input | chat=chat | id=input-11 | seq=11 | author_id=ada | author_name=Ada | text=go on | turn=queue | state=stored | ring_settled=1"
@@ -1394,6 +1442,9 @@
       "[\"turn\",\"chat\",true,1,123,false,false,false,\"\",null,0,null,false]",
       "[\"run\",\"account\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/12\",\"gpt-6.1-terra\",\"11000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"gpt-6.1-terra\",\"16000 50 300 20 0 0 0.000000000\"]]]"
+    ],
+    "timers": [
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=127 | agent_session=<agent14> | journal_host=<host>/<agent15> | out_seq=31 | applied.agent=<agent15>"
@@ -1491,6 +1542,9 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/12\",\"gpt-6.1-terra\",\"11000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"gpt-6.1-terra\",\"16000 50 300 20 0 0 0.000000000\"]]]",
       "[\"turn\",\"chat\",true,1,133,false,false,false,\"\",null,0,null,false]"
     ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
     "rows": [
       "chat chat: position=134 | journal_offset=1429 | out_seq=33 | journal_state.stopping=true",
       "new table=entry | chat=chat | seq=29 | id=stop/input-12 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.text= | changed=133",
@@ -1527,6 +1581,9 @@
       "[\"turn\",\"chat\",true,1,135,false,false,false,\"\",null,0,null,false]",
       "[\"run\",\"account\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/12\",\"gpt-6.1-terra\",\"11000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"gpt-6.1-terra\",\"16000 50 300 20 0 0 0.000000000\"],[\"end/<agent14>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"]]]"
+    ],
+    "timers": [
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=139 | journal_host=<host>/<agent16> | journal_offset=279 | out_seq=34 | agent_config.after=2 | journal_state.ended=2 | applied.agent=<agent16> | journal_state.opened= | journal_state.running= | journal_state.stopping=",
@@ -1749,6 +1806,9 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/12\",\"gpt-6.1-terra\",\"11000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"gpt-6.1-terra\",\"16000 50 300 20 0 0 0.000000000\"],[\"end/<agent14>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent14>/8\",\"gpt-6.1-terra\",\"7000 50 300 20 0 0 0.000000000\"]]]",
       "[\"turn\",\"chat\",true,1,151,false,false,false,\"\",null,0,null,false]"
     ],
+    "timers": [
+      "chat-answer about 10m"
+    ],
     "rows": [
       "chat chat: position=152 | journal_host=<host>/<agent17> | journal_offset=279 | out_seq=36 | applied.agent=<agent17> | journal_state.opened= | journal_ended=",
       "new table=input | chat=chat | id=input-13 | seq=13 | author_id=ada | author_name=Ada | text=go on | turn=queue | state=stored | ring_settled=1"
@@ -1784,6 +1844,9 @@
       "[\"turn\",\"chat\",true,1,153,false,false,false,\"\",null,0,null,false]",
       "[\"run\",\"account\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/12\",\"gpt-6.1-terra\",\"11000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"gpt-6.1-terra\",\"16000 50 300 20 0 0 0.000000000\"],[\"end/<agent14>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent14>/8\",\"gpt-6.1-terra\",\"7000 50 300 20 0 0 0.000000000\"]]]"
+    ],
+    "timers": [
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=157 | journal_host=<host>/<agent18> | out_seq=37 | applied.agent=<agent18>"
@@ -2306,6 +2369,9 @@
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/12\",\"gpt-6.1-terra\",\"11000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"gpt-6.1-terra\",\"16000 50 300 20 0 0 0.000000000\"],[\"end/<agent14>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent14>/8\",\"gpt-6.1-terra\",\"7000 50 300 20 0 0 0.000000000\"],[\"end/<agent14>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"]]]",
       "[\"turn\",\"chat\",true,1,189,false,false,false,\"\",null,0,null,false]"
     ],
+    "timers": [
+      "chat-answer about 10m"
+    ],
     "rows": [
       "chat chat: position=190 | journal_host=<host>/<agent19> | journal_offset=858 | out_seq=46 | applied.agent=<agent19> | applied.desired_gen=3 | journal_state.opened= | journal_ended=",
       "new table=input | chat=chat | id=input-18 | seq=18 | author_id=ada | author_name=Ada | text=go on | turn=queue | state=stored | ring_settled=1"
@@ -2370,6 +2436,9 @@
       "[\"turn\",\"chat\",true,1,193,false,false,false,\"\",null,0,null,false]",
       "[\"run\",\"account\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/6\",\"gpt-6.1-terra\",\"5000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/9\",\"gpt-6.1-terra\",\"8000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/12\",\"gpt-6.1-terra\",\"11000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"],[\"end/<agent1>/17\",\"gpt-6.1-terra\",\"16000 50 300 20 0 0 0.000000000\"],[\"end/<agent14>/2\",\"gpt-6.1-terra\",\"1000 50 300 20 0 0 0.000000000\"],[\"end/<agent14>/8\",\"gpt-6.1-terra\",\"7000 50 300 20 0 0 0.000000000\"],[\"end/<agent14>/15\",\"gpt-6.1-terra\",\"14000 50 300 20 0 0 0.000000000\"]]]"
+    ],
+    "timers": [
+      "chat-answer about 10m"
     ],
     "rows": [
       "chat chat: position=197 | journal_host=<host>/<agent20> | journal_offset=498 | out_seq=50 | applied.agent=<agent20> | journal_state.opened= | journal_state.sending= | journal_state.steering="

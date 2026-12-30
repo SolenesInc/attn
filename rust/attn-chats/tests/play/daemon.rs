@@ -505,7 +505,7 @@ impl Daemon {
                 .await?
                 .into()),
             "mode" => done(h.permission_mode(ctx, &id, &order.mode).await),
-            "leave" => done(h.leave(ctx, &id, order.to.clone()).await),
+            "leave" => done(h.leave(ctx, &id, order.to.clone(), Box::new(())).await),
             "approve" => {
                 let approval = Approval {
                     choice: match &order.choice[..] {
@@ -1392,8 +1392,17 @@ impl Events for Daemon {
         soon(())
     }
 
-    fn left<'a>(&'a self, session: &'a str, to: Choice) -> BoxFuture<'a, ()> {
+    fn pick_turn<'a>(&'a self, _: &'a str) -> BoxFuture<'a, PickTurn> {
+        soon(Box::new(()))
+    }
+
+    fn left<'a>(
+        &'a self,
+        _: &'a CancelCtx,
+        session: &'a str,
+        to: Choice,
+    ) -> BoxFuture<'a, Result<(), Error>> {
         self.say(json!(["left", session, as_json(&to)]));
-        soon(())
+        soon(Ok(()))
     }
 }

@@ -799,7 +799,16 @@ impl Events for SharedHost {
         unimplemented!()
     }
 
-    fn left<'a>(&'a self, session: &'a str, to: Choice) -> BoxFuture<'a, ()> {
+    fn pick_turn<'a>(&'a self, _: &'a str) -> BoxFuture<'a, attn_harness::harness::PickTurn> {
+        unimplemented!()
+    }
+
+    fn left<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+        to: Choice,
+    ) -> BoxFuture<'a, Result<(), Error>> {
         unimplemented!()
     }
 }

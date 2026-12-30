@@ -34,7 +34,7 @@ use super::compaction::{client_capabilities, initialize};
 use super::install::Agents;
 use super::model::Config;
 use crate::chat::{
-    self, Block, COMPACT_COMMAND, Chat, Compaction, Convergence, Drift, Exit, Got,
+    self, Asked, Block, COMPACT_COMMAND, Chat, Compaction, Convergence, Drift, Exit, Got,
     McpServer as Server, Offered, Program, PumpOptions, Pumping, Reach, Received, ReconcilePlan,
     STOP_UNSENT, Spawn, Spawning, Step, Tail, TailOptions, Tools, Turn, Watching, Words, call_id,
     end_id, entry_of, given_back, input_of, is_open, not_started, pump,
@@ -331,6 +331,8 @@ impl Handler {
             let background = fx.h.tail.background_tasks(&fx.h.agent, fx.h.turn.open);
             fx.st.set_background(background);
         }
+        let asked = fx.has_to_answer();
+        fx.st.has_asked(asked);
         let running = fx.h.turn.open || fx.waiting(&[METHOD_SESSION_PROMPT]).is_some();
         let (exited, stored) = (fx.exited, std::mem::take(&mut fx.stored));
         self.turn
@@ -652,6 +654,24 @@ impl<'a> Fx<'a> {
     pub(super) fn waiting(&self, methods: &[&str]) -> Option<&Wait> {
         let mut newest_first = self.waits.values().rev();
         newest_first.find(|wait| methods.contains(&&wait.method[..]))
+    }
+
+    /// What the agent answers without a model. In a run it can keep an option for the end of that.
+    fn has_to_answer(&self) -> Option<Asked> {
+        if self.exited {
+            return None;
+        }
+        let run = self.waiting(&[METHOD_SESSION_PROMPT]);
+        let setting = || {
+            self.waiting(&[METHOD_SET_CONFIG_OPTION])
+                .filter(|_| run.is_none())
+        };
+        let opening = self.waiting(&SETUP_METHODS);
+        let opening = opening.map(|wait| Asked::to_open(&wait.method, wait.rpc));
+        let set = || setting().map(|wait| Asked::new(&wait.method, wait.rpc));
+        let stop = run.filter(|_| self.h.turn.cancelled);
+        let stop = stop.map(|run| Asked::to_stop(run.rpc));
+        opening.or_else(set).or(stop)
     }
 
     fn steering(&self) -> Vec<String> {

@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use attn_harness::harness::{
     Accounts, Adapter, AdapterFacts, Approval, Card, ChatPart, Choice, Command, Conversation,
-    ConversationStore, Ending, FilesOf, Health, LaunchRequest, ModelGiven, Models, Planned,
-    RecoverPoint, Refused, RowsQuery, SessionFacts, TerminalEvent,
+    ConversationStore, Ending, FilesOf, Health, LaunchRequest, ModelGiven, Models, PickTurn,
+    Planned, RecoverPoint, Refused, RowsQuery, SessionFacts, TerminalEvent,
 };
 use attn_harness::{Error, RawJson};
 use attn_machine::courier;
@@ -274,11 +274,12 @@ impl ChatPart for Chats {
         ctx: &'a CancelCtx,
         session: &'a str,
         to: Choice,
+        turn: PickTurn,
     ) -> BoxFuture<'a, Result<(), Error>> {
         let (ctx, session) = (ctx.clone(), session.to_string());
         self.0
             .chats()
-            .to_the_end(|chats| async move { chats.leave(&ctx, &session, to).await })
+            .to_the_end(|chats| async move { chats.leave(&ctx, &session, to, turn).await })
     }
 
     fn approve<'a>(

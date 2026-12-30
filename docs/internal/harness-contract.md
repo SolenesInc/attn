@@ -89,6 +89,17 @@ in `native/crates/attn-app/src/chat/failure.rs`.
 | `storage_failed` | attn could not read or write the chat log |
 | `unknown` | Nothing above |
 
+An agent that owes attn an answer has a deadline, kept in the head of the chat
+log as the time it was asked, so a restart does not start it again:
+
+- `Handler::has_to_answer` (ACP) and the mappers of the other protocols name
+  the requests that need no model: to open a session, to set an option, to stop
+  a run. A prompt has no deadline, because a healthy run can take hours. Name
+  one that comes before the session is open with `Asked::to_open`: it has more
+  time, because an agent can wait there for the user's own MCP servers.
+- `chat/deadlines.rs` holds the times and their receipts. An agent that lets
+  one pass is ended, and its run ends as `agent_silent`.
+
 A new kind goes in `FailureKind`, in `ChatFailureKind` of `main.tsp` and in
 `HomeGatewayChatFailureKind` of `home_gateway.tsp`.
 

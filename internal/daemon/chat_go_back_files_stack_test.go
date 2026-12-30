@@ -24,7 +24,7 @@ func TestFilesThatWereGoingBackAsTheDaemonDiedGoBackOnTheNextStartAndLaterWorkSt
 	branch.Cmd, branch.SessionID, branch.RequestID, branch.RestoreFiles = protocol.CmdChatSend, g.session, "back-1", new(true)
 
 	s.Stop()
-	s.StartCrashingAt(pausepoint.ChatGoingBack)
+	s.StartCrashingAt(pausepoint.ChatFilesWentBack)
 	g.app = s.App()
 	g.app.Send(branch)
 	s.AwaitCrash()

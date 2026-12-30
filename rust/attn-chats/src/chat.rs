@@ -9,6 +9,7 @@ mod checkout;
 mod compaction;
 mod conn;
 mod connections;
+mod deadlines;
 mod goback;
 mod harness;
 mod idle;
@@ -39,6 +40,7 @@ pub use catchup::*;
 pub use compaction::*;
 pub use conn::*;
 pub(crate) use connections::{Connections, Snapshot, UNSUBSCRIBED, limit_in_words};
+pub(crate) use goback::Uncut;
 pub use harness::*;
 pub use journal::*;
 pub use pictures::*;
@@ -63,17 +65,16 @@ use attn_foundation::crashpoint;
 use attn_harness::chatlog::{
     self, Add, AgentWork, Answer, Approval, ApprovalChoice, ApprovalState, Author, BackgroundTask,
     Batch, CARD_ENTRY, CONTINUING_INPUT, Change, CompactTrigger, Conflict, Data, End, Ending,
-    Failure, FailureKind, Head, Input, InputChange, InputState, Mark, Move, NotRunning, Notice,
-    NoticeEvent, Outcome, TaskStep, Withdrawn, is_storage_failure, sent_alone_end,
+    Failure, FailureKind, Head, Input, InputChange, InputState, Mark, Move, Next, NotRunning,
+    Notice, NoticeEvent, Outcome, TaskStep, Withdrawn, is_storage_failure, sent_alone_end, stays,
 };
 use attn_harness::harness::{
-    self as api, CHAT_IDLE_TIMER, CHAT_WAKE_TIMER, CompactionResult, Host, LaunchRequest, Left,
-    Reporter, STOP_HOLD, SessionID, Stop, StopTargetOver, TurnEvent, TurnUse,
+    self as api, CHAT_END_TIMER, CompactionResult, Host, LaunchRequest, Left, PickTurn, Reporter,
+    STOP_HOLD, SessionID, Stop, StopTargetOver, TurnEvent, TurnUse,
 };
 use attn_harness::{Error, Named as _, cause, timeline};
 use attn_protocol::{ApprovalRule, ChatFrom, ChatStopTarget, ChatUnreadMessage, Session};
 use attn_ptyhost::harnesshost;
-use attn_rt::clock::FuncTimer;
 use attn_rt::files::Fs;
 use attn_rt::golang::filepath::join;
 use attn_rt::golang::quote;
@@ -86,16 +87,11 @@ use tokio::sync::{Mutex, Notify, oneshot, watch};
 use crate::points;
 use beside::{Beside, GOT_MESSAGE, STOPPED};
 use conn::{AgentWatch, cannot_be_told};
+use deadlines::{Due, END_TRIPWIRE};
 use idle::CompactTimer;
 use model::from_model;
 use resume::{failure_it_stands_on, last_run, open_compaction, run_open};
 use turn::handed;
-
-/// How long a chat's agent runs on with nothing to do before it stops. Receipt (2026-12-20): an idle Claude chat's Claude
-/// Code 2.1.353 holds 145 MB and spends one 10 ms tick in 30 s, besides Claude Code's own cleanup sweep, 7 to 14 s of CPU
-/// once 10 minutes after it starts, which no option turns off. Coming back takes about 0.49 s. On seed s-bp96d3, 77% of
-/// 4,915 next prompts in 627 Claude Code sessions came within 15 minutes, each later minute adding under 0.5%.
-const IDLE_AFTER: Duration = Duration::from_mins(15);
 
 pub const STOP_UNSENT: &str = "unsent";
 pub const PAGE_SIZE: i64 = 64;
@@ -137,22 +133,10 @@ struct State {
     closing: bool,
     /// The log stays when the chat closes, because the chat may come back.
     keeps_log: bool,
-    idle: bool,
     stop_asked: u64,
     stop_sent: u64,
-    resting: Option<(u64, FuncTimer)>,
-    rest_gen: u64,
     compact: Option<CompactTimer>,
     compact_gen: u64,
-}
-
-impl State {
-    /// The agent does not rest any more.
-    fn wake(&mut self) {
-        if let Some((_, timer)) = self.resting.take() {
-            timer.stop();
-        }
-    }
 }
 
 #[derive(Default)]
@@ -444,22 +428,23 @@ impl Chat {
     }
 
     async fn start(self: &Arc<Self>, ctx: &CancelCtx) -> Result<(), Error> {
-        self.start_batch(ctx, None, Batch::default()).await
+        self.start_batch(ctx, None, Batch::default(), None).await
     }
 
-    /// Commits the batch and has an agent serve the chat's stored inputs: the one that runs, or a new one.
+    /// Commits the batch and has an agent serve the chat's stored inputs: the one that runs, or a new one. A chat that leaves
+    /// goes in the turn, when the caller has one.
     async fn start_batch(
         self: &Arc<Self>,
         ctx: &CancelCtx,
         launch: Option<&LaunchRequest>,
         extra: Batch,
+        turn: Option<PickTurn>,
     ) -> Result<(), Error> {
         let mut state = self.state.lock().await;
         if state.closing {
             return Err("the chat is closing".into());
         }
         if self.go_on(&mut state).await?.follows {
-            state.wake();
             let mut ends = self.log.head().await?.ending.is_some();
             if changes_inputs(&extra) {
                 if !extra.inputs.is_empty() {
@@ -486,7 +471,7 @@ impl Chat {
             if changes_inputs(&extra) {
                 self.log.commit(extra).await?;
             }
-            return self.park(&mut state).await;
+            return self.park(&mut state, turn).await;
         }
         if !self.hold(&head).await? {
             return match extra.inputs.is_empty() {
@@ -556,7 +541,12 @@ impl Chat {
         }
         let stop = agent.journal();
         ctx.wait(self.log.stop(&stop, self.clone())).await??;
-        agent.ended(ctx).await
+        let clock = self.host().clock();
+        let (within, _deadline) = clock.with_timeout(ctx, CHAT_END_TIMER, END_TRIPWIRE);
+        agent.ended(&within).await.map_err(|err| {
+            let name = &self.h.def().harness.display_name;
+            doing(format!("wait for the end of the last {name}"), err)
+        })
     }
 
     /// The agent with that journal, and the host that runs it.
@@ -660,7 +650,8 @@ impl Chat {
             let head = self.log.head().await?;
             if head.open_journal() != Some(&journal) {
                 if !agent.has_ended().await.unwrap_or(false) && exists(&agent.dir()).await? {
-                    self.after_given_up(ctx, agent, &head).await;
+                    let why = "its agent was given up";
+                    self.after_given_up(ctx, agent, &head, why).await;
                 } else {
                     self.end_given_up(ctx, agent).await;
                 }
@@ -677,7 +668,7 @@ impl Chat {
                 None
             });
             let has_work = conn.has_work(&head).await;
-            let wake = conn.wake();
+            let due = conn.next_due(&head);
             drop(held);
             if has_work.unwrap_or(true) {
                 watch = Ok(watching);
@@ -694,15 +685,33 @@ impl Chat {
                 self.logf(&format!("agent {}: {err}", agent.id));
                 self.beside.drop_question(&err.to_string());
                 let head = self.log.head().await?;
-                self.after_given_up(ctx, agent, &head).await;
+                self.after_given_up(ctx, agent, &head, &err.to_string())
+                    .await;
                 return Ok(());
             }
-            watch = self.wait(ctx, agent, watching, wake, head.position).await;
+            watch = self.wait(ctx, agent, watching, due, head.position).await;
+        }
+    }
+
+    /// Gives the words back that wait to go on from another place, as the agent does not make room for that.
+    async fn stay_after(&self, why: &str) {
+        let Ok(Some(input)) = self.log.going_back().await else {
+            return;
+        };
+        if let Err(err) = self.log.commit(stays(&input, why, self.now())).await {
+            self.logf(&format!("give back the words of its go-back: {err}"));
         }
     }
 
     /// Ends the agent of a run that was given up.
-    async fn after_given_up(self: &Arc<Self>, ctx: &CancelCtx, agent: &Agent, head: &Head) {
+    async fn after_given_up(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        agent: &Agent,
+        head: &Head,
+        why: &str,
+    ) {
+        self.stay_after(why).await;
         self.compaction(false).await;
         self.report(head, false, true, false).await;
         self.return_unread().await;
@@ -726,14 +735,14 @@ impl Chat {
         ctx: &CancelCtx,
         agent: &Agent,
         watch: AgentWatch,
-        wake: i64,
+        due: Option<Due>,
         seen: i64,
     ) -> Result<AgentWatch, Error> {
         let Some(watch) = watch else {
             return Ok(None);
         };
         let clock = self.host().clock();
-        let mut alarm = (wake != 0).then(|| clock.new_timer_at(CHAT_WAKE_TIMER, at_millis(wake)));
+        let mut alarm = due.map(|due| clock.new_timer_at(due.timer, at_millis(due.at)));
         let due = OptionFuture::from(alarm.as_mut().map(|alarm| alarm.fired()));
         let committed = async {
             if self.log.wait(ctx, seen).await.is_err() {
@@ -836,7 +845,7 @@ impl Chat {
             ..starting.extra
         };
         *self.started.lock() = Some(agent);
-        step.commit(batch, None).await?;
+        step.commit(batch, Next::Done).await?;
         Ok(())
     }
 
@@ -845,6 +854,8 @@ impl Chat {
         let Some(agent) = self.agent_of(journal).await? else {
             return Ok(());
         };
+        crashpoint::at(points::CHAT_AGENT_STOPPING).await;
+        pausepoint::at(points::CHAT_AGENT_STOPPING).await;
         let ended = match self.h.def().close {
             Some(how) => agent.host.finish(ctx, &agent.id, how).await,
             None => agent.host.stop(ctx, &agent.id).await,
@@ -872,8 +883,7 @@ impl Chat {
         let ending = self.log.head().await.ok().and_then(|head| head.ending);
         let (closing, keeps_log) = {
             let mut state = self.state.lock().await;
-            (state.follows, state.idle) = (None, false);
-            state.wake();
+            state.follows = None;
             (state.closing, state.keeps_log)
         };
         let waits = self.beside.outlives(&agent.id, ending.is_some());
@@ -895,13 +905,17 @@ impl Chat {
             let _ = self.serve(ctx).await;
             return;
         }
+        let Ok(turn) = self.turn_to_leave(ctx).await else {
+            return;
+        };
         let Ok(head) = self.log.head().await else {
             return;
         };
         if self.leaves_for(&head).is_some() {
-            let _ = self.claim(ctx).await;
+            let _ = self.claim(ctx, turn).await;
             return;
         }
+        drop(turn);
         if head.taken_from(self.h.id()) {
             return;
         }
@@ -918,7 +932,10 @@ impl Chat {
     /// Ends the chat's agent. What that is for is stored first, so that a daemon that dies here goes on with it.
     async fn end_agent(self: &Arc<Self>, again: bool) -> Result<(), Error> {
         let batch = Batch {
-            ending: Some(Ending { again }),
+            ending: Some(Ending {
+                again,
+                at: self.now(),
+            }),
             ..Batch::default()
         };
         let head = self.log.commit(batch).await?;
@@ -941,44 +958,19 @@ impl Chat {
             let Ok(Err(err)) = stopped else {
                 return;
             };
+            let waited = chat.log.due().await.is_ok_and(|due| !due.is_empty());
             let agent = journal_of(&journal).map_or("", |(_, agent)| agent);
             chat.logf(&format!("stop agent {agent}: {err}"));
             match chat.log.head().await {
-                Ok(head) if head.open_journal() != Some(&journal) => {}
-                Ok(_) => chat.fail_to_start(&err).await,
-                Err(_) => chat.report_paused(&err).await,
+                Ok(head) if head.open_journal() != Some(&journal) => return,
+                Ok(_) => {}
+                Err(_) => return chat.report_paused(&err).await,
+            }
+            chat.stay_after(&err.to_string()).await;
+            if waited {
+                chat.fail_to_start(&err).await;
             }
         });
-    }
-
-    async fn rest(self: &Arc<Self>, ending: bool, idle: bool) {
-        let mut state = self.state.lock().await;
-        state.idle = idle;
-        let rests = idle && self.h.def().marks_background && !ending;
-        if !rests || state.closing {
-            state.wake();
-            return;
-        }
-        if state.resting.is_some() {
-            return;
-        }
-        state.rest_gen += 1;
-        let (armed, chat) = (state.rest_gen, self.clone());
-        let stop = move || -> BoxFuture<()> {
-            Box::pin(async move {
-                let mut state = chat.state.lock().await;
-                let resting = state.resting.take_if(|(resting, _)| *resting == armed);
-                if resting.is_some()
-                    && let Err(err) = chat.end_agent(false).await
-                {
-                    chat.logf(&format!("end its idle agent: {err}"));
-                }
-            })
-        };
-        let host = self.host();
-        let life = host.life();
-        let timer = life.after_func(host.clock(), CHAT_IDLE_TIMER, IDLE_AFTER, stop);
-        state.resting = Some((armed, timer));
     }
 
     /// Goes on with what the last daemon left: its tasks, and the agent that ran. False when there is none.
@@ -1785,7 +1777,15 @@ impl Chat {
     /// Starts an agent for what the chat holds, or shows in the chat why none could start. What the chat holds waits for
     /// the next start when this one was given up.
     async fn serve(self: &Arc<Self>, ctx: &CancelCtx) -> Result<(), Error> {
-        let started = self.start(ctx).await;
+        self.serve_in_turn(ctx, None).await
+    }
+
+    async fn serve_in_turn(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        turn: Option<PickTurn>,
+    ) -> Result<(), Error> {
+        let started = self.start_batch(ctx, None, Batch::default(), turn).await;
         if let Err(reason) = &started {
             self.logf(&format!("start its agent: {reason}"));
             if ctx.err().is_some() {
@@ -2140,6 +2140,20 @@ impl AgentWork for Chat {
             let ctx = self.host().life().ctx();
             self.unless_stopped(self.start_agent(ctx, agent, step))
                 .await
+        })
+    }
+
+    fn go_back(self: Arc<Self>, input: String, step: TaskStep) -> BoxFuture<Result<(), Error>> {
+        Box::pin(async move {
+            let ctx = self.host().life().ctx();
+            self.unless_stopped(self.step_back(ctx, &input, step)).await
+        })
+    }
+
+    fn switch(self: Arc<Self>, to: String, step: TaskStep) -> BoxFuture<Result<(), Error>> {
+        Box::pin(async move {
+            let ctx = self.host().life().ctx();
+            self.unless_stopped(self.step_switch(ctx, &to, step)).await
         })
     }
 

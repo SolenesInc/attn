@@ -3,7 +3,7 @@
 
 use std::fs::{OpenOptions, Permissions};
 use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
@@ -460,9 +460,10 @@ pub async fn on_an_agent_it_cannot_see_the_end_of(stage: &mut Stage) {
     let mut play = Play::begun_and_at_rest(stage).await;
     let journal = play.journal().await;
     let kept = format!("{journal}.kept");
-    std::fs::rename(&journal, &kept).unwrap();
-    std::fs::create_dir(&journal).unwrap();
-    std::fs::write(format!("{journal}/entry"), "").unwrap();
+    std::fs::hard_link(&journal, &kept).unwrap();
+    let folder = format!("{journal}.folder");
+    symlink(&play.stage.root, &folder).unwrap();
+    std::fs::rename(&folder, &journal).unwrap();
     play.attnx.says_text("on it");
     play.until("the run never ended", |play| play.rows("end") == 1)
         .await;
@@ -474,7 +475,6 @@ pub async fn on_an_agent_it_cannot_see_the_end_of(stage: &mut Stage) {
     })
     .await;
     play.breaks_the_journal(&kept);
-    std::fs::remove_dir_all(&journal).unwrap();
     std::fs::rename(&kept, &journal).unwrap();
     play.deliver(false).await;
     play.goes_on_with_the_messages_that_waited().await;
@@ -645,6 +645,8 @@ fn last_failure(stage: &Stage) -> Option<Value> {
 
 const FAILED: Option<u64> = Some(Turn::Failed as u64);
 const ENDED: Option<u64> = Some(Turn::Ended as u64);
+/// How long the chat gives an agent to end once it was told to.
+const END_TRIPWIRE: Duration = Duration::from_mins(2);
 const RUNNING: Option<u64> = Some(Turn::Running as u64);
 
 impl Play<'_> {
@@ -1041,6 +1043,32 @@ async fn sends_what_waited(play: &mut Play<'_>) {
 }
 
 /// A reload asks for a stop beside a run, and no message waits.
+/// Nothing waits for the agent, which does not go on with its run either.
+pub async fn on_a_host_that_refuses_a_stop_of_a_silent_agent(stage: &mut Stage) {
+    stage.sees_rests = true;
+    let mut play = Play::launched(stage).await;
+    play.deliver(false).await;
+    play.until("the run never began", |play| play.attnx.works())
+        .await;
+    let _refuses = RefusingHost::instead_of(socket_of(play.stage));
+    let reload = json!({"do": "launch", "harness": "attnx", "reason": "reload"});
+    play.stage.tell(reload).await;
+    play.until("the host never refused", |play| {
+        refused_stops(play.stage) > 0
+    })
+    .await;
+    let position = play.stage.position();
+    assert!(play.stage.rests(position).await, "the daemon ended");
+    assert_eq!((play.stored(), play.rows("end")), (0, 0));
+    assert_eq!(last_turn(play.stage), RUNNING, "{:?}", play.stage.step.said);
+    play.stage.pass(END_TRIPWIRE).await;
+    play.until("the run never ended", |play| {
+        last_failure(play.stage) == Some("agent_silent".into())
+    })
+    .await;
+    assert_eq!(play.rows("end"), 1);
+}
+
 pub async fn on_a_host_that_refuses_a_stop_beside_the_run(stage: &mut Stage) {
     stage.sees_rests = true;
     let mut play = Play::launched(stage).await;
