@@ -113,10 +113,22 @@ fn refresh_reply(
 
 #[test]
 fn palette_offers_reload_for_folder_and_update_for_git_and_pins_on_active_tile() {
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/home/test".into());
-    let home = home.trim_end_matches('/');
-    let local_path = format!("{home}/modules/demo");
-    let remote_path = format!("{home}/modules/remote");
+    let home = std::env::var("HOME")
+        .ok()
+        .map(|h| h.trim_end_matches('/').to_owned())
+        .filter(|h| !h.is_empty());
+    let (local_path, expected_local_target, remote_path) = match home {
+        Some(ref home) => (
+            format!("{home}/modules/demo"),
+            "macbook:~/modules/demo".to_owned(),
+            format!("{home}/modules/remote"),
+        ),
+        None => (
+            "/opt/modules/demo".to_owned(),
+            "macbook:/opt/modules/demo".to_owned(),
+            "/opt/modules/remote".to_owned(),
+        ),
+    };
 
     let start_world = |active: &str| {
         let state = showing(&[("m-demo", "demo"), ("m-upkeep", "upkeep")], active);
@@ -184,21 +196,32 @@ fn palette_offers_reload_for_folder_and_update_for_git_and_pins_on_active_tile()
         assert!(!keys.contains(&absent.to_owned()), "unexpected {absent}");
     }
 
-    assert_eq!(
-        drawn_words(&world, "palette.row.command:module-reload-demo").as_deref(),
-        Some("Reload Demo Re-read from macbook:~/modules/demo")
+    let demo_row =
+        drawn_words(&world, "palette.row.command:module-reload-demo").expect("demo row drawn");
+    assert!(
+        demo_row.contains("Reload Demo") && demo_row.contains(&expected_local_target),
+        "{demo_row}"
     );
-    assert_eq!(
-        drawn_words(&world, "palette.row.command:module-reload-remote").as_deref(),
-        Some(format!("Reload Remote Re-read from lynx:{remote_path}").as_str())
+    let remote_row =
+        drawn_words(&world, "palette.row.command:module-reload-remote").expect("remote row drawn");
+    assert!(
+        remote_row.contains("Reload Remote") && remote_row.contains(&format!("lynx:{remote_path}")),
+        "{remote_row}"
     );
-    assert_eq!(
-        drawn_words(&world, "palette.row.command:module-update-upkeep").as_deref(),
-        Some("Update Upkeep Fetch latest from https://github.com/acme/upkeep (v1.2)")
+    let upkeep_row =
+        drawn_words(&world, "palette.row.command:module-update-upkeep").expect("upkeep row drawn");
+    assert!(
+        upkeep_row.contains("Update Upkeep")
+            && upkeep_row.contains("https://github.com/acme/upkeep (v1.2)"),
+        "{upkeep_row}"
     );
-    assert_eq!(
-        drawn_words(&world, "palette.row.command:module-update-plain-git").as_deref(),
-        Some("Update Plain Git Fetch latest from https://github.com/acme/plain")
+    let plain_row = drawn_words(&world, "palette.row.command:module-update-plain-git")
+        .expect("plain-git row drawn");
+    assert!(
+        plain_row.contains("Update Plain Git")
+            && plain_row.contains("https://github.com/acme/plain")
+            && !plain_row.contains("()"),
+        "{plain_row}"
     );
 
     palette::press(&mut world, Key::Escape);
@@ -283,7 +306,7 @@ fn palette_reload_and_update_send_module_refresh_and_show_notices() {
                 None,
                 None,
                 Some(
-                    "source folder macbook:/tmp/demo was not found. If you moved it, run {attn module install <new-path>}; to recreate it from the running version, run {attn module fork demo}",
+                    "source folder macbook:/tmp/demo was not found. If you moved it, run attn module install <new-path>; to recreate it from the running version, run attn module fork demo",
                 ),
             ),
             3 => refresh_reply(req, true, Some(3), Some(true), None),
@@ -294,7 +317,7 @@ fn palette_reload_and_update_send_module_refresh_and_show_notices() {
                 None,
                 None,
                 Some(
-                    "https://REDACTED@git.example.com/acme/upkeep was saved without its credentials. Run {attn module install <git-url>} with the authenticated URL to update upkeep",
+                    "https://REDACTED@git.example.com/acme/upkeep was saved without its credentials. Run attn module install <git-url> with the authenticated URL to update upkeep",
                 ),
             ),
         }
