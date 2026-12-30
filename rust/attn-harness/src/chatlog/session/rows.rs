@@ -20,6 +20,7 @@ impl Kept {
         let mut all = BTreeMap::<&str, Vec<Value>>::new();
         let head = &small.head;
         if head.position > 0 {
+            let journal_state = self.read_state().await?;
             let background = Some(&head.background).filter(|tasks| !tasks.is_empty());
             all.entry("chat").or_default().push(json!({
                 "id": chat,
@@ -29,7 +30,7 @@ impl Kept {
                 "journal_host": head.journal.host,
                 "journal_offset": head.journal.offset,
                 "journal_ended": head.journal_ended,
-                "journal_state": small.state,
+                "journal_state": journal_state,
                 "out_seq": head.out_seq,
                 "harness": head.harness,
                 "leaving_for": optional_text(head.leaving_for.as_ref())?,

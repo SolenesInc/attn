@@ -825,7 +825,7 @@ impl Chat {
     }
 
     pub async fn state(&self) -> Result<Vec<u8>> {
-        self.read(async move |kept| Ok(kept.state())).await
+        self.read(async move |kept| kept.state().await).await
     }
 
     /// Makes the harness the chat's own, and gives how far the journal of the one it takes the chat from was read. None when

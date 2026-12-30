@@ -128,7 +128,7 @@ impl Old {
         let (head, state) = head.optional()?.ok_or("the chat log has no such chat")?;
         let mut small = Small {
             head: head?,
-            state,
+            state: Some(state),
             ..Small::default()
         };
         let outbox = all(tx, "outbox WHERE chat = ?", chat, |row| {
@@ -219,7 +219,7 @@ impl Old {
         let commit = async |tx: &mut attnx_kernel::Tx<'_>| {
             let small = self.small;
             tx.doc::<HeadDoc>((), HeadDoc::default).await?.kept = small.head;
-            tx.doc::<StateDoc>((), StateDoc::default).await?.kept = small.state;
+            tx.doc::<StateDoc>((), StateDoc::default).await?.kept = small.state.unwrap_or_default();
             tx.doc::<OutboxDoc>((), OutboxDoc::default).await?.kept = small.outbox;
             tx.doc::<WaitsDoc>((), WaitsDoc::default).await?.kept = small.waits;
             tx.doc::<HoldsDoc>((), HoldsDoc::default).await?.kept = small.holds;

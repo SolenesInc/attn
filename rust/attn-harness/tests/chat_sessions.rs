@@ -695,3 +695,45 @@ async fn a_damaged_or_newer_chat_during_holding_check_does_not_stop_other_chats_
     assert_eq!(entries(&reopened.chat("ccc")).await, expected_newer_entries);
     reopened.close().await;
 }
+
+#[tokio::test]
+async fn mapper_state_survives_restart_without_growing_the_session_file() {
+    let (folder, log) = new_log();
+    let chat = log.chat("c");
+    let payload = |round: usize| {
+        format!(r#"{{"round":{round},"blob":"{}"}}"#, "x".repeat(64 * 1024)).into_bytes()
+    };
+    for round in 0..40 {
+        chat.commit(Batch {
+            state: Some(payload(round)),
+            ..Batch::default()
+        })
+        .await
+        .unwrap();
+    }
+    log.close().await;
+
+    let size = fs::metadata(folder.path().join("chat-sessions/c.db"))
+        .unwrap()
+        .len();
+    assert!(
+        size < 512 * 1024,
+        "40 replacements of a 64 KiB mapper state should stay under 512 KiB, got {size}"
+    );
+
+    let log = opened(folder.path());
+    let chat = log.chat("c");
+    assert_eq!(chat.state().await.unwrap(), payload(39));
+
+    log.close().await;
+    let log = opened(folder.path());
+    let chat = log.chat("c");
+    chat.commit(Batch {
+        state: Some(payload(40)),
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    assert_eq!(chat.state().await.unwrap(), payload(40));
+    log.close().await;
+}

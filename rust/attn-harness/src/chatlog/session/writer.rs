@@ -439,7 +439,7 @@ impl Kept {
         }
         if let Some(journal) = batch.journal {
             if journal.host != self.small.head.journal.host {
-                self.small.state.clear();
+                self.small.state = Some(String::new());
                 self.small.head.journal_ended.clear();
                 self.small.head.ending = None;
                 self.small.head.still = Still::default();
@@ -471,7 +471,8 @@ impl Kept {
         }
         if let Some(state) = batch.state {
             let state = attn_rt::golang::tolerant_text(&state).into();
-            changed |= replace(&mut self.small.state, state);
+            let current = self.load_state().await?;
+            changed |= replace(current, state);
         }
         changed |= self.calls(batch.out, batch.passed, batch.waits, &batch.answered)?;
         changed |= self.holds(
@@ -1292,7 +1293,7 @@ impl Kept {
             .insert(std::mem::take(&mut head.harness), parked);
         small.outbox.clear();
         small.waits.clear();
-        small.state.clear();
+        small.state = Some(String::new());
         head.agent_session.clear();
         head.open_from = None;
         head.journal = JournalMark::default();

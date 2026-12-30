@@ -40,8 +40,21 @@ use tree::{Fork, Line, Said, Tree};
 /// 256 and 228 with 1,024 (oma, 2026-12-28).
 const WHOLE_AFTER: usize = 256;
 
+/// `chat.mapper` replaces an opaque ~85 KB JSON string wholesale on each tool round; keeping 256 deltas bloated real sessions to
+/// 15-22 MB and added 17-100+ ms to cold opens (oma, 2026-12-30).
+const MAPPER_WHOLE_AFTER: usize = 0;
+
+macro_rules! whole_after_or_default {
+    () => {
+        WHOLE_AFTER
+    };
+    ($whole:expr) => {
+        $whole
+    };
+}
+
 macro_rules! documents {
-    ($($(#[$meta:meta])* $name:ident($value:ty) = $kind:literal, $of:ty, $key:expr;)*) => {$(
+    ($($(#[$meta:meta])* $name:ident($value:ty) = $kind:literal, $of:ty, $key:expr $(, $whole:expr)?;)*) => {$(
         $(#[$meta])*
         #[derive(Default, Serialize, Deserialize)]
         struct $name {
@@ -64,7 +77,7 @@ macro_rules! documents {
             }
 
             fn checkpoint(&self, _: &[delta::Op], changes_since_whole: usize) -> bool {
-                changes_since_whole >= WHOLE_AFTER
+                changes_since_whole >= whole_after_or_default!($($whole)?)
             }
         }
     )*};
@@ -73,7 +86,7 @@ macro_rules! documents {
 documents! {
     HeadDoc(Head) = "chat.head", (), |()| None;
     /// What the mapper keeps, as the text that it gave.
-    StateDoc(String) = "chat.mapper", (), |()| None;
+    StateDoc(String) = "chat.mapper", (), |()| None, MAPPER_WHOLE_AFTER;
     OutboxDoc(BTreeMap<i64, String>) = "chat.outbox", (), |()| None;
     WaitsDoc(BTreeMap<i64, Wait>) = "chat.waits", (), |()| None;
     HoldsDoc(Vec<Held>) = "chat.holds", (), |()| None;
@@ -189,7 +202,7 @@ struct Mark {
 #[derive(Clone, Default, PartialEq)]
 struct Small {
     head: Head,
-    state: String,
+    state: Option<String>,
     outbox: BTreeMap<i64, String>,
     waits: BTreeMap<i64, Wait>,
     holds: Vec<Held>,
@@ -206,7 +219,7 @@ impl Small {
         }
         Ok(Small {
             head: kept!(HeadDoc),
-            state: kept!(StateDoc),
+            state: None,
             outbox: kept!(OutboxDoc),
             waits: kept!(WaitsDoc),
             holds: kept!(HoldsDoc),
@@ -678,7 +691,11 @@ impl Kept {
                 };
             }
             keep!(head in HeadDoc);
-            keep!(state in StateDoc);
+            if let Some(state) = &small.state
+                && was.state.as_deref() != Some(state.as_str())
+            {
+                tx.doc::<StateDoc>((), StateDoc::default).await?.kept = state.clone();
+            }
             keep!(outbox in OutboxDoc);
             keep!(waits in WaitsDoc);
             keep!(holds in HoldsDoc);
@@ -771,6 +788,29 @@ impl Kept {
             self.timeline.insert(seq, placed);
         }
         Ok(())
+    }
+
+    async fn load_state(&mut self) -> Result<&mut String> {
+        if self.small.state.is_none() {
+            let state = self
+                .document::<StateDoc>(())
+                .await?
+                .unwrap_or_default()
+                .kept;
+            self.small.state = Some(state);
+        }
+        Ok(self.small.state.as_mut().expect("loaded above"))
+    }
+
+    async fn read_state(&self) -> Result<String> {
+        match &self.small.state {
+            Some(state) => Ok(state.clone()),
+            None => Ok(self
+                .document::<StateDoc>(())
+                .await?
+                .unwrap_or_default()
+                .kept),
+        }
     }
 
     async fn document<T: Document>(&self, of: T::Of) -> Result<Option<T>> {

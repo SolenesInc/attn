@@ -73,8 +73,8 @@ impl Kept {
             && newest.is_some_and(|kind| kind != Kind::End)
     }
 
-    pub(in super::super) fn state(&self) -> Vec<u8> {
-        self.small.state.clone().into_bytes()
+    pub(in super::super) async fn state(&mut self) -> Result<Vec<u8>> {
+        Ok(self.load_state().await?.clone().into_bytes())
     }
 
     pub(in super::super) fn count(

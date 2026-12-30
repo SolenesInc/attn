@@ -803,7 +803,7 @@ impl Kept {
         small.outbox.clear();
         small.waits.clear();
         small.holds.clear();
-        small.state.clear();
+        small.state = Some(String::new());
         let head = &mut small.head;
         head.position += 1;
         head.turned_at = head.position;
