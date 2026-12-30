@@ -15,6 +15,7 @@ use attnd_base::daemon::facts::{NOTIFICATION_CREATED, NOTIFICATION_READ, SETTING
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
+use attnd_state::home::update_status::Availability;
 
 const RELEASE_CHECK_TIMER: &str = "daemon-release-check";
 
@@ -39,10 +40,10 @@ pub fn register(f: &mut Features) {
         }
     });
     f.setting_changed([&setting::UPDATE_CHANNEL], |d, _| async move {
-        *d.home.updates.releases.lock() = Default::default();
+        let generation = d.reset_release_availability();
         let checking = d.clone();
         d.life.go("checkLatestOfChannel", async move {
-            checking.check_latest_release().await
+            checking.check_latest_release(Some(generation)).await
         });
     });
 }
@@ -51,11 +52,21 @@ pub fn register(f: &mut Features) {
 impl Daemon {
     /// Looks for a newer release now and again and again.
     pub async fn run_release_check_loop(&self) {
-        self.check_latest_release().await;
+        self.check_latest_release(None).await;
         self.every(RELEASE_CHECK_TIMER, RELEASE_CHECK_INTERVAL, || {
-            self.check_latest_release()
+            self.check_latest_release(None)
         })
         .await;
+    }
+
+    fn reset_release_availability(&self) -> u64 {
+        let mut known = self.home.updates.releases.lock();
+        let generation = known.generation + 1;
+        *known = Availability {
+            generation,
+            ..Availability::default()
+        };
+        generation
     }
 
     /// Which versions this install gets.
@@ -64,33 +75,57 @@ impl Daemon {
         Line::followed(&chosen, &buildinfo::get().version)
     }
 
-    async fn check_latest_release(&self) {
+    async fn check_latest_release(&self, expected_generation: Option<u64>) {
         if !self.install().gets_releases() {
             return;
         }
         let build = buildinfo::get();
         let (ctx, _limit) = self.life.ctx().with_timeout(RELEASE_LOOKUP_TIMEOUT);
-        let line = self.update_line();
-        let latest = find_latest(&ctx, &build.release_source, line).await;
-        if self.update_line() != line {
-            return;
-        }
-        let failed = latest.as_ref().err().cloned();
-        let available = {
-            let mut known = self.home.updates.releases.lock();
-            known.checked_at = Some(self.clock.wall());
-            known.last_error = failed.clone().unwrap_or_default();
-            if let Ok(latest) = latest {
-                let newer = latest.filter(|latest| is_newer(&build.version, &latest.version));
-                let newer = newer.unwrap_or_default();
-                (known.version, known.url) = (newer.version, newer.url);
+        let (line, generation) = {
+            let known = self.home.updates.releases.lock();
+            if expected_generation.is_some_and(|expected| expected != known.generation) {
+                return;
             }
-            known.version.clone()
+            (self.update_line(), known.generation)
         };
-        if let Some(err) = failed {
+        let latest = find_latest(&ctx, &build.release_source, line).await;
+        let _applying = self.home.updates.release_apply.lock().await;
+        let (available, next, failed) = {
+            let known = self.home.updates.releases.lock();
+            if known.generation != generation || self.update_line() != line {
+                return;
+            }
+            match latest {
+                Ok(latest) => {
+                    let newer = latest
+                        .filter(|latest| is_newer(&build.version, &latest.version))
+                        .unwrap_or_default();
+                    (
+                        newer.version.clone(),
+                        Some((newer.version, newer.url)),
+                        None,
+                    )
+                }
+                Err(err) => (known.version.clone(), None, Some(err)),
+            }
+        };
+        if let Some(err) = &failed {
             self.logf(&format!("release check: {err}"));
         }
         self.offer_release(&available, line).await;
+        {
+            let mut known = self.home.updates.releases.lock();
+            if known.generation != generation || self.update_line() != line {
+                return;
+            }
+            known.checked_at = Some(self.clock.wall());
+            known.last_error = failed.unwrap_or_default();
+            known.line = Some(line);
+            if let Some((version, url)) = next {
+                (known.version, known.url) = (version, url);
+            }
+        }
+        drop(_applying);
         let key = &setting::UPDATE_AVAILABLE_VERSION.key;
         #[expect(
             clippy::disallowed_methods,
@@ -184,8 +219,9 @@ impl Daemon {
     }
 
     pub(super) fn update_status(&self) -> UpdateStatus {
-        let (install, build) = (self.install(), buildinfo::get());
+        let (install, build, line) = (self.install(), buildinfo::get(), self.update_line());
         let known = self.home.updates.releases.lock();
+        let current = known.line == Some(line);
         UpdateStatus {
             kind: install.kind.as_str().into(),
             channel: build.channel.clone(),
@@ -194,10 +230,12 @@ impl Daemon {
             build_time: build.build_time.clone(),
             dirty: build.dirty,
             refusal: (install.kind == Kind::Unknown).then(|| install.refusal_naming_channel()),
-            available_version: filled(&known.version),
-            available_url: filled(&known.url).filter(|_| !known.version.is_empty()),
-            checked_at: known.checked_at.map(rfc3339),
-            check_error: filled(&known.last_error),
+            available_version: current.then(|| filled(&known.version)).flatten(),
+            available_url: current
+                .then(|| filled(&known.url).filter(|_| !known.version.is_empty()))
+                .flatten(),
+            checked_at: current.then_some(known.checked_at).flatten().map(rfc3339),
+            check_error: current.then(|| filled(&known.last_error)).flatten(),
             fleet_platforms: None,
             home_kind: None,
             outpost: None,

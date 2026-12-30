@@ -5,6 +5,8 @@ use attn_links::bridge::Identity;
 pub struct Updates {
     /// Held while a run or a request begins or ends, so that one run at a time is open.
     pub runs: tokio::sync::Mutex<()>,
+    /// Held while a release check updates offer notifications and records what it found.
+    pub release_apply: tokio::sync::Mutex<()>,
     pub releases: parking_lot::Mutex<super::update_status::Availability>,
     pub notice: parking_lot::Mutex<super::update_outposts::Notice>,
     /// The run that was the latest when this daemon started.
