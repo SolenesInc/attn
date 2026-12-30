@@ -112,9 +112,12 @@ impl Daemon {
         if let Some(said) = event.said.as_ref().filter(|_| !event.status) {
             monitor.record_run_answer(said);
         }
+        let classifies = event.status && event.said.is_some();
         match event.turn {
             turn if event.status => {
-                monitor.record_server_status(program_status(turn), at).await;
+                monitor
+                    .record_server_status(program_status(turn), at, classifies)
+                    .await;
             }
             Turn::Running => {
                 monitor.record_bracket(WORKING).await;
@@ -149,7 +152,7 @@ impl Daemon {
         if let Some(said) = event.said.filter(|_| event.status) {
             self.go_held("classifyServerAnswer", |_| async move {
                 let stop = StopClassification::default();
-                monitor.classify_message(&said, stop).await;
+                monitor.classify_message(&said, stop, at).await;
             });
         }
     }
@@ -253,9 +256,10 @@ impl Daemon {
                 yielded: stop.yielded,
                 running_background_tasks: running_work(running),
             };
+            let started = self.clock.wall();
             let said = event.said.clone().unwrap_or_default();
             self.go_held("classifyChatRest", |_| async move {
-                monitor.classify_message(&said, stop).await;
+                monitor.classify_message(&said, stop, started).await;
             });
         }
     }

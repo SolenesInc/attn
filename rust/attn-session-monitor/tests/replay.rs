@@ -393,8 +393,14 @@ impl Replayer {
             }
             "RecordBackgroundReported" => m.record_background_reported().await,
             "RecordStopFacts" => m.record_stop_facts(yes(a(0)), yes(a(1))).await,
-            "ClassifyStop" => m.classify_stop(&ctx, &words(0), stop(a(1))).await,
-            "ClassifyMessage" => m.classify_message(&words(0), stop(a(1))).await,
+            "ClassifyStop" => {
+                m.classify_stop(&ctx, &words(0), stop(a(1)), self.clock.wall())
+                    .await
+            }
+            "ClassifyMessage" => {
+                m.classify_message(&words(0), stop(a(1)), self.clock.wall())
+                    .await
+            }
             "RecordTurnEnded" => m.record_turn_ended(yes(a(0))).await,
             "EndRun" => drop(m.end_run().await),
             "WriteInput" => {
@@ -429,7 +435,7 @@ impl Replayer {
                 let kind = kinds[number(a(0)) as usize];
                 drop(m.execute(kind, at(1), at(2), now(3)).await);
             }
-            "RecordServerStatus" => drop(m.record_server_status(&text(a(0)), now(1)).await),
+            "RecordServerStatus" => drop(m.record_server_status(&text(a(0)), now(1), false).await),
             "RebuildCandidates" => m.rebuild_candidates().await,
             "ResolveSoon" => m.resolve_soon(),
             "QueueExitDuringLaunch" => drop(m.queue_exit_during_launch(exited(a(0)), || {})),

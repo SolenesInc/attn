@@ -666,7 +666,7 @@ impl Reader<'_> {
         host.life().go("classifySessionState", async move {
             let stop = StopClassification::default();
             monitor
-                .classify_transcript(&ctx, &path, stop, Some(unjudged))
+                .classify_transcript(&ctx, &path, stop, Some(unjudged), now)
                 .await;
             drop(classified);
         });

@@ -93,8 +93,9 @@ impl Daemon {
                 yielded,
                 running_background_tasks: work,
             };
+            let started = self.clock.wall();
             return self.go_held("classifyStop", |ctx| async move {
-                monitor.classify_stop(&ctx, &path, stop).await;
+                monitor.classify_stop(&ctx, &path, stop, started).await;
             });
         }
 
@@ -122,10 +123,11 @@ impl Daemon {
                 "handleStop: skipping classification for daemon-terminated session={session}"
             ));
         }
+        let started = self.clock.wall();
         let (judged, transcript) = (monitor.clone(), path.clone());
         self.go_held("classifySessionState", |ctx| async move {
             let stop = StopClassification::default();
-            judged.classify_stop(&ctx, &transcript, stop).await;
+            judged.classify_stop(&ctx, &transcript, stop, started).await;
         });
         self.life.go("maybeGenerateSessionTitle", async move {
             monitor.title_from_transcript(&path).await;

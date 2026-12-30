@@ -147,7 +147,12 @@ impl Monitor {
         .await
     }
 
-    pub async fn record_server_status(self: &Arc<Self>, status: &str, at: SystemTime) -> bool {
+    pub async fn record_server_status(
+        self: &Arc<Self>,
+        status: &str,
+        at: SystemTime,
+        classifies: bool,
+    ) -> bool {
         let obs = pty::Observation {
             source: pty::SOURCE_PROGRAM_STATUS.into(),
             claim: status.into(),
@@ -155,9 +160,13 @@ impl Monitor {
             at,
         };
         self.update_evidence(
-            |e| holds_program_status(e, &obs, Source::AppServer),
+            |e| !classifies && holds_program_status(e, &obs, Source::AppServer),
             |e| {
                 record_program_status(e, &obs, Source::AppServer);
+                if classifies {
+                    e.conversation.classifying_since =
+                        e.conversation.classifying_since.max(Some(at));
+                }
                 e.terminal.last_movement = Some(at);
             },
         )
@@ -422,9 +431,17 @@ impl Monitor {
     }
 
     pub(crate) async fn record_classifier_started(self: &Arc<Self>, at: SystemTime) {
-        self.record_evidence(at, |e| e.conversation.classifying_since = Some(at))
+        let recorded = self
+            .change_evidence(
+                |e, _| e.conversation.turn_since.is_some_and(|since| since > at),
+                |e, _| {
+                    e.conversation.classifying_since =
+                        e.conversation.classifying_since.max(Some(at));
+                    e.terminal.last_movement = e.terminal.last_movement.max(Some(at));
+                },
+            )
             .await;
-        if self.current() {
+        if recorded && self.current() {
             self.cancel_auto_settle("classification started").await;
         }
     }
@@ -443,7 +460,10 @@ impl Monitor {
             let conversation = &mut e.conversation;
             let later = |at: Option<SystemTime>| at.is_some_and(|at| at > started);
             let standing = conversation.last_classifier.as_ref();
-            if verdict.is_some() && !later(standing.map(|standing| standing.observed_at)) {
+            if verdict.is_some()
+                && !later(standing.map(|standing| standing.observed_at))
+                && !later(conversation.turn_since)
+            {
                 conversation.last_classifier = verdict;
             }
             locked.judged.observe(judged_through);

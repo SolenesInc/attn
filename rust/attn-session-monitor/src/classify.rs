@@ -120,8 +120,9 @@ impl Monitor {
         ctx: &CancelCtx,
         transcript_path: &str,
         stop: StopClassification,
+        started: SystemTime,
     ) {
-        self.classify_transcript(ctx, transcript_path, stop, None)
+        self.classify_transcript(ctx, transcript_path, stop, None, started)
             .await;
     }
 
@@ -131,11 +132,11 @@ impl Monitor {
         transcript_path: &str,
         stop: StopClassification,
         unjudged: Option<UnjudgedReplies>,
+        started: SystemTime,
     ) {
         if !self.current() {
             return;
         }
-        let started = self.registry.host.clock().wall();
         let label = self.label();
         self.log(format!(
             "classifySessionState: starting for session={label}, transcript={transcript_path}"
@@ -178,11 +179,15 @@ impl Monitor {
         self.classify_reply(started, reply, stop).await;
     }
 
-    pub async fn classify_message(self: &Arc<Self>, last_message: &str, stop: StopClassification) {
+    pub async fn classify_message(
+        self: &Arc<Self>,
+        last_message: &str,
+        stop: StopClassification,
+        started: SystemTime,
+    ) {
         if !self.current() {
             return;
         }
-        let started = self.registry.host.clock().wall();
         self.record_classifier_started(started).await;
         let reply = AssistantReply {
             text: last_message.into(),
