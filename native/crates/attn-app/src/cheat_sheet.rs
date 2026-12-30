@@ -54,6 +54,7 @@ const SECTIONS: &[Section] = &[
             ),
             line("New session on this desktop", &[Of(Action::SessionNew)]),
             line("New session below", &[Of(Action::SessionNewHorizontal)]),
+            line("Open or make a board", &[Of(Action::DrawingOpen)]),
             line(
                 "Close session, focused pane or empty desktop",
                 &[Of(Action::SessionClose)],
@@ -346,13 +347,14 @@ fn spoken(keymap: &Keymap, caps: &[String]) -> String {
     })
 }
 
-pub(crate) fn columns(keymap: &Keymap, vim: bool, t: &Tokens) -> [Vec<Block>; 2] {
+pub(crate) fn columns(keymap: &Keymap, facts: &attn_client::Facts, t: &Tokens) -> [Vec<Block>; 2] {
+    let vim = crate::vim::enabled(&facts.settings);
     let sections: Vec<&Section> = SECTIONS.iter().chain(vim.then_some(&VIM)).collect();
     let (left, right) = sections.split_at(1);
     [left, right].map(|sections| {
         sections
             .iter()
-            .map(|section| section_of(keymap, section, t))
+            .map(|section| section_of(keymap, facts, section, t))
             .collect()
     })
 }
@@ -383,10 +385,13 @@ pub(crate) fn modules(keymap: &Keymap, facts: &attn_client::Facts, t: &Tokens) -
     })
 }
 
-fn section_of(keymap: &Keymap, section: &Section, t: &Tokens) -> Block {
+fn section_of(keymap: &Keymap, facts: &attn_client::Facts, section: &Section, t: &Tokens) -> Block {
+    let hidden = |line: &&Line| matches!(line.keys, [Of(action)] if crate::launcher::board::hides(facts, action));
     List::new(format!("shortcuts.{}", section.key), section.title)
         .heading()
-        .rows(section.lines.iter().map(|line| row_of(keymap, line, t)))
+        .rows(
+            (section.lines.iter().filter(|line| !hidden(line))).map(|line| row_of(keymap, line, t)),
+        )
         .build(t)
 }
 

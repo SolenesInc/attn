@@ -8,12 +8,13 @@ use attn_ui::{Tokens, icon};
 use rune::{El, KeyPlatform, Span, Tx, col, row};
 use rune_kit::{ScrollBar, Spinner};
 
+use super::board::{self, BoardRow, Boards};
 use super::note::{Note, NoteRow};
 use super::routed::{self, PlaceRow};
 use super::{
-    Address, Busy, Kind, Launcher, Listing, Memory, Row, Showing, WhereRow, address_of, completion,
-    machine_name, machine_of, machine_prefix, memory, offered, outpost, outposts, reachable,
-    split_browse,
+    Address, Busy, Kind, Launcher, Listing, Memory, Other, Row, Showing, WhereRow, address_of,
+    completion, machine_name, machine_of, machine_prefix, memory, offered, outpost, outposts,
+    reachable, split_browse,
 };
 use crate::State;
 use crate::picker::{TERMINAL, Which, desktop_label, paths, rail};
@@ -57,19 +58,21 @@ fn frame(state: &State, launcher: &Launcher, t: &Tokens) -> El {
     let which = launcher.which;
     let w = which.key();
     let terminal = launcher.agent(state) == TERMINAL;
-    let listed = (launcher.showing() == Showing::Locations && launcher.note.is_none())
+    let listed = (launcher.showing() == Showing::Locations && launcher.other.is_none())
         .then(|| (launcher.rows(state), launcher.address(state)));
     let listed_ref = listed.as_ref().map(|(rows, addr)| (rows.as_slice(), addr));
-    let body = match (&launcher.note, &launcher.place, listed_ref) {
-        (Some(note), _, _) => note_list(state, launcher, note, t),
+    let body = match (&launcher.other, &launcher.place, listed_ref) {
+        (Some(Other::Note(note)), _, _) => note_list(state, launcher, note, t),
+        (Some(Other::Board(boards)), _, _) => board_list(state, launcher, boards, t),
         (None, Some(place), _) => where_list(state, launcher, place, t),
         (None, None, Some((rows, address))) => {
             locations(state, launcher, terminal, rows, address, t)
         }
         (None, None, None) => places_list(state, launcher, t),
     };
-    let footer = match &launcher.note {
-        Some(_) => note_hints(launcher, t),
+    let footer = match &launcher.other {
+        Some(Other::Note(_)) => other_hints(launcher, Some(Hint::keys("", "Tab", " folder")), t),
+        Some(Other::Board(_)) => other_hints(launcher, None, t),
         None => hints(state, launcher, terminal, listed_ref, t),
     };
     let only_unread = unread(launcher, listed_ref).is_some()
@@ -311,7 +314,8 @@ fn header(
     let w = which.key();
     let outposts = outposts(state);
     let title = match (terminal, which) {
-        _ if launcher.note.is_some() => "New note".to_owned(),
+        _ if launcher.note().is_some() => "New note".to_owned(),
+        _ if launcher.board().is_some() => "Boards".to_owned(),
         _ if let Some(chooser) = &launcher.choosing => format!(
             "{} on {}",
             chooser.purpose.title(),
@@ -325,7 +329,8 @@ fn header(
         ),
     };
     let (edit, placeholder) = match (&launcher.place, &launcher.places) {
-        _ if launcher.note.is_some() => (&launcher.query, "Title, or a note's name"),
+        _ if launcher.note().is_some() => (&launcher.query, "Title, or a note's name"),
+        _ if launcher.board().is_some() => (&launcher.query, "Find a board, or name a new one"),
         (Some(place), _) => (&place.branch, "name a new worktree, or pick below"),
         (None, Some(places)) if outposts.is_empty() => (&places.filter, "clone or branch"),
         (None, Some(places)) => (&places.filter, "machine, clone or branch"),
@@ -335,17 +340,18 @@ fn header(
     };
     let ghost = listed.and_then(|(rows, address)| ghost(state, launcher, rows, address));
     let chipped = match (&launcher.place, &launcher.places) {
-        _ if let Some(note) = &launcher.note => Some(format!("{}/", note.folder)),
+        _ if launcher.board().is_some() => None,
+        _ if let Some(note) = launcher.note() => Some(format!("{}/", note.folder)),
         (Some(place), _) => Some(paths::basename(&place.repo).to_owned()),
         (None, Some(places)) => Some(places.name.clone()),
         (None, None) => None,
     };
-    let chip = chipped.map(|name| match launcher.note {
+    let chip = chipped.map(|name| match launcher.note() {
         Some(_) => finder::chip(t, format!("{w}.note-folder"), name),
         None => finder::chip(t, format!("{w}.repo-chip"), format!("{name} ›")),
     });
     let prefix = match launcher.showing() {
-        _ if launcher.note.is_some() => "",
+        _ if launcher.other.is_some() => "",
         Showing::Where | Showing::Places => "",
         Showing::Locations => machine_prefix(&launcher.query.text, &offered(state, outposts)),
     };
@@ -355,14 +361,15 @@ fn header(
             .key(launcher.field_key())
             .plain()
             .width(None)
-            .label(if launcher.note.is_some() {
-                "Note title"
-            } else {
-                "Path"
+            .label(match launcher.other {
+                Some(Other::Note(_)) => "Note title",
+                Some(Other::Board(_)) => "Board name",
+                None => "Path",
             })
             .placeholder(placeholder)
-            .active_descendant(match &launcher.note {
-                Some(note) => note_row_key(state, launcher, note),
+            .active_descendant(match &launcher.other {
+                Some(Other::Note(note)) => note_row_key(state, launcher, note),
+                Some(Other::Board(boards)) => Some(board_row_key(state, launcher, boards)),
                 None => launcher.active_row_key(state, listed.map(|(rows, _)| rows)),
             })
             .on_edit(move |state: &mut State| super::field_mut(state, which))
@@ -666,12 +673,59 @@ fn note_row_key(state: &State, launcher: &Launcher, note: &Note) -> Option<Strin
         .map(|i| format!("{}.note.{i}", launcher.which.key()))
 }
 
-fn note_hints(launcher: &Launcher, t: &Tokens) -> El {
+fn board_list(state: &State, launcher: &Launcher, boards: &Boards, t: &Tokens) -> El {
+    let which = launcher.which;
+    let w = which.key();
+    let rows = board::rows(&state.facts, &launcher.query.text);
+    let highlighted = boards.highlighted(&rows);
+    let now_ms = state.wall_ms();
+    let mut children = Vec::new();
+    for (i, row) in rows.iter().enumerate() {
+        let on = highlighted == i;
+        if i == 1 {
+            children.push(section(format!("{w}.board.section"), "Recent", t));
+        }
+        let key = format!("{w}.board.{i}");
+        let line = match row {
+            BoardRow::New { name } => {
+                let said = match name.as_str() {
+                    "" => "New board".to_owned(),
+                    name => format!("New board “{name}”"),
+                };
+                list_row(key, &said, on).lead(glyph(&icon::PLUS, on, t))
+            }
+            BoardRow::Existing(board) => list_row(key, &board.name, on)
+                .lead(glyph(&icon::PENCIL, on, t))
+                .aside(age_column(age(&board.used, now_ms), t)),
+        };
+        let picked = row.clone();
+        children.push(
+            line.build(t)
+                .on_press(move |state: &mut State, tx: &mut Tx| {
+                    board::pick(state, which, picked.clone(), tx)
+                }),
+        );
+    }
+    finder::grouped(format!("{w}.boards"), "Boards", children, LIST_H)
+        .drawn_rect_into(&launcher.drawn.list)
+        .scroll_bar_styled(attn_ui::scroll_bar(t))
+}
+
+fn board_row_key(state: &State, launcher: &Launcher, boards: &Boards) -> String {
+    let rows = board::rows(&state.facts, &launcher.query.text);
+    format!(
+        "{}.board.{}",
+        launcher.which.key(),
+        boards.highlighted(&rows)
+    )
+}
+
+fn other_hints(launcher: &Launcher, more: Option<Hint>, t: &Tokens) -> El {
     let mut hints = vec![
         Hint::keys("", "↑↓", " move"),
         Hint::keys("", "Enter", " open"),
-        Hint::keys("", "Tab", " folder"),
     ];
+    hints.extend(more);
     if launcher.which == Which::Dialog {
         hints.push(Hint::keys("", "Esc", " close").at_end());
     }

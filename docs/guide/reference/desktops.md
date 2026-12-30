@@ -340,8 +340,18 @@ recording does.
 ### The Board
 
 The Board is a tile where you and your agents draw on the same diagram. Turn on
-**Modules** and **Board** in **Settings → Experimental**, then run **Show Board in
-a tile** from the command palette (Cmd+Shift+K, Ctrl+Alt+K on Linux).
+**Modules** and **Board** in **Settings → Experimental**, then press Cmd+Option+B
+(Ctrl+Alt+Shift+D on Linux) to open or make a board.
+
+The list starts with **New board**, then shows your boards, the one you used last
+first. Type to find a board, and press Enter to open the best match. To make a
+board with the name you typed, choose **New board** above the matches. When no
+board matches, Enter makes it. A board opens in the Board's tile on this desktop,
+or in a new tile beside the one you are on.
+
+To go straight to a new board, choose **Board** in the launcher (Cmd+N, then
+Option+B; Ctrl+Shift+N, then Alt+B on Linux), type a name if you want one, and
+press Enter. The command palette has both as **Open a board** and **New board**.
 
 Draw boxes, ellipses, arrows, text and pen strokes from the toolbar. An arrow
 that starts or ends on a box stays attached when the box moves. The board's name

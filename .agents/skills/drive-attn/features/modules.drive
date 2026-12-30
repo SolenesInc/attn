@@ -908,6 +908,26 @@ drive "The Board opens only while its setting is on, and a board made there stay
   exits 0
   named "tile.tile-module-draw-board:boards" "My first board*"
 
+drive "The launcher makes a board and opens an earlier one, and offers neither while the Board is off"
+  trap 'forget draw; for name in boards items pages last; do ./attn module data remove draw "[\"$name\"]"; done > /dev/null 2>&1' EXIT
+  to_c
+  setting board_enabled true
+  BOARD=tile.tile-module-draw-board
+  for name in Costs Plan; do
+    key drawing.open
+    text "$name"
+    named new-session.board.0 "New board*$name*"
+    key enter
+    named "$BOARD:boards" "$name*"
+  done
+  key drawing.open
+  text Costs
+  key enter
+  named "$BOARD:boards" "Costs*"
+  setting board_enabled false
+  key drawing.open
+  hides new-session
+
 drive "Undo on the Board takes back what the user drew, but not what an agent added or changed since"
   trap 'forget draw; for name in boards items pages last; do ./attn module data remove draw "[\"$name\"]"; done > /dev/null 2>&1' EXIT
   to_c

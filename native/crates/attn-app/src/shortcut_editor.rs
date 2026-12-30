@@ -639,6 +639,7 @@ pub(crate) fn view(state: &State, t: &Tokens, layers: &mut Vec<El>) {
             let rows: Vec<El> = Action::ALL
                 .iter()
                 .filter(|a| a.category() == category && matches(a))
+                .filter(|a| !crate::launcher::board::hides(&state.facts, a))
                 .map(|action| action_row(state, &keymap, action, t, k))
                 .collect();
             (!rows.is_empty()).then(|| {

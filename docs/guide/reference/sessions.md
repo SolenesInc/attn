@@ -88,6 +88,9 @@ With an outpost added, the same launcher starts agents on any machine. [Start on
 an outpost from the launcher](using-outposts.md#start-on-an-outpost-from-the-launcher)
 covers machine paths and what happens when a machine is unreachable.
 
+With the Board on, **Board** in the left pane opens or makes a board
+([The Board](desktops.md#the-board)).
+
 ### Start a note
 
 The launcher also starts a note in your profile's Notebook. Option+N (Alt+N on

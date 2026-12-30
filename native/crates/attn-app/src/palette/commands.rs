@@ -448,6 +448,26 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
         .describe("Names a note and opens it in the live editor beside the active session")
         .shortcut(Some(Action::NoteNew)),
     );
+    if crate::launcher::board::is_offered(facts) {
+        let words = [
+            "board",
+            "draw",
+            "drawing",
+            "whiteboard",
+            "canvas",
+            "diagram",
+            "sketch",
+        ];
+        commands.push(
+            Command::new("drawing-new", "New board", &words, Action::NewDrawing)
+                .describe("Names a board and opens it, to draw on with your agents"),
+        );
+        commands.push(
+            Command::new("drawing-open", "Open a board", &words, Action::DrawingOpen)
+                .describe("Your boards, the last one opened first")
+                .shortcut(Some(Action::DrawingOpen)),
+        );
+    }
     commands.push(
         Command::new(
             "open-markdown-file",

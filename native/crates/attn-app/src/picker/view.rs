@@ -6,7 +6,8 @@ use rune::{El, IconSource, Tx, col, el};
 
 use super::{Offer, Runs, Which, agents};
 use crate::State;
-use crate::launcher::Launcher;
+use crate::launcher::board::{self, Aim};
+use crate::launcher::{Launcher, Other};
 
 pub(crate) fn dialog(state: &State, t: &Tokens) -> Vec<El> {
     let Some(launcher) = state.window.launching.dialog.as_ref() else {
@@ -86,7 +87,7 @@ fn agent_options(state: &State, launcher: &Launcher, offer: &Offer) -> Vec<Agent
                 checking.then(|| format!("Checking for {label} on {home}"))
             };
             AgentOption {
-                chosen: launcher.note.is_none() && current == agent,
+                chosen: launcher.other.is_none() && current == agent,
                 key: (selectable && n < 9).then(|| (n + 1).to_string()),
                 agent,
                 label,
@@ -173,12 +174,15 @@ fn harnesses(state: &State, launcher: &Launcher, t: &Tokens) -> El {
     let w = which.key();
     let options = agent_options(state, launcher, &launcher.offer(state));
     let needed =
-        launcher.choice.asked && launcher.note.is_none() && !options.iter().any(|o| o.chosen);
-    let n = options.len() + 2;
-    let others = [
-        terminal_row(state, launcher, t).position_in_set(n - 1, n),
-        note_row(launcher, t).position_in_set(n, n),
-    ];
+        launcher.choice.asked && launcher.other.is_none() && !options.iter().any(|o| o.chosen);
+    let agents = options.len();
+    let others: Vec<El> = [terminal_row(state, launcher, t), note_row(launcher, t)]
+        .into_iter()
+        .chain(board::is_offered(&state.facts).then(|| board_row(launcher, t)))
+        .collect();
+    let n = agents + others.len();
+    let others =
+        (others.into_iter().enumerate()).map(|(i, row)| row.position_in_set(agents + i + 1, n));
     let row = |(i, option): (usize, AgentOption)| {
         let key = format!("{w}.agent.{}", option.agent);
         let picked = option.agent.clone();
@@ -255,14 +259,17 @@ fn harnesses(state: &State, launcher: &Launcher, t: &Tokens) -> El {
 
 const TERMINAL_ROW: &str = "terminal";
 const NOTE_ROW: &str = "note";
+const BOARD_ROW: &str = "board";
 
 fn other_key(which: Which, row: &str) -> String {
     format!("{}.kind.{row}", which.key())
 }
 
 pub(crate) fn chosen_key(state: &State, launcher: &Launcher) -> String {
-    if launcher.note.is_some() {
-        return other_key(launcher.which, NOTE_ROW);
+    match launcher.other {
+        Some(Other::Note(_)) => return other_key(launcher.which, NOTE_ROW),
+        Some(Other::Board(_)) => return other_key(launcher.which, BOARD_ROW),
+        None => {}
     }
     match launcher.agent(state).as_str() {
         agents::TERMINAL => other_key(launcher.which, TERMINAL_ROW),
@@ -272,7 +279,7 @@ pub(crate) fn chosen_key(state: &State, launcher: &Launcher) -> String {
 
 fn terminal_row(state: &State, launcher: &Launcher, t: &Tokens) -> El {
     let which = launcher.which;
-    let chosen = launcher.note.is_none() && launcher.agent(state) == agents::TERMINAL;
+    let chosen = launcher.other.is_none() && launcher.agent(state) == agents::TERMINAL;
     other_row(
         other_key(which, TERMINAL_ROW),
         "Terminal",
@@ -293,10 +300,23 @@ fn note_row(launcher: &Launcher, t: &Tokens) -> El {
         "Note",
         (&attn_ui::icon::NOTEBOOK).into(),
         "alt+n",
-        launcher.note.is_some(),
+        launcher.note().is_some(),
         t,
     )
     .on_press(move |state: &mut State, tx: &mut Tx| crate::launcher::note::enter(state, which, tx))
+}
+
+fn board_row(launcher: &Launcher, t: &Tokens) -> El {
+    let which = launcher.which;
+    other_row(
+        other_key(which, BOARD_ROW),
+        "Board",
+        (&attn_ui::icon::PENCIL).into(),
+        "alt+b",
+        launcher.board().is_some(),
+        t,
+    )
+    .on_press(move |state: &mut State, tx: &mut Tx| board::enter(state, which, Aim::New, tx))
 }
 
 fn other_row(

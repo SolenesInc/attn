@@ -35,7 +35,7 @@ const FILES: [(&str, &str); 5] = [
     ),
 ];
 
-fn draw() -> ModuleSourceEvent {
+pub(super) fn draw() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "draw".into(),
         title: "Board".into(),

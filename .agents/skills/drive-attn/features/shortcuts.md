@@ -32,7 +32,7 @@ Almost everything a user does often in attn has a keyboard shortcut, and the use
 - While a row is recording, that row captures every key press, so click the filter field before typing in it.
 - While the cheat sheet or the editor is open, `bridge` cannot see the sidebar behind the dialog, so close the dialog before you check the dock.
 - In a check, the `key` word presses the default key of an action id, so undo every rebind when the check ends. Calling `setting keybindings_config ""` at the start of a check puts the setting back afterward, even when the check fails.
-- The cheat sheet is not a complete list: it leaves out `file.open`, `board.open`, `note.new`, `tile.popOut`, `browser.devTools`, and the notebook shortcuts. The editor lists all of them.
+- The cheat sheet is not a complete list: it leaves out `file.open`, `board.open` (the garden's board), `note.new`, `tile.popOut`, `browser.devTools`, and the notebook shortcuts. The editor lists all of them.
 - The cheat sheet and the editor use older words for some actions, such as "pane" for a tile and "queue mode" for attention queue flow, and the two dialogs do not always use the same name for one action.
 - Known fault: the cheat sheet uses one row for each family of nine desktop shortcuts and one row for the four shortcuts that walk the tiles. Because the cheat sheet builds each row from the family's first shortcut, rebinding `desktop.select1` alone to Ctrl+Alt+Y makes that row read Ctrl+Alt+1–9, even though desktops 2 to 9 keep their own keys.
 - Known fault: the ⚠ mark in an editor row appears only on shortcuts without Ctrl, Alt, or ⌘. On Linux, plain Ctrl plus a letter, or Alt plus a letter, gets no ⚠ mark, yet still goes to the shell while a terminal has keyboard focus.

@@ -2,6 +2,7 @@ use attn_client::layout::LeafKind;
 use attn_protocol::{FsIndexMessage, FsIndexResultMessage, FsWriteMessage, FsWriteResultMessage};
 use rune::{Key, KeyEvent, Tx};
 
+use super::Other;
 use crate::State;
 use crate::picker::Which;
 
@@ -116,7 +117,10 @@ pub(crate) fn slug(title: &str) -> String {
 }
 
 fn note_mut(state: &mut State, which: Which) -> Option<&mut Note> {
-    state.window.launching.launcher_mut(which)?.note.as_mut()
+    match &mut state.window.launching.launcher_mut(which)?.other {
+        Some(Other::Note(note)) => Some(note),
+        _ => None,
+    }
 }
 
 pub(crate) fn enter(state: &mut State, which: Which, tx: &mut Tx) {
@@ -124,14 +128,14 @@ pub(crate) fn enter(state: &mut State, which: Which, tx: &mut Tx) {
         return;
     };
     launcher.problem = None;
-    if launcher.note.is_some() {
+    if launcher.note().is_some() {
         return;
     }
     let opening = launcher.opening;
     let chosen = state.window.launching.note_folder.clone();
     if let Some(launcher) = state.window.launching.launcher_mut(which) {
         launcher.leave_steps();
-        launcher.note = Some(Note::remembered(chosen));
+        launcher.other = Some(Other::Note(Note::remembered(chosen)));
     }
     crate::picker::show_chosen(state, which, tx);
     state.ask(
@@ -151,7 +155,7 @@ pub(crate) fn enter(state: &mut State, which: Which, tx: &mut Tx) {
                 .launching
                 .launcher_mut(which)
                 .filter(|l| l.opening == opening)
-                && let Some(note) = launcher.note.as_mut()
+                && let Some(Other::Note(note)) = &mut launcher.other
             {
                 note.files = Some(files);
             }
@@ -163,7 +167,7 @@ pub(crate) fn enter(state: &mut State, which: Which, tx: &mut Tx) {
 pub(crate) fn on_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut Tx) -> Option<bool> {
     let attn_docs = crate::attndoc::is_enabled(&state.facts);
     let launcher = state.window.launching.launcher(which)?;
-    let note = launcher.note.as_ref()?;
+    let note = launcher.note()?;
     let rows = note.rows(&launcher.query.text, attn_docs);
     let plain = !(ev.mods.cmd || ev.mods.ctrl || ev.mods.alt);
     match ev.key {
@@ -324,7 +328,7 @@ fn open(state: &mut State, which: Which, path: String, caret: Option<usize>, tx:
         Which::Dialog => crate::picker::close(state, tx),
         Which::Inline => {
             if let Some(launcher) = state.window.launching.launcher_mut(which) {
-                launcher.note = None;
+                launcher.other = None;
                 launcher.query = rune::TextEdit::default();
             }
         }

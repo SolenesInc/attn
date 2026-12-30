@@ -140,6 +140,7 @@ mod wire {
     mod module_controls;
     mod module_data;
     mod module_draw;
+    mod module_draw_launcher;
     mod module_drops;
     mod module_editors;
     mod module_escape;

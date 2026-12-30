@@ -2323,6 +2323,18 @@ pub(crate) fn show_tile_beside(
         desktop: docked.desktop.clone(),
         tile: shown.clone().unwrap_or_else(|| docked.tile.clone()),
     };
+    if let Some(id) = action
+        && crate::desktop::is_popped(state, &at.desktop, &at.tile)
+    {
+        let (place, id) = (at.clone(), id.to_owned());
+        let hears = move |state: &mut State, _: &mut Tx| {
+            state.awaited_action = Some(AwaitedAction { place, id });
+        };
+        let windows = &state.window.desk.windows;
+        if windows.focus_window(&at.desktop, &at.tile, Box::new(hears)) {
+            return Ok(at);
+        }
+    }
     state.awaited_action = action.map(|id| AwaitedAction {
         place: at.clone(),
         id: id.to_owned(),

@@ -13,6 +13,7 @@ use rune::{Chord, KeyEvent, LiveRegion, Tx};
 
 use crate::State;
 use crate::launcher::Launcher;
+use crate::launcher::board::{self, Aim};
 pub(crate) use agents::{Agents, LAUNCHER_LISTS, Lists, Runs, TERMINAL};
 pub(crate) use memory::{Memory, remember, remembered};
 pub(crate) use paths::display as display_path;
@@ -226,7 +227,22 @@ pub(crate) fn new_session(
 }
 
 pub(crate) fn new_note(state: &mut State, tx: &mut Tx) {
-    let which = match state.window.launching.shown_inline() {
+    let which = launcher_in_front(state, tx);
+    crate::launcher::note::enter(state, which, tx);
+}
+
+/// Opens the launcher on the boards of this profile. False while the Board is off.
+pub(crate) fn boards(state: &mut State, aim: Aim, tx: &mut Tx) -> bool {
+    if !board::is_offered(&state.facts) {
+        return false;
+    }
+    let which = launcher_in_front(state, tx);
+    board::enter(state, which, aim, tx);
+    true
+}
+
+fn launcher_in_front(state: &mut State, tx: &mut Tx) -> Which {
+    match state.window.launching.shown_inline() {
         Some(launcher) if state.window.layer().is_none() => {
             tx.focus_and_reveal(launcher.field_key(), false);
             Which::Inline
@@ -235,8 +251,7 @@ pub(crate) fn new_note(state: &mut State, tx: &mut Tx) {
             open_dialog(state, Direction::Vertical, None, tx);
             Which::Dialog
         }
-    };
-    crate::launcher::note::enter(state, which, tx);
+    }
 }
 
 pub(crate) fn new_session_at(state: &mut State, path: &str, tx: &mut Tx) {
@@ -323,9 +338,9 @@ pub(crate) fn agent_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut
         return false;
     };
     if pressed("alt+q") {
-        let writes_a_note =
-            (state.window.launching.launcher(which)).is_some_and(|l| l.note.is_some());
-        if !writes_a_note {
+        let makes_another =
+            (state.window.launching.launcher(which)).is_some_and(|l| l.other.is_some());
+        if !makes_another {
             toggle_yolo(state, which);
             say_yolo(state, which, tx);
         }
@@ -345,6 +360,11 @@ pub(crate) fn agent_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut
     if pressed("alt+n") {
         crate::launcher::note::enter(state, which, tx);
         tx.announce("Note", LiveRegion::Polite);
+        return true;
+    }
+    if pressed("alt+b") && board::is_offered(&state.facts) {
+        board::enter(state, which, Aim::New, tx);
+        tx.announce("Board", LiveRegion::Polite);
         return true;
     }
     let listed = agents.listed(state.facts.harnesses_loaded);
@@ -419,7 +439,7 @@ pub(crate) fn choose_agent(state: &mut State, which: Which, agent: &str) {
     let Some(picker) = state.window.launching.launcher_mut(which) else {
         return;
     };
-    picker.note = None;
+    picker.other = None;
     picker.choice.pick(agents.runs, agent);
     if agent != TERMINAL && agents.runs == Runs::Cli {
         set_setting(state, SAVED_AGENT, agent);
@@ -428,7 +448,7 @@ pub(crate) fn choose_agent(state: &mut State, which: Which, agent: &str) {
 
 pub(crate) fn switch_to(state: &mut State, which: Which, runs: Runs) {
     if let Some(picker) = state.window.launching.launcher_mut(which) {
-        picker.note = None;
+        picker.other = None;
         picker.choice.switch_to(runs);
     }
 }

@@ -101,6 +101,7 @@ macro_rules! actions {
             CreateDesktop,
             OpenWhatsNew,
             OpenLauncherTips,
+            NewDrawing,
             CreateDiagnosticReport,
             CompactChat { session: String },
         }
@@ -169,6 +170,7 @@ macro_rules! actions {
                     Action::CreateDesktop => "desktop.create",
                     Action::OpenWhatsNew => "whatsNew.open",
                     Action::OpenLauncherTips => "launcherTips.open",
+                    Action::NewDrawing => "drawing.new",
                     Action::CreateDiagnosticReport => "diagnosticReport.create",
                     Action::CompactChat { .. } => "chat.compact",
                 }
@@ -240,6 +242,7 @@ macro_rules! actions {
                     Action::CreateDesktop => "New desktop",
                     Action::OpenWhatsNew => "What's new",
                     Action::OpenLauncherTips => "Launcher tips",
+                    Action::NewDrawing => "New board",
                     Action::CreateDiagnosticReport => "Create diagnostic report",
                     Action::CompactChat { .. } => "Compact this chat",
                 }
@@ -365,6 +368,7 @@ actions! {
     NotebookChooseAgent = "notebook.chooseAgent", App, "Choose the note's agent";
     NoteNew = "note.new", App, "New note";
     FileOpen = "file.open", App, "Open a markdown file";
+    DrawingOpen = "drawing.open", App, "Open or make a board";
     BoardOpen = "board.open", App, "Open the garden";
     SessionsOpen = "sessions.open", App, "Open the sessions list";
     MachinesOpen = "machines.open", App, "Open Machines";
@@ -414,6 +418,7 @@ impl Action {
                     | Action::NotebookComment
                     | Action::NotebookChooseAgent
                     | Action::NoteNew
+                    | Action::DrawingOpen
                     | Action::BoardOpen
                     | Action::MachinesOpen
                     | Action::MachinesRoute

@@ -56,8 +56,11 @@ fn no_linux_default_takes_a_ctrl_alt_chord_the_ubuntu_desktop_reserves() {
     }
 }
 
+/// Ctrl with Shift, with Alt, and with both.
+const LINUX_CHORDS_OF_A_LETTER: usize = 3;
+
 #[test]
-fn a_mac_cmd_and_letter_action_keeps_its_letter_on_linux_behind_shift_or_alt() {
+fn a_mac_cmd_and_letter_action_keeps_its_letter_on_linux_while_another_action_leaves_it_free() {
     let mac = Keymap::from_setting(None, KeyPlatform::Mac);
     let linux = Keymap::from_setting(None, KeyPlatform::Linux);
     for action in Action::ALL {
@@ -67,6 +70,11 @@ fn a_mac_cmd_and_letter_action_keeps_its_letter_on_linux_behind_shift_or_alt() {
             continue;
         }
         let on_linux = chord(&linux, action);
+        let others = Action::ALL.iter().filter(|other| *other != action);
+        let taken = others.filter(|other| letter(&chord(&linux, other)) == Some(key));
+        if taken.count() == LINUX_CHORDS_OF_A_LETTER {
+            continue;
+        }
         assert_eq!(letter(&on_linux), Some(key), "{}", action.id());
         assert!(
             on_linux.has(ChordMod::Shift) || on_linux.has(ChordMod::Alt),

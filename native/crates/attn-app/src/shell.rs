@@ -1127,8 +1127,7 @@ pub(crate) fn show_desktop(state: &mut State, tx: &mut Tx) {
 }
 
 fn shortcuts(state: &State, t: &Tokens, layers: &mut Vec<El>) {
-    let [left, right] =
-        crate::cheat_sheet::columns(&state.keymap, crate::vim::enabled(&state.facts.settings), t);
+    let [left, right] = crate::cheat_sheet::columns(&state.keymap, &state.facts, t);
     let right = right
         .into_iter()
         .chain(crate::cheat_sheet::modules(&state.keymap, &state.facts, t))

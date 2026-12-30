@@ -3,6 +3,7 @@ use rune::Tx;
 
 use crate::State;
 use crate::action::Action;
+use crate::launcher::board::Aim;
 use crate::palette::Face;
 use crate::picker::{self, Direction};
 use crate::shell::{Layer, Palette};
@@ -118,6 +119,9 @@ fn dispatch_surface(state: &mut State, action: &Action, tx: &mut Tx) -> Option<O
         {
             Some(Outcome::Ran)
         }
+        Action::DrawingOpen if state.window.tile.is_none() => Some(Outcome::from_bool(
+            crate::picker::boards(state, Aim::Latest, tx),
+        )),
         Action::TerminalLabelIds => Some(Outcome::from_bool(crate::hints::start(state, tx))),
         _ => None,
     }
@@ -240,6 +244,7 @@ fn dispatch_global(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
         }
         Action::SessionNew => picker::new_session(state, Direction::Vertical, None, tx),
         Action::NoteNew => picker::new_note(state, tx),
+        Action::NewDrawing => return Outcome::from_bool(picker::boards(state, Aim::New, tx)),
         Action::SessionNewHorizontal => picker::new_session(state, Direction::Horizontal, None, tx),
         Action::SessionNewTerminal => {
             picker::new_session(state, Direction::Vertical, Some(picker::TERMINAL), tx)
