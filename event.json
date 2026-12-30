@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: update offer published before its notification",
+  "at": "2026-12-30T22:05:19.346Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52835103405",
+  "repairs": "66e39a4b4981ea6fdd1a0bcaa55f09d8ebed888f"
+}
