@@ -39,8 +39,21 @@ impl World {
         let master = state_dir.join("master");
         let offline = state_dir.join("offline");
         let bridge_pid = state_dir.join("bridge.pid");
+        let linux_bin = state_dir.join("linux-bin");
+        fs::create_dir_all(&linux_bin).unwrap();
+        for (name, answer) in [("uname", "Linux x86_64"), ("busctl", "b false")] {
+            write_program(
+                linux_bin.join(name),
+                format!("#!/bin/sh\necho {answer}\n"),
+                0o755,
+            );
+        }
         let mut env_args = String::new();
         for (k, v) in outpost.env_vars() {
+            let v = match k.as_str() {
+                "PATH" => format!("{}:{v}", linux_bin.display()),
+                _ => v.clone(),
+            };
             env_args.push(' ');
             env_args.push_str(&shell_quote(&format!("{k}={v}")));
         }
