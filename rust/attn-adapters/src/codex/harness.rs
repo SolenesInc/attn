@@ -157,7 +157,7 @@ impl CodexHarness {
             async move { run_session_instructions(&*host, &ctx, &caller, &args).await }
         };
         self.host
-            .register_catalog_command("session instructions", command::typed(ask));
+            .register_catalog_command("session instructions", command::typed_legacy(ask));
     }
 
     fn on_app_command(

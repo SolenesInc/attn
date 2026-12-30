@@ -256,7 +256,9 @@ impl Daemon {
         let reply = self.home_reply(ctx, &caller.session, &message, name).await;
         let reply = reply.map_err(|err| home_forward_refusal(&*err))?;
         if reply.ok {
-            let answer = Then::answer(&reply.command_result.unwrap_or_default());
+            let answer = Then::answer::<attn_foundation::command::HandlerError>(
+                &reply.command_result.unwrap_or_default(),
+            );
             return Ok(Then {
                 shown_once: reply.command_shown_once.unwrap_or_default(),
                 ..answer.map_err(|err| as_refusal(&*err))?

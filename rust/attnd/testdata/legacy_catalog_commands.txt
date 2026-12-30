@@ -1,0 +1,251 @@
+activity
+activity clear
+agent attachment
+agent close
+agent inbox
+agent list
+agent msg
+agent msg-status
+agent peek
+agent reload
+artifact list
+artifact publish
+artifact show
+artifact withdraw
+ask
+ask amend
+ask answer
+ask close
+ask list
+ask show
+ask_answer
+ask_pass
+automation apply
+automation cleanup
+automation delete
+automation disable
+automation enable
+automation list
+automation output
+automation revert
+automation run
+automation runs
+automation set
+automation show
+automation stop
+automation validate
+bot ls
+bot memory doubt
+bot memory ls
+bot memory remove
+bot memory revert
+bot memory save
+bot memory search
+bot new
+bot remove
+bot revert
+bot set
+bot show
+bot skill ls
+bot skill revert
+bot_msg
+brout apply
+brout show
+brout test
+browser back
+browser click
+browser command
+browser cookies
+browser find
+browser forward
+browser open
+browser pdf
+browser press
+browser reload
+browser screenshot
+browser scroll
+browser snapshot
+browser type
+browser wait
+callout anchors
+callout show
+chat place
+connections
+crew apply
+crew close
+crew create
+crew list
+crew move-home
+crew prime
+crew rename
+crew restore
+crew retire
+crew set
+crew start
+delegate
+delegate roles
+delegate roles add
+delegate roles apply
+delegate roles copy
+delegate roles disable
+delegate roles enable
+delegate roles history
+delegate roles install
+delegate roles rm
+delegate roles rollback
+delegate roles set
+delegate roles show
+delegate status
+doc comment
+doc edit
+doc patch
+doc read
+doc reply
+doc threads
+guide
+handoff
+home fix
+home paths
+journal append
+list
+machine ls
+machine ps
+module data get
+module data put
+module data remove
+module files
+module fork
+module guide
+module install
+module ls
+module new
+module open
+module programs
+module reload
+module remove
+module restore
+module run
+module show
+module start
+module stop
+module undo
+module update
+nav check
+nav link
+nav rm
+nav set
+nav status
+nav unlink
+onboarding
+onboarding again
+onboarding done
+open
+pr forget
+pr ls
+pr record
+pr status
+pr unwatch
+pr watch
+presence
+react
+review answer
+review check
+review start
+routine ls
+routine new
+routine remove
+routine report
+routine revert
+routine run
+routine set
+routine show
+say
+seed attach
+seed authorization
+seed bed add
+seed bed assign
+seed bed ls
+seed bed rm
+seed bed set
+seed check add
+seed check confirm
+seed check edit
+seed check reject
+seed check remove
+seed check reopen
+seed check report
+seed check restore
+seed check uncheck
+seed detach
+seed edit
+seed export
+seed guide
+seed harvest
+seed link
+seed ls
+seed note
+seed notes
+seed park
+seed patch
+seed plant
+seed plot
+seed prime
+seed pulse
+seed ready
+seed replant
+seed rollback
+seed search
+seed send-to-chief
+seed show
+seed tend
+seed unlink
+seed unwatch
+seed wait
+seed watch
+seed wither
+session bell
+session instructions
+session list
+session priority
+session rename
+session reopen
+session routing
+session show
+session snooze
+session transcript
+session unsnooze
+session wait
+settings get
+settings list
+settings set
+skill
+state explain
+surface close
+surface guide
+surface ls
+surface open
+surface press
+surface read
+surface shot
+tell
+terminal close
+terminal ls
+terminal move
+terminal open
+terminal read
+terminal run
+terminal send
+terminal wait
+tile call
+tile close
+tile ls
+tile press
+tile shot
+tile show
+tile wait
+turn hide
+turn open
+turn settle
+vent
+vent withdraw
+workflow install

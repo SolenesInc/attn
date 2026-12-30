@@ -29,7 +29,7 @@ const DEFAULT_WAIT: Duration = Duration::from_secs(40); // A script's call ends 
 const TILE_WAIT_TIMER: &str = "tile-wait";
 
 pub fn register(f: &mut Features) {
-    f.catalog("tile wait", Daemon::run_tile_wait);
+    f.catalog_legacy("tile wait", Daemon::run_tile_wait);
     let changes = [
         PROFILE_ARRANGEMENT_CHANGED,
         PROFILE_DELETED,

@@ -461,7 +461,7 @@ fn wait<T>(work: impl Future<Output = T>) -> T {
 }
 
 fn answering(answer: impl Fn() -> Result<Then, HandlerError> + Send + Sync + 'static) -> Handler {
-    command::typed(move |_, _, _: Value| std::future::ready(answer()))
+    command::typed_legacy(move |_, _, _: Value| std::future::ready(answer()))
 }
 
 fn layer_of(agent_msg: &Handler) -> Layer {
@@ -540,7 +540,7 @@ fn commands(go: &mut Go) {
         golang::json(&command::Reply::of(ran).0).unwrap()
     });
     go.agrees("command.typed", |raw| {
-        let handler = command::typed(|_, _, args: command::BotSetArgs| async move {
+        let handler = command::typed_legacy(|_, _, args: command::BotSetArgs| async move {
             let set = |text: Option<String>| text.unwrap_or("unset".into());
             let (description, instructions) = (set(args.description), set(args.instructions));
             let told = format!("{} {description} {instructions} {}", args.bot, args.model);
@@ -550,7 +550,7 @@ fn commands(go: &mut Go) {
         told(ran.map(|then| then.text().unwrap()))
     });
     go.agrees("command.json_argument", |raw| {
-        let handler = command::typed(|_, _, args: command::AutomationRunArgs| async move {
+        let handler = command::typed_legacy(|_, _, args: command::AutomationRunArgs| async move {
             let input = args.input.map(|input| input.get().to_string());
             Then::answer(&input.unwrap_or_default())
         });

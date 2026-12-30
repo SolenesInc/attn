@@ -27,7 +27,7 @@ use attnd_state::daemon::features::Features;
 const SCREEN_WITHIN: Duration = Duration::from_secs(3);
 
 pub fn register(f: &mut Features) {
-    f.catalog("agent peek", Daemon::run_agent_peek);
+    f.catalog_legacy("agent peek", Daemon::run_agent_peek);
 }
 
 #[methods]

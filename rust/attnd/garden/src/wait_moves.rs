@@ -966,7 +966,7 @@ impl Daemon {
         result.close = Some(closed);
         Ok(Then {
             after: finish.filter(|_| !compacts),
-            ..Then::answer(&result)?
+            ..Then::answer::<attn_foundation::command::HandlerError>(&result)?
         })
     }
 }

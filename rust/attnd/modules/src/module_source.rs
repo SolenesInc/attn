@@ -1143,12 +1143,12 @@ impl Daemon {
 }
 
 pub fn register(f: &mut Features) {
-    f.catalog("module guide", Daemon::run_module_guide);
-    f.catalog("module ls", Daemon::run_module_ls);
-    f.catalog("module show", Daemon::run_module_show);
-    f.catalog("module undo", Daemon::run_module_undo);
-    f.catalog("module restore", Daemon::run_module_restore);
-    f.catalog("module remove", Daemon::run_module_remove);
+    f.catalog_legacy("module guide", Daemon::run_module_guide);
+    f.catalog_legacy("module ls", Daemon::run_module_ls);
+    f.catalog_legacy("module show", Daemon::run_module_show);
+    f.catalog_legacy("module undo", Daemon::run_module_undo);
+    f.catalog_legacy("module restore", Daemon::run_module_restore);
+    f.catalog_legacy("module remove", Daemon::run_module_remove);
     f.step(Step::StartModulePrograms, |d, _| async move {
         d.start_saved_module_programs().await;
         Ok(())

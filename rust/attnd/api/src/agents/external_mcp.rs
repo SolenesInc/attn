@@ -42,6 +42,7 @@ impl OfferedTools {
         } else {
             self.command_map()
         };
-        Then::answer(&answer).map_err(|err| as_refusal(&*err))
+        Then::answer::<attn_foundation::command::HandlerError>(&answer)
+            .map_err(|err| as_refusal(&*err))
     }
 }

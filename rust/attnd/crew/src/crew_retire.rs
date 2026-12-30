@@ -27,7 +27,7 @@ use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::{Features, Runs};
 
 pub fn register(f: &mut Features) {
-    f.catalog("crew retire", Daemon::run_crew_retire);
+    f.catalog_legacy("crew retire", Daemon::run_crew_retire);
     f.job(
         MEMBER_RETIRED_KIND,
         Runs::AtHome,

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
@@ -125,6 +125,7 @@ pub struct Features {
     /// must not publish.
     pub reactions: Rules<Daemon>,
     pub catalog: HashMap<&'static str, RunCatalog>,
+    pub legacy_catalog_commands: BTreeSet<&'static str>,
     pub snapshots: HashMap<&'static str, Snapshot>,
     pub first_screen: Vec<ReadFirstPart>,
     pub steps: HashMap<Step, RunStep>,

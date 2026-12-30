@@ -129,6 +129,7 @@ disallowed-methods = [
     { path = "attn_git::checkout::Ready::chat", allow-invalid = true, reason = "nobody looked at this folder: check it with an admission (Resolver::admit) or checkout::with_ready; expect this with the reason why the start needs no look" },
     { path = "attn_git::checkout::Admission::recorded", allow-invalid = true, reason = "nobody looked at this folder: check it with an admission (Resolver::admit) or checkout::with_ready; expect this with the reason why the start needs no look" },
     { path = "attn_terminals::ptybackend::WorkerBackend::spawn", allow-invalid = true, reason = "a terminal starts in a folder that somebody looked at: call Daemon::spawn_terminal with the Ready that checkout::with_ready gives" },
+    { path = "attn_foundation::command::CommandError::from_legacy", allow-invalid = true, reason = "return a structured CommandError (Refusal, Retryable, or Internal); expect this with the legacy interface name only while bridging an unmigrated attnd/api trait" },
 ]
 disallowed-types = [
     { path = "tokio::task::JoinSet", reason = "start tasks through a Lifetime (attn_rt::Lifetime::go), so a stop waits for them" },

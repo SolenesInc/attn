@@ -671,7 +671,7 @@ fn optional(reason: &str) -> Option<String> {
 }
 
 pub fn register(f: &mut Features) {
-    f.catalog("module run", Daemon::run_module_run);
+    f.catalog_legacy("module run", Daemon::run_module_run);
     f.commands.app(
         Daemon::handle_run_module_command,
         Beside,

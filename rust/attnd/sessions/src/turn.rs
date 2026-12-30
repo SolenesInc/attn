@@ -106,15 +106,15 @@ pub fn register(f: &mut Features) {
         }),
         Recovery::Served,
     );
-    f.catalog(
+    f.catalog_legacy(
         "turn open",
         |d: Arc<Daemon>, _, c: Caller, _: TurnOpenArgs| d.run_agent_turn(c, "open"),
     );
-    f.catalog(
+    f.catalog_legacy(
         "turn settle",
         |d: Arc<Daemon>, _, c: Caller, _: TurnSettleArgs| d.run_agent_turn(c, "settle"),
     );
-    f.catalog("turn hide", Daemon::run_turn_hide);
+    f.catalog_legacy("turn hide", Daemon::run_turn_hide);
 }
 
 #[methods]

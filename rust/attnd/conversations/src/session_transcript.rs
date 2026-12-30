@@ -27,7 +27,7 @@ use attnd_state::daemon::features::Features;
 const UNAVAILABLE: &str = "transcript_unavailable";
 
 pub fn register(f: &mut Features) {
-    f.catalog("session transcript", Daemon::run_session_transcript);
+    f.catalog_legacy("session transcript", Daemon::run_session_transcript);
 }
 
 fn refusal(code: &str) -> Refusal {

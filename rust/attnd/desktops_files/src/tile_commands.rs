@@ -44,12 +44,12 @@ use attnd_state::daemon::features::Features;
 const CODE_AMBIGUOUS_TILE: &str = "ambiguous_tile";
 
 pub fn register(f: &mut Features) {
-    f.catalog("tile ls", Daemon::run_tile_ls);
-    f.catalog("tile show", Daemon::run_tile_show);
-    f.catalog("tile call", Daemon::run_tile_call);
-    f.catalog("tile shot", Daemon::run_tile_shot);
-    f.catalog("tile press", Daemon::run_tile_press);
-    f.catalog("tile close", Daemon::run_tile_close);
+    f.catalog_legacy("tile ls", Daemon::run_tile_ls);
+    f.catalog_legacy("tile show", Daemon::run_tile_show);
+    f.catalog_legacy("tile call", Daemon::run_tile_call);
+    f.catalog_legacy("tile shot", Daemon::run_tile_shot);
+    f.catalog_legacy("tile press", Daemon::run_tile_press);
+    f.catalog_legacy("tile close", Daemon::run_tile_close);
 }
 
 #[methods]
@@ -529,7 +529,7 @@ impl Daemon {
         args: TileCloseArgs,
     ) -> Result<Then, HandlerError> {
         let tile = self.callers_tile(&caller, &args.tile).await?;
-        let closed = Then::answer(&TileCloseResult {
+        let closed = Then::answer::<HandlerError>(&TileCloseResult {
             tile: tile.name.clone(),
             closed: true,
         })?;

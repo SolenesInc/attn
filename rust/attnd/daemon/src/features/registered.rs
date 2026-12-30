@@ -20,4 +20,5 @@ pub struct Registered {
     /// Whether each setting that is checked has a feature that checks it.
     pub checked_settings: BTreeMap<String, bool>,
     pub catalog_problems: Option<String>,
+    pub legacy_catalog_commands: Vec<&'static str>,
 }

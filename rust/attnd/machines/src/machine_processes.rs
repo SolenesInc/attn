@@ -53,7 +53,7 @@ pub fn register(f: &mut Features) {
     );
     f.commands.machine(true, Daemon::processes_here);
     f.commands.machine(false, Daemon::signal_here);
-    f.catalog("machine ps", Daemon::run_machine_ps);
+    f.catalog_legacy("machine ps", Daemon::run_machine_ps);
 }
 
 #[methods]

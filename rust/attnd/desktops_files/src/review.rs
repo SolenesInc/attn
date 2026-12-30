@@ -63,9 +63,9 @@ pub fn register(f: &mut Features) {
     f.commands.machine(true, Daemon::search_review);
     f.commands.machine(false, Daemon::edit_review_file);
     f.commands.machine(false, Daemon::mark_review_sent);
-    f.catalog("review start", Daemon::run_review_start);
-    f.catalog("review check", Daemon::run_review_check);
-    f.catalog("review answer", Daemon::run_review_answer);
+    f.catalog_legacy("review start", Daemon::run_review_start);
+    f.catalog_legacy("review check", Daemon::run_review_check);
+    f.catalog_legacy("review answer", Daemon::run_review_answer);
 }
 
 #[methods]
@@ -161,7 +161,7 @@ impl Daemon {
             after: Some(Box::pin(async move {
                 self.warm_code_navigation(caller.session, document);
             })),
-            ..Then::answer(&started)?
+            ..Then::answer::<HandlerError>(&started)?
         })
     }
 

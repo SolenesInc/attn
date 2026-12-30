@@ -40,7 +40,7 @@ const CLOSED: &str = "closed";
 const SUCCESSOR: &str = "successor";
 
 pub fn register(f: &mut Features) {
-    f.catalog("handoff", Daemon::run_handoff);
+    f.catalog_legacy("handoff", Daemon::run_handoff);
 }
 
 /// The letter that the session has filed already.

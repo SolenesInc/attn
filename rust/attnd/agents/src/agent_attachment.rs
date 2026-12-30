@@ -20,7 +20,7 @@ use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 
 pub fn register(f: &mut Features) {
-    f.catalog("agent attachment", Daemon::run_agent_attachment);
+    f.catalog_legacy("agent attachment", Daemon::run_agent_attachment);
 }
 
 /// A file beside the one the caller asked for, gone when dropped.

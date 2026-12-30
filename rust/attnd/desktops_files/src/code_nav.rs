@@ -70,16 +70,16 @@ pub fn register(f: &mut Features) {
         },
     );
     f.commands.machine(true, Daemon::answer_code_nav);
-    f.catalog("nav status", Daemon::run_nav_status);
-    f.catalog("nav check", Daemon::run_nav_check);
-    f.catalog("nav link", Daemon::run_nav_link);
-    f.catalog("nav unlink", Daemon::run_nav_unlink);
-    f.catalog("nav set", |d, ctx, caller, args: NavSetArgs| async move {
+    f.catalog_legacy("nav status", Daemon::run_nav_status);
+    f.catalog_legacy("nav check", Daemon::run_nav_check);
+    f.catalog_legacy("nav link", Daemon::run_nav_link);
+    f.catalog_legacy("nav unlink", Daemon::run_nav_unlink);
+    f.catalog_legacy("nav set", |d, ctx, caller, args: NavSetArgs| async move {
         let (repository, language) = (args.repository, args.language);
         d.run_nav_define(ctx, caller, &repository, &language, &args.definition)
             .await
     });
-    f.catalog("nav rm", |d, ctx, caller, args: NavRmArgs| async move {
+    f.catalog_legacy("nav rm", |d, ctx, caller, args: NavRmArgs| async move {
         d.run_nav_define(ctx, caller, &args.repository, &args.language, "")
             .await
     });

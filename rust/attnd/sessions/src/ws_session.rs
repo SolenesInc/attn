@@ -32,7 +32,7 @@ pub fn register(f: &mut Features) {
         Recovery::Served,
         Rules::default(),
     );
-    f.catalog("list", Daemon::run_list);
+    f.catalog_legacy("list", Daemon::run_list);
 }
 
 #[derive(Serialize)]

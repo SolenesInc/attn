@@ -17,7 +17,7 @@ use attnd_state::daemon::features::Features;
 const NEEDS_WORKFLOW_SKILL: &str = "the Attn Stack needs the attn-workflow skill: install it with attn workflow install, or with Install attn-workflow in Settings → Skills";
 
 pub fn register(f: &mut Features) {
-    f.catalog("workflow install", Daemon::run_workflow_install);
+    f.catalog_legacy("workflow install", Daemon::run_workflow_install);
 }
 
 fn left_behind(uncleaned: &[Uncleaned]) -> Option<String> {

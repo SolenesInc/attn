@@ -27,20 +27,20 @@ use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 
 pub fn register(f: &mut Features) {
-    f.catalog("automation apply", Daemon::run_automation_apply);
-    f.catalog("automation validate", Daemon::run_automation_validate);
-    f.catalog("automation list", Daemon::run_automation_list);
-    f.catalog("automation show", Daemon::run_automation_show);
-    f.catalog("automation set", Daemon::run_automation_set);
-    f.catalog("automation enable", Daemon::run_automation_enable);
-    f.catalog("automation disable", Daemon::run_automation_disable);
-    f.catalog("automation runs", Daemon::run_automation_runs);
-    f.catalog("automation run", Daemon::run_automation_run);
-    f.catalog("automation stop", Daemon::run_automation_stop);
-    f.catalog("automation output", Daemon::run_automation_output);
-    f.catalog("automation cleanup", Daemon::run_automation_cleanup);
-    f.catalog("automation delete", Daemon::run_automation_delete);
-    f.catalog("automation revert", Daemon::run_automation_revert);
+    f.catalog_legacy("automation apply", Daemon::run_automation_apply);
+    f.catalog_legacy("automation validate", Daemon::run_automation_validate);
+    f.catalog_legacy("automation list", Daemon::run_automation_list);
+    f.catalog_legacy("automation show", Daemon::run_automation_show);
+    f.catalog_legacy("automation set", Daemon::run_automation_set);
+    f.catalog_legacy("automation enable", Daemon::run_automation_enable);
+    f.catalog_legacy("automation disable", Daemon::run_automation_disable);
+    f.catalog_legacy("automation runs", Daemon::run_automation_runs);
+    f.catalog_legacy("automation run", Daemon::run_automation_run);
+    f.catalog_legacy("automation stop", Daemon::run_automation_stop);
+    f.catalog_legacy("automation output", Daemon::run_automation_output);
+    f.catalog_legacy("automation cleanup", Daemon::run_automation_cleanup);
+    f.catalog_legacy("automation delete", Daemon::run_automation_delete);
+    f.catalog_legacy("automation revert", Daemon::run_automation_revert);
 }
 
 fn automation_id(id: Option<i64>) -> Result<i64, Refusal> {

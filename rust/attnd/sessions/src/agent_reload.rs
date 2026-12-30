@@ -15,7 +15,7 @@ use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 
 pub fn register(f: &mut Features) {
-    f.catalog("agent reload", Daemon::run_agent_reload);
+    f.catalog_legacy("agent reload", Daemon::run_agent_reload);
 }
 
 #[methods]

@@ -44,7 +44,7 @@ const EXCHANGE_CARDS: &str = "exchange/";
 const RETRY_TIMER: &str = "botMessage";
 
 pub fn register(f: &mut Features) {
-    f.catalog(BOT_MSG, Daemon::run_bot_msg);
+    f.catalog_legacy(BOT_MSG, Daemon::run_bot_msg);
     f.reactions
         .on([SESSION_STATE_CHANGED], |d, event| async move {
             if !d.policy_of(&event.subject).bot {

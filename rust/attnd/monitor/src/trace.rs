@@ -60,7 +60,7 @@ pub(super) fn register(f: &mut Features) {
         }),
         Recovery::Served,
     );
-    f.catalog("state explain", Daemon::run_state_explain);
+    f.catalog_legacy("state explain", Daemon::run_state_explain);
 }
 
 /// An observation as it goes from the machine that runs the session to the home.

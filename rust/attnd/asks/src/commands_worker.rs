@@ -26,8 +26,8 @@ const ASK_PASS: &str = "ask_pass";
 const NOT_OPEN: &str = "ask_not_open";
 
 pub fn register(f: &mut Features) {
-    f.catalog(ASK_ANSWER, Daemon::run_answer_worker);
-    f.catalog(ASK_PASS, Daemon::run_pass_worker);
+    f.catalog_legacy(ASK_ANSWER, Daemon::run_answer_worker);
+    f.catalog_legacy(ASK_PASS, Daemon::run_pass_worker);
 }
 
 #[methods]

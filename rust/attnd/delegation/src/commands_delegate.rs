@@ -32,8 +32,8 @@ const TOOL_BOUND: Duration = Duration::from_secs(20);
 const TOOL_BOUND_TIMER: &str = "agent-delegate-bound";
 
 pub fn register(f: &mut Features) {
-    f.catalog("delegate", Daemon::run_delegate);
-    f.catalog("delegate status", Daemon::run_delegate_status);
+    f.catalog_legacy("delegate", Daemon::run_delegate);
+    f.catalog_legacy("delegate status", Daemon::run_delegate_status);
     let c = &mut f.commands;
     c.app(
         Daemon::answer_delegate,

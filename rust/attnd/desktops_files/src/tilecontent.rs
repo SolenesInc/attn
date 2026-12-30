@@ -122,7 +122,7 @@ pub fn register(f: &mut Features) {
         }),
         Recovery::Served,
     );
-    f.catalog("open", Daemon::run_open);
+    f.catalog_legacy("open", Daemon::run_open);
 }
 
 fn answered(done: Result<Option<Vec<ReviewProblem>>, String>) -> Response {

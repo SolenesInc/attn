@@ -75,10 +75,10 @@ const MAX_NAME: usize = 64;
 const CHANGES_WAITING: usize = 8;
 
 pub fn register(f: &mut Features) {
-    f.catalog("artifact publish", Daemon::run_artifact_publish);
-    f.catalog("artifact list", Daemon::run_artifact_list);
-    f.catalog("artifact show", Daemon::run_artifact_show);
-    f.catalog("artifact withdraw", Daemon::run_artifact_withdraw);
+    f.catalog_legacy("artifact publish", Daemon::run_artifact_publish);
+    f.catalog_legacy("artifact list", Daemon::run_artifact_list);
+    f.catalog_legacy("artifact show", Daemon::run_artifact_show);
+    f.catalog_legacy("artifact withdraw", Daemon::run_artifact_withdraw);
     f.bridge_channel(End::Home, ARTIFACT_CHANNEL, Daemon::serve_artifact_channel);
 }
 

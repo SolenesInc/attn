@@ -45,9 +45,9 @@ impl Action {
 }
 
 pub fn register(f: &mut Features) {
-    f.catalog("onboarding", Daemon::run_onboarding);
-    f.catalog("onboarding done", Daemon::run_onboarding_done);
-    f.catalog("onboarding again", Daemon::run_onboarding_again);
+    f.catalog_legacy("onboarding", Daemon::run_onboarding);
+    f.catalog_legacy("onboarding done", Daemon::run_onboarding_done);
+    f.catalog_legacy("onboarding again", Daemon::run_onboarding_again);
 }
 
 #[methods]

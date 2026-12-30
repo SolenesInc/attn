@@ -27,14 +27,14 @@ use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 
 pub fn register(f: &mut Features) {
-    f.catalog(
+    f.catalog_legacy(
         "ask",
         |d: Arc<Daemon>, ctx, caller, args: AskArgs| async move {
             d.run_ask(&ctx, &caller, args, refuse_without_questions)
                 .await
         },
     );
-    f.catalog(
+    f.catalog_legacy(
         "tell",
         |d: Arc<Daemon>, ctx, caller, args: TellArgs| async move {
             let args = AskArgs {
@@ -47,7 +47,7 @@ pub fn register(f: &mut Features) {
             d.run_ask(&ctx, &caller, args, refuse_questions).await
         },
     );
-    f.catalog(
+    f.catalog_legacy(
         "ask list",
         |d: Arc<Daemon>, _, caller: Caller, _: AskListArgs| async move {
             Then::answer(&match caller.client {
@@ -56,7 +56,7 @@ pub fn register(f: &mut Features) {
             })
         },
     );
-    f.catalog(
+    f.catalog_legacy(
         "ask show",
         |d: Arc<Daemon>, _, caller: Caller, args: AskShowArgs| async move {
             Then::answer(&match caller.client {
@@ -65,14 +65,14 @@ pub fn register(f: &mut Features) {
             })
         },
     );
-    f.catalog(
+    f.catalog_legacy(
         "ask amend",
         |d: Arc<Daemon>, ctx, caller, args: AskAmendArgs| async move {
             d.run_ask_amend(&ctx, &caller, args).await
         },
     );
-    f.catalog("ask answer", Daemon::run_ask_answer);
-    f.catalog(
+    f.catalog_legacy("ask answer", Daemon::run_ask_answer);
+    f.catalog_legacy(
         "ask close",
         |d: Arc<Daemon>, _, caller: Caller, args: AskCloseArgs| async move {
             let (ask, reason) = (&args.ask[..], &args.reason[..]);

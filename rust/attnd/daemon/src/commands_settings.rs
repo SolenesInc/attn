@@ -12,9 +12,9 @@ use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 
 pub fn register(f: &mut Features) {
-    f.catalog("settings list", Daemon::run_settings_list);
-    f.catalog("settings get", Daemon::run_settings_get);
-    f.catalog("settings set", Daemon::run_settings_set);
+    f.catalog_legacy("settings list", Daemon::run_settings_list);
+    f.catalog_legacy("settings get", Daemon::run_settings_get);
+    f.catalog_legacy("settings set", Daemon::run_settings_set);
 }
 
 fn given(text: String) -> Option<String> {

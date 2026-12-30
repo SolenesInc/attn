@@ -23,12 +23,12 @@ use attnd_state::daemon::features::Features;
 use attnd_state::daemon::websocket::WsClient;
 
 pub fn register(f: &mut Features) {
-    f.catalog("bot memory ls", Daemon::run_bot_memory_ls);
-    f.catalog("bot memory search", Daemon::run_bot_memory_search);
-    f.catalog("bot memory save", Daemon::run_bot_memory_save);
-    f.catalog("bot memory doubt", Daemon::run_bot_memory_doubt);
-    f.catalog("bot memory remove", Daemon::run_bot_memory_remove);
-    f.catalog("bot memory revert", Daemon::run_bot_memory_revert);
+    f.catalog_legacy("bot memory ls", Daemon::run_bot_memory_ls);
+    f.catalog_legacy("bot memory search", Daemon::run_bot_memory_search);
+    f.catalog_legacy("bot memory save", Daemon::run_bot_memory_save);
+    f.catalog_legacy("bot memory doubt", Daemon::run_bot_memory_doubt);
+    f.catalog_legacy("bot memory remove", Daemon::run_bot_memory_remove);
+    f.catalog_legacy("bot memory revert", Daemon::run_bot_memory_revert);
     f.commands.app(
         Daemon::bot_memory_get,
         Beside,

@@ -1826,10 +1826,10 @@ pub struct NamedPrograms {
 }
 
 pub fn register(f: &mut Features) {
-    f.catalog("module programs", Daemon::run_module_programs);
-    f.catalog("module files", Daemon::run_module_files);
-    f.catalog("module start", Daemon::run_module_start);
-    f.catalog("module stop", Daemon::run_module_stop);
+    f.catalog_legacy("module programs", Daemon::run_module_programs);
+    f.catalog_legacy("module files", Daemon::run_module_files);
+    f.catalog_legacy("module start", Daemon::run_module_start);
+    f.catalog_legacy("module stop", Daemon::run_module_stop);
     f.commands.app(
         Daemon::handle_module_program_set,
         Beside,

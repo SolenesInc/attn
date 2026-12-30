@@ -32,21 +32,21 @@ use attnd_state::daemon::features::Features;
 const DEFAULT_ROLES_HISTORY: i64 = 10;
 
 pub fn register(f: &mut Features) {
-    f.catalog("delegate roles", Daemon::run_delegate_roles);
-    f.catalog("delegate roles show", Daemon::run_delegate_roles_show);
-    f.catalog("delegate roles history", Daemon::run_delegate_roles_history);
-    f.catalog("delegate roles install", Daemon::run_delegate_roles_install);
-    f.catalog("delegate roles apply", Daemon::run_delegate_roles_apply);
-    f.catalog(
+    f.catalog_legacy("delegate roles", Daemon::run_delegate_roles);
+    f.catalog_legacy("delegate roles show", Daemon::run_delegate_roles_show);
+    f.catalog_legacy("delegate roles history", Daemon::run_delegate_roles_history);
+    f.catalog_legacy("delegate roles install", Daemon::run_delegate_roles_install);
+    f.catalog_legacy("delegate roles apply", Daemon::run_delegate_roles_apply);
+    f.catalog_legacy(
         "delegate roles rollback",
         Daemon::run_delegate_roles_rollback,
     );
-    f.catalog("delegate roles add", Daemon::run_delegate_roles_add);
-    f.catalog("delegate roles set", Daemon::run_delegate_roles_set);
-    f.catalog("delegate roles copy", Daemon::run_delegate_roles_copy);
-    f.catalog("delegate roles rm", Daemon::run_delegate_roles_rm);
-    f.catalog("delegate roles enable", Daemon::run_delegate_roles_enable);
-    f.catalog("delegate roles disable", Daemon::run_delegate_roles_disable);
+    f.catalog_legacy("delegate roles add", Daemon::run_delegate_roles_add);
+    f.catalog_legacy("delegate roles set", Daemon::run_delegate_roles_set);
+    f.catalog_legacy("delegate roles copy", Daemon::run_delegate_roles_copy);
+    f.catalog_legacy("delegate roles rm", Daemon::run_delegate_roles_rm);
+    f.catalog_legacy("delegate roles enable", Daemon::run_delegate_roles_enable);
+    f.catalog_legacy("delegate roles disable", Daemon::run_delegate_roles_disable);
 }
 
 type Edited = Result<(), HandlerError>;

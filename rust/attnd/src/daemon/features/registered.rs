@@ -36,11 +36,13 @@ pub fn answer(question: &str) -> Result<String, serde_json::Error> {
         (setting.to_string(), has_check)
     });
     let checked_settings = checked_settings.collect();
+    let legacy_catalog_commands = features.legacy_catalog_commands.iter().copied().collect();
     serde_json::to_string(&Registered {
         machine_commands,
         reread,
         steps,
         checked_settings,
         catalog_problems: features.layer(&Weak::new()).err(),
+        legacy_catalog_commands,
     })
 }

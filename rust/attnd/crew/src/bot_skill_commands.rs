@@ -26,8 +26,8 @@ use attnd_state::daemon::features::Features;
 const SHOWN_TEXT_BYTES: usize = 256 << 10;
 
 pub fn register(f: &mut Features) {
-    f.catalog("bot skill ls", Daemon::run_bot_skill_ls);
-    f.catalog("bot skill revert", Daemon::run_bot_skill_revert);
+    f.catalog_legacy("bot skill ls", Daemon::run_bot_skill_ls);
+    f.catalog_legacy("bot skill revert", Daemon::run_bot_skill_revert);
     f.commands.app(
         Daemon::bot_skills_get,
         Beside,

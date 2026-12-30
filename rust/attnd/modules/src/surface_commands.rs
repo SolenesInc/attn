@@ -35,13 +35,13 @@ use attnd_state::daemon::features::Features;
 use attnd_state::modules::surface_session::{SessionSurface, SessionSurfaces};
 
 pub fn register(f: &mut Features) {
-    f.catalog("surface guide", Daemon::run_surface_guide);
-    f.catalog("surface open", Daemon::run_surface_open);
-    f.catalog("surface ls", Daemon::run_surface_ls);
-    f.catalog("surface read", Daemon::run_surface_read);
-    f.catalog("surface shot", Daemon::run_surface_shot);
-    f.catalog("surface press", Daemon::run_surface_press);
-    f.catalog("surface close", Daemon::run_surface_close);
+    f.catalog_legacy("surface guide", Daemon::run_surface_guide);
+    f.catalog_legacy("surface open", Daemon::run_surface_open);
+    f.catalog_legacy("surface ls", Daemon::run_surface_ls);
+    f.catalog_legacy("surface read", Daemon::run_surface_read);
+    f.catalog_legacy("surface shot", Daemon::run_surface_shot);
+    f.catalog_legacy("surface press", Daemon::run_surface_press);
+    f.catalog_legacy("surface close", Daemon::run_surface_close);
 }
 
 /// The surface that a file holds.

@@ -2,11 +2,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use attn_foundation::command;
-use attn_foundation::command::{Caller, HandlerError, Then};
+use attn_foundation::command::{Caller, CommandError, HandlerError, Then};
 use attn_foundation::setting::Setting;
 use attn_links::bridge::{Conn, NewChannel};
 use attn_machine::jobs::{Failure, HandlerConfig, Job};
 use attn_network::answers::HttpBody;
+use attn_protocol::go_values::REFUSAL_UNCLASSIFIED;
 use attn_rt::CancelCtx;
 use attn_rt::bus::{Event, Filter, Gap, Handled, PreDrain};
 use attn_store::NotificationRecord;
@@ -37,11 +38,39 @@ impl Features {
         run: impl Fn(Arc<Daemon>, CancelCtx, Caller, A) -> F + Send + Sync + 'static,
     ) where
         A: DeserializeOwned + Default + Send + 'static,
-        F: Future<Output = Result<Then, HandlerError>> + Send + 'static,
+        F: Future<Output = Result<Then, CommandError>> + Send + 'static,
     {
         let run = Arc::new(run);
         let handler: RunCatalog = Box::new(move |d| {
             command::typed(move |ctx, caller, args| {
+                let (d, run) = (d.upgrade(), run.clone());
+                async move {
+                    let Some(d) = d else {
+                        return Err(CommandError::retryable(
+                            REFUSAL_UNCLASSIFIED,
+                            attnd_state::daemon::STOPPING,
+                            None,
+                        ));
+                    };
+                    run(d, ctx, caller, args).await
+                }
+            })
+        });
+        once(&mut self.catalog, name, handler);
+    }
+
+    /// A legacy catalog command accepting untyped [`HandlerError`], locked by the shrinking allowlist.
+    pub fn catalog_legacy<A, F>(
+        &mut self,
+        name: &'static str,
+        run: impl Fn(Arc<Daemon>, CancelCtx, Caller, A) -> F + Send + Sync + 'static,
+    ) where
+        A: DeserializeOwned + Default + Send + 'static,
+        F: Future<Output = Result<Then, HandlerError>> + Send + 'static,
+    {
+        let run = Arc::new(run);
+        let handler: RunCatalog = Box::new(move |d| {
+            command::typed_legacy(move |ctx, caller, args| {
                 let (d, run) = (d.upgrade(), run.clone());
                 async move {
                     let d = d.ok_or(attnd_state::daemon::STOPPING)?;
@@ -50,6 +79,7 @@ impl Features {
             })
         });
         once(&mut self.catalog, name, handler);
+        self.legacy_catalog_commands.insert(name);
     }
 
     /// A message with the whole of something, sent again whenever it changes. The fields are read for each profile that a

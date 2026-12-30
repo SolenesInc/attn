@@ -4,7 +4,7 @@ use std::future::ready;
 
 use attn_foundation::command::{
     CODE_LIST_AND_REFERENCE, CODE_NO_SUCH_COMMAND, CODE_NO_SUCH_REFERENCE, CODE_NO_SUCH_TOPIC,
-    Caller, GuideArgs, Handler, HandlerError, SkillArgs, Then, refuse, typed, usage,
+    Caller, GuideArgs, Handler, HandlerError, SkillArgs, Then, refuse, typed_legacy, usage,
 };
 use attn_modules::guide;
 use attn_rt::golang::{quote, tolerant_text};
@@ -14,8 +14,9 @@ use attn_transcript::prompts::attn_map;
 pub fn handlers(
     command_rules: impl Fn(&str) -> Option<String> + Send + Sync + 'static,
 ) -> [(&'static str, Handler); 2] {
-    let skill = typed(move |_, caller, args| ready(run_skill(&caller, &args, &command_rules)));
-    let guide = typed(|_, _, args| ready(run_guide(&args)));
+    let skill =
+        typed_legacy(move |_, caller, args| ready(run_skill(&caller, &args, &command_rules)));
+    let guide = typed_legacy(|_, _, args| ready(run_guide(&args)));
     [("skill", skill), ("guide", guide)]
 }
 

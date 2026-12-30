@@ -64,8 +64,8 @@ pub fn register(f: &mut Features) {
         Recovery::Served,
         Rules::default(),
     );
-    f.catalog("callout anchors", Daemon::run_callout_anchors);
-    f.catalog("callout show", Daemon::run_callout_show);
+    f.catalog_legacy("callout anchors", Daemon::run_callout_anchors);
+    f.catalog_legacy("callout show", Daemon::run_callout_show);
 }
 
 fn anchor_names(anchors: &[String]) -> String {

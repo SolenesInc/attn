@@ -31,7 +31,7 @@ const TIMER: &str = "session-wait";
 const CLOSED: &str = "closed";
 
 pub fn register(f: &mut Features) {
-    f.catalog("session wait", Daemon::run_session_wait);
+    f.catalog_legacy("session wait", Daemon::run_session_wait);
 }
 
 pub struct Awaited {

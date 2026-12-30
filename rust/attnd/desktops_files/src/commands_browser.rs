@@ -39,7 +39,7 @@ const TOOL_MAX_ACTION_MS: f64 = 15000.0;
 pub fn register(f: &mut Features) {
     macro_rules! plain {
         ($($name:literal, $args:ty, $action:literal, $params:expr;)*) => {
-            $(f.catalog($name, |d, ctx, caller, args: $args| async move {
+            $(f.catalog_legacy($name, |d, ctx, caller, args: $args| async move {
                 let asked = BrowserControl {
                     params: $params,
                     ..action($action, args.tile)
@@ -55,16 +55,16 @@ pub fn register(f: &mut Features) {
         "browser reload", BrowserReloadArgs, "reload", None;
         "browser cookies", BrowserCookiesArgs, "get_all_cookies", Some("{}".into());
     }
-    f.catalog("browser open", Daemon::run_browser_open);
-    f.catalog("browser find", Daemon::run_browser_find);
-    f.catalog("browser wait", Daemon::run_browser_wait);
-    f.catalog("browser click", Daemon::run_browser_click);
-    f.catalog("browser type", Daemon::run_browser_type);
-    f.catalog("browser press", Daemon::run_browser_press);
-    f.catalog("browser scroll", Daemon::run_browser_scroll);
-    f.catalog("browser command", Daemon::run_browser_command);
-    f.catalog("browser screenshot", Daemon::run_browser_screenshot);
-    f.catalog("browser pdf", Daemon::run_browser_pdf);
+    f.catalog_legacy("browser open", Daemon::run_browser_open);
+    f.catalog_legacy("browser find", Daemon::run_browser_find);
+    f.catalog_legacy("browser wait", Daemon::run_browser_wait);
+    f.catalog_legacy("browser click", Daemon::run_browser_click);
+    f.catalog_legacy("browser type", Daemon::run_browser_type);
+    f.catalog_legacy("browser press", Daemon::run_browser_press);
+    f.catalog_legacy("browser scroll", Daemon::run_browser_scroll);
+    f.catalog_legacy("browser command", Daemon::run_browser_command);
+    f.catalog_legacy("browser screenshot", Daemon::run_browser_screenshot);
+    f.catalog_legacy("browser pdf", Daemon::run_browser_pdf);
 }
 
 /// Why a page did not open, after the name of the command.

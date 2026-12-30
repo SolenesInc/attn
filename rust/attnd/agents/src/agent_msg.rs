@@ -52,7 +52,7 @@ pub const NO_PROMPT_READER: &str = "queued (target is a shell pane, so attn will
 pub const TURN_LAPSED_SUFFIX: &str = "; the message waits for the turn to end)";
 
 pub fn register(f: &mut Features) {
-    f.catalog("agent msg", Daemon::run_agent_msg);
+    f.catalog_legacy("agent msg", Daemon::run_agent_msg);
 }
 
 fn guard_verdict(counts: &PeerGuardCounts) -> Option<String> {

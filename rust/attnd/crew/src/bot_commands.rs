@@ -40,12 +40,12 @@ macro_rules! answers_request {
 }
 
 pub fn register(f: &mut Features) {
-    f.catalog("bot ls", Daemon::run_bot_ls);
-    f.catalog("bot show", Daemon::run_bot_show);
-    f.catalog("bot new", Daemon::run_bot_new);
-    f.catalog("bot set", Daemon::run_bot_set);
-    f.catalog("bot revert", Daemon::run_bot_revert);
-    f.catalog("bot remove", Daemon::run_bot_remove);
+    f.catalog_legacy("bot ls", Daemon::run_bot_ls);
+    f.catalog_legacy("bot show", Daemon::run_bot_show);
+    f.catalog_legacy("bot new", Daemon::run_bot_new);
+    f.catalog_legacy("bot set", Daemon::run_bot_set);
+    f.catalog_legacy("bot revert", Daemon::run_bot_revert);
+    f.catalog_legacy("bot remove", Daemon::run_bot_remove);
     f.commands.app(
         Daemon::bot_versions_get,
         Beside,

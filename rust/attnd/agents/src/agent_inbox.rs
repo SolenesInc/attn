@@ -28,8 +28,8 @@ use attnd_state::daemon::features::Features;
 const CODE_NOT_FOUND: &str = "message_not_found";
 
 pub fn register(f: &mut Features) {
-    f.catalog("agent inbox", Daemon::run_agent_inbox);
-    f.catalog("agent msg-status", Daemon::run_agent_msg_status);
+    f.catalog_legacy("agent inbox", Daemon::run_agent_inbox);
+    f.catalog_legacy("agent msg-status", Daemon::run_agent_msg_status);
 }
 
 pub struct InboxRead {
@@ -74,7 +74,7 @@ impl Daemon {
         Ok(Then {
             after: read.after,
             shown_once: read.marked_read,
-            ..Then::answer(&read.result)?
+            ..Then::answer::<HandlerError>(&read.result)?
         })
     }
 

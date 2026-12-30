@@ -62,9 +62,9 @@ pub fn register(f: &mut Features) {
     );
     f.commands.machine(false, Daemon::brout_apply);
     f.commands.machine(true, Daemon::brout_test);
-    f.catalog("brout show", Daemon::run_brout_show);
-    f.catalog("brout apply", Daemon::run_brout_apply);
-    f.catalog("brout test", Daemon::run_brout_test);
+    f.catalog_legacy("brout show", Daemon::run_brout_show);
+    f.catalog_legacy("brout apply", Daemon::run_brout_apply);
+    f.catalog_legacy("brout test", Daemon::run_brout_test);
 }
 
 /// What an applied document became: the document now, or which field was refused and why.

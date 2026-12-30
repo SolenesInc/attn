@@ -44,10 +44,10 @@ const LOGGED_TEXT_CHARS: usize = 1_000; // The longest of 364 refusals in the ag
 
 pub fn register(f: &mut Features) {
     f.http("/mcp", Daemon::serve_agent_tools);
-    f.catalog("skill", |d, _, caller, args: SkillArgs| async move {
+    f.catalog_legacy("skill", |d, _, caller, args: SkillArgs| async move {
         reading::run_skill(&caller, &args, |name| d.command_rules(name))
     });
-    f.catalog("guide", |_, _, _, args: GuideArgs| async move {
+    f.catalog_legacy("guide", |_, _, _, args: GuideArgs| async move {
         reading::run_guide(&args)
     });
 }

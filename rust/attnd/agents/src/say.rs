@@ -17,7 +17,7 @@ pub const SAY: &str = "say";
 const SENT: &str = "sent";
 
 pub fn register(f: &mut Features) {
-    f.catalog(SAY, Daemon::run_say);
+    f.catalog_legacy(SAY, Daemon::run_say);
 }
 
 #[methods]

@@ -75,7 +75,7 @@ pub fn register(f: &mut Features) {
             ..Rules::default()
         },
     );
-    f.catalog("home paths", |d, _, caller, _: HomePathsArgs| async move {
+    f.catalog_legacy("home paths", |d, _, caller, _: HomePathsArgs| async move {
         let paths = d.home_fix_list(&caller.profile).await?;
         let profile = d.resolve_garden_profile(&caller.session, &caller.profile, "");
         let fix_seed = match profile.await {

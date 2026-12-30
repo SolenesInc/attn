@@ -73,7 +73,7 @@ pub fn register(f: &mut Features) {
             ..Rules::default()
         },
     );
-    f.catalog("machine ls", Daemon::run_machine_ls);
+    f.catalog_legacy("machine ls", Daemon::run_machine_ls);
     app_relay::register(f);
     bridge_socket::register(f);
     forward::register(f);

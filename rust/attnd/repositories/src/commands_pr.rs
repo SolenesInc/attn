@@ -17,12 +17,12 @@ use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 
 pub fn register(f: &mut Features) {
-    f.catalog("pr record", Daemon::run_pr_record);
-    f.catalog("pr forget", Daemon::run_pr_forget);
-    f.catalog("pr watch", Daemon::run_pr_watch);
-    f.catalog("pr unwatch", Daemon::run_pr_unwatch);
-    f.catalog("pr ls", Daemon::run_pr_ls);
-    f.catalog("pr status", Daemon::run_pr_status);
+    f.catalog_legacy("pr record", Daemon::run_pr_record);
+    f.catalog_legacy("pr forget", Daemon::run_pr_forget);
+    f.catalog_legacy("pr watch", Daemon::run_pr_watch);
+    f.catalog_legacy("pr unwatch", Daemon::run_pr_unwatch);
+    f.catalog_legacy("pr ls", Daemon::run_pr_ls);
+    f.catalog_legacy("pr status", Daemon::run_pr_status);
 }
 
 fn session_of(caller: &Caller) -> Result<SessionID, HandlerError> {

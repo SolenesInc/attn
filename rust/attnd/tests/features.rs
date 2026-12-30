@@ -14,6 +14,7 @@ struct Registered {
     steps: BTreeMap<String, bool>,
     checked_settings: BTreeMap<String, bool>,
     catalog_problems: Option<String>,
+    legacy_catalog_commands: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -136,4 +137,34 @@ fn every_command_step_and_checked_setting_has_a_feature() {
     if let Some(problems) = here.catalog_problems {
         panic!("{problems}");
     }
+}
+
+#[test]
+fn legacy_catalog_commands_match_the_shrinking_allowlist() {
+    const ALLOWLIST: &str = include_str!("../testdata/legacy_catalog_commands.txt");
+    let listed: Vec<&str> = ALLOWLIST.lines().collect();
+    for pair in listed.windows(2) {
+        assert!(
+            pair[0] < pair[1],
+            "legacy_catalog_commands.txt is not strictly sorted: {:?} before {:?}",
+            pair[0],
+            pair[1]
+        );
+    }
+    let mut expected = BTreeSet::new();
+    for line in &listed {
+        assert!(
+            !line.is_empty(),
+            "legacy_catalog_commands.txt has a blank line"
+        );
+        expected.insert((*line).to_string());
+    }
+    let here = registered(&BTreeMap::new());
+    let actual: BTreeSet<String> = here.legacy_catalog_commands.into_iter().collect();
+    let added: Vec<_> = actual.difference(&expected).cloned().collect();
+    let stale: Vec<_> = expected.difference(&actual).cloned().collect();
+    assert!(
+        added.is_empty() && stale.is_empty(),
+        "legacy catalog commands drifted from rust/attnd/testdata/legacy_catalog_commands.txt:\n  new catalog_legacy commands (migrate to Features::catalog instead): {added:?}\n  stale allowlist entries (remove from legacy_catalog_commands.txt): {stale:?}"
+    );
 }

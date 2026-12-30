@@ -492,9 +492,9 @@ pub fn refuse_surface_write(manifest: &Manifest, path: &[String]) -> Result<(), 
 }
 
 pub fn register(f: &mut Features) {
-    f.catalog("module data get", Daemon::run_module_data_get);
-    f.catalog("module data put", Daemon::run_module_data_put);
-    f.catalog("module data remove", Daemon::run_module_data_remove);
+    f.catalog_legacy("module data get", Daemon::run_module_data_get);
+    f.catalog_legacy("module data put", Daemon::run_module_data_put);
+    f.catalog_legacy("module data remove", Daemon::run_module_data_remove);
     f.commands.app(
         Daemon::handle_change_module_data,
         Holds,

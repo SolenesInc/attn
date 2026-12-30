@@ -21,7 +21,7 @@ pub const REACT: &str = "react";
 const REACTED: &str = "reacted";
 
 pub fn register(f: &mut Features) {
-    f.catalog(REACT, Daemon::run_react);
+    f.catalog_legacy(REACT, Daemon::run_react);
 }
 
 #[methods]

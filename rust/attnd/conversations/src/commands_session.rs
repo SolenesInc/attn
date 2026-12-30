@@ -34,15 +34,15 @@ const REOPEN_ACTIONS: [&str; 3] = [
 ];
 
 pub fn register(f: &mut Features) {
-    f.catalog("session bell", Daemon::run_session_bell);
-    f.catalog("session list", Daemon::run_session_list);
-    f.catalog("session priority", Daemon::run_session_priority);
-    f.catalog("session rename", Daemon::run_session_rename);
-    f.catalog("session reopen", Daemon::run_session_reopen);
-    f.catalog("session routing", Daemon::run_session_routing);
-    f.catalog("session show", Daemon::run_session_show);
-    f.catalog("session snooze", Daemon::run_session_snooze);
-    f.catalog("session unsnooze", Daemon::run_session_unsnooze);
+    f.catalog_legacy("session bell", Daemon::run_session_bell);
+    f.catalog_legacy("session list", Daemon::run_session_list);
+    f.catalog_legacy("session priority", Daemon::run_session_priority);
+    f.catalog_legacy("session rename", Daemon::run_session_rename);
+    f.catalog_legacy("session reopen", Daemon::run_session_reopen);
+    f.catalog_legacy("session routing", Daemon::run_session_routing);
+    f.catalog_legacy("session show", Daemon::run_session_show);
+    f.catalog_legacy("session snooze", Daemon::run_session_snooze);
+    f.catalog_legacy("session unsnooze", Daemon::run_session_unsnooze);
 }
 
 pub(super) fn session_refusal(

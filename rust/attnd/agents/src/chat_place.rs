@@ -20,7 +20,7 @@ use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 
 pub fn register(f: &mut Features) {
-    f.catalog("chat place", Daemon::run_chat_place);
+    f.catalog_legacy("chat place", Daemon::run_chat_place);
     f.commands.machine(false, Daemon::place_chat_card);
 }
 

@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::error::Error;
 use std::fmt;
 use std::sync::Arc;
+use std::time::Duration;
 
 use attn_protocol::go_values::REFUSAL_UNCLASSIFIED;
 use attn_protocol::{CommandRefusal, Response};
@@ -13,7 +14,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::value::RawValue;
 
-use crate::protocol::{cli_text, mentioned_text, refusal_of};
+use crate::protocol::{RefusedError, cli_text, mentioned_text, refusal_of};
 
 #[rustfmt::skip]
 mod generated;
@@ -115,16 +116,187 @@ pub fn refuse(code: &str, message: impl Into<String>) -> Refusal {
     }
 }
 
+/// Structured error returned by catalog command handlers.
+///
+/// Bare strings and arbitrary boxed errors do not convert into `CommandError`:
+///
+/// ```compile_fail,E0277
+/// use attn_foundation::command::CommandError;
+/// let _: CommandError = String::from("oops").into();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use attn_foundation::command::CommandError;
+/// let _: CommandError = "oops".into();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use attn_foundation::command::{CommandError, HandlerError};
+/// let err: HandlerError = "oops".into();
+/// let _: CommandError = err.into();
+/// ```
+///
+/// Structured refusals convert cleanly:
+///
+/// ```
+/// use attn_foundation::command::{CommandError, Refusal, refuse};
+/// use attn_foundation::protocol::RefusedError;
+/// let _: CommandError = refuse("not_found", "missing").into();
+/// let _: CommandError = Refusal::default().into();
+/// let _: CommandError = RefusedError::new("not_found", "missing").into();
+/// ```
+#[derive(Debug)]
+pub enum CommandError {
+    Refusal(Refusal),
+    Retryable {
+        code: String,
+        message: String,
+        retry_after: Option<Duration>,
+    },
+    Internal {
+        op: &'static str,
+        source: Box<dyn Error + Send + Sync>,
+    },
+}
+
+impl CommandError {
+    pub fn refuse(code: &str, message: impl Into<String>) -> Self {
+        Self::Refusal(refuse(code, message))
+    }
+
+    pub fn usage(message: impl Into<String>) -> Self {
+        Self::Refusal(usage(message))
+    }
+
+    pub fn retryable(
+        code: &str,
+        message: impl Into<String>,
+        retry_after: Option<Duration>,
+    ) -> Self {
+        Self::Retryable {
+            code: code.into(),
+            message: message.into(),
+            retry_after,
+        }
+    }
+
+    pub fn internal(op: &'static str, source: impl Error + Send + Sync + 'static) -> Self {
+        Self::Internal {
+            op,
+            source: Box::new(source),
+        }
+    }
+
+    pub fn from_legacy(op: &'static str, err: impl Into<HandlerError>) -> Self {
+        let err = err.into();
+        if let Some(command_err) = error_chain(&*err).find_map(|e| e.downcast_ref::<CommandError>())
+        {
+            return Self::Refusal(command_err.to_refusal());
+        }
+        if let Some(refusal) = error_chain(&*err).find_map(|e| e.downcast_ref::<Refusal>()) {
+            return Self::Refusal(refusal.clone());
+        }
+        if let Some(code) = refusal_of(&*err) {
+            return Self::Refusal(Refusal {
+                code: code.into(),
+                message: mentioned_text(&*err),
+                ..Refusal::default()
+            });
+        }
+        Self::Internal { op, source: err }
+    }
+
+    pub fn to_refusal(&self) -> Refusal {
+        match self {
+            Self::Refusal(refusal) => refusal.clone(),
+            Self::Retryable { code, message, .. } => Refusal {
+                code: code.clone(),
+                message: message.clone(),
+                fix: String::new(),
+                arguments: false,
+            },
+            Self::Internal { op, source } => {
+                let mut refusal = as_refusal(&**source);
+                if !op.is_empty() && refusal.code == REFUSAL_UNCLASSIFIED {
+                    refusal.message = format!("{op}: {}", refusal.message);
+                }
+                refusal
+            }
+        }
+    }
+}
+
+impl fmt::Display for CommandError {
+    fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Refusal(refusal) => fmt::Display::fmt(refusal, to),
+            Self::Retryable { message, .. } => to.write_str(message),
+            Self::Internal { op: "", source } => fmt::Display::fmt(source, to),
+            Self::Internal { op, source } => write!(to, "{op}: {source}"),
+        }
+    }
+}
+
+impl Error for CommandError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Refusal(refusal) => Some(refusal),
+            Self::Retryable { .. } => None,
+            Self::Internal { source, .. } => Some(&**source),
+        }
+    }
+}
+
+impl From<Refusal> for CommandError {
+    fn from(refusal: Refusal) -> Self {
+        Self::Refusal(refusal)
+    }
+}
+
+impl From<RefusedError> for CommandError {
+    fn from(err: RefusedError) -> Self {
+        Self::Refusal(Refusal {
+            code: err.refusal().into(),
+            message: err.mentioned().into(),
+            fix: String::new(),
+            arguments: false,
+        })
+    }
+}
+
+fn error_chain<'a>(
+    err: &'a (dyn Error + 'static),
+) -> impl Iterator<Item = &'a (dyn Error + 'static)> {
+    std::iter::successors(Some(err), |err: &&(dyn Error + 'static)| (*err).source())
+}
+
 pub fn as_refusal(err: &(dyn Error + 'static)) -> Refusal {
-    let mut chain =
-        std::iter::successors(Some(err), |err: &&(dyn Error + 'static)| (*err).source());
-    if let Some(refusal) = chain.find_map(|err| err.downcast_ref::<Refusal>()) {
+    if let Some(command_err) = error_chain(err).find_map(|err| err.downcast_ref::<CommandError>()) {
+        return command_err.to_refusal();
+    }
+    if let Some(refusal) = error_chain(err).find_map(|err| err.downcast_ref::<Refusal>()) {
         return refusal.clone();
     }
     Refusal {
         code: refusal_of(err).unwrap_or(REFUSAL_UNCLASSIFIED).into(),
         message: mentioned_text(err),
         ..Refusal::default()
+    }
+}
+
+pub trait EncodeError {
+    fn encode(err: serde_json::Error) -> Self;
+}
+
+impl EncodeError for CommandError {
+    fn encode(err: serde_json::Error) -> Self {
+        CommandError::internal("encode command result", err)
+    }
+}
+
+impl EncodeError for HandlerError {
+    fn encode(err: serde_json::Error) -> Self {
+        err.into()
     }
 }
 
@@ -141,16 +313,18 @@ pub struct Then {
 }
 
 impl Then {
-    pub fn teach(guide: impl Into<String>) -> Result<Then, HandlerError> {
+    pub fn teach<E: EncodeError>(guide: impl Into<String>) -> Result<Then, E> {
         Ok(Then {
             teaching: true,
-            ..Then::answer(&guide.into())?
+            ..Then::answer::<E>(&guide.into())?
         })
     }
 
-    pub fn answer(result: &impl Serialize) -> Result<Then, HandlerError> {
+    pub fn answer<E: EncodeError>(result: &impl Serialize) -> Result<Then, E> {
+        let json = golang::json_unescaped(result).map_err(E::encode)?;
+        let result = RawValue::from_string(json).map_err(E::encode)?;
         Ok(Then {
-            result: RawValue::from_string(golang::json_unescaped(result)?)?,
+            result,
             ..Then::default()
         })
     }
@@ -180,6 +354,35 @@ pub type Handler =
 
 /// A handler of arguments of one type. It takes the place of a missing or null argument object with an empty one.
 pub fn typed<A, F>(run: impl Fn(CancelCtx, Caller, A) -> F + Send + Sync + 'static) -> Handler
+where
+    A: DeserializeOwned + Default,
+    F: Future<Output = Result<Then, CommandError>> + Send + 'static,
+{
+    Arc::new(move |ctx, caller, raw| {
+        let args = match raw.trim() {
+            "" | "null" => Ok(A::default()),
+            raw => serde_json::from_str(raw),
+        };
+        match args {
+            Ok(args) => {
+                let fut = run(ctx, caller, args);
+                Box::pin(async move {
+                    fut.await
+                        .map_err(|err| HandlerError::from(err.to_refusal()))
+                })
+            }
+            Err(err) => {
+                let refused = usage(format!("arguments: {}", as_go_says(&err)));
+                Box::pin(async move { Err(refused.into()) })
+            }
+        }
+    })
+}
+
+/// Legacy handler accepting untyped [`HandlerError`].
+pub fn typed_legacy<A, F>(
+    run: impl Fn(CancelCtx, Caller, A) -> F + Send + Sync + 'static,
+) -> Handler
 where
     A: DeserializeOwned + Default,
     F: Future<Output = Result<Then, HandlerError>> + Send + 'static,

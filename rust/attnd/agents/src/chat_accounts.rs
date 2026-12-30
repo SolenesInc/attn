@@ -24,7 +24,7 @@ use attnd_state::daemon::websocket::WsClient;
 const INSTALLED: &str = "succeeded";
 
 pub fn register(f: &mut Features) {
-    f.catalog("connections", Daemon::run_connections);
+    f.catalog_legacy("connections", Daemon::run_connections);
     let accounts = "chat provider accounts are machine-wide";
     let sign_in = "chat provider sign-in is machine-wide";
     f.commands.app(

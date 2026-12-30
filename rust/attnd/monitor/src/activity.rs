@@ -45,8 +45,8 @@ pub(crate) const SCAN_INTERVAL: Duration = Duration::from_secs(30);
 pub(crate) const SCAN_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub(super) fn register(f: &mut Features) {
-    f.catalog("activity", Daemon::run_activity);
-    f.catalog("activity clear", Daemon::run_activity_clear);
+    f.catalog_legacy("activity", Daemon::run_activity);
+    f.catalog_legacy("activity clear", Daemon::run_activity_clear);
     let config = HandlerConfig {
         timeout: TIMEOUT,
         max_concurrent: CONCURRENCY,

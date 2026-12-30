@@ -48,14 +48,14 @@ const RUNS_LISTED: i64 = 1;
 const RUNS_SHOWN: i64 = 10;
 
 pub fn register(f: &mut Features) {
-    f.catalog("routine ls", Daemon::run_routine_ls);
-    f.catalog("routine show", Daemon::run_routine_show);
-    f.catalog("routine new", Daemon::run_routine_new);
-    f.catalog("routine set", Daemon::run_routine_set);
-    f.catalog("routine remove", Daemon::run_routine_remove);
-    f.catalog("routine revert", Daemon::run_routine_revert);
-    f.catalog("routine report", Daemon::run_routine_report);
-    f.catalog("routine run", Daemon::run_routine_run);
+    f.catalog_legacy("routine ls", Daemon::run_routine_ls);
+    f.catalog_legacy("routine show", Daemon::run_routine_show);
+    f.catalog_legacy("routine new", Daemon::run_routine_new);
+    f.catalog_legacy("routine set", Daemon::run_routine_set);
+    f.catalog_legacy("routine remove", Daemon::run_routine_remove);
+    f.catalog_legacy("routine revert", Daemon::run_routine_revert);
+    f.catalog_legacy("routine report", Daemon::run_routine_report);
+    f.catalog_legacy("routine run", Daemon::run_routine_run);
     f.commands.app(
         Daemon::routine_new_app,
         Beside,

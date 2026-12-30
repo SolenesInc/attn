@@ -944,12 +944,12 @@ impl Daemon {
 }
 
 pub fn register(f: &mut Features) {
-    f.catalog("module new", Daemon::run_module_new);
-    f.catalog("module fork", Daemon::run_module_fork);
-    f.catalog("module install", Daemon::run_module_install);
-    f.catalog("module update", Daemon::run_module_update);
-    f.catalog("module reload", Daemon::run_module_reload);
-    f.catalog("module open", Daemon::run_module_open);
+    f.catalog_legacy("module new", Daemon::run_module_new);
+    f.catalog_legacy("module fork", Daemon::run_module_fork);
+    f.catalog_legacy("module install", Daemon::run_module_install);
+    f.catalog_legacy("module update", Daemon::run_module_update);
+    f.catalog_legacy("module reload", Daemon::run_module_reload);
+    f.catalog_legacy("module open", Daemon::run_module_open);
     f.commands.app(
         Daemon::handle_module_refresh,
         Beside,

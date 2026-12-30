@@ -69,7 +69,7 @@ pub fn register(f: &mut Features) {
             ..Rules::default()
         },
     );
-    f.catalog("home fix", |d, ctx, caller, args: HomeFixArgs| async move {
+    f.catalog_legacy("home fix", |d, ctx, caller, args: HomeFixArgs| async move {
         let profile = d.resolve_garden_profile(&caller.session, &caller.profile, "");
         let request = FixRequest {
             profile: profile.await?.id,

@@ -36,28 +36,28 @@ const SHORT_ID_LENGTH: usize = 8;
 const UNKNOWN_KEY: &str = "the keys are C-a through C-z, C-\\, C-], C-^, C-_, Escape, Enter, Tab, Backspace, Space, Up, Down, Left, Right, Home, End, Delete, Insert, PageUp, PageDown and F1 through F12";
 
 pub fn register(f: &mut Features) {
-    f.catalog("terminal ls", |d, _, caller, args| async move {
+    f.catalog_legacy("terminal ls", |d, _, caller, args| async move {
         d.run_terminal_ls(&caller, args).await
     });
-    f.catalog("terminal open", |d, ctx, caller, args| async move {
+    f.catalog_legacy("terminal open", |d, ctx, caller, args| async move {
         d.run_terminal_open(&ctx, &caller, args).await
     });
-    f.catalog("terminal run", |d, ctx, caller, args| async move {
+    f.catalog_legacy("terminal run", |d, ctx, caller, args| async move {
         d.run_terminal_run(&ctx, &caller, args).await
     });
-    f.catalog("terminal send", |d, ctx, caller, args| async move {
+    f.catalog_legacy("terminal send", |d, ctx, caller, args| async move {
         d.run_terminal_send(&ctx, &caller, args).await
     });
-    f.catalog("terminal read", |d, _, caller, args| async move {
+    f.catalog_legacy("terminal read", |d, _, caller, args| async move {
         d.run_terminal_read(&caller, args).await
     });
-    f.catalog("terminal wait", |d, ctx, caller, args| async move {
+    f.catalog_legacy("terminal wait", |d, ctx, caller, args| async move {
         d.run_terminal_wait(&ctx, &caller, args).await
     });
-    f.catalog("terminal move", |d, _, caller, args| async move {
+    f.catalog_legacy("terminal move", |d, _, caller, args| async move {
         d.run_terminal_move(&caller, args).await
     });
-    f.catalog("terminal close", |d, _, caller, args| async move {
+    f.catalog_legacy("terminal close", |d, _, caller, args| async move {
         d.run_terminal_close(&caller, args).await
     });
 }
@@ -820,7 +820,7 @@ impl Daemon {
         let finish = async move { drop(d.finish_session_close(teardown).await) };
         Ok(Then {
             after: Some(Box::pin(finish)),
-            ..Then::answer(&TerminalCloseResult {
+            ..Then::answer::<HandlerError>(&TerminalCloseResult {
                 terminal_id: target.terminal,
             })?
         })

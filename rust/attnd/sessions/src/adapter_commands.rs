@@ -103,7 +103,7 @@ pub fn register(f: &mut Features) {
             Ok(d.answer_for_adapter(ctx, &m).await)
         },
     );
-    f.catalog(INSTRUCTIONS, |d, ctx, caller, args: Value| async move {
+    f.catalog_legacy(INSTRUCTIONS, |d, ctx, caller, args: Value| async move {
         let run = {
             let registered = d.sessions.registered().catalog.lock();
             registered.get(INSTRUCTIONS).cloned()

@@ -11,7 +11,7 @@ use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 
 pub fn register(f: &mut Features) {
-    f.catalog("agent list", Daemon::run_agent_list);
+    f.catalog_legacy("agent list", Daemon::run_agent_list);
 }
 
 #[methods]

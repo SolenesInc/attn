@@ -25,16 +25,16 @@ use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 
 pub fn register(f: &mut Features) {
-    f.catalog("crew list", Daemon::run_crew_list);
-    f.catalog("crew restore", Daemon::run_crew_restore);
-    f.catalog("crew start", Daemon::run_crew_start);
-    f.catalog("crew close", Daemon::run_crew_close);
-    f.catalog("crew prime", Daemon::run_crew_prime);
-    f.catalog("crew apply", Daemon::run_crew_apply);
-    f.catalog("crew create", Daemon::run_crew_create);
-    f.catalog("crew set", Daemon::run_crew_set);
-    f.catalog("crew rename", Daemon::run_crew_rename);
-    f.catalog("crew move-home", Daemon::run_crew_move_home);
+    f.catalog_legacy("crew list", Daemon::run_crew_list);
+    f.catalog_legacy("crew restore", Daemon::run_crew_restore);
+    f.catalog_legacy("crew start", Daemon::run_crew_start);
+    f.catalog_legacy("crew close", Daemon::run_crew_close);
+    f.catalog_legacy("crew prime", Daemon::run_crew_prime);
+    f.catalog_legacy("crew apply", Daemon::run_crew_apply);
+    f.catalog_legacy("crew create", Daemon::run_crew_create);
+    f.catalog_legacy("crew set", Daemon::run_crew_set);
+    f.catalog_legacy("crew rename", Daemon::run_crew_rename);
+    f.catalog_legacy("crew move-home", Daemon::run_crew_move_home);
 }
 
 pub(super) fn failed(verb: &'static str) -> impl FnOnce(HandlerError) -> HandlerError {

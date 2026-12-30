@@ -34,7 +34,7 @@ const RULE_CHIEF_OF_STAFF: &str = "chief_of_staff";
 const RULE_DISPATCHER: &str = "dispatcher";
 
 pub fn register(f: &mut Features) {
-    f.catalog("agent close", Daemon::run_agent_close);
+    f.catalog_legacy("agent close", Daemon::run_agent_close);
 }
 
 /// Which session a close names.
@@ -101,7 +101,7 @@ impl Daemon {
                     Ok((result, after)) => {
                         return Ok(Then {
                             after,
-                            ..Then::answer(&result)?
+                            ..Then::answer::<HandlerError>(&result)?
                         });
                     }
                     Err(refused) if refused.code == CODE_SESSION_NOT_FOUND => refuse(
