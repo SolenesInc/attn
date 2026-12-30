@@ -1,189 +1,78 @@
 # Outposts
 
-Agents and terminals on other machines, driven from the home's app. An
-outpost is another computer running the same attn build, such as a Linux box,
-that the home connects to over a bridge through the user's ssh. Shells, Claude Code and Codex
-on an outpost appear in tiles beside local ones, and their state, turns, cost and
-pull request links reach the home. The user adds, re-pairs, updates and
-removes outposts in Settings. Agents open shells and delegate onto them with
-`--host`.
+Outposts let you run shells and agents on another computer, such as a Linux machine in the cloud, while the app shows them in tiles beside your local ones. An outpost runs the same build of attn, and your home connects to the outpost. The work runs on the outpost, while the garden, the attention queue, the settings, and the desktops stay at the home. You can also move the home itself to an outpost.
 
-## Sub-features
+- **People:**
+  - **Settings → Machines** lists the home and its outposts. From this page, you add an outpost by its SSH destination, answer an ssh prompt in a terminal, and read an outpost's last error. You can also update, re-pair, or remove an outpost.
+  - While the **Settings → Machines** list has keyboard focus, single keys act on the selected row: `M` for "Make home", `U` for "Update", `D` for "Details", `P` for the projects folder, and `G` for the groups ([machines.md](machines.md)).
+  - A band under the title bar offers "Update outposts" when an outpost runs a different build or has no shared terminal host. A second band tracks a home move.
+  - `session.new` opens the launcher, which accepts `<machine>:<path>` to start shells and agents on that machine ([agent-launch.md](agent-launch.md)). In a shell on an outpost, `terminal.splitVertical` opens another shell on that same outpost.
+  - Pressing "Reopen" on a closed session in the ledger resumes the session on its outpost ([ledger.md](ledger.md)).
+  - On another computer, `attn enrollment join` makes that computer an outpost that dials the home. This setup is for a computer that the home cannot reach, such as a laptop. On that computer, `attn enrollment status` shows the connection and `attn enrollment leave` ends it.
+  - In a shell, `attn home move` moves the home, `attn home status` follows the move, and `attn home rollback` undoes it.
+- **Agents:**
+  - An agent names a machine with `--host` on `attn terminal open` and `attn delegate` ([delegation.md](delegation.md)).
+  - An agent on an outpost runs `attn` as usual, and the outpost forwards commands that belong to the home.
+  - Agents run `attn home paths` and `attn home fix` to repair paths that a home move left behind.
+- **Triggers:**
+  - The home connects to each outpost on its own and reconnects after the connection breaks.
+  - An update of the home also updates every outpost that the home can reach. When the new version cannot be put on one of them, the update stops before the home restarts. "Update without it", or `make install WITHOUT=<outpost>`, updates the rest. An update on a machine that dials its home updates the home and the home's other outposts.
+  - The Notebook syncs in both directions while an outpost is connected ([notebook.md](notebook.md)).
 
-- `bridge-socket`: every daemon accepts its user's bridge connections on its local bridge socket.
-- `outpost-pair`: add an outpost by SSH destination (with an optional name), pinning its host key and daemon ID on first connect.
-- `bridge-states`: track each outpost bridge as connecting, connected, stalled, lost, or refused, along with its last error.
-- `outpost-connect-terminal`: answer interactive SSH prompts in a focused home terminal so the home reconnects automatically once SSH succeeds.
-- `outpost-repair`: Re-pair makes the home forget the outpost's pins and connect again (not offered for dialing machines).
-- `outpost-remove`: closes the outpost's terminals across profiles, releases its enrollment, stops its daemon over SSH (or on its next dial for a dialing machine), and forgets it while leaving its files.
-- `outpost-update`: installs the home's matching Linux build (`attn` and `attn-pty-host`) over SSH from the banner or machine row, or installs a missing shared terminal host.
-- `enrollment`: an outpost's data folder belongs to the home it first accepted until `attn enrollment leave`.
-- `remote-terminals`: run shells and agents on an outpost in tiles beside local ones, routing their `attn` commands back to the home.
-- `remote-tools`: give outpost agents attn's tools, running local-context tools on the outpost, routing home tools over the bridge, and refusing them while the bridge is down.
-- `offline`: a terminal whose outpost is unreachable stays in place, marked offline, and sends no typing.
-- `ledger-resume`: a closed outpost session's ledger row names the outpost, and resume brings the session back on that outpost with its conversation and cost ([ledger.md](ledger.md)).
-- `garden-resume`: offers Resume on seeds whose closed session ran on an outpost, verifying on press and reporting unreachable outposts separately from missing state ([delegation.md](delegation.md)).
-- `markdown-tiles`: opens outpost markdown files as inline-editable tiles (with Refine, annotations, explicit `+ Collab`, and remote images), keeping review documents read-only ([markdown.md](markdown.md)).
-- `launcher-reads`: runs directory browsing, repository inspection, harness discovery, and worktree creation or deletion on the target outpost while checking the home's open seeds before deleting worktrees.
-- `launcher-machines`: lists each repository once across all machines and combines their harnesses ([agent-launch.md](agent-launch.md) `launcher-routed`); a folder outside a repository is a row of its own machine.
-- `launcher-addresses`: accepts `<machine>:<path>` (and `home:`) in the launcher to browse or target a specific machine, completing machine names with `Tab` and suggesting other machines when a folder is missing.
-- `notebook-sync`: keeps one Notebook folder in sync between the home and its outposts, showing sync status on the outpost row ([notebook.md](notebook.md)).
-- `home-move`: moves the home to a connected outpost while preserving running terminals, wrapping up crew and automations, offering pre-flight fixes and rollback, and tracking missing paths to fix afterwards.
+The [guide to outposts](../../../../docs/guide/reference/using-outposts.md) and the [guide to moving the home](../../../../docs/guide/reference/remote-home.md) explain each step for the user.
 
-## How to get to it
+## Differs
 
-### People
+- **States:** an outpost is `connecting`, `connected`, `stalled` after 3 seconds of silence, `lost` after 60 seconds of silence or a broken connection, or `refused` when someone must act. A stalled outpost still accepts typing and receives what you typed once the outpost answers again. While an outpost is `connecting`, `lost`, or `refused`, attn sends no typing and does not send that typing later.
+- **Messages:** messages to an agent on an unreachable outpost wait at the home ([inbox.md](inbox.md)).
+- **Connection retries:** the home waits 2 seconds after the first connection failure and doubles the wait up to 128 seconds. After a refusal, the home waits at least 10 seconds. A machine that dials its home waits at most 30 seconds.
+- **Connection direction:** when the home dials an outpost, the home installs and updates attn on that outpost. When a machine dials its home, that machine installs its own attn, and its row in **Settings → Machines** offers neither "Re-pair" nor "Connect in a terminal".
+- **Removing an outpost:** when you remove an outpost, attn closes the outpost's terminals in every profile and leaves the files on the outpost. If the home dials the outpost, the home stops the outpost's daemon. If a machine dials its home, its daemon keeps running and that machine becomes a home of its own.
+- **Add and Update:** if installing attn fails during add or update, the home does not try the install again until you choose "Update" or "Re-pair". The home never installs a build on a plain reconnect.
+- **Names:** `home` always means the home, so no outpost can have that name. Machine names ignore case.
+- **Profiles:** outposts belong to the home, so every profile sees the same outposts. Each terminal on an outpost belongs to the profile that started that terminal.
+- **Crew:** the chief and crew run only at the home.
+- **Harnesses:** each outpost uses its own harness executables and sign-ins. A plugin harness also needs its plugin at the home.
+- **Flow:** in attention queue flow, an agent on an unreachable outpost keeps its row, marked offline, and does not count as waiting ([queue-flow.md](queue-flow.md)).
+- **Moving the home:** before a move, the target outpost checks that it is signed in to GitHub with `gh` and can reach every other outpost that the home dials. A Linux target also checks that it keeps running after logout. A Linux home needs `--via` to move to an outpost that the home dials. Because only the CLI command accepts `--via`, the app on a Linux home cannot start a move to an outpost that the home dials.
 
-- **Settings → Machines** (`native/crates/attn-app/src/settings/machines.rs`):
-  - Machine rows (`settings.machine.home`, then this machine, then `settings.machine.<id>`): arrows or `j`/`k` choose a row; `M` runs Make home, `U` updates, `D` toggles Details (`.details`), `G` edits groups, and `P` edits Projects folder.
-  - Row actions: "Make home" (`settings.machine.<id>.move`), "Update" / "Install shared terminal host" / "Update without it", "Connect in a terminal" (`settings.machine.<id>.connect`), "Re-pair" (not for dialing machines), "Remove" (prompting "Remove and close N terminals" or "Remove and forget N terminals" with Cancel when terminals exist), and "Details" (SSH destination, since, build, daemon ID, host key, last error, notebook sync).
-  - "Add a machine" form: optional Name and required SSH destination.
-  - Projects folder & clones in Details: "Projects folder" (`settings.machine.<id>.projects.value`, `.projects.default`, `.projects.change` / `P`, `.projects.field`, `.projects.error`, `.projects.away`) for the machine setting `projects_directory`; "Clones" (`.clones.value`, `.clones.slow`).
-  - Home move flow (`native/crates/attn-app/src/settings/machines/fix.rs`):
-    - Pre-flight checks (`.move.checks.passed`, `.move.check.<name>`), path groups (`.move.paths.follows`, `.move.paths.same`, `.move.paths.missing` with `.move.paths.missing.<i>` `.name`/`.path`/`.remote`/`.effect`), sleep warning (`.move.sleeps`), moving agents (`.move.agents.<session>` `.subtitle`, `.move.agents.hint`), "Move home to `<machine>`" (`.move.go`), "Check again", "Cancel", and failure banner `.move.failed`.
-    - Failed check fixes: "Open in terminal" (`.move.check.<name>.open`) opens a held target shell (`.move.check.<name>.shell`, `.close`) with the fix typed (not run); the Settings chord returns focus to Settings.
-    - Wrap-up & progress: `.move.wrap-up`, waiting agents (`.move.waiting.<session>.row` with `.open` and `.stop`), "Cancel move" (`.move.cancel-move`), and six move steps (`.move.step.<n>`).
-  - Post-move missing paths under the home row: "Paths that don’t work on `<home>` · `<n>`" (`settings.machine.home.fix.title`), rows `settings.machine.home.fix.<i>` with "Choose folder…" (`.choose`), "Check again" (`settings.machine.home.fix.again`), and "Fix with an agent…" (`settings.machine.home.fix.agent.choose`) menu (`settings.machines.fix.agents`: `.new`, `.member.<id>`). While a fix seed is active, shows `settings.machine.home.fix.agent` (`.who`, `.pulse`, `.open`) and per-row asks (`settings.machine.home.fix.<i>.asked`, `.answer`).
-- **Window banners and connection screen**:
-  - Outpost updates band (`outpost-updates`, `native/crates/attn-app/src/outpost_updates.rs`): "Update outposts" and dismiss; auto-dismisses 5 seconds after a successful update (pausing on hover).
-  - Home move band (`home-move`, `native/crates/attn-app/src/settings/machines.rs`): shows wrap-up count, `<n>/6 <step>` progress, "Retry" `home-move.retry`, `home-move.stop-waiting` and "Dismiss" `home-move.dismiss` when the move stalls or ends, completion, missing-paths notice (`home-move.paths`, "Fix paths" `home-move.fix-paths`), or failed-start rollback (`home-move.roll-back`).
-  - Connection band and **Can't reach** screen (`connection.home-lost`, `connection.home-unreachable` with `.retry`, `.update` and `.update-action`, `connection.home-unreachable.roll-back`, `native/crates/attn-app/src/connection.rs`): shown on dialing machines when the home is lost or refused (hidden in favor of `update-run` on a build mismatch), plus rollback after a failed move.
-- **Tiles, sidebar, and ledger**:
-  - Remote tile header and reach strip (`native/crates/attn-app/src/desktop/host.rs`, `native/crates/attn-app/src/desktop/view.rs`): outpost name (hidden when narrow, unless the outpost is unreachable) and strip for stalled ("`<name>` not responding"), connecting ("Connecting to `<name>` · typing is not sent"), or unreachable ("`<name>` unreachable · typing is not sent"); unreachable agents are marked offline in the tile header, sidebar, attention queue, Home, and palette.
-  - `⌘D` (`terminal.splitVertical`) in an outpost shell opens another shell on the same outpost.
-  - Closed outpost sessions in the Sessions ledger show the outpost name and "Reopen" resumes them on that outpost (`native/crates/attn-app/src/ledger/`, [ledger.md](ledger.md)).
-- **Launcher** (`native/crates/attn-app/src/launcher/`, keys `new-session.*`): status line `new-session.status`, "Browse a machine" rows (`<machine>:<path>` and `home:`, completed with `Tab`), "Found elsewhere" suggestions, and per-machine harness availability. `Enter`, `Tab`'s Where list, `⌘Enter`, and `⌘⌫` act on the highlighted row's machine.
-- **Their own shell**: `attn settings list --all` (for `outpost_state`, `outpost_home`, `outpost_last_error`), `attn settings get|set projects_directory`, and `attn enrollment` / `attn home` below. Setup guides: `docs/guide/reference/using-outposts.md` and `docs/guide/reference/remote-home.md`.
+## Traps
 
-### Agents
+- A new outpost refuses agents until its first Notebook sync finishes. A shell starts sooner. Wait until `wsctl outposts` shows `in_sync` under `notebook`, not only `connected`.
+- An outpost gets a new id when it first pairs, and it may get another id after Re-pair. Read the id and the key `settings.machine.<id>` after the outpost has connected.
+- The home and the outpost need the same instance name. An outpost for a named instance keeps its data in `~/.attn-<instance>` and its programs in `~/.local/share/attn-outpost-instances/<instance>`, beside the user's own attn on that machine.
+- Stopping the daemon on an outpost that the home dials does not take the outpost offline, because the home starts the daemon again within seconds. See [By hand](#by-hand) for how to take an outpost offline.
+- Every check but the first turns the computer it runs on into an outpost with a stand-in for `ssh` and a separate home folder under `/tmp`. These checks need Linux, reach no other machine, and restart the instance's daemon before and after each check.
+- Unless the home's daemon runs with `ATTN_SCRATCH_TOOL_HOME=1`, an outpost's daemon looks for Claude Code and Codex in the real homes of that machine's user. The instance shell sets `ATTN_SCRATCH_TOOL_HOME=1`, and the home passes that variable along with `ATTN_HEADLESS_TASKS` to the outpost. `outpost.sh` refuses an outpost without `ATTN_SCRATCH_TOOL_HOME=1`.
+- `attn enrollment` answers for the machine where it runs. At the home, `attn enrollment` always says `home`.
+- Never press "Move home to <machine>" for an outpost on a computer that the user works on. A move to a Linux machine installs a systemd unit for the user on that machine.
+- The ledger's "Reopen" means resume.
 
-- `attn terminal open --host <outpost|home>` opens a shell on that machine (`cli/attn/src/commands/terminal/mod.rs`; [terminals.md](terminals.md)); an outpost agent defaults to its own machine and uses `--host home` to reach the home.
-- `attn delegate --host <outpost|home>` starts a delegate on that machine ([delegation.md](delegation.md)).
-- `attn session reopen <id>` resumes a closed outpost session on its outpost, refusing while unreachable or removed (`rust/attnd/conversations/src/commands_session.rs`; [ledger.md](ledger.md)).
-- `attn enrollment status`, `attn enrollment join [--name <name>] [--json] <ssh-destination>`, and `attn enrollment leave [--home <home-id>]` (`cli/attn/src/commands/enrollment.rs`).
-- `attn home move [--check] [--via <ssh-destination>] [--json] <machine>`, `attn home status`, and `attn home rollback` (`cli/attn/src/commands/home/mod.rs`). While a move wraps up, `attn crew start` and `attn automation run` refuse.
-- `attn home paths [--json] [--profile <name|id>]` and tool `home_paths` (`internal/catalog/content/home.yaml`) list missing paths on the home with fix commands such as `attn automation set <id> --path location.path=<folder>` (`internal/catalog/content/automation.yaml`).
-- `attn home fix [--crew <member>] [--json] [--profile <name|id>]` and tool `home_fix` (`rust/attnd/home/src/home_fix.rs`) plant and assign a fix seed (`internal/prompts/content/home/fix-seed.md`, `internal/prompts/content/home/fix-assigned.md`).
-- All other `attn` verbs on an outpost route through the outpost daemon to the home, failing immediately naming the home when unreachable.
+## By hand
 
-### Triggers
+**An outpost for the steps below and in other cards.** On Linux, the outpost that `outposts.drive` creates works for most of those steps. Temporarily add this check at the end of `outposts.drive`, run it in a second shell with `drive outposts --only "hold an outpost"`, and create `/tmp/done` when you finish. Delete the check afterward.
 
-- The home dials each outpost, maintains heartbeats, marks bridges stalled or lost on silence, and redials (`rust/attnd/machines/src/outposts.rs`).
-- Update runs (`make install`, **Update attn**, `attn update start --staged`) stage reachable outposts before restarting the home and switch them afterwards, offering **Update without it** or `make install WITHOUT=<outpost>` on staging failure (`rust/attnd/home/src/update_outposts.rs`).
-- On a dialing machine, `make install` stages the home and its outposts first and restarts the home on the next dial; **Update attn** on a source-built dialing machine builds and updates from origin's `main` (`rust/attnd/home/src/home_update.rs`).
-- After a new home build, the banner offers to update outposts on older builds, sharing one build across simultaneous same-platform updates (`rust/attnd/machines/src/outpost_update.rs`).
-- During home-move wrap-up, scheduled and review triggers pause without advancing cursors, and when the move ends the new home mails each affected profile's Chief the stopped runs (`rust/attnd/home/src/home_move_wrap_up.rs`).
-- At startup, a daemon applies or rolls back any recorded pending home move (`internal/homemove`).
-- Messages or rings to an agent on an unreachable outpost wait at the home until reconnect ([inbox.md](inbox.md)).
-
-## Driving it
-
-The app's Settings → Machines page, the Outpost updates band under the title bar (`outpost-updates`, a region named "Outpost updates") and remote tiles are found by key, and `bridge state '{"of":"outposts"}'` returns the outposts the app holds, so a step can wait on a state before reading the screen.
-
-Preconditions:
-
-- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says. Then run `bridge wait '{"target":{"key":"home"}}'`. The chords below are macOS's. On Linux, Settings is `mod+shift+,`, a split `mod+shift+d` and a new session `mod+shift+n`.
-- Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-outposts.XXXX) && echo "export P=$P" >> $DRIVE_ENV`.
-- Make an agent folder with `A=$(mktemp -d /tmp/drive-attn-outposts-agent.XXXX) && echo "export A=$A" >> $DRIVE_ENV`, and save this fixture as `$A/.attn-mock-agent.json`:
-
-```json
-{"version": 1, "turns": [
-  {"includes": "remote shell", "actions": [
-    {"type": "attn", "args": ["terminal", "open", "--host", "drive-op"]}]},
-  {"includes": "missing host", "actions": [
-    {"type": "attn", "args": ["terminal", "open", "--host", "nowhere"]}]},
-  {"includes": "remote delegate", "actions": [
-    {"type": "attn", "args": ["delegate", "--host", "drive-op", "--agent", "shell", "--model", "none", "--cwd", "/tmp", "--name", "op-delegate", "--brief", "Drive the outpost refusal"]}]}
-]}
+```bash
+drive "hold an outpost"
+  paired
+  mocks
+  WITHIN=3600 there /tmp/done
 ```
 
-`<terminal>` below is the agent's terminal id from `wsctl list`.
+`wsctl outposts` shows the outpost's name, with its home folder under `home`. `mocks` runs the mock agent on the outpost, and that mock agent reads its fixture from `work` inside the outpost's home folder.
 
-- An outpost of a named instance installs no skills, because the home passes it only `ATTN_SCRATCH_TOOL_HOME=1` and not the skill-sync exports ([delegation.md](delegation.md#traps)). To drive skill installs there, on the outpost run `ATTN_INSTANCE=<name> ~/.local/share/attn-outpost-instances/<name>/attn daemon stop`, then the same binary's `daemon ensure` with `ATTN_SCRATCH_TOOL_HOME=1 ATTN_AUTOMATION=1 ATTN_HARNESS_SKILL_SYNC=1 ATTN_TOOL_HOME=<dataDir>/tool-home` exported, where `<dataDir>` is what `instance resolve --field dataDir` prints there. The home's bridge reconnects to that daemon.
-- On a real outpost, after Add, run `.agents/skills/drive-attn/scripts/outpost.sh [--sign-in <provider>]... <instance> <ssh-destination>`. It prints the outpost's tool home and points the outpost's `claude_terminal_executable` and `codex_terminal_executable` at the mock agent there. It refuses an outpost daemon that runs without `ATTN_SCRATCH_TOOL_HOME`. A recipe that needs a real account there passes `--sign-in` once for each provider, `claude` or `agy`, with `ATTN_TEST_ACCOUNTS` naming the command on the outpost. `outpost.sh` then runs `sign-in.sh` in the outpost's tool home, as [Sign in to real accounts](../SKILL.md#sign-in-to-real-accounts) says. With `--sign-in claude`, the outpost's `claude_terminal_executable` names the real Claude Code signed in to the test account instead of the mock.
+**An outpost on a second machine.** These steps need a Linux machine that `ssh` can reach without prompts.
 
-- **No outposts yet.** Run `wsctl outposts`. It prints an empty `outposts_updated`. `bridge key '{"chord":"mod+,"}'` opens `settings-dialog`, and `settings.nav.machines` opens the Machines page with only this machine's row.
-- **Enrollment on the home.** Run `./attn enrollment status`. It prints `daemon:` with this daemon's id, `home id:` with the home's `h-` id and `enrollment: home`. `./attn enrollment leave` prints `not enrolled to another home`.
-- **Add an outpost in Settings.** Press `settings.nav.machines`. `bridge type '{"target":{"key":"settings.machines.name"},"text":"drive-op"}'`, type `unreachable.invalid` into `settings.machines.destination` and press `Enter`. `bridge state '{"of":"outposts","expect":{"$some":{"name":"drive-op","state":"lost"}}}'` answers with the row and its `id`. `bridge find` of `settings.machine.<id>.state` reads `lost`. Press `settings.machine.<id>` to choose the row, then `settings.machine.<id>.details-toggle`: `settings.machine.<id>.error.text` reads ssh's stderr. An ssh refusal offers `settings.machine.<id>.connect`, Connect in a terminal.
-- **Answer ssh in a terminal.**
-  - Add a destination whose host key is unknown or whose authentication needs your answer. That outpost's row reads `refused`, shows ssh's stderr verbatim and offers **Connect in a terminal**.
-  - Press `settings.machine.<id>.connect`: Settings closes and a focused home terminal opens beside the active tile.
-  - Answer ssh's host-key, passphrase, password, 2FA or security-key prompt there. When ssh succeeds, `wsctl outposts` reads `connected` without another action.
-  - The terminal stays open with its output. Close it with ⌘W. The terminal appears in no queue, home-screen agent list or live or closed ledger list.
-  - If you answer `no` at the host-key prompt, ssh exits 255 and the tile stays with its output and a Resume button. Resume runs ssh again in the same `Connect to <name>` tile, and **Connect in a terminal** then focuses that tile instead of opening another. After a successful connection, Resume refuses with `outpost <name> has no ssh refusal to answer in a terminal`.
-  - With a changed host key, the terminal shows ssh's refusal and the row stays refused. Follow ssh's message after checking the machine's identity, then try again.
-  - Background master creation pauses while the prompt is open, including across a home daemon restart. Remove cancels an unfinished prompt before stopping the outpost's master.
-- **The name home is reserved.** Type `home` into the name and any destination, and press `Enter`: `settings.machines.error` reads `machine name "home" is reserved for the home; choose another name`.
-- **An agent reaches for the outpost.** Run `wsctl add-session --cwd $A --agent claude --label op-agent --id op-agent --place`, find its terminal in `wsctl list`, and run `wsctl input --id <terminal> --text "remote shell" --enter`. `./attn agent peek op-agent` shows the refusal `drive-op is unreachable; this needs it now`. `wsctl input --id <terminal> --text "missing host" --enter` shows `no machine "nowhere"; machines: home, …`. `wsctl input --id <terminal> --text "remote delegate" --enter` shows `delegate: drive-op is unreachable; this needs it now`, refused before the delegation is accepted.
-- **Re-pair.** On an ssh outpost, press `settings.machine.<id>.repair`: the state reads `lost` again, after a moment of `connecting`. Nothing was pinned here, since the outpost never answered. `./scripts/test-go.sh --packages ./cmd/attnd -run TestSSH -v` below checks pins.
-- **Remove.** Press `settings.machine.<id>.remove`: with no terminals, `bridge wait '{"target":{"key":"settings.machine.<id>"},"gone":true}'` answers and `wsctl outposts` lists none. With terminals, the button reads "Remove and close N terminals", or "Remove and forget N terminals" while the outpost is unreachable, beside `settings.machine.<id>.cancel`; press it again to remove. While the outpost is unreachable, `settings.machine.<id>.remove-note` says what keeps running there: for an ssh outpost, what ssh may fail to stop; for a machine that dials the home, that it leaves and stops the home's shells at its next dial, which `TestAReverseOutpostShowsItsDialAndBothWaysOutEndIt` proves.
-- **A failed move check's fix.** Run `./scripts/test-go.sh --packages -run TestHomeMovePreflightRefusesNamingTheCauseAndHoldsAFixShellUntilTheCheckPasses -v ./cmd/attnd`. With linger off on the outpost, the linger check names `loginctl enable-linger <user>` as its fix. A shell spawned with `placement.move_check` opens on the outpost with the fix typed and no tile. A check that still fails keeps it. The check run that finds linger on closes it. The move's own start closes every fix shell, also one held on a third machine that is unreachable when the move starts, so the moved home holds none. In the app, `cargo test -p attn-app --test wire settings::machines` covers Open in terminal, the keyboard (also once focus moves to another control, when Tab reaches the shell and a paste follows at once, and when Tab reaches another check's shell after one refused to open while disconnected), the re-check, a refused spawn, Close terminal and Cancel (also while the shell is still starting, and when the link drops before the home answers the spawn), and the Chief button in a profile whose Chief is not keyed `chief`. Live, this needs a Mac home: a Linux home's app has no `--via`, so its checks stop at reach back before the target checks linger.
-- **Install from scratch, update and remove.** Run `node scripts/verify-ssh-outposts/install.mjs --help` for the named Mac and Linux check. It checks fresh Add, Notebook sync, shell survival through Update, remote daemon stop on Remove, retained files and unchanged default-instance files and processes. Keep its receipts, including upload time.
-- **A home id outlives its daemon.** Run `./scripts/test-go.sh --packages -run TestAHomeIDOutlivesTheDaemonThatRanTheHome -v ./cmd/attnd`. An outpost enrolled by the build before home ids takes the home id at its first bridge and keeps its shell, its copied settings, its Notebook folders and sync state. Another daemon id presenting the same home id bridges with the shell alive and syncs the Notebook without moving a copy aside. A daemon presenting another home id is refused by name, and a daemon recorded as an outpost never acts as the home.
-- **A rollback to the build before home ids.** Run `./scripts/test-go.sh --packages -run TestAHomeIDOutlivesTheDaemonThatRanTheHome -v ./cmd/attnd`. A home and its outpost upgraded from the build before home ids, restored with `attn db restore` and started on that build again both start and bridge, because `enrollment.json` keeps `home_daemon_id` for that build. Upgraded again, the outpost re-keys what that build stored under the home's daemon id, so the home keeps its home id, the outpost's shell keeps its pid and screen through every step, and no upgrade moves the Notebook copy aside. The build before home ids resets its Notebook sync state at the rollback, because `attn db restore` does not restore that state.
-- **Another home's Add.** Run `./scripts/test-go.sh --packages -run TestOutpostsPairRestartRefuseSecondHomeAndRelease -v ./cmd/attnd`. A first home pairs, keeps its pins through an outpost restart and runs a shell there. A second home on another build adds the same outpost. Before it installs anything, attn refuses the second home, and the refusal names both homes and `attn enrollment leave`. The outpost's binary is unchanged, and the second home's Remove of its refused row leaves the first home's enrollment, bridge, build and shell PID in place. After the first home removes the outpost, the second home's Repair connects.
-- **Finish Add after authentication.** Run `./scripts/test-go.sh --packages ./cmd/attnd -run TestSSHUnpairedAddFinishesAfterAuthentication -v`. In the test, ssh first refuses a host key. The test then creates the master out of band, as the terminal does, and checks that installation and pairing finish without Update. Its restart case checks that the saved unpaired row resumes Add.
-- **No repeat install after a refusal.** Run `./scripts/test-go.sh --packages ./internal/daemon -run TestAnUnpairedOutpostShowsWhyItsInstallFailedAndDoesNotRepeatIt -v`. The test fakes the clock and the external SSH refusal. It checks that the home makes one install attempt across repeated retries and continued probes, and one new attempt after Update.
-- **Pair through ssh.** Run `./scripts/test-go.sh --packages ./cmd/attnd -run TestSSH -v`. The fake ssh models a Linux machine, and the real `_bridge` starts its daemon. The test opens a shell, exits its master, observes lost then connected, reattaches and types again. For a real route, run `scripts/verify-ssh-outposts/transport.mjs` with a fresh named instance. Add installs the matching binary.
-- **Typing order and unanswered keys.** Run `./scripts/test-go.sh --packages -run 'TestRemote(Input|Reload|TerminalRefusals|TileActions|Wait)' -v ./cmd/attnd`. It drives real paired daemons through the app protocol: later keys echo while an earlier answer is held, resizes precede later keys, reloads wait, and remote actions leave local typing responsive. Keys still unanswered at bridge loss produce probe and support-trace errors without a refusal flash. A refusal of keys sent while offline or connecting names the terminal, and those keys never reach the terminal. Use `scripts/verify-ssh-outposts/transport.mjs --mode idle` to measure typing echo on a real route.
-- **Shells, agents, offline tiles and updates.**
-  - Add the Linux box's ssh destination in Settings. Add installs the home's build for the same instance name.
-  - Run `wsctl add-session --host <name> --agent shell --cwd <dir>`: it opens a shell there and its tile header's `tile.<leaf>.host` is named for the outpost.
-  - With that shell's tile active, press `mod+d` (`terminal.splitVertical`): a second shell opens beside it with the same host.
-  - Make only the test outpost's connection silent: after 3 seconds, `tile.<runtime id>.reach` reads `<name> not responding`. After 60 seconds, it reads `<name> unreachable · typing is not sent`, the row's state reads `lost`, and `tile.<leaf>.state` reads `offline`.
-  - Restore the connection: the strip goes and the tile shows the current screen.
-  - Re-pair while that outpost cannot answer: its tiles read `Connecting to <name> · typing is not sent`. Restore it and check that this notice clears too.
-  - With a different build, the `outpost-updates` band and the chosen row's "Update" install the home's build and reconnect. The shell keeps its PID.
-  - Change a file outside `native/` in the worktree and run `make install INSTANCE=<instance>`: it prints `Update run:` phases and the outpost's row, the row's `staging: sending` comes before `Update run: applying`, and the home's `daemon.log` has an `update run <id>:` line for each step. The outpost is offline from its `daemon.log`'s `home bridge closed` to the `state_since` of its `connected` row in `wsctl outposts`, and the shell keeps its PID.
-  - The baseline cannot do this, as Gotchas says. Drive these through a fake ssh and a second daemon (Connect in a terminal, a remote shell, its split and a remote agent, stalled, unreachable and connecting tiles, refused typing never replayed, the offline queue, Home and palette, Re-pair and Remove). On a tile, `tile.<runtime id>.status` is the strip, and `tile.<runtime id>.screen-on` reads `The screen is on <name>.` on a tile that never showed the screen.
-- **Launcher reads on an outpost.** Run `./scripts/test-go.sh --packages -run TestLauncherReadsRunOnTheNamedOutpost -v ./cmd/attnd`. Through the app protocol, each read with `host` answers from the outpost's registry and harnesses, and with the outpost lost each fails at once with `<name> is unreachable; this needs it now`. On a Linux box, `wsctl request --event browse_directory_result --json '{"cmd":"browse_directory","host":"<name>","input_path":"~/","request_id":"b1"}'` lists that machine's home with its `home_path`, and `--json '{"cmd":"agent_catalog","host":"<name>","request_id":"c1"}' --event agent_catalog_result` lists the harnesses installed there.
-- **Machine paths in the launcher.** With an outpost added, press `mod+n` and type `ai` with `bridge type`: the first row is a machine row under "Browse a machine", reading `ai-sandbox:`. Press Tab: the field reads `ai-sandbox:~/` and the rows are that machine's folders. Type a folder that only another machine has: `new-session.status` reads `<dir> is not on <name>` and a row under "Found elsewhere" names the machine that has it. The baseline cannot do this: it needs a reachable outpost.
-- **Agent tools on an outpost.** On the same Linux box, with Claude Code installed there in a scratch home, as the preconditions say:
-  - Plant a seed at the home.
-  - Run `wsctl add-session --host <name> --agent claude --cwd <dir> --id op-claude --place --initial-prompt-file <file>` with a prompt asking it to note on that seed with the attn MCP tool `attn_do` and do nothing else. Answer Claude's folder trust question with `wsctl input --id op-claude --text $'\e[B'`, then `$'\r'`.
-  - `./attn seed notes <seed>` at the home shows the note by `op-claude`. On the outpost, `grep 'agent tools' <outpost data dir>/daemon.log` shows `seed_note by terminal <id> (session op-claude): ok`.
-  - The baseline cannot do this either.
-- **Resume an outpost session from the ledger.** On the same Linux box, with Claude Code installed there in a scratch home, as the preconditions say:
-  - Run `wsctl add-session --host <name> --agent claude --cwd <dir> --label op-claude --id op-claude`, send it `wsctl input --id <terminal> --text "hello" --enter`, and wait for `waiting_input` in `./attn agent list`.
-  - Close it with `./attn agent close op-claude -m "outpost drive" --source-session op-claude`.
-  - Open the ledger with `sessions.open` and press `ledger.scope.closed`: `ledger.row.op-claude.meta` names the outpost, and the row offers no Keep conversation or Show worktree ([ledger.md](ledger.md)).
-  - Press `ledger.row.op-claude.verb` ("Reopen"): `op-claude` comes back under the same id, its tile's `tile.<leaf>.host` is named for the outpost, and after the next turn `./attn session show op-claude`'s `usage` line counts the earlier tokens and the new ones.
-  - Close it again and run `./attn session reopen op-claude`: it prints `op-claude reopened in <dir>` and returns on the same outpost.
-  - Close it once more, cut the outpost's network, and once its row's state reads `lost` run `./attn session reopen op-claude`: it exits 1 with `session reopen: <name> is unreachable; this needs it now`, and `./attn session show op-claude` still shows `state      closed`.
-  - The baseline cannot do this either.
-- **Proof.** In `$P`, keep these:
-  - each `wsctl outposts`, `./attn` and `bridge` answer with its exit code
-  - `bridge state '{"of":"outposts"}'` after each state change
-  - `./attn agent peek op-agent` after each turn
-  - `bridge tree` of the `op-claude` ledger row and `./attn session show op-claude` after each close, resume and refusal
-  - the output of `./scripts/test-go.sh --packages ./cmd/attnd -run TestSSH -v`
-  - `bridge shot '{"path":"<P>/outposts-settings.png"}'` with the Outposts page showing the row, where `<P>` is the folder's path written out
+1. Add the outpost in **Settings → Machines**, or run `wsctl outposts --add <name> --destination <ssh-destination> --until connected`. Because the home builds attn for Linux first, the home needs Zig and Rust. Wait until the outpost's Notebook reaches `in_sync`.
+2. Run `.agents/skills/drive-attn/scripts/outpost.sh <instance> <ssh-destination>`. The script installs the mock agent on the outpost as `claude` and `codex`, and prints the outpost's tool home.
+3. To use real Claude Code or agy, pass `--sign-in claude` or `--sign-in agy` to `outpost.sh`. Set `ATTN_TEST_ACCOUNTS` to the command on the outpost that signs in a test account ([Sign in to real accounts](../SKILL.md#sign-in-to-real-accounts)).
 
-  Name each file for its way in, such as `outposts-settings-add.txt`.
+**Taking an outpost offline.** On the outpost, rename `~/.local/share/attn-outpost-instances/<instance>/attn` to `attn.away`, and run `ATTN_INSTANCE=<instance> <that folder>/attn.away daemon stop`. The outpost reads `refused`, its tiles say unreachable, and its terminals keep running. When you rename the file back, the home reconnects within about two minutes. The outpost that `outposts.drive` makes on this computer has a home folder of its own, which `wsctl outposts` shows as `home`. There, rename `<home>/../bin/attn`, and run `<home>/../in-box <home>/../bin/attn.away daemon stop`. Without `in-box`, the command stops the instance's own daemon. A machine that dials its home needs no renaming. It reads `lost` as soon as its own daemon stops.
 
-## Contexts
-
-- **Durability across restarts**: the outpost list, its pins, and an outpost's enrollment persist across restarts, and the home redials automatically. Remote shells keep running across bridge drops and daemon restarts and restore their screens on reconnect (or mark recoverable if the process exited). Accepted delegations onto outposts resume after a home restart.
-- **Linux**: the outpost daemon runs on Linux detached from SSH, built with `make build-linux-amd64` or `make build-linux-arm64`. Linux keybindings: `Ctrl+Shift+,` for Settings, `Ctrl+Shift+D` (`terminal.splitVertical`), `Ctrl+Shift+N` for new session, and `Ctrl+Enter` / `Ctrl+Backspace` in the launcher.
-- **Profiles**: outposts belong to the home and serve every profile. A terminal on an outpost belongs to the profile that started it, and Remove closes the outpost's terminals in every profile.
-- **Performance and idle cost**: each connected bridge exchanges a heartbeat every 0.5 seconds. `scripts/verify-ssh-outposts/transport.mjs --mode idle` measures typing latency against an echo through the same SSH master.
-- **Harnesses**: a new session runs on an outpost when that outpost offers the harness with its own executable and credentials, refusing otherwise with `agent "<id>" is not available on <machine>`. A plugin harness also requires its plugin at the home. Chat sessions on an outpost run in the outpost's own harness host and stream to the app over the bridge. Chief and crew run only at the home and are refused on outposts.
-- **Keyboard and native input**: `⌘D` (`Ctrl+Shift+D` on Linux) in an outpost shell opens another shell on that outpost. Keys, resizes, and pointer events stream in order while connected or stalled. A refused key flashes red and counts as possibly unsent; unanswered keys at bridge loss do not flash and are never retried.
-- **Compatibility across versions**: the home and outpost must run the same build and instance name. Add finishes across SSH authentication and home restarts; after a failed install, no new install runs until Update or Re-pair. Re-pair clears pins and repeats Add; Update installs the home's build on a mismatched or empty outpost.
-- **Flow**: an offline agent keeps its attention queue row, marked offline, while Next, automatic advance, `⌘J`, and waiting counts skip it and settle, snooze, unsnooze, and countdown cancel are hidden.
-
-## Tests
-
-- Wire: `internal/bridge/*_test.go`, `internal/daemon/outposts_wire_test.go`, `native/crates/attn-app/tests/wire/launcher_outposts.rs`, `native/crates/attn-app/tests/wire/settings/machines.rs`, `native/crates/attn-app/tests/wire/outpost_updates.rs`, `native/crates/attn-app/tests/wire/remote_shell.rs`, `native/crates/attn-app/tests/wire/remote_agents.rs`, `native/crates/attn-app/tests/wire/outpost_paths.rs`, `native/crates/attn-app/tests/wire/tile_header.rs`, `native/crates/attn-app/tests/wire/terminal_annotations.rs`, `native/crates/attn-app/tests/wire/keys.rs`, `native/crates/attn-app/tests/wire/ledger.rs`.
-- Stack: `cmd/attnd/outposts_stack_test.go`, `cmd/attnd/bridge_transport_stack_test.go`, `cmd/attnd/home_move_stack_test.go`, `cmd/attnd/home_move_wrap_up_stack_test.go`, `cmd/attnd/home_fix_stack_test.go`, `cmd/attnd/outpost_connect_terminal_stack_test.go`, `cmd/attnd/outpost_*_stack_test.go`, `cmd/attnd/update_outposts_stack_test.go`, `cmd/attnd/update_staged_stack_test.go`, `cmd/attnd/app_machine_staged_stack_test.go`, `cmd/attnd/remote_*_stack_test.go`, `cmd/attnd/courier_bridge_stack_test.go`, `cmd/attnd/acp_chat_outpost_stack_test.go`, `cmd/attnd/outpost_enrollment_stack_test.go`, `cmd/attnd/settings_outpost_stack_test.go`, `cmd/attnd/delegate_outpost_stack_test.go`, `cmd/attnd/session_reopen_outpost_stack_test.go`, `cmd/attnd/garden_resume_outpost_stack_test.go`, `cmd/attnd/launcher_reads_stack_test.go`, `cmd/attnd/agent_tools_outpost_stack_test.go`, `cmd/attnd/remote_worktree_delete_stack_test.go`, `scripts/verify-outpost-ledger-resume.sh`, `scripts/verify-ssh-outposts/install.mjs`, `scripts/verify-ssh-outposts/transport.mjs`.
-
-## Gotchas
-
-- The baseline has nothing to connect to: an added outpost ends `lost`, or `refused` when ssh refuses authentication or a host key. `./scripts/test-go.sh --packages ./cmd/attnd -run TestSSH -v` proves the bridge states only. Shells, agents, offline tiles, ledger resume, notebook sync and updates need a Linux box with the setup in `docs/guide/reference/using-outposts.md`. That outpost's daemon gets the home's `ATTN_SCRATCH_TOOL_HOME` and `ATTN_HEADLESS_TASKS` over ssh, so it refuses headless tasks and looks for Claude Code's and Codex's homes in `tool-home` inside its own data folder, never in your homes there. [Driving it](#driving-it) sets up its harnesses.
-- A named instance pairs only with an outpost of the same instance name, never with production or another name. `./scripts/test-go.sh --packages ./cmd/attnd -run TestSSH -v` sidesteps this with two daemons in temporary data folders.
-- On an outpost newly added or joined, the home refuses a spawn there until the outpost's first sync of the Notebook folder completes, with `<name>'s first sync of the Notebook folder <root> has not completed: …`. Wait until `wsctl outposts` shows that outpost's `"notebook"` with `"state":"in_sync"` before you spawn on it.
-- On an outpost its home dials, every outpost command refuses, such as `this machine is an outpost; add an outpost at its home`. A machine that dials its home relays its apps to the home, so the home answers them there.
-- The bridge uses the user's OpenSSH configuration. Every background command uses BatchMode and shows ssh's stderr on failure. The master survives a lost bridge and a home restart. Remove and instance clean exit the master.
-- `attn enrollment` reads the data folder of the attn it runs as. Run it on the outpost to see the outpost's side. On the home it always says `home`.
-- Stalled and connecting notices appear only on tiles. Sidebar, attention queue and home screen offline marking still follows reachability. Connecting refuses typing, while stalled keeps sending typing.
-- Working but wrong: the ledger's "Reopen" and `attn session reopen` say Reopen where the glossary says resume. "Open in editor" on an outpost's folder fails and names the outpost.
+- **Agent tools on an outpost:** this check needs a second machine with Claude Code signed in as described above. Start Claude Code on the outpost and ask the agent to add a note to a seed with the attn tool `attn_do`. At the home, `attn seed notes` shows the note under the agent's name, and `daemon.log` on the outpost has a line with `agent tools` for the call.
+- **`ledger-resume` with a real conversation:** this check needs a second machine with Claude Code signed in. Run a turn with Claude Code on the outpost, close the session, and resume that session from the ledger. The conversation continues, and `attn session show` adds the new tokens to the earlier tokens. The checks resume only the mock agent.
+- **An outpost on another build:** this check needs a second machine. Install a changed build at the home with `make install`. The output lists the outpost's row, and a shell on the outpost keeps its process ID while the outpost switches to the new build. The checks install only the build that the home runs.
+- **A changed host key or a password:** this check needs a second machine where ssh prompts or refuses. "Connect in a terminal" opens a tile that shows what ssh asks or refuses. After a wrong answer, "Resume" on that tile runs ssh again in the same tile. The checks answer only the prompt for an unknown host.
+- **The app on a machine that dials its home:** this check needs a second machine with the app installed. The app shows the home's desktops and names the home where the app would name this machine. When the home goes away, the app shows a "Lost" band. If the app starts without the home, the app shows "Can't reach". In both cases, the machine's own terminals keep taking typing.
+- **A move of the home:** this check needs a second machine that you can spare, signed in to GitHub, with lingering turned on for its user. Run `attn home move --check` and then `attn home move`, adding `--via` when a Linux home dials the target. The band counts six steps, every terminal keeps its process ID, and `attn home status` on the old home reads `done`. Move the home back the same way from the new home.
+- **Skill installs on an outpost:** a named instance installs no skills on its outposts ([delegation.md](delegation.md#traps)). To drive skill installs, take the outpost offline as described above. Before you rename the file back, run `attn.away daemon ensure` on the outpost with `ATTN_INSTANCE`, `ATTN_SCRATCH_TOOL_HOME=1`, `ATTN_AUTOMATION=1`, `ATTN_HARNESS_SKILL_SYNC=1`, and `ATTN_TOOL_HOME=<the outpost's tool home>` exported. The command must print `started`. When the command prints `already_running`, the home was faster and the outpost's daemon lacks these variables.

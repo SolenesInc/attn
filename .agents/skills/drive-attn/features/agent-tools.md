@@ -22,7 +22,7 @@ Agent tools let the agents that attn runs call attn through MCP tools instead of
   - `tools-plugin-driver`: a plugin's harness gets the tools only when its adapter declares `agent_tools` ([harnesses.md](harnesses.md)).
   - Every chat gets a credential of its own, on every harness, including Pi and Attnx.
   - A subagent acts as its parent's session.
-- **Bots:** a bot's agents also get `ask_answer` and `ask_pass`, and the bot's own chat also gets `say`. attn approves these tools for every agent, but serves them only to bots ([bots.md](bots.md)).
+- **Bots:** a bot's agents also get `ask_answer` and `ask_pass`, and the bot's own chat also gets `say`, `react` and `bot_msg`. attn approves these tools for every agent, but serves them only to bots ([bots.md](bots.md)).
 - **What `attn_record` runs:** `module_run` and `tile_call` count as commands that act, because each can run anything. Even so, `attn_record` runs a module command that says `read_only`, and a tile method that declares the effect `read`.
 - **Limits of one call:** a script runs at most 1,000 commands and lasts at most 50 seconds, and its answer holds at most 16 pictures. If a script reaches a limit or a command is refused, the changes that the script already made stay.
 - **Restart:** a terminal's credential works for as long as the terminal lives, including after the daemon restarts. A session that started without the tools keeps getting messages with CLI commands until the session is reloaded.

@@ -1,0 +1,1372 @@
+app
+widen() { _bridge set_window_bounds '{"logicalBounds": {"x": 0, "y": 0, "width": 2200, "height": 1300}}' || _fail "the window keeps its size" "$OUT"; }
+opened() { widen; }
+widen
+W=$(folder)
+MOCKS=$PWD/app/scripts/real-app-harness
+cat > "$W/bot-agent" <<J
+#!/usr/bin/env node
+import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { appendFileSync, cpSync, existsSync, readFileSync } from 'node:fs';
+import readline from 'node:readline';
+import { setTimeout } from 'node:timers/promises';
+const { ATTN_TERMINAL_ID = 'chat/models', ATTN_WS_PORT, ATTN_AGENT_CREDENTIAL } = process.env;
+const args = process.argv.slice(2);
+const base = spawn('$MOCKS/mockClaudeChat.mjs', args, { stdio: ['pipe', 'inherit', 'inherit'] });
+base.on('exit', (code) => process.exit(code ?? 1));
+const session = args.includes('--resume') ? args[args.indexOf('--resume') + 1] : randomUUID();
+const send = (frame) => process.stdout.write(JSON.stringify({ session_id: session, uuid: randomUUID(), ...frame }) + '\n');
+const state = (state) => send({ type: 'system', subtype: 'session_state_changed', state, sdk_host_only: true });
+const write = (text) => send({ type: 'assistant', parent_tool_use_id: null, message: { id: 'msg_' + randomUUID(), role: 'assistant', type: 'message', model: 'default', content: [{ type: 'text', text }] } });
+const keep = (name, text) => appendFileSync('$W/' + ATTN_TERMINAL_ID.split('/')[1] + '.' + name, text + '\n');
+const call = async (name, args) => {
+  const headers = { Authorization: 'Bearer ' + ATTN_AGENT_CREDENTIAL, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
+  const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
+  const answer = await (await fetch('http://127.0.0.1:' + ATTN_WS_PORT + '/mcp', { method: 'POST', headers, body })).json();
+  keep('answered', name + ' ' + (answer.error?.message ?? answer.result.content.map(({ text }) => text).join('\n')));
+};
+const answers = new Map();
+const uses = async (command) => {
+  const [id, tool] = [randomUUID(), 'toolu_' + randomUUID()];
+  const said = (role, content) => send({ type: role, parent_tool_use_id: null, message: { id: 'msg_' + tool, role, type: 'message', content: [content] } });
+  const answered = new Promise((resolve) => answers.set(id, resolve));
+  said('assistant', { type: 'tool_use', id: tool, name: 'Bash', input: { command } });
+  send({ type: 'control_request', request_id: id, request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command }, tool_use_id: tool } });
+  const { behavior } = await answered;
+  keep('answered', command + ': ' + behavior);
+  said('user', { type: 'tool_result', tool_use_id: tool, content: 'done' });
+};
+const script = (name, id) => existsSync('on.' + name) ? readFileSync('on.' + name, 'utf8').trim().replaceAll('{{id}}', id) : undefined;
+const told = (prompt) => {
+  const words = prompt.replace(/<attn-note[^]*?<.attn-note>/g, '').trim().split('\n\n').at(-1).replace('The routine:\n', '').trim();
+  if (words) return script(words) ?? 'write noted';
+  const notes = [...prompt.matchAll(/<attn-note kind="([a-z-]+)"([^>]*)>/g)];
+  return notes.map(([, kind, about]) => script(kind, about.match(/(?:ask|message)="([^"]+)"/)?.[1]) ?? 'write noted').join('\n');
+};
+const turn = async (prompt) => {
+  keep('heard', prompt);
+  state('running');
+  send({ type: 'system', subtype: 'init', model: 'default', tools: [], mcp_servers: [] });
+  let last = '';
+  let failed = false;
+  for (const line of told(prompt).split('\n')) {
+    const [, verb, rest] = line.match(/^(\S+) (.*)$/);
+    if (verb === 'say') await call('say', { markdown: rest });
+    if (verb === 'write') write(last = rest);
+    if (verb === 'do') await call('attn_do', { script: rest });
+    if (verb === 'call') await call(rest.split(' ')[0], JSON.parse(rest.slice(rest.indexOf(' '))));
+    if (verb === 'use') await uses(rest);
+    if (verb === 'until') while (!existsSync(rest)) await setTimeout(50);
+    if (verb === 'copy') cpSync(...rest.split(' '), { recursive: true });
+    if (verb === 'fail') { failed = true; last = rest; }
+  }
+  send({ type: 'result', subtype: failed ? 'error_during_execution' : 'success', is_error: failed, result: last, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 10, output_tokens: 5 } });
+  state('idle');
+};
+let turns = Promise.resolve();
+readline.createInterface({ input: process.stdin }).on('line', (line) => {
+  const { type, request, response, message } = JSON.parse(line);
+  if (type !== 'user') {
+    if (type === 'control_response') answers.get(response.request_id)?.(response.response);
+    if (request?.subtype === 'initialize') keep('instructions', request.appendSystemPrompt ?? '');
+    return base.stdin.write(line + '\n');
+  }
+  const { content } = message;
+  const prompt = typeof content === 'string' ? content : content.map(({ text }) => text ?? '').join('\n\n');
+  turns = turns.then(() => turn(prompt));
+}).on('close', () => process.exit(0));
+J
+chmod +x "$W/bot-agent"
+WITHIN=20
+setting chat_agents_enabled true
+setting modules_enabled true
+setting bots_enabled true
+setting your_name Ada
+setting new_chat_harness claude
+setting claude_chat_executable "$W/bot-agent"
+N=$RANDOM
+mkdir "$W/job"
+cat > "$W/job/ask.md" <<J
+:::question
+Which city, $N?
+- [ ] Oslo
+- [ ] Rome
+:::
+J
+cat > "$W/job/.attn-mock-agent.json" <<'J'
+{"version": 1, "minimumWorkingMs": 300, "turns": [
+  {"includes": "ask-now", "actions": [{"type": "attn", "args": ["ask", "--file", "ask.md"]}]},
+  {"includes": "work-now", "actions": [{"type": "wait_for_file", "path": "done"}]},
+  {"includes": "finish-now", "actions": [
+    {"type": "capture", "name": "seed", "pattern": "finish-now (s-[a-z0-9]+)"},
+    {"type": "attn", "args": ["seed", "harvest", "{{seed}}", "-m", "Booked the train."]}]}
+]}
+J
+bots() { ./attn bot ls --json 2> /dev/null | jq -r ".bots[] | $1"; }
+bot_is() { bots "select(.id == \"$1\") | $2"; }
+drop() {
+  local bot folder
+  for bot in $BOTS; do
+    folder=$(bot_is "$bot" .folder)
+    ./attn bot remove "$bot" > /dev/null 2>&1 || continue
+    rm -r "$folder"
+  done
+}
+owns() {
+  BOT=$1
+  BOTS="$BOTS $BOT"
+  trap drop EXIT
+  CHAT=$(bot_is "$BOT" .session_id)
+  FOLDER=$(bot_is "$BOT" .folder)
+  ROW=sidebar.bot.$BOT
+}
+leave_home() {
+  _state_is window '.current_desktop | endswith("/home")' || return 0
+  key desktop.select1
+  state window '.current_desktop | endswith("/home") | not'
+}
+bot() {
+  leave_home
+  attn bot new "$1" --json
+  exits 0
+  owns "$(id_in 'b-[a-z0-9]{6}')"
+  [ "${2:-}" = blank ] || instruct "Be brief."
+}
+instruct() {
+  printf '%s' "$1" > "$W/text"
+  attn bot set "$BOT" --instructions-file "$W/text"
+  exits 0
+}
+tile_of() { bridge state '{"of": "desktops"}' | jq -r --arg id "$1" '.[].panes[] | select(.session_id == $id) | "tile." + .pane_id'; }
+opens() {
+  press "$ROW"
+  onscreen "$CHAT"
+  T=$(tile_of "$CHAT")
+}
+away() {
+  key session.goToDashboard
+  state window '.current_desktop | endswith("/home")'
+}
+tell() {
+  press "$T.chat.composer"
+  text "$1"
+  key enter
+}
+key_in() { bridge tree | jq -er --arg part "$1" --arg name "${2:-}" '[.. | objects | select((.key? // "") | endswith($part)) | select((.name // "") | contains($name)) | .key] | last'; }
+within() {
+  _until key_in "$@" > /dev/null || _fail "nothing on screen ends in $1 ${2:-}" "$(bridge tree | jq -r '.. | .key? // empty' | tail -n 30)"
+  FOUND=$(key_in "$@")
+}
+presses() {
+  within "$@"
+  press "$FOUND"
+}
+sends() {
+  run wsctl request --event chat_result --json "$(jq -nc --arg id "$CHAT" --arg text "$1" '{cmd: "chat_send", request_id: "drive-\(now)", session_id: $id, text: $text}')"
+  prints '"success": true'
+}
+fill() {
+  press "$1"
+  key mod+a
+  key backspace
+  text "$2"
+}
+on() { cat > "$FOLDER/on.$1"; }
+does() {
+  on step
+  tell step
+}
+heard() { cat "$W/$CHAT.heard"; }
+answered() { cat "$W/$CHAT.answered"; }
+told() { cat "$W/$CHAT.instructions"; }
+worker() {
+  NAME="$1 $N"
+  does << J
+do delegate({brief: "$2", cwd: "$W/job", agent: "claude", model: "default", name: "$NAME"})
+write Someone is on it
+J
+  holds "$T.chat" "Someone is on it"
+  WORKER=$(wsctl list 2> /dev/null | jq -er --arg name "$NAME" '.sessions[] | select(.label == $name) | .id') || _fail "no worker started" "$(answered)"
+  closes "$WORKER"
+  SEED=$(session "$WORKER" .seed_id)
+  settle "$WORKER"
+}
+page_tab() {
+  press "$T.bot.page"
+  presses "tab.$1"
+  P=${FOUND%tab.*}
+}
+routine() {
+  ROUTINE="$1 $N"
+  attn routine new --bot "$BOT" --name "$ROUTINE" --cron "0 9 * * *" --prompt "$2"
+  exits 0
+  R=$(the_routine .id)
+}
+the_routine() { ./attn routine show "$ROUTINE" --bot "$BOT" --json 2> /dev/null | jq -r "$1"; }
+runs() {
+  attn routine run "$ROUTINE" --bot "$BOT"
+  exits 0
+}
+focuses() {
+  local tries
+  for tries in {1..40}; do
+    key shift+tab
+    if _has_state "$1" focused; then return; fi
+  done
+  _fail "Tab never comes to $1"
+}
+pen() { printf '%s\001editor.read' "$P$1"; }
+asks_bot() { say "$WORKER" ask-now; }
+facts() { FACTS=$(./attn bot memory ls --bot "$BOT" --json 2> /dev/null | jq -c "$1"); }
+
+drive "The sidebar makes a bot, opens its chat, and refuses a name that is taken"
+  press sidebar.bots.add
+  is sidebar.bots.name focused
+  text "never"
+  press sidebar.bots.cancel
+  hides sidebar.bots.name
+  press sidebar.bots.add
+  text "Bram $N"
+  press sidebar.bots.make
+  hides sidebar.bots.name
+  becomes "Bram $N" bots .name
+  owns "$(bots "select(.name == \"Bram $N\") | .id")"
+  onscreen "$CHAT"
+  named "$ROW" "Open Bram $N"
+  there "$FOLDER"
+  run bots .name
+  lacks never
+  press sidebar.bots.add
+  text "bram $N"
+  key enter
+  holds sidebar.bots.section "the bot Bram $N has that name"
+  key escape
+  hides sidebar.bots.name
+  [ "$(bots .name | grep -ic "bram $N")" = 1 ] || _fail "there are two"
+
+drive "attn bot makes, lists, shows and removes a bot, and its folder stays"
+  attn bot new "Quill $N"
+  exits 0
+  owns "$(id_in 'b-[a-z0-9]{6}')"
+  prints "chat: $CHAT"
+  prints "folder: $FOLDER"
+  there "$FOLDER"
+  attn bot new "QUILL $N"
+  exits 1
+  prints "the bot Quill $N has that name"
+  attn bot set "quill $N" --description "Pays the rent"
+  exits 0
+  attn bot show "quill $N"
+  prints "Pays the rent"
+  attn bot ls
+  prints "Quill $N"
+  attn bot remove "quill $N"
+  exits 0
+  prints "its bot folder stays"
+  attn bot ls
+  lacks "Quill $N"
+  hides "$ROW"
+  there "$FOLDER"
+  rm -r "$FOLDER"
+
+drive "Turning off any of the three settings hides the bots, and attn bot names that setting"
+  bot "Sets $N"
+  shows "$ROW"
+  for name in bots_enabled chat_agents_enabled modules_enabled; do
+    setting "$name" false
+    hides sidebar.bots.add
+    attn bot ls
+    exits 1
+    prints "$name"
+    setting "$name" true
+    shows "$ROW"
+  done
+
+drive "A bot's chat and its row show what the bot sends with say, or its last reply when a turn has no say"
+  bot "Says $N"
+  opens
+  does << 'J'
+write Looking it up
+say The **rent** is due
+write Done and dusted
+J
+  holds "$T.chat" "rent"
+  named "$ROW.subtitle" "The rent is due"
+  reads "$ROW" "selected, idle"
+  omits "$T.chat" "Looking it up"
+  omits "$T.chat" "Done and dusted"
+  does << 'J'
+write First words
+write Only these words
+J
+  holds "$T.chat" "Only these words"
+  named "$ROW.subtitle" "Only these words"
+  omits "$T.chat" "First words"
+
+drive "A bot's chat starts in YOLO mode, and once the user picks another mode, a call that waits for approval is a card in it"
+  bot "Calls $N"
+  opens
+  reads "$T.chat.permission" YOLO
+  press "$T.chat.permission"
+  press "$T.chat.permission.accept_edits"
+  reads "$T.chat.permission" "Accept edits"
+  does << 'J'
+write Looking it up
+use rm prices.txt
+write The prices are gone
+J
+  holds "$T.chat" "Needs your OK · Run a command"
+  holds "$T.chat" "rm prices.txt"
+  omits "$T.chat" "Looking it up"
+  reads "$ROW" "selected, pending approval"
+  press "$T.chat.card.now"
+  becomes "rm prices.txt: allow" answered
+  holds "$T.chat" "The prices are gone"
+  omits "$T.chat" "Needs your OK"
+  reads "$ROW" "selected, idle"
+
+drive "A bot's row counts the messages that came since the user last had its chat on screen"
+  bot "Unread $N"
+  opens
+  does << J
+until $W/one
+write The first message
+J
+  reads "$ROW" "selected, busy"
+  away
+  touch "$W/one"
+  reads "$ROW" "1 unread message"
+  named "$ROW.subtitle" "The first message"
+  sends "and more"
+  reads "$ROW" "2 unread messages"
+  [ "$(bot_is "$BOT" .unread)" = 2 ] || _fail "attn bot ls counts another number" "$(bot_is "$BOT" .)"
+  opens
+  reads "$ROW" "selected, idle"
+  away
+  reads "$ROW" "idle"
+
+drive "The chat of a bot without instructions offers to write them, and the bot is told to interview the user until it has some"
+  bot "Blank $N" blank
+  opens
+  shows "$T.bot.empty"
+  press "$T.bot.write_instructions"
+  within tab.instructions
+  P=${FOUND%tab.instructions}
+  reads "$(pen instructions)" ""
+  key terminal.close
+  hides "${P}tab.instructions"
+  tell hello
+  holds "$T.chat" "noted"
+  hides "$T.bot.empty"
+  run told
+  prints "You are Blank $N"
+  prints "## Start without instructions"
+  instruct "Pay on Friday"
+  tell again
+  becomes again heard
+  run heard
+  prints "Your instructions were changed, and not by you."
+  becomes "Pay on Friday" told
+  [ "$(told | grep -c "## Start without instructions")" = 1 ] || _fail "it still reads about the interview"
+
+drive "Each change of a bot's instructions is a card in its chat, and Revert undoes the newest one"
+  bot "Changes $N" blank
+  opens
+  instruct "Pay on Friday"
+  instruct "Pay on Monday"
+  within change.title "Wrote instructions"
+  within change.title "Updated instructions"
+  within change.words.1.1 "− Pay on Friday"
+  within change.words.1.2 "+ Pay on Monday"
+  many() { echo "$(bridge tree | jq --arg part "$1" '[.. | objects | select((.key? // "") | endswith($part))] | length') of them"; }
+  becomes "1 of them" many change.revert
+  becomes "2 of them" many change.open
+  presses change.revert
+  becomes "Pay on Friday" bot_is "$BOT" .instructions
+  within change.title "Reverted instructions"
+  within change.state Reverted
+  becomes "1 of them" many change.revert
+  attn bot revert "$BOT" instructions
+  exits 0
+  becomes "Pay on Monday" bot_is "$BOT" .instructions
+  attn bot show "$BOT" --json
+  [ "$(sed 1d <<< "$OUT" | jq '.versions | length')" = 4 ] || _fail "it does not keep four versions" "$OUT"
+  attn bot revert "$BOT" instructions --version 1
+  exits 1
+  prints "is not the newest version"
+  attn bot revert "$BOT" description
+  exits 1
+
+drive "The bot page changes a bot's name, description, and instructions, and removes the bot after confirmation"
+  bot "Page $N"
+  opens
+  press "$T.bot.page"
+  within tab.profile
+  P=${FOUND%tab.profile}
+  shows "$T.chat"
+  fill "${P}name.input" "Paged $N"
+  fill "${P}description.input" "Pays the rent"
+  press "${P}save-profile"
+  shows "${P}profile.saved"
+  named "$ROW" "Open Paged $N"
+  named "$ROW.subtitle" "Pays the rent"
+  named "$T" "Paged $N"
+  press "${P}tab.instructions"
+  reads "$(pen instructions)" "Be brief."
+  fill "$(pen instructions)" "Be kind."
+  press "${P}save-instructions"
+  shows "${P}instructions.saved"
+  becomes "Be kind." bot_is "$BOT" .instructions
+  key terminal.close
+  hides "${P}tab.profile"
+  presses change.open "Open instructions"
+  shows "$(pen instructions)"
+  press "${P}tab.profile"
+  press "${P}remove-bot"
+  press remove_bot.cancel
+  hides remove_bot.cancel
+  shows "$ROW"
+  press "${P}remove-bot"
+  press remove_bot.confirm
+  hides "$ROW"
+  hides "${P}tab.profile"
+  hides "$T"
+  attn bot ls
+  lacks "Paged $N"
+  there "$FOLDER"
+  rm -r "$FOLDER"
+
+drive "A bot's question is a card in its chat, and a press on a choice there answers it"
+  bot "Asks $N"
+  opens
+  does << 'J'
+call ask {"markdown": ":::question\nWhich day pays the rent?\n- [ ] Friday\n- [ ] Monday\n:::"}
+write I asked
+J
+  named "$ROW.subtitle" "Asked you: Which day pays the rent?"
+  reads "$ROW" "selected, a question for you"
+  named "${T}.ask" "Open ask: Which day pays the rent?"
+  presses choice.1 Monday
+  becomes 'The user answered "Which day pays the rent?": Monday' heard
+  is "$FOUND" checked
+  hides "$T.ask"
+  holds "$T.chat" "noted"
+  reads "$ROW" "selected, idle"
+  omits "$T.chat" "The user answered"
+
+drive "A worker appears in no list of agents, and its line in the bot chat opens the worker beside the chat"
+  bot "Sends $N"
+  opens
+  worker train "Book the train to the coast"
+  run wsctl list
+  prints "$WORKER"
+  hides "sidebar.session.$WORKER"
+  key ui.actionMenu
+  text "$NAME"
+  named palette.count "0 of *"
+  key escape
+  hides palette
+  within line.head "$NAME"
+  LINE=$FOUND
+  press "$LINE"
+  onscreen "$WORKER"
+  shows "$T.chat"
+  [ "$(desktop_of "$WORKER")" = "$(desktop_of "$CHAT")" ] || _fail "the worker is on another desktop"
+  hides "sidebar.session.$WORKER"
+
+drive "A worker's question goes to its bot, which answers it without the user, and an arrow on the worker's line shows the earlier answers"
+  bot "Answers $N"
+  on question << 'J'
+call ask_answer {"ask": "{{id}}", "answer": "Rome", "reason": "The user likes the sun."}
+do turn_hide()
+write Hidden words
+J
+  opens
+  worker trip "Plan the trip"
+  asks_bot
+  sees "$WORKER" "Rome"
+  run heard
+  prints '<attn-note kind="question"'
+  prints "Which city, $N?"
+  reads "$ROW" "selected, idle"
+  hides "$T.ask"
+  omits "$T.chat" "Hidden words"
+  named "$ROW.subtitle" "Someone is on it"
+  within line.head "$NAME"
+  holds "$FOUND" "Answers $N: Rome"
+  holds "$FOUND" "The user likes the sun."
+  LINE=$FOUND
+  on question <<< 'call ask_answer {"ask": "{{id}}", "answer": "Oslo", "reason": "Rome is full."}'
+  asks_bot
+  holds "$LINE" "Answers $N: Oslo"
+  omits "$LINE" "Answers $N: Rome"
+  presses "line.earlier.$SEED"
+  holds "$LINE" "Answers $N: Rome"
+  holds "$LINE" "Answers $N: Oslo"
+  press "$FOUND"
+  omits "$LINE" "Answers $N: Rome"
+
+drive "A question that a bot passes on is a card in its chat, and the user's answer reaches the worker and the bot"
+  bot "Passes $N"
+  on question << 'J'
+call ask_pass {"ask": "{{id}}"}
+J
+  opens
+  worker trip "Plan the trip"
+  asks_bot
+  reads "$ROW" "selected, a question for you"
+  named "$ROW.subtitle" "Asked you: Which city, $N?"
+  named "$T.ask" "Open ask: Which city, $N?"
+  within choice.0 Oslo
+  sees "$WORKER" "Asked a-"
+  A=$(id_in 'a-[a-z0-9]{6}')
+  away
+  presses ":ask.$A"
+  onscreen "$CHAT"
+  hides asks.ask
+  T=$(tile_of "$CHAT")
+  presses choice.0 Oslo
+  is "$FOUND" checked
+  hides "$T.ask"
+  sees "$WORKER" "Oslo"
+  becomes '<attn-note kind="answer"' heard
+  prints Oslo
+
+drive "The workers of one request share a line whose mark and count show what they are doing and how they ended"
+  bot "Groups $N"
+  on question <<< 'call ask_pass {"ask": "{{id}}"}'
+  cp -r "$W/job" "$W/group"
+  opens
+  does << J
+do const plot = seed_plant({title: "Coast $N"}); for (const name of ["trip", "train"]) { const {id} = seed_plant({title: name, body: "Look at the coast", part_of: plot.id}); delegate({seed: id, cwd: "$W/group", agent: "claude", model: "default", name: name + " $N"}); }
+write Two are on it
+J
+  holds "$T.chat" "Two are on it"
+  id_of() { wsctl list 2> /dev/null | jq -er --arg name "$1 $N" '.sessions[] | select(.label == $name) | .id' || _fail "no worker started" "$(answered)"; }
+  TRIP=$(id_of trip)
+  closes "$TRIP"
+  TRAIN=$(id_of train)
+  closes "$TRAIN"
+  settle "$TRIP"
+  settle "$TRAIN"
+  within line.head "Coast $N"
+  LINE=$FOUND
+  WORKERS=${LINE%head}worker
+  named "$LINE" "Idle, Coast $N, 0 of 2 done, Show workers"
+  say "$TRIP" work-now
+  named "$LINE" "Working, *"
+  press "$T.bot.page"
+  within .search.input
+  P=${FOUND%workers.search.input}
+  within "" "Coast $N, 0 of 2 done"
+  named "$FOUND" "Working, Coast $N, 0 of 2 done, *"
+  key terminal.close
+  hides "${P}tab.workers"
+  hides "$WORKERS.$(session "$TRAIN" .seed_id)"
+  say "$TRAIN" ask-now
+  named "$WORKERS.$(session "$TRAIN" .seed_id)" "Needs you, *"
+  named "$LINE" "Working, *"
+  touch "$W/group/done"
+  named "$LINE" "Needs you, *"
+  presses choice.0 Oslo
+  named "$LINE" "Idle, *"
+  say "$TRIP" "finish-now $(session "$TRIP" .seed_id)"
+  named "$LINE" "*1 of 2 done*"
+  attn seed wither "$(session "$TRAIN" .seed_id)" -m "No train goes there" --session "$TRAIN"
+  exits 0
+  named "$LINE" "Failed, *1 of 2 failed*"
+
+drive "A finished worker's result reaches its bot, and the bot's page finds the worker by its task or its result"
+  bot "Ends $N"
+  echo 'do return agent_inbox()' | on inbox
+  opens
+  worker train "Book the train to the coast"
+  page_tab workers
+  named "worker.$SEED" "Idle, $NAME*"
+  say "$WORKER" "finish-now $SEED"
+  named "worker.$SEED" "Done, $NAME, Booked the train.*"
+  becomes "$SEED moved: harvested" answered
+  fill "${P}workers.search.input" "booked the train"
+  shows "worker.$SEED"
+  fill "${P}workers.search.input" "zeppelin"
+  hides "worker.$SEED"
+  named "${P}workers.none" "No matching workers."
+  key terminal.close
+  hides "${P}tab.workers"
+
+drive "The bot page's Skills tab makes, changes and removes a skill, and Revert in the chat brings the folder back"
+  bot "Skills $N"
+  opens
+  page_tab skills
+  shows "${P}skills.none"
+  press "${P}skill.new"
+  fill "${P}skill.name.input" "Compare a flat"
+  press "${P}skill.save"
+  named "${P}skill.form.refused" "A skill needs when to use it"
+  fill "${P}skill.when.input" "When the user sends a flat"
+  fill "$(pen skill.steps)" "Read the plan."
+  press "${P}skill.save"
+  hides "${P}skill.form"
+  SKILL=$FOLDER/skills/compare-a-flat
+  there "$SKILL/SKILL.md"
+  within change.title "Made the skill Compare a flat"
+  press "${P}skill.compare-a-flat.open"
+  press "${P}skill.edit"
+  reads "$(pen skill.steps)" "Read the plan."
+  fill "$(pen skill.steps)" "Read the fee."
+  echo "Oslo is dear" > "$SKILL/prices.txt"
+  press "${P}skill.save"
+  named "${P}skill.form.refused" "version 1 is not the newest*"
+  press "${P}skill.cancel"
+  press "${P}skill.edit"
+  fill "$(pen skill.steps)" "Read the fee."
+  press "${P}skill.save"
+  holds "${P}skill.shown.steps" "Read the fee."
+  within change.title "Changed the skill Compare a flat"
+  grep -q "Read the fee." "$SKILL/SKILL.md" || _fail "the file has other steps" "$(cat "$SKILL/SKILL.md")"
+  press "${P}file.prices.txt.open"
+  holds "${P}file.shown.text" "Oslo is dear"
+  key escape
+  hides "${P}file.shown.text"
+  press "${P}skill.remove"
+  shows "${P}skills.none"
+  gone "$SKILL"
+  within change.title "Removed the skill Compare a flat"
+  presses change.revert
+  there "$SKILL/prices.txt"
+  grep -q "Read the fee." "$SKILL/SKILL.md" || _fail "it came back with other steps" "$(cat "$SKILL/SKILL.md")"
+  press "${P}skill.compare-a-flat.open"
+  key terminal.close
+  hides "${P}tab.skills"
+
+drive "A skill that a bot writes in its folder appears as one card when the turn ends, and the bot reads the new list of skills"
+  bot "Writes $N"
+  opens
+  mkdir -p "$W/skill/compare-a-flat"
+  printf -- '---\nname: compare-a-flat\ndescription: When the user sends a flat\nmetadata:\n  title: Compare a flat\n---\n\nRead the plan.\n' > "$W/skill/compare-a-flat/SKILL.md"
+  echo "Oslo is dear" > "$W/skill/compare-a-flat/prices.txt"
+  mkdir -p "$W/skill/broken" && echo "no front matter" > "$W/skill/broken/SKILL.md"
+  does << J
+copy $W/skill skills
+write It is written
+J
+  holds "$T.chat" "It is written"
+  within change.title "Made the skill Compare a flat"
+  attn bot skill ls --bot "$BOT" --json
+  jq -e '.skills == [.skills[] | select(.name == "compare-a-flat" and .version == 1)] and (.skills | length) == 1 and (.unreadable[0].path | endswith("/skills/broken"))' <<< "$(sed 1d <<< "$OUT")" > /dev/null || _fail "other skills" "$OUT"
+  tell again
+  becomes again heard
+  prints '<attn-note kind="skills">'
+  prints "- Compare a flat: When the user sends a flat. $FOLDER/skills/compare-a-flat/SKILL.md"
+  attn bot skill revert compare-a-flat --bot "$BOT"
+  exits 0
+  gone "$FOLDER/skills/compare-a-flat"
+  there "$FOLDER/skills/broken/SKILL.md"
+  attn bot skill revert compare-a-flat --bot "$BOT"
+  exits 0
+  there "$FOLDER/skills/compare-a-flat/prices.txt"
+
+drive "A skill that changed while attn was off gets a card in the bot's chat, and Revert brings the earlier files back"
+  bot "Rests $N"
+  opens
+  mkdir -p "$W/skill/compare-a-flat"
+  printf -- '---\nname: compare-a-flat\ndescription: When the user sends a flat\nmetadata:\n  title: Compare a flat\n---\n\nRead the plan.\n' > "$W/skill/compare-a-flat/SKILL.md"
+  does << J
+copy $W/skill skills
+J
+  within change.title "Made the skill Compare a flat"
+  SKILL=$FOLDER/skills/compare-a-flat/SKILL.md
+  attn instance stop-app
+  exits 0
+  attn daemon stop
+  prints "stopped daemon"
+  sed -i.old 's/the plan/the fee/' "$SKILL" && rm "$SKILL.old"
+  attn daemon stop
+  prints "daemon not running"
+  relaunch
+  opens
+  within change.title "Changed the skill Compare a flat"
+  presses change.revert
+  within change.state Reverted
+  grep -q "Read the plan." "$SKILL" || _fail "the file has other steps" "$(cat "$SKILL")"
+
+drive "A bot remembers a fact only with words that the user wrote, and each change is a line in the chat that opens to Revert"
+  bot "Recalls $N"
+  opens
+  tell "I can pay 3500 a month"
+  holds "$T.chat" noted
+  does << 'J'
+do bot_memory_save({text: "The rent limit is 9000 a month", quote: "9000 a month"})
+do bot_memory_save({text: "The rent limit is 3500 a month", quote: "3500 a month"})
+write I keep that
+J
+  holds "$T.chat" "I keep that"
+  becomes quote_not_found answered
+  within change.line "Remembered · The rent limit is 3500 a month"
+  facts .facts
+  [ "$(jq length <<< "$FACTS")" = 1 ] || _fail "the refused fact is there" "$FACTS"
+  tell "It may be 4000 a month"
+  becomes "It may be 4000" heard
+  does << 'J'
+do bot_memory_doubt({fact: 1, quote: "4000 a month"})
+write I am not sure
+J
+  within change.line "Not sure · "
+  does << 'J'
+do bot_memory_save({text: "The rent limit is 4000 a month", quote: "4000 a month", fact: 1})
+write I changed it
+J
+  within change.line "Changed in memory · The rent limit is 4000 a month"
+  press "$FOUND"
+  presses change.revert
+  within change.line "Restored in memory · "
+  facts '.facts[0].versions[0].text'
+  [ "$FACTS" = '"The rent limit is 3500 a month"' ] || _fail "Revert brings back another text" "$FACTS"
+  attn bot memory save "The rent is free" --quote "3500 a month"
+  exits 1
+
+drive "The bot page's Memory tab adds, changes and removes a fact and settles a doubt, and the bot reads those changes with its next message"
+  bot "Minds $N"
+  opens
+  tell "We need three bedrooms"
+  becomes "three bedrooms" heard
+  does << 'J'
+do bot_memory_save({text: "The flat needs three bedrooms", quote: "three bedrooms"})
+write I keep that
+J
+  within change.line "Remembered · "
+  tell "two bedrooms might do"
+  becomes "two bedrooms" heard
+  does << 'J'
+do bot_memory_doubt({fact: 1, quote: "two bedrooms might do"})
+write I am not sure
+J
+  within change.line "Not sure · "
+  tell again
+  becomes again heard
+  run heard
+  lacks "These facts in your memory changed"
+  page_tab memory
+  named "${P}memory.1.said" "You said “three bedrooms” · *"
+  named "${P}memory.1.doubt" "Not sure: later you said “two bedrooms might do” · *"
+  press "${P}memory.1.open"
+  press "${P}memory.keep"
+  hides "${P}memory.1.doubt"
+  press "${P}memory.edit"
+  fill "${P}memory.text.input" "The flat needs four bedrooms"
+  press "${P}memory.save"
+  named "${P}memory.1.text" "The flat needs four bedrooms"
+  named "${P}memory.1.said" "You wrote this here · *"
+  press "${P}memory.new"
+  fill "${P}memory.text.input" "Vera is vegetarian"
+  press "${P}memory.save"
+  named "${P}memory.2.text" "Vera is vegetarian"
+  tell more
+  becomes "These facts in your memory changed" heard
+  prints "The flat needs four bedrooms"
+  prints "Vera is vegetarian"
+  press "${P}memory.2.open"
+  press "${P}memory.remove"
+  hides "${P}memory.2"
+  tell later
+  becomes "2. Removed." heard
+  omits "$T.chat" "facts in your memory"
+  press "${P}tab.memory"
+  key terminal.close
+  hides "${P}tab.memory"
+
+drive "attn routine makes, changes and removes a routine, each change is a card, and Revert brings it back"
+  bot "Rents $N"
+  opens
+  routine rent "Pay the rent."
+  prints "when: Every day at 09:00"
+  within change.title "Made the routine $ROUTINE"
+  attn routine new --bot "$BOT" --name "$ROUTINE" --cron "0 9 * * *" --prompt "Twice"
+  exits 1
+  prints "has the routine $ROUTINE already"
+  attn routine new --bot "$BOT" --name "Broken $N" --cron "never" --prompt "Twice"
+  exits 1
+  attn routine set "$ROUTINE" --bot "$BOT" --time-zone America/New_York --catch-up skip --prompt "Pay the bills."
+  exits 0
+  within change.title "Changed the routine $ROUTINE"
+  within change.words.1.1 "− $ROUTINE · Every day at 09:00"
+  attn routine ls --bot "$BOT"
+  prints "Every day at 09:00, New York time · Skip missed runs"
+  attn routine set "$ROUTINE" --bot "$BOT" --time-zone "" --catch-up latest
+  exits 0
+  attn routine ls --bot "$BOT"
+  lacks "New York"
+  attn routine remove "$ROUTINE" --bot "$BOT"
+  exits 0
+  within change.title "Removed the routine $ROUTINE"
+  attn routine ls --bot "$BOT"
+  lacks "$ROUTINE"
+  presses change.revert
+  within change.title "Restored the routine $ROUTINE"
+  attn routine ls --bot "$BOT"
+  prints "$ROUTINE"
+  [ "$(the_routine .prompt)" = "Pay the bills." ] || _fail "it came back with another prompt" "$(the_routine .)"
+
+drive "The bot page's Routines tab makes, runs, turns off, changes and removes a routine"
+  bot "Forms $N"
+  opens
+  page_tab routines
+  shows "${P}routines.none"
+  press "${P}routine.new"
+  fill "${P}routine.name.input" "Rent $N"
+  press "${P}routine.kind.cron"
+  fill "${P}routine.cron.input" "99 9 * * 1"
+  fill "${P}routine.prompt.input" "Pay the rent."
+  press "${P}routine.save"
+  shows "${P}routine.form.refused"
+  press "${P}routine.kind.monthly"
+  fill "${P}routine.day.input" 3
+  press "${P}routine.save"
+  hides "${P}routine.form"
+  ROUTINE="Rent $N"
+  R=$(the_routine .id)
+  [ "$(the_routine .cron)" = "0 9 3 * *" ] || _fail "it has another schedule" "$(the_routine .)"
+  within change.title "Made the routine $ROUTINE"
+  press "${P}routine.$R.open"
+  named "${P}routine.shown.prompt" "Pay the rent."
+  press "${P}routine.run"
+  becomes no_reply the_routine .runs[0].outcome
+  within "run.$(the_routine .runs[0].id).line" noted
+  press "${P}routine.shown.switch"
+  becomes false the_routine .enabled
+  attn routine run "$ROUTINE" --bot "$BOT"
+  exits 1
+  attn routine set "$ROUTINE" --bot "$BOT" --enabled true
+  is "${P}routine.shown.switch" checked
+  press "${P}routine.edit"
+  reads "${P}routine.day.input" 3
+  fill "${P}routine.prompt.input" "Pay the bills."
+  attn routine set "$ROUTINE" --bot "$BOT" --prompt "Pay nothing."
+  exits 0
+  press "${P}routine.save"
+  shows "${P}routine.form.refused"
+  reads "${P}routine.prompt.input" "Pay the bills."
+  [ "$(the_routine .prompt)" = "Pay nothing." ] || _fail "it saved over a newer change" "$(the_routine .)"
+  press "${P}routine.cancel"
+  press "${P}routine.edit"
+  reads "${P}routine.prompt.input" "Pay nothing."
+  fill "${P}routine.prompt.input" "Pay the bills."
+  press "${P}routine.save"
+  named "${P}routine.shown.prompt" "Pay the bills."
+  press "${P}routine.remove"
+  shows "${P}routines.none"
+  attn routine ls --bot "$BOT"
+  lacks "$ROUTINE"
+  key terminal.close
+  hides "${P}tab.routines"
+
+drive "A routine runs in a chat of its own, and the bot's chat hears only what the run reports"
+  bot "Reports $N"
+  opens
+  on pay <<< 'write I looked at the bank'
+  on routine <<< 'say The rent is due on Friday'
+  routine rent pay
+  tell "The bank is Acme"
+  becomes "The bank is Acme" heard
+  holds "$T.chat" noted
+  runs
+  becomes no_reply the_routine .runs[0].outcome
+  [ "$(the_routine .runs[0].line)" = "I looked at the bank" ] || _fail "the run has another line" "$(the_routine .)"
+  RC=$(the_routine .session)
+  run cat "$W/$RC.heard"
+  prints "The bank is Acme"
+  hides "sidebar.session.$RC"
+  key ui.actionMenu
+  text "$ROUTINE"
+  named palette.count "0 of *"
+  key escape
+  hides palette
+  omits "$T.chat" "I looked at the bank"
+  run heard
+  lacks 'kind="routine"'
+  on pay <<< 'do routine_report({report: "Rent: 900 by Friday"})'
+  runs
+  becomes answered the_routine .runs[0].outcome
+  becomes 'kind="routine"' heard
+  prints "Rent: 900 by Friday"
+  holds "$T.chat" "The rent is due on Friday"
+  omits "$T.chat" "900"
+
+drive "A failed routine run appears as one line in the bot chat explaining why, and Open run shows the routine chat"
+  bot "Fails $N"
+  opens
+  on pay <<< 'fail The bank is closed'
+  routine rent pay
+  away
+  runs
+  becomes failed the_routine .runs[0].outcome
+  reads "$ROW" "1 unread message"
+  opens
+  reads "$ROW" "selected, idle"
+  within run.line "The bank is closed"
+  presses run.open
+  onscreen "$(the_routine .session)"
+  shows "$T.chat"
+
+drive "A run whose agent does not start says so, and Run now under its error runs the routine"
+  bot "Starts $N"
+  opens
+  tell hello
+  holds "$T.chat" noted
+  routine rent pay
+  cp "$W/bot-agent" "$W/missing"
+  setting claude_chat_executable "$W/missing"
+  rm "$W/missing"
+  attn routine run "$ROUTINE" --bot "$BOT"
+  within run.fold "did not start"
+  FOLD=$FOUND
+  reads "$ROW" "selected, waiting input"
+  named "$ROW.subtitle" noted
+  hides "${FOLD%fold}error"
+  press "$FOLD"
+  holds "${FOLD%run.fold}run.error" "is not available on"
+  setting claude_chat_executable "$W/bot-agent"
+  press "${FOLD%fold}again"
+  becomes no_reply the_routine .runs[0].outcome
+  reads "$ROW" "selected, idle"
+
+drive "A routine runs on schedule, and a scheduled time that arrives while the previous run is still active is skipped"
+  bot "Skips $N"
+  trap 'drop; restart_daemon' EXIT
+  restart_daemon ATTN_AUTOMATION_SCHEDULE_INTERVAL=1s
+  on pay <<< "until $W/paid"
+  routine rent pay
+  attn routine set "$ROUTINE" --bot "$BOT" --cron "* * * * *"
+  exits 0
+  WITHIN=75
+  becomes delivered the_routine .runs[0].state
+  there "$W/$(the_routine .session).heard"
+  attn routine run "$ROUTINE" --bot "$BOT"
+  exits 1
+  prints "still works"
+  becomes "Skipped: the previous run hadn't finished" ./attn routine show "$ROUTINE" --bot "$BOT"
+  attn routine set "$ROUTINE" --bot "$BOT" --enabled false
+  touch "$W/paid"
+  becomes no_reply the_routine .runs[1].outcome
+
+drive "When a bot creates a routine for itself, it names no bot and receives no note, while a change by the user sends the bot a note"
+  bot "Plans $N"
+  opens
+  does << 'J'
+do return routine_new({name: "Rent", cron: "0 9 * * *", prompt: "Pay the rent."})
+write It is set
+J
+  within change.title "Made the routine Rent"
+  holds "$T.chat" "It is set"
+  tell thanks
+  becomes thanks heard
+  run heard
+  lacks "not by you"
+  attn routine set Rent --bot "$BOT" --cron "0 10 * * *"
+  exits 0
+  tell again
+  becomes again heard
+  prints "Your routine \"Rent\" was changed, and not by you."
+  prints "Every day at 10:00"
+  omits "$T.chat" "not by you"
+
+drive "The bot chat header shows the oldest open question and counts the others, and a withdrawn question disappears from the header"
+  bot "Heads $N"
+  opens
+  does << 'J'
+call ask {"markdown": ":::question\nWhich day pays the rent?\n- [ ] Friday\n- [ ] Monday\n:::"}
+call ask {"markdown": ":::question\nWhich bank has the money?\n- [ ] Acme\n- [ ] Zenith\n:::"}
+J
+  named "$T.ask" "Open ask: Which day pays the rent?, and 1 more"
+  named "$ROW.subtitle" "Asked you: Which bank has the money?"
+  presses choice.0 Friday
+  named "$T.ask" "Open ask: Which bank has the money?"
+  press "$T.ask"
+  within choice.0 Acme
+  hides asks.ask
+  OUT=$(answered)
+  A=$(tail -n 1 <<< "$OUT" | grep -oE 'a-[a-z0-9]{6}' | head -1)
+  attn ask close "$A" --session "$CHAT"
+  exits 0
+  hides "$T.ask"
+  hides "$FOUND"
+  holds "$T.chat" "Which bank has the money?"
+  reads "$ROW" "selected, idle"
+
+drive "A question of a routine's worker goes to the routine, then to the bot, and only then to the user"
+  bot "Chain $N"
+  NAME="trip $N"
+  on question <<< 'call ask_pass {"ask": "{{id}}"}'
+  on pay << J
+do delegate({brief: "Plan the trip", cwd: "$W/job", agent: "claude", model: "default", name: "$NAME"})
+J
+  opens
+  routine rent pay
+  runs
+  becomes "$NAME" wsctl list
+  WORKER=$(wsctl list 2> /dev/null | jq -r --arg name "$NAME" '.sessions[] | select(.label == $name) | .id')
+  closes "$WORKER"
+  hides "sidebar.session.$WORKER"
+  asks_bot
+  named "$T.ask" "Open ask: Which city, $N?"
+  run cat "$W/$(the_routine .session).heard"
+  prints 'kind="question"'
+  run heard
+  prints 'kind="question"'
+  prints "$ROUTINE"
+  presses choice.1 Rome
+  sees "$WORKER" Rome
+  hides "$T.ask"
+
+drive "A question that a routine asks is a card with the routine's name in the bot's chat, and the answer goes to the routine"
+  bot "Cards $N"
+  on pay <<< 'call ask {"markdown": ":::question\nWhich bank has the money?\n- [ ] Acme\n- [ ] Zenith\n:::"}'
+  opens
+  routine rent pay
+  runs
+  named "$T.ask" "Open ask: Which bank has the money?"
+  within asks.subject "$ROUTINE"
+  presses choice.1 Zenith
+  becomes "Zenith" cat "$W/$(the_routine .session).heard"
+  hides "$T.ask"
+  [ ! -e "$W/$CHAT.heard" ] || _fail "the bot's own chat got a turn" "$(heard)"
+
+drive "Closing a worker's tile leaves it at work, and closing the worker itself tells its bot"
+  bot "Shuts $N"
+  on inbox <<< 'do return agent_inbox()'
+  opens
+  worker train "Book the train to the coast"
+  say "$WORKER" work-now
+  presses line.head "$NAME"
+  onscreen "$WORKER"
+  key terminal.close
+  onscreen "$CHAT"
+  becomes working session "$WORKER" .state
+  press "$T.bot.page"
+  named "worker.$SEED" "Working, $NAME*"
+  key terminal.close
+  key sessions.open
+  shows ledger.panel
+  press ledger.scope.live
+  hover "ledger.row.$WORKER"
+  press "ledger.row.$WORKER.more"
+  presses .menu.3 "Close session"
+  press ledger.close
+  hides ledger.panel
+  becomes "The user closed your worker" answered
+  prints "before its seed $SEED was finished"
+
+drive "Two bots write to each other, and one line in each chat says what came last and opens to every message"
+  bot "Reader $N"
+  READER=$CHAT
+  READER_ROW=$ROW
+  on bot-message <<< "call bot_msg {\"bot\": \"Writer $N\", \"text\": \"It rains\", \"re\": \"{{id}}\"}"
+  bot "Writer $N"
+  opens
+  does << J
+call bot_msg {"bot": "Reader $N", "text": "Will it rain?"}
+do agent_msg({target: "$READER", text: "Hello"})
+J
+  becomes '<attn-note kind="bot-message"' heard
+  prints "It rains"
+  run cat "$W/$READER.heard"
+  prints "Will it rain?"
+  within exchange.head "Reader $N answered, It rains"
+  press "$FOUND"
+  holds "$T.chat" "Will it rain?"
+  press "$FOUND"
+  omits "$T.chat" "Will it rain?"
+  reads "$READER_ROW" idle
+  press "$READER_ROW"
+  onscreen "$READER"
+  within exchange.head "Answered Writer $N, It rains"
+  run answered
+  prints "A bot writes to another bot with bot_msg"
+  run cat "$W/$READER.heard"
+  lacks Hello
+
+drive "A message to a bot whose agent does not start waits for it, and the bot that wrote is told why"
+  bot "Asleep $N"
+  READER=$CHAT
+  on bot-message <<< 'write noted'
+  bot "Awake $N"
+  opens
+  does << J
+until $W/broken
+call bot_msg {"bot": "Asleep $N", "text": "Will it rain?"}
+until $W/mended
+write I asked
+J
+  reads "$ROW" "selected, busy"
+  cp "$W/bot-agent" "$W/missing"
+  setting claude_chat_executable "$W/missing"
+  rm "$W/missing"
+  touch "$W/broken"
+  within exchange.head "No answer from Asleep $N, It could not start"
+  setting claude_chat_executable "$W/bot-agent"
+  touch "$W/mended"
+  becomes "<attn-note kind=\"bot-not-started\" bot=\"Asleep $N\"" heard
+  prints "$W/missing"
+  reads "$ROW" "selected, idle"
+  press "$FOUND"
+  holds "$T.chat" "It could not start, so it has not read this yet."
+  [ ! -e "$W/$READER.heard" ] || _fail "the other bot got a turn" "$(cat "$W/$READER.heard")"
+  CHAT=$READER sends hello
+  becomes "Will it rain?" cat "$W/$READER.heard"
+  within exchange.head "Asked Asleep $N, Will it rain?"
+  omits "$T.chat" "It could not start"
+
+drive "Questions to two bots in one turn share a line that counts the answers and leads to a question one of them has"
+  bot "Sunny $N"
+  on bot-message <<< "call bot_msg {\"bot\": \"Planner $N\", \"text\": \"Saturday\", \"re\": \"{{id}}\"}"
+  bot "Rainy $N"
+  RAINY=$CHAT
+  on bot-message <<< 'call ask {"markdown": ":::question\nDo you mind rain?\n- [ ] Yes\n- [ ] No\n:::"}'
+  bot "Planner $N"
+  opens
+  does << J
+call bot_msg {"bot": "Sunny $N", "text": "Which day?"}
+call bot_msg {"bot": "Rainy $N", "text": "Which day?"}
+J
+  within exchange.head "Asked 2 bots"
+  named "$FOUND" "Asked 2 bots, 1 of 2 have answered"
+  press "$FOUND"
+  holds "$T.chat" "Saturday"
+  reads "$ROW" "selected, idle"
+  presses exchange.question
+  onscreen "$RAINY"
+  hides asks.ask
+  within choice.0 Yes
+
+drive "The lines of a routine run that did not start, of a worker, and of two bots' messages open with Space once Tab reaches them"
+  bot "Heard $N"
+  on bot-message <<< 'write noted'
+  bot "Keys $N"
+  opens
+  does << J
+call bot_msg {"bot": "Heard $N", "text": "Will it rain?"}
+J
+  within exchange.head "Asked Heard $N"
+  focuses "$FOUND"
+  key space
+  is "$FOUND" expanded
+  key space
+  worker train "Book the train to the coast"
+  within line.head "$NAME"
+  focuses "$FOUND"
+  key space
+  onscreen "$WORKER"
+  key terminal.close
+  onscreen "$CHAT"
+  routine rent pay
+  cp "$W/bot-agent" "$W/missing"
+  setting claude_chat_executable "$W/missing"
+  rm "$W/missing"
+  attn routine run "$ROUTINE" --bot "$BOT"
+  within run.fold "did not start"
+  focuses "$FOUND"
+  key space
+  shows "${FOUND%run.fold}run.error"
+  key space
+  hides "${FOUND%run.fold}run.error"
+
+drive "Three dots appear below a bot's words until it finishes with the user's message, but not during a turn that attn starts"
+  bot "Asks $N"
+  ASKER=$CHAT
+  on step <<< "call bot_msg {\"bot\": \"Dots $N\", \"text\": \"Will it rain?\"}"
+  bot "Dots $N"
+  on bot-message << J
+until $W/read
+J
+  opens
+  does << J
+say I will look
+until $W/dots
+J
+  holds "$T.chat" "I will look"
+  shows "$T.chat.reply_dots"
+  touch "$W/dots"
+  hides "$T.chat.reply_dots"
+  reads "$ROW" "selected, idle"
+  DOTS=$CHAT
+  CHAT=$ASKER sends step
+  CHAT=$DOTS becomes 'kind="bot-message"' heard
+  reads "$ROW" "selected, busy"
+  within exchange.head "Asks $N asked, Will it rain?"
+  hides "$T.chat.reply_dots"
+  reads "$ROW" "selected, busy"
+  touch "$W/read"
+  reads "$ROW" "selected, idle"
+
+drive "A bot answers a message or a choice with an emoji, and its row stays read and keeps its last words"
+  bot "Reacts $N"
+  opens
+  does << 'J'
+write Shall I book it?
+J
+  holds "$T.chat" "Shall I book it?"
+  does << J
+until $W/yes
+call react {"emoji": "🎉"}
+J
+  reads "$ROW" "selected, busy"
+  omits "$T.chat" "🎉"
+  away
+  touch "$W/yes"
+  reads "$ROW" idle
+  named "$ROW.subtitle" "Shall I book it?"
+  [ "$(bot_is "$BOT" '.unread // 0')" = 0 ] || _fail "the emoji counts as a message" "$(bot_is "$BOT" .)"
+  opens
+  holds "$T.chat" "🎉"
+  on 'The user answered "Which day pays the rent?": Monday' <<< 'call react {"emoji": "👍"}'
+  does << 'J'
+call ask {"markdown": ":::question\nWhich day pays the rent?\n- [ ] Friday\n- [ ] Monday\n:::"}
+J
+  presses choice.1 Monday
+  holds "$T.chat" "👍"
+  is "$FOUND" checked
+  omits "$T.chat" "The user answered"
+
+drive "The bot chat header shows whether the bot is working and whether a worker is working for it"
+  bot "Busy $N"
+  opens
+  named "$T.state" "*idle"
+  does << J
+say I will look
+until $W/looked
+J
+  holds "$T.chat" "I will look"
+  named "$T.state" "*working"
+  omits "$T.chat" "Working for"
+  touch "$W/looked"
+  named "$T.state" "*idle"
+  does << J
+do delegate({brief: "work-now", cwd: "$W/job", agent: "claude", model: "default", name: "busy $N"})
+write Someone is on it
+J
+  named "$T.state" "*idle, working in the background"
+  WORKER=$(wsctl list 2> /dev/null | jq -r --arg name "busy $N" '.sessions[] | select(.label == $name) | .id')
+  closes "$WORKER"
+  attn agent close "$WORKER" -m "The check is done" --source-session "$CHAT"
+  exits 0
+  named "$T.state" "*idle"
+
+drive "A bot whose agent does not start says why in its chat until the user closes the card, and a message starts it"
+  bot "Early $N"
+  opens
+  tell hello
+  holds "$T.chat" noted
+  cp "$W/bot-agent" "$W/missing"
+  setting claude_chat_executable "$W/missing"
+  rm "$W/missing"
+  attn bot new "Late $N"
+  exits 0
+  owns "$(id_in 'b-[a-z0-9]{6}')"
+  prints "did not start: "
+  prints "to try again: message the bot"
+  opens
+  reads "$ROW" "selected, failed"
+  F=$T.chat.failed.end/start
+  named "$F.card" "Agent did not start"
+  press "$F.details"
+  holds "$F.error" "$W/missing"
+  press "$F.dismiss"
+  hides "$F.card"
+  named "$F.fold" "Agent did not start"
+  holds "$T.bot.empty" "Tell Late $N what it is for."
+  reads "$ROW" "selected, idle"
+  setting claude_chat_executable "$W/bot-agent"
+  tell hello
+  holds "$T.chat" noted
+  hides "$F.card"
+
+drive "The user cannot go back to an earlier message in a bot's chat, but can in its worker's"
+  bot "Edits $N"
+  opens
+  does << J
+do delegate({brief: "Look", cwd: "$W/job", agent: "claude", model: "default", name: "chatty $N", chat: true})
+write Someone is on it
+J
+  presses line.head "chatty $N"
+  WORKER=$(wsctl list 2> /dev/null | jq -r --arg name "chatty $N" '.sessions[] | select(.label == $name) | .id')
+  closes "$WORKER"
+  onscreen "$WORKER"
+  shows "$(tile_of "$WORKER").chat.edit.1"
+  holds "$T.chat" step
+  hides "$T.chat.edit.1"
+
+drive "The title bar, the overview, and the palette's agent list show a bot's picture with the same status marks as its sidebar row"
+  bot "Faces $N"
+  BESIDE=$(shell "beside-$N")
+  opens
+  PANE=${T#tile.}
+  reads "shelf.entry.$PANE" "*idle"
+  does << J
+until $W/faces
+call ask {"markdown": ":::question\nWhich day pays the rent?\n- [ ] Friday\n- [ ] Monday\n:::"}
+J
+  reads "shelf.entry.$PANE" "*busy"
+  touch "$W/faces"
+  reads "shelf.entry.$PANE" "*a question for you"
+  key desktop.overview
+  reads "overview.miniature.$PANE" "*a question for you"
+  key desktop.overview
+  hides "overview.miniature.$PANE"
+  key ui.actionMenu
+  text "Faces $N"
+  reads "palette.row.agent:$CHAT" "a question for you"
+  key escape
+  hides palette
+  wsctl rm-session --id "$BESIDE" > /dev/null
+
+drive "Bots have their own section in attention queue flow, and a waiting bot is not in the attention queue"
+  bot "Queues $N"
+  opens
+  does <<< 'call ask {"markdown": ":::question\nWhich day pays the rent?\n- [ ] Friday\n- [ ] Monday\n:::"}'
+  named "$T.ask" "Open ask: Which day pays the rent?"
+  setting queue_mode_enabled true
+  shows sidebar.queue
+  named "$ROW.subtitle" "Asked you: Which day pays the rent?"
+  hides "queue-turn.$CHAT"
+  hides "sidebar.session.$CHAT"
+
+drive "A bot does not start while attn cannot read its key for agent tools, and a message starts it once attn can"
+  bot "Locked $N"
+  KEY=$(./attn instance resolve --field dataDir 2> /dev/null)/agent-key
+  trap 'chmod 600 "$KEY"; drop; restart_daemon' EXIT
+  chmod 000 "$KEY"
+  restart_daemon
+  opens
+  tell hello
+  within .card "Agent did not start"
+  F=${FOUND%.card}
+  reads "$ROW" "selected, failed"
+  press "$F.details"
+  holds "$F.error" "cannot read its key for agent tools"
+  chmod 600 "$KEY"
+  tell again
+  holds "$T.chat" noted
+  hides "$F.card"
+  reads "$ROW" "selected, idle"
+
+drive "A bot is in its own profile and in no other"
+  bot "Home $N"
+  asks_home() { run wsctl request --event profile_action_result --json "$1"; }
+  asks_home "{\"cmd\": \"profile_create\", \"request_id\": \"drive\", \"name\": \"Bots $N\"}"
+  prints '"success": true'
+  the_other() { ./attn list 2> /dev/null | jq -r --arg name "Bots $N" ".profiles[] | select(.name == \$name) | $1"; }
+  leave() {
+    asks_home "{\"cmd\": \"profile_delete\", \"request_id\": \"drive\", \"profile_id\": \"$(the_other .id)\", \"expected_revision\": $(the_other .revision)}"
+    drop
+  }
+  trap leave EXIT
+  attn bot ls
+  exits 1
+  attn bot ls --profile "Bots $N"
+  exits 0
+  lacks "Home $N"
+  attn bot show "Home $N" --profile "Bots $N"
+  exits 1
+  attn bot show "Home $N" --profile Default
+  exits 0

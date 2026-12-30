@@ -6,7 +6,7 @@ attn lets you act on GitHub pull requests from Home and lets agents track and wa
   - The Pull Requests card on Home (`home.prs`) holds Home's list of pull requests. Resting the pointer on a row shows its buttons: new worktree session, the choice of its harness, approve, merge, mute, and mute author. While `modules_enabled` is on, the Home desktop has a tile with the same list and its own keys ([modules.md](modules.md)).
   - `session.refreshPRs` and the card's refresh button ask GitHub for Home's list right away.
   - **Settings → Attention queue** lists muted repositories and authors. **Settings → Files and locations** holds the Projects folder. **Settings → Agents and models** sets whether the user's own comments ring a watching agent.
-  - An agent's tile header (`tile.<pane>.details`) and its sidebar row (`sidebar.session.<id>.pr`) name the pull request the agent recorded. `session.details` and the palette's "Show pull requests" open the pull request details with keyboard focus inside them.
+  - An agent's tile header (`tile.<pane>.details`) and its sidebar row (`sidebar.session.<id>.pr`) name the pull request the agent recorded. `session.details` and the palette's "Show pull requests" open the pull request details with keyboard focus inside them. On macOS, the bottom of those details names a key that opens the selected pull request in the browser tile ([browser.md](browser.md)) and closes the details.
 - **Agents:**
   - `attn pr` records, lists, watches, and forgets pull requests. An agent's script has the same functions as `attn pr`, except `wait-ready`.
   - `attn pr wait-ready` waits in the foreground using the caller's own `gh`, without the daemon.

@@ -51,4 +51,4 @@ Annotations let you answer an agent the way you mark up a draft. You mark a pass
 
 ## By hand
 
-- **An offline outpost:** set up an outpost as [outposts.md](outposts.md) describes, mark a passage in an agent's terminal on that outpost, and stop the outpost. The "Annotations" panel shows "<host> is unreachable" and no "Send all". The mark is still there when the outpost comes back.
+- **An offline outpost:** set up an outpost as [outposts.md](outposts.md) describes, mark a passage in an agent's terminal on that outpost, and take the outpost offline as that card says. The "Annotations" panel shows "<host> is unreachable" and no "Send all". The mark is still there when the outpost comes back.

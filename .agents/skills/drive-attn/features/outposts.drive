@@ -1,0 +1,538 @@
+app
+W=$(folder)
+WITHIN=30
+N=$RANDOM
+NAME=box$N
+BIN=$(dirname "$(./attn instance resolve --field appCli 2> /dev/null)")
+outpost() { wsctl outposts 2> /dev/null | jq -r --arg name "$NAME" ".outposts[]? | select(.name == \$name) | $1"; }
+on_box() { "$BOX/in-box" "$BOX/bin/attn" "$@"; }
+on_other() { AT=$BOX/other "$BOX/in-box" "$BIN/attn" "$@"; }
+installs() {
+  local bin=$1/.local/share/attn-outpost-instances/$ATTN_INSTANCE
+  mkdir -p "$bin" "$1/.attn-$ATTN_INSTANCE"
+  ln -s "$BIN/attn" "$BIN/attnd" "$BIN/attn-pty-host" "$bin/"
+  node -e 'const s = require("net").createServer().listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); })' > "$1/.attn-$ATTN_INSTANCE/ws-port"
+}
+box() {
+  [ "$(uname -s)" = Linux ] || _fail "this check makes an outpost of the computer it runs on, and an outpost has to be Linux; run it on Linux, or follow By hand in outposts.md"
+  BOX=$(mktemp -d /tmp/box.XXXX)
+  mkdir -p "$BOX/ssh" "$BOX/h/work"
+  installs "$BOX/h"
+  ln -s "$BOX/h/.local/share/attn-outpost-instances/$ATTN_INSTANCE" "$BOX/bin"
+  cat > "$BOX/in-box" << J
+#!/usr/bin/env bash
+exec env -i HOME="\${AT:-$BOX/h}" USER="$USER" LOGNAME="$USER" SHELL=/bin/bash LANG=C.UTF-8 ATTN_INSTANCE="$ATTN_INSTANCE" PATH="$BOX/ssh:$(dirname "$(node -p process.execPath)"):/usr/bin:/bin" "\$@"
+J
+  cat > "$BOX/ssh/ssh" << J
+#!/usr/bin/env bash
+box=$BOX
+in_home() { exec env -i HOME="$HOME" USER="$USER" LOGNAME="$USER" SHELL=/bin/bash LANG=C.UTF-8 ATTN_INSTANCE="$ATTN_INSTANCE" PATH="$BIN:/usr/bin:/bin" "\$@"; }
+J
+  cat >> "$BOX/ssh/ssh" << 'J'
+batch= opens= act= to= words=
+while [ $# -gt 0 ]; do
+  if [ -n "$words" ]; then
+    words="$words $1"
+    shift
+    continue
+  fi
+  case $1 in
+    -o)
+      case $2 in BatchMode=yes) batch=1 ;; ControlMaster=yes) opens=1 ;; esac
+      shift
+      ;;
+    -O)
+      act=$2
+      shift
+      ;;
+    -*) ;;
+    *) if [ -z "$to" ]; then to=$1; else words=$1; fi ;;
+  esac
+  shift
+done
+fails() {
+  echo "$1" >&2
+  exit 255
+}
+case $to in
+  drive-box) bridge=$box/bridge ;;
+  drive-home | drive-other) bridge=$box/dial ;;
+  *) fails "ssh: Could not resolve hostname $to: Name or service not known" ;;
+esac
+master=$box/master-$to
+case $act in
+  check) [ -e "$master" ] || fails "Control socket connect: No such file or directory"; exit ;;
+  exit) rm -f "$master"; exit ;;
+esac
+[ ! -e "$box/away" ] || fails "ssh: connect to host $to port 22: No route to host"
+if [ -e "$box/asks" ]; then
+  [ -z "$batch" ] || fails "Host key verification failed."
+  read -rp "Are you sure you want to continue connecting (yes/no)? " answer
+  [ "$answer" = yes ] || fails "Host key verification failed."
+  rm "$box/asks"
+fi
+if [ -n "$opens" ]; then
+  touch "$master"
+  exit
+fi
+[[ " $words" != *"bridge"* ]] || echo $$ > "$bridge"
+[ "$to" != drive-home ] || in_home sh -c "$words"
+[ "$to" != drive-other ] || export AT=$box/other
+exec "$box/in-box" sh -c "$words"
+J
+  chmod +x "$BOX/in-box" "$BOX/ssh/ssh"
+  trap unbox EXIT
+  start_home
+}
+start_home() { restart_daemon "PATH=$BOX/ssh:$PATH" "ATTN_HARNESS_OUTPOST_BINARY=$BIN/attn" "ATTN_HARNESS_OUTPOST_HOST_BINARY=$BIN/attn-pty-host"; }
+ends() {
+  local daemon
+  daemon=$(cat "$1/.attn-$ATTN_INSTANCE/attn.pid" 2> /dev/null) || return 0
+  AT=$1 "$BOX/in-box" "$BIN/attn" daemon stop --terminals > /dev/null 2>&1
+  WITHIN=5 _until test ! -e "/proc/$daemon" || kill -KILL "$daemon"
+}
+unbox() {
+  local id
+  set +e
+  rm -f "$BOX/away" "$BOX/asks"
+  [ ! -e "$BOX/bridge" ] || kill -CONT "$(cat "$BOX/bridge")" 2> /dev/null
+  id=$(outpost .id)
+  [ -z "$id" ] || wsctl outposts --remove "$id" > /dev/null 2>&1
+  ends "$BOX/h"
+  ends "$BOX/other"
+  rm -rf "$BOX"
+  restart_daemon
+}
+paired() {
+  box
+  run wsctl outposts --add "$NAME" --destination drive-box --until connected
+  ID=$(outpost .id)
+  becomes in_sync outpost .notebook.state
+}
+cut_off() {
+  touch "$BOX/away"
+  rm -f "$BOX/master-drive-box"
+  kill "$(cat "$BOX/bridge")"
+}
+back() { rm "$BOX/away"; }
+remote() {
+  OUT=$(wsctl add-session --host "$NAME" --cwd "$BOX/h/work" --agent "$2" --label "$1" --place 2>&1) || _fail "$1 did not start on the outpost" "$OUT"
+  REMOTE=$(wsctl list 2> /dev/null | jq -r --arg label "$1" '.sessions[] | select(.label == $label) | .id')
+  closes "$REMOTE"
+  press "sidebar.desktop.$(desktop_of "$REMOTE")"
+  onscreen "$REMOTE"
+  L=$(bridge state '{"of": "desktops"}' | jq -r --arg id "$REMOTE" '.[].panes[] | select(.session_id == $id) | "tile." + .pane_id')
+  REACH=$(bridge state '{"of": "desktops"}' | jq -r --arg id "$REMOTE" '.[].panes[] | select(.session_id == $id) | "tile." + .runtime_id + ".reach"')
+}
+fills() {
+  press "settings.machines.$1"
+  key mod+a
+  text "$2"
+}
+forget() { wsctl outposts --remove "$(outpost .id)" > /dev/null 2>&1 || true; }
+types_in() { wsctl input --id "$1" --text "$2" --enter > /dev/null; }
+far() { wsctl list 2> /dev/null | jq -r --arg host "$ID" ".sessions[] | select(.host == \$host) | $1"; }
+lasting() { echo "$(far .id | wc -l | tr -d ' ') of them"; }
+mocks() {
+  run env "PATH=$BOX/ssh:$PATH" bash .agents/skills/drive-attn/scripts/outpost.sh "$ATTN_INSTANCE" drive-box
+  exits 0
+  cat > "$BOX/h/work/.attn-mock-agent.json" << 'J'
+{"version": 1, "resumable": true, "turns": [
+  {"includes": "hello", "actions": [{"type": "reply", "text": "hello back"}]},
+  {"includes": "s-", "actions": [{"type": "capture", "name": "seed", "pattern": "(s-[a-z0-9]{6})"}, {"type": "attn", "args": ["seed", "show", "{{seed}}"]}]},
+  {"includes": "plant ", "actions": [{"type": "capture", "name": "title", "pattern": "plant (.*)"}, {"type": "attn", "args": ["seed", "plant", "{{title}}"]}]}
+]}
+J
+}
+
+drive "Settings refuses the name home, and an outpost that ssh cannot reach shows as lost with ssh's own error"
+  attn enrollment status
+  prints "enrollment: home"
+  attn enrollment leave
+  prints "not enrolled to another home"
+  trap forget EXIT
+  A=$(agent caller "$W")
+  page machines
+  fills name home
+  fills destination drive-box
+  key enter
+  named settings.machines.error '*"home" is reserved*'
+  fills name "$NAME"
+  fills destination unreachable.invalid
+  key enter
+  becomes lost outpost .state
+  ID=$(outpost .id)
+  M=settings.machine.$ID
+  named "$M.state" lost
+  press "$M"
+  press "$M.details-toggle"
+  holds "$M.error.text" "Could not resolve hostname"
+  named "$M.destination" "*unreachable.invalid*"
+  attn terminal open --host "$NAME" --session "$A"
+  exits 1
+  prints "$NAME is unreachable; this needs it now"
+  attn terminal open --host nowhere --session "$A"
+  exits 1
+  prints 'no machine "nowhere"; machines: home, '
+  press "$M.remove"
+  hides "$M"
+  [ -z "$(outpost .id)" ] || _fail "the outpost is still there" "$(wsctl outposts)"
+  key ui.openSettings
+  hides settings-dialog
+
+drive "An outpost added in Settings pairs with this home, and a Notebook file reaches the outpost and comes back changed"
+  box
+  page machines
+  fills name "$NAME"
+  fills destination drive-box
+  key enter
+  becomes connected outpost .state
+  ID=$(outpost .id)
+  M=settings.machine.$ID
+  named "$M.state" connected
+  press "$M"
+  press "$M.details-toggle"
+  named "$M.daemon" "*$(outpost .daemon_id)*"
+  run on_box enrollment status
+  prints "$(./attn enrollment status --json 2> /dev/null | jq -r .home_id)"
+  becomes in_sync outpost .notebook.state
+  NOTE=$(./attn settings get notebook.root.effective 2> /dev/null)/far-$N.md
+  trap 'rm -f "$NOTE"; unbox' EXIT
+  echo here > "$NOTE"
+  COPY=$(echo "$BOX/h/attn-notebook-$ATTN_INSTANCE"-*)/far-$N.md
+  there "$COPY"
+  echo there > "$COPY"
+  becomes there cat "$NOTE"
+  key ui.openSettings
+  hides settings-dialog
+
+drive "An outpost refuses to join a second home until the first home removes it"
+  paired
+  installs "$BOX/other"
+  on_other daemon ensure > /dev/null 2>&1
+  run on_box enrollment join drive-other
+  exits 1
+  prints "this machine is enrolled to home $(./attn enrollment status --json 2> /dev/null | jq -r .home_id)"
+  prints "to join another home, run {attn enrollment leave} first"
+  run wsctl outposts --remove "$ID"
+  on_box daemon ensure > /dev/null 2>&1
+  run on_box enrollment join --name "$NAME" drive-other
+  exits 0
+  prints "dial:       drive-other (bridged)"
+  run on_box enrollment status
+  prints "$(on_other enrollment status --json 2> /dev/null | jq -r .home_id)"
+
+drive "An outpost that its home dials refuses to add, update, re-pair, or remove an outpost, and says to do so at the home"
+  paired
+  at_box() { ATTN_WS_URL=ws://127.0.0.1:$(cat "$BOX/h/.attn-$ATTN_INSTANCE/ws-port")/ws ATTN_DATA_DIR=$BOX/h/.attn-$ATTN_INSTANCE wsctl outposts "$@"; }
+  run at_box --add "far$N" --destination drive-other
+  exits 1
+  prints "this machine is an outpost; add an outpost at its home"
+  for change in update repair remove; do
+    run at_box "--$change" "$ID"
+    exits 1
+    prints "this machine is an outpost; $change an outpost at its home"
+  done
+
+drive "An outpost that comes back as another daemon is refused until you choose Re-pair, and then connects"
+  paired
+  M=settings.machine.$ID
+  cut_off
+  on_box daemon stop --terminals > /dev/null 2>&1
+  find "$BOX/h/.attn-$ATTN_INSTANCE" -mindepth 1 ! -name ws-port -delete
+  back
+  becomes refused outpost .state
+  page machines
+  press "$M"
+  press "$M.details-toggle"
+  holds "$M.error.text" "changed host key"
+  press "$M.repair"
+  becomes connected outpost .state
+  becomes .before-sync- outpost .notebook.previous_root
+  there "$OUT"
+  key ui.openSettings
+  hides settings-dialog
+
+drive "A shell on an outpost runs on that machine, splitting it opens another shell there, and its attn commands reach the home"
+  paired
+  remote far shell
+  named "$L.host" "$NAME"
+  types_in "$REMOTE" 'echo "$HOME" > where'
+  there "$BOX/h/work/where"
+  [ "$(cat "$BOX/h/work/where")" = "$BOX/h" ] || _fail "the shell runs somewhere else" "$(cat "$BOX/h/work/where")"
+  types_in "$REMOTE" "attn seed plant 'Far $N' > planted 2>&1"
+  becomes "Far $N" ./attn seed ls
+  SEED=$(id_in 's-[a-z0-9]{6}')
+  ./attn seed wither "$SEED" -m "The check is done" > /dev/null 2>&1
+  key terminal.splitVertical
+  becomes "2 of them" lasting
+  for id in $(far .id); do closes "$id"; done
+
+drive "A tile for an unreachable outpost shows that the outpost is unreachable and sends no typing, and its shell keeps running once the outpost returns"
+  paired
+  remote far shell
+  types_in "$REMOTE" 'echo $$ > before'
+  there "$BOX/h/work/before"
+  text "touch control"
+  key enter
+  there "$BOX/h/work/control"
+  cut_off
+  becomes lost outpost .state
+  named "$REACH" "$NAME unreachable · typing is not sent"
+  named "$L.state" "*offline*"
+  text "touch typed"
+  key enter
+  back
+  WITHIN=60 becomes connected outpost .state
+  hides "$REACH"
+  types_in "$REMOTE" 'echo $$ > after'
+  there "$BOX/h/work/after"
+  cmp "$BOX/h/work/before" "$BOX/h/work/after"
+  [ ! -e "$BOX/h/work/typed" ] || _fail "what the user typed meanwhile was sent later"
+
+drive "An outpost that goes silent reads as not responding, and gets what the user typed once it answers"
+  paired
+  remote far shell
+  kill -STOP "$(cat "$BOX/bridge")"
+  named "$REACH" "$NAME not responding"
+  text "touch typed"
+  key enter
+  kill -CONT "$(cat "$BOX/bridge")"
+  hides "$REACH"
+  there "$BOX/h/work/typed"
+
+drive "You can answer an ssh prompt in a terminal, and the outpost then connects on its own"
+  box
+  touch "$BOX/asks"
+  run wsctl outposts --add "$NAME" --destination drive-box --until refused
+  ID=$(outpost .id)
+  M=settings.machine.$ID
+  page machines
+  press "$M"
+  press "$M.details-toggle"
+  holds "$M.error.text" "Host key verification failed."
+  press "$M.connect"
+  hides settings-dialog
+  SSH=$(bridge state '{"of": "window"}' | jq -r .on_screen)
+  sees "$SSH" "Are you sure you want to continue connecting"
+  closes "$SSH"
+  page machines
+  press "$M"
+  press "$M.connect"
+  hides settings-dialog
+  onscreen "$SSH"
+  named "$(bridge state '{"of": "desktops"}' | jq -r --arg id "$SSH" '.[].panes[] | select(.session_id == $id) | "tile." + .pane_id')" "Connect to $NAME"
+  [ "$(wsctl list 2> /dev/null | jq --arg name "Connect to $NAME" '[.sessions[] | select(.label == $name)] | length')" = 1 ] || _fail "a second terminal asks the same question"
+  text yes
+  key enter
+  becomes connected outpost .state
+
+drive "The home and its outposts reconnect after the home restarts, and a shell on the outpost keeps running"
+  paired
+  remote far shell
+  types_in "$REMOTE" 'echo $$ > before'
+  there "$BOX/h/work/before"
+  start_home
+  becomes connected outpost .state
+  [ "$(outpost .id)" = "$ID" ] || _fail "it is another outpost"
+  types_in "$REMOTE" 'echo $$ > after'
+  there "$BOX/h/work/after"
+  cmp "$BOX/h/work/before" "$BOX/h/work/after"
+
+drive "Remove asks to confirm when an outpost has terminals, then closes them, stops the outpost's daemon, and keeps the outpost's files"
+  paired
+  remote far shell
+  DAEMON=$(cat "$BOX/h/.attn-$ATTN_INSTANCE/attn.pid")
+  M=settings.machine.$ID
+  page machines
+  press "$M"
+  press "$M.remove"
+  named "$M.remove" "Remove and close 1 terminal"
+  press "$M.cancel"
+  named "$M.remove" Remove
+  press "$M.remove"
+  press "$M.remove"
+  hides "$M"
+  becomes "0 of them" lasting
+  gone "/proc/$DAEMON"
+  there "$BOX/h/.attn-$ATTN_INSTANCE/home.db"
+  run on_box enrollment status
+  prints "enrollment: home"
+  key ui.openSettings
+  hides settings-dialog
+
+drive "The launcher finds an outpost's folders by the outpost's name and starts a shell in one of those folders"
+  paired
+  mkdir "$BOX/h/work/coast$N"
+  key session.new
+  text "$NAME"
+  marked new-session.row.0
+  named new-session.row.0 "$NAME:"
+  key tab
+  reads new-session.path.field "$NAME:~/"
+  text work/coast
+  named new-session.row.0 "coast$N/"
+  key tab
+  key mod+enter
+  becomes "1 of them" lasting
+  [ "$(far .directory)" = "$BOX/h/work/coast$N" ] || _fail "it opens somewhere else" "$(far .directory)"
+  onscreen "$(far .id)"
+  closes "$(far .id)"
+
+drive "An agent on an outpost works on that machine, its commands reach the home, and it resumes on that outpost after closing"
+  paired
+  mocks
+  remote mate claude
+  settle "$REMOTE"
+  say "$REMOTE" "plant Mate $N"
+  becomes "Mate $N" ./attn seed ls
+  SEED=$(id_in 's-[a-z0-9]{6}')
+  ./attn seed wither "$SEED" -m "The check is done" > /dev/null 2>&1
+  attn agent close "$REMOTE" -m "the work is done" --source-session "$REMOTE"
+  exits 0
+  key sessions.open
+  press ledger.scope.closed
+  holds "ledger.row.$REMOTE.meta" "$NAME"
+  press "ledger.row.$REMOTE.verb"
+  onscreen "$REMOTE"
+  [ "$(session "$REMOTE" .host)" = "$ID" ] || _fail "it came back somewhere else" "$(session "$REMOTE" .)"
+  settle "$REMOTE"
+  say "$REMOTE" hello
+  sees "$REMOTE" "hello back"
+  attn agent close "$REMOTE" -m "the work is done" --source-session "$REMOTE"
+  cut_off
+  becomes lost outpost .state
+  attn session reopen "$REMOTE"
+  exits 1
+  prints "$NAME is unreachable; this needs it now"
+
+drive "An agent at the home starts a shell and a delegate on an outpost by its name"
+  paired
+  mocks
+  cat > "$W/.attn-mock-agent.json" << J
+{"version": 1, "turns": [
+  {"includes": "a shell", "actions": [{"type": "attn", "args": ["terminal", "open", "--host", "$NAME", "--cwd", "$BOX/h/work"]}]},
+  {"includes": "a delegate", "actions": [{"type": "attn", "args": ["delegate", "--host", "$NAME", "--agent", "claude", "--model", "default", "--cwd", "$BOX/h/work", "--name", "far $N", "--brief", "Fold the map"]}]}
+]}
+J
+  A=$(agent caller "$W")
+  say "$A" "a shell"
+  becomes "1 of them" lasting
+  say "$A" "a delegate"
+  becomes "2 of them" lasting
+  becomes "far $N" far .label
+  MATE=$(far 'select(.agent == "claude").id')
+  sees "$MATE" "Fold the map"
+  SEED=$(id_in 's-[a-z0-9]{6}')
+  [ "$(far .directory | sort -u)" = "$BOX/h/work" ] || _fail "they work somewhere else" "$(far .directory)"
+  for id in $(far .id); do closes "$id"; done
+  attn seed wither "$SEED" -m "The check is done" --session "$MATE"
+  exits 0
+
+drive "Add installs attn on a machine that lacks it, and Update installs a missing terminal host while a shell keeps running"
+  box
+  rm "$BOX/bin/attn" "$BOX/bin/attnd" "$BOX/bin/attn-pty-host"
+  run wsctl outposts --add "$NAME" --destination drive-box --until connected
+  ID=$(outpost .id)
+  M=settings.machine.$ID
+  there "$BOX/bin/attn"
+  there "$BOX/bin/attn-pty-host"
+  becomes in_sync outpost .notebook.state
+  remote far shell
+  types_in "$REMOTE" 'echo $$ > before'
+  there "$BOX/h/work/before"
+  rm "$BOX/bin/attn-pty-host"
+  cut_off
+  becomes lost outpost .state
+  back
+  WITHIN=60 becomes connected outpost .state
+  named outpost-updates.text "$NAME is missing the shared terminal host."
+  page machines
+  press "$M"
+  named "$M.update-build" "Install shared terminal host"
+  press "$M.update-build"
+  there "$BOX/bin/attn-pty-host"
+  WITHIN=60 becomes "done connected" outpost '.update.phase + " " + .state'
+  hides "$M.update-build"
+  key ui.openSettings
+  hides settings-dialog
+  types_in "$REMOTE" 'echo $$ > after'
+  there "$BOX/h/work/after"
+  cmp "$BOX/h/work/before" "$BOX/h/work/after"
+
+drive "A machine that dials its home joins with its own command, runs shells on that machine, and leaves with its own command"
+  box
+  on_box daemon ensure > /dev/null 2>&1
+  run on_box enrollment join --name "$NAME" drive-home
+  exits 0
+  prints "dial:       drive-home (bridged)"
+  becomes in_sync outpost .notebook.state
+  ID=$(outpost .id)
+  M=settings.machine.$ID
+  page machines
+  press "$M"
+  named "$M.state" connected
+  shows "$M.remove"
+  hides "$M.repair"
+  key ui.openSettings
+  hides settings-dialog
+  remote far shell
+  types_in "$REMOTE" 'echo $$ > shell'
+  there "$BOX/h/work/shell"
+  SHELL_THERE=$(cat "$BOX/h/work/shell")
+  types_in "$REMOTE" "attn seed plant 'Dials $N' > planted 2>&1"
+  becomes "Dials $N" ./attn seed ls
+  attn seed wither "$(id_in 's-[a-z0-9]{6}')" -m "The check is done"
+  run on_box enrollment leave
+  prints "no longer enrolled to another home"
+  gone "/proc/$SHELL_THERE"
+  becomes lost outpost .state
+  run on_box enrollment status
+  prints "enrollment: home"
+
+drive "A machine that dials its home becomes a home of its own when removed at the home, and its daemon keeps running"
+  box
+  on_box daemon ensure > /dev/null 2>&1
+  run on_box enrollment join --name "$NAME" drive-home
+  exits 0
+  becomes in_sync outpost .notebook.state
+  DAEMON=$(cat "$BOX/h/.attn-$ATTN_INSTANCE/attn.pid")
+  M=settings.machine.$(outpost .id)
+  page machines
+  press "$M"
+  press "$M.remove"
+  hides "$M"
+  key ui.openSettings
+  hides settings-dialog
+  becomes "enrollment: home" on_box enrollment status
+  run on_box enrollment join --name "$NAME" drive-home
+  exits 0
+  becomes connected outpost .state
+  [ "$(cat "$BOX/h/.attn-$ATTN_INSTANCE/attn.pid")" = "$DAEMON" ] || _fail "its daemon was started again"
+
+drive "Checking a home move lists each blocking issue, types the fix into a shell on the target outpost, and starts no move"
+  paired
+  attn home move --check "$NAME"
+  exits 1
+  prints "to $NAME: refused"
+  prints "refused reach back: "
+  prints "refused gh: "
+  attn home status
+  prints "no move on this machine"
+  M=settings.machine.$ID
+  page machines
+  press "$M"
+  press "$M.move"
+  holds "$M.move.check.reach back" "give --via"
+  is "$M.move.go" disabled
+  press "$M.move.check.gh.open"
+  shows "$M.move.check.gh.shell"
+  becomes "1 of them" lasting
+  sees "$(far .id)" "gh auth login"
+  press "$M.move.cancel"
+  hides "$M.move.go"
+  attn home status
+  prints "no move on this machine"
+  becomes "0 of them" lasting
+  key ui.openSettings
+  hides settings-dialog

@@ -54,7 +54,7 @@ Agent state shows what each agent is doing right now, so you can see at a glance
 ## By hand
 
 - **Recoverable:** stop and start a virtual machine that runs an instance with an agent and a shell ([instances.md](instances.md)). The agent works again on its own without you opening it. The shell's mark says "Session will be recovered when opened", and opening the shell starts a new shell.
-- **Offline outpost:** with an agent running on an outpost ([outposts.md](outposts.md)), stop the daemon on that outpost. The agent's row reads offline, and attn refuses `attn agent peek` and names the machine.
+- **Offline outpost:** with an agent running on an outpost, take the outpost offline as [outposts.md](outposts.md#by-hand) says. The agent's row reads offline, and attn refuses `attn agent peek` and names the machine.
 - **Away:** set `activity.presence_idle_seconds` to 60 and leave the display alone. After a minute, `attn activity` changes from watching to away. Because `activity.presence_idle_seconds` cannot be cleared back to empty, set it back to 90, its default.
 - **Stops that a goal refuses:** this check needs a real Claude Code against a fake API. The agent stays working while the goal refuses its stops, and `attn state explain` shows no `classifier` row until the goal is met or Claude Code gives up.
 - **Codex's own reviewer:** this check needs a real Codex with its reviewer turned on. The agent stays working while the reviewer decides, and an approval that the reviewer leaves to the user shows after a minute.

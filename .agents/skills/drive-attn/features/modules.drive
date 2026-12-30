@@ -1,0 +1,1124 @@
+app
+widen() { _bridge set_window_bounds '{"logicalBounds": {"x": 0, "y": 0, "width": 1600, "height": 1000}}' || _fail "the window keeps its size" "$OUT"; }
+opened() { widen; }
+widen
+setting modules_enabled true
+setting queue_mode_enabled false
+W=$(folder)
+mkdir "$W/lab"
+cat > "$W/lab/module.toml" <<'J'
+name = "drive-lab"
+title = "Drive lab"
+
+[screen.lab]
+script = "lab.luau"
+place = "tile"
+
+[screen.agents]
+script = "agents.luau"
+place = "sidebar"
+
+[screen.strip]
+script = "strip.luau"
+place = "shelf"
+
+[screen.mark]
+script = "mark.luau"
+place = "title-bar"
+
+[data.notes]
+saved = true
+
+[data.loose]
+
+[program.worker]
+run = ["python3", "-u", "worker.py"]
+when = "always"
+
+[command.count]
+title = "Count the rows"
+program = "worker"
+result = { rows = "integer" }
+
+[command.find]
+title = "Find a row"
+program = "worker"
+read_only = true
+args = { text = "string", "limit?" = "integer" }
+result = { found = "string" }
+
+[command.where]
+title = "Say which tile"
+program = "worker"
+result = { tile = "string" }
+
+[command.lie]
+program = "worker"
+result = { rows = "integer" }
+
+[command.die]
+program = "worker"
+
+[event.found]
+value = { text = "string" }
+J
+cat > "$W/lab/worker.py" <<'J'
+import json, sys
+rows = 0
+for line in sys.stdin:
+    asked = json.loads(line)
+    rows += 1
+    result = {"rows": rows}
+    if asked["command"] == "die":
+        sys.exit(3)
+    if asked["command"] == "find":
+        result = {"found": f'{asked["args"]["text"]} {rows}'}
+        print(json.dumps({"event": "found", "value": asked["args"]}))
+    elif asked["command"] == "where":
+        result = {"tile": (asked.get("tile") or {"id": "none"})["id"]}
+    elif asked["command"] == "lie":
+        result = {"rows": "many"}
+    print(json.dumps({"run": asked["run"], "outcome": "ok", "result": result}))
+J
+cat > "$W/lab/lab.luau" <<'J'
+local ui = require("@rune/ui")
+local store = require("@attn/store")
+local attn = require("@attn/attn")
+local said, menu = "nothing yet", false
+local function run(command, args)
+	return function()
+		local got = attn.run(command, args or {})
+		said = command .. ": " .. got.outcome .. " " .. tostring(got.reason or (got.result and got.result.rows))
+	end
+end
+return {
+	render = function()
+		return ui.col({ key = "lab", grow = 1, minH = 0, gap = 8, pad = 12 }, {
+			ui.text("Version one", { key = "version" }),
+			ui.text("Note: " .. tostring(store.read.value("notes", "first")), { key = "note" }),
+			ui.text("Loose: " .. tostring(store.read.value("loose", "first")), { key = "loose" }),
+			ui.text(said, { key = "said" }),
+			ui.field({ key = "write", label = "Note", clears = true, onSubmit = function(event) store.put("notes", "first", event.text) end }),
+			ui.button({ key = "count", label = "Count", onPress = run("count") }),
+			ui.button({ key = "home", label = "Go home", onPress = run("session.goToDashboard") }),
+			ui.button({ key = "break", label = "Break", onPress = function() said = store.read.value("notes", "none").text end }),
+			ui.button({ key = "fill", label = "Fill the window", onPress = function() attn.fillWindow(true) end }),
+			ui.button({ key = "tell", label = "Tell", onPress = run("agent.message", { id = "AGENT_B", text = "Water the ferns", picture = true }) }),
+			ui.button({ key = "more", label = "More", onPress = function() menu = true end }),
+			ui.menu({ key = "menu", anchor = "more", open = menu, label = "More to do", items = { { key = "one", label = "Pick one" }, { key = "two", label = "Pick two" } },
+				onDismiss = function() menu, said = false, "menu closed" end,
+				onPick = function(event) menu, said = false, "picked " .. event.key end }),
+		})
+	end,
+}
+J
+cat > "$W/lab/agents.luau" <<'J'
+local ui = require("@rune/ui")
+local from_attn = require("@attn/store").of("attn")
+local agents = from_attn.list("sessions", {
+	order = function(session) return if string.find(session.label, "^mod%-") then { "all", session.label } else nil end,
+	row = function(session, read, at) return ui.listRow({ key = session.id, title = session.label, lead = { dot = session.state }, atCursor = at.selected }) end,
+})
+return { render = function() return ui.col({ grow = 1, minH = 0 }, { ui.list({ key = "agents", from = agents }) }) end }
+J
+printf '%s\n' 'local ui = require("@rune/ui")' 'return { render = function() return ui.text("Lab mark here", { key = "mark" }) end }' > "$W/lab/mark.luau"
+cat > "$W/lab/strip.luau" <<'J'
+local ui = require("@rune/ui")
+return { render = function() return ui.text("Lab strip here", { key = "strip" }) end }
+J
+cat > "$W/.attn-mock-agent.json" <<J
+{"version": 1, "turns": [
+  {"includes": "make a module", "actions": [{"type": "attn", "args": ["module", "new", "drive-made"]}]},
+  {"includes": "open the form", "actions": [{"type": "attn", "args": ["surface", "open", "$W/form.json"]}]},
+  {"includes": "link the form", "actions": [{"type": "attn", "args": ["ask", "--file", "$W/ask.md"]}]},
+  {"includes": "Hold still", "actions": [{"type": "reply", "text": "I hold still."}]},
+  {"includes": "question", "actions": [{"type": "reply", "text": "Which option do you want?"}]}
+]}
+J
+cat > "$W/steps.json" <<'J'
+{"title": "Trips", "nodes": [{"id": "trips", "k": "steps", "p": {"submit": "Send trips"}, "c": [
+  {"id": "rome", "k": "col", "p": {"head": "Rome"}, "c": [{"id": "rome.by", "k": "choice", "p": {"label": "How?", "options": ["Train", "Plane"]}}]},
+  {"id": "oslo", "k": "col", "p": {"head": "Oslo"}, "c": [{"id": "oslo.by", "k": "choice", "p": {"label": "How?", "options": ["Ferry", "Bus"]}}]}
+]}]}
+J
+cat > "$W/form.json" <<'J'
+{"title": "Deploy settings", "nodes": [{"id": "deploy", "k": "form", "p": {"submit": "Send it"}, "c": [
+  {"id": "env", "k": "choice", "p": {"label": "Environment", "options": ["staging", "production"], "recommended": "staging"}},
+  {"id": "tag", "k": "field", "p": {"label": "Release tag"}}
+]}]}
+J
+TILE=tile-module-drive-lab-lab
+LAB=tile.$TILE
+B=$(agent mod-b "$W")
+C=$(agent mod-c "$W")
+A=$(agent mod-a "$W")
+sed -i.old "s/AGENT_B/$B/" "$W/lab/lab.luau"
+rm "$W/lab/lab.luau.old"
+press "sidebar.session.$C"
+onscreen "$C"
+slot_of() { wsctl list 2> /dev/null | jq -r --arg id "$(desktop_of "$1")" '.desktops[] | select(.id == $id) | .shortcut_slot'; }
+if [ "$(slot_of "$C")" = 2 ]; then key desktop.send1; else key desktop.send2; fi
+_apart() { [ "$(desktop_of "$C")" != "$(desktop_of "$A")" ]; }
+_until _apart || _fail "mod-c stays on the desktop of mod-a"
+on_c() { state window ".keyboard.pane == \"$(wsctl list 2> /dev/null | jq -r --arg id "$C" '.desktops[].panes[] | select(.session_id == $id) | .pane_id')\""; }
+to_c() {
+  press "sidebar.session.$C"
+  onscreen "$C"
+  on_c
+}
+
+forget() {
+  local name tile
+  for name in "$@"; do
+    for tile in $(./attn tile ls | awk -v module="$name/" 'index($3, module) == 1 {print $1}'); do ./attn tile close "$tile" || :; done
+    ./attn module remove "$name" || :
+  done
+} > /dev/null 2>&1
+lab() {
+  trap 'forget drive-lab' EXIT
+  attn module push "$W/lab"
+  exits 0
+}
+open_lab() {
+  to_c
+  lab
+  attn module open drive-lab lab
+  exits 0
+  named "$LAB:version" "Version one"
+}
+planted() { ./attn seed plant "$@" --json 2> /dev/null | jq -r .id; }
+home_of() { ./attn module ls --json 2> /dev/null | jq -r --arg name "$1" '.modules[] | select(.name == $name) | .path // .folder'; }
+at_home() { FOLDER=$(home_of drive-lab); }
+pulled() {
+  COPY=$(folder)
+  attn module pull drive-lab --to "$COPY"
+  exits 0
+}
+edit() { sed -i.old "$2" "$1" && rm "$1.old"; }
+shown() { ./attn module show drive-lab 2> /dev/null | tr -s ' '; }
+owe() {
+  local id
+  setting queue_mode_enabled false
+  for id in $(wsctl list 2> /dev/null | jq -r '.sessions[] | select(.turn_snoozed_until) | .id'); do attn session unsnooze "$id"; done
+  for id in $(wsctl list 2> /dev/null | jq -r '.sessions[] | select(.turn_owed) | .id'); do wsctl send --json "{\"cmd\": \"settle_turn\", \"session_id\": \"$id\"}" > /dev/null; done
+  for id in "$@"; do
+    becomes null session "$id" '.turn_owed | if . then . else null end'
+    attn session snooze "$id" --until 1h
+    attn session unsnooze "$id"
+    becomes true session "$id" .turn_owed
+  done
+  setting queue_mode_enabled true
+}
+SIDE=tile.sidebar
+_has_no_state() { _bridge find "$(_target "$1")" && [ "$OUT" != null ] && ! _has_state "$1" "$2"; }
+is_not() { WITHIN=${WITHIN:-5} _until _has_no_state "$1" "$2" || _fail "$1 is still $2" "$OUT"; }
+example() { ./attn module push "examples/modules/$1" > /dev/null 2>&1 || _fail "the example $1 does not run"; }
+point() { bridge find "$(_target "$1")" | jq -r --argjson body "$(bridge find "$(_target "module.$TILE.body")" | jq .rect)" '.rect as $r | "\($r[0] + $r[2] / 2 - $body[0] | round),\($r[1] + $r[3] / 2 - $body[1] | round)"'; }
+left_of() { bridge find "$(_target "$1")" | jq '.rect[0] | round'; }
+surface_of() { ./attn surface ls 2> /dev/null | grep -F "$1" | grep -oE 'sf-[a-z0-9]{6}' | head -1; }
+close_surfaces() { for id in $(./attn surface ls 2> /dev/null | grep -oE '^sf-[a-z0-9]{6}'); do ./attn surface close "$id" > /dev/null 2>&1 || :; done; }
+form() {
+  trap close_surfaces EXIT
+  to_c
+  say "$C" "open the form"
+  becomes sf- surface_of "Deploy settings"
+  SF=$OUT
+  FORM=tile-surface-$SF/_surface.$SF
+  shows "$FORM/deploy.submit"
+}
+_order() { bridge tree | jq -r '[.. | objects | .key? // empty | capture("queue-turn\\.(?<id>[^.]+)\\.identity$").id] | join(" ")'; }
+
+drive "attn's own sidebar returns when modules are off or in desktop flow, and module commands name the setting that is off"
+  setting queue_mode_enabled true
+  setting sidebar.screen sessions/sessions
+  shows module.sidebar
+  setting modules_enabled false
+  hides module.sidebar
+  shows sidebar
+  attn module ls
+  exits 1
+  prints "(modules_enabled)"
+  attn settings set modules_enabled true
+  shows module.sidebar
+  setting queue_mode_enabled false
+  hides module.sidebar
+  shows sidebar
+  key ui.commandPalette
+  text "sessions"
+  shows palette.row.command:module-tile-sessions/sessions
+  hides palette.row.command:module-sidebar-sessions/sessions
+  key escape
+
+drive "The palette puts Sessions in the sidebar with the same agents in the same order, and puts attn's own sidebar back"
+  setting sidebar.screen ""
+  owe "$B" "$C" "$A"
+  becomes "$B $C $A" _order
+  pick "sessions sidebar" module-sidebar-sessions/sessions
+  shows module.sidebar
+  hides sidebar
+  becomes "$B $C $A" _order
+  becomes sessions/sessions ./attn settings get sidebar.screen
+  pick "attn's own sidebar" module-sidebar-sessions/sessions
+  shows sidebar
+  hides module.sidebar
+
+drive "The Sessions sidebar settles, snoozes and unsnoozes an agent from its row, and says what it did"
+  setting sidebar.screen sessions/sessions
+  owe "$B" "$A"
+  hover "$SIDE:queue.turns/$A"
+  press "$SIDE:queue-turn.$A.snooze"
+  key enter
+  becomes "20" session "$A" .turn_snoozed_until
+  hides "$SIDE:queue.turns/$A"
+  unfold "$SIDE:queue.agents-toggle"
+  hover "$SIDE:queue.groups/$A"
+  press "$SIDE:queue-snoozed.$A.unsnooze"
+  named "$SIDE:said" "Unsnoozed mod-a"
+  shows "$SIDE:queue.turns/$A"
+  hover "$SIDE:queue.turns/$A"
+  press "$SIDE:queue-turn.$A.settle"
+  named "$SIDE:said" "Settled mod-a"
+  becomes null session "$A" '.turn_owed | if . then . else null end'
+  shows "$SIDE:queue.groups/$A"
+  press "$SIDE:queue.agents-toggle"
+  hides "$SIDE:queue.groups/$A"
+
+drive "The filter, the chosen role, and a folded group of the Sessions sidebar are saved at the home, and return after the app and the daemon restart"
+  roles() {
+    run ./attn delegate roles "$@"
+    exits 0
+  }
+  [ "$(./attn delegate roles show --json 2> /dev/null | jq .revision)" != 0 ] || roles disable
+  WERE=$(./attn delegate roles show --json 2> /dev/null | jq .revision)
+  sidebar_back() {
+    for name in '["filter","text"]' '["view","roles"]' '["view","folded"]' '["lists","agents"]'; do ./attn module data remove sessions "$name" > /dev/null 2>&1; done
+    ./attn delegate roles rollback "$WERE" > /dev/null 2>&1
+    [ -z "${D:-}" ] || wsctl rm-session --id "$D" > /dev/null 2>&1
+  }
+  trap sidebar_back EXIT
+  roles add drive-role --name "Drive role" --description "Holds still" --instructions "Hold still." --agent claude --model default
+  roles enable
+  attn delegate --role drive-role --name mod-built --brief "Hold still" --cwd "$W"
+  exits 0
+  D=$(sed -n '/^{$/,/^}$/p' <<< "$OUT" | jq -r .session_id)
+  closes "$D"
+  settle "$D"
+  owe
+  setting sidebar.screen sessions/sessions
+  unfold "$SIDE:queue.agents-toggle"
+  shows "$SIDE:queue.groups/$D"
+  shows "$SIDE:queue.groups/$A"
+  press "$SIDE:queue.chip.other-roles"
+  hides "$SIDE:queue.role.sessions"
+  press "$SIDE:queue.role.other-roles"
+  hides "$SIDE:queue.groups/$D"
+  press "$SIDE:queue.filter.field.input"
+  text "mod-built"
+  attn module data get sessions '["filter","text"]'
+  prints mod-built
+  restart_daemon
+  relaunch
+  reads "$SIDE:queue.filter.field.input" "mod-built"
+  shows "$SIDE:queue.role.other-roles"
+  hides "$SIDE:queue.groups/$D"
+  press "$SIDE:queue.role.other-roles"
+  shows "$SIDE:queue.groups/$D"
+  hides "$SIDE:queue.role.sessions"
+
+drive "While a module screen fills the sidebar, the next and previous agent shortcuts follow its first list, and the agent list opens in the palette"
+  lab
+  setting sidebar.screen drive-lab/agents
+  owe "$C" "$A"
+  shows "$SIDE:agents/$A"
+  key session.goToDashboard
+  key session.next
+  onscreen "$A"
+  key session.next
+  onscreen "$B"
+  key session.next
+  onscreen "$C"
+  key session.prev
+  onscreen "$B"
+  key sidebar.agentList
+  named palette.dialog "Agents"
+  key escape
+  hides palette
+
+drive "While the Sessions sidebar is collapsed, the module's bar stands in for the attention queue bar"
+  setting sidebar.screen sessions/sessions
+  owe "$B" "$A"
+  key session.toggleSidebar
+  BAR=tile.titlebar.sessions:bar:sessions-bar
+  named "$BAR.pill" "2 waiting*"
+  hides queue-bar.pill
+  hover "$BAR.pill"
+  shows queue-bar.peek
+  press "$BAR.pill"
+  named palette.dialog "Agents"
+  key escape
+  hides palette
+  setting sidebar.screen ""
+  named queue-bar.pill "2 waiting*"
+  hides "$BAR.pill"
+  key session.toggleSidebar
+  shows sidebar
+
+drive "A screen for the title bar appears as soon as its module runs"
+  lab
+  holds titlebar "Lab mark here"
+  attn module remove drive-lab
+  omits titlebar "Lab mark here"
+
+drive "The palette puts a module screen on the shelf, and brings attn's own shelf back even after the module is gone"
+  lab
+  setting shelf.screen ""
+  press "sidebar.session.$A"
+  shows shelf.frame
+  pick "drive lab strip" module-shelf-drive-lab/strip
+  holds shelf.slot "Lab strip here"
+  hides shelf.frame
+  becomes drive-lab/strip ./attn settings get shelf.screen
+  attn module remove drive-lab
+  omits shelf.slot "Lab strip here"
+  shows shelf.frame
+  pick "attn's own shelf" shelf-own
+  becomes "[]" eval 'echo "[$(./attn settings get shelf.screen 2> /dev/null)]"'
+  key ui.commandPalette
+  text "attn's own shelf"
+  hides palette.row.command:shelf-own
+  key escape
+  hides palette
+
+drive "A user's new module opens in a tile at once, while an agent's new module opens only with attn module open without moving keyboard focus"
+  trap 'forget drive-made drive-mine' EXIT
+  to_c
+  attn module new drive-mine
+  prints "put drive-mine/drive-mine on desktop"
+  holds tile.tile-module-drive-mine-drive-mine.content drive-mine
+  say "$B" "make a module"
+  becomes "version 1" ./attn module ls
+  sees "$B" "drive-made: version 1 runs"
+  lacks "on desktop"
+  attn tile ls
+  prints tile-module-drive-mine
+  lacks tile-module-drive-made
+  forget drive-mine
+  attn module open drive-made
+  prints "put drive-made/drive-made on desktop"
+  shows tile.tile-module-drive-made-drive-made
+  on_c
+  attn module open drive-made
+  prints "shows drive-made/drive-made already"
+
+drive "Pushing a pulled copy runs it as a version while keeping what the user typed, and undo goes back to the version that ran before, or to any version"
+  open_lab
+  pulled
+  OLD=$(folder)
+  attn module pull drive-lab --to "$OLD"
+  press "$LAB:write.input"
+  text "half a note"
+  edit "$COPY/lab.luau" 's/Version one/Version two/'
+  attn module push "$COPY"
+  prints "drive-lab: version 2 runs now"
+  lacks "started: worker"
+  named "$LAB:version" "Version two"
+  reads "$LAB:write.input" "half a note"
+  edit "$COPY/lab.luau" 's/Version two/Version three/'
+  attn module push "$COPY"
+  prints "drive-lab: version 3 runs now"
+  named "$LAB:version" "Version three"
+  attn module push "$OLD"
+  exits 1
+  prints "changed since this folder was pulled"
+  attn module undo drive-lab
+  prints "drive-lab: version 2 runs"
+  named "$LAB:version" "Version two"
+  at_home
+  run cat "$FOLDER/lab.luau"
+  prints "Version two"
+  attn module undo drive-lab
+  named "$LAB:version" "Version one"
+  attn module undo drive-lab --to 3
+  named "$LAB:version" "Version three"
+  attn module undo drive-lab
+  named "$LAB:version" "Version one"
+
+drive "A push with a problem names the file and line of each problem, and changes nothing"
+  open_lab
+  at_home
+  pulled
+  edit "$COPY/lab.luau" 's/Version one/Version two/'
+  edit "$COPY/strip.luau" 's/^return {/retrn {/'
+  attn module push "$COPY"
+  exits 1
+  prints "strip.luau:2: "
+  edit "$COPY/strip.luau" 's/^retrn {/return {/'
+  edit "$COPY/module.toml" 's/^place = "shelf"/place = "cellar"/'
+  attn module push "$COPY"
+  exits 1
+  prints "screen.strip"
+  run cat "$FOLDER/lab.luau"
+  prints "Version one"
+  becomes "Versions: 1" shown
+  named "$LAB:version" "Version one"
+
+drive "Saving a file in a module's folder runs the change, and a save with a problem keeps the previous version and shows the problem above the screen"
+  open_lab
+  at_home
+  edit "$FOLDER/lab.luau" 's/Version one/Version two/'
+  named "$LAB:version" "Version two"
+  becomes "folder save running" shown
+  edit "$FOLDER/lab.luau" 's/^return {/retrn {/; s/Version two/Version three/'
+  named "$LAB.module.folder" "*lab.luau:*"
+  named "$LAB.module.folder.open" "lab.luau:*"
+  named "$LAB:version" "Version two"
+  becomes "Folder (lab.luau:" shown
+  prints "Changes: unapplied"
+  attn module undo drive-lab --to 2
+  prints "kept: the folder's files, as version 3"
+  hides "$LAB.module.folder"
+  attn module undo drive-lab --to 3
+  prints "lab.luau:"
+  edit "$FOLDER/lab.luau" 's/^retrn {/return {/'
+  named "$LAB:version" "Version three"
+  hides "$LAB.module.folder"
+
+drive "A module that needs a newer module API than attn has keeps its running version, and a push, attn module ls and the tile say to update attn"
+  open_lab
+  at_home
+  pulled
+  edit "$COPY/module.toml" 's/^title = "Drive lab"$/&\napi = 99/'
+  attn module push "$COPY"
+  exits 1
+  prints "Drive lab needs module API 99, but this attn supports "
+  edit "$FOLDER/module.toml" 's/^title = "Drive lab"$/&\napi = 99/'
+  named "$LAB.module.folder" "*Drive lab needs module API 99*update attn on the home's machine*"
+  edit "$FOLDER/lab.luau" 's/Version one/Version two/'
+  edit "$FOLDER/module.toml" 's/^api = 99$/api = 98/'
+  named "$LAB.module.folder" "*Drive lab needs module API 98*"
+  named "$LAB:version" "Version one"
+  attn module ls
+  prints "Drive lab needs module API 98"
+  edit "$FOLDER/module.toml" 's/^api = 98$/api = 1/'
+  named "$LAB:version" "Version two"
+  hides "$LAB.module.folder"
+
+drive "Changing a built-in module gives the profile its own version, and restore runs attn's version again"
+  to_c
+  attn module open sessions sessions
+  trap './attn module restore sessions > /dev/null 2>&1; ./attn tile close tile-module-sessions-sessions > /dev/null 2>&1' EXIT
+  named tile.tile-module-sessions-sessions "Sessions"
+  COPY=$(folder)
+  attn module pull sessions --to "$COPY"
+  edit "$COPY/module.toml" 's/^title *= *"Sessions"$/title = "Drive sessions"/'
+  attn module push "$COPY"
+  exits 0
+  named tile.tile-module-sessions-sessions "Drive sessions*"
+  attn module remove sessions
+  exits 1
+  prints "restore"
+  attn module restore sessions
+  prints "sessions: built in runs"
+  named tile.tile-module-sessions-sessions "Sessions*"
+
+drive "An error in a handler shows above the screen until the script is fixed, and attn module show gives the error, its line, and the warnings that no tile shows"
+  open_lab
+  press "$LAB:break"
+  named "$LAB.module.script" "runtime error: lab.luau:*"
+  becomes "Screen lab (line " shown
+  prints "attempt to index nil with 'text'"
+  press "$LAB.module.script.dismiss"
+  hides "$LAB.module.script"
+  press "$LAB:break"
+  shows "$LAB.module.script"
+  pulled
+  edit "$COPY/lab.luau" 's/store.read.value("notes", "none").text/"mended"/; s/key = "said"/color = "nosuch", key = "said"/'
+  attn module push "$COPY"
+  hides "$LAB.module.script"
+  press "$LAB:break"
+  named "$LAB:said" "mended"
+  hides "$LAB.module.script"
+  becomes "unknown colour nosuch" shown
+  prints "Warnings"
+  lacks "Problems"
+
+drive "What a person types in a screen is saved at the home, an agent's write shows at once, and only saved data lasts through a restart"
+  open_lab
+  press "$LAB:write.input"
+  text "from the person"
+  key enter
+  named "$LAB:note" "Note: from the person"
+  reads "$LAB:write.input" ""
+  becomes "from the person" ./attn module data get drive-lab '["notes", "first"]'
+  attn module data put drive-lab '["loose", "first"]' '"from an agent"'
+  exits 0
+  named "$LAB:loose" "Loose: from an agent"
+  attn module data put drive-lab '["nothing", "first"]' 1
+  exits 1
+  prints nothing
+  attn module data put drive-lab '["loose", "first"]' "{bad"
+  exits 1
+  restart_daemon
+  named "$LAB:note" "Note: from the person"
+  named "$LAB:loose" "Loose: nil"
+  attn module data get drive-lab '["loose", "first"]'
+  lacks "from an agent"
+  attn module data remove drive-lab '["notes", "first"]'
+  named "$LAB:note" "Note: nil"
+
+drive "A module, its data, and the chosen sidebar belong to one profile"
+  lab
+  setting sidebar.screen drive-lab/agents
+  MINE=$(bridge state '{"of": "profiles"}' | jq -r .selected)
+  OTHER=$(wsctl request --event profile_action_result --json '{"cmd": "profile_create", "request_id": "drive", "name": "Modules B"}' | jq -r .profile.id)
+  leave() {
+    forget drive-lab
+    wsctl request --event profile_action_result --json "$(jq -nc --arg id "$OTHER" '{cmd: "profile_delete", request_id: "drive", profile_id: $id, expected_revision: 1}')"
+  }
+  trap leave EXIT
+  attn module ls --profile "$OTHER"
+  prints sessions
+  lacks drive-lab
+  attn settings get sidebar.screen --profile "$OTHER"
+  exits 0
+  lacks drive-lab
+  attn module open drive-lab lab --profile "$OTHER"
+  exits 1
+  prints drive-lab
+  attn module data put drive-lab '["notes", "first"]' '"mine"' --profile "$MINE"
+  exits 0
+  attn module data get drive-lab '["notes", "first"]' --profile "$MINE"
+  prints mine
+  attn module push "$W/lab" --profile "$OTHER"
+  exits 0
+  attn module data get drive-lab '["notes", "first"]' --profile "$OTHER"
+  exits 0
+  lacks mine
+
+drive "A command refuses arguments of the wrong type before its program receives them, and a result of the wrong type ends as unknown"
+  lab
+  attn module run drive-lab find '{"text": 3}'
+  exits 1
+  prints "args.text must be a string"
+  attn module run drive-lab find '{}'
+  exits 1
+  prints "args.text is missing"
+  attn module run drive-lab lie
+  prints "lie of drive-lab: unknown"
+  prints "result.rows must be an integer"
+  attn module run drive-lab find '{"text": "moss"}'
+  prints '"found": "moss 2"'
+
+drive "Repeating a run id returns the saved result even after a restart, while a read-only command runs again"
+  lab
+  RUN_ID=drive-$RANDOM
+  attn module run drive-lab count --run "$RUN_ID"
+  prints '"rows": 1'
+  attn module run drive-lab count
+  prints '"rows": 2'
+  attn module run drive-lab count --run "$RUN_ID"
+  prints '"rows": 1'
+  attn module run drive-lab lie --run "$RUN_ID"
+  exits 1
+  prints "$RUN_ID was a run of command count"
+  attn module run drive-lab find '{"text": "moss"}' --run "$RUN_ID-find"
+  prints '"found": "moss 3"'
+  attn module run drive-lab find '{"text": "moss"}' --run "$RUN_ID-find"
+  prints '"found": "moss 4"'
+  restart_daemon
+  attn module run drive-lab count --run "$RUN_ID"
+  prints '"rows": 1'
+
+drive "A stopped program stays stopped through a push and a restart, and its tile offers Start"
+  open_lab
+  becomes running ./attn module programs drive-lab
+  press "$LAB:count"
+  named "$LAB:said" "count: ok 1"
+  attn module stop drive-lab
+  named "$LAB.module.programs" "worker stopped"
+  attn module run drive-lab count
+  exits 1
+  prints "is not running"
+  pulled
+  edit "$COPY/worker.py" 's/^rows = 0/rows = 100/'
+  attn module push "$COPY"
+  prints "not running: attn module start drive-lab worker"
+  restart_daemon
+  becomes stopped ./attn module programs drive-lab
+  shows "$LAB.module.programs"
+  press "$LAB.module.programs.start"
+  hides "$LAB.module.programs"
+  press "$LAB:count"
+  named "$LAB:said" "count: ok 101"
+  attn module stop drive-lab
+  shows "$LAB.module.programs"
+  key escape
+  key r
+  hides "$LAB.module.programs"
+  becomes running ./attn module programs drive-lab
+
+drive "A push that changes a program's file restarts the program"
+  lab
+  attn module run drive-lab count
+  prints '"rows": 1'
+  pulled
+  edit "$COPY/worker.py" 's/^rows = 0/rows = 100/'
+  attn module push "$COPY"
+  prints "started: worker"
+  becomes '"rows": 10' ./attn module run drive-lab count
+
+drive "When a program exits, its open run ends as unknown, and attn starts the program again"
+  lab
+  becomes running ./attn module programs drive-lab
+  attn module run drive-lab count
+  prints '"rows": 1'
+  attn module run drive-lab die
+  prints "die of drive-lab: unknown"
+  becomes '"rows": 1' ./attn module run drive-lab count
+  becomes '"restarts": 1' ./attn module programs drive-lab --json
+
+drive "A program that runs only while its module is shown starts when its tile comes on screen"
+  to_c
+  mkdir "$W/timed"
+  printf '%s\n' 'name = "drive-timed"' 'title = "Drive timed"' '[screen.timed]' 'script = "timed.luau"' 'place = "tile"' '[data.seen]' '[program.tick]' 'run = ["python3", "tick.py"]' 'every = "1s"' 'when = "shown"' > "$W/timed/module.toml"
+  echo 'print("{\"put\": [\"seen\", \"last\"], \"value\": \"ticked\"}")' > "$W/timed/tick.py"
+  printf '%s\n' 'local ui, store = require("@rune/ui"), require("@attn/store")' 'return { render = function() return ui.text("It " .. (store.read.value("seen", "last") or "waits"), { key = "seen" }) end }' > "$W/timed/timed.luau"
+  trap 'forget drive-timed' EXIT
+  attn module push "$W/timed"
+  exits 0
+  becomes '"state": "waiting"' ./attn module programs drive-timed --json
+  lacks next_start_at
+  attn module data get drive-timed '["seen", "last"]'
+  lacks ticked
+  attn module open drive-timed
+  holds tile.tile-module-drive-timed-timed "It ticked"
+  becomes next_start_at ./attn module programs drive-timed --json
+
+drive "A module's screen lists the seeds of one plot and follows the garden, and its program searches the same profile's garden with attn"
+  to_c
+  PLOT=$(planted "Autumn work $RANDOM")
+  FIRST=$(planted "Plant the bulbs" --part-of "$PLOT")
+  OTHER=$(planted "Plant the hedge")
+  mkdir -p "$W/beds"
+  printf '%s\n' 'name = "drive-beds"' 'title = "Drive beds"' '[screen.beds]' 'script = "beds.luau"' 'place = "tile"' '[program.finder]' 'run = ["python3", "-u", "finder.py"]' 'when = "on-call"' '[command.find]' 'program = "finder"' 'read_only = true' 'args = { text = "string" }' 'result = { found = "string" }' > "$W/beds/module.toml"
+  cat > "$W/beds/beds.luau" <<J
+local ui, from_attn = require("@rune/ui"), require("@attn/store").of("attn")
+return { render = function()
+	local found, titles = from_attn.read.seeds({ plot = "$PLOT" }), {}
+	for _, seed in (if found then found.seeds else {}) do table.insert(titles, seed.title) end
+	table.sort(titles)
+	return ui.text("In the plot: " .. table.concat(titles, ", "), { key = "found" })
+end }
+J
+  cat > "$W/beds/finder.py" <<'J'
+import json, os, subprocess, sys
+for line in sys.stdin:
+    asked = json.loads(line)
+    search = ["attn", "seed", "search", asked["args"]["text"], "--profile", os.environ["ATTN_MODULE_PROFILE"], "--json"]
+    found = subprocess.run(search, capture_output=True, text=True)
+    print(json.dumps({"run": asked["run"], "outcome": "ok", "result": {"found": found.stdout + found.stderr}}))
+J
+  trap 'forget drive-beds' EXIT
+  attn module push "$W/beds"
+  exits 0
+  attn module open drive-beds
+  holds tile.tile-module-drive-beds-beds "In the plot: Plant the bulbs"
+  planted "Water the ferns" --part-of "$PLOT" > /dev/null
+  holds tile.tile-module-drive-beds-beds "In the plot: Plant the bulbs, Water the ferns"
+  attn module run drive-beds find '{"text": "Plant the hedge"}'
+  prints "$OTHER"
+
+drive "The palette offers a module's titled command that needs no arguments, and a notice gives its result"
+  lab
+  key ui.commandPalette
+  text "drive lab"
+  shows palette.row.command:module-command-drive-lab/count
+  hides palette.row.command:module-command-drive-lab/find
+  key escape
+  pick "count the rows" module-command-drive-lab/count
+  named notice.text "Count the rows: rows 1"
+
+drive "A titled command from the palette runs for the active tile of its module, else for the module's only tile on the desktop, and for no tile when the desktop has several"
+  open_lab
+  asks_which() { pick "say which tile" module-command-drive-lab/where; }
+  asks_which
+  named notice.text "Say which tile: tile */tile-module-drive-lab-lab"
+  attn module open drive-lab agents
+  exits 0
+  becomes drive-lab/agents ./attn tile ls
+  on_c
+  asks_which
+  named notice.text "Say which tile: tile none"
+  press "sidebar.tile.$(desktop_of "$C").tile-module-drive-lab-agents"
+  state window '.keyboard.pane == "tile-module-drive-lab-agents"'
+  asks_which
+  named notice.text "Say which tile: tile */tile-module-drive-lab-agents"
+
+drive "Everyone who waits for a tile's event gets its value, and a wait ends by itself at its time limit"
+  open_lab
+  attn tile show "$TILE"
+  prints 'found  event  {"text":"string"}'
+  for at in 1 2; do
+    ./attn tile wait "$TILE" found > "$W/wait.$at" 2>&1 &
+  done
+  heard() { ./attn module run drive-lab find '{"text": "moss"}' > /dev/null 2>&1; cat "$W/wait.1" "$W/wait.2" | grep -c '"text": *"moss"'; }
+  becomes 2 heard
+  wait
+  attn tile wait "$TILE" found --timeout 1
+  exits 124
+
+drive "Escape closes an open menu first and leaves the tile next, and Enter goes back into the screen"
+  open_lab
+  press "$LAB:more"
+  is "$LAB:menu.one" focused
+  key escape
+  named "$LAB:said" "menu closed"
+  press "$LAB:more"
+  key down
+  key enter
+  named "$LAB:said" "picked two"
+  press "$LAB:write.input"
+  is "$LAB:write.input" focused
+  key escape
+  is_not "$LAB:write.input" focused
+  key enter
+  is "$LAB:write.input" focused
+
+drive "A screen can fill the window, and Escape puts it back in its tile"
+  open_lab
+  holds window "Open mod-c"
+  press "$LAB:fill"
+  shows module.fill
+  omits window "Open mod-c"
+  shows "$LAB:version"
+  is "$LAB:write.input" focused
+  key escape
+  is_not "$LAB:write.input" focused
+  shows module.fill
+  key escape
+  hides module.fill
+  holds window "Open mod-c"
+  shows "$LAB:version"
+
+drive "An ask drawn inside a module screen can be answered there"
+  to_c
+  printf ':::question\nWhich tree?\n- [ ] Pine\n- [ ] Rowan\n:::\n' > "$W/ask.md"
+  attn ask --file "$W/ask.md" --session "$C"
+  ASK=$(id_in 'a-[a-z0-9]{6}')
+  mkdir "$W/asker"
+  printf '%s\n' 'name = "drive-asker"' 'title = "Drive asker"' '[screen.asker]' 'script = "asker.luau"' 'place = "tile"' > "$W/asker/module.toml"
+  echo "return { render = function() return require(\"@rune/ui\").ask({ key = \"ask\", ask = \"$ASK\" }) end }" > "$W/asker/asker.luau"
+  trap 'forget drive-asker; ./attn ask close "$ASK" -m drive --session "$C" > /dev/null 2>&1 || :' EXIT
+  attn module push "$W/asker"
+  exits 0
+  attn module open drive-asker
+  press "tile.tile-module-drive-asker-asker:ask/$ASK.asks.q.q1.choice.1"
+  sees "$C" "Rowan"
+
+drive "An agent can take a picture of a screen and press it while the user keeps keyboard focus, but only on the desktop the user is on"
+  open_lab
+  on_c
+  attn surface shot drive-lab/lab --to "$W/lab.png"
+  exits 0
+  run file "$W/lab.png"
+  prints "PNG image data"
+  COUNT=$(point "$LAB:count")
+  attn surface press drive-lab/lab --at "$COUNT"
+  named "$LAB:said" "count: ok 1"
+  on_c
+  press "sidebar.session.$A"
+  onscreen "$A"
+  attn surface press drive-lab/lab --at "$COUNT"
+  exits 1
+  prints "attn draws only the tiles of the desktop the user is on"
+  attn surface shot drive-lab/lab --to "$W/other.png"
+  exits 1
+  gone "$W/other.png"
+
+drive "The user's press on a module's button messages an agent in the module's name, and an agent's press sends nothing"
+  open_lab
+  TELL=$(point "$LAB:tell")
+  attn surface press drive-lab/lab --at "$TELL"
+  exits 0
+  named "$LAB:said" "agent.message: refused*"
+  attn agent inbox --session "$B"
+  lacks "Water the ferns"
+  press "$LAB:tell"
+  named "$LAB:said" "agent.message: ok*"
+  sees "$B" "Drive lab"
+  sees "$B" "Water the ferns"
+
+drive "The Board opens only while its setting is on, and a board made there stays while the setting is off"
+  trap 'forget draw; ./attn module data remove draw "[\"boards\"]" > /dev/null 2>&1' EXIT
+  to_c
+  setting board_enabled false
+  attn module open draw board
+  exits 1
+  prints board_enabled
+  setting board_enabled true
+  attn module open draw board
+  exits 0
+  press "tile.tile-module-draw-board:first"
+  named "tile.tile-module-draw-board:boards" "My first board*"
+  setting board_enabled false
+  attn module open draw board
+  exits 1
+  setting board_enabled true
+  attn module open draw board
+  exits 0
+  named "tile.tile-module-draw-board:boards" "My first board*"
+
+drive "Undo on the Board takes back what the user drew, but not what an agent added or changed since"
+  trap 'forget draw; for name in boards items last; do ./attn module data remove draw "[\"$name\"]"; done > /dev/null 2>&1' EXIT
+  to_c
+  setting board_enabled true
+  attn module open draw board
+  exits 0
+  BOARD=tile.tile-module-draw-board
+  press "$BOARD:first"
+  drawn() { ./attn module data get draw '["items","my-first-board"]' --json 2> /dev/null | jq -c '.value // {} | with_entries(.value |= (.text // "")) | to_entries | map("\(.key):\(.value)") | sort'; }
+  put() { ./attn module data put draw "[\"items\",\"my-first-board\",\"$1\"]" "$2" > /dev/null 2>&1; }
+  press "$BOARD:tool-box"
+  drag "$BOARD:sheet" 160 80
+  becomes '["box-1:"]' drawn
+  press "$BOARD:tool-box"
+  drag "$BOARD:sheet" -160 -80
+  becomes '["box-1:","box-2:"]' drawn
+  put plan '{"type": "box", "x": 0, "y": 200, "w": 160, "h": 80, "text": "from the agent"}'
+  put box-1 '{"type": "box", "x": 0, "y": 0, "w": 160, "h": 80, "text": "changed"}'
+  becomes '["box-1:changed","box-2:","plan:from the agent"]' drawn
+  press "$BOARD:undo"
+  becomes '["box-1:changed","plan:from the agent"]' drawn
+  press "$BOARD:undo"
+  holds "$BOARD" "Left as it is, changed since: box-1"
+  becomes '["box-1:changed","plan:from the agent"]' drawn
+
+drive "An agent takes a picture of a screen that is scrolled out of view and presses it, but that press cannot move the user's window"
+  open_lab
+  COUNT=$(point "$LAB:count")
+  LEAVE=$(point "$LAB:home")
+  trap 'forget drive-lab; widen' EXIT
+  _bridge set_window_bounds '{"logicalBounds": {"x": 0, "y": 0, "width": 800, "height": 1000}}'
+  to_c
+  attn surface shot drive-lab/lab --to "$W/lab.png"
+  exits 0
+  attn surface press drive-lab/lab --at "$COUNT"
+  exits 0
+  attn surface press drive-lab/lab --at "$LEAVE"
+  exits 0
+  on_c
+  widen
+  named "$LAB:said" "session.goToDashboard: refused The person does not see this screen*"
+  attn module run drive-lab count
+  prints '"rows": 2'
+  press "$LAB:home"
+  state window '.view == "Desktop" and (.current_desktop | endswith("/home"))'
+
+drive "An agent's form opens beside its session, and what the user sends arrives as the user's message"
+  form
+  press "$FORM/env.opt.1"
+  is "$FORM/env.opt.1" checked
+  _bridge type "$(jq -nc --arg name "$FORM/tag" '{target: {role: "text-input", name: $name}, text: "v9-drive"}')"
+  press "$FORM/deploy.submit"
+  sees "$C" 'The user submitted "Deploy settings"'
+  prints 'env = "production"'
+  prints 'tag = "v9-drive"'
+  attn surface read "$SF"
+  prints '"tag":"v9-drive"'
+  attn surface close "$SF"
+  hides "tile.tile-surface-$SF"
+  attn surface ls
+  prints "no open surfaces"
+
+drive "An agent steps through a surface with keys, and the message says that the agent sent it"
+  trap close_surfaces EXIT
+  to_c
+  attn surface open "$W/steps.json" --session "$C" --no-focus
+  SF=$(id_in 'sf-[a-z0-9]{6}')
+  shows "tile.tile-surface-$SF"
+  on_c
+  attn surface press "$SF" 2 Enter s --session "$A"
+  exits 0
+  lacks missed
+  attn surface press "$SF" Enter --session "$A"
+  sees "$C" 'Agent mod-a submitted "Trips"'
+  attn surface press "$SF" x --session "$A"
+  prints "missed: x"
+
+drive "A surface linked from an open ask outlives its tile, appears beside the question, and closes when the ask closes"
+  form
+  sed "s/SURFACE/$SF/" > "$W/ask.md" <<'J'
+[The form](attn://surface/SURFACE)
+
+:::question
+Ready to deploy?
+- [ ] Yes
+- [ ] No
+:::
+J
+  say "$C" "link the form"
+  sees "$C" "Asked a-"
+  ASK=$(grep -oE 'Asked a-[a-z0-9]{6}' <<< "$OUT" | tail -1 | cut -c7-)
+  press "tile.tile-surface-$SF.close"
+  hides "tile.tile-surface-$SF"
+  attn surface ls
+  prints "$SF"
+  press titlebar.asks
+  press "attn://surface/$SF"
+  shows "$ASK-surface-$SF/_surface.$SF/deploy.submit"
+  attn ask close "$ASK" -m "drive" --session "$C"
+  exits 0
+  becomes "no open surfaces" ./attn surface ls
+  key escape
+  hides asks.frame
+
+drive "Closing a surface's tile closes the surface, and so does closing its session"
+  form
+  press "tile.tile-surface-$SF.close"
+  becomes "no open surfaces" ./attn surface ls
+  D=$(agent mod-d "$W")
+  attn surface open "$W/form.json" --session "$D"
+  SF=$(id_in 'sf-[a-z0-9]{6}')
+  attn surface ls
+  prints "$SF"
+  wsctl rm-session --id "$D"
+  becomes "no open surfaces" ./attn surface ls
+
+drive "A script that streams a surface receives each press, updates the surface, and learns when the surface closes"
+  trap close_surfaces EXIT
+  to_c
+  mkfifo "$W/lines"
+  ./attn surface open --session "$C" < "$W/lines" > "$W/heard" 2>&1 &
+  exec 7> "$W/lines"
+  echo '{"hello": 1}' >&7
+  echo '{"surface": "main", "title": "Live drive", "nodes": [{"id": "go", "k": "button", "p": {"label": "Go on", "actions": {"press": "go"}}}]}' >&7
+  becomes '"kinds":[' cat "$W/heard"
+  becomes sf- surface_of "Live drive"
+  SF=$OUT
+  press "tile-surface-$SF/_surface.$SF/go"
+  becomes '"command":"go"' cat "$W/heard"
+  lacks '"agent"'
+  RUN_ID=$(jq -r 'select(.run) | .run' "$W/heard")
+  echo "{\"run\": \"$RUN_ID\", \"outcome\": \"ok\"}" >&7
+  echo '{"surface": "main", "nodes": [{"id": "done", "k": "text", "p": {"text": "All done"}}]}' >&7
+  named "tile-surface-$SF/_surface.$SF/done" "All done"
+  attn surface close "$SF"
+  becomes '{"closed":"' cat "$W/heard"
+  exec 7>&-
+  wait
+
+drive "Outside a session, attn surface open prints the surface as text, and while modules are off a session cannot open one"
+  setting modules_enabled false
+  attn surface open "$W/form.json"
+  exits 0
+  prints "2. ( ) production"
+  prints "(Send it)"
+  attn surface open "$W/form.json" --session "$C"
+  exits 1
+  prints modules_enabled
+
+drive "The example file browser and table viewer open a table by its name, follow the file, and tell an agent what is selected"
+  to_c
+  example files
+  example table
+  trap 'forget files table' EXIT
+  mkdir "$W/tables"
+  printf 'city,trees\nRome,41\nOslo,97\n' > "$W/tables/zinc.csv"
+  echo note > "$W/tables/aside.txt"
+  attn module open files
+  FILES=tile-module-files-browser
+  attn tile call "$FILES" look "{\"folder\": \"$W/tables\"}"
+  prints zinc.csv
+  holds "tile.$FILES" aside.txt
+  press "sidebar.tile.$(desktop_of "$C").$FILES"
+  key down
+  becomes aside.txt ./attn tile call "$FILES" selected
+  key down
+  becomes zinc.csv ./attn tile call "$FILES" selected
+  key enter
+  becomes "table/viewer zinc.csv" ./attn tile ls
+  TABLE=$(id_in 'tile-[^ ]*table[^ ]*')
+  named "tile.$TABLE" zinc.csv
+  holds "tile.$TABLE" 97
+  echo "Bergen,12" >> "$W/tables/zinc.csv"
+  holds "tile.$TABLE" Bergen
+  mv "$W/tables/zinc.csv" "$W/tables/plum.csv"
+  holds "tile.$TABLE" "zinc.csv is gone."
+  attn open "$W/tables/plum.csv" --session "$C"
+  exits 0
+  becomes "table/viewer plum.csv" ./attn tile ls
+
+drive "A card dragged on the example board, or moved by an agent's keys, stays where it was put after a restart"
+  to_c
+  example board
+  trap 'forget board' EXIT
+  attn module data remove board '["columns", "order"]'
+  attn module open board
+  BOARD=tile.tile-module-board-board
+  column() { ./attn module data get board '["columns", "order"]' --json 2> /dev/null | jq -c ".value[$1]"; }
+  shows "$BOARD:c-4"
+  attn surface press board/board Shift+Right
+  becomes '["c-1","c-4","c-5"]' column 1
+  drag "$BOARD:c-2" "$(($(left_of "$BOARD:col-2") - $(left_of "$BOARD:col-1")))" 0
+  becomes '["c-2","c-1","c-4","c-5"]' column 1
+  restart_daemon
+  relaunch
+  to_c
+  becomes '["c-2","c-1","c-4","c-5"]' column 1
+  holds "$BOARD:col-2" "Sketch the tile"
+
+drive "A program draws the example Kanban board, where an agent's command, the user's typing, and a drag change the same cards"
+  to_c
+  example kanban
+  trap 'forget kanban' EXIT
+  attn module open kanban
+  CARDS=tile-module-kanban-board/kanban.board
+  lane_of() { ./attn module data get kanban '["cards"]' --json 2> /dev/null | jq -r --arg title "$1" '.value | to_entries[] | select(.value.title == $title) | "\(.key) in \(.value.lane)"'; }
+  attn module run kanban add '{"lane": "todo", "text": "From an agent"}'
+  prints "add of kanban: ok"
+  attn module run kanban move '{"card": "nobody", "lane": "todo"}'
+  prints "move of kanban: refused"
+  becomes "in todo" lane_of "From an agent"
+  CARD=${OUT%% *}
+  holds "$CARDS/$CARD" "From an agent"
+  _bridge type "$(jq -nc --arg name "$CARDS/doing.new" '{target: {role: "text-input", name: $name}, text: "From the user"}')"
+  key enter
+  becomes "in doing" lane_of "From the user"
+  drag "$CARDS/$CARD.title" "$(($(left_of "$CARDS/done.new") - $(left_of "$CARDS/$CARD.title")))" 0
+  becomes "$CARD in done" lane_of "From an agent"
+
+drive "A chat card draws a module screen for its seed in the agent's chat, and falls back to its line of text once the module is gone"
+  setting chat_agents_enabled true
+  mkdir "$W/card"
+  printf '%s\n' 'name = "drive-card"' 'title = "Drive card"' '[screen.card]' 'script = "card.luau"' 'place = "chat"' > "$W/card/module.toml"
+  cat > "$W/card/card.luau" <<'J'
+local ui = require("@rune/ui")
+local from_attn = require("@attn/store").of("attn").read
+local attn = require("@attn/attn")
+return { render = function()
+	local answer = from_attn.seed((attn.subject() or {}).seed or "")
+	return if answer and answer.seed then ui.text("Card of " .. answer.seed.title, { key = "title" }) else nil
+end }
+J
+  CHAT=
+  trap 'forget drive-card; wsctl rm-session --id "$CHAT" > /dev/null 2>&1 || :' EXIT
+  attn module push "$W/card"
+  exits 0
+  OUT=$(wsctl add-session --label mod-chat --cwd "$W" --agent claude --chat 2>&1)
+  CHAT=$(id_in '[0-9a-f]{8}-[0-9a-f-]{27}')
+  closes "$CHAT"
+  TITLE="Moss $RANDOM"
+  attn seed plant "$TITLE"
+  SEED=$(id_in 's-[a-z0-9]{6}')
+  place() { run env ATTN_INSIDE_APP=1 "ATTN_TERMINAL_ID=chat/$CHAT" ./attn chat place "$@"; }
+  place drive-card/card --subject '{"seed": "s-zzzzzz"}' --text "Nothing"
+  exits 1
+  prints "no seed s-zzzzzz"
+  place drive-card/card --subject "{\"seed\": \"$SEED\"}" --text "The line of the card"
+  exits 0
+  ROW="chat.$CHAT.$(id_in 'card/[A-Z0-9]+')"
+  press "sidebar.session.$CHAT"
+  holds "$ROW" "Card of $TITLE"
+  omits "$ROW" "The line of the card"
+  attn module remove drive-card
+  holds "$ROW" "The line of the card"
