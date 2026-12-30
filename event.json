@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Rust testworld outposts cannot pair on macOS: 7 tests fail",
+  "at": "2026-12-30T23:21:58.844Z",
+  "fixesBug": "f12c3d3d9563103aec88023ff8b07fe79f6354aa"
+}
