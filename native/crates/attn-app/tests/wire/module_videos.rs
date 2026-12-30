@@ -122,7 +122,7 @@ fn only_a_video_of_a_screen_reaches_the_systems_app_whoever_presses() {
         });
         assert_eq!(answer.expect("the window answers")["success"], true);
     };
-    let places = [("", "/far"), (r#", machine = "box""#, "/brought")];
+    let places = [(None, "/far"), (Some("box"), "/brought")];
     let files = [
         ("clip.mp4", true),
         ("clip.webm", true),
@@ -131,6 +131,7 @@ fn only_a_video_of_a_screen_reaches_the_systems_app_whoever_presses() {
         ("app.dmg", false),
         ("page.html", false),
     ];
+    const DEFAULT_CLIP: &str = r#""/far/clip.mp4""#;
     for (machine, folder) in places {
         for by_agent in [false, true] {
             for (name, is_video) in files {
@@ -138,10 +139,17 @@ fn only_a_video_of_a_screen_reaches_the_systems_app_whoever_presses() {
                 world.daemon.on_file_open(|_| Ok(b"\0packed".to_vec()));
                 let mut shows = clips(2);
                 let source = shows.files.get_mut("player.luau").unwrap();
-                *source = source.replace(
-                    r#"path = "/far/clip.mp4""#,
-                    &format!(r#"path = "/far/{name}"{machine}"#),
+                let replacement = match machine {
+                    None => format!(r#""/far/{name}""#),
+                    Some(host) => {
+                        format!(r#"{{ attn = "file", path = "/far/{name}", machine = "{host}" }}"#)
+                    }
+                };
+                assert!(
+                    source.contains(DEFAULT_CLIP),
+                    "player.luau no longer contains {DEFAULT_CLIP}"
                 );
+                *source = source.replace(DEFAULT_CLIP, &replacement);
                 world.daemon.emit(shows);
                 world.settle();
                 press(&mut world, by_agent);

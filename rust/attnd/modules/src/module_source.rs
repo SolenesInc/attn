@@ -1127,7 +1127,7 @@ impl Daemon {
         let raw_subject = subject.text();
         let stamped = if !raw_subject.is_empty() && raw_subject != "null" {
             if let Ok(mut parsed) = decode_value(raw_subject.as_bytes())
-                && stamp_untyped(&mut parsed, &self.store.machine_id())
+                && stamp_untyped(&mut parsed, self.store.machine_id())
             {
                 Some(parsed.to_string())
             } else {
