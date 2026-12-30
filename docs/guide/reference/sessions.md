@@ -199,10 +199,33 @@ scrolling sooner. Scroll inside the draft to edit earlier lines.
 - **Dividers.** Type `---`, `***` or `___` on its own line and press
   Space, Shift+Enter or Enter. The cursor moves below the divider.
 
-When a run fails or is stopped, or the agent cannot start or ends before reading
-your message, any message of yours that no agent read leaves the chat and comes
-back to the message box, with its pictures. If you typed something since, the
-message goes before it. Send the message again when you are ready.
+When a run stops or fails before the agent reads your message, or going back
+fails, any unread message of yours leaves the chat and comes back to the
+message box, with its pictures. If you typed something since, the returned
+message goes before it. Send it again when you are ready.
+
+### Failures and stops
+
+When a run fails, a card in the chat says what went wrong, with buttons for any
+fix that applies (such as choosing another model, signing in, connecting,
+compacting, or installing) and **Details** when the error is folded. When the
+card scrolls out of sight, a bar above the message box shows the same failure.
+Dismiss it with **×** or Esc to fold the card into a one-line row that still
+opens to the error when details are available.
+
+A press that did not work (such as sending, stopping, continuing, compacting,
+going back, attaching a file, or answering an approval), or a model, effort, or
+permission-mode choice that fails after it is accepted, shows a bar above the
+message box.
+
+A chat resting on a failed run shows as failed in the sidebar and in Home's
+**Failed** group until you dismiss it, send a new message, or compact a full
+conversation. A chat resting on a failed model, effort, or permission-mode
+choice shows as failed until you dismiss it or make a newer choice.
+
+While a turn is stopping, the status line counts up with **Stopping**. After you
+stop a turn, **Continue** lets the agent go on. After a failed run, send a
+message instead.
 
 ### Chat settings
 

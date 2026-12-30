@@ -625,12 +625,15 @@ enum HomeGatewayChatFailureKind {
   failure_unknown: "unknown",
 }
 
+// Required on the wire by api 58+ phone clients (submit_result.failure) and api 45+
+// chat_result.failure clients. No phone app renders these steps or Retry.
 enum HomeGatewayChatFailureStep {
   sign_in, connect, wait, switch_model, choose_model, compact, restart, install, retry, details,
   step_unknown: "unknown",
 }
 
-// As main.tsp's ChatFailure.
+// As main.tsp's ChatFailure. Api 58+ phones word every kind themselves. Api 45–57
+// phones display text on chat end rows, and api 58+ phone clients require text and steps.
 model HomeGatewayChatFailure {
   kind: HomeGatewayChatFailureKind;
   text: string;

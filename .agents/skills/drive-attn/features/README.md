@@ -334,6 +334,7 @@ HEAD.
 - [Ledger](ledger.md) (both): Browse every live and closed session like a chat history, resume a closed session as itself, and keep or forget its conversation.
 - [Usage and cost](usage.md) (people): Track tokens, cost, and context-window usage for each session.
 - [Harnesses](harnesses.md) (people): Run Claude Code, Codex, and other coding agents as they are, in a terminal or a chat, and add more harnesses with plugins.
+- [Chat failures and stops](chat-failures.md) (people): See why a chat run, press, or pick failed, stop and continue a run, and get unread messages back in the message box on desktop and phone.
 - [Shared Codex](shared-codex.md) (people): Run Codex sessions on one shared app-server that attn keeps updated and restarts.
 
 ### Attention

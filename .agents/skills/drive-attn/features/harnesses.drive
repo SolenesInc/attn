@@ -363,26 +363,6 @@ drive "A chat moves to another harness when its reply ends, and back, and the ne
   becomes "was told: " answers
   prints "the word is heron"
 
-drive "Words sent to a working chat steer it, and stopping it brings them back"
-  chat steered "$W"
-  tell "hold first"
-  says "holding first"
-  holds "$T.status" "Working"
-  named "$T.send" Steer
-  text "only the last one"
-  key enter
-  holds "$T.queue_tray" "Steering"
-  holds "$T.queue_tray" "only the last one"
-  key escape
-  says "Ada interrupted"
-  holds "$T.composer" "only the last one"
-  hides "$T.queue_tray"
-  key mod+a
-  key backspace
-  shows "$T.continue"
-  key mod+enter
-  hides "$T.continue"
-
 drive "Words queued behind a run go when it ends"
   chat queued "$W" agy
   tell "until $W/enough"
@@ -395,17 +375,6 @@ drive "Words queued behind a run go when it ends"
   lacks "after that"
   touch "$W/enough"
   becomes "done, turn, after that, you said: after that" rows '[.rows[] | select(._tag != "call") | .text // ._tag] | join(", ")'
-
-drive "A stop names the words it took back"
-  chat stopped "$W"
-  request '{"cmd": "chat_send", "text": "hold on"}'
-  prints '"success": true'
-  says "holding on"
-  request '{"cmd": "chat_send", "request_id": "more", "text": "more words"}'
-  holds "$T.queue_tray" "more words"
-  request '{"cmd": "chat_stop", "request_id": "the-stop"}'
-  says "Ada interrupted"
-  [ "$(rows '.rows[] | select(.event == "interrupted") | .requestId + " " + .withdrawn[0].text')" = "the-stop more words" ] || _fail "the stop does not name the words" "$(cat "$W/rows.json")"
 
 drive "The keys on a waiting call's card allow it once, and Escape refuses it"
   asks_chat cards "$W"
@@ -618,26 +587,6 @@ drive "The palette asks a chat to compact itself"
   says "you said: first"
   pick "compact this chat" chat-compact
   says "you said: /compact"
-
-drive "An agent that does not start leaves a card that can be dismissed, and the next message goes on once it can"
-  chat fails "$W"
-  cp "$MOCKS/mockClaudeChat.mjs" "$W/gone.mjs"
-  setting claude_chat_executable "$W/gone.mjs"
-  mv "$W/gone.mjs" "$W/moved.mjs"
-  tell hello
-  says "Agent did not start"
-  F="$T.failed.$(rows '[.rows[] | select(._tag == "end") | .id] | last')"
-  shows "$F.card"
-  press "$F.details"
-  shows "$F.error"
-  press "$F.dismiss"
-  hides "$F.card"
-  press "$F.fold"
-  shows "$F.error"
-  attn settings set claude_chat_executable ""
-  tell again
-  says "you said: again"
-  hides "$F.card"
 
 drive "An edited message begins a branch, and the one that was left stays and goes on"
   chat branches "$W"

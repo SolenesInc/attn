@@ -14295,20 +14295,21 @@ enum ChatFailureKind {
   failure_unknown: "unknown",
 }
 
-// What a person can do about a failure.
+// Kept on the wire for Home Gateway phone clients (submit_result.failure on api 58+
+// and chat_result.failure on api 45+). Neither desktop nor phone UI renders steps or Retry.
 enum ChatFailureStep {
   sign_in, connect, switch_model, choose_model, compact, install, retry, details,
 }
 
-// Why an agent run, a chat task or a chat request ended without success. A
-// screen that does not know the kind shows text and details.
+// Why an agent run, a chat task or a chat request ended without success. Desktop and
+// api 58+ phones word every kind themselves. Api 45–57 phones display text on chat end rows.
 model ChatFailure {
   kind: ChatFailureKind;
-  // The kind as a sentence.
+  // The kind as a sentence. Displayed by Home Gateway api 45–57 phones on chat end rows.
   text: string;
   // What the agent or attn said, as it said it.
   details?: string;
-  // The main step first.
+  // Required on the wire by Home Gateway api 58+ phone clients. Unused by desktop and phone UI.
   steps: ChatFailureStep[];
   // The model it happened with, by the id that the chat chose it by, such as
   // opencode-go/glm-5.3.

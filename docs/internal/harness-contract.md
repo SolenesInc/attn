@@ -51,27 +51,38 @@ it.
 A chat run that ends without success carries a *chat failure*, `Failure` in
 `rust/attn-harness/src/chatlog/failure.rs`. The log stores its kind, the raw
 details, the model by the id the chat chose it by, and the limit with its reset
-time. `FailureKind::sentence` and `FailureKind::steps` derive the wording for the
-phone and the CLI. The app words each kind itself, with the steps that help now,
-in `native/crates/attn-app/src/chat/failure.rs`.
+time. `FailureKind::sentence` and `FailureKind::steps` fill the wire fields
+(`ChatFailure.text`, `ChatFailure.steps`). The desktop app words each kind
+itself in `native/crates/attn-app/src/chat/failure.rs`, and the phone app does
+the same in `mobile/core/src/chat/failure.ts`.
 
 - The chat mapper names the kind, from what its protocol states: an error code,
   a stop reason, an HTTP status. It never reads the kind from the words of a
   message. A failure that the protocol gives no code for is `unknown`.
 - Generic code and the screens act on the kind and never on the harness. For a
-  kind it does not know, the app says "Something went wrong" with the details
-  folded, and the phone shows the sentence it was sent.
-- The daemon alone decides whether a chat stands on a failure, and sends its kind
-  as `Session.failure`. A run that starts clears it, and it stands again
-  after a `/compact`, which answers nothing. A client shows it and never
-  works it out from the chat's rows.
-- When a run fails or is stopped, a person's unread messages leave the chat and
-  go back into its stored draft; any queued `/compact` is dropped on failure
-  with a `compaction_failed` notice. Messages from bots, agents, and attn stay
-  waiting behind a failure and go out with the next message, Continue, or a
-  successful `/compact`. Dismissing the failure sends nothing. After a failed
-  start, only `chat_continue` sends again what else that start was for, ahead
-  of what waits, but no ring: the inbox gets it back and rings again.
+  kind they do not know, both apps say "Something went wrong" with the details
+  folded.
+- Failure sentences are generic and never name a provider, account, or agent.
+- The daemon alone decides whether a chat stands on a failure, and sends its
+  kind as `Session.failure` (and a failed model, harness, effort, or mode pick
+  as `Session.pick_failure` and `ChatState.pick_failure`, independent of run
+  failures). Starting a run or dismissing clears `Session.failure`. A
+  successful `/compact` clears only `context_full`. A failed `/compact` stands
+  as `Session.failure` only when its kind has its own fix
+  (`FailureKind::has_own_fix`), and otherwise logs a `compaction_failed` notice
+  without changing `Session.failure`. A different newer pick or dismissing with
+  target `"pick"` clears `pick_failure`. Clients show these fields and never
+  work them out from the chat's rows.
+- When a run fails or is stopped, a person's unread messages leave the chat
+  and go back into its stored draft. When a go-back fails, messages queued
+  behind it return to the stored draft while the go-back's own message returns
+  to its sending client via `notice.withdrawn` on `stay/<id>`. On failure, any
+  queued `/compact` is dropped with a `compaction_failed` notice. Messages
+  from bots, agents, and attn stay waiting behind a failure and go out with
+  the next message, `chat_continue`, or a successful `/compact`. Dismissing
+  the failure sends nothing. After a failed start, only `chat_continue` sends
+  again what else that start was for, ahead of what waits, excluding rings
+  (the inbox gets a ring back and rings again).
 - While a harness asks its model again on its own, the mapper shows a notice
   and does not end the run.
 
@@ -89,8 +100,8 @@ in `native/crates/attn-app/src/chat/failure.rs`.
 | `not_started` | The program did not start |
 | `attn_failed` | attn could not go on with the chat |
 | `storage_failed` | attn could not read or write the chat log |
-| `switch_failed` | A model, effort, or cross-harness switch failed after being accepted; kept in `Head.pick_failure` (`ChatState.pick_failure`, `Session.pick_failure`), independent of run failures |
-| `mode_failed` | A permission mode change failed after being accepted; kept in `Head.pick_failure` (`ChatState.pick_failure`, `Session.pick_failure`), independent of run failures |
+| `switch_failed` | A model, effort, or cross-harness switch failed after being accepted (`pick_failure`) |
+| `mode_failed` | A permission mode change failed after being accepted (`pick_failure`) |
 | `unknown` | Nothing above |
 
 An agent that owes attn an answer has a deadline, kept in the head of the chat
@@ -101,8 +112,8 @@ log as the time it was asked, so a restart does not start it again:
   a run. A prompt has no deadline, because a healthy run can take hours. Name
   one that comes before the session is open with `Asked::to_open`: it has more
   time, because an agent can wait there for the user's own MCP servers.
-- `chat/deadlines.rs` holds the times and their receipts. An agent that lets
-  one pass is ended, and its run ends as `agent_silent`.
+- `rust/attn-chats/src/chat/deadlines.rs` holds the times and their receipts.
+  An agent that lets one pass is ended, and its run ends as `agent_silent`.
 
 A new kind goes in `FailureKind`, in `ChatFailureKind` of `main.tsp` and in
 `HomeGatewayChatFailureKind` of `home_gateway.tsp`.
