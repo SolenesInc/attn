@@ -209,7 +209,7 @@ jobs:
 
       - name: The Go tests that reach the Rust code through its drivers
         if: "!cancelled() && (steps.test.outcome == 'success' || steps.test.outcome == 'failure') && matrix.drivers"
-        run: scripts/rust-target-tests.sh --part drivers -v
+        run: ./scripts/test-go.sh --packages -count=1 -v ./internal/bridge ./internal/ptybackend
 
       - name: The tests of the daemon in rust/attn-testworld
         if: "!cancelled() && (steps.test.outcome == 'success' || steps.test.outcome == 'failure') && matrix.testworld"

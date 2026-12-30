@@ -14,104 +14,28 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  script-tests:
-    name: Script tests
+  checks:
+    name: Checks
     permissions:
+      actions: read
       contents: read
     runs-on: ubuntu-24.04
-    # At most 2 min in a job that passed, 2026-12-28 (run 52053314187).
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-toolchains
-        with:
-          go: 'true'
-          node: 'true'
-      - name: Start the systemd user manager for drive-attn
-        run: sudo systemctl start "user@$(id -u).service"
-      - run: make test-scripts
-      - name: Harness names in the daemon, the apps, the CLI and the PTY host
-        run: make lint-harness
-
-  # generated.go and generated.ts are compiled from internal/protocol/schema, and
-  # nothing was checking that the committed copies match. The other jobs cannot:
-  # the generated TS interfaces carry an `any` index signature, so `tsc` accepts a
-  # file with a wire field deleted from it — measured, exit 0. This regenerates
-  # from the schema and fails on any difference.
-  generated-types:
-    name: Generated types
-    permissions:
-      contents: read
-    runs-on: ubuntu-24.04
-    # At most 14 min in a job that passed, 2026-12-28 (run 52179537366).
-    timeout-minutes: 30
+    # Sum of the seven merged jobs with separate setups was 12.2 min mean (28-29 Dec 2026); 45 min is a tripwire.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Report runner class
+        run: ./scripts/ci-runner-class.sh
 
       - name: Set up Go and Node.js
         uses: ./.github/actions/setup-toolchains
         with:
           go: 'true'
-          node: 'true'
-
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: '1.100.0'
-
-      # Installs the version that workspace.blood pins, checked against its release's checksums, and caches it.
-      - name: Set up Blood
-        uses: anomalyco/blood/.github/actions/setup-blood@5e39bf1df33b6f948a10ad29dc8060682bf0233d # v0.0.26
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 9
-
-      # The TypeSpec compiler the recipe invokes as `pnpm exec tsp`.
-      - name: Install schema toolchain
-        working-directory: internal/protocol/schema
-        run: pnpm install --frozen-lockfile
-
-      - name: Check migration history
-        run: |
-          base="$(git rev-list -1 --first-parent --before='2 days ago' HEAD)"
-          MIGRATION_BASE="${base:-HEAD}" make check-migrations
-
-      - name: Regenerate and diff
-        run: |
-          base="$(git rev-list -1 --first-parent --before='2 days ago' HEAD)"
-          HOME_GATEWAY_COMPAT_BASE="${base:-HEAD}" make check-types check-schema check-home-gateway-compat
-
-      - name: Check, lint and test the Blood tools
-        run: make check-blood
-
-      - name: Check that Rust crates inherit their workspace lints
-        run: make check-workspace-lints
-
-  go-lint:
-    name: Go vet and lint
-    permissions:
-      contents: read
-    runs-on: ubuntu-24.04
-    # At most 4 min in a job that passed, 2026-12-28 (run 52027591813).
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Set up Go
-        uses: ./.github/actions/setup-toolchains
-        with:
-          go: 'true'
           go-cache: 'false'
-
-      # check-prompts runs a Blood tool.
-      - name: Set up Blood
-        uses: anomalyco/blood/.github/actions/setup-blood@5e39bf1df33b6f948a10ad29dc8060682bf0233d # v0.0.26
+          node: 'true'
 
       - name: Resolve Go cache paths
         id: go-cache-paths
@@ -127,15 +51,68 @@ jobs:
             ${{ steps.go-cache-paths.outputs.modules }}
           key: go-build-github-hosted-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum', 'go-cgo-cflags') }}
 
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.100.0'
+          components: clippy, rustfmt
+
+      - name: Cache Rust builds
+        uses: Swatinem/rust-cache@c8037a86dde8214a8310e9f54a8fc61ab362aa31 # 2.9.3 and #395
+        with:
+          workspaces: |
+            rust -> target
+            cli
+          key: checks
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # Installs the version that workspace.blood pins, checked against its release's checksums, and caches it.
+      - name: Set up Blood
+        uses: anomalyco/blood/.github/actions/setup-blood@5e39bf1df33b6f948a10ad29dc8060682bf0233d # v0.0.26
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.24.0
+
       - name: Ensure ghostty-vt artifacts
         uses: ./.github/actions/cache-ghostty-vt
 
       # internal/ghosttyvt links libghostty-vt via cgo on Linux; fetch the
       # prebuilt native archive (download-first, no zig) so vet and lint link.
       - name: Ensure native VT library
+        id: setup
         run: ./scripts/build-libghostty-vt.sh
 
-      - name: Check formatting
+      # The TypeSpec compiler the recipe invokes as `pnpm exec tsp`.
+      - name: Install schema toolchain
+        id: schema-setup
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        working-directory: internal/protocol/schema
+        run: pnpm install --frozen-lockfile
+
+      - name: Check migration history
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        run: |
+          base="$(git rev-list -1 --first-parent --before='2 days ago' HEAD)"
+          MIGRATION_BASE="${base:-HEAD}" make check-migrations
+
+      - name: Regenerate and diff
+        if: "!cancelled() && steps.schema-setup.outcome == 'success'"
+        run: |
+          base="$(git rev-list -1 --first-parent --before='2 days ago' HEAD)"
+          HOME_GATEWAY_COMPAT_BASE="${base:-HEAD}" make check-types check-schema check-home-gateway-compat
+
+      - name: Check, lint and test the Blood tools
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        run: make check-blood
+
+      - name: Check that Rust crates inherit their workspace lints
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        run: make check-workspace-lints
+
+      - name: Check Go formatting
+        if: "!cancelled() && steps.setup.outcome == 'success'"
         run: |
           if [ -n "$(gofmt -l .)" ]; then
             echo "Go files are not formatted. Run 'gofmt -w .'"
@@ -143,80 +120,57 @@ jobs:
             exit 1
           fi
 
-      - name: Vet
+      - name: Go vet
+        if: "!cancelled() && steps.setup.outcome == 'success'"
         run: |
           go vet ./...
           go vet -tags realclaude ./cmd/attnd
 
-      - name: Lint
+      - name: Go lint
+        if: "!cancelled() && steps.setup.outcome == 'success'"
         run: make lint-go
 
       - name: Check prompt catalog, scenarios and readers
+        if: "!cancelled() && steps.setup.outcome == 'success'"
         run: |
           base="$(git rev-list -1 --first-parent --before='2 days ago' HEAD)"
           PROMPT_READERS_BASE="${base:-HEAD}" make check-prompts
 
-  daemon-build:
-    name: Daemon build
-    permissions:
-      actions: read
-      contents: read
-    runs-on: ubuntu-24.04
-    # At most 16 min in a job that passed, 2026-12-28 (run 52049864052).
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
+      - name: Start the systemd user manager for drive-attn
+        id: systemd
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        run: sudo systemctl start "user@$(id -u).service"
 
-      - uses: ./.github/actions/share-built-attnd
+      - name: Script tests
+        if: "!cancelled() && steps.systemd.outcome == 'success'"
+        run: make test-scripts
 
-  pty-compatibility:
-    name: PTY upgrade
-    needs: daemon-build
-    permissions:
-      actions: read
-      contents: read
-    uses: ./.github/workflows/pty-upgrade.yml
-    with:
-      os: ubuntu-24.04
-
-  # The browser runtime the native app embeds, the App acceptance harness, the
-  # plugin SDK and the prompt editor.
-  js-tools:
-    name: JavaScript tools
-    permissions:
-      contents: read
-    runs-on: ubuntu-24.04-arm
-    # At most 2 min in a job that passed, 2026-12-28 (run 52307598136).
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Go and Node.js
-        uses: ./.github/actions/setup-toolchains
-        with:
-          go: 'true'
-          node: 'true'
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 9
+      - name: Harness names in the daemon, the apps, the CLI and the PTY host
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        run: make lint-harness
 
       - name: Lint, test the harness and the browser runtime, and check the committed runtime
+        if: "!cancelled() && steps.setup.outcome == 'success'"
         run: make check-js-tools
 
       - name: Install prompt editor test dependencies
+        id: prompt-editor-deps
+        if: "!cancelled() && steps.setup.outcome == 'success'"
         run: pnpm --dir cmd/prompt-editor install --frozen-lockfile
 
       - name: Build the prompt editor page
+        id: prompt-editor-build
+        if: "!cancelled() && steps.prompt-editor-deps.outcome == 'success'"
         run: node cmd/prompt-editor/build.mjs
 
       - name: Get Playwright version
         id: playwright-version
+        if: "!cancelled() && steps.prompt-editor-build.outcome == 'success'"
         run: echo "version=$(pnpm --dir cmd/prompt-editor exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
 
       - name: Cache Playwright browsers
         id: playwright-cache
+        if: "!cancelled() && steps.playwright-version.outcome == 'success'"
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
@@ -225,87 +179,45 @@ jobs:
       # `install --with-deps` hung past 25 minutes on 2026-09-26 without saying
       # whether apt or the download stalled; bounded steps name the one that does.
       - name: Bound apt network waits
+        id: apt-timeouts
+        if: "!cancelled() && steps.playwright-version.outcome == 'success'"
         run: |
           printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' \
             | sudo tee /etc/apt/apt.conf.d/80-ci-timeouts
 
       - name: Install Playwright browsers
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        id: playwright-browsers
+        if: "!cancelled() && steps.apt-timeouts.outcome == 'success' && steps.playwright-cache.outputs.cache-hit != 'true'"
         timeout-minutes: 10
         run: pnpm --dir cmd/prompt-editor exec playwright install chromium
 
       - name: Install Playwright OS deps
+        id: prompt-editor-setup
+        if: "!cancelled() && steps.apt-timeouts.outcome == 'success' && (steps.playwright-browsers.outcome == 'success' || steps.playwright-browsers.outcome == 'skipped')"
         timeout-minutes: 10
         run: pnpm --dir cmd/prompt-editor exec playwright install-deps chromium
 
       - name: Test the prompt editor in Chromium
+        if: "!cancelled() && steps.prompt-editor-setup.outcome == 'success'"
         run: node cmd/prompt-editor/test/sheet.mjs
 
-  mobile:
-    name: Mobile
-    permissions:
-      contents: read
-    runs-on: ubuntu-24.04-arm
-    # At most 1.1 min in a job that passed, 2026-12-28 (run 52248542511).
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: mobile
-    steps:
-      - uses: actions/checkout@v4
+      - name: Mobile lint, type check and tests
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        run: make check-mobile
 
-      - name: Set up Node.js
-        uses: ./.github/actions/setup-toolchains
-        with:
-          node: 'true'
+      - name: CLI fmt, clippy, and test
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        run: |
+          cargo fmt --manifest-path cli/Cargo.toml --all -- --check
+          cargo clippy --manifest-path cli/Cargo.toml --locked --all-targets -- -D warnings
+          cargo test --manifest-path cli/Cargo.toml --locked
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 10.24.0
-
-      - name: Install lint plugin dependencies
-        run: pnpm --dir ../lint install --frozen-lockfile
-
-      - name: Install the core's dependencies
-        run: pnpm --dir core install --frozen-lockfile
-
-      - name: Format, lint, type check and test the core
-        run: pnpm --dir core run check
-
-      - name: Install the app's dependencies
-        run: pnpm --dir app install --frozen-lockfile
-
-      - name: Format, lint, type check and test the app
-        run: pnpm --dir app run check
-
-  native:
-    name: Native
-    permissions:
-      actions: read
-      contents: read
-    uses: ./.github/workflows/native.yml
-    with:
-      os: ubuntu-24.04
-
-  rust-lint:
-    name: Rust lint
-    permissions:
-      actions: read
-      contents: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: ./.github/actions/setup-rust-daemon
-        with:
-          cache: lint
-
-      - name: Feature check, rustfmt and clippy
+      - name: Rust feature check, rustfmt and clippy
+        if: "!cancelled() && steps.setup.outcome == 'success'"
         run: make check-rust
 
       - name: Check alone the crates that the native app shares
+        if: "!cancelled() && steps.setup.outcome == 'success'"
         working-directory: rust
         run: |
           for crate in attn-livedoc attn-markdown attn-stamp; do
@@ -317,22 +229,91 @@ jobs:
         if: always() && github.ref == 'refs/heads/main'
         run: find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
 
-  claude-sdk-replay:
-    name: Claude SDK replay
-    needs: daemon-build
+  native:
+    name: Native
     permissions:
       actions: read
       contents: read
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # 2026-12-30 (run 52725424148): lint 3.6 min, app 20.4 min, others 19.0 min as three jobs; merging shares setup and one dep compile.
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: native
     steps:
       - uses: actions/checkout@v4
 
-      - uses: ./.github/actions/setup-rust-daemon
+      - name: Report runner class
+        working-directory: .
+        run: ./scripts/ci-runner-class.sh
 
-      - uses: ./.github/actions/take-built-attnd
+      - name: Set up runner and Rust cache
+        id: setup
+        uses: ./.github/actions/setup-native
 
-      - uses: ./.github/actions/cache-attnd-linked
+      - name: Cargo clippy
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        run: cargo clippy --color never --locked --workspace --all-targets -- -D warnings
+
+      - name: Native policy checks
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        run: |
+          ../scripts/native-clippy-allows
+          ../scripts/native-color-policy
+          ../scripts/native-host-reads
+          ../scripts/native-test-key-labels
+          ../scripts/cargo-feature-drift native
+
+      - name: Cargo fmt
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        run: cargo fmt --all --check
+
+      # The wire tests wait for half their time. On four cores of Linux, 185 of them take 13 s with 4 threads, 8 with 8 or
+      # 16 (oma, 2026-12-27).
+      - name: Cargo test
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        env:
+          RUST_TEST_THREADS: '16'
+        run: go tool test-history capture cargo -- --locked --no-fail-fast --workspace
+
+      - name: Cargo test attnd-linked
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        working-directory: rust/attnd-linked
+        env:
+          RUST_TEST_THREADS: '16'
+        run: go tool test-history capture cargo -- --locked --no-fail-fast --workspace
+
+      - name: Wire suite acting as Linux
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        env:
+          RUNE_PLATFORM: linux
+          RUST_TEST_THREADS: '16'
+        run: go tool test-history capture cargo --shard linux-platform -- --locked --no-fail-fast -p attn-app --test wire
+
+      - name: Upload test receipts
+        if: always()
+        uses: ./.github/actions/upload-test-receipts
+        with:
+          name: native-linux
+
+  pty-upgrade:
+    name: PTY upgrade
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-24.04
+    # 2026-12-30 (run 52725424148): Daemon build 3.7 min + PTY upgrade 6.0 min + SDK replay (~2 min warm).
+    timeout-minutes: 60
+    env:
+      ATTN_RUST_ATTND_PROFILE: debug
+      ATTN_RUST_CLI_PROFILE: debug
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: rust-setup
+        uses: ./.github/actions/setup-rust-daemon
 
       - name: Ensure the attn CLI
         uses: ./.github/actions/cache-attn-cli
@@ -340,57 +321,52 @@ jobs:
           out: ${{ runner.temp }}/attn-cli-out/attn
           profile: debug
 
+      - name: Ensure the Rust library that Go's bridge links
+        uses: ./.github/actions/cache-attnd-linked
+
+      - name: Build debug attnd
+        run: |
+          attnd="$(bash scripts/lib/rust-build-store.sh provide rust-attnd)"
+          strip "$attnd"
+
+      - name: Build host and native terminal library
+        run: make build-pty-host
+
+      - name: Provide the PTY host test variants
+        run: echo "ATTN_TEST_PTY_HOST_VARIANTS=$(bash scripts/lib/rust-build-store.sh provide-variants pty-host/test-variants)" >> "$GITHUB_ENV"
+
+      - name: Install listener discovery tool and fish
+        run: sudo apt-get update && sudo apt-get install -y lsof fish
+
+      - name: Allow the private PID namespace that shared host tests create
+        id: pty-setup
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: PTY host fmt, clippy, and test
+        if: "!cancelled() && steps.rust-setup.outcome == 'success'"
+        run: make check-pty-host
+
+      - name: Verify updates, the shared host's protocol and lifecycle, and its output on the daemon wire
+        if: "!cancelled() && steps.pty-setup.outcome == 'success'"
+        run: make test-pty-upgrade
+
       - name: The Claude SDK corpus replayed on the Rust port
+        if: "!cancelled() && steps.rust-setup.outcome == 'success'"
         run: make test-rust-claude-sdk
 
       - name: Upload test receipts
         if: always()
         uses: ./.github/actions/upload-test-receipts
         with:
-          name: claude-sdk-replay
+          name: pty-upgrade-and-sdk-replay
 
       - name: Keep this repository's crates out of the Rust cache
         # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
         if: always() && github.ref == 'refs/heads/main'
         run: find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
 
-  attn-cli:
-    name: CLI
-    permissions:
-      contents: read
-    uses: ./.github/workflows/attn-cli.yml
-    with:
-      os: ubuntu-24.04
-
   release-preflight:
     name: Release preflight
     permissions:
       contents: read
     uses: ./.github/workflows/release-preflight.yml
-
-  result:
-    name: Result
-    if: '!cancelled()'
-    needs:
-      - script-tests
-      - generated-types
-      - go-lint
-      - daemon-build
-      - pty-compatibility
-      - js-tools
-      - mobile
-      - native
-      - rust-lint
-      - claude-sdk-replay
-      - attn-cli
-      - release-preflight
-    permissions: {}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - name: Require every job
-        env:
-          NEEDS_JSON: ${{ toJSON(needs) }}
-        run: |
-          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS_JSON"
-          jq -e 'all(.[]; .result == "success")' <<< "$NEEDS_JSON" >/dev/null

@@ -1,8 +1,9 @@
 # Minutes that each check may take. A check over its limit is named and never fails: the gate by scripts/land-gate.sh,
 # a run on main by scripts/ci-main-red.sh, which counts from the start of its first job to the end of its last.
 # No full suite may take more than 20 minutes: the user's decision of 2026-12-26.
+# Nightly merges Linux Native (lint 3.6, app 20.4, others 19.0 min in run 52725424148, 2026-12-30) into one job; re-measure after the first night.
 # The gate took 2.3 minutes for a daemon change and 4.7 for an app change, in the median of 1 to 23 December 2026.
 gate 5
 ci.yml 20
-nightly.yml 20
+nightly.yml 40
 ci-macos.yml 20

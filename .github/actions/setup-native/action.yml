@@ -4,7 +4,7 @@ inputs:
   cache:
     description: Names the job's own Rust cache, for jobs that share a job id
     required: false
-    default: ''
+    default: 'all'
   save:
     description: "'false' for a job that builds only a part of what another job with the same cache builds"
     required: false
