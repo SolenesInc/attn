@@ -359,8 +359,8 @@ impl Chat {
         self.looked.as_ref()
     }
 
-    /// The rows on the screen, oldest first: those of the looked-at branch, or else the chat's own.
-    pub fn shown(&self) -> impl DoubleEndedIterator<Item = &Arc<Row>> + Clone {
+    /// Every row on the screen's branch, oldest first, including turn-end markers (`_tag: "turn"`).
+    pub fn shown_raw(&self) -> impl DoubleEndedIterator<Item = &Arc<Row>> + Clone {
         let (older, newer): (&[Arc<Row>], &[Arc<Row>]) = match &self.looked {
             Some(looked) => (&looked.rows, &[]),
             None => (
@@ -368,7 +368,12 @@ impl Chat {
                 self.window.as_ref().map_or(&[], |w| &w.rows),
             ),
         };
-        older.iter().chain(newer).filter(|row| row.kind.is_some())
+        older.iter().chain(newer)
+    }
+
+    /// The rows on the screen, oldest first: those of the looked-at branch, or else the chat's own.
+    pub fn shown(&self) -> impl DoubleEndedIterator<Item = &Arc<Row>> + Clone {
+        self.shown_raw().filter(|row| row.kind.is_some())
     }
 
     /// Whether the screen holds every row of what it shows, the oldest included.

@@ -463,7 +463,9 @@ impl View {
         }
         let run_start = working
             .then_some(self.run.entry)
-            .or_else(|| self.compacting.as_ref().map(|compacting| compacting.seq));
+            .into_iter()
+            .chain(self.compacting.as_ref().map(|compacting| compacting.seq))
+            .min();
         if let Some(start) = run_start
             && let Some(&(_, at)) = self.stops.iter().find(|&&(seq, _)| seq > start)
         {

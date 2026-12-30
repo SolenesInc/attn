@@ -4,14 +4,15 @@ use attn_protocol::{
     ChatConnection, ChatPayer, ChatProvider, ChatProvidersResultMessage, HarnessModel,
     HarnessModelsResultMessage, Session, SessionStateChangedMessage,
 };
+use attn_testkit::tree::{pane, row as split};
 use attn_testkit::{Daemon, Target, World, message};
 use rune::Key;
 use serde_json::{Value, json};
 
 use super::chat_sign_in::with_opencode;
 use super::chat_tile::{
-    COMPOSER, OTHER_SESSION, chat_session, emit, failure, focused, idle, press, press_chord,
-    refused, says, start_as, talked, timeline, two_chats,
+    COMPOSER, OTHER_SESSION, arrange, chat_session, emit, failure, focused, idle, press,
+    press_chord, refused, says, start_as, talked, timeline, two_chats,
 };
 
 const CARD: &str = "tile.c.chat.failed.end";
@@ -1285,6 +1286,19 @@ fn typed_slash_compact_refusal_says_could_not_compact_and_clears_on_reconnect() 
 #[test]
 fn refused_send_that_opens_setup_shows_no_duplicate_press_bar_and_rule_revoke_uses_bar() {
     let daemon = with_north("ready", signed_out());
+    let rule = json!({
+        "id": "rule-1",
+        "tool": "Bash",
+        "pattern": "make test",
+        "scope": "session",
+        "made_in": "sess-chat",
+        "made_at": "2026-12-20T10:00:00Z"
+    });
+    let listed = rule.clone();
+    daemon.on("approval_rules", move |r| {
+        json!({"event": "chat_result", "request_id": r["request_id"], "success": true, "rules": [listed]})
+    });
+    daemon.on("approval_rule_revoke", |_| refused("rule store read-only"));
     daemon.on("chat_send", |_| {
         json!({
             "event": "chat_result",
@@ -1294,7 +1308,37 @@ fn refused_send_that_opens_setup_shows_no_duplicate_press_bar_and_rule_revoke_us
         })
     });
     let mut world = start_as(daemon, chat_session(None));
-    emit(&mut world, 1, true, timeline(json!([]), on_north()));
+    let answered_call = json!({
+        "_tag": "call",
+        "id": "c1",
+        "entry": 2,
+        "kind": "execute",
+        "name": "Bash",
+        "subject": "make test",
+        "status": "done",
+        "approval": {"state": "allowed", "choice": "session", "rule": rule}
+    });
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(json!([said(), answered_call]), on_north()),
+    );
+
+    click(&mut world, "tile.c.chat.revoke.c1");
+    assert_eq!(
+        named(&world, &format!("{PRESS_BAR}.says")).as_deref(),
+        Some("Could not revoke the rule"),
+        "{}",
+        world.screen()
+    );
+    click(&mut world, &format!("{PRESS_BAR}.details"));
+    assert_eq!(
+        named(&world, &format!("{PRESS_BAR}.error")).as_deref(),
+        Some("rule store read-only"),
+        "{}",
+        world.screen()
+    );
 
     world.gesture(|app| {
         app.click(Target::key(COMPOSER));
@@ -1311,6 +1355,117 @@ fn refused_send_that_opens_setup_shows_no_duplicate_press_bar_and_rule_revoke_us
         !has(&world, PRESS_BAR),
         "refused send that already opens setup must not also show press bar: {}",
         world.screen()
+    );
+}
+
+#[test]
+fn answered_turn_boundary_keeps_prior_interrupted_row_across_working_and_failed_runs() {
+    let mut world = start_as(with_two_providers("ready"), chat_session(None));
+    let stop1 = json!({
+        "_tag": "notice",
+        "id": "stop/req-1",
+        "entry": 2,
+        "event": "interrupted",
+        "requestId": "req-1",
+        "text": "Ada interrupted"
+    });
+    let turn1 = json!({
+        "_tag": "turn",
+        "id": "end-1",
+        "entry": 3,
+        "at": 2000,
+        "ms": 50
+    });
+    let mut working = on_north();
+    (working["status"], working["since"]) = (json!("working"), json!(3000));
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(
+            json!([
+                said(),
+                stop1.clone(),
+                turn1.clone(),
+                json!({"_tag": "user", "id": "u2", "entry": 4, "text": "next"})
+            ]),
+            working,
+        ),
+    );
+    assert!(
+        says(&world, "Ada interrupted"),
+        "answered turn boundary must keep run 1 interrupted row while run 2 works: {}",
+        world.screen()
+    );
+
+    let failed2 = json!({
+        "_tag": "end",
+        "id": "end-2",
+        "entry": 5,
+        "outcome": "failed",
+        "harness": "codex",
+        "failure": told("agent_exited", json!({}))
+    });
+    emit(
+        &mut world,
+        2,
+        true,
+        timeline(
+            json!([
+                said(),
+                stop1,
+                turn1,
+                json!({"_tag": "user", "id": "u2", "entry": 4, "text": "next"}),
+                failed2
+            ]),
+            on_north(),
+        ),
+    );
+    assert!(
+        says(&world, "Ada interrupted"),
+        "answered turn boundary must keep run 1 interrupted row after run 2 fails: {}",
+        world.screen()
+    );
+}
+
+#[test]
+fn popped_out_chat_window_clears_press_bar_on_disconnect() {
+    let daemon = with_two_providers("ready");
+    daemon.on("chat_send", |_| refused("agent host down"));
+    let mut world = start_as(daemon, chat_session(None));
+    emit(&mut world, 1, true, timeline(json!([]), on_north()));
+
+    let mut popped = pane("c");
+    popped["window"] = json!({"x": 60.0, "y": 60.0, "width": 900.0, "height": 700.0});
+    arrange(&mut world, split(vec![pane("a"), popped]), 2);
+    let window = world.tile_windows()[0].key.clone();
+
+    world.tile_gesture(&window, |app| {
+        app.click(Target::key(COMPOSER));
+        app.type_text("hello");
+        app.press("enter");
+    });
+    world.settle();
+    assert_eq!(
+        world
+            .tile_screen(&window)
+            .find(Target::key(format!("{PRESS_BAR}.says")))
+            .and_then(|n| n.name)
+            .as_deref(),
+        Some("Could not send"),
+        "{}",
+        world.tile_screen(&window)
+    );
+
+    world.daemon.disconnect();
+    world.settle();
+    assert!(
+        world
+            .tile_screen(&window)
+            .find(Target::key(PRESS_BAR))
+            .is_none(),
+        "popped-out chat window must clear press bar on disconnect: {}",
+        world.tile_screen(&window)
     );
 }
 

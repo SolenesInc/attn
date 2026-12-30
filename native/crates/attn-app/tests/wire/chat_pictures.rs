@@ -464,6 +464,14 @@ fn a_picture_a_stop_gave_back_stashes_once_it_is_read_from_the_home_and_stays_wh
     press_chord(&mut world, "mod+s");
     world.settle();
     assert_eq!((composed(&world).as_str(), attached(&world)), ("", vec![]));
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.refused"))
+            .is_none(),
+        "successful stash retry must clear previous stash failure bar: {}",
+        world.screen()
+    );
     press_chord(&mut world, "mod+s");
     assert_eq!(composed(&world), "look at Picture 1");
     let put = world.daemon.sent_of("attachment_put").remove(0);

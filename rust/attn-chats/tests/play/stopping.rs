@@ -801,3 +801,103 @@ pub async fn peer_interrupt_uses_own_timestamp(stage: &mut Stage) {
         "peer interrupt must use its own stop timestamp ({peer_since}), not run 1's ({run1_since})"
     );
 }
+
+pub async fn stopped_compact_keeps_stopping_when_agent_writes_before_exit(stage: &mut Stage) {
+    start_claude_working(stage).await;
+    say(
+        stage,
+        json!({
+            "type": "result",
+            "subtype": "success",
+            "is_error": false,
+            "stop_reason": null,
+            "session_id": SESSION,
+            "num_turns": 1,
+            "duration_ms": 10,
+            "duration_api_ms": 10,
+            "total_cost_usd": 0.0,
+            "usage": {"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0},
+            "modelUsage": {},
+        }),
+    )
+    .await;
+    say(
+        stage,
+        json!({
+            "type": "system",
+            "subtype": "session_state_changed",
+            "state": "idle",
+            "sdk_host_only": true,
+            "session_id": SESSION,
+        }),
+    )
+    .await;
+    while rows_of(stage, "end") == 0 {
+        next(stage, "initial run never ended").await;
+    }
+
+    stage
+        .tell(json!({"do": "compact", "harness": "claude", "input": "compact-1"}))
+        .await;
+    wait_for_claude_input(stage, "/compact").await;
+    say(
+        stage,
+        json!({
+            "type": "system",
+            "subtype": "session_state_changed",
+            "state": "running",
+            "sdk_host_only": true,
+            "session_id": SESSION,
+        }),
+    )
+    .await;
+    say(
+        stage,
+        json!({
+            "type": "system",
+            "subtype": "status",
+            "status": "compacting",
+            "session_id": SESSION,
+        }),
+    )
+    .await;
+    while rows_of(stage, "notice") == 0 {
+        next(stage, "compacting notice never committed").await;
+    }
+    stage
+        .tell(json!({"do": "interrupt", "harness": "claude", "request": "stop-compact"}))
+        .await;
+    while rows_of(stage, "notice") < 2 {
+        next(stage, "compact stop notice never committed").await;
+    }
+    let before_flush = timeline_of(stage).await;
+    let compact_since = before_flush["state"]["stoppingSince"]
+        .as_i64()
+        .expect("stoppingSince missing during stopped compact");
+
+    say(
+        stage,
+        json!({
+            "type": "assistant",
+            "message": {
+                "model": "claude-opus-5-6",
+                "id": "msg_flush",
+                "type": "message",
+                "role": "assistant",
+                "content": [{"type": "text", "text": "flushing before exit"}],
+                "stop_reason": null,
+            },
+            "session_id": SESSION,
+        }),
+    )
+    .await;
+    while rows_of(stage, "assistant") == 0 {
+        next(stage, "flushed assistant row never committed").await;
+    }
+    let after_flush = timeline_of(stage).await;
+    assert_eq!(
+        after_flush["state"]["stoppingSince"].as_i64(),
+        Some(compact_since),
+        "flushed row during stopped compact must not drop stoppingSince: {after_flush}"
+    );
+}

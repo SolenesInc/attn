@@ -1052,6 +1052,13 @@ async fn stopping_state_peer_interrupt_uses_own_timestamp() {
     play::stopping::peer_interrupt_uses_own_timestamp(&mut stage).await;
     stage.end().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stopping_state_stopped_compact_keeps_stopping_when_agent_writes_before_exit() {
+    let mut stage = Stage::new("claude", None);
+    play::stopping::stopped_compact_keeps_stopping_when_agent_writes_before_exit(&mut stage).await;
+    stage.end().await;
+}
 /// Sessions in which chance picks what the person, the program and the clock do. They reach what no recording does.
 macro_rules! random_sessions {
     ($($name:ident: $harness:literal $recording:literal $seed:literal;)*) => {$(

@@ -562,12 +562,11 @@ impl Tile {
                 && field_str(row.value(), "event") == Some("interrupted")
                 && row.id().starts_with("stop/")
         };
-        let hide_stop: Vec<bool> = if chat.shown().any(|row| is_stop_notice(row)) {
-            let shown: Vec<&Row> = chat.shown().map(std::ops::Deref::deref).collect();
-            let mut hide = vec![false; shown.len()];
+        let hidden_stops: HashSet<&str> = if chat.shown().any(|row| is_stop_notice(row)) {
+            let mut hidden = HashSet::new();
             let mut next_outcome: Option<&str> = None;
             let mut seen_stop_in_run = false;
-            for (i, row) in shown.iter().enumerate().rev() {
+            for row in chat.shown_raw().rev() {
                 if row.kind() == Some(RowKind::End) {
                     next_outcome = field_str(row.value(), "outcome");
                     seen_stop_in_run = false;
@@ -581,22 +580,22 @@ impl Tile {
                         Some(_) => seen_stop_in_run,
                     };
                     if suppress {
-                        hide[i] = true;
+                        hidden.insert(row.id());
                     } else {
                         seen_stop_in_run = true;
                     }
                 }
             }
-            hide
+            hidden
         } else {
-            Vec::new()
+            HashSet::new()
         };
         for (i, row) in chat.shown().enumerate() {
             if row.kind().is_none() || !live.open && live.folds_at(i, chat, row) {
                 continue;
             }
             if row.kind() == Some(RowKind::Notice)
-                && (row.id().starts_with("stay/") || hide_stop.get(i).copied().unwrap_or(false))
+                && (row.id().starts_with("stay/") || hidden_stops.contains(row.id()))
             {
                 continue;
             }
@@ -1123,6 +1122,7 @@ pub(crate) fn body(
                             .look(attn_ui::system::Look::Quiet)
                             .size(attn_ui::system::Size::Regular)
                             .on_press(move |state: &mut State, tx: &mut Tx| {
+                                talk::clear_refused(state, &bot_session);
                                 if let Err(why) =
                                     crate::sidebar::bots::open_page(state, &bot_id, None, tx)
                                 {

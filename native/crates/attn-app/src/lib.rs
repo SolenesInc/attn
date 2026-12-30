@@ -569,6 +569,7 @@ pub(crate) fn take_shared_snapshot(state: &mut State, tx: &mut Tx) -> bool {
         attndoc::leaving::disconnected(state);
         notebook::disconnected(state);
         garden::disconnected(state);
+        chat::clear_refused_all(state);
     }
     if machine_lost {
         requests::forget(state, attn_client::Reach::Machine, tx);
@@ -576,6 +577,7 @@ pub(crate) fn take_shared_snapshot(state: &mut State, tx: &mut Tx) -> bool {
     settings::follow_catalogs(state, &previous, tx);
     if !was && is {
         scripts::reconnected(state);
+        chat::clear_refused_all(state);
         state.shared.artifact_feeds_reconnected();
     }
     true

@@ -2301,6 +2301,7 @@ fn stash_draft(state: &mut State, (profile, session): (&str, &str), tx: &mut Tx)
     if stashed.says_nothing() {
         return false;
     }
+    clear_refused(state, session);
     if (state.window.desk.chats).stash_of(profile).len() >= MAX_STASH {
         refuse(
             state,
