@@ -3,6 +3,7 @@
 # internal/chromium/engine.lock pins for PLATFORM (goos_goarch), fetched once into the build cache.
 
 source "$(dirname "${BASH_SOURCE[0]}")/sha256.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/build-ui.sh"
 
 chromium_engine_lock="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/internal/chromium/engine.lock"
 
@@ -25,7 +26,7 @@ chromium_engine_framework() (
     mkdir -p "${cache%/*}"
     scratch="$(mktemp -d "${cache%/*}/.fetch.XXXXXX")"
     trap 'rm -rf "$scratch"' EXIT
-    echo ">>> Fetching the Chromium engine engine.lock pins (${url##*/})" >&2
+    UI_FD=2 ui_row "chromium-engine" active "downloading" "${url##*/}"
     curl -fL --retry 3 --silent --show-error -o "${scratch}/engine.tar.bz2" "$url"
     got="$(sha256 "${scratch}/engine.tar.bz2" | cut -d' ' -f1)"
     if [ "$got" != "$digest" ]; then

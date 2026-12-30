@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+started=$SECONDS
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/build-ui.sh"
+
 readonly usage="usage: scripts/build-outpost-binaries.sh linux/amd64|linux/arm64
 
 Builds attn, attnd and attn-pty-host for one outpost platform in this checkout,
@@ -38,7 +41,11 @@ build="$(jq -c '{version, source_fingerprint: .sourceFingerprint, protocol_versi
 out="dist/outpost/linux_$arch"
 rm -rf "$out"
 mkdir -p "$out"
-make "build-linux-$arch" OUTPUT="$out/attn" \
+make_flags=()
+if ! _ui_is_verbose; then
+  make_flags+=(--no-print-directory)
+fi
+ATTN_BUILD_HEADER_SHOWN=1 make ${make_flags[@]+"${make_flags[@]}"} "build-linux-$arch" OUTPUT="$out/attn" \
   VERSION="$(field version)" SOURCE_FINGERPRINT="$(field sourceFingerprint)" \
   GIT_COMMIT="$(field gitCommit)" BUILD_TIME="$(field buildTime)" CHANNEL="$(field channel)"
 cp "dist/pty-host/linux_$arch/attn-pty-host" "$out/attn-pty-host"
@@ -53,4 +60,9 @@ for name in attn attnd attn-pty-host; do
   fi
   "${put[@]}" _outpost-cache-put --build "$build" --platform "$platform" --name "$name" --size "$size" --sha256 "$digest" <"$binary"
 done
-echo "Cached $platform attn, attnd and attn-pty-host of $(field version) ($(field sourceFingerprint))"
+elapsed=$((SECONDS - started))
+if _ui_is_verbose; then
+  ui_row "$platform" ok "cached for outposts" "$(field version) ($(field sourceFingerprint)) · ${elapsed}s"
+else
+  ui_row "$platform" ok "cached for outposts" "${elapsed}s"
+fi

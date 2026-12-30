@@ -14,6 +14,7 @@
 # across platforms because the same source produces every target.
 
 source "$(dirname "${BASH_SOURCE[0]}")/sha256.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/build-ui.sh"
 
 # This file lives at <repo>/scripts/lib/libghostty-vt.sh; repo root is two up.
 vt_lib_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -238,13 +239,13 @@ vt_build_from_source() {
 
   local commit
   commit="$(vt_commit)"
-  echo "==> [$platform] cloning ghostty @ $commit"
+  ui_row "libghostty-vt" active "cloning ghostty" "($platform, $commit)"
   git init -q "$workdir/ghostty"
   git -C "$workdir/ghostty" remote add origin https://github.com/ghostty-org/ghostty.git
   git -C "$workdir/ghostty" fetch -q --depth=1 origin "$commit"
   git -C "$workdir/ghostty" checkout -q --detach FETCH_HEAD
 
-  echo "==> [$platform] zig build -Demit-lib-vt=true -Dtarget=$ztarget (zig $zig_version)"
+  ui_row "libghostty-vt" active "building ($platform)" "zig $zig_version, $ztarget"
   (
     cd "$workdir/ghostty"
     env ${sdkroot:+SDKROOT="$sdkroot"} "$zig" build \

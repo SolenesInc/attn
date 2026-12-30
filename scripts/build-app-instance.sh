@@ -35,6 +35,7 @@ pty_host="${ATTN_PTY_HOST_BIN:?ATTN_PTY_HOST_BIN is required}"
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
+source ./scripts/lib/build-ui.sh
 bash ./scripts/check-attnd-carries-sync.sh "$attnd"
 
 app_name="$("$attn" instance resolve --instance "$instance" --field appName)"
@@ -43,7 +44,9 @@ ws_port="$("$attn" instance claim-port --instance "$instance")"
 label="$("$attn" instance resolve --instance "$instance" --field label)"
 deep_link_scheme="$("$attn" instance resolve --instance "$instance" --field deepLinkScheme)"
 
-echo ">>> Building $label app: $app_name (id=$bundle_id, port=$ws_port)"
+if [ "${ATTN_BUILD_HEADER_SHOWN:-0}" != 1 ]; then
+  ui_section "Building attn $VERSION" "($label${instance:+, port $ws_port})"
+fi
 
 source_fingerprint="$(bash ./scripts/source-fingerprint.sh --app native --field fingerprint)"
 source_dirty_paths_base64="$(bash ./scripts/source-fingerprint.sh --app native --field dirty_paths_base64)"
@@ -72,7 +75,9 @@ if [ "${CHANNEL:-source}" = release ]; then
 else
   cargo_profile=source
 fi
-echo ">>> Cargo profile: $cargo_profile"
+if _ui_is_verbose; then
+  ui_row "cargo profile" dim "$cargo_profile"
+fi
 app_bin="$(ATTN_RUST_APP_PROFILE="$cargo_profile" bash ./scripts/lib/rust-build-store.sh provide attn-app)"
 module_check="$(ATTN_RUST_APP_PROFILE="$cargo_profile" bash ./scripts/lib/rust-build-store.sh provide attn-module-check)"
 if [ "$(uname -s)" = Darwin ]; then
@@ -90,7 +95,7 @@ if [ "$(uname -s)" != "Darwin" ]; then
   cp "$pty_host" "${tree_dir}/bin/attn-pty-host"
   cp "$module_check" "${tree_dir}/bin/attn-module-check"
   write_build_identity "${tree_dir}/resources/build-identity.json"
-  echo ">>> Built $tree_dir"
+  ui_row "bundle" dim "$tree_dir"
   exit 0
 fi
 
@@ -157,11 +162,11 @@ if engine="$(chromium_engine_framework "darwin_${goarch}")"; then
   framework="${bundle_dir}/Contents/Frameworks/Chromium Embedded Framework.framework"
   cp -cR "$engine" "$framework"
   for library in "${framework}/Libraries/"*.dylib; do
-    codesign "${sign_args[@]}" "$library"
+    ui_codesign "${sign_args[@]}" "$library"
   done
-  codesign "${sign_args[@]}" "$framework"
+  ui_codesign "${sign_args[@]}" "$framework"
 else
-  echo "warning: this build carries no Chromium engine, so its browser tiles run on WebKit" >&2
+  UI_FD=2 ui_row "chromium-engine" warn "missing (browser tiles will use WebKit)"
 fi
 for kind in "" " (GPU)" " (Renderer)" " (Plugin)" " (Alerts)"; do
   name="attn-app Helper${kind}"
@@ -186,11 +191,11 @@ for kind in "" " (GPU)" " (Renderer)" " (Plugin)" " (Alerts)"; do
 PLIST
   helper_entitlements="${entitlements}/helper.entitlements"
   [ "$kind" = " (Renderer)" ] && helper_entitlements="${entitlements}/renderer.entitlements"
-  codesign "${sign_args[@]}" --entitlements "$helper_entitlements" "$helper"
+  ui_codesign "${sign_args[@]}" --entitlements "$helper_entitlements" "$helper"
 done
-codesign "${sign_args[@]}" "${bundle_dir}/Contents/MacOS/attnd"
-codesign "${sign_args[@]}" "${bundle_dir}/Contents/MacOS/attn"
-codesign "${sign_args[@]}" "${bundle_dir}/Contents/MacOS/attn-pty-host"
-codesign "${sign_args[@]}" "${bundle_dir}/Contents/MacOS/attn-module-check"
-codesign "${sign_args[@]}" --entitlements "${entitlements}/Entitlements.plist" "${bundle_dir}"
-echo ">>> Built $bundle_dir"
+ui_codesign "${sign_args[@]}" "${bundle_dir}/Contents/MacOS/attnd"
+ui_codesign "${sign_args[@]}" "${bundle_dir}/Contents/MacOS/attn"
+ui_codesign "${sign_args[@]}" "${bundle_dir}/Contents/MacOS/attn-pty-host"
+ui_codesign "${sign_args[@]}" "${bundle_dir}/Contents/MacOS/attn-module-check"
+ui_codesign "${sign_args[@]}" --entitlements "${entitlements}/Entitlements.plist" "${bundle_dir}"
+ui_row "bundle" dim "$bundle_dir"

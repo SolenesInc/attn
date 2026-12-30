@@ -1,10 +1,21 @@
-.PHONY: git-hooks lint lint-go run build build-linux-amd64 build-linux-arm64 build-pty-host build-pty-host-linux-amd64 build-pty-host-linux-arm64 publish-native-vt publish-ghostty-vt-wasm install install-staged install-daemon install-dev install-daemon-dev install-window-recorder dev test test-chief test-scripts test-v test-watch ingest-clickhouse ingest-clickhouse-stop clean generate-types ensure-go-jsonschema check-types check-blood check-home-gateway-compat generate-schema check-schema check-migrations build-app ensure-codesign-identity sign-app app-screenshot release
+.PHONY: git-hooks lint lint-go run build build-header build-linux-amd64 build-linux-arm64 build-pty-host build-pty-host-linux-amd64 build-pty-host-linux-arm64 publish-native-vt publish-ghostty-vt-wasm install install-staged install-daemon install-dev install-daemon-dev install-window-recorder dev test test-chief test-scripts test-v test-watch ingest-clickhouse ingest-clickhouse-stop clean generate-types ensure-go-jsonschema check-types check-blood check-home-gateway-compat generate-schema check-schema check-migrations build-app ensure-codesign-identity sign-app app-screenshot release
 
 # Bare `make` does the full prod inner loop: install + open the app.
 # `make install` is install-only (for scripts/CI that drive the launch
 # separately). Same pattern mirrored for dev: `make dev` = install + open,
 # `make install-dev` = install only.
 .DEFAULT_GOAL := run
+
+V ?= 0
+ifeq ($(filter-out 0,$(V)),)
+Q := @
+MAKE_QUIET := --no-print-directory
+else
+Q :=
+MAKE_QUIET :=
+endif
+export V
+export ATTN_MAKE_UI := 1
 
 export GOFLAGS := $(shell go env GOFLAGS) -trimpath
 export CGO_CFLAGS := $(shell cat go-cgo-cflags)
@@ -42,7 +53,7 @@ INSTANCE_SELECT_UNSET = $(foreach var,$(INSTANCE_ROUTING_VARS),-u $(var)) -u ATT
 # An install takes INSTANCE=<name> as the intent and drops the inherited routing,
 # but the shell it ran from still points somewhere else — say so, because every
 # other attn command in that shell will refuse (config.ValidateInstanceRouting).
-WARN_LEAKED_ROUTING = leaked=""; for var in $(INSTANCE_ROUTING_VARS); do if printenv "$$var" >/dev/null; then leaked="$$leaked $$var"; fi; done; if [ -n "$$leaked" ]; then echo ">>> ignoring inherited routing env for this install:$$leaked"; echo ">>> this shell still routes elsewhere — select the instance with attn instance-env"; fi
+WARN_LEAKED_ROUTING = leaked=""; for var in $(INSTANCE_ROUTING_VARS); do if printenv "$$var" >/dev/null; then leaked="$$leaked $$var"; fi; done; if [ -n "$$leaked" ]; then ui_row "routing" warn "ignoring inherited env:$$leaked" "this shell still routes elsewhere; select with attn instance-env"; fi
 VERSION ?= $(shell bash ./scripts/version.sh)
 CHANNEL ?= source
 RELEASE_SOURCE ?= https://github.com/SolenesInc/attn/releases/download
@@ -138,36 +149,50 @@ git-hooks:
 	ls "$$hooks" 2>/dev/null | grep -qv '\.sample$$' && exit 0; \
 	git config core.hooksPath .githooks || [ "$$(git config --get core.hooksPath)" = .githooks ]
 
-build: git-hooks generate-prompts $(NATIVE_VT_DEP)
-	built="$$(ATTN_RUST_ATTND_PROFILE='$(ATTND_PROFILE)' bash scripts/lib/rust-build-store.sh $(ATTND_PROVIDE) rust-attnd$(if $(CLI_TARGET), --target $(CLI_TARGET)))" && \
+build-header:
+	@if [ "$${ATTN_BUILD_HEADER_SHOWN:-0}" != 1 ]; then \
+		bash -euo pipefail -c ' \
+			source ./scripts/lib/build-ui.sh; \
+			label="$$1"; instance="$$2"; attn="$$3"; version="$$4"; \
+			port=""; \
+			if [[ -n "$$instance" ]]; then \
+				if [[ "$$instance" == dev ]]; then port=29849; \
+				elif [[ -x "$$attn" ]]; then port="$$("$$attn" instance resolve --instance "$$instance" --field wsPort 2>/dev/null || true)"; fi; \
+			fi; \
+			ui_section "Building attn $$version" "($$label$${port:+, port $$port})"' \
+			_ "$(or $(INSTANCE),default)" "$(INSTANCE)" "$(CURDIR)/$(OUTPUT)" "$(VERSION)"; \
+	fi
+
+build: build-header git-hooks generate-prompts $(NATIVE_VT_DEP)
+	$(Q)built="$$(ATTN_RUST_ATTND_PROFILE='$(ATTND_PROFILE)' bash scripts/lib/rust-build-store.sh $(ATTND_PROVIDE) rust-attnd$(if $(CLI_TARGET), --target $(CLI_TARGET)))" && \
 	bash ./scripts/check-attnd-carries-sync.sh "$$built" && \
 	$(STAMP_ATTND) "$$built" "$(DAEMON_OUTPUT)"
-	bash ./scripts/rust-cli.sh build --out "$(OUTPUT)"$(if $(CLI_TARGET), --target $(CLI_TARGET))
+	$(Q)bash ./scripts/rust-cli.sh build --out "$(OUTPUT)"$(if $(CLI_TARGET), --target $(CLI_TARGET))
 
 # Outside Cargo's target folder, which mbx may empty once the build is over.
 PTY_HOST_BINARY := dist/pty-host/attn-pty-host
 
-build-pty-host: $(NATIVE_VT_DEP)
-	@mkdir -p $(dir $(PTY_HOST_BINARY))
-	built="$$(bash scripts/lib/rust-build-store.sh provide attn-pty-host)" && \
+build-pty-host: build-header $(NATIVE_VT_DEP)
+	$(Q)mkdir -p $(dir $(PTY_HOST_BINARY))
+	$(Q)built="$$(bash scripts/lib/rust-build-store.sh provide attn-pty-host)" && \
 		cp "$$built" $(PTY_HOST_BINARY).new && mv -f $(PTY_HOST_BINARY).new $(PTY_HOST_BINARY)
 
 # Cross-compile the headless Linux daemon from macOS. GOOS and GOARCH, on the sub-make's
 # command line, choose its native VT archive; scripts/lib/rust-build-store.sh links with zig.
-build-linux-amd64: build-pty-host-linux-amd64
-	$(MAKE) build GOOS=linux GOARCH=amd64 CLI_TARGET=x86_64-unknown-linux-gnu
+build-linux-amd64: build-header build-pty-host-linux-amd64
+	$(Q)ATTN_BUILD_HEADER_SHOWN=1 $(MAKE) $(MAKE_QUIET) build GOOS=linux GOARCH=amd64 CLI_TARGET=x86_64-unknown-linux-gnu
 
-build-linux-arm64: build-pty-host-linux-arm64
-	$(MAKE) build GOOS=linux GOARCH=arm64 CLI_TARGET=aarch64-unknown-linux-gnu
+build-linux-arm64: build-header build-pty-host-linux-arm64
+	$(Q)ATTN_BUILD_HEADER_SHOWN=1 $(MAKE) $(MAKE_QUIET) build GOOS=linux GOARCH=arm64 CLI_TARGET=aarch64-unknown-linux-gnu
 
-build-pty-host-linux-amd64: third_party/ghostty-vt/linux_amd64/lib/libghostty-vt.a
-	@mkdir -p dist/pty-host/linux_amd64
-	built="$$(bash scripts/lib/rust-build-store.sh provide attn-pty-host --target x86_64-unknown-linux-gnu)" && \
+build-pty-host-linux-amd64: build-header third_party/ghostty-vt/linux_amd64/lib/libghostty-vt.a
+	$(Q)mkdir -p dist/pty-host/linux_amd64
+	$(Q)built="$$(bash scripts/lib/rust-build-store.sh provide attn-pty-host --target x86_64-unknown-linux-gnu)" && \
 		cp "$$built" dist/pty-host/linux_amd64/attn-pty-host
 
-build-pty-host-linux-arm64: third_party/ghostty-vt/linux_arm64/lib/libghostty-vt.a
-	@mkdir -p dist/pty-host/linux_arm64
-	built="$$(bash scripts/lib/rust-build-store.sh provide attn-pty-host --target aarch64-unknown-linux-gnu)" && \
+build-pty-host-linux-arm64: build-header third_party/ghostty-vt/linux_arm64/lib/libghostty-vt.a
+	$(Q)mkdir -p dist/pty-host/linux_arm64
+	$(Q)built="$$(bash scripts/lib/rust-build-store.sh provide attn-pty-host --target aarch64-unknown-linux-gnu)" && \
 		cp "$$built" dist/pty-host/linux_arm64/attn-pty-host
 
 GOTESTSUM=$(HOME)/go/bin/gotestsum
@@ -467,7 +492,7 @@ MACOS_OPEN := open$(if $(INSTANCE), -g --env MAC_APP_QUIET=1,)$(if $(filter unde
 # Build + install + open the INSTANCE's app (bare `make` = prod). Every path is
 # derived from the single authority so a named instance opens its own bundle.
 run: install
-	@set -e; \
+	$(Q)set -e; \
 	attn="$(CURDIR)/$(OUTPUT)"; \
 	app_path="$$("$$attn" instance resolve --instance "$(INSTANCE)" --field appPath)"; \
 	if [ "$(UNAME_S)" = "Darwin" ]; then \
@@ -478,7 +503,12 @@ run: install
 		mkdir -p "$$data_dir"; \
 		setsid "$$app_exec" </dev/null >>"$$data_dir/app.log" 2>&1 & \
 	fi; \
-	echo "Launched $$app_path"
+	bash -c 'source ./scripts/lib/build-ui.sh; \
+		if ui_color_enabled 1; then \
+			printf "%sLaunched%s %s%s%s\n" "$$_ui_ok_bold" "$$_ui_reset" "$$_ui_dim" "$$1" "$$_ui_reset"; \
+		else \
+			printf "Launched %s\n" "$$1"; \
+		fi' _ "$$app_path"
 
 INSTALL_APP_TREE = INSTANCE="$(INSTANCE)" BUILT_ATTN="$(CURDIR)/$(OUTPUT)" WORKTREE="$(CURDIR)" \
 	INSTANCE_SELECT_UNSET="$(INSTANCE_SELECT_UNSET)" INSTANCE_ROUTING_VARS="$(INSTANCE_ROUTING_VARS)" \
@@ -505,72 +535,112 @@ UPDATE_START = $(if $(INSTANCE),env $(INSTANCE_SELECT_UNSET) ATTN_INSTANCE="$(IN
 # The outposts' binaries build while the app builds, and a failed one only
 # leaves Update to build it. `make install WITHOUT=<outpost>` leaves an outpost
 # out of the update.
-install: ensure-codesign-identity build build-pty-host
-	@set -e; builds=""; \
+install: build-header ensure-codesign-identity build build-pty-host
+	$(Q)set -e; builds=""; \
 	for platform in $$($(FLEET_PLATFORMS)); do \
 		log="dist/outpost/$${platform#linux/}.log"; mkdir -p dist/outpost; \
-		echo ">>> Building outpost binaries for $$platform beside the app; log at $$log"; \
-		INSTANCE="$(INSTANCE)" INSTANCE_SELECT_UNSET="$(INSTANCE_SELECT_UNSET)" \
+		if [ -n "$(V)" ] && [ "$(V)" != 0 ]; then \
+			bash -c 'source ./scripts/lib/build-ui.sh; ui_row "$$1" dim "building for outposts" "log: $$2"' _ "$$platform" "$$log"; \
+		fi; \
+		ATTN_BUILD_HEADER_SHOWN=1 ATTN_COLOR=never INSTANCE="$(INSTANCE)" INSTANCE_SELECT_UNSET="$(INSTANCE_SELECT_UNSET)" \
 			bash ./scripts/build-outpost-binaries.sh "$$platform" >"$$log" 2>&1 & \
 		builds="$$builds $$!:$$platform:$$log"; \
 	done; \
 	app=0; $(BUILD_APP_INSTANCE) || app=$$?; \
 	for build in $$builds; do \
 		pid="$${build%%:*}"; rest="$${build#*:}"; platform="$${rest%%:*}"; log="$${rest#*:}"; \
-		if wait "$$pid"; then echo ">>> $$(tail -n 1 "$$log")"; \
-		else echo ">>> Outpost binaries for $$platform failed; Update builds them instead. Last lines of $$log:"; tail -n 20 "$$log"; fi; \
+		waited=0; \
+		if kill -0 "$$pid" 2>/dev/null; then \
+			if bash -c 'source ./scripts/lib/build-ui.sh; ui_color_enabled 1 && [ -t 1 ] && ui_live "$$1" "waiting for outpost build…"' _ "$$platform"; then waited=1; fi; \
+		fi; \
+		if wait "$$pid"; then \
+			_ui_live_open=$$waited bash -c 'source ./scripts/lib/build-ui.sh; \
+				last="$$(tail -n 1 "$$2")"; \
+				detail="$${last#*cached for outposts }"; \
+				if [[ "$$detail" == "$$last" ]]; then detail=""; fi; \
+				detail="$${detail#· }"; \
+				if _ui_is_verbose; then ui_row "$$1" ok "cached for outposts" "$${detail:+$${detail} · }log: $$2"; \
+				else ui_row "$$1" ok "cached for outposts" "$$detail"; fi' _ "$$platform" "$$log"; \
+		else \
+			_ui_live_open=$$waited bash -c 'source ./scripts/lib/build-ui.sh; \
+				ui_row "$$1" warn "failed (Update will build it)" "log: $$2"' _ "$$platform" "$$log"; \
+			tail -n 20 "$$log" >&2; \
+		fi; \
 	done; \
 	exit $$app
-	@status=0; $(UPDATE_START) || status=$$?; \
-	if [ "$$status" -eq 3 ]; then $(INSTALL_APP_TREE); else exit "$$status"; fi
+	$(Q)printf '\n'; \
+	update_err="$$(mktemp "$${TMPDIR:-/tmp}/attn-update-err.XXXXXX")"; \
+	trap 'rm -f "$$update_err"' EXIT; \
+	status=0; $(UPDATE_START) 2>"$$update_err" || status=$$?; \
+	if [ "$$status" -eq 3 ]; then \
+		if [ -n "$(V)" ] && [ "$(V)" != 0 ] && [ -s "$$update_err" ]; then cat "$$update_err" >&2; fi; \
+		rm -f "$$update_err"; trap - EXIT; \
+		$(INSTALL_APP_TREE); \
+	else \
+		if [ -s "$$update_err" ]; then cat "$$update_err" >&2; fi; \
+		rm -f "$$update_err"; trap - EXIT; \
+		exit "$$status"; \
+	fi
 
 install-staged:
-	@$(INSTALL_APP_TREE)
+	$(Q)$(INSTALL_APP_TREE)
 
 # Fast path: swap just the daemon sidecar into the already-installed INSTANCE
 # bundle, re-sign, and restart its daemon. `make install-daemon INSTANCE=agent7`.
-install-daemon: ensure-codesign-identity build build-pty-host
-	@set -e; \
-	instance="$(INSTANCE)"; \
-	attn="$(CURDIR)/$(OUTPUT)"; \
-	label="$$("$$attn" instance resolve --instance "$$instance" --field label)"; \
-	app_bundle="$$("$$attn" instance resolve --instance "$$instance" --field appPath)"; \
-	app_binary="$$("$$attn" instance resolve --instance "$$instance" --field appDaemon)"; \
-	if [ ! -d "$$app_bundle" ]; then \
-		echo "No installed app at $$app_bundle; run make install$$([ -n "$$instance" ] && echo " INSTANCE=$$instance") first"; \
-		exit 1; \
-	fi; \
-	echo ">>> Updating $$label daemon at $$app_binary"; \
-	: "Rename, not overwrite: Linux refuses to write a running executable"; \
-	: "(ETXTBSY), while a rename leaves the running inode alone."; \
-	bash ./scripts/check-attnd-carries-sync.sh "$(DAEMON_OUTPUT)"; \
-	cp "$(DAEMON_OUTPUT)" "$$app_binary.new"; \
-	mv -f "$$app_binary.new" "$$app_binary"; \
-	cli_binary="$$(dirname "$$app_binary")/attn"; \
-	cp "$(OUTPUT)" "$$cli_binary.new"; \
-	mv -f "$$cli_binary.new" "$$cli_binary"; \
-	host_binary="$$(dirname "$$app_binary")/attn-pty-host"; \
-	cp "$(CURDIR)/$(PTY_HOST_BINARY)" "$$host_binary.new"; \
-	mv -f "$$host_binary.new" "$$host_binary"; \
-	if [ "$(UNAME_S)" = "Darwin" ]; then \
-		identity="$(MACOS_CODESIGN_IDENTITY)"; \
-		if [ -z "$$identity" ]; then identity="$$(bash ./scripts/macos-codesign-identity.sh find)"; fi; \
-		if [ -z "$$identity" ]; then identity="-"; fi; \
-		codesign --force --sign "$$identity" "$$app_binary"; \
-		codesign --force --sign "$$identity" "$$cli_binary"; \
-		codesign --force --sign "$$identity" "$$host_binary"; \
-		codesign --force --sign "$$identity" "$$app_bundle"; \
-	fi; \
-	if [ -n "$$instance" ]; then \
-		$(WARN_LEAKED_ROUTING); \
-		env $(INSTANCE_SELECT_UNSET) ATTN_INSTANCE="$$instance" "$$app_binary" daemon ensure >/dev/null; \
-		: "Same provenance record as the full install: a daemon-only install is"; \
-		: "still this worktree claiming the instance."; \
-		"$$attn" instance set-origin "$$instance" --worktree "$(CURDIR)" >/dev/null || true; \
-	else \
-		"$$app_binary" daemon ensure >/dev/null; \
-	fi; \
-	echo "Updated bundled daemon at $$app_binary"
+install-daemon: build-header ensure-codesign-identity build build-pty-host
+	$(Q)bash -eo pipefail -c ' \
+		source ./scripts/lib/build-ui.sh; \
+		instance="$$1"; attn="$$2"; daemon_out="$$3"; cli_out="$$4"; pty_host="$$5"; identity_override="$$6"; worktree="$$7"; \
+		label="$$("$$attn" instance resolve --instance "$$instance" --field label)"; \
+		ws_port="$$("$$attn" instance resolve --instance "$$instance" --field wsPort)"; \
+		app_bundle="$$("$$attn" instance resolve --instance "$$instance" --field appPath)"; \
+		app_binary="$$("$$attn" instance resolve --instance "$$instance" --field appDaemon)"; \
+		if [[ ! -d "$$app_bundle" ]]; then \
+			echo "No installed app at $$app_bundle; run make install$${instance:+ INSTANCE=$$instance} first" >&2; \
+			exit 1; \
+		fi; \
+		printf "\n"; \
+		ui_section "Installing attn daemon" "($$label$${instance:+, port $$ws_port})"; \
+		: "Rename, not overwrite: Linux refuses to write a running executable"; \
+		: "(ETXTBSY), while a rename leaves the running inode alone."; \
+		bash ./scripts/check-attnd-carries-sync.sh "$$daemon_out"; \
+		cp "$$daemon_out" "$$app_binary.new"; \
+		mv -f "$$app_binary.new" "$$app_binary"; \
+		cli_binary="$$(dirname "$$app_binary")/attn"; \
+		cp "$$cli_out" "$$cli_binary.new"; \
+		mv -f "$$cli_binary.new" "$$cli_binary"; \
+		host_binary="$$(dirname "$$app_binary")/attn-pty-host"; \
+		cp "$$pty_host" "$$host_binary.new"; \
+		mv -f "$$host_binary.new" "$$host_binary"; \
+		if [[ "$(UNAME_S)" == "Darwin" ]]; then \
+			identity="$$identity_override"; \
+			if [[ -z "$$identity" ]]; then identity="$$(bash ./scripts/macos-codesign-identity.sh find)"; fi; \
+			if [[ -z "$$identity" ]]; then identity="-"; fi; \
+			ui_codesign --force --sign "$$identity" "$$app_binary"; \
+			ui_codesign --force --sign "$$identity" "$$cli_binary"; \
+			ui_codesign --force --sign "$$identity" "$$host_binary"; \
+			ui_codesign --force --sign "$$identity" "$$app_bundle"; \
+		fi; \
+		run_daemon_ensure() { \
+			if _ui_is_verbose; then "$$@" >/dev/null; return $$?; fi; \
+			local log rc=0; \
+			log="$$(mktemp "$${TMPDIR:-/tmp}/attn-daemon-ensure.XXXXXX")"; \
+			"$$@" >"$$log" 2>&1 || rc=$$?; \
+			if [[ "$$rc" -ne 0 && -s "$$log" ]]; then cat "$$log" >&2; fi; \
+			rm -f "$$log"; \
+			return "$$rc"; \
+		}; \
+		if [[ -n "$$instance" ]]; then \
+			$(WARN_LEAKED_ROUTING); \
+			run_daemon_ensure env $(INSTANCE_SELECT_UNSET) ATTN_INSTANCE="$$instance" "$$app_binary" daemon ensure; \
+			: "Same provenance record as the full install: a daemon-only install is"; \
+			: "still this worktree claiming the instance."; \
+			"$$attn" instance set-origin "$$instance" --worktree "$$worktree" >/dev/null || true; \
+		else \
+			run_daemon_ensure "$$app_binary" daemon ensure; \
+		fi; \
+		ui_row "daemon" dim "$$app_binary"' \
+		_ "$(INSTANCE)" "$(CURDIR)/$(OUTPUT)" "$(DAEMON_OUTPUT)" "$(OUTPUT)" "$(CURDIR)/$(PTY_HOST_BINARY)" "$(MACOS_CODESIGN_IDENTITY)" "$(CURDIR)"
 
 # `make dev` is THE command for the attn-on-attn inner loop: rebuild, reinstall,
 # restart the dev daemon — without ever touching the prod install. It is now a
@@ -589,23 +659,23 @@ install-daemon: ensure-codesign-identity build build-pty-host
 # in your shell if you want `attn ...` commands to target the dev daemon
 # by default.
 dev:
-	@env -u ATTN_INSTANCE $(MAKE) run INSTANCE=dev
+	$(Q)env -u ATTN_INSTANCE $(MAKE) $(MAKE_QUIET) run INSTANCE=dev
 
 install-dev:
-	@env -u ATTN_INSTANCE $(MAKE) install INSTANCE=dev
+	$(Q)env -u ATTN_INSTANCE $(MAKE) $(MAKE_QUIET) install INSTANCE=dev
 
 install-daemon-dev:
-	@env -u ATTN_INSTANCE $(MAKE) install-daemon INSTANCE=dev
+	$(Q)env -u ATTN_INSTANCE $(MAKE) $(MAKE_QUIET) install-daemon INSTANCE=dev
 
 # Install the harness recorder outside the checkout so its stable bundle id,
 # signature, and Screen Recording grant survive worktree replacement.
 install-window-recorder: ensure-codesign-identity
-	@identity="$(MACOS_CODESIGN_IDENTITY)"; \
+	$(Q)identity="$(MACOS_CODESIGN_IDENTITY)"; \
 	if [ -z "$$identity" ]; then identity="$$(bash ./scripts/macos-codesign-identity.sh find)"; fi; \
 	cd app && MACOS_CODESIGN_IDENTITY="$$identity" node scripts/real-app-harness/install-window-recorder.mjs
 
 clean:
-	rm -f $(BINARY_NAME) $(DAEMON_BINARY_NAME)
+	$(Q)rm -f $(BINARY_NAME) $(DAEMON_BINARY_NAME)
 
 # Type generation pipeline: TypeSpec -> JSON Schema -> go-jsonschema/quicktype
 #
@@ -726,23 +796,27 @@ check-schema:
 # stamps the instance, its port and its bundle id into the finished
 # app so it can never point at another instance's daemon.
 PACKED_ATTND = $(abspath $(DAEMON_OUTPUT))
-BUILD_APP_INSTANCE = INSTANCE="$(INSTANCE)" ATTN_BIN="$(CURDIR)/$(OUTPUT)" \
+BUILD_APP_INSTANCE = ATTN_BUILD_HEADER_SHOWN=1 INSTANCE="$(INSTANCE)" ATTN_BIN="$(CURDIR)/$(OUTPUT)" \
 	ATTND_BIN="$(PACKED_ATTND)" \
 	ATTN_PTY_HOST_BIN="$(CURDIR)/$(PTY_HOST_BINARY)" \
 	VERSION='$(VERSION)' CHANNEL='$(CHANNEL)' GIT_COMMIT='$(GIT_COMMIT)' BUILD_TIME='$(BUILD_TIME)' \
 	MACOS_CODESIGN_IDENTITY='$(MACOS_CODESIGN_IDENTITY)' \
 	bash ./scripts/build-app-instance.sh
 
-build-app: ensure-codesign-identity build build-pty-host
-	@$(BUILD_APP_INSTANCE)
+build-app: build-header ensure-codesign-identity build build-pty-host
+	$(Q)$(BUILD_APP_INSTANCE)
 
 ensure-codesign-identity:
-	@identity="$(MACOS_CODESIGN_IDENTITY)"; \
-	if [ -z "$$identity" ]; then identity="$$(bash ./scripts/macos-codesign-identity.sh ensure)"; fi; \
-	if [ "$$identity" = "-" ]; then \
-		echo "No stable macOS code-signing identity available; falling back to ad-hoc signing."; \
-	else \
-		echo "Using macOS code-signing identity $$identity"; \
+	$(Q)if [ "$(UNAME_S)" = "Darwin" ]; then \
+		bash -euo pipefail -c ' \
+			source ./scripts/lib/build-ui.sh; \
+			identity="$$1"; \
+			if [[ -z "$$identity" ]]; then identity="$$(bash ./scripts/macos-codesign-identity.sh ensure)"; fi; \
+			if [[ "$$identity" == "-" ]]; then \
+				ui_row "codesign" warn "ad-hoc signing" "no stable macOS signing identity"; \
+			elif _ui_is_verbose; then \
+				ui_row "codesign" dim "$$identity"; \
+			fi' _ "$(MACOS_CODESIGN_IDENTITY)"; \
 	fi
 
 app-screenshot:
@@ -751,26 +825,28 @@ app-screenshot:
 # Sign the installed app and bundled CLI/daemon sidecar using the configured
 # stable identity when available; falls back to ad-hoc without a certificate.
 sign-app: ensure-codesign-identity
-	@if [ "$(UNAME_S)" = "Darwin" ]; then \
-		identity="$(MACOS_CODESIGN_IDENTITY)"; \
-		if [ -z "$$identity" ]; then identity="$$(bash ./scripts/macos-codesign-identity.sh find)"; fi; \
-		if [ -z "$$identity" ]; then identity="-"; fi; \
-		codesign --force --sign "$$identity" ~/Applications/attn.app/Contents/MacOS/attnd; \
-		codesign --force --sign "$$identity" ~/Applications/attn.app/Contents/MacOS/attn; \
-		codesign --force --sign "$$identity" ~/Applications/attn.app/Contents/MacOS/attn-pty-host; \
-		codesign --force --sign "$$identity" ~/Applications/attn.app/Contents/MacOS/attn-module-check; \
-		codesign --force --sign "$$identity" ~/Applications/attn.app; \
-		echo "Signed ~/Applications/attn.app with identity $$identity"; \
-	else \
-		echo "sign-app is only needed on macOS"; \
-	fi
+	$(Q)bash -eo pipefail -c ' \
+		source ./scripts/lib/build-ui.sh; \
+		if [[ "$(UNAME_S)" == "Darwin" ]]; then \
+			identity="$$1"; \
+			if [[ -z "$$identity" ]]; then identity="$$(bash ./scripts/macos-codesign-identity.sh find)"; fi; \
+			if [[ -z "$$identity" ]]; then identity="-"; fi; \
+			ui_codesign --force --sign "$$identity" ~/Applications/attn.app/Contents/MacOS/attnd; \
+			ui_codesign --force --sign "$$identity" ~/Applications/attn.app/Contents/MacOS/attn; \
+			ui_codesign --force --sign "$$identity" ~/Applications/attn.app/Contents/MacOS/attn-pty-host; \
+			ui_codesign --force --sign "$$identity" ~/Applications/attn.app/Contents/MacOS/attn-module-check; \
+			ui_codesign --force --sign "$$identity" ~/Applications/attn.app; \
+			ui_row "signed" ok "~/Applications/attn.app" "$$identity"; \
+		else \
+			ui_row "sign-app" dim "macOS only"; \
+		fi' _ "$(MACOS_CODESIGN_IDENTITY)"
 
 release:
 	./scripts/release.sh $(VERSION_TAG)
 
 .PHONY: generate-prompts check-prompts prompt-editor test-prompt-editor
 generate-prompts:
-	GOOS=$$(go env GOHOSTOS) GOARCH=$$(go env GOHOSTARCH) CGO_ENABLED=0 go run ./cmd/promptgen
+	$(Q)GOOS=$$(go env GOHOSTOS) GOARCH=$$(go env GOHOSTARCH) CGO_ENABLED=0 go run ./cmd/promptgen
 
 PROMPT_READERS_BASE ?= origin/main
 

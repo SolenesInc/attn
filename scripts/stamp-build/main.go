@@ -86,8 +86,12 @@ func stamp(patch func([]byte) ([]byte, error), built, output string) error {
 	machO := bytes.HasPrefix(raw, []byte{0xcf, 0xfa, 0xed, 0xfe})
 	if runtime.GOOS == "darwin" && machO {
 		sign := exec.Command("/usr/bin/codesign", "--force", "--sign", "-", pending)
-		sign.Stdout, sign.Stderr = os.Stderr, os.Stderr
-		if err := sign.Run(); err != nil {
+		out, err := sign.CombinedOutput()
+		verbose := os.Getenv("V")
+		if err != nil || (verbose != "" && verbose != "0") {
+			_, _ = os.Stderr.Write(out)
+		}
+		if err != nil {
 			return err
 		}
 	}

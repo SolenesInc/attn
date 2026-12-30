@@ -2,6 +2,7 @@
 set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/libghostty-vt.sh"
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/build-ui.sh"
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/release-asset.sh"
 
 platform="$(vt_default_platform)"
@@ -15,12 +16,14 @@ build_from_source() {
     return
   fi
   vt_build_from_source "$platform"
-  echo "==> done (source build): $output_dir"
-  sha256 "$(vt_lib_for "$platform")"
+  ui_row "libghostty-vt" ok "built from source" "$output_dir"
+  if _ui_is_verbose; then
+    sha256 "$(vt_lib_for "$platform")"
+  fi
 }
 
 if [[ "${ATTN_VT_FROM_SOURCE:-}" == "1" ]]; then
-  echo "==> ATTN_VT_FROM_SOURCE=1: building $platform from source"
+  ui_row "libghostty-vt" active "building from source" "($platform, ATTN_VT_FROM_SOURCE=1)"
   build_from_source
   exit 0
 fi
@@ -29,13 +32,13 @@ lock_key="$(vt_lock_field key)"
 lock_sha="$(vt_lock_field "sha256_${platform}")"
 
 if [[ -z "$lock_key" || "$key" != "$lock_key" ]]; then
-  echo "==> no published asset for key ${key:0:12} (pin edited locally?); building $platform from source"
+  ui_row "libghostty-vt" warn "no prebuilt for key ${key:0:12}" "building $platform from source"
   build_from_source
   exit 0
 fi
 
 if [[ -z "$lock_sha" ]]; then
-  echo "==> key ${key:0:12} has no published $platform asset (lock missing sha256_${platform}); building from source"
+  ui_row "libghostty-vt" warn "no prebuilt for $platform" "building from source"
   build_from_source
   exit 0
 fi
@@ -53,15 +56,15 @@ asset="$(vt_asset_name_for "$platform")"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/attn-vt-dl.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 
-echo "==> downloading prebuilt libghostty-vt ($platform, key ${key:0:12})"
+ui_row "libghostty-vt" active "downloading prebuilt" "($platform, ${key:0:12})"
 if ! release_asset_download "$VT_REPO" "$VT_RELEASE_TAG" "$asset" "$tmp/$asset"; then
-  echo "warning: download failed; falling back to source build" >&2
+  UI_FD=2 ui_row "libghostty-vt" warn "download failed" "falling back to source build"
   build_from_source
   exit 0
 fi
 
 if ! echo "${lock_sha}  $tmp/$asset" | sha256 -c - >/dev/null 2>&1; then
-  echo "warning: sha256 mismatch for $asset (expected $lock_sha); falling back to source build" >&2
+  UI_FD=2 ui_row "libghostty-vt" warn "sha256 mismatch for $asset" "expected $lock_sha; falling back to source build"
   build_from_source
   exit 0
 fi
@@ -69,5 +72,7 @@ fi
 tar -xzf "$tmp/$asset" -C "$tmp"
 cached="$(vt_cache_artifact "$platform" "$lock_sha" "$tmp/ghostty-vt/$platform")"
 vt_use_artifact "$platform" "$cached"
-echo "==> done (prebuilt): $cached"
-sha256 "$(vt_lib_for "$platform")"
+ui_row "libghostty-vt" ok "prebuilt" "$cached"
+if _ui_is_verbose; then
+  sha256 "$(vt_lib_for "$platform")"
+fi

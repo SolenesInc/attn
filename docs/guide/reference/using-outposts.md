@@ -272,8 +272,10 @@ Keep the data folders, because they hold the pairing identities and work. To ret
 
 `make` and `make install` on the home update its outposts with it. While
 `make` builds the app, it also builds the Linux binaries for each platform an
-outpost reported since the home last started, and prints where each build's
-log is. Then the home takes the build the way **Update attn** does: it stages
+outpost reported since the home last started. Each build writes its log to
+`dist/outpost/<arch>.log`. With `V=1`, `make` prints that path. If a build
+fails, `make` prints the path and the end of the log. Then the home takes the
+build the way **Update attn** does: it stages
 the build on every reachable outpost at once while the home keeps running,
 restarts on the new build, and switches each outpost. An outpost that can't be
 reached is skipped and keeps its build until you choose **Update**. An outpost
