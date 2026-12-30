@@ -1048,6 +1048,7 @@ fn a_stroke_that_waits_to_be_saved_when_its_board_is_deleted_elsewhere_brings_no
     let mut board = Board::with(json!({"box-1": api(0, 0, "API")}));
     let mut data = board.kept.lock().unwrap().clone();
     board.world.daemon.on("change_module_data", |_| Vec::new());
+    board.click_beside_the_items();
     board.draws_a_stroke();
     data["boards"].as_object_mut().unwrap().remove("plan");
     data["items"].as_object_mut().unwrap().remove("plan");

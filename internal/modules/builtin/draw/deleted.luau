@@ -60,16 +60,4 @@ function deleted.delete(board: string, pages: { string }): string?
 	return why
 end
 
---- An id for a new board that no board had before, so that it finds nothing of a deleted one.
-function deleted.new_id(name: string): string
-	local base = string.gsub(string.gsub(string.lower(name), "[^%w]+", "-"), "^%-*(.-)%-*$", "%1")
-	base = `{if base == "" then "board" else base}-{string.format("%x", os.time())}`
-	local id, n = base, 1
-	while store.read.value("boards", id) do
-		n += 1
-		id = `{base}-{n}`
-	end
-	return id
-end
-
 return deleted

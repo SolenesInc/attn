@@ -2373,7 +2373,9 @@ local function menus()
 			if page ~= board and #order == 0 and not unread and here() then
 				table.insert(rows, { key = "remove-page", label = "Remove this empty page", icon = "trash" })
 			end
-			table.insert(rows, { key = "delete", label = "Delete this board", icon = "trash" })
+			if store.read.value("boards", board) then
+				table.insert(rows, { key = "delete", label = "Delete this board", icon = "trash" })
+			end
 			table.insert(rows, { separator = true })
 			for _, s in { "open space", "white paper" } do
 				table.insert(rows, { key = "paper:" .. s, label = `Pages: {s}`, detail = if has_paper() == (s == "white paper") then "now" else nil })
@@ -2440,8 +2442,8 @@ local function menus()
 	return nil
 end
 
---- Which page of which board the view was last placed on.
-local placed: { page: string?, board: string? } = {}
+--- Which page of which board the view was last placed on, and the style it was drawn in.
+local placed: { page: string?, board: string?, style: string } = { style = "" }
 
 local function frame()
 	local now = os.clock()
@@ -2600,9 +2602,9 @@ return {
 			look()
 		end
 		local paper = has_paper()
-		if drawn_style ~= style() or papered ~= paper then
+		if placed.style ~= style() or papered ~= paper then
 			placed.page = if papered ~= paper then nil else placed.page
-			drawn_style, papered = style(), paper
+			placed.style, papered = style(), paper
 			redraw()
 		end
 		if page and size.w > 0 and (placed.page ~= page or had.w == 0 or (unplaced and #order > 0 and #order ~= fitted)) then

@@ -216,6 +216,8 @@ fn a_screen_and_an_agent_change_all_data_that_the_module_declares() {
     let undone = change(&app, &profile, &done, None);
     assert!(undone.success, "{undone:?}");
     await_changed(&app, "tasks", &done, |value| value.is_none());
+    let again = change(&app, &profile, &done, None);
+    assert!(again.success, "{again:?}");
     let refused = change(&app, &profile, &["later", "water"], Some(json!(true)));
     assert!(!refused.success, "{refused:?}");
     let why = refused.error.unwrap();
