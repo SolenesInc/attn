@@ -667,6 +667,7 @@ impl Chat {
                 conn.unwatched = Some(err);
                 None
             });
+            conn.look(&head);
             let has_work = conn.has_work(&head).await;
             let due = conn.next_due(&head);
             drop(held);

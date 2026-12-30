@@ -16,7 +16,7 @@ use attn_transcript::sessioncost::Observation;
 use futures_util::future::BoxFuture;
 
 use super::beside::Question;
-use super::deadlines::Due;
+use super::deadlines::{Due, Waited};
 use super::journal::{JournalEvent, JournalLine, exited_at, has_ended, read_journal};
 use super::spent::spent_beside;
 use super::{Chat, at_millis, millis_of, remove_folder};
@@ -602,6 +602,7 @@ pub(super) struct Conn {
     pub(super) host_gone: bool,
     /// Why the agent cannot be watched, for the next step to fail with.
     pub(super) unwatched: Option<Error>,
+    waited: Option<Waited>,
 }
 
 impl Conn {
@@ -616,11 +617,16 @@ impl Conn {
             questions: 0,
             host_gone: false,
             unwatched: None,
+            waited: None,
         }
     }
 
+    pub(super) fn look(&mut self, head: &Head) {
+        self.waited = Waited::look(self.waited, head, self.chat.host().clock());
+    }
+
     pub(super) fn next_due(&self, head: &Head) -> Option<Due> {
-        self.chat.next_due(head, self.wake)
+        self.chat.next_due(head, self.waited.as_ref(), self.wake)
     }
 
     pub(super) fn is_of(&self, journal: &str) -> bool {
@@ -651,6 +657,7 @@ impl Conn {
         if head.open_journal() != Some(&self.agent.journal()) {
             return Ok(());
         }
+        self.look(&head);
         let offset = task.from.offset;
         let mut lines = match self.agent.read(offset, MAX_BATCH_LINES).await? {
             Read::Lines(lines) => lines,
@@ -670,7 +677,7 @@ impl Conn {
             return Ok(());
         }
         if lines.is_empty()
-            && let Some(why) = self.chat.overdue(&head)
+            && let Some(why) = self.chat.overdue(&head, self.waited.as_ref())
         {
             task.give_up_silent(why, self.chat.now()).await?;
             return Ok(());

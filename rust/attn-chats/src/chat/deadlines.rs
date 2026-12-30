@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use attn_harness::chatlog::{Ending, Head, Still};
 use attn_harness::harness::{CHAT_ANSWER_TIMER, CHAT_END_TIMER, CHAT_IDLE_TIMER, CHAT_WAKE_TIMER};
+use attn_rt::clock::Clock;
 
 use super::{Chat, millis_of};
 
@@ -37,10 +38,63 @@ pub(super) struct Due {
     pub timer: &'static str,
 }
 
-fn time_to_answer(still: &Still) -> Duration {
-    match still.opens {
-        true => OPEN_TRIPWIRE,
-        false => ANSWER_TRIPWIRE,
+/// What the agent has to do, since when, and how long it gets.
+struct Asked<'a> {
+    since: i64,
+    limit: Duration,
+    timer: &'static str,
+    what: &'a str,
+}
+
+fn asked(head: &Head) -> Option<Asked<'_>> {
+    let still = &head.still;
+    let asked = match head.ending {
+        Some(Ending { at, .. }) => Asked {
+            since: at,
+            limit: END_TRIPWIRE,
+            timer: CHAT_END_TIMER,
+            what: "end",
+        },
+        None => Asked {
+            since: still.asked_at,
+            limit: match still.opens {
+                true => OPEN_TRIPWIRE,
+                false => ANSWER_TRIPWIRE,
+            },
+            timer: CHAT_ANSWER_TIMER,
+            what: &still.asked,
+        },
+    };
+    (asked.since != 0).then_some(asked)
+}
+
+/// How long the agent has had for what it has to do. An agent does nothing while the machine sleeps, so that time does not
+/// count. The log keeps only the time of day, by which the first look of a daemon goes.
+#[derive(Clone, Copy)]
+pub(super) struct Waited {
+    since: i64,
+    before: Duration,
+    looked: Duration,
+}
+
+impl Waited {
+    /// Goes on with the last look when the agent still has to do the same.
+    pub(super) fn look(last: Option<Waited>, head: &Head, clock: &Clock) -> Option<Waited> {
+        let since = asked(head)?.since;
+        let first = || Waited {
+            since,
+            before: Duration::from_millis((millis_of(clock.wall()) - since).max(0) as u64),
+            looked: clock.monotonic(),
+        };
+        Some(
+            last.filter(|last| last.since == since)
+                .unwrap_or_else(first),
+        )
+    }
+
+    fn left(&self, limit: Duration, clock: &Clock) -> Duration {
+        let waited = self.before + clock.monotonic().saturating_sub(self.looked);
+        limit.saturating_sub(waited)
     }
 }
 
@@ -51,39 +105,26 @@ fn due(since: i64, limit: Duration, timer: &'static str) -> Option<Due> {
 
 impl Chat {
     /// The next time that the log gives, or the mapper when it asked for one.
-    pub(super) fn next_due(&self, head: &Head, wake: i64) -> Option<Due> {
-        let still = &head.still;
-        let own = match head.ending {
-            Some(ending) => due(ending.at, END_TRIPWIRE, CHAT_END_TIMER),
-            None => {
-                let answer = due(still.asked_at, time_to_answer(still), CHAT_ANSWER_TIMER);
-                let rests = self.h.def().marks_background;
-                let rest = due(still.idle_since, IDLE_AFTER, CHAT_IDLE_TIMER);
-                earliest(answer, rest.filter(|_| rests))
-            }
-        };
-        earliest(own, due(wake, Duration::ZERO, CHAT_WAKE_TIMER))
+    pub(super) fn next_due(&self, head: &Head, waited: Option<&Waited>, wake: i64) -> Option<Due> {
+        let clock = self.host().clock();
+        let answer = asked(head).zip(waited).map(|(asked, waited)| Due {
+            at: millis_of(clock.wall() + waited.left(asked.limit, clock)),
+            timer: asked.timer,
+        });
+        let rests = self.h.def().marks_background && head.ending.is_none();
+        let rest = due(head.still.idle_since, IDLE_AFTER, CHAT_IDLE_TIMER).filter(|_| rests);
+        let wake = due(wake, Duration::ZERO, CHAT_WAKE_TIMER);
+        earliest(earliest(answer, rest), wake)
     }
 
     /// What the agent did not do in the time that it had.
-    pub(super) fn overdue(&self, head: &Head) -> Option<String> {
+    pub(super) fn overdue(&self, head: &Head, waited: Option<&Waited>) -> Option<String> {
+        let (asked, waited) = asked(head).zip(waited)?;
+        let is_over = waited.left(asked.limit, self.host().clock()).as_millis() == 0;
         let name = &self.h.def().harness.display_name;
-        let has_passed = |since, limit| {
-            due(since, limit, "").is_some_and(|due| due.at <= millis_of(self.host().clock().wall()))
-        };
-        let minutes = |limit: Duration| limit.as_secs() / 60;
-        if let Some(Ending { at, .. }) = head.ending {
-            let limit = minutes(END_TRIPWIRE);
-            let why = format!("{name} did not end within {limit} minutes of being told to.");
-            return has_passed(at, END_TRIPWIRE).then_some(why);
-        }
-        let Still {
-            asked, asked_at, ..
-        } = &head.still;
-        let time = time_to_answer(&head.still);
-        let limit = minutes(time);
-        let why = format!("{name} did not {asked} within {limit} minutes.");
-        has_passed(*asked_at, time).then_some(why)
+        let (what, minutes) = (asked.what, asked.limit.as_secs() / 60);
+        let told = head.ending.map_or("", |_| " of being told to");
+        is_over.then(|| format!("{name} did not {what} within {minutes} minutes{told}."))
     }
 
     /// Whether an agent that has nothing to do has had nothing to do for long enough to end.

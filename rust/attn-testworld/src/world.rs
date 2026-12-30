@@ -576,6 +576,13 @@ impl World {
         self.settle();
     }
 
+    /// Has the machine sleep with all that runs on it, and wake.
+    pub fn sleep(&self, by: Duration) {
+        self.settle();
+        self.clock.sleep(by);
+        self.settle();
+    }
+
     pub fn clock_armings(&self) -> u64 {
         self.clock.armings()
     }

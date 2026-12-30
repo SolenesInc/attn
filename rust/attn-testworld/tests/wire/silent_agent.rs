@@ -59,6 +59,19 @@ fn an_agent_that_never_opens_its_session_is_given_up_and_the_chat_goes_on_with_a
 }
 
 #[test]
+fn an_agent_keeps_its_time_while_the_machine_sleeps() {
+    let mut w = World::new(&[CODEX]);
+    let (app, gate, chat) = waits_for_a_session(&mut w);
+    w.advance(OPEN_TRIPWIRE / HALF);
+    w.sleep(OPEN_TRIPWIRE);
+    app.send_to_chat(&chat, "are you there?");
+    w.settle();
+    has_not_failed(&app, &chat);
+    w.advance(OPEN_TRIPWIRE / HALF);
+    was_given_up_and_goes_on(&app, gate, &chat);
+}
+
+#[test]
 fn a_restart_does_not_give_a_silent_agent_its_time_again() {
     let mut w = World::new(&[CODEX]);
     let (_, gate, chat) = waits_for_a_session(&mut w);

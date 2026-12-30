@@ -660,6 +660,13 @@ impl Stepped {
                 let callbacks = self.state.lock().take_due(|armed| armed.name == name);
                 self.run(callbacks, format!("fired {name}"));
             }
+            ("sleep", text) => {
+                let by = golang::parse_duration_nanos(text)
+                    .unwrap_or_else(|err| panic!("stepclock invalid command {line:?}: {err}"));
+                let mut state = self.state.lock();
+                state.steps.push((SystemTime::now(), by));
+                state.report(&format!("slept {text}"));
+            }
             ("advance", text) => {
                 let by = golang::parse_duration_nanos(text)
                     .unwrap_or_else(|err| panic!("stepclock invalid command {line:?}: {err}"));

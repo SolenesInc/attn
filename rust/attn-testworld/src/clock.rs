@@ -61,6 +61,7 @@ type Receipt = (u32, String);
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Answer {
     Advanced,
+    Slept,
     Fired,
     Now,
 }
@@ -94,15 +95,24 @@ impl Clock {
     }
 
     pub fn advance(&self, by: Duration) {
+        self.step(Answer::Advanced, "advance", by);
+    }
+
+    /// The wall goes on as a machine sleeps, and no timer does.
+    pub fn sleep(&self, by: Duration) {
+        self.step(Answer::Slept, "sleep", by);
+    }
+
+    fn step(&self, answer: Answer, command: &str, by: Duration) {
         let nanos = i64::try_from(by.as_nanos()).unwrap();
         let step = json!({"At": Timestamp::now().to_string(), "By": nanos});
-        let line = format!("advance {nanos}ns");
+        let line = format!("{command} {nanos}ns");
         let asked = self.state.change(|state| {
             state.stepped += SignedDuration::from_nanos(nanos);
             state.steps.push(step);
-            state.ask(Answer::Advanced, &line, |_| true)
+            state.ask(answer, &line, |_| true)
         });
-        self.answered(Answer::Advanced, &line, &asked);
+        self.answered(answer, &line, &asked);
     }
 
     pub fn fire(&self, timer: &str) {
@@ -268,6 +278,7 @@ impl State {
         let mut answer = |answer| *process.answered.entry(answer).or_default() += 1;
         match line.split(' ').collect::<Vec<_>>()[..] {
             ["advanced", _] => answer(Answer::Advanced),
+            ["slept", _] => answer(Answer::Slept),
             ["fired", _] => answer(Answer::Fired),
             ["now", at] => {
                 answer(Answer::Now);
