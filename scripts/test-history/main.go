@@ -27,27 +27,17 @@ const usage = `usage: go tool test-history <command>
       Print one line per requested unit (or reported unit, when none was
       requested); exit 1 unless each passed or skipped.
 
-  land --units-out <file> --group <group>... [--main <ref>]
-      Choose the landing tests for HEAD's change against <ref>
-      (default origin/main), as scripts/land-gate.sh does, for the groups it
-      matched: their baseline units, the tests the change touches, and every
-      Go test that failed on main within the window and has since passed
-      there, until it passes on 30 later main revisions; one still red on
-      main is listed, not run. Writes the units to run, one per line, to
-      <file>, and prints each added, red, missing or unavailable test with
-      its reason. When the history service does not answer, it chooses the
-      baseline and the tests the change touches.
-  select [--group <group>]... [--main <ref>] [--json]
-      What land would choose for this checkout's change, including the
-      failures that have cleared; groups default to those the change matches.
-  explain --test '<unit>' [--json]
-      Show a unit's last failure and passes in each lane, whether landings
-      still run it, its cost and its rerun command.
+  changed [--main <ref>] [--head <ref>]
+      Print each Go test and attn-testworld wire test that <ref>..HEAD
+      changes, one unit per line. Asks no service.
 
-land, select and explain ask the history service, which holds every
-machine's receipts and follows GitHub's main: a test failed on main when a
-clean receipt of a main commit, started within 14 days before main's head,
-records it failing.
+  explain --test '<unit>' [--json]
+      Show a unit's last failure and passes in each lane, its cost and its
+      rerun command.
+
+explain asks the history service, which holds every machine's receipts and
+follows GitHub's main: a test failed on main when a clean receipt of a main
+commit, started within 14 days before main's head, records it failing.
 
 The service is $ATTN_TEST_HISTORY_URL, or the default history service; its
 token is in ${XDG_CONFIG_HOME:-~/.config}/attn-test-history/token.
@@ -67,10 +57,8 @@ func main() {
 		os.Exit(recoverWorking())
 	case "summary":
 		os.Exit(summary(os.Args[2:]))
-	case "land":
-		os.Exit(landCommand(os.Args[2:]))
-	case "select":
-		os.Exit(selectCommand(os.Args[2:]))
+	case "changed":
+		os.Exit(changedCommand(os.Args[2:]))
 	case "explain":
 		os.Exit(explainCommand(os.Args[2:]))
 	default:

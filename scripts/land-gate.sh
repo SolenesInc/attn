@@ -1,14 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-usage="usage: scripts/land-gate.sh [--baseline]"
-landing_tests=selected
-[ "${ATTN_LAND_BASELINE:-}" = 1 ] && landing_tests=baseline
-case "$*" in
-  "") ;;
-  --baseline) landing_tests=baseline ;;
-  *) echo "$usage" >&2; exit 2 ;;
-esac
+usage="usage: scripts/land-gate.sh"
+[ "$#" -eq 0 ] || { echo "$usage" >&2; exit 2; }
 
 source "$(dirname "${BASH_SOURCE[0]}")/lib/gate-steps.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/lib/check-rust-paths.sh"
@@ -33,48 +27,26 @@ paths_of_group() { awk -v group="$1" '$1 == "group" && $2 == group { print $3 }'
 rust_paths="$(paths_of_group rust)"
 app_paths="$(paths_of_group native)"
 
-script_test_words() {
-  local files=("$1") seen=$'\n' i=0 file word path
-  while [ "$i" -lt "${#files[@]}" ]; do
-    file="${files[$i]}"
-    i=$((i + 1))
-    grep -oE '(^|[^A-Za-z0-9_])root/[A-Za-z0-9_./-]+' "$file" | sed -E 's#^.?root/#root/#; s#/+$##' || true
-    for word in $(grep -oE '[A-Za-z0-9_.-]+' "$file" | sort -u); do
-      echo "$word"
-      for path in "scripts/$word" "scripts/lib/$word"; do
-        case "$path" in *_test.sh) continue ;; esac
-        [ -f "$path" ] || continue
-        case "$seen" in *$'\n'"$path"$'\n'*) continue ;; esac
-        seen+="$path"$'\n'
-        files+=("$path")
-      done
-    done
-  done
-}
-
-# One pass over all files: with a grep for each, a landing of 1,377 files spent 534 s here (2026-12-27).
 files_that_a_script_test_covers() {
   script_test="$1" awk '
     NR == FNR { words[$0]; next }
-    function covers(file, path) {
+    function covers(file) {
       if (file == ENVIRON["script_test"]) return 1
-      if (file ~ /^scripts\//) {
-        sub(/^scripts\//, "", file); sub(/^lib\//, "", file); sub(/\/.*/, "", file)
-        return file in words
-      }
-      path = file
-      while (!(("root/" path) in words)) if (!sub(/\/[^\/]*$/, "", path)) return 0
-      return 1
+      if (file !~ /^scripts\//) return 0
+      sub(/^scripts\//, "", file); sub(/^lib\//, "", file); sub(/\/.*/, "", file)
+      return file in words
     }
     covers($0)
-  ' <(script_test_words "$1") - <<<"$2"
+  ' <(grep -oE '[A-Za-z0-9_.-]+' "$1" | sort -u) - <<<"$2"
 }
 
 script_tests_for() {
-  local script_test file covered_by covered=$'\n' uncovered="" selected=()
+  local scripts_changed script_test file covered_by covered=$'\n' uncovered="" selected=()
+  scripts_changed="$(grep '^scripts/' <<<"$1" || true)"
+  [ -n "$scripts_changed" ] || return 0
   compgen -G 'scripts/*_test.sh' >/dev/null || return 0
   for script_test in scripts/*_test.sh; do
-    covered_by="$(files_that_a_script_test_covers "$script_test" "$1")"
+    covered_by="$(files_that_a_script_test_covers "$script_test" "$scripts_changed")"
     if [ -n "$covered_by" ]; then
       covered+="$covered_by"$'\n'
       selected+=("$script_test")
@@ -82,11 +54,10 @@ script_tests_for() {
     fi
   done
   while IFS= read -r file; do
-    case "$file" in scripts/*) ;; *) continue ;; esac
     case "$covered" in *$'\n'"$file"$'\n'*) ;; *) uncovered+=" $file" ;; esac
-  done <<<"$1"
+  done <<<"$scripts_changed"
   if [ -n "$uncovered" ]; then
-    echo "land: no script test names$uncovered; main runs every script test after the landing" >&2
+    echo "land: no script test names$uncovered; the Linux nightly runs every script test" >&2
   fi
   if [ "${#selected[@]}" -gt 0 ]; then echo "${selected[*]}"; fi
 }
@@ -94,11 +65,31 @@ script_tests_for() {
 touches() { grep -qE "$1" <<<"$changed"; }
 
 choose_landing_groups() {
-  local group pattern
+  local group_lines group pattern
   landing_groups=()
+  group_lines="$(awk '$1 == "group"' scripts/landing-tests)" || { echo "land: reading scripts/landing-tests failed" >&2; return 1; }
   while read -r _ group pattern; do
+    [ -n "$group" ] || continue
     if touches "$pattern"; then landing_groups+=("$group"); fi
-  done < <(awk '$1 == "group"' scripts/landing-tests)
+  done <<<"$group_lines"
+}
+
+choose_landing_units() {
+  local group_units="" changed_units="" deduped="" unit
+  if [ "${#landing_groups[@]}" -gt 0 ]; then
+    group_units="$(awk -v wanted=" ${landing_groups[*]} " '
+      $1 == "group" { selected = index(wanted, " " $2 " ") > 0; next }
+      selected && $1 == "cargo" && !seen[$0]++ { print }
+    ' scripts/landing-tests)" || { echo "land: reading scripts/landing-tests failed" >&2; return 1; }
+  fi
+  if touches '_test\.go$|^rust/attn-testworld/tests/wire/'; then
+    changed_units="$(go tool test-history changed --main "$base")" || { echo "land: choosing changed tests failed" >&2; return 1; }
+  fi
+  landing_units=()
+  deduped="$(printf '%s\n%s\n' "$group_units" "$changed_units" | awk 'NF && !seen[$0]++')" || return 1
+  while IFS= read -r unit; do
+    if [ -n "$unit" ]; then landing_units+=("$unit"); fi
+  done <<<"$deduped"
 }
 
 locked_packages() {
@@ -145,23 +136,6 @@ app_crates_to_test() {
   crates_to_test native/crates "$(grep -E "$app_paths" <<<"$changed" | sed -E 's#^native/crates/##' | sort -u)"
 }
 
-landing_test_packages() {
-  local package
-  awk -v wanted=" ${landing_groups[*]-} " '
-    $1 == "group" { selected = index(wanted, " " $2 " ") > 0; next }
-    selected && $1 == "go" && !seen[$2]++ { print $2 }
-  ' scripts/landing-tests | while IFS= read -r package; do
-    if [ -d "$package" ]; then printf '%s ' "$package"; fi
-  done
-}
-
-choose_landing_tests() {
-  local group group_options=()
-  [ "$landing_tests" = selected ] && [ "${#landing_groups[@]}" -gt 0 ] || return 0
-  for group in "${landing_groups[@]}"; do group_options+=(--group "$group"); done
-  go tool test-history land --units-out "$1" --main "$base" "${group_options[@]}" || : >"$1"
-}
-
 landing_tests_beside_the_checks() {
   local options=()
   if [ "${#go_checks[@]}" -gt 0 ]; then options+=(--no-go-vet --go-after "$compile_go_lock"); fi
@@ -169,28 +143,6 @@ landing_tests_beside_the_checks() {
   if touches "$app_paths" && ! dependency_replaced native; then options+=(--app-crates "$(app_crates_to_test)"); fi
   if touches '^native/crates/attn-app/tests/wire/'; then options+=(--wire-as-linux-since "$(git merge-base "$base" HEAD)"); fi
   scripts/landing-tests.sh ${options[@]+"${options[@]}"} "$@"
-}
-
-run_landing_tests() {
-  local units_file="$1" unit units=()
-  shift
-  if [ "$landing_tests" = baseline ]; then
-    echo "land: running the baseline landing tests (ATTN_LAND_BASELINE=1)"
-    landing_tests_beside_the_checks "$@"
-    return
-  fi
-  while IFS= read -r unit || [ -n "$unit" ]; do
-    case "$unit" in
-      "") ;;
-      *) units+=(--unit "$unit") ;;
-    esac
-  done <"$units_file"
-  if [ "${#units[@]}" -eq 0 ]; then
-    echo "land: choosing landing tests failed; running the baseline groups $*" >&2
-    landing_tests_beside_the_checks "$@"
-    return
-  fi
-  landing_tests_beside_the_checks "${units[@]}"
 }
 
 # A stop that came between the start of a job and the line that notes its id would leave the job running.
@@ -224,9 +176,11 @@ tell_all_to_stop_and_then_wait() {
 # compile-go. The landing tests build attnd meanwhile. 2026-12-28, ai-sandbox: compile-go took 16 s of a gate of 293.
 landing_tests_job=""
 start_the_landing_tests() {
+  local args=() unit
+  for unit in "${landing_units[@]}"; do args+=(--unit "$unit"); done
   starts_a_job=1
   set -m
-  timed_step landing-tests run_landing_tests "$units_file" "${landing_groups[@]}" </dev/null 6>&- &
+  timed_step landing-tests landing_tests_beside_the_checks "${args[@]}" </dev/null 6>&- &
   set +m
   landing_tests_job="$!"
   noted_the_job
@@ -247,9 +201,9 @@ run_landing_tests_beside_the_long_checks() {
     beside_the_landing_tests check-rust make check-rust
   fi
   if [ "${#go_checks[@]}" -gt 0 ]; then exec 6>"$compile_go_lock" && lock_fd 6; fi
-  if [ "${#landing_groups[@]}" -gt 0 ]; then start_the_landing_tests; fi
+  if [ "${#landing_units[@]}" -gt 0 ]; then start_the_landing_tests; fi
   if [ "${#go_checks[@]}" -gt 0 ]; then
-    timed_step compile-go make -s compile-go "GO_PACKAGES=$packages $(landing_test_packages)" 6>&- || status=$?
+    timed_step compile-go make -s compile-go "GO_PACKAGES=$packages" 6>&- || status=$?
     [ "$status" -eq 0 ] || stop_the_landing_tests
     exec 6>&-
     [ "$status" -ne 0 ] || beside_the_landing_tests "${go_checks[0]}" make "${go_checks[@]}"
@@ -328,7 +282,7 @@ finish_gate() {
   tell_all_to_stop_and_then_wait "$linux_clippy" "$landing_tests_job" ${jobs_beside[@]+"${jobs_beside[@]}"}
   write_land_record gate "$gate_started_at" "$status" || echo "land: the record of this gate was not written" >&2
   name_steps_of_a_slow_gate || echo "land: could not tell whether the gate went over its limit" >&2
-  rm -rf "$units_file" "$compile_go_lock" "$logs_beside" "$linux_clippy_log" "$ATTN_LAND_STEPS"
+  rm -rf "$compile_go_lock" "$logs_beside" "$linux_clippy_log" "$ATTN_LAND_STEPS"
 }
 
 linux_clippy=""
@@ -347,7 +301,6 @@ take_linux_clippy_verdict() {
 }
 
 gate_started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-units_file="$(mktemp "${TMPDIR:-/tmp}/attn-land-units.XXXXXX")"
 logs_beside="$(mktemp -d "${TMPDIR:-/tmp}/attn-land-beside.XXXXXX")"
 compile_go_lock="$(mktemp "${TMPDIR:-/tmp}/attn-land-compile-go.XXXXXX")"
 linux_clippy_log="$(mktemp "${TMPDIR:-/tmp}/attn-land-linux-clippy.XXXXXX")"
@@ -361,8 +314,8 @@ scripts/check-cloud-relay-privacy
 scripts/check-no-new-go "$base"
 changed="$(git diff --no-renames --name-only "$base...HEAD")"
 choose_landing_groups
+choose_landing_units
 
-timed_step choose-tests choose_landing_tests "$units_file"
 if touches "$native_paths" && [ "$(uname -s)" != Linux ]; then
   perl -e 'setpgrp; exec @ARGV' scripts/native-clippy-on-linux >"$linux_clippy_log" 2>&1 &
   linux_clippy=$!

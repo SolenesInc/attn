@@ -93,11 +93,6 @@ func (s historyService) get(path string, reply any) error {
 	return json.Unmarshal(body, reply)
 }
 
-func (s historyService) failures(repo string) (testhistory.MainFailures, error) {
-	var reply testhistory.MainFailures
-	return reply, s.get("/v1/failures?repo="+url.QueryEscape(repo), &reply)
-}
-
 func (s historyService) unit(repo, unit string) (testhistory.UnitHistory, error) {
 	var reply testhistory.UnitHistory
 	return reply, s.get("/v1/unit?repo="+url.QueryEscape(repo)+"&unit="+url.QueryEscape(unit), &reply)

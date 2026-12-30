@@ -75,13 +75,8 @@ else
   done
   entries="$(awk -v wanted=" $* " '
     $1 == "group" { selected = index(wanted, " " $2 " ") > 0; next }
-    selected && ($1 == "go" || $1 == "cargo") && !seen[$0]++ { print }
-  ' "$list" | while read -r runner package name; do
-    case "$runner $name" in
-      ('go '*'*') git grep -hoE "^func ${name%\*}[A-Za-z0-9_]*" -- ":(glob)${package#./}/*_test.go" | sed "s#^func #go $package #" || echo "$runner $package $name" ;;
-      (*) echo "$runner $package${name:+ $name}" ;;
-    esac
-  done)"
+    selected && $1 == "cargo" && !seen[$0]++ { print }
+  ' "$list")"
 fi
 
 cargo_suite="cargo ."

@@ -2,6 +2,7 @@ package testhistory
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -14,6 +15,11 @@ const (
 	RunnerNative Runner = "native"
 	RunnerCargo  Runner = "cargo"
 )
+
+func UnitRunner(unit string) Runner {
+	runner, _, _ := strings.Cut(unit, " ")
+	return Runner(runner)
+}
 
 var runners = []Runner{RunnerGo, RunnerNative, RunnerCargo}
 

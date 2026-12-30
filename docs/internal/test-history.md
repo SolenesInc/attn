@@ -1,10 +1,10 @@
 # Test history
 
 `go tool test-history` (`testhistory/`, `scripts/test-history/`) captures test
-receipts (`attn.test-receipt/v1`) and selects landing tests from main failures. Run
-`go tool test-history --help` for commands, `ATTN_TEST_HISTORY_URL`, and
-fallback behavior; retention constants (`Window`, `ClearedAfter`) live in
-`testhistory/select.go`.
+receipts (`attn.test-receipt/v1`), summarizes them, and explains a unit's main
+failure history. Run `go tool test-history --help` for commands and
+`ATTN_TEST_HISTORY_URL`; the retention window (`Window`) lives in
+`testhistory/health.go`.
 
 The receipts go to the private tailnet service
 `https://attn-test-history.int.caketroll.cloud` (`SolenesInc/attn-test-history`).
@@ -14,22 +14,11 @@ which tests on `main` are flaky, by the rules in `testhistory/flakes.go` and `te
 
 - Bare `go test` and `cargo test` record nothing; `scripts/test-go.sh`,
   `scripts/landing-tests.sh`, `real-app:serial-matrix`, and CI's `Native` and
-  `Rust` jobs capture receipts automatically. Go tests run on the Rust `attnd`
-  record nothing, so the Go results in the history are all the Go `attnd`'s.
-- A failure under the race detector chooses no landing test, because landings run
-  without it. Most come from agents that repeat a test with `-race` on a commit
-  of `main`. `explain` still lists them.
-- A Go test, or a test of `rust/attn-testworld`, that failed on `main` joins the
-  next landings until it clears, except those that change only the app. A test of
-  another crate never joins for that reason: a landing runs the tests of the
-  crates it changes, and `main` runs every crate's.
-- `ATTN_LAND_BASELINE=1 land` skips selection and runs only the
-  baseline groups in `scripts/landing-tests`. Use only when test history or
-  selection misbehaves, never to skip a failing test.
+  `Rust` jobs capture receipts automatically.
 
 ## Provisioning the service token
 
-`land`, `select`, and `explain`, and `runlog`, read the token from
+`explain` and `runlog` read the token from
 `${XDG_CONFIG_HOME:-~/.config}/attn-test-history/token`. Copy of record: Proton
 Pass (Personal vault, `attn-test-history ingestion`):
 
@@ -42,10 +31,11 @@ mkdir -p "$dir"
 
 ## Traps
 
-- **Tests Go's cache cannot invalidate:** `scripts/landing-tests.sh` allows Go
-  test caching across worktrees. Any test whose inputs live outside its Go
-  package (such as building another binary or talking to an external server)
-  must be listed in `scripts/landing-tests.sh` so it runs with `-count=1`.
+- **Cached Go passes:** `scripts/test-go.sh` allows Go test caching across
+  worktrees, and `testhistory/health.go` ignores cached passes when tracking
+  failures on `main`. Pass `-count=1` to `scripts/test-go.sh --packages` when a
+  test depends on inputs outside its Go package (such as an external server) or
+  when you need an uncached run.
 - **Schema changes:** `testhistory/receipt.go` owns the schema. Bump the schema
   version when changing a field's meaning. After a Go or Cargo runner upgrade,
   regenerate fixtures with `testhistory/testdata/regenerate.sh`.

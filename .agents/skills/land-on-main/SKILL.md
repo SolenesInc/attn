@@ -110,8 +110,9 @@ if either side changed `scripts/harnesslint`. If a recheck fails, follow
 `land guide` on a failed recheck.
 
 The gate compiles all of the app or the daemon that a change touches, and runs
-only the tests that the change can break: `docs/internal/testing.md` names them.
-`main` runs every list after the landing.
+only the subset of tests named in `docs/internal/testing.md`, plus any script
+test that directly names a changed script. Push CI and the nightly runs cover
+the rest (`docs/internal/testing.md`).
 
 Each gate run and each recheck keeps the seconds of its steps in a JSON file in
 `$(git rev-parse --git-common-dir)/attn-land-steps`, which every worktree of the
@@ -166,9 +167,6 @@ When a landing test fails:
      details and send it to the chief (`attn seed send-to-chief <seed-id>`).
      Then run `land --ack-flake '<unit>' --owner <seed-id>`.
 
-Use `ATTN_LAND_BASELINE=1 land` only per `docs/internal/test-history.md`, never
-to skip a failing test.
-
 ## Report
 
 Report on the seed and in the conversation:
@@ -181,7 +179,6 @@ Report on the seed and in the conversation:
   If the seed has no checks, put the evidence in a note
 - the review: which readers ran, confirmed findings and their fixes, and
   findings you refuted
-- any acknowledged flake (`--ack-flake` and its `--owner` seed or fix commit),
-  and whether you used `ATTN_LAND_BASELINE=1 land` and why
+- any acknowledged flake (`--ack-flake` and its `--owner` seed or fix commit)
 
 Then harvest. Do not watch CI, because the sheriff watches `main`.

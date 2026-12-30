@@ -73,9 +73,8 @@ compatibility path alive to spare an old test flow.
   landing gate refuses a new `func Test` in those four packages, unless a commit
   message has the line `Go-Test-Added: <what the Rust kit lacks>`.
 - When a change would edit the steps or the assertions of a Go test, port that
-  test function to Rust and delete the Go one in the same landing. Rename it in
-  `scripts/landing-tests` and in any workflow that names it. Keep the Go helpers
-  that other files call.
+  test function to Rust and delete the Go one in the same landing. Keep the Go
+  helpers that other files call.
 - Before you delete the Go test, show that the port fails where it fails: plant
   one bug by hand in the daemon in your worktree, run both tests, and revert the
   bug. Put both failures in the seed note of the landing.
@@ -116,6 +115,9 @@ bare `go test` (it provisions `libghostty-vt` and Rust binaries from the build
 store, sets `CGO_CFLAGS`, isolates the data dir, and records receipts per
 [Test history](test-history.md)).
 
+The landing gate runs only the Go tests that the landing changes
+(`go tool test-history changed`).
+
 - Before running bare `go` commands in a fresh checkout, run
   `./scripts/build-libghostty-vt.sh` and `./scripts/build-attnd-linked.sh`.
 
@@ -147,8 +149,8 @@ landing gate runs:
   `rust/Cargo.lock`
 
 `rust/attn-testworld` is the exception, because its tests need built programs. The
-gate picks them by name, as it does Go tests: those that the landing changes, those
-that `scripts/landing-tests` names, and those that failed on `main`.
+gate runs the testworld tests that the landing changes (`go tool test-history changed`)
+and those that `scripts/landing-tests` names.
 
 For a change to `native/` the gate runs `make check-native`, which compiles the
 whole app and all of its tests. It chooses the tests of the app's crates by the

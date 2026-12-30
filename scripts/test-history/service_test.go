@@ -29,7 +29,6 @@ type fakeHistoryService struct {
 	receipts []storedReceipt
 	main     []string
 	head     time.Time
-	down     bool
 	server   *httptest.Server
 }
 
@@ -56,26 +55,11 @@ func (s *fakeHistoryService) follow(main []string, head time.Time) {
 func (s *fakeHistoryService) serve(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.down {
-		http.Error(w, "unavailable", http.StatusServiceUnavailable)
-		return
-	}
 	if r.Header.Get("Authorization") != "Bearer "+serviceToken {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
 	switch {
-	case r.Method == http.MethodGet && r.URL.Path == "/v1/failures":
-		state, health, _, ok := s.summary(r.URL.Query().Get("repo"))
-		if !ok {
-			http.Error(w, "main not followed yet", http.StatusServiceUnavailable)
-			return
-		}
-		lanes := health.Failures().Lanes()
-		for i := range lanes {
-			lanes[i].PassRevisions = nil
-		}
-		json.NewEncoder(w).Encode(testhistory.MainFailures{HistoryState: state, Lanes: lanes})
 	case r.Method == http.MethodGet && r.URL.Path == "/v1/unit":
 		unit := r.URL.Query().Get("unit")
 		state, health, costs, ok := s.summary(r.URL.Query().Get("repo"))

@@ -5,7 +5,11 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"time"
 )
+
+// Window bounds the history every decision reads: on 2026-12-07, 99% of 3,062 failures on main cleared within 10.5 days and the slowest in 21.2.
+const Window = 14 * 24 * time.Hour
 
 type Mainline struct {
 	commits   []string
@@ -200,25 +204,12 @@ type LaneStanding struct {
 	PassRevisions []string `json:"pass_revisions,omitempty"`
 }
 
-type Standing struct {
-	LaneStanding
-	Lanes []LaneStanding `json:"lanes,omitempty"`
-}
-
 type UnitLane struct {
 	Unit string `json:"unit"`
 	LaneStanding
 }
 
 type Failures map[string][]LaneStanding
-
-func FailuresOf(lanes []UnitLane) Failures {
-	failures := Failures{}
-	for _, lane := range lanes {
-		failures[lane.Unit] = append(failures[lane.Unit], lane.LaneStanding)
-	}
-	return failures
-}
 
 func (h Health) Failures() Failures {
 	failures := Failures{}
@@ -246,43 +237,6 @@ func (f Failures) Lanes() []UnitLane {
 		return lanes[i].Lane < lanes[j].Lane
 	})
 	return lanes
-}
-
-func (f Failures) Units() []string {
-	return sortedKeys(f)
-}
-
-func (f Failures) Standing(unit, hostOS string) (Standing, bool) {
-	var lanes []LaneStanding
-	for _, standing := range f[unit] {
-		if !standing.RaceDetectorOnly() && landingsRunItIn(unit, standing.Lane, hostOS) {
-			lanes = append(lanes, standing)
-		}
-	}
-	if len(lanes) == 0 {
-		return Standing{}, false
-	}
-	sort.Slice(lanes, func(i, j int) bool { return lessCleared(lanes[i], lanes[j]) })
-	return Standing{LaneStanding: lanes[0], Lanes: lanes}, true
-}
-
-func sortedKeys[V any](set map[string]V) []string {
-	keys := make([]string, 0, len(set))
-	for key := range set {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	return keys
-}
-
-func lessCleared(a, b LaneStanding) bool {
-	if a.PassesSince != b.PassesSince {
-		return a.PassesSince < b.PassesSince
-	}
-	if a.Anchor.Position != b.Anchor.Position {
-		return a.Anchor.Position > b.Anchor.Position
-	}
-	return a.Lane < b.Lane
 }
 
 func (h Health) laneStanding(lane string, revisions map[int]*revisionOutcome) (LaneStanding, bool) {

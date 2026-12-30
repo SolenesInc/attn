@@ -11,18 +11,8 @@ type CostKey struct {
 }
 
 type Costs struct {
-	key      CostKey
-	goSetup  []int64
-	packages map[string][]int64
-	units    map[string][]int64
-}
-
-func BuildCosts(receipts []Receipt, key CostKey) Costs {
-	costs := NewCosts(key)
-	for _, receipt := range receipts {
-		costs.Add(receipt)
-	}
-	return *costs
+	key   CostKey
+	units map[string][]int64
 }
 
 type CostBook map[CostKey]*Costs
@@ -31,7 +21,7 @@ func (b CostBook) Add(receipt Receipt) {
 	key := CostKey{Lane: receipt.Lane, Machine: receipt.Diagnostics.MachineClass}
 	costs := b[key]
 	if costs == nil {
-		costs = NewCosts(key)
+		costs = &Costs{key: key, units: map[string][]int64{}}
 		b[key] = costs
 	}
 	costs.Add(receipt)
@@ -51,10 +41,6 @@ func (b CostBook) Unit(unit string) []UnitCost {
 		return found[i].Machine < found[j].Machine
 	})
 	return found
-}
-
-func NewCosts(key CostKey) *Costs {
-	return &Costs{key: key, packages: map[string][]int64{}, units: map[string][]int64{}}
 }
 
 func (c *Costs) Add(receipt Receipt) {
@@ -119,8 +105,7 @@ func (c *Costs) addGo(receipt Receipt) {
 	if !wholeUnits(RunnerGo, receipt.Command.Argv) {
 		return
 	}
-	packageElapsed := map[string]int64{}
-	testElapsed := map[string]int64{}
+	packageRan := map[string]bool{}
 	var tests []Result
 	for _, result := range receipt.Results {
 		if result.Cached || result.Attempt > 1 {
@@ -132,25 +117,13 @@ func (c *Costs) addGo(receipt Receipt) {
 		fields := strings.Fields(result.Unit)
 		switch {
 		case len(fields) == 2 && result.Outcome == Pass:
-			packageElapsed[result.Unit] = *result.ElapsedMS
-		case len(fields) == 3:
-			testElapsed["go "+fields[1]] += *result.ElapsedMS
-			if result.Outcome == Pass {
-				tests = append(tests, result)
-			}
+			packageRan[result.Unit] = true
+		case len(fields) == 3 && result.Outcome == Pass:
+			tests = append(tests, result)
 		}
 	}
-	if len(packageElapsed) == 0 {
-		return
-	}
-	var longest int64
-	for pkg, elapsed := range packageElapsed {
-		longest = max(longest, elapsed)
-		c.packages[pkg] = append(c.packages[pkg], max(0, elapsed-testElapsed[pkg]))
-	}
-	c.goSetup = append(c.goSetup, max(0, *receipt.Command.WallMS-longest))
 	for _, test := range tests {
-		if _, ran := packageElapsed[goPackageUnit(test.Unit)]; ran {
+		if packageRan[goPackageUnit(test.Unit)] {
 			c.units[test.Unit] = append(c.units[test.Unit], *test.ElapsedMS)
 		}
 	}
@@ -192,47 +165,8 @@ func median(samples []int64) (int64, bool) {
 	return sorted[len(sorted)/2], true
 }
 
-func (c Costs) Priced(unit string) bool {
-	if _, ok := median(c.units[unit]); !ok {
-		return false
-	}
-	if UnitRunner(unit) != RunnerGo {
-		return true
-	}
-	_, setup := median(c.goSetup)
-	_, overhead := median(c.packages[goPackageUnit(unit)])
-	return setup && overhead
+func (c Costs) UnitMS(unit string) (int64, bool) {
+	return median(c.units[unit])
 }
 
 func (c Costs) Samples(unit string) int { return len(c.units[unit]) }
-
-func (c Costs) Estimate(units []string) (int64, []string) {
-	var total int64
-	var unpriced []string
-	packageTime := map[string]int64{}
-	for _, unit := range units {
-		if !c.Priced(unit) {
-			unpriced = append(unpriced, unit)
-			continue
-		}
-		elapsed, _ := median(c.units[unit])
-		if UnitRunner(unit) != RunnerGo {
-			total += elapsed
-			continue
-		}
-		pkg := goPackageUnit(unit)
-		if _, started := packageTime[pkg]; !started {
-			packageTime[pkg], _ = median(c.packages[pkg])
-		}
-		packageTime[pkg] += elapsed
-	}
-	if len(packageTime) > 0 {
-		setup, _ := median(c.goSetup)
-		var longest int64
-		for _, elapsed := range packageTime {
-			longest = max(longest, elapsed)
-		}
-		total += setup + longest
-	}
-	return total, unpriced
-}

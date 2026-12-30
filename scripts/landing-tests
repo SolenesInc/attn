@@ -1,7 +1,6 @@
-# The baseline: tests `land` (via scripts/land-gate.sh) always runs before it
-# pushes, chosen by the paths a landing changes. land-gate.sh adds Go tests that
-# failed on main and tests the landing changes; docs/internal/test-history.md
-# says how it chooses them.
+# Tests `land` (via scripts/land-gate.sh) runs before it pushes, chosen by the
+# paths a landing changes. land-gate.sh also runs any Go test or attn-testworld
+# test that the landing changes (`go tool test-history changed`).
 # Run groups by hand with scripts/landing-tests.sh <group>..., or single tests
 # with scripts/landing-tests.sh --unit '<unit>'...
 #
@@ -9,55 +8,12 @@
 # path matches the pattern, an extended regular expression. The lines under it
 # name the tests:
 #
-#   go <package> <TestName>   a top-level Go test and its subtests
-#   go <package> <Test...>*   every Go test whose name starts so
 #   cargo .                   the whole native/ workspace, in one run; the gate names the crates it needs
 #   cargo rust/attnd-linked   the whole rust/attnd-linked workspace, in one run
 #   cargo rust                the whole rust/ workspace, in one run; the gate names the crates it needs
-#   cargo <package> --lib     a native/ crate's unit tests; also --doc
-#   cargo <package> --test <name>   a native/ test target; also --bin <name>
-#
-# The list holds fast tests that need coverage beyond `test-history select`'s
-# 30-revision window (`docs/internal/test-history.md`). Retire an entry from
-# `group go` after 300 passing main revisions (or 60 green days) without a
-# failure, because `test-history select` re-adds any future main failure on its
-# own.
-
-group go \.go$|^go\.(mod|sum)$
-go ./cmd/attnd TestAHomeMoveWrapsUpTheHomesAgentsBeforeItMoves
-go ./internal/daemon TestAShellIsWorkingOnlyWhileACommandRunsWhateverItsRuntimeClaims
-go ./internal/daemon TestAQuickCaptureWaitsForTheChiefToStartAndReadsAsTheUsers
-go ./internal/daemon TestAPinnedRepositoryStartsOnItsMachineWhileItIsTheBusiest
-go ./cmd/attnd TestAnInterruptedDelegationKeepsItsOutpostAcrossAHomeRestart
-go ./cmd/attnd TestOutpostCopyFollowsTheHomeForItsTerminalsOnly
-go ./internal/daemon TestAnOutpostUpdateShowsAtOnceAndARepeatedRequestJoinsIt
-go ./internal/daemon TestAnUnreachableOutpostPublishesOnlyWhenItsFailureChanges
-go ./cmd/attnd TestAnOutpostClaudesStopReachesTheHomeFromItsMod
-go ./cmd/attnd TestAReverseOutpostDialsItsHomeAndRedialsAfterEitherRestarts
-go ./internal/daemon TestSharedCodexTileKeepsWorkingWhileAnMCPServerStartsThenOpensATurnWhenItIsReady
-go ./cmd/attnd TestAnOutpostsSessionTitleCallIsInTheHomesModelCallLogOnceThoughItsReportArrivesTwice
-go ./internal/daemon TestAWaitGetsAtMostThreeNoticesAndKeepingOnAfterTheLastOpensTheTurn
-go ./internal/daemon TestAResumedCodexTenderGetsItsMailOnlyOnceItHasBooted
-go ./internal/daemon TestAHeldPushYouHandledAtTheComputerIsNeverSent
-go ./internal/daemon TestADocumentTheHomeServesIsKeptWhenTheKeychainRefusesToClearTheOldTypeSafeKey
-go ./cmd/attnd TestEveryFeatureFollowsTheHomeOnItsOutposts
-go ./internal/daemon TestAnAgentSetsUpAndChecksCodeNavigationWithTheNavTools
-go ./internal/daemon TestAPrepareRunsBeforeTheServerStartsAndAgainOnlyOnceItsInputsChange
-go ./internal/daemon TestALanguageWithNoServerIsMissingAndTheReviewStillReads
-go ./internal/daemon TestAServerThatRejectsInitializeFailsAtOnceWithItsReasonAndLeavesNoProcess
-go ./internal/daemon TestAReviewOfALanguageWithNoDefinitionShowsItMissingUntilOneIsSet
-go ./internal/daemon TestAnAnswerOutsideTheRepositoryOpensThatFileAndNoOtherOutsideFile
-go ./internal/daemon TestAStartingServerSaysWhenItsStartBeganAndAReadyOneDoesNot
-go ./cmd/attnd TestAnOutpostsReviewOfALanguageWithNoDefinitionTurnsReadyOnceTheHomeSetsOne
-go ./cmd/attnd TestAnOutsideWriteToAFileTheDaemonWasCutOffWritingIsOneEditOfItsChangedWords
-
-group pty-host ^pty-host/|^internal/ptyhost/
-go ./internal/ptybackend TestSharedHost_ReapingAHostDuringASpawnStopsTheHostAndItsTerminal
-go ./internal/ptybackend TestSharedHost_InterruptedProbeLeavesNoTerminalBehind
-
-group prompts \.go$|^go\.(mod|sum)$|^internal/prompts/
-go ./internal/prompts TestEverySourceIsRegistered
-go ./internal/prompts TestEveryEventRendersAcrossItsConditions
+#   cargo <package> --lib     a crate's unit tests; also --doc
+#   cargo <package> --test <name>   a crate's test target; also --bin <name>
+#   cargo attn-testworld --test wire <test>   a single testworld test
 
 # The Rust tests that compare attn's answers with a recording that holds these words. Found on 2026-12-27 by changing each
 # family of texts and by searching the recordings for their sentences. None holds the words of skills/attn-workflow.
@@ -68,73 +24,12 @@ cargo attn-adapters --test plugin
 cargo attn-garden --test values
 cargo attn-session-monitor --test replay
 
-# The tests that read a text by its path. c808130242 moved the texts, and no group named these tests.
-# 8 tests: 38 s in one process, 35 s in five shards with their build, at a load of 43 to 60 (ai-sandbox, 2026-12-28,
-# when the one of bot_worker_rules was still in Go).
+# Testworld test that reads a prompt text by its path.
 group texts-by-path ^internal/prompts/content/(agents|bots|bot-chats|bot-routines|bot-workers|everyone)/
-go ./internal/daemon TestABotReadsHowToInterviewTheUserOnlyWhileItHasNoInstructions
-go ./internal/daemon TestARoutineRunOfABotWithNoInstructionsReadsNothingAboutAnInterview
-go ./internal/daemon TestEveryBotReadsTheStandingTextWithItsOwnNameIDAndFolderAndARenamedBotReadsItsNewName
-go ./internal/daemon TestABotItsRoutinesAndOtherAgentsEachReadTheirOwnRulesForStartingWorkersAndNoOthers
-go ./internal/daemon TestAWorkersOpeningStartsWithTheBotItWorksForAndNoOtherDelegatesDoes
 cargo attn-testworld --test wire bot_worker_rules::a_bots_chat_its_routine_and_other_agents_each_read_their_own_rules_for_asks_and_seeds
-go ./internal/daemon TestABotsAgentReadsAboutSayIsOfferedItAndIsShownByIt
-go ./internal/daemon TestNewInASharedCodexChiefTerminalStartsAPlainConversation
 
 group recorded-pages ^internal/prompts/content/([^s]|s[^k]|skills/attn/)|^docs/guide/
 cargo attn-asks --test texts
-
-group catalog ^internal/catalog/content/
-go ./cmd/attnd TestEveryCatalogCommandThatOffersJSONPrintsItsResultAsJSON
-
-# 39 tests, 14 s one after another in CI (2026-12-27).
-group modules ^rust/attnd/modules/
-go ./internal/daemon TestModules*
-
-group built-in-modules ^internal/modules/builtin/
-go ./internal/daemon TestModulesThatAreBuiltInPassTheCheckTheirFoldersGetWhenAPersonEditsThem
-
-group agent-tools ^rust/attnd/[a-z_/]+/agent_(tools|script)\.rs$
-go ./internal/daemon TestTheServerOffersExactlyFiveToolsEachWholeInTheFirstRequest
-
-group cli-help ^cli/
-go ./cmd/attnd TestTheCLINamesThePathItSearchedWhenAttndIsMissing
-go ./cmd/attnd TestInsideASessionAttnReportsPresenceAndRefusesWhatItCannotLaunch
-
-group clickhouse ^rust/(attnd/(home/src|[a-z]+/src/home)/analytics|attn-machine/src/analytics)|^internal/analytics/|^internal/ingest/|^cmd/attn-ingest/|^internal/testworld/ingest\.go$|^internal/fakeclickhouse/
-go ./internal/daemon TestSharingUploadsTheOutboxToAttnIngestUntilTheUserForgetsTheInstall
-go ./internal/daemon TestForgettingWhileAttnIngestIsUnreachableChangesNothing
-go ./internal/daemon TestTurningSharingOffDuringTheFirstRegistrationSendsNothing
-go ./internal/daemon TestRecordsMadeAfterClearingDuringAnUploadAreStillSent
-go ./cmd/attn-ingest TestAnInstallSendsRetriesHitsTheMinuteLimitAndIsDeleted
-go ./cmd/attn-ingest TestOneInstallStoresAtMost128MiBADayAndOthersAreUnaffected
-go ./cmd/attn-ingest TestAllInstallsTogetherStoreAtMostTheConfiguredBytesADay
-go ./cmd/attn-ingest TestOneAddressRegistersAtMostTwentyInstallsAnHour
-go ./cmd/attn-ingest TestOversizedRequestsAreRefusedNamingTheLimit
-go ./cmd/attn-ingest TestAQuarantinedInstallIsRefusedWithTheReason
-go ./cmd/attn-ingest TestTheSameBatchSentConcurrentlyIsStoredOnce
-go ./cmd/attn-ingest TestABatchSpanningThousandsOfStreamsStoresOnlyTheNewOnes
-go ./cmd/attn-ingest TestEachRecordKindReadsBackAsTypedColumnsThroughItsView
-
-group production-copy ^scripts/gardenpushperf/copy-production\.sh$
-go ./internal/daemon TestACopyOfProductionNeverRunsACopiedAgent
-go ./internal/daemon TestACopyOfProductionIsNotItsPhonesHome
-
-group cloud-relay-contract ^rust/attn-network/src/cloudlink|^internal/cloudlink/|^internal/testworld/(cloud|phone)\.go$
-go ./internal/testworld TestTheStandInCloudRelayHonorsTheContract
-go ./cmd/attnd TestAPhonePairsReconnectsAndIsRevoked
-go ./cmd/attnd TestCancellingAPairingCodeClosesItsWindowAtTheCloudRelay
-go ./cmd/attnd TestAnExpiredPairingCodeClosesItsWindowAtTheCloudRelay
-go ./cmd/attnd TestUsingAPairingCodeKeepsThePhoneAndDropsOtherHoldersOfIt
-go ./cmd/attnd TestEachProfileHasItsOwnPairingWindow
-go ./cmd/attnd TestAgentsOwedATurnAndAsksPushToEveryPhoneOfTheirProfileOnly
-
-group old-phones ^rust/attnd/(phones/src|[a-z]+/src/phones)/home_gateway|^internal/daemon/testdata/old_phones/|^internal/protocol/(schema/home_gateway\.tsp|homegateway/)
-go ./internal/daemon TestAPhoneOfEveryHomeGatewayAPIKeepsWorkingAgainstThisHome
-
-# Under 0.01 s, and 11 s with the build of its package on ai-sandbox at load 47 (2026-12-28).
-group store-schema ^internal/store/schema\.sql$
-go ./internal/store TestEverySchemaTableIsClassifiedForHomeMove
 
 group native ^native/|^internal/protocol/schema/|^cli/protocol/|^rust/attn-(livedoc|markdown|stamp)/|^internal/attndoc/testdata/|^internal/colors/schemes/|^internal/livedoc/testdata/|^internal/modules/testdata/
 cargo .

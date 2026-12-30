@@ -14,6 +14,7 @@ const (
 	CargoSuiteUnit       = "cargo ."
 	CargoLinkedSuiteUnit = "cargo rust/attnd-linked"
 	CargoRustSuiteUnit   = "cargo rust"
+	TestWorldTarget      = "cargo attn-testworld --test wire"
 )
 
 var CargoSuiteWorkspaces = map[string]string{

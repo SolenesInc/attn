@@ -125,10 +125,9 @@ author.
   test the shared assumption against the code or evidence, and bring the owner
   a redesign. Escalate if the owner disagrees.
 - **Recovered failure without an owner or a landed repair**: send it to Step 4
-  for a root-cause fix or investigation. A flaky Go test can keep running
-  on unrelated landings until it passes on 30 later `main` commits in that
-  lane. A flaky crate test runs in a landing only when the landing changes its
-  crate, and on `main`. Use the failed job and any newer repair to tell why it
+  for a root-cause fix or investigation. Landings run a Go test only when they
+  change it and a crate's tests only when they change that crate, so flakes
+  surface on `main`. Use the failed job and any newer repair to tell why it
   recovered. Route an unexplained pass for investigation. Reserve reverts for
   current breakage.
 
@@ -148,11 +147,10 @@ gathered through fast reads without reproducing bugs or burning context.
   (`app-acceptance-evidence-<attempt>` or
   `app-acceptance-macos-native-evidence-<attempt>`).
 - Check the flaky tests page, https://attn-test-history.int.caketroll.cloud/flaky
-  (no login on the tailnet, `curl` reads it too), for every lane. `go tool test-history explain --test
-  '<unit>'` asks the history service, but shows only this host's OS lane
-  and, for a native scenario, every lane. Use that history to see whether the failure is
-  recurring or already tracked. Step 2 owns the decision to dispatch every
-  unowned flake without waiting for it to repeat.
+  (no login on the tailnet, `curl` reads it too), or `go tool test-history
+  explain --test '<unit>'`, for every lane. Use that history to see whether the
+  failure is recurring or already tracked. Step 2 owns the decision to dispatch
+  every unowned flake without waiting for it to repeat.
 - The page's `Fixed waits` section lists tests that pass but sit out the same
   timer on every CI run; they are slow, not red, so plant a seed for a new
   entry instead of a repair.
@@ -218,8 +216,10 @@ self-contained for a reader with no context.
     receipts through `scripts/test-go.sh
     --packages`, `scripts/landing-tests.sh --unit`, or app test commands. Stop
     and report if the failure will not reproduce.
-  - Add the catching test to `scripts/landing-tests` only when it runs in
-    seconds and needs coverage beyond `test-history`'s 30-revision clearing span.
+  - Do not add Go tests to `scripts/landing-tests` (the gate runs a Go test
+    only when a landing changes it). Add a Rust or testworld test there only
+    when it runs in seconds and guards a cross-crate contract that crate
+    selection does not cover.
   - For a revert, revert only the culprit (`git revert <culprit>`), name the
     run and failure in the commit message, and report the landed revert SHA.
   - Land with `land` (`land guide` and [land-on-main](../land-on-main/SKILL.md)),
@@ -316,8 +316,9 @@ Write every question for a reader with **no context on the run, test, or seed**:
   the jobs that started before the cancel.
 - Waiting push runs replaced by a newer push conclude `cancelled` with no jobs,
   so a red run covers every commit since the last green run.
-- You own tests still red on `main` and route unowned recovered failures.
-  [land-on-main](../land-on-main/SKILL.md) explains how each affects landings.
+- An active repair seed unblocks authors whose landing hits an existing failure
+  or flake on `origin/main`: [land-on-main](../land-on-main/SKILL.md#land)
+  directs them to attach their log to the repair seed and pass `--ack-flake`.
 - Before approving a test-only repair while a live author or plot Orchestrator
   is active on the culprit's seed, confirm whether the product change was
   intentional so a Builder does not weaken a test the author is fixing in
