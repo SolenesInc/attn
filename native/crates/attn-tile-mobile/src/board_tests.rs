@@ -511,6 +511,35 @@ fn words_open_where_a_finger_taps_a_moved_page_and_stay_in_view_when_the_keyboar
 }
 
 #[test]
+fn a_new_text_stays_where_the_finger_put_it_however_its_field_closes() {
+    type Close = fn(&mut Board);
+    let closings: [(&str, Close); 3] = [
+        ("Return", |board| board.view.key("Enter", true, false)),
+        ("a tap elsewhere", |board| {
+            board.contact(1, 0, (600.0, 900.0), 2.0, false, FINGER);
+            board.contact(1, 2, (600.0, 900.0), 2.05, false, FINGER);
+        }),
+        ("another tool", |board| board.pick("tool-pen")),
+    ];
+    for (closing, close) in closings {
+        let mut board = Board::blank();
+        board.pick("tool-text");
+        board.contact(1, 0, (300.0, 400.0), 1.0, false, FINGER);
+        board.contact(1, 2, (300.0, 400.0), 1.05, false, FINGER);
+        board.rest();
+        board.view.typed("milk", 4, 4);
+        board.rest();
+        close(&mut board);
+        board.rest();
+
+        let kept: Vec<_> = board.items.values().collect();
+        let text =
+            json!({"type": "text", "text": "milk", "x": 240, "y": 298, "color": "text", "z": 1});
+        assert_eq!(kept, [&text], "closed with {closing}");
+    }
+}
+
+#[test]
 fn a_page_the_home_still_withholds_is_asked_for_and_takes_no_ink_until_it_is_there() {
     let mut board = Board::opened(json!({}));
     let mut opened = Board::named_page();

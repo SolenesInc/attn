@@ -1397,11 +1397,12 @@ local function close_text(text: string?, stays: boolean?)
 	editing = nil
 	local it = if e then items[e.id] else nil
 	if e and it and e.id == NEW_TEXT then
+		local unwritten = saved(NEW_TEXT)
 		mine[NEW_TEXT] = nil
 		dirty = true
 		sync()
 		if text and text ~= "" then
-			commit({ [fresh("text")] = { before = false, after = with(it, { text = text }) } })
+			commit({ [fresh("text")] = { before = false, after = with(it, { text = text }, unwritten) } })
 		end
 	elseif e and it and text and e.filled then
 		local emptied = text == "" and it.kind == "text"

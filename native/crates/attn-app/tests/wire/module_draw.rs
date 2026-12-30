@@ -277,6 +277,8 @@ fn a_new_text_leaves_an_agents_text_of_the_same_name_and_undo_takes_all_of_it_ba
     let items = board.items();
     assert_eq!(items["text-1"], theirs);
     assert_eq!(items["text-2"]["text"], "mine");
+    assert_eq!(items["text-2"]["type"], "text");
+    assert!(items["text-2"]["x"].is_number() && items["text-2"]["y"].is_number());
 
     board.press("u");
     let without = json!({"box-1": api["box-1"], "text-1": theirs});
