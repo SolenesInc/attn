@@ -690,6 +690,126 @@ drive "The palette offers a module's titled command that needs no arguments, and
   pick "count the rows" module-command-drive-lab/count
   named notice.text "Count the rows: rows 1"
 
+drive "The palette reloads a folder module and updates a Git module, pins each on its active tile, and reports each outcome in a notice"
+  SRV_PID=
+  cleanup_refresh() {
+    [ -z "${SRV_PID:-}" ] || kill "$SRV_PID" 2> /dev/null || :
+    forget drive-refresh drive-git
+  }
+  trap cleanup_refresh EXIT
+  to_c
+  mkdir -p "$W/refresh-folder"
+  cat > "$W/refresh-folder/module.toml" <<'J'
+name = "drive-refresh"
+title = "Drive refresh"
+
+[screen.main]
+script = "main.luau"
+place = "tile"
+J
+  cat > "$W/refresh-folder/main.luau" <<'J'
+local ui = require("@rune/ui")
+return { render = function() return ui.col({ key = "root" }, { ui.text("v1", { key = "ver" }) }) end }
+J
+  attn module install "$W/refresh-folder"
+  exits 0
+  attn module open drive-refresh main
+  exits 0
+  named tile.tile-module-drive-refresh-main:ver "v1"
+  press "sidebar.tile.$(desktop_of "$C").tile-module-drive-refresh-main"
+  state window '.keyboard.pane == "tile-module-drive-refresh-main"'
+  key ui.commandPalette
+  above palette.row.command:module-reload-drive-refresh palette.row.command:new-agent
+  hides palette.row.command:module-reload-sessions
+  key escape
+  pick "Reload Drive refresh" module-reload-drive-refresh
+  named notice.text "Drive refresh is already up to date"
+  edit "$W/refresh-folder/main.luau" 's/"v1"/"v2"/'
+  pick "Reload Drive refresh" module-reload-drive-refresh
+  named notice.text "Reloaded Drive refresh (version 2)"
+  named tile.tile-module-drive-refresh-main:ver "v2"
+  mv "$W/refresh-folder" "$W/refresh-folder-moved"
+  pick "Reload Drive refresh" module-reload-drive-refresh
+  named notice.text "Could not reload Drive refresh: *was not found*"
+  omits notice.text "{attn"
+
+  mkdir -p "$W/git-root" "$W/git-work"
+  git -C "$W/git-root" init --bare -b main "$W/git-root/drive-git.git" > /dev/null 2>&1
+  git -C "$W/git-work" init -b main > /dev/null 2>&1
+  git -C "$W/git-work" config user.email test@example.com
+  git -C "$W/git-work" config user.name Test
+  git -C "$W/git-work" remote add origin "$W/git-root/drive-git.git"
+  cat > "$W/git-work/module.toml" <<'J'
+name = "drive-git"
+title = "Drive git"
+
+[screen.main]
+script = "main.luau"
+place = "tile"
+J
+  cat > "$W/git-work/main.luau" <<'J'
+local ui = require("@rune/ui")
+return { render = function() return ui.col({ key = "root" }, { ui.text("git-v1", { key = "ver" }) }) end }
+J
+  git -C "$W/git-work" add -A
+  git -C "$W/git-work" commit -m "v1" > /dev/null 2>&1
+  git -C "$W/git-work" push origin HEAD:refs/heads/main > /dev/null 2>&1
+  cat > "$W/git-http.py" <<'J'
+import http.server, os, subprocess, sys
+root, port_file = sys.argv[1], sys.argv[2]
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args): pass
+    def handle_git(self):
+        path, _, query = self.path.partition("?")
+        length = int(self.headers.get("Content-Length", "0"))
+        body = self.rfile.read(length) if length else b""
+        env = dict(os.environ, GIT_PROJECT_ROOT=root, GIT_HTTP_EXPORT_ALL="1",
+                   PATH_INFO=path, QUERY_STRING=query, REQUEST_METHOD=self.command,
+                   REMOTE_ADDR="127.0.0.1")
+        if "Content-Type" in self.headers: env["CONTENT_TYPE"] = self.headers["Content-Type"]
+        if length: env["CONTENT_LENGTH"] = str(length)
+        out = subprocess.run(["git", "http-backend"], input=body, capture_output=True, env=env).stdout
+        sep = b"\r\n\r\n" if b"\r\n\r\n" in out else b"\n\n"
+        head, resp = out.split(sep, 1)
+        status, headers = 200, []
+        for line in head.decode("utf-8", "replace").splitlines():
+            if line.lower().startswith("status:"): status = int(line.split(":", 1)[1].strip().split()[0])
+            elif ":" in line: headers.append(line.split(":", 1))
+        self.send_response(status)
+        for k, v in headers: self.send_header(k.strip(), v.strip())
+        self.send_header("Content-Length", str(len(resp)))
+        self.end_headers()
+        self.wfile.write(resp)
+    do_GET = handle_git
+    do_POST = handle_git
+srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+with open(port_file, "w") as f: f.write(str(srv.server_address[1]))
+srv.serve_forever()
+J
+  python3 "$W/git-http.py" "$W/git-root" "$W/git-port" &
+  SRV_PID=$!
+  there "$W/git-port"
+  PORT=$(cat "$W/git-port")
+  attn module install "http://127.0.0.1:$PORT/drive-git.git"
+  exits 0
+  attn module open drive-git main
+  exits 0
+  press "sidebar.tile.$(desktop_of "$C").tile-module-drive-git-main"
+  state window '.keyboard.pane == "tile-module-drive-git-main"'
+  named tile.tile-module-drive-git-main:ver "git-v1"
+  key ui.commandPalette
+  above palette.row.command:module-update-drive-git palette.row.command:new-agent
+  key escape
+  pick "Update Drive git" module-update-drive-git
+  named notice.text "Drive git is already up to date"
+  edit "$W/git-work/main.luau" 's/"git-v1"/"git-v2"/'
+  git -C "$W/git-work" add -A
+  git -C "$W/git-work" commit -m "v2" > /dev/null 2>&1
+  git -C "$W/git-work" push origin HEAD:refs/heads/main > /dev/null 2>&1
+  pick "Update Drive git" module-update-drive-git
+  named notice.text "Updated Drive git (version 2)"
+  named tile.tile-module-drive-git-main:ver "git-v2"
+
 drive "A titled command from the palette runs for the active tile of its module, else for the module's only tile on the desktop, and for no tile when the desktop has several"
   open_lab
   asks_which() { pick "say which tile" module-command-drive-lab/where; }

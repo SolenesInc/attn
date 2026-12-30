@@ -14,10 +14,11 @@ use std::thread::{self, JoinHandle};
 use attn_protocol::{
     Desktop, DesktopCreateMessage, DesktopSetCurrentMessage, InstallPluginMessage,
     ModuleDataChangedEvent, ModuleForkResult, ModuleInstallResult, ModuleListResult,
-    ModuleNewResult, ModuleOpenResult, ModuleProgramsResult, ModuleRemoveResult, ModuleShowResult,
-    ModuleSourceEvent, ModuleSourcesEvent, ModuleUndoResult, PluginActionResultMessage,
-    ProfileActionResultMessage, ProfileCreateMessage, ProfileSelectMessage, SurfaceShotResult,
-    TileRequestMessage, TileResultMessage,
+    ModuleNewResult, ModuleOpenResult, ModuleProgramsResult, ModuleRefreshMessage,
+    ModuleRefreshResultEvent, ModuleRemoveResult, ModuleShowResult, ModuleSourceEvent,
+    ModuleSourcesEvent, ModuleUndoResult, PluginActionResultMessage, ProfileActionResultMessage,
+    ProfileCreateMessage, ProfileSelectMessage, SurfaceShotResult, TileRequestMessage,
+    TileResultMessage,
 };
 use attn_test_programs::write_program;
 use attn_testworld::{App, CLAUDE, World, can_be_run, git, register_sessions};
@@ -1386,4 +1387,198 @@ fn module_reload_fork_source_replacement_undo_and_restore_edge_cases() {
     let legacy_update = cli.refusal("module update", json!({"module": "legacy"}));
     assert_eq!(legacy_update.code, "wrong_source");
     assert!(legacy_update.message.contains("has no recorded source"));
+}
+
+#[test]
+fn module_refresh_reloads_folder_updates_git_and_refuses_errors() {
+    let checker_dir = tempfile::tempdir().unwrap();
+    let checker = checker_dir.path().join("checker");
+    write_program(&checker, "#!/bin/sh\nexit 0\n", 0o755);
+    let mut w = World::with_env(&[], &[("ATTN_MODULE_CHECK_BIN", checker.to_str().unwrap())]);
+    let (app, cli) = (w.app(), w.client());
+    app.set("modules_enabled", "true");
+
+    let demo = w.write_folder(
+        "demo",
+        &[
+            (
+                "module.toml",
+                "name = \"demo\"\ntitle = \"Demo\"\n\n[screen.main]\nscript = \"main.luau\"\nplace = \"tile\"\n",
+            ),
+            (
+                "main.luau",
+                "local ui = require(\"@rune/ui\")\nreturn { render = function() return ui.text(\"v1\") end }\n",
+            ),
+        ],
+    );
+    let installed: ModuleInstallResult = cli.run("module install", json!({"source": demo}));
+    assert_eq!(installed.version, 1);
+
+    let refresh =
+        |conn: &App, module: &str, action: &str, req_id: &str| -> ModuleRefreshResultEvent {
+            let req = ModuleRefreshMessage {
+                module: module.into(),
+                action: action.into(),
+                request_id: Some(req_id.into()),
+                ..ModuleRefreshMessage::new()
+            };
+            conn.request(
+                &req,
+                "module_refresh_result",
+                |ev: &ModuleRefreshResultEvent| ev.request_id.as_deref() == Some(req_id),
+            )
+        };
+
+    let same = refresh(&app, "demo", "reload", "reload-same");
+    assert!(same.success, "{:?}", same.error);
+    assert_eq!(same.version, Some(1));
+    assert_eq!(same.changed, Some(false));
+
+    fs::write(
+        demo.join("main.luau"),
+        "local ui = require(\"@rune/ui\")\nreturn { render = function() return ui.text(\"v2\") end }\n",
+    )
+    .unwrap();
+    let changed = refresh(&app, "demo", "reload", "reload-v2");
+    assert!(changed.success, "{:?}", changed.error);
+    assert_eq!(changed.version, Some(2));
+    assert_eq!(changed.changed, Some(true));
+    let source: ModuleSourceEvent = app.await_event("module_source", |ev: &ModuleSourceEvent| {
+        ev.module == "demo" && ev.version == 2
+    });
+    assert_eq!(
+        source.origin.as_ref().map(|o| o.kind.as_str()),
+        Some("folder")
+    );
+
+    let wrong = refresh(&app, "demo", "update", "update-folder");
+    assert!(!wrong.success);
+    let wrong_err = wrong.error.unwrap_or_default();
+    assert!(wrong_err.contains("attn module reload demo"), "{wrong_err}");
+    assert!(!wrong_err.contains("{attn "), "{wrong_err}");
+
+    fs::remove_dir_all(&demo).unwrap();
+    let missing = refresh(&app, "demo", "reload", "reload-missing");
+    assert!(!missing.success);
+    let missing_err = missing.error.unwrap_or_default();
+    assert!(missing_err.contains("was not found"), "{missing_err}");
+    assert!(
+        missing_err.contains("attn module install <new-path>"),
+        "{missing_err}"
+    );
+    assert!(
+        missing_err.contains("attn module fork demo"),
+        "{missing_err}"
+    );
+    assert!(!missing_err.contains("{attn "), "{missing_err}");
+
+    let git_root = w.path("git-refresh");
+    let (_, work) = init_bare_repo(&git_root, "upkeep.git");
+    commit_and_push(
+        &work,
+        "main",
+        &[
+            (
+                "module.toml",
+                "name = \"upkeep\"\ntitle = \"Upkeep\"\n\n[screen.main]\nscript = \"main.luau\"\nplace = \"tile\"\n",
+            ),
+            (
+                "main.luau",
+                "local ui = require(\"@rune/ui\")\nreturn { render = function() return ui.text(\"git-v1\") end }\n",
+            ),
+        ],
+        "v1",
+    );
+    let server = GitHttpServer::start(git_root);
+    let url = server.url("upkeep.git");
+    let git_installed: ModuleInstallResult = cli.run("module install", json!({"source": url}));
+    assert_eq!(git_installed.version, 1);
+
+    let git_same = refresh(&app, "upkeep", "update", "update-same");
+    assert!(git_same.success, "{:?}", git_same.error);
+    assert_eq!(git_same.version, Some(1));
+    assert_eq!(git_same.changed, Some(false));
+
+    commit_and_push(
+        &work,
+        "main",
+        &[(
+            "main.luau",
+            "local ui = require(\"@rune/ui\")\nreturn { render = function() return ui.text(\"git-v2\") end }\n",
+        )],
+        "v2",
+    );
+    let git_updated = refresh(&app, "upkeep", "update", "update-v2");
+    assert!(git_updated.success, "{:?}", git_updated.error);
+    assert_eq!(git_updated.version, Some(2));
+    assert_eq!(git_updated.changed, Some(true));
+    let git_source: ModuleSourceEvent = app
+        .await_event("module_source", |ev: &ModuleSourceEvent| {
+            ev.module == "upkeep" && ev.version == 2
+        });
+    assert_eq!(
+        git_source.origin.as_ref().map(|o| o.kind.as_str()),
+        Some("git")
+    );
+
+    let wrong_git = refresh(&app, "upkeep", "reload", "reload-git");
+    assert!(!wrong_git.success);
+    let wrong_git_err = wrong_git.error.unwrap_or_default();
+    assert!(
+        wrong_git_err.contains("attn module update upkeep"),
+        "{wrong_git_err}"
+    );
+    assert!(!wrong_git_err.contains("{attn "), "{wrong_git_err}");
+
+    let builtin = refresh(&app, "sessions", "reload", "reload-builtin");
+    assert!(!builtin.success);
+    let builtin_err = builtin.error.unwrap_or_default();
+    assert!(builtin_err.contains("built-in module"), "{builtin_err}");
+    assert!(
+        builtin_err.contains("attn module fork sessions"),
+        "{builtin_err}"
+    );
+    assert!(!builtin_err.contains("{attn "), "{builtin_err}");
+
+    let bad_action = refresh(&app, "upkeep", "bogus", "bad-action");
+    assert!(!bad_action.success);
+    assert!(
+        bad_action
+            .error
+            .as_deref()
+            .unwrap_or_default()
+            .contains("expected \"reload\" or \"update\"")
+    );
+
+    let created = profile_act(
+        &app,
+        &ProfileCreateMessage {
+            name: "Other".into(),
+            request_id: "create-other".into(),
+            ..ProfileCreateMessage::new()
+        },
+        "create-other",
+    );
+    let other_id = created.profile.expect("created profile").id;
+    let other_app = w.app();
+    profile_act(
+        &other_app,
+        &ProfileSelectMessage {
+            profile_id: other_id,
+            request_id: "select-other".into(),
+            ..ProfileSelectMessage::new()
+        },
+        "select-other",
+    );
+    let cross_profile = refresh(&other_app, "upkeep", "update", "other-profile");
+    assert!(!cross_profile.success);
+    assert!(
+        cross_profile
+            .error
+            .as_deref()
+            .unwrap_or_default()
+            .contains("no module upkeep")
+    );
+    other_app.close();
+    server.stop();
 }

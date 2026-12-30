@@ -170,6 +170,7 @@ pub const PLACEMENTS: &[(&str, &[(Locator, &str)])] = &[
     ("module_folder_read", &[(Locator::Machine, "host"), (Locator::Here, "")]),
     ("module_folder_write", &[(Locator::Machine, "host"), (Locator::Here, "")]),
     ("module_program_set", &[(Locator::Home, "")]),
+    ("module_refresh", &[(Locator::Home, "")]),
     ("monitor_assistant_window", &[(Locator::Session, "session_id")]),
     ("monitor_command", &[(Locator::Session, "session_id")]),
     ("monitor_last_assistant", &[(Locator::Session, "session_id")]),
