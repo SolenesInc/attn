@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "54a1d71e52bf3069e8e469372275b97e814f19ca",
+  "head": "c9f7ae476f2d9dcf8c7b87b538e8b306370472f3",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 29.028,
+    "ranOn": "c9f7ae476f2d9dcf8c7b87b538e8b306370472f3"
+  },
+  "noMediaReason": "One setting of the local release checks",
+  "recordings": []
+}
