@@ -322,6 +322,8 @@ try {
 
     await driver.click(strip(0));
     await holds([pinned, [at('chat#one'), false]], 0, 'the pinned tab shows before the hash moves');
+    await browser('click', '--selector', '#go');
+    await waitText('Clicked draft');
     await browser('open', at('chat#two'));
     await browser('reload');
     await waitText('Chat #two');
@@ -333,8 +335,11 @@ try {
     const element = JSON.parse(field)['element-6066-11e4-a52e-4f735466cecf'];
     const draft = await browser('command', 'get_element_property', '--params', JSON.stringify({ element, name: 'value' }));
     runner.assert(draft.includes('draft'), 'the pinned page kept what was typed in it', draft);
-    const refused = await browser('click', '--selector', '#next').then(() => '', (error) => `${error.stderr ?? error}`);
-    runner.assert(refused.includes('the browser tab is pinned'), 'an agent cannot click in the pinned page', refused);
+    await browser('type', '--element', element, '--text', 'typed by an agent');
+    const typed = await browser('command', 'get_element_property', '--params', JSON.stringify({ element, name: 'value' }));
+    runner.assert(typed.includes('typed by an agent'), 'an agent types in the pinned page', typed);
+    const refused = await browser('back').then(() => '', (error) => `${error.stderr ?? error}`);
+    runner.assert(refused.includes('the browser tab is pinned'), 'an agent cannot take the pinned page back', refused);
     await driver.click({ key: `tile.${TILE}.page.${desktop.id}` });
     await driver.pressKey(process.platform === 'darwin' ? 'mod+w' : 'mod+shift+w');
     await driver.waitFor({ key: 'notice.text' });

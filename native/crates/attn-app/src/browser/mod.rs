@@ -47,8 +47,9 @@ pub use host::{
     Alert, AlertKind, BrowserHost, Chromium, Control, Followed, Found, Heard, History, OpenTabs,
     PageEdit, PageId, Pick, PickLayer, Placement, Proposal, Proposed, Seek, Step, Tab, TileEngine,
     add_extension, chromium_claims_key, chromium_profile, claims_key, finds, follow_shown_tab,
-    forget_tab, hear, hosts_pages, move_behind_pinned, page_alert, page_alert_in_tab, page_edit,
-    quit, remove_extension, sends_comments, set_shown_tab, steps_find, use_host, use_hosts,
+    forget_tab, hear, hosts_pages, links_tab, move_behind_pinned, page_alert, page_alert_in_tab,
+    page_edit, quit, remove_extension, sends_comments, set_shown_tab, steps_find, use_host,
+    use_hosts,
 };
 pub use permissions::{Capture, Devices, MacRefusal, Question, Wish};
 pub(crate) use view::{address_input, page_area, page_key, page_slot, pin_label};
@@ -82,7 +83,8 @@ const TITLE_REPORT_SECS: f64 = 30.0;
 /// A frame opens no further tab once its tile holds this many. One press lets a frame ask for 1000
 /// windows with `window.open` (WebKit, macOS 26.5.2), and the daemon stores at most 256 tabs.
 pub const FRAME_TAB_LIMIT: usize = 32;
-/// What an agent may do on a pinned tab's page: read it. Any other verb could change its address.
+/// The verbs that only read a page. After any other, the page is the agent's rather than the
+/// person's.
 const READS: [&str; 34] = [
     "snapshot",
     "screenshot",
@@ -119,7 +121,8 @@ const READS: [&str; 34] = [
     "switch_to_frame",
     "switch_to_parent_frame",
 ];
-const PINNED_FROM_AGENTS: &str = "the browser tab is pinned: agents can read its page but not act on it. Run `attn browser open <url>` to work in another tab, or ask the user to unpin it.";
+const LEAVE_THE_PAGE: [&str; 2] = ["back", "forward"];
+const PINNED_FROM_AGENTS: &str = "the browser tab is pinned, so agents cannot take it back or forward. Run `attn browser open <url>` to open a page in another tab, or ask the user to unpin it.";
 const TAB_CHANGED: &str = "the browser tab changed while waiting";
 /// How many pages agents used stay loaded beyond those of the current and the previous desktop and
 /// of the popped-out tiles.
@@ -1565,12 +1568,7 @@ pub(crate) fn show_tab(state: &mut State, page: &TileKey, index: usize) {
             .pages
             .get(page)
             .and_then(|known| known.agents_tab.as_ref());
-        let agents_pinned = strip.is_some_and(|strip| {
-            (strip.tabs.iter()).any(|tab| tab.pinned && Some(&tab.id) == agents_id)
-        });
-        to.is_some_and(|to| {
-            to.is_empty() || Some(&to.id) == agents_id || (to.pinned && !agents_pinned)
-        })
+        to.is_some_and(|to| to.is_empty() || Some(&to.id) == agents_id)
     };
     if !agents_stay {
         fail_waits(state, page, TAB_CHANGED);
@@ -1635,10 +1633,6 @@ pub(crate) fn toggle_pin(state: &mut State, page: &TileKey, index: Option<usize>
         }
         h.pin_tab(&id, at, !tab.pinned);
     });
-    let agents = |open: Option<OpenTabs>| open.map(|open| open.agents_tab().id.clone());
-    if agents(host::open_tabs(&id)) != agents(open) {
-        fail_waits(state, page, TAB_CHANGED);
-    }
 }
 
 pub(crate) fn toggle_shown_pin(state: &mut State, tx: &mut Tx) -> bool {
@@ -2453,7 +2447,7 @@ fn control(state: &mut State, request: BrowserControlRequestMessage, tx: &mut Tx
     }
     let open = host::open_tabs(&on);
     let pinned = open.as_ref().is_some_and(|open| open.agents_tab().pinned);
-    if pinned && request.action != "navigate" && !READS.contains(&request.action.as_str()) {
+    if pinned && LEAVE_THE_PAGE.contains(&request.action.as_str()) {
         return answer(state, id, Err(PINNED_FROM_AGENTS.into()));
     }
     if request.action != "navigate"
@@ -2981,15 +2975,16 @@ pub(crate) enum By {
     Agent,
 }
 
-/// Opens `url` in the shown tab. While that one is pinned, `url` opens in the tab agents act on, an
-/// empty one or a new one, which then shows. An agent's `url` stays behind an empty tab the person
-/// shows. True when the shown tab is at `url` now and was not before.
+/// Opens `url` in the shown tab. While that one is pinned, `url` opens in the unpinned tab that links
+/// last had, an empty one or a new one, which then shows. An agent's `url` stays behind an empty tab
+/// the person shows. Agents act on the tab at `url` from then on. True when the shown tab is at
+/// `url` now and was not before.
 fn open_link(state: &mut State, page: &TileKey, url: &str, by: By) -> bool {
     let id = PageId::Tile(page.clone());
     let Some(open) = host::open_tabs(&id) else {
         return false;
     };
-    let (shown, agents) = (open.shown_tab(), open.agents_tab());
+    let shown = open.shown_tab();
     let drove = |state: &State, tab: &str| {
         let mut shared = state.shared.browser.lock().unwrap();
         let by = match shared.person_opens.remove(page) {
@@ -3000,7 +2995,6 @@ fn open_link(state: &mut State, page: &TileKey, url: &str, by: By) -> bool {
             known.drivers.drove(tab, by);
         }
     };
-    let free = !agents.pinned && !agents.is_empty();
     let known_at = {
         let mut shared = state.shared.browser.lock().unwrap();
         let Some(known) = shared.pages.get_mut(page) else {
@@ -3008,7 +3002,7 @@ fn open_link(state: &mut State, page: &TileKey, url: &str, by: By) -> bool {
         };
         std::mem::replace(&mut known.url, url.to_owned()) == url
     };
-    if free && open.agents == open.shown {
+    if open.links == Some(open.shown) {
         if known_at && by == By::Agent {
             return false;
         }
@@ -3021,27 +3015,37 @@ fn open_link(state: &mut State, page: &TileKey, url: &str, by: By) -> bool {
         });
         return true;
     }
-    if free && shown.is_empty() && by == By::Agent {
-        if !known_at {
-            drove(state, &agents.id);
-            host::with_host(|h| h.navigate_behind(&id, url));
-        }
-        return false;
-    }
-    if free && shown.pinned {
-        if agents.url != url {
-            drove(state, &agents.id);
-        }
-        host::with_host(|h| {
-            if agents.url != url {
-                if by == By::Person {
-                    h.note_person_navigation(&id, url);
-                }
-                h.navigate_behind(&id, url);
+    if let Some(at) = open.links {
+        let links = &open.tabs[at];
+        if shown.is_empty() && by == By::Agent {
+            if open.agents != at {
+                fail_waits(state, page, TAB_CHANGED);
+            } else if known_at {
+                return false;
             }
-            h.select_tab(&id, open.agents);
-        });
-        return true;
+            drove(state, &links.id);
+            host::with_host(|h| h.navigate_behind(&id, at, url));
+            if let Some(known) = state.shared.browser.lock().unwrap().pages.get_mut(page) {
+                known.agents_tab = Some(links.id.clone());
+            }
+            return false;
+        }
+        if shown.pinned {
+            fail_waits(state, page, TAB_CHANGED);
+            if links.url != url {
+                drove(state, &links.id);
+            }
+            host::with_host(|h| {
+                if links.url != url {
+                    if by == By::Person {
+                        h.note_person_navigation(&id, url);
+                    }
+                    h.navigate_behind(&id, at, url);
+                }
+                h.select_tab(&id, at);
+            });
+            return true;
+        }
     }
     fail_waits(state, page, TAB_CHANGED);
     let empty = (shown.is_empty().then_some(open.shown))

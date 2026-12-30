@@ -29,7 +29,9 @@ groups:
 
           When the window has no room, the tile opens off screen and the user's screen stays as it is. The commands keep working there.
 
-          The user can pin a tab to keep its page. While another tab is unpinned, commands act on it instead, also when the pinned one is on screen.
+          Commands act on the tab on screen. While that tab is empty, they act on the web tab shown before it, or on the tab `browser_open` loaded since.
+
+          The user can pin a tab to keep its page. A click, a key or a script in a pinned page can still replace that page.
         commands: [browser open, browser snapshot, browser find, browser wait, browser click, browser type, browser press, browser scroll, browser back, browser forward, browser reload, browser cookies, browser screenshot, browser pdf]
       - title: Lower-level actions
         text: |
@@ -135,7 +137,7 @@ commands:
       - {name: tile, type: name, cli: "--tile", setting: modules_enabled, placeholder: "<tile>", doc: "a browser tile, as tile_ls names it; the one on your session's desktop by default"}
     result: BrowserResult
     examples:
-      - {element: attn-element-1, text: query}
+      - {element: attn-element-1x9k2f0a7bq-1, text: query}
 
   - name: browser press
     summary: send a keyboard key

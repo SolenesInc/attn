@@ -91,6 +91,19 @@ describe("browser runtime", () => {
     assert.match(input[ELEMENT_KEY], /^attn-element-/);
   });
 
+  it("refuses an element reference another page gave", async () => {
+    document.body.innerHTML = "<button>Here</button>";
+    const here = await runtime().execute("find_element", { using: "css", value: "button" });
+    window.eval(RUNTIME);
+    const there = await runtime().execute("find_element", { using: "css", value: "button" });
+
+    assert.notEqual(here[ELEMENT_KEY], there[ELEMENT_KEY]);
+    await assert.rejects(
+      async () => runtime().execute("click_element", { element: here[ELEMENT_KEY] }),
+      /stale element reference/,
+    );
+  });
+
   it("redacts passwords from snapshots without truncating typed input", async () => {
     document.body.innerHTML = `<input type="password" value="secret" />`;
     const input = document.querySelector("input");

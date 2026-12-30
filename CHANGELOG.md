@@ -51,6 +51,10 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ### Changed
 
+- **Agents can work in a pinned browser tab.** An agent now acts on the browser
+  tab you see, also when it is pinned: it can click, type and scroll there. A
+  page it opens from a pinned tab still goes to another tab, and attn refuses its
+  back and forward commands there.
 - **Every home can route delegations across machines.** The experimental
   **Delegation routing** setting (`delegation_routing_enabled`) is gone. Because
   `delegation.routing` defaults to `here`, delegations stay on their agent's

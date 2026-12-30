@@ -34,7 +34,8 @@ use objc2_foundation::{
 use super::super::chrome::SiteCookies;
 use super::super::extensions::profile_folder;
 use super::super::host::{
-    Followed, OpenTabs, agents_tab, follow_shown_tab, forget, move_behind_pinned, set_shown_tab,
+    Followed, OpenTabs, agents_tab, follow_shown_tab, forget, links_tab, move_behind_pinned,
+    set_shown_tab,
 };
 use super::super::mac::{PageClip, key_event, next_zoom, reply, same, tell, tile_window, wake};
 use super::super::{
@@ -464,15 +465,18 @@ impl Page {
         }
     }
 
-    fn told(&self) -> Heard {
-        let followed: Vec<_> = (self.tabs.iter())
+    fn followed(&self) -> Vec<Followed> {
+        (self.tabs.iter())
             .map(|tab| Followed {
                 id: tab.acting_id,
                 empty: tab.url.is_empty(),
                 pinned: tab.pinned,
             })
-            .collect();
-        let agents = follow_shown_tab(&self.id, &followed, self.shown);
+            .collect()
+    }
+
+    fn told(&self) -> Heard {
+        let agents = follow_shown_tab(&self.id, &self.followed(), self.shown);
         Heard::Tabs {
             page: self.id.clone(),
             tabs: self.listed(),
@@ -1638,6 +1642,7 @@ impl BrowserHost for ChromiumHost {
             tabs: page.listed(),
             shown: page.shown,
             agents: page.agents(),
+            links: links_tab(&page.id, &page.followed(), page.shown),
         })
     }
 
@@ -1704,10 +1709,12 @@ impl BrowserHost for ChromiumHost {
         navigate_tab(shared, shown, url);
     }
 
-    fn navigate_behind(&mut self, page: &PageId, url: &str) {
+    fn navigate_behind(&mut self, page: &PageId, index: usize, url: &str) {
         if let Some(shared) = &self.page(page) {
-            let agents = shared.borrow().agents();
-            navigate_tab(shared, agents, url);
+            if let Some(tab) = shared.borrow().tabs.get(index) {
+                set_shown_tab(page, tab.acting_id);
+            }
+            navigate_tab(shared, index, url);
         }
     }
 

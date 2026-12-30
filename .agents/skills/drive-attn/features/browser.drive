@@ -304,10 +304,10 @@ drive "An agent finds a field and a button, replaces the text, clicks, presses a
   waits_for h1
   web find --using label --value Search
   exits 0
-  FIELD=$(id_in 'attn-element-[0-9]+')
+  FIELD=$(id_in 'attn-element-[0-9a-z]+-[0-9]+')
   web find --using role --value button --name Go
   exits 0
-  BUTTON=$(id_in 'attn-element-[0-9]+')
+  BUTTON=$(id_in 'attn-element-[0-9a-z]+-[0-9]+')
   web type --selector input --text first
   exits 0
   web type --element "$FIELD" --text second

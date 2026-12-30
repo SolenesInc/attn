@@ -30,6 +30,7 @@ declare global {
 
 const elements = new Map<string, Element>();
 const shadows = new Map<string, ShadowRoot>();
+const pageLoad = Array.from(crypto.getRandomValues(new Uint32Array(2)), (part) => part.toString(36)).join("");
 let nextElementId = 1;
 let nextShadowId = 1;
 let frameWindow: Window = window;
@@ -73,7 +74,7 @@ function elementReference(element: Element): JsonObject {
   for (const [id, existing] of elements) {
     if (existing === element) return { [ELEMENT_KEY]: id };
   }
-  const id = `attn-element-${nextElementId++}`;
+  const id = `attn-element-${pageLoad}-${nextElementId++}`;
   elements.set(id, element);
   return { [ELEMENT_KEY]: id };
 }
@@ -82,7 +83,7 @@ function shadowReference(root: ShadowRoot): JsonObject {
   for (const [id, existing] of shadows) {
     if (existing === root) return { [SHADOW_KEY]: id };
   }
-  const id = `attn-shadow-${nextShadowId++}`;
+  const id = `attn-shadow-${pageLoad}-${nextShadowId++}`;
   shadows.set(id, root);
   return { [SHADOW_KEY]: id };
 }

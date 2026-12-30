@@ -166,8 +166,9 @@ page's title beside its name.
 To keep a page, such as your mail, pin its tab: click the pin on the tab, or in
 the tile's header while there is one tab, or press Cmd+Option+Shift+P. While you
 see a pinned tab, a link from a session, a document or an agent opens in another
-tab, and the next one reuses it. Only you change a pinned tab's address, and
-Cmd+W and a middle-click leave it open. Closing the tile closes it.
+tab, and the next one reuses it. A link that you or an agent clicks inside the
+pinned page can still replace that page, unless it asks for a new window. Cmd+W
+and a middle-click leave the tab open. Closing the tile closes it.
 
 To give a pinned tab a name of your own, right-click it and choose **Rename**, or
 double-click it. Any text works, and an emoji alone makes the tab as small as a
@@ -196,10 +197,12 @@ in the bar. A favorite is only a shortcut: to keep a page from being replaced,
 pin its tab.
 
 Agents that use the browser can act as you on every site you are signed in to.
-They act on the tab you see. While that one is empty or pinned, they act on
-another tab, and while every tab is pinned they can only read the page or open
-another. The tabs come back, with the same one shown, after you quit and after you
-move two desktops away from the tile's and back. An empty tab does not come
+They act on the tab you see, also when it is pinned, and while that one is empty
+on the page you saw before it, or on one they opened since. attn refuses their back
+and forward commands on a pinned tab, but what they click or run in its page can
+still take it elsewhere. While you see a pinned tab, a page they open goes to
+another tab. The tabs come back, with the same one shown, after you quit and after
+you move two desktops away from the tile's and back. An empty tab does not come
 back. A tab that comes back loads when you first show it.
 
 Drag a tile by its header to rearrange it on the desktop. Drag it over a

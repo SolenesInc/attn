@@ -5928,7 +5928,8 @@ model DesktopDockTileMessage {
 }
 
 // One tab of a browser tile, as the app names it. The app mints id when the tab
-// opens and keeps it across restarts. Only the person changes a pinned tab's url.
+// opens and keeps it across restarts. Links from outside a pinned tab's page, and
+// agents' opens, go to another tab.
 model BrowserTab {
   id: string;
   url: string;

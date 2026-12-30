@@ -44,7 +44,7 @@ pub(super) enum Asked {
     Navigate(String),
     Reload,
     /// Loaded this address in, or reloaded, the tab agents act on behind the shown one.
-    NavigateBehind(String),
+    NavigateBehind(usize, String),
     ReloadBehind,
     Back,
     Forward,
@@ -180,6 +180,13 @@ fn with_open(page: &PageId, change: impl FnOnce(&mut OpenTabs)) {
     });
 }
 
+fn number_of(page: &PageId, id: &str) -> u64 {
+    NUMBERED.with_borrow(|numbered| {
+        let at = numbered[page].iter().position(|known| known == id);
+        at.expect("the tab is numbered") as u64
+    })
+}
+
 /// Points agents' verbs as a real engine does, which numbers a page's tabs as they open.
 fn follow(page: &PageId, open: &mut OpenTabs) {
     let followed: Vec<_> = NUMBERED.with_borrow_mut(|numbered| {
@@ -203,6 +210,7 @@ fn follow(page: &PageId, open: &mut OpenTabs) {
             .collect()
     });
     open.agents = browser::follow_shown_tab(page, &followed, open.shown);
+    open.links = browser::links_tab(page, &followed, open.shown);
 }
 
 /// The engine telling the window the tabs it holds now, as a real one does after each change.
@@ -251,6 +259,7 @@ impl BrowserHost for Scripted {
             tabs: tabs.to_vec(),
             shown,
             agents: shown,
+            links: None,
         };
         OPEN.with_borrow_mut(|all| all.insert(page.clone(), open));
         with_open(page, |_| ());
@@ -314,9 +323,12 @@ impl BrowserHost for Scripted {
     fn reload(&mut self, page: &PageId) {
         self.note(page, Asked::Reload);
     }
-    fn navigate_behind(&mut self, page: &PageId, url: &str) {
-        self.note(page, Asked::NavigateBehind(url.into()));
-        with_open(page, |open| open.tabs[open.agents].url = url.into());
+    fn navigate_behind(&mut self, page: &PageId, index: usize, url: &str) {
+        self.note(page, Asked::NavigateBehind(index, url.into()));
+        with_open(page, |open| {
+            open.tabs[index].url = url.into();
+            browser::set_shown_tab(page, number_of(page, &open.tabs[index].id));
+        });
     }
     fn reload_behind(&mut self, page: &PageId) {
         self.note(page, Asked::ReloadBehind);
@@ -2213,7 +2225,7 @@ fn tab_asks(asked: Vec<Asked>) -> Vec<Asked> {
                     | Asked::CloseTab(_)
                     | Asked::PinTab(..)
                     | Asked::Navigate(_)
-                    | Asked::NavigateBehind(_)
+                    | Asked::NavigateBehind(..)
                     | Asked::ReloadBehind
                     | Asked::Close
             )
@@ -4752,11 +4764,11 @@ fn agents_act_on_the_web_tab_behind_the_persons_empty_tab() {
     assert_eq!(engine.controls().len(), 1);
     ask(&mut world, "again", "reload", json!({}));
     ask(&mut world, "goes", "navigate", json!({"url": THIRD}));
-    let behind = |asked: &Asked| matches!(asked, Asked::ReloadBehind | Asked::NavigateBehind(_));
+    let behind = |asked: &Asked| matches!(asked, Asked::ReloadBehind | Asked::NavigateBehind(..));
     let asked: Vec<_> = engine.take().into_iter().filter(behind).collect();
     assert_eq!(
         asked,
-        [Asked::ReloadBehind, Asked::NavigateBehind(THIRD.into())]
+        [Asked::ReloadBehind, Asked::NavigateBehind(1, THIRD.into())]
     );
 
     lay_out(
@@ -4768,7 +4780,7 @@ fn agents_act_on_the_web_tab_behind_the_persons_empty_tab() {
         2,
     );
     assert!(
-        (engine.take()).contains(&Asked::NavigateBehind("https://opened.example/".into())),
+        (engine.take()).contains(&Asked::NavigateBehind(1, "https://opened.example/".into())),
         "an address an agent's open stores loads behind the empty tab too"
     );
     assert_eq!(address(&world), "half typed");
@@ -4790,7 +4802,7 @@ fn agents_verbs_stay_on_the_last_web_tab_shown_while_an_empty_one_shows() {
 }
 
 #[test]
-fn agents_verbs_leave_a_pinned_tab_for_the_unpinned_one_they_last_acted_on() {
+fn agents_verbs_follow_the_shown_tab_when_it_is_pinned_and_links_keep_the_last_unpinned_one() {
     let page = page_id();
     let mut tabs =
         [(1, true), (2, true), (3, false), (4, false), (5, false)].map(|(id, pinned)| Followed {
@@ -4798,17 +4810,17 @@ fn agents_verbs_leave_a_pinned_tab_for_the_unpinned_one_they_last_acted_on() {
             empty: false,
             pinned,
         });
-    assert_eq!(browser::follow_shown_tab(&page, &tabs, 1), 2, "the nearest");
-    assert_eq!(browser::follow_shown_tab(&page, &tabs, 4), 4);
-    assert_eq!(browser::follow_shown_tab(&page, &tabs, 0), 4);
-    assert_eq!(
-        browser::follow_shown_tab(&page, &tabs[..2], 1),
-        1,
-        "the pinned one while every tab is pinned"
-    );
+    let follow = |tabs: &[Followed], shown| {
+        let agents = browser::follow_shown_tab(&page, tabs, shown);
+        (agents, browser::links_tab(&page, tabs, shown))
+    };
+    assert_eq!(follow(&tabs, 1), (1, Some(2)), "links take the nearest");
+    assert_eq!(follow(&tabs, 4), (4, Some(4)));
+    assert_eq!(follow(&tabs, 0), (0, Some(4)), "links stay on the last");
+    assert_eq!(follow(&tabs[..2], 1), (1, None), "every tab is pinned");
     tabs[2].empty = true;
-    assert_eq!(browser::follow_shown_tab(&page, &tabs[..3], 0), 0);
-    assert_eq!(browser::follow_shown_tab(&page, &tabs[..3], 2), 0);
+    assert_eq!(follow(&tabs[..3], 0), (0, None));
+    assert_eq!(follow(&tabs[..3], 2), (0, None), "behind the empty tab");
 }
 
 #[test]
@@ -5172,14 +5184,19 @@ fn links_leave_a_pinned_tab_and_reuse_one_other_tab() {
     let (_, shown) = told_tabs(&world).expect("both tabs are stored");
     assert_eq!(shown, 1);
 
+    let changed = |id| Some(failed(id, "the browser tab changed while waiting"));
+    waits_for_an_element(&mut world, "on-the-other");
     world.gesture(|app| app.click(Target::key(format!("{}.0", strip_key()))));
     engine_tells(&mut world);
+    assert_eq!(result(&world, "on-the-other"), changed("on-the-other"));
     assert_eq!(address(&world), MAIL);
+    waits_for_an_element(&mut world, "on-the-pinned");
     engine.take();
     ask(&mut world, "next", "navigate", json!({"url": THIRD}));
+    assert_eq!(result(&world, "on-the-pinned"), changed("on-the-pinned"));
     assert_eq!(
         tab_asks(engine.take()),
-        [Asked::NavigateBehind(THIRD.into()), Asked::SelectTab(1)]
+        [Asked::NavigateBehind(1, THIRD.into()), Asked::SelectTab(1)]
     );
     assert_eq!(open_tabs(), holds(&[&pinned, THIRD], 1));
     engine_tells(&mut world);
@@ -5326,49 +5343,56 @@ fn a_stored_layout_that_shows_the_pinned_tab_never_navigates_another_one() {
 }
 
 #[test]
-fn an_agent_only_reads_a_pinned_page_and_acts_on_the_tab_its_open_went_to() {
-    let (mut world, engine) = start_pinned();
-    engine.take();
-    let acts = [
+fn an_agent_reads_and_acts_on_the_pinned_page_on_screen_but_cannot_step_it_through_its_history() {
+    let (mut world, engine) = start_with_tabs(&[MAIL, OTHER], 0, &[0]);
+    for (action, params) in [
+        ("snapshot", json!({})),
         ("click", json!({"selector": "a"})),
-        ("reload", json!({})),
-        ("back", json!({})),
-        ("execute_script", json!({"script": "location = 'x'"})),
-        ("accept_alert", json!({})),
-        ("anything_new", json!({})),
-    ];
-    for (action, params) in &acts {
-        ask(&mut world, action, action, params.clone());
+        ("type", json!({"selector": "input", "text": "x"})),
+        ("perform_actions", json!({"actions": []})),
+    ] {
+        ask(&mut world, action, action, params);
+        let asked = engine.controls().pop().expect("the page is asked");
+        assert_eq!(asked.action, action);
+        let open = OPEN.with_borrow(|open| open[&page_id()].clone());
+        assert_eq!(open.agents, 0, "{action} runs on the pinned page");
+    }
+    engine.take();
+    ask(&mut world, "reload", "reload", json!({}));
+    assert_eq!(engine.take(), [Asked::Reload]);
+    for action in ["back", "forward"] {
+        ask(&mut world, action, action, json!({}));
         let why = result(&world, action).expect("an answer")["error"].clone();
-        assert!(
-            why.as_str().unwrap_or_default().contains("pinned"),
-            "{action}: {why}"
-        );
+        assert!(why.as_str().unwrap_or_default().contains("pinned"), "{why}");
     }
     assert_eq!(engine.take(), []);
-    ask(&mut world, "reads", "snapshot", json!({}));
-    assert_eq!(engine.controls().len(), 1);
-    ask(
-        &mut world,
-        "waits",
-        "wait_for",
-        json!({"using": "css", "value": "h1", "timeout": 60_000}),
-    );
-    assert_eq!(result(&world, "waits"), None);
+}
 
-    ask(&mut world, "open", "navigate", json!({"url": OTHER}));
+#[test]
+fn an_agents_open_behind_an_empty_tab_leaves_the_pinned_page_and_moves_its_verbs_with_it() {
+    let (mut world, engine) = start_with_tabs(&[MAIL, OTHER], 0, &[0]);
+    world.gesture(|app| app.click(Target::key(format!("tile.{TILE}.new-tab"))));
+    engine_tells(&mut world);
+    waits_for_an_element(&mut world, "waits");
+    let agents = || OPEN.with_borrow(|open| open[&page_id()].agents);
+    assert_eq!(agents(), 0, "the pinned page the person left");
+    engine.take();
+    ask(&mut world, "open", "navigate", json!({"url": MAIL}));
+    assert_eq!(
+        tab_asks(engine.take()),
+        [Asked::NavigateBehind(1, MAIL.into())],
+        "the pinned page's own address opens beside it"
+    );
     assert_eq!(
         result(&world, "waits"),
         Some(failed("waits", "the browser tab changed while waiting"))
     );
-    engine_tells(&mut world);
-    world.gesture(|app| app.click(Target::key(format!("{}.0", strip_key()))));
-    engine_tells(&mut world);
-    engine.take();
-    ask(&mut world, "clicks", "click", json!({"selector": "a"}));
-    assert_eq!(engine.controls().len(), 1, "it acts behind the pinned tab");
-    ask(&mut world, "reloads", "reload", json!({}));
+    assert_eq!(agents(), 1);
+    ask(&mut world, "reload", "reload", json!({}));
     assert_eq!(tab_asks(engine.take()), [Asked::ReloadBehind]);
+    ask(&mut world, "again", "navigate", json!({"url": MAIL}));
+    assert_eq!(tab_asks(engine.take()), [], "it is there already");
+    assert_eq!(open_tabs(), holds(&[&format!("*{MAIL}"), MAIL, ""], 2));
 }
 
 #[test]
@@ -5492,9 +5516,9 @@ fn an_x_and_a_middle_click_close_the_shown_tab_or_one_behind_it_in_the_strip_and
 }
 
 #[test]
-fn an_agent_waiting_behind_a_pinned_tab_hears_that_its_tab_closed() {
+fn an_agent_waiting_behind_an_empty_tab_hears_that_its_tab_closed() {
     let (mut world, engine) = start_with_tabs(&[MAIL, START, OTHER], 1, &[0]);
-    world.gesture(|app| app.click(strip_tab(0)));
+    world.gesture(|app| app.click(Target::key(format!("tile.{TILE}.new-tab"))));
     engine_tells(&mut world);
     waits_for_an_element(&mut world, "waits");
     engine.take();

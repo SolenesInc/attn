@@ -35,8 +35,9 @@ pub trait BrowserHost {
     fn close_tab(&mut self, page: &PageId, index: usize);
     fn navigate(&mut self, page: &PageId, url: &str);
     fn reload(&mut self, page: &PageId);
-    /// Loads `url` in the tab agents act on while it is not the shown one ([`follow_shown_tab`]).
-    fn navigate_behind(&mut self, page: &PageId, url: &str);
+    /// Loads `url` in the tab at `index`, which is not the shown one, and points agents' verbs at
+    /// that tab ([`set_shown_tab`]).
+    fn navigate_behind(&mut self, page: &PageId, index: usize, url: &str);
     /// Reloads the tab agents act on while it is not the shown one.
     fn reload_behind(&mut self, page: &PageId);
     fn back(&mut self, page: &PageId);
@@ -327,16 +328,18 @@ pub struct Tab {
     pub url: String,
     /// The person's own name for a pinned tab, shown in place of its title; empty for none.
     pub name: String,
-    /// Only the person changes its address, and links go to another tab.
+    /// Links and agents' opens go to another tab. A press in its page can still change its address.
     pub pinned: bool,
 }
 
-/// A page's tabs as its engine holds them now, the shown one and the one agents act on.
+/// A page's tabs as its engine holds them now, the shown one, the one agents act on and the
+/// unpinned one that links open in ([`links_tab`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OpenTabs {
     pub tabs: Vec<Tab>,
     pub shown: usize,
     pub agents: usize,
+    pub links: Option<usize>,
 }
 
 impl OpenTabs {
@@ -453,6 +456,7 @@ struct TabActing {
 #[derive(Default)]
 struct Acting {
     shown: u64,
+    links: Option<u64>,
     away: bool,
     tabs: HashMap<u64, TabActing>,
 }
@@ -627,8 +631,8 @@ impl BrowserHost for Hosts {
     fn reload(&mut self, page: &PageId) {
         self.host(page).reload(page);
     }
-    fn navigate_behind(&mut self, page: &PageId, url: &str) {
-        self.host(page).navigate_behind(page, url);
+    fn navigate_behind(&mut self, page: &PageId, index: usize, url: &str) {
+        self.host(page).navigate_behind(page, index, url);
     }
     fn reload_behind(&mut self, page: &PageId) {
         self.host(page).reload_behind(page);
@@ -978,7 +982,7 @@ pub fn set_shown_tab(page: &PageId, tab: u64) {
     });
 }
 
-/// A tab as [`follow_shown_tab`] weighs it: its acting id, and whether it is empty or pinned.
+/// A tab as [`follow_shown_tab`] and [`links_tab`] weigh it: its acting id, and whether it is empty or pinned.
 #[derive(Clone, Copy)]
 pub struct Followed {
     pub id: u64,
@@ -986,27 +990,40 @@ pub struct Followed {
     pub pinned: bool,
 }
 
-/// Points agents' verbs at the shown tab, or while that one is empty or pinned at the web tab they
-/// acted on before it, and returns its index. A pinned tab is theirs only when every web tab is.
+fn nearest_tab(
+    tabs: &[Followed],
+    shown: usize,
+    before: Option<u64>,
+    fits: impl Fn(&Followed) -> bool,
+) -> Option<usize> {
+    let before = before.and_then(|id| tabs.iter().position(|tab| tab.id == id));
+    ([Some(shown), before].into_iter().flatten())
+        .chain((0..shown).rev())
+        .chain(shown..tabs.len())
+        .find(|at| tabs.get(*at).is_some_and(&fits))
+}
+
+/// Points agents' verbs at the shown tab, pinned or not, or while that one is empty at the web tab
+/// they acted on before it, and returns its index.
 pub fn follow_shown_tab(page: &PageId, tabs: &[Followed], shown: usize) -> usize {
-    let on_web = |at: &usize| tabs.get(*at).is_some_and(|tab| !tab.empty);
-    let free = |at: &usize| on_web(at) && !tabs[*at].pinned;
-    let acting = agents_tab(page);
-    let before = tabs.iter().position(|tab| tab.id == acting);
-    let nearest = || {
-        [Some(shown), before]
-            .into_iter()
-            .flatten()
-            .chain((0..shown).rev())
-            .chain(shown..tabs.len())
-    };
-    let agents = (nearest().find(free))
-        .or_else(|| nearest().find(on_web))
-        .unwrap_or(shown);
+    let agents = nearest_tab(tabs, shown, Some(agents_tab(page)), |tab| !tab.empty);
+    let agents = agents.unwrap_or(shown);
     if let Some(tab) = tabs.get(agents) {
         set_shown_tab(page, tab.id);
     }
+    if let Some(at) = links_tab(page, tabs, shown) {
+        ACTING.with_borrow_mut(|acting| {
+            acting.entry(page.clone()).or_default().links = Some(tabs[at].id);
+        });
+    }
     agents
+}
+
+/// The unpinned web tab that links and agents' opens load in: the shown one, or the one they last
+/// had while that is pinned or empty.
+pub fn links_tab(page: &PageId, tabs: &[Followed], shown: usize) -> Option<usize> {
+    let before = ACTING.with_borrow(|acting| acting.get(page)?.links);
+    nearest_tab(tabs, shown, before, |tab| !tab.empty && !tab.pinned)
 }
 
 /// The acting id of the tab agents' verbs run on.

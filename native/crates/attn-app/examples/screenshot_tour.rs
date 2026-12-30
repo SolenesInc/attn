@@ -5063,7 +5063,7 @@ impl browser::BrowserHost for NoPages {
     fn close_tab(&mut self, _: &PageId, _: usize) {}
     fn navigate(&mut self, _: &PageId, _: &str) {}
     fn reload(&mut self, _: &PageId) {}
-    fn navigate_behind(&mut self, _: &PageId, _: &str) {}
+    fn navigate_behind(&mut self, _: &PageId, _: usize, _: &str) {}
     fn reload_behind(&mut self, _: &PageId) {}
     fn back(&mut self, _: &PageId) {}
     fn forward(&mut self, _: &PageId) {}

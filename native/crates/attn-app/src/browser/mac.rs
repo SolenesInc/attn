@@ -236,6 +236,16 @@ impl TabViews {
         }
     }
 
+    fn followed(&self) -> Vec<super::Followed> {
+        (self.tabs.iter())
+            .map(|tab| super::Followed {
+                id: tab.acting_id,
+                empty: tab.live_url().is_empty(),
+                pinned: tab.pinned,
+            })
+            .collect()
+    }
+
     fn told(&self) -> Vec<super::Tab> {
         (self.tabs.iter())
             .map(|tab| super::Tab {
@@ -268,14 +278,7 @@ fn web_address(web: &WKWebView) -> Option<String> {
 
 fn tell_tabs(page: &PageId, tabs: &TabViews) {
     let (told, shown) = (tabs.told(), tabs.shown);
-    let followed: Vec<_> = (tabs.tabs.iter().zip(&told))
-        .map(|(tab, told)| super::Followed {
-            id: tab.acting_id,
-            empty: told.is_empty(),
-            pinned: told.pinned,
-        })
-        .collect();
-    let agents = super::follow_shown_tab(page, &followed, shown);
+    let agents = super::follow_shown_tab(page, &tabs.followed(), shown);
     tell(Heard::Tabs {
         page: page.clone(),
         tabs: told,
@@ -672,6 +675,7 @@ impl BrowserHost for WebKitHost {
             tabs: tabs.told(),
             shown: tabs.shown,
             agents: tabs.agents(page),
+            links: super::links_tab(page, &tabs.followed(), tabs.shown),
         })
     }
 
@@ -794,9 +798,11 @@ impl BrowserHost for WebKitHost {
         self.navigate_tab(page, shown, index, url);
     }
 
-    fn navigate_behind(&mut self, page: &PageId, url: &str) {
+    fn navigate_behind(&mut self, page: &PageId, index: usize, url: &str) {
         if let Some(shown) = self.pages.get(page) {
-            let index = shown.tabs.borrow().agents(page);
+            if let Some(tab) = shown.tabs.borrow().tabs.get(index) {
+                super::set_shown_tab(page, tab.acting_id);
+            }
             self.navigate_tab(page, shown, index, url);
         }
     }
