@@ -1024,6 +1024,34 @@ async fn stopping_state_hides_interrupted_when_run_ends_failed_attnx() {
     play::stopping::attnx_hides_interrupted_when_failed(&mut stage).await;
     stage.end().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stopping_state_two_stops_keeps_first_timestamp() {
+    let mut stage = Stage::new("claude", None);
+    play::stopping::two_stops_keep_first_timestamp(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stopping_state_stop_after_end_starts_no_stopping_on_next_run() {
+    let mut stage = Stage::new("claude", None);
+    play::stopping::stop_after_end_starts_no_stopping_on_next_run(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stopping_state_stop_withdrawing_idle_compact_starts_no_stopping() {
+    let mut stage = Stage::new("claude", None);
+    play::stopping::stop_withdrawing_idle_compact_starts_no_stopping(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stopping_state_peer_interrupt_uses_own_timestamp() {
+    let mut stage = Stage::new("claude", None);
+    play::stopping::peer_interrupt_uses_own_timestamp(&mut stage).await;
+    stage.end().await;
+}
 /// Sessions in which chance picks what the person, the program and the clock do. They reach what no recording does.
 macro_rules! random_sessions {
     ($($name:ident: $harness:literal $recording:literal $seed:literal;)*) => {$(

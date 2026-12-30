@@ -442,7 +442,7 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
             opens(ctx.row).then_some(ctx.open),
             (ctx.repeat, ctx.combined_ms),
             ctx.made
-                .map(|made| super::approval::kept((ctx.pane, ctx.row.id()), made, t)),
+                .map(|made| super::approval::kept((ctx.pane, ctx.session, ctx.row.id()), made, t)),
             t,
         ),
         Some(RowKind::Work) => work(value, ctx.open, ctx.reading, t),

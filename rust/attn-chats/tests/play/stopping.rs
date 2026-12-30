@@ -502,3 +502,302 @@ pub async fn attnx_hides_interrupted_when_failed(stage: &mut Stage) {
     }
     assert_failed_clears_stopping(stage).await;
 }
+
+pub async fn two_stops_keep_first_timestamp(stage: &mut Stage) {
+    start_claude_working(stage).await;
+    stage
+        .tell(json!({"do": "interrupt", "harness": "claude", "request": "stop-1"}))
+        .await;
+    while rows_of(stage, "notice") == 0 {
+        next(stage, "first stop notice never committed").await;
+    }
+    let first_since = timeline_of(stage).await["state"]["stoppingSince"]
+        .as_i64()
+        .expect("stoppingSince missing after first stop");
+    stage.advance(std::time::Duration::from_secs(5)).await;
+    stage
+        .tell(json!({"do": "interrupt", "harness": "claude", "request": "stop-2"}))
+        .await;
+    while rows_of(stage, "notice") < 2 {
+        next(stage, "second stop notice never committed").await;
+    }
+    let after_second = timeline_of(stage).await;
+    assert_eq!(
+        after_second["state"]["stoppingSince"].as_i64(),
+        Some(first_since),
+        "second stop must not reset stoppingSince: {after_second}"
+    );
+}
+
+async fn wait_for_claude_input(stage: &mut Stage, needle: &str) {
+    let mut seen = 0;
+    loop {
+        let reads: Vec<String> = match stage.running() {
+            Some(program) => program.reads[seen..].to_vec(),
+            None => panic!("claude exited while waiting for {needle}"),
+        };
+        seen += reads.len();
+        if reads.iter().any(|raw| raw.contains(needle)) {
+            return;
+        }
+        next(stage, "claude never received follow-up input").await;
+    }
+}
+
+pub async fn stop_after_end_starts_no_stopping_on_next_run(stage: &mut Stage) {
+    start_claude_working(stage).await;
+    say(
+        stage,
+        json!({
+            "type": "result",
+            "subtype": "success",
+            "is_error": false,
+            "stop_reason": null,
+            "session_id": SESSION,
+            "num_turns": 1,
+            "duration_ms": 10,
+            "duration_api_ms": 10,
+            "total_cost_usd": 0.0,
+            "usage": {"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0},
+            "modelUsage": {},
+        }),
+    )
+    .await;
+    say(
+        stage,
+        json!({
+            "type": "system",
+            "subtype": "session_state_changed",
+            "state": "idle",
+            "sdk_host_only": true,
+            "session_id": SESSION,
+        }),
+    )
+    .await;
+    while rows_of(stage, "end") == 0 {
+        next(stage, "first run never ended").await;
+    }
+    stage
+        .tell(json!({"do": "interrupt", "harness": "claude", "request": "stop-after-end"}))
+        .await;
+    let idle = timeline_of(stage).await;
+    assert_eq!(idle["state"]["status"], "idle", "{idle}");
+    assert!(idle["state"].get("stoppingSince").is_none(), "{idle}");
+
+    stage.advance(std::time::Duration::from_secs(60)).await;
+    stage
+        .tell(json!({
+            "do": "deliver",
+            "harness": "claude",
+            "input": "input-2",
+            "voice": "attn",
+            "from": {"id": "s-peer", "kind": "session", "name": "Lead", "session": "s-peer"},
+            "text": "next run"
+        }))
+        .await;
+    wait_for_claude_input(stage, "next run").await;
+    say(
+        stage,
+        json!({
+            "type": "system",
+            "subtype": "session_state_changed",
+            "state": "running",
+            "sdk_host_only": true,
+            "session_id": SESSION,
+        }),
+    )
+    .await;
+    while rows_of(stage, "attn") == 0 {
+        next(stage, "second run never started").await;
+    }
+    let next_run = timeline_of(stage).await;
+    assert_eq!(next_run["state"]["status"], "working", "{next_run}");
+    assert!(
+        next_run["state"].get("stoppingSince").is_none(),
+        "post-End stop must not leak stoppingSince onto the next run: {next_run}"
+    );
+}
+
+pub async fn stop_withdrawing_idle_compact_starts_no_stopping(stage: &mut Stage) {
+    start_claude_working(stage).await;
+    stage
+        .tell(json!({"do": "compact", "harness": "claude", "input": "compact-before"}))
+        .await;
+    say(
+        stage,
+        json!({
+            "type": "result",
+            "subtype": "success",
+            "is_error": true,
+            "terminal_reason": "prompt_too_long",
+            "result": "Prompt is too long",
+            "session_id": SESSION,
+            "num_turns": 1,
+            "duration_ms": 10,
+            "duration_api_ms": 10,
+            "total_cost_usd": 0.0,
+            "usage": {"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0},
+            "modelUsage": {},
+        }),
+    )
+    .await;
+    say(
+        stage,
+        json!({
+            "type": "system",
+            "subtype": "session_state_changed",
+            "state": "idle",
+            "sdk_host_only": true,
+            "session_id": SESSION,
+        }),
+    )
+    .await;
+    while rows_of(stage, "end") == 0 {
+        next(stage, "prompt_too_long run never ended").await;
+    }
+    stage
+        .tell(json!({"do": "interrupt", "harness": "claude", "request": "stop-idle-compact"}))
+        .await;
+    while rows_of(stage, "notice") == 0 {
+        next(stage, "idle compact stop notice never committed").await;
+    }
+    let idle = timeline_of(stage).await;
+    assert_eq!(idle["state"]["status"], "idle", "{idle}");
+    assert!(idle["state"].get("stoppingSince").is_none(), "{idle}");
+    assert!(
+        idle["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["_tag"] == "notice" && row["event"] == "interrupted"),
+        "idle compact stop notice must show immediately: {idle}"
+    );
+
+    stage.advance(std::time::Duration::from_secs(60)).await;
+    stage
+        .tell(json!({
+            "do": "deliver",
+            "harness": "claude",
+            "input": "input-after-idle-stop",
+            "text": "next run after idle compact stop"
+        }))
+        .await;
+    wait_for_claude_input(stage, "next run after idle compact stop").await;
+    say(
+        stage,
+        json!({
+            "type": "system",
+            "subtype": "session_state_changed",
+            "state": "running",
+            "sdk_host_only": true,
+            "session_id": SESSION,
+        }),
+    )
+    .await;
+    while rows_of(stage, "user") < 2 {
+        next(stage, "follow-up run after idle compact stop never started").await;
+    }
+    let next_run = timeline_of(stage).await;
+    assert_eq!(next_run["state"]["status"], "working", "{next_run}");
+    assert!(
+        next_run["state"].get("stoppingSince").is_none(),
+        "idle compact stop must not leak stoppingSince onto the next run: {next_run}"
+    );
+}
+
+pub async fn peer_interrupt_uses_own_timestamp(stage: &mut Stage) {
+    start_claude_working(stage).await;
+    stage
+        .tell(json!({"do": "interrupt", "harness": "claude", "request": "stop-run-1"}))
+        .await;
+    while rows_of(stage, "notice") == 0 {
+        next(stage, "run 1 stop notice never committed").await;
+    }
+    let run1_since = timeline_of(stage).await["state"]["stoppingSince"]
+        .as_i64()
+        .expect("run 1 stoppingSince missing");
+    say(
+        stage,
+        json!({
+            "type": "result",
+            "subtype": "success",
+            "is_error": false,
+            "stop_reason": null,
+            "session_id": SESSION,
+            "num_turns": 1,
+            "duration_ms": 10,
+            "duration_api_ms": 10,
+            "total_cost_usd": 0.0,
+            "usage": {"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0},
+            "modelUsage": {},
+        }),
+    )
+    .await;
+    say(
+        stage,
+        json!({
+            "type": "system",
+            "subtype": "session_state_changed",
+            "state": "idle",
+            "sdk_host_only": true,
+            "session_id": SESSION,
+        }),
+    )
+    .await;
+    while rows_of(stage, "end") == 0 {
+        next(stage, "run 1 never ended").await;
+    }
+
+    stage.advance(std::time::Duration::from_secs(60)).await;
+    stage
+        .tell(json!({
+            "do": "deliver",
+            "harness": "claude",
+            "input": "run-2-start",
+            "text": "start run 2"
+        }))
+        .await;
+    wait_for_claude_input(stage, "start run 2").await;
+    say(
+        stage,
+        json!({
+            "type": "system",
+            "subtype": "session_state_changed",
+            "state": "running",
+            "sdk_host_only": true,
+            "session_id": SESSION,
+        }),
+    )
+    .await;
+    while rows_of(stage, "user") < 2 {
+        next(stage, "run 2 user row never committed").await;
+    }
+    let before_peer = timeline_of(stage).await;
+    assert!(
+        before_peer["state"].get("stoppingSince").is_none(),
+        "run 2 must not inherit run 1 stoppingSince: {before_peer}"
+    );
+
+    stage
+        .tell(json!({
+            "do": "deliver",
+            "harness": "claude",
+            "input": "peer-stop-2",
+            "voice": "attn",
+            "turn": "interrupt",
+            "from": {"id": "s-peer", "kind": "session", "name": "Lead", "session": "s-peer"},
+            "text": "urgent change"
+        }))
+        .await;
+    while rows_of(stage, "notice") < 2 {
+        next(stage, "peer interrupt stop notice never committed").await;
+    }
+    let during_peer_stop = timeline_of(stage).await;
+    let peer_since = during_peer_stop["state"]["stoppingSince"]
+        .as_i64()
+        .expect("peer interrupt must set stoppingSince");
+    assert!(
+        peer_since > run1_since,
+        "peer interrupt must use its own stop timestamp ({peer_since}), not run 1's ({run1_since})"
+    );
+}

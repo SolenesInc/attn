@@ -437,7 +437,28 @@ fn a_picture_a_stop_gave_back_stashes_once_it_is_read_from_the_home_and_stays_wh
     press_chord(&mut world, "mod+s");
     world.settle();
     assert_eq!(composed(&world), "look at Picture 1", "nothing is lost");
-    assert!(world.screen().to_string().contains("the disk is gone"));
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.refused.says"))
+            .and_then(|n| n.name),
+        Some("Could not stash the message's picture".to_owned()),
+        "{}",
+        world.screen()
+    );
+    world.gesture(|app| app.click(Target::key("tile.c.chat.refused.details")));
+    world.settle();
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.refused.error"))
+            .and_then(|n| n.name),
+        Some("the disk is gone".to_owned()),
+        "{}",
+        world.screen()
+    );
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    world.settle();
 
     gone.store(false, Ordering::SeqCst);
     press_chord(&mut world, "mod+s");

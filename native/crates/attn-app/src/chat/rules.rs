@@ -81,19 +81,29 @@ pub(crate) fn read(state: &mut State, tx: &mut Tx) {
 }
 
 /// Revokes each rule, then reads the rules again.
-pub(crate) fn revoke(state: &mut State, ids: Vec<String>, tx: &mut Tx) {
+pub(crate) fn revoke(state: &mut State, session: Option<String>, ids: Vec<String>, tx: &mut Tx) {
+    if let Some(session) = &session {
+        super::talk::clear_refused(state, session);
+    }
     for id in ids {
+        let owner = session.clone();
         state.ask(
             |request_id| ApprovalRuleRevokeMessage {
                 id,
                 request_id,
                 ..ApprovalRuleRevokeMessage::new()
             },
-            |state, answer, tx: &mut Tx| {
+            move |state, answer, tx: &mut Tx| {
                 if let Err(why) = answer.outcome() {
-                    state
-                        .window
-                        .notify(format!("Could not revoke the rule: {why}"), tx);
+                    match &owner {
+                        Some(session) => {
+                            super::talk::refuse(state, session, "Could not revoke the rule", why);
+                            state.tick(tx);
+                        }
+                        None => state
+                            .window
+                            .notify(format!("Could not revoke the rule: {why}"), tx),
+                    }
                 }
                 read(state, tx);
             },

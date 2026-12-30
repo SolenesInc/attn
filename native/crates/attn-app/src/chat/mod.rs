@@ -1095,6 +1095,7 @@ pub(crate) fn body(
         .flatten()
         .map(|bot| {
             let bot_id = bot.id.clone();
+            let bot_session = session.to_owned();
             let no_instructions = bot.instructions.trim().is_empty();
             attn_ui::blocks::Stack::apart()
                 .key(format!("tile.{pane}.bot.empty"))
@@ -1125,7 +1126,8 @@ pub(crate) fn body(
                                 if let Err(why) =
                                     crate::sidebar::bots::open_page(state, &bot_id, None, tx)
                                 {
-                                    state.window.notify(why, tx);
+                                    talk::refuse(state, &bot_session, why, "");
+                                    state.tick(tx);
                                 }
                             })
                             .build(t)

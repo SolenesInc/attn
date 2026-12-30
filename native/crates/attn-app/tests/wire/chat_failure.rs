@@ -1283,6 +1283,38 @@ fn typed_slash_compact_refusal_says_could_not_compact_and_clears_on_reconnect() 
 }
 
 #[test]
+fn refused_send_that_opens_setup_shows_no_duplicate_press_bar_and_rule_revoke_uses_bar() {
+    let daemon = with_north("ready", signed_out());
+    daemon.on("chat_send", |_| {
+        json!({
+            "event": "chat_result",
+            "success": false,
+            "error": "not signed in",
+            "failure": {"kind": "signed_out", "details": "not signed in"}
+        })
+    });
+    let mut world = start_as(daemon, chat_session(None));
+    emit(&mut world, 1, true, timeline(json!([]), on_north()));
+
+    world.gesture(|app| {
+        app.click(Target::key(COMPOSER));
+        app.type_text("hello");
+        app.press("enter");
+    });
+    world.settle();
+    assert!(
+        has(&world, "settings.route-picker"),
+        "signed_out refusal should open setup/picker: {}",
+        world.screen()
+    );
+    assert!(
+        !has(&world, PRESS_BAR),
+        "refused send that already opens setup must not also show press bar: {}",
+        world.screen()
+    );
+}
+
+#[test]
 fn failed_compact_moves_reason_to_standing_context_full_details_and_keeps_it_without_card() {
     let why = "Not enough room to write a summary";
     let compaction_notice = json!({

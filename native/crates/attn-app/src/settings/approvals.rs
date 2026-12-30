@@ -56,7 +56,7 @@ fn rule_row(state: &State, rule: &ApprovalRule, t: &Tokens) -> SettingItem {
         .actions([Button::new("Revoke")
             .size(Size::Compact)
             .on_press(move |state: &mut State, tx: &mut Tx| {
-                rules::revoke(state, vec![id.clone()], tx)
+                rules::revoke(state, None, vec![id.clone()], tx)
             })
             .build(t)
             .key(format!("{key}.revoke"))

@@ -974,9 +974,12 @@ fn say(state: &mut State, session: &str, send: Send, tx: &mut Tx) {
                 crate::settings::open_route_picker_effort(state, target, composer_key(&pane), tx);
             }
             BareCommand::Effort => {
-                state
-                    .window
-                    .notify("Effort is not configurable for this model.".to_owned(), tx);
+                refuse(
+                    state,
+                    session,
+                    "Effort is not configurable for this model.",
+                    "",
+                );
             }
         }
         state.tick(tx);
@@ -1002,7 +1005,8 @@ fn say(state: &mut State, session: &str, send: Send, tx: &mut Tx) {
     let refused = (chat.zip(chats.talks.get(session)))
         .and_then(|(chat, talk)| place::cannot_send(chat, talk, chats.tiles.get(session)));
     if let Some(why) = refused {
-        state.window.notify(why, tx);
+        refuse(state, session, why, "");
+        state.tick(tx);
         return;
     }
     let conversation = chat.and_then(|chat| chat.conversation()).map(str::to_owned);
@@ -1010,7 +1014,8 @@ fn say(state: &mut State, session: &str, send: Send, tx: &mut Tx) {
     let refuses = from.is_none() && super::approval::refuses_with_words(state, session);
     if !arrived && refuses {
         let said = "A file is still on its way to the agent. Send your words when it has arrived.";
-        state.window.notify(said.to_owned(), tx);
+        refuse(state, session, said, "");
+        state.tick(tx);
         return;
     }
     if !message.changes_the_model()
@@ -1468,6 +1473,7 @@ fn follow_attempt(state: &mut State, session: &str, tx: &mut Tx) {
         }
         let (h, model) = &attempt.pick;
         if model.is_empty() {
+            clear_refused(state, session);
             open_picker(state, session, h, tx);
             return;
         }
@@ -1483,9 +1489,12 @@ fn follow_attempt(state: &mut State, session: &str, tx: &mut Tx) {
             attempt.checking = false;
             changed(state);
         }
+        clear_refused(state, session);
         talk_of(state, session).attempt = Some(attempt);
     } else if attempt.checking {
-        set_up(state, session, tx);
+        if set_up(state, session, tx) {
+            clear_refused(state, session);
+        }
     } else {
         changed(state);
     }
@@ -2293,7 +2302,13 @@ fn stash_draft(state: &mut State, (profile, session): (&str, &str), tx: &mut Tx)
         return false;
     }
     if (state.window.desk.chats).stash_of(profile).len() >= MAX_STASH {
-        (state.window).notify(format!("Stash is full ({MAX_STASH} prompts)."), tx);
+        refuse(
+            state,
+            session,
+            format!("Stash is full ({MAX_STASH} prompts)."),
+            "",
+        );
+        state.tick(tx);
         return true;
     }
     let unread: Vec<String> = (stashed.pictures.iter())
@@ -2359,8 +2374,14 @@ fn read_to_stash(state: &mut State, (profile, session): (&str, &str), id: String
             match contents {
                 Ok(png) => waiting.held.png = Some(png.into()),
                 Err(why) => {
-                    let text = format!("Could not stash the message's picture: {why}.");
-                    return state.window.notify(text, tx);
+                    refuse(
+                        state,
+                        &session,
+                        "Could not stash the message's picture",
+                        why,
+                    );
+                    state.tick(tx);
+                    return;
                 }
             }
             if talk.attached().iter().all(|at| at.held.png.is_some()) {

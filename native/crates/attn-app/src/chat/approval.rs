@@ -700,7 +700,7 @@ pub(super) fn made(state: &State, value: &Value) -> Option<Made> {
 
 /// The line under an answered call whose answer made rules: what they allow and where, and
 /// "In force · Revoke" while they hold.
-pub(super) fn kept((pane, call): (&str, &str), made: &Made, t: &Tokens) -> El {
+pub(super) fn kept((pane, session, call): (&str, &str, &str), made: &Made, t: &Tokens) -> El {
     let place = match made.scope.as_str() {
         "always" => "in every chat",
         _ => "in this session",
@@ -711,11 +711,12 @@ pub(super) fn kept((pane, call): (&str, &str), made: &Made, t: &Tokens) -> El {
     let (standing, revoke) = match made.in_force {
         Some(true) => {
             let ids = made.ids.clone();
+            let owner = session.to_owned();
             let revoke = Button::new("Revoke")
                 .look(Look::Quiet)
                 .size(Size::Compact)
                 .on_press(move |state: &mut State, tx: &mut Tx| {
-                    rules::revoke(state, ids.clone(), tx)
+                    rules::revoke(state, Some(owner.clone()), ids.clone(), tx)
                 })
                 .build(t);
             (
