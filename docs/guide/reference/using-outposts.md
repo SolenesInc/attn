@@ -569,10 +569,10 @@ refusal names both folders and the profile involved, and the folder stays as it
 was.
 
 In **Settings → Machines**, an outpost's **Details** show its Notebook state:
-first sync, syncing with the bytes and items left, in sync, or the error and its
+first sync, syncing with the items left, in sync, or the error and its
 reason. They show the state of the folder furthest from in sync, with an error first.
 The counts add up every folder that syncs, and each error starts with its folder's path at
-the home. Byte and item counts appear
+the home. The item count appears
 once the remaining work is known. The details also show a count of conflict copies.
 Sync keeps both versions of concurrent edits, as the original and a
 `*.sync-conflict-*` copy. For each new conflict copy, attn sends a notification
@@ -580,8 +580,12 @@ at the home to every profile that uses the folder. The notification names the
 original and the copy, and other profiles never see it. Compare the files, merge
 the content you need, and remove the copy to clear the count. Attn moves a file that a sync deletes or
 replaces on the receiving machine to `<data-dir>/notebook-trash/` and keeps it
-there for 30 days. For each path, the trash holds only the latest received
-replacement.
+there for 30 days. The trash holds each replaced version. When the name is
+already taken there, the next version gets the time in its name.
+
+The home and an outpost sync only while both run the same build of attn. When you
+update one before the other, the files of both machines stay as they are, and what
+you change meanwhile syncs once both are updated.
 
 From an outpost shell, `attn seed attach <seed> --path <file> --move` or
 `--copy` reads that outpost's file and replaces the seed's file of the same

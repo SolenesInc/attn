@@ -2429,7 +2429,6 @@ fn notebook_sync_shows_its_state_what_is_left_its_conflicts_and_the_saved_folder
         &mut world,
         vec![with(OutpostNotebook {
             state: "first_sync".into(),
-            need_bytes: Some(3 * 1024 * 1024 / 2),
             need_items: Some(1),
             conflicts: Some(1),
             previous_root: Some("/home/me/notebook.previous".into()),
@@ -2438,7 +2437,7 @@ fn notebook_sync_shows_its_state_what_is_left_its_conflicts_and_the_saved_folder
     );
     assert_eq!(
         named(&world, &part("notebook.state")).as_deref(),
-        Some("Notebook: first sync · 1.5 MB and 1 item left")
+        Some("Notebook: first sync · 1 item left")
     );
     assert_eq!(
         named(&world, &part("notebook.conflicts")).as_deref(),

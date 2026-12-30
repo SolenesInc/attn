@@ -102,7 +102,6 @@ jobs:
             jobs: packages daemon-1 daemon-2 daemon-3 daemon-4 daemon-5 daemon-6 attn-1 attn-2
           - group: 2
             jobs: daemon-7 daemon-8 daemon-9 daemon-10 daemon-11 daemon-12 daemon-13 attn-3
-            attnsync: true
           - group: 3
             jobs: daemon-14 daemon-15 daemon-16 daemon-17 daemon-18 daemon-19 daemon-20 daemon-21 attn-4 attn-5
           - group: 4
@@ -214,10 +213,6 @@ jobs:
       - name: The tests of the daemon in rust/attn-testworld
         if: "!cancelled() && (steps.test.outcome == 'success' || steps.test.outcome == 'failure') && matrix.testworld"
         run: scripts/testworld.sh
-
-      - name: Notebook sync and home moves with attnsync
-        if: "!cancelled() && (steps.test.outcome == 'success' || steps.test.outcome == 'failure') && matrix.attnsync"
-        run: scripts/test-attnsync.sh -v
 
       - name: Set up Node.js for the artifact browser check
         if: contains(matrix.jobs, 'packages')

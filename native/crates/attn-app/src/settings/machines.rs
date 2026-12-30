@@ -1649,7 +1649,6 @@ fn notebook_text(notebook: &OutpostNotebook) -> String {
             notebook.error.as_deref().unwrap_or_default()
         );
     }
-    let bytes = notebook.need_bytes.unwrap_or(0);
     let items = notebook.need_items.unwrap_or(0);
     let label = match notebook.state.as_str() {
         "first_sync" => "first sync",
@@ -1657,14 +1656,11 @@ fn notebook_text(notebook: &OutpostNotebook) -> String {
         "in_sync" => "in sync",
         other => other,
     };
-    if bytes <= 0 && items <= 0 {
+    if items <= 0 {
         return format!("Notebook: {label}");
     }
     let noun = if items == 1 { "item" } else { "items" };
-    format!(
-        "Notebook: {label} · {} and {items} {noun} left",
-        bytes_text(bytes)
-    )
+    format!("Notebook: {label} · {items} {noun} left")
 }
 
 pub(crate) fn bytes_text(bytes: i64) -> String {

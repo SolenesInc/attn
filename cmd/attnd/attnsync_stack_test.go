@@ -13,10 +13,7 @@ import (
 
 func attnsyncPair(t *testing.T) *testworld.OutpostPair {
 	t.Helper()
-	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
-	home.SyncNotebookWith(testworld.Attnsync)
-	outpost.SyncNotebookWith(testworld.Attnsync)
-	return testworld.PrepareOutpostPair(t, home, outpost)
+	return testworld.PrepareOutpostPair(t, testworld.NewStack(t), testworld.NewStack(t))
 }
 
 func TestAPanicOfTheSyncEngineIsShownAndTheDaemonSyncsAgain(t *testing.T) {

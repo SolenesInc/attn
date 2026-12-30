@@ -286,13 +286,11 @@ func childrenOf(t *testing.T, parent int) map[int]string {
 
 func TestANotebookSyncProgramKilledInTheMiddleOfASyncStartsAgainAndLosesNoText(t *testing.T) {
 	t.Parallel()
-	n := newSyncedNotebook(t)
-	stacks := slices.DeleteFunc([]*testworld.Stack{n.pair.Outpost, n.pair.Home}, func(stack *testworld.Stack) bool {
-		return notebookSyncProgram(t, stack.DaemonPID()) == 0
-	})
-	if len(stacks) == 0 {
-		t.Skip("these daemons run the sync themselves, so nothing can end it alone")
-	}
+	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
+	home.SyncNotebookWith(testworld.GoSync)
+	outpost.SyncNotebookWith(testworld.GoSync)
+	n := newSyncedNotebookOn(t, testworld.PrepareOutpostPair(t, home, outpost))
+	stacks := []*testworld.Stack{outpost, home}
 	for _, stack := range []*testworld.Stack{n.pair.Outpost, n.pair.Home} {
 		go stack.Clock().FireEach(t.Context(), "notebook-sync-restart")
 		go stack.Clock().FireEach(t.Context(), daemon.NotebookStreamRetryTimer)
@@ -337,9 +335,6 @@ func TestNoProgramOfADaemonHoldsItsLockOrTheConnectionsOfItsNotebookSync(t *test
 	t.Parallel()
 	if runtime.GOOS != "linux" {
 		t.Skip("only Linux names what a process has open in /proc")
-	}
-	if testworld.NotebookEngine() == testworld.Attnsync {
-		t.Skip("attnsync runs inside the daemon, so there is no program to look at")
 	}
 	n := newSyncedNotebook(t)
 	home := n.pair.Home

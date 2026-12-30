@@ -41,7 +41,7 @@ changes on either machine until every check passes.
 | --- | --- |
 | connected | The target is connected to the home now. |
 | build | The target runs the home's build. |
-| notebook | The target's Notebook is in sync. |
+| notebook | The target's Notebook is in sync, or the last changes are on their way to it. |
 | ssh `<destination>` | The target reaches each ssh outpost of the home with its own ssh. |
 | reach back | The new home has a way to reach the old one: the old home dials it, or `--via` names the old home's ssh destination. |
 | gh | `gh auth status` succeeds on the target. |
@@ -234,7 +234,9 @@ planting another, and `attn home paths` names it under the list.
 ## What happens during a move
 
 1. The home stops writing. It refuses every write to its database, and stops
-   its jobs and its Cloud Relay link.
+   its jobs and its Cloud Relay link. Then it waits until the target has every
+   file of the Notebook, for up to 5 minutes. If files are still missing then,
+   the move stops with the reason, and the home stays where it was.
 2. The home sends a snapshot of its database and its data files to the target,
    compressed, with the size and SHA-256 hash of each file. The target checks each one.
 3. The target prepares the new home: it keeps its own worktrees and machine

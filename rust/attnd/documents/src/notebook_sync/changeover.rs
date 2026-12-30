@@ -66,19 +66,23 @@ impl Daemon {
         filepath::join(&[&self.notebook_sync_dir(), "attnsync"])
     }
 
-    /// Starts anew from the Go index if the Go engine synced last. What attnsync knew before that is too old.
+    /// Starts anew from the Go index if the Go engine synced last. What attnsync knew before that is too old. An index that
+    /// is gone has synced nothing.
     pub(super) async fn change_over_from_go(&self, is_home: bool) -> Result<(), String> {
         let (index, tables) = (self.go_index_dir(), self.attnsync_dir());
         let own = self.daemon_instance_id.clone();
         let mark = files::run(move |fs| index_mark(fs, &index)).await?;
-        let is_same = |state: &NotebookState| state.go_index.as_ref() == Some(&mark);
+        let synced_nothing = |state: &NotebookState| {
+            let before = state.go_index.as_ref();
+            before.is_some_and(|before| mark.is_empty() || *before == mark)
+        };
         if self
             .notebook_sync()
             .known
             .lock()
             .state
             .as_ref()
-            .is_some_and(is_same)
+            .is_some_and(synced_nothing)
         {
             return Ok(());
         }

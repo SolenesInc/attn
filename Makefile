@@ -455,7 +455,7 @@ test-pty-upgrade: build-pty-host
 	$(UI_STREAM) daemon-wire ./scripts/test-go.sh --packages ./internal/daemon -run '$(SHARED_HOST_WIRE_TESTS)' -count=1
 	$(if $(filter Darwin,$(UNAME_S)),$(UI_STREAM) mac-shared-host ./scripts/test-go.sh --packages -race ./cmd/attnd -run '$(SHARED_HOST_MAC_TESTS)' -count=1)
 
-MAC_CHECKS := mac-check-app mac-check-modules mac-check-cli mac-check-native mac-check-rust mac-check-daemon mac-check-testworld mac-check-attnsync mac-check-pty-upgrade
+MAC_CHECKS := mac-check-app mac-check-modules mac-check-cli mac-check-native mac-check-rust mac-check-daemon mac-check-testworld mac-check-pty-upgrade
 .PHONY: check-pty-host test-pty-upgrade mac-checks mac-check-app-build $(MAC_CHECKS)
 
 # 2026-12-30: at the 256 open files that macOS gives a terminal, 46 of the Rust tests failed on 16 threads.
@@ -487,10 +487,6 @@ mac-check-daemon:
 mac-check-testworld:
 	$(UI_SECTION) "Testing testworld"
 	$(UI_STREAM) testworld scripts/testworld.sh
-
-mac-check-attnsync:
-	$(UI_SECTION) "Testing attnsync"
-	$(UI_STREAM) attnsync scripts/test-attnsync.sh -v
 
 mac-check-pty-upgrade: export ATTN_RUST_ATTND_PROFILE = debug
 mac-check-pty-upgrade: check-pty-host

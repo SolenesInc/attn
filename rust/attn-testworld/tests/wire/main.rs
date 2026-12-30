@@ -73,4 +73,5 @@ mod uninstalled_plugins;
 mod unknown_arguments;
 mod unread_rings;
 mod unused_chat;
+mod updated_sync;
 mod video_module;

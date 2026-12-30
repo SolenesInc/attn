@@ -198,7 +198,18 @@ impl World {
         providers.hold_next_usage_of(key)
     }
 
+    /// A world whose daemon has not started yet, so that a test can put what an older attn left into its data folder.
+    pub fn not_started() -> World {
+        World::prepare(&[], false, &[])
+    }
+
     fn start_with(harnesses: &[&str], fake_terminals: bool, more: &[(&str, &str)]) -> World {
+        let mut world = World::prepare(harnesses, fake_terminals, more);
+        world.start();
+        world
+    }
+
+    fn prepare(harnesses: &[&str], fake_terminals: bool, more: &[(&str, &str)]) -> World {
         let (root, home) = (folder(), folder());
         let data = root.path().join("data");
         let (bin, tool_home) = (data.join("bin"), data.join("toolhome"));
@@ -237,7 +248,7 @@ impl World {
         if terminals.is_none() {
             set("ATTN_PTY_HOST_BINARY", &PROGRAMS.pty_host);
         }
-        let mut world = World {
+        World {
             daemon: None,
             apps: Vec::new(),
             vars,
@@ -251,9 +262,7 @@ impl World {
             home,
             providers: None,
             cloud: None,
-        };
-        world.start();
-        world
+        }
     }
 
     /// The folder with what the daemon keeps.

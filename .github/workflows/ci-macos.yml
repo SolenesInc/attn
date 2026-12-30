@@ -70,7 +70,6 @@ jobs:
             jobs: daemon-1 daemon-2 daemon-3 daemon-4 daemon-5 daemon-6 daemon-7 attn-1 attn-2
           - group: 2
             jobs: daemon-8 daemon-9 daemon-10 daemon-11 daemon-12 daemon-13 attn-3 attn-4
-            attnsync: true
           - group: 3
             jobs: daemon-14 daemon-15 daemon-16 daemon-17 daemon-18 attn-5 attn-6
             drivers: true
@@ -81,7 +80,7 @@ jobs:
       # ./cmd/attnd took 637 s in one lane vs 730 s with 5 failures in two; ./internal/daemon dropped
       # from 1,851 s in one lane to 979 s in two. Eighteen daemon shards queued at most two at a time
       # with serial attn-* keep ./cmd/attnd in one lane and ./internal/daemon in two: 7 in group 1,
-      # 6 in group 2 beside attnsync (2.0 min), and 5 in group 3 beside drivers (0.5 min) and testworld (2.7 min).
+      # 6 in group 2, and 5 in group 3 beside drivers (0.5 min) and testworld (2.7 min).
       ATTN_GO_TEST_SHARDS: '18'
       ATTN_GO_TEST_MAX_JOBS: '2'
       ATTN_GO_TEST_GOMAXPROCS: '2'
@@ -133,10 +132,6 @@ jobs:
       - name: The tests of the daemon in rust/attn-testworld
         if: "!cancelled() && steps.setup.outcome == 'success' && matrix.testworld"
         run: scripts/testworld.sh
-
-      - name: Notebook sync and home moves with attnsync
-        if: "!cancelled() && steps.setup.outcome == 'success' && matrix.attnsync"
-        run: scripts/test-attnsync.sh -v
 
       - name: Upload test receipts
         if: always()

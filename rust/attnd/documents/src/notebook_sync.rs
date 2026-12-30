@@ -120,10 +120,10 @@ fn harness_duration(name: &str, usual: Duration) -> Duration {
     asked.filter(|asked| !asked.is_zero()).unwrap_or(usual)
 }
 
-/// Whether attnsync does the syncing, which only a test chooses.
+/// Whether attnsync does the syncing. Only a test can choose the Go engine.
 fn uses_attnsync() -> bool {
-    !config::env("ATTN_HARNESS_DATA_DIR").is_empty()
-        && config::env("ATTN_HARNESS_NOTEBOOK_ENGINE") == "attnsync"
+    config::env("ATTN_HARNESS_DATA_DIR").is_empty()
+        || config::env("ATTN_HARNESS_NOTEBOOK_ENGINE") != "go"
 }
 
 fn report_every() -> Duration {

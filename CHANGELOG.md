@@ -51,6 +51,14 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ### Changed
 
+- **attn has a new sync engine for the Notebook.** It runs inside attn, and moves
+  many small changes faster. Before you update, wait until each outpost shows in
+  sync. A file that an outpost deleted and had not sent yet can come back, and an
+  edit that it had not sent can become a `*.sync-conflict-*` copy beside the
+  home's file. No text is lost. The trash of a machine (`<data-dir>/notebook-trash/`) now
+  keeps each version that a sync replaced, not only the latest. A move of the
+  home can begin while files are still on their way: it waits up to 5 minutes for
+  them.
 - **⌘⌥N opens or makes a note.** It lists **New note**, then the notes you used
   recently. Type to find any note or to name a new one, as with boards
   (⌘⌥B). A title is now optional, and a new note never takes the place of another.
