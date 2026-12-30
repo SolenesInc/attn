@@ -1473,6 +1473,19 @@ fn words_typed_in_a_chat_are_sent_to_it_and_sent_again_under_their_request_after
         [json!({"cmd": "chat_send", "session_id": SESSION, "text": "Fix the flaky test"})]
     );
     assert_eq!(composed(&world), "", "the words left the composer");
+    let tray_texts = |world: &World, item: usize| -> Vec<String> {
+        world
+            .screen()
+            .descendants(Target::key(format!("tile.c.chat.queue_tray.{item}")))
+            .iter()
+            .filter_map(|node| node.name.clone().or(node.value.clone()))
+            .collect()
+    };
+    assert_eq!(
+        tray_texts(&world, 0),
+        ["Sending", "Fix the flaky test"],
+        "dispatched message shows as Sending in the queue tray while awaiting its answer"
+    );
 
     world.daemon.disconnect();
     world.settle();
@@ -1498,6 +1511,112 @@ fn words_typed_in_a_chat_are_sent_to_it_and_sent_again_under_their_request_after
         2,
         "answered words go once"
     );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.queue_tray"))
+            .is_none(),
+        "settled message leaves the queue tray"
+    );
+}
+
+#[test]
+fn two_messages_show_sending_and_queued_and_keep_order_through_a_drop_and_lost_reply() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn(
+        "chat_send",
+        [
+            Answer::Hold,
+            Answer::Reply(talked()),
+            Answer::Hold,
+            Answer::Reply(talked()),
+        ],
+    );
+    let mut world = opened(daemon);
+    let tray = |world: &World, item: usize| -> Vec<String> {
+        world
+            .screen()
+            .descendants(Target::key(format!("tile.c.chat.queue_tray.{item}")))
+            .iter()
+            .filter_map(|node| node.name.clone().or(node.value.clone()))
+            .collect()
+    };
+
+    world.gesture(|app| app.type_text("first before drop"));
+    world.settle();
+    press(&mut world, Key::Enter);
+    world.gesture(|app| app.type_text("second waits in order"));
+    world.settle();
+    press(&mut world, Key::Enter);
+
+    assert_eq!(world.daemon.sent_of("chat_send").len(), 1);
+    assert_eq!(tray(&world, 0), ["Sending", "first before drop"]);
+    assert_eq!(tray(&world, 1), ["Queued", "second waits in order"]);
+
+    let mut with_first = rows().as_array().cloned().unwrap();
+    with_first.push(json!({"_tag": "user", "id": "u3", "entry": 3, "text": "first before drop"}));
+    emit(
+        &mut world,
+        2,
+        true,
+        timeline(Value::Array(with_first), idle()),
+    );
+
+    world.daemon.disconnect();
+    world.settle();
+    world.advance(Duration::from_millis(1000));
+    world.settle();
+
+    let sends = world.daemon.sent_of("chat_send");
+    assert_eq!(
+        sends.len(),
+        3,
+        "first resends and settles, then second dispatches"
+    );
+    assert_eq!(sends[0]["request_id"], sends[1]["request_id"]);
+    assert_eq!(sends[1]["text"], "first before drop");
+    assert_eq!(sends[2]["text"], "second waits in order");
+    assert_ne!(sends[2]["request_id"], sends[0]["request_id"]);
+    assert_eq!(tray(&world, 0), ["Sending", "second waits in order"]);
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.queue_tray.1"))
+            .is_none()
+    );
+    assert!(world.screen().find(Target::key(row("u3"))).is_some());
+    let first_shown = world
+        .screen()
+        .descendants(Target::key(VIEW))
+        .iter()
+        .filter(|node| {
+            node.name
+                .as_deref()
+                .is_some_and(|name| name.contains("first before drop"))
+        })
+        .count();
+    assert_eq!(
+        first_shown, 1,
+        "first message appears once in the chat after leaving the tray"
+    );
+
+    world.daemon.disconnect();
+    world.settle();
+    world.advance(Duration::from_millis(1000));
+    world.settle();
+
+    let sends = world.daemon.sent_of("chat_send");
+    assert_eq!(sends.len(), 4);
+    assert_eq!(sends[2]["request_id"], sends[3]["request_id"]);
+    assert_eq!(sends[3]["text"], "second waits in order");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.queue_tray"))
+            .is_none(),
+        "both messages leave the queue tray once answered"
+    );
+    assert!(world.runtime_is_at_rest());
 }
 
 /// The interrupted row of the stop `request`.

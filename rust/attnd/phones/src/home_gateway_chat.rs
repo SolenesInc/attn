@@ -6,9 +6,9 @@ use attn_documents::livedoc::Time;
 use attn_foundation::command::HandlerError;
 use attn_links::homegateway::*;
 use attn_protocol::{
-    ApprovalRule, ChatApproveMessage, ChatContinueMessage, ChatFailure, ChatFileDiffMessage,
-    ChatNoteMessage, ChatNoteResult, ChatPointFilesMessage, ChatRowsMessage, ChatStopMessage,
-    ChatStopTarget, ChatTreeMessage, ChatWatchMessage, Command,
+    ApprovalRule, ChatApproveMessage, ChatContinueMessage, ChatFileDiffMessage, ChatNoteMessage,
+    ChatNoteResult, ChatPointFilesMessage, ChatRowsMessage, ChatStopMessage, ChatStopTarget,
+    ChatTreeMessage, ChatWatchMessage, Command,
 };
 use attn_rt::files;
 use attn_rt::golang::parse_rfc3339;
@@ -301,18 +301,6 @@ impl PhoneConn {
     }
 }
 
-fn phone_failure(failure: ChatFailure) -> HomeGatewayChatFailure {
-    HomeGatewayChatFailure {
-        kind: failure.kind,
-        text: failure.text,
-        details: failure.details,
-        steps: failure.steps,
-        model: failure.model,
-        limit: failure.limit,
-        resets_at: failure.resets_at,
-    }
-}
-
 pub(crate) fn chat_result(
     request_id: String,
     rules: Result<Vec<ApprovalRule>, impl Into<PartError>>,
@@ -334,7 +322,6 @@ pub(crate) fn chat_result(
     HomeGatewayChatResult {
         request_id,
         error: failure.as_ref().map(|failure| failure.said().into()),
-        failure: failure.map(|failure| failure.wire()).map(phone_failure),
         rules: rules.collect(),
         ..HomeGatewayChatResult::new()
     }
@@ -377,7 +364,7 @@ impl Daemon {
         let answered = self.approve_from_phone(conn, asked).await;
         let result = HomeGatewayChatApproveResult {
             request_id,
-            error: answered.err().map(|err| err.to_string()),
+            error: answered.err().map(|err| failure_of(&err).said().into()),
             ..HomeGatewayChatApproveResult::new()
         };
         let _ = conn.send(&result).await;

@@ -15,6 +15,13 @@ pub fn carried_failure(err: &PartError) -> Option<Failure> {
     here().or_else(of_input).or_else(elsewhere).cloned()
 }
 
+pub const UNANSWERED_DETAILS: &str = "No answer came back, so this may not have arrived.";
+
+/// Whether a bridge call failed after the command may have reached the outpost.
+pub fn is_uncertain_bridge_error(err: &PartError) -> bool {
+    cause::<bridge::Error>(&**err).is_some_and(bridge::Error::is_uncertain)
+}
+
 /// What to tell a person whose request to a chat failed. A plain refusal has no kind beyond its words.
 pub fn failure_of(err: &PartError) -> Failure {
     match carried_failure(err) {
@@ -22,6 +29,9 @@ pub fn failure_of(err: &PartError) -> Failure {
             details: err.to_string(),
             ..failure
         },
+        None if is_uncertain_bridge_error(err) => {
+            Failure::new(FailureKind::Unknown, UNANSWERED_DETAILS)
+        }
         None => Failure::from_error(err, FailureKind::Unknown),
     }
 }

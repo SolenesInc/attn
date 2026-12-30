@@ -29,7 +29,7 @@ use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
 use attn_rt::golang::text::to_lower;
 use attn_rt::receive::{Beside, Chooses, From, PartError, Recovery, Rules, Way, within_profile};
-use attn_session_monitor::{Delivery, Stage};
+use attn_session_monitor::{Attempt, Delivery, Stage};
 use parking_lot::Mutex;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -343,7 +343,7 @@ impl Daemon {
         delivery.note = note.unwrap_or_default();
         delivery.restore_files = restore_files;
         delivery.pictures = self.chat_pictures(profile, &m.session_id, ids).await?;
-        let placed = self.place_delivery(ctx, &m.session_id, &delivery).await;
+        let placed = Attempt::from_result(self.call(ctx, delivery.message(&m.session_id)).await?);
         match placed.err {
             Some(err) if placed.stage != Stage::Placed => Err(err.into()),
             _ => Ok(()),

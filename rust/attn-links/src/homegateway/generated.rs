@@ -938,6 +938,9 @@ gojson::from_json! {
         #[serde(skip_serializing_if = "Option::is_none")]
         pub error: Option<String>,
         pub event: String,
+        #[deprecated(
+            note = "old phones only, until api 55; errors come in chat_result.error and ChatState; do not replicate"
+        )]
         #[serde(skip_serializing_if = "Option::is_none")]
         pub failure: Option<HomeGatewayChatFailure>,
         #[deprecated(

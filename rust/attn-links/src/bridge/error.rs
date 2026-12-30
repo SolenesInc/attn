@@ -123,6 +123,14 @@ impl Error {
         &self.kind
     }
 
+    /// Whether the bridge failed after a sent command may already have reached the peer.
+    pub fn is_uncertain(&self) -> bool {
+        matches!(
+            self.kind,
+            Kind::Closed | Kind::Timeout | Kind::Unanswered | Kind::Canceled
+        )
+    }
+
     pub fn refusal(&self) -> Option<&Arc<Refusal>> {
         match &self.kind {
             Kind::Refused(refusal) => Some(refusal),
@@ -209,5 +217,25 @@ impl From<io::Error> for Error {
             }
             _ => Error::of(kind, text),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn uncertain_bridge_errors_cover_closed_timeout_unanswered_and_canceled() {
+        let uncertain = [
+            Error::unanswered(),
+            Error::from(io::Error::new(io::ErrorKind::UnexpectedEof, "EOF")),
+            Error::from(CtxError::DeadlineExceeded),
+            Error::from(CtxError::Canceled),
+        ];
+        for err in uncertain {
+            assert!(err.is_uncertain(), "{err:?}");
+        }
+        let offline = Error::from(io::Error::from_raw_os_error(libc::EHOSTUNREACH));
+        assert!(!offline.is_uncertain(), "{offline:?}");
     }
 }

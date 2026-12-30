@@ -582,7 +582,9 @@ model HomeGatewayChatResult {
   request_id: string;
   // The details of failure, or its text when it has none.
   error?: string;
-  // Since api 45: set when error is.
+  // Retired: no home sends this field. It stays because the Home Gateway API only grows.
+  #deprecated "old phones only, until api 55; errors come in chat_result.error and ChatState"
+  #suppress "deprecated" "old-phone compat"
   failure?: HomeGatewayChatFailure;
   // approval_rules': oldest first, absent when there are none.
   rules?: HomeGatewayApprovalRule[];

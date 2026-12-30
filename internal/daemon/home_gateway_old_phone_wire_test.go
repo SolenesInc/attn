@@ -307,7 +307,10 @@ func (c *oldPhoneConversation) awaitOutput(terminal string) {
 }
 
 // noLongerSent holds the optional fields a recording has and a home stopped sending.
-var noLongerSent = map[string]bool{"module_changed.source.local_data": true}
+var noLongerSent = map[string]bool{
+	"module_changed.source.local_data": true,
+	"chat_result.failure":              true,
+}
 
 var frozenExactly = map[string]bool{"event": true, "cmd": true, "request_id": true, "api": true, "delivered": true}
 

@@ -1704,3 +1704,74 @@ fn non_chat_terminal_commands_do_not_open_chat_log() {
         "place_session_input on a terminal session must not open chatlog"
     );
 }
+
+#[test]
+fn outpost_bridge_drop_mid_send_reports_unanswered_details_and_dedupes_on_return() {
+    let mut home = World::new(&[]);
+    let outpost = World::new(&[CODEX]);
+    let app = home.app();
+    app.set("chat_agents_enabled", "true");
+    let paired = home.pair_outpost(&app, "studio", &outpost);
+    let shop = outpost.path("shop");
+    let chat = home.spawn(&app, CODEX, &shop, |m| {
+        m.kind = Some("chat".into());
+        m.host = Some(paired.id.clone());
+    });
+    app.await_shown(&chat, |s| s.kind == "chat" && s.state == "idle");
+    says(&outpost, &app, &chat, "warm up");
+
+    let at_answering = outpost.pause_at("chat-send-answering");
+    let req_id = "req-outpost-bridge-drop";
+    let send_cmd = ChatSendMessage {
+        request_id: req_id.into(),
+        session_id: chat.clone(),
+        text: "placed before bridge dropped".into(),
+        ..ChatSendMessage::new()
+    };
+    app.send(&send_cmd);
+    let placed = at_answering.held();
+
+    paired.drop_link(&app);
+    placed.release();
+
+    let reply: ChatResultMessage = app.await_event("chat_result", |r: &ChatResultMessage| {
+        r.request_id == req_id
+    });
+    assert!(!reply.success, "{reply:?}");
+    let failure = reply.failure.as_ref().expect("unanswered failure");
+    assert_eq!(
+        failure.details.as_deref(),
+        Some("No answer came back, so this may not have arrived."),
+        "{reply:?}"
+    );
+
+    outpost.await_chat_prompt("placed before bridge dropped");
+
+    paired.restore_link(&app);
+    app.watch_chat(&chat)
+        .await_state(|state| request_of(state, req_id).is_some_and(|req| req.status == "done"));
+    let shown = app.await_chat_row(&chat, "assistant: you said: placed before bridge dropped");
+    assert_eq!(
+        shown
+            .iter()
+            .filter(|row| *row == "user: placed before bridge dropped")
+            .count(),
+        1,
+        "{shown:?}"
+    );
+
+    let retry = send_with_id(&app, req_id, &send_cmd);
+    assert!(
+        retry.success,
+        "deduped retry after return must succeed: {retry:?}"
+    );
+    let shown = app.chat_shows(&chat);
+    assert_eq!(
+        shown
+            .iter()
+            .filter(|row| *row == "user: placed before bridge dropped")
+            .count(),
+        1,
+        "retry with same request_id must not duplicate: {shown:?}"
+    );
+}

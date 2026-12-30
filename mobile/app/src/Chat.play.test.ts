@@ -1304,6 +1304,44 @@ describe('the message field of a chat', () => {
     ),
   )
 
+  it.effect(
+    'keeps two messages in order through a drop and clears once a lost reply settles after the chat has it',
+    () =>
+      opened((w) =>
+        Effect.gen(function* () {
+          yield* shows(w, chatOf([settled('t')]))
+          yield* w.type(field, 'First message')
+          yield* w.press(button('Send'))
+          const first = submitted(w)
+          yield* w.type(field, 'Second message')
+          assert.isTrue(yield* disabled(w, 'Send'))
+          yield* w.showChat(chatOf([settled('t'), asked('u2', 'First message')]))
+          yield* w.refuse(first, 'the connection closed')
+          yield* sees(w, '“First message” is not confirmed yet.')
+          assert.isTrue(yield* disabled(w, 'Send'))
+          yield* w.home(personal).welcome(35)
+          const resend = submitted(w)
+          assert.strictEqual(resend.requestId, first.requestId)
+          yield* w.replyTo(resend, { event: 'submit_result', delivered: true })
+          yield* lacks(w, '“First message” is not confirmed yet.')
+          assert.lengthOf(yield* w.all(Locator.text('First message')), 1)
+
+          assert.strictEqual(yield* written(w), 'Second message')
+          yield* w.press(button('Send'))
+          const second = submitted(w)
+          assert.notStrictEqual(second.requestId, first.requestId)
+          assert.strictEqual(second.command['text'], 'Second message')
+          yield* w.refuse(second, 'the connection closed')
+          yield* w.home(personal).welcome(35)
+          const secondResend = submitted(w)
+          assert.strictEqual(secondResend.requestId, second.requestId)
+          yield* w.replyTo(secondResend, { event: 'submit_result', delivered: true })
+          assert.strictEqual(yield* written(w), '')
+          assert.lengthOf(w.sent('submit_prompt'), 4)
+        }),
+      ),
+  )
+
   it.effect('gives refused words back ahead of newer ones', () =>
     opened((w) =>
       Effect.gen(function* () {

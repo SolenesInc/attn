@@ -197,6 +197,8 @@ impl Daemon {
         let placed = monitor.place(ctx, delivery).await;
         if rings {
             pausepoint::at(pausepoints::RING_PLACEMENT_ANSWERING).await;
+        } else {
+            pausepoint::at(pausepoints::CHAT_SEND_ANSWERING).await;
         }
         Ok(placed.result())
     }

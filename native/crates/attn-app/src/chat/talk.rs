@@ -1931,6 +1931,22 @@ pub(super) fn dock(
             act: None,
         });
     }
+    if let Some(flight) = talk.pending_sends.in_flight() {
+        queued.push(Waiting {
+            key: row_key(queued.len()),
+            said: flight.op.line(thumbnail),
+            standing: WaitingAs::Sending,
+            act: None,
+        });
+    }
+    for message in talk.pending_sends.queued() {
+        queued.push(Waiting {
+            key: row_key(queued.len()),
+            said: message.line(thumbnail),
+            standing: WaitingAs::Queued,
+            act: None,
+        });
+    }
     for message in talk.held_behind_files() {
         let key = row_key(queued.len());
         let travelling = message.files.iter().find(|file| file.path.is_none());

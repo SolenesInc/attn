@@ -113,9 +113,13 @@ impl PairedOutpost {
     }
 
     pub fn reconnect(&self, app: &App, outpost: &mut World) {
+        outpost.start();
+        self.restore_link(app);
+    }
+
+    pub fn restore_link(&self, app: &App) {
         app.take_events::<OutpostsUpdatedMessage>("outposts_updated");
         let _ = fs::remove_file(&self.offline);
-        outpost.start();
         app.send(&RepairOutpostMessage {
             id: self.id.clone(),
             ..RepairOutpostMessage::new()

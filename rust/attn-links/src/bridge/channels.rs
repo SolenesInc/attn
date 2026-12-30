@@ -111,9 +111,10 @@ impl Conn {
                 }),
             }),
             err = ctx.done() => Err(err.into()),
-            _ = self.ctx().done() => {
-                Err(Error::new(format!("bridge to {daemon} ended while opening {kind}")))
-            }
+            _ = self.ctx().done() => Err(Error::of(
+                super::error::Kind::Closed,
+                format!("bridge to {daemon} ended while opening {kind}"),
+            )),
         }
     }
 

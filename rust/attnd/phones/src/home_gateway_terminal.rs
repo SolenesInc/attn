@@ -20,6 +20,7 @@ use tokio::sync::mpsc;
 
 use crate::old_phones::chat_go_back;
 use crate::prelude::*;
+use attnd_base::conversations::chat_failure::{UNANSWERED_DETAILS, is_uncertain_bridge_error};
 use attnd_base::pausepoints;
 use attnd_base::phones::home_gateway_commands::{
     frame_of, submit_prompt_unread, terminal_command_unread,
@@ -318,6 +319,9 @@ impl Daemon {
             let ctx = CancelCtx::background();
             let sent = self.send_to_chat(&ctx, &conn.phone.profile_id, &sent).await;
             return sent.map_err(|err| {
+                if is_uncertain_bridge_error(&err) {
+                    return UNANSWERED_DETAILS.into();
+                }
                 let why = err.to_string();
                 if why == CHOOSE_MODEL {
                     return "Choose a model for this chat on your computer. Your words stay here."

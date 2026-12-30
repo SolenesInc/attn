@@ -146,6 +146,8 @@ pub const NOTICE_RUN_REPORT_KEPT: &str = "notice-run-report-kept";
 
 pub const RING_PLACEMENT_ANSWERING: &str = "ring-placement-answering";
 
+pub const CHAT_SEND_ANSWERING: &str = "chat-send-answering";
+
 pub const PEER_MESSAGE_SAVED: &str = "peer-message-saved";
 
 pub const INBOX_RING_RECORDED: &str = "inbox-ring-recorded";
