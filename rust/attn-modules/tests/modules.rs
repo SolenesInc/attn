@@ -1863,8 +1863,23 @@ split = true
             )
             .unwrap();
 
-        assert!(store.rekey_saved(fs, "old-id", "new-id").unwrap());
-        assert!(!store.rekey_saved(fs, "old-id", "new-id").unwrap());
+        let broken = temp.path().join("work/.data/browse/aaa-broken.json");
+        std::fs::write(&broken, b"{}").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&broken, std::fs::Permissions::from_mode(0o000)).unwrap();
+        }
+
+        let errors = store.rekey_saved(fs, "old-id", "new-id");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&broken, std::fs::Permissions::from_mode(0o600)).unwrap();
+            assert_eq!(errors.len(), 1);
+            assert_eq!(errors[0].0, broken.to_str().unwrap());
+        }
+        assert!(store.rekey_saved(fs, "old-id", "new-id").is_empty());
 
         let reloaded = store.load_saved(fs, "work", &manifest).unwrap();
         let whole = kept(reloaded.get(&["whole"]).unwrap());

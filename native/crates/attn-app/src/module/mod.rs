@@ -613,12 +613,7 @@ fn tile_subject(params: &str) -> Option<serde_json::Value> {
 /// The path of the tagged file or folder that the tile with `params` was opened for.
 pub(crate) fn file_shown(params: &str) -> Option<String> {
     let subject = tile_subject(params)?;
-    let kind = subject.get("attn")?.as_str()?;
-    if !matches!(kind, "file" | "folder") {
-        return None;
-    }
-    let path = subject.get("path")?.as_str()?;
-    path.starts_with('/').then(|| path.to_owned())
+    attn_tile::read_located_json(&subject).map(|located| located.path.to_owned())
 }
 
 /// The title of a tile that shows a module screen: the name of the file or the bot it was opened for,

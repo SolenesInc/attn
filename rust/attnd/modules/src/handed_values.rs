@@ -80,8 +80,11 @@ impl Daemon {
                     .await
             }
             TypeKind::List => {
-                let (Value::Array(mut items), Some(of)) = (value, &declared.of) else {
-                    return Ok(Value::Null);
+                let Some(of) = &declared.of else {
+                    return Ok(value);
+                };
+                let Value::Array(ref mut items) = value else {
+                    return Ok(value);
                 };
                 for (i, item) in items.iter_mut().enumerate() {
                     let held = std::mem::replace(item, Value::Null);
@@ -95,7 +98,7 @@ impl Daemon {
                     ))
                     .await?;
                 }
-                Ok(Value::Array(items))
+                Ok(value)
             }
             TypeKind::Table => {
                 let Value::Object(ref mut fields) = value else {

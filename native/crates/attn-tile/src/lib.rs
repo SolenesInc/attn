@@ -40,6 +40,10 @@ pub use asks::{AskPart, AsksOf};
 pub use cards::{CardShown, Opens, PartAt, PartCall, PartsOf};
 pub use editors::{EditorPart, EditorsOf, Heard, Language, is_editor_part};
 pub use fields::{Fields, FieldsOf, HostEditor, PastesOf};
+pub use files::{
+    LocatedKind, LocatedRef, collect_located_json, read_file_prop, read_located_data,
+    read_located_json,
+};
 pub use host::{
     AGENT_MESSAGE, Called, Follow, Given, MESSAGE_NEEDS_A_PRESS, MESSAGE_OUT_OF_VIEW, Outcome,
     Raised, Report, Scripts, Stats, drags, part_key, screen_names, touches,

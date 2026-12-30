@@ -1,10 +1,12 @@
 #![allow(clippy::disallowed_methods)]
 
+use std::collections::BTreeMap;
 use std::fs;
 
 use attn_protocol::{
     Desktop, DesktopDockTileMessage, ModuleCommandRunResult, ModuleOpenResult, ModuleRunTile,
     OpenResult, ProfileActionResultMessage, RunModuleCommandMessage, RunModuleCommandResultEvent,
+    SettingsUpdatedMessage,
 };
 use attn_testworld::{App, CLAUDE, World};
 use serde_json::{Value, json};
@@ -39,24 +41,41 @@ saved = true
 split = true
 
 [program.worker]
-run  = ["./worker"]
+run  = ["python3", "worker.py"]
 when = "always"
 
 [command.ping]
 program   = "worker"
 read_only = true
-result    = { where = "string", "subject?" = "string" }
+result    = { where = "string", "tile_json?" = "string" }
 "#;
 
-const WORKER: &str = r#"#!/bin/sh
-case "$PWD" in
-  */.outpost/*) tag="outpost" ;;
-  *) tag="home" ;;
-esac
-while IFS= read -r line; do
-  id=$(printf '%s\n' "$line" | sed 's/.*"run":"\([^"]*\)".*/\1/')
-  printf '{"run":"%s","outcome":"ok","result":{"where":"%s"}}\n' "$id" "$tag"
-done
+const WORKER: &str = r#"import json, os, sys
+tag = "outpost" if "/.outpost/" in os.getcwd() else "home"
+for raw in sys.stdin:
+    line = json.loads(raw)
+    if "run" not in line:
+        continue
+    result = {"where": tag}
+    if "tile" in line:
+        result["tile_json"] = json.dumps(line["tile"], sort_keys=True)
+    print(json.dumps({"run": line["run"], "outcome": "ok", "result": result}), flush=True)
+"#;
+
+const TABLES_MANIFEST: &str = r#"name  = "tables"
+title = "Tables"
+
+[screen.grid]
+surface = "shown"
+place   = "tile"
+opens   = ["csv"]
+
+[screen.chart]
+surface = "shown"
+place   = "tile"
+opens   = ["csv"]
+
+[data.shown]
 "#;
 
 fn desktop_of(app: &App) -> Desktop {
@@ -86,6 +105,49 @@ fn tile_params_by_id(app: &App, tile_id: &str) -> Value {
     }
     let raw = find(&tree, tile_id).unwrap_or_else(|| panic!("tile {tile_id} not in {tree}"));
     serde_json::from_str(&raw).unwrap()
+}
+
+fn tile_nodes(app: &App) -> BTreeMap<String, (String, Value)> {
+    let desktop = desktop_of(app);
+    let tree: Value = serde_json::from_str(&desktop.tree_json).unwrap();
+    fn walk(node: &Value, out: &mut BTreeMap<String, (String, Value)>) {
+        if let Some(id) = node.get("tile_id").and_then(Value::as_str) {
+            let kind = node
+                .get("tile_kind")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
+            let params = node
+                .get("tile_params")
+                .and_then(Value::as_str)
+                .and_then(|raw| serde_json::from_str(raw).ok())
+                .unwrap_or(Value::Null);
+            out.insert(id.to_owned(), (kind, params));
+        }
+        if let Some(kids) = node.get("children").and_then(Value::as_array) {
+            for kid in kids {
+                walk(kid, out);
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    walk(&tree, &mut out);
+    out
+}
+
+fn open_file_tile(
+    home: &mut World,
+    cli: &attn_testworld::Client,
+    session: &str,
+    path: &std::path::Path,
+) -> Option<(String, String, Value)> {
+    let before = tile_nodes(&home.app());
+    let _: OpenResult = cli.run_in(session, "open", json!({"path": path}));
+    let after = tile_nodes(&home.app());
+    after
+        .into_iter()
+        .find(|(id, _)| !before.contains_key(id))
+        .map(|(id, (kind, params))| (id, kind, params))
 }
 
 fn dock_tile(app: &App, desktop: &Desktop, tile_id: &str, params: &str) {
@@ -150,7 +212,7 @@ fn open_and_module_open_subject_write_tagged_subjects_and_route_home_and_outpost
 
     home.install_module(
         "browse",
-        &[("module.toml", BROWSER_MANIFEST), ("worker", WORKER)],
+        &[("module.toml", BROWSER_MANIFEST), ("worker.py", WORKER)],
     );
 
     let home_session = home.spawn(&app, CLAUDE, &home_shop, |_| {});
@@ -314,9 +376,22 @@ fn open_and_module_open_subject_write_tagged_subjects_and_route_home_and_outpost
         json!({"tile": csv_tile_id, "method": "ping"}),
     );
     assert_eq!(
-        home_tile_call,
-        json!({"where": "home"}),
+        home_tile_call["where"], "home",
         "a home file carrying home_machine_id runs at the home via tile call"
+    );
+    let heard_tile: Value =
+        serde_json::from_str(home_tile_call["tile_json"].as_str().expect("tile_json")).unwrap();
+    assert_eq!(
+        heard_tile,
+        json!({
+            "id": format!("{}/{csv_tile_id}", desktop.id),
+            "subject": {
+                "attn": "file",
+                "machine": home_id,
+                "path": home_shop.join("cities.csv"),
+            }
+        }),
+        "the program hears tile = {{id, subject}} with the tagged subject"
     );
 
     let profile_id = app.initial.selected_profile_id.clone().unwrap();
@@ -338,10 +413,61 @@ fn open_and_module_open_subject_write_tagged_subjects_and_route_home_and_outpost
         "run_module_command_result",
         |r: &RunModuleCommandResultEvent| r.request_id.as_deref() == Some(req_id.as_str()),
     );
+    let app_result = app_run
+        .result
+        .as_ref()
+        .and_then(|r| r.result.as_ref())
+        .unwrap();
     assert_eq!(
-        app_run.result.as_ref().and_then(|r| r.result.as_ref()),
-        Some(&json!({"where": "home"})),
+        app_result["where"], "home",
         "a home file carrying home_machine_id runs at the home via app attn.run"
+    );
+    assert_eq!(
+        serde_json::from_str::<Value>(app_result["tile_json"].as_str().unwrap()).unwrap(),
+        heard_tile,
+        "app attn.run also passes tile = {{id, subject}} with the tagged subject"
+    );
+
+    let offline_params = json!({
+        "module": "browse",
+        "screen": "csv",
+        "subject": {"attn": "file", "machine": "box", "path": "/srv/cities.csv"}
+    })
+    .to_string();
+    dock_tile(&app, &desktop, "tile-offline", &offline_params);
+    let offline_req = Uuid::new_v4().to_string();
+    let offline_run: RunModuleCommandResultEvent = app.request(
+        &RunModuleCommandMessage {
+            command: "ping".into(),
+            module: "browse".into(),
+            profile_id: profile_id.clone(),
+            request_id: Some(offline_req.clone()),
+            run_id: Uuid::new_v4().to_string(),
+            tile: Some(ModuleRunTile {
+                desktop_id: desktop.id.clone(),
+                tile_id: "tile-offline".into(),
+                ..ModuleRunTile::default()
+            }),
+            ..RunModuleCommandMessage::new()
+        },
+        "run_module_command_result",
+        |r: &RunModuleCommandResultEvent| r.request_id.as_deref() == Some(offline_req.as_str()),
+    );
+    assert!(
+        offline_run.success,
+        "a run from an offline outpost tile settles as a refused run: {:?}",
+        offline_run.error
+    );
+    let offline_result = offline_run.result.expect("offline run result");
+    assert_eq!(offline_result.outcome, "refused");
+    assert!(
+        offline_result
+            .reason
+            .as_deref()
+            .unwrap_or_default()
+            .contains("box"),
+        "refused run names the disconnected outpost: {:?}",
+        offline_result.reason
     );
 
     let remote_tile_call: Value = cli.run_in(
@@ -350,8 +476,7 @@ fn open_and_module_open_subject_write_tagged_subjects_and_route_home_and_outpost
         json!({"tile": remote_folder.tile_id, "method": "ping"}),
     );
     assert_eq!(
-        remote_tile_call,
-        json!({"where": "outpost"}),
+        remote_tile_call["where"], "outpost",
         "an outpost folder tile routes commands to that outpost"
     );
 
@@ -361,8 +486,109 @@ fn open_and_module_open_subject_write_tagged_subjects_and_route_home_and_outpost
         json!({"tile": "tile-untagged", "method": "ping"}),
     );
     assert_eq!(
-        untagged_tile_call,
-        json!({"where": "home"}),
+        untagged_tile_call["where"], "home",
         "an untagged {{path, machine}} subject never routes to an outpost"
+    );
+}
+
+#[test]
+fn modules_open_the_file_types_their_screens_declare() {
+    let mut home = World::with_fake_terminals();
+    let app = home.app();
+    let home_id = app
+        .initial
+        .home_machine_id
+        .clone()
+        .expect("home_machine_id");
+    app.set(MODULES, "true");
+
+    let shop = home.write_folder("shop", &[("cities.csv", "city,people\n")]);
+    let cities = shop.join("cities.csv");
+    let session = home.spawn(&app, CLAUDE, &shop, |_| {});
+    let cli = home.client();
+
+    home.install_module("tables", &[("module.toml", TABLES_MANIFEST)]);
+    app.await_event::<SettingsUpdatedMessage>("settings_updated", |m| {
+        m.settings
+            .as_ref()
+            .and_then(|s| s.get("file_openers.effective"))
+            .is_some_and(|effective| {
+                effective.starts_with(
+                    r#"{"csv":{"opener":"tables/chart","default":"tables/chart","options":["tables/chart","tables/grid","notebook"]}"#,
+                )
+            })
+    });
+
+    let screen = |name: &str| {
+        json!({
+            "module": "tables",
+            "screen": name,
+            "subject": {
+                "attn": "file",
+                "machine": home_id,
+                "path": cities,
+            }
+        })
+    };
+
+    let (_, kind, params) =
+        open_file_tile(&mut home, &cli, &session, &cities).expect("default opens tables/chart");
+    assert_eq!(kind, "module");
+    assert_eq!(params, screen("chart"));
+    assert!(
+        open_file_tile(&mut home, &cli, &session, &cities).is_none(),
+        "opening the same file again reuses its tile"
+    );
+
+    app.set("file_openers", r#"{"csv":"tables/grid"}"#);
+    let (_, kind, params) =
+        open_file_tile(&mut home, &cli, &session, &cities).expect("chosen opens tables/grid");
+    assert_eq!(kind, "module");
+    assert_eq!(params, screen("grid"));
+    assert!(
+        open_file_tile(&mut home, &cli, &session, &cities).is_none(),
+        "opening again on chosen screen reuses its tile"
+    );
+
+    app.set("file_openers", "");
+    assert!(
+        open_file_tile(&mut home, &cli, &session, &cities).is_none(),
+        "back on the default, open reuses the existing chart tile"
+    );
+
+    app.set("file_openers", r#"{"csv":"gone/screen"}"#);
+    assert!(
+        open_file_tile(&mut home, &cli, &session, &cities).is_none(),
+        "with the chosen screen gone, open falls back to the existing default chart tile"
+    );
+
+    let bad_ext = home.write_folder(
+        "tables-bad-ext",
+        &[(
+            "module.toml",
+            &TABLES_MANIFEST.replace(r#"["csv"]"#, r#"[".CSV"]"#),
+        )],
+    );
+    let refused = cli.refusal("module install", json!({"source": bad_ext}));
+    assert_eq!(refused.code, "bad_manifest");
+    assert!(
+        refused.message.contains("screen.grid: opens"),
+        "{refused:?}"
+    );
+
+    let bad_place = home.write_folder(
+        "tables-bad-place",
+        &[(
+            "module.toml",
+            &TABLES_MANIFEST.replacen(r#""tile""#, r#""chat""#, 1),
+        )],
+    );
+    let refused = cli.refusal("module install", json!({"source": bad_place}));
+    assert_eq!(refused.code, "bad_manifest");
+    assert!(
+        refused
+            .message
+            .contains("opens is only for a tile or sidebar screen"),
+        "{refused:?}"
     );
 }

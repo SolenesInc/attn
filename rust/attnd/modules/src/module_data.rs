@@ -252,8 +252,8 @@ impl Daemon {
     pub async fn rekey_module_data_host(self: &Arc<Self>, from: &str, to: &str) {
         let (from, to) = (from.to_owned(), to.to_owned());
         self.with_module_data(move |d, fs, trees| {
-            if let Err(err) = d.modules.store.rekey_saved(fs, &from, &to) {
-                d.logf(&format!("module data rekey {from} -> {to}: {err}"));
+            for (path, err) in d.modules.store.rekey_saved(fs, &from, &to) {
+                d.logf(&format!("module data rekey {from} -> {to} ({path}): {err}"));
             }
             for (key, tree) in trees.0.iter_mut() {
                 let mut changed = Vec::new();
