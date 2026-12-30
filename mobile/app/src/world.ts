@@ -113,6 +113,7 @@ export const session = (
   agentName: null,
   state,
   failure: null,
+  pickFailure: null,
   waitingSince,
   host: null,
   offline: false,
@@ -281,6 +282,9 @@ const gatewaySession = (session: QueueSession): HomeGatewaySession => ({
   ...(session.agentName === null ? {} : { agent_name: session.agentName }),
   state: session.state as HomeGatewaySessionState,
   ...(session.failure === null ? {} : { failure: session.failure as HomeGatewayChatFailureKind }),
+  ...(session.pickFailure === null
+    ? {}
+    : { pick_failure: session.pickFailure as HomeGatewayChatFailureKind }),
   offline: session.offline,
   ...(session.waitingSince === null ? {} : { waiting_since: date(session.waitingSince) }),
   ...(session.host === null ? {} : { host: session.host }),
@@ -493,7 +497,7 @@ export type Call =
       readonly asked: ChatAsked
       readonly answered?: { readonly call: string } & ChatAnswer
       readonly stopped?: { readonly target: HomeGatewayChatStopTarget; readonly requestId: string }
-      readonly dismissed?: { readonly requestId: string }
+      readonly dismissed?: { readonly requestId: string; readonly target?: 'run' | 'pick' }
     } & Pending<void>)
   | ({ readonly kind: 'timing'; readonly reps: number } & Pending<string>)
   | ({
@@ -851,7 +855,10 @@ const makeWorld = (options: Options) =>
             answer: (call, answer) => ask('answer', { answered: { call, ...answer } }),
             stop: (target, requestId) => ask('stop', { stopped: { target, requestId } }),
             continue: () => ask('continue'),
-            dismissFailure: (requestId) => ask('dismissFailure', { dismissed: { requestId } }),
+            dismissFailure: (requestId, target) =>
+              ask('dismissFailure', {
+                dismissed: { requestId, ...(target === undefined ? {} : { target }) },
+              }),
             look: (place) => void chat.told.push(`look ${place ?? 'latest'}`),
             readTree: () => void chat.told.push('readTree'),
           })

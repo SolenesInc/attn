@@ -441,8 +441,8 @@ describe('decodeHomeGatewayEvent', () => {
       JSON.stringify({
         event: 'sessions',
         sessions: [
-          { ...session, state: 'idle', failure: 'signed_out' },
-          { ...session, id: 's2', state: 'idle', failure: 'future_failure' },
+          { ...session, state: 'idle', failure: 'signed_out', pick_failure: 'switch_failed' },
+          { ...session, id: 's2', state: 'idle', failure: 'future_failure', pick_failure: 'future_pick' },
         ],
         for_bots: [{ ...session, id: 'w1', state: 'idle', failure: 'future_failure' }],
       }),
@@ -450,8 +450,16 @@ describe('decodeHomeGatewayEvent', () => {
     expect(sessions).toMatchObject({
       event: 'sessions',
       sessions: [
-        { id: 's1', failure: HomeGatewayChatFailureKind.SignedOut },
-        { id: 's2', failure: HomeGatewayChatFailureKind.Unknown },
+        {
+          id: 's1',
+          failure: HomeGatewayChatFailureKind.SignedOut,
+          pick_failure: HomeGatewayChatFailureKind.SwitchFailed,
+        },
+        {
+          id: 's2',
+          failure: HomeGatewayChatFailureKind.Unknown,
+          pick_failure: HomeGatewayChatFailureKind.Unknown,
+        },
       ],
       for_bots: [{ id: 'w1', failure: HomeGatewayChatFailureKind.Unknown }],
     })

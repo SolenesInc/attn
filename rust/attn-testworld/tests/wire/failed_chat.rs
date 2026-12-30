@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use attn_protocol::Session;
 use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
 use attn_testworld::{App, World, queried_session};
@@ -170,4 +172,55 @@ fn a_phone_sees_a_failed_chat_dismisses_it_and_reads_structured_send_refusals() 
         old_reply.get("failure").is_none(),
         "api 57 phone should not receive submit_result.failure: {old_reply}"
     );
+}
+
+#[test]
+fn a_phone_sees_a_pick_failure_and_dismisses_it_by_target() {
+    let mut w = World::with_cloud(&["codex", "opencode"]);
+    let app = w.app();
+    let chat = w.codex_chat(&app);
+    let phone = w.phone(&app);
+
+    let left = w.pause_at("chat-switch-left");
+    app.pick_harness(&chat, "opencode");
+    let held = left.held();
+    w.advance(Duration::from_secs(120));
+    held.release();
+
+    let failed = app.await_shown(&chat, |session| {
+        session.pick_failure.as_deref() == Some("switch_failed")
+    });
+    let old = w.phone_of_api(&app, 57);
+
+    let session_in = |event: &Value| -> Option<Value> {
+        event["sessions"]
+            .as_array()?
+            .iter()
+            .find(|s| s["id"] == chat)
+            .cloned()
+    };
+
+    phone.await_event("sessions", |event| {
+        session_in(event).is_some_and(|s| s["pick_failure"] == "switch_failed")
+    });
+    old.await_event("sessions", |event| {
+        session_in(event)
+            .is_some_and(|s| s["state"] == STATE_IDLE && s.get("pick_failure").is_none())
+    });
+
+    let dismissed = phone.request(
+        &json!({
+            "cmd": "chat_dismiss_failure",
+            "session_id": chat,
+            "request_id": "dismiss-pick-1",
+            "target": "pick"
+        }),
+        "chat_result",
+        "dismiss-pick-1",
+    );
+    assert!(dismissed.get("error").is_none(), "{dismissed}");
+    app.await_state_after(&failed, |session| session.pick_failure.is_none());
+    phone.await_event("sessions", |event| {
+        session_in(event).is_some_and(|s| s.get("pick_failure").is_none())
+    });
 }

@@ -962,7 +962,15 @@ type HomeGatewayChatDismissFailure struct {
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID string `json:"session_id"`
+
+	// Target corresponds to the JSON schema field "target".
+	Target *HomeGatewayChatDismissTarget `json:"target,omitempty,omitzero"`
 }
+
+type HomeGatewayChatDismissTarget string
+
+const HomeGatewayChatDismissTargetPick HomeGatewayChatDismissTarget = "pick"
+const HomeGatewayChatDismissTargetRun HomeGatewayChatDismissTarget = "run"
 
 type HomeGatewayChatDraft struct {
 	// Generation corresponds to the JSON schema field "generation".
@@ -2705,6 +2713,9 @@ type HomeGatewaySession struct {
 
 	// Offline corresponds to the JSON schema field "offline".
 	Offline bool `json:"offline"`
+
+	// PickFailure corresponds to the JSON schema field "pick_failure".
+	PickFailure *HomeGatewayChatFailureKind `json:"pick_failure,omitempty,omitzero"`
 
 	// PushBell corresponds to the JSON schema field "push_bell".
 	PushBell *HomeGatewayPushBell `json:"push_bell,omitempty,omitzero"`

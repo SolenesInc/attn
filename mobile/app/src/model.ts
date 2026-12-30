@@ -970,9 +970,15 @@ const screenCases = {
   PressedContinueChat: {},
   SucceededContinueChat: {},
   FailedContinueChat: { message: Schema.String },
-  PressedDismissFailure: { requestId: Schema.String },
-  SucceededDismissFailure: {},
-  FailedDismissFailure: { message: Schema.String },
+  PressedDismissFailure: {
+    requestId: Schema.String,
+    target: Schema.optionalKey(Schema.Literals(['run', 'pick'])),
+  },
+  SucceededDismissFailure: { target: Schema.optionalKey(Schema.Literals(['run', 'pick'])) },
+  FailedDismissFailure: {
+    message: Schema.String,
+    target: Schema.optionalKey(Schema.Literals(['run', 'pick'])),
+  },
   PressedCompactChat: { requestId: Schema.String },
   SucceededCompactChat: {},
   FailedCompactChat: { message: Schema.String },
