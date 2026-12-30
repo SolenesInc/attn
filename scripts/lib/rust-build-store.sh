@@ -138,6 +138,12 @@ load_recipe() {
         cmd/attn-notebook-sync go.mod go.sum scripts/build-notebook-sync.sh)
       while IFS= read -r crate; do roots+=("$crate"); done < <(cd "$repo" && compgen -G 'rust/attn*' | grep -vx rust/attn-testworld)
       declared=("ATTN_PTY_HOST_SNAPSHOT_FORMAT=$(bash "$repo/scripts/snapshot-format.sh")")
+      if [[ "$profile" == debug ]]; then
+        declared+=(
+          "CARGO_PROFILE_DEV_DEBUG=none"
+          "CARGO_PROFILE_DEV_BUILD_OVERRIDE_DEBUG=none"
+        )
+      fi
       ;;
     *) die "unknown recipe '$recipe'"$'\n'"$usage" ;;
   esac
@@ -551,7 +557,7 @@ SH
   set +e
   (
     cd "$kiln_cwd"
-    env -u RUSTUP_TOOLCHAIN -u CI \
+    env -u RUSTUP_TOOLCHAIN -u CI -u CARGO_INCREMENTAL \
       ATTN_REAL_CARGO="$real_cargo" \
       KILN_CARGO="$kiln_sentinel" \
       ${kiln_mode_env[@]+"${kiln_mode_env[@]}"} \

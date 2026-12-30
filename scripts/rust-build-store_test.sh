@@ -6,7 +6,7 @@ work="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/attn-rust-build-store-test.XXXXXX")" &&
 trap 'rm -rf "$work"' EXIT
 export XDG_CACHE_HOME="$work/cache with spaces"
 store="$XDG_CACHE_HOME/attn/rust-builds"
-unset ATTN_BUILD_STORE_LIMIT_GB ATTN_RUST_APP_PROFILE ATTN_RUST_ATTND_PROFILE ATTN_RUST_CLI_PROFILE CI KILN KILN_HOME KILN_SERVER KILN_PRIORITY
+unset ATTN_BUILD_STORE_LIMIT_GB ATTN_RUST_APP_PROFILE ATTN_RUST_ATTND_PROFILE ATTN_RUST_CLI_PROFILE CARGO_INCREMENTAL CARGO_PROFILE_DEV_BUILD_OVERRIDE_DEBUG CARGO_PROFILE_DEV_DEBUG CI KILN KILN_HOME KILN_SERVER KILN_PRIORITY
 PATH="$(IFS=:; rest=""; for d in $PATH; do [[ -n "$d" && ! -x "$d/kiln" ]] && rest="${rest:+$rest:}$d"; done; printf '%s' "$rest")"
 export PATH
 
@@ -426,7 +426,7 @@ SH
 cat > "$work/kiln-bin/kiln" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
-printf 'kiln %s | CWD=%s | KILN=%s | COLOR=%s | SECT=%s | SYNC=%s\n' "$*" "$(pwd -P)" "${KILN:-}" "${CARGO_TERM_COLOR:-}" "${KILN_MAC_LINK_SECTCREATE:-}" "${ATTN_NOTEBOOK_SYNC_PROGRAM:-}" >> "$KILN_TEST_LOG"
+printf 'kiln %s | CWD=%s | KILN=%s | COLOR=%s | SECT=%s | SYNC=%s | DEV_DEBUG=%s | OVERRIDE_DEBUG=%s | INCR=%s\n' "$*" "$(pwd -P)" "${KILN:-}" "${CARGO_TERM_COLOR:-}" "${KILN_MAC_LINK_SECTCREATE:-}" "${ATTN_NOTEBOOK_SYNC_PROGRAM:-}" "${CARGO_PROFILE_DEV_DEBUG:-}" "${CARGO_PROFILE_DEV_BUILD_OVERRIDE_DEBUG:-}" "${CARGO_INCREMENTAL:-}" >> "$KILN_TEST_LOG"
 [[ "$1" == cargo ]] || exit 2
 shift
 target_dir="" profile="debug" cross="" bin_name=""
@@ -526,10 +526,11 @@ bin_cross="$(KILN_HOME="$work/kiln-home" KILN_TEST_MODE=ready PATH="$work/kiln-b
 [[ "$("$bin_cross")" == 'from-kiln:ready:x86_64-unknown-linux-gnu::' ]] || { echo "unexpected cross binary output: $("$bin_cross")" >&2; exit 1; }
 grep -q 'KILN=remote' "$KILN_TEST_LOG" && grep -q -- '--target x86_64-unknown-linux-gnu' "$KILN_TEST_LOG" || { cat "$KILN_TEST_LOG"; exit 1; }
 
-# rust-attnd with kiln: Mac uses KILN_MAC_LINK_SECTCREATE from rust/; Linux uses rust/attnd/kiln.toml + ATTN_NOTEBOOK_SYNC_PROGRAM and cleans up .kiln-notebook-sync; public profile skips kiln.
+# rust-attnd with kiln: Mac uses KILN_MAC_LINK_SECTCREATE from rust/; Linux uses rust/attnd/kiln.toml + ATTN_NOTEBOOK_SYNC_PROGRAM and cleans up .kiln-notebook-sync; debug profile sets debug=none and strips CARGO_INCREMENTAL for kiln while keeping it on local fallback; public profile skips kiln.
 printf 'fn main() { println!("kiln attnd"); }\n' > "$work/repo/rust/attnd/src/main.rs"
 : > "$KILN_TEST_LOG"
 attnd_kiln="$(KILN_HOME="$work/kiln-home" KILN_TEST_MODE=ready PATH="$work/kiln-bin:$PATH" bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
+grep -q 'DEV_DEBUG= | OVERRIDE_DEBUG= |' "$KILN_TEST_LOG" || { echo 'release rust-attnd unexpectedly set dev debug env vars' >&2; cat "$KILN_TEST_LOG" >&2; exit 1; }
 if [[ "$triple" == *-apple-darwin ]]; then
   [[ "$("$attnd_kiln")" == 'from-kiln:ready:host:sect:' ]] || { echo "Mac rust-attnd did not pass KILN_MAC_LINK_SECTCREATE: $("$attnd_kiln")" >&2; cat "$KILN_TEST_LOG" >&2; exit 1; }
   grep -q 'SECT=attnd:__DATA:__attn_sync:/' "$KILN_TEST_LOG" || { cat "$KILN_TEST_LOG"; exit 1; }
@@ -539,6 +540,23 @@ else
   grep -q "CWD=$(cd "$work/repo/rust/attnd" && pwd -P) |" "$KILN_TEST_LOG" || { echo 'Linux rust-attnd did not run from rust/attnd/' >&2; cat "$KILN_TEST_LOG" >&2; exit 1; }
   [[ ! -e "$work/repo/rust/.kiln-notebook-sync" ]] || { echo 'rust/.kiln-notebook-sync was left behind after kiln build' >&2; exit 1; }
 fi
+: > "$KILN_TEST_LOG"
+attnd_debug_kiln="$(CARGO_INCREMENTAL=1 ATTN_RUST_ATTND_PROFILE=debug KILN_HOME="$work/kiln-home" KILN_TEST_MODE=ready PATH="$work/kiln-bin:$PATH" bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
+grep -q 'DEV_DEBUG=none | OVERRIDE_DEBUG=none | INCR=$' "$KILN_TEST_LOG" || { echo 'debug rust-attnd did not pass debug=none or leaked CARGO_INCREMENTAL to kiln' >&2; cat "$KILN_TEST_LOG" >&2; exit 1; }
+[[ "$("$attnd_debug_kiln")" == from-kiln:ready:host:* ]] || { echo "unexpected debug attnd output: $("$attnd_debug_kiln")" >&2; exit 1; }
+printf 'fn main() { println!("kiln debug fallback"); }\n' > "$work/repo/rust/attnd/src/main.rs"
+cat > "$work/home/.local/share/mbx/bin/cargo" <<SH
+#!/usr/bin/env bash
+printf 'DEV_DEBUG=%s OVERRIDE_DEBUG=%s INCR=%s\n' "\${CARGO_PROFILE_DEV_DEBUG:-}" "\${CARGO_PROFILE_DEV_BUILD_OVERRIDE_DEBUG:-}" "\${CARGO_INCREMENTAL:-}" >> "$work/local-attnd-env.log"
+exec "$real_cargo" "\$@"
+SH
+chmod +x "$work/home/.local/share/mbx/bin/cargo"
+: > "$KILN_TEST_LOG"
+: > "$work/local-attnd-env.log"
+attnd_debug_fb="$(CARGO_INCREMENTAL=1 ATTN_RUST_ATTND_PROFILE=debug KILN_HOME="$work/kiln-home" KILN_TEST_MODE=fallback PATH="$work/kiln-bin:$PATH" bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
+[[ "$("$attnd_debug_fb")" == 'kiln debug fallback' ]] || { echo "unexpected debug fallback output: $("$attnd_debug_fb")" >&2; exit 1; }
+grep -q 'DEV_DEBUG=none | OVERRIDE_DEBUG=none | INCR=$' "$KILN_TEST_LOG" || { echo 'debug fallback leaked CARGO_INCREMENTAL to kiln' >&2; cat "$KILN_TEST_LOG" >&2; exit 1; }
+grep -q '^DEV_DEBUG=none OVERRIDE_DEBUG=none INCR=1$' "$work/local-attnd-env.log" || { echo 'debug local fallback did not keep CARGO_INCREMENTAL=1 and debug=none' >&2; cat "$work/local-attnd-env.log" >&2; exit 1; }
 : > "$KILN_TEST_LOG"
 attnd_linux_cross="$(KILN_HOME="$work/kiln-home" KILN_TEST_MODE=ready PATH="$work/kiln-bin:$PATH" bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd --target x86_64-unknown-linux-gnu 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
 [[ "$("$attnd_linux_cross")" == 'from-kiln:ready:x86_64-unknown-linux-gnu::sync' ]] || { echo "Linux cross rust-attnd did not pass ATTN_NOTEBOOK_SYNC_PROGRAM: $("$attnd_linux_cross")" >&2; cat "$KILN_TEST_LOG" >&2; exit 1; }
