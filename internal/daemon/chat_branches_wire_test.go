@@ -129,9 +129,10 @@ func TestAClaudeChatKeepsEveryBranchAndGoesOnInAnyOfThem(t *testing.T) {
 	requireRemembers(t, "before the first message", task)
 	requireRows(t, "from the start", g.rows(), "user: from the start | assistant: seven")
 	g.requireTree("at last", "first after the start | second after first | third after second | another way after first | and now? after third | on we go after another way | from the start after the start")
-	state := screen.awaitState(func(s protocol.ChatState) bool { return protocol.Deref(s.Branches) == 3 })
-	if protocol.Deref(state.Place) != g.place("from the start") {
-		t.Fatalf("the state is %+v, want the newest message as its place", state)
+	newest := g.place("from the start")
+	state := screen.awaitState(func(s protocol.ChatState) bool { return protocol.Deref(s.Place) == newest })
+	if protocol.Deref(state.Branches) != 3 {
+		t.Fatalf("the state is %+v, want 3 branches", state)
 	}
 }
 
