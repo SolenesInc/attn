@@ -73,9 +73,9 @@ compatibility path alive to spare an old test flow.
   landing gate refuses a new `func Test` in those four packages, unless a commit
   message has the line `Go-Test-Added: <what the Rust kit lacks>`.
 - When a change would edit the steps or the assertions of a Go test, port that
-  test function to Rust and delete the Go one in the same landing. Delete its
-  line in `scripts/rust-target-tests`, and rename it in `scripts/landing-tests`
-  and in any workflow that names it. Keep the Go helpers that other files call.
+  test function to Rust and delete the Go one in the same landing. Rename it in
+  `scripts/landing-tests` and in any workflow that names it. Keep the Go helpers
+  that other files call.
 - Before you delete the Go test, show that the port fails where it fails: plant
   one bug by hand in the daemon in your worktree, run both tests, and revert the
   bug. Put both failures in the seed note of the landing.
@@ -159,15 +159,15 @@ through `kiln`, and the landing gate sets `KILN_PRIORITY=landing` for its Rust
 builds and checks. Pass `KILN=local`, or run without `kiln` configured, to
 compile locally with plain `cargo` in the worktree.
 
-CI's `Rust crates` job runs every crate's tests on Linux after the landing (`Rust` on macOS
+CI's `Rust crates` job runs every crate's tests on Linux after each landing (`Crates and CLI` on macOS
 each night and in a release that tests on CI's Macs). Those of `rust/attn-testworld` run in
-`Daemon (4)` on Linux and `Daemons` on macOS, which have the built programs. CI's
+`Daemon (4)` on Linux and `Daemon (3)` on macOS, which have the built programs. CI's
 `Native` jobs run every test of the app nightly on Linux and macOS. No agent starts these lists by hand, as `AGENTS.md` says.
 
-The Go tests also judge the Rust daemon. CI's `Daemon` jobs run them on Linux, and
-`scripts/rust-target-tests.sh` runs its list of them on macOS. A Linux push run compiles the
-debug `attnd` and `attn` once, in `Programs`, and every other job takes them; on
-macOS, `Daemon build` compiles debug `attnd` once.
+The Go tests also judge the Rust daemon. CI's `Daemon` jobs run them through `scripts/test-go.sh` in
+shards on Linux (each push) and macOS (nightly). A Linux push run compiles the debug `attnd` and `attn`
+once, in `Programs`, and every other job takes them; on macOS, `Daemon build` compiles debug `attnd`
+and warms the debug `attn` cache once.
 
 The landing gate runs on Linux only, and that is enough to land a change to
 `rust/`. Start no full macOS list for a single change: it takes over an hour of a

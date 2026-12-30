@@ -27,6 +27,7 @@ ptybackend_package="github.com/victorarias/attn/internal/ptybackend"
 shard_count="${ATTN_GO_TEST_SHARDS:-4}"
 cli_shard_count=6
 max_jobs="${ATTN_GO_TEST_MAX_JOBS:-4}"
+serial_attn="${ATTN_GO_TEST_SERIAL_ATTN:-}"
 package_parallelism="${ATTN_GO_TEST_PACKAGE_PARALLELISM:-4}"
 test_gomaxprocs="${ATTN_GO_TEST_GOMAXPROCS:-${GOMAXPROCS:-3}}"
 # -p 4 packages at GOMAXPROCS=3 on a 4-vCPU runner, and Go's -timeout counts
@@ -444,7 +445,7 @@ queue_job() {
   logs+=("$log")
 }
 
-# scripts/rust-target-tests.sh --part drivers runs the two packages that need the Rust drivers.
+# Daemon (4) on Linux and Daemon (3) on macOS run these two packages with --packages, which builds the Rust drivers.
 if job_selected packages; then
   packages_file="$test_root/packages"
   "$go_bin" list ./... | grep -vxF -e "$daemon_package" -e "$cli_package" -e "$bridge_package" -e "$ptybackend_package" >"$packages_file"
@@ -478,8 +479,12 @@ queue_shards attn "$cli_shard_count" ./cmd/attnd "$@"
 queue_shards daemon "$shard_count" ./internal/daemon "$@"
 
 run_worker() {
-  local index=0 status
+  local worker_id="$1" index=0 status
   while [ "$index" -lt "${#names[@]}" ]; do
+    if [ -n "$serial_attn" ] && [ "$worker_id" -gt 0 ] && [[ "${names[$index]}" == attn-* ]]; then
+      index=$((index + 1))
+      continue
+    fi
     if mkdir "$test_root/claim-$index" 2>/dev/null; then
       status=0
       "${BASH:-bash}" "$test_root/job-$index.sh" </dev/null >"${logs[$index]}" 2>&1 || status=$?
@@ -496,7 +501,7 @@ fi
 worker_pids=()
 worker=0
 while [ "$worker" -lt "$worker_count" ]; do
-  run_worker &
+  run_worker "$worker" &
   worker_pids+=("$!")
   worker=$((worker + 1))
 done

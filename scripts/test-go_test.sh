@@ -174,6 +174,62 @@ run_queue_case() {
 run_queue_case failing daemon-2 1
 run_queue_case passing "" 0
 
+run_serial_attn_case() {
+  local case_dir="$work/serial-attn"
+  mkdir -p "$case_dir/gocache" "$case_dir/active"
+  cp "$work/fake-test-history.sh" "$case_dir/fake-test-history.sh"
+  mkfifo "$case_dir/started.fifo"
+  local jobs=(attn-1 attn-2 daemon-1 daemon-2)
+  local j
+  for j in "${jobs[@]}"; do
+    mkfifo "$case_dir/release-$j.fifo"
+  done
+
+  (
+    exec 3>"$case_dir/started.fifo"
+    CI=true \
+    FAKE_WORK="$case_dir" \
+    ATTN_GO_TEST_SHARDS=4 \
+    ATTN_GO_TEST_MAX_JOBS=2 \
+    ATTN_GO_TEST_SERIAL_ATTN=1 \
+    PATH="$work/bin:$PATH" \
+      bash "$root/scripts/test-go.sh" \
+        --job attn-1 --job attn-2 --job daemon-1 --job daemon-2 \
+        -short >"$case_dir/stdout" 2>"$case_dir/stderr"
+  ) &
+  local runner_pid="$!"
+
+  exec 5<"$case_dir/started.fifo"
+
+  local j1="" j2="" j3="" j4=""
+  IFS= read -r j1 <&5 || fail "serial-attn: missing first started job"
+  IFS= read -r j2 <&5 || fail "serial-attn: missing second started job"
+  case "$j1:$j2" in
+    attn-1:daemon-1 | daemon-1:attn-1) ;;
+    *) fail "serial-attn: expected attn-1 and daemon-1 to start first, got $j1 and $j2" ;;
+  esac
+
+  # Finishing daemon-1 while attn-1 is still running must start daemon-2, never attn-2.
+  printf 'go\n' >"$case_dir/release-daemon-1.fifo"
+  IFS= read -r j3 <&5 || fail "serial-attn: missing third started job"
+  [ "$j3" = "daemon-2" ] || fail "serial-attn: expected daemon-2 while attn-1 runs, got $j3"
+  [ -f "$case_dir/active/attn-1" ] || fail "serial-attn: expected attn-1 to still be running"
+
+  # Only after attn-1 finishes may attn-2 start.
+  printf 'go\n' >"$case_dir/release-attn-1.fifo"
+  IFS= read -r j4 <&5 || fail "serial-attn: missing fourth started job"
+  [ "$j4" = "attn-2" ] || fail "serial-attn: expected attn-2 after attn-1 finished, got $j4"
+
+  printf 'go\n' >"$case_dir/release-daemon-2.fifo"
+  printf 'go\n' >"$case_dir/release-attn-2.fifo"
+
+  exec 5<&-
+  wait "$runner_pid" || fail "serial-attn: expected exit 0"
+  [ ! -s "$case_dir/stderr" ] || fail "serial-attn: unexpected stderr: $(cat "$case_dir/stderr")"
+}
+
+run_serial_attn_case
+
 bad_status=0
 CI=true ATTN_GO_TEST_MAX_JOBS=0 PATH="$work/bin:$PATH" bash "$root/scripts/test-go.sh" --job packages -short >"$work/bad.out" 2>"$work/bad.err" || bad_status=$?
 [ "$bad_status" -eq 2 ] || fail "invalid ATTN_GO_TEST_MAX_JOBS expected exit 2, got $bad_status"

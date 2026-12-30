@@ -395,7 +395,10 @@ mac-check-rust: check-rust
 	$(MAKE) test-rust-claude-sdk
 
 mac-check-daemon:
-	scripts/rust-target-tests.sh -v
+	ATTN_GO_TEST_MAX_JOBS=2 ATTN_GO_TEST_SERIAL_ATTN=1 ./scripts/test-go.sh \
+		--job daemon-1 --job daemon-2 --job daemon-3 --job daemon-4 \
+		--job attn-1 --job attn-2 --job attn-3 --job attn-4 --job attn-5 --job attn-6 -v
+	./scripts/test-go.sh --packages -count=1 -v ./internal/bridge ./internal/ptybackend
 
 mac-check-testworld:
 	scripts/testworld.sh

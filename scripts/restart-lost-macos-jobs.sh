@@ -14,7 +14,7 @@ set -euo pipefail
 # its longest job: 16 to 140 min in the nightly runs of 22 to 27 December, which all lost jobs.
 restart_hours=6
 
-jobs_that_fail_after_another='["Full macOS run", "macOS acceptance", "Publish"]'
+jobs_that_fail_after_another='["Full macOS run", "Publish"]'
 
 unmet="$(
   gh api --paginate \

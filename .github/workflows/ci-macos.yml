@@ -29,7 +29,7 @@ jobs:
       actions: read
       contents: read
     runs-on: ${{ inputs.runner || 'macos-15' }}
-    # 2026-12-26: attnd took 15 min in the job Daemons (2), which built it for itself (run 51980815711).
+    # 2026-12-30: 11.4 min warm (run 52733846442); 15 min cold on 2026-12-26 (run 51980815711).
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -41,81 +41,262 @@ jobs:
 
       - uses: ./.github/actions/share-built-attnd
 
+      - name: Ensure the attn CLI
+        uses: ./.github/actions/cache-attn-cli
+        with:
+          out: ${{ runner.temp }}/attn-cli-out/attn
+          profile: debug
+
       - name: Keep the build for the next night
         if: "!cancelled()"
         uses: ./.github/actions/keep-nightly-build
         with:
           job: daemon-build
 
-  pty-compatibility:
-    name: PTY upgrade
+  daemon:
+    name: Daemon (${{ matrix.group }})
     needs: daemon-build
-    uses: ./.github/workflows/pty-upgrade.yml
-    with:
-      os: macos-15
-      runner: ${{ inputs.runner }}
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ${{ inputs.runner || 'macos-15' }}
+    # 2026-12-30 (run 52733846442): three parts took 23.1, 23.0, and 19.7 min.
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: 1
+            jobs: daemon-1 daemon-2 daemon-3 daemon-4 daemon-5 daemon-6 daemon-7 attn-1 attn-2
+          - group: 2
+            jobs: daemon-8 daemon-9 daemon-10 daemon-11 daemon-12 daemon-13 attn-3 attn-4
+            attnsync: true
+          - group: 3
+            jobs: daemon-14 daemon-15 daemon-16 daemon-17 daemon-18 attn-5 attn-6
+            drivers: true
+            testworld: true
+            keep_build: true
+    env:
+      # Measured on macos-15 (3 vCPU / 7 GB, run 52733846442; and runs 51980815711, 52285878953):
+      # ./cmd/attnd took 637 s in one lane vs 730 s with 5 failures in two; ./internal/daemon dropped
+      # from 1,851 s in one lane to 979 s in two. Eighteen daemon shards queued at most two at a time
+      # with serial attn-* keep ./cmd/attnd in one lane and ./internal/daemon in two: 7 in group 1,
+      # 6 in group 2 beside attnsync (2.0 min), and 5 in group 3 beside drivers (0.5 min) and testworld (2.7 min).
+      ATTN_GO_TEST_SHARDS: '18'
+      ATTN_GO_TEST_MAX_JOBS: '2'
+      ATTN_GO_TEST_GOMAXPROCS: '2'
+      ATTN_GO_TEST_SERIAL_ATTN: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Take the build of an earlier night
+        uses: ./.github/actions/take-nightly-build
+        with:
+          job: rust-daemons-1
+
+      - uses: ./.github/actions/setup-rust-daemon
+
+      - uses: ./.github/actions/take-built-attnd
+
+      - uses: ./.github/actions/cache-attnd-linked
+
+      - name: Ensure the attn CLI
+        uses: ./.github/actions/cache-attn-cli
+        with:
+          out: ${{ runner.temp }}/attn-cli-out/attn
+          profile: debug
+
+      - name: Read bun pin
+        id: bun
+        run: echo "version=$(awk '/^bun / { print $2 }' .tool-versions)" >> "$GITHUB_OUTPUT"
+
+      # Tests of plugins pack them with bun.
+      - name: Set up bun
+        id: setup
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ steps.bun.outputs.version }}
+
+      - name: Test
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        run: |
+          job_args=()
+          for job in ${{ matrix.jobs }}; do job_args+=(--job "$job"); done
+          ./scripts/test-go.sh "${job_args[@]}"
+
+      - name: The Go tests that reach the Rust code through its drivers
+        if: "!cancelled() && steps.setup.outcome == 'success' && matrix.drivers"
+        run: ./scripts/test-go.sh --packages -count=1 -v ./internal/bridge ./internal/ptybackend
+
+      - name: The tests of the daemon in rust/attn-testworld
+        if: "!cancelled() && steps.setup.outcome == 'success' && matrix.testworld"
+        run: scripts/testworld.sh
+
+      - name: Notebook sync and home moves with attnsync
+        if: "!cancelled() && steps.setup.outcome == 'success' && matrix.attnsync"
+        run: scripts/test-attnsync.sh -v
+
+      - name: Upload test receipts
+        if: always()
+        uses: ./.github/actions/upload-test-receipts
+        with:
+          name: macos-daemon-${{ matrix.group }}
+
+      - name: Keep the build for the next night
+        if: "!cancelled() && matrix.keep_build"
+        uses: ./.github/actions/keep-nightly-build
+        with:
+          job: rust-daemons-1
+
+  crates:
+    name: Crates and CLI
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ${{ inputs.runner || 'macos-15' }}
+    # 2026-12-30 (run 52733846442): Crates 36.8 min (9.4 min was an unused attnd build) + CLI 1.7 min.
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Take the build of an earlier night
+        uses: ./.github/actions/take-nightly-build
+        with:
+          job: rust-crates
+
+      - id: setup
+        uses: ./.github/actions/setup-rust-daemon
+
+      - name: Feature check, rustfmt and clippy
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        run: make check-rust
+
+      # A test that hangs ends here, and the last line of this step names it: "has been running for over 60 seconds".
+      - name: Cargo test
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        timeout-minutes: 150
+        working-directory: rust
+        env:
+          RUST_TEST_THREADS: '16'
+        run: go tool test-history capture cargo -- --locked --no-fail-fast --workspace --exclude attn-testworld
+
+      - name: The Claude SDK corpus replayed on the Rust port
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        run: make test-rust-claude-sdk
+
+      - name: CLI fmt, clippy, and test
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        run: |
+          cargo fmt --manifest-path cli/Cargo.toml --all -- --check
+          cargo clippy --manifest-path cli/Cargo.toml --locked --all-targets -- -D warnings
+          cargo test --manifest-path cli/Cargo.toml --locked
+
+      - name: Upload test receipts
+        if: always()
+        uses: ./.github/actions/upload-test-receipts
+        with:
+          name: rust-crates-macos
+
+      - name: Keep the build for the next night
+        if: "!cancelled()"
+        uses: ./.github/actions/keep-nightly-build
+        with:
+          job: rust-crates
 
   native:
     name: Native
     permissions:
       actions: read
       contents: read
-    uses: ./.github/workflows/native.yml
-    with:
-      os: macos-15
-      runner: ${{ inputs.runner }}
+    runs-on: ${{ inputs.runner || 'macos-15' }}
+    # 2026-12-30 (run 52733846442): 30.0 min (41 min max on 2026-12-28, run 51742372168).
+    timeout-minutes: 100
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v4
 
-  rust:
-    name: Rust
-    permissions:
-      actions: read
-      contents: read
-    uses: ./.github/workflows/rust.yml
-    with:
-      os: macos-15
-      runner: ${{ inputs.runner }}
-      part: crates
+      - name: Report runner class
+        working-directory: .
+        run: ./scripts/ci-runner-class.sh
 
-  rust-daemon:
-    name: Rust daemon
-    needs: daemon-build
-    permissions:
-      actions: read
-      contents: read
-    uses: ./.github/workflows/rust.yml
-    with:
-      os: macos-15
-      runner: ${{ inputs.runner }}
-      part: daemon
+      - name: Take the build of an earlier night
+        uses: ./.github/actions/take-nightly-build
+        with:
+          job: native
 
-  attn-cli:
-    name: CLI
-    permissions:
-      contents: read
-    uses: ./.github/workflows/attn-cli.yml
-    with:
-      os: macos-15
-      runner: ${{ inputs.runner }}
+      - name: Set up runner
+        id: setup
+        uses: ./.github/actions/setup-native
 
-  app-acceptance-macos:
-    name: App acceptance macOS (native)
+      - name: Cargo clippy
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        run: cargo clippy --color never --locked --workspace --all-targets -- -D warnings
+
+      - name: Native policy checks
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        run: |
+          ../scripts/native-clippy-allows
+          ../scripts/native-color-policy
+          ../scripts/native-host-reads
+          ../scripts/native-test-key-labels
+          ../scripts/cargo-feature-drift native
+
+      - name: Cargo fmt
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        run: cargo fmt --all --check
+
+      - name: Cargo test
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        env:
+          RUST_TEST_THREADS: '16'
+        run: go tool test-history capture cargo -- --locked --no-fail-fast --workspace
+
+      - name: Cargo test attnd-linked
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        working-directory: rust/attnd-linked
+        env:
+          RUST_TEST_THREADS: '16'
+        run: go tool test-history capture cargo -- --locked --no-fail-fast --workspace
+
+      - name: Upload test receipts
+        if: always()
+        uses: ./.github/actions/upload-test-receipts
+        with:
+          name: native-macos
+
+      - name: Keep the build for the next night
+        if: "!cancelled()"
+        uses: ./.github/actions/keep-nightly-build
+        with:
+          job: native
+
+  app:
+    name: App and PTY upgrade
     needs: daemon-build
     permissions:
       actions: read
       contents: read
     runs-on: ${{ inputs.runner || 'macos-15' }}
-    # 2026-12-26: 9 min while attnd was the Go one (run 51903896642); attnd's own cold build took 846s on Linux.
-    timeout-minutes: 120
+    # 2026-12-30 (run 52733846442): App acceptance 26.8 min + PTY upgrade 4.7 min.
+    timeout-minutes: 150
     env:
       ATTN_INSTANCE: app-acceptance
       ATTN_HARNESS_INSTANCE: app-acceptance
       ATTN_HARNESS_PARK_VISIBLE_PX: '0'
+      ATTN_RUST_ATTND_PROFILE: debug
+      ATTN_RUST_CLI_PROFILE: debug
       SCENARIOS: native-terminal-core native-quick-capture native-browser native-browser-chromium
     steps:
       - name: Configure artifact directory
         run: echo "ATTN_REAL_APP_ARTIFACTS_DIR=$RUNNER_TEMP/attn-real-app-harness" >> "$GITHUB_ENV"
 
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Report runner class
         run: ./scripts/ci-runner-class.sh
@@ -126,7 +307,6 @@ jobs:
           job: app-acceptance
 
       - name: Build the App acceptance tree
-        id: build-app
         uses: ./.github/actions/build-app-acceptance
         with:
           instance: ${{ env.ATTN_INSTANCE }}
@@ -134,8 +314,37 @@ jobs:
       - name: Ensure the Rust library that Go's bridge links
         uses: ./.github/actions/cache-attnd-linked
 
-      # Rust daemon skips them: it has no attn-module-check, which took it 13 min to compile (2026-12-26, run 51980815711).
+      - name: Install macOS shell dependencies
+        run: brew install fish neovim
+
+      # The runner's display starts at 1024x768, below the 1000-point-tall windows
+      # scenarios ask for; Linux's Xvfb screen is 2560x1440.
+      - name: Make the macOS display tall enough for the scenarios' windows
+        run: swift scripts/ci-macos-display-mode.swift 1600 1200
+
+      - name: Set up Node.js
+        uses: ./.github/actions/setup-toolchains
+        with:
+          node: 'true'
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.24.0
+
+      - name: Install harness dependencies
+        run: pnpm --dir app install --frozen-lockfile
+
+      - name: Install the packaged app
+        run: make install-staged INSTANCE="${{ env.ATTN_INSTANCE }}"
+
+      - name: Provide the PTY host test variants
+        id: setup
+        run: echo "ATTN_TEST_PTY_HOST_VARIANTS=$(bash scripts/lib/rust-build-store.sh provide-variants pty-host/test-variants)" >> "$GITHUB_ENV"
+
+      # Daemon jobs skip them: they have no attn-module-check, which took 13 min to compile (2026-12-26, run 51980815711).
       - name: Module script check tests
+        if: "!cancelled() && steps.setup.outcome == 'success'"
         run: |
           app_name="$(./attn instance resolve --instance "$ATTN_INSTANCE" --field appName)"
           bin_dir="$PWD/native/target/staged/$app_name.app/Contents/MacOS"
@@ -143,24 +352,15 @@ jobs:
           ATTN_E2E_BIN="$bin_dir/attn" \
             ./scripts/test-go.sh --packages -run '^TestModules' -v ./internal/daemon
 
-      - name: Install the App acceptance tree
-        uses: ./.github/actions/install-app-acceptance
-        with:
-          instance: ${{ env.ATTN_INSTANCE }}
-          archive: ${{ steps.build-app.outputs.archive }}
-
       - name: Run the macOS-only scenarios
+        id: scenarios
+        if: "!cancelled() && steps.setup.outcome == 'success'"
         run: |
           scenario_args=(); for scenario in $SCENARIOS; do scenario_args+=(--scenario "$scenario"); done
           pnpm --dir app run real-app:serial-matrix -- "${scenario_args[@]}"
 
-      - name: Upload test receipts
-        if: always()
-        uses: ./.github/actions/upload-test-receipts
-        with:
-          name: app-acceptance-macos-native
-
       - name: Require executed macOS coverage
+        if: "!cancelled() && steps.scenarios.outcome == 'success'"
         run: |
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
@@ -190,6 +390,24 @@ jobs:
             fi
           done
 
+      - name: Clean instance before PTY upgrade
+        if: always()
+        run: ./attn instance clean "$ATTN_INSTANCE"
+
+      - name: PTY host fmt, clippy, and test
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        run: make check-pty-host
+
+      - name: Verify updates, the shared host's protocol and lifecycle, and its output on the daemon wire
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        run: env -u ATTN_INSTANCE -u ATTN_HARNESS_INSTANCE -u ATTN_HARNESS_PARK_VISIBLE_PX make test-pty-upgrade
+
+      - name: Upload test receipts
+        if: always()
+        uses: ./.github/actions/upload-test-receipts
+        with:
+          name: app-and-pty-upgrade-macos
+
       - name: Upload macOS acceptance evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -212,13 +430,9 @@ jobs:
         with:
           job: app-acceptance
 
-      - name: Clean instance
-        if: always()
-        run: ./attn instance clean "$ATTN_INSTANCE"
-
   full-macos:
     name: Full macOS run
-    needs: [daemon-build, pty-compatibility, native, rust, rust-daemon, attn-cli, app-acceptance-macos]
+    needs: [daemon-build, daemon, crates, native, app]
     if: always() && github.workflow != 'Release'
     permissions: {}
     runs-on: ubuntu-24.04

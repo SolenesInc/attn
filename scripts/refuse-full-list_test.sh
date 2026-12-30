@@ -29,7 +29,6 @@ refused scripts/test-go.sh
 refused scripts/test-go.sh --job daemon-1
 refused scripts/test-go.sh --packages -race ./internal/daemon
 refused scripts/test-go.sh --packages ./...
-refused scripts/rust-target-tests.sh --part 1/2
 refused scripts/landing-tests.sh rust
 refused scripts/landing-tests.sh --rust-crates attnd --unit 'cargo .'
 
