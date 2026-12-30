@@ -180,12 +180,9 @@ export type PendingDiscard = typeof PendingDiscard.Type
 
 export const SubmitFailure = Schema.Struct({
   kind: ChatFailureKindSchema,
-  text: Schema.String,
   details: Schema.optionalKey(Schema.String),
   limit: Schema.optionalKey(Schema.String),
-  model: Schema.optionalKey(Schema.String),
-  resets_at: Schema.optionalKey(Schema.Finite),
-  steps: Schema.Array(Schema.String),
+  resetsAt: Schema.optionalKey(Schema.Finite),
 })
 export type SubmitFailure = typeof SubmitFailure.Type
 
@@ -692,6 +689,7 @@ const ownerCases = {
     failure: Schema.optionalKey(SubmitFailure),
   },
   DismissedDraftRefusal: Sessioned,
+  DismissedAttachmentFailure: { ...Sessioned, id: Schema.String },
   LostWords: { ...Sessioned, requestId: Schema.String },
   RestedChatDraft: Sessioned,
   AnsweredChatDraftSave: {

@@ -13,7 +13,7 @@ import * as Subscription from '@effect/ui/Subscription'
 import { ScrollTarget, ScrollTo } from '@effect/ui/Virtualizer'
 import { ChatRefused, type ChatView } from 'attn-phone-core/chat/chat'
 import {
-  hidesCompactionReason,
+  hiddenCompactionNotices,
   pressFailure,
   refusedSendFailure,
   standingFailure,
@@ -474,7 +474,6 @@ const ChatLocal = Schema.Struct({
     Schema.Struct({
       target: StopTarget,
       status: Schema.Literals(['confirming', 'sent']),
-      since: Schema.optionalKey(Schema.Finite),
     }),
   ),
   refused: Schema.NullOr(
@@ -484,7 +483,6 @@ const ChatLocal = Schema.Struct({
     }),
   ),
   pressDetailsOpen: Schema.Boolean,
-  dismissedAttachment: Schema.NullOr(Schema.String),
   dismissedFailure: Schema.NullOr(Schema.String),
   dismissingFailure: Schema.Boolean,
   compacting: Schema.Boolean,
@@ -529,28 +527,33 @@ const laidOut = (view: ChatView, opened: ReadonlySet<string>, hiddenNotices?: Re
 
 const itemsOf = (view: ChatView, opened: ReadonlySet<string>) => laidOut(view, opened).items
 
-const hiddenNoticesIn = (view: ChatView | null, ctx: StandingContext): ReadonlySet<string> | undefined => {
-  if (view === null) return undefined
-  let hidden: Set<string> | undefined
-  for (const row of view.rows) {
-    if (row._tag === 'notice' && hidesCompactionReason(row, ctx)) {
-      hidden ??= new Set()
-      hidden.add(row.id)
-    }
-  }
-  return hidden
-}
+const standingContextOf = (
+  view: ChatView | null,
+  away: boolean,
+  home: Home | undefined,
+  session: QueueSession | undefined,
+  dismissedId: string | null,
+  now: number,
+): StandingContext => ({
+  rows: view?.rows ?? [],
+  status: away ? undefined : view?.state?.status,
+  sessionFailure:
+    away || view === null || view.status._tag === 'Opening' || session === undefined || !isFailed(session)
+      ? null
+      : session.failure,
+  hasSessionFailure: home !== undefined && home.api >= homeFailureApi,
+  dismissedId,
+  now,
+})
 
 const draftRefusalFailure = (draft: ChatDraft, now: number): PressFailure | undefined => {
   const { refused } = draft
   if (refused === null) return undefined
   switch (refused.kind) {
     case 'send':
-      return refusedSendFailure(refused.failure as never, refused.message, now)
+      return refusedSendFailure(refused.failure, refused.message, now)
     case 'go_back':
-      return refused.failure !== undefined && refused.failure.kind !== 'unknown'
-        ? refusedSendFailure(refused.failure as never, refused.message, now)
-        : pressFailure('Could not go back', refused.message)
+      return refusedSendFailure(refused.failure, refused.message, now, 'Could not go back')
     case 'attach':
       return pressFailure('Could not attach', refused.message)
     case 'clipboard':
@@ -1189,7 +1192,6 @@ export const ChatScreen = Native.component({
     stop: null,
     refused: null,
     pressDetailsOpen: false,
-    dismissedAttachment: null,
     dismissedFailure: null,
     dismissingFailure: false,
     compacting: false,
@@ -1216,6 +1218,10 @@ export const ChatScreen = Native.component({
     const home = $.reads.owner.homes.find((candidate) => candidate.pairing.id === props.pairingId)
     const session = sessionOf(home, props.sessionId)
     const clearPress = { refused: null, pressDetailsOpen: false }
+    const startPress = (changes: Partial<ChatLocal>) => {
+      const next = $.evolve({ ...clearPress, ...changes })
+      return draft.refused === null ? next : next.send(Owner, AppMessage.DismissedDraftRefusal(props))
+    }
     const away = lookOf(draft) !== null
     const latest = model.view?.state?.place
     const seen = model.view && viewAt(model.view, away)
@@ -1399,17 +1405,16 @@ export const ChatScreen = Native.component({
         return $.run(tell({ ask: 'unfold', rowIds: [message.rowId] }))
       case 'PressedChatFold': {
         const { key } = message
-        const standingRow =
-          seen === null || session === undefined
-            ? undefined
-            : standingFailure({
-                rows: seen.rows,
-                status: seen.state?.status,
-                sessionFailure: session.failure,
-                hasSessionFailure: home !== undefined && home.api >= homeFailureApi,
-                dismissedId: model.dismissedFailure,
-                now: Math.max(model.now, $.reads.owner.now),
-              })?.row
+        const standingRow = standingFailure(
+          standingContextOf(
+            seen,
+            away,
+            home,
+            session,
+            model.dismissedFailure,
+            Math.max(model.now, $.reads.owner.now),
+          ),
+        )?.row
         const staysAtEnd =
           standingRow !== undefined && key === standingRow && (model.atEnd || model.following)
         if (!model.opened.has(key)) {
@@ -1459,7 +1464,7 @@ export const ChatScreen = Native.component({
         return $.evolve({ toast: null })
       case 'PressedStopChat': {
         const target = model.view?.state?.stopTarget
-        return target === undefined || model.stop !== null
+        return target === undefined || model.stop !== null || model.view?.state?.stoppingSince !== undefined
           ? model
           : $.evolve({ stop: { target, status: 'confirming' as const } }).run(hideKeyboard)
       }
@@ -1469,11 +1474,9 @@ export const ChatScreen = Native.component({
         const { requestId } = message
         if (model.stop?.status !== 'confirming') return model
         const { target } = model.stop
-        const since = Math.max(model.now, $.reads.owner.now)
-        const next = $.evolve({ stop: { target, status: 'sent' as const, since }, ...clearPress })
+        return startPress({ stop: { target, status: 'sent' as const } })
           .run(StopChat.make({ ...props, requestId, target }))
           .send(Owner, AppMessage.StoppedChat({ ...props, requestId }))
-        return draft.refused === null ? next : next.send(Owner, AppMessage.DismissedDraftRefusal(props))
       }
       case 'SucceededStopChat':
         return model
@@ -1553,10 +1556,7 @@ export const ChatScreen = Native.component({
         return $.run(showStart)
       case 'PressedContinueChat': {
         if (model.continuing) return model
-        const next = $.evolve({ continuing: true, ...clearPress, ...toEnd(model) }).run(
-          ContinueChat.make(props),
-        )
-        return draft.refused === null ? next : next.send(Owner, AppMessage.DismissedDraftRefusal(props))
+        return startPress({ continuing: true, ...toEnd(model) }).run(ContinueChat.make(props))
       }
       case 'SucceededContinueChat':
         return $.evolve({ continuing: false })
@@ -1567,28 +1567,25 @@ export const ChatScreen = Native.component({
           pressDetailsOpen: false,
         })
       case 'PressedDismissFailure': {
-        if (model.dismissingFailure || seen === null || session === undefined) return model
-        const ctx: StandingContext = {
-          rows: seen.rows,
-          status: seen.state?.status,
-          sessionFailure: session.failure,
-          hasSessionFailure: home !== undefined && home.api >= homeFailureApi,
-          dismissedId: model.dismissedFailure,
-          now: Math.max(model.now, $.reads.owner.now),
-        }
-        const standing = standingFailure(ctx)
-        if (standing === undefined) return model
+        if (model.dismissingFailure || away || session === undefined) return model
         if (home !== undefined && home.api >= homeFailureApi) {
-          const next = $.evolve({ dismissingFailure: true, ...clearPress }).run(
+          if (!isFailed(session)) return model
+          return startPress({ dismissingFailure: true }).run(
             DismissFailure.make({ ...props, requestId: message.requestId }),
           )
-          return draft.refused === null ? next : next.send(Owner, AppMessage.DismissedDraftRefusal(props))
         }
-        const next = $.evolve({
-          dismissedFailure: standing.row ?? standing.kind,
-          ...clearPress,
-        })
-        return draft.refused === null ? next : next.send(Owner, AppMessage.DismissedDraftRefusal(props))
+        const standing = standingFailure(
+          standingContextOf(
+            seen,
+            away,
+            home,
+            session,
+            model.dismissedFailure,
+            Math.max(model.now, $.reads.owner.now),
+          ),
+        )
+        if (standing?.row === undefined) return model
+        return startPress({ dismissedFailure: standing.row })
       }
       case 'SucceededDismissFailure':
         return $.evolve({ dismissingFailure: false })
@@ -1599,11 +1596,10 @@ export const ChatScreen = Native.component({
           pressDetailsOpen: false,
         })
       case 'PressedCompactChat': {
-        if (model.compacting) return model
-        const next = $.evolve({ compacting: true, ...clearPress }).run(
+        if (model.compacting || away) return model
+        return startPress({ compacting: true }).run(
           CompactChat.make({ ...props, requestId: message.requestId }),
         )
-        return draft.refused === null ? next : next.send(Owner, AppMessage.DismissedDraftRefusal(props))
       }
       case 'SucceededCompactChat':
         return $.evolve({ compacting: false })
@@ -1620,10 +1616,10 @@ export const ChatScreen = Native.component({
         if (draft.refused !== null)
           return $.evolve({ pressDetailsOpen: false }).send(Owner, AppMessage.DismissedDraftRefusal(props))
         const attachment = chatDraftAttachmentFailure(draft)
-        return $.evolve({
-          pressDetailsOpen: false,
-          ...(attachment === undefined ? {} : { dismissedAttachment: attachment.id }),
-        })
+        const next = $.evolve({ pressDetailsOpen: false })
+        return attachment === undefined
+          ? next
+          : next.send(Owner, AppMessage.DismissedAttachmentFailure({ ...props, id: attachment.id }))
       }
       case 'SucceededReadRules': {
         const { answers, rules } = message
@@ -1720,14 +1716,12 @@ export const ChatScreen = Native.component({
         const { permission } = model
         if (!answers(permission, call)) return model
         const words = isWriting(permission) ? (permission.words[call] ?? '').trim() : ''
-        const next = $.evolve({
-          ...clearPress,
+        return startPress({
           permission: {
             ...permission,
             answering: { ...permission.answering, [call]: { status: 'sending' as const, choice } },
           },
         }).run(AnswerCall.make({ ...props, call, choice, patterns, words }))
-        return draft.refused === null ? next : next.send(Owner, AppMessage.DismissedDraftRefusal(props))
       }
       case 'SucceededAnswerCall':
         return model
@@ -1893,29 +1887,19 @@ export const ChatScreen = Native.component({
     const calls = local.view?.waiting.calls ?? []
     const now = Math.max(local.now, owner.now)
     const continues = !away && sends && !local.continuing && canContinue(view)
-    const failureContext: StandingContext = {
-      rows: view?.rows ?? [],
-      status: view?.state?.status,
-      sessionFailure: session.failure,
-      hasSessionFailure: home.api >= homeFailureApi,
-      dismissedId: local.dismissedFailure,
-      now,
-    }
-    const standingChatFailure =
-      !away && view?.state !== undefined ? standingFailure(failureContext) : undefined
+    const failureContext = standingContextOf(view, away, home, session, local.dismissedFailure, now)
+    const standingChatFailure = standingFailure(failureContext)
     const showStandingBar =
       standingChatFailure !== undefined &&
       (standingChatFailure.row === undefined || (!local.atEnd && !local.following))
-    const hiddenNotices = away ? undefined : hiddenNoticesIn(view, failureContext)
-    const attachmentFailure = chatDraftAttachmentFailure(draft)
-    const shownAttachmentFailure =
-      attachmentFailure !== undefined && attachmentFailure.id !== local.dismissedAttachment
-        ? attachmentFailure
-        : undefined
+    const hiddenNotices = hiddenCompactionNotices(view?.rows ?? [], standingChatFailure)
     const pressBar: PressFailure | undefined =
-      local.refused ?? draftRefusalFailure(draft, now) ?? shownAttachmentFailure
+      local.refused ?? draftRefusalFailure(draft, now) ?? chatDraftAttachmentFailure(draft)
     const unconfirmedNote = draftNote(draft, home.pairing.homeName)
-    const stopping = local.stop?.status === 'sent'
+    const stopping =
+      state !== undefined &&
+      state.status !== 'idle' &&
+      (state.stoppingSince !== undefined || local.stop?.status === 'sent')
     const words = fieldWords(draft)
     const activeFiles = draft.look?.edits
       ? draft.files.filter((file) => file.status !== 'ready')
@@ -2031,12 +2015,14 @@ export const ChatScreen = Native.component({
                       })
                       .children(
                         Spinner(h, palette, 12),
-                        local.stop?.since === undefined
-                          ? h.text.style({ fontSize: 13, color: palette.muted }).children('Stopping')
-                          : Elapsed(h, {
-                              key: `stopping/${local.stop.since}`,
-                              props: { said: 'Stopping', since: local.stop.since, color: palette.muted },
-                            }),
+                        Elapsed(h, {
+                          key: 'stopping',
+                          props: {
+                            said: 'Stopping',
+                            since: state?.stoppingSince ?? null,
+                            color: palette.muted,
+                          },
+                        }),
                       )
                   : null,
                 showStandingBar

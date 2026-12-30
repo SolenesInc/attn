@@ -4142,6 +4142,235 @@ describe('chat failure banner and waiting messages', () => {
           yield* w.press(testId('chat-failure-dismiss'))
           yield* w.expect(testId('chat-failure-card')).toBeAbsent()
           yield* w.expect(testId('chat-failure-line')).toExist()
+          yield* w.showChat(chatOf(rows, working(2)))
+          yield* w.showChat(chatOf([...rows, failedEnd]))
+          yield* w.expect(testId('chat-failure-card')).toExist()
+        }),
+      ),
+  )
+
+  it.effect(
+    'times Stopping from the press clock and reflects ChatState.stoppingSince from another device',
+    () =>
+      phone({ pairings: [personal] }, (w) =>
+        Effect.gen(function* () {
+          const busy: QueueSession = { ...ordinary, state: 'working' }
+          yield* w.home(personal).welcome(homeFailureApi)
+          yield* w.home(personal).sessions([busy])
+          yield* w.press(Locator.text(busy.title))
+          const rows = [asked('u', 'Keep going')]
+          yield* shows(w, chatOf(rows, working(1)))
+
+          yield* TestClock.adjust('317 seconds')
+          yield* confirmStop(w)
+          yield* TestClock.adjust('1 second')
+          yield* w.expect(testId('chat-stopping')).toExist()
+          yield* sees(w, 'Stopping for 1s')
+          yield* lacks(w, 'Stopping for 18s')
+          yield* w.answer(stopSent(w), undefined)
+
+          yield* w.press(button('Back'))
+          yield* w.press(Locator.text(busy.title))
+          const stoppingSince = now + 5 * 60_000 + 18_000 - 7_000
+          yield* shows(
+            w,
+            chatOf(rows, {
+              state: { status: 'working', ...working(1).state, stoppingSince },
+            }),
+          )
+          yield* TestClock.adjust('1 second')
+          yield* w.expect(testId('chat-stopping')).toExist()
+          yield* sees(w, 'Stopping for 8s')
+          yield* w.expect(button('Stopping')).toExist()
+          yield* w.expect(button('Stop')).toBeAbsent()
+        }),
+      ),
+  )
+
+  it.effect(
+    'shows and dismisses storage_failed while timeline status is working or unreadable with no state',
+    () =>
+      phone({ pairings: [personal] }, (w) =>
+        Effect.gen(function* () {
+          yield* w.home(personal).welcome(homeFailureApi)
+          yield* w.home(personal).sessions([failedSession('storage_failed')])
+          yield* w.press(Locator.text(ordinary.title))
+
+          yield* shows(w, chatOf([asked('u', 'Write it')], working(1)))
+          yield* w.expect(testId('chat-failure-bar')).toExist()
+          yield* sees(w, 'attn could not read or save this chat')
+          yield* w.press(testId('chat-failure-bar-dismiss'))
+          const firstDismiss = w.take('chat', ({ asked }) => asked === 'dismissFailure')
+          yield* w.answer(firstDismiss, undefined)
+
+          yield* w.showChat({
+            status: { _tag: 'Unserved', reason: 'Could not open log' },
+            rows: [],
+            older: { more: false, reading: false },
+            unfolded: new Map(),
+            waiting: { calls: [], known: true },
+          })
+          yield* w.expect(testId('chat-failure-bar')).toExist()
+          yield* w.press(testId('chat-failure-bar-dismiss'))
+          const secondDismiss = w.take('chat', ({ asked }) => asked === 'dismissFailure')
+          yield* w.answer(secondDismiss, undefined)
+        }),
+      ),
+  )
+
+  it.effect('keeps Dismiss on a folded expired rate_limited line while the chat still has its mark', () =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        const failed = failedSession('rate_limited')
+        yield* w.home(personal).welcome(homeFailureApi)
+        yield* w.home(personal).sessions([failed])
+        yield* w.press(Locator.text(failed.title))
+        const expiredEnd: ChatRow = {
+          _tag: 'end',
+          id: 'end/expired',
+          entry: 2,
+          outcome: 'failed',
+          failure: {
+            kind: 'rate_limited',
+            text: 'Limit reached',
+            limit: 'Five-hour limit',
+            resets_at: now / 1000 - 60,
+            steps: [],
+          },
+        }
+        yield* shows(w, chatOf([asked('u', 'Go'), expiredEnd]))
+        yield* w.expect(testId('chat-failure-card')).toBeAbsent()
+        yield* w.expect(testId('chat-failure-line')).toExist()
+        yield* w.expect(testId('chat-failure-dismiss')).toExist()
+        yield* w.press(testId('chat-failure-dismiss'))
+        const dismiss = w.take('chat', ({ asked }) => asked === 'dismissFailure')
+        yield* w.answer(dismiss, undefined)
+        yield* w.home(personal).sessions([{ ...failed, failure: null }])
+        yield* w.expect(testId('chat-failure-dismiss')).toBeAbsent()
+      }),
+    ),
+  )
+
+  it.effect('folds failures and hides standing bars when viewing an earlier branch', () =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        const failed = failedSession('context_full')
+        yield* w.home(personal).welcome(homeFailureApi)
+        yield* w.home(personal).sessions([failed])
+        yield* w.press(Locator.text(failed.title))
+        const placeAt = (entry: number, after: number, text: string): TreePlace => ({
+          entry,
+          after,
+          said: text,
+          pictures: 0,
+          added: 0,
+          removed: 0,
+          goesOn: true,
+          whyNot: '',
+        })
+        const tree = treeOf([placeAt(1, 0, 'Root'), placeAt(2, 1, 'Old branch'), placeAt(4, 1, 'Live')])
+        const oldEnd: ChatRow = {
+          _tag: 'end',
+          id: 'end/old-branch',
+          entry: 3,
+          outcome: 'failed',
+          failure: { kind: 'context_full', text: 'Full', steps: [] },
+        }
+        const liveEnd: ChatRow = {
+          _tag: 'end',
+          id: 'end/live',
+          entry: 5,
+          outcome: 'failed',
+          failure: { kind: 'context_full', text: 'Full', steps: [] },
+        }
+        const state = { status: 'idle' as const, place: 4, branches: 2, writesNotes: false }
+        const live = chatOf(
+          [asked('u1', 'Root'), asked('u4', 'Live', { entry: 4, versions: [2, 4] }), liveEnd],
+          {
+            state,
+            tree,
+          },
+        )
+        yield* shows(w, live)
+        yield* w.expect(testId('chat-failure-card')).toExist()
+        yield* w.expect(testId('chat-failure-compact')).toExist()
+
+        yield* w.press(button('Previous version'))
+        yield* w.showChat({
+          ...live,
+          looked: {
+            place: 2,
+            rows: [asked('u1', 'Root'), asked('u2', 'Old branch', { entry: 2, versions: [2, 4] }), oldEnd],
+            older: { more: false, reading: false },
+          },
+        })
+        yield* w.expect(testId('chat-failure-card')).toBeAbsent()
+        yield* w.expect(testId('chat-failure-bar')).toBeAbsent()
+        yield* w.expect(testId('chat-failure-compact')).toBeAbsent()
+        yield* w.expect(testId('chat-failure-dismiss')).toBeAbsent()
+        yield* w.expect(testId('chat-failure-line')).toExist()
+      }),
+    ),
+  )
+
+  it.effect(
+    'shows a second failed attachment after dismissing the first and re-shows a retried failed attachment',
+    () =>
+      phone({ pairings: [personal] }, (w) =>
+        Effect.gen(function* () {
+          yield* w.home(personal).welcome(homeFailureApi)
+          yield* w.home(personal).drafts()
+          yield* w.home(personal).sessions([ordinary])
+          yield* w.press(Locator.text(ordinary.title))
+          yield* shows(w, chatOf([settled('t')]))
+
+          yield* w.press(testId('chat-attach'))
+          yield* w.press(button('Photo Library'))
+          yield* w.answer(
+            w.take('pickAttachments', (call) => call.source === 'photos' && call.mode === 'chat'),
+            [
+              {
+                name: 'p1.jpg',
+                uri: 'file:///cache/attn-files/uploads/p1.jpg',
+                path: 'p1.jpg',
+                size: 1000,
+                mediaType: 'image/jpeg',
+                isImage: true,
+                width: 800,
+                height: 600,
+              },
+              {
+                name: 'p2.jpg',
+                uri: 'file:///cache/attn-files/uploads/p2.jpg',
+                path: 'p2.jpg',
+                size: 1000,
+                mediaType: 'image/jpeg',
+                isImage: true,
+                width: 800,
+                height: 600,
+              },
+            ],
+          )
+          const [firstUp, secondUp] = w.uploads()
+          yield* firstUp!.fail('first dropped', false)
+          yield* sees(w, 'Could not attach the picture')
+          yield* w.press(testId('chat-press-bar-dismiss'))
+          yield* w.expect(testId('chat-press-bar')).toBeAbsent()
+
+          yield* secondUp!.fail('second dropped', false)
+          yield* w.expect(testId('chat-press-bar')).toExist()
+          yield* w.press(testId('chat-press-bar-details-toggle'))
+          yield* sees(w, 'second dropped')
+          yield* w.press(testId('chat-press-bar-dismiss'))
+          yield* w.expect(testId('chat-press-bar')).toBeAbsent()
+
+          yield* w.press(button('Retry p1.jpg'))
+          const retried = w.uploads().at(-1)!
+          assert.strictEqual(retried.attachmentId, firstUp!.attachmentId)
+          yield* retried.fail('still offline', false)
+          yield* w.expect(testId('chat-press-bar')).toExist()
+          yield* w.press(testId('chat-press-bar-details-toggle'))
+          yield* sees(w, 'still offline')
         }),
       ),
   )

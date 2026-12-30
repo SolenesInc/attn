@@ -706,7 +706,7 @@ const Ended = (h: H, shown: Shown, row: ChatEndRow) => {
   }
   const open = shown.opened.has(row.id)
   return failure.isOver
-    ? FailureLine(h, palette, failure, { key: row.id, open })
+    ? FailureLine(h, palette, failure, { key: row.id, open, dismissing: shown.dismissingFailure })
     : FailureCard(h, palette, failure, {
         key: row.id,
         open,

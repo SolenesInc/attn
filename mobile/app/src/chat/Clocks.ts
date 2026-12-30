@@ -9,12 +9,16 @@ const ElapsedMessage = UiSchema.TaggedEnum({ Ticked: { now: Schema.Finite } })
 
 export const Elapsed = Native.component({
   name: 'Elapsed',
-  props: Schema.Struct({ said: Schema.String, since: Schema.Finite, color: Schema.String }),
-  model: Schema.NullOr(Schema.Finite),
+  props: Schema.Struct({
+    said: Schema.String,
+    since: Schema.NullOr(Schema.Finite),
+    color: Schema.String,
+  }),
+  model: Schema.Struct({ started: Schema.NullOr(Schema.Finite), now: Schema.NullOr(Schema.Finite) }),
   message: ElapsedMessage,
 }).make({
-  init: () => null,
-  update: { Ticked: (_, { now }) => now },
+  init: () => ({ started: null, now: null }),
+  update: { Ticked: ($, { now }) => ({ started: $.model.started ?? now, now }) },
   subscriptions: () => [
     Subscription.make(
       'elapsed',
@@ -24,10 +28,12 @@ export const Elapsed = Native.component({
       ),
     ),
   ],
-  view: (h, now) =>
-    h.text
+  view: (h, { started, now }) => {
+    const since = h.props.since ?? started
+    return h.text
       .style({ fontSize: 14, color: h.props.color, fontVariant: ['tabular-nums'] })
-      .children(now === null ? h.props.said : `${h.props.said} for ${elapsed(now - h.props.since)}`),
+      .children(now === null || since === null ? h.props.said : `${h.props.said} for ${elapsed(now - since)}`)
+  },
 })
 
 const FlashMessage = UiSchema.TaggedEnum({ Flashed: {}, ChangedReduceMotion: { reduced: Schema.Boolean } })

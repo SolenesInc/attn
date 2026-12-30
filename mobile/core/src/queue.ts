@@ -5,7 +5,7 @@ import type {
 } from './homeGateway/generated'
 import { Schema } from 'effect'
 import { PhoneAsk } from './asks/ask'
-import { failureKind, failureKinds } from './chat/failure'
+import { failureKinds } from './chat/failure'
 import { GardenSeed } from './garden/seed'
 import { Pairing } from './pairing'
 
@@ -210,7 +210,7 @@ export const fromHomeGatewaySession = (session: HomeGatewaySession): QueueSessio
   unread: session.unread ?? 0,
   running: session.running ?? 0,
   workerOf: session.worker_of ?? null,
-  failure: session.failure === undefined ? null : failureKind(session.failure),
+  failure: session.failure ?? null,
 })
 
 const isPushRole = (role: string): role is PushRole => (pushRoles as ReadonlyArray<string>).includes(role)

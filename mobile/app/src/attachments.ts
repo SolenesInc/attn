@@ -35,10 +35,12 @@ export const isChatDraftUploading = (draft: Pick<ChatDraft, 'pendingPictures' | 
 export const chatDraftAttachmentFailure = (
   draft: Pick<ChatDraft, 'pendingPictures' | 'files'>,
 ): ({ readonly id: string } & PressFailure) | undefined => {
-  const picture = draft.pendingPictures.find((item) => item.status === 'failed' && item.error)
+  const picture = draft.pendingPictures.find(
+    (item) => item.status === 'failed' && item.error && !item.errorDismissed,
+  )
   if (picture !== undefined)
     return { id: picture.id, ...pressFailure('Could not attach the picture', picture.error ?? undefined) }
-  const file = draft.files.find((item) => item.status === 'failed' && item.error)
+  const file = draft.files.find((item) => item.status === 'failed' && item.error && !item.errorDismissed)
   if (file !== undefined)
     return { id: file.id, ...pressFailure(`Could not attach ${file.name}`, file.error ?? undefined) }
   return undefined

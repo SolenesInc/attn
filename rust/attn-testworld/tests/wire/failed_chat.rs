@@ -93,10 +93,11 @@ fn a_phone_sees_a_failed_chat_dismisses_it_and_reads_structured_send_refusals() 
     let answered = app.await_state_after(&working, rests_well);
 
     let phone = w.phone(&app);
-    let old = w.phone_of_api(&app, 57);
 
     app.say_to_chat(&chat, "noCredit");
     let failed = app.await_state_after(&answered, |session| session.failure.is_some());
+
+    let old = w.phone_of_api(&app, 57);
 
     let session_in = |event: &Value| -> Option<Value> {
         event["sessions"]
