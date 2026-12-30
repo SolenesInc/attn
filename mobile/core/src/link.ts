@@ -55,6 +55,7 @@ export const homeCommentsApi = 48
 export const homeSessionFilesApi = 49
 export const homeShareApi = 51
 export const homeAttachmentsApi = 54
+export const homeFailureApi = 58
 const firstRetryMs = 100
 const maxRetryMs = 10_000
 

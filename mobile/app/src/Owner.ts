@@ -43,11 +43,13 @@ import {
   type PlaceFiles,
   type Summary,
 } from 'attn-phone-core/chat/look'
+import { failureKind } from 'attn-phone-core/chat/failure'
 import { fromBase64, toBase64 } from 'attn-phone-core/bytes'
 import { fromHomeGatewaySeed, type GardenSeed } from 'attn-phone-core/garden/seed'
 import { stillOf } from 'attn-phone-core/gif'
 import type {
   HomeGatewayChatDraft,
+  HomeGatewayChatFailure,
   HomeGatewaySessionsClosedResult,
 } from 'attn-phone-core/homeGateway/generated'
 import { WaitAction, waitKey, endedWaitShownMs, type WaitRequest } from 'attn-phone-core/garden/wait'
@@ -138,6 +140,7 @@ import {
   type ImageState,
   type LookedUp,
   type SlugLookedUp,
+  type SubmitFailure,
   type NoteDraft,
   type OpenSession,
   type PendingDiscard,
@@ -829,6 +832,19 @@ export class SendPrompt extends Command.Service<SendPrompt>()('attn/SendPrompt',
   )
 }
 
+const submitFailureOf = (failure: HomeGatewayChatFailure | undefined): SubmitFailure | undefined =>
+  failure === undefined
+    ? undefined
+    : {
+        kind: failureKind(failure.kind),
+        text: failure.text,
+        ...(failure.details === undefined ? {} : { details: failure.details }),
+        ...(failure.limit === undefined ? {} : { limit: failure.limit }),
+        ...(failure.model === undefined ? {} : { model: failure.model }),
+        ...(failure.resets_at === undefined ? {} : { resets_at: failure.resets_at }),
+        steps: failure.steps.map(String),
+      }
+
 export class SendWords extends Command.Service<SendWords>()('attn/SendWords', {
   args: {
     pairingId: Schema.String,
@@ -848,7 +864,8 @@ export class SendWords extends Command.Service<SendWords>()('attn/SendWords', {
       const phone = yield* Phone
       return ({ pairingId, sessionId, requestId, text, pictures, afterTurn, place, summary, restores }) => {
         const sent = { pairingId, sessionId, requestId }
-        const refused = (message: string) => OwnerMessage.RefusedWords({ ...sent, message })
+        const refused = (message: string, failure?: SubmitFailure) =>
+          OwnerMessage.RefusedWords({ ...sent, message, ...(failure === undefined ? {} : { failure }) })
         const command = {
           cmd: 'submit_prompt',
           session_id: sessionId,
@@ -865,7 +882,7 @@ export class SendWords extends Command.Service<SendWords>()('attn/SendWords', {
               if (reply.event !== 'submit_result') return refused(replyFailure(reply.event))
               return reply.delivered
                 ? OwnerMessage.DeliveredWords(sent)
-                : refused(reply.message || 'Not sent.')
+                : refused(reply.message || 'Not sent.', submitFailureOf(reply.failure))
             },
             onFailure: () => OwnerMessage.LostWords(sent),
           }),
@@ -1026,7 +1043,11 @@ const givenBack = (draft: ChatDraft, { requestId, messages, stayed }: Returned):
   const back =
     stayed === undefined
       ? withMessagesAhead(draft, messages)
-      : { ...stayedAt(draft, requestId, messages), note: stayed, departed: null }
+      : {
+          ...stayedAt(draft, requestId, messages),
+          refused: { kind: 'go_back' as const, message: stayed },
+          departed: null,
+        }
   const inDraft = messages.length - (back.look !== draft.look && back.look?.edits ? 1 : 0)
   return { ...back, returned: draft.returned + inDraft }
 }
@@ -2293,7 +2314,7 @@ export const Owner = Native.component({
       if (!home || home.api < homeAttachmentsApi) return $.model
       if (target.kind === 'chat') {
         const open = { pairingId: target.pairingId, sessionId: target.sessionId }
-        const { chatDrafts } = changedDraft($.model, open, (draft) => ({ ...draft, note: '' }))
+        const { chatDrafts } = changedDraft($.model, open, (draft) => ({ ...draft, refused: null }))
         return $.evolve({ attachSheet: target, chatDrafts }).run(hideKeyboard)
       }
       const key = askKey(target.pairingId, target.askId)
@@ -2311,7 +2332,10 @@ export const Owner = Native.component({
     FailedPickAttachments: ($, { target, message }) => {
       if (target.kind === 'chat') {
         const open = { pairingId: target.pairingId, sessionId: target.sessionId }
-        const { chatDrafts } = changedDraft($.model, open, (draft) => ({ ...draft, note: message }))
+        const { chatDrafts } = changedDraft($.model, open, (draft) => ({
+          ...draft,
+          refused: { kind: 'attach' as const, message },
+        }))
         return $.evolve({ chatDrafts })
       }
       const key = askKey(target.pairingId, target.askId)
@@ -2329,7 +2353,10 @@ export const Owner = Native.component({
         const emptyNote = 'No image on the clipboard.'
         if (target.kind === 'chat') {
           const open = { pairingId: target.pairingId, sessionId: target.sessionId }
-          const { chatDrafts } = changedDraft($.model, open, (draft) => ({ ...draft, note: emptyNote }))
+          const { chatDrafts } = changedDraft($.model, open, (draft) => ({
+            ...draft,
+            refused: { kind: 'clipboard' as const, message: emptyNote },
+          }))
           return $.evolve({ chatDrafts })
         }
         const key = askKey(target.pairingId, target.askId)
@@ -2384,7 +2411,7 @@ export const Owner = Native.component({
           }
           return {
             ...draft,
-            note: '',
+            refused: null,
             pendingPictures,
             ...(addedImage
               ? editing
@@ -2788,7 +2815,7 @@ export const Owner = Native.component({
       }
       const { chatDrafts } = changedDraft($.model, open, (draft) => ({
         ...draft,
-        note: '',
+        refused: null,
         pendingPictures: draft.pendingPictures.map((item) =>
           item.id === id ? { ...item, id: nextId, status: 'uploading', progress: 0, error: null } : item,
         ),
@@ -2843,7 +2870,7 @@ export const Owner = Native.component({
       }
       const { chatDrafts } = changedDraft($.model, open, (draft) => ({
         ...draft,
-        note: '',
+        refused: null,
         files: draft.files.map((item) =>
           item.id === id
             ? {
@@ -3340,7 +3367,7 @@ export const Owner = Native.component({
               departed: { requestId, look, latest },
               departures: [...draft.departures, requestId],
             }),
-        note: '',
+        refused: null,
         sending,
       }))
       return $.evolve({ chatDrafts }).run(sendWords(open, sending), ...commands)
@@ -3349,7 +3376,7 @@ export const Owner = Native.component({
       const { chatDrafts, commands } = changedDraft($.model, open, (draft) => {
         if (draft.sending !== null || draft.departed !== null) return draft
         const merged = mergeEditsIntoMain(draft)
-        return { ...merged, look, note: '' }
+        return { ...merged, look, refused: null }
       })
       const files = askingFiles($.model.homes, chatDrafts, open.pairingId)
       return $.evolve({ chatDrafts: files.chatDrafts }).run(...commands, ...files.asks)
@@ -3422,19 +3449,25 @@ export const Owner = Native.component({
       })
       return $.evolve({ chatDrafts }).run(...commands, ...cleanupPaths.map(removeUploadCommand))
     },
-    RefusedWords: ($, { requestId, message, ...open }) => {
-      const { chatDrafts, commands } = changedDraft($.model, open, (draft) =>
-        draft.sending?.requestId === requestId
-          ? {
-              ...stayedAt(draft, requestId, [draft.sending]),
-              note: message,
-              sending: null,
-              departures: draft.departures.filter((asked) => asked !== requestId),
-            }
-          : draft,
-      )
+    RefusedWords: ($, { requestId, message, failure, ...open }) => {
+      const { chatDrafts, commands } = changedDraft($.model, open, (draft) => {
+        if (draft.sending?.requestId !== requestId) return draft
+        const kind = draft.departed?.requestId === requestId ? ('go_back' as const) : ('send' as const)
+        return {
+          ...stayedAt(draft, requestId, [draft.sending]),
+          refused: { kind, message, ...(failure === undefined ? {} : { failure }) },
+          sending: null,
+          departures: draft.departures.filter((asked) => asked !== requestId),
+        }
+      })
       const files = askingFiles($.model.homes, chatDrafts, open.pairingId)
       return $.evolve({ chatDrafts: files.chatDrafts }).run(...commands, ...files.asks)
+    },
+    DismissedDraftRefusal: ($, open) => {
+      const { chatDrafts, commands } = changedDraft($.model, open, (draft) =>
+        draft.refused === null ? draft : { ...draft, refused: null },
+      )
+      return $.evolve({ chatDrafts }).run(...commands)
     },
     LostWords: ($, { requestId, ...open }) => {
       const { chatDrafts, commands } = changedDraft($.model, open, (draft) =>

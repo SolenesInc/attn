@@ -84,6 +84,7 @@ export type Chat = {
   readonly answer: (call: string, answer: ChatAnswer) => Promise<void>
   readonly stop: (target: HomeGatewayChatStopTarget, requestId: string) => Promise<void>
   readonly continue: () => Promise<void>
+  readonly dismissFailure: (requestId: string) => Promise<void>
   /** Reads the branch to a place, until the user looks elsewhere or, with null, at the latest place again. */
   readonly look: (place: number | null) => void
   readonly readTree: () => void
@@ -545,6 +546,7 @@ export const newChat = (sessionId: string, changed: () => void): Chat => {
     answer: (call, answer) => ask({ cmd: 'chat_approve', call, ...answer }).finally(refreshWaits),
     stop: (target, requestId) => ask({ cmd: 'chat_stop', target }, requestId),
     continue: () => ask({ cmd: 'chat_continue' }),
+    dismissFailure: (requestId) => ask({ cmd: 'chat_dismiss_failure' }, requestId),
     look: (place) => {
       if ((look?.place ?? null) === place) return
       look = place === null ? undefined : { place, reading: undefined, failed: undefined }

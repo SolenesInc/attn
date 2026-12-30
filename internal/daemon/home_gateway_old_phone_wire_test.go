@@ -140,6 +140,7 @@ var oldPhoneSteps = []oldPhoneStep{
 	{57, `{"cmd":"share_send","share_id":"6f9619ff-8b86-4d01-b42d-00cf4fc964fd","session_id":"$session","text":"What is this?","file_ids":[],"module":"answers","request_id":"share-send-module"}`, []string{"share_send_result"}},
 	{52, `{"cmd":"garden_search","search":"nothing-is-named-this","request_id":"garden-search"}`, []string{"garden_search_result"}},
 	{54, `{"cmd":"chat_file_bring","session_id":"$session","attachment_id":"6f9619ff-8b86-4d01-b42d-00cf4fc964fb","request_id":"chat-file-bring"}`, []string{"chat_file_bring_result"}},
+	{58, `{"cmd":"chat_dismiss_failure","session_id":"$session","request_id":"chat-dismiss-failure"}`, []string{"chat_result"}},
 	{13, `{"cmd":"plant_seed_from_the_future","request_id":"future"}`, []string{"unserved"}},
 }
 

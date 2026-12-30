@@ -1,5 +1,6 @@
 import { Animation, Pressable } from '@effect/ui-native/kit'
 import { linkedSurfaces, parseMarkdown, type Parsed } from 'attn-phone-core/asks/markdown'
+import { failureOfRow, type StandingContext } from 'attn-phone-core/chat/failure'
 import type { ChatItem } from 'attn-phone-core/chat/items'
 import { askOfCard, foldKey, isCompaction } from 'attn-phone-core/chat/items'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
@@ -21,14 +22,12 @@ import {
   clockTime,
   counted,
   dayName,
-  endedWithout,
   heldBack,
   thoughtPreview,
   took,
   waitingFor,
   workDone,
   workedFor,
-  type Agent,
 } from 'attn-phone-core/chat/words'
 import { withBroughtNames } from 'attn-phone-core/files'
 import type { ChatTree } from 'attn-phone-core/chat/tree'
@@ -44,6 +43,7 @@ import { AppMessage, type HeldRule, type OpenSession } from '../model'
 import { monospace } from '../monospace'
 import type { ChatPalette, H } from '../ui'
 import { Elapsed } from './Clocks'
+import { FailureCard, FailureLine } from './Failure'
 import { Fade, Icon, Spinner, StateMark, turning, type ChatIcon } from './Marks'
 import { messageImageShown, type MessageImageStates } from './MessageImages'
 import { SaidWithChips, SentPictures, sentSize, type PictureStates } from './Pictures'
@@ -53,13 +53,16 @@ export type Revoke = { readonly status: 'sending' } | { readonly status: 'failed
 
 export type Shown = {
   readonly open: OpenSession
-  readonly agent: Agent
   readonly palette: ChatPalette
   readonly diagram: MarkdownContext['diagram']
   readonly mention: ShowMention
   readonly mentions: MentionIndex
   readonly files: ListedFiles | undefined
   readonly state: ChatState | undefined
+  readonly failureContext: StandingContext
+  readonly canAct: boolean
+  readonly dismissingFailure: boolean
+  readonly compacting: boolean
   readonly waits: boolean
   readonly ringed: string | undefined
   readonly now: number
@@ -690,21 +693,27 @@ const Aside = (h: H, palette: ChatPalette, text: string) =>
 
 const Ended = (h: H, shown: Shown, row: ChatEndRow) => {
   const { palette } = shown
-  const details = row.failure?.details
-  const said = h.text
-    .prop('testID', 'chat-end')
-    .style({ flexShrink: 1, fontSize: 14, lineHeight: 20, color: palette.approval })
-    .children(endedWithout(row, shown.agent, shown.now))
-  if (details === undefined) return h.view.style({ paddingTop: 10 }).children(said)
+  const failure = failureOfRow(row, shown.failureContext)
+  if (failure === undefined) {
+    return h.view
+      .style({ paddingTop: 10 })
+      .children(
+        h.text
+          .prop('testID', 'chat-end')
+          .style({ flexShrink: 1, fontSize: 14, lineHeight: 20, color: palette.approval })
+          .children('Stopped before it answered'),
+      )
+  }
   const open = shown.opened.has(row.id)
-  return h.view.style({ paddingTop: 10 }).children(
-    Pressable(h, { onPress: AppMessage.PressedChatFold({ key: row.id }), props: { pressedStyle } })
-      .prop('accessibilityRole', 'button')
-      .prop('accessibilityState', { expanded: open })
-      .style(lineLook)
-      .children(said, Chevron(h, palette, open)),
-    open ? Aside(h, palette, details) : null,
-  )
+  return failure.isOver
+    ? FailureLine(h, palette, failure, { key: row.id, open })
+    : FailureCard(h, palette, failure, {
+        key: row.id,
+        open,
+        canAct: shown.canAct,
+        dismissing: shown.dismissingFailure,
+        compacting: shown.compacting,
+      })
 }
 
 const Handed = (h: H, palette: ChatPalette, item: Extract<ChatItem, { readonly kind: 'handed' }>) =>

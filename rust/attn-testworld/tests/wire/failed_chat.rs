@@ -1,6 +1,7 @@
 use attn_protocol::Session;
 use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
 use attn_testworld::{App, World, queried_session};
+use serde_json::{Value, json};
 
 fn rests_at_a_limit(session: &Session) -> bool {
     session.state == STATE_IDLE && session.failure.as_deref() == Some("rate_limited")
@@ -80,4 +81,92 @@ fn a_dismissed_failure_stays_closed_after_a_restart_and_the_next_message_goes_on
     app.say_to_chat(&chat, "again");
     let working = app.await_session(&chat, |session| session.state == STATE_WORKING);
     app.await_state_after(&working, rests_well);
+}
+
+#[test]
+fn a_phone_sees_a_failed_chat_dismisses_it_and_reads_structured_send_refusals() {
+    let mut w = World::with_cloud_and_attnx_providers();
+    let app = w.app();
+    let chat = w.attnx_chat(&app);
+    app.say_to_chat(&chat, "first");
+    let working = app.await_session(&chat, |session| session.state == STATE_WORKING);
+    let answered = app.await_state_after(&working, rests_well);
+
+    let phone = w.phone(&app);
+    let old = w.phone_of_api(&app, 57);
+
+    app.say_to_chat(&chat, "noCredit");
+    let failed = app.await_state_after(&answered, |session| session.failure.is_some());
+
+    let session_in = |event: &Value| -> Option<Value> {
+        event["sessions"]
+            .as_array()?
+            .iter()
+            .find(|s| s["id"] == chat)
+            .cloned()
+    };
+
+    phone.await_event("sessions", |event| {
+        session_in(event).is_some_and(|s| s["failure"] == "no_credit")
+    });
+    old.await_event("sessions", |event| {
+        session_in(event).is_some_and(|s| s["state"] == STATE_IDLE && s.get("failure").is_none())
+    });
+
+    let dismissed = phone.request(
+        &json!({
+            "cmd": "chat_dismiss_failure",
+            "session_id": chat,
+            "request_id": "dismiss-1"
+        }),
+        "chat_result",
+        "dismiss-1",
+    );
+    assert!(dismissed.get("error").is_none(), "{dismissed}");
+    app.await_state_after(&failed, rests_well);
+    phone.await_event("sessions", |event| {
+        session_in(event).is_some_and(|s| s.get("failure").is_none())
+    });
+
+    app.say_to_chat(&chat, &a_limit(&w));
+    let _limited = app.await_state_after(&failed, rests_at_a_limit);
+    phone.await_event("sessions", |event| {
+        session_in(event).is_some_and(|s| s["failure"] == "rate_limited")
+    });
+
+    let limited_reply = phone.request(
+        &json!({
+            "cmd": "submit_prompt",
+            "session_id": chat,
+            "text": "hello",
+            "request_id": "refuse-58"
+        }),
+        "submit_result",
+        "refuse-58",
+    );
+    assert_eq!(limited_reply["delivered"], false);
+    assert_eq!(
+        limited_reply["failure"]["kind"], "rate_limited",
+        "api 58 phone should receive structured rate_limited failure: {limited_reply}"
+    );
+    assert!(
+        limited_reply["failure"]["resets_at"].is_i64(),
+        "api 58 rate_limited failure should carry resets_at: {limited_reply}"
+    );
+
+    let old_reply = old.request(
+        &json!({
+            "cmd": "submit_prompt",
+            "session_id": chat,
+            "text": "hello",
+            "request_id": "refuse-57"
+        }),
+        "submit_result",
+        "refuse-57",
+    );
+    assert_eq!(old_reply["delivered"], false);
+    assert!(
+        old_reply.get("failure").is_none(),
+        "api 57 phone should not receive submit_result.failure: {old_reply}"
+    );
 }

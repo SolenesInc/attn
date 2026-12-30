@@ -5,8 +5,11 @@ import type {
 } from './homeGateway/generated'
 import { Schema } from 'effect'
 import { PhoneAsk } from './asks/ask'
+import { failureKind, failureKinds } from './chat/failure'
 import { GardenSeed } from './garden/seed'
 import { Pairing } from './pairing'
+
+export const ChatFailureKindSchema = Schema.Literals(failureKinds)
 
 export const SessionState = Schema.Literals([
   'working',
@@ -118,6 +121,7 @@ export const QueueSession = Schema.Struct({
   unread: Schema.Finite,
   running: Schema.Finite,
   workerOf: Schema.NullOr(Schema.String),
+  failure: Schema.NullOr(ChatFailureKindSchema),
 })
 export type QueueSession = typeof QueueSession.Type
 
@@ -206,6 +210,7 @@ export const fromHomeGatewaySession = (session: HomeGatewaySession): QueueSessio
   unread: session.unread ?? 0,
   running: session.running ?? 0,
   workerOf: session.worker_of ?? null,
+  failure: session.failure === undefined ? null : failureKind(session.failure),
 })
 
 const isPushRole = (role: string): role is PushRole => (pushRoles as ReadonlyArray<string>).includes(role)
@@ -312,6 +317,9 @@ const isCrew = (session: QueueSession) => session.crewMember !== null || session
 
 export const isWaiting = (state: SessionState) => state === 'waiting' || state === 'needs_approval'
 
+export const isFailed = (session: Pick<QueueSession, 'state' | 'failure'>): boolean =>
+  session.failure !== null && (session.state === 'idle' || session.state === 'waiting')
+
 const byTitle = (a: SessionRow, b: SessionRow) =>
   a.session.title.localeCompare(b.session.title) || a.key.localeCompare(b.key)
 
@@ -389,10 +397,14 @@ export const buildQueue = (homes: ReadonlyArray<Home>): QueueSections => {
   return {
     bots,
     crew: crew.toSorted(chiefThenMember),
-    waiting: live.filter((row) => isWaiting(row.session.state)).toSorted(longestWaitingFirst),
+    waiting: live
+      .filter((row) => isWaiting(row.session.state) || isFailed(row.session))
+      .toSorted(longestWaitingFirst),
     working: live.filter((row) => row.session.state === 'working').toSorted(byTitle),
     rest: live
-      .filter((row) => !isWaiting(row.session.state) && row.session.state !== 'working')
+      .filter(
+        (row) => !isWaiting(row.session.state) && !isFailed(row.session) && row.session.state !== 'working',
+      )
       .toSorted(byTitle),
     offline,
   }
@@ -400,5 +412,7 @@ export const buildQueue = (homes: ReadonlyArray<Home>): QueueSections => {
 
 export const waitingAgents = (queue: QueueSections): number =>
   queue.waiting.length +
-  queue.bots.filter((row) => row.live && isWaiting(row.session.state)).length +
-  queue.crew.filter((row) => row.kind === 'session' && row.live && isWaiting(row.session.state)).length
+  queue.bots.filter((row) => row.live && (isWaiting(row.session.state) || isFailed(row.session))).length +
+  queue.crew.filter(
+    (row) => row.kind === 'session' && row.live && (isWaiting(row.session.state) || isFailed(row.session)),
+  ).length

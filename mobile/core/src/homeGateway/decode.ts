@@ -5,6 +5,8 @@ import {
   HomeGatewayAskCommandRunState,
   HomeGatewayAskQuestionKind,
   HomeGatewayAskWhenOp,
+  HomeGatewayChatFailureKind,
+  HomeGatewayChatFailureStep,
   HomeGatewayCheckState,
   HomeGatewayFileKind,
   HomeGatewayPushBellScope,
@@ -177,6 +179,10 @@ const sessionFileUses = new Set<string>(Object.values(HomeGatewaySessionFileUse)
 
 const approvalRuleScopes = new Set<string>(Object.values(HomeGatewayApprovalRuleScope))
 
+const chatFailureKinds = new Set<string>(Object.values(HomeGatewayChatFailureKind))
+
+const chatFailureSteps = new Set<string>(Object.values(HomeGatewayChatFailureStep))
+
 const pushBellScopes = new Set<string>(Object.values(HomeGatewayPushBellScope))
 
 function withKnownPushBell(bell: unknown): unknown {
@@ -276,6 +282,18 @@ function withKnownCheckStates(checks: unknown): unknown {
     : checks
 }
 
+const withKnownFailure = (failure: unknown): unknown => {
+  const fields = failure as Fields | undefined
+  if (!fields) return failure
+  return {
+    ...fields,
+    kind: known(chatFailureKinds, HomeGatewayChatFailureKind.Unknown, fields.kind),
+    steps: Array.isArray(fields.steps)
+      ? fields.steps.map((step) => known(chatFailureSteps, HomeGatewayChatFailureStep.Unknown, step))
+      : fields.steps,
+  }
+}
+
 const withKnownSessions = (sessions: unknown) =>
   Array.isArray(sessions)
     ? sessions.map((session: Record<string, unknown>) => ({
@@ -283,6 +301,9 @@ const withKnownSessions = (sessions: unknown) =>
         state: knownSessionState(session?.state),
         ...(session?.kind ? { kind: known(sessionKinds, HomeGatewaySessionKind.Unknown, session.kind) } : {}),
         ...(session?.push_bell ? { push_bell: withKnownPushBell(session.push_bell) } : {}),
+        ...(session?.failure
+          ? { failure: known(chatFailureKinds, HomeGatewayChatFailureKind.Unknown, session.failure) }
+          : {}),
       }))
     : sessions
 
@@ -310,7 +331,9 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
     case 'terminal_ended':
       return Convert.toTerminalEnded(frame)
     case 'submit_result':
-      return Convert.toSubmitResult(frame)
+      return message.failure
+        ? Convert.toSubmitResult(JSON.stringify({ ...message, failure: withKnownFailure(message.failure) }))
+        : Convert.toSubmitResult(frame)
     case 'sessions':
       return Convert.toHomeGatewaySessions(
         JSON.stringify({

@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { ChatCallRow, ChatEndRow } from './rows.generated'
-import {
-  callSaid,
-  clockTime,
-  endedWithout,
-  isHeadingOnlyThought,
-  pictureNames,
-  thoughtPreview,
-  waitingFor,
-} from './words'
+import type { ChatCallRow } from './rows.generated'
+import { callSaid, isHeadingOnlyThought, pictureNames, thoughtPreview, waitingFor } from './words'
 
 it.each([
   ['Match these', 2, ['Match these']],
@@ -34,33 +26,6 @@ it.each([
   ['a tool of no kind', { kind: 'other', name: 'Notebook' }, 'Use Notebook'],
 ])('asks for %s by what the person decides on', (_, call, asks) => {
   expect(waitingFor(call as ChatCallRow)).toBe(asks)
-})
-
-const noon = new Date(2026, 11, 28, 12).getTime()
-const resetsAt = noon / 1000 + 3600
-
-it.each([
-  [
-    'names only its failure',
-    {
-      failure: {
-        kind: 'rate_limited',
-        text: 'The agent reached a usage limit.',
-        steps: [],
-        limit: 'Five-hour limit',
-        resets_at: resetsAt,
-      },
-    },
-  ],
-  [
-    'comes from a home before api 45',
-    { reason: 'rate_limited', rateLimit: { name: 'Five-hour limit', resetsAt } },
-  ],
-])('says when the limit resets for an end that %s', (_, why) => {
-  const end: ChatEndRow = { _tag: 'end', id: 'end/1', entry: 2, outcome: 'failed', ...(why as object) }
-  expect(endedWithout(end, { id: 'claude', name: 'Claude Code' }, noon)).toBe(
-    `The run failed: Five-hour limit resets at ${clockTime(resetsAt * 1000)}`,
-  )
 })
 
 describe('isHeadingOnlyThought', () => {

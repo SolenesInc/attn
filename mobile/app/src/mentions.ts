@@ -4,7 +4,7 @@ import type * as Native from '@effect/ui-native/Native'
 import type { SeedStatus } from 'attn-phone-core/garden/seed'
 import { homeMentionsApi } from 'attn-phone-core/link'
 import { wordIndex, type Mention, type MentionedIds, type MentionIndex } from 'attn-phone-core/mentions'
-import { sessionOf, type QueueSession } from 'attn-phone-core/queue'
+import { isFailed, sessionOf, type QueueSession } from 'attn-phone-core/queue'
 import { AppMessage, type Mentioned, type OwnerModel } from './model'
 import { seedIcons } from './seedIcons.generated'
 import { chatDark, chatLight, type ChatPalette, type H } from './ui'
@@ -58,8 +58,14 @@ const stateLabels = {
   idle: 'Idle',
 } as const
 
-const sessionMark = (palette: ChatPalette, state: QueueSession['state'], live: boolean): Mark => {
+const sessionMark = (
+  palette: ChatPalette,
+  session: Pick<QueueSession, 'state' | 'failure'>,
+  live: boolean,
+): Mark => {
   if (!live) return { drawn: 'ring', color: palette.muted, label: 'Offline' }
+  if (isFailed(session)) return { drawn: 'dot', color: palette.error, label: 'Failed' }
+  const { state } = session
   const shown = state === 'working' || state === 'waiting' || state === 'needs_approval' ? state : 'idle'
   const color = shown === 'needs_approval' ? palette.approvalFill : palette[shown]
   return { drawn: 'dot', color, label: stateLabels[shown] }
@@ -96,7 +102,7 @@ export const mentionsShown = (
     const session = kind === 'bot' ? home.sessions.find(({ bot }) => bot === id) : sessionOf(home, id)
     if (session !== undefined)
       return known(
-        sessionMark(palette, session.state, home.status === 'online' && !session.offline),
+        sessionMark(palette, session, home.status === 'online' && !session.offline),
         AppMessage.PressedSession({ pairingId, sessionId: session.id }),
       )
     const found = kind === 'session' ? lookedUp(id) : undefined

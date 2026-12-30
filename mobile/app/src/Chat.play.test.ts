@@ -9,8 +9,8 @@ import type { ChatView } from 'attn-phone-core/chat/chat'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
 import type { ChatCallRow } from 'attn-phone-core/chat/rows.generated'
 import { treeOf, type TreePlace } from 'attn-phone-core/chat/tree'
-import { HomeGatewayFileKind } from 'attn-phone-core/homeGateway/generated'
-import { homeAttachmentsApi, homeFilesApi } from 'attn-phone-core/link'
+import { HomeGatewayChatFailureKind, HomeGatewayFileKind } from 'attn-phone-core/homeGateway/generated'
+import { homeAttachmentsApi, homeFailureApi, homeFilesApi } from 'attn-phone-core/link'
 import type { QueueSession } from 'attn-phone-core/queue'
 import { Effect } from 'effect'
 import { TestClock } from 'effect/testing'
@@ -359,7 +359,7 @@ describe('a live chat', () => {
     ),
   )
 
-  it.effect('names the agent that did not start, with its error', () =>
+  it.effect('shows a failure card when the agent did not start, and opens Details', () =>
     opened((w) =>
       Effect.gen(function* () {
         yield* shows(
@@ -382,15 +382,16 @@ describe('a live chat', () => {
             },
           ]),
         )
+        yield* sees(w, 'Agent did not start')
         yield* lacks(w, 'no claude executable is installed')
-        yield* w.press(testId('chat-end'))
-        yield* sees(w, 'Claude Code did not start')
+        yield* w.press(testId('chat-failure-details-toggle'))
         yield* sees(w, 'no claude executable is installed')
+        yield* w.expect(testId('chat-failure-details-toggle')).toHaveText('Hide details')
       }),
     ),
   )
 
-  it.effect('says why a run failed, and opens to what the agent said', () =>
+  it.effect('says why a run failed on a card, and opens Details to what the agent said', () =>
     opened((w) =>
       Effect.gen(function* () {
         yield* shows(
@@ -411,15 +412,15 @@ describe('a live chat', () => {
             },
           ]),
         )
-        yield* sees(w, 'The run failed: The account has no credit left.')
+        yield* sees(w, 'Account is out of credit. Choose another model on your computer.')
         yield* lacks(w, 'Your credit balance is too low')
-        yield* w.press(testId('chat-end'))
+        yield* w.press(testId('chat-failure-details-toggle'))
         yield* sees(w, 'Your credit balance is too low')
       }),
     ),
   )
 
-  it.effect('names the bot whose agent did not start, with the error of a home from before failures', () =>
+  it.effect('shows a not-started failure card with details from a home before failures', () =>
     opened(
       (w) =>
         Effect.gen(function* () {
@@ -437,7 +438,9 @@ describe('a live chat', () => {
               },
             ]),
           )
-          yield* sees(w, 'Tally did not start: attn cannot read its key for agent tools')
+          yield* sees(w, 'Agent did not start')
+          yield* w.press(testId('chat-failure-details-toggle'))
+          yield* sees(w, 'attn cannot read its key for agent tools')
         }),
       { ...ordinary, title: 'Tally', bot: 'bot-tally' },
     ),
@@ -455,6 +458,8 @@ describe('a live chat', () => {
           w.take('chat', ({ asked }) => asked === 'continue'),
           'the agent is not running',
         )
+        yield* sees(w, 'Could not continue')
+        yield* w.press(testId('chat-press-bar-details-toggle'))
         yield* sees(w, 'the agent is not running')
         yield* w.expect(fold('Continue')).toExist()
       }),
@@ -1173,7 +1178,9 @@ describe('a call that needs the user’s OK', () => {
           w.take('chat', ({ asked }) => asked === 'answer'),
           'the connection closed',
         )
-        yield* sees(w, 'Your answer may not have arrived: the connection closed')
+        yield* sees(w, 'Could not send your answer')
+        yield* w.press(testId('chat-press-bar-details-toggle'))
+        yield* sees(w, 'the connection closed')
         yield* w.press(button('Refuse'))
         assert.strictEqual(answersTaken(w)?.choice, 'refuse')
       }),
@@ -1354,6 +1361,8 @@ describe('the message field of a chat', () => {
           delivered: false,
           message: 'the chat is closing',
         })
+        yield* sees(w, 'Could not send')
+        yield* w.press(testId('chat-press-bar-details-toggle'))
         yield* sees(w, 'the chat is closing')
         assert.strictEqual(yield* written(w), 'Fix the gap\n\nAnd the docs')
       }),
@@ -1883,7 +1892,9 @@ describe('stopping a chat', () => {
         yield* confirmStop(w)
         const stop = stopSent(w)
         yield* w.refuse(stop, 'the connection closed')
-        yield* sees(w, 'Your stop may not have arrived: the connection closed')
+        yield* sees(w, 'Could not stop')
+        yield* w.press(testId('chat-press-bar-details-toggle'))
+        yield* sees(w, 'the connection closed')
         yield* w.press(button('Back'))
         yield* w.home(personal).welcome(35)
         yield* w.press(Locator.text('Fix the gap'))
@@ -2157,6 +2168,8 @@ describe('a chat as a tree', () => {
         yield* w.type(field, 'Make it twice as fast')
         yield* w.press(button('Send'))
         yield* w.replyTo(submitted(w), { event: 'submit_result', delivered: false, message: 'not now' })
+        yield* sees(w, 'Could not go back')
+        yield* w.press(testId('chat-press-bar-details-toggle'))
         yield* sees(w, 'not now')
         yield* sees(w, 'New version of “Make it faster”')
         assert.strictEqual(yield* written(w), 'Make it twice as fast')
@@ -2177,6 +2190,8 @@ describe('a chat as a tree', () => {
           withdrawn: [{ author: victor, text: 'Make it twice as fast' }],
         }
         yield* w.showChat(chatOf([...latest.rows, stayed], { state, tree }))
+        yield* sees(w, 'Could not go back')
+        yield* w.press(testId('chat-press-bar-details-toggle'))
         yield* sees(w, 'The chat did not go on from there')
         assert.strictEqual(yield* written(w), 'Make it twice as fast')
         yield* w.expect(panelAt).toExist()
@@ -3099,6 +3114,8 @@ describe('attaching photos and files in a chat', () => {
 
           yield* flakyUp!.fail('connection dropped', false)
           yield* refusedUp!.fail(`attachment ${refusedUp!.attachmentId} was discarded`, true)
+          yield* sees(w, 'Could not attach the picture')
+          yield* w.press(testId('chat-press-bar-details-toggle'))
           yield* sees(w, 'connection dropped')
           yield* w.expect(button('Retry flaky.jpg')).toExist()
           yield* w.expect(button('Retry refused.jpg')).toExist()
@@ -3854,5 +3871,278 @@ describe('attaching photos and files in a chat', () => {
           }),
         )
       }),
+  )
+})
+
+describe('chat failure banner and waiting messages', () => {
+  const failedSession = (failure: QueueSession['failure']): QueueSession => ({
+    ...ordinary,
+    state: 'idle',
+    failure,
+  })
+
+  it.effect(
+    'marks a failed chat in Queue and the chat header with a red dot and groups it under Your turn',
+    () =>
+      phone({ pairings: [personal] }, (w) =>
+        Effect.gen(function* () {
+          yield* w.home(personal).welcome(homeFailureApi)
+          yield* w
+            .home(personal)
+            .sessions([
+              failedSession('signed_out'),
+              { ...ordinary, id: 's-ok', title: 'Healthy chat', state: 'working' },
+            ])
+          yield* sees(w, 'YOUR TURN · 1')
+          yield* w.expect(testId('state-mark-failed')).toHaveCount(1)
+          yield* w.press(Locator.text('Fix the gap'))
+          yield* w.expect(testId('state-mark-failed')).toHaveCount(1)
+        }),
+      ),
+  )
+
+  it.effect('shows the banner and a waiting message for a signed-out run and dismisses on api 58', () =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        const failed = failedSession('signed_out')
+        yield* w.home(personal).welcome(homeFailureApi)
+        yield* w.home(personal).sessions([failed])
+        yield* w.press(Locator.text(failed.title))
+        const signedOutRow: ChatRow = {
+          _tag: 'end',
+          id: 'end/signed-out',
+          entry: 2,
+          outcome: 'failed',
+          failure: {
+            kind: 'signed_out',
+            text: 'Not signed in.',
+            details: 'OAuth token expired (401)',
+            steps: ['connect'],
+          },
+        }
+        yield* shows(
+          w,
+          chatOf([asked('u', 'Ship it'), signedOutRow], {
+            state: { status: 'idle', inbox: [{ text: 'Also check the docs', steer: false }] },
+          }),
+        )
+        yield* w.expect(testId('chat-failure-card')).toExist()
+        yield* sees(w, 'You are not signed in. Sign in on your computer.')
+        yield* w.expect(fold('Continue')).toBeAbsent()
+        yield* sees(w, '1 queued')
+        yield* w.press(testId('chat-failure-details-toggle'))
+        yield* sees(w, 'OAuth token expired (401)')
+        yield* w.press(testId('chat-failure-dismiss'))
+        const dismiss = w.take('chat', ({ asked }) => asked === 'dismissFailure')
+        assert.isString(dismiss.dismissed?.requestId)
+        yield* w.answer(dismiss, undefined)
+        yield* w.home(personal).sessions([{ ...failed, failure: null }])
+        yield* w.expect(testId('chat-failure-card')).toBeAbsent()
+        yield* w.expect(testId('chat-failure-line')).toExist()
+      }),
+    ),
+  )
+
+  it.effect(
+    'shows the scrolled-away banner, storage_failed banner without an end row, and waiting messages for a failed chat task',
+    () =>
+      phone({ pairings: [personal] }, (w) =>
+        Effect.gen(function* () {
+          const failed = failedSession('agent_exited')
+          yield* w.home(personal).welcome(homeFailureApi)
+          yield* w.home(personal).sessions([failed])
+          yield* w.press(Locator.text(failed.title))
+          const taskEnd: ChatRow = {
+            _tag: 'end',
+            id: 'end/task',
+            entry: 2,
+            outcome: 'failed',
+            failure: {
+              kind: 'agent_exited',
+              text: 'Agent exited.',
+              details: 'exit status 1',
+              steps: [],
+            },
+          }
+          const scrolledTo = (y: number) =>
+            w.fire(feed, 'scroll', {
+              x: 0,
+              y,
+              width: 390,
+              height: 500,
+              contentWidth: 390,
+              contentHeight: 2000,
+            })
+          yield* w.showChat(
+            chatOf([asked('u', 'Run the build'), taskEnd], {
+              state: { status: 'idle', inbox: [{ text: 'Then tag v2', steer: false }] },
+            }),
+          )
+          yield* w.fire(feed, 'layout', { layout: { x: 0, y: 0, width: 390, height: 500 } })
+          yield* w.fire(feed, 'contentSizeChange', { width: 390, height: 2000 })
+          yield* scrolledTo(1500)
+          yield* w.expect(testId('chat-failure-card')).toExist()
+          yield* w.expect(testId('chat-failure-bar')).toBeAbsent()
+          yield* sees(w, '1 queued')
+
+          yield* w.fire(feed, 'scrollBeginDrag', {})
+          yield* scrolledTo(0)
+          yield* w.expect(testId('chat-failure-bar')).toExist()
+          yield* sees(w, 'Agent stopped unexpectedly')
+          yield* w.press(testId('chat-failure-bar-details-toggle'))
+          yield* sees(w, 'exit status 1')
+
+          yield* w.home(personal).sessions([failedSession('storage_failed')])
+          yield* w.showChat(chatOf([asked('u', 'Run the build')], { state: { status: 'idle' } }))
+          yield* w.expect(testId('chat-failure-card')).toBeAbsent()
+          yield* w.expect(testId('chat-failure-bar')).toExist()
+          yield* sees(w, 'attn could not read or save this chat')
+        }),
+      ),
+  )
+
+  it.effect(
+    'compacts from a context_full card, carries compaction_failed details, and folds once compacted',
+    () =>
+      phone({ pairings: [personal] }, (w) =>
+        Effect.gen(function* () {
+          const failed = failedSession('context_full')
+          yield* w.home(personal).welcome(homeFailureApi)
+          yield* w.home(personal).sessions([failed])
+          yield* w.press(Locator.text(failed.title))
+          const fullEnd: ChatRow = {
+            _tag: 'end',
+            id: 'end/full',
+            entry: 2,
+            outcome: 'failed',
+            failure: { kind: 'context_full', text: 'Context full', details: 'prompt too long', steps: [] },
+          }
+          const compactFailed: ChatRow = {
+            _tag: 'notice',
+            id: 'notice/compact-fail',
+            entry: 3,
+            event: 'compaction_failed',
+            text: 'Compaction failed: summary timed out',
+          }
+          yield* shows(w, chatOf([asked('u', 'Summarize'), fullEnd, compactFailed]))
+          yield* sees(w, 'This chat is too long for the model')
+          yield* w.expect(testId('chat-compaction')).toBeAbsent()
+          yield* w.press(testId('chat-failure-details-toggle'))
+          yield* sees(w, 'summary timed out')
+
+          yield* w.press(testId('chat-failure-compact'))
+          const compactReq = submitted(w)
+          assert.strictEqual(compactReq.command['text'], '/compact')
+          yield* w.replyTo(compactReq, { event: 'submit_result', delivered: false, message: 'busy' })
+          yield* sees(w, 'Could not compact')
+          yield* w.press(testId('chat-press-bar-dismiss'))
+          yield* lacks(w, 'Could not compact')
+
+          const compacted: ChatRow = {
+            _tag: 'notice',
+            id: 'notice/compacted',
+            entry: 4,
+            event: 'compacted',
+            text: 'Compacted',
+          }
+          yield* w.showChat(chatOf([asked('u', 'Summarize'), fullEnd, compactFailed, compacted]))
+          yield* w.expect(testId('chat-failure-card')).toBeAbsent()
+          yield* w.expect(testId('chat-failure-line')).toExist()
+        }),
+      ),
+  )
+
+  it.effect(
+    'shows scene 16 refused key card without Continue and structured send refusals above the composer',
+    () =>
+      phone({ pairings: [personal] }, (w) =>
+        Effect.gen(function* () {
+          const failed = failedSession('key_refused')
+          yield* w.home(personal).welcome(homeFailureApi)
+          yield* w.home(personal).sessions([failed])
+          yield* w.press(Locator.text(failed.title))
+          const keyRefusedRow: ChatRow = {
+            _tag: 'end',
+            id: 'end/key',
+            entry: 2,
+            outcome: 'failed',
+            failure: {
+              kind: 'key_refused',
+              text: 'API key rejected',
+              details: 'HTTP 401 invalid_api_key',
+              steps: ['connect'],
+            },
+          }
+          yield* shows(w, chatOf([asked('u', 'Deploy it'), keyRefusedRow]))
+          yield* sees(w, 'Your API key was rejected. Replace it on your computer.')
+          yield* w.expect(fold('Continue')).toBeAbsent()
+
+          yield* w.type(field, 'Try again with Go')
+          yield* w.press(button('Send'))
+          yield* w.replyTo(submitted(w), {
+            event: 'submit_result',
+            delivered: false,
+            message: 'Choose a model for this chat',
+            failure: {
+              kind: HomeGatewayChatFailureKind.ModelNotOffered,
+              text: 'Choose a model for this chat',
+              details: 'Choose a model for this chat',
+              steps: [],
+            },
+          })
+          yield* sees(w, 'Choose a model for this chat on your computer.')
+          yield* w.expect(testId('chat-press-bar-details-toggle')).toBeAbsent()
+          assert.strictEqual(yield* written(w), 'Try again with Go')
+
+          yield* w.press(button('Send'))
+          yield* w.replyTo(submitted(w), {
+            event: 'submit_result',
+            delivered: false,
+            message: 'Rate limited',
+            failure: {
+              kind: HomeGatewayChatFailureKind.RateLimited,
+              text: 'Limit reached',
+              details: 'OpenCode Go five-hour window exhausted',
+              limit: 'Five-hour limit',
+              resets_at: now / 1000 + 3600,
+              steps: [],
+            },
+          })
+          yield* w.expect(testId('chat-press-bar-sentence')).toHaveText(/Five-hour limit reached until /)
+          yield* w.press(testId('chat-press-bar-details-toggle'))
+          yield* sees(w, 'OpenCode Go five-hour window exhausted')
+          assert.strictEqual(yield* written(w), 'Try again with Go')
+          yield* w.press(testId('chat-press-bar-dismiss'))
+          yield* w.expect(testId('chat-press-bar')).toBeAbsent()
+        }),
+      ),
+  )
+
+  it.effect(
+    'shows Stopping while a stop is in flight and dismisses cards locally on homes older than api 58',
+    () =>
+      opened((w) =>
+        Effect.gen(function* () {
+          const rows = [asked('u', 'Keep going')]
+          yield* shows(w, chatOf(rows, working(1)))
+          yield* confirmStop(w)
+          yield* w.expect(testId('chat-stopping')).toExist()
+          yield* w.expect(button('Stopping')).toExist()
+          yield* w.answer(stopSent(w), undefined)
+          const failedEnd: ChatRow = {
+            _tag: 'end',
+            id: 'end/old',
+            entry: 2,
+            outcome: 'failed',
+            failure: { kind: 'overloaded', text: 'Overloaded', steps: [] },
+          }
+          yield* w.showChat(chatOf([...rows, failedEnd]))
+          yield* w.expect(testId('chat-stopping')).toBeAbsent()
+          yield* w.expect(testId('chat-failure-card')).toExist()
+          yield* w.press(testId('chat-failure-dismiss'))
+          yield* w.expect(testId('chat-failure-card')).toBeAbsent()
+          yield* w.expect(testId('chat-failure-line')).toExist()
+        }),
+      ),
   )
 })

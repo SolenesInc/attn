@@ -75,10 +75,12 @@ using TypeSpec.JsonSchema;
 // Since api 56, sessions says whether the home shows the Board, and a phone gets
 // a key of a module's split data only once card_watch wants it.
 // Since api 57, share_send names the module whose screen a message comes from.
+// Since api 58, sessions carries each chat's standing failure kind, submit_result
+// carries a structured failure, and chat_dismiss_failure closes a standing failure.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 57;
+const HOME_GATEWAY_API_VERSION = 58;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -237,6 +239,9 @@ model HomeGatewaySession {
   running?: int32;
   // Since api 53: the bot that this session is a worker of; absent on a routine run.
   worker_of?: string;
+  // Since api 58: why the newest run of this chat failed; absent once another
+  // run starts, once dismissed, or for a session that is no chat.
+  failure?: HomeGatewayChatFailureKind;
 }
 
 // Since api 37: which of these ids name a closed session of the paired
@@ -482,6 +487,14 @@ model HomeGatewayChatContinue {
   session_id: string;
 }
 
+// Since api 58: closes the standing failure of a chat. Nothing runs: the next
+// message goes on. Answers with chat_result.
+model HomeGatewayChatDismissFailure {
+  cmd: "chat_dismiss_failure";
+  request_id: string;
+  session_id: string;
+}
+
 // Api 42 to 45. The home refuses it.
 #deprecated "old phones only, until api 45; use place"
 model HomeGatewayChatBringBack {
@@ -576,8 +589,8 @@ enum HomeGatewayApprovalRuleScope {
   rule_scope_unknown: "unknown",
 }
 
-// Answers chat_stop, chat_continue, chat_bring_back, chat_note, chat_point_files,
-// approval_rules and approval_rule_revoke; error is absent on success.
+// Answers chat_stop, chat_continue, chat_dismiss_failure, chat_bring_back, chat_note,
+// chat_point_files, approval_rules and approval_rule_revoke; error is absent on success.
 model HomeGatewayChatResult {
   event: "chat_result";
   request_id: string;
@@ -1757,6 +1770,8 @@ model SubmitResult {
   delivered: boolean;
   // Why the text was not delivered.
   message?: string;
+  // Since api 58: why a chat refused the text, when it carries a structured failure.
+  failure?: HomeGatewayChatFailure;
 }
 
 // Since api 51: one chunk of a file that the phone is about to share, from

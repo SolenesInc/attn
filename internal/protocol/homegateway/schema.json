@@ -1618,6 +1618,26 @@
     ],
     "type": "object"
   },
+  "HomeGatewayChatDismissFailure": {
+    "properties": {
+      "cmd": {
+        "const": "chat_dismiss_failure",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "session_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "session_id"
+    ],
+    "type": "object"
+  },
   "HomeGatewayChatDraft": {
     "properties": {
       "generation": {
@@ -4457,6 +4477,9 @@
       "description": {
         "type": "string"
       },
+      "failure": {
+        "$ref": "HomeGatewayChatFailureKind.json"
+      },
       "host": {
         "type": "string"
       },
@@ -5221,6 +5244,9 @@
       "event": {
         "const": "submit_result",
         "type": "string"
+      },
+      "failure": {
+        "$ref": "HomeGatewayChatFailure.json"
       },
       "message": {
         "type": "string"

@@ -3,6 +3,8 @@ import {
   HomeGatewayAskCommandRunState,
   HomeGatewayAskQuestionKind,
   HomeGatewayAskWhenOp,
+  HomeGatewayChatFailureKind,
+  HomeGatewayChatFailureStep,
   HomeGatewayCheckState,
   HomeGatewayPushBellScope,
   HomeGatewayPushLevel,
@@ -431,6 +433,53 @@ describe('decodeHomeGatewayEvent', () => {
       seed_id: 's-1',
       body_sha256: 'def456',
       size: 42,
+    })
+  })
+
+  it('decodes unknown session failure and submit_result failure kinds as unknown', () => {
+    const sessions = decodeHomeGatewayEvent(
+      JSON.stringify({
+        event: 'sessions',
+        sessions: [
+          { ...session, state: 'idle', failure: 'signed_out' },
+          { ...session, id: 's2', state: 'idle', failure: 'future_failure' },
+        ],
+        for_bots: [{ ...session, id: 'w1', state: 'idle', failure: 'future_failure' }],
+      }),
+    )
+    expect(sessions).toMatchObject({
+      event: 'sessions',
+      sessions: [
+        { id: 's1', failure: HomeGatewayChatFailureKind.SignedOut },
+        { id: 's2', failure: HomeGatewayChatFailureKind.Unknown },
+      ],
+      for_bots: [{ id: 'w1', failure: HomeGatewayChatFailureKind.Unknown }],
+    })
+
+    const submit = decodeHomeGatewayEvent(
+      JSON.stringify({
+        event: 'submit_result',
+        request_id: 'r-fail',
+        delivered: false,
+        message: 'Could not start.',
+        failure: {
+          kind: 'future_failure',
+          text: 'Something new happened',
+          details: 'raw',
+          steps: ['retry', 'future_step'],
+        },
+      }),
+    )
+    expect(submit).toMatchObject({
+      event: 'submit_result',
+      request_id: 'r-fail',
+      delivered: false,
+      failure: {
+        kind: HomeGatewayChatFailureKind.Unknown,
+        text: 'Something new happened',
+        details: 'raw',
+        steps: [HomeGatewayChatFailureStep.Retry, HomeGatewayChatFailureStep.Unknown],
+      },
     })
   })
 

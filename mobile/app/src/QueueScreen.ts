@@ -2,6 +2,7 @@ import * as Native from '@effect/ui-native/Native'
 import { waitSections } from 'attn-phone-core/garden/wait'
 import {
   buildQueue,
+  isFailed,
   waitingAgents,
   type BetweenSessionsRow,
   type HomeRow,
@@ -94,7 +95,7 @@ const ChatEntry = (h: H, owner: OwnerModel, row: SessionRow, place: ListPlace) =
   const palette = owner.dark ? chatDark : chatLight
   const press = AppMessage.PressedSession({ pairingId: row.pairing.id, sessionId: session.id })
   return Row(h, palette, row.key, press, undefined, opensBeside(press, place)).children(
-    StateMark(h, palette, row.key, session.state, row.live),
+    StateMark(h, palette, row.key, session.state, row.live, isFailed(session)),
     Main(h).children(
       MarkedTitle(
         h,
