@@ -132,7 +132,7 @@ pub struct TreePlace {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TreeAt {
     pub place: i64,
-    /// How many places nothing follows.
+    /// How many places nothing follows, and one more while the live branch ends with a place that others follow.
     pub branches: i64,
 }
 

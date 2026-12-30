@@ -230,6 +230,49 @@ fn a_new_version_of_a_message_that_no_agent_read_leaves_the_earlier_one_to_go_on
     );
 }
 
+/// A message that goes on after those words, or before the first, comes back while the chat holds two more turns.
+fn all_turns_stay_in_reach_of_a_message_after(words: Option<&str>) {
+    let mut w = World::new(&[CLAUDE]);
+    let app = w.app();
+    let chat = w.claude_chat(&app, "");
+    for turn in ["one", "two"] {
+        app.say_to_chat(&chat, turn);
+        said_once(&app, &chat, "assistant", &format!("done: {turn}"));
+        app.await_session(&chat, |s| s.state == STATE_IDLE);
+    }
+    let place = words.map_or(0, |words| app.place_in_chat(&chat, words));
+    w.lose_chat_program(&app, CLAUDE_EXECUTABLE);
+    app.say_from(&chat, Some(place), "another way");
+    draft_reads(&app, &chat, "another way");
+    let ends = |app: &App| {
+        let state = app.chat_state(&chat);
+        (state.place, state.branches)
+    };
+    assert_eq!(ends(&app), (Some(place), Some(2)));
+
+    w.stop();
+    w.start();
+    let app = w.app();
+    assert_eq!(ends(&app), (Some(place), Some(2)), "after a restart");
+    app.set(CLAUDE_EXECUTABLE, "");
+    let latest = app.place_in_chat(&chat, "two");
+    app.say_from(&chat, Some(latest), "three");
+    assert_eq!(
+        said_once(&app, &chat, "assistant", "done: three"),
+        ["one", "two", "three"]
+    );
+}
+
+#[test]
+fn later_turns_stay_in_reach_when_no_agent_read_a_message_from_an_earlier_place() {
+    all_turns_stay_in_reach_of_a_message_after(Some("one"));
+}
+
+#[test]
+fn all_turns_stay_in_reach_when_no_agent_read_a_new_version_of_the_first_message() {
+    all_turns_stay_in_reach_of_a_message_after(None);
+}
+
 fn pictures(draft: &Draft) -> Vec<&str> {
     let held = draft.chat.iter().flat_map(|chat| &chat.pictures).flatten();
     held.map(|held| &held.picture.id[..]).collect()
