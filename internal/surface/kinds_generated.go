@@ -31,7 +31,7 @@ const (
 	ButtonLookDanger  ButtonLook = "danger"
 )
 
-// RowProps are the props of a row node. Its children side by side, along their tops.
+// RowProps are the props of a row node. Places children side by side, aligned at the top.
 type RowProps struct {
 	Gap  Gap               `json:"gap,omitempty"`
 	Drag bool              `json:"drag,omitempty"`
@@ -40,7 +40,7 @@ type RowProps struct {
 	Keys map[string]string `json:"keys,omitempty"`
 }
 
-// ColProps are the props of a col node. Its children one below the other, under an optional heading.
+// ColProps are the props of a col node. Stacks children vertically under an optional heading.
 type ColProps struct {
 	Head string            `json:"head,omitempty"`
 	Gap  Gap               `json:"gap,omitempty"`
@@ -53,7 +53,7 @@ type ColProps struct {
 	Keys map[string]string `json:"keys,omitempty"`
 }
 
-// CardProps are the props of a card node. Its children on attn's raised card.
+// CardProps are the props of a card node. Draws children on a raised card.
 type CardProps struct {
 	Drag    bool              `json:"drag,omitempty"`
 	File    string            `json:"file,omitempty"`
@@ -66,7 +66,7 @@ type CardActions struct {
 	Press string `json:"press,omitempty"`
 }
 
-// TextProps are the props of a text node. Text that wraps.
+// TextProps are the props of a text node. Wrapping text.
 type TextProps struct {
 	Text string            `json:"text"`
 	Tone Tone              `json:"tone,omitempty"`
@@ -76,7 +76,7 @@ type TextProps struct {
 	Keys map[string]string `json:"keys,omitempty"`
 }
 
-// MdProps are the props of a md node. Markdown: prose, lists, links and code. Keep it short: a long text that grows, such as a log, goes in a col of text nodes, one a line, which attn draws as fast at any length.
+// MdProps are the props of a md node. Short markdown (prose, lists, links, code). For long growing output such as a log, use a `col` of `text` nodes instead.
 type MdProps struct {
 	Text string            `json:"text"`
 	Drag bool              `json:"drag,omitempty"`
@@ -85,7 +85,7 @@ type MdProps struct {
 	Keys map[string]string `json:"keys,omitempty"`
 }
 
-// BadgeProps are the props of a badge node. A short label in a pill, such as a tag.
+// BadgeProps are the props of a badge node. A short pill label, such as a tag.
 type BadgeProps struct {
 	Text string            `json:"text"`
 	Tone Tone              `json:"tone,omitempty"`
@@ -95,7 +95,7 @@ type BadgeProps struct {
 	Keys map[string]string `json:"keys,omitempty"`
 }
 
-// DateProps are the props of a date node. A day, drawn short, such as Mar 1.
+// DateProps are the props of a date node. A short date, such as Mar 1.
 type DateProps struct {
 	Value string            `json:"value"`
 	Tone  Tone              `json:"tone,omitempty"`
@@ -105,7 +105,7 @@ type DateProps struct {
 	Keys  map[string]string `json:"keys,omitempty"`
 }
 
-// CheckProps are the props of a check node. A mark the person checks and unchecks.
+// CheckProps are the props of a check node. A checkbox.
 type CheckProps struct {
 	Checked bool              `json:"checked,omitempty"`
 	Label   string            `json:"label,omitempty"`
@@ -120,7 +120,7 @@ type CheckActions struct {
 	Change string `json:"change,omitempty"`
 }
 
-// FieldProps are the props of a field node. One line the person types in.
+// FieldProps are the props of a field node. A single-line text input.
 type FieldProps struct {
 	Label       string            `json:"label,omitempty"`
 	Placeholder string            `json:"placeholder,omitempty"`
@@ -137,7 +137,7 @@ type FieldActions struct {
 	Submit string `json:"submit,omitempty"`
 }
 
-// ButtonProps are the props of a button node. A labelled button.
+// ButtonProps are the props of a button node. A labeled button.
 type ButtonProps struct {
 	Label   string            `json:"label"`
 	Look    ButtonLook        `json:"look,omitempty"`
@@ -152,7 +152,7 @@ type ButtonActions struct {
 	Press string `json:"press,omitempty"`
 }
 
-// FormProps are the props of a form node. Groups fields, checks and choices into one submit.
+// FormProps are the props of a form node. Groups fields, checks, and choices into one submit.
 type FormProps struct {
 	Gap     Gap               `json:"gap,omitempty"`
 	Submit  string            `json:"submit,omitempty"`
@@ -167,7 +167,7 @@ type FormActions struct {
 	Submit string `json:"submit,omitempty"`
 }
 
-// ChoiceProps are the props of a choice node. A question where the person picks one choice, or several with multiple.
+// ChoiceProps are the props of a choice node. Single- or multi-select options.
 type ChoiceProps struct {
 	Label       string            `json:"label,omitempty"`
 	Options     []string          `json:"options"`
@@ -185,7 +185,7 @@ type ChoiceActions struct {
 	Change string `json:"change,omitempty"`
 }
 
-// StepsProps are the props of a steps node. Shows its children one item at a time, with progress, Keep/Skip keys (Enter, s, Left, Right), and a summary before sending.
+// StepsProps are the props of a steps node. Shows children one item at a time with progress, Keep/Skip keys (Enter, s, Left, Right), and a summary before sending.
 type StepsProps struct {
 	Submit  string            `json:"submit,omitempty"`
 	Drag    bool              `json:"drag,omitempty"`
@@ -199,7 +199,7 @@ type StepsActions struct {
 	Submit string `json:"submit,omitempty"`
 }
 
-// FactsProps are the props of a facts node. Label and value pairs, aligned in two columns.
+// FactsProps are the props of a facts node. Aligned two-column label and value pairs.
 type FactsProps struct {
 	Rows [][]string        `json:"rows"`
 	Drag bool              `json:"drag,omitempty"`
@@ -219,7 +219,7 @@ type TableProps struct {
 	Keys    map[string]string `json:"keys,omitempty"`
 }
 
-// MediaProps are the props of a media node. A picture or an audio clip from a file path.
+// MediaProps are the props of a media node. An image or audio clip from a file path.
 type MediaProps struct {
 	Src     string            `json:"src"`
 	Alt     string            `json:"alt,omitempty"`

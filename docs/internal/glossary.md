@@ -65,24 +65,20 @@ code navigation         definition, uses and type of a name, answered by a
 ```
 
 ```text
-module                  a folder in one profile that adds module screens,
-│                       module data, module commands and module programs to
-│                       attn; like a plugin. Its module.toml declares it
-├─ module version (0..n)  one saved copy of the module's files; like a commit.
-│                       Undo runs the version that ran before it
+module                  an extension to one profile, declared by module.toml
+│                       (from Git, a folder, attn or a plugin), adding module
+│                       screens, data, commands and programs; like a plugin
+├─ module version (0..n)  one saved copy of the module's files and its source;
+│                       like a commit. Undo runs the version that ran before it
 ├─ module screen (0..n) what a module shows: drawn by a Luau script, or
 │  │                    by attn from a surface
 │  ├─ screen place (1)  where attn shows the module screen: a tile, the
 │  │                    sidebar, the title bar, the shelf or a chat; like a
 │  │                    mount point
-│  ├─ screen subject (at most 1 per tile or chat card)  what a module screen
-│  │                    is open for, such as one agent; like the file in an
-│  │                    editor tab
-│  └─ surface (0..1)    a tree of nodes that a module program writes to
-│     │                 module data for attn to draw; like a DOM
-│     └─ node (0..n)    one built-in UI element on a surface, such as a
-│                       card, field or button, with an id, properties and
-│                       child nodes; like a DOM element
+│  ├─ screen subject (at most 1 per tile, chat card or ask panel)  what a
+│  │                    module screen is open for, such as one file or agent;
+│  │                    like the file in an editor tab
+│  └─ surface (0..1)    a surface written by a module program to module data
 ├─ module data (0..n)   values of any shape that attn keeps for the module;
 │  │                    like a document
 │  └─ keyed list (0..n) a list in module data where each item has a key;
@@ -96,14 +92,20 @@ module                  a folder in one profile that adds module screens,
 │                       or unknown, with a reason
 └─ module program (0..n)  a process the module declares; attn starts,
                         restarts and stops it; like a service
-built-in module         a module that ships inside attn, such as Sessions; its
-                        folder in a profile follows attn's updates until it is
-                        changed, and restore brings the shipped files back
+built-in module         a module that ships inside attn, such as Sessions; it
+                        follows attn's updates as version 0 until a custom
+                        version is installed, and restore returns to version 0
 app                     a module screen whose screen place is a tile, opened
                         from Home or the palette
 file opener             what opens a file type, such as .csv, in a profile: a
                         module screen, an editor tile or the system's app;
                         like an OS file association
+surface                 a tree of built-in UI nodes that attn draws; like a
+│                       DOM. Either a session surface (owned by one session)
+│                       or a module screen's surface (backed by module data)
+└─ node (0..n)          one built-in UI element on a surface, such as a card,
+                        field or button, with an id, properties and child
+                        nodes; like a DOM element
 ```
 
 ```text

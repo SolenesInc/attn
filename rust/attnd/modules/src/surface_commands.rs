@@ -277,7 +277,7 @@ impl Daemon {
             });
         }
         if a.surface.is_empty() {
-            let reason = "pass a surface id, <module>/<surface>, or --path <file>";
+            let reason = "pass a surface id, <module>/<data>, or --path <file>";
             return Err(refuse(CODE_NO_TARGET, reason).into());
         }
         let key = SurfaceKey {

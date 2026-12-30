@@ -8,10 +8,12 @@
 --   machines      key: host id         Machine: "local" for this machine; a session's host names another
 --   open_asks     key: session id      Asks: absent while the agent has no open ask
 --   asks          key: ask id          Ask: each open ask of the profile
---   seeds         key: seed id         Seed: each seed an agent's seed_id names, the seed it tends; and the seed that a
---                                      shown screen's subject has as seed, with every seed below it, also closed ones.
---                                      To list or search all seeds of the profile, call store.of("attn").read.seeds(ask).
---                                      To read one whole seed by its id, call store.of("attn").read.seed(id)
+--   seeds         key: seed id         Seed: each seed an agent's seed_id names (the seed the agent was dispatched on,
+--                                      not every seed it tends); and the seed that a shown screen's subject names as
+--                                      seed, with every seed below it (including closed ones). To list or search all
+--                                      seeds of the profile (including all seeds an agent tends via tender = id), call
+--                                      store.of("attn").read.seeds(ask). To read one whole seed, call
+--                                      store.of("attn").read.seed(id)
 --   waits         key: seed id         Wait: each growing seed with an open wait
 --   beds          key: bed id          Bed: every bed of the profile
 --   settings      key: setting name    string: "true" or "false" for a switch, read with
@@ -695,16 +697,16 @@ declare attn: {
 	screenIdle: (seconds: number) -> boolean, -- true after that many seconds without a pointer move, drag, or key press in the screen. Read it in render, which re-runs only when the result changes
 	scrollIntoView: (key: string) -> (), -- scrolls the part keyed key into view, inside the screen's own drawing; for a ui.virtualList's row, key is what its rowKey returns
 	focus: (key: string) -> (), -- hands the keyboard to the ui.field, ui.editor, ui.list, ui.choice, ui.steps or ui.keys keyed key
-	-- Returns what the tile or chat card was opened for, or nil when opened for nothing. The
-	-- subject never changes for that tile or card. module.showScreen can pass any value.
-	-- For a file, the subject is { path } on the home or { path, machine } on an outpost. Both
-	-- shapes give an absolute path on the file's machine. The machine field is the outpost's
-	-- machine id, matching store.of("attn")'s machines key, not a display name.
+	-- Returns what the tile, chat card, or linked-file ask panel was opened for, or nil when
+	-- opened for nothing. The subject never changes for that drawing. module.showScreen can pass
+	-- any value. For a file (including a linked file opened beside an ask), the subject is
+	-- { path } on the home or { path, machine } on an outpost, with an absolute path and the
+	-- outpost's machine id (matching store.of("attn")'s machines key, not a display name).
 	-- A file opens here when opens in module.toml names its lower-case extension, such as "csv",
 	-- and the user chose no other opener in Settings.
-	-- When the tile runs a command of its module, the program runs on the file's machine and can
-	-- open path directly. To hand the file to ui.video or attn.run("file.open", ...), pass the
-	-- whole subject. If you pass only path without machine, attn looks for the file on the home.
+	-- When the tile or ask panel runs a module command, the program runs on the file's machine
+	-- and opens path directly. Pass the whole subject to ui.video or attn.run("file.open", ...);
+	-- passing only path without machine looks on the home.
 	subject: () -> any?,
 	drawing: () -> string, -- stable name for this drawing across versions, such as "sidebar"
 	text: (key: string) -> string, -- the text of the ui.field or ui.editor keyed key, or ""; a render that reads it draws again as it changes
@@ -739,23 +741,54 @@ declare ui: {
 	box: (props: Props?, children: { Child }?) -> any, -- a row whose pinned children sit on top, out of the flow
 	spacer: () -> any, -- takes the free room in a row or a column
 	text: (content: string | number, props: Props?) -> any, -- one run of text
-	words: (content: string | number, props: Props?) -> any, -- { type, color, truncate }: text in one of attn's type roles, "body" when absent; truncate keeps it on one line, cut with an ellipsis
-	rich: (items: { string | { [string]: any } }, props: Props?) -> any, -- runs of text mixed, each a string or { text, color, bold, href, ... }
-	virtualList: (props: Props) -> any, -- { count, renderRow = fn(i), estimatedRowHeight, rowKey = fn(i), version, ... }: builds only the rows in view
+	words: (content: string | number, props: Props?) -> any, -- { type, color, truncate }: text in one of attn's type roles (page-title, heading, name, body, small, label, tag, mono, control, compose; "body" when absent); truncate keeps it on one line with an ellipsis
+	rich: (
+		items: {
+			string
+			| number
+			| {
+				text: string | number,
+				color: string?,
+				bold: boolean?,
+				weight: string?,
+				italic: boolean?,
+				mono: boolean?,
+				size: number?,
+				underline: (boolean | string)?, -- true or a color
+				strike: (boolean | string)?, -- true or a color
+				href: string?, -- pressed href is passed to onLink on props
+			}
+		},
+		props: Props?
+	) -> any, -- mixed text runs and links
+	virtualList: (props: {
+		count: number, -- 0..1000000
+		renderRow: (i: number) -> any, -- 1-based row index
+		estimatedRowHeight: number?, -- 1..100000, default 32
+		rowKey: ((i: number) -> string | number)?, -- defaults to row index
+		version: any?, -- bump when rows are added, removed, or reordered
+		rowVersions: { any }?, -- per-row versions; a row rebuilds only when version or its own entry changes
+		onVisibleRows: ((event: { first: number, last: number }) -> ())?, -- 1-based visible row range
+		onScroll: ((event: { x: number, y: number, maxX: number, maxY: number, fy: number }) -> ())?,
+		gap: number?, -- 0..100000
+		scrollY: boolean?, -- false renders inline inside a scrolling column
+		key: string?,
+		[string]: any, -- standard Props except onPress
+	}) -> any, -- builds only the rows in view; pass grow = 1 or it sizes to all rows
 	each: (items: { any }, key: string, version: string, build: (item: any) -> any) -> { any }, -- one child per item, rebuilt when its version field changes
-	hex: (color: string) -> any, -- a colour outside the palette, "#rrggbb"
+	hex: (color: string) -> any, -- a color outside the palette, "#rrggbb"
 	live: (...number) -> any, -- a value for offset (x, y) or scale, rotate or opacity (n); v:set(...) moves it at the next paint
-	keys: (props: Props, children: { Child }?) -> any, -- { key, keys = { { "Down", "next row" }, { { "Left", "Right" }, "5 s" }, ... }, onKey = fn({ name, shift }), onText, onPaste, autofocus }: the screen's own keys, each its name, or the names of several, and what it does. A name is Up, Down, Left, Right, Enter, Escape, Home, End, PageUp, PageDown, Backspace, Delete, Space or one character, in lower case
+	keys: (props: Props, children: { Child }?) -> any, -- { key, keys, onKey = fn({ name, shift }), onText = fn({ text, paste }), onPaste, autofocus }: each entry in keys is "Up", { "Down", "next row" }, or { { "Left", "Right" }, "5 s" }. Key names: Up, Down, Left, Right, Enter, Escape, Home, End, PageUp, PageDown, Backspace, Delete, Space, or one lower-case character
 	keyHints: (props: Props) -> any, -- { key, keys }: what the keys of a ui.keys do, from the same list, on one line. A hint that does not fit is left out whole, and an entry without words shows no hint
 	spinner: (props: Props) -> any, -- { key }: attn's spinner, as tall as a line of text
-	button: (props: Props) -> any, -- { label, look, disabled, onPress }, or { icon, key, label, size, disabled, onPress } for an icon button; size = "large" makes the icon larger and gives it the text colour, as in attn's video player
+	button: (props: Props) -> any, -- { label, look, disabled, onPress }, or { icon, key, label, size, disabled, onPress } for an icon button; size = "large" makes the icon larger and gives it the text color, as in attn's video player
 	switch: (props: Props) -> any, -- { label, hideLabel, on, onToggle, name, disabled }; with hideLabel, only assistive technology reads the label
 	slider: (props: Props) -> any, -- { key, label, value, onChange = fn({ value }), video, look, disabled }: label is read only by assistive technology. value is 0 to 1. Dragging moves the thumb directly, and onChange runs once on release or key press. With video set to a ui.video key instead of value and onChange, the slider follows and seeks that video and runs no script. look = "quiet" draws a thin line without a thumb
 	drag: (props: Props, children: { Child }?) -> any, -- { onDrag = fn(e) }: makes its child draggable
 	canvas: (props: Props) -> any, -- { key, onPointer }: shows the drawing of attn.canvas(key)
 	video: (props: { key: string, file: { path: string, machine: string? }, [string]: any }) -> any, -- plays MP4, MOV, or M4V. Keeps the video's aspect ratio and fills its space. Pass a file from attn as-is, such as file = attn.subject(), because attn knows where the file is. Otherwise pass { path = "/tmp/demo.mp4" }, a full path on the home's machine. Control playback with attn.video(key). attn draws loading and failure states with actions for the person. Playback continues across script restarts and tile moves, and stops when render omits the part. Not allowed in a list. At most 36 per screen
 	popover: (props: Props, children: { Child }?) -> any, -- { key, anchor, open, side, align, gap, w, label, title, actions = { { key, label, look, disabled } }, returnFocus, onHover, onAction, onDismiss }: draws its children in attn's own panel beside the part keyed anchor, so its child takes no fill, border or shadow of its own. With title it is attn's small form: the title, the children one under another, and the actions, whose key onAction hears and whose look is "primary", "quiet", "danger" or absent; it sets its own width and takes no w, onHover or label. returnFocus = true gives the keyboard back to the anchor as it closes
-	menu: (props: Props) -> any, -- { key, anchor, open, align, width, label, title, items, note, onPick, onDismiss }: attn's row menu, with title as written over its items
+	menu: (props: Props) -> any, -- { key, anchor, open, align, width, label, title, items, note, onPick, onDismiss }: attn's row menu, with title over its items. width is minimum width in points (190 by default). Each item is { key, label, detail?, icon?, glyph? } (glyph draws a text mark in place of icon) or { separator = true }
 	snoozeMenu: (props: {
 		key: string,
 		anchor: string, -- the part it opens beside, such as an agent row's event.anchor
@@ -767,7 +800,7 @@ declare ui: {
 		onDismiss: (() -> ())?,
 		[string]: any,
 	}) -> any, -- attn's menu of snooze times, counted from when it opened
-	drop: (props: Props, children: { Child }?) -> any, -- { key, desktop }: a tile let go over it moves to that desktop
+	drop: (props: Props, children: { Child }?) -> any, -- { key, desktop }: a tile dropped here moves to that desktop; works only in a sidebar, title-bar, or shelf screen
 	dragFile: (props: Props, children: { Child }?) -> any, -- { key, path, onPress }: the person drags its children into another app as a copy of the file at path, a full path on the home's machine. A press on a child with an onPress of its own drags nothing, so give the press to dragFile
 	ask: (props: Props) -> any, -- { key, ask }: the ask with that id, for the user to answer in place
 	logo: (props: {
@@ -785,7 +818,7 @@ declare ui: {
 	askMark: (props: Props) -> any, -- { key, count, bot, onPress }: how many asks an agent has open, nothing at 0. bot: true draws it in the pink of bots, for a question of a bot, its workers or its routines
 	refusal: (text: string, props: Props) -> any, -- { key }: why attn refused what a control holds, on the line under it
 	errorBox: (text: string, props: Props) -> any, -- { key }: an error as it came, its lines kept, in the box of attn's launch card; a long one scrolls
-	editor: (props: Props) -> any, -- { key, label, placeholder, language, onChange = fn({ text }), onSubmit = fn({ text }) }: the Notebook's editor over a text of any length, or { key, readOnly = true, text, language }, which draws text and takes no keyboard. Without language the text is markdown, formatted as the person writes. With one it is code in that language's colours, named as "python" or by its file extension, "py"; one attn does not know is plain monospaced text. Its text is kept and read as a ui.field's is. Return adds a line, Cmd/Ctrl+Return calls onSubmit, and Tab moves on. It grows with its text, so draw it in a column with scrollY = true. On a phone it is a ui.field of several lines
+	editor: (props: Props) -> any, -- { key, label?, placeholder?, language?, onChange = fn({ text }), onSubmit = fn({ text }) }, or { key, readOnly = true, text, language? }: the Notebook's editor over text of any length. Without language, formats markdown as you type; with a language name or file extension (such as "python" or "py"), highlights code (unknown names render plain monospaced text). Drafts persist and read via attn.text/setText like ui.field. Return adds a line, Cmd/Ctrl+Return calls onSubmit, Tab moves focus. Grows with its text, so place it in a ui.col({ scrollY = true }). On a phone, renders as a multi-line ui.field
 	field: (props: Props) -> any, -- { key, label, placeholder, lines, look, clears, failed, onChange, onSubmit, onPaste, keys, whenEmpty, onKey, onFocus }: attn's text field, of one line or of lines = n; look = "search" draws the one that filters a list, and failed = true, which that one does not take, marks a field whose text was refused
 	surface: (props: { from: string }) -> any, -- the surface this module keeps under its data name from
 	card: (props: Props?, children: { Child }?) -> any, -- { onPress }: its children on attn's raised card
@@ -855,7 +888,7 @@ declare ui: {
 		keys: string?, -- a shortcut, shown at the end
 		lead: { -- one of these
 			icon: string?, -- one of attn's icons
-			dot: string?, -- an agent's state, such as "working", or a palette colour
+			dot: string?, -- an agent's state, such as "working", or a palette color
 			offline: boolean?, -- with dot: struck through
 			size: string?, -- with dot: "small"
 			caret: boolean?, -- true: what the row opens is open
@@ -926,7 +959,7 @@ declare ui: {
 		description: string?,
 		action: { key: string, words: string, label: string?, keys: string? }?, -- quiet words at the end that press on their own
 		onAction: ((event: { key: string, anchor: string }) -> ())?,
-		control: { key: string, icon: string?, glyph: string?, label: string, tone: string?, selected: boolean? }?, -- a small button at the end that always shows: an icon, or a text mark as glyph, in a palette colour as tone
+		control: { key: string, icon: string?, glyph: string?, label: string, tone: string?, selected: boolean? }?, -- a small button at the end that always shows: an icon, or a text mark as glyph, in a palette color as tone
 		onControl: ((event: { key: string, anchor: string }) -> ())?,
 		onPress: (() -> ())?,
 		[string]: any,
@@ -934,7 +967,7 @@ declare ui: {
 	foldRow: (props: Props) -> any, -- { key, label, open, onPress }: the quiet line that shows or hides the rest of a list
 	note: (text: string, props: Props) -> any, -- { key }: a quiet line in a list that is not a row, such as "Nobody else."
 	gap: (between: string) -> any, -- the room between two "section"s of a list, or two "group"s in one
-	pill: (props: Props) -> any, -- { key, label, help, look, tone, icon, text, dot, onPress }: a round button, with look = "current", "quiet", "elevated" or "armed", or with tone = a palette colour
+	pill: (props: Props) -> any, -- { key, label, help, look, tone, icon, text, dot, onPress }: a round button, with look = "current", "quiet", "elevated" or "armed", or with tone = a palette color
 	pillStrip: (props: Props, children: { Child }) -> any, -- { key, label }: pills side by side, wrapping onto more lines
 	crewPill: (props: {
 		key: string,
@@ -963,10 +996,10 @@ declare ui: {
 		name: string,
 		size: string?, -- small, regular (when absent) or large
 		busy: boolean?, -- draws the three hopping dots over its lower right corner
-		glow: boolean?, -- a soft light in the picture's colour breathes around it: something is running for the bot. It stands still for people who asked for less motion
-		on: string?, -- "panel", "well", "elevated" or "selected": what it lies on, so that the gap around the dots has the same colour
+		glow: boolean?, -- a soft light in the picture's color breathes around it: something is running for the bot. It stands still for people who asked for less motion
+		on: string?, -- "panel", "well", "elevated" or "selected": what it lies on, so that the gap around the dots has the same color
 		[string]: any,
-	}) -> any, -- a bot's picture, the first letter of its name in the colour attn gives that name
+	}) -> any, -- a bot's picture, the first letter of its name in the color attn gives that name
 	botRow: (props: {
 		key: string,
 		name: string,
@@ -1057,7 +1090,7 @@ declare ui: {
 	-- screen returns nil.
 	screen: (props: { key: string, place: "shelf" }) -> any,
 	steady: (props: Props, children: { Child }) -> any, -- shows its first child in the room of the tallest of them, so what stands below stays put as the shown one changes; the others are never seen, and each child takes keys of its own
-	image: (props: Props) -> any, -- { key, src, w, h, fit, radius, alt, help, onPress }: a picture from the module's files folder
+	image: (props: Props) -> any, -- { key, src, w, h, fit, radius, alt, help, onPress }: picture from ATTN_MODULE_FILES at the home or the module folder (PNG, JPEG, GIF, WebP, AVIF, BMP, ICO, SVG; animations show frame 1). w and h are required in points; alt shows when missing or unsupported
 	media: (props: {
 		key: string?,
 		src: string,

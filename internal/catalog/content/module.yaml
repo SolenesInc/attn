@@ -8,7 +8,7 @@ groups:
       rows:
         - {need: "Build, install, or change a module (sidebar, title bar, tile)", tools: [module_guide], cli_extra: [module install, module update, module reload, module fork, module show]}
     doc: |
-      A module adds screens, data, commands, and programs to one profile, declared by `module.toml`. Start with `module_guide`. Install a module from a Git URL or a local folder with `module_install`. Fetch newer commits for a Git module with `module_update`, or re-read edits from a local folder with `module_reload`. Create a starter folder with `module_new`, or copy any running module into a local folder with `module_fork`. Revert with `module_undo` or `module_restore`.
+      A module, declared by `module.toml`, adds screens, data, commands, and programs to one profile across sessions. Start with `module_guide`. Install from a Git URL or a local folder with `module_install`. Fetch Git updates with `module_update`, or re-read edits from a local folder with `module_reload`. Scaffold a folder with `module_new`, or copy any running module's files with `module_fork`. Revert with `module_undo` or `module_restore`.
     flags:
       - {name: profile, placeholder: "<name|id>", doc: "the modules of this profile; required outside attn when several profiles exist"}
       - {name: session, placeholder: "<id>", doc: "the session asking (defaults to the current session)"}
@@ -29,7 +29,7 @@ commands:
     grant: any
     effect: read
     doc: |
-      Returns the module guide overview, workflow, and `module.toml` reference. Pass `part` for a focused guide: `luau` (Luau screens and `@rune/ui`), `programs` (programs, JSON stdio protocol, and module data), `types` (Luau types and `attn.run` actions), or `surface` (program-driven surfaces and node kinds).
+      Returns the module guide overview, workflow, and `module.toml` reference. Pass `part` for a focused guide: `luau` (Luau screens and `@rune/ui`), `programs` (program lifecycle, outposts, JSON stdio protocol, and data), `types` (Luau types and `attn.run` actions), or `surface` (program-driven module surfaces and node kinds).
     args:
       - {name: part, type: name, cli: pos, placeholder: "luau|programs|types|surface", doc: "focused guide part: luau, programs, types, or surface"}
     errors:
@@ -41,7 +41,7 @@ commands:
     grant: full
     effect: read
     doc: |
-      Lists the built-in modules, plugin modules, and this profile's installed modules. For each module, returns its title, the version that runs (0 for a built-in or plugin module as it ships), its source (built-in, plugin, Git URL, or `<machine>:<path>`), any load problem with its file and line, how many versions are saved, and the bytes their files take on disk.
+      Lists built-in modules, plugin modules, and this profile's installed modules. Returns each module's title, running version (0 for a shipped built-in or plugin copy), source (built-in, plugin, Git URL, or `<machine>:<path>`), any load problem with file and line, saved version count, and stored bytes on disk.
     result: ModuleListResult
 
   - name: module show
@@ -50,7 +50,7 @@ commands:
     grant: full
     effect: read
     doc: |
-      Reads a module as it runs: its source (built-in, plugin, Git URL with optional ref and commit, or `<machine>:<path>`), screens (with their places and any file types they open), programs, commands (which program runs each, whether it is `read_only`, and its arguments and results), data, and saved versions, from the running version's `module.toml`. All module data lives at the home. For each screen, `show` says whether a window shows it now and lists any script problems (with line number) and warnings (ignored props or colors, or text passed to `warn`); a screen no window shows has unknown problems and warnings until one does. A problem or warning clears when a version without it runs, the screen hides, or the app closes. `Programs` shows declarations only; run `{attn module programs <module>}` for live process state and logs. `Versions` lists when each version was saved, who saved it (person or agent), its source, and total disk size (files shared across versions are stored once). Plain CLI output shows the newest 5 when more than 6 versions exist; structured results include every version. When a running module fails to load (for example, an unsupported API target), `show` lists each load problem with its file and line.
+      Reads a running module from its `module.toml`: source (built-in, plugin, Git URL with optional ref and commit, or `<machine>:<path>`), screens (places and file types opened), declared programs, commands (program, `read_only`, arguments, and results), data (all kept at the home), and saved versions. For each screen, reports whether a desktop window shows it now plus any script problems (with line number) and warnings (ignored props or colors, or `warn(...)`); unshown screens have unknown problems and warnings. Problems and warnings clear when a clean version runs, the screen hides, or the app closes. Run `{attn module programs <module>}` for live process state and logs. `Versions` lists save time, author (person or agent), source, and deduplicated disk size; plain CLI output shows the newest 5 when more than 6 exist, while structured results include all versions. Load problems (such as an unsupported API target) list with file and line.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
     result: ModuleShowResult
@@ -63,14 +63,14 @@ commands:
     grant: full
     effect: act
     doc: |
-      Writes a starter `module.toml` and one screen, `<module>.luau`, into a new or empty folder on your machine (`./<module>` by default). Nothing runs in the profile until you install the folder with `module_install`. Refuses a non-empty folder, or a name that collides with an existing, built-in, or plugin module in this profile.
+      Writes a starter `module.toml` and `<module>.luau` into a new or empty folder on your machine (`./<module>` by default). Nothing runs in the profile until you install the folder with `module_install`. Refuses a non-empty folder or a name already used by a built-in, plugin, or installed module in this profile.
     args:
-      - {name: module, type: name, required: true, cli: pos, placeholder: "<module>", doc: "the module's name: lowercase letters, digits, and dashes, starting with a letter, and not attn"}
-      - {name: to, type: path, cli: "--to", placeholder: "<folder>", doc: "the new or empty folder to write; ./<module> by default"}
+      - {name: module, type: name, required: true, cli: pos, placeholder: "<module>", doc: "module name: lowercase letters, digits, and dashes, starting with a letter, not attn"}
+      - {name: to, type: path, cli: "--to", placeholder: "<folder>", doc: "new or empty folder to write; ./<module> by default"}
     result: ModuleNewResult
     errors:
       - {code: bad_name, fix: "Use lowercase letters, digits, and dashes, starting with a letter, and not attn."}
-      - {code: exists, fix: "When the target folder is not empty, pass a new or empty folder as {to}. When this profile already has a module of that name, pick another {module}, or copy the existing module with module_fork."}
+      - {code: exists, fix: "Pass a new or empty folder as {to}, pick another {module}, or copy the existing module with module_fork."}
       - {code: write_failed, fix: "Pass a {to} in a folder you can write to."}
 
   - name: module fork
@@ -79,15 +79,15 @@ commands:
     grant: full
     effect: act
     doc: |
-      Writes the files of a module's running version into a new or empty folder on your machine (`./<module>` by default), including subfolders and executable permissions. Works on any running module (built-in, plugin, Git, or folder). Keeps the running module and its source untouched until you install the folder with `module_install`, so you can inspect, edit, rename, recover a missing folder, or publish the copy without detaching what runs.
+      Copies a module's running files (not its saved data or program files) into a new or empty folder on your machine (`./<module>` by default), keeping subfolders and executable bits. Works on any running module (built-in, plugin, Git, or folder). The running module and its source stay untouched until you install the folder with `module_install`.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
-      - {name: to, type: path, cli: "--to", placeholder: "<folder>", doc: "the new or empty folder to write; ./<module> by default"}
+      - {name: to, type: path, cli: "--to", placeholder: "<folder>", doc: "new or empty folder to write; ./<module> by default"}
     result: ModuleForkResult
     errors:
       - {code: not_found, fix: "Name a module listed by module_ls."}
-      - {code: exists, fix: "Fork into another folder: pass a new or empty folder as {to}."}
-      - {code: too_large, fix: "Move files that exceed the 4 MiB transfer limit out of the module; keep large program files in the folder module_files prints."}
+      - {code: exists, fix: "Pass a new or empty folder as {to}."}
+      - {code: too_large, fix: "Move files over the 4 MiB transfer limit out of the module; keep large program files in the folder module_files prints."}
       - {code: write_failed, fix: "Pass a {to} in a folder you can write to."}
 
   - name: module install
@@ -96,15 +96,15 @@ commands:
     grant: full
     effect: act
     doc: |
-      Checks a Git repository or a local folder on your machine and installs it into this profile. The module's name comes from `name` in `module.toml`, whatever the repository or folder is called. Nothing changes until `module.toml`, the API target, every Luau script, and saved-data rules pass validation.
+      Validates a Git repository or a local folder on your machine and installs it into this profile. The module's name comes from `name` in `module.toml`. Nothing changes unless `module.toml`, `api`, every Luau script, and saved-data rules pass.
 
-      For a Git URL, the home shallow-clones the repository (using `ref` when given for a branch or tag) and records the URL (with any credentials redacted), ref, and commit as the version's source. For a local folder, attn snapshots the folder's files (up to 4 MiB) and records your machine and absolute path (`<machine>:<path>`) as the version's source. Later edits in that folder do not run until you call `module_reload`.
+      For a Git URL, the home shallow-clones the repository (using `ref` when given) and records the redacted URL, ref, and commit. For a local folder, attn snapshots the files (up to 4 MiB) and records `<machine>:<path>`; later edits do not run until `module_reload`.
 
-      If this profile already has a module of that name, `module_install` replaces its running version and source while keeping saved data, program files, and earlier versions for one-step `module_undo`. Installing files identical to the running version from the same source creates no new version.
+      Replacing an existing module of the same name keeps saved data, program files, and earlier versions for `module_undo`. Identical files from the same source create no new version.
 
-      attn starts each new program, restarts each started program whose files or declaration changed, and lists them in `started`. Unchanged programs keep running. `waiting` lists each program that still needs `module_start`, such as one that is stopped or crashed.
+      attn starts new programs and restarts started ones whose files or entry changed (`started`). Unchanged started programs keep running; stopped or crashed programs stay stopped (`waiting`) until `module_start`.
     args:
-      - {name: source, type: text, required: true, cli: pos, placeholder: "<git-url|folder>", doc: "a Git repository URL or a local folder containing module.toml"}
+      - {name: source, type: text, required: true, cli: pos, placeholder: "<git-url|folder>", doc: "Git repository URL or local folder containing module.toml"}
       - {name: ref, type: text, cli: "--ref", placeholder: "<branch|tag>", doc: "Git branch or tag to install (Git URLs only)"}
     result: ModuleInstallResult
     errors:
@@ -113,10 +113,10 @@ commands:
       - {code: bad_value, fix: "Omit {ref} when installing from a local folder, or pass a Git URL."}
       - {code: bad_name, fix: "Give module.toml a name of lowercase letters, digits, and dashes, starting with a letter, and not attn."}
       - {code: bad_manifest, fix: "Fix each problem the message names in module.toml and install again. The running version stays."}
-      - {code: unsupported_api, fix: "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version."}
+      - {code: unsupported_api, fix: "When the module needs a newer API, update attn on the home's machine (or lower api in module.toml if unused). When the module's API is too old, update the module and set api to a supported version."}
       - {code: bad_script, fix: "Fix the script the message names and install again. The running version stays."}
       - {code: bad_folder, fix: "Remove or replace each file the message names, then install again."}
-      - {code: too_large, fix: "Move large files out of the module folder (keep large program files in the folder module_files prints) and install again."}
+      - {code: too_large, fix: "Keep the module under 4 MiB (store large program files in the folder module_files prints) and install again."}
       - {code: no_checker, fix: "This attn has no attn-module-check beside attnd, so the running version stays. Install the attn app, which carries it."}
       - {code: clone_failed, fix: "Check the Git URL, {ref}, network access, and credentials on the home's machine, then install again."}
 
@@ -126,19 +126,20 @@ commands:
     grant: full
     effect: act
     doc: |
-      Shallow-clones the running version's recorded Git URL (and ref, if set) at the home, validates all files, and runs the new version if anything changed. If the fetched files match the running version, nothing changes and no new version is created. If cloning or validation fails, the running version stays untouched. Starts new programs and restarts changed started programs, matching `module_install`. Works only on modules whose running source is a Git URL.
+      Shallow-clones the running version's recorded Git URL (and ref, if set) at the home, validates all files, and switches to the new version if anything changed. Identical files create no new version; errors leave the running version untouched. Starts new programs and restarts changed started programs, matching `module_install`. Works only on Git-sourced modules.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
     result: ModuleInstallResult
     errors:
       - {code: not_found, fix: "Name a module listed by module_ls."}
-      - {code: wrong_source, fix: "For a folder module, run module_reload. For a plugin module, run {attn plugin update}. Built-in modules update with attn. For a module with no recorded source, install it from a Git URL with module_install or copy it with module_fork."}
-      - {code: bad_manifest, fix: "Fix the problem in the upstream repository (or verify that module.toml still names this module) and update again. The running version stays."}
-      - {code: unsupported_api, fix: "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version."}
+      - {code: wrong_source, fix: "Use module_reload for a folder module or {attn plugin update} for a plugin module. Built-in modules update with attn. For no recorded source, run module_install or module_fork."}
+      - {code: bad_manifest, fix: "Fix the problem in the upstream repository (and keep name matching this module), then update again. The running version stays."}
+      - {code: unsupported_api, fix: "When the module needs a newer API, update attn on the home's machine (or lower api in module.toml if unused). When the module's API is too old, update the module and set api to a supported version."}
       - {code: bad_script, fix: "Fix the script in the upstream repository and update again. The running version stays."}
-      - {code: too_large, fix: "Keep the module repository within the 4 MiB limit (store large program files in the folder module_files prints) and update again."}
+      - {code: bad_folder, fix: "Remove or replace each file the message names in the repository, then update again."}
+      - {code: too_large, fix: "Keep the module repository under 4 MiB (store large program files in the folder module_files prints) and update again."}
       - {code: no_checker, fix: "This attn has no attn-module-check beside attnd, so the running version stays. Install the attn app, which carries it."}
-      - {code: clone_failed, fix: "Check network access and credentials on the home's machine. If the recorded URL had redacted credentials, re-install with module_install."}
+      - {code: clone_failed, fix: "Check network access and credentials on the home's machine. If the recorded URL had redacted credentials, run module_install with the authenticated URL."}
 
   - name: module reload
     summary: re-read and run a module from its recorded local folder
@@ -146,19 +147,19 @@ commands:
     grant: full
     effect: act
     doc: |
-      Re-reads the running version's recorded `<machine>:<path>` folder, validates all files, and runs the new version if anything changed. If the folder's files match the running version, nothing changes and no new version is created. If the source machine is offline, the folder is missing, or validation fails, the running version stays untouched. Starts new programs and restarts changed started programs, matching `module_install`. Works only on modules whose running source is a local folder.
+      Re-reads the running version's recorded `<machine>:<path>` folder, validates all files, and switches to the new version if anything changed. Identical files create no new version; missing folders, offline machines, or validation errors leave the running version untouched. Starts new programs and restarts changed started programs, matching `module_install`. Works only on folder-sourced modules.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
     result: ModuleInstallResult
     errors:
-      - {code: not_found, fix: "When this profile has no such module, name one listed by module_ls. When the recorded folder is missing, install a new path with module_install or export the running files with module_fork."}
-      - {code: wrong_source, fix: "For a Git module, run module_update. For a built-in module, copy it to a local folder with module_fork and install that folder. For a plugin module, run {attn plugin reload} or copy it with module_fork. For a module with no recorded source, install it again from a folder or a Git URL with module_install."}
-      - {code: offline, fix: "Bring the source machine back online and reload again, or install a copy from another machine with module_install."}
+      - {code: not_found, fix: "Name a module listed by module_ls. If its recorded folder is missing, install a new path with module_install or recreate it with module_fork."}
+      - {code: wrong_source, fix: "Use module_update for a Git module. For a built-in module, fork with module_fork and install that folder. For a plugin module, run {attn plugin reload} or module_fork. For no recorded source, run module_install."}
+      - {code: offline, fix: "Bring the source machine online and reload again, or install a copy from another machine with module_install."}
       - {code: bad_manifest, fix: "Fix each problem the message names in module.toml (and keep name matching this module), then reload again. The running version stays."}
-      - {code: unsupported_api, fix: "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version."}
+      - {code: unsupported_api, fix: "When the module needs a newer API, update attn on the home's machine (or lower api in module.toml if unused). When the module's API is too old, update the module and set api to a supported version."}
       - {code: bad_script, fix: "Fix the script the message names and reload again. The running version stays."}
       - {code: bad_folder, fix: "Remove or replace each file the message names in the source folder, then reload again."}
-      - {code: too_large, fix: "Move large files out of the source folder (keep large program files in the folder module_files prints) and reload again."}
+      - {code: too_large, fix: "Keep the source folder under 4 MiB (store large program files in the folder module_files prints) and reload again."}
       - {code: no_checker, fix: "This attn has no attn-module-check beside attnd, so the running version stays. Install the attn app, which carries it."}
 
   - name: module open
@@ -167,18 +168,18 @@ commands:
     grant: full
     effect: act
     doc: |
-      Puts a tile that shows the module's screen at the end of the row of the desktop the user is on, or of `desktop`. When a tile there shows the screen already, nothing changes. It moves no focus and switches no desktop. Returns the screen as `<module>/<screen>`, which `surface_shot` and `surface_press` take as it is, with the desktop and the tile.
+      Adds a tile showing the module's screen at the end of the current desktop's row (or `desktop`), without moving focus or switching desktops. Does nothing if a tile there already shows the screen. Returns `<module>/<screen>` (ready for `surface_shot` and `surface_press`), the desktop id, and the tile id.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
-      - {name: screen, type: name, cli: pos, placeholder: "<screen>", doc: "a screen whose place is tile or sidebar; the module's one such screen by default"}
-      - {name: desktop, type: desktop, cli: "--desktop", placeholder: "<desktop>", doc: "target desktop: its shortcut digit, name, or id (the current desktop by default)"}
+      - {name: screen, type: name, cli: pos, placeholder: "<screen>", doc: "a tile or sidebar screen; defaults to the module's sole such screen"}
+      - {name: desktop, type: desktop, cli: "--desktop", placeholder: "<desktop>", doc: "target desktop: digit, name, or id (current desktop by default)"}
     result: ModuleOpenResult
     receipt: [screen, desktop_id, tile_id, added]
     errors:
       - {code: not_found, fix: "Name a module listed by module_ls, a screen module_show lists for it, and a desktop in your profile."}
-      - {code: no_target, fix: "When the message lists screens, pass one of them as {screen}. Otherwise none of the module's screens opens in a tile."}
-      - {code: not_allowed, fix: "Pass a {screen} whose place is tile or sidebar and that declares no opens. For a screen that opens files, open a file of a type module_show lists."}
-      - {code: unsupported_api, fix: "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version."}
+      - {code: no_target, fix: "Pass one of the screens the message lists as {screen}. Otherwise none of the module's screens opens in a tile."}
+      - {code: not_allowed, fix: "Pass a {screen} with place tile or sidebar and no opens. For a screen with opens, open a matching file instead."}
+      - {code: unsupported_api, fix: "When the module needs a newer API, update attn on the home's machine (or lower api in module.toml if unused). When the module's API is too old, update the module and set api to a supported version."}
 
   - name: module undo
     summary: run the previous version of a module and restore its source
@@ -186,16 +187,16 @@ commands:
     grant: full
     effect: act
     doc: |
-      Runs the version that ran before the current one, restores its recorded source, and sends it to every app showing this profile. Local folders on disk are not modified. Before a built-in or plugin module's first custom version, version 0 ran, so `module_undo` returns to it. Pass `to` to run any saved version `module_show` lists (which also moves forward again; calling `module_undo` without `to` then returns to where you were).
+      Switches to the version that ran before the current one, restores its recorded source, and updates every connected app without modifying local folders. Before a built-in or plugin module's first custom version, version 0 ran. Pass `to` to jump to any saved version `module_show` lists (including forward; calling `module_undo` without `to` returns).
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
-      - {name: to, type: module_version, cli: "--to", placeholder: "<version>", doc: "the version to run, as module_show lists it, or 0 for the module as attn or its plugin ships it; the version that ran before by default"}
+      - {name: to, type: module_version, cli: "--to", placeholder: "<version>", doc: "version from module_show, or 0 for the shipped built-in or plugin copy; previous version by default"}
     result: ModuleUndoResult
     errors:
-      - {code: not_found, fix: "Name a module listed by module_ls, and a version module_show lists for it."}
-      - {code: nothing_to_undo, fix: "No version ran before the running one. To run another saved version, pass one module_show lists as {to}."}
+      - {code: not_found, fix: "Name a module listed by module_ls and a version module_show lists for it."}
+      - {code: nothing_to_undo, fix: "No version ran before the current one. Pass a saved version from module_show as {to}."}
       - {code: not_built_in, fix: "This module has no version 0: pass a version module_show lists."}
-      - {code: unsupported_api, fix: "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version."}
+      - {code: unsupported_api, fix: "When the module needs a newer API, update attn on the home's machine (or lower api in module.toml if unused). When the module's API is too old, update the module and set api to a supported version."}
 
   - name: module restore
     summary: restore a built-in, plugin, or forked Git module to its upstream version
@@ -203,22 +204,22 @@ commands:
     grant: full
     effect: act
     doc: |
-      Returns a module to its upstream source without touching local folders on disk. For a built-in or plugin module, `module_restore` runs version 0 so it follows attn's or the plugin's updates again. For a locally forked Git module, it runs the newest Git-sourced version saved in history offline (run `module_update` afterward to fetch newer commits). Earlier versions stay in history so `module_undo` can return to them.
+      Returns a module to its upstream source without touching local folders. For a built-in or plugin module, runs version 0 so it follows attn's or the plugin's updates again. For a locally forked Git module, runs the newest Git-sourced version in history offline (run `module_update` afterward for newer commits). Saved versions stay in history for `module_undo`.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
     result: ModuleUndoResult
     errors:
       - {code: not_found, fix: "Name a module listed by module_ls."}
-      - {code: not_built_in, fix: "Only a built-in module, a plugin module, or a module with a Git-sourced version in history can be restored. Remove a profile-only module with module_remove."}
-      - {code: unsupported_api, fix: "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version."}
+      - {code: not_built_in, fix: "Only a built-in module, a plugin module, or a module with a Git version in history can be restored. Remove a profile-only module with module_remove."}
+      - {code: unsupported_api, fix: "When the module needs a newer API, update attn on the home's machine (or lower api in module.toml if unused). When the module's API is too old, update the module and set api to a supported version."}
 
   - name: module remove
-    summary: delete one of the profile's own modules
+    summary: delete one of the profile's own modules and its saved data
     runs: home
     grant: full
     effect: act
     doc: |
-      Deletes one of this profile's own modules from the profile, including its saved versions, saved data, and program files, and tells every app showing this profile that it is gone. Any local source folder on disk stays untouched.
+      Deletes a profile-installed module along with all of its saved versions, saved data, and program files, and removes it from every app showing this profile. Keeping a forked or local copy of the module's files does not preserve its saved data. Any local source folder on disk stays untouched.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
     result: ModuleRemoveResult
@@ -227,28 +228,28 @@ commands:
       - {code: built_in, fix: "A built-in or plugin module cannot be removed here. Restore it with module_restore, or remove its plugin with {attn plugin remove}."}
 
   - name: module programs
-    summary: list the programs of this profile's modules and how each runs
+    summary: list the programs of this profile's modules and their live state
     runs: home
     grant: full
     effect: read
     anyone: true
     doc: |
-      Lists every program declared by the running versions of this profile's modules, with a row for the home and one for each outpost where a process is running or ending: its machine, state, `when` and `every`, pid, restarts, next run time, last exit, and stderr log path. State is `stopped`, `running`, `waiting` (an on-call program with no open call, or a timed program between runs), `crashed` (stopped after repeated crashes), or `changed` (stopped after a plugin update changed the program's files or its entry in `module.toml`). `next_start_at` is absent when no run is scheduled, as for a `when = "shown"` program that is due while its module is not shown.
+      Lists every program declared by this profile's running modules, with one row for the home and one for each outpost running or stopping a process: machine, state, schedule (`when`/`every`), pid, restarts, next run time, last exit, and stderr log path. State is `stopped`, `running`, `waiting` (idle `on-call` or timed between runs), `crashed` (stopped after repeated crashes), or `changed` (stopped after a plugin update changed it). `next_start_at` is omitted when no run is scheduled.
     args:
       - {name: module, type: name, cli: pos, placeholder: "<module>", doc: "only this module's programs"}
     result: ModuleProgramsResult
     errors:
       - {code: not_found, fix: "Name a module listed by module_ls."}
-      - {code: unsupported_api, fix: "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version."}
+      - {code: unsupported_api, fix: "When the module needs a newer API, update attn on the home's machine (or lower api in module.toml if unused). When the module's API is too old, update the module and set api to a supported version."}
 
   - name: module start
-    summary: start a module's programs, and keep them running
+    summary: start a module's programs and keep them running
     runs: home
     grant: full
     effect: act
     anyone: true
     doc: |
-      Starts one declared program of the running version, or all of them when `program` is omitted. `when = "always"` stays running at the home and restarts on crash, `when = "on-call"` spawns per command call, and `every` runs periodically at the home only (with `when = "shown"`, only while a tile or the sidebar shows the module). Once started, calls from a tile whose file lies on an outpost start a process on that outpost. Processes run in a fresh copy of the running version. At the home, durable files live in `ATTN_MODULE_FILES`. On an outpost, that folder starts empty and lasts only for the process. Returns the started programs.
+      Starts one declared program of the running version, or all of them when `program` is omitted. `always` stays running at the home and restarts on crash; `on-call` spawns per command call; `every` runs periodically at the home only (with `when = "shown"`, only while a desktop window shows a screen of the module). Once started at the home, calls from a tile whose file is on an outpost start a process on that outpost. Returns the started programs.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
       - {name: program, type: name, cli: pos, placeholder: "<program>", doc: "only this program; every program of the module by default"}
@@ -256,17 +257,17 @@ commands:
     errors:
       - {code: not_found, fix: "Name a module listed by module_ls."}
       - {code: not_declared, fix: "Name a program module_programs lists for the module."}
-      - {code: built_in, fix: "Copy the module with module_fork and install your copy with module_install first: a program runs from a version of the profile's own."}
-      - {code: unsupported_api, fix: "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version."}
+      - {code: built_in, fix: "Fork the module with module_fork and install your copy with module_install first: programs run only from a profile version."}
+      - {code: unsupported_api, fix: "When the module needs a newer API, update attn on the home's machine (or lower api in module.toml if unused). When the module's API is too old, update the module and set api to a supported version."}
 
   - name: module stop
-    summary: stop a module's programs until they are started again
+    summary: stop a module's programs until started again
     runs: home
     grant: full
     effect: act
     anyone: true
     doc: |
-      Stops a module's program, or every program of the module when no program is named: attn closes its standard input, and ends its processes if they have not exited soon after. A stopped program stays stopped after an install, update, or reload and after a home restart until someone starts it again. Returns each program it stopped, as `module_programs` lists them.
+      Stops one program, or all programs of the module when `program` is omitted, across the home and any outposts: closes stdin and terminates the process group 3 seconds later. Stopped programs stay stopped across install, update, reload, undo, restore, and home restarts until started with `module_start`. Returns the stopped programs.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
       - {name: program, type: name, cli: pos, placeholder: "<program>", doc: "only this program; every program of the module by default"}
@@ -276,34 +277,34 @@ commands:
       - {code: not_declared, fix: "Name a program module_programs lists for the module."}
 
   - name: module run
-    summary: run a module's command in its program and return how the run ended
+    summary: run a module's command in its program and return the outcome
     runs: home
     grant: full
     effect: act
     anyone: true
     doc: |
-      Hands one of the module's commands, with `args` as a JSON object, to the program that runs it, and waits for the program's answer. An agent can run a `read_only` command in `attn_record` too; every other command runs in `attn_do`. `result` is what the command returns, of the type `module_show` lists for it. The outcome is `ok`, `refused` with the program's reason, or `unknown`, when the program answers that it cannot tell or when it ended, or the home restarted, before it answered: it may or may not have acted. A program whose result is not of the declared type ends the run `unknown` too, with no result. Unless the command sets `read_only = true`, attn saves the run before the program receives it and when it ends, and never runs it again by itself. Repeating a `--run` id for the same command waits for an open run or returns the saved outcome and result instead of starting a new run. Passing that id to another command or module is refused while the first run is open and after it ends. A `read_only` command is not saved, so once its run ends, the same id runs it again. A command runs only while its program runs or, for an on-call program, is started.
+      Runs a declared command with `args` (a JSON object) in its started program and returns `outcome` (`ok`, `refused`, or `unknown`), `result` (matching the declared type on `ok`), `reason` (when not `ok`), and `run_id`. Agents can run a `read_only` command in `attn_record`; all others run in `attn_do`. `unknown` means the program could not say whether it acted, the program ended or the home restarted before it answered, or it returned a mismatched result. Unless `read_only = true`, attn saves the run: repeating `run` for the same command waits or replays its saved outcome, while reusing `run` on another command or module is refused. Once a `read_only` run ends, its `run` id can run again.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
       - {name: command, type: name, required: true, cli: pos, placeholder: "<command>"}
-      - {name: args, type: text, cli: pos, placeholder: "<json>", doc: "the command's arguments as a JSON object, such as '{\"chat\": \"12\"}'; none by default"}
-      - {name: run, type: text, cli: "--run", placeholder: "<id>", doc: "the run's id, to ask again how a run ended; a new id by default"}
+      - {name: args, type: text, cli: pos, placeholder: "<json>", doc: "command arguments as a JSON object, such as '{\"chat\": \"12\"}'; none by default"}
+      - {name: run, type: text, cli: "--run", placeholder: "<id>", doc: "idempotency run id, or an existing id to check its outcome; generated by default"}
     result: ModuleCommandRunResult
     errors:
       - {code: not_found, fix: "Name a module listed by module_ls."}
       - {code: not_declared, fix: "Name a command module_show lists for the module."}
       - {code: not_running, fix: "Start the command's program with module_start."}
-      - {code: bad_value, fix: "Pass the arguments as one JSON object of the names and types module_show lists for the command."}
-      - {code: unsupported_api, fix: "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version."}
+      - {code: bad_value, fix: "Pass arguments as one JSON object matching the names and types module_show lists."}
+      - {code: unsupported_api, fix: "When the module needs a newer API, update attn on the home's machine (or lower api in module.toml if unused). When the module's API is too old, update the module and set api to a supported version."}
 
   - name: module files
-    summary: print the folder a module's programs keep their own files in
+    summary: print the home folder where a module's programs keep durable files
     runs: home
     grant: full
     effect: read
     anyone: true
     doc: |
-      Returns the home-machine folder that a module's programs at the home find in `ATTN_MODULE_FILES`, where they keep what must outlast a run, such as a session, a cache, or a picture. A script the person runs by hand, such as a setup or a login, finds the folder this way. The folder may not exist until a program of the module first runs at the home. Processes on an outpost get an empty temporary folder instead.
+      Returns the home-machine path passed to the module's programs in `ATTN_MODULE_FILES` for durable files (caches, tokens, screen pictures). May not exist until a program first runs at the home. Outpost processes get an empty temporary folder instead.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
     result: ModuleFilesResult
@@ -318,7 +319,7 @@ commands:
     effect: read
     anyone: true
     doc: |
-      Reads the value at `path` in the module's data at the home. Pass `path` as a JSON list of non-empty text starting with a name the module declares under `[data]`, such as `["inbox","chats","12"]`.
+      Reads the value at `path` (a JSON list of non-empty strings starting with a declared `[data]` name, such as `["inbox","chats","12"]`) in the module's data at the home.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
       - {name: path, type: data_path, required: true, cli: pos}
@@ -327,7 +328,7 @@ commands:
       - {code: not_found, fix: "Name a module listed by module_ls."}
       - {code: not_declared, fix: "Start the path with a data name module_show lists for the module."}
       - {code: bad_path, fix: "Write the path as a JSON list of non-empty text, such as [\"todo\",\"milk\"]."}
-      - {code: unsupported_api, fix: "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version."}
+      - {code: unsupported_api, fix: "When the module needs a newer API, update attn on the home's machine (or lower api in module.toml if unused). When the module's API is too old, update the module and set api to a supported version."}
 
   - name: module data put
     summary: put a value into a module's data
@@ -336,17 +337,17 @@ commands:
     effect: act
     anyone: true
     doc: |
-      Puts `value`, JSON text, at `path` (a JSON list of non-empty text such as `["todo","milk"]`) in the module's data at the home, and sends the change to every app showing this profile. Keys missing on the way are made. Data that a program draws a surface from changes only through that program's surface lines. Data declared with `saved = true` is saved to a file and read back when the home restarts.
+      Writes JSON `value` at `path` (a JSON list of non-empty strings such as `["todo","milk"]`) in the module's data at the home, creating missing intermediate keys and updating connected apps. Surface data changes only through its program's surface lines. Data with `saved = true` persists across home restarts.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
       - {name: path, type: data_path, required: true, cli: pos}
-      - {name: value, type: text, required: true, cli: pos, placeholder: "<json>", doc: "the value as JSON text, such as '{\"done\": true}' or '\"text\"'"}
+      - {name: value, type: text, required: true, cli: pos, placeholder: "<json>", doc: "JSON value, such as '{\"done\": true}' or '\"text\"'"}
     result: ModuleDataChangeResult
     errors:
       - {code: not_found, fix: "Name a module listed by module_ls."}
       - {code: not_declared, fix: "Start the path with a data name module_show lists for the module."}
       - {code: bad_path, fix: "Write the path as a JSON list of non-empty text, such as [\"todo\",\"milk\"]."}
-      - {code: unsupported_api, fix: "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version."}
+      - {code: unsupported_api, fix: "When the module needs a newer API, update attn on the home's machine (or lower api in module.toml if unused). When the module's API is too old, update the module and set api to a supported version."}
       - {code: bad_value, fix: "Pass one JSON value; to clear a path, use module_data_remove."}
       - {code: not_allowed, fix: "Surface data changes only through its program's surface lines."}
 
@@ -357,7 +358,7 @@ commands:
     effect: act
     anyone: true
     doc: |
-      Removes the value at `path` (a JSON list of non-empty text such as `["todo","milk"]`) from the module's data at the home, and sends the change to every app showing this profile. Data that a program draws a surface from changes only through that program's surface lines.
+      Removes the value at `path` (a JSON list of non-empty strings such as `["todo","milk"]`) from the module's data at the home and updates connected apps. Surface data changes only through its program's surface lines.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
       - {name: path, type: data_path, required: true, cli: pos}
@@ -366,5 +367,5 @@ commands:
       - {code: not_found, fix: "Name a module listed by module_ls."}
       - {code: not_declared, fix: "Start the path with a data name module_show lists for the module."}
       - {code: bad_path, fix: "Write the path as a JSON list of non-empty text, such as [\"todo\",\"milk\"]."}
-      - {code: unsupported_api, fix: "When the module needs a newer API, update attn on the home's machine. If the module uses nothing from that API, lower api in module.toml instead. When the module's API is too old, update the module and set api in module.toml to a supported version."}
+      - {code: unsupported_api, fix: "When the module needs a newer API, update attn on the home's machine (or lower api in module.toml if unused). When the module's API is too old, update the module and set api to a supported version."}
       - {code: not_allowed, fix: "Surface data changes only through its program's surface lines."}

@@ -30,15 +30,15 @@ priv fn reference() -> str {
     }
     out.push("""
 
-        A drop's action hears $DROP_FIELDS. A key's action hears $KEY_FIELDS.
+        A drop action receives $DROP_FIELDS. A key action receives $KEY_FIELDS.
 
-        Bind node events in `actions`, such as `"actions": {"submit": "add"}`. attn sends the action with the node's `id` and the event's fields, marks the node busy until the call answers, and reverts the change showing `reason` on `refused` or `unknown`.
+        Bind node events in `actions`, such as `"actions": {"submit": "add"}`. attn sends the action with the node's `id` and event fields, marks the node busy until the call answers, and reverts with `reason` on `refused` or `unknown`.
 
         Tones: ${code_list(TONES)}.
 
         """)
     for kind in KINDS {
-        let children = if kind.children { " It holds children." } else { "" }
+        let children = if kind.children { " Holds children." } else { "" }
         out.push("\n## ${kind.name}\n\n${kind.summary}$children\n\n")
         for prop in kind.props {
             out.push(reference_prop(prop))

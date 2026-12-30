@@ -8,7 +8,7 @@ use attn_protocol::{
 use serde_json::{Map, Value};
 use std::fmt::Write as _;
 
-use super::{Column, format_source_compact, format_source_full, table_lines};
+use super::{Column, format_source_compact, format_source_full, schedule_words, table_lines};
 
 const NOTHING: &str = "—";
 const VERSIONS_LISTED_WHOLE: usize = 6;
@@ -205,22 +205,7 @@ fn programs(programs: &[ModuleProgram]) -> Vec<String> {
 }
 
 fn schedule(program: &ModuleProgram) -> String {
-    match (program.every.as_deref(), program.when.as_deref()) {
-        (Some(every), Some("shown")) => {
-            format!("every {} while a screen is shown", short_duration(every))
-        }
-        (Some(every), _) => format!("every {}", short_duration(every)),
-        (None, Some("always")) => "stays running".to_owned(),
-        (None, Some("on-call")) => "when a command runs".to_owned(),
-        (None, when) => when.unwrap_or_default().to_owned(),
-    }
-}
-
-fn short_duration(every: &str) -> String {
-    let minutes = every.strip_suffix("m0s").map(|rest| format!("{rest}m"));
-    let every = minutes.unwrap_or_else(|| every.to_owned());
-    let hours = every.strip_suffix("h0m").map(|rest| format!("{rest}h"));
-    hours.unwrap_or(every)
+    schedule_words(program.every.as_deref(), program.when.as_deref())
 }
 
 fn run_word(word: &str) -> String {

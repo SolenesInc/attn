@@ -257,19 +257,30 @@ fn changed_data(verb: &str, changed: &ModuleDataChangeResult) -> String {
     }
 }
 
-fn schedule(every: Option<&str>, when: Option<&str>) -> String {
+pub(super) fn schedule_words(every: Option<&str>, when: Option<&str>) -> String {
     match (every, when) {
-        (Some(every), Some(when)) => format!("every {every} while {when}"),
-        (Some(every), None) => format!("every {every}"),
-        (None, when) => when.unwrap_or_default().to_string(),
+        (Some(every), Some("shown")) => {
+            format!("every {} while a screen is shown", short_duration(every))
+        }
+        (Some(every), _) => format!("every {}", short_duration(every)),
+        (None, Some("always")) => "stays running".to_owned(),
+        (None, Some("on-call")) => "when a command runs".to_owned(),
+        (None, when) => when.unwrap_or_default().to_owned(),
     }
+}
+
+fn short_duration(every: &str) -> String {
+    let minutes = every.strip_suffix("m0s").map(|rest| format!("{rest}m"));
+    let every = minutes.unwrap_or_else(|| every.to_owned());
+    let hours = every.strip_suffix("h0m").map(|rest| format!("{rest}h"));
+    hours.unwrap_or(every)
 }
 
 const PROGRAMS_HEADER: [&str; 9] = [
     "MODULE",
     "PROGRAM",
     "MACHINE",
-    "RUNS",
+    "SCHEDULE",
     "STATE",
     "PID",
     "RESTARTS",
@@ -288,7 +299,7 @@ fn programs(listed: &[ModuleProgramListing]) -> String {
                 program.module.clone(),
                 program.program.clone(),
                 program.machine.clone().unwrap_or("home".into()),
-                schedule(program.every.as_deref(), program.when.as_deref()),
+                schedule_words(program.every.as_deref(), program.when.as_deref()),
                 program.state.clone(),
                 program.pid.map_or_default(|pid| pid.to_string()),
                 program.restarts.to_string(),
@@ -304,7 +315,7 @@ fn runs(module: &ModuleListing) -> String {
     match (module.running, module.built_in, module.plugin.as_deref()) {
         (0, true, _) => "built-in".to_string(),
         (0, false, Some(plugin)) => format!("plugin {plugin}"),
-        (0, false, None) => "nothing".to_string(),
+        (0, false, None) => "none".to_string(),
         (version, _, _) => format!("version {version}"),
     }
 }

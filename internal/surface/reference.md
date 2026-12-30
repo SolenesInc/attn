@@ -4,136 +4,136 @@
 
 A node names its kind in `k` and its props in `p`. Every kind also takes these common props:
 
-- `drag`: the person may drag the node onto a node that takes a drop. attn draws the drag.
-- `file`: the full path of a file on the home's machine: the person drags the node into another app as a copy of that file, and on a phone a press opens it. Not on a node with `drag`.
-- `drop`: the action a drop on the node runs.
-- `keys`: maps a key, such as `Backspace`, `Space`, `Enter`, `Left` or `e`, to the action it runs while the node has the keyboard; the node takes the keyboard when the person presses it or tabs to it. A phone has no such keys, so give each key's action a button too.
+- `drag`: allows dragging the node onto a node with `drop`.
+- `file`: absolute path of a file on the home's machine: drags a copy into another app on desktop, or opens on press on a phone (cannot combine with `drag`).
+- `drop`: action run when a dragged node drops here.
+- `keys`: maps key names (`Backspace`, `Space`, `Enter`, `Left`, `e`, ...) to actions while the node has focus (click or Tab). Phones lack these keys, so pair each action with a button.
 
-A drop's action hears `dragged`, the dropped node's id, and `before`, the id of the child it landed before, absent at the end. A key's action hears `key`, the key's name as `keys` gives it.
+A drop action receives `dragged`, the dropped node's id, and `before`, the id of the child it landed before, absent at the end. A key action receives `key`, the key's name as `keys` gives it.
 
-Bind node events in `actions`, such as `"actions": {"submit": "add"}`. attn sends the action with the node's `id` and the event's fields, marks the node busy until the call answers, and reverts the change showing `reason` on `refused` or `unknown`.
+Bind node events in `actions`, such as `"actions": {"submit": "add"}`. attn sends the action with the node's `id` and event fields, marks the node busy until the call answers, and reverts with `reason` on `refused` or `unknown`.
 
 Tones: `normal`, `muted`, `accent`, `success`, `warning`, `error`.
 
 ## row
 
-Its children side by side, along their tops. It holds children.
+Places children side by side, aligned at the top. Holds children.
 
-- `gap`: the room between its children: one of `none`, `small`, `normal`, `large`.
+- `gap`: space between children: one of `none`, `small`, `normal`, `large`.
 
 ## col
 
-Its children one below the other, under an optional heading. It holds children.
+Stacks children vertically under an optional heading. Holds children.
 
-- `head`: the heading above its children.
-- `gap`: the room between its children: one of `none`, `small`, `normal`, `large`.
-- `list`: its children are a long list: attn draws only those near the view.
-- `well`: draws its heading and children in attn's tonal well, as a board's lane.
-- `grow`: takes an equal share of the width its row has left, as each lane of a board does.
+- `head`: heading above children.
+- `gap`: space between children: one of `none`, `small`, `normal`, `large`.
+- `list`: virtualizes a long list so attn draws only visible children.
+- `well`: draws heading and children in a tonal well, such as a board lane.
+- `grow`: takes an equal share of remaining width in a row.
 
 ## card
 
-Its children on attn's raised card. It holds children.
+Draws children on a raised card. Holds children.
 
 - event `press`: the person pressed the card.
 
 ## text
 
-Text that wraps.
+Wrapping text.
 
 - `text`, required: the text.
-- `tone`: what the text means, which sets its colour in both themes.
+- `tone`: semantic color in both themes.
 
 ## md
 
-Markdown: prose, lists, links and code. Keep it short: a long text that grows, such as a log, goes in a col of text nodes, one a line, which attn draws as fast at any length.
+Short markdown (prose, lists, links, code). For long growing output such as a log, use a `col` of `text` nodes instead.
 
 - `text`, required: the markdown.
 
 ## badge
 
-A short label in a pill, such as a tag.
+A short pill label, such as a tag.
 
 - `text`, required: the label.
-- `tone`: what the text means, which sets its colour in both themes.
+- `tone`: semantic color in both themes.
 
 ## date
 
-A day, drawn short, such as Mar 1.
+A short date, such as Mar 1.
 
-- `value`, required: the day, as YYYY-MM-DD.
-- `tone`: what the text means, which sets its colour in both themes.
+- `value`, required: date as YYYY-MM-DD.
+- `tone`: semantic color in both themes.
 
 ## check
 
-A mark the person checks and unchecks.
+A checkbox.
 
-- `checked`: the mark is checked.
-- `label`: the text beside the mark.
-- event `change`: the person checked or unchecked it. It hears checked: the mark the person set.
+- `checked`: whether checked.
+- `label`: text beside the box.
+- event `change`: the person toggled the checkbox. It hears checked: the new boolean state.
 
 ## field
 
-One line the person types in.
+A single-line text input.
 
-- `label`: the heading above the field.
-- `placeholder`: the hint shown while it is empty.
-- `value`: its text, while the person is not in the field and has not typed in it.
-- `clears`: a submit empties it once the action's outcome is ok.
-- event `submit`: the person pressed Return. It hears text: what the person typed.
+- `label`: heading above the field.
+- `placeholder`: hint shown while empty.
+- `value`: text shown when unfocused and unedited.
+- `clears`: clears the field once submit returns ok.
+- event `submit`: the person pressed Return. It hears text: the entered string.
 
 ## button
 
-A labelled button.
+A labeled button.
 
-- `label`, required: the button's text.
-- `look`: how strongly it draws: one of `plain`, `primary`, `quiet`, `danger`.
-- event `press`: the person pressed it.
+- `label`, required: button text.
+- `look`: visual emphasis: one of `plain`, `primary`, `quiet`, `danger`.
+- event `press`: the person pressed the button.
 
 ## form
 
-Groups fields, checks and choices into one submit. It holds children.
+Groups fields, checks, and choices into one submit. Holds children.
 
-- `gap`: the room between its children: one of `none`, `small`, `normal`, `large`.
-- `submit`: the label of the form's submit button; leave out when a button inside submits the form.
-- event `submit`: the person submitted the form. It hears values: each input node's value under the form, by its id.
+- `gap`: space between children: one of `none`, `small`, `normal`, `large`.
+- `submit`: submit button label; omit when an inner button submits.
+- event `submit`: the person submitted the form. It hears values: each input value under the form, keyed by node id.
 
 ## choice
 
-A question where the person picks one choice, or several with multiple.
+Single- or multi-select options.
 
-- `label`: the question above the choices.
-- `options`, required: the choices the person picks from.
-- `multiple`: the person may pick any number of choices instead of one.
-- `value`: the choice picked at first.
-- `recommended`: the choice marked as recommended.
-- event `change`: the person changed their pick. It hears value: the picked choice, or values when multiple is true.
+- `label`: question above the options.
+- `options`, required: list of choices.
+- `multiple`: allow picking multiple options.
+- `value`: initial selection.
+- `recommended`: option marked as recommended.
+- event `change`: the person changed their selection. It hears value: picked option, or values when multiple is true.
 
 ## steps
 
-Shows its children one item at a time, with progress, Keep/Skip keys (Enter, s, Left, Right), and a summary before sending. It holds children.
+Shows children one item at a time with progress, Keep/Skip keys (Enter, s, Left, Right), and a summary before sending. Holds children.
 
-- `submit`: the label of the send button on the summary step (Send answers by default).
-- event `submit`: the person sent their answers from the summary step. It hears items: each child's verdict (kept, skipped or unseen) and answers by child id; values: all input values by node id.
+- `submit`: send button label on the summary step (default: Send answers).
+- event `submit`: the person sent answers from the summary step. It hears items: each child's verdict (kept, skipped, or unseen) and values by child id; values: all input values by node id.
 
 ## facts
 
-Label and value pairs, aligned in two columns.
+Aligned two-column label and value pairs.
 
-- `rows`, required: pairs of [label, value] text.
+- `rows`, required: list of [label, value] string pairs.
 
 ## table
 
 Rows of cells under column headings.
 
-- `caption`: an optional heading above the table.
-- `head`, required: the column headings.
-- `rows`, required: the rows, each a list of cell strings.
+- `caption`: optional heading above the table.
+- `head`, required: column headings.
+- `rows`, required: list of cell string rows.
 
 ## media
 
-A picture or an audio clip from a file path.
+An image or audio clip from a file path.
 
-- `src`, required: the path to a picture (PNG, JPEG, GIF, WebP, BMP, TIFF, SVG) or audio clip (MP3, WAV, OGG, FLAC, M4A, AAC).
-- `alt`: what the media shows, drawn when the file cannot be shown and in the plain form.
-- `caption`: a caption below the media.
+- `src`, required: path to an image (PNG, JPEG, GIF, WebP, BMP, TIFF, SVG) or audio file (MP3, WAV, OGG, FLAC, M4A, AAC).
+- `alt`: fallback description when the file cannot display and in plain text.
+- `caption`: caption below the media.

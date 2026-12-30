@@ -1,28 +1,28 @@
 # Show a surface for one task
 
-A surface is a tree of built-in UI nodes that attn draws in a tile beside your session, or beside a question in an ask. You describe the nodes in JSON, and attn handles layout, themes, keyboard navigation, typing, and sending the person's answers back to your inbox.
+A surface is a tree of built-in UI nodes described in JSON. attn draws it in a tile beside your session or beside a question in an ask, handles layout, themes, and keyboard navigation, and sends the person's replies back to you.
 
-## When to use a surface, a module, or an ask
+## Session surface, module screen, or ask
 
-- **Surface** (`attn surface`): one task in this session — stepping through items one at a time, reviewing a table or facts, filling out a form, or streaming live status from a short script. Lives with your session and closes when your session closes.
-- **Ask** (`attn ask`): a decision the person answers in their own time in the asks view (and on the phone). You can link a live surface from an ask with `[label](attn://surface/<id>)` to draw it beside the question.
-- **Module** (`attn module`): persistent UI that belongs to the profile across sessions — a sidebar, a board with saved data, or a tool opened from the palette. Also a tile that no surface kind can draw, such as a key flow of attn's own UI to try or a small game: your Luau script draws the whole screen (`attn module guide luau`).
+- **Session surface** (`attn surface`): one task owned by your session (stepping through items one by one, a form, a table, facts, media, or live status from a script). Lives in memory and closes when your session closes, when `attn surface close <id>` runs, or when its tile closes (unless an open ask links it, in which case it closes with the ask).
+- **Module screen** (`attn module`): persistent UI owned by the profile across sessions — a sidebar, a board with saved data, a file opener, or a custom Luau tile (`attn module guide`). Drawn either by Luau or by a module program writing surface data (`attn module guide surface`).
+- **Ask** (`attn ask`): a decision the person answers in their own time in the Asks view or on the phone. Link a live session surface with `[label](attn://surface/<id>)` to show it beside the question.
 
-## Opening a surface from a file
+## Open a session surface from a file
 
-Write a JSON file (one object with `title` and `nodes`, or JSON Lines with `{"nodes": [...]}` / `{"ops": [...]}`), then open it:
+Write a JSON file (one object with `title` and `nodes`, or JSON Lines with `{"nodes": [...]}` or `{"ops": [...]}`) and open it:
 
 ```sh
 attn surface open review.surface.json
 ```
 
-`attn surface open` opens the tile beside your session and prints its id (such as `sf-7k3f9m`) and address (`attn://surface/sf-7k3f9m`). Pass `--id sf-7k3f9m` to update that surface in place without opening a second tile. Outside attn (when attn is not running, or when opening a surface file outside an attn session), `attn surface open review.surface.json` prints the surface's plain form to standard output.
+`attn surface open` opens a tile beside your session and prints its id (such as `sf-7k3f9m`) and address (`attn://surface/sf-7k3f9m`). Pass `--id sf-7k3f9m` to update it in place without opening a second tile. Outside attn (when attn is not running or with no calling session), `attn surface open <file>` prints the surface's plain text to stdout.
 
-When a surface has no live script, attn sends the person's reply to your inbox and saves the latest reply for `attn surface read <id>`. Replies arrive when the person submits a `form`, finishes `steps`, or presses a button that declares an action such as `"actions": {"press": "publish"}`. Each reply includes `action` and `node_id` for the node that sent it, such as `{"action": "publish", "node_id": "send", "values": {"title": "Trip to Rome"}}`. A `steps` reply also includes `items`, with each item's verdict and values.
+Without a live script stream, attn sends replies to your session's inbox and keeps the latest reply for `attn surface read <id>`. Replies fire when the person submits a `form`, finishes `steps`, or presses a button with an action such as `"actions": {"press": "publish"}`. Each reply includes `action` and `node_id` (for example `{"action": "publish", "node_id": "send", "values": {"title": "Trip to Rome"}}`); `steps` also includes `items` with each item's verdict and values.
 
-## Example: stepping through items one at a time (`steps`)
+## Example: step through items (`steps`)
 
-Use `steps` when the person should go through several items one by one with progress, keyboard shortcuts (`Enter` keeps and advances, `s` skips, `Left`/`Right` step, `1`–`9` pick choices, `e` edits a field), and a summary before sending:
+Use `steps` when the person reviews items one at a time (`Enter` keeps and advances, `s` skips, `Left`/`Right` step, `1`–`9` pick choices, `e` edits a field, then a summary before sending):
 
 ```json
 {
@@ -79,24 +79,25 @@ Use `steps` when the person should go through several items one by one with prog
 }
 ```
 
-## Checking and driving a surface
+## Target names and commands
 
-- `attn surface read <id>` — prints the plain form of the surface right now, plus any submitted answers. Also accepts `<module>/<surface>` or `--path <file>`.
-- `attn surface shot <id|module/screen> [--to file.png]` — saves a PNG screenshot of a surface's or a module screen's tile, so you can inspect your layout. An open menu is not in the picture.
-- `attn surface press <id|module/screen> <keys...>` — sends keys (`Right`, `Enter`, `s`, `1`, `Escape`, ...) or `--at x,y` / `--from x,y --to x,y` to test interactions, then take another `shot`.
-- `attn surface ls` — lists open session surfaces in this profile.
-- `attn surface close <id>` — closes the surface and its tile.
+A session surface is named by its id (`sf-7k3f9m`). For a module whose surface data and screen have different names — for example module `notes`, data `[data.rows]`, and screen `[screen.board]` with `surface = "rows"` — `read` takes the data name while `shot` and `press` take the screen name:
 
-## Streaming from a live script
+- `attn surface read <id|module/data>` (or `--path <file>`) — prints the plain form and latest submitted reply (for example `notes/rows`).
+- `attn surface shot <id|module/screen> [--to file.png]` — saves a PNG of the tile (for example `notes/board`). Open menus do not appear. Use `attn tile shot <tile>` to target one specific tile.
+- `attn surface press <id|module/screen> <keys...>` — sends keys (`Right`, `Enter`, `s`, `1`, `Escape`, ...) or `--at x,y` / `--from x,y --to x,y` (for example `notes/board`). Use `attn tile press <tile>` for one specific tile.
+- `attn surface ls` — lists live session surfaces in this profile (use `attn tile ls` for all tiles).
+- `attn surface close <id>` — closes a session surface and removes its tile (use `attn tile close <tile>` for tiles).
 
-Pipe JSON Lines into `attn surface open` (with no file, or `-`) to drive a live surface and receive actions back on standard output:
+## Stream from a live script
 
-- Write `{"hello": 1}` to hear `{"hello": 1, "version": 2, "kinds": [...]}`.
-- Write `{"surface": "main", "nodes": [...]}` or `{"surface": "main", "ops": [...]}` to update the tree atomically.
-- Read `{"run": "<run>", "command": "<action>", "args": {...}}` on each action, then write `{"run": "<run>", "outcome": "ok"}` (or `"refused"` with `"reason"`). When an agent acts, the action line also has `"agent": "Agent <name>"`. Without `"agent"`, the person acted.
-- Read `{"closed": "<surface>"}` followed by EOF when the surface closes.
-- If attn restarts while a stream is attached, the stream ends with EOF (without `{"closed": ...}`) and its tile is removed on startup.
+Pipe JSON Lines into `attn surface open` (no file, or `-`) to drive a live session surface and receive actions on stdout:
 
-## Linking a surface from an ask or a chat
+- Write `{"hello": 1}` to read `{"hello": 1, "version": 2, "kinds": [...]}`.
+- Write `{"surface": "main", "nodes": [...]}` or `{"surface": "main", "ops": [...]}`. All valid operations in one frame apply together as one update; any invalid operation is skipped and reported by 0-based index (`op`) as `{"refused": {"surface": "main", "op": 1, "id": "...", "reason": "..."}}`.
+- Read `{"run": "<run>", "command": "<action>", "args": {...}}` on each action, then write `{"run": "<run>", "outcome": "ok"}` (or `"refused"` with `"reason"`). When an agent acts, the line includes `"agent": "Agent <name>"`; without `"agent"`, the person acted.
+- Read `{"closed": "<surface>"}` then EOF when the surface closes. If attn restarts while streaming, stdout ends with EOF (no `closed` line) and the orphan tile is removed on startup.
 
-Open the surface first with `attn surface open`, then link its address in the markdown of an ask or a chat message: `[inspect items](attn://surface/sf-7k3f9m)`. In an ask, the app draws the surface beside the questions, and the phone draws it with the text that links it. In a chat, the phone draws it with the message. When the person closes the surface's tile, the surface closes, unless an open ask links it: then it closes with that ask.
+## Link a surface from an ask or chat
+
+Open the surface first, then link `[inspect items](attn://surface/sf-7k3f9m)` in an ask or chat message. In an ask, the desktop app shows it beside the questions and the phone shows it inline. Closing the tile leaves the surface alive while an open ask links it; it closes when that ask closes.

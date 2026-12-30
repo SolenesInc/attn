@@ -322,18 +322,19 @@ directory. Symlinks pointing outside the plugin directory are refused at load
 time.
 
 - **Modules (`[[modules]]`)**: each entry takes a valid module `name` and a
-  relative `path` to a folder with a `module.toml`, checked when the plugin's
-  manifest loads. The folder may not hold symlinked directories, and its files may
-  add up to at most 4 MiB. Attn's built-in module wins over a plugin's module of
-  the same name. The modules of enabled plugins run while **Modules** is
-  on in **Settings → Experimental**. `attn module ls` lists
-  them, and `attn module open` shows a screen. A module follows plugin updates until
-  you install a profile copy: copy it with `attn module fork <name>`, edit the
-  copy, and run it with `attn module install <folder>` (then
-  `attn module reload <name>` for later edits). From then on the profile's
-  version runs, and `attn module restore <name>` switches back to the plugin's
-  files. An unmodified
-  plugin module goes away when the plugin is disabled or uninstalled.
+  relative `path` to a folder with `module.toml`, checked when the plugin loads.
+  The folder cannot contain symlinked directories, and its files cannot exceed
+  4 MiB. A built-in module takes precedence over a plugin module of the same
+  name. Enabled plugin modules run while **Modules** is on in **Settings →
+  Experimental** (any declared programs stay stopped until started with
+  `attn module start`, and stop in `changed` if a plugin update modifies them).
+  `attn module ls` lists them, and `attn module open` opens a tile screen. A
+  plugin module follows plugin updates as version `0` until you install a
+  profile copy: copy its files with `attn module fork <name>`, edit the copy,
+  and run `attn module install <folder>` (then `attn module reload <name>` for
+  later edits). `attn module restore <name>` switches back to the plugin's
+  version `0`. Disabling or uninstalling the plugin removes any unmodified
+  plugin module.
 - **Skills (`skills`)**: a list of relative directories inside the plugin, each
   holding `<skill>/SKILL.md` subdirectories without symlinks (they cannot shadow
   `attn` or Attn's bundled workflow skills). Attn syncs enabled plugin skills

@@ -2,27 +2,27 @@
 -- The kinds a module screen draws as ui.<kind> beside Rune's own, as a surface names them in k.
 
 export type Kinds = {
-	-- Its children on attn's raised card.
+	-- Draws children on a raised card.
 	card: (props: { onPress: ((event: { [string]: any }) -> ())? }, children: { any }?) -> any,
-	-- Markdown: prose, lists, links and code. Keep it short: a long text that grows, such as a log, goes in a col of text nodes, one a line, which attn draws as fast at any length.
+	-- Short markdown (prose, lists, links, code). For long growing output such as a log, use a `col` of `text` nodes instead.
 	md: (props: { text: string }) -> any,
-	-- A short label in a pill, such as a tag.
+	-- A short pill label, such as a tag.
 	badge: (props: { text: string, tone: ("normal" | "muted" | "accent" | "success" | "warning" | "error")? }) -> any,
-	-- A day, drawn short, such as Mar 1.
+	-- A short date, such as Mar 1.
 	date: (props: { value: string, tone: ("normal" | "muted" | "accent" | "success" | "warning" | "error")? }) -> any,
-	-- A mark the person checks and unchecks.
+	-- A checkbox.
 	check: (props: { checked: boolean?, label: string?, onChange: ((event: { [string]: any }) -> ())? }) -> any,
-	-- Groups fields, checks and choices into one submit.
+	-- Groups fields, checks, and choices into one submit.
 	form: (props: { gap: ("none" | "small" | "normal" | "large")?, submit: string?, onSubmit: ((event: { [string]: any }) -> ())? }, children: { any }?) -> any,
-	-- A question where the person picks one choice, or several with multiple.
+	-- Single- or multi-select options.
 	choice: (props: { label: string?, options: { string }, multiple: boolean?, value: string?, recommended: string?, onChange: ((event: { [string]: any }) -> ())? }) -> any,
-	-- Shows its children one item at a time, with progress, Keep/Skip keys (Enter, s, Left, Right), and a summary before sending.
+	-- Shows children one item at a time with progress, Keep/Skip keys (Enter, s, Left, Right), and a summary before sending.
 	steps: (props: { submit: string?, onSubmit: ((event: { [string]: any }) -> ())? }, children: { any }?) -> any,
-	-- Label and value pairs, aligned in two columns.
+	-- Aligned two-column label and value pairs.
 	facts: (props: { rows: { { string } } }) -> any,
 	-- Rows of cells under column headings.
 	table: (props: { caption: string?, head: { string }, rows: { { string } } }) -> any,
-	-- A picture or an audio clip from a file path.
+	-- An image or audio clip from a file path.
 	media: (props: { src: string, alt: string?, caption: string? }) -> any,
 	-- The surface a module keeps under the data name from, such as "board".
 	surface: (props: { from: string }) -> any,

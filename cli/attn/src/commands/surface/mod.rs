@@ -306,8 +306,12 @@ impl Family for Surface {
                         };
                         let _ = writeln!(
                             out,
-                            "{}  {}  {}  ({} nodes){mode}",
-                            s.surface, title, s.address, s.nodes
+                            "{}  {}  {}  ({} node{}){mode}",
+                            s.surface,
+                            title,
+                            s.address,
+                            s.nodes,
+                            if s.nodes == 1 { "" } else { "s" }
                         );
                     }
                     out
