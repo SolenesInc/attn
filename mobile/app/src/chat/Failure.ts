@@ -182,9 +182,9 @@ export const FailureLine = (
   h: H,
   palette: ChatPalette,
   failure: ChatFailureView,
-  options: { readonly key: string; readonly open: boolean },
+  options: { readonly key: string; readonly open: boolean; readonly dismissing: boolean },
 ) => {
-  const { key, open } = options
+  const { key, open, dismissing } = options
   const hasDetails = failure.details !== undefined
   const inside = [
     Icon(h, 'close', 14, palette.error),
@@ -194,19 +194,33 @@ export const FailureLine = (
       .children(failure.sentence),
     hasDetails ? turning.prop('angle', open ? 90 : 0).children(Icon(h, 'chevron', 14, palette.muted)) : null,
   ]
+  const rowContent = hasDetails
+    ? Pressable(h, { onPress: AppMessage.PressedChatFold({ key }), props: { pressedStyle } })
+        .prop('accessibilityRole', 'button')
+        .prop('accessibilityState', { expanded: open })
+        .style({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36 })
+        .children(...inside)
+    : h.view
+        .style({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36 })
+        .children(...inside)
   return h.view
     .prop('testID', 'chat-failure-line')
     .style({ paddingTop: 10, gap: 6 })
     .children(
-      hasDetails
-        ? Pressable(h, { onPress: AppMessage.PressedChatFold({ key }), props: { pressedStyle } })
-            .prop('accessibilityRole', 'button')
-            .prop('accessibilityState', { expanded: open })
-            .style({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36 })
-            .children(...inside)
-        : h.view
-            .style({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36 })
-            .children(...inside),
+      h.view
+        .style({ flexDirection: 'row', alignItems: 'center', gap: 4 })
+        .children(
+          rowContent,
+          failure.marksChat
+            ? CloseButton(
+                h,
+                palette,
+                () => AppMessage.PressedDismissFailure({ requestId: crypto.randomUUID() }),
+                'chat-failure-dismiss',
+                dismissing,
+              )
+            : null,
+        ),
       open && hasDetails ? DetailsBox(h, palette, failure.details!, 'chat-failure-details') : null,
     )
 }
@@ -228,6 +242,9 @@ const BarFrame = (
 ) => {
   const hasDetails = options.details !== undefined
   const hasExtraRow = options.compacts !== undefined
+  const detailsToggle = hasDetails
+    ? DetailsToggle(h, palette, options.open, options.onToggleDetails, `${options.testID}-details-toggle`)
+    : null
   return h.view
     .key(options.key)
     .style({ paddingHorizontal: 12, paddingBottom: 6 })
@@ -254,15 +271,7 @@ const BarFrame = (
                 .prop('testID', `${options.testID}-sentence`)
                 .style({ flex: 1, fontSize: 14, lineHeight: 19, fontWeight: '500', color: palette.text })
                 .children(options.sentence),
-              !hasExtraRow && hasDetails
-                ? DetailsToggle(
-                    h,
-                    palette,
-                    options.open,
-                    options.onToggleDetails,
-                    `${options.testID}-details-toggle`,
-                  )
-                : null,
+              !hasExtraRow ? detailsToggle : null,
               CloseButton(
                 h,
                 palette,
@@ -282,15 +291,7 @@ const BarFrame = (
                 })
                 .children(
                   CompactButton(h, palette, options.compacts!.disabled, `${options.testID}-compact`),
-                  hasDetails
-                    ? DetailsToggle(
-                        h,
-                        palette,
-                        options.open,
-                        options.onToggleDetails,
-                        `${options.testID}-details-toggle`,
-                      )
-                    : null,
+                  detailsToggle,
                 )
             : null,
           options.open && hasDetails

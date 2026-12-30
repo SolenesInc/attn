@@ -1,29 +1,15 @@
-import type { HomeGatewayChatFailure } from '../homeGateway/generated'
+import { HomeGatewayChatFailureKind } from '../homeGateway/generated'
 import type { ChatRow } from './rows'
-import type { ChatEndRow, ChatNoticeRow, FailureKind } from './rows.generated'
+import type { ChatEndRow } from './rows.generated'
 import { clockOrWeekday } from './words'
 
-export const failureKinds = [
-  'signed_out',
-  'key_refused',
-  'no_credit',
-  'rate_limited',
-  'overloaded',
-  'model_not_offered',
-  'context_full',
-  'agent_exited',
-  'agent_silent',
-  'not_started',
-  'attn_failed',
-  'storage_failed',
-  'unknown',
-] as const
+export type ChatFailureKind = `${HomeGatewayChatFailureKind}`
 
-export type ChatFailureKind = FailureKind
+export const failureKinds = Object.values(HomeGatewayChatFailureKind) as ReadonlyArray<ChatFailureKind>
 
 const knownFailureKinds = new Set<string>(failureKinds)
 
-export const failureKind = (kind: string | undefined): ChatFailureKind =>
+const failureKind = (kind: string | undefined): ChatFailureKind =>
   kind !== undefined && knownFailureKinds.has(kind) ? (kind as ChatFailureKind) : 'unknown'
 
 export const CHOOSE_MODEL_DETAILS = 'Choose a model for this chat'
@@ -42,6 +28,7 @@ export type ChatFailureView = {
   readonly details?: string
   readonly compacts: boolean
   readonly isOver: boolean
+  readonly marksChat: boolean
 }
 
 export type PressFailure = {
@@ -101,10 +88,7 @@ const failureDetails = (
   return details
 }
 
-export const endsOnCard = (row: ChatRow): row is ChatEndRow =>
-  row._tag === 'end' && row.outcome !== 'interrupted'
-
-export const failureFromEnd = (row: ChatEndRow): FailureInfo | undefined => {
+const failureFromEnd = (row: ChatEndRow): FailureInfo | undefined => {
   if (row.outcome === 'interrupted') return undefined
   if (row.failure !== undefined) {
     return {
@@ -161,48 +145,39 @@ export type StandingContext = {
 const standingEndRow = (ctx: StandingContext): ChatEndRow | undefined => {
   if (ctx.status !== 'idle') return undefined
   if (ctx.hasSessionFailure) {
-    if (ctx.sessionFailure === null) return undefined
     const end = ctx.rows.findLast((row): row is ChatEndRow => row._tag === 'end')
-    if (end === undefined || !endsOnCard(end)) return undefined
-    const info = failureFromEnd(end)
-    return info?.kind === ctx.sessionFailure ? end : undefined
+    return end !== undefined && failureFromEnd(end)?.kind === ctx.sessionFailure ? end : undefined
   }
   const last = ctx.rows.findLast(
     (row) => row._tag !== 'card' && !(row._tag === 'notice' && row.event !== 'continued'),
   )
-  return last !== undefined && endsOnCard(last) ? last : undefined
+  return last?._tag === 'end' && failureFromEnd(last) !== undefined ? last : undefined
 }
 
 export const standingFailure = (ctx: StandingContext): ChatFailureView | undefined => {
-  if (ctx.status !== 'idle') return undefined
   const end = standingEndRow(ctx)
   if (end !== undefined) {
     const view = failureOfRow(end, ctx)
     return view && !view.isOver ? view : undefined
   }
   if (!ctx.hasSessionFailure || ctx.sessionFailure === null) return undefined
-  const key = ctx.sessionFailure
-  if (ctx.dismissedId === key) return undefined
   const info: FailureInfo = { kind: ctx.sessionFailure }
   return {
     kind: info.kind,
     sentence: failureSentence(info, ctx.now),
     compacts: info.kind === 'context_full',
     isOver: false,
+    marksChat: true,
   }
 }
 
 export const failureOfRow = (row: ChatEndRow, ctx: StandingContext): ChatFailureView | undefined => {
   const info = failureFromEnd(row)
   if (info === undefined) return undefined
-  const standingEnd = standingEndRow(ctx)
-  const stands = standingEnd?.id === row.id
+  const stands = standingEndRow(ctx)?.id === row.id
   const dismissed = ctx.dismissedId === row.id
   const limitOver =
-    info.kind === 'rate_limited' &&
-    info.resetsAt !== undefined &&
-    ctx.now > 0 &&
-    info.resetsAt * 1000 <= ctx.now
+    info.kind === 'rate_limited' && info.resetsAt !== undefined && info.resetsAt * 1000 <= ctx.now
   const fixed = info.kind === 'context_full' && compactedSinceEnd(ctx.rows, row.id)
   const isOver = !stands || dismissed || limitOver || fixed
   const sentence = failureSentence(info, ctx.now)
@@ -216,19 +191,27 @@ export const failureOfRow = (row: ChatEndRow, ctx: StandingContext): ChatFailure
     ...(details === undefined ? {} : { details }),
     compacts: info.kind === 'context_full' && !isOver,
     isOver,
+    marksChat: stands && !dismissed && ctx.hasSessionFailure,
   }
 }
 
-export const hidesCompactionReason = (row: ChatNoticeRow, ctx: StandingContext): boolean => {
-  if (row.event !== 'compaction_failed') return false
-  const standing = standingFailure(ctx)
-  if (standing === undefined || standing.kind !== 'context_full' || standing.row === undefined) return false
-  for (let i = ctx.rows.length - 1; i >= 0; i--) {
-    const candidate = ctx.rows[i]!
-    if (candidate.id === standing.row) return false
-    if (candidate.id === row.id) return true
+export const hiddenCompactionNotices = (
+  rows: ReadonlyArray<ChatRow>,
+  standing: ChatFailureView | undefined,
+): ReadonlySet<string> | undefined => {
+  if (standing === undefined || standing.kind !== 'context_full' || standing.row === undefined) {
+    return undefined
   }
-  return false
+  let hidden: Set<string> | undefined
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const row = rows[i]!
+    if (row.id === standing.row) break
+    if (row._tag === 'notice' && row.event === 'compaction_failed') {
+      hidden ??= new Set()
+      hidden.add(row.id)
+    }
+  }
+  return hidden
 }
 
 export const pressFailure = (sentence: string, rawDetails?: string): PressFailure => {
@@ -237,24 +220,15 @@ export const pressFailure = (sentence: string, rawDetails?: string): PressFailur
 }
 
 export const refusedSendFailure = (
-  failure: HomeGatewayChatFailure | undefined,
+  failure: FailureInfo | undefined,
   message: string,
   now: number,
+  fallback = 'Could not send',
 ): PressFailure => {
-  if (failure !== undefined) {
-    const kind = failureKind(failure.kind)
-    if (kind !== 'unknown') {
-      const info: FailureInfo = {
-        kind,
-        ...(failure.details === undefined ? {} : { details: failure.details }),
-        ...(failure.limit === undefined ? {} : { limit: failure.limit }),
-        ...(failure.resets_at === undefined ? {} : { resetsAt: failure.resets_at }),
-      }
-      const sentence = failureSentence(info, now)
-      const details = failureDetails(kind, sentence, info.details)
-      return details === undefined ? { sentence } : { sentence, details }
-    }
-    return pressFailure('Could not send', failure.details ?? message)
+  if (failure !== undefined && failure.kind !== 'unknown') {
+    const sentence = failureSentence(failure, now)
+    const details = failureDetails(failure.kind, sentence, failure.details)
+    return details === undefined ? { sentence } : { sentence, details }
   }
-  return pressFailure('Could not send', message)
+  return pressFailure(fallback, failure?.details ?? message)
 }

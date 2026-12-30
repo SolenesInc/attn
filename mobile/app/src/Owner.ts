@@ -43,7 +43,6 @@ import {
   type PlaceFiles,
   type Summary,
 } from 'attn-phone-core/chat/look'
-import { failureKind } from 'attn-phone-core/chat/failure'
 import { fromBase64, toBase64 } from 'attn-phone-core/bytes'
 import { fromHomeGatewaySeed, type GardenSeed } from 'attn-phone-core/garden/seed'
 import { stillOf } from 'attn-phone-core/gif'
@@ -836,13 +835,10 @@ const submitFailureOf = (failure: HomeGatewayChatFailure | undefined): SubmitFai
   failure === undefined
     ? undefined
     : {
-        kind: failureKind(failure.kind),
-        text: failure.text,
+        kind: failure.kind,
         ...(failure.details === undefined ? {} : { details: failure.details }),
         ...(failure.limit === undefined ? {} : { limit: failure.limit }),
-        ...(failure.model === undefined ? {} : { model: failure.model }),
-        ...(failure.resets_at === undefined ? {} : { resets_at: failure.resets_at }),
-        steps: failure.steps.map(String),
+        ...(failure.resets_at === undefined ? {} : { resetsAt: failure.resets_at }),
       }
 
 export class SendWords extends Command.Service<SendWords>()('attn/SendWords', {
@@ -1867,7 +1863,7 @@ const resumePairingUploads = (
       ) {
         changed = true
         nextPhoneUploads[picture.id] = { ...staged, attempt: staged.attempt + 1 }
-        return { ...picture, status: 'uploading', error: null }
+        return { ...picture, status: 'uploading', error: null, errorDismissed: false }
       }
       return picture
     })
@@ -1880,7 +1876,7 @@ const resumePairingUploads = (
       ) {
         changed = true
         nextPhoneUploads[file.id] = { ...staged, attempt: staged.attempt + 1 }
-        return { ...file, status: 'uploading', error: null }
+        return { ...file, status: 'uploading', error: null, errorDismissed: false }
       }
       if (
         file.status === 'bringing' ||
@@ -1888,7 +1884,7 @@ const resumePairingUploads = (
       ) {
         changed = true
         nextPhoneUploads[file.id] = { ...staged, attempt: staged.attempt + 1 }
-        return { ...file, status: 'bringing', error: null }
+        return { ...file, status: 'bringing', error: null, errorDismissed: false }
       }
       return file
     })
@@ -2645,12 +2641,16 @@ export const Owner = Native.component({
             phoneUploads,
             pendingPictures: hasPending
               ? current.pendingPictures.map((pic) =>
-                  pic.id === attachmentId ? { ...pic, status: 'failed', error: message } : pic,
+                  pic.id === attachmentId
+                    ? { ...pic, status: 'failed', error: message, errorDismissed: false }
+                    : pic,
                 )
               : current.pendingPictures,
             files: hasFile
               ? current.files.map((file) =>
-                  file.id === attachmentId ? { ...file, status: 'failed', error: message } : file,
+                  file.id === attachmentId
+                    ? { ...file, status: 'failed', error: message, errorDismissed: false }
+                    : file,
                 )
               : current.files,
           }
@@ -2755,6 +2755,7 @@ export const Owner = Native.component({
                   status: 'failed',
                   uploaded: discarded ? false : item.uploaded,
                   error: message,
+                  errorDismissed: false,
                 }
               : item,
           ),
@@ -2817,7 +2818,9 @@ export const Owner = Native.component({
         ...draft,
         refused: null,
         pendingPictures: draft.pendingPictures.map((item) =>
-          item.id === id ? { ...item, id: nextId, status: 'uploading', progress: 0, error: null } : item,
+          item.id === id
+            ? { ...item, id: nextId, status: 'uploading', progress: 0, error: null, errorDismissed: false }
+            : item,
         ),
         pictureOrder: draft.pictureOrder.map((entry) => (entry === id ? nextId : entry)),
         editPictureOrder: draft.editPictureOrder.map((entry) => (entry === id ? nextId : entry)),
@@ -2880,6 +2883,7 @@ export const Owner = Native.component({
                 uploaded: reupload ? false : item.uploaded,
                 progress: reupload ? 0 : 1,
                 error: null,
+                errorDismissed: false,
               }
             : item,
         ),
@@ -3468,6 +3472,16 @@ export const Owner = Native.component({
         draft.refused === null ? draft : { ...draft, refused: null },
       )
       return $.evolve({ chatDrafts }).run(...commands)
+    },
+    DismissedAttachmentFailure: ($, { id, ...open }) => {
+      const { chatDrafts } = changedDraft($.model, open, (draft) => ({
+        ...draft,
+        pendingPictures: draft.pendingPictures.map((item) =>
+          item.id === id ? { ...item, errorDismissed: true } : item,
+        ),
+        files: draft.files.map((item) => (item.id === id ? { ...item, errorDismissed: true } : item)),
+      }))
+      return $.evolve({ chatDrafts })
     },
     LostWords: ($, { requestId, ...open }) => {
       const { chatDrafts, commands } = changedDraft($.model, open, (draft) =>

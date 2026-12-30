@@ -22,6 +22,7 @@ export const ChatFile = Schema.Struct({
   path: Schema.NullOr(Schema.String),
   uploaded: Schema.Boolean,
   error: Schema.NullOr(Schema.String),
+  errorDismissed: Schema.optionalKey(Schema.Boolean),
 })
 export type ChatFile = typeof ChatFile.Type
 
@@ -39,6 +40,7 @@ export const ChatPictureUpload = Schema.Struct({
   status: ChatPictureUploadStatus,
   progress: Schema.Finite,
   error: Schema.NullOr(Schema.String),
+  errorDismissed: Schema.optionalKey(Schema.Boolean),
 })
 export type ChatPictureUpload = typeof ChatPictureUpload.Type
 
