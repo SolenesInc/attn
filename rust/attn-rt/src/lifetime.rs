@@ -34,6 +34,7 @@ struct Admission {
     running: BTreeMap<String, usize>,
 }
 
+#[must_use = "keep the hold until the work ends so a stop waits for it"]
 pub struct Held {
     inner: Arc<Inner>,
     name: String,
@@ -86,6 +87,7 @@ impl Lifetime {
         self.0.admission.lock().ended
     }
 
+    #[must_use = "start work only with a hold and keep it until the work ends"]
     pub fn hold(&self, name: &str) -> Option<Held> {
         let mut admission = self.0.admission.lock();
         if admission.ended {

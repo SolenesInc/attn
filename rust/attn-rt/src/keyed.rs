@@ -37,6 +37,7 @@ impl<K: Eq + Hash + Clone> Drop for Lease<K> {
     }
 }
 
+#[must_use = "keep the guard until the work under this key ends"]
 pub struct KeyedGuard<K: Eq + Hash + Clone> {
     _held: OwnedMutexGuard<()>,
     _lease: Lease<K>,
@@ -202,6 +203,7 @@ impl<K: Eq + Hash + Clone> Default for KeyedOrder<K> {
 impl<K: Eq + Hash + Clone + std::marker::Send + Sync + 'static> KeyedOrder<K> {
     /// Hands the command back when nothing runs under the key, for the caller to await in place. While a send is not
     /// answered, what it hands back holds the key and waits for the answer first.
+    #[must_use = "await the command if it comes back unqueued"]
     pub fn queue_behind_running(&self, key: &K, command: Command) -> Option<Command> {
         let mut keys = self.0.lock();
         if let Some(queue) = keys.queued.get_mut(key) {
@@ -219,11 +221,13 @@ impl<K: Eq + Hash + Clone + std::marker::Send + Sync + 'static> KeyedOrder<K> {
 
 impl<K: Eq + Hash + Clone> KeyedOrder<K> {
     /// Hands back the key's runner when nothing runs under the key.
+    #[must_use = "if a runner comes back, await runner.run() or the queued commands are dropped"]
     pub fn queue(&self, key: &K, command: Command) -> Option<Runner<K>> {
         self.push(key, Queued::Command(command))
     }
 
     /// Hands back the key's runner when nothing runs under the key.
+    #[must_use = "if a runner comes back, await runner.run() or the queued sends are dropped"]
     pub fn send(&self, key: &K, send: Send<K>) -> Option<Runner<K>> {
         self.push(key, Queued::Send(send))
     }

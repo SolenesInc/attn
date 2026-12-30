@@ -130,6 +130,7 @@ impl Due {
     }
 }
 
+#[must_use = "dropping the hold lets the clock report idle"]
 pub struct Hold(Option<(Arc<Stepped>, u64)>);
 
 impl Drop for Hold {
@@ -421,6 +422,7 @@ impl Drop for FuncTimer {
     }
 }
 
+#[must_use = "keep the timer and await fired() or the timer stops"]
 pub struct Timer(Kind);
 
 enum Kind {

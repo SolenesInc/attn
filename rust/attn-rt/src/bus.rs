@@ -144,6 +144,7 @@ impl Drop for Subscription {
 
 /// Keeps consumers and listeners from every event at or after a seq until it is released.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use = "keep the token to release the hold or later events stay hidden"]
 pub struct HoldToken(u64);
 
 struct Durable {
@@ -329,6 +330,7 @@ impl Bus {
         .await;
     }
 
+    #[must_use = "keep the token to release the hold or later events stay hidden"]
     pub fn hold(&self, min_seq: i64) -> Option<HoldToken> {
         let mut holds = self.holds.lock();
         if min_seq <= 0 || holds.closed {

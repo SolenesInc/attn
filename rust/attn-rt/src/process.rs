@@ -337,6 +337,7 @@ pub fn launch_if_asked() {
 
 /// No process starts until it is dropped. For writing a program's file: a process that is being started holds every open
 /// file for a moment, and Linux refuses to run a program that somebody still has open for writing. It blocks.
+#[must_use = "keep the guard until the program file is closed"]
 pub fn hold_starts() -> impl Drop {
     STARTING.lock()
 }

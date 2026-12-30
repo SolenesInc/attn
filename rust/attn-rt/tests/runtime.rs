@@ -93,7 +93,7 @@ async fn a_command_waiting_for_room_leaves_the_freed_slots_to_answers() {
 #[tokio::test]
 async fn a_client_that_left_ends_the_wait_for_room() {
     let (queue, _outbox) = ClientQueue::new(1, 2, 0);
-    queue.offer(());
+    assert_eq!(queue.offer(()), Offer::Queued);
     let gone = CancellationToken::new();
     gone.cancel();
     queue.await_control_room(&gone).await;
@@ -461,7 +461,7 @@ async fn a_command_after_its_key_ran_dry_still_waits_for_answers_and_other_keys_
 async fn every_command_waiting_for_room_goes_on_when_the_last_answer_is_sent() {
     let (queue, mut outbox) = ClientQueue::new(1, 2, 0);
     let queue = Arc::new(queue);
-    queue.offer(());
+    assert_eq!(queue.offer(()), Offer::Queued);
     let waiting: Vec<_> = (0..3)
         .map(|_| {
             let queue = queue.clone();
