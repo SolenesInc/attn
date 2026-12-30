@@ -1,0 +1,3 @@
+`TestAnAppTheHomeDropsIsClosedOnTheMachineThatRelaysIt` no longer attaches its own control client to the terminal flood it triggers.
+
+The test sets a 200 ms WebSocket write timeout on both daemons so the home drops a deliberately stalled relayed client quickly. Previously it started the flood with `TypeLine`, which attached the home control client to the flooding terminal as well; whenever that client's reader goroutine fell behind on a busy runner, the home dropped it too and the later Ctrl-C send failed with a reset or broken pipe. Sending the flood directly via `pty_input` keeps only the stalled client subscribed to the flood while leaving every assertion intact.
