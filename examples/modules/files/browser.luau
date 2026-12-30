@@ -7,10 +7,12 @@ local store = require("@attn/store")
 -- main thread, the daemon 2 ms and the program 0.2 ms. A tile out of view checks nothing.
 local CHECK_S = 2
 
-type Entry = { name: string, path: string, folder: boolean, size: number? }
+type Located = { attn: string, path: string, machine: string }
+type Selection = { file: Located?, folder: Located? }
+type Entry = { name: string, file: Located?, folder: Located?, size: number? }
 
-local folder: string? = nil
-local parent: string? = nil
+local folder: Located? = nil
+local parent: Located? = nil
 local entries: { Entry } = {}
 local cursor: string? = nil
 local folder_version: string? = nil
@@ -18,7 +20,15 @@ local version = 0
 local program: string? = nil
 local problem: string? = nil
 local notice: string? = nil
-local telling: string? = nil
+local telling: Entry? = nil
+
+local function located_of(entry: Entry): Located?
+	return entry.file or entry.folder
+end
+
+local function same_located(a: Located?, b: Located?): boolean
+	return a ~= nil and b ~= nil and a.path == b.path and a.machine == b.machine
+end
 
 local function at_cursor(): number?
 	for i, entry in entries do
@@ -29,14 +39,16 @@ local function at_cursor(): number?
 	return nil
 end
 
-local function follow_selection(path: string?)
+local function follow_selection(chosen: Selection?)
+	local target = if chosen then (chosen.file or chosen.folder) else nil
 	local at = at_cursor()
-	if (if at then entries[at].path else nil) == path then
+	local current = if at then located_of(entries[at]) else nil
+	if (current == nil and target == nil) or same_located(current, target) then
 		return
 	end
 	cursor = nil
 	for _, entry in entries do
-		if entry.path == path then
+		if same_located(located_of(entry), target) then
 			cursor = entry.name
 			attn.scrollIntoView(entry.name)
 			break
@@ -45,7 +57,7 @@ local function follow_selection(path: string?)
 	version += 1
 end
 
-local function look(to: string?): string?
+local function look(to: Located?): string?
 	local got = attn.run("look", { folder = to, version = folder_version })
 	if got.outcome ~= "ok" then
 		return got.reason or "The program did not answer."
@@ -67,11 +79,12 @@ local function pick(entry: Entry)
 	version += 1
 	attn.scrollIntoView(entry.name)
 	local on_its_way = telling ~= nil
-	telling = entry.path
+	telling = entry
 	while not on_its_way and telling do
-		local path = telling
-		attn.run("select", { path = path })
-		if telling == path then
+		local chosen = telling
+		local args = if chosen.folder then { folder = chosen.folder } else { file = chosen.file }
+		attn.run("select", args)
+		if telling == chosen then
 			telling = nil
 		end
 	end
@@ -79,10 +92,10 @@ end
 
 local function open(entry: Entry)
 	if entry.folder then
-		notice = look(entry.path)
+		notice = look(entry.folder)
 		return
 	end
-	local got = attn.run("file.open", { file = entry.path })
+	local got = attn.run("file.open", { file = entry.file })
 	notice = if got.outcome == "ok" then nil else got.reason
 end
 
@@ -130,7 +143,7 @@ task.spawn(function()
 	while true do
 		task.wait(CHECK_S)
 		if program == "started" then
-			problem = look()
+			problem = look(folder)
 		end
 	end
 end)
@@ -140,7 +153,7 @@ local function follow_program()
 	if state ~= program then
 		program = state
 		if state == "started" then
-			task.defer(function() problem = look() end)
+			task.defer(function() problem = look(folder) end)
 		end
 	end
 end
@@ -148,13 +161,14 @@ end
 return {
 	render = function()
 		follow_program()
+		local key = if folder then `{folder.machine}:{folder.path}` else ""
 		return ui.keys({ key = "keys", autofocus = true, onKey = on_key,
 			keys = { { "Down", "next" }, { "Up", "previous" }, { "Enter", "open" }, { "Left", "to the folder above" } } }, {
 			ui.col({ grow = 1, minH = 0, w = "full" }, {
-				ui.row({ h = 32, px = 12, align = "center" }, { ui.text(folder or "", { size = 13, weight = "semibold", truncate = true }) }),
+				ui.row({ h = 32, px = 12, align = "center" }, { ui.text(if folder then folder.path else "", { size = 13, weight = "semibold", truncate = true }) }),
 				if problem then said(problem)
 					elseif folder and #entries == 0 then said("Nothing to show here.")
-					else ui.virtualList({ key = folder or "", count = #entries, estimatedRowHeight = 26, grow = 1, minH = 0,
+					else ui.virtualList({ key = key, count = #entries, estimatedRowHeight = 26, grow = 1, minH = 0,
 						version = version, rowKey = function(i) return entries[i].name end, renderRow = row }),
 				if notice then said(notice) else nil,
 			}),

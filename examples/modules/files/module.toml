@@ -2,8 +2,9 @@ name  = "files"
 title = "Files"
 
 [screen.browser]
-script = "browser.luau"
-place  = "tile"
+script  = "browser.luau"
+place   = "tile"
+subject = "folder"
 
 [data.folders]
 saved = true
@@ -15,21 +16,22 @@ run  = ["python3", "files.py"]
 when = "always"
 
 [command.look]
-program = "files"
+program   = "files"
 read_only = true
-args    = { "folder?" = "string", "version?" = "string" }
-result  = { version = "string", "folder?" = "string", "parent?" = "string", "selected?" = "string", "entries?" = [{ name = "string", path = "string", folder = "boolean", "size?" = "integer" }] }
+where     = "args.folder"
+args      = { "folder?" = "folder", "version?" = "string" }
+result    = { version = "string", "folder?" = "folder", "parent?" = "folder", "selected?" = { "file?" = "file", "folder?" = "folder" }, "entries?" = [{ name = "string", "file?" = "file", "folder?" = "folder", "size?" = "integer" }] }
 
 [command.select]
-program = "files"
+program   = "files"
 read_only = true
-args    = { path = "string" }
+args      = { "file?" = "file", "folder?" = "folder" }
 
 [command.selected]
-program = "files"
+program   = "files"
 read_only = true
-args    = {}
-result  = { path = "string", "size?" = "integer" }
+args      = {}
+result    = { "file?" = "file", "folder?" = "folder", "size?" = "integer" }
 
 [event.selected]
-value = { path = "string" }
+value = { "file?" = "file", "folder?" = "folder" }

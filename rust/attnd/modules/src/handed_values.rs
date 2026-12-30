@@ -13,6 +13,55 @@ use crate::prelude::*;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 
+pub(crate) fn stamp_program_typed(declared: &Type, value: &mut Value, machine: &str) -> bool {
+    if !declared.takes_located() || machine.is_empty() {
+        return false;
+    }
+    match declared.kind {
+        TypeKind::File | TypeKind::Folder => {
+            let Some(kind) = declared.kind.attn_kind() else {
+                return false;
+            };
+            match value {
+                Value::String(raw) if filepath::is_abs(raw) => {
+                    *value = LocatedValue::new(kind, raw, machine).to_value();
+                    true
+                }
+                Value::Object(_) if read_tagged(value).is_some_and(|t| t.kind == kind) => {
+                    stamp_untyped(value, machine)
+                }
+                _ => false,
+            }
+        }
+        TypeKind::List => {
+            let (Value::Array(items), Some(of)) = (value, &declared.of) else {
+                return false;
+            };
+            let mut changed = false;
+            for item in items.iter_mut() {
+                changed |= stamp_program_typed(of, item, machine);
+            }
+            changed
+        }
+        TypeKind::Table => {
+            let Value::Object(fields) = value else {
+                return false;
+            };
+            let mut changed = false;
+            for field in &declared.fields {
+                if !field.field_type.takes_located() {
+                    continue;
+                }
+                if let Some(item) = fields.get_mut(&field.name) {
+                    changed |= stamp_program_typed(&field.field_type, item, machine);
+                }
+            }
+            changed
+        }
+        _ => false,
+    }
+}
+
 fn prefix_error(at: &str, err: HandlerError) -> HandlerError {
     let prefix = format!("{at}: ");
     let placeholder = format!("{{{at}}} ");
