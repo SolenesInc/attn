@@ -1,6 +1,7 @@
 //! Which kind of install this attn is, where its next version comes from, and the steps that fetch or build it. Putting it
 //! in the place of the running one is the helper's work, which goes on while the daemon is down.
 
+pub mod display;
 mod log;
 mod marker;
 mod plan;

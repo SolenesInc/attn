@@ -1,12 +1,14 @@
 //! `attnd update`: shows the update of this attn, starts one from a staged tree, or asks the user for one.
 
-use std::collections::HashMap;
+use std::io::{self, Write};
 use std::time::{Duration, Instant};
 
 use attn::go::flag::{Flag, FlagDefault, FlagSet};
-use attn_links::bridge::version_of;
+use attn_links::selfupdate::display::{
+    FollowView, Style, detect_follow_mode, status_text, stdout_columns,
+};
 use attn_links::selfupdate::{STEP_TIMEOUT_ENV, step_timeout_from_env};
-use attn_protocol::{StageFleetMessage, UpdateOutpostProgress, UpdateRun, UpdateStatus};
+use attn_protocol::{StageFleetMessage, UpdateRun};
 use attn_rt::golang;
 use attn_rt::golang::text::os_error;
 use attn_rt::golang::{duration_string, filepath};
@@ -14,6 +16,7 @@ use attn_rt::golang::{duration_string, filepath};
 use crate::client::Client;
 use crate::identity::current_session;
 use crate::print_json;
+use attnd_base::commands::output::write_stdout;
 use attnd_base::{errprintln, outprint, outprintln};
 
 pub const USAGE: &str = "usage: attn update status [--json]
@@ -119,85 +122,7 @@ fn status(args: &[String]) {
     if flags.bool("json") {
         return print_json(&status);
     }
-    outprint!("{}", status_text(&status));
-}
-
-fn status_text(status: &UpdateStatus) -> String {
-    let install = match given(&status.outpost) {
-        Some(outpost) => {
-            let kind = status.home_kind.as_deref().unwrap_or_default();
-            format!(
-                "outpost {outpost}; its home is a {} install",
-                kind.replace('_', " ")
-            )
-        }
-        None => status.kind.replace('_', " "),
-    };
-    let mut lines = vec![
-        format!("Install:    {install}"),
-        format!("Build:      {}, commit {}", status.version, status.commit),
-        format!("Available:  {}", availability(status)),
-        format!("Update run: {}", run_summary(status.run.as_ref())),
-    ];
-    let rows = status.run.iter().flat_map(|run| &run.outposts);
-    lines.extend(rows.map(|row| format!("  {}", row_line(row))));
-    lines.extend(given(&status.refusal).map(str::to_string));
-    lines.join("\n") + "\n"
-}
-
-/// An optional text that says something.
-fn given(text: &Option<String>) -> Option<&str> {
-    text.as_deref().filter(|text| !text.is_empty())
-}
-
-fn run_summary(run: Option<&UpdateRun>) -> String {
-    let Some(run) = run else {
-        return "none".into();
-    };
-    match given(&run.outcome) {
-        Some(outcome) => format!("{}: {outcome}", run.phase),
-        None => format!("{}, log at {}", run.phase, run.log_path),
-    }
-}
-
-fn row_line(row: &UpdateOutpostProgress) -> String {
-    let role = match row.role.as_ref().map(ToString::to_string).as_deref() {
-        Some("home") => "home",
-        Some("app_machine") => "app machine",
-        _ => "outpost",
-    };
-    let mut line = format!("{role:<11} {}: {}", row.name, row.state);
-    let reason = row.reason.as_ref().map(ToString::to_string);
-    if let Some(reason) = given(&reason) {
-        line += &format!(" ({})", reason.replace('_', " "));
-    }
-    if let Some(detail) = given(&row.detail) {
-        line += &format!(": {detail}");
-    }
-    if let Some(build) = given(&row.build).map(version_of) {
-        line += &match given(&reason) == Some("not_back") {
-            true => format!("; switched to {build}, unconfirmed"),
-            false => format!("; build {build}"),
-        };
-    }
-    if let Some(action) = given(&row.action) {
-        line += &format!("; {action}");
-    }
-    line
-}
-
-fn availability(status: &UpdateStatus) -> String {
-    if let Some(version) = given(&status.available_version) {
-        let url = status.available_url.as_deref().unwrap_or_default();
-        return format!("{version} {url}");
-    }
-    if let Some(why) = given(&status.check_error) {
-        return format!("unknown, the last check failed: {why}");
-    }
-    match given(&status.checked_at) {
-        Some(at) => format!("up to date, checked {at}"),
-        None => "not checked".into(),
-    }
+    outprint!("{}", status_text(&status, Style::detect_stdout()));
 }
 
 fn start(args: &[String]) {
@@ -227,21 +152,29 @@ fn start(args: &[String]) {
     std::process::exit(follow(&client, run))
 }
 
+struct StdoutWriter;
+
+impl Write for StdoutWriter {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        write_stdout(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 /// Prints the rows of a run as they change, until it ends. Returns what the process exits with.
 fn follow(client: &Client, mut run: UpdateRun) -> i32 {
-    let mut shown: HashMap<String, String> = HashMap::new();
-    let mut show = |key: &str, line: String| {
-        if shown.get(key) != Some(&line) {
-            outprintln!("{line}");
-            shown.insert(key.to_string(), line);
-        }
-    };
+    let (style, live_tty, verbose) = detect_follow_mode();
+    let mut view = FollowView::with_width(style, live_tty, verbose, stdout_columns());
+    let mut out = StdoutWriter;
     let unanswered_limit = step_timeout_from_env();
     let mut unanswered_since: Option<Instant> = None;
     loop {
-        show("", format!("Update run: {}", run.phase));
-        for row in &run.outposts {
-            show(&row.id, format!("  {}", row_line(row)));
+        if live_tty {
+            view.set_term_width(stdout_columns());
         }
         let ended = match run.phase.as_str() {
             "done" => Some(0),
@@ -249,9 +182,10 @@ fn follow(client: &Client, mut run: UpdateRun) -> i32 {
             _ => None,
         };
         if let Some(code) = ended {
-            outprintln!("{}", run.outcome.unwrap_or_default());
+            let _ = view.finish(&run, code, &mut out);
             return code;
         }
+        let _ = view.render(&run, &mut out);
         wait_before_next_read();
         let status = match client.update_status_of(&run.id) {
             Ok(status) => status,
@@ -262,11 +196,12 @@ fn follow(client: &Client, mut run: UpdateRun) -> i32 {
                 )]
                 let since = *unanswered_since.get_or_insert_with(Instant::now);
                 if since.elapsed() > unanswered_limit {
-                    outprintln!(
+                    let msg = format!(
                         "attn has not answered for {} ({STEP_TIMEOUT_ENV}): {err}. The run's log is {}",
                         duration_string(unanswered_limit),
                         run.log_path
                     );
+                    let _ = view.render_error(&msg, &mut out);
                     return 1;
                 }
                 continue;
@@ -276,10 +211,11 @@ fn follow(client: &Client, mut run: UpdateRun) -> i32 {
         match status.run {
             Some(now) if now.id == run.id => run = now,
             _ => {
-                outprintln!(
+                let msg = format!(
                     "attn no longer shows this update run; its log is {}",
                     run.log_path
                 );
+                let _ = view.render_error(&msg, &mut out);
                 return 1;
             }
         }

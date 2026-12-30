@@ -243,7 +243,7 @@ func TestAnAppMachineThatInstalledWithItsHomeAwayStagesTheHomesOutpostBeforeTheH
 	update := startStagedUpdate(w.sourceInstall, stagedCheckout(t, w.sourceInstall))
 	w.awaitOwnRestart()
 	result := update.Wait()
-	if result.Code != 0 || !strings.Contains(result.Stdout, "Update run: done") || !strings.Contains(result.Stdout, ": skipped (unreachable)") {
+	if result.Code != 0 || !strings.Contains(result.Stdout, "attn is now running 2.0.0.") || !strings.Contains(result.Stdout, "skipped (unreachable)") {
 		t.Fatalf("update start with the home away: %+v", result)
 	}
 

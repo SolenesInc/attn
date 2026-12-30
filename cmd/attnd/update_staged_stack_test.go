@@ -28,6 +28,16 @@ func stagedCheckout(t *testing.T, install *sourceInstall) string {
 	return dir
 }
 
+func hasUpdateRow(stdout, name, state string) bool {
+	for line := range strings.SplitSeq(stdout, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) >= 2 && fields[0] == name && strings.HasPrefix(fields[1], state) {
+			return true
+		}
+	}
+	return false
+}
+
 func startStagedUpdate(install *sourceInstall, checkout string, args ...string) *testworld.Running {
 	return install.stack.Launch(testworld.Invocation{Binary: filepath.Join(checkout, "attnd"), Args: append([]string{"update", "start", "--staged", checkout}, args...)})
 }
@@ -80,7 +90,7 @@ func TestAStagedTreeStagesTheOutpostWhileTheHomeRunsTheOldBuildThenSwitchesBothK
 
 	app = install.restarted()
 	result := update.Wait()
-	if result.Code != 0 || !strings.Contains(result.Stdout, "Update run: done") || !strings.Contains(result.Stdout, "outpost     outpost: done") {
+	if result.Code != 0 || !strings.Contains(result.Stdout, "Updating fleet to 2.0.0") || !hasUpdateRow(result.Stdout, "outpost", "done") || !strings.Contains(result.Stdout, "attn is now running 2.0.0.") {
 		t.Fatalf("update start: %+v", result)
 	}
 	if version := homeVersion(t, install.stack); version != "2.0.0" {
@@ -138,7 +148,7 @@ func TestAStagedTreeTheOutpostRefusesExitsOneAndTheHomeKeepsItsBuildUntilLeftOut
 	checkout := stagedCheckout(t, install.sourceInstall)
 
 	result := startStagedUpdate(install.sourceInstall, checkout).Wait()
-	if result.Code != 1 || !strings.Contains(result.Stdout, "Update run: failed") || !strings.Contains(result.Stdout, "outpost     outpost: failed") || !strings.Contains(result.Stdout, "did not restart") {
+	if result.Code != 1 || !strings.Contains(result.Stdout, "Update failed:") || !hasUpdateRow(result.Stdout, "outpost", "failed") || !strings.Contains(result.Stdout, "did not restart") {
 		t.Fatalf("update start: %+v", result)
 	}
 	if !bytes.Equal(fileBytes(t, filepath.Join(install.tree, "bin", "attnd")), oldHome) || homeVersion(t, install.stack) != "1.0.0" {
@@ -152,7 +162,7 @@ func TestAStagedTreeTheOutpostRefusesExitsOneAndTheHomeKeepsItsBuildUntilLeftOut
 
 	leftOut := startStagedUpdate(install.sourceInstall, checkout, "--without", "outpost")
 	install.restarted()
-	if result := leftOut.Wait(); result.Code != 0 || !strings.Contains(result.Stdout, "outpost     outpost: skipped") {
+	if result := leftOut.Wait(); result.Code != 0 || !hasUpdateRow(result.Stdout, "outpost", "skipped") {
 		t.Fatalf("update start --without outpost: %+v", result)
 	}
 	if version := homeVersion(t, install.stack); version != "2.0.0" {

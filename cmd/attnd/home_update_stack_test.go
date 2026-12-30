@@ -249,7 +249,7 @@ func TestAFailedSwitchOfTheHomeStartsNoSecondUpdateAcrossReconnects(t *testing.T
 	if !bytes.Equal(homeFileBytes(t, installed), before) {
 		t.Fatal("a redial after the failed switch installed on the home")
 	}
-	requireStdout(t, w.laptop.Attn("update", "status"), "home        ", "(refused)", "; Update")
+	requireStdout(t, w.laptop.Attn("update", "status"), "home", "(refused)", "; Update")
 
 	app := w.laptop.MachineApp()
 	if shown := app.Initial.UpdateRun; shown == nil || shown.ID != run.ID || protocol.Deref(machineRowOf(t, *shown, protocol.UpdateMachineRoleHome).Action) != "Update" {
