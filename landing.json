@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "9eb7b80041d59db4b97f6e6381f9466aa151bb0a",
+  "head": "1b75e7e018e17887f5ce04761c4468cca125026e",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 10.385,
+    "ranOn": "1b75e7e018e17887f5ce04761c4468cca125026e"
+  },
+  "noMediaReason": "Skip release tests when the parent commit already passed CI",
+  "recordings": []
+}
