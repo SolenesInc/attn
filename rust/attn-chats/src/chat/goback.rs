@@ -256,6 +256,7 @@ impl Chat {
             false => Next::Failed(why),
         };
         step.commit(batch, after).await?;
+        self.forget_allowed(std::slice::from_ref(&input.id));
         Ok(())
     }
 }

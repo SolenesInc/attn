@@ -178,6 +178,37 @@ fn an_opencode_go_limit_on_another_day_names_the_date_and_only_the_sender_hears_
 }
 
 #[test]
+fn a_message_sent_anyway_from_an_earlier_place_goes_on_past_the_limit_and_the_next_does_not() {
+    let mut world = World::with_attnx_providers();
+    let app = enable_attnx(&mut world);
+    app.set(OPEN_CODE, "subscribed");
+    world.settle();
+    let chat = attnx_chat_on(&world, &app, GO_MODEL);
+    runs_on(&app, &chat, GO_MODEL);
+    let resets = world.now() + Duration::from_hours(1);
+    app.say_to_chat(&chat, &format!("limit {}", resets.as_millisecond()));
+    app.watch_chat(&chat).await_row(|row| row["_tag"] == "end");
+    app.await_session(&chat, |s| s.state == STATE_IDLE);
+
+    let place = app.place_in_chat(&chat, "model");
+    let refused = app.try_say_from(&chat, Some(place), "do not send");
+    assert!(!refused.success, "the chat took a message at its limit");
+    let sent = app.try_say_with(&chat, "send anyway", |m| {
+        m.place = Some(place);
+        m.send_anyway = Some(true);
+    });
+    assert!(sent.success, "{:?}", sent.failure);
+    let answer = app.watch_chat(&chat).await_row(|row| {
+        let answered = row["_tag"] == "assistant" && row["text"] == "you said: send anyway";
+        answered || row["_tag"] == "end" && row["notStarted"] == true
+    });
+    assert_eq!(answer["text"], "you said: send anyway", "{answer}");
+    app.await_session(&chat, |s| s.state == STATE_IDLE);
+    let refused = app.refused_words(&chat, "do not send");
+    assert!(refused.contains("OpenCode Go is at its limit"), "{refused}");
+}
+
+#[test]
 fn settings_set_checks_the_opencode_key_and_connections_lists_both_of_its_providers() {
     let mut world = World::with_attnx_providers_beside(&[CLAUDE, CODEX]);
     enable_attnx(&mut world);

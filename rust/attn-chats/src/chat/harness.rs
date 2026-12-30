@@ -845,6 +845,7 @@ impl ChatConversation {
             files: from.restore_files,
             ..chatlog::GoBack::default()
         };
+        let send_anyway = input.send_anyway;
         let input = chatlog::Input {
             id: input.id,
             author: self.h.person().await,
@@ -857,7 +858,8 @@ impl ChatConversation {
             comes_back: input.comes_back,
             ..chatlog::Input::default()
         };
-        match chat.keep_go_back(ctx, input).await.map_err(for_the_person) {
+        let kept = chat.keep_go_back(ctx, input, send_anyway).await;
+        match kept.map_err(for_the_person) {
             Err(err) if cause::<CannotGoBack>(&*err).is_some() => Ok(rejected(&err)),
             kept => kept.map(|()| self.taken(TurnUse::Queue)),
         }
@@ -954,6 +956,7 @@ impl Chat {
         self: &Arc<Self>,
         ctx: &CancelCtx,
         input: chatlog::Input,
+        send_anyway: bool,
     ) -> Result<(), Error> {
         let batch = Batch {
             inputs: vec![InputChange::Take(Box::new(input))],
@@ -961,7 +964,7 @@ impl Chat {
             stopped_at: Some(0),
             ..Batch::default()
         };
-        self.keep_and_serve(ctx, batch, false).await?;
+        self.keep_and_serve(ctx, batch, send_anyway).await?;
         Ok(())
     }
 }
