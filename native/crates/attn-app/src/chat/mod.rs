@@ -806,7 +806,6 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
         chats.revision += 1;
         state.daemon.close_chat(&session);
     }
-    let mut left_requests = Vec::new();
     if state.facts.connection == attn_client::Connection::Connected {
         let sessions = &state.facts.sessions;
         let selected = &state.facts.profiles.selected;
@@ -819,11 +818,8 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
                 return true;
             }
             if talk.has_pending_sends() {
-                if !talk.kept_in().is_empty()
-                    && talk.kept_in() != *selected
-                    && let Some(id) = talk.left_profile()
-                {
-                    left_requests.push(id);
+                if !talk.kept_in().is_empty() && talk.kept_in() != *selected {
+                    talk.left_profile();
                 }
                 return true;
             }
@@ -832,10 +828,6 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
             }
             false
         });
-    }
-    for id in left_requests {
-        state.requests.forget(&id);
-        state.shared.release_request(&id);
     }
     let mut to_unfold: Vec<(String, String)> = Vec::new();
     let mut arrived: Vec<String> = Vec::new();

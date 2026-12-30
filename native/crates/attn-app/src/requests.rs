@@ -91,6 +91,7 @@ impl ProfileGen {
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum SlotKey {
+    ChatSend(String),
     MachineProcesses(String),
     NotificationsList,
     NotificationsLeaving(String),
@@ -228,10 +229,6 @@ impl<S> Requests<S> {
             profile: waiting.scope.profile,
             then: waiting.then,
         })
-    }
-
-    pub(crate) fn forget(&mut self, id: &str) {
-        self.waiting.remove(id);
     }
 
     pub(crate) fn unanswerable(&mut self, on: attn_client::Reach) -> Vec<Then<S>> {

@@ -240,12 +240,8 @@ impl Talk {
         self.pending_sends.has_pending()
     }
 
-    pub(super) fn left_profile(&mut self) -> Option<String> {
-        let dispatched = (self.pending_sends.in_flight())
-            .filter(|flight| flight.dispatched)
-            .map(|flight| flight.id.clone());
+    pub(super) fn left_profile(&mut self) {
         self.pending_sends.on_disconnected();
-        dispatched
     }
 
     /// A composer with `draft` and the pictures and files of this one.
@@ -1355,7 +1351,11 @@ fn flush_sends(state: &mut State, session: &str, tx: &mut Tx) {
     if message.place.is_some() {
         talk_of(state, session).moves.push(request.clone());
     }
-    if !state.ask_as(request.clone(), &message, then, tx) {
+    let scope = crate::requests::Scope {
+        profile: Some(state.current_profile_gen()),
+        slot: Some(crate::requests::SlotKey::ChatSend(session.to_owned())),
+    };
+    if !state.ask_scoped_as(request.clone(), scope, &message, then, tx) {
         talk_of(state, session)
             .pending_sends
             .on_transport_lost(&request);
