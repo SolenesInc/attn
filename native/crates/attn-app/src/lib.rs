@@ -432,6 +432,7 @@ pub fn bind(
                 notebook::disconnected(state);
                 garden::disconnected(state);
                 settings::disconnected(state);
+                chat::clear_refused_all(state);
             }
             if machine_lost {
                 requests::forget(state, attn_client::Reach::Machine, tx);
@@ -442,6 +443,7 @@ pub fn bind(
                 picker::reconnected(state, tx);
                 crew::reconnected(state, tx);
                 scripts::reconnected(state);
+                chat::clear_refused_all(state);
                 state.shared.artifact_feeds_reconnected();
             }
             if let Some(keymap) = keymap {

@@ -133,8 +133,7 @@ struct View {
     applied: Applied,
     applied_agent_runs: bool,
     background: Vec<BackgroundTask>,
-    stopped_at: i64,
-    stopped_in_run: bool,
+    stops: Vec<(i64, i64)>,
     tree: TreeAt,
     commands_harness: String,
     harness_commands: Vec<ChatSlashCommand>,
@@ -160,7 +159,6 @@ impl View {
             applied: newest.applied,
             applied_agent_runs: newest.applied_agent_runs,
             background: newest.background,
-            stopped_at: newest.stopped_at,
             tree: newest.tree,
             ..View::default()
         };
@@ -229,7 +227,7 @@ impl View {
         self.count(entry);
         match &*entry.data {
             Data::End(end) => {
-                self.stopped_in_run = false;
+                self.stops.clear();
                 if let Some(context) = end.context
                     && entry.seq >= self.context_at
                 {
@@ -237,7 +235,7 @@ impl View {
                     self.sized(end, context.size);
                 }
             }
-            Data::Notice(notice) => self.notice(entry.seq, notice),
+            Data::Notice(notice) => self.notice(entry, notice),
             _ => {}
         }
     }
@@ -261,10 +259,13 @@ impl View {
         if is_that { chosen } else { &end.model }
     }
 
-    fn notice(&mut self, seq: i64, notice: &Notice) {
-        self.compaction(seq, notice);
-        if notice.event == NoticeEvent::INTERRUPTED && notice.text.is_empty() {
-            self.stopped_in_run = true;
+    fn notice(&mut self, entry: &Entry, notice: &Notice) {
+        self.compaction(entry.seq, notice);
+        if entry.id.starts_with("stop/")
+            && notice.event == NoticeEvent::INTERRUPTED
+            && notice.text.is_empty()
+        {
+            self.stops.push((entry.seq, notice.at));
         }
         if let Some(commands) = &notice.commands
             && notice.event == NoticeEvent::COMMANDS
@@ -375,7 +376,6 @@ impl View {
         self.applied = read.applied;
         self.applied_agent_runs = read.applied_agent_runs;
         self.background = read.background;
-        self.stopped_at = read.stopped_at;
         self.tree = read.tree;
         if self.left(&self.commands_harness) {
             self.commands_harness.clear();
@@ -411,7 +411,7 @@ impl View {
     fn change(&mut self, entry: Entry) {
         self.count(&entry);
         if let Data::Notice(notice) = &*entry.data {
-            self.notice(entry.seq, notice);
+            self.notice(&entry, notice);
         }
         if self.run.entry != 0 && entry.seq > self.run.entry {
             self.run.speech.hear(&entry.data);
@@ -461,8 +461,13 @@ impl View {
             state.since = nonzero(self.run.at);
             state.silent = truthy(self.run.speech.unseen());
         }
-        if (working || self.compacting.is_some()) && self.stopped_at != 0 && self.stopped_in_run {
-            state.stoppingSince = nonzero(self.stopped_at);
+        let run_start = working
+            .then_some(self.run.entry)
+            .or_else(|| self.compacting.as_ref().map(|compacting| compacting.seq));
+        if let Some(start) = run_start
+            && let Some(&(_, at)) = self.stops.iter().find(|&&(seq, _)| seq > start)
+        {
+            state.stoppingSince = nonzero(at);
         }
         if working {
             stops = Some(self.run.entry);

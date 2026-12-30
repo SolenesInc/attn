@@ -1195,10 +1195,18 @@ fn stopping_state_counts_in_quiet_colour_disables_stop_and_hides_interrupted_unt
         world.screen()
     );
 
+    let second_stop = json!({
+        "_tag": "notice",
+        "id": "stop/req-2",
+        "entry": 3,
+        "event": "interrupted",
+        "requestId": "req-2",
+        "text": "Ada interrupted"
+    });
     let interrupted_end = json!({
         "_tag": "end",
         "id": "end",
-        "entry": 3,
+        "entry": 4,
         "outcome": "interrupted",
         "harness": "codex"
     });
@@ -1206,16 +1214,72 @@ fn stopping_state_counts_in_quiet_colour_disables_stop_and_hides_interrupted_unt
         &mut world,
         2,
         true,
-        timeline(json!([said(), stop_notice, interrupted_end]), on_north()),
+        timeline(
+            json!([said(), stop_notice.clone(), second_stop, interrupted_end]),
+            on_north(),
+        ),
     );
     assert!(!has(&world, "tile.c.chat.status"));
+    assert_eq!(
+        world
+            .screen()
+            .to_string()
+            .matches("Ada interrupted")
+            .count(),
+        1,
+        "two stops in one run must show interrupted once: {}",
+        world.screen()
+    );
+    let failed_end = json!({
+        "_tag": "end",
+        "id": "end-fail",
+        "entry": 5,
+        "outcome": "failed",
+        "harness": "codex",
+        "failure": told("agent_exited", json!({}))
+    });
+    emit(
+        &mut world,
+        3,
+        true,
+        timeline(json!([said(), stop_notice, failed_end]), on_north()),
+    );
     assert!(
-        says(&world, "Ada interrupted"),
-        "interrupted line appears once stopped: {}",
+        !says(&world, "Ada interrupted"),
+        "interrupted line must stay hidden when the run ends failed: {}",
         world.screen()
     );
     world.advance(Duration::from_secs(2));
     assert!(world.runtime_is_at_rest(), "idle chat must not repaint");
+}
+
+#[test]
+fn typed_slash_compact_refusal_says_could_not_compact_and_clears_on_reconnect() {
+    let daemon = with_two_providers("ready");
+    daemon.on("chat_send", |_| refused("agent host down"));
+    let mut world = start_as(daemon, chat_session(None));
+    emit(&mut world, 1, true, timeline(json!([]), on_north()));
+
+    world.gesture(|app| {
+        app.click(Target::key(COMPOSER));
+        app.type_text("/compact");
+        app.press("enter");
+    });
+    world.settle();
+    assert_eq!(
+        named(&world, &format!("{PRESS_BAR}.says")).as_deref(),
+        Some("Could not compact"),
+        "{}",
+        world.screen()
+    );
+
+    world.daemon.disconnect();
+    world.settle();
+    assert!(
+        !has(&world, PRESS_BAR),
+        "press bar must clear on disconnect/restart: {}",
+        world.screen()
+    );
 }
 
 #[test]

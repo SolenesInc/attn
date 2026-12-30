@@ -34,7 +34,6 @@ impl Kept {
             applied: head.applied.clone(),
             applied_agent_runs: head.applied_agent_runs(),
             background: head.background.clone(),
-            stopped_at: head.stopped_at,
             turned_at: head.turned_at,
             tree: self.tree_at(),
         })

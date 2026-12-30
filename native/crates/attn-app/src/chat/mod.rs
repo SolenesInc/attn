@@ -557,31 +557,48 @@ impl Tile {
         let mut raw: Vec<Item> = Vec::with_capacity(self.items.len().max(64));
         let mut reactions: HashMap<&str, &str> = HashMap::new();
         let works = self.works(chat);
-        let last_boundary = works.then(|| {
-            chat.shown()
-                .enumerate()
-                .filter(|(_, row)| {
-                    row.kind() == Some(RowKind::End)
-                        || field_str(row.value(), "_tag") == Some("turn")
-                })
-                .last()
-                .map(|(i, _)| i)
-        });
+        let is_stop_notice = |row: &Row| {
+            row.kind() == Some(RowKind::Notice)
+                && field_str(row.value(), "event") == Some("interrupted")
+                && row.id().starts_with("stop/")
+        };
+        let hide_stop: Vec<bool> = if chat.shown().any(|row| is_stop_notice(row)) {
+            let shown: Vec<&Row> = chat.shown().map(std::ops::Deref::deref).collect();
+            let mut hide = vec![false; shown.len()];
+            let mut next_outcome: Option<&str> = None;
+            let mut seen_stop_in_run = false;
+            for (i, row) in shown.iter().enumerate().rev() {
+                if row.kind() == Some(RowKind::End) {
+                    next_outcome = field_str(row.value(), "outcome");
+                    seen_stop_in_run = false;
+                } else if field_str(row.value(), "_tag") == Some("turn") {
+                    next_outcome = Some("answered");
+                    seen_stop_in_run = false;
+                } else if is_stop_notice(row) {
+                    let suppress = match next_outcome {
+                        None => works || seen_stop_in_run,
+                        Some("failed" | "cut_short") => true,
+                        Some(_) => seen_stop_in_run,
+                    };
+                    if suppress {
+                        hide[i] = true;
+                    } else {
+                        seen_stop_in_run = true;
+                    }
+                }
+            }
+            hide
+        } else {
+            Vec::new()
+        };
         for (i, row) in chat.shown().enumerate() {
             if row.kind().is_none() || !live.open && live.folds_at(i, chat, row) {
                 continue;
             }
-            if row.kind() == Some(RowKind::Notice) {
-                if row.id().starts_with("stay/") {
-                    continue;
-                }
-                if works
-                    && last_boundary.is_some_and(|end| end.is_none_or(|end| i > end))
-                    && field_str(row.value(), "event") == Some("interrupted")
-                    && row.id().starts_with("stop/")
-                {
-                    continue;
-                }
+            if row.kind() == Some(RowKind::Notice)
+                && (row.id().starts_with("stay/") || hide_stop.get(i).copied().unwrap_or(false))
+            {
+                continue;
             }
             let answers = field_str(row.value(), "ask");
             if let Some(ask) = answers.filter(|ask| self.answers_shown.contains(*ask)) {
@@ -1363,6 +1380,10 @@ pub(crate) fn active_chat_session(state: &State) -> Option<String> {
     pane.is_chat().then(|| pane.session_id.clone())
 }
 
+pub(crate) fn clear_refused_all(state: &mut State) {
+    talk::clear_all_refused(state);
+}
+
 pub(crate) fn compact(state: &mut State, session: &str, tx: &mut Tx) {
     talk::compact(state, session, tx);
 }
@@ -1600,8 +1621,18 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if !matches!(step, Read::Write(_)) {
         read(state, &pane);
     }
-    if matches!(step, Read::Leave) && place::back_to_latest(state, (&pane, &session), tx) {
-        return true;
+    if matches!(step, Read::Leave) {
+        let chat = state.facts.chats.get(&session);
+        let tile = state.window.desk.chats.tiles.get(&session);
+        let working = chat.zip(tile).is_some_and(|(chat, tile)| tile.works(chat));
+        let stopping = chat.is_some_and(|chat| talk::stopping(chat));
+        if (!working || stopping) && talk::close_refused(state, &session, tx) {
+            state.tick(tx);
+            return true;
+        }
+        if place::back_to_latest(state, (&pane, &session), tx) {
+            return true;
+        }
     }
     let chats = &mut state.window.desk.chats;
     chats.revision += 1;

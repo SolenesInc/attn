@@ -277,9 +277,28 @@ fn a_send_that_is_refused_or_fails_later_keeps_the_place_the_words_the_files_and
         assert!(says(world, "go back to this point"));
     };
     press(&mut world, Key::Enter);
-    assert!(world.screen().to_string().contains("Codex is not running"));
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.refused.says"))
+            .and_then(|n| n.name),
+        Some("Could not go back".to_owned()),
+        "{}",
+        world.screen()
+    );
+    click(&mut world, "tile.c.chat.refused.details");
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.refused.error"))
+            .and_then(|n| n.name),
+        Some("Codex is not running".to_owned()),
+        "{}",
+        world.screen()
+    );
     keeps(&world);
 
+    click(&mut world, COMPOSER);
     press(&mut world, Key::Enter);
     let sent = sends(&world).remove(1);
     assert_eq!(
@@ -289,16 +308,46 @@ fn a_send_that_is_refused_or_fails_later_keeps_the_place_the_words_the_files_and
     let why = "The chat did not go on from there: the session is gone";
     let mut rows = rows_at(8);
     rows.push(json!({
-        "_tag": "notice", "id": "n10", "entry": 10, "event": "interrupted", "text": why,
+        "_tag": "notice", "id": "stay/n10", "entry": 10, "event": "interrupted", "text": why,
         "author": {"id": "ada", "name": "ada"}, "requestId": sent["request_id"],
         "withdrawn": [{"author": {"id": "ada", "name": "ada"}, "text": sent["text"],
                        "pictures": rows_at(3)[2]["pictures"]}],
     }));
     holds(&mut world, 2, "c1", (rows, stands(8, "idle")));
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.refused.says"))
+            .and_then(|n| n.name),
+        Some("Could not go back".to_owned()),
+        "{}",
+        world.screen()
+    );
+    assert!(
+        !says(&world, why),
+        "stay/ notice must not duplicate in timeline: {}",
+        world.screen()
+    );
+    click(&mut world, "tile.c.chat.refused.details");
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.refused.error"))
+            .and_then(|n| n.name),
+        Some("the session is gone".to_owned()),
+        "{}",
+        world.screen()
+    );
+    keeps(&world);
+    click(&mut world, COMPOSER);
+    press(&mut world, Key::Escape);
+    assert!(
+        !has(&world, "tile.c.chat.refused"),
+        "first Escape closes press bar before leaving away branch"
+    );
     keeps(&world);
     press(&mut world, Key::Escape);
     assert_eq!(composed(&world), format!("{words}\n\nHalf a thought"));
-    assert!(says(&world, why));
 }
 
 #[test]

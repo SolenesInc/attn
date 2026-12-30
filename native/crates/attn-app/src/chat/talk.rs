@@ -828,6 +828,18 @@ pub(super) fn clear_refused(state: &mut State, session: &str) -> bool {
     cleared
 }
 
+pub(super) fn clear_all_refused(state: &mut State) {
+    let mut cleared = false;
+    for talk in state.window.desk.chats.talks.values_mut() {
+        if talk.refused.take().is_some() {
+            cleared = true;
+        }
+    }
+    if cleared {
+        changed(state);
+    }
+}
+
 pub(super) fn close_refused(state: &mut State, session: &str, tx: &mut Tx) -> bool {
     let closed = clear_refused(state, session);
     if closed {
@@ -1370,6 +1382,20 @@ fn answered(
     let Some(message) = talk.pending_sends.take_in_flight(request) else {
         return;
     };
+    let is_compact = message.files.is_empty()
+        && message.pictures.is_empty()
+        && message
+            .text
+            .split_whitespace()
+            .next()
+            .is_some_and(|word| word.eq_ignore_ascii_case("/compact"));
+    let sentence = if message.from.is_some() {
+        "Could not go back"
+    } else if is_compact {
+        "Could not compact"
+    } else {
+        "Could not send"
+    };
     talk.moves.retain(|sent| sent != request);
     let queued = talk.pending_sends.take_queued();
     let uploading = std::mem::take(&mut talk.awaiting_uploads);
@@ -1380,7 +1406,7 @@ fn answered(
     changed(state);
     restore::ask(state, session, tx);
     if !needs_model {
-        refuse(state, session, "Could not send", why);
+        refuse(state, session, sentence, why);
         let Some((h, _)) = &pick else { return };
         if !recheck || providers::connections(state, h).is_empty() {
             return;
@@ -1496,7 +1522,12 @@ pub(super) fn stop(state: &mut State, session: &str, tx: &mut Tx) {
         request,
         &message,
         move |state, answer, tx| {
-            if let Err(why) = answer.outcome() {
+            let why = match answer {
+                Answer::NotSent => Some("not connected to the daemon".to_owned()),
+                Answer::Dropped => None,
+                other => other.settled().err().map(String::from),
+            };
+            if let Some(why) = why {
                 let talk = talk_of(state, &owner);
                 talk.stop_pending = false;
                 talk.stops.retain(|id| *id != asked);
@@ -3028,19 +3059,25 @@ fn composer_keys(
             send(state, session, tx);
         }
         Key::Escape => {
-            if place::back_to_latest(state, (pane, session), tx)
-                || super::failure::close_warning(state, session, tx)
-            {
-                return true;
-            }
             let chat = state.facts.chats.get(session);
             let tile = state.window.desk.chats.tiles.get(session);
             let is_working = chat.zip(tile).is_some_and(|(chat, tile)| tile.works(chat));
             let is_stopping = chat.is_some_and(|chat| stopping(chat));
             if is_working && !is_stopping {
+                if place::back_to_latest(state, (pane, session), tx)
+                    || super::failure::close_warning(state, session, tx)
+                {
+                    return true;
+                }
                 stop(state, session, tx);
-            } else if !close_refused(state, session, tx)
-                && !super::failure::close_failure(state, session, tx)
+            } else if close_refused(state, session, tx) {
+                state.tick(tx);
+                return true;
+            } else if place::back_to_latest(state, (pane, session), tx)
+                || super::failure::close_warning(state, session, tx)
+            {
+                return true;
+            } else if !super::failure::close_failure(state, session, tx)
                 && !super::tree::close(state, (pane, session), tx)
                 && !place::escaped(state, (pane, session), again, tx)
             {

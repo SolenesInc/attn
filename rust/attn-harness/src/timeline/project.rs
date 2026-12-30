@@ -169,15 +169,6 @@ fn place(entries: &[Entry], options: &Options) -> (Vec<Placed>, HashMap<String, 
     let last_end = entries
         .iter()
         .rposition(|entry| entry.data.kind() == Kind::End);
-    let mut run_outcome: Vec<Option<&Outcome>> = vec![None; entries.len()];
-    let mut next_outcome: Option<&Outcome> = None;
-    for (i, entry) in entries.iter().enumerate().rev() {
-        if let Data::End(end) = &*entry.data {
-            next_outcome = Some(&end.outcome);
-        } else {
-            run_outcome[i] = next_outcome;
-        }
-    }
     let newest = entries
         .iter()
         .rposition(|entry| entry.data.kind() != Kind::Card);
@@ -301,14 +292,6 @@ fn place(entries: &[Entry], options: &Options) -> (Vec<Placed>, HashMap<String, 
             Data::Notice(notice) => {
                 if notice.quiet() {
                     continue;
-                }
-                if notice.event == NoticeEvent::INTERRUPTED && notice.text.is_empty() {
-                    let failed_end = run_outcome[i].is_some_and(|outcome| {
-                        *outcome == Outcome::FAILED || *outcome == Outcome::CUT_SHORT
-                    });
-                    if failed_end || (!run_over && notice.withdrawn.is_empty()) {
-                        continue;
-                    }
                 }
                 placed.row = drawn(&notice_row(entry, notice));
                 placed.work = notice.is_work();

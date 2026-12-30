@@ -32,7 +32,7 @@ async fn timeline_of(stage: &mut Stage) -> Value {
     loads[0][0]["timeline"].clone()
 }
 
-async fn assert_stopping_across_restart(stage: &mut Stage) {
+async fn assert_stopping_across_restart(stage: &mut Stage) -> i64 {
     while rows_of(stage, "notice") == 0 {
         next(stage, "stop notice never committed").await;
     }
@@ -45,14 +45,6 @@ async fn assert_stopping_across_restart(stage: &mut Stage) {
         .as_i64()
         .expect("stoppingSince missing while stopping");
     assert!(stopping_since > 0);
-    assert!(
-        !before_restart["rows"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|row| row["_tag"] == "notice" && row["event"] == "interrupted"),
-        "interrupted notice must stay hidden while stopping: {before_restart}"
-    );
 
     stage.restart().await;
     let after_restart = timeline_of(stage).await;
@@ -61,14 +53,7 @@ async fn assert_stopping_across_restart(stage: &mut Stage) {
         Some(stopping_since),
         "stoppingSince must survive restart: {after_restart}"
     );
-    assert!(
-        !after_restart["rows"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|row| row["_tag"] == "notice" && row["event"] == "interrupted"),
-        "interrupted notice must stay hidden after restart while stopping: {after_restart}"
-    );
+    stopping_since
 }
 
 async fn assert_stopped_shows_interrupted(stage: &mut Stage) {
@@ -85,17 +70,11 @@ async fn assert_stopped_shows_interrupted(stage: &mut Stage) {
     );
 }
 
-async fn assert_failed_hides_interrupted(stage: &mut Stage) {
+async fn assert_failed_clears_stopping(stage: &mut Stage) {
     let ended = timeline_of(stage).await;
     assert_eq!(ended["state"]["status"], "idle", "{ended}");
     assert!(ended["state"].get("stoppingSince").is_none(), "{ended}");
     let rows = ended["rows"].as_array().unwrap();
-    assert!(
-        !rows
-            .iter()
-            .any(|row| row["_tag"] == "notice" && row["event"] == "interrupted"),
-        "interrupted notice must not show when the run ends failed: {ended}"
-    );
     let end_row = rows
         .iter()
         .rev()
@@ -194,7 +173,21 @@ pub async fn claude_survives_restart_and_shows_interrupted(stage: &mut Stage) {
     stage
         .tell(json!({"do": "interrupt", "harness": "claude", "request": "stop-1"}))
         .await;
-    assert_stopping_across_restart(stage).await;
+    let stopping_since = assert_stopping_across_restart(stage).await;
+    stage
+        .tell(json!({
+            "do": "deliver",
+            "harness": "claude",
+            "input": "steer-while-stopping",
+            "text": "also check the logs"
+        }))
+        .await;
+    let after_steer = timeline_of(stage).await;
+    assert_eq!(
+        after_steer["state"]["stoppingSince"].as_i64(),
+        Some(stopping_since),
+        "steering while stopping must not clear stoppingSince: {after_steer}"
+    );
     say(
         stage,
         json!({
@@ -225,6 +218,50 @@ pub async fn claude_survives_restart_and_shows_interrupted(stage: &mut Stage) {
     .await;
     while rows_of(stage, "end") == 0 {
         next(stage, "interrupted run never ended").await;
+    }
+    let after_first_end = timeline_of(stage).await;
+    assert!(
+        after_first_end["state"].get("stoppingSince").is_none(),
+        "stoppingSince must clear once the stopped run ends: {after_first_end}"
+    );
+    assert!(
+        after_first_end["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["_tag"] == "notice" && row["event"] == "interrupted"),
+        "interrupted notice must appear once stopped: {after_first_end}"
+    );
+    say(
+        stage,
+        json!({
+            "type": "result",
+            "subtype": "success",
+            "is_error": false,
+            "stop_reason": null,
+            "session_id": SESSION,
+            "num_turns": 1,
+            "duration_ms": 10,
+            "duration_api_ms": 10,
+            "total_cost_usd": 0.0,
+            "usage": {"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0},
+            "modelUsage": {},
+        }),
+    )
+    .await;
+    say(
+        stage,
+        json!({
+            "type": "system",
+            "subtype": "session_state_changed",
+            "state": "idle",
+            "sdk_host_only": true,
+            "session_id": SESSION,
+        }),
+    )
+    .await;
+    while rows_of(stage, "end") < 2 {
+        next(stage, "follow-up run never ended").await;
     }
     assert_stopped_shows_interrupted(stage).await;
 }
@@ -268,7 +305,7 @@ pub async fn claude_hides_interrupted_when_failed(stage: &mut Stage) {
     while rows_of(stage, "end") == 0 {
         next(stage, "failed run after stop never ended").await;
     }
-    assert_failed_hides_interrupted(stage).await;
+    assert_failed_clears_stopping(stage).await;
 }
 
 async fn start_acp_working(stage: &mut Stage) -> Value {
@@ -394,7 +431,7 @@ pub async fn acp_hides_interrupted_when_failed(stage: &mut Stage) {
     while rows_of(stage, "end") == 0 {
         next(stage, "acp failed run after stop never ended").await;
     }
-    assert_failed_hides_interrupted(stage).await;
+    assert_failed_clears_stopping(stage).await;
 }
 
 async fn start_attnx_working(stage: &mut Stage) -> Attnx {
@@ -463,5 +500,5 @@ pub async fn attnx_hides_interrupted_when_failed(stage: &mut Stage) {
     while rows_of(stage, "end") == 0 {
         next(stage, "attnx failed run after stop never ended").await;
     }
-    assert_failed_hides_interrupted(stage).await;
+    assert_failed_clears_stopping(stage).await;
 }
