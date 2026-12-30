@@ -7,6 +7,7 @@ import {
 } from './homeGateway/generated'
 import type { Command, Reply } from './link'
 import { sendModuleMessage } from './moduleMessage'
+import { byteDifference } from './test/sameBytes'
 
 const png = Uint8Array.from({ length: 500_000 }, (_, i) => (i * 7) % 251)
 
@@ -47,7 +48,7 @@ const homeThat = (says: { file?: string; send?: string | null }) => {
 it('brings the whole picture before the message that carries it', async () => {
   const home = homeThat({})
   expect(await sendModuleMessage(home.request, message)).toEqual({ outcome: 'ok' })
-  expect(Uint8Array.from(home.taken)).toEqual(png)
+  expect(byteDifference(Uint8Array.from(home.taken), png)).toBeNull()
   const files = home.seen.flatMap((c) => (c.cmd === 'share_file' ? [c] : []))
   expect(files.map((c) => c.is_last)).toEqual([false, false, true])
   expect(home.seen.at(-1)).toMatchObject({

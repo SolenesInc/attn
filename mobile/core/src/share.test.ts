@@ -12,6 +12,7 @@ import {
 } from './share'
 import { FakeCloudRelay, type FakeSocket, socketsOf } from './test/fakeCloudRelay'
 import * as nobleCrypto from './test/nobleCrypto'
+import { byteDifference } from './test/sameBytes'
 
 const signSecret = ed25519.utils.randomSecretKey()
 const keys: PhoneKeys = {
@@ -168,7 +169,10 @@ describe('sending', () => {
     )
     await settle()
     expect(await outcome).toEqual({ status: 'sent' })
-    expect([...taken.values()]).toEqual([noise(twoPieces), new Uint8Array(0)])
+    const received = [...taken.values()]
+    expect(received).toHaveLength(2)
+    expect(byteDifference(received[0]!, noise(twoPieces))).toBeNull()
+    expect(byteDifference(received[1]!, new Uint8Array(0))).toBeNull()
     expect(sends).toMatchObject([{ session_id: 'one', text: 'Build this.', file_ids: [...taken.keys()] }])
     expect(progress.at(-1)).toBe(twoPieces)
     expect(Math.max(...drawing.reads)).toBeLessThan(256 * 1024)
@@ -200,7 +204,9 @@ describe('sending', () => {
     socket.homeComesBack()
     await settle(5_000)
     expect(await outcome).toEqual({ status: 'sent' })
-    expect([...taken.values()]).toEqual([drawing])
+    const received = [...taken.values()]
+    expect(received).toHaveLength(1)
+    expect(byteDifference(received[0]!, drawing)).toBeNull()
     expect(sends).toHaveLength(1)
   })
 

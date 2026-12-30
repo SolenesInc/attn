@@ -9,6 +9,7 @@ import {
 import { homeFilesApi } from 'attn-phone-core/link'
 import { FakeCloudRelay, socketsOf } from 'attn-phone-core/test/fakeCloudRelay'
 import * as nobleCrypto from 'attn-phone-core/test/nobleCrypto'
+import { byteDifference } from 'attn-phone-core/test/sameBytes'
 import { Effect, Fiber, Queue, Stream } from 'effect'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Phone, type FileNews } from './Phone'
@@ -125,9 +126,9 @@ describe('a file saved on the phone', () => {
   })
 })
 
-const run = Array.from({ length: fileChunkBytes * 9 + 7 }, (_, i) => (i * 7) % 256)
+const run = Uint8Array.from({ length: fileChunkBytes * 9 + 7 }, (_, i) => (i * 7) % 256)
 
-const chunkFrame = (requestId: string, bytes: ReadonlyArray<number>) => {
+const chunkFrame = (requestId: string, bytes: Iterable<number>) => {
   const id = new TextEncoder().encode(requestId)
   return Uint8Array.from([0x06, id.length, ...id, ...bytes])
 }
@@ -253,7 +254,9 @@ describe('a file on its way to the phone', () => {
         if (saved._tag !== 'Saved') throw new Error(`the second screen heard ${JSON.stringify(saved)}`)
         expect(yield* third.until(ended)).toEqual(saved)
         expect(files.paths()).toEqual([saved.file.path])
-        expect(files.bytesOf(saved.file.path)).toEqual(run)
+        const savedBytes = files.bytesOf(saved.file.path)
+        expect(savedBytes).toBeDefined()
+        expect(byteDifference(Uint8Array.from(savedBytes!), run)).toBeNull()
       }),
     ),
   )
