@@ -334,14 +334,7 @@ pub(crate) fn view(
             .label(LABEL)
             .placeholder("Find a note…")
             .active_descendant(rows.get(finder.highlighted).map(|(path, _)| row_key(path)))
-            .on_edit(|state: &mut State| {
-                &mut state
-                    .notebook
-                    .finder
-                    .as_mut()
-                    .expect("the finder shows")
-                    .query
-            })
+            .on_edit_opt(|state: &mut State| state.notebook.finder.as_mut().map(|f| &mut f.query))
             .on_change(|state: &mut State, tx: &mut Tx| {
                 if let Some(finder) = state.notebook.finder.as_mut() {
                     finder.highlighted = 0;

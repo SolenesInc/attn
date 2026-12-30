@@ -1479,6 +1479,37 @@ fn find_in_the_active_editor_tile(world: &mut World, tiles: Value) {
 }
 
 #[test]
+fn a_press_outside_the_finder_closes_it_and_the_editor_tile_opens_it_again() {
+    let disk = Disk::with(&[("knowledge/rust-notes.md", "# Rust\n")]);
+    let tiles = || row(vec![editor_tile("n", "{}"), editor_tile("m", "{}")]);
+    let mut world = start_with(&disk, Some(tiles()));
+    serve_index(&world);
+    find_in_the_active_editor_tile(&mut world, tiles());
+    let finder = || Target::role("dialog").name("Find a note");
+    let [x, y, w, h] = world.screen().bounds(finder()).unwrap();
+
+    world.gesture(|app| app.click_at((x + w / 2.0, y + h + 40.0)));
+    assert!(world.screen().find(finder()).is_none());
+
+    world
+        .automate("run", json!({ "name": "file.open" }))
+        .unwrap();
+    world.settle();
+    world.gesture(|app| {
+        app.type_text("rust");
+        app.press("enter");
+    });
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key("notebook.tile.n.document.title"))
+            .name
+            .as_deref(),
+        Some("rust-notes")
+    );
+}
+
+#[test]
 fn the_finder_says_why_a_folder_may_not_be_indexed() {
     let disk = Disk::with(&[("plan.md", PLAN)]);
     let tiles = || {

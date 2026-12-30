@@ -78,6 +78,17 @@ macro_rules! editor_builders {
             self
         }
 
+        /// [`Self::on_edit`] for text that can be gone before the field is: a press outside drops
+        /// the text, and then takes the focus from the field that still shows it.
+        pub fn on_edit_opt<S: 'static>(
+            mut self,
+            edit: impl for<'a> Fn(&'a mut S) -> Option<&'a mut TextEdit> + 'static,
+        ) -> Self {
+            self.editor.edits.edit_opt(edit);
+            self.editor.after_keys = Some(Box::new(|e| e.chain_on_input_key(submits::<S>)));
+            self
+        }
+
         pub fn on_change<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
             self.editor.edits.change(f);
             self
