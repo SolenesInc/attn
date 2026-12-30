@@ -71,10 +71,11 @@ using TypeSpec.JsonSchema;
 // Since api 54, the phone uploads attachments for chats and asks with
 // attachment_put and attachment_discard, brings non-image chat files to the
 // chat's host with chat_file_bring, and sends ask attachments on ask_answer.
+// Since api 55, the phone draws modules that need module API 2.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 54;
+const HOME_GATEWAY_API_VERSION = 55;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;

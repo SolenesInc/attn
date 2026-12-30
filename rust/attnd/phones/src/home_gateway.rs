@@ -87,6 +87,9 @@ pub const BOTS_API: i64 = 52;
 
 pub const BOT_DETAILS_API: i64 = 53;
 
+/// The first phone api whose app draws a module that needs module API 2.
+pub const MODULE_API_2_API: i64 = 55;
+
 const SESSION_RENAMED: &str = "session.renamed";
 
 const SESSION_RECONCILED: &str = "session.reconciled";

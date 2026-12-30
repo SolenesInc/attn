@@ -571,7 +571,7 @@ func TestModulesPhoneCardKeepsTextWhenHomeRefusesModuleAPI(t *testing.T) {
 		})
 	}
 
-	writeCardPlugin(2)
+	writeCardPlugin(3)
 	pluginsAct(t, c.app, protocol.InstallPluginMessage{Cmd: protocol.CmdInstallPlugin, Source: pluginDir, Link: protocol.Ptr(true)}, "link", pluginName)
 
 	phone := c.phone("phone-connect", c.profile)
@@ -588,11 +588,11 @@ func TestModulesPhoneCardKeepsTextWhenHomeRefusesModuleAPI(t *testing.T) {
 		t.Fatalf("reload to api 1 answered %+v, want source and not gone", supported)
 	}
 
-	writeCardPlugin(2)
+	writeCardPlugin(3)
 	pluginsAct(t, c.app, protocol.ReloadPluginMessage{Cmd: protocol.CmdReloadPlugin, Name: pluginName}, "reload", pluginName)
 	refused := phone.told(modName)
 	if !protocol.Deref(refused.Gone) || refused.Source != nil {
-		t.Fatalf("reload to unsupported api 2 answered %+v, want gone with no source", refused)
+		t.Fatalf("reload to unsupported api 3 answered %+v, want gone with no source", refused)
 	}
 
 	phone2 := c.phone("phone-reconnect", c.profile)
@@ -600,5 +600,31 @@ func TestModulesPhoneCardKeepsTextWhenHomeRefusesModuleAPI(t *testing.T) {
 	reconnected := phone2.told(modName)
 	if !protocol.Deref(reconnected.Gone) || reconnected.Source != nil {
 		t.Fatalf("reconnect on unsupported api answered %+v, want gone with no source", reconnected)
+	}
+}
+
+func TestModulesPhoneBelowHomeGatewayAPI55KeepsTheTextOfAModuleOfAPI2(t *testing.T) {
+	c := newCardWorld(t)
+	phoneOfAPI := func(device string, api int) cardPhone {
+		phone := cardPhone{testPhone: connectPhone(t, c.w, device, c.profile), held: map[string]map[string]any{}}
+		phone.hello(api)
+		phone.watches("desk")
+		return phone
+	}
+
+	old := phoneOfAPI("old", 54)
+	if first := old.told("desk"); protocol.Deref(first.Gone) || first.Source == nil {
+		t.Fatalf("a phone of api 54 got %+v for a module of API 1, want its source", first)
+	}
+	writeModuleFiles(t, moduleFolder(t, c.cli, "desk"), map[string]string{"module.toml": "api = 2\n" + deskCardManifest})
+	runFolder(t, c.cli, "desk")
+	if updated := old.told("desk"); !protocol.Deref(updated.Gone) || updated.Source != nil {
+		t.Fatalf("a phone of api 54 got %+v once the module needs API 2, want gone with no source", updated)
+	}
+	if again := phoneOfAPI("old-again", 54).told("desk"); !protocol.Deref(again.Gone) || again.Source != nil {
+		t.Fatalf("a phone of api 54 that connects got %+v for a module of API 2, want gone with no source", again)
+	}
+	if current := phoneOfAPI("current", 55).told("desk"); protocol.Deref(current.Gone) || current.Source == nil {
+		t.Fatalf("a phone of api 55 got %+v for a module of API 2, want its source", current)
 	}
 }

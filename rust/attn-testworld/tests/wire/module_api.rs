@@ -34,7 +34,7 @@ when = "always"
 const TOO_NEW_MANIFEST: &str = r#"
 name = "apicheck"
 title = "API Check"
-api = 2
+api = 3
 
 [data.state]
 saved = true
@@ -100,7 +100,7 @@ fn unsupported_api_is_refused_on_push_edit_and_plugin_while_keeping_prior_versio
     assert_eq!(refused.code, "unsupported_api");
     assert_eq!(
         refused.message,
-        "module.toml:4: API Check needs module API 2, but this attn supports 1: update attn on the home's machine."
+        "module.toml:4: API Check needs module API 3, but this attn supports 1 to 2: update attn on the home's machine."
     );
 
     let shown: ModuleShowResult = cli.run("module show", json!({"module": "apicheck"}));
@@ -149,7 +149,7 @@ fn unsupported_api_is_refused_on_push_edit_and_plugin_while_keeping_prior_versio
             ),
             (
                 "mod/module.toml",
-                "name = \"future-mod\"\ntitle = \"Future\"\napi = 2\n\n[screen.panel]\nscript = \"panel.luau\"\nplace = \"tile\"\n\n[program.worker]\nrun = [\"./worker\"]\nwhen = \"always\"\n",
+                "name = \"future-mod\"\ntitle = \"Future\"\napi = 3\n\n[screen.panel]\nscript = \"panel.luau\"\nplace = \"tile\"\n\n[program.worker]\nrun = [\"./worker\"]\nwhen = \"always\"\n",
             ),
             ("mod/panel.luau", "return function() return {} end\n"),
             ("mod/worker", WORKER_V2),
@@ -160,14 +160,14 @@ fn unsupported_api_is_refused_on_push_edit_and_plugin_while_keeping_prior_versio
     app.await_event("module_folder", |event: &ModuleFolderEvent| {
         event.module == "future-mod"
             && event.problems.iter().any(|p| {
-                p.text.contains("plugin future-kit does not load: module.toml:3: Future needs module API 2, but this attn supports 1: update attn on the home's machine.")
+                p.text.contains("plugin future-kit does not load: module.toml:3: Future needs module API 3, but this attn supports 1 to 2: update attn on the home's machine.")
             })
     });
 
     let future_shown: ModuleShowResult = cli.run("module show", json!({"module": "future-mod"}));
     assert!(future_shown.screens.is_empty());
     assert!(future_shown.module.problems.iter().any(|p| {
-        p.text.contains("plugin future-kit does not load: module.toml:3: Future needs module API 2, but this attn supports 1: update attn on the home's machine.")
+        p.text.contains("plugin future-kit does not load: module.toml:3: Future needs module API 3, but this attn supports 1 to 2: update attn on the home's machine.")
     }));
 
     fs::write(

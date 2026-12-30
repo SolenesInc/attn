@@ -82,8 +82,8 @@ export type Bot = {
 	instructions_version: number,
 	description_version: number,
 	skills_version: number, -- goes up with each change of a skill
-	memory_version: number, -- goes up with each change of a fact that it remembers
-	memory: { BotFact }?, -- while a shown screen's subject names the bot, and neither what nor routine or what as memory: all that it remembers, by number
+	memory_version: number, -- since api 2: goes up with each change of a fact that it remembers
+	memory: { BotFact }?, -- since api 2: while a shown screen's subject names the bot, and neither what nor routine or what as memory: all that it remembers, by number
 	skills: { BotSkill }?, -- while a shown tile's subject names the bot and neither what nor routine: its skills, by title
 	skill_changes: { [string]: BotSkillChange }?, -- key: skill/version. The change that a shown screen's subject names with bot, skill and version, while attn keeps it
 	versions: { BotVersion }?, -- while a shown screen's subject names the bot: the newest 10 versions of each text, newest first
@@ -637,7 +637,7 @@ declare attn: {
 	--   bot.remove               { bot }          asks the person to confirm removing the bot, naming what goes and what stays
 	--   bot.page                 { bot, tab? }    opens or focuses the bot's page beside its chat
 	--                                              (tab: profile, instructions, memory, memory/<fact>, skills, skills/<skill>, routines, routines/<id>, or workers)
-	-- On what a bot remembers, while bots are on as above (fact is the fact's number; version: refused unless it is the newest):
+	-- On what a bot remembers, since api 2 and while bots are on as above (fact is the fact's number; version: refused unless it is the newest):
 	--   memory.set               { bot, text, fact?, version? }  adds a fact, or gives that fact the text
 	--   memory.keep              { bot, fact, version? }  says that the fact is still right, which ends its doubt
 	--   memory.remove            { bot, fact, version? }
