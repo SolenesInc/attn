@@ -297,6 +297,7 @@ describe('the Notebook on the phone', () => {
 
         const name = { path: ['draw', 'boards', 'b5'], value: { name: 'Sums' } }
         yield* w.home(personal).moduleChanged({ module: 'draw', changes: [name] })
+        assert.strictEqual((yield* w.texts(testId('notebook-board')))[1], 'Sums1m')
         yield* w.press(nth(testId('notebook-board'), 1))
         assert.deepStrictEqual(yield* pressed(w), ['open:b5'])
       }),
@@ -333,6 +334,10 @@ describe('the Notebook on the phone', () => {
         assert.deepStrictEqual(yield* w.texts(testId('notebook-board')), ['Board 11m'])
         const newBoard = role('button', 'New board')
         assert.deepStrictEqual(yield* w.prop(newBoard, 'accessibilityState'), { disabled: true })
+        yield* w.home(personal).welcome(homeNotebookApi)
+        yield* w.online(personal)
+        yield* w.home(personal).sessions([], [], [], true)
+        assert.deepStrictEqual(yield* w.prop(newBoard, 'accessibilityState'), { disabled: false })
       }),
     ),
   )

@@ -602,8 +602,6 @@ fn two_boards() -> Vec<Value> {
 fn a_board_picked_on_the_phone_opens_and_becomes_the_last_one_opened() {
     let mut board = Board::opened_about(json!({}), r#"{"hand":true,"board":"plan"}"#);
     board.view.act("open:plan");
-    board.rest();
-    assert!(board.wrote.is_empty(), "it acted before its data was there");
     board.see(two_boards());
     assert_eq!(board.wanted, [json!(["items", "plan"])]);
     let opened = |wrote: &Value| wrote["path"] == json!(["last", "opened", "plan"]);
@@ -617,17 +615,22 @@ fn a_new_board_from_the_phone_is_made_once_and_shows_no_other_board_before_it() 
         r#"{"hand":true,"new":true}"#,
     );
     board.view.act("new:");
-    board.see(two_boards());
+    board.rest();
+    assert!(board.made.is_empty(), "it acted before its data was there");
+    let mut kept = two_boards();
+    let untitled = json!({"name": "Untitled board", "made": 3});
+    kept.push(json!({"path": ["draw", "boards", "untitled-board"], "value": untitled}));
+    board.see(kept);
     assert_eq!(board.made.len(), 1);
     assert_eq!(board.made[0]["name"], "Untitled board");
-    assert_eq!(board.wanted, [json!(["items", "untitled-board"])]);
+    assert_eq!(board.wanted, [json!(["items", "untitled-board-2"])]);
 
     board.pick("tool-pen");
     board.line(1, (300.0, 400.0), (500.0, 500.0), 5.0, true);
     let drawn = |wrote: &&Value| wrote["path"][0] == "items";
     let on: Vec<_> = board.wrote.iter().filter(drawn).collect();
     assert_eq!(on.len(), 1);
-    assert_eq!(on[0]["path"][1], "untitled-board");
+    assert_eq!(on[0]["path"][1], "untitled-board-2");
 }
 
 #[test]
@@ -640,7 +643,7 @@ fn a_screen_drawn_anew_after_its_board_was_made_shows_the_last_one_instead_of_no
     }
     board.rest();
     assert!(board.made.is_empty());
-    assert_eq!(board.wanted.len(), 1);
+    assert_eq!(board.wanted, [json!(["items", "page"])]);
 }
 
 #[test]

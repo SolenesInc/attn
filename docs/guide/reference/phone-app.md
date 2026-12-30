@@ -311,8 +311,8 @@ unreachable or connecting, until the home sends its Garden again.
 ## Read the Notebook
 
 The **Notebook** tab shows the notes and files in the paired profile's Notebook.
-It lists the ten notes that changed last, then the folders and files. When the
-Board is on, your [boards](#draw-on-the-board) come first.
+When the Board is on, the tab lists your [boards](#draw-on-the-board) first.
+Then come the ten notes that changed last, and then the folders and files.
 
 - To find a note, type part of its name, title or folder in **Search notes by
   name**. The search does not read the text inside notes.
@@ -361,16 +361,17 @@ computer needs an update.
 ## Draw on the Board
 
 When **Modules** and **Board** are on in the computer's **Settings →
-Experimental**, the **Notebook** tab lists your boards, the one opened last first,
-in the order of the computer's list. These are the same boards and pages as
+Experimental**, the **Notebook** tab lists your boards, the one you opened last
+first. These are the same boards and pages as
 [the Board on the computer](desktops.md#the-board), with the same tools. A narrow
 screen, such as an iPhone held upright, has no **Fill** button.
 
-- Tap a board to open it. The tab shows three; tap **Show all** for the rest.
-- Tap **New board** at the top of the tab to start an empty one, named **Untitled
-  board**. It needs the computer to be connected.
-- On an open board, tap **New board** beside its name to name the new one yourself
-  and to choose open space or paper pages.
+- Tap a board to open it. If you have more than three, tap **Show all** to see
+  the rest.
+- To start an empty board named **Untitled board**, tap **New board** at the top
+  of the tab. The computer must be connected.
+- To name a new board yourself, or to choose open space or paper pages, open a
+  board and tap **New board** beside its name.
 - With the first tool, **Select, move and resize**, tap an item to select it, then
   drag to move it. Drag beside the items to move the page. A touch draws nothing
   with this tool, and the Board opens with it.
