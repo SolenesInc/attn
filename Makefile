@@ -382,7 +382,7 @@ MAC_CHECKS := mac-check-app mac-check-modules mac-check-cli mac-check-native mac
 
 # 2026-12-30: at the 256 open files that macOS gives a terminal, 46 of the Rust tests failed on 16 threads.
 mac-checks: refuse-full-list
-	@ulimit -n 10240 && caffeinate -di env $(INSTANCE_SELECT_UNSET) -u ATTN_INSTANCE $(MAKE) --keep-going CI=true $(MAC_CHECKS)
+	@ulimit -n 10240 && caffeinate -di env $(INSTANCE_SELECT_UNSET) -u ATTN_INSTANCE KILN=local $(MAKE) --keep-going CI=true $(MAC_CHECKS)
 
 mac-check-cli: check-cli
 	cd cli && cargo test --locked
