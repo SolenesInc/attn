@@ -2871,6 +2871,7 @@ export interface HomeGatewayShareSend {
     cmd:          HomeGatewayShareSendCmd;
     crew_member?: string;
     file_ids:     string[];
+    module?:      string;
     request_id:   string;
     session_id?:  string;
     share_id:     string;
@@ -6604,6 +6605,7 @@ const typeMap: any = {
         { json: "cmd", js: "cmd", typ: r("HomeGatewayShareSendCmd") },
         { json: "crew_member", js: "crew_member", typ: u(undefined, "") },
         { json: "file_ids", js: "file_ids", typ: a("") },
+        { json: "module", js: "module", typ: u(undefined, "") },
         { json: "request_id", js: "request_id", typ: "" },
         { json: "session_id", js: "session_id", typ: u(undefined, "") },
         { json: "share_id", js: "share_id", typ: "" },

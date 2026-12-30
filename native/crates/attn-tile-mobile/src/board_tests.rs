@@ -1,5 +1,7 @@
 //! The built-in Board drawn as the phone app draws it, written on by hand.
 
+use base64::Engine;
+use base64::prelude::BASE64_STANDARD;
 use serde_json::{Map, Value, json};
 
 use crate::headless::LayerHost;
@@ -569,4 +571,108 @@ fn a_new_board_is_one_button_away_beside_the_open_one() {
         board.line(1, (300.0, 600.0), (500.0, 700.0), 6.0, true);
         assert_eq!(board.strokes(), 2);
     }
+}
+
+fn png_size(ask: &Value) -> (u32, u32) {
+    let png = BASE64_STANDARD
+        .decode(
+            ask["png"]
+                .as_str()
+                .unwrap_or_else(|| panic!("no picture in {ask}")),
+        )
+        .unwrap();
+    assert_eq!(&png[1..4], b"PNG");
+    let side = |at: usize| u32::from_be_bytes(png[at..at + 4].try_into().unwrap());
+    (side(16), side(20))
+}
+
+#[test]
+fn a_stroke_puts_the_keyboard_of_the_message_away() {
+    let mut board = Board::blank();
+    board.pick("say");
+    assert!(board.view.editor().is_some());
+    board.pick("tool-pen");
+    board.pick("say");
+    board.line(1, (300.0, 400.0), (500.0, 500.0), 1.0, false);
+    assert!(board.view.editor().is_none());
+    assert_eq!(board.strokes(), 1);
+}
+
+#[test]
+fn a_message_from_the_page_waits_until_the_keyboard_is_gone_and_carries_all_of_the_page() {
+    const KEYBOARD: f32 = 400.0;
+    let mut board = Board::blank();
+    board.view.resize(IPAD.0, IPAD.1, 2.0);
+    let fed = json!({"module": "attn", "reset": true, "changes": [
+        {"path": ["attn", "sessions", "s1"], "value": {"id": "s1", "label": "Planner", "state": "idle"}},
+    ]});
+    board.view.feed(&fed.to_string()).unwrap();
+    let agent = json!({"path": ["draw", "boards", "page", "agent"], "value": "s1"});
+    let fed = json!({"module": "draw", "changes": [agent]});
+    board.view.feed(&fed.to_string()).unwrap();
+    board.rest();
+
+    board.pick("say");
+    assert!(
+        board.view.editor().is_some(),
+        "the message field is not focused"
+    );
+    board.view.resize(IPAD.0, IPAD.1 - KEYBOARD, 2.0);
+    board.view.typed("What is this?", 13, 13);
+    board.rest();
+
+    let part = attn_tile::part_key("phone", "send.go");
+    let (x, y) = board.view.host.runtime().find(&part).expect("no Send");
+    for phase in [0, 2] {
+        board
+            .view
+            .touch(1, phase, x, y, 1.0 + f64::from(phase) / 40.0);
+        board.frame();
+    }
+    let mut asked = None;
+    let mut taken: Option<Value> = None;
+    for frame in 0..120 {
+        if frame == 6 {
+            assert!(board.view.editor().is_none(), "the keyboard stays");
+            board.view.resize(IPAD.0, IPAD.1, 2.0);
+        }
+        board.frame();
+        if let Some(asks) = board.view.take_asks() {
+            let asks: Vec<Value> = serde_json::from_str(&asks).unwrap();
+            for ask in asks {
+                if ask["command"] == "agent.message" {
+                    asked = Some(ask);
+                } else if ask.get("taken").is_some() {
+                    taken = Some(ask);
+                }
+            }
+        }
+        if taken.is_some() {
+            assert!(frame > 6 + 18, "pictured while the keyboard was going");
+            break;
+        }
+        assert!(
+            frame < 3 || asked.is_some(),
+            "the phone does not have the message"
+        );
+    }
+    let asked = asked.expect("nothing was sent");
+    assert_eq!(asked["args"]["id"], "s1");
+    let text = asked["args"]["text"].as_str().unwrap();
+    assert!(text.contains("What is this?"), "{text}");
+    assert_eq!(asked["awaits_picture"], true);
+    let taken = taken.expect("no picture");
+    assert_eq!(taken["id"], asked["id"]);
+    let (w, h) = png_size(&taken["taken"]);
+    assert!((1500..=1570).contains(&h), "{w}x{h}");
+    assert!(
+        (w as f32 / h as f32 - IPAD.0 / IPAD.1).abs() < 0.01,
+        "{w}x{h}"
+    );
+
+    let ended = json!({"id": asked["id"], "outcome": "refused", "reason": "it is closed"});
+    board.view.answer(&ended.to_string()).unwrap();
+    board.rest();
+    let shown = board.view.host.runtime().accessibility_json().to_string();
+    assert!(shown.contains("it is closed"), "{shown}");
 }

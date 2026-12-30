@@ -39,6 +39,18 @@ return {
 }
 "#;
 
+const SAYS: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+return {
+	render = function()
+		return ui.col({}, { ui.button({ key = "say", label = "Say", onPress = function()
+			attn.run("agent.message", { id = "s1", text = "Look", picture = true })
+		end }) })
+	end,
+}
+"#;
+
 const SETTLED: &str = r#"
 local ui = require("@rune/ui")
 return {
@@ -268,6 +280,14 @@ fn a_card_runs_commands_and_writes_the_homes_data_from_a_timer() {
     assert!(says(&view, "settled ok, counted ok, kept ok"));
 }
 
+fn part_of_role<'a>(part: &'a Value, role: &str) -> Option<&'a Value> {
+    if part["role"] == role {
+        return Some(part);
+    }
+    let mut children = part["children"].as_array()?.iter();
+    children.find_map(|child| part_of_role(child, role))
+}
+
 #[test]
 fn a_menu_of_a_card_has_room_and_a_question_opens_on_the_phones_page() {
     let mut view = vote(&json!({ "seed": "s-1", "ask": "k-1" }));
@@ -303,9 +323,7 @@ fn a_menu_of_a_card_has_room_and_a_question_opens_on_the_phones_page() {
     }
     let drawn = view.host.runtime().accessibility_json().to_string();
     let drawn: Value = serde_json::from_str(&drawn).unwrap();
-    let menu = (drawn["children"].as_array().unwrap().iter())
-        .find(|part| part["role"] == "menu")
-        .expect("a menu");
+    let menu = part_of_role(&drawn, "menu").expect("a menu");
     let [_, y, _, h] = [0, 1, 2, 3].map(|i| menu["bounds"][i].as_f64().unwrap());
     assert!(h > 300.0, "the menu is squeezed to {h}");
     assert!(y + h <= f64::from(open));
@@ -958,4 +976,23 @@ fn a_page_that_arrives_with_a_reconnect_stays_whether_it_was_withheld_or_empty_b
         frames(&mut view);
         assert!(says(&view, "p1 drawn 1"), "after {before}");
     }
+}
+
+#[test]
+fn a_message_whose_screen_the_person_left_takes_no_picture_once_they_are_back() {
+    let mut view = module("says", SAYS);
+    view.set_fits(false, false);
+    view.shown(true);
+    feed(&mut view, "says", true, &json!([]));
+    frames(&mut view);
+    view.take_asks();
+    tap(&mut view, "say");
+    let asked = view.take_asks().expect("the app does not have the message");
+    assert!(asked.contains("awaits_picture"), "{asked}");
+    view.shown(false);
+    view.shown(true);
+    for _ in 0..200 {
+        view.frame();
+    }
+    assert_eq!(view.take_asks(), None);
 }

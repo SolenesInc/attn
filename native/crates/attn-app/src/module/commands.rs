@@ -176,7 +176,7 @@ fn names_no_model(args: &Args) -> bool {
     !["harness", "model", "effort"].into_iter().any(named)
 }
 
-pub(super) const AGENT_MESSAGE: &str = "agent.message";
+pub(super) use attn_tile::AGENT_MESSAGE;
 const LINK_OPEN: &str = "link.open";
 const FILE_OPEN: &str = "file.open";
 const CANCELLED: &str = "Cancelled";

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use attn_protocol::ModuleDataChangeResult;
 use attn_testworld::{Client, Phone, World};
 use serde_json::{Value, json};
+use uuid::Uuid;
 
 const BOARD: &str = "board_enabled";
 const MODULES: &str = "modules_enabled";
@@ -108,4 +109,41 @@ fn a_phone_is_offered_the_board_only_while_it_is_on() {
     phone.await_event("sessions", |told| told["board"] == true);
     app.set(BOARD, "false");
     phone.await_event("sessions", |told| told["board"] != true);
+}
+
+fn shares(phone: &Phone, agent: &str, module: &str) -> Value {
+    let request = Uuid::new_v4().to_string();
+    let send = json!({
+        "cmd": "share_send",
+        "request_id": request,
+        "share_id": Uuid::new_v4().to_string(),
+        "session_id": agent,
+        "text": "What is on this page?",
+        "file_ids": [],
+        "module": module,
+    });
+    phone.request(&send, "share_send_result", &request)
+}
+
+#[test]
+fn a_message_from_the_board_of_a_phone_names_the_board_and_one_from_a_module_that_is_off_is_refused()
+ {
+    let mut w = World::with_cloud(&["claude"]);
+    let app = w.trusted_app();
+    app.set(MODULES, "true");
+    app.set(BOARD, "true");
+    let agent = w.spawn(&app, "claude", &w.path("plans"), |_| {});
+    let run = w.launched(&agent);
+    app.await_session(&agent, |session| session.state == "idle");
+    let phone = w.phone(&app);
+
+    let refused = shares(&phone, &agent, "no-such-module");
+    assert!(refused["error"].is_string(), "{refused}");
+
+    let sent = shares(&phone, &agent, "draw");
+    assert!(sent["error"].is_null(), "{sent}");
+    let prompt = run.prompted();
+    let named = "Message from the user, sent from the module Board.";
+    assert!(prompt.starts_with(named), "{prompt}");
+    assert!(prompt.contains("What is on this page?"), "{prompt}");
 }

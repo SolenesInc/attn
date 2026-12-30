@@ -165,11 +165,16 @@ impl Daemon {
             },
             _ => return Err("name one crew member or one session".into()),
         };
+        let module = match asked.module {
+            Some(name) => Some(self.running_module(profile, &name).await?.manifest.title),
+            None => None,
+        };
         let capture = QuickCaptureSendMessage {
             capture_id: asked.share_id,
             mailbox,
             content: asked.text,
             attachment_ids: asked.file_ids,
+            module,
             ..QuickCaptureSendMessage::new()
         };
         self.send_quick_capture(profile, capture).await?;

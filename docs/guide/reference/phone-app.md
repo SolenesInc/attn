@@ -363,7 +363,7 @@ When **Modules** and **Board** are on in the computer's **Settings →
 Experimental**, the **Notebook** tab has a button, **Open the Board**. It opens
 the same boards and pages as [the Board on the computer](desktops.md#the-board),
 with the same tools. A narrow screen, such as an iPhone held upright, has no
-**Fill** button. To send a page to an agent, use the computer.
+**Fill** button.
 
 - Tap **New board** beside the board's name to start another one, of open space or
   of paper pages. When there is no board yet, the first screen offers both.
@@ -375,6 +375,8 @@ with the same tools. A narrow screen, such as an iPhone held upright, has no
 - With an Apple Pencil on an iPad, rest your hand on the screen while you write.
   Once the Pencil has drawn, only the Pencil draws until you pick the tool
   again, and your hand leaves no marks.
+- To ask an agent about the page, pick the agent at the bottom, write a message and
+  tap **Send**. The agent gets your words with a picture of what is on the screen.
 - A page you have not opened before shows **Loading the page…** until the
   computer has sent it.
 

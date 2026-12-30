@@ -40,6 +40,7 @@ export const homeForgetApi = 13
 export const homePushBellApi = 16
 export const homePushReconcileApi = 17
 export const homeArtifactsApi = 18
+export const homeModuleMessagesApi = 57
 export const homePushRulesApi = 24
 export const homeAskDismissApi = 32
 export const homeChatApi = 35

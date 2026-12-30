@@ -7,6 +7,8 @@ import * as UiSchema from '@effect/ui/UiSchema'
 import type { ChatCardRow } from 'attn-phone-core/chat/rows.generated'
 import type { HomeGatewayCardOpens } from 'attn-phone-core/homeGateway/generated'
 import type { CardShown } from 'attn-phone-core/moduleCards'
+import { homeModuleMessagesApi } from 'attn-phone-core/link'
+import { agentMessage, awaitPicture, pictureTaken, sendModuleMessage } from 'attn-phone-core/moduleMessage'
 import { homeBotDetailsApi, sessionOf, type Home } from 'attn-phone-core/queue'
 import { Effect, Schema, Stream } from 'effect'
 import { Owner, workerSeedIn } from '../Owner'
@@ -32,14 +34,20 @@ const SeedsAsk = Schema.Struct({
   after: Schema.optionalKey(Schema.String),
 })
 
+const PictureOfScreen = Schema.Struct({
+  png: Schema.optionalKey(Schema.String),
+  unpictured: Schema.optionalKey(Schema.String),
+})
+
 const Wants = Schema.Array(Schema.Array(Schema.String))
 
-/** What a script asked for, as `View::take_asks` in `native/crates/attn-tile-mobile` gives it: a command, a write, a picture, a search of the garden, or data that the home withholds. */
+/** What a script asked for, as `View::take_asks` in `native/crates/attn-tile-mobile` gives it: a command, a write, a picture, the picture of the screen that a message awaits, a search of the garden, or data that the home withholds. */
 const CardAsk = Schema.Union([
   Schema.Struct({
     id: Schema.String,
     command: Schema.String,
     args: Schema.Unknown,
+    awaits_picture: Schema.optionalKey(Schema.Boolean),
   }),
   Schema.Struct({
     id: Schema.String,
@@ -47,6 +55,7 @@ const CardAsk = Schema.Union([
     value: Schema.optionalKey(Schema.Unknown),
   }),
   Schema.Struct({ id: Schema.String, picture: Schema.String }),
+  Schema.Struct({ id: Schema.String, taken: PictureOfScreen }),
   Schema.Struct({ id: Schema.String, seeds: SeedsAsk }),
   Schema.Struct({ id: Schema.String, wants: Wants }),
 ])
@@ -115,6 +124,51 @@ export class RunCard extends Command.Service<RunCard>()('attn/RunCard', {
         return send(false)
       }
     }),
+  )
+}
+
+const isMessage = (ask: HomeAsk) => 'command' in ask && ask.command === agentMessage
+
+const Said = Schema.Struct({ id: Schema.String, text: Schema.optionalKey(Schema.String) })
+
+/** Sends an agent the person's message from a module's screen. */
+export class SendAgentMessage extends Command.Service<SendAgentMessage>()('attn/SendAgentMessage', {
+  args: { pairingId: Schema.String, instance: Schema.String, module: Schema.String, ask: HomeAsk },
+  success: Schema.Void,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      const promised = Effect.runPromiseWith(yield* Effect.context<never>())
+      return ({ pairingId, instance, module, ask }) => {
+        if (!('command' in ask)) return Effect.void
+        const answer = (how: Omit<CardAnswer, 'id'>) => phone.answerCard(instance, { id: ask.id, ...how })
+        return Schema.decodeUnknownEffect(Said)(ask.args).pipe(
+          Effect.matchEffect({
+            onFailure: () => answer(refused(`attn.run("${agentMessage}") needs id, the agent's id`)),
+            onSuccess: ({ id, text = '' }) =>
+              Effect.promise(() =>
+                sendModuleMessage((command) => promised(phone.request(pairingId, command)), {
+                  module,
+                  sessionId: id,
+                  text,
+                  ...(ask.awaits_picture === true ? { picture: awaitPicture(ask.id) } : {}),
+                }),
+              ).pipe(Effect.flatMap(answer)),
+          }),
+        )
+      }
+    }),
+  )
+}
+
+/** Gives the message `id` the picture of the screen that it awaits. */
+export class TookPicture extends Command.Service<TookPicture>()('attn/TookPicture', {
+  args: { id: Schema.String, taken: PictureOfScreen },
+  success: Schema.Void,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.succeed(({ id, taken }) => Effect.sync(() => pictureTaken(id, taken))),
   )
 }
 
@@ -315,6 +369,14 @@ const refusedChange = (ask: HomeAsk) => {
   }
 }
 
+const tooOldFor = (home: Home | undefined) =>
+  home !== undefined && home.api > 0 && home.api < homeModuleMessagesApi
+    ? {
+        refusal: `Update attn on ${home.pairing.homeName} to send an agent a message from here.`,
+        page: undefined,
+      }
+    : null
+
 const cardNews = (pairingId: string, instance: string, { module, screen, subject }: ChatCardRow) =>
   Subscription.make('card', [pairingId, instance], () =>
     Stream.unwrap(
@@ -367,7 +429,8 @@ export const Card = Native.component({
       const home = $.reads.owner.homes.find(({ pairing }) => pairing.id === pairingId)
       const pageFor = (ask: HomeAsk) => {
         const page = 'command' in ask ? pageOf(home, pairingId, ask.command, ask.args) : null
-        return page ?? (changes ? null : refusedChange(ask))
+        if (page !== null || !changes) return page ?? refusedChange(ask)
+        return isMessage(ask) ? tooOldFor(home) : null
       }
       const all = readAsks(asks)
       const asked = all.flatMap((ask) =>
@@ -379,6 +442,7 @@ export const Card = Native.component({
             ? [ShowPicture.make({ pairingId, instance, module: row.module, ...ask }).pipe(Command.asNoop)]
             : [],
         ),
+        ...all.flatMap((ask) => ('taken' in ask ? [TookPicture.make(ask).pipe(Command.asNoop)] : [])),
         ...all.flatMap((ask) =>
           'seeds' in ask ? [FindSeeds.make({ pairingId, instance, ...ask }).pipe(Command.asNoop)] : [],
         ),
@@ -386,7 +450,14 @@ export const Card = Native.component({
           'wants' in ask ? [WantCardData.make({ instance, wants: ask.wants }).pipe(Command.asNoop)] : [],
         ),
         ...asked.flatMap(({ ask, opened }) =>
-          opened === null ? [RunCard.make({ pairingId, instance, module: row.module, ask })] : [],
+          opened === null && !isMessage(ask)
+            ? [RunCard.make({ pairingId, instance, module: row.module, ask })]
+            : [],
+        ),
+        ...asked.flatMap(({ ask, opened }) =>
+          opened === null && isMessage(ask)
+            ? [SendAgentMessage.make({ pairingId, instance, module: row.module, ask }).pipe(Command.asNoop)]
+            : [],
         ),
         ...asked.flatMap(({ ask, opened }) =>
           opened === null

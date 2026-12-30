@@ -2905,6 +2905,9 @@ type HomeGatewayShareSend struct {
 	// FileIds corresponds to the JSON schema field "file_ids".
 	FileIds []string `json:"file_ids"`
 
+	// Module corresponds to the JSON schema field "module".
+	Module *string `json:"module,omitempty,omitzero"`
+
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
 

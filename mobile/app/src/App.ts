@@ -25,6 +25,8 @@ import {
   FindSeeds,
   OpenUnlisted,
   RunCard,
+  SendAgentMessage,
+  TookPicture,
   ShowPicture,
   WantCardData,
 } from './chat/Card'
@@ -379,6 +381,8 @@ export const appLayers = Layer.mergeAll(
   LoadImage.layer,
   RunSurfaceAction.layer,
   RunCard.layer,
+  SendAgentMessage.layer,
+  TookPicture.layer,
   ShowPicture.layer,
   FindSeeds.layer,
   OpenUnlisted.layer,

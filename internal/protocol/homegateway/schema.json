@@ -4839,6 +4839,9 @@
         },
         "type": "array"
       },
+      "module": {
+        "type": "string"
+      },
       "request_id": {
         "type": "string"
       },

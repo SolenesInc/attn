@@ -1553,6 +1553,16 @@ local function set_board(field: string, value: any)
 end
 
 
+local by_hand = type(attn.subject()) == "table" and (attn.subject() :: any).hand == true
+
+--- How large the Board was last time. `tall` is how tall it is without the keyboard of a phone.
+local had = { w = 0, h = 0, tall = 0 }
+
+local function seen_in_full(): { w: number, h: number }
+	local size = attn.size()
+	return { w = size.w, h = if by_hand and size.w == had.w then math.max(size.h, had.tall) else size.h }
+end
+
 local function zoom_to(z: number)
 	unplaced, fitting = false, 0
 	local size = attn.size()
@@ -1563,7 +1573,7 @@ local function zoom_to(z: number)
 end
 
 local function view(): string
-	local size = attn.size()
+	local size = seen_in_full()
 	return `x {round(ox)} to {round(ox + size.w / zoom)}, y {round(oy + 60 / zoom)} to {round(oy + (size.h - 70) / zoom)}`
 end
 
@@ -1878,7 +1888,6 @@ local function on_drag(e: any)
 	unsketched = true
 end
 
-local by_hand = type(attn.subject()) == "table" and (attn.subject() :: any).hand == true
 --- Whether a pen has drawn since the person picked the tool, so that fingers draw no more.
 local pen_seen = false
 
@@ -1895,6 +1904,8 @@ local on_touch = touches({
 		menu = nil
 		if editing then
 			close_text(attn.text(editing.key))
+		else
+			attn.focus("board.keys")
 		end
 		if attn.keyHeld("Space") then
 			return false
@@ -2086,6 +2097,9 @@ local function send()
 		return
 	end
 	close_open_text(true)
+	if by_hand then
+		attn.focus("board.keys")
+	end
 	sending = true
 	local out = attn.run("agent.message", { id = to.id, text = message(text), picture = true })
 	sending = false
@@ -2093,7 +2107,7 @@ local function send()
 		attn.setText("say", "")
 		say(`Sent to {to.label or to.id}`)
 	else
-		say(`Not sent: {out.reason or out.outcome}`)
+		say(if out.outcome == "unknown" and out.reason then out.reason else `Not sent: {out.reason or out.outcome}`)
 	end
 end
 
@@ -2218,11 +2232,14 @@ end
 local function send_bar()
 	local to = agent()
 	local ids = chosen()
+	local name = if to then to.label or to.id else "Pick an agent"
+	local narrow = by_hand and attn.size().w < 700
+	local cut = if narrow then utf8.offset(name, 15) else nil
 	local about = if #ids == 0 then (if #pages() > 1 then "this page" else "the whole board") elseif #ids == 1 then ids[1] else `{#ids} selected`
 	return island({ key = "send", pl = 6, pr = 6, py = 5, gap = 6, grow = 1, maxW = 760 }, {
 		if to then ui.dot({ state = to.state }) else nil,
-		ui.button({ key = "to", label = if to then (to.label or to.id) else "Pick an agent", look = "quiet", onPress = function() menu = "agents" end }),
-		ui.field({ key = "say", label = "Message", grow = 1, placeholder = `Ask about {about}, such as: add a database under it`, onSubmit = send,
+		ui.button({ key = "to", label = if cut then string.sub(name, 1, cut - 1) .. "…" else name, look = "quiet", onPress = function() menu = "agents" end }),
+		ui.field({ key = "say", label = "Message", grow = 1, placeholder = if narrow then `About {about}` else `Ask about {about}, such as: add a database under it`, onSubmit = send,
 			onFocus = function() close_open_text(true) end,
 			onKey = function(event)
 				if event.name == "Escape" then
@@ -2313,7 +2330,6 @@ local function menus()
 	return nil
 end
 
-local had = { w = 0, h = 0 }
 local placed: string? = nil
 local placed_board: string? = nil
 
@@ -2470,7 +2486,7 @@ return {
 				fitted, fitting = 0, 0
 			end
 		end
-		had = { w = size.w, h = size.h }
+		had = { w = size.w, h = size.h, tall = seen_in_full().h }
 		if unread or reading then
 			attn.everyFrame(true)
 		elseif stale then
@@ -2512,14 +2528,14 @@ return {
 						}) else nil,
 					}),
 				}),
-				if board and not by_hand then ui.box({ pin = { left = 12, right = 12, bottom = 12 }, justify = "center" }, { send_bar() }) else nil,
-				ui.box({ pin = { left = 14, bottom = if by_hand then 14 else 62 } }, {
+				if board then ui.box({ pin = { left = 12, right = 12, bottom = 12 }, justify = "center" }, { send_bar() }) else nil,
+				ui.box({ pin = { left = 14, bottom = 62 }, fill = if said ~= "" then "panel" else nil, radius = 6, px = if said ~= "" then 8 else 0, py = if said ~= "" then 3 else 0 }, {
 					ui.text(
 						if said ~= "" then said elseif board and not here() then "Loading the page…" elseif full > 0 then `{full} items are not drawn. Zoom in to see them, or go on with a new page.` elseif #bad > 0 then "Cannot draw: " .. table.concat(bad, "; ") elseif names_shown then `{round(zoom * 100)}% · {#order} items` else `{round(zoom * 100)}%`,
 						{ size = 12, color = if (#bad > 0 or full > 0) and said == "" then "warning" else "text-3", tabular = true }
 					),
 				}),
-				if unseen > 0 then ui.box({ pin = { right = 14, bottom = if by_hand then 14 else 62 } }, {
+				if unseen > 0 then ui.box({ pin = { right = 14, bottom = 62 } }, {
 					ui.button({ key = "unseen", label = if unseen == 1 then "Show 1 change out of view" else `Show {unseen} changes out of view`, onPress = function() unseen_ids = {}; fit() end }),
 				}) else nil,
 				menus(),

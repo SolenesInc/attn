@@ -296,6 +296,7 @@ dependencies = [
  "attn-protocol",
  "attn-tile",
  "attn-ui",
+ "base64 0.22.1",
  "jni",
  "rune",
  "rune-luau",

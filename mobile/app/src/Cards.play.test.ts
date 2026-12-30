@@ -1,7 +1,7 @@
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
-import { homeCardsApi } from 'attn-phone-core/link'
+import { homeModuleMessagesApi, homeCardsApi } from 'attn-phone-core/link'
 import { HomeGatewayFileKind } from 'attn-phone-core/homeGateway/generated'
 import type { QueueSession } from 'attn-phone-core/queue'
 import { Effect } from 'effect'
@@ -56,11 +56,11 @@ const showsChat = (w: World, cards: ReadonlyArray<ChatRow>) =>
 
 const inChat = <E>(
   body: (w: World) => Effect.Effect<void, E, any>,
-  { cards = [row()] }: { cards?: ReadonlyArray<ChatRow> } = {},
+  { cards = [row()], api = homeCardsApi }: { cards?: ReadonlyArray<ChatRow>; api?: number } = {},
 ) =>
   phone({ pairings: [personal] }, (w) =>
     Effect.gen(function* () {
-      yield* w.home(personal).welcome(homeCardsApi)
+      yield* w.home(personal).welcome(api)
       yield* w.home(personal).garden([])
       yield* w.home(personal).sessions([chat, other])
       yield* w.press(Locator.text(chat.title))
@@ -204,6 +204,44 @@ describe('a module’s card in a chat', () => {
           { id: 'r-2', outcome: 'unknown', reason: 'the connection dropped' },
         ])
       }),
+    ),
+  )
+
+  const says = (w: World) => asks(w, run('agent.message', { id: 's-2', text: 'Count again' }))
+
+  it.effect('sends an agent the message of a press, and hears whether it arrived', () =>
+    inChat(
+      (w) =>
+        Effect.gen(function* () {
+          yield* drawn(w)
+          yield* says(w)
+          const sent = w.home(personal).request('share_send')
+          assert.deepInclude(sent.command, {
+            session_id: 's-2',
+            text: 'Count again',
+            file_ids: [],
+            module: 'poll',
+          })
+          yield* w.replyTo(sent, { event: 'share_send_result' })
+          assert.deepStrictEqual(w.cardAnswers(), [{ id: 'r-1', outcome: 'ok' }])
+          assert.deepStrictEqual(w.sent('module_run'), [])
+        }),
+      { api: homeModuleMessagesApi },
+    ),
+  )
+
+  it.effect('sends no message through a home that would not name the module', () =>
+    inChat(
+      (w) =>
+        Effect.gen(function* () {
+          yield* drawn(w)
+          yield* says(w)
+          assert.deepStrictEqual(w.sent('share_send'), [])
+          const [answer] = w.cardAnswers()
+          assert.deepInclude(answer, { id: 'r-1', outcome: 'refused' })
+          assert.include(answer?.reason, 'Update attn on')
+        }),
+      { api: homeModuleMessagesApi - 1 },
     ),
   )
 

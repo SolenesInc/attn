@@ -9,7 +9,7 @@ use attn_rt::gojson;
 use serde::Serialize;
 use serde_json::Value;
 
-pub const API_VERSION: i64 = 56;
+pub const API_VERSION: i64 = 57;
 pub const OLDEST_API_VERSION: i64 = 10;
 
 pub type HomeGatewayActionOutcome = String;
@@ -1952,6 +1952,8 @@ gojson::from_json! {
         #[serde(skip_serializing_if = "Option::is_none")]
         pub crew_member: Option<String>,
         pub file_ids: Vec<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub module: Option<String>,
         pub request_id: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub session_id: Option<String>,

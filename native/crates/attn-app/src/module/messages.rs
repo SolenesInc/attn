@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use attn_client::TileKey;
 use attn_protocol::{AttachmentOwner, QuickCaptureMailbox, QuickCaptureSendMessage};
-use attn_tile::Outcome;
+use attn_tile::{MESSAGE_NEEDS_A_PRESS, MESSAGE_OUT_OF_VIEW, Outcome};
 use rune::Tx;
 
 use super::commands::{AGENT_MESSAGE, Args};
@@ -12,9 +12,6 @@ use crate::quick_capture::{self, Failure};
 use crate::requests::Answer;
 use crate::uploads::{Chunked, Uploaded, discard_upload, read_png, upload};
 
-const NO_PRESS: &str = "Only the person's own click or key sends a message to an agent: run agent.message in the handler of their press, such as onPress, onKey or onSubmit, before anything that waits";
-const OUT_OF_VIEW: &str =
-    "The person does not see this screen, so it cannot send a message to an agent";
 const OTHER_PROFILE: &str = "The person went to another profile before the message was sent";
 const NOT_CONNECTED: &str = "attn is not connected to its home, so nothing was sent";
 const MAY_HAVE_ARRIVED: &str = "The home did not answer, so the message may have arrived";
@@ -36,10 +33,10 @@ pub(super) fn send(
     tx: &mut Tx,
 ) {
     if !pressed {
-        return outcome.refused(NO_PRESS);
+        return outcome.refused(MESSAGE_NEEDS_A_PRESS);
     }
     if !seen {
-        return outcome.refused(OUT_OF_VIEW);
+        return outcome.refused(MESSAGE_OUT_OF_VIEW);
     }
     let pictured = args.flag("picture").unwrap_or_default();
     let message = match message(state, tile, args, pictured) {

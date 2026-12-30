@@ -8,19 +8,28 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use attn_tile::store::Change;
-use attn_tile::{AskPart, AsksOf, Called, Data, GardenAsk, Given, NoVideos, Outcome, Scripts};
+use attn_tile::{
+    AGENT_MESSAGE, AskPart, AsksOf, Called, Data, GardenAsk, Given, MESSAGE_NEEDS_A_PRESS,
+    MESSAGE_OUT_OF_VIEW, NoVideos, Outcome, Scripts,
+};
 use attn_ui::blocks::Stack;
 use attn_ui::colors::scheme_for;
 use attn_ui::system::{Button, RING_REACH, Type, words};
+use base64::Engine;
+use base64::prelude::BASE64_STANDARD;
 #[cfg(any(target_os = "ios", target_os = "android"))]
 use rune::embed::{EmbedFrame, LayerHost};
-use rune::{AppSpec, Cx, El, Key, KeyEvent, Mods, Pick, TouchPhase, Tx, Waker, col};
+use rune::{
+    AppSpec, Cx, El, Key, KeyEvent, Mods, Pick, SubtreeCaptureOptions, TouchPhase, Tx, Waker, col,
+};
 use serde_json::{Value, json};
 
 use editor::Editor;
 use palms::Palms;
+use picture_of_screen::{Due, PictureOfScreen};
 use pictures::Pictures;
 use seeds::Seeds;
 
@@ -35,6 +44,7 @@ mod headless;
 #[cfg(target_os = "ios")]
 mod ios;
 mod palms;
+mod picture_of_screen;
 mod pictures;
 mod seeds;
 #[cfg(all(test, not(any(target_os = "ios", target_os = "android"))))]
@@ -44,6 +54,7 @@ mod tests;
 mod board_tests;
 
 const TILE: &str = "phone";
+const PAGE: &str = "page";
 const SHOW_ASK: &str = "asks.show";
 /// Where the home puts the answered asks that shown cards are about, which only `ui.ask` draws.
 const ANSWERED: &str = "asks_answered";
@@ -84,6 +95,7 @@ pub struct Phone {
     height: f32,
     pictures: Pictures,
     seeds: Seeds,
+    picture: PictureOfScreen,
 }
 
 impl Phone {
@@ -116,6 +128,7 @@ impl Phone {
             height: 0.0,
             pictures: Pictures::new(scale),
             seeds: Seeds::default(),
+            picture: PictureOfScreen::default(),
         }
     }
 
@@ -131,6 +144,7 @@ impl Phone {
         for called in follow.called {
             self.carry_out(called);
         }
+        self.picture_for_messages(now, tx);
         self.refuse_whole_seeds(tx);
         for report in self.scripts.reports() {
             if let Some(problem) = report.problem {
@@ -213,6 +227,26 @@ impl Phone {
         }
     }
 
+    /// Pictures the screen for the messages that go with one, once it stands still.
+    fn picture_for_messages(&mut self, now: f64, tx: &mut Tx) {
+        let writes = self.scripts.fields_mut().focused().is_some();
+        let asks = match self.picture.due(now, writes) {
+            Due::Nothing => return,
+            Due::After(secs) => return tx.wake_after(Duration::from_secs_f64(secs)),
+            Due::Now(asks) => asks,
+        };
+        let sharp = SubtreeCaptureOptions::new().scale(self.picture.scale());
+        tx.capture_subtree_with(PAGE, sharp, move |phone: &mut Phone, taken, _| {
+            let png = taken.and_then(|pixels| pixels.to_png().map_err(|err| err.to_string()));
+            let taken = match png {
+                Ok(png) => json!({ "png": BASE64_STANDARD.encode(png) }),
+                Err(why) => json!({ "unpictured": why }),
+            };
+            let pictures = asks.iter().map(|id| json!({ "id": id, "taken": taken }));
+            phone.asked.extend(pictures);
+        });
+    }
+
     /// A screen's `attn.run` or store write, which the phone app carries out and answers with
     /// [`Phone::answer`]. A command with a dot in its name is attn's own.
     fn carry_out(&mut self, called: Called<()>) {
@@ -220,9 +254,17 @@ impl Phone {
             command,
             args,
             write,
+            pressed,
             mut outcome,
             ..
         } = called;
+        let is_message = write.is_none() && command == AGENT_MESSAGE;
+        if is_message && !pressed {
+            return outcome.refused(MESSAGE_NEEDS_A_PRESS);
+        }
+        if is_message && !self.shown {
+            return outcome.refused(MESSAGE_OUT_OF_VIEW);
+        }
         let id = ask_id();
         let mut ask = json!({ "id": id });
         if let Some(change) = write {
@@ -237,6 +279,10 @@ impl Phone {
             }
             ask["command"] = json!(command);
             ask["args"] = args.to_json();
+        }
+        if is_message && ask["args"]["picture"] == true && !self.view_only {
+            ask["awaits_picture"] = json!(true);
+            self.picture.wait_for(id.clone());
         }
         self.asked.push(ask);
         self.waiting.insert(id, outcome);
@@ -408,7 +454,7 @@ fn ask_link(phone: &Phone, part: &AskPart<()>) -> Option<El> {
 fn on_page(shown: El, dark: bool) -> El {
     let page = rune::color::hex(if dark { "#121211" } else { "#f6f6f4" });
     let page = page.unwrap_or_else(|| scheme_for(None).colors(dark).ui.bg_tile);
-    shown.w_full().h_full().fill(page)
+    shown.key(PAGE).w_full().h_full().fill(page)
 }
 
 /// The app lets the view reach [`RING_REACH`] outside the card, so the ring of a focused field is
@@ -540,9 +586,10 @@ impl View {
 
     pub fn resize(&mut self, w: f32, h: f32, scale: f32) {
         self.host.resize((w, h), scale);
-        self.host
-            .runtime_mut()
-            .update(move |phone, _| phone.pictures.scale = scale);
+        self.host.runtime_mut().update(move |phone, _| {
+            phone.pictures.scale = scale;
+            phone.picture.resized((w, h), scale);
+        });
     }
 
     /// A finger or pen that landed, moved or lifted, unless it is the palm of a hand that writes.
@@ -637,6 +684,7 @@ impl View {
             if !shown {
                 phone.follow(tx.clock(), tx);
                 phone.pictures.let_go();
+                phone.picture.let_go();
             }
         });
     }
@@ -707,7 +755,8 @@ impl View {
     /// What the script asked since the last call, or none: a JSON array of commands
     /// `{"id", "command", "args"}` and of writes to the module's data at the home
     /// `{"id", "path", "value"?}`, with no value to remove what is there. Each waits for
-    /// [`View::answer`].
+    /// [`View::answer`]. A message that `awaits_picture` is followed by `{"id", "taken"}` with its
+    /// picture, unless the person leaves the screen before it is taken.
     pub fn take_asks(&mut self) -> Option<String> {
         let asked = std::mem::take(&mut self.host.runtime_mut().state.asked);
         (!asked.is_empty()).then(|| Value::Array(asked).to_string())

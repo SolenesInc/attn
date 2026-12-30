@@ -74,10 +74,11 @@ using TypeSpec.JsonSchema;
 // Since api 55, the phone draws modules that need module API 2.
 // Since api 56, sessions says whether the home shows the Board, and a phone gets
 // a key of a module's split data only once card_watch wants it.
+// Since api 57, share_send names the module whose screen a message comes from.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 56;
+const HOME_GATEWAY_API_VERSION = 57;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -1792,6 +1793,9 @@ model HomeGatewayShareSend {
   session_id?: string;
   text: string;
   file_ids: string[];
+  // Since api 57: the name of the module whose screen the person sent it from,
+  // which must run at the home. The agent reads the module's title.
+  module?: string;
 }
 
 // error is absent once the home keeps the message, also while its agent cannot

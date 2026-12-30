@@ -573,7 +573,7 @@ declare attn: {
 	--   agent.open               { id, beside? }  shows the agent; beside: the id of an open agent, for an agent on no desktop to open next to
 	--   agent.message            { id, text, picture? }  sends the agent text as the person's own message, which
 	--                                              names the module; picture = true adds a picture of the screen,
-	--                                              which only a screen in a tile has. `attn module guide luau` says
+	--                                              which only a tile or a phone has. `attn module guide luau` says
 	--                                              which press sends it
 	--   chat.model               { id, harness?, model?, effort?, anchor? }  changes a chat's harness, model or effort; without them, opens attn's model picker
 	--   session.settle           { id }           settles the agent's owed turn

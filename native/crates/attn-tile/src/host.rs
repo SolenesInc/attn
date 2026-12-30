@@ -2253,6 +2253,12 @@ pub fn drags(picked: &rune::Picked) -> bool {
     picked.data::<Dragged>().is_some() || touches(picked)
 }
 
+/// The command that sends an agent a message as the person.
+pub const AGENT_MESSAGE: &str = "agent.message";
+pub const MESSAGE_NEEDS_A_PRESS: &str = "Only the person's own click or key sends a message to an agent: run agent.message in the handler of their press, such as onPress, onKey or onSubmit, before anything that waits";
+pub const MESSAGE_OUT_OF_VIEW: &str =
+    "The person does not see this screen, so it cannot send a message to an agent";
+
 /// Whether the element under a point hears each finger and pen by itself.
 pub fn touches(picked: &rune::Picked) -> bool {
     picked.data::<nodes::Touched>().is_some()
