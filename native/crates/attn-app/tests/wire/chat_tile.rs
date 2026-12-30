@@ -196,6 +196,19 @@ pub(super) fn says(world: &World, words: &str) -> bool {
         })
 }
 
+fn slash_menu_says(world: &World, words: &str) -> bool {
+    world
+        .screen()
+        .descendants(Target::key("tile.c.chat.commands"))
+        .iter()
+        .any(|node| {
+            [&node.name, &node.value]
+                .into_iter()
+                .flatten()
+                .any(|said| said.contains(words))
+        })
+}
+
 /// What the chat's composer model chip reads.
 fn model_chip(world: &World) -> String {
     world
@@ -3468,18 +3481,85 @@ fn slash_command_drawer_filters_completes_and_dismisses_without_stopping_working
     let daemon = Daemon::scripted();
     daemon.on("chat_stop", |_| talked());
     let mut world = start(daemon);
+    let mut history: Vec<Value> = (0..30)
+        .map(|entry| {
+            json!({"_tag": "assistant", "id": format!("a{entry}"), "entry": entry + 1,
+                   "text": format!("Line {entry} of a full chat.")})
+        })
+        .collect();
+    history.push(
+        json!({"_tag": "call", "id": "c1", "entry": 31, "kind": "read",
+                        "name": "read", "status": "running", "subject": "src/main.rs"}),
+    );
     let mut state = json!({"status": "working"});
     state["commands"] = json!([
         {"name": "compact", "description": "Summarize the conversation", "hint": "<instructions>"},
         {"name": "clear", "description": "Start a new conversation"},
         {"name": "review", "description": "Review current diff", "hint": "[branch]"},
     ]);
-    emit(&mut world, 1, true, timeline(rows(), state));
+    emit(&mut world, 1, true, timeline(json!(history), state));
 
     world.gesture(|app| app.click(Target::key(COMPOSER)));
     world.settle();
-    world.gesture(|app| app.type_text("/"));
-    world.settle();
+    let stage_before = world.rect("tile.c.chat.stage");
+    let dock_before = world.rect("tile.c.chat.dock");
+    let card_before = world.rect("tile.c.chat.composer.card");
+    let last_row = row("a29");
+    let last_before = world.rect(&last_row);
+    let live_before = world.rect("tile.c.chat.live_calls");
+    let assert_nothing_moved = |world: &mut World, when: &str| {
+        assert_eq!(
+            world.rect("tile.c.chat.stage"),
+            stage_before,
+            "{when}: stage moved"
+        );
+        assert_eq!(
+            world.rect("tile.c.chat.dock"),
+            dock_before,
+            "{when}: dock moved"
+        );
+        assert_eq!(
+            world.rect("tile.c.chat.composer.card"),
+            card_before,
+            "{when}: composer card moved"
+        );
+        assert_eq!(
+            world.rect(&last_row),
+            last_before,
+            "{when}: conversation moved"
+        );
+        assert_eq!(
+            world.rect("tile.c.chat.live_calls"),
+            live_before,
+            "{when}: live card moved"
+        );
+    };
+    let assert_still_every_frame = |rec: &rune::motion_gate::Recording, when: &str| {
+        for (key, expected) in [
+            ("tile.c.chat.stage", stage_before),
+            ("tile.c.chat.dock", dock_before),
+            ("tile.c.chat.composer.card", card_before),
+            (last_row.as_str(), last_before),
+            ("tile.c.chat.live_calls", live_before),
+        ] {
+            let track = rec
+                .tracks
+                .iter()
+                .find(|track| track.path.ends_with(key))
+                .unwrap_or_else(|| panic!("{when}: missing track for {key}"));
+            for (frame, snap) in &track.frames {
+                let moved = (0..4).any(|i| (f64::from(snap.rect[i]) - expected[i]).abs() > 0.5);
+                assert!(
+                    !moved,
+                    "{when}: {key} moved on frame {frame}: got {:?}, expected {expected:?}",
+                    snap.rect
+                );
+            }
+        }
+    };
+
+    let open_rec = world.record(60.0, 0.5, |_, app| app.type_text("/"));
+    assert_still_every_frame(&open_rec, "opening slash popup");
     assert!(
         world
             .screen()
@@ -3487,17 +3567,38 @@ fn slash_command_drawer_filters_completes_and_dismisses_without_stopping_working
             .is_some(),
         "typing / opens the slash command drawer"
     );
-    assert!(says(&world, "/compact"));
-    assert!(says(&world, "/review"));
+    assert!(slash_menu_says(&world, "/compact"));
+    assert!(slash_menu_says(&world, "/review"));
+    assert_nothing_moved(&mut world, "opening slash popup");
+    let menu = world.rect("tile.c.chat.commands");
+    assert!(
+        (menu[0] - card_before[0]).abs() < 1.0 && (menu[2] - card_before[2]).abs() < 1.0,
+        "slash popup aligns with composer card width: menu={menu:?} card={card_before:?}"
+    );
+    assert!(
+        menu[1] + menu[3] < card_before[1],
+        "slash popup floats above composer card: menu={menu:?} card={card_before:?}"
+    );
+    assert!(
+        menu[1] < live_before[1] + live_before[3],
+        "slash popup overlays elements above the composer: menu={menu:?} live={live_before:?}"
+    );
 
-    world.gesture(|app| app.type_text("rev"));
-    world.settle();
-    assert!(says(&world, "/review"));
-    assert!(!says(&world, "/compact"));
+    let filter_rec = world.record(60.0, 0.35, |_, app| app.type_text("rev"));
+    assert_still_every_frame(&filter_rec, "filtering slash popup");
+    assert!(slash_menu_says(&world, "/review"));
+    assert!(!slash_menu_says(&world, "/compact"));
+    assert_nothing_moved(&mut world, "filtering slash popup");
     let highlighted = |world: &mut World| drawn_in(world, COMPOSER, |t| t.accent);
     assert!(!highlighted(&mut world), "/rev names no command");
 
-    press(&mut world, Key::Enter);
+    let complete_rec = world.record(60.0, 0.35, |_, app| {
+        app.key(KeyEvent {
+            key: Key::Enter,
+            mods: Mods::default(),
+        })
+    });
+    assert_still_every_frame(&complete_rec, "closing slash popup after completion");
     assert_eq!(composed(&world), "/review ");
     assert!(highlighted(&mut world), "the picked command stands out");
     assert!(
@@ -3507,7 +3608,85 @@ fn slash_command_drawer_filters_completes_and_dismisses_without_stopping_working
             .is_none(),
         "completing a command closes the drawer"
     );
+    assert_nothing_moved(&mut world, "closing slash popup after completion");
 
+    world.gesture(|app| app.press("mod+a"));
+    world.settle();
+    press(&mut world, Key::Backspace);
+    world.gesture(|app| app.type_text("/"));
+    world.settle();
+    let menu = world.rect("tile.c.chat.commands");
+    let row_over_live = world.rect("tile.c.chat.commands.item.2");
+    let pad_x = (menu[0] + 2.0).max(live_before[0] + 1.0);
+    let pad_y = live_before[1] + live_before[3] / 2.0;
+    assert!(
+        pad_x < row_over_live[0]
+            && pad_x < live_before[0] + live_before[2]
+            && pad_y >= menu[1]
+            && pad_y <= menu[1] + menu[3],
+        "background test point ({pad_x}, {pad_y}) must lie inside popup inset and live card: menu={menu:?} row={row_over_live:?} live={live_before:?}"
+    );
+    world.gesture(|app| app.click_at((pad_x as f32, pad_y as f32)));
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.commands"))
+            .is_some(),
+        "clicking popup padding keeps the slash popup open"
+    );
+    assert_eq!(focused(&world).as_deref(), Some(COMPOSER));
+    assert!(
+        !shown(&world).iter().any(|id| id == "c1"),
+        "clicking popup padding over the live card must not click through to unfold it"
+    );
+    assert!(
+        row_over_live[1] + row_over_live[3] > live_before[1]
+            && row_over_live[1] < live_before[1] + live_before[3],
+        "clicked slash row must overlap live card: row={row_over_live:?} live={live_before:?}"
+    );
+    world.gesture(|app| app.click(Target::key("tile.c.chat.commands.item.2")));
+    world.settle();
+    assert_eq!(composed(&world), "/review ");
+    assert_eq!(focused(&world).as_deref(), Some(COMPOSER));
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.commands"))
+            .is_none(),
+        "clicking a command completes it and closes the popup"
+    );
+    assert!(
+        !shown(&world).iter().any(|id| id == "c1"),
+        "clicking a command overlaid on the live card must not click through to unfold it"
+    );
+    assert_nothing_moved(&mut world, "clicking a slash command");
+
+    world.gesture(|app| app.press("mod+a"));
+    world.settle();
+    press(&mut world, Key::Backspace);
+    world.gesture(|app| app.type_text("/"));
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.commands"))
+            .is_some()
+    );
+    let [vx, vy, _, _] = world.rect(VIEW);
+    world.gesture(|app| app.click_at(((vx + 24.0) as f32, (vy + 24.0) as f32)));
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.commands"))
+            .is_none(),
+        "clicking outside the popup dismisses it"
+    );
+    assert_nothing_moved(&mut world, "clicking outside slash popup");
+
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    world.settle();
     world.gesture(|app| app.press("mod+a"));
     world.gesture(|app| app.type_text("/reviews the parser"));
     world.settle();
@@ -3524,7 +3703,13 @@ fn slash_command_drawer_filters_completes_and_dismisses_without_stopping_working
             .find(Target::key("tile.c.chat.commands"))
             .is_some()
     );
-    press(&mut world, Key::Escape);
+    let esc_rec = world.record(60.0, 0.35, |_, app| {
+        app.key(KeyEvent {
+            key: Key::Escape,
+            mods: Mods::default(),
+        })
+    });
+    assert_still_every_frame(&esc_rec, "dismissing slash popup with Escape");
     assert!(
         world
             .screen()
@@ -3532,6 +3717,7 @@ fn slash_command_drawer_filters_completes_and_dismisses_without_stopping_working
             .is_none(),
         "Escape dismisses the slash drawer"
     );
+    assert_nothing_moved(&mut world, "dismissing slash popup with Escape");
     assert!(
         sent(&world, "chat_stop").is_empty(),
         "dismissing the slash drawer must not stop the working chat"
@@ -3567,6 +3753,15 @@ fn a_command_completes_and_is_highlighted_inside_a_prompt() {
     });
     world.gesture(|app| app.type_text(" /"));
     world.settle();
+    world.advance(Duration::from_secs(2));
+    assert!(
+        world.runtime_is_at_rest(),
+        "an open slash popup on an idle chat stops repainting"
+    );
+    assert!(
+        world.runtime_rests_for(Duration::from_secs(3)),
+        "an open slash popup does not wake the runtime while idle"
+    );
     let kinds: Vec<_> = (0..3)
         .map(|i| {
             let row = Target::key(format!("tile.c.chat.commands.item.{i}"));
@@ -3636,6 +3831,64 @@ fn a_command_completes_and_is_highlighted_inside_a_prompt() {
         sent(&world, "chat_send")[0]["text"],
         "first line\n/review\nthe last"
     );
+    world.advance(Duration::from_secs(2));
+    assert!(
+        world.runtime_is_at_rest(),
+        "closing the slash popup leaves the chat at rest"
+    );
+
+    let mut many = idle();
+    many["commands"] = Value::Array(
+        (0..15)
+            .map(|i| json!({"name": format!("cmd-{i:02}"), "description": format!("Command {i}")}))
+            .collect(),
+    );
+    emit(&mut world, 2, true, timeline(rows(), many));
+    let mut popped = pane("c");
+    popped["window"] = json!({"x": 60.0, "y": 60.0, "width": 520.0, "height": 260.0});
+    arrange(&mut world, split(vec![pane("a"), popped]), 2);
+    let window = world.tile_windows()[0].key.clone();
+    let tile_rect = |world: &World, key: &str| {
+        world
+            .tile_runtime(&window)
+            .elements()
+            .into_iter()
+            .find(|el| el.key.as_deref() == Some(key))
+            .unwrap_or_else(|| panic!("tile window missing {key}"))
+            .rect
+    };
+    let pop_stage_before = tile_rect(&world, "tile.c.chat.stage");
+    let pop_dock_before = tile_rect(&world, "tile.c.chat.dock");
+    let pop_card_before = tile_rect(&world, "tile.c.chat.composer.card");
+    world.tile_gesture(&window, |app| app.click(Target::key(COMPOSER)));
+    world.settle();
+    world.tile_gesture(&window, |app| app.type_text("/"));
+    world.settle();
+    assert!(
+        world
+            .tile_screen(&window)
+            .find(Target::key("tile.c.chat.commands"))
+            .is_some(),
+        "typing / opens the floating slash popup in a popped-out chat window"
+    );
+    let pop_menu = tile_rect(&world, "tile.c.chat.commands");
+    assert_eq!(tile_rect(&world, "tile.c.chat.stage"), pop_stage_before);
+    assert_eq!(tile_rect(&world, "tile.c.chat.dock"), pop_dock_before);
+    assert_eq!(
+        tile_rect(&world, "tile.c.chat.composer.card"),
+        pop_card_before
+    );
+    assert!(
+        (pop_menu[0] - pop_card_before[0]).abs() < 1.0
+            && (pop_menu[2] - pop_card_before[2]).abs() < 1.0,
+        "slash popup matches composer card width in popped-out window: {pop_menu:?} vs {pop_card_before:?}"
+    );
+    assert!(
+        pop_menu[1] >= 0.0 && pop_menu[1] + pop_menu[3] < pop_card_before[1],
+        "slash popup shrinks to fit inside a short popped-out window above the composer: {pop_menu:?} vs {pop_card_before:?}"
+    );
+    world.advance(Duration::from_secs(2));
+    assert!(world.runtime_is_at_rest() && world.tile_windows_are_at_rest());
 }
 
 #[test]
@@ -3781,7 +4034,10 @@ fn bare_effort_and_model_slash_commands_open_pickers_clear_synced_draft_and_send
         "/model",
         "/verify-harness",
     ] {
-        assert!(says(&world, expected), "drawer missing {expected}");
+        assert!(
+            slash_menu_says(&world, expected),
+            "drawer missing {expected}"
+        );
     }
 
     world.gesture(|app| app.type_text("ef"));

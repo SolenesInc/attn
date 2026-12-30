@@ -1430,6 +1430,7 @@ pub(crate) fn overlays(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     if let Some(open) = &chats.sheet {
         sheet::overlay(state, open, t, layers);
     }
+    talk::slash_overlays(state, t, layers);
 }
 
 pub(crate) fn paste(state: &mut State, text: &str, tx: &mut Tx) -> bool {

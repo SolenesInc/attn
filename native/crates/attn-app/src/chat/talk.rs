@@ -9,10 +9,10 @@ use attn_protocol::{
 };
 use attn_ui::Tokens;
 use attn_ui::blocks::{
-    ActionTone, Block, Chipped, ComposerTop, Popover, Waiting, WaitingAs, chat_command_drawer,
-    chat_command_row, chat_composer_card, chat_composer_offer, chat_dock, chat_failure_bar,
-    chat_field, chat_icon_action, chat_queue_tray, chat_stash_drawer, chat_stash_row,
-    chat_stash_shoulder, chat_stopping_action, chat_writing_area,
+    ActionTone, Block, CHAT_MEASURE, Chipped, ComposerTop, Popover, Waiting, WaitingAs,
+    chat_command_drawer, chat_command_row, chat_composer_card, chat_composer_offer, chat_dock,
+    chat_failure_bar, chat_field, chat_icon_action, chat_queue_tray, chat_stash_drawer,
+    chat_stash_row, chat_stash_shoulder, chat_stopping_action, chat_writing_area,
 };
 use attn_ui::glyph;
 use attn_ui::icon;
@@ -474,6 +474,10 @@ struct SlashCommand {
 
 pub(crate) fn composer_key(pane: &str) -> String {
     format!("tile.{pane}.chat.composer")
+}
+
+fn composer_card_key(pane: &str) -> String {
+    format!("tile.{pane}.chat.composer.card")
 }
 
 fn stash_menu_key(pane: &str) -> String {
@@ -1954,9 +1958,6 @@ pub(super) fn dock(
         .stash_menu
         .as_ref()
         .filter(|m| m.pane == pane && m.session == session);
-    let slash_matches = active_slash_matches(chat, talk);
-    let slash_drawer = (!slash_matches.is_empty())
-        .then(|| slash_drawer_view(pane, session, &slash_matches, talk.slash_index, t));
     let shoulder = (stash_count > 0 && stash_menu_open.is_none()).then(|| {
         let (pane_owned, session_owned) = (pane.to_owned(), session.to_owned());
         let label = format!("Stash · {stash_count}");
@@ -2067,20 +2068,94 @@ pub(super) fn dock(
         panel.map(ComposerTop::Away).or(offer),
         t,
     )
-    .key(format!("tile.{pane}.chat.composer.card"));
+    .key(composer_card_key(pane));
     let press_bar = refused_bar(pane, session, talk, t);
     let parts = live
         .into_iter()
         .chain(bar)
         .chain(pick_bar)
         .chain(press_bar)
-        .chain(slash_drawer)
         .chain(shoulder)
         .chain(stash_drawer)
         .chain(queue_tray)
         .chain([card])
         .collect();
     chat_dock(format!("tile.{pane}.chat.dock"), parts, t)
+}
+
+pub(super) fn slash_overlays(state: &State, t: &Tokens, layers: &mut Vec<El>) {
+    let chats = &state.window.desk.chats;
+    if !state.window.tiles_in_front()
+        || state.window.layer().is_some()
+        || state.window.filled.is_some()
+        || chats.history_popover.is_some()
+        || chats.permission_menu.is_some()
+        || chats.stash_menu.is_some()
+        || chats.sheet.is_some()
+        || state.window.settings.route_picker.is_some()
+    {
+        return;
+    }
+    let panes = crate::visibility::SurfaceVisibility::layout(state)
+        .seen_by_the_person()
+        .visible_panes(&state.facts);
+    for pane in panes {
+        if !pane.is_chat() {
+            continue;
+        }
+        let Some(chat) = state
+            .facts
+            .chats
+            .get(&pane.session_id)
+            .filter(|chat| chat.held())
+        else {
+            continue;
+        };
+        let Some(talk) = chats.talks.get(&pane.session_id) else {
+            continue;
+        };
+        let matches = active_slash_matches(chat, talk);
+        if matches.is_empty() {
+            continue;
+        }
+        let anchor = composer_card_key(&pane.pane_id);
+        let dismiss_session = pane.session_id.clone();
+        let drawer = attn_ui::system::hears_press_outside(
+            slash_drawer_view(
+                &pane.pane_id,
+                &pane.session_id,
+                &anchor,
+                &matches,
+                talk.slash_index,
+                t,
+            ),
+            move |state: &mut State, _: &mut Tx| {
+                if talk_of(state, &dismiss_session)
+                    .caret_after_typing
+                    .take()
+                    .is_some()
+                {
+                    changed(state);
+                }
+            },
+        )
+        .preserve_focus_on_press(true)
+        .on_background_press(|_: &mut State| {});
+        let width = rune::memo::layout_with(&anchor, |[_, _, w, _]| {
+            if w.is_finite() && w > 0.0 {
+                w.to_bits()
+            } else {
+                0
+            }
+        })
+        .filter(|&bits| bits != 0)
+        .map(f32::from_bits);
+        let drawer = match width {
+            Some(width) => drawer.w(width),
+            None => drawer.max_w(CHAT_MEASURE),
+        };
+        layers.push(drawer);
+    }
 }
 
 fn start_offer((pane, session): (&str, &str), offer: StartOffer, t: &Tokens) -> El {
@@ -2110,6 +2185,7 @@ fn start_offer((pane, session): (&str, &str), offer: StartOffer, t: &Tokens) -> 
 fn slash_drawer_view(
     pane: &str,
     session: &str,
+    anchor: &str,
     matches: &[SlashCommand],
     highlighted: usize,
     t: &Tokens,
@@ -2139,7 +2215,7 @@ fn slash_drawer_view(
             }
         })
         .collect();
-    chat_command_drawer(format!("tile.{pane}.chat.commands"), rows, t)
+    chat_command_drawer(format!("tile.{pane}.chat.commands"), anchor, rows, t)
 }
 
 fn stash_menu_view(
@@ -2583,7 +2659,11 @@ fn field(
             changed(state);
         })
         .on_focus_lost(move |state: &mut State, _: &mut Tx| {
-            talk_of(state, &left).draft.focused = false
+            let talk = talk_of(state, &left);
+            talk.draft.focused = false;
+            if talk.caret_after_typing.take().is_some() {
+                changed(state);
+            }
         })
         .on_focus_change(move |state: &mut State, gained, tx: &mut Tx| {
             talk_of(state, &focused_s).draft.focused = gained;
@@ -2606,6 +2686,12 @@ fn field(
                 } else {
                     tx.live_only();
                 }
+            } else if talk_of(state, &focused_s)
+                .caret_after_typing
+                .take()
+                .is_some()
+            {
+                changed(state);
             } else {
                 tx.live_only();
             }

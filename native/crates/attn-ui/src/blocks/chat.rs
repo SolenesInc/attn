@@ -1611,28 +1611,45 @@ pub fn chat_stash_row(
     door::corner(layers::pressable(line, ground, t), Radius::Control)
 }
 
-/// Filterable `/` slash command drawer positioned above the unified composer card.
-pub fn chat_command_drawer(key: impl Into<String>, rows: Vec<El>, t: &Tokens) -> El {
-    let list = door::gap(col().w_full(), Space::S2)
+/// Filterable `/` slash command popup anchored above `anchor` (the unified composer card).
+pub fn chat_command_drawer(
+    key: impl Into<String>,
+    anchor: impl Into<String>,
+    rows: Vec<El>,
+    t: &Tokens,
+) -> El {
+    let list = door::gap(col().w_full().shrink().min_h(0.0), Space::S2)
         .children(rows)
         .max_h(COMMAND_MENU_MAX_H)
         .scroll(rune::ScrollSpec {
             stick_bottom: false,
         })
-        .scroll_bar_styled(crate::scroll_bar(t));
+        .scroll_bar_styled(crate::scroll_bar(t))
+        .w_full()
+        .shrink()
+        .min_h(0.0);
     let card = door::inset(
         col()
             .key(key.into())
             .role("listbox")
             .label("Slash commands")
             .w_full()
+            .min_h(0.0)
             .fill(t.bg_panel)
             .border(1.0, t.border)
             .child(list),
         Space::S6,
         Space::S6,
-    );
+    )
+    .instant_changes();
     door::raised(card, Radius::Card, t)
+        .anchored_fit(anchor, rune::Side::Top, rune::Align::Start, Space::S8.pt())
+        .anchored_flip(false)
+        .transition(rune::Transition::scale_anchor(
+            0.96,
+            rune::Vec2::new(0.5, 1.0),
+        ))
+        .token_motion(crate::kit(t).motion.overlay)
 }
 
 pub fn chat_command_row(
