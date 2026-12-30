@@ -8,7 +8,49 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ## [2026-12-30]
 
+### Added
+
+- **Bots remember what you tell them.** A bot can save a fact together with the
+  words you said it in. When you correct a fact, the new one replaces it and the
+  old version is kept. When something you say differs and you have not confirmed
+  which is right, the bot keeps the older fact and marks the doubt. Each change
+  shows in the chat with **Revert**, and the **Memory** tab on the bot's page
+  lists everything it knows. The phone shows the list to read.
+- **Bots can learn skills.** A skill is a set of steps, with files if it needs
+  them, that a bot follows when a task calls for it. Ask the bot to make or
+  change one, or do it yourself in the new **Skills** tab on its page. Each
+  change shows in the chat with the lines that changed and **Revert**. On the
+  phone you can read a bot's skills.
+- **A bot can answer you with an emoji.** After a plain "yes" or "thanks", or a
+  choice on one of its cards, a bot can put a 👍 or another emoji on your message
+  instead of writing a reply. An emoji alone does not ring your phone or mark
+  the chat as unread.
+- **`/compact`, `/effort` and `/model` work across chats.** attn now offers these
+  commands itself, wherever the agent and model support them. `/effort high` or
+  `/model <id>` switches at once without sending anything to the model. In the
+  desktop app, `/effort` or `/model` alone opens the picker.
+- **Attnx chats list your skills in the slash menu.** Type `/` to find the skills
+  that Attnx discovered, beside attn's own commands.
+- **⌘K finds any browser tab.** Search now matches each tab's name, page title and
+  address, including tabs behind the one on show, and Enter goes straight to that
+  tab.
+- **Pinned browser tabs show what is unread.** A pinned Slack, Gmail or Telegram
+  tab has a number or a dot in the tab strip and in the sidebar. A browser's own
+  row shows it while its tabs are folded.
+- **Draw together with your agents on the Board.** The Board is a new experimental
+  module where you and your agents sketch on the same canvas. Turn it on in
+  **Settings → Experimental → Board**; it needs **Modules**.
+- **Modules can say which version of attn's module API they need.** Set `api` in
+  `module.toml`. When a module and attn do not fit together, attn says which of
+  the two needs an update, and keeps the module's files, data and last working
+  version.
+- **Modules can do more with text and the garden.** Module screens can use the
+  Notebook's editor through `ui.editor`, and can filter seeds by bed, plot and
+  tender. A module's programs can use the `attn` CLI to read their own profile's
+  garden, also on outposts.
+
 ### Changed
+
 - **Every home can route delegations across machines.** The experimental
   **Delegation routing** setting (`delegation_routing_enabled`) is gone. Because
   `delegation.routing` defaults to `here`, delegations stay on their agent's
@@ -22,23 +64,56 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   values and also applies to the delegate's own delegations. Put machines in
   groups in **Settings → Machines**. The launcher follows `delegation.routing`
   when it names a machine or a group, and a repository's pin wins. When you
-  remove a machine or end a group, Attn clears that machine or group from
-  `delegation.routing` and from individual agents itself. You don't need to
-  update any agent, and **Settings → Machines** asks you to confirm first.
+  remove a machine or end a group, attn asks you to confirm and then clears it
+  from every routing that names it.
+- **A failed chat's card leads to the fix, and you can close it.** **Connect** and
+  **Replace key** open the provider that failed, and **Choose another model**
+  opens the picker. Close any card with × or Esc, and it folds into a line that
+  still opens to the error. **Retry** and **Send** are gone from these cards:
+  nothing runs until you send a message. On the phone, **Continue** now shows
+  only after a run that you stopped.
+- **attn warns you before OpenCode Go may use your balance.** When the Go limit is
+  reached, your message stays in the message box with a warning. Choose another
+  model, or close the warning and send anyway. Continuing a stopped run asks
+  first too, and the warning goes away when the limit resets.
+- **The model button says only the model, the effort and who pays.** Problems with
+  a provider no longer change its name there; the chat's card explains them. The
+  model picker and Settings show a used-up plan as usage, such as "100% used".
+- **The offer to use a model for new chats is now one quiet line.** After you pick
+  another model, the top of the message box asks "Use this model for new chats?"
+  Press **Yes** to accept, and **Undo** to take it back.
+- **A press that did not work says so above the message box.** When a chat cannot
+  stop, send, switch, compact, go back or attach a file, a bar in that chat gives
+  the reason, with **Details**, instead of a brief note over the Send button.
+  After you press Stop, the chat says "Stopping" until the agent has stopped.
+- **Thoughts that are only a heading no longer fill the chat.** While an agent
+  works, they fold into one live line that shows the latest. Open it to see them
+  all. Thoughts written in prose stay visible.
+- **Commands are easier to follow on the phone.** A command shows the agent's own
+  description of it, and opens to the full command. Approval cards still show the
+  exact command.
+- **Bots have their own picture and signs everywhere on the computer.** The title
+  bar, the overview (⌘G) and ⌘K now show the same picture as the sidebar, with
+  its dots while the bot is busy, a glow while something runs for it, the number
+  of unread messages, or a "?" for a question.
+- **A bot's group of workers has one mark and a count.** The line in the chat says
+  "3 of 8 done" instead of showing a dot for each worker, and a red cross with
+  "1 of 8 failed" when one did not make it.
 - **Settings shows what opens every kind of file.** **Settings → Files and
   locations → Opening files** has a row for Markdown, plain text, code, pictures,
   documents, videos and any other file, and names what opens it when you click a
   link. You can now also choose the system app for pictures and plain text, and
-  Attn's editor for Markdown. Choices you saved before keep working. It needs
+  attn's editor for Markdown. Choices you saved before keep working. It needs
   **Modules** in **Settings → Experimental**.
+- **`attn module show` is readable without knowing `module.toml`.** It starts with
+  what runs and any problems, followed by tables of the module's screens,
+  programs, commands, data and versions.
+- **attn's tools show every seed an agent holds.** `attn list`, `attn agent list`
+  and `attn agent peek` now give all of them, and an empty list when the agent
+  holds none.
 
 ### Fixed
-- **An agent that asked you something just as attn stopped is in your queue after
-  the restart.** After `/clear` or a resume in its terminal, such an agent could
-  come back as waiting without attn telling you, most often on an outpost that
-  was away from its home.
 
-### Fixed
 - **A message that no agent read comes back to you.** When a chat's agent cannot
   start, or ends before it reads your message, the message leaves the chat and is
   in the message box again, with its pictures. It goes before anything you typed
@@ -48,9 +123,72 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   within 2 minutes, is ended. The chat says so and takes your next message.
 - **A chat that cannot move to another agent app says where it is.** When the new
   app does not take over within 2 minutes, the chat stays on the one it had and
-  shows why.
+  shows why. When you pick several in quick succession, the last one wins.
 - **Going back in a chat survives a restart of attn.** It goes on from the step it
   had reached. When it cannot, your message comes back to you.
+- **A failed or badly timed compaction no longer confuses a chat.** A chat that is
+  too long keeps its card and its **Compact** button when compacting fails, and
+  messages that wait stay put. Typing `/compact` no longer collides with the
+  compaction that attn starts by itself.
+- **Long chat drafts stay in view.** The message box grows to eight lines and then
+  scrolls, so the line you are typing and the Send button stay visible, also in
+  a short tile.
+- **Lists and dividers work anywhere in a chat draft.** Type `- ` or `1. ` on a new
+  line below ordinary text to start a list, or `---` on its own line for a
+  divider. Both survive reopening the draft and reach the agent intact, and code
+  examples are left alone.
+- **Table headers no longer vanish in chats.** The header of a wide table could go
+  blank after you scrolled.
+- **Commands running in the background stay visible.** When agents such as agy
+  leave a long command running and work on, the chat keeps showing it below the
+  working line.
+- **Attnx chats no longer fill with scripts from background commands.** A command
+  that ends while the agent works adds no notice, and other notices take one line
+  instead of the whole script.
+- **An update waits for a machine that is only slow.** A busy outpost is shown as
+  still updating instead of lost, and the update turns into a success when it
+  comes back. attn no longer asks you to update a machine that is already
+  updating, and the messages name versions instead of long codes.
+- **An agent that asked you something just as attn stopped is in your queue after
+  the restart.** After `/clear` or a resume in its terminal, such an agent could
+  come back as waiting without attn telling you, most often on an outpost that
+  was away from its home.
+- **Ordinary words in asks no longer turn into links.** Words such as "settings" or
+  "garden" could link to an unrelated seed. Asks now link seeds and agents the
+  same way chats do, on the computer and on the phone.
+- **Numbered pictures keep their meaning while one is still uploading.** If you
+  wrote about "[Picture 2]" on the phone and an earlier picture had not arrived,
+  another device could send the draft with the wrong picture. The synced draft
+  now always matches the pictures it holds.
+- **A bot's routines start after its chat moves to OpenCode.** They used to fail
+  because the bot kept an effort setting that OpenCode does not support.
+- **A bot's unread count is right when you leave its chat as a reply arrives.** The
+  next message could count as two.
+- **A failed message between bots shows in the right order.** The line "No answer
+  from Ledger" now stands above what the asking bot says next.
+- **A bot's dots stay on the phone while its chat compacts.** They used to vanish
+  before the bot was done with your message.
+- **A finished agent's header shows its seed's title again.** After you reopened a
+  closed agent, the header could show a bare id and "Unknown" instead of the
+  title with "Harvested" or "Withered".
+- **The Machines tile credits chat agents with what they use.** Their processes
+  were counted as attn's own, or as nobody's after a restart.
+- **`attn agent peek` recognizes Claude's suggestions again.** With recent versions
+  of Claude Code, suggested text in the message box looked like something you had
+  typed.
+- **Hex colors on a module's canvas look as written.** They used to come out too
+  pale.
+
+### Removed
+
+- **attn no longer watches module folders for changes.** `attn module new` now
+  writes the starter files to a folder of your choice, on the machine where you
+  run it. Use `attn module push` to put your changes into effect. Existing module
+  folders are left untouched.
+
+<!-- changelog-commits: 20efe69e39a842e78fd0e19c457c130701ff7542..7ba19033080872e8e455b8094f6676c5ef0d6b5f -->
+
+---
 
 ## [2026-12-29]
 
