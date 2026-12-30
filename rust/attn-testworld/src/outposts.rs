@@ -13,6 +13,7 @@ pub struct PairedOutpost {
     pub name: String,
     master: PathBuf,
     offline: PathBuf,
+    bridge_pid: PathBuf,
 }
 
 fn shell_quote(value: &str) -> String {
@@ -37,15 +38,17 @@ impl World {
         fs::create_dir_all(&state_dir).unwrap();
         let master = state_dir.join("master");
         let offline = state_dir.join("offline");
+        let bridge_pid = state_dir.join("bridge.pid");
         let mut env_args = String::new();
         for (k, v) in outpost.env_vars() {
             env_args.push(' ');
             env_args.push_str(&shell_quote(&format!("{k}={v}")));
         }
         let script = format!(
-            "#!/bin/sh\nfor last; do :; done\nMASTER={master}\nOFFLINE={offline}\ncase \"$*\" in\n  *\"-O check\"*) [ -e \"$MASTER\" ] || {{ echo \"Control socket connect: No such file\" >&2; exit 255; }};;\n  *\"-O exit\"*) [ -e \"$MASTER\" ] || {{ echo \"Control socket connect: No such file\" >&2; exit 255; }}; rm -f \"$MASTER\";;\n  *\" -N \"*)\n    [ -e \"$OFFLINE\" ] && {{ echo \"ssh: connect to host {name} port 22: No route to host\" >&2; exit 255; }}\n    echo up > \"$MASTER\";;\n  *)\n    [ -e \"$OFFLINE\" ] && {{ echo \"ssh: connect to host {name} port 22: No route to host\" >&2; exit 255; }}\n    exec env -i{env_args} /bin/sh -c \"$last\";;\nesac\n",
+            "#!/bin/sh\nfor last; do :; done\nMASTER={master}\nOFFLINE={offline}\nBRIDGE_PID={bridge_pid}\ncase \"$*\" in\n  *\"-O check\"*) [ -e \"$MASTER\" ] || {{ echo \"Control socket connect: No such file\" >&2; exit 255; }};;\n  *\"-O exit\"*) [ -e \"$MASTER\" ] || {{ echo \"Control socket connect: No such file\" >&2; exit 255; }}; rm -f \"$MASTER\";;\n  *\" -N \"*)\n    [ -e \"$OFFLINE\" ] && {{ echo \"ssh: connect to host {name} port 22: No route to host\" >&2; exit 255; }}\n    echo up > \"$MASTER\";;\n  *)\n    [ -e \"$OFFLINE\" ] && {{ echo \"ssh: connect to host {name} port 22: No route to host\" >&2; exit 255; }}\n    case \"$last\" in\n      *_bridge*) echo $$ > \"$BRIDGE_PID\";;\n    esac\n    exec env -i{env_args} /bin/sh -c \"$last\";;\nesac\n",
             master = shell_quote(master.to_str().unwrap()),
             offline = shell_quote(offline.to_str().unwrap()),
+            bridge_pid = shell_quote(bridge_pid.to_str().unwrap()),
         );
         write_program(self.data().join("bin/ssh"), script, 0o755);
 
@@ -73,11 +76,29 @@ impl World {
             name: name.into(),
             master,
             offline,
+            bridge_pid,
         }
     }
 }
 
 impl PairedOutpost {
+    /// Drops the bridge link to the outpost while leaving the outpost daemon running.
+    pub fn drop_link(&self, app: &App) {
+        app.take_events::<OutpostsUpdatedMessage>("outposts_updated");
+        fs::write(&self.offline, "offline").unwrap();
+        let _ = fs::remove_file(&self.master);
+        let pid: i32 = fs::read_to_string(&self.bridge_pid)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        assert_eq!(unsafe { libc::kill(pid, libc::SIGTERM) }, 0);
+        app.await_event("outposts_updated", |m: &OutpostsUpdatedMessage| {
+            m.outposts
+                .iter()
+                .any(|o| o.id == self.id && o.state != "connected")
+        });
+    }
     pub fn disconnect(&self, app: &App, outpost: &mut World) {
         app.take_events::<OutpostsUpdatedMessage>("outposts_updated");
         fs::write(&self.offline, "offline").unwrap();

@@ -159,6 +159,16 @@ impl Clock {
         );
     }
 
+    pub fn await_disarmed(&self, timer: &str) {
+        self.state.wait(
+            |_| format!("the timer {timer} to be disarmed"),
+            |state| {
+                let still_armed = state.armed.values().any(|armed| armed.name == timer);
+                (!still_armed).then_some(())
+            },
+        );
+    }
+
     /// Has the next settle wait until the process has dropped the app connection that came from the address.
     pub fn hold_until_app_dropped(&self, pid: u32, address: &str) {
         let until = (pid, format!("app-dropped:{address}"));

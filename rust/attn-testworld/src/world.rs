@@ -660,6 +660,10 @@ impl World {
         self.clock.await_armed_since(timer, since);
     }
 
+    pub fn await_timer_disarmed(&self, timer: &str) {
+        self.clock.await_disarmed(timer);
+    }
+
     pub fn fire_when_armed(&self, timer: &str, since: u64) {
         self.clock.await_armed_since(timer, since);
         self.clock.fire(timer);
