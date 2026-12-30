@@ -43,30 +43,30 @@ fn values(name: &str) -> PathBuf {
     dir.join(format!("{name}.json"))
 }
 
-fn stage(harness: &str, values: &Path) -> Stage {
-    if records() {
+fn stage(harness: &str, values: &Path, records: bool) -> Stage {
+    if records {
         return Stage::new(harness, None);
     }
     let wants = std::fs::read_to_string(values).unwrap();
     Stage::new(harness, Some(serde_json::from_str(&wants).unwrap()))
 }
 
-/// What differs from the values. When recording, the steps become the values.
-async fn differences(stage: Stage, values: &Path) -> Option<String> {
-    compared(stage.end().await, values)
+/// Compares what happens in the play with the values, or records it as the values.
+async fn agrees(harness: &str, name: &str, play: impl AsyncFn(&mut Stage)) {
+    plays_out(harness, name, records(), play).await;
 }
 
-/// Plays until each id is as long as in nearly every play, and compares what happened with the values.
-async fn agrees(harness: &str, name: &str, play: impl AsyncFn(&mut Stage)) {
+/// Plays until each id is as long as in nearly every play. When recording, the steps become the values.
+async fn plays_out(harness: &str, name: &str, records: bool, play: impl AsyncFn(&mut Stage)) {
     let values = values(name);
     loop {
-        let mut stage = stage(harness, &values);
+        let mut stage = stage(harness, &values, records);
         play(&mut stage).await;
         if stage.has_short_id {
             stage.end().await;
             continue;
         }
-        if let Some(differences) = differences(stage, &values).await {
+        if let Some(differences) = compared(stage.end().await, &values, records) {
             panic!("{differences}");
         }
         return;
@@ -99,8 +99,9 @@ fn beside_programs(step: &Step) -> Step {
     step
 }
 
-fn compared(steps: Vec<Step>, values: &Path) -> Option<String> {
-    if records() {
+/// What differs from the values.
+fn compared(steps: Vec<Step>, values: &Path, records: bool) -> Option<String> {
+    if records {
         let text = serde_json::to_string_pretty(&steps).unwrap() + "\n";
         play::write(values, &text, 0o644);
         return None;
@@ -157,7 +158,16 @@ struct Play {
 
 impl Play {
     async fn runs(self, set: impl Fn(&mut Stage)) {
-        agrees(self.harness, &self.name, async |stage| {
+        self.plays_out(records(), set).await;
+    }
+
+    /// Compares with the values of another play, also when that one is recorded.
+    async fn only_compares(self, set: impl Fn(&mut Stage)) {
+        self.plays_out(false, set).await;
+    }
+
+    async fn plays_out(self, records: bool, set: impl Fn(&mut Stage)) {
+        plays_out(self.harness, &self.name, records, async |stage| {
             set(stage);
             recorded::play(stage, &self.recording, None).await;
         })
@@ -246,7 +256,7 @@ macro_rules! callers_leave {
                 recording: $recording,
                 name: concat!($harness, "/", stringify!($test)).into(),
             };
-            play.runs(|stage| stage.callers_leave = true).await;
+            play.only_compares(|stage| stage.callers_leave = true).await;
         }
     )*}};
 }
