@@ -86,6 +86,7 @@ pub fn reply_sink(shared: Arc<AppStore>) -> ReplySink {
 
 pub struct Requests<S = State> {
     pub(crate) inbox: Vec<Reply>,
+    deferred: Vec<(Then<S>, Answer)>,
     waiting: HashMap<String, VecDeque<Waiting<S>>>,
     sent: u64,
 }
@@ -94,6 +95,7 @@ impl<S> Default for Requests<S> {
     fn default() -> Self {
         Requests {
             inbox: Vec::new(),
+            deferred: Vec::new(),
             waiting: HashMap::new(),
             sent: 0,
         }
@@ -108,6 +110,11 @@ struct Waiting<S> {
 }
 
 impl<S> Requests<S> {
+    fn defer(&mut self, then: Then<S>, answer: Answer, tx: &mut Tx) {
+        self.deferred.push((then, answer));
+        tx.wake_at(tx.clock());
+    }
+
     pub(crate) fn wait(
         &mut self,
         id: String,
@@ -195,7 +202,7 @@ impl State {
             }
             Err(_) => {
                 self.shared.release_request(&id);
-                then(self, Answer::NotSent, tx);
+                self.requests.defer(Box::new(then), Answer::NotSent, tx);
             }
         }
     }
@@ -245,7 +252,7 @@ impl State {
             }
             Err(_) => {
                 self.shared.release_request(&id);
-                then(self, Answer::NotSent, tx);
+                self.requests.defer(Box::new(then), Answer::NotSent, tx);
                 false
             }
         }
@@ -310,8 +317,12 @@ impl<S> Requests<S> {
 }
 
 pub(crate) fn drain(state: &mut State, tx: &mut Tx) -> bool {
+    let deferred = std::mem::take(&mut state.requests.deferred);
+    let mut answered = !deferred.is_empty();
+    for (then, answer) in deferred {
+        then(state, answer, tx);
+    }
     let replies = std::mem::take(&mut state.requests.inbox);
-    let mut answered = false;
     let mut unclaimed = Vec::new();
     for reply in replies {
         if crate::callouts::receive(state, &reply, tx)

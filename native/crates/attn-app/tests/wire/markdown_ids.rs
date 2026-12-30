@@ -589,3 +589,110 @@ fn resolves_an_archived_seed_in_markdown_and_keeps_its_preview_current() {
     );
     assert!(world.runtime_is_at_rest());
 }
+
+#[test]
+fn disconnected_seed_lookup_does_not_stack_overflow_or_spin_idle_polls() {
+    let archived = Seed {
+        profile_id: "work".into(),
+        id: "s-arc777".into(),
+        title: "Archived markdown seed".into(),
+        body: "Body returned by garden_seeds_lookup.".into(),
+        status: "harvested".into(),
+        ..Seed::default()
+    };
+    let mut world = start_tile((vec![], vec![], vec![]), vec![], document());
+    let reply_seed = archived.clone();
+    world.daemon.on("garden_seeds_lookup", move |r| {
+        let ids: Vec<&str> = r["ids"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str())
+            .collect();
+        let seeds = if ids.contains(&"s-arc777") {
+            vec![reply_seed.clone()]
+        } else {
+            Vec::new()
+        };
+        attn_testkit::message(attn_protocol::GardenSeedsLookupResultMessage {
+            request_id: r["request_id"].as_str().unwrap().into(),
+            success: true,
+            seeds,
+            ..attn_protocol::GardenSeedsLookupResultMessage::new()
+        })
+    });
+    reads(
+        &mut world,
+        "See s-arc777 and [the archived seed](attn://seed/s-arc777) for the shipped design.",
+    );
+    assert_eq!(
+        linked(&world),
+        [
+            to("s-arc777", "attn-seed:s-arc777"),
+            to("the archived seed", "attn://seed/s-arc777"),
+        ]
+    );
+    assert_eq!(world.daemon.sent_of("garden_seeds_lookup").len(), 1);
+
+    world.daemon.refuse_connections(true);
+    world.daemon.disconnect();
+    world.settle();
+
+    assert!(
+        world.runtime_is_at_rest(),
+        "disconnected seed lookup must settle without re-enqueueing NotSent"
+    );
+    world.advance(Duration::from_millis(250));
+    assert!(
+        world.runtime_is_at_rest(),
+        "idle poll while disconnected must stay at rest"
+    );
+    world.advance(Duration::from_millis(250));
+    assert!(
+        world.runtime_is_at_rest(),
+        "subsequent idle poll while disconnected must stay at rest"
+    );
+    assert_eq!(
+        world.daemon.sent_of("garden_seeds_lookup").len(),
+        1,
+        "no lookup is sent while disconnected"
+    );
+
+    click(&mut world, "attn://seed/s-arc777");
+    let notice = world
+        .screen()
+        .find(Target::key("notice.text"))
+        .and_then(|n| n.name);
+    assert!(
+        notice
+            .as_deref()
+            .is_some_and(|text| text.contains("attn cannot find attn://seed/s-arc777")),
+        "clicking an unresolved seed link while disconnected should notify via deferred NotSent, got notice={notice:?}"
+    );
+    assert_eq!(
+        world.daemon.sent_of("garden_seeds_lookup").len(),
+        1,
+        "clicking while disconnected sends no lookup"
+    );
+    world.advance(Duration::from_millis(250));
+    assert!(
+        world.runtime_rests_for(Duration::from_secs(5)),
+        "after deferred NotSent notice, no immediate wake or spin remains"
+    );
+
+    world.daemon.refuse_connections(false);
+    world.advance(Duration::from_secs(6));
+    assert_eq!(
+        linked(&world),
+        [
+            to("s-arc777", "attn-seed:s-arc777"),
+            to("the archived seed", "attn://seed/s-arc777"),
+        ]
+    );
+    assert_eq!(
+        world.daemon.sent_of("garden_seeds_lookup").len(),
+        2,
+        "reconnecting resolves the archived seed again"
+    );
+    assert!(world.runtime_is_at_rest());
+}

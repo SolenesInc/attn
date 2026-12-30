@@ -25,6 +25,11 @@ const STUCK: Duration = Duration::from_secs(10);
 /// answers the layout it reports, or text draws its masks a frame after it lands. The wire suite
 /// needs 3 at most (measured). A loop or a playing video never lands, and stops landing here.
 pub(crate) const LANDING_SETTLES: usize = 8;
+/// Frames a window can owe in one zero-time exchange before it is stuck in a repaint or
+/// immediate-wake loop. On `module_draw::a_full_page_stays_drawn_while_much_of_it_is_erased_or_moved`,
+/// 386 to 479 frames were measured at normal speed and 642 with a quarter of the placing time, and
+/// a slower machine takes more. A real spin trips this limit cleanly in ~71 s instead of hanging.
+pub(crate) const OWED_FRAMES: usize = 8192;
 pub const VIEWPORT: (f32, f32) = (960.0, 640.0);
 
 /// The wall clock when every world starts: 2026-11-12T09:00:00Z.
@@ -1042,11 +1047,18 @@ impl World {
                 self.runtime.update_if(update);
             }
             let mut draws = crate::frames::woken(&mut self.runtime);
-            while draws {
+            for _ in 0..OWED_FRAMES {
+                if !draws {
+                    break;
+                }
                 self.still_frame(&mut sampler);
                 self.land_motion(&sampler);
                 draws = crate::frames::owed(&mut self.runtime);
             }
+            assert!(
+                !draws,
+                "the window kept asking for another frame without settling after {OWED_FRAMES} frames"
+            );
             self.follow_orders();
             for tile in &mut self.tiles {
                 tile.settle();

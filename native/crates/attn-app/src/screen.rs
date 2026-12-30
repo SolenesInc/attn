@@ -74,7 +74,9 @@ fn screens_drawn(rt: &mut Runtime<State>, redrawn: bool) {
 }
 
 pub fn ids_drawn(rt: &mut Runtime<State>) -> bool {
-    if rt.state.terminals.has_unresolved_ids() {
+    if rt.state.facts.connection == attn_client::Connection::Connected
+        && rt.state.terminals.has_unresolved_ids()
+    {
         rt.update_if(|state, tx| {
             crate::terminal::ask_about_unresolved(state, tx);
             false

@@ -317,6 +317,27 @@ fn a_plots_shared_check_names_closed_descendants_outside_the_live_push() {
         "shared check should name its harvested grandchild"
     );
     assert!(world.runtime_is_at_rest());
+
+    world.daemon.refuse_connections(true);
+    world.daemon.disconnect();
+    world.settle();
+    assert!(
+        world.runtime_is_at_rest(),
+        "disconnected seed page with an open shared check must rest"
+    );
+    world.advance(std::time::Duration::from_millis(250));
+    assert!(world.runtime_is_at_rest());
+
+    world.daemon.refuse_connections(false);
+    world.advance(std::time::Duration::from_secs(1));
+    assert!(
+        world
+            .screen()
+            .find(Target::role("button").name("Verified schema · harvested · open"))
+            .is_some(),
+        "shared check should resolve its harvested grandchild again after reconnect"
+    );
+    assert!(world.runtime_is_at_rest());
 }
 
 #[test]

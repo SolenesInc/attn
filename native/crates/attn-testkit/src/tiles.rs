@@ -201,11 +201,19 @@ impl TileRuntime {
             self.runtime.update_if(update);
         }
         let mut draws = crate::frames::woken(&mut self.runtime);
-        while draws {
+        for _ in 0..crate::world::OWED_FRAMES {
+            if !draws {
+                break;
+            }
             self.frame(0.0);
             self.land_motion();
             draws = crate::frames::owed(&mut self.runtime);
         }
+        assert!(
+            !draws,
+            "the tile window kept asking for another frame without settling after {} frames",
+            crate::world::OWED_FRAMES
+        );
     }
 
     /// Moves the window's clock on by `by`, as `World::advance` moves the main window's.

@@ -758,6 +758,10 @@ pub(crate) fn ask_about_unresolved(state: &mut State, tx: &mut Tx) {
             move |state, answer, tx| {
                 let terminals = &mut state.terminals;
                 terminals.ids.asking = false;
+                let retry = !matches!(
+                    answer,
+                    crate::requests::Answer::NotSent | crate::requests::Answer::Dropped
+                );
                 let reply = answer
                     .parse::<ResolveSessionsResultMessage>()
                     .filter(|r| r.success && terminals.ids.profile == profile);
@@ -770,7 +774,9 @@ pub(crate) fn ask_about_unresolved(state: &mut State, tx: &mut Tx) {
                     }
                 }
                 crate::markdown::ids::answered(state, told, tx);
-                ask_about_unresolved(state, tx);
+                if retry {
+                    ask_about_unresolved(state, tx);
+                }
             },
             tx,
         );
@@ -809,6 +815,10 @@ pub(crate) fn ask_about_unresolved(state: &mut State, tx: &mut Tx) {
             move |state, answer, tx| {
                 let terminals = &mut state.terminals;
                 terminals.ids.asking_seeds = false;
+                let retry = !matches!(
+                    answer,
+                    crate::requests::Answer::NotSent | crate::requests::Answer::Dropped
+                );
                 let reply = answer
                     .parse::<GardenSeedsLookupResultMessage>()
                     .filter(|r| r.success && terminals.ids.profile == profile)
@@ -825,7 +835,9 @@ pub(crate) fn ask_about_unresolved(state: &mut State, tx: &mut Tx) {
                     }
                 }
                 crate::markdown::ids::answered(state, told, tx);
-                ask_about_unresolved(state, tx);
+                if retry {
+                    ask_about_unresolved(state, tx);
+                }
             },
             tx,
         );
