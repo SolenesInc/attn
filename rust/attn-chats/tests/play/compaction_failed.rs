@@ -692,6 +692,112 @@ pub async fn claude_survives_restart(stage: &mut Stage) {
     );
 }
 
+pub async fn claude_queued_compact_before_failure_waits(stage: &mut Stage) {
+    stage.sees_rests = true;
+    launch_claude_and_init(stage, "input-full", "too long").await;
+    stage
+        .tell(json!({
+            "do": "compact",
+            "harness": "claude",
+            "input": "compact-before"
+        }))
+        .await;
+    stage
+        .tell(json!({
+            "do": "deliver",
+            "harness": "claude",
+            "input": "input-wait",
+            "text": "waiting message",
+            "afterTurn": true
+        }))
+        .await;
+    while stored_count(stage) != 2 {
+        next(
+            stage,
+            "pre-queued compact and waiting message were never stored",
+        )
+        .await;
+    }
+    say(
+        stage,
+        json!({
+            "type": "result",
+            "subtype": "success",
+            "is_error": true,
+            "terminal_reason": "prompt_too_long",
+            "result": TOO_LONG,
+            "session_id": SESSION,
+            "num_turns": 1,
+            "duration_ms": 10,
+            "duration_api_ms": 10,
+            "total_cost_usd": 0.0,
+            "usage": {"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0},
+            "modelUsage": {},
+        }),
+    )
+    .await;
+    say(stage, claude_state("idle")).await;
+    while rows_of(stage, "end") == 0 {
+        next(stage, "prompt_too_long run never ended").await;
+    }
+    let position = stage.position();
+    assert!(stage.rests(position).await, "the daemon ended");
+    assert_eq!(
+        stored_count(stage),
+        2,
+        "pre-queued compact ran immediately after failure"
+    );
+    let compact_sends = |stage: &Stage| {
+        stage
+            .programs
+            .iter()
+            .flat_map(|program| program.reads.iter())
+            .filter(|line| line.contains("/compact"))
+            .count()
+    };
+    assert_eq!(
+        compact_sends(stage),
+        0,
+        "pre-queued compact was sent to claude after failure"
+    );
+
+    stage.kill().await;
+    stage.again(None).await;
+    let position = stage.position();
+    assert!(
+        stage.rests(position).await,
+        "the daemon ended after restart"
+    );
+    assert_eq!(
+        stored_count(stage),
+        2,
+        "pre-queued compact ran after daemon restart"
+    );
+    assert_eq!(
+        compact_sends(stage),
+        0,
+        "pre-queued compact was sent after daemon restart"
+    );
+
+    run_claude_compact(stage, "compact-after", &[claude_error_result(WHY)]).await;
+    let position = stage.position();
+    assert!(
+        stage.rests(position).await,
+        "the daemon ended after post-failure compact"
+    );
+    assert_eq!(
+        stored_count(stage),
+        2,
+        "TakeFirst let pre-queued compact or waiting message pass the failure mark"
+    );
+    assert_eq!(
+        compact_sends(stage),
+        1,
+        "pre-queued compact ran after TakeFirst post-failure compact failed"
+    );
+    assert_waiting_never_sent(stage);
+}
+
 pub async fn attnx(stage: &mut Stage) {
     stage.change_world(&json!({
         "secrets": {"attnx.openai_key": "sk-openai", "attnx.anthropic_key": "sk-anthropic"},

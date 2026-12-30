@@ -266,6 +266,8 @@ pub struct Head {
     pub ending: Option<Ending>,
     /// A run failed, so the stored inputs wait until something is asked of the chat.
     pub waits_after_failure: bool,
+    /// The highest input seq at the commit in which the run failed.
+    pub failed_after_input: i64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

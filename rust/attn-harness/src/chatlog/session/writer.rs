@@ -35,11 +35,12 @@ impl Kept {
             self.running(entry).await?;
         }
         let head = &mut self.small.head;
+        let fails = batch.fails_a_run() && head.leaving_for.is_none();
         let waited = head.waits_after_failure;
         if goes_on_after_failure(&batch) {
             head.waits_after_failure = false;
         }
-        if batch.fails_a_run() && head.leaving_for.is_none() {
+        if fails {
             head.waits_after_failure = true;
         }
         if head.open_journal().is_none() && batch.entries.iter().any(shows_no_start) {
@@ -84,6 +85,9 @@ impl Kept {
         }
         for change in batch.inputs {
             changed |= self.input_change(change, waited).await?;
+        }
+        if fails {
+            self.small.head.failed_after_input = self.last_input_seq();
         }
         if let Some(journal) = batch.journal {
             if journal.host != self.small.head.journal.host {
@@ -323,9 +327,17 @@ impl Kept {
         }
     }
 
+    fn last_input_seq(&self) -> i64 {
+        self.inputs
+            .now
+            .values()
+            .map(|input| input.seq)
+            .max()
+            .unwrap_or_default()
+    }
+
     fn next_input_seq(&self) -> i64 {
-        let seqs = self.inputs.now.values().map(|input| input.seq);
-        seqs.max().unwrap_or_default() + 1
+        self.last_input_seq() + 1
     }
 
     fn take(&mut self, mut input: Input) -> Result<bool> {
@@ -355,8 +367,11 @@ impl Kept {
                 for input in inputs {
                     took |= self.take(input)?;
                 }
+                let stays_waiting = self.small.head.waits_after_failure;
                 for mut row in waiting {
-                    row.seq = self.next_input_seq();
+                    if !stays_waiting {
+                        row.seq = self.next_input_seq();
+                    }
                     if row.input.turn == TurnUse::Interrupt {
                         row.input.turn = TurnUse::Queue;
                     }

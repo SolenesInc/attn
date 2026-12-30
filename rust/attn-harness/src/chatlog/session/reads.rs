@@ -320,14 +320,19 @@ impl Kept {
 
     /// The stored inputs that an agent gets now.
     pub(in super::super) async fn due(&self) -> Result<Vec<Input>> {
-        let stored = self.stored().await?;
-        match self.small.head.waits_after_failure {
-            true => Ok(stored
-                .into_iter()
-                .filter(|input| !input.compact.is_empty())
-                .collect()),
-            false => Ok(stored),
+        let head = &self.small.head;
+        if !head.waits_after_failure {
+            return self.stored().await;
         }
+        let after = head.failed_after_input;
+        let rows = self
+            .inputs_where(|_, at| at.state == InputState::STORED && !at.goes_back && at.seq > after)
+            .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| row.input)
+            .filter(|input| !input.compact.is_empty())
+            .collect())
     }
 
     pub(in super::super) async fn read_step(&self) -> Result<StepState> {
