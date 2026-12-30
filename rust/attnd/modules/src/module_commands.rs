@@ -80,20 +80,28 @@ pub struct ProgramTile {
     subject: Option<Box<RawValue>>,
 }
 
-/// The subject of a tile that shows a file of an outpost.
 #[derive(Deserialize)]
-struct FileOnOutpost {
-    #[serde(rename = "path")]
-    _path: String,
+struct TileFile {
+    path: String,
+    #[serde(default)]
     machine: String,
 }
 
 impl ProgramTile {
-    /// The machine that has the tile's file.
-    fn machine(&self) -> String {
-        let subject = self.subject.as_ref();
-        let file = subject.and_then(|subject| serde_json::from_str(subject.get()).ok());
-        file.map_or(AT_HOME.into(), |file: FileOnOutpost| file.machine)
+    fn file_machine(&self) -> Option<String> {
+        let subject = self.subject.as_ref()?;
+        let file: TileFile = serde_json::from_str(subject.get()).ok()?;
+        (!file.path.is_empty()).then_some(file.machine)
+    }
+}
+
+fn machine_for_files(hosts: &[String]) -> String {
+    let Some((first, rest)) = hosts.split_first() else {
+        return AT_HOME.into();
+    };
+    match rest.iter().all(|host| host == first) {
+        true => first.clone(),
+        false => AT_HOME.into(),
     }
 }
 
@@ -304,11 +312,15 @@ impl Daemon {
             args = of.with_luau_empty_lists(args);
             of.check("args", &args).map_err(refused_module)?;
         }
-        self.hand_over_files(ctx, caller, profile, declared, &mut args)
+        let file_hosts = self
+            .hand_over_files(ctx, caller, profile, declared, &mut args)
             .await?;
         let of_program = &declared.program;
         let tile = self.run_tile(profile, module, call.tile.as_ref()).await;
-        let machine = tile.as_ref().map_or(AT_HOME.into(), ProgramTile::machine);
+        let machine = tile
+            .as_ref()
+            .and_then(ProgramTile::file_machine)
+            .unwrap_or_else(|| machine_for_files(&file_hosts));
         let program = ProgramKey::on(profile, module, of_program, &machine);
         let decl = source.manifest.program_named(of_program);
         let decl = decl.cloned().unwrap_or_default();

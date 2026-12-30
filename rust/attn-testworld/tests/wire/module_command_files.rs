@@ -4,7 +4,9 @@ use std::fs;
 use std::path::Path;
 
 use attn_protocol::{
-    ModuleCommandRunResult, ModuleOpenResult, RunModuleCommandMessage, RunModuleCommandResultEvent,
+    DesktopDockTileMessage, ModuleCommandRunResult, ModuleDataResult, ModuleOpenResult,
+    ModuleProgramsResult, ProfileActionResultMessage, RunModuleCommandMessage,
+    RunModuleCommandResultEvent,
 };
 use attn_testworld::{App, CLAUDE, World};
 use serde_json::{Value, json};
@@ -377,11 +379,245 @@ fn a_command_takes_files_in_lists_tables_and_optional_fields_and_refuses_missing
     assert_eq!(last_call_args(&calls), json!({"left": home_subject}));
 }
 
+const READER_MANIFEST: &str = r#"name  = "reader"
+title = "Reader"
+
+[screen.view]
+surface = "shown"
+place   = "tile"
+
+[data.shown]
+
+[data.read]
+
+[program.worker]
+run  = ["python3", "worker.py"]
+when = "always"
+
+[command.inspect]
+program = "worker"
+args    = { "left?" = "file", "right?" = "file" }
+"#;
+
+const READER_WORKER: &str = r#"import json, os, sys
+
+for line in sys.stdin:
+    line = line.strip()
+    if not line:
+        continue
+    msg = json.loads(line)
+    args = msg.get("args") or {}
+    contents = []
+    for key in ("left", "right"):
+        if key in args:
+            with open(args[key]["path"], "r", encoding="utf-8") as fh:
+                contents.append(fh.read())
+    value = {"data_dir": os.environ.get("ATTN_DATA_DIR", ""), "contents": contents}
+    print(json.dumps({"put": ["read", "last"], "value": value}), flush=True)
+    print(json.dumps({"run": msg["run"], "outcome": "ok"}), flush=True)
+"#;
+
+#[test]
+fn a_command_runs_where_its_files_are() {
+    let mut home = World::new(&[]);
+    let outpost = World::new(&[CLAUDE]);
+    let app = home.app();
+    let paired = home.pair_outpost(&app, "studio", &outpost);
+    app.set("modules_enabled", "true");
+
+    home.install_module(
+        "reader",
+        &[
+            ("module.toml", READER_MANIFEST),
+            ("worker.py", READER_WORKER),
+        ],
+    );
+
+    let outpost_shop = outpost.path("shop");
+    fs::create_dir_all(&outpost_shop).unwrap();
+    fs::write(outpost_shop.join("first.txt"), "studio first").unwrap();
+    fs::write(outpost_shop.join("second.txt"), "studio second").unwrap();
+
+    let home_shop = home.path("shop");
+    fs::create_dir_all(&home_shop).unwrap();
+    fs::write(home_shop.join("home.txt"), "home only").unwrap();
+
+    let spawned = home.try_spawn(&app, CLAUDE, &outpost_shop, |spawn| {
+        spawn.host = Some(paired.id.clone());
+    });
+    assert!(spawned.success, "spawn claude: {:?}", spawned.error);
+    let desktop_id = spawned.desktop_id.expect("spawn desktop id");
+    let terminal = app.terminal(&spawned.id);
+
+    let last_shown = || -> Value {
+        let got: ModuleDataResult = home.client().run(
+            "module data get",
+            json!({"module": "reader", "path": ["read", "last"]}),
+        );
+        got.value.expect("read.last in module data")
+    };
+    let home_dir = home.data().to_string_lossy().into_owned();
+    let outpost_dir = outpost.data().to_string_lossy().into_owned();
+
+    let ran = outpost.attn_in_terminal(
+        &outpost_shop,
+        &terminal,
+        &[
+            "module",
+            "run",
+            "reader",
+            "inspect",
+            r#"{"left": "first.txt", "right": "second.txt"}"#,
+        ],
+    );
+    assert!(ran.accepted, "module run on outpost: {}", ran.stderr);
+    assert_eq!(
+        last_shown(),
+        json!({"data_dir": outpost_dir, "contents": ["studio first", "studio second"]})
+    );
+    let listed: ModuleProgramsResult = home
+        .client()
+        .run("module programs", json!({"module": "reader"}));
+    assert!(
+        listed
+            .programs
+            .iter()
+            .any(|p| p.machine.as_deref() == Some(paired.name.as_str())),
+        "expected outpost process on studio in {:?}",
+        listed.programs
+    );
+
+    let mixed = run_module_from_screen(
+        &app,
+        "reader",
+        "inspect",
+        json!({
+            "left": {"path": home_shop.join("home.txt")},
+            "right": {"path": outpost_shop.join("first.txt"), "machine": paired.id},
+        }),
+    );
+    assert!(mixed.success, "mixed-machine call: {:?}", mixed.error);
+    assert_eq!(last_shown()["data_dir"], json!(home_dir));
+
+    let none = outpost.attn_in_terminal(
+        &outpost_shop,
+        &terminal,
+        &["module", "run", "reader", "inspect", "{}"],
+    );
+    assert!(none.accepted, "no-file run: {}", none.stderr);
+    assert_eq!(last_shown(), json!({"data_dir": home_dir, "contents": []}));
+
+    let dock_tile = |tile_id: &str, subject: Option<Value>| {
+        let params = match subject {
+            Some(subject) => json!({"module": "reader", "screen": "view", "subject": subject}),
+            None => json!({"module": "reader", "screen": "view"}),
+        };
+        let dock = DesktopDockTileMessage {
+            desktop_id: desktop_id.clone(),
+            edge: "right".into(),
+            request_id: format!("dock-{tile_id}"),
+            tile_id: tile_id.into(),
+            tile_kind: "module".into(),
+            tile_params: Some(params.to_string()),
+            ..DesktopDockTileMessage::new()
+        };
+        let docked: ProfileActionResultMessage = app.request(
+            &dock,
+            "profile_action_result",
+            |r: &ProfileActionResultMessage| r.request_id == dock.request_id,
+        );
+        assert!(docked.success, "dock {tile_id}: {:?}", docked.error);
+        format!("{desktop_id}/{tile_id}")
+    };
+
+    let home_file_tile = dock_tile(
+        "tile-home-file",
+        Some(json!({"path": home_shop.join("home.txt")})),
+    );
+    let ran = outpost.attn_in_terminal(
+        &outpost_shop,
+        &terminal,
+        &[
+            "tile",
+            "call",
+            &home_file_tile,
+            "inspect",
+            r#"{"left": "first.txt"}"#,
+        ],
+    );
+    assert!(ran.accepted, "tile call on home-file tile: {}", ran.stderr);
+    assert_eq!(last_shown()["data_dir"], json!(home_dir));
+
+    let outpost_file_tile = dock_tile(
+        "tile-outpost-file",
+        Some(json!({"path": outpost_shop.join("first.txt"), "machine": paired.id})),
+    );
+    let ran = home.attn_in(
+        &home_shop,
+        &[
+            "tile",
+            "call",
+            &outpost_file_tile,
+            "inspect",
+            r#"{"left": "home.txt"}"#,
+        ],
+        "",
+    );
+    assert!(
+        ran.accepted,
+        "tile call on outpost-file tile with home arg: {}",
+        ran.stderr
+    );
+    assert_eq!(last_shown()["data_dir"], json!(outpost_dir));
+
+    let ran = home.attn_in(
+        &home_shop,
+        &["tile", "call", &outpost_file_tile, "inspect", "{}"],
+        "",
+    );
+    assert!(
+        ran.accepted,
+        "tile call on outpost-file tile with no args: {}",
+        ran.stderr
+    );
+    assert_eq!(
+        last_shown(),
+        json!({"data_dir": outpost_dir, "contents": []})
+    );
+
+    let plain_tile = dock_tile("tile-plain", None);
+    let ran = outpost.attn_in_terminal(
+        &outpost_shop,
+        &terminal,
+        &[
+            "tile",
+            "call",
+            &plain_tile,
+            "inspect",
+            r#"{"left": "first.txt"}"#,
+        ],
+    );
+    assert!(ran.accepted, "tile call on plain tile: {}", ran.stderr);
+    assert_eq!(
+        last_shown(),
+        json!({"data_dir": outpost_dir, "contents": ["studio first"]})
+    );
+}
+
 fn run_from_screen(app: &App, args: Value) -> RunModuleCommandResultEvent {
+    run_module_from_screen(app, "takes", "compare", args)
+}
+
+fn run_module_from_screen(
+    app: &App,
+    module: &str,
+    command: &str,
+    args: Value,
+) -> RunModuleCommandResultEvent {
     let request = RunModuleCommandMessage {
         profile_id: app.selected_profile(),
-        module: "takes".into(),
-        command: "compare".into(),
+        module: module.into(),
+        command: command.into(),
         run_id: Uuid::new_v4().to_string(),
         args: Some(serde_json::from_value(args).unwrap()),
         request_id: Some(Uuid::new_v4().to_string()),

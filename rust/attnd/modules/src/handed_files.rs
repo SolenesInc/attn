@@ -20,13 +20,14 @@ impl Daemon {
         profile: &str,
         command: &Command,
         args: &mut Value,
-    ) -> Result<(), HandlerError> {
+    ) -> Result<Vec<String>, HandlerError> {
         let Some(declared) = &command.args else {
-            return Ok(());
+            return Ok(Vec::new());
         };
+        let mut hosts = Vec::new();
         for (at, given) in declared.files_in("args", args) {
             let handed = self.handed_file(ctx, caller, profile, given);
-            *given = handed.await.map_err(|err| {
+            let (host, file) = handed.await.map_err(|err| {
                 let mut refusal = as_refusal(&*err);
                 refusal.code = codes::BAD_VALUE.into();
                 let message = refusal
@@ -36,8 +37,10 @@ impl Daemon {
                 refusal.message = format!("{at}: {message}");
                 refusal
             })?;
+            hosts.push(host);
+            *given = file;
         }
-        Ok(())
+        Ok(hosts)
     }
 
     async fn handed_file(
@@ -46,7 +49,7 @@ impl Daemon {
         caller: &Caller,
         profile: &str,
         given: &Value,
-    ) -> Result<Value, HandlerError> {
+    ) -> Result<(String, Value), HandlerError> {
         let text = |name: &str| given.get(name).and_then(Value::as_str).unwrap_or_default();
         let (host, path) = match given.as_str() {
             Some(path) => {
@@ -61,6 +64,6 @@ impl Daemon {
             true => json!({ "path": path }),
             false => json!({ "path": path, "machine": host }),
         };
-        Ok(file.into())
+        Ok((host, file.into()))
     }
 }
