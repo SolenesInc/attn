@@ -95,8 +95,11 @@ impl Fx<'_> {
     }
 
     fn end_compaction(&mut self, event: NoticeEvent, message: &str) {
-        let newest = self.m.tail.compaction().cloned();
-        let ended = self.st.end_compaction(newest, event, message);
+        if !is_open(self.m.tail.compaction()) {
+            return;
+        }
+        let open = self.m.tail.compaction().cloned();
+        let ended = self.st.end_compaction(open, event, message);
         self.m.tail.set_compaction(ended);
     }
 
@@ -104,9 +107,14 @@ impl Fx<'_> {
         self.end_compaction(NoticeEvent::COMPACTION_FAILED, "");
     }
 
-    fn start_compaction(&mut self, event: NoticeEvent, of: chatlog::Compaction) {
+    pub(super) fn close_compaction_with(&mut self, message: &str) {
+        self.end_compaction(NoticeEvent::COMPACTION_FAILED, message);
+    }
+
+    pub(super) fn start_compaction(&mut self, event: NoticeEvent, of: chatlog::Compaction) {
         let (end, at) = (self.end(), self.at());
         let started = self.st.start_compaction(&self.m.agent, end, at, event, of);
+        self.m.compacted_in_run = true;
         self.m.tail.set_compaction(Some(started));
     }
 }

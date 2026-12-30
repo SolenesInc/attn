@@ -90,7 +90,10 @@ impl Fx<'_> {
                 }
             };
             self.st.compacted(asked, &failed);
-            if end.outcome == Outcome::FAILED {
+            if end.outcome != Outcome::ANSWERED
+                && end.outcome != Outcome::INTERRUPTED
+                && !end.compact_has_own_fix()
+            {
                 (end.outcome, end.not_started) = (Outcome::ANSWERED, false);
                 end.stop_reason.clear();
                 end.failure = None;

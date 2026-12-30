@@ -1,4 +1,4 @@
-use attn_harness::chatlog::{self, End, FailureKind, NoticeEvent, Outcome};
+use attn_harness::chatlog::{self, End, NoticeEvent, Outcome};
 use attn_network::acp::{
     COMPACTION_CANCELLED, COMPACTION_COMPLETED, COMPACTION_FAILED, ClientCapabilities,
     ClientSessionCapabilities, CompactionUpdate, Empty, Implementation, InitializeParams,
@@ -133,7 +133,7 @@ impl Fx<'_> {
             };
             self.st.compacted(&self.h.turn.compact_input, &failed);
         }
-        if !answered && end.kind() != Some(FailureKind::SignedOut) {
+        if !answered && end.outcome != Outcome::INTERRUPTED && !end.compact_has_own_fix() {
             (end.outcome, end.not_started) = (Outcome::ANSWERED, false);
             end.failure = None;
         }

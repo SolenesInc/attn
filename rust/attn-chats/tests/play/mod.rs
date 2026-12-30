@@ -8,6 +8,7 @@ pub mod accounts;
 pub mod attnx;
 pub mod background;
 pub mod closing;
+pub mod compaction_failed;
 pub mod daemon;
 pub mod failed_start;
 pub mod given_up;

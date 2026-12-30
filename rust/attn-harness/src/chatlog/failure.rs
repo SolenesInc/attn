@@ -64,7 +64,7 @@ impl FailureKind {
             FailureKind::SignedOut => &[FailureStep::SignIn],
             FailureKind::KeyRefused | FailureKind::NoCredit => &[FailureStep::Connect],
             FailureKind::RateLimited => &[FailureStep::SwitchModel, FailureStep::Retry],
-            FailureKind::Overloaded => &[FailureStep::Retry],
+            FailureKind::Overloaded => &[FailureStep::ChooseModel, FailureStep::Retry],
             FailureKind::ModelNotOffered => &[FailureStep::ChooseModel],
             FailureKind::ContextFull => &[FailureStep::Compact],
             FailureKind::NotStarted => &[FailureStep::Install, FailureStep::Retry],
@@ -73,6 +73,25 @@ impl FailureKind {
             | FailureKind::AttnFailed
             | FailureKind::StorageFailed
             | FailureKind::Unknown => &[FailureStep::Retry, FailureStep::Details],
+        }
+    }
+
+    /// Whether this failure offers a fix of its own beyond retrying or reading details.
+    pub fn has_own_fix(self) -> bool {
+        match self {
+            FailureKind::SignedOut
+            | FailureKind::KeyRefused
+            | FailureKind::NoCredit
+            | FailureKind::RateLimited
+            | FailureKind::Overloaded
+            | FailureKind::ModelNotOffered
+            | FailureKind::NotStarted => true,
+            FailureKind::ContextFull
+            | FailureKind::AgentExited
+            | FailureKind::AgentSilent
+            | FailureKind::AttnFailed
+            | FailureKind::StorageFailed
+            | FailureKind::Unknown => false,
         }
     }
 }

@@ -50,6 +50,7 @@ struct NewestEnd {
     ended: Option<(Entry, End)>,
     /// The person continued the chat after that end, or closed its failure.
     went_on: bool,
+    compacted: bool,
 }
 
 /// Finds the newest end that is not passed over. With shown, that is not the end of a /compact, which answers nothing and
@@ -62,11 +63,13 @@ async fn newest_end(
     let mut newest = NewestEnd {
         ended: None,
         went_on: false,
+        compacted: false,
     };
     backward(log, |entry| {
         match (&*entry.data, &newest.ended) {
             (_, Some(_)) if !shown => return ControlFlow::Break(()),
             (Data::Notice(notice), Some(_)) => {
+                newest.compacted |= notice.event == NoticeEvent::COMPACTED;
                 if notice.event == NoticeEvent::CONTINUED {
                     return ControlFlow::Break(());
                 }
@@ -84,6 +87,7 @@ async fn newest_end(
             (Data::Notice(notice), None) => {
                 newest.went_on |= notice.event == NoticeEvent::CONTINUED
                     || notice.event == NoticeEvent::DISMISSED;
+                newest.compacted |= notice.event == NoticeEvent::COMPACTED;
             }
             _ => {}
         }
@@ -97,7 +101,8 @@ async fn newest_end(
 pub(super) async fn failure_it_stands_on(log: &Log) -> Result<Option<FailureKind>, Error> {
     let newest = newest_end(log, true, |_| false).await?;
     let ended = newest.ended.filter(|_| !newest.went_on);
-    Ok(ended.and_then(|(_, end)| Some(end.failure?.kind)))
+    let kind = ended.and_then(|(_, end)| Some(end.failure?.kind));
+    Ok(kind.filter(|kind| !(*kind == FailureKind::ContextFull && newest.compacted)))
 }
 
 /// Reads the newest run that ended, or with shown, the newest one that did not end with no reply and was not a /compact.

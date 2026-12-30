@@ -35,15 +35,15 @@ impl Kept {
             self.running(entry).await?;
         }
         let head = &mut self.small.head;
+        let waited = head.waits_after_failure;
+        if goes_on_after_failure(&batch) {
+            head.waits_after_failure = false;
+        }
         if batch.fails_a_run() && head.leaving_for.is_none() {
             head.waits_after_failure = true;
         }
         if head.open_journal().is_none() && batch.entries.iter().any(shows_no_start) {
             head.ending = None;
-        }
-        let waited = head.waits_after_failure;
-        if goes_on_after_failure(&batch) {
-            head.waits_after_failure = false;
         }
         if let Some(desired) = batch.desired {
             let expected = batch.desired_expected_gen;
@@ -659,8 +659,24 @@ fn shows_no_start(change: &Change) -> bool {
 }
 
 fn goes_on_after_failure(batch: &Batch) -> bool {
-    let continues = |change: &Change| matches!(change, Change::Add(Add { data: Data::Notice(notice), .. }) if notice.event == NoticeEvent::CONTINUED);
-    let takes =
-        |change: &InputChange| matches!(change, InputChange::Take(_) | InputChange::TakeFirst(_));
-    batch.inputs.iter().any(takes) || batch.entries.iter().any(continues)
+    let continues = |change: &Change| match change {
+        Change::Add(Add {
+            data: Data::Notice(notice),
+            ..
+        })
+        | Change::Set {
+            data: Data::Notice(notice),
+            ..
+        } => {
+            notice.event == NoticeEvent::CONTINUED
+                || notice.event == NoticeEvent::COMPACTED && notice.compacts_on_request()
+        }
+        _ => false,
+    };
+    let takes_words = |change: &InputChange| match change {
+        InputChange::Take(input) => input.compact.is_empty(),
+        InputChange::TakeFirst(inputs) => inputs.iter().any(|input| input.compact.is_empty()),
+        _ => false,
+    };
+    batch.inputs.iter().any(takes_words) || batch.entries.iter().any(continues)
 }

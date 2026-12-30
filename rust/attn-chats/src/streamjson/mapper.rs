@@ -10,7 +10,7 @@ use attn_claude_sdk::claudesdk::{
     UserMessage, to_raw,
 };
 use attn_harness::Error;
-use attn_harness::chatlog::{BackgroundTask, End, Input, SessionRef};
+use attn_harness::chatlog::{BackgroundTask, Data, End, Entry, Input, SessionRef};
 use attn_harness::harness::TurnUse;
 use attn_protocol::ChatPicture;
 use attn_rt::CancelCtx;
@@ -24,7 +24,7 @@ use super::state::{Model, Saved, Steering};
 use crate::approval;
 use crate::chat::{
     self, Block, COMPACT_COMMAND, Chat, Convergence, Drift, Got, Offered, PumpOptions, Pumping,
-    ReconcilePlan, Spawn, Spawning, Step, Tail, TailOptions, Turn, end_id, is_open, pump,
+    ReconcilePlan, Spawn, Spawning, Step, Tail, TailOptions, Turn, Watching, end_id, is_open, pump,
 };
 
 const PRIORITY_LATER: &str = "later";
@@ -42,9 +42,25 @@ pub(super) struct Mapper {
     pub(super) agent: String,
     pub(super) tail: Tail,
     pub(super) turn: Turn,
+    pub(super) compacted_in_run: bool,
     /// The state that the last step left, and the host of the journal that it is of.
     cached: Option<(String, Saved)>,
     core_rev: u64,
+}
+
+struct RunCompaction<'a>(&'a mut bool);
+
+impl Watching for RunCompaction<'_> {
+    fn observed(&mut self, entry: &Entry, advanced: bool, _turn: &mut Turn) {
+        if !advanced {
+            return;
+        }
+        match &*entry.data {
+            Data::End(_) => *self.0 = false,
+            Data::Notice(notice) if notice.compaction.is_some() => *self.0 = true,
+            _ => {}
+        }
+    }
 }
 
 /// What a claude says it runs and offers, as the chat's log keeps it.
@@ -96,6 +112,7 @@ impl Mapper {
             agent: String::new(),
             tail: Tail::default(),
             turn: Turn::default(),
+            compacted_in_run: false,
             cached: None,
             core_rev: 0,
         }
@@ -120,7 +137,7 @@ impl Mapper {
                 position,
                 &mut self.turn,
                 opts,
-                &mut (),
+                &mut RunCompaction(&mut self.compacted_in_run),
             )
             .await
     }
@@ -243,6 +260,7 @@ impl Mapper {
         let harness = self.chat.harness().id();
         self.turn.finish(st, id, end, at, harness, quiet);
         self.tail.forget_returned();
+        self.compacted_in_run = false;
     }
 
     async fn is_working(&mut self) -> Result<bool, Error> {

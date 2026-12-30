@@ -320,9 +320,13 @@ impl Kept {
 
     /// The stored inputs that an agent gets now.
     pub(in super::super) async fn due(&self) -> Result<Vec<Input>> {
+        let stored = self.stored().await?;
         match self.small.head.waits_after_failure {
-            true => Ok(Vec::new()),
-            false => self.stored().await,
+            true => Ok(stored
+                .into_iter()
+                .filter(|input| !input.compact.is_empty())
+                .collect()),
+            false => Ok(stored),
         }
     }
 

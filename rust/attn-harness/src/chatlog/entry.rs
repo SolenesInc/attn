@@ -552,6 +552,12 @@ impl End {
             _ => self.said().into(),
         }
     }
+
+    pub fn compact_has_own_fix(&self) -> bool {
+        self.failure
+            .as_ref()
+            .is_some_and(|failure| failure.kind.has_own_fix())
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

@@ -240,12 +240,22 @@ impl Attnx {
         self.commit(vec![(id, item)]);
     }
 
+    pub(super) fn compaction_failed(&mut self, why: &str) {
+        let id = self.compacting.take().expect("nothing compacts");
+        let item = json!({"kind": "compaction", "reason": "manual", "end": "failed", "why": why});
+        self.commit(vec![(id, item)]);
+    }
+
     pub(super) fn end(&mut self, how: &str) {
         self.end_with(how, None, None);
     }
 
     pub fn end_failed(&mut self, kind: &str, detail: &str) {
-        self.end_with("failed", Some(json!({"kind": kind})), Some(detail));
+        self.end_with("modelError", Some(json!({"kind": kind})), Some(detail));
+    }
+
+    pub fn end_model_error(&mut self, detail: &str) {
+        self.end_with("modelError", None, Some(detail));
     }
 
     fn end_with(&mut self, how: &str, failure: Option<Value>, detail: Option<&str>) {
@@ -451,7 +461,7 @@ impl Attnx {
         self.out.drain(..).map(|line| format!("{line}\n")).collect()
     }
 
-    async fn flush(&mut self, stage: &mut Stage, lives: bool, dice: &mut Option<Storm>) {
+    pub(super) async fn flush(&mut self, stage: &mut Stage, lives: bool, dice: &mut Option<Storm>) {
         let lines: Vec<String> = self.out.drain(..).map(|line| line.to_string()).collect();
         if !lines.is_empty() && stage.runs() {
             match dice {

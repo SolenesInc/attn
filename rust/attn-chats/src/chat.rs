@@ -310,8 +310,19 @@ pub fn given_back(stored: &[Input], end: &End, at: i64) -> (Vec<InputChange>, Ve
 /// Gives back each stored input. Their messages are one run, which ends as end says.
 pub fn unsent(stored: &[Input], end: &End, at: i64) -> (Vec<InputChange>, Vec<Change>) {
     let (inputs, mut entries) = given_back(stored, end, at);
-    let mut messages = stored.iter().filter(|input| input.compact.is_empty());
-    if let Some(last) = messages.next_back() {
+    let last = stored
+        .iter()
+        .rfind(|input| input.compact.is_empty())
+        .or_else(|| {
+            end.compact_has_own_fix()
+                .then(|| {
+                    stored
+                        .iter()
+                        .rfind(|input| input.compact == CompactTrigger::REQUEST)
+                })
+                .flatten()
+        });
+    if let Some(last) = last {
         entries.push(Change::Add(Add {
             id: format!("end/{}", last.id),
             data: Data::End(End { at, ..end.clone() }),

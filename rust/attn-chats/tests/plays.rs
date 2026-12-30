@@ -607,6 +607,90 @@ async fn attnx_shows_a_small_balance_payment_even_when_the_run_fails_or_is_stopp
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn claude_failed_compact_keeps_context_full_standing() {
+    let mut stage = Stage::new("claude", None);
+    play::compaction_failed::claude(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn claude_second_failed_compact_keeps_context_full_standing() {
+    let mut stage = Stage::new("claude", None);
+    play::compaction_failed::claude_second_failed_compact(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn claude_failed_compact_with_api_retry_keeps_context_full_standing() {
+    let mut stage = Stage::new("claude", None);
+    play::compaction_failed::claude_api_retry_during_failed_compact(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn claude_same_batch_compact_and_fail_keeps_waiting_input() {
+    let mut stage = Stage::new("claude", None);
+    play::compaction_failed::claude_same_batch_compact_and_fail(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn claude_auto_compact_during_own_work_keeps_waiting_input() {
+    let mut stage = Stage::new("claude", None);
+    play::compaction_failed::claude_auto_compact_during_own_work(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn claude_failed_compact_survives_daemon_restart() {
+    let mut stage = Stage::new("claude", None);
+    play::compaction_failed::claude_survives_restart(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn attnx_failed_compact_keeps_context_full_standing() {
+    let mut stage = Stage::new("claude", None);
+    play::compaction_failed::attnx(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn acp_failed_compact_keeps_context_full_standing() {
+    let mut stage = Stage::new("claude", None);
+    play::compaction_failed::acp(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn claude_failed_compact_with_own_fix_stands_as_newest_failure() {
+    let mut stage = Stage::new("claude", None);
+    play::compaction_failed::claude_signed_out(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn attnx_failed_compact_with_own_fix_stands_as_newest_failure() {
+    let mut stage = Stage::new("claude", None);
+    play::compaction_failed::attnx_overloaded(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn acp_failed_compact_with_own_fix_stands_as_newest_failure() {
+    let mut stage = Stage::new("claude", None);
+    play::compaction_failed::acp_not_started(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn failed_compact_in_healthy_chat_shows_only_compaction_row() {
+    let mut stage = Stage::new("claude", None);
+    play::compaction_failed::healthy_chat_shows_only_compaction_row(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn attnx_maps_unavailable_to_overloaded() {
     let mut stage = Stage::new("attnx", None);
     let mut agent = attnx::opencode(&mut stage, "opencode").await;

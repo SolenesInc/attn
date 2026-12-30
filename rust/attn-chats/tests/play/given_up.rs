@@ -29,7 +29,7 @@ async fn journal_of(stage: &Stage) -> String {
     journal_path(&host.agent_dir(agent))
 }
 
-fn rows_of(stage: &Stage, kind: &str) -> i64 {
+pub fn rows_of(stage: &Stage, kind: &str) -> i64 {
     let count = "SELECT count(*) FROM entry WHERE kind = ?";
     (stage.db())
         .query_row(count, [kind], |row| row.get(0))
@@ -226,7 +226,7 @@ impl Play<'_> {
     }
 }
 
-async fn next(stage: &mut Stage, else_says: &str) {
+pub async fn next(stage: &mut Stage, else_says: &str) {
     let event = tokio::time::timeout(STUCK, stage.events.recv()).await;
     let event = event.unwrap_or_else(|_| panic!("{else_says}: {:?}", stage.log));
     stage.take(event.unwrap()).await;

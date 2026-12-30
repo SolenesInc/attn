@@ -298,17 +298,33 @@ impl<'a> Fx<'a> {
             stderr: exit.stderr.clone(),
         };
         self.feed(Event::Exited(event)).await;
-        self.close_compaction();
-        if !self.s.compact_input.is_empty() {
-            let input = std::mem::take(&mut self.s.compact_input);
-            self.st.compacted(&input, "agent exited during compaction");
+        let was_request_compact =
+            self.s.compact == CompactTrigger::REQUEST || !self.s.compact_input.is_empty();
+        let compact_input = std::mem::take(&mut self.s.compact_input);
+        let quiet = std::mem::take(&mut self.s.compact) == CompactTrigger::IDLE;
+        if !compact_input.is_empty() || quiet || was_request_compact {
             self.dirty = true;
         }
-        let quiet = std::mem::take(&mut self.s.compact) == CompactTrigger::IDLE;
         self.quiet_compact |= quiet;
         if self.m.turn.open {
-            let (id, end, at) = (self.end_id(), self.exit_end(), self.at());
+            let (id, mut end, at) = (self.end_id(), self.exit_end(), self.at());
+            self.settle_request_compaction(
+                &mut end,
+                &compact_input,
+                was_request_compact,
+                "agent exited during compaction",
+            );
             self.m.end(self.st, id, end, at, quiet);
+        } else {
+            self.close_compaction_with(if was_request_compact {
+                "agent exited during compaction"
+            } else {
+                ""
+            });
+            if !compact_input.is_empty() {
+                self.st
+                    .compacted(&compact_input, "agent exited during compaction");
+            }
         }
         let agent = &self.m.agent;
         if !exit.stderr.is_empty() {
@@ -676,7 +692,7 @@ impl<'a> Fx<'a> {
                 .compacted(&run.compact_input, "compaction did not run");
             return;
         }
-        let end = match (&ended.by, &ended.result) {
+        let mut end = match (&ended.by, &ended.result) {
             (RunEnd::Exit, _) => self.exit_end(),
             (_, Some(result)) => {
                 let last_call: Tokens = self.s.tokens;
@@ -693,11 +709,9 @@ impl<'a> Fx<'a> {
             },
         };
         let run = self.close_run();
-        self.close_compaction();
-        if !run.compact_input.is_empty() {
-            let failed = self.compaction_failure(&end);
-            self.st.compacted(&run.compact_input, &failed);
-        }
+        let was_request_compact =
+            run.compact == CompactTrigger::REQUEST || !run.compact_input.is_empty();
+        self.settle_request_compaction(&mut end, &run.compact_input, was_request_compact, "");
         let quiet = run.compact == CompactTrigger::IDLE;
         let (id, at) = (self.end_id(), self.at());
         self.m.end(self.st, id, end, at, quiet);
@@ -706,18 +720,67 @@ impl<'a> Fx<'a> {
         }
     }
 
-    fn compaction_failure(&self, end: &End) -> String {
+    fn settle_request_compaction(
+        &mut self,
+        end: &mut End,
+        compact_input: &str,
+        was_request_compact: bool,
+        fallback_why: &str,
+    ) {
+        let why = match was_request_compact {
+            true if !end.why().is_empty() => end.why(),
+            true => fallback_why.into(),
+            false => String::new(),
+        };
+        self.close_compaction_with(&why);
+        if !was_request_compact {
+            return;
+        }
+        let failed = self.compaction_failure(end, fallback_why);
+        if !compact_input.is_empty() {
+            self.st.compacted(compact_input, &failed);
+        }
+        if !failed.is_empty() && !self.m.compacted_in_run {
+            let of = chatlog::Compaction {
+                trigger: CompactTrigger::REQUEST,
+                message: failed,
+                ..chatlog::Compaction::default()
+            };
+            self.start_compaction(NoticeEvent::COMPACTION_FAILED, of);
+        }
+        if end.outcome != Outcome::ANSWERED
+            && end.outcome != Outcome::INTERRUPTED
+            && !end.compact_has_own_fix()
+        {
+            (end.outcome, end.not_started) = (Outcome::ANSWERED, false);
+            end.stop_reason.clear();
+            end.failure = None;
+        }
+    }
+
+    fn compaction_failure(&self, end: &End, fallback_why: &str) -> String {
         let or_failed = |why: String| match why.is_empty() {
             true => "compaction failed".into(),
             false => why,
         };
-        match self.m.tail.compaction() {
-            Some(compaction) if *compaction.event() == NoticeEvent::COMPACTION_FAILED => {
-                or_failed(compaction.of().message)
+        if self.m.compacted_in_run
+            && let Some(compaction) = self.m.tail.compaction()
+        {
+            if *compaction.event() == NoticeEvent::COMPACTION_FAILED {
+                return or_failed(compaction.of().message);
             }
-            _ if end.outcome != Outcome::ANSWERED => or_failed(end.why()),
-            _ => String::new(),
+            if *compaction.event() == NoticeEvent::COMPACTED {
+                return String::new();
+            }
         }
+        if end.outcome != Outcome::ANSWERED {
+            let why = match end.why().is_empty() {
+                true => fallback_why.into(),
+                false => end.why(),
+            };
+            return or_failed(why);
+        }
+        String::new()
     }
 
     async fn ended(&mut self, ended: Ended) {
