@@ -181,7 +181,7 @@ fn capture(state: &State, tx: &Tx) -> Capture {
                 "label": s.label,
                 "state": s.state,
                 "agent": s.agent,
-                "cwd": report::shortened(&s.directory),
+                "cwd": report::shortened(s.directory.as_unverified_str()),
                 "desktopId": desktop_of(&s.id),
                 "active": Some(&s.id) == active_session.as_ref(),
             })
@@ -199,7 +199,7 @@ fn capture(state: &State, tx: &Tx) -> Capture {
                 .sessions
                 .iter()
                 .find(|s| Some(s.id.as_str()) == active_session)
-                .map(|s| report::shortened(&s.directory))
+                .map(|s| report::shortened(s.directory.as_unverified_str()))
                 .unwrap_or_default();
             json!({
                 "id": desktop.id,

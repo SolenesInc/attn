@@ -10,7 +10,7 @@ pub(super) fn session(id: &str, agent: &str) -> Session {
         id: id.into(),
         label: format!("Agent {id}"),
         agent: agent.into(),
-        directory: format!("/work/{id}"),
+        directory: format!("/work/{id}").into(),
         profile_id: "work".into(),
         state: "working".into(),
         ..Session::default()

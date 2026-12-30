@@ -238,7 +238,10 @@ impl Daemon {
         agent: Option<&AgentLaunch>,
         dir: &Ready,
     ) -> Result<(), Error> {
-        if let Ok(info) = self.branch_at_launch(ctx, &session.directory).await {
+        if let Ok(info) = self
+            .branch_at_launch(ctx, session.directory.as_unverified_str())
+            .await
+        {
             apply_branch_info(session, info);
         }
         self.seed_agent_monitor(session, &options, agent).await;

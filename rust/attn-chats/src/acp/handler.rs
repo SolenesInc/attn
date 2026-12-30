@@ -378,7 +378,9 @@ impl Handler {
 
     pub(super) async fn cwd(&self) -> String {
         let session = self.chat.host().sessions().get(self.chat.id()).await;
-        session.map(|session| session.directory).unwrap_or_default()
+        session
+            .map(|session| session.directory.into_unverified_string())
+            .unwrap_or_default()
     }
 
     fn servers(&self, tools: Tools) -> Vec<McpServer> {

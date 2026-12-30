@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use attn_protocol::{CheckoutInspectMessage, CheckoutInspection};
+use attn_protocol::{CheckoutInspectMessage, CheckoutInspection, PathPresence, SavedPath};
 use attn_rt::golang::quote;
 use attn_rt::{BoxFuture, CancelCtx, files};
 
@@ -46,10 +46,10 @@ impl Verdict {
                 ..Verdict::default()
             },
             Ok(inspection) => Verdict {
-                state: match (inspection.exists, inspection.is_directory) {
-                    (false, _) => State::Missing,
-                    (true, false) => State::NotDirectory,
-                    (true, true) => State::Present,
+                state: match inspection.presence() {
+                    PathPresence::Missing => State::Missing,
+                    PathPresence::NotDirectory => State::NotDirectory,
+                    PathPresence::Directory => State::Present,
                 },
                 inspection,
             },
@@ -58,23 +58,14 @@ impl Verdict {
 
     /// Looks on this machine.
     pub async fn local(path: &str) -> Verdict {
-        let mut inspection = CheckoutInspection {
-            cwd: path.into(),
-            ..CheckoutInspection::default()
-        };
         let looked = path.to_string();
-        let state = match files::outside(move |fs| disk::stat(fs, &looked)).await {
-            Err(err) if err.not_found() => State::Missing,
-            Err(err) => State::Failed(Some(err)),
-            Ok(info) => {
-                (inspection.exists, inspection.is_directory) = (true, info.is_dir());
-                if info.is_dir() {
-                    State::Present
-                } else {
-                    State::NotDirectory
-                }
-            }
+        let (state, presence) = match files::outside(move |fs| disk::stat(fs, &looked)).await {
+            Err(err) if err.not_found() => (State::Missing, PathPresence::Missing),
+            Err(err) => (State::Failed(Some(err)), PathPresence::Missing),
+            Ok(info) if info.is_dir() => (State::Present, PathPresence::Directory),
+            Ok(_) => (State::NotDirectory, PathPresence::NotDirectory),
         };
+        let inspection = CheckoutInspection::new(SavedPath::new(path), presence);
         Verdict { state, inspection }
     }
 
@@ -126,7 +117,7 @@ impl Target {
         let named = |items: Vec<String>| Some(items).filter(|items| !items.is_empty());
         CheckoutInspectMessage {
             host: self.machine,
-            cwd: self.cwd,
+            cwd: SavedPath::new(self.cwd),
             refs: named(self.refs),
             worktree_branch: self.worktree_branch,
             worktree_path: self.worktree_path,
@@ -208,10 +199,7 @@ impl Admission {
     /// Admits a folder that an earlier start recorded, without looking.
     pub fn recorded(subject: &str, machine: &str, directory: &str) -> Result<Admission> {
         named(subject)?;
-        let inspection = CheckoutInspection {
-            cwd: directory.into(),
-            ..CheckoutInspection::default()
-        };
+        let inspection = CheckoutInspection::new(SavedPath::new(directory), PathPresence::Missing);
         let state = State::Present;
         Admission::of(subject, machine, Verdict { state, inspection })
     }
@@ -231,7 +219,7 @@ impl Admission {
                 quote(machine)
             )));
         }
-        Ok(directory)
+        Ok(directory.as_unverified_str())
     }
 
     pub fn inspection(&self) -> &CheckoutInspection {

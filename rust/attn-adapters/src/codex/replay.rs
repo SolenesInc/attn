@@ -333,7 +333,7 @@ impl Known {
             id: self.id.clone(),
             agent: CODEX_ID.into(),
             profile_id: self.profile.clone(),
-            directory: self.dir.clone(),
+            directory: self.dir.clone().into(),
             state: self.state.clone(),
             ..Session::default()
         }

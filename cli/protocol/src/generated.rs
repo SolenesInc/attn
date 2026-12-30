@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "c8c1a4811dd6";
+pub const PROTOCOL_VERSION: &str = "1118987ca843";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 2;
 
@@ -6823,7 +6823,7 @@ read_object!(CheckoutDirectory requires [0, 1] reads [0 "path" path required, 1 
 #[derive(Debug, Clone, Serialize)]
 pub struct CheckoutInspectMessage {
     pub cmd: String,
-    pub cwd: String,
+    pub cwd: SavedPath,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub directories: Option<Vec<String>>,
     pub host: String,
@@ -6864,12 +6864,12 @@ impl Command for CheckoutInspectMessage {
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct CheckoutInspection {
     pub branch: String,
-    pub cwd: String,
+    pub cwd: SavedPath,
     pub directories: Vec<CheckoutDirectory>,
-    pub exists: bool,
+    pub(crate) exists: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub identity: Option<String>,
-    pub is_directory: bool,
+    pub(crate) is_directory: bool,
     pub main_repo: String,
     pub refs: Vec<CheckoutRef>,
     pub repo_root: String,
@@ -9331,7 +9331,7 @@ pub struct DelegationOperation {
     pub branch: Option<String>,
     pub created_at: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub directory: Option<String>,
+    pub directory: Option<SavedPath>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -16573,7 +16573,7 @@ pub struct ListedSession {
     pub delegates_to: Option<SessionDelegatesTo>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delegation_role: Option<SessionDelegationRole>,
-    pub directory: String,
+    pub directory: SavedPath,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dispatcher: Option<ActorView>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -22161,7 +22161,7 @@ pub struct ReopenTarget {
     pub agent: String,
     pub branch: String,
     pub conversation: String,
-    pub cwd: String,
+    pub cwd: SavedPath,
     pub kind: SessionKind,
     pub repository: String,
     pub repository_subdir: String,
@@ -23887,6 +23887,7 @@ impl RuntimeRespawnedMessage {
         Self::default()
     }
 }
+pub use crate::SavedPath;
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct SavedWorktree {
     pub branch: String,
@@ -24453,7 +24454,7 @@ pub struct SeedContinuation {
     pub agent: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub branch: Option<String>,
-    pub cwd: String,
+    pub cwd: SavedPath,
     pub directory_state: String,
     pub execution_id: String,
     pub handover_placement: String,
@@ -24466,7 +24467,7 @@ pub struct SeedContinuation {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub placement_reason: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub repository_root: Option<String>,
+    pub repository_root: Option<SavedPath>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub repository_subdir: Option<String>,
     pub resume_available: bool,
@@ -26051,7 +26052,7 @@ pub struct Session {
     pub delegates_to: Option<SessionDelegatesTo>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delegation_role: Option<SessionDelegationRole>,
-    pub directory: String,
+    pub directory: SavedPath,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dispatcher: Option<ActorView>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -26426,7 +26427,7 @@ pub struct SessionInstructionsResult {
     pub reasoning_effort: String,
     pub session_id: SessionID,
     pub transcript_fingerprint: String,
-    pub transcript_path: String,
+    pub transcript_path: SavedPath,
 }
 
 read_object!(SessionInstructionsResult requires [0, 1, 2, 3, 4, 5, 6] reads [0 "answer" answer required, 1 "evidence" evidence many, 2 "model" model required, 3 "reasoning_effort" reasoning_effort required, 4 "session_id" session_id required, 5 "transcript_fingerprint" transcript_fingerprint required, 6 "transcript_path" transcript_path required]);
@@ -26434,7 +26435,7 @@ pub type SessionKind = String;
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct SessionLaunch {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cwd: Option<String>,
+    pub cwd: Option<SavedPath>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub made_worktree: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -26458,7 +26459,7 @@ pub struct SessionLedgerEntry {
     pub closed_by: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub conversation_pinned_at: Option<String>,
-    pub directory: String,
+    pub directory: SavedPath,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hidden: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -27656,7 +27657,7 @@ pub struct SetSessionResumeIDMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub transcript_path: Option<String>,
+    pub transcript_path: Option<SavedPath>,
 }
 
 impl Default for SetSessionResumeIDMessage {
@@ -28567,7 +28568,7 @@ pub struct StopMessage {
     pub id: TerminalID,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scheduled_work: Option<i64>,
-    pub transcript_path: String,
+    pub transcript_path: SavedPath,
 }
 
 impl Default for StopMessage {
@@ -31305,7 +31306,7 @@ impl WorktreeListResultEvent {
 }
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct WorktreeLiveSession {
-    pub directory: String,
+    pub directory: SavedPath,
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_seen: Option<String>,
@@ -31694,15 +31695,15 @@ read_object!(WorktreeSavedLoss requires [0, 1, 2, 3, 4, 5] reads [0 "bytes" byte
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct WorktreeSeedExecution {
     pub branch: String,
-    pub cwd: String,
+    pub cwd: SavedPath,
     pub machine_known: bool,
-    pub repository_root: String,
+    pub repository_root: SavedPath,
 }
 
 read_object!(WorktreeSeedExecution requires [0, 1, 2, 3] reads [0 "branch" branch required, 1 "cwd" cwd required, 2 "machine_known" machine_known required, 3 "repository_root" repository_root required]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct WorktreeSessionUse {
-    pub directory: String,
+    pub directory: SavedPath,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_at: Option<String>,
     pub profile_id: String,

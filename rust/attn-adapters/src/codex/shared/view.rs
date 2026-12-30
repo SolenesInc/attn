@@ -871,7 +871,9 @@ impl CodexShared {
             return dir;
         }
         let shown = self.host.sessions().get(session).await;
-        shown.map_or_else(String::new, |shown| shown.directory)
+        shown.map_or_else(String::new, |shown| {
+            shown.directory.into_unverified_string()
+        })
     }
 
     pub(in crate::codex) async fn load_config(

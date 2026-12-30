@@ -100,7 +100,9 @@ impl Chat {
         let home = config::user_home_dir().unwrap_or_default();
         let host = self.host();
         let session = host.sessions().get(&self.id).await;
-        let cwd = session.map(|session| session.directory).unwrap_or_default();
+        let cwd = session
+            .map(|session| session.directory.into_unverified_string())
+            .unwrap_or_default();
         let input = passed_to(call).as_bytes();
         let mut used = ToolUse::default();
         if call.tool == ToolKind::EDIT {

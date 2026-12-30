@@ -39,7 +39,7 @@ func TestAWorktreeLaunchCutShortAfterItsCheckoutAdoptsTheWorktreeAfterTheRestart
 	})
 	hello.Release()
 	resumed := testworld.AwaitSession(app, id, func(x protocol.Session) bool { return x.Launch == nil })
-	if resumed.Directory != path {
+	if string(resumed.Directory) != path {
 		t.Errorf("the resumed session runs in %s, want the adopted worktree %s", resumed.Directory, path)
 	}
 	if run := s.Launched(id); run.Cwd != path {
@@ -77,7 +77,7 @@ func TestAWorktreeLaunchResumedAfterARestartWaitsForItsProviderAndTakesTheWorktr
 	})
 	hello.Release()
 	resumed := testworld.AwaitSession(app, id, func(x protocol.Session) bool { return x.Launch == nil })
-	if resumed.Directory != path {
+	if string(resumed.Directory) != path {
 		t.Errorf("the resumed session runs in %s, want the worktree plug made at %s", resumed.Directory, path)
 	}
 	if run := s.Launched(id); run.Cwd != path {
@@ -104,7 +104,7 @@ func TestAWorktreeLaunchCutShortAfterItsProviderMadeTheWorktreeStillAsksThatProv
 	s.Start()
 	app = s.App()
 	resumed := testworld.AwaitSessionFromConnect(app, id, func(x protocol.Session) bool { return x.Launch == nil })
-	if resumed.Directory != path {
+	if string(resumed.Directory) != path {
 		t.Fatalf("the resumed session runs in %s, want the worktree plug made at %s", resumed.Directory, path)
 	}
 	closeSession(t, s.Client(), id, "done for now")

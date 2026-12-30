@@ -864,7 +864,7 @@ impl Daemon {
             id: req.msg.id.clone(),
             label: self.spawn_shown_label(req).await,
             agent: req.agent.clone(),
-            directory: req.cwd.clone(),
+            directory: req.cwd.clone().into(),
             state,
             state_since,
             state_updated_at,
@@ -1334,7 +1334,7 @@ impl Daemon {
             Ok(found) if found.main_repo != found.repo_root => {
                 (found.main_repo.clone(), found.main_repo)
             }
-            Ok(found) => (found.cwd, found.repo_root),
+            Ok(found) => (found.cwd.into_unverified_string(), found.repo_root),
         }
     }
 

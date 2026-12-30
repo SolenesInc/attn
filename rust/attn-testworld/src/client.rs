@@ -76,7 +76,7 @@ impl Client {
         self.send(&SetSessionResumeIDMessage {
             id: terminal.into(),
             resume_session_id: transcript.conversation.clone(),
-            transcript_path: Some(transcript.path.clone()),
+            transcript_path: Some(transcript.path.clone().into()),
             ..SetSessionResumeIDMessage::new()
         });
     }

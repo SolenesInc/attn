@@ -463,7 +463,7 @@ impl Daemon {
         {
             "~".into()
         } else {
-            caller.directory.clone()
+            caller.directory.as_unverified_str().into()
         };
         let session = Uuid::new_v4().to_string();
         let spawn = SpawnSessionMessage {

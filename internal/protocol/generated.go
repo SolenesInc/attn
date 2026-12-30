@@ -5483,7 +5483,7 @@ type CheckoutInspectMessage struct {
 	Cmd string `json:"cmd"`
 
 	// Cwd corresponds to the JSON schema field "cwd".
-	Cwd string `json:"cwd"`
+	Cwd SavedPath `json:"cwd"`
 
 	// Directories corresponds to the JSON schema field "directories".
 	Directories []string `json:"directories,omitempty,omitzero"`
@@ -5506,7 +5506,7 @@ type CheckoutInspection struct {
 	Branch string `json:"branch"`
 
 	// Cwd corresponds to the JSON schema field "cwd".
-	Cwd string `json:"cwd"`
+	Cwd SavedPath `json:"cwd"`
 
 	// Directories corresponds to the JSON schema field "directories".
 	Directories []CheckoutDirectory `json:"directories"`
@@ -7425,7 +7425,7 @@ type DelegationOperation struct {
 	CreatedAt string `json:"created_at"`
 
 	// Directory corresponds to the JSON schema field "directory".
-	Directory *string `json:"directory,omitempty,omitzero"`
+	Directory *SavedPath `json:"directory,omitempty,omitzero"`
 
 	// Error corresponds to the JSON schema field "error".
 	Error *string `json:"error,omitempty,omitzero"`
@@ -12256,7 +12256,7 @@ type ListedSession struct {
 	DelegationRole *SessionDelegationRole `json:"delegation_role,omitempty,omitzero"`
 
 	// Directory corresponds to the JSON schema field "directory".
-	Directory string `json:"directory"`
+	Directory SavedPath `json:"directory"`
 
 	// Dispatcher corresponds to the JSON schema field "dispatcher".
 	Dispatcher *ActorView `json:"dispatcher,omitempty,omitzero"`
@@ -16685,7 +16685,7 @@ type ReopenTarget struct {
 	Conversation string `json:"conversation"`
 
 	// Cwd corresponds to the JSON schema field "cwd".
-	Cwd string `json:"cwd"`
+	Cwd SavedPath `json:"cwd"`
 
 	// Kind corresponds to the JSON schema field "kind".
 	Kind SessionKind `json:"kind"`
@@ -18108,6 +18108,8 @@ type RuntimeRespawnedMessage struct {
 	ID TerminalID `json:"id"`
 }
 
+type SavedPath string
+
 type SavedWorktree struct {
 	// Branch corresponds to the JSON schema field "branch".
 	Branch string `json:"branch"`
@@ -18728,7 +18730,7 @@ type SeedContinuation struct {
 	Branch *string `json:"branch,omitempty,omitzero"`
 
 	// Cwd corresponds to the JSON schema field "cwd".
-	Cwd string `json:"cwd"`
+	Cwd SavedPath `json:"cwd"`
 
 	// DirectoryState corresponds to the JSON schema field "directory_state".
 	DirectoryState string `json:"directory_state"`
@@ -18753,7 +18755,7 @@ type SeedContinuation struct {
 	PlacementReason *string `json:"placement_reason,omitempty,omitzero"`
 
 	// RepositoryRoot corresponds to the JSON schema field "repository_root".
-	RepositoryRoot *string `json:"repository_root,omitempty,omitzero"`
+	RepositoryRoot *SavedPath `json:"repository_root,omitempty,omitzero"`
 
 	// RepositorySubdir corresponds to the JSON schema field "repository_subdir".
 	RepositorySubdir *string `json:"repository_subdir,omitempty,omitzero"`
@@ -20321,7 +20323,7 @@ type Session struct {
 	DelegationRole *SessionDelegationRole `json:"delegation_role,omitempty,omitzero"`
 
 	// Directory corresponds to the JSON schema field "directory".
-	Directory string `json:"directory"`
+	Directory SavedPath `json:"directory"`
 
 	// Dispatcher corresponds to the JSON schema field "dispatcher".
 	Dispatcher *ActorView `json:"dispatcher,omitempty,omitzero"`
@@ -20657,7 +20659,7 @@ type SessionInstructionsResult struct {
 	TranscriptFingerprint string `json:"transcript_fingerprint"`
 
 	// TranscriptPath corresponds to the JSON schema field "transcript_path".
-	TranscriptPath string `json:"transcript_path"`
+	TranscriptPath SavedPath `json:"transcript_path"`
 }
 
 type SessionKind string
@@ -20667,7 +20669,7 @@ const SessionKindTerminal SessionKind = "terminal"
 
 type SessionLaunch struct {
 	// Cwd corresponds to the JSON schema field "cwd".
-	Cwd *string `json:"cwd,omitempty,omitzero"`
+	Cwd *SavedPath `json:"cwd,omitempty,omitzero"`
 
 	// MadeWorktree corresponds to the JSON schema field "made_worktree".
 	MadeWorktree *string `json:"made_worktree,omitempty,omitzero"`
@@ -20703,7 +20705,7 @@ type SessionLedgerEntry struct {
 	ConversationPinnedAt *string `json:"conversation_pinned_at,omitempty,omitzero"`
 
 	// Directory corresponds to the JSON schema field "directory".
-	Directory string `json:"directory"`
+	Directory SavedPath `json:"directory"`
 
 	// Hidden corresponds to the JSON schema field "hidden".
 	Hidden *bool `json:"hidden,omitempty,omitzero"`
@@ -21708,7 +21710,7 @@ type SetSessionResumeIDMessage struct {
 	Source *string `json:"source,omitempty,omitzero"`
 
 	// TranscriptPath corresponds to the JSON schema field "transcript_path".
-	TranscriptPath *string `json:"transcript_path,omitempty,omitzero"`
+	TranscriptPath *SavedPath `json:"transcript_path,omitempty,omitzero"`
 }
 
 type SetSessionRoutingMessage struct {
@@ -22312,7 +22314,7 @@ type StopMessage struct {
 	ScheduledWork *int `json:"scheduled_work,omitempty,omitzero"`
 
 	// TranscriptPath corresponds to the JSON schema field "transcript_path".
-	TranscriptPath string `json:"transcript_path"`
+	TranscriptPath SavedPath `json:"transcript_path"`
 }
 
 type StoredDocument struct {
@@ -24525,7 +24527,7 @@ type WorktreeListResultEvent struct {
 
 type WorktreeLiveSession struct {
 	// Directory corresponds to the JSON schema field "directory".
-	Directory string `json:"directory"`
+	Directory SavedPath `json:"directory"`
 
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
@@ -24812,18 +24814,18 @@ type WorktreeSeedExecution struct {
 	Branch string `json:"branch"`
 
 	// Cwd corresponds to the JSON schema field "cwd".
-	Cwd string `json:"cwd"`
+	Cwd SavedPath `json:"cwd"`
 
 	// MachineKnown corresponds to the JSON schema field "machine_known".
 	MachineKnown bool `json:"machine_known"`
 
 	// RepositoryRoot corresponds to the JSON schema field "repository_root".
-	RepositoryRoot string `json:"repository_root"`
+	RepositoryRoot SavedPath `json:"repository_root"`
 }
 
 type WorktreeSessionUse struct {
 	// Directory corresponds to the JSON schema field "directory".
-	Directory string `json:"directory"`
+	Directory SavedPath `json:"directory"`
 
 	// LastAt corresponds to the JSON schema field "last_at".
 	LastAt *string `json:"last_at,omitempty,omitzero"`

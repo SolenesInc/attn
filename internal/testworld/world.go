@@ -558,7 +558,7 @@ func (w *World) LogDaemonTail() {
 }
 
 func (w *World) InjectSession(id, label, dir string, agent protocol.SessionAgent, profileID ...string) error {
-	session := protocol.Session{ID: protocol.SessionID(id), Label: label, Directory: dir, Agent: agent, State: protocol.SessionStateLaunching}
+	session := protocol.Session{ID: protocol.SessionID(id), Label: label, Directory: protocol.SavedPath(dir), Agent: agent, State: protocol.SessionStateLaunching}
 	if len(profileID) != 0 {
 		session.ProfileID = profileID[0]
 	}
@@ -567,22 +567,22 @@ func (w *World) InjectSession(id, label, dir string, agent protocol.SessionAgent
 
 // InjectChat registers a session that is a chat, which has no terminal.
 func (w *World) InjectChat(id, label, dir string, agent protocol.SessionAgent) error {
-	return w.inject(protocol.Session{ID: protocol.SessionID(id), Label: label, Directory: dir, Agent: agent, Kind: protocol.SessionKindChat, State: protocol.SessionStateLaunching})
+	return w.inject(protocol.Session{ID: protocol.SessionID(id), Label: label, Directory: protocol.SavedPath(dir), Agent: agent, Kind: protocol.SessionKindChat, State: protocol.SessionStateLaunching})
 }
 
 // InjectSessionOn registers a placed session whose terminal runs on the outpost host.
 func (w *World) InjectSessionOn(host, id, label, dir string, agent protocol.SessionAgent) error {
-	return w.inject(protocol.Session{ID: protocol.SessionID(id), Label: label, Directory: dir, Agent: agent, State: protocol.SessionStateLaunching, Host: protocol.Ptr(host)})
+	return w.inject(protocol.Session{ID: protocol.SessionID(id), Label: label, Directory: protocol.SavedPath(dir), Agent: agent, State: protocol.SessionStateLaunching, Host: protocol.Ptr(host)})
 }
 
 func (w *World) InjectCrewSession(id, label, dir, member string) error {
-	return w.inject(protocol.Session{ID: protocol.SessionID(id), Label: label, Directory: dir, Agent: "claude", State: protocol.SessionStateLaunching, CrewMember: protocol.Ptr(member)})
+	return w.inject(protocol.Session{ID: protocol.SessionID(id), Label: label, Directory: protocol.SavedPath(dir), Agent: "claude", State: protocol.SessionStateLaunching, CrewMember: protocol.Ptr(member)})
 }
 
 // InjectUnplacedSession registers a session no pane places, so reports under its id route as an unplaced terminal's.
 func (w *World) InjectUnplacedSession(id, label, dir string, agent protocol.SessionAgent) error {
 	return w.send(protocol.InjectTestSessionMessage{Cmd: protocol.CmdInjectTestSession, Unplaced: protocol.Ptr(true),
-		Session: protocol.Session{ID: protocol.SessionID(id), Label: label, Directory: dir, Agent: agent, State: protocol.SessionStateLaunching}})
+		Session: protocol.Session{ID: protocol.SessionID(id), Label: label, Directory: protocol.SavedPath(dir), Agent: agent, State: protocol.SessionStateLaunching}})
 }
 
 func (w *World) inject(session protocol.Session) error {

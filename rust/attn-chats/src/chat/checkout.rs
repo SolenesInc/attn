@@ -97,7 +97,9 @@ impl Chat {
 
     async fn works_in(&self) -> String {
         let session = self.host().sessions().get(&self.id).await;
-        session.map(|session| session.directory).unwrap_or_default()
+        session
+            .map(|session| session.directory.into_unverified_string())
+            .unwrap_or_default()
     }
 
     async fn checkout(&self, ctx: &CancelCtx) -> Result<String, Error> {
@@ -113,7 +115,9 @@ impl Chat {
             {
                 continue;
             }
-            let theirs = Client.repo_root(ctx, &other.directory).await;
+            let theirs = Client
+                .repo_root(ctx, other.directory.as_unverified_str())
+                .await;
             if theirs.is_ok_and(|theirs| theirs == root) {
                 return Err(SHARED.into());
             }

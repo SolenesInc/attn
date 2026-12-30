@@ -39,7 +39,7 @@ fn snapshot(session: &Session, captured_at: String) -> Execution {
     let said = |text: &Option<String>| text.as_deref().unwrap_or_default().trim().to_string();
     Execution {
         session_id: session.id.trim().into(),
-        cwd: session.directory.trim().into(),
+        cwd: session.directory.trimmed().into_unverified_string(),
         agent: session.agent.trim().into(),
         captured_at,
         branch: said(&session.branch),

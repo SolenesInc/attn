@@ -120,7 +120,7 @@ impl Monitor {
         let session = Session {
             id: locked.session.clone(),
             agent: locked.agent.clone(),
-            directory: locked.directory.clone(),
+            directory: locked.directory.clone().into(),
             profile_id: locked.profile.clone(),
             ..Session::default()
         };

@@ -266,7 +266,7 @@ impl Daemon {
                 protection.ctx(),
                 &session.id,
                 deref(&session.host),
-                &session.directory,
+                session.directory.as_unverified_str(),
             )
             .await?;
         let (mut msg, policy) = stored_intent_spawn(&session, intent, start, cols, rows);
@@ -510,7 +510,7 @@ impl Daemon {
         }
         let mut options = SpawnOptions {
             id: terminal,
-            cwd: session.directory.clone(),
+            cwd: session.directory.as_unverified_str().into(),
             label: session.label.clone(),
             cols: recorded.cols.map_or(DEFAULT_COLS, |cols| cols as u16),
             rows: recorded.rows.map_or(DEFAULT_ROWS, |rows| rows as u16),

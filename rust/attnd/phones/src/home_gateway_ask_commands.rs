@@ -87,7 +87,7 @@ impl Daemon {
             let host = opened.host.unwrap_or_default();
             let machine = self.machine_names_by_host().await.remove(&host);
             result.machine = Some(machine.unwrap_or_default());
-            result.path = Some(opened.directory);
+            result.path = Some(opened.directory.into_unverified_string());
         }
         let _ = conn.send(&result).await;
     }

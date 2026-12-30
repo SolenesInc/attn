@@ -43,7 +43,7 @@ func TestDelegationAndTerminalOpenDefaultToTheCallersMachineAndDelegatedSeedsHol
 	if protocol.Deref(session.Host) != pair.Host {
 		t.Fatalf("terminal open host = %q; want caller's %q", protocol.Deref(session.Host), pair.Host)
 	}
-	if session.Directory != outpost.Path("source") {
+	if string(session.Directory) != outpost.Path("source") {
 		t.Fatalf("default shell cwd=%s, want caller cwd=%s", session.Directory, outpost.Path("source"))
 	}
 	forcedHome := outpost.Run(testworld.Invocation{Terminal: pair.App.Terminal(source), Args: []string{"terminal", "open", "--host", "home", "--json"}})

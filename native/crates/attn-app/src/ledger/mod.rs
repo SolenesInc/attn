@@ -677,7 +677,7 @@ pub(crate) fn rows(state: &State) -> Vec<Row<'_>> {
     ledger
         .entries()
         .iter()
-        .filter(|e| query::matches_dir(&e.directory, &parsed.dir))
+        .filter(|e| query::matches_dir(e.directory.as_unverified_str(), &parsed.dir))
         .filter(|e| {
             let short = attn_protocol::session_id::short(&e.id);
             query::matches_words(
@@ -687,7 +687,7 @@ pub(crate) fn rows(state: &State) -> Vec<Row<'_>> {
                     &short,
                     &e.agent,
                     e.branch.as_deref().unwrap_or_default(),
-                    &e.directory,
+                    e.directory.as_unverified_str(),
                     &e.profile_name,
                 ],
                 &parsed.words,
@@ -849,7 +849,7 @@ pub(crate) fn run(state: &mut State, id: &str, verb: Verb, tx: &mut Tx) {
             crate::sidebar::open_agent(state, &entry.id, tx);
         }
         Verb::Seed { id, .. } => open_seed(state, id, tx),
-        Verb::ShowWorktree => show_worktree(state, entry.directory, tx),
+        Verb::ShowWorktree => show_worktree(state, entry.directory.into_unverified_string(), tx),
         Verb::Keep(keep) => keep_conversation(state, entry.id, keep, tx),
         Verb::CloseSession => crate::sidebar::session_menu::close_session(state, &entry.id, tx),
         Verb::Reopen(action) => {

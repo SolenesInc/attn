@@ -136,7 +136,7 @@ pub(super) fn bot_session(id: &str, bot_id: &str, name: &str, state: &str) -> Se
         agent: "claude".into(),
         kind: "chat".into(),
         bot: Some(bot_id.into()),
-        directory: format!("/notebook/bots/{bot_id}"),
+        directory: format!("/notebook/bots/{bot_id}").into(),
         profile_id: "work".into(),
         state: state.into(),
         ..Session::default()

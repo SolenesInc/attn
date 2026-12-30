@@ -1382,7 +1382,7 @@ func TestHomeMovePreflightRefusesNamingTheCauseAndHoldsAFixShellUntilTheCheckPas
 			t.Fatalf("the shell the linger check holds has a tile")
 		}
 		pair.App.AwaitTerminalScreen(string(binding.TerminalID), fix)
-		if sessions, err := home.Client().Query(""); err != nil || !slices.ContainsFunc(sessions, func(s protocol.Session) bool { return string(s.ID) == shell && s.Directory == outpost.UserHome }) {
+		if sessions, err := home.Client().Query(""); err != nil || !slices.ContainsFunc(sessions, func(s protocol.Session) bool { return string(s.ID) == shell && string(s.Directory) == outpost.UserHome }) {
 			t.Fatalf("the fix shell did not open in the target's home %s (%v)", outpost.UserHome, err)
 		}
 

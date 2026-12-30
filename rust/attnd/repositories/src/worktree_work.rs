@@ -171,11 +171,14 @@ impl Daemon {
             work.uses.push(SessionUse {
                 last_at: at(&used.last_at),
                 profile: used.profile_id,
-                directory: used.directory,
+                directory: used.directory.into_unverified_string(),
             });
         }
         for session in answer.live_sessions {
-            let live_here = saved_here(&session.directory, "the home answers for this machine");
+            let live_here = saved_here(
+                session.directory.as_unverified_str(),
+                "the home answers for this machine",
+            );
             let directory = normalized(live_here).await;
             if !directory.is_empty() {
                 work.live.push(LiveSession {
@@ -188,8 +191,9 @@ impl Daemon {
         for execution in answer.seed_executions {
             let here = execution.machine_known;
             work.executions.push(NormalizedExecution {
-                cwd: normalized_on(here, &execution.cwd).await,
-                repository_root: normalized_on(here, &execution.repository_root).await,
+                cwd: normalized_on(here, execution.cwd.as_unverified_str()).await,
+                repository_root: normalized_on(here, execution.repository_root.as_unverified_str())
+                    .await,
                 branch: execution.branch.trim().into(),
             });
         }
@@ -205,7 +209,7 @@ impl Daemon {
             .into_iter()
             .filter(|of| !of.directory.is_empty() && self.same_machine(&of.host, target));
         let session_uses = uses.map(|of| WorktreeSessionUse {
-            directory: of.directory,
+            directory: of.directory.into(),
             last_at: of.last_at.map(rfc3339_nano),
             profile_id: of.profile,
         });
@@ -228,8 +232,8 @@ impl Daemon {
         });
         let executions = self.seed_executions(target).await?.into_iter();
         let seed_executions = executions.map(|of| WorktreeSeedExecution {
-            cwd: of.execution.cwd,
-            repository_root: of.execution.repository_root,
+            cwd: of.execution.cwd.into(),
+            repository_root: of.execution.repository_root.into(),
             branch: of.execution.branch,
             machine_known: of.machine_known,
         });

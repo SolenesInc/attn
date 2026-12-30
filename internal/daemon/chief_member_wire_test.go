@@ -179,7 +179,7 @@ func TestAnOnboardingChiefTakesTheNameItAgreesOnAndItsHomeFollowsAtItsNextSessio
 	}
 	awake := chiefOfRoster(t, crewRoster(t, cli))
 	session := queriedSession(t, cli, string(day))
-	if awake.Name != "Alfred" || awake.HomeDir != fresh.HomeDir || session.Label != "Alfred" || session.Directory != fresh.HomeDir {
+	if awake.Name != "Alfred" || awake.HomeDir != fresh.HomeDir || session.Label != "Alfred" || string(session.Directory) != fresh.HomeDir {
 		t.Fatalf("while awake, Alfred = %+v in session %+v; want the new name and the home its session works from", awake, session)
 	}
 	crewHandoff(t, cli, string(day), "Onboarding: named Alfred; delegation roles are next.", false)
@@ -194,7 +194,7 @@ func TestAnOnboardingChiefTakesTheNameItAgreesOnAndItsHomeFollowsAtItsNextSessio
 	if _, err := os.Stat(fresh.HomeDir); !os.IsNotExist(err) {
 		t.Fatalf("the Chief's old home folder remains: %v", err)
 	}
-	if session := queriedSession(t, cli, string(woken.SessionID)); session.Directory != home {
+	if session := queriedSession(t, cli, string(woken.SessionID)); string(session.Directory) != home {
 		t.Fatalf("Alfred's next day launched in %s, want %s", session.Directory, home)
 	}
 	guidance := launchGuidance(t, w, next)
@@ -341,7 +341,7 @@ func TestChiefSetupPicksTheProfilesNotebookFolderAndMovesTheChiefsHomeThere(t *t
 	}
 	woken := startCrew(t, cli, "chief", "")
 	w.Launched(string(woken.SessionID))
-	if session := queriedSession(t, cli, string(woken.SessionID)); session.Directory != home {
+	if session := queriedSession(t, cli, string(woken.SessionID)); string(session.Directory) != home {
 		t.Fatalf("the Chief woke in %s, want its home in the picked Notebook, %s", session.Directory, home)
 	}
 

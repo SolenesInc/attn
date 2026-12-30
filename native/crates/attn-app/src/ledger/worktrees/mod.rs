@@ -368,7 +368,8 @@ pub(crate) fn live_sessions(state: &State, path: &str) -> Vec<LiveSession> {
         .iter()
         .filter(|s| {
             is_profile_session_here(state, s)
-                && (s.directory == path || s.directory.starts_with(&inside))
+                && (s.directory.as_unverified_str() == path
+                    || s.directory.as_unverified_str().starts_with(&inside))
         })
         .map(|s| LiveSession {
             id: s.id.clone(),

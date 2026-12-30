@@ -146,7 +146,7 @@ impl Daemon {
             .session(session)
             .await
         {
-            if filepath::clean(&existing.directory) != worktree
+            if filepath::clean(existing.directory.as_unverified_str()) != worktree
                 || existing.agent != request.launch.agent
             {
                 return Err("persisted session does not match automation snapshot".into());

@@ -576,7 +576,7 @@ fn tile_root(state: &State) -> Option<String> {
     if session.host.as_deref().is_some_and(|h| !h.is_empty()) {
         return None;
     }
-    let directory = session.directory.trim().to_owned();
+    let directory = session.directory.trimmed().into_unverified_string();
     (!directory.is_empty() && Some(&directory) != notebook_root(state).as_ref())
         .then_some(directory)
 }

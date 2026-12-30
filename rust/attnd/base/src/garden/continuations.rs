@@ -102,13 +102,13 @@ impl From<Continuation> for SeedContinuation {
             handover_placement: from.placement.into(),
             outpost: some_text(&from.outpost),
             native_conversation_id: some_text(&from.resume),
-            repository_root: some_text(execution.repository_root.trim()),
+            repository_root: some_text(execution.repository_root.trim()).map(Into::into),
             repository_subdir: some_text(execution.repository_subdir.trim()),
             branch: some_text(execution.branch.trim()),
             resume_reason: some_text(from.resume_reason.trim()),
             placement_reason: some_text(from.placement_reason.trim()),
             agent: execution.agent,
-            cwd: execution.cwd,
+            cwd: execution.cwd.into(),
         }
     }
 }

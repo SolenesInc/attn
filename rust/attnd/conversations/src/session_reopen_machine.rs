@@ -7,9 +7,10 @@ use attn_git::checkout::Verdict;
 use attn_git::checkout_coordinator::{CheckoutKey, LeaseKind, UNFINISHED_CHECKOUT};
 use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_git::{Error, Result};
+use attn_harness::harness::DirMissing;
 use attn_protocol::{
-    CheckoutInspectMessage, CheckoutInspection, ReopenInspectMessage, ReopenInspection,
-    ReopenTarget, ReopenWorktreeMessage, ReopenWorktreeResult,
+    CheckoutInspectMessage, CheckoutInspection, PathPresence, ReopenInspectMessage,
+    ReopenInspection, ReopenTarget, ReopenWorktreeMessage, ReopenWorktreeResult, SavedPath,
 };
 use attn_rt::{CancelCtx, pausepoint};
 
@@ -68,7 +69,7 @@ impl Daemon {
             execution: Execution {
                 session_id: target.session_id.clone(),
                 machine: Some(self.store.machine_id().into()),
-                cwd: target.cwd.clone(),
+                cwd: target.cwd.as_unverified_str().into(),
                 agent: target.agent.clone(),
                 branch: target.branch.clone(),
                 repository_root: target.repository.clone(),
@@ -107,7 +108,7 @@ impl Daemon {
     ) -> Result<SessionReopenVerdict> {
         let mut verdict = self.machine_reopen_verdict(target);
         verdict.branch_merged = branch_merged;
-        let cwd = &target.cwd;
+        let cwd = target.cwd.as_unverified_str();
         if !cwd.trim().is_empty() {
             let checkouts = &self.repositories.checkouts;
             if checkouts.covering_restore(cwd).await.is_some() {
@@ -116,7 +117,7 @@ impl Daemon {
                 return Ok(verdict);
             }
             let asked = CheckoutInspectMessage {
-                cwd: cwd.clone(),
+                cwd: target.cwd.clone(),
                 ..CheckoutInspectMessage::new()
             };
             let directory = Verdict::decide(self.inspect_checkout(ctx, asked).await);
@@ -152,11 +153,15 @@ impl Daemon {
         has_launch_intent: bool,
     ) {
         verdict.directory_state = DIRECTORY_MISSING.into();
-        verdict.directory = Verdict::decide(Ok(CheckoutInspection {
-            cwd: cwd.into(),
-            ..CheckoutInspection::default()
-        }));
-        let conversation = self.reopen_conversation(verdict, true, has_launch_intent);
+        verdict.directory = Verdict::decide(Ok(CheckoutInspection::new(
+            SavedPath::new(cwd),
+            PathPresence::Missing,
+        )));
+        let conversation = self.reopen_conversation(
+            verdict,
+            DirMissing::PendingWorktreeRestore,
+            has_launch_intent,
+        );
         if let Err(why) = conversation.await {
             verdict.reason = why;
             return;
@@ -197,15 +202,16 @@ impl Daemon {
         let (target, checkouts) = (&msg.target, &self.repositories.checkouts);
         let (id, action) = (&target.session_id, &msg.action);
         loop {
-            let named = CheckoutKey::of(&target.cwd, &target.repository, &target.branch);
+            let target_cwd = target.cwd.as_unverified_str();
+            let named = CheckoutKey::of(target_cwd, &target.repository, &target.branch);
             let key = CheckoutKey::default().merged(named).await;
-            let shared = self.shared_checkout_key(ctx, &target.cwd).await;
+            let shared = self.shared_checkout_key(ctx, target_cwd).await;
             checkouts
                 .await_restore(ctx, key.merged(shared).await)
                 .await?;
             let decided = self.decide_reopen_here(ctx, target, true, false).await?;
             if !decided.pending.is_empty() {
-                if checkouts.covering_restore(&target.cwd).await.is_some() {
+                if checkouts.covering_restore(target_cwd).await.is_some() {
                     continue;
                 }
                 return Err(Error::new(decided.pending).into());
@@ -236,7 +242,7 @@ impl Daemon {
     ) -> Returned<ReopenWorktreeResult> {
         let (ctx, target) = (protection.ctx(), &msg.target);
         let already_there = || ReopenWorktreeResult {
-            cwd: target.cwd.clone(),
+            cwd: target.cwd.as_unverified_str().into(),
             ..ReopenWorktreeResult::default()
         };
         let id = &target.session_id;
@@ -250,7 +256,8 @@ impl Daemon {
         };
         let mut verdict = self.machine_reopen_verdict(target);
         verdict.recreate_path = decided.recreate_path;
-        verdict.execution.repository_subdir = subdir_within(&verdict.recreate_path, &target.cwd);
+        verdict.execution.repository_subdir =
+            subdir_within(&verdict.recreate_path, target.cwd.as_unverified_str());
         let had_saved = decided.saved.is_some();
         let saved_at = decided.saved.map(|row| row.path);
         let root = &saved_at.unwrap_or_else(|| verdict.recreate_path.clone());
@@ -263,8 +270,12 @@ impl Daemon {
         let checkouts = &self.repositories.checkouts;
         let claimed = checkouts.acquire_exclusive(ctx, key, LeaseKind::Restoring);
         let mut lease = claimed.await?;
-        self.require_finished_checkout_claimed(&target.cwd).await?;
-        let cwd = saved_here(&target.cwd, "the home asked the machine of the session");
+        self.require_finished_checkout_claimed(target.cwd.as_unverified_str())
+            .await?;
+        let cwd = saved_here(
+            target.cwd.as_unverified_str(),
+            "the home asked the machine of the session",
+        );
         if Verdict::local(cwd).await.present() {
             return Ok(already_there());
         }
@@ -319,7 +330,7 @@ impl Daemon {
         let cwd = reopen_directory_inside_worktree(&path, &verdict.execution, root_allowed);
         verdict.execution.cwd = cwd.await?;
         let cwd = saved_here(&verdict.execution.cwd, "this machine just put it back");
-        let missing = Verdict::local(cwd).await.missing();
+        let missing = DirMissing::from_verdict(&Verdict::local(cwd).await);
         if let Err(why) = self.reopen_conversation(&mut verdict, missing, true).await {
             let failed = format!("cannot reopen after restoring the worktree: {why}");
             return Err(Error::new(failed).into());

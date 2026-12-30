@@ -78,7 +78,7 @@ fn working(id: &str) -> SessionStateChangedMessage {
         session: Session {
             id: format!("s-{id}"),
             label: format!("Agent {id}"),
-            directory: format!("/work/{id}"),
+            directory: format!("/work/{id}").into(),
             profile_id: "work".into(),
             agent: "claude".into(),
             state: "working".into(),

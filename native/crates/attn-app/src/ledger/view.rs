@@ -405,7 +405,7 @@ fn meta(state: &State, r: &Row<'_>) -> Vec<(String, bool)> {
     if !profile.is_empty() {
         meta.push((profile, false));
     }
-    meta.push((query::short_path(&entry.directory), true));
+    meta.push((query::short_path(entry.directory.as_unverified_str()), true));
     if let Some(branch) = entry.branch.as_deref().filter(|b| !b.is_empty()) {
         meta.push((branch.to_owned(), false));
     }
@@ -725,15 +725,15 @@ fn directory_field(
     copied: Option<&str>,
     t: &Tokens,
 ) -> Facts {
-    let directory = entry.directory.clone();
-    let copied = copied == Some(entry.directory.as_str());
+    let directory = entry.directory.as_unverified_str().to_owned();
+    let copied = copied == Some(entry.directory.as_unverified_str());
     facts.control(
         "ledger.inspector.directory",
         "Directory",
         lines(
             std::iter::once(copy_path(
                 "ledger.inspector.directory.copy",
-                &query::tilde_path(&entry.directory),
+                &query::tilde_path(entry.directory.as_unverified_str()),
                 copied,
                 t,
                 move |state: &mut State, tx: &mut Tx| super::copy(state, directory.clone(), tx),
@@ -960,8 +960,13 @@ fn tab_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     let chosen = {
         let rows = super::rows(state);
-        super::selected(state, &rows)
-            .map(|r| (r.entry.id.clone(), r.verbs.len(), r.entry.directory.clone()))
+        super::selected(state, &rows).map(|r| {
+            (
+                r.entry.id.clone(),
+                r.verbs.len(),
+                r.entry.directory.as_unverified_str().to_owned(),
+            )
+        })
     };
     match &ev.key {
         Key::Down => super::step(state, 1),

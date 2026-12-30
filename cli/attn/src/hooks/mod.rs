@@ -225,7 +225,7 @@ impl Hook<'_> {
         }
         let mut message = StopMessage::new();
         message.id.clone_from(&id);
-        message.transcript_path = text(input.field("transcript_path"));
+        message.transcript_path = text(input.field("transcript_path")).into();
         let scheduled: usize = HARNESSES.iter().map(|h| h.scheduled_work(&input)).sum();
         message.scheduled_work = i64::try_from(scheduled).ok();
         let running: Vec<BackgroundTask> = HARNESSES
@@ -249,7 +249,7 @@ impl Hook<'_> {
         let mut message = SetSessionResumeIDMessage::new();
         message.id = id.to_string();
         message.resume_session_id = session.to_string();
-        message.transcript_path = Some(transcript.to_string());
+        message.transcript_path = Some(transcript.into());
         message.source = non_blank(text(input.field("source")).trim());
         let lifecycle = (self.getenv)("ATTN_RUNTIME_LIFECYCLE");
         if !lifecycle.is_empty() {

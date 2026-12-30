@@ -70,7 +70,7 @@ func TestLiveAgentsKeepTheirStateAndSnoozeAcrossADaemonRestartAndBreakThroughItW
 	}
 	for _, x := range app.Initial.Sessions {
 		if w, ok := want[string(x.ID)]; ok && x.State != w {
-			t.Errorf("%s came back %s, want the %s its live agent is still in", filepath.Base(x.Directory), x.State, w)
+			t.Errorf("%s came back %s, want the %s its live agent is still in", filepath.Base(string(x.Directory)), x.State, w)
 		}
 		delete(want, string(x.ID))
 	}

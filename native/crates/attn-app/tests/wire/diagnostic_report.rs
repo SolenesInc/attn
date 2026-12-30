@@ -54,7 +54,7 @@ fn session(n: u8) -> Session {
     Session {
         id: format!("s{n}"),
         label: format!("session {n}"),
-        directory: format!("/home/me/project-{n}"),
+        directory: format!("/home/me/project-{n}").into(),
         profile_id: "work".into(),
         ..Session::default()
     }

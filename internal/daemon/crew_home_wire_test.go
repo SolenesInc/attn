@@ -107,7 +107,7 @@ func TestCreatedMembersLiveInTheirProfilesNotebook(t *testing.T) {
 	}
 	wake := startCrew(t, cli, "Keel", "")
 	w.Launched(string(wake.SessionID))
-	if session := queriedSession(t, cli, string(wake.SessionID)); session.Directory != keel.HomeDir {
+	if session := queriedSession(t, cli, string(wake.SessionID)); string(session.Directory) != keel.HomeDir {
 		t.Fatalf("launch directory: %s", session.Directory)
 	}
 
@@ -263,7 +263,7 @@ func TestAHomeMovedAwayIsRepointedAndStartsThere(t *testing.T) {
 	if !wake.AlreadyInSession || string(wake.SessionID) != day.SessionID {
 		t.Fatalf("wake after the resume = %+v, want Keel awake in the resumed session %s", wake, day.SessionID)
 	}
-	if session := queriedSession(t, cli, string(wake.SessionID)); session.Directory != movedNotes {
+	if session := queriedSession(t, cli, string(wake.SessionID)); string(session.Directory) != movedNotes {
 		t.Fatalf("launch directory after the repoint: %s", session.Directory)
 	}
 	prime, err := cli.CrewPrime(wake.SessionID)

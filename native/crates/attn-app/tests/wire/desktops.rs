@@ -29,7 +29,7 @@ fn session(id: &str) -> Session {
     Session {
         id: format!("s-{id}"),
         label: format!("Agent {id}"),
-        directory: format!("/work/{id}"),
+        directory: format!("/work/{id}").into(),
         profile_id: "work".into(),
         state: "idle".into(),
         ..Session::default()

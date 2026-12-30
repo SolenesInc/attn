@@ -46,7 +46,7 @@ fn shell(id: &str, host: Option<&str>) -> Session {
         label: id.into(),
         agent: "shell".into(),
         state: "idle".into(),
-        directory: format!("/tmp/{id}"),
+        directory: format!("/tmp/{id}").into(),
         host: host.map(str::to_owned),
         profile_id: "work".into(),
         ..Session::default()

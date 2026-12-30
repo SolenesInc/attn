@@ -343,7 +343,7 @@ func (c *Client) ObserveAgentConversation(id protocol.TerminalID, nativeID, tran
 		ResumeSessionID: nativeID,
 	}
 	if strings.TrimSpace(transcriptPath) != "" {
-		msg.TranscriptPath = protocol.Ptr(transcriptPath)
+		msg.TranscriptPath = protocol.Ptr(protocol.SavedPath(transcriptPath))
 	}
 	if strings.TrimSpace(source) != "" {
 		msg.Source = protocol.Ptr(source)
@@ -582,7 +582,7 @@ func (c *Client) SendStop(id protocol.TerminalID, transcriptPath string, facts S
 	msg := protocol.StopMessage{
 		Cmd:             protocol.CmdStop,
 		ID:              id,
-		TranscriptPath:  transcriptPath,
+		TranscriptPath:  protocol.SavedPath(transcriptPath),
 		BackgroundTasks: facts.BackgroundTasks,
 		ScheduledWork:   protocol.Ptr(facts.ScheduledWork),
 	}

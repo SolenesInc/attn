@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use attn_git::checkout::Verdict;
 use attn_harness::Error;
-use attn_harness::harness::{ConversationRef, Kind, Lifetime, Move, Receipt};
+use attn_harness::harness::{ConversationRef, DirMissing, Kind, Lifetime, Move, Receipt};
 use attn_protocol::Session;
 use attn_rt::bus::Event;
 use attn_rt::golang::quote;
@@ -334,12 +334,16 @@ impl Daemon {
             }
             let dir = self.local_directory(session).await;
             let directory = Verdict::local(&dir).await;
+            let dir_missing = if dir.is_empty() {
+                DirMissing::Present
+            } else {
+                DirMissing::from_verdict_or_error(&directory)
+            };
             let conversation = ConversationRef {
                 harness: session.agent.clone(),
                 session: id.into(),
                 id: resumed,
-                dir_missing: !dir.is_empty()
-                    && (directory.missing() || directory.error().is_some()),
+                dir_missing,
                 dir,
                 ..ConversationRef::default()
             };

@@ -84,7 +84,7 @@ func TestADelegationIntoANewWorktreeOfAKnownRepositoryRecordsTheMainRepositoryAn
 	worktree := ""
 	for _, s := range w.App().Initial.Sessions {
 		if s.ID == result.SessionID {
-			worktree = s.Directory
+			worktree = string(s.Directory)
 		}
 	}
 	if worktree == repo || w.ClaudeFolderTrusted(worktree) {

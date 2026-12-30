@@ -379,7 +379,7 @@ fn garden_search_filters_by_bed_plot_and_tender_ids_or_none() {
             id: id.into(),
             label: id.into(),
             agent: CLAUDE.into(),
-            directory: w.path(id).to_string_lossy().into_owned(),
+            directory: w.path(id).to_string_lossy().into_owned().into(),
             state: "idle".into(),
             ..Session::default()
         });

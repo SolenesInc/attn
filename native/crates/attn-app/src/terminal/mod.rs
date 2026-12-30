@@ -526,7 +526,7 @@ impl Terminals {
                 let recoverable = session.is_some_and(recoverable);
                 let place = links::Place {
                     cwd: session
-                        .map(|s| s.directory.clone())
+                        .map(|s| s.directory.as_unverified_str().to_owned())
                         .filter(|d| !d.is_empty()),
                     host: session
                         .and_then(|s| s.host.clone())

@@ -32,7 +32,7 @@ func sessionsOn(t *testing.T, s *testworld.Stack, host string) map[protocol.Sess
 		if protocol.Deref(session.Host) != host {
 			continue
 		}
-		out[session.ID] = copiedSession{Label: session.Label, Directory: session.Directory, Agent: session.Agent, Priority: protocol.Deref(session.Priority)}
+		out[session.ID] = copiedSession{Label: session.Label, Directory: string(session.Directory), Agent: session.Agent, Priority: protocol.Deref(session.Priority)}
 	}
 	return out
 }

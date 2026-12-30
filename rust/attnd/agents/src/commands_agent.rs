@@ -39,7 +39,7 @@ impl Daemon {
                 label: session.label,
                 agent: session.agent,
                 profile: names.get(&session.profile_id).cloned().unwrap_or_default(),
-                directory: session.directory,
+                directory: session.directory.into_unverified_string(),
                 state: session.state,
                 turn_owed: session.turn_owed.unwrap_or_default(),
                 member: session.crew_member_name.unwrap_or_default(),

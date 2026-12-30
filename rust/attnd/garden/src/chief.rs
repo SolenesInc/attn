@@ -31,17 +31,28 @@ fn assignment_note(continuation: Option<&SeedContinuation>, guidance: &str) -> S
     let mut body = String::from("Sent to Chief to decide the next working context.");
     if let Some(saved) = continuation {
         let named = [
-            ("\n\nSaved folder: ", Some(&saved.cwd), "`"),
-            ("\nSaved repository: ", saved.repository_root.as_ref(), "`"),
-            ("\nSaved branch: ", saved.branch.as_ref(), "`"),
+            (
+                "\n\nSaved folder: ",
+                Some(saved.cwd.as_unverified_str()),
+                "`",
+            ),
+            (
+                "\nSaved repository: ",
+                saved
+                    .repository_root
+                    .as_ref()
+                    .map(|r| r.as_unverified_str()),
+                "`",
+            ),
+            ("\nSaved branch: ", saved.branch.as_deref(), "`"),
             (
                 "\nAutomatic Handover: ",
-                saved.placement_reason.as_ref(),
+                saved.placement_reason.as_deref(),
                 "",
             ),
         ];
         for (label, value, mark) in named {
-            let value = value.map(|value| value.trim()).unwrap_or_default();
+            let value = value.map(str::trim).unwrap_or_default();
             if !value.is_empty() {
                 body += &format!("{label}{mark}{value}{mark}");
             }

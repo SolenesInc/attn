@@ -76,7 +76,7 @@ pub fn stored_intent_spawn(
     let mut msg = SpawnSessionMessage {
         id: session.id.clone(),
         host: session.host.clone(),
-        cwd: session.directory.clone(),
+        cwd: session.directory.as_unverified_str().to_string(),
         agent: session.agent.clone(),
         kind: Some(session.kind.clone()),
         profile_id: session.profile_id.clone(),

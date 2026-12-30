@@ -40,7 +40,7 @@ fn follow(state: &mut State, link: &Link, tx: &mut Tx) -> bool {
         .sessions
         .iter()
         .find(|s| {
-            s.directory == link.cwd
+            s.directory.as_unverified_str() == link.cwd
                 && &s.profile_id == profile
                 && machines.on_app_machine(s.host.as_deref())
         })

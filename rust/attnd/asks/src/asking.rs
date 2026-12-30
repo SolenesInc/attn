@@ -166,7 +166,7 @@ impl Daemon {
             markdown: m.markdown,
             base_dir: m.base_dir,
             host,
-            cwd: session.directory,
+            cwd: session.directory.into_unverified_string(),
             created_at: rfc3339_nano(opened_at),
             re,
             amendments: Vec::new(),

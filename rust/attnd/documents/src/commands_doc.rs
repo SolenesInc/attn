@@ -231,7 +231,9 @@ impl Daemon {
             .for_profile(&profile)
             .session(&caller.session)
             .await;
-        session.map(|session| session.directory).unwrap_or_default()
+        session
+            .map(|session| session.directory.into_unverified_string())
+            .unwrap_or_default()
     }
 
     async fn caller_scope(&self, caller: &Caller) -> String {

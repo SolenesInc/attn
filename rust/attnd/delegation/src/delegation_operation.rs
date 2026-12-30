@@ -322,7 +322,7 @@ impl Daemon {
             let cwd = cwd_from(&msg, caller.id() == target.host);
             let checkout = msg.checkout.as_ref();
             let inspection = self.require_checkout(&target.host, &cwd, checkout).await?;
-            target.cwd = inspection.cwd.clone();
+            target.cwd = inspection.cwd.as_unverified_str().into();
             if let Some(checkout) = checkout.filter(|checkout| checkout.kind == NEW_WORKTREE) {
                 if inspection.main_repo.is_empty() {
                     let cwd = &inspection.cwd;
@@ -732,7 +732,7 @@ impl Daemon {
         let recorded = self.store.record_delegation_resolution(
             id,
             launch.seed_id.trim(),
-            &launch.inspection.cwd,
+            launch.inspection.cwd.as_unverified_str(),
             branch,
             worktree.map_or("", |worktree| said(&worktree.starting_from)),
             note.unwrap_or_default(),

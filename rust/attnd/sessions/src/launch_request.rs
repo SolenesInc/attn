@@ -17,7 +17,7 @@ pub fn wire_launch(stored: SessionLaunch) -> attn_protocol::SessionLaunch {
     {
         let here = spawn.host.as_deref().unwrap_or_default().is_empty();
         let made = worktree.filter(|made| here && !made.path.is_empty() && !made.shared);
-        launch.cwd = Some(spawn.cwd);
+        launch.cwd = Some(spawn.cwd.into());
         launch.worktree = spawn.worktree;
         launch.repository = spawn.repository;
         launch.made_worktree = made.map(|made| made.path);

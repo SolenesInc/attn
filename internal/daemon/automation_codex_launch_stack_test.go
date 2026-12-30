@@ -165,7 +165,7 @@ func codexReviewOnAModal(t *testing.T) (*testworld.Stack, protocol.AutomationRun
 	session := string(protocol.Deref(runs[0].SessionID))
 	app.AwaitScreen(session, "A new version of Codex")
 	checkout := testworld.AwaitSession(app, session, func(protocol.Session) bool { return true })
-	s.SetCodexFolderTrust(checkout.Directory, "trusted")
+	s.SetCodexFolderTrust(string(checkout.Directory), "trusted")
 	return s, runs[0], session
 }
 

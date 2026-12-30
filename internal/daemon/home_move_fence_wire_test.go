@@ -107,7 +107,7 @@ func TestHeldAndYieldedHomeFenceBlocksOutpostSettingsAskAndStartupMutations(t *t
 					ID:        pendingLaunchID,
 					Label:     "held-launch",
 					Agent:     protocol.AgentShellValue,
-					Directory: w.Path("shop"),
+					Directory: protocol.SavedPath(w.Path("shop")),
 					State:     protocol.SessionStateLaunching,
 					ProfileID: askShell.ProfileID,
 				},

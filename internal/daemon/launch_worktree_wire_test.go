@@ -85,7 +85,7 @@ func TestASpawnWithAWorktreeMakesItInStepsAndStartsTheSessionThere(t *testing.T)
 		t.Fatalf("spawn_result = %+v, want the session started", result)
 	}
 	started := testworld.AwaitSession(app, id, func(s protocol.Session) bool { return s.Launch == nil })
-	if started.Directory != path || started.Label != "shop--brisk-heron" {
+	if string(started.Directory) != path || started.Label != "shop--brisk-heron" {
 		t.Errorf("the started session is %q in %s, want shop--brisk-heron in its worktree %s", started.Label, started.Directory, path)
 	}
 	if run := w.Launched(id); run.Cwd != path {
@@ -280,10 +280,10 @@ func TestAFailedWorktreeLaunchShowsTheFolderAndWorktreeItsSpawnAskedFor(t *testi
 		return strings.Contains(launchShape(s.Launch), "worktree_hook:failed(")
 	})
 
-	if failed.Directory == repo {
+	if string(failed.Directory) == repo {
 		t.Fatalf("the session is still in %s; want it moved into its worktree before the after hook", repo)
 	}
-	if got := protocol.Deref(failed.Launch.Cwd); got != repo {
+	if got := string(protocol.Deref(failed.Launch.Cwd)); got != repo {
 		t.Errorf("launch.cwd = %q, want the repository the spawn named, %s", got, repo)
 	}
 	if got := failed.Launch.Worktree; got == nil || got.Branch != asked.Branch || protocol.Deref(got.StartingFrom) != "main" {

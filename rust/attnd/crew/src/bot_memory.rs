@@ -216,7 +216,9 @@ impl Daemon {
                 .session_ledger_entry(session)
                 .await,
         );
-        works.is_some_and(|at| !folder.is_empty() && path_within(&folder, &at.directory))
+        works.is_some_and(|at| {
+            !folder.is_empty() && path_within(&folder, at.directory.as_unverified_str())
+        })
     }
 
     pub async fn memory_of_bot(&self, bot: &Bot) -> Result<Memory, HandlerError> {

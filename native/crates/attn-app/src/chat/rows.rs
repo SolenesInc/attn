@@ -38,7 +38,12 @@ impl DocContext {
     pub(super) fn for_session(facts: &attn_client::Facts, session: &str) -> Self {
         let info = facts.sessions.iter().find(|s| s.id == session);
         let doc_path = info
-            .map(|s| format!("{}/chat.md", s.directory.trim_end_matches('/')))
+            .map(|s| {
+                format!(
+                    "{}/chat.md",
+                    s.directory.as_unverified_str().trim_end_matches('/')
+                )
+            })
             .unwrap_or_default();
         let doc_host = info.and_then(|s| s.host.clone()).filter(|h| !h.is_empty());
         let notebook_root = if doc_host.is_none() {

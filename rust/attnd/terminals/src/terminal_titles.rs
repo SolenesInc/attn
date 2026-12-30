@@ -33,6 +33,8 @@ impl Daemon {
             return;
         }
         let title = self.session_terminal_title(&entry.id);
-        entry.label = title.unwrap_or_else(|| default_session_label(&entry.directory, &entry.id));
+        entry.label = title.unwrap_or_else(|| {
+            default_session_label(entry.directory.as_unverified_str(), &entry.id)
+        });
     }
 }

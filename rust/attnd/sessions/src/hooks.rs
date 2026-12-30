@@ -193,7 +193,10 @@ impl Daemon {
         let said = |text: Option<String>| text.unwrap_or_default().trim().to_string();
         let moved = Move {
             conversation: m.resume_session_id.trim().into(),
-            path: said(m.transcript_path),
+            path: m
+                .transcript_path
+                .map(|path| path.trimmed().into_unverified_string())
+                .unwrap_or_default(),
             run: said(m.lifecycle_id),
             forked: self.starts_fork(terminal, &said(m.source)).await,
             ..Move::default()

@@ -527,6 +527,59 @@ pub struct AssistantWindow {
     pub detail: String,
 }
 
+/// Proof that a [`DirMissing::Missing`] value came from a [`attn_git::checkout::Verdict`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct CheckedMissing(());
+
+/// Whether a conversation's working folder is known to be missing.
+///
+/// Passing a raw `bool` or constructing [`DirMissing::Missing`] without a verdict fails to compile:
+///
+/// ```compile_fail,E0308
+/// use attn_harness::harness::ConversationRef;
+/// let _ = ConversationRef {
+///     dir_missing: true,
+///     ..ConversationRef::default()
+/// };
+/// ```
+///
+/// ```compile_fail,E0603
+/// use attn_harness::harness::{CheckedMissing, DirMissing};
+/// let _ = DirMissing::Missing(CheckedMissing(()));
+/// ```
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum DirMissing {
+    #[default]
+    Present,
+    Missing(CheckedMissing),
+    PendingWorktreeRestore,
+}
+
+impl DirMissing {
+    #[must_use]
+    pub fn from_verdict(verdict: &attn_git::checkout::Verdict) -> Self {
+        if verdict.missing() {
+            Self::Missing(CheckedMissing(()))
+        } else {
+            Self::Present
+        }
+    }
+
+    #[must_use]
+    pub fn from_verdict_or_error(verdict: &attn_git::checkout::Verdict) -> Self {
+        if verdict.missing() || verdict.error().is_some() {
+            Self::Missing(CheckedMissing(()))
+        } else {
+            Self::Present
+        }
+    }
+
+    #[must_use]
+    pub fn is_missing(self) -> bool {
+        !matches!(self, Self::Present)
+    }
+}
+
 /// Names one conversation of a session.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct ConversationRef {
@@ -535,7 +588,7 @@ pub struct ConversationRef {
     pub profile: String,
     pub host: String,
     pub dir: String,
-    pub dir_missing: bool,
+    pub dir_missing: DirMissing,
     pub id: String,
     pub path: String,
     pub lifetime: Option<Lifetime>,

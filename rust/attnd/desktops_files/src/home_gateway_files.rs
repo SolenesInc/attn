@@ -338,7 +338,7 @@ impl Daemon {
             && let Err(err) = self.outpost_conn(&host).await
         {
             let unreachable = Error::Unreachable(err.to_string());
-            let Some(path) = chat_link_path(&shown.directory, target) else {
+            let Some(path) = chat_link_path(shown.directory.as_unverified_str(), target) else {
                 return Err(unreachable);
             };
             let at = self.file_address(profile, linked(path).address()).await?;

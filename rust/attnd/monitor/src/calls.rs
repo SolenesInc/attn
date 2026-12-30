@@ -251,7 +251,7 @@ impl Daemon {
             session: session.id,
             profile: session.profile_id,
             agent: session.agent,
-            directory: session.directory,
+            directory: session.directory.into_unverified_string(),
             text: text.into(),
             timeout: CLASSIFY_PLUGIN_STOP,
         };

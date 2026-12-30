@@ -121,7 +121,7 @@ impl Daemon {
                 .await
                 .user_label
                 .is_empty()
-            && session_label_is_placeholder(&row.label, &row.directory, session);
+            && session_label_is_placeholder(&row.label, row.directory.as_unverified_str(), session);
         Policy {
             signals: self.signals_of(&row.agent, Kind::read(&row.kind).unwrap_or(Kind::Terminal)),
             chief_of_staff: !row.profile_id.is_empty()

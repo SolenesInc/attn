@@ -213,7 +213,7 @@ impl Daemon {
         else {
             return;
         };
-        if !session_label_is_placeholder(&row.label, &row.directory, &row.id) {
+        if !session_label_is_placeholder(&row.label, row.directory.as_unverified_str(), &row.id) {
             self.link_renamed(&row.id, &row.label).await;
         }
     }

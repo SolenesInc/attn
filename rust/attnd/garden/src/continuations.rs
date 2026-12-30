@@ -108,7 +108,7 @@ impl Daemon {
         }
         if let Some(entry) = entry {
             execution.session_id = entry.id;
-            execution.cwd = entry.directory;
+            execution.cwd = entry.directory.into_unverified_string();
             execution.agent = entry.agent;
         }
         Some(execution)
@@ -526,7 +526,7 @@ impl Daemon {
             let Some(on) = self.session_machine(&session.id).await else {
                 continue;
             };
-            let within = self.place(&on, &session.directory).await;
+            let within = self.place(&on, session.directory.as_unverified_str()).await;
             if !within.at_or_below(&removed) {
                 continue;
             }

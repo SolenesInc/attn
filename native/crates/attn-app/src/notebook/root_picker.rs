@@ -53,7 +53,7 @@ fn desktop_folder(facts: &Facts, (desktop, leaf): Acting) -> Option<String> {
     if session.host.as_deref().is_some_and(|h| !h.is_empty()) {
         return None;
     }
-    Some(session.directory.trim().to_owned()).filter(|d| !d.is_empty())
+    Some(session.directory.trimmed().into_unverified_string()).filter(|d| !d.is_empty())
 }
 
 fn basename(path: &str) -> &str {

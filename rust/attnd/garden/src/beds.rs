@@ -232,7 +232,11 @@ impl Daemon {
             }
         };
         let seen = inspected.ok()?;
-        let paths = [seen.main_repo, seen.repo_root, seen.cwd];
+        let paths = [
+            seen.main_repo,
+            seen.repo_root,
+            seen.cwd.into_unverified_string(),
+        ];
         let path = paths.into_iter().find(|path| !path.is_empty());
         Some(Place {
             machine: self.machine_id_of(machine),
@@ -264,9 +268,15 @@ impl Daemon {
         if let Some(repo) = said(&session.main_repo).or(said(&session.repository)) {
             return self.place(&machine, &repo).await;
         }
-        match self.repo_at(ctx, &machine, &session.directory).await {
+        match self
+            .repo_at(ctx, &machine, session.directory.as_unverified_str())
+            .await
+        {
             Some(repo) if !repo.path.is_empty() => repo,
-            _ => self.place(&machine, &session.directory).await,
+            _ => {
+                self.place(&machine, session.directory.as_unverified_str())
+                    .await
+            }
         }
     }
 

@@ -22,7 +22,7 @@ pub(super) fn entry(id: &str, label: &str, minutes_ago: i64) -> SessionLedgerEnt
         id: id.into(),
         label: label.into(),
         agent: "claude".into(),
-        directory: format!("/Users/victor/projects/{id}"),
+        directory: format!("/Users/victor/projects/{id}").into(),
         profile_id: "work".into(),
         profile_name: "Work".into(),
         repository: Some("/Users/victor/projects/attn".into()),
