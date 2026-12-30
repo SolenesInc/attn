@@ -7,17 +7,18 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use attn_harness::sessionstate::STATE_RECOVERABLE;
 use attn_links::bridge::{
-    ATTACH_CHANNEL, Channel, Conn, DialConfig, Handler, Handlers, Identity, NewChannel, Raw,
-    RejectReason, Requests, ServerConfig, dial, serve_conn,
+    ATTACH_CHANNEL, CallErrorCode, Channel, Conn, DialConfig, Error as BridgeError, Handler,
+    Handlers, Identity, NewChannel, Raw, RejectReason, Requests, Route, ServerConfig, dial,
+    serve_conn,
 };
 use attn_protocol::go_values::STATE_IDLE;
 use attn_protocol::{
-    AttachResultMessage, AttachSessionMessage, OutpostsUpdatedMessage, RoutingResultMessage,
-    SessionExitedMessage, SetMachineGroupsMessage,
+    AttachResultMessage, AttachSessionMessage, GetScreenSnapshotMessage, OutpostsUpdatedMessage,
+    RoutingResultMessage, SessionExitedMessage, SetMachineGroupsMessage,
 };
 use attn_rt::{Clock, Lifetime};
 use attn_testworld::{App, CLAUDE, World};
@@ -191,30 +192,88 @@ fn remote_terminal_attach_revives_and_shows_exit_screen_with_rewritten_session_n
         proxy.rewritten_count()
     );
 
+    let relayed_snapshot = GetScreenSnapshotMessage {
+        id: exited_terminal.clone(),
+        ..GetScreenSnapshotMessage::new()
+    };
+    let relayed_err = proxy
+        .call_home(&relayed_snapshot)
+        .expect_err("relayed screen snapshot for missing remote terminal should fail");
+    let relayed = relayed_err
+        .call_rejected()
+        .expect("relayed error should be CallRejected");
+    assert_eq!(
+        relayed.error_code,
+        Some(CallErrorCode::SessionNotFound),
+        "home relay must preserve CallErrorCode::SessionNotFound: {relayed:?}"
+    );
+    assert!(
+        relayed.is_session_not_found(),
+        "home relay must keep is_session_not_found() true with rewritten text: {relayed:?}"
+    );
+    assert!(
+        !relayed.reason.contains("session not found"),
+        "expected rewritten non-matching text from proxy, got: {relayed:?}"
+    );
+    assert_eq!(
+        proxy.call_rewritten_count(),
+        1,
+        "expected proxy to rewrite call SessionNotFound response"
+    );
+
+    proxy.set_strip_call_error_code(true);
+    let legacy_err = proxy
+        .call_home(&relayed_snapshot)
+        .expect_err("relayed legacy screen snapshot should fail");
+    let legacy = legacy_err
+        .call_rejected()
+        .expect("legacy relayed error should be CallRejected");
+    assert_eq!(
+        legacy.error_code,
+        Some(CallErrorCode::SessionNotFound),
+        "home relay should upgrade older outpost text-only answer to SessionNotFound: {legacy:?}"
+    );
+    assert!(legacy.is_session_not_found());
+
     revives_held.release();
     drop(proxy);
 }
 
+struct ProxyState {
+    attach_rewritten: AtomicUsize,
+    call_rewritten: AtomicUsize,
+    strip_call_error_code: AtomicBool,
+    home_conn: watch::Sender<Option<Conn>>,
+}
+
 struct AttachErrorRewritingProxy {
     life: Lifetime,
-    rewritten: Arc<AtomicUsize>,
+    state: Arc<ProxyState>,
+    rt_handle: tokio::runtime::Handle,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
 impl AttachErrorRewritingProxy {
     fn start(listen_sock: PathBuf, real_sock: PathBuf, host_key: PathBuf) -> Self {
-        let rewritten = Arc::new(AtomicUsize::new(0));
+        let (home_tx, _) = watch::channel(None);
+        let state = Arc::new(ProxyState {
+            attach_rewritten: AtomicUsize::new(0),
+            call_rewritten: AtomicUsize::new(0),
+            strip_call_error_code: AtomicBool::new(false),
+            home_conn: home_tx,
+        });
         let (ready_tx, ready_rx) = std::sync::mpsc::channel();
-        let run_rewritten = rewritten.clone();
+        let run_state = state.clone();
         let thread = std::thread::spawn(move || {
             let rt = tokio::runtime::Builder::new_multi_thread()
                 .enable_all()
                 .build()
                 .unwrap();
+            let handle = rt.handle().clone();
             rt.block_on(async move {
                 let run_life = Lifetime::new();
                 let listener = UnixListener::bind(&listen_sock).unwrap();
-                ready_tx.send(run_life.clone()).unwrap();
+                ready_tx.send((run_life.clone(), handle)).unwrap();
                 let ctx = run_life.ctx().clone();
                 loop {
                     let accepted = tokio::select! {
@@ -224,14 +283,14 @@ impl AttachErrorRewritingProxy {
                         },
                         _ = ctx.done() => break,
                     };
-                    let (life, real_sock, host_key, rewritten) = (
+                    let (life, real_sock, host_key, state) = (
                         run_life.clone(),
                         real_sock.clone(),
                         host_key.clone(),
-                        run_rewritten.clone(),
+                        run_state.clone(),
                     );
                     run_life.go("proxyConn", async move {
-                        proxy_conn(life, accepted, real_sock, host_key, rewritten).await;
+                        proxy_conn(life, accepted, real_sock, host_key, state).await;
                     });
                 }
                 drop(listener);
@@ -240,16 +299,38 @@ impl AttachErrorRewritingProxy {
                 let _ = fs::rename(&real_sock, &listen_sock);
             });
         });
-        let life = ready_rx.recv().unwrap();
+        let (life, rt_handle) = ready_rx.recv().unwrap();
         Self {
             life,
-            rewritten,
+            state,
+            rt_handle,
             thread: Some(thread),
         }
     }
 
     fn rewritten_count(&self) -> usize {
-        self.rewritten.load(Ordering::SeqCst)
+        self.state.attach_rewritten.load(Ordering::SeqCst)
+    }
+
+    fn call_rewritten_count(&self) -> usize {
+        self.state.call_rewritten.load(Ordering::SeqCst)
+    }
+
+    fn set_strip_call_error_code(&self, strip: bool) {
+        self.state
+            .strip_call_error_code
+            .store(strip, Ordering::SeqCst);
+    }
+
+    fn call_home(&self, request: &impl serde::Serialize) -> Result<String, BridgeError> {
+        let mut rx = self.state.home_conn.subscribe();
+        self.rt_handle.block_on(async move {
+            let conn = rx.wait_for(Option::is_some).await.unwrap().clone().unwrap();
+            let raw = conn
+                .call(conn.ctx(), "call", request, &Route::default())
+                .await?;
+            Ok(raw.text().to_string())
+        })
     }
 }
 
@@ -267,7 +348,7 @@ async fn proxy_conn(
     accepted: UnixStream,
     real_sock: PathBuf,
     host_key: PathBuf,
-    rewritten: Arc<AtomicUsize>,
+    state: Arc<ProxyState>,
 ) {
     let peer_identity = Arc::new(Mutex::new(Identity {
         instance: "default".into(),
@@ -279,7 +360,7 @@ async fn proxy_conn(
     let to_outpost_handlers = forward_handlers(
         life.clone(),
         Target::Ready(outpost_slot.clone()),
-        Some(rewritten),
+        Some(state.clone()),
     );
     let to_home_handlers = forward_handlers(life.clone(), Target::Wait(home_rx), None);
 
@@ -331,8 +412,10 @@ async fn proxy_conn(
     };
 
     let ctx = life.ctx().clone();
+    let state_for_home = state.clone();
     let on_conn = Arc::new(move |conn: Conn| {
-        let _ = home_tx.send(Some(conn));
+        let _ = home_tx.send(Some(conn.clone()));
+        state_for_home.home_conn.send_replace(Some(conn));
         Box::pin(async {}) as attn_rt::BoxFuture<()>
     });
     let _ = serve_conn(&ctx, Raw::unix(accepted), cfg, on_conn).await;
@@ -360,26 +443,53 @@ impl Target {
     }
 }
 
+type LineRewriter = Arc<dyn Fn(Value) -> Option<Value> + Send + Sync>;
+
 fn forward_handlers(
     life: Lifetime,
     target: Target,
-    rewrite_attach: Option<Arc<AtomicUsize>>,
+    rewrite_state: Option<Arc<ProxyState>>,
 ) -> Handlers {
     let mut handlers: Handlers = HashMap::new();
     for kind in PROXY_CHANNELS {
         let life = life.clone();
         let target = target.clone();
-        let rewrite = if kind == ATTACH_CHANNEL {
-            rewrite_attach.clone()
-        } else {
-            None
-        };
+        let rewriter: Option<LineRewriter> = rewrite_state.as_ref().and_then(|state| {
+            let state = state.clone();
+            match kind {
+                ATTACH_CHANNEL => Some(Arc::new(move |mut val: Value| {
+                    if val.get("ErrorCode").and_then(Value::as_str) == Some("session_not_found") {
+                        val["Error"] = json!("remote pty vanished without a trace");
+                        state.attach_rewritten.fetch_add(1, Ordering::SeqCst);
+                        Some(val)
+                    } else {
+                        None
+                    }
+                }) as LineRewriter),
+                "call" => Some(Arc::new(move |mut val: Value| {
+                    if val.get("error_code").and_then(Value::as_str) == Some("session_not_found") {
+                        if state.strip_call_error_code.load(Ordering::SeqCst) {
+                            if let Some(obj) = val.as_object_mut() {
+                                obj.remove("error_code");
+                            }
+                        } else {
+                            val["error"] = json!("remote pty vanished without a trace");
+                            state.call_rewritten.fetch_add(1, Ordering::SeqCst);
+                        }
+                        Some(val)
+                    } else {
+                        None
+                    }
+                }) as LineRewriter),
+                _ => None,
+            }
+        });
         let handler: Handler = Arc::new(move |_conn, incoming| {
             let life = life.clone();
             let target = target.clone();
-            let rewrite = rewrite.clone();
+            let rewriter = rewriter.clone();
             life.go("proxyChannel", async move {
-                forward_channel(target, incoming, rewrite).await;
+                forward_channel(target, incoming, rewriter).await;
             });
             Box::pin(async {})
         });
@@ -388,11 +498,7 @@ fn forward_handlers(
     handlers
 }
 
-async fn forward_channel(
-    target: Target,
-    incoming: NewChannel,
-    rewrite_attach: Option<Arc<AtomicUsize>>,
-) {
+async fn forward_channel(target: Target, incoming: NewChannel, rewriter: Option<LineRewriter>) {
     let Some(peer) = target.conn().await else {
         incoming.reject(RejectReason::ConnectionFailed, "proxy peer gone");
         return;
@@ -411,58 +517,27 @@ async fn forward_channel(
             return;
         }
     };
-    if let Some(rewritten) = rewrite_attach {
-        let mut first = Vec::new();
-        let mut buf = [0u8; 4096];
-        let nl = loop {
-            match out_ch.read(&mut buf).await {
-                Ok(0) | Err(_) => break None,
-                Ok(n) => {
-                    first.extend_from_slice(&buf[..n]);
-                    if let Some(pos) = first.iter().position(|&b| b == b'\n') {
-                        break Some(pos);
-                    }
-                }
-            }
-        };
-        if let Some(pos) = nl {
-            let line = &first[..pos];
-            if let Ok(mut val) = serde_json::from_slice::<Value>(line)
-                && val.get("ErrorCode").and_then(Value::as_str) == Some("session_not_found")
-            {
-                val["Error"] = json!("remote pty vanished without a trace");
-                rewritten.fetch_add(1, Ordering::SeqCst);
-                let (in_ch, _) = incoming.accept();
-                let mut payload = serde_json::to_vec(&val).unwrap();
-                payload.push(b'\n');
-                let _ = in_ch.write(&payload).await;
-                in_ch.close_write();
-                in_ch.close();
-                out_ch.close();
-                return;
-            }
-        }
-        let (in_ch, in_reqs) = incoming.accept();
-        if !first.is_empty() && in_ch.write(&first).await.is_err() {
-            in_ch.close();
-            out_ch.close();
-            return;
-        }
-        pipe(in_ch, in_reqs, out_ch, out_reqs).await;
-        return;
-    }
     let (in_ch, in_reqs) = incoming.accept();
-    pipe(in_ch, in_reqs, out_ch, out_reqs).await;
+    pipe(in_ch, in_reqs, out_ch, out_reqs, rewriter).await;
 }
 
-async fn pipe(a: Channel, a_reqs: Requests, b: Channel, b_reqs: Requests) {
+async fn pipe(
+    a: Channel,
+    a_reqs: Requests,
+    b: Channel,
+    b_reqs: Requests,
+    rewrite_b_to_a: Option<LineRewriter>,
+) {
     let a = Arc::new(a);
     let b = Arc::new(b);
     let bytes = async {
-        tokio::join!(
-            copy_bytes(a.clone(), b.clone()),
-            copy_bytes(b.clone(), a.clone()),
-        );
+        let ba = async {
+            match rewrite_b_to_a {
+                Some(rewriter) => copy_rewriting_first_line(b.clone(), a.clone(), rewriter).await,
+                None => copy_bytes(b.clone(), a.clone()).await,
+            }
+        };
+        tokio::join!(copy_bytes(a.clone(), b.clone()), ba);
     };
     let reqs = async {
         tokio::join!(
@@ -477,6 +552,44 @@ async fn pipe(a: Channel, a_reqs: Requests, b: Channel, b_reqs: Requests) {
     }
     a.close();
     b.close();
+}
+
+async fn copy_rewriting_first_line(from: Arc<Channel>, to: Arc<Channel>, rewrite: LineRewriter) {
+    let mut first = Vec::new();
+    let mut buf = [0u8; 32 * 1024];
+    loop {
+        match from.read(&mut buf).await {
+            Ok(0) | Err(_) => {
+                if !first.is_empty() {
+                    let _ = to.write(&first).await;
+                }
+                to.close_write();
+                return;
+            }
+            Ok(n) => {
+                first.extend_from_slice(&buf[..n]);
+                if let Some(pos) = first.iter().position(|&b| b == b'\n') {
+                    let line = &first[..pos];
+                    let rest = &first[pos + 1..];
+                    let wrote = if let Ok(val) = serde_json::from_slice::<Value>(line)
+                        && let Some(rewritten) = rewrite(val)
+                    {
+                        let mut out = serde_json::to_vec(&rewritten).unwrap();
+                        out.push(b'\n');
+                        out.extend_from_slice(rest);
+                        to.write(&out).await
+                    } else {
+                        to.write(&first).await
+                    };
+                    if wrote.is_err() {
+                        return;
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    copy_bytes(from, to).await;
 }
 
 async fn copy_bytes(from: Arc<Channel>, to: Arc<Channel>) {
