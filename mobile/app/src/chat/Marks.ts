@@ -45,7 +45,19 @@ export const StateMark = (
   key: string,
   state: QueueSession['state'],
   live: boolean,
+  failed = false,
 ) => {
+  if (live && failed)
+    return h.view
+      .prop('testID', 'state-mark-failed')
+      .prop('accessible', true)
+      .prop('accessibilityLabel', 'Failed')
+      .style({
+        width: 9,
+        height: 9,
+        borderRadius: 4.5,
+        backgroundColor: palette.error,
+      })
   if (live && state === 'needs_approval')
     return h.view
       .prop('accessible', true)

@@ -50,6 +50,8 @@ export type ChatPalette = Palette & {
   readonly glow: number
   readonly idle: string
   readonly approvalFill: string
+  readonly errorFill: string
+  readonly errorBorder: string
   readonly added: string
   readonly removed: string
   readonly shade: string
@@ -79,6 +81,8 @@ export const chatLight: ChatPalette = {
   glow: 0.55,
   idle: '#52515a',
   approvalFill: '#9e6d00',
+  errorFill: 'rgba(184, 38, 58, 0.08)',
+  errorBorder: 'rgba(184, 38, 58, 0.35)',
   added: '#1a7846',
   removed: '#b8263a',
   shade: 'rgba(20, 20, 18, 0.36)',
@@ -110,6 +114,8 @@ export const chatDark: ChatPalette = {
   glow: 0.85,
   idle: '#a8a8b2',
   approvalFill: '#ffc93a',
+  errorFill: 'rgba(255, 122, 98, 0.10)',
+  errorBorder: 'rgba(255, 122, 98, 0.35)',
   added: '#3ee69a',
   removed: '#ff7a62',
   shade: 'rgba(0, 0, 0, 0.6)',

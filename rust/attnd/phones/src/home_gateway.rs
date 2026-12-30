@@ -94,6 +94,8 @@ pub const MODULE_API_2_API: i64 = 55;
 
 pub const BOARD_API: i64 = 56;
 
+pub const FAILURE_API: i64 = 58;
+
 const SESSION_RENAMED: &str = "session.renamed";
 
 const SESSION_RECONCILED: &str = "session.reconciled";
@@ -867,6 +869,9 @@ impl Daemon {
                 out.kind = Some(session.kind.clone());
                 let harness = self.harnesses().harness_of(&session.agent);
                 out.agent_name = some_text(&harness.display_name);
+            }
+            if api >= FAILURE_API {
+                out.failure = session.failure.clone();
             }
             let bot = bots.remove(id);
             if api >= BOT_ROWS_API

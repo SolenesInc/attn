@@ -953,6 +953,17 @@ type HomeGatewayChatContinue struct {
 	SessionID string `json:"session_id"`
 }
 
+type HomeGatewayChatDismissFailure struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID string `json:"session_id"`
+}
+
 type HomeGatewayChatDraft struct {
 	// Generation corresponds to the JSON schema field "generation".
 	Generation int `json:"generation"`
@@ -2671,6 +2682,9 @@ type HomeGatewaySession struct {
 	// Description corresponds to the JSON schema field "description".
 	Description *string `json:"description,omitempty,omitzero"`
 
+	// Failure corresponds to the JSON schema field "failure".
+	Failure *HomeGatewayChatFailureKind `json:"failure,omitempty,omitzero"`
+
 	// Host corresponds to the JSON schema field "host".
 	Host *string `json:"host,omitempty,omitzero"`
 
@@ -3148,6 +3162,9 @@ type SubmitResult struct {
 
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
+
+	// Failure corresponds to the JSON schema field "failure".
+	Failure *HomeGatewayChatFailure `json:"failure,omitempty,omitzero"`
 
 	// Message corresponds to the JSON schema field "message".
 	Message *string `json:"message,omitempty,omitzero"`

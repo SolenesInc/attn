@@ -19,6 +19,7 @@ import type {
   HomeGatewayAskQuestionKind as QuestionKind,
   HomeGatewayAskWhenOp as WhenOp,
   HomeGatewayChatDraft,
+  HomeGatewayChatFailureKind,
   HomeGatewayChatStopTarget,
   HomeGatewayCrewMemberBetweenSessions,
   HomeGatewayPushBellScope,
@@ -111,6 +112,7 @@ export const session = (
   agent: 'mock-agent',
   agentName: null,
   state,
+  failure: null,
   waitingSince,
   host: null,
   offline: false,
@@ -278,6 +280,7 @@ const gatewaySession = (session: QueueSession): HomeGatewaySession => ({
   agent: session.agent,
   ...(session.agentName === null ? {} : { agent_name: session.agentName }),
   state: session.state as HomeGatewaySessionState,
+  ...(session.failure === null ? {} : { failure: session.failure as HomeGatewayChatFailureKind }),
   offline: session.offline,
   ...(session.waitingSince === null ? {} : { waiting_since: date(session.waitingSince) }),
   ...(session.host === null ? {} : { host: session.host }),
@@ -451,7 +454,7 @@ type Pending<A> = {
   readonly fail: (error: PhoneError | ImageRefusedError) => void
 }
 
-type ChatAsked = 'answer' | 'stop' | 'continue'
+type ChatAsked = 'answer' | 'stop' | 'continue' | 'dismissFailure'
 
 export type Call =
   | ({
@@ -490,6 +493,7 @@ export type Call =
       readonly asked: ChatAsked
       readonly answered?: { readonly call: string } & ChatAnswer
       readonly stopped?: { readonly target: HomeGatewayChatStopTarget; readonly requestId: string }
+      readonly dismissed?: { readonly requestId: string }
     } & Pending<void>)
   | ({ readonly kind: 'timing'; readonly reps: number } & Pending<string>)
   | ({
@@ -832,7 +836,7 @@ const makeWorld = (options: Options) =>
           if (chat === undefined) return Effect.fail(new PhoneError({ message: 'this chat is not open' }))
           const ask = (
             asked: ChatAsked,
-            what: Pick<Extract<Call, { kind: 'chat' }>, 'answered' | 'stopped'> = {},
+            what: Pick<Extract<Call, { kind: 'chat' }>, 'answered' | 'stopped' | 'dismissed'> = {},
           ) =>
             new Promise<void>((succeed, fail) => {
               calls.push({ kind: 'chat', sessionId, asked, ...what, succeed, fail })
@@ -847,6 +851,7 @@ const makeWorld = (options: Options) =>
             answer: (call, answer) => ask('answer', { answered: { call, ...answer } }),
             stop: (target, requestId) => ask('stop', { stopped: { target, requestId } }),
             continue: () => ask('continue'),
+            dismissFailure: (requestId) => ask('dismissFailure', { dismissed: { requestId } }),
             look: (place) => void chat.told.push(`look ${place ?? 'latest'}`),
             readTree: () => void chat.told.push('readTree'),
           })

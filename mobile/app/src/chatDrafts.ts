@@ -108,7 +108,7 @@ export const emptyChatDraft: ChatDraft = {
   editPictureOrder: [],
   files: [],
   phoneUploads: {},
-  note: '',
+  refused: null,
   returned: 0,
   sending: null,
   look: null,
@@ -488,7 +488,7 @@ export const changedDraft = (
   const generation = kept.generation + 1
   const after = saves ? { ...changed, kept: { ...kept, sent: words, saving: generation } } : changed
   const {
-    note,
+    refused,
     sending,
     stops,
     look,
@@ -507,7 +507,7 @@ export const changedDraft = (
     editPictureOrder.length === 0 &&
     files.length === 0 &&
     Object.keys(phoneUploads).length === 0 &&
-    note === '' &&
+    refused === null &&
     sending === null &&
     stops.length === 0 &&
     look === null &&

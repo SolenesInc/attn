@@ -23,10 +23,7 @@ const Face = Schema.Union([
 ])
 type Face = typeof Face.Type
 
-const Answering = Schema.Union([
-  Schema.Struct({ status: Schema.Literal('sending'), choice: PermissionChoice }),
-  Schema.Struct({ status: Schema.Literal('failed'), message: Schema.String }),
-])
+const Answering = Schema.Struct({ status: Schema.Literal('sending'), choice: PermissionChoice })
 
 const Measured = Schema.Struct({ height: Schema.Finite, lines: Schema.Finite })
 
@@ -281,16 +278,6 @@ const requestBox = (palette: ChatPalette) => ({
   paddingHorizontal: 12,
 })
 
-const Trouble = (h: H, palette: ChatPalette, { answering }: Permission, call: ChatCallRow) => {
-  const answer = answering[call.id]
-  return answer?.status === 'failed'
-    ? h.text
-        .prop('accessibilityRole', 'alert')
-        .style({ fontSize: 13, lineHeight: 18, color: palette.error, marginBottom: 10 })
-        .children(answer.message)
-    : null
-}
-
 const Patterns = (
   h: H,
   palette: ChatPalette,
@@ -471,7 +458,6 @@ const Full = (
               borderColor: palette.line,
             },
           }),
-          Trouble(h, palette, permission, call),
         ),
       Foot(h)
         .key('answers')
@@ -523,7 +509,6 @@ const Compact = (
             .prop('testID', 'permission-request')
             .prop('numberOfLines', form === 'least' ? 1 : previewLines),
         ),
-        Trouble(h, palette, permission, call),
       ),
     Foot(h)
       .key('answers')
@@ -585,7 +570,6 @@ const Words = (
             color: palette.text,
           })
           .on('input', ({ value }) => AppMessage.ChangedRefusalWords({ call: call.id, value })),
-        Trouble(h, palette, permission, call),
       ),
     Foot(h)
       .key('answers')
@@ -759,7 +743,6 @@ export const PermissionReview = (
                     .style({ fontSize: 14, lineHeight: 20, color: palette.muted, marginBottom: 14 })
                     .children(reason)
                 : null,
-              Trouble(h, palette, permission, call),
               Pair(
                 h,
                 Button(h, palette, 'Now', answer('now'), { primary: true }, off),

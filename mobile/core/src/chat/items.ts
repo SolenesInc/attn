@@ -73,7 +73,9 @@ type Run = {
   readonly boundary: Boundary | undefined
 }
 
-export type Shown = Pick<ChatView, 'rows' | 'state' | 'older' | 'unfolded' | 'waiting'>
+export type Shown = Pick<ChatView, 'rows' | 'state' | 'older' | 'unfolded' | 'waiting'> & {
+  readonly hiddenNotices?: ReadonlySet<string>
+}
 
 const worksUnseen = ({ state, waiting }: Pick<ChatView, 'state' | 'waiting'>): boolean =>
   state?.silent === true && waiting.calls.length === 0
@@ -253,6 +255,7 @@ const openingItems = (
   if (row._tag === 'user') return [{ kind: 'user', key: row.id, row }]
   if (row._tag === 'attn') return [{ kind: 'handed', key: row.id, row, open: opened.has(row.id) }]
   if (row._tag === 'card') return [{ kind: 'card', key: row.id, row }]
+  if (shown.hiddenNotices?.has(row.id)) return []
   return isCompaction(row)
     ? [{ kind: 'compaction', key: row.id, row, inTurn: false }]
     : [{ kind: 'notice', key: row.id, row }]

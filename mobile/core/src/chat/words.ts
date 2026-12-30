@@ -1,6 +1,6 @@
 import type { Nodes, Paragraph } from 'mdast'
 import { fromMarkdown } from 'mdast-util-from-markdown'
-import type { ChatAttnRow, ChatCallRow, ChatEndRow, ChatWorkRow } from './rows.generated'
+import type { ChatAttnRow, ChatCallRow, ChatWorkRow } from './rows.generated'
 
 export const cameFrom = ({ from }: ChatAttnRow): string => {
   switch (from.kind) {
@@ -289,6 +289,7 @@ export const clockTime = (at: number): string =>
   new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 
 const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+const shortWeekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const months = [
   'January',
   'February',
@@ -307,47 +308,15 @@ const months = [
 export const sameDay = (one: number, other: number): boolean =>
   new Date(one).toDateString() === new Date(other).toDateString()
 
+export const clockOrWeekday = (at: number, now: number): string =>
+  sameDay(at, now) ? clockTime(at) : `${shortWeekdays[new Date(at).getDay()]} ${clockTime(at)}`
+
 export const dayName = (at: number, now: number): string => {
   if (sameDay(at, now)) return 'Today'
   const day = new Date(at)
   const year = day.getFullYear() === new Date(now).getFullYear() ? '' : `, ${day.getFullYear()}`
   return `${weekdays[day.getDay()]}, ${months[day.getMonth()]} ${day.getDate()}${year}`
 }
-
-/** The limit that stopped a run. A home before api 45 names it beside the failure's reason. */
-const limitOf = ({ failure, reason, rateLimit }: ChatEndRow) => {
-  if (failure === undefined) return reason === 'rate_limited' ? rateLimit : undefined
-  return failure.kind === 'rate_limited' ? { name: failure.limit, resetsAt: failure.resets_at } : undefined
-}
-
-const limitReset = (end: ChatEndRow, now: number): string | undefined => {
-  const limit = limitOf(end)
-  if (limit === undefined) return undefined
-  const name = limit.name || 'Usage limit'
-  if (limit.resetsAt === undefined) return `${name} reached`
-  const at = limit.resetsAt * 1000
-  const when = sameDay(at, now) ? clockTime(at) : `${dayName(at, now)}, ${clockTime(at)}`
-  return `${name} resets at ${when}`
-}
-
-/** The harness a chat runs on now, and in a bot chat, the bot's name. */
-export type Agent = { readonly id: string; readonly name: string; readonly bot?: string }
-
-const endedAs = ({ outcome, notStarted, harness = '' }: ChatEndRow, now: Agent): string => {
-  if (outcome === 'interrupted') return 'Stopped before it answered'
-  return notStarted
-    ? `${now.bot ?? (harness === now.id ? now.name : harness)} did not start`
-    : 'The run failed'
-}
-
-/** Why a run ended without an answer: its limit, or else the sentence of its failure. */
-const endedFor = ({ failure, message }: ChatEndRow, reset: string | undefined): string | undefined =>
-  failure === undefined
-    ? [message, reset].filter(Boolean).join(' · ')
-    : (reset ?? (failure.kind === 'not_started' ? undefined : failure.text))
-
-export const endedWithout = (end: ChatEndRow, agent: Agent, now: number): string =>
-  [endedAs(end, agent), endedFor(end, limitReset(end, now))].filter(Boolean).join(': ')
 
 /** The words of a message, split where they name one of its `count` pictures outside code, as `[Picture 2]`. */
 export const pictureNames = (

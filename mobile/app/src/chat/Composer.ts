@@ -11,7 +11,7 @@ import { isChatDraftUploading } from '../attachments'
 import { activePendingPictures, activePictureOrder, fieldWords } from '../chatDrafts'
 import { AppMessage, type ChatDraft, type OpenSession } from '../model'
 import { readable, type ChatPalette, type H } from '../ui'
-import { Icon } from './Marks'
+import { Icon, Spinner } from './Marks'
 import { DraftPictures, DraftPicturesTile, type PictureStates } from './Pictures'
 
 const Field = Native.ref('MessageField')
@@ -91,6 +91,7 @@ export const Composer = (
     readonly live: boolean
     readonly canAttach: boolean
     readonly stops: boolean
+    readonly stopping?: boolean
     readonly hidden: boolean
     readonly latest: number | null
     readonly fits: { readonly height: number; readonly tray: boolean }
@@ -118,6 +119,7 @@ export const Composer = (
       latest: options.latest,
     })
   const holds = action === 'Steer'
+  const stopping = action === 'Stop' && options.stopping === true
   const button = Pressable(h, {
     onPress: action === 'Stop' ? AppMessage.PressedStopChat() : submit(false),
     onLongPress: holds ? submit(true) : undefined,
@@ -126,8 +128,8 @@ export const Composer = (
     .key(action)
     .prop('accessible', true)
     .prop('accessibilityRole', 'button')
-    .prop('accessibilityLabel', action)
-    .prop('accessibilityState', { disabled: !enabled, busy: uploading })
+    .prop('accessibilityLabel', stopping ? 'Stopping' : action)
+    .prop('accessibilityState', { disabled: !enabled, busy: uploading || stopping })
     .style({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' })
     .children(
       h.view
@@ -142,7 +144,9 @@ export const Composer = (
         })
         .children(
           action === 'Stop'
-            ? h.view.style({ width: 14, height: 14, borderRadius: 3, backgroundColor: palette.page })
+            ? stopping
+              ? Spinner(h, { line: palette.muted, working: palette.page }, 16)
+              : h.view.style({ width: 14, height: 14, borderRadius: 3, backgroundColor: palette.page })
             : Icon(
                 h,
                 action === 'Send' ? 'send' : action === 'Steer' ? 'steer' : 'queue',
@@ -275,8 +279,8 @@ const shortWords = (text: string): string => {
   return line.length > 40 ? `${line.slice(0, 40).trimEnd()}…` : line
 }
 
-export const draftNote = ({ note, sending }: ChatDraft, homeName: string): string => {
-  if (!sending?.unconfirmed) return note
+export const draftNote = ({ sending }: ChatDraft, homeName: string): string => {
+  if (!sending?.unconfirmed) return ''
   const what = sending.text.trim() === '' ? 'Your message' : `“${shortWords(sending.text)}”`
   return `${what} is not confirmed yet. It is sent again once ${homeName} is back.`
 }

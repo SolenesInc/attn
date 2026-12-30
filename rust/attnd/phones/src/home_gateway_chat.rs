@@ -6,9 +6,9 @@ use attn_documents::livedoc::Time;
 use attn_foundation::command::HandlerError;
 use attn_links::homegateway::*;
 use attn_protocol::{
-    ApprovalRule, ChatApproveMessage, ChatContinueMessage, ChatFileDiffMessage, ChatNoteMessage,
-    ChatNoteResult, ChatPointFilesMessage, ChatRowsMessage, ChatStopMessage, ChatStopTarget,
-    ChatTreeMessage, ChatWatchMessage, Command,
+    ApprovalRule, ChatApproveMessage, ChatContinueMessage, ChatDismissFailureMessage, ChatFailure,
+    ChatFileDiffMessage, ChatNoteMessage, ChatNoteResult, ChatPointFilesMessage, ChatRowsMessage,
+    ChatStopMessage, ChatStopTarget, ChatTreeMessage, ChatWatchMessage, Command,
 };
 use attn_rt::files;
 use attn_rt::golang::parse_rfc3339;
@@ -183,6 +183,24 @@ pub fn register(f: &mut Features) {
         },
     );
     f.gateway(
+        "chat_dismiss_failure",
+        chat_result_unread,
+        |d, conn, asked| async move {
+            let HomeGatewayChatDismissFailure {
+                request_id,
+                session_id,
+                ..
+            } = asked;
+            let dismiss = ChatDismissFailureMessage {
+                request_id: request_id.clone(),
+                session_id: session_id.clone(),
+                ..ChatDismissFailureMessage::new()
+            };
+            d.home_gateway_answer_chat(conn, session_id, request_id, dismiss)
+                .await
+        },
+    );
+    f.gateway(
         "chat_note",
         chat_result_unread,
         |d, conn, asked| async move {
@@ -298,6 +316,18 @@ impl PhoneConn {
                 }
             }
         }
+    }
+}
+
+pub(crate) fn phone_failure(failure: ChatFailure) -> HomeGatewayChatFailure {
+    HomeGatewayChatFailure {
+        kind: failure.kind,
+        text: failure.text,
+        details: failure.details,
+        steps: failure.steps,
+        model: failure.model,
+        limit: failure.limit,
+        resets_at: failure.resets_at,
     }
 }
 

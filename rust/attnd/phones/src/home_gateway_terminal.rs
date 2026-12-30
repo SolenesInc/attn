@@ -18,9 +18,13 @@ use base64::prelude::BASE64_STANDARD;
 use parking_lot::Mutex;
 use tokio::sync::mpsc;
 
+use crate::home_gateway::FAILURE_API;
+use crate::home_gateway_chat::phone_failure;
 use crate::old_phones::chat_go_back;
 use crate::prelude::*;
-use attnd_base::conversations::chat_failure::{UNANSWERED_DETAILS, is_uncertain_bridge_error};
+use attnd_base::conversations::chat_failure::{
+    UNANSWERED_DETAILS, failure_of, is_uncertain_bridge_error,
+};
 use attnd_base::pausepoints;
 use attnd_base::phones::home_gateway_commands::{
     frame_of, submit_prompt_unread, terminal_command_unread,
@@ -275,11 +279,17 @@ pub fn register(f: &mut Features) {
 #[methods]
 impl Daemon {
     async fn home_gateway_submit_prompt(self: &Arc<Self>, conn: &PhoneConn, asked: SubmitPrompt) {
-        let refused = self.submit_phone_prompt(conn, &asked).await.err();
+        let (message, failure) = match self.submit_phone_prompt(conn, &asked).await {
+            Ok(()) => (None, None),
+            Err((message, failure)) => {
+                (Some(message), failure.filter(|_| conn.api() >= FAILURE_API))
+            }
+        };
         let result = SubmitResult {
             request_id: asked.request_id,
-            delivered: refused.is_none(),
-            message: refused,
+            delivered: message.is_none(),
+            message,
+            failure,
             ..SubmitResult::new()
         };
         let _ = conn.send(&result).await;
@@ -289,21 +299,22 @@ impl Daemon {
         self: &Arc<Self>,
         conn: &PhoneConn,
         asked: &SubmitPrompt,
-    ) -> Result<(), String> {
+    ) -> Result<(), (String, Option<HomeGatewayChatFailure>)> {
         let id = &*asked.session_id;
         let store = self.store.for_profile(&conn.phone.profile_id);
         let Some(session) = store.session(id).await else {
-            return Err(format!(
-                "session {id} is not a session of this pairing's profile"
+            return Err((
+                format!("session {id} is not a session of this pairing's profile"),
+                None,
             ));
         };
         let chat = session.kind == Kind::Chat.as_str();
         if asked.text.trim().is_empty() && (asked.pictures.is_empty() || !chat) {
-            return Err("there is no text to send".into());
+            return Err(("there is no text to send".into(), None));
         }
         if chat {
             if chat_go_back::has_retired_back_to(asked) {
-                return Err(chat_go_back::retired_error().to_string());
+                return Err((chat_go_back::retired_error().to_string(), None));
             }
             let sent = ChatSendMessage {
                 request_id: asked.request_id.clone(),
@@ -319,20 +330,23 @@ impl Daemon {
             let ctx = CancelCtx::background();
             let sent = self.send_to_chat(&ctx, &conn.phone.profile_id, &sent).await;
             return sent.map_err(|err| {
-                if is_uncertain_bridge_error(&err) {
-                    return UNANSWERED_DETAILS.into();
-                }
-                let why = err.to_string();
-                if why == CHOOSE_MODEL {
-                    return "Choose a model for this chat on your computer. Your words stay here."
-                        .into();
-                }
-                if why.ends_with(NOT_SENT) {
-                    return format!(
-                        "{why} To answer with another model, open this chat on your computer."
-                    );
-                }
-                why
+                let failure = phone_failure(failure_of(&err).wire());
+                let message = if is_uncertain_bridge_error(&err) {
+                    UNANSWERED_DETAILS.into()
+                } else {
+                    let why = err.to_string();
+                    if why == CHOOSE_MODEL {
+                        "Choose a model for this chat on your computer. Your words stay here."
+                            .into()
+                    } else if why.ends_with(NOT_SENT) {
+                        format!(
+                            "{why} To answer with another model, open this chat on your computer."
+                        )
+                    } else {
+                        why
+                    }
+                };
+                (message, Some(failure))
             });
         }
         let delivery = Delivery::composed(&asked.request_id, &asked.text);
@@ -340,7 +354,10 @@ impl Daemon {
         let attempt = self.place_delivery(&ctx, id, &delivery).await;
         match attempt.stage {
             Stage::Placed => Ok(()),
-            _ => Err(attempt.err.map(|err| err.to_string()).unwrap_or_default()),
+            _ => Err((
+                attempt.err.map(|err| err.to_string()).unwrap_or_default(),
+                None,
+            )),
         }
     }
 

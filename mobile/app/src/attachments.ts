@@ -7,6 +7,7 @@ import {
   type Draft,
   type PhoneAsk,
 } from 'attn-phone-core/asks/ask'
+import { pressFailure, type PressFailure } from 'attn-phone-core/chat/failure'
 import type { Home } from 'attn-phone-core/queue'
 import { Effect, Schema, Stream } from 'effect'
 import { composerKey } from './chatDrafts'
@@ -31,10 +32,17 @@ export const isChatDraftUploading = (draft: Pick<ChatDraft, 'pendingPictures' | 
   draft.pendingPictures.some((picture) => picture.status === 'uploading') ||
   draft.files.some((file) => file.status === 'uploading' || file.status === 'bringing')
 
-export const chatDraftAttachmentError = (draft: Pick<ChatDraft, 'pendingPictures' | 'files'>): string =>
-  draft.pendingPictures.find((picture) => picture.status === 'failed' && picture.error)?.error ??
-  draft.files.find((file) => file.status === 'failed' && file.error)?.error ??
-  ''
+export const chatDraftAttachmentFailure = (
+  draft: Pick<ChatDraft, 'pendingPictures' | 'files'>,
+): ({ readonly id: string } & PressFailure) | undefined => {
+  const picture = draft.pendingPictures.find((item) => item.status === 'failed' && item.error)
+  if (picture !== undefined)
+    return { id: picture.id, ...pressFailure('Could not attach the picture', picture.error ?? undefined) }
+  const file = draft.files.find((item) => item.status === 'failed' && item.error)
+  if (file !== undefined)
+    return { id: file.id, ...pressFailure(`Could not attach ${file.name}`, file.error ?? undefined) }
+  return undefined
+}
 
 export const allAskDraftAttachments = (draft: Draft): ReadonlyArray<AskAttachment> => [
   ...Object.values(draft.answers).flatMap((answer) => answer.attachments),

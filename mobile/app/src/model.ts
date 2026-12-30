@@ -6,6 +6,7 @@ import { ChangedFiles, Look, PlaceFiles, Summary } from 'attn-phone-core/chat/lo
 import { WaitRequest } from 'attn-phone-core/garden/wait'
 import { Pairing } from 'attn-phone-core/pairing'
 import {
+  ChatFailureKindSchema,
   CrewMemberBetweenSessions,
   Home,
   KnownPushBellScope,
@@ -177,6 +178,33 @@ export const PendingDiscard = Schema.Struct({
 })
 export type PendingDiscard = typeof PendingDiscard.Type
 
+export const SubmitFailure = Schema.Struct({
+  kind: ChatFailureKindSchema,
+  text: Schema.String,
+  details: Schema.optionalKey(Schema.String),
+  limit: Schema.optionalKey(Schema.String),
+  model: Schema.optionalKey(Schema.String),
+  resets_at: Schema.optionalKey(Schema.Finite),
+  steps: Schema.Array(Schema.String),
+})
+export type SubmitFailure = typeof SubmitFailure.Type
+
+export const DraftRefusal = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal('send'),
+    message: Schema.String,
+    failure: Schema.optionalKey(SubmitFailure),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal('go_back'),
+    message: Schema.String,
+    failure: Schema.optionalKey(SubmitFailure),
+  }),
+  Schema.Struct({ kind: Schema.Literal('attach'), message: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal('clipboard'), message: Schema.String }),
+])
+export type DraftRefusal = typeof DraftRefusal.Type
+
 export const ChatDraft = Schema.Struct({
   ...Words.fields,
   pendingPictures: Schema.Array(ChatPictureUpload),
@@ -184,7 +212,7 @@ export const ChatDraft = Schema.Struct({
   editPictureOrder: Schema.Array(Schema.String),
   files: Schema.Array(ChatFile),
   phoneUploads: Schema.Record(Schema.String, StagedUpload),
-  note: Schema.String,
+  refused: Schema.NullOr(DraftRefusal),
   returned: Schema.Finite,
   sending: Schema.NullOr(
     Schema.Struct({
@@ -657,7 +685,13 @@ const ownerCases = {
     latest: Schema.NullOr(Schema.Finite),
   },
   DeliveredWords: { ...Sessioned, requestId: Schema.String },
-  RefusedWords: { ...Sessioned, requestId: Schema.String, message: Schema.String },
+  RefusedWords: {
+    ...Sessioned,
+    requestId: Schema.String,
+    message: Schema.String,
+    failure: Schema.optionalKey(SubmitFailure),
+  },
+  DismissedDraftRefusal: Sessioned,
   LostWords: { ...Sessioned, requestId: Schema.String },
   RestedChatDraft: Sessioned,
   AnsweredChatDraftSave: {
@@ -938,6 +972,14 @@ const screenCases = {
   PressedContinueChat: {},
   SucceededContinueChat: {},
   FailedContinueChat: { message: Schema.String },
+  PressedDismissFailure: { requestId: Schema.String },
+  SucceededDismissFailure: {},
+  FailedDismissFailure: { message: Schema.String },
+  PressedCompactChat: { requestId: Schema.String },
+  SucceededCompactChat: {},
+  FailedCompactChat: { message: Schema.String },
+  PressedTogglePressDetails: {},
+  PressedDismissPressFailure: {},
   SucceededReadRules: { answers: Schema.Array(Schema.String), rules: Schema.Array(HeldRule) },
   FailedReadRules: { message: Schema.String },
   PressedRevokeRule: { answer: Schema.String, ruleIds: Schema.Array(Schema.String) },

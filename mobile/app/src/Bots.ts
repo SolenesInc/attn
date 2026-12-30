@@ -1,5 +1,5 @@
 import { Css, Pressable } from '@effect/ui-native/kit'
-import type { BotRow, QueueSession } from 'attn-phone-core/queue'
+import { isFailed, type BotRow, type QueueSession } from 'attn-phone-core/queue'
 import { Icon, StateMark, chatWhere, turning } from './chat/Marks'
 import { AppMessage, type OwnerModel } from './model'
 import { opensBeside, type ListPlace } from './routes'
@@ -212,7 +212,8 @@ export const botWords = (row: Spoken): string => {
   if (!row.live) return 'offline'
   const { session } = row
   const goesOn = isBusy(session) ? 'busy' : session.running > 0 ? 'working in the background' : undefined
-  const said = [goesOn, otherStates[session.state], waitsWords(row)].filter((words) => words !== undefined)
+  const stateWord = isFailed(session) ? 'failed' : otherStates[session.state]
+  const said = [goesOn, stateWord, waitsWords(row)].filter((words) => words !== undefined)
   return said.length === 0 ? 'idle' : said.join(', ')
 }
 
@@ -235,9 +236,10 @@ export const BotEntry = (
   const press = AppMessage.PressedSession({ pairingId: row.pairing.id, sessionId: session.id })
   const isOpen = opensBeside(press, place)
   const calls = row.live && (row.question !== null || session.unread > 0)
+  const failed = isFailed(session)
   const state =
-    !row.live || (row.question === null && otherStates[session.state] !== undefined)
-      ? StateMark(h, palette, row.key, session.state, row.live)
+    !row.live || (row.question === null && (failed || otherStates[session.state] !== undefined))
+      ? StateMark(h, palette, row.key, session.state, row.live, failed)
       : null
   const line = underName(row, owner.homes.length)
   return Row(h, palette, row.key, press, 'bot-entry', isOpen)

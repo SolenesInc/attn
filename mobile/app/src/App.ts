@@ -11,9 +11,11 @@ import { Artifact, LoadArtifact, SendArtifactComments } from './ArtifactScreen'
 import { AskCommand } from './AskCommandScreen'
 import {
   AnswerCall,
+  CompactChat,
+  ContinueChat,
+  DismissFailure,
   ReadDiff,
   ReadRestored,
-  ContinueChat,
   ReadRules,
   RevokeRule,
   StopChat,
@@ -370,6 +372,8 @@ export const appLayers = Layer.mergeAll(
   SendKey.layer,
   TellChat.layer,
   ContinueChat.layer,
+  DismissFailure.layer,
+  CompactChat.layer,
   ReadDiff.layer,
   ReadRestored.layer,
   StopChat.layer,

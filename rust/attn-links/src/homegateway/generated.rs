@@ -9,7 +9,7 @@ use attn_rt::gojson;
 use serde::Serialize;
 use serde_json::Value;
 
-pub const API_VERSION: i64 = 57;
+pub const API_VERSION: i64 = 58;
 pub const OLDEST_API_VERSION: i64 = 10;
 
 pub type HomeGatewayActionOutcome = String;
@@ -785,6 +785,13 @@ gojson::from_json! {
 
     #[derive(Clone, PartialEq, Serialize)]
     pub struct HomeGatewayChatContinue {
+        pub cmd: String,
+        pub request_id: String,
+        pub session_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayChatDismissFailure {
         pub cmd: String,
         pub request_id: String,
         pub session_id: String,
@@ -1826,6 +1833,8 @@ gojson::from_json! {
         #[serde(skip_serializing_if = "Option::is_none")]
         pub description: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
+        pub failure: Option<HomeGatewayChatFailureKind>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         pub host: Option<String>,
         pub id: String,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -2090,6 +2099,8 @@ gojson::from_json! {
         pub delivered: bool,
         pub event: String,
         #[serde(skip_serializing_if = "Option::is_none")]
+        pub failure: Option<HomeGatewayChatFailure>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         pub message: Option<String>,
         pub request_id: String,
     }
@@ -2227,6 +2238,7 @@ gojson::to_json!(HomeGatewayChatApprove);
 gojson::to_json!(HomeGatewayChatApproveResult);
 gojson::to_json!(HomeGatewayChatBringBack);
 gojson::to_json!(HomeGatewayChatContinue);
+gojson::to_json!(HomeGatewayChatDismissFailure);
 gojson::to_json!(HomeGatewayChatDraft);
 gojson::to_json!(HomeGatewayChatDraftChanged);
 gojson::to_json!(HomeGatewayChatDraftPicture);
@@ -2734,6 +2746,17 @@ impl HomeGatewayChatContinue {
         HomeGatewayChatContinue {
             cmd: HomeGatewayChatContinue::CMD.into(),
             ..HomeGatewayChatContinue::default()
+        }
+    }
+}
+
+impl HomeGatewayChatDismissFailure {
+    pub const CMD: &'static str = "chat_dismiss_failure";
+
+    pub fn new() -> HomeGatewayChatDismissFailure {
+        HomeGatewayChatDismissFailure {
+            cmd: HomeGatewayChatDismissFailure::CMD.into(),
+            ..HomeGatewayChatDismissFailure::default()
         }
     }
 }
