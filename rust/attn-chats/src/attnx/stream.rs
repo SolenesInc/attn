@@ -117,14 +117,37 @@ impl Stream {
         Ok(submit.encode())
     }
 
+    pub(super) async fn stored_ids(&self) -> Result<Vec<String>, Error> {
+        Ok(self
+            .chat
+            .log()
+            .stored()
+            .await?
+            .into_iter()
+            .map(|input| input.id)
+            .collect())
+    }
+
     /// What the agent before this one was given and may not have stored.
     pub(super) async fn sent_again(
         &self,
         state: &StreamState,
         config: &StreamConfig,
     ) -> Result<Vec<String>, Error> {
+        let mut dropped = Vec::new();
+        if !state.steering.is_empty() {
+            let stored_ids = self.stored_ids().await?;
+            for steered in &state.steering {
+                if !stored_ids.iter().any(|id| id == &steered.input) {
+                    dropped.push(steered.request.as_str());
+                }
+            }
+        }
         let mut out = Vec::new();
         for again in &state.sending {
+            if dropped.contains(&again.request.as_str()) {
+                continue;
+            }
             out.push(self.submission(again).await?);
         }
         if state.stopping || config.stop_on_open {
@@ -282,7 +305,7 @@ impl StreamStep<'_> {
         }
         if message.working {
             self.began_itself();
-        } else if !self.st.ending() {
+        } else {
             self.withdraw_steers();
         }
     }
@@ -327,8 +350,7 @@ impl StreamStep<'_> {
         };
         let at = self.at();
         for part in carried {
-            let stored = self.stored.iter().find(|stored| stored.id == part.input);
-            if let Some(input) = stored.cloned() {
+            if let Some(input) = self.st.stored_input(&part.input, self.stored).await {
                 let (turn, told) = (&mut self.stream.turn, BotTold::default());
                 turn.take(self.st, self.stored, &input, &prompt, told, at)
                     .await;
@@ -344,6 +366,12 @@ impl StreamStep<'_> {
         self.state.background.clear();
         if self.st.ending() {
             approval::drop_all(self).await;
+            if !self.state.steering.is_empty() {
+                self.config.stop_on_open = true;
+                for steered in std::mem::take(&mut self.state.steering) {
+                    self.placed(&steered.request);
+                }
+            }
             if self.stream.turn.open && self.st.switching() {
                 self.config.stop_on_open = true;
                 let end = End::cut_short("", self.stream.tail.unreturned(self.ctx.session));
@@ -498,6 +526,9 @@ impl StreamStep<'_> {
     }
 
     pub(super) async fn finish(self, is_ready: bool, exited: bool) {
+        if !self.state.background.is_empty() {
+            self.st.hold_inputs(self.state.steering_inputs());
+        }
         let rests =
             !self.stream.turn.open && self.stored.is_empty() && self.state.background.is_empty();
         self.st.idle(is_ready && rests);

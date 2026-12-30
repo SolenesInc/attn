@@ -373,6 +373,16 @@ impl App {
 
     /// Pastes a picture into the message box of the chat, in a trusted app, and answers its id.
     pub fn paste_into_chat(&self, chat: &str, base64: &str) -> String {
+        let (id, result) = self.try_paste_into_chat(chat, base64);
+        assert!(result.success, "paste a picture: {:?}", result.error);
+        id
+    }
+
+    pub fn try_paste_into_chat(
+        &self,
+        chat: &str,
+        base64: &str,
+    ) -> (String, AttachmentResultMessage) {
         let id = Uuid::new_v4().to_string();
         let put = AttachmentPutMessage {
             request_id: Some(request_id("paste")),
@@ -390,8 +400,68 @@ impl App {
             put.request_id.as_ref() == Some(&put_result.request_id)
         };
         let pasted = self.request(&put, "attachment_result", answers);
-        assert!(pasted.success, "paste a picture: {:?}", pasted.error);
-        id
+        (id, pasted)
+    }
+
+    pub fn open_attachment(&self, id: &str) -> attn_protocol::FileOpenResultMessage {
+        let request = request_id("file-open");
+        let open = attn_protocol::FileOpenMessage {
+            request_id: request.clone(),
+            address: attn_protocol::FileAddress {
+                attachment: Some(attn_protocol::AttachmentAddress { id: id.into() }),
+                ..attn_protocol::FileAddress::default()
+            },
+            ..attn_protocol::FileOpenMessage::new()
+        };
+        self.request(
+            &open,
+            "file_open_result",
+            |r: &attn_protocol::FileOpenResultMessage| r.request_id == request,
+        )
+    }
+
+    pub fn read_attachment(&self, id: &str) -> Vec<u8> {
+        use std::io::{Read, Write};
+        let opened = self.open_attachment(id);
+        assert!(opened.success, "open attachment {id}: {:?}", opened.error);
+        let file = opened.file.expect("opened attachment missing file");
+        let mut stream = std::net::TcpStream::connect(&self.server).unwrap();
+        let req = format!(
+            "GET /file/{} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+            file.ticket, self.server
+        );
+        stream.write_all(req.as_bytes()).unwrap();
+        let mut raw = Vec::new();
+        stream.read_to_end(&mut raw).unwrap();
+        let sep = raw
+            .windows(4)
+            .position(|w| w == b"\r\n\r\n")
+            .expect("http response without header terminator");
+        let head = std::str::from_utf8(&raw[..sep]).unwrap();
+        assert!(
+            head.starts_with("HTTP/1.1 200 "),
+            "reading attachment {id} answered: {head}"
+        );
+        let body = raw[sep + 4..].to_vec();
+        assert_eq!(
+            body.len() as i64,
+            file.bytes,
+            "attachment {id} length mismatch"
+        );
+        body
+    }
+
+    pub fn stop_chat_with(&self, chat: &str, request_id: &str) {
+        let stop = ChatStopMessage {
+            request_id: request_id.into(),
+            session_id: chat.into(),
+            ..ChatStopMessage::new()
+        };
+        let told: ChatResultMessage =
+            self.request(&stop, "chat_result", |r: &ChatResultMessage| {
+                r.request_id == request_id
+            });
+        assert!(told.success, "stop {request_id}: {:?}", told.failure);
     }
 
     /// Closes the failure that the chat stands on.

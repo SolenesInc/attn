@@ -190,10 +190,10 @@ scrolling sooner. Scroll inside the draft to edit earlier lines.
 - **Dividers.** Type `---`, `***` or `___` on its own line and press
   Space, Shift+Enter or Enter. The cursor moves below the divider.
 
-When the agent cannot start, or ends before it reads your message, the message
-leaves the chat and comes back to the message box, with its pictures. If you typed
-something since, the message goes before it. The card in the chat says what went
-wrong. Send the message again when you are ready.
+When a run fails or is stopped, or the agent cannot start or ends before reading
+your message, any message of yours that no agent read leaves the chat and comes
+back to the message box, with its pictures. If you typed something since, the
+message goes before it. Send the message again when you are ready.
 
 ### Chat settings
 

@@ -1142,6 +1142,209 @@ random_sessions! {
     attnx_319: "attnx" "" 320;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_claude_failed_run_ends_agent_and_returns_steer() {
+    let mut stage = Stage::new("claude", None);
+    play::in_doubt_steers::claude_failed_run_ends_agent_and_returns_steer(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_claude_failed_run_with_background_keeps_agent_and_steer_waiting() {
+    let mut stage = Stage::new("claude", None);
+    play::in_doubt_steers::claude_failed_run_with_background_keeps_agent_and_steer_waiting(
+        &mut stage,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_claude_continue_and_new_words_while_dying_agent_ends() {
+    let mut stage = Stage::new("claude", None);
+    play::in_doubt_steers::claude_continue_and_new_words_while_dying_agent_ends(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_claude_silent_after_failed_stop_keeps_standing_failure() {
+    let mut stage = Stage::new("claude", None);
+    play::in_doubt_steers::claude_silent_after_failed_stop_keeps_standing_failure(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_acp_failed_run_ends_agent_and_returns_steer() {
+    let mut stage = Stage::new("codex", None);
+    play::in_doubt_steers::acp_failed_run_ends_agent_and_returns_steer(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_acp_silent_after_failed_stop_keeps_standing_failure() {
+    let mut stage = Stage::new("codex", None);
+    play::in_doubt_steers::acp_silent_after_failed_stop_keeps_standing_failure(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_attnx_failed_run_ends_agent_stops_on_next_open_before_new_words() {
+    let mut stage = Stage::new("attnx", None);
+    play::in_doubt_steers::attnx_failed_run_ends_agent_stops_on_next_open_before_new_words(
+        &mut stage,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_attnx_non_model_error_failure_with_steer_ends_agent() {
+    let mut stage = Stage::new("attnx", None);
+    play::in_doubt_steers::attnx_non_model_error_failure_with_steer_ends_agent(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_attnx_failed_run_with_background_keeps_agent_and_steer_waiting() {
+    let mut stage = Stage::new("attnx", None);
+    play::in_doubt_steers::attnx_failed_run_with_background_keeps_agent_and_steer_waiting(
+        &mut stage,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_attnx_dead_process_that_took_steer_starts_no_run_and_sends_followup() {
+    let mut stage = Stage::new("attnx", None);
+    play::in_doubt_steers::attnx_dead_process_that_took_steer_starts_no_run_and_sends_followup(
+        &mut stage,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_attnx_silent_after_failed_stop_stops_on_next_open() {
+    let mut stage = Stage::new("attnx", None);
+    play::in_doubt_steers::attnx_silent_after_failed_stop_stops_on_next_open(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_attnx_stop_followed_by_exit_stops_on_next_open_without_replaying_steer() {
+    let mut stage = Stage::new("attnx", None);
+    play::in_doubt_steers::attnx_stop_followed_by_exit_stops_on_next_open_without_replaying_steer(
+        &mut stage,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_attnx_non_person_steer_stays_stored_and_resends_after_stop_on_open() {
+    let mut stage = Stage::new("attnx", None);
+    play::in_doubt_steers::attnx_non_person_steer_stays_stored_and_resends_after_stop_on_open(
+        &mut stage,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_claude_dying_agent_second_failure_spares_standing_failure_and_new_words() {
+    let mut stage = Stage::new("claude", None);
+    play::in_doubt_steers::claude_dying_agent_second_failure_spares_standing_failure_and_new_words(
+        &mut stage,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_claude_dying_agent_two_step_running_and_failure_spares_standing_failure() {
+    let mut stage = Stage::new("claude", None);
+    play::in_doubt_steers::claude_dying_agent_two_step_running_and_failure_spares_standing_failure(
+        &mut stage,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_claude_dying_agent_two_step_running_then_exit_spares_standing_failure() {
+    let mut stage = Stage::new("claude", None);
+    play::in_doubt_steers::claude_dying_agent_two_step_running_then_exit_spares_standing_failure(
+        &mut stage,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_claude_dying_agent_lifecycle_leaves_bot_steer_stored() {
+    let mut stage = Stage::new("claude", None);
+    play::in_doubt_steers::claude_dying_agent_lifecycle_leaves_bot_steer_stored(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_acp_dying_agent_late_steering_injected_spares_standing_failure_and_bot_steer() {
+    let mut stage = Stage::new("codex", None);
+    play::in_doubt_steers::acp_dying_agent_late_steering_injected_spares_standing_failure_and_bot_steer(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_attnx_dying_agent_second_failure_spares_standing_failure_and_new_words() {
+    let mut stage = Stage::new("attnx", None);
+    play::in_doubt_steers::attnx_dying_agent_second_failure_spares_standing_failure_and_new_words(
+        &mut stage,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_attnx_dying_agent_two_step_working_and_failure_spares_standing_failure() {
+    let mut stage = Stage::new("attnx", None);
+    play::in_doubt_steers::attnx_dying_agent_two_step_working_and_failure_spares_standing_failure(
+        &mut stage,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_attnx_dying_agent_taking_bot_steer_with_position_does_not_wedge_chat() {
+    let mut stage = Stage::new("attnx", None);
+    play::in_doubt_steers::attnx_dying_agent_taking_bot_steer_with_position_does_not_wedge_chat(
+        &mut stage,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_attnx_stop_between_crash_spawn_and_opened_stops_and_never_replays_steer() {
+    let mut stage = Stage::new("attnx", None);
+    play::in_doubt_steers::attnx_stop_between_crash_spawn_and_opened_stops_and_never_replays_steer(
+        &mut stage,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_attnx_non_person_steer_give_up_stops_on_open_before_new_submit() {
+    let mut stage = Stage::new("attnx", None);
+    play::in_doubt_steers::attnx_non_person_steer_give_up_stops_on_open_before_new_submit(
+        &mut stage,
+    )
+    .await;
+    stage.end().await;
+}
+
 /// With ATTN_HARNESS_TABLE_WRITE set, it writes the table instead of comparing.
 #[tokio::test]
 async fn the_guide_shows_what_each_harness_can_do() {

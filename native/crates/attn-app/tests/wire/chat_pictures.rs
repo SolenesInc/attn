@@ -428,10 +428,37 @@ fn a_picture_a_stop_gave_back_stashes_once_it_is_read_from_the_home_and_stays_wh
     let stop = world.daemon.sent_of("chat_stop").remove(0);
     let ada = json!({"id": "ada", "name": "ada"});
     let mut after = rows().as_array().cloned().unwrap();
-    after.push(json!({"_tag": "notice", "id": "e5", "entry": 5, "event": "interrupted", "author": ada,
-                      "text": "ada interrupted", "requestId": stop["request_id"],
-                      "withdrawn": [{"author": ada, "text": "look at [Picture 1]", "pictures": [picture("p1", 40, 30)]}]}));
+    after.push(
+        json!({"_tag": "notice", "id": "e5", "entry": 5, "event": "interrupted", "author": ada,
+                      "text": "ada interrupted", "requestId": stop["request_id"]}),
+    );
     emit(&mut world, 1, true, timeline(Value::Array(after), idle()));
+    world.daemon.emit(attn_protocol::DraftUpdatedMessage {
+        profile_id: "work".into(),
+        draft: attn_protocol::Draft {
+            owner: attn_protocol::DraftOwner {
+                kind: "chat".into(),
+                id: SESSION.into(),
+            },
+            generation: 1 << 20,
+            chat: Some(attn_protocol::ChatDraft {
+                markdown: Some("look at [Picture 1]".into()),
+                pictures: Some(vec![attn_protocol::ChatDraftPicture {
+                    number: 1,
+                    picture: attn_protocol::ChatPicture {
+                        id: "p1".into(),
+                        media_type: "image/png".into(),
+                        width: 40,
+                        height: 30,
+                    },
+                }]),
+                ..attn_protocol::ChatDraft::default()
+            }),
+            ..attn_protocol::Draft::default()
+        },
+        ..attn_protocol::DraftUpdatedMessage::new()
+    });
+    world.settle();
     assert_eq!(composed(&world), "look at Picture 1");
 
     press_chord(&mut world, "mod+s");
@@ -545,6 +572,7 @@ fn an_agents_shot_of_a_chat_out_of_view_waits_for_its_pictures() {
 #[test]
 fn a_picture_comes_back_to_the_composer_when_its_message_is_refused_or_a_stop_takes_it_back() {
     let daemon = Daemon::scripted();
+    super::drafts::Drafts::default().keep(&daemon);
     daemon.on("attachment_put", taken);
     daemon.answer_in_turn("chat_send", [Answer::Hold, Answer::Reply(talked())]);
     daemon.answer_in_turn("chat_stop", [Answer::Hold]);
@@ -574,10 +602,37 @@ fn a_picture_comes_back_to_the_composer_when_its_message_is_refused_or_a_stop_ta
     let stop = world.daemon.sent_of("chat_stop").remove(0);
     let ada = json!({"id": "ada", "name": "ada"});
     let mut after = rows().as_array().cloned().unwrap();
-    after.push(json!({"_tag": "notice", "id": "e5", "entry": 5, "event": "interrupted", "author": ada,
-                      "text": "ada interrupted", "requestId": stop["request_id"],
-                      "withdrawn": [{"author": ada, "text": "", "pictures": [picture(&id, 40, 30)]}]}));
+    after.push(
+        json!({"_tag": "notice", "id": "e5", "entry": 5, "event": "interrupted", "author": ada,
+                      "text": "ada interrupted", "requestId": stop["request_id"]}),
+    );
     emit(&mut world, 1, true, timeline(Value::Array(after), idle()));
+    world.daemon.emit(attn_protocol::DraftUpdatedMessage {
+        profile_id: "work".into(),
+        draft: attn_protocol::Draft {
+            owner: attn_protocol::DraftOwner {
+                kind: "chat".into(),
+                id: SESSION.into(),
+            },
+            generation: 1 << 20,
+            chat: Some(attn_protocol::ChatDraft {
+                markdown: Some("[Picture 1]".into()),
+                pictures: Some(vec![attn_protocol::ChatDraftPicture {
+                    number: 1,
+                    picture: attn_protocol::ChatPicture {
+                        id: id.clone(),
+                        media_type: "image/png".into(),
+                        width: 40,
+                        height: 30,
+                    },
+                }]),
+                ..attn_protocol::ChatDraft::default()
+            }),
+            ..attn_protocol::Draft::default()
+        },
+        ..attn_protocol::DraftUpdatedMessage::new()
+    });
+    world.settle();
     assert_eq!(
         (composed(&world).as_str(), attached(&world)),
         ("Picture 1", vec![id])
@@ -628,6 +683,124 @@ fn a_stop_takes_back_a_message_that_still_waits_for_its_upload() {
     assert_eq!(
         (composed(&world).as_str(), attached(&world)),
         ("Picture 1 look", vec![id])
+    );
+    assert!(sends(&world).is_empty());
+}
+
+#[test]
+fn a_failed_run_takes_back_a_message_that_still_waits_for_its_upload() {
+    let daemon = Daemon::scripted();
+    daemon.on("attachment_put", |_| Vec::<Value>::new());
+    let mut world = chat_on(daemon);
+    change(
+        &mut world,
+        2,
+        json!([["s", ["state", "status"], "working"]]),
+    );
+    let id = paste(&mut world, &png(40, 30));
+    world.gesture(|app| app.type_text("look"));
+    world.settle();
+    press(&mut world, Key::Enter);
+    assert!(attached(&world).is_empty());
+
+    let mut failed_rows = rows().as_array().cloned().unwrap();
+    failed_rows.push(json!({
+        "_tag": "end",
+        "id": "end/1",
+        "entry": 5,
+        "outcome": "failed",
+        "harness": "claude",
+        "failure": {"kind": "overloaded", "details": "503 upstream", "steps": ["choose_model"]},
+    }));
+    world
+        .daemon
+        .emit(attn_protocol::SessionStateChangedMessage {
+            session: attn_protocol::Session {
+                failure: Some("overloaded".into()),
+                ..chat_session(None)
+            },
+            ..attn_protocol::SessionStateChangedMessage::new()
+        });
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(Value::Array(failed_rows), idle()),
+    );
+    let put = world.daemon.sent_of("attachment_put").remove(0);
+    world.daemon.reply_to(&put, taken(&put));
+    world.settle();
+    assert_eq!(
+        (composed(&world).as_str(), attached(&world)),
+        ("Picture 1 look", vec![id])
+    );
+    assert!(sends(&world).is_empty());
+}
+
+#[test]
+fn a_failed_run_places_uploading_picture_behind_daemon_returned_words_when_draft_arrives_first() {
+    let daemon = Daemon::scripted();
+    daemon.on("attachment_put", |_| Vec::<Value>::new());
+    let mut world = chat_on(daemon);
+    change(
+        &mut world,
+        2,
+        json!([["s", ["state", "status"], "working"]]),
+    );
+    let id = paste(&mut world, &png(40, 30));
+    world.gesture(|app| app.type_text("look"));
+    world.settle();
+    press(&mut world, Key::Enter);
+    assert!(attached(&world).is_empty());
+
+    world.daemon.emit(attn_protocol::DraftUpdatedMessage {
+        profile_id: "work".into(),
+        draft: attn_protocol::Draft {
+            owner: attn_protocol::DraftOwner {
+                kind: "chat".into(),
+                id: SESSION.into(),
+            },
+            generation: 1 << 20,
+            chat: Some(attn_protocol::ChatDraft {
+                text: "earlier waiting".into(),
+                ..attn_protocol::ChatDraft::default()
+            }),
+            ..attn_protocol::Draft::default()
+        },
+        ..attn_protocol::DraftUpdatedMessage::new()
+    });
+    world.settle();
+
+    let mut failed_rows = rows().as_array().cloned().unwrap();
+    failed_rows.push(json!({
+        "_tag": "end",
+        "id": "end/1",
+        "entry": 5,
+        "outcome": "failed",
+        "harness": "claude",
+        "failure": {"kind": "overloaded", "details": "503 upstream", "steps": ["choose_model"]},
+    }));
+    world
+        .daemon
+        .emit(attn_protocol::SessionStateChangedMessage {
+            session: attn_protocol::Session {
+                failure: Some("overloaded".into()),
+                ..chat_session(None)
+            },
+            ..attn_protocol::SessionStateChangedMessage::new()
+        });
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(Value::Array(failed_rows), idle()),
+    );
+    let put = world.daemon.sent_of("attachment_put").remove(0);
+    world.daemon.reply_to(&put, taken(&put));
+    world.settle();
+    assert_eq!(
+        (composed(&world).as_str(), attached(&world)),
+        ("earlier waiting\n\nPicture 1 look", vec![id])
     );
     assert!(sends(&world).is_empty());
 }

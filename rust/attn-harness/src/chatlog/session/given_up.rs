@@ -221,6 +221,7 @@ impl Kept {
         let mut entries = Vec::new();
         let mut compact_on_request = false;
         let mut has_work = false;
+        let mut has_compaction = false;
         for (_, row) in self.timeline.run(&self.line(Side::Live), NEWEST) {
             let id = row.id.to_string();
             match self.data_of(row).await? {
@@ -244,6 +245,7 @@ impl Kept {
                     }
                 }
                 Data::Notice(notice) if notice.compacting() => {
+                    has_compaction = true;
                     compact_on_request |= notice.compacts_on_request();
                     let failed = Notice {
                         event: NoticeEvent::COMPACTION_FAILED,
@@ -274,7 +276,9 @@ impl Kept {
                 end.failure = None;
             }
         }
-        let had_done_all = head.ending.is_some() && head.still.idle_since != 0;
+        let has_open_run =
+            has_work || has_compaction || self.inputs.now.values().any(|place| place.compact_open);
+        let had_done_all = head.ending.is_some() && !has_open_run;
         if !had_done_all || kind != FailureKind::AgentSilent {
             entries.push(Change::Add(Add {
                 id: format!("{}{}", given_up_end(agent), head.position),

@@ -95,63 +95,6 @@ func TestWordsSentBeforeAChatsRunOpensReachItBeforeWordsSentOnceItWorks(t *testi
 	}
 }
 
-func TestStopEndsTheChatsRunAndItsRowNamesTheStopWithTheWordsThatWaitedAndContinueRunsItAgain(t *testing.T) {
-	for _, fake := range chatFakes() {
-		t.Run(fake.name, func(t *testing.T) {
-			w := newWorld(t, fake.harness)
-			app := w.App()
-			session := fake.idle(t, w, app)
-			sent := protocol.SessionID(session)
-			held, _ := fake.held(t)
-			requireTalked(t, "the first send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: sent, Text: held}))
-			fake.prompted(t, w, session)
-			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-			waiting := "only the payment step"
-			requireTalked(t, "a send while the chat works", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: sent, Text: waiting, AfterTurn: protocol.Ptr(true)}))
-			screen := watchChat(t, app, session, "screen-1", nil)
-			screen.next()
-
-			stopping := len(app.Log())
-			requireTalked(t, "stop", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: sent}))
-			fake.stopped(t, w, session)
-			request, withdrawn := stopOf(t, screen.awaitRow(func(r chatRow) bool { return r.Kind == "interrupted" || r.Event == "interrupted" }))
-			if request != "stop-1" || len(withdrawn) != 1 || withdrawn[0] != waiting {
-				t.Fatalf("the chat's stop row names request %q and the words %q, want stop-1 and the words that waited", request, withdrawn)
-			}
-			testworld.AwaitSessionSince(app, stopping, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-
-			continuing := len(app.Log())
-			requireTalked(t, "continue", talkToChat(app, "continue-1", protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: "continue-1", SessionID: sent}))
-			fake.continued(t, w, session)
-			testworld.AwaitSessionSince(app, continuing, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-
-			if r := talkToChat(app, "continue-2", protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: "continue-2", SessionID: sent}); r.Success || testworld.Refusal(r) == "" {
-				t.Fatalf("continuing a chat that was just continued answered %+v, want a refusal", r)
-			}
-		})
-	}
-}
-
-func TestStopCancelsTheRunOfAnAgentThatHasNotAnsweredASteerAndGivesTheSteerBack(t *testing.T) {
-	w, app, session, _ := acpChatHeldBy(t, "mute")
-	sent := protocol.SessionID(session)
-	const steer = "only the payment step"
-	requireTalked(t, "a send while the chat works", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: sent, Text: steer}))
-	w.AwaitACPRead(acpSteer)
-	screen := watchChat(t, app, session, "screen-1", nil)
-	screen.next()
-	stopping := len(app.Log())
-	requireTalked(t, "stop", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: sent}))
-	w.AwaitACPRead(acpCancel)
-	if _, withdrawn := stopOf(t, screen.awaitRow(func(r chatRow) bool { return r.Kind == "interrupted" || r.Event == "interrupted" })); !slices.Equal(withdrawn, []string{steer}) {
-		t.Fatalf("the chat's stop row gives back %q, want the steer the agent had not answered", withdrawn)
-	}
-	testworld.AwaitSessionSince(app, stopping, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	if got := w.ACPReadCount(acpPrompt); got != 1 {
-		t.Fatalf("the stopped chat took %d prompts, want its first alone", got)
-	}
-}
-
 func TestWordsAnOpenCodeChatRefusesBeforeItsRunStartsReachTheRunInOrderOnceItAnswers(t *testing.T) {
 	w := newWorld(t, fakeagent.OpenCode)
 	app := w.App()
@@ -174,31 +117,6 @@ func TestWordsAnOpenCodeChatRefusesBeforeItsRunStartsReachTheRunInOrderOnceItAns
 	sendToChat(t, app, session, "words-3", third)
 	if got := fake.readsSteer(w); got != third {
 		t.Fatalf("after the words it had refused the run was steered with %q, want %q", got, third)
-	}
-}
-
-func TestStopGivesBackASteerClaudeHasNotTaken(t *testing.T) {
-	fake := claudeChatFake()
-	w := newWorld(t, fake.harness)
-	app := w.App()
-	session := fake.idle(t, w, app)
-	sent := protocol.SessionID(session)
-	requireTalked(t, "the first send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: sent, Text: "hold on"}))
-	fake.prompted(t, w, session)
-	const steer = "only the payment step"
-	requireTalked(t, "a send while the chat works", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: sent, Text: steer}))
-	w.AwaitClaudeWaiting()
-	screen := watchChat(t, app, session, "screen-1", nil)
-	screen.next()
-	stopping := len(app.Log())
-	requireTalked(t, "stop", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: sent}))
-	if _, withdrawn := stopOf(t, screen.awaitRow(func(r chatRow) bool { return r.Kind == "interrupted" || r.Event == "interrupted" })); !slices.Equal(withdrawn, []string{steer}) {
-		t.Fatalf("the chat's stop row gives back %q, want the steer Claude had not taken", withdrawn)
-	}
-	testworld.AwaitSessionSince(app, stopping, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	requireTalked(t, "the user's next words", talkToChat(app, "words-3", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-3", SessionID: sent, Text: "start over"}))
-	if got := fake.prompted(t, w, session); got != "start over" {
-		t.Fatalf("after the stop Claude took %q, want only the user's next words", got)
 	}
 }
 

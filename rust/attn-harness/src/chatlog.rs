@@ -346,6 +346,21 @@ impl Batch {
     }
 }
 
+/// A queued compaction that a commit moved to unsent, with why it did not run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DroppedCompaction {
+    pub id: String,
+    pub why: String,
+}
+
+/// The chat's head after a commit, with any queued compactions it dropped and whether words returned.
+#[derive(Clone, Debug)]
+pub struct Committed {
+    pub head: Head,
+    pub dropped_compactions: Vec<DroppedCompaction>,
+    pub returned_words: bool,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Batch {
     pub entries: Vec<Change>,
@@ -388,6 +403,8 @@ pub struct Batch {
     pub undone: bool,
     /// Client request admitted (and optionally settled) in this commit.
     pub request: Option<AdmitRequest>,
+    /// Stored inputs currently held by an agent kept running for background work. Not persisted.
+    pub holding: Vec<String>,
 }
 
 #[derive(Clone, Debug)]

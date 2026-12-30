@@ -23,6 +23,7 @@ use crate::agents::{self, Agents, ChatRead, ChatTurn, Dirs, Run, Transcript};
 use crate::app::App;
 use crate::client::Client;
 use crate::clock::Clock;
+use crate::cloud::Cloud;
 use crate::daemon::{Daemon, end_hosts};
 use crate::faults::{Fault, Faults};
 use crate::pauses::{Pause, Pauses};
@@ -100,6 +101,7 @@ pub struct World {
     root: TempDir,
     home: TempDir,
     providers: Option<Providers>,
+    cloud: Option<Cloud>,
 }
 
 /// One run of the `attn` command.
@@ -130,6 +132,37 @@ impl World {
     /// A world whose daemon may ask models itself, where the others refuse such calls.
     pub fn with_model_calls(harnesses: &[&str]) -> World {
         World::start_with(harnesses, false, &[("ATTN_HEADLESS_TASKS", "on")])
+    }
+
+    /// A world with a stand-in Cloud Relay so phones can pair and speak Home Gateway.
+    pub fn with_cloud(harnesses: &[&str]) -> World {
+        let cloud = Cloud::start();
+        let url = cloud.url();
+        let mut world = World::start_with(harnesses, false, &[("ATTN_CLOUD_URL", &url)]);
+        world.cloud = Some(cloud);
+        world
+    }
+
+    pub fn with_cloud_and_attnx_providers() -> World {
+        let cloud = Cloud::start();
+        let cloud_url = cloud.url();
+        let providers = Providers::serve();
+        let prov_url = providers.url();
+        let mut world = World::start_with(
+            &["attnx"],
+            false,
+            &[
+                ("ATTN_CLOUD_URL", &cloud_url),
+                ("ATTN_ATTNX_TEST_SERVER", &prov_url),
+            ],
+        );
+        world.providers = Some(providers);
+        world.cloud = Some(cloud);
+        world
+    }
+
+    pub(crate) fn cloud_url(&self) -> Option<String> {
+        self.cloud.as_ref().map(Cloud::url)
     }
 
     pub fn with_attnx_providers() -> World {
@@ -209,6 +242,7 @@ impl World {
             root,
             home,
             providers: None,
+            cloud: None,
         };
         world.start();
         world
@@ -558,6 +592,26 @@ impl World {
     /// The first prompt with the words that the agent of a chat reads.
     pub fn await_chat_prompt(&self, words: &str) -> String {
         self.agents.await_chat_prompt(words)
+    }
+
+    pub fn await_acp_read(&self, method: &str) -> (String, Vec<String>) {
+        self.agents.await_acp_read_nth(method, 0)
+    }
+
+    pub fn await_acp_read_nth(&self, method: &str, nth: usize) -> (String, Vec<String>) {
+        self.agents.await_acp_read_nth(method, nth)
+    }
+
+    pub fn acp_read_count(&self, method: &str) -> usize {
+        self.agents.acp_read_count(method)
+    }
+
+    pub fn await_claude_waiting(&self) -> String {
+        self.agents.await_acp_read_nth("claude waiting", 0).0
+    }
+
+    pub fn await_chat_turn_nth(&self, nth: usize) -> ChatTurn {
+        self.agents.await_chat_turn_nth(nth)
     }
 
     /// Returns once an attnx has opened a chat with the variable, such as `OPENAI_API_KEY=sk-1`, in its environment.

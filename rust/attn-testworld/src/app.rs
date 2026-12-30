@@ -26,6 +26,7 @@ use crate::watched::Watched;
 pub struct App {
     pub initial: Arc<InitialStateMessage>,
     pub(crate) address: String,
+    pub(crate) server: String,
     out: Arc<Mutex<WebSocket<TcpStream>>>,
     received: Arc<Watched<Received>>,
 }
@@ -92,6 +93,7 @@ impl App {
         let app = App {
             initial: Arc::default(),
             address: local,
+            server: address.to_owned(),
             out: Arc::new(Mutex::new(WebSocket::from_raw_socket(
                 writing,
                 Role::Client,

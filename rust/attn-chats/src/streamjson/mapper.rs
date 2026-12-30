@@ -192,6 +192,9 @@ impl Mapper {
                 Got::Exited(exit) => fx.exited(exit).await,
                 Got::Line { unterminated, .. } if unterminated => {}
                 Got::Line { text, .. } => {
+                    if !fx.m.turn.can_open(fx.st) {
+                        continue;
+                    }
                     let at = got.at * NANOS_OF_MILLI;
                     fx.feed(Event::Line { at, text }).await;
                 }
@@ -212,6 +215,9 @@ impl Mapper {
         if fx.exit.is_none() {
             fx.pump(&ctx).await?;
             fx.ask_beside().await;
+            if !fx.s.core.tasks().is_empty() {
+                fx.st.hold_inputs(fx.s.steering_inputs());
+            }
             let idle = fx.s.core.ready()
                 && !fx.refused
                 && !fx.m.turn.open

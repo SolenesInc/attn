@@ -299,16 +299,19 @@ impl Handler {
         let ctx = self.chat.host().life().ctx().clone();
         self.load_caps(&st.head.journal.host).await?;
         self.sync(st.head.position).await?;
-        let (mut fx, lines) = Fx::new(self, st);
+        let (mut fx, received) = Fx::new(self, st);
         fx.reopen_compact_run();
-        let has_exit = lines.iter().any(|line| line.got.exited().is_some());
+        let has_exit = received.iter().any(|got| got.exited().is_some());
         let begins = fx.st.head.journal.offset == 0;
         if !has_exit && begins && fx.waiting(&[METHOD_INITIALIZE]).is_none() {
             let params = initialize(client_capabilities());
             fx.call(METHOD_INITIALIZE, &params, "")?;
         }
-        for line in lines {
-            fx.take(line).await?;
+        for got in received {
+            if got.exited().is_none() && !fx.h.turn.can_open(fx.st) {
+                continue;
+            }
+            fx.take(got).await?;
         }
         fx.mark_end().await;
         if fx.exited {
@@ -524,13 +527,6 @@ impl chat::Mapper for Handler {
     }
 }
 
-/// A line of the agent, and the call of attn's that it answers.
-struct Line {
-    got: Received,
-    message: Option<Message>,
-    answers: Option<Wait>,
-}
-
 /// One step of the chat, with what it sends and changes.
 pub(super) struct Fx<'a> {
     pub(super) h: &'a mut Handler,
@@ -548,28 +544,10 @@ pub(super) struct Fx<'a> {
 }
 
 impl<'a> Fx<'a> {
-    fn new(h: &'a mut Handler, st: &'a mut Step) -> (Fx<'a>, Vec<Line>) {
+    fn new(h: &'a mut Handler, st: &'a mut Step) -> (Fx<'a>, Vec<Received>) {
         let waiting = st.waiting.iter().map(|wait| (wait.rpc, wait.clone()));
         let waits: BTreeMap<i64, Wait> = waiting.collect();
-        let mut unanswered = waits.clone();
-        let mut lines = Vec::new();
-        for got in std::mem::take(&mut st.got) {
-            let message = match &got.what {
-                Got::Line { text, .. } => Message::parse(text).ok(),
-                Got::Exited(_) => None,
-            };
-            let response = message.as_ref().filter(|message| message.is_response());
-            let number = response.and_then(|response| response.id.as_ref()?.as_number());
-            let answers = number.and_then(|number| unanswered.remove(&number));
-            if let Some(wait) = &answers {
-                st.answered(wait.rpc);
-            }
-            lines.push(Line {
-                got,
-                message,
-                answers,
-            });
-        }
+        let received = std::mem::take(&mut st.got);
         let fx = Fx {
             stored: st.stored.clone(),
             waits,
@@ -582,7 +560,7 @@ impl<'a> Fx<'a> {
             h,
             st,
         };
-        (fx, lines)
+        (fx, received)
     }
 
     pub(super) fn failed(&mut self) -> Result<(), Error> {
@@ -717,17 +695,21 @@ impl<'a> Fx<'a> {
         })
     }
 
-    async fn take(&mut self, line: Line) -> Result<(), Error> {
-        let got = line.got;
+    async fn take(&mut self, got: Received) -> Result<(), Error> {
         if let Some(exit) = got.exited().cloned() {
             self.exit(&got, exit).await;
             return Ok(());
         }
-        let Some(message) = line.message else {
+        let Got::Line { text, .. } = &got.what else {
             return Ok(());
         };
-        if let Some(wait) = line.answers {
-            self.waits.remove(&wait.rpc);
+        let Ok(message) = Message::parse(text) else {
+            return Ok(());
+        };
+        let response = message.is_response().then_some(&message);
+        let number = response.and_then(|response| response.id.as_ref()?.as_number());
+        if let Some(wait) = number.and_then(|number| self.waits.remove(&number)) {
+            self.st.answered(wait.rpc);
             return self.answered(&got, &message, wait).await;
         }
         if message.is_request() {
@@ -1372,6 +1354,7 @@ impl<'a> Fx<'a> {
             self.close_compaction();
         }
         let quiet = self.h.turn.compact == CompactTrigger::IDLE;
+        let failed = end.failure.is_some();
         let id = end_id(&self.h.agent, got);
         let harness = self.h.chat.harness().id();
         let turn = &mut self.h.turn;
@@ -1380,6 +1363,9 @@ impl<'a> Fx<'a> {
         self.h.tail.set_newest(ended);
         (self.h.steer_refused, self.h.run_spoke) = (false, false);
         self.h.tail.forget_returned();
+        if failed && !self.steering().is_empty() && !self.st.ending() {
+            self.st.stop();
+        }
     }
 
     /// Notes what the agent runs, now that its session is open.

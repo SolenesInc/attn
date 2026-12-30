@@ -422,8 +422,7 @@ impl<'a> Fx<'a> {
         }
         let taken: Vec<super::state::Steering> = taken;
         for sent in taken {
-            let waits = self.stored.iter().find(|input| input.id == sent.input);
-            let Some(input) = waits.cloned() else {
+            let Some(input) = self.st.stored_input(&sent.input, &self.stored).await else {
                 continue;
             };
             let (at, stored) = (self.at(), &mut self.stored);
@@ -719,10 +718,18 @@ impl<'a> Fx<'a> {
             run.compact == CompactTrigger::REQUEST || !run.compact_input.is_empty();
         self.settle_request_compaction(&mut end, &run.compact_input, was_request_compact, "");
         let quiet = run.compact == CompactTrigger::IDLE;
+        let failed = end.failure.is_some();
         let (id, at) = (self.end_id(), self.at());
         self.m.end(self.st, id, end, at, quiet);
         if !run.newest.is_empty() {
             self.st.mark(run.newest);
+        }
+        if failed
+            && !self.s.steering.is_empty()
+            && self.s.core.tasks().is_empty()
+            && !self.st.ending()
+        {
+            self.st.stop();
         }
     }
 

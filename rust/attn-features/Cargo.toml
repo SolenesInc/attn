@@ -8,11 +8,14 @@ publish = false
 unused_dependencies = "allow"
 
 [dependencies]
+aead = { version = "0.6", default-features = false, features = ["alloc", "getrandom", "rand_core"] }
 bitflags = { version = "2", default-features = false, features = ["std"] }
 bytemuck = { version = "1", default-features = false, features = ["aarch64_simd", "extern_crate_alloc"] }
 chacha20 = { version = "0.10", default-features = false, features = ["xchacha"] }
+chacha20poly1305 = { version = "0.11", features = ["alloc", "getrandom"] }
 crc32fast = "1"
 crypto-common = { version = "0.2", default-features = false, features = ["getrandom"] }
+curve25519-dalek = { version = "5", features = ["alloc", "digest"] }
 digest = { version = "0.11", default-features = false, features = ["mac"] }
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 form_urlencoded = "1"

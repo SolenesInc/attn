@@ -67,8 +67,7 @@ use attn_harness::chatlog::{
     BackgroundTask, Batch, CARD_ENTRY, CONTINUING_INPUT, Change, CompactTrigger, Conflict, Data,
     End, Ending, Failure, FailureKind, Head, Input, InputChange, InputState, Mark, Move, Next,
     NotRunning, Notice, NoticeEvent, Outcome, RequestCommand, RequestOutcome, STOP_UNSENT,
-    StoredRequest, TaskStep, Withdrawn, given_back, given_up_end, is_storage_failure,
-    sent_alone_end, stays,
+    StoredRequest, TaskStep, given_back, given_up_end, is_storage_failure, sent_alone_end, stays,
 };
 use attn_harness::harness::{
     self as api, CHAT_END_TIMER, CompactionResult, Host, LaunchRequest, Left, PickTurn, Reporter,
@@ -714,7 +713,39 @@ impl Chat {
         self.compaction(false).await;
         self.report(head, false, turned, false).await;
         self.return_unread().await;
+        self.report_dropped_compactions_at(head.position, why).await;
         self.end_given_up(ctx, agent).await;
+    }
+
+    async fn report_dropped_compactions_at(&self, position: i64, fallback_why: &str) {
+        let Ok(page) = self.log.page(0, PAGE_SIZE).await else {
+            return;
+        };
+        for entry in page.entries {
+            if entry.changed != position {
+                continue;
+            }
+            let Data::Notice(notice) = &*entry.data else {
+                continue;
+            };
+            if notice.event != NoticeEvent::COMPACTION_FAILED {
+                continue;
+            }
+            let id = entry
+                .id
+                .strip_prefix("n/unsent/c/")
+                .or_else(|| entry.id.split_once("/c/in/").map(|(_, id)| id));
+            let Some(id) = id.filter(|id| !id.is_empty()) else {
+                continue;
+            };
+            let reason = notice
+                .compaction
+                .as_ref()
+                .map(|c| c.message.as_str())
+                .filter(|why| !why.is_empty())
+                .unwrap_or(fallback_why);
+            self.compaction_failed(id, reason).await;
+        }
     }
 
     async fn end_given_up(self: &Arc<Self>, ctx: &CancelCtx, agent: &Agent) {
@@ -1598,23 +1629,15 @@ impl Chat {
                 self.state.lock().await.stop_asked += 1;
             }
             let now = self.now();
-            let (compacts, words): (Vec<&Input>, Vec<&Input>) =
-                inputs.iter().partition(|input| !input.compact.is_empty());
-            let withdrawn = words.into_iter().map(|input| Withdrawn {
-                input: input.id.clone(),
-                author: input.author.clone(),
-                text: match input.shown.is_empty() {
-                    true => input.text.clone(),
-                    false => input.shown.clone(),
-                },
-                pictures: input.pictures.clone(),
-            });
+            let compacts: Vec<&Input> = inputs
+                .iter()
+                .filter(|input| !input.compact.is_empty())
+                .collect();
             let notice = Notice {
                 event: NoticeEvent::INTERRUPTED,
                 author: Some(self.h.person().await),
                 request_id: request.into(),
                 at: now,
-                withdrawn: withdrawn.collect(),
                 ..Notice::default()
             };
             let withdraw = inputs

@@ -422,45 +422,6 @@ func TestAPhonesLoneCompactWaitsForTheRunCompactsOnceAndStopsWhenThePhoneCancels
 	requireNoCompactUserRow(t, readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows)
 }
 
-func TestAPhoneStopsTheRunItSeesAndContinuesItUntilTheChatCloses(t *testing.T) {
-	for _, fake := range chatFakes() {
-		t.Run(fake.name, func(t *testing.T) {
-			w, app := phoneWorld(t, fake.harness)
-			session := fake.idle(t, w, app)
-			phone, _ := welcomedPhone(t, w, app.SelectedProfile())
-			screen := watchChatOver(t, phone, session, "phone-1", nil)
-			held, _ := fake.held(t)
-			if r := phone.submitToChat(session, "words-1", held); !r.Delivered {
-				t.Fatalf("words from the phone to an idle chat: %s", protocol.Deref(r.Message))
-			}
-			fake.prompted(t, w, session)
-			running := screen.awaitState(func(s protocol.ChatState) bool { return s.StopTarget != nil })
-			waiting := []string{"then update the docs", "and the changelog"}
-			for i, words := range waiting {
-				requireSubmitted(t, "words for after the turn", phone.submitAfterTurn(session, "waits-"+strconv.Itoa(i), words))
-			}
-
-			requirePhoneTalked(t, "stop", phone.stopChat(session, "stop-1", running.StopTarget))
-			fake.stopped(t, w, session)
-			if request, withdrawn := stopOf(t, screen.awaitRow(func(r chatRow) bool { return r.Kind == "interrupted" || r.Event == "interrupted" })); request != "stop-1" || !slices.Equal(withdrawn, waiting) {
-				t.Fatalf("the chat's stop row names request %q and gives back %q, want the phone's stop-1 and %q", request, withdrawn, waiting)
-			}
-			screen.awaitState(statusIs(protocol.ChatStatusIdle))
-
-			requirePhoneTalked(t, "continue", phone.continueChat(session, "continue-1"))
-			fake.continued(t, w, session)
-			if r := phone.continueChat(session, "continue-2"); r.Error == nil {
-				t.Fatal("continuing a chat that was just continued was taken, want it refused")
-			}
-
-			app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(session)})
-			if ended := phone.courierEnded("phone-1"); ended.Outpost != nil || ended.Reason == "" {
-				t.Fatalf("closing the chat ended the phone's courier with %+v, want a reason and no outpost", ended)
-			}
-		})
-	}
-}
-
 func TestAPhonesPagesHoldTheSameRowsAndTurnBoundariesAsItsLiveTimeline(t *testing.T) {
 	w, app := phoneWorld(t, fakeagent.Codex)
 	session := idleChat(t, w, app)

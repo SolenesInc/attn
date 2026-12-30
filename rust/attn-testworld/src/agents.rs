@@ -78,6 +78,7 @@ pub struct ChatRead {
     method: String,
     pid: u32,
     pub text: String,
+    images: Vec<String>,
     env: Vec<String>,
     servers: Vec<Value>,
     instructions: String,
@@ -223,6 +224,39 @@ impl Agents {
             |state| state.chat_opens.pop_front(),
         );
         (opened.instructions, opened.servers)
+    }
+
+    /// Waits until the `nth` (0-indexed) ACP/stream-json read of `method` arrives and returns its text and base64 images.
+    pub fn await_acp_read_nth(&self, method: &str, nth: usize) -> (String, Vec<String>) {
+        self.state.wait(
+            |state| format!("{method} #{nth}; read so far: {:?}", state.chat_reads),
+            |state| {
+                state
+                    .chat_reads
+                    .iter()
+                    .filter(|read| read.method == method)
+                    .nth(nth)
+                    .map(|read| (read.text.clone(), read.images.clone()))
+            },
+        )
+    }
+
+    pub fn acp_read_count(&self, method: &str) -> usize {
+        self.state.change(|state| {
+            state
+                .chat_reads
+                .iter()
+                .filter(|read| read.method == method)
+                .count()
+        })
+    }
+
+    /// Waits until the `nth` (0-indexed) Claude chat turn arrives.
+    pub fn await_chat_turn_nth(&self, nth: usize) -> ChatTurn {
+        self.state.wait(
+            |state| format!("claude turn #{nth}; taken so far: {:?}", state.chat_turns),
+            |state| state.chat_turns.get(nth).cloned(),
+        )
     }
 
     /// Waits until the agent of a chat has read the words, as a prompt or to steer its run.
@@ -552,6 +586,7 @@ fn answer(
         }
         "headless" => {
             let turn: ChatTurn = serde_json::from_value(params).map_err(|err| err.to_string())?;
+            let prompt = turn.prompt.clone();
             let reply = state.change(|state| {
                 let queued = state
                     .headless_answers
@@ -584,6 +619,16 @@ fn answer(
                     "cache_ttl": holds.as_nanos() as u64,
                 })
             });
+            if prompt == "hold on" {
+                wire.await_gone();
+                return Ok(json!({"text": "held, then done"}));
+            }
+            if let Some(fifo) = prompt.strip_prefix("gate ") {
+                let _ = fs::File::open(fifo);
+            } else if let Some(fifo) = prompt.strip_prefix("fail ") {
+                let _ = fs::File::open(fifo);
+                return Ok(json!({"text": "", "failure": "overloaded"}));
+            }
             return Ok(reply);
         }
         "exiting" | "compacted" | "model_discovery" => {}

@@ -129,14 +129,15 @@ pub(crate) struct Talk {
     pub(super) pictures: Vec<Attached>,
     pub(super) files: Vec<files::Attached>,
     pub(super) uploading: HashSet<String>,
-    awaiting_uploads: VecDeque<Message>,
+    pub(super) awaiting_uploads: VecDeque<Message>,
     pending_sends: PendingMutations<Message>,
     attempt: Option<Attempt>,
     /// The limit whose warning the person closed. Until it resets, a message goes without another.
     closed_limit: Option<LimitPeriod>,
     /// The press in this chat that did not work, until dismissed or the next action in this chat.
     refused: Option<RefusedPress>,
-    stops: Vec<String>,
+    /// The standing failure last seen for this chat, so a new failure takes back uploading messages.
+    seen_failure: Option<String>,
     /// The sends from another place, until the chat went on there or gave the words back.
     moves: Vec<String>,
     pub(super) writing: bool,
@@ -167,7 +168,7 @@ impl Default for Talk {
             attempt: None,
             closed_limit: None,
             refused: None,
-            stops: Vec::new(),
+            seen_failure: None,
             moves: Vec::new(),
             writing: false,
             set_up_on_open: false,
@@ -231,11 +232,6 @@ impl Talk {
             .filter(|file| file.path.is_none())
     }
 
-    /// Whether words of a stopped run may still come back to the composer.
-    pub(super) fn awaits_stopped_words(&self) -> bool {
-        !self.stops.is_empty()
-    }
-
     pub(super) fn awaits_an_answer(&self) -> bool {
         (self.pending_sends.in_flight()).is_some_and(|flight| flight.dispatched)
     }
@@ -262,7 +258,7 @@ impl Talk {
         let mine = std::mem::replace(self, held);
         self.uploading.extend(mine.uploading);
         self.awaiting_uploads.extend(mine.awaiting_uploads);
-        self.stops.extend(mine.stops);
+        self.seen_failure = mine.seen_failure.or(self.seen_failure.take());
         self.moves.extend(mine.moves);
         self.draft.focused = mine.draft.focused;
         self.writing = mine.writing;
@@ -1512,7 +1508,6 @@ pub(super) fn stop(state: &mut State, session: &str, tx: &mut Tx) {
     clear_refused(state, session);
     let request = state.next_request_id();
     let talk = talk_of(state, session);
-    talk.stops.push(request.clone());
     talk.stop_pending = true;
     let unsent = std::mem::take(&mut talk.awaiting_uploads);
     if !unsent.is_empty() {
@@ -1526,7 +1521,6 @@ pub(super) fn stop(state: &mut State, session: &str, tx: &mut Tx) {
         ..ChatStopMessage::new()
     };
     let owner = session.to_owned();
-    let asked = request.clone();
     state.ask_as(
         request,
         &message,
@@ -1539,7 +1533,6 @@ pub(super) fn stop(state: &mut State, session: &str, tx: &mut Tx) {
             if let Some(why) = why {
                 let talk = talk_of(state, &owner);
                 talk.stop_pending = false;
-                talk.stops.retain(|id| *id != asked);
                 refuse(state, &owner, "Could not stop", why);
                 state.tick(tx);
             }
@@ -1548,15 +1541,17 @@ pub(super) fn stop(state: &mut State, session: &str, tx: &mut Tx) {
     );
 }
 
-/// What the chat says of a request of this app that stopped it or went on from another place.
+/// What the chat says of a go-back request of this app that stayed where it was.
 struct TakenBack {
     request: String,
     messages: Vec<Message>,
-    /// Why the chat stayed where it was, when it was to go on from another place.
     stayed: Option<String>,
 }
 
 fn taken_back(chat: &Chat, talk: &Talk) -> Vec<TakenBack> {
+    if talk.moves.is_empty() {
+        return Vec::new();
+    }
     let author = |value: &Value| value.get("author")?.get("id")?.as_str().map(str::to_owned);
     chat.rows()
         .filter(|row| row.kind() == Some(RowKind::Notice))
@@ -1564,7 +1559,7 @@ fn taken_back(chat: &Chat, talk: &Talk) -> Vec<TakenBack> {
         .filter_map(|row| {
             let row = row.value();
             let request = row.get("requestId")?.as_str()?;
-            if !(talk.stops.iter().chain(&talk.moves)).any(|asked| asked == request) {
+            if !talk.moves.iter().any(|asked| asked == request) {
                 return None;
             }
             let stopper = author(row);
@@ -1578,9 +1573,7 @@ fn taken_back(chat: &Chat, talk: &Talk) -> Vec<TakenBack> {
                 .filter(|input| input.get("text").is_some_and(Value::is_string))
                 .map(Message::said_in)
                 .collect();
-            let stayed = (talk.moves.iter().any(|sent| sent == request))
-                .then(|| row.get("text")?.as_str().map(str::to_owned))
-                .flatten();
+            let stayed = row.get("text").and_then(Value::as_str).map(str::to_owned);
             Some(TakenBack {
                 request: request.to_owned(),
                 messages,
@@ -1590,7 +1583,7 @@ fn taken_back(chat: &Chat, talk: &Talk) -> Vec<TakenBack> {
         .collect()
 }
 
-fn give_back_stopped(state: &mut State, session: &str, tx: &mut Tx) {
+fn give_back_stayed(state: &mut State, session: &str, tx: &mut Tx) {
     let taken = match (
         state.facts.chats.get(session),
         state.window.desk.chats.talks.get(session),
@@ -1604,7 +1597,6 @@ fn give_back_stopped(state: &mut State, session: &str, tx: &mut Tx) {
     let talk = talk_of(state, session);
     let mut stayed = None;
     for mut taken in taken {
-        talk.stops.retain(|stop| *stop != taken.request);
         talk.moves.retain(|sent| *sent != taken.request);
         if taken.stayed.is_some() {
             if let Some(message) = taken.messages.first_mut() {
@@ -1624,6 +1616,22 @@ fn give_back_stopped(state: &mut State, session: &str, tx: &mut Tx) {
             .unwrap_or(&why);
         refuse(state, session, "Could not go back", details);
     }
+}
+
+fn give_back_uploading_on_failure(state: &mut State, session: &str, tx: &mut Tx) {
+    let standing = super::failure::standing_id(state, session);
+    let talk = talk_of(state, session);
+    if talk.seen_failure == standing {
+        return;
+    }
+    talk.seen_failure = standing.clone();
+    if standing.is_none() || talk.awaiting_uploads.is_empty() {
+        return;
+    }
+    let unsent = std::mem::take(&mut talk.awaiting_uploads);
+    give_back(talk, unsent);
+    changed(state);
+    restore::ask(state, session, tx);
 }
 
 pub(super) fn give_back_words(state: &mut State, session: &str, words: String) {
@@ -1799,7 +1807,8 @@ pub(super) fn follow(state: &mut State, tx: &mut Tx) {
     let sessions: Vec<String> = state.window.desk.chats.talks.keys().cloned().collect();
     for session in sessions {
         follow_attempt(state, &session, tx);
-        give_back_stopped(state, &session, tx);
+        give_back_stayed(state, &session, tx);
+        give_back_uploading_on_failure(state, &session, tx);
         let is_working = state
             .facts
             .chats

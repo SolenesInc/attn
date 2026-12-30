@@ -118,6 +118,10 @@ impl Turn {
         added
     }
 
+    pub fn can_open(&self, st: &Step) -> bool {
+        self.open || !st.ending()
+    }
+
     pub fn begin_own(&mut self, idle_compact: bool) {
         if !self.open {
             self.begin_when_closed(true);

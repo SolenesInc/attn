@@ -305,11 +305,15 @@ impl Kept for Talk {
     }
 
     fn holds_unsaved(&self) -> bool {
-        self.awaits_stopped_words() || self.keeping.holds_unsaved(self)
+        self.keeping.holds_unsaved(self)
     }
 
     fn follows(&self) -> bool {
         !self.in_transit() && !self.is_edit()
+    }
+
+    fn undecided(&self) -> bool {
+        !self.awaiting_uploads.is_empty()
     }
 
     fn pasted(&self) -> Vec<(&str, &[u8])> {

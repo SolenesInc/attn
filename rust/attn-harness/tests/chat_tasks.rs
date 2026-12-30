@@ -8,9 +8,11 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 use attn_harness::Error;
 use attn_harness::chatlog::{
-    Add, AgentWork, Assistant, Batch, Change, Chat, Data, End, FailureKind, Input, InputChange,
-    Log, Mark, Next, Outcome, TaskStep, User, is_storage_failure,
+    Add, AgentWork, Assistant, Batch, Change, Chat, CompactTrigger, Data, End, Ending, Failure,
+    FailureKind, Input, InputChange, Log, Mark, Next, NoticeEvent, Outcome, TaskStep, User,
+    is_storage_failure,
 };
+use attn_harness::harness::{Choice, TurnUse};
 use attn_rt::CancelCtx;
 use attn_rt::files::here;
 use futures_util::future::BoxFuture;
@@ -182,6 +184,93 @@ async fn a_step_that_fails_ends_its_run_and_leaves_the_message_that_waits() {
     let failed = chat.drain(at(0), fails).await.unwrap_err();
     assert_eq!(failed.to_string(), "the line says nothing");
     has_failed(&chat, "the line says nothing").await;
+}
+
+#[tokio::test]
+async fn a_step_that_fails_returns_the_persons_waiting_words_and_drops_queued_compacts() {
+    let (_folder, log) = new_log();
+    let chat = log.chat("c");
+    let add = |id: &str, data| {
+        Change::Add(Add {
+            id: id.into(),
+            data,
+        })
+    };
+    let batch = Batch {
+        entries: vec![
+            add("user", Data::User(User::default())),
+            add("answer", Data::Assistant(Assistant::default())),
+        ],
+        inputs: vec![
+            InputChange::Take(Box::new(Input {
+                id: "person-1".into(),
+                text: "first waiting".into(),
+                comes_back: true,
+                ..Input::default()
+            })),
+            InputChange::Take(Box::new(Input {
+                id: "compact-1".into(),
+                compact: CompactTrigger::REQUEST,
+                ..Input::default()
+            })),
+            InputChange::Take(Box::new(Input {
+                id: "bot-1".into(),
+                text: "from a bot".into(),
+                turn: TurnUse::Interrupt,
+                comes_back: false,
+                ..Input::default()
+            })),
+            InputChange::Take(Box::new(Input {
+                id: "person-2".into(),
+                text: "second waiting".into(),
+                comes_back: true,
+                ..Input::default()
+            })),
+        ],
+        journal: Some(at(0)),
+        ..Batch::default()
+    };
+    chat.commit(batch).await.unwrap();
+    let fails = steps(async |_| Err("the line says nothing".into()));
+    let _ = chat.drain(at(0), fails).await.unwrap_err();
+
+    let owed: Vec<_> = chat
+        .owed_words()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|input| input.text)
+        .collect();
+    assert_eq!(owed, ["first waiting", "second waiting"]);
+
+    let stored = chat.stored().await.unwrap();
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].id, "bot-1");
+    assert_eq!(stored[0].turn, TurnUse::Interrupt);
+    assert!(chat.due().await.unwrap().is_empty());
+
+    let page = chat.page(0, 10).await.unwrap();
+    let compact_pos = page
+        .entries
+        .iter()
+        .position(|entry| {
+            matches!(
+                &*entry.data,
+                Data::Notice(notice)
+                    if notice.event == NoticeEvent::COMPACTION_FAILED
+                        && notice
+                            .compaction
+                            .as_ref()
+                            .is_some_and(|c| c.message.is_empty())
+            )
+        })
+        .expect("dropped compact left no reasonless compaction_failed notice");
+    let end_pos = page
+        .entries
+        .iter()
+        .position(|entry| matches!(&*entry.data, Data::End(end) if end.failure.is_some()))
+        .expect("no failed end");
+    assert!(compact_pos < end_pos, "compaction_failed must precede End");
 }
 
 #[tokio::test]
@@ -665,4 +754,150 @@ async fn sessions_whose_agents_are_silent_in_a_run_close_and_go_on_with_the_next
         assert_eq!(said(&chat).await, "line line ");
         assert!(end_of(&chat).await.is_none());
     }
+}
+
+#[tokio::test]
+async fn commit_step_drops_queued_compacts_when_leaving_and_returns_them() {
+    let (_folder, log) = new_log();
+    let chat = log.chat("c");
+    let add = |id: &str, data| {
+        Change::Add(Add {
+            id: id.into(),
+            data,
+        })
+    };
+    chat.commit(Batch {
+        entries: vec![
+            add("user", Data::User(User::default())),
+            add("answer", Data::Assistant(Assistant::default())),
+        ],
+        inputs: vec![InputChange::TakeFirst(vec![Input {
+            id: "compact-queued".into(),
+            compact: CompactTrigger::REQUEST,
+            ..Input::default()
+        }])],
+        journal: Some(at(0)),
+        leaving: Some(Choice {
+            harness: "codex".into(),
+            ..Choice::default()
+        }),
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let tx = Arc::new(tokio::sync::Mutex::new(Some(tx)));
+    let fail_run = steps(move |step: TaskStep| {
+        let tx = tx.clone();
+        async move {
+            let committed = step
+                .commit_step(
+                    Batch {
+                        entries: vec![Change::Add(Add {
+                            id: "end-1".into(),
+                            data: Data::End(End::failed(Failure::new(
+                                FailureKind::Overloaded,
+                                "upstream 503",
+                            ))),
+                        })],
+                        journal: Some(at(10)),
+                        ..Batch::default()
+                    },
+                    Next::Done,
+                )
+                .await?;
+            if let Some(tx) = tx.lock().await.take() {
+                let _ = tx.send(committed.dropped_compactions);
+            }
+            Ok(())
+        }
+    });
+    chat.drain(at(0), fail_run).await.unwrap();
+
+    let dropped = rx.await.unwrap();
+    assert_eq!(dropped.len(), 1, "{dropped:?}");
+    assert_eq!(dropped[0].id, "compact-queued");
+    assert_eq!(dropped[0].why, "upstream 503");
+    assert!(chat.stored().await.unwrap().is_empty());
+    let notice = chat
+        .entry("n/unsent/c/compact-queued")
+        .await
+        .unwrap()
+        .expect("missing compaction_failed notice");
+    match &*notice.data {
+        Data::Notice(n) => {
+            assert_eq!(n.event, NoticeEvent::COMPACTION_FAILED);
+            assert_eq!(n.compaction.as_ref().unwrap().message, "");
+        }
+        other => panic!("expected notice, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn give_up_silent_with_no_open_run_keeps_standing_failure_and_new_words() {
+    let (_folder, log) = new_log();
+    let chat = log.chat("c");
+    let add = |id: &str, data| {
+        Change::Add(Add {
+            id: id.into(),
+            data,
+        })
+    };
+    chat.commit(Batch {
+        entries: vec![
+            add("user", Data::User(User::default())),
+            add(
+                "end-standing",
+                Data::End(End::failed(Failure::new(
+                    FailureKind::RateLimited,
+                    "Weekly limit",
+                ))),
+            ),
+        ],
+        journal: Some(at(0)),
+        ending: Some(Ending {
+            again: false,
+            at: 50,
+        }),
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    chat.commit(Batch {
+        inputs: vec![InputChange::Take(Box::new(Input {
+            id: "after-failure".into(),
+            text: "try again".into(),
+            comes_back: true,
+            ..Input::default()
+        }))],
+        ..Batch::default()
+    })
+    .await
+    .unwrap();
+    assert!(!chat.head().await.unwrap().waits_after_failure);
+
+    let silent = steps(move |step: TaskStep| async move {
+        step.give_up_silent("did not end".into(), 100).await?;
+        Ok(())
+    });
+    let err = chat.drain(at(0), silent).await.unwrap_err();
+    assert_eq!(err.to_string(), "did not end");
+
+    let ends = chat.every_end().await.unwrap().entries;
+    assert_eq!(ends.len(), 1, "must not append agent_silent end");
+    let end = end_of(&chat).await.unwrap();
+    assert_eq!(end.failure.unwrap().kind, FailureKind::RateLimited);
+    assert!(
+        chat.owed_words().await.unwrap().is_empty(),
+        "new words arriving while ending must not be returned on END_TRIPWIRE"
+    );
+    let stored: Vec<_> = chat
+        .stored()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|input| input.id)
+        .collect();
+    assert_eq!(stored, ["after-failure"]);
 }

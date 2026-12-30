@@ -64,7 +64,12 @@ impl Mapper {
             match got.what {
                 Got::Exited(exit) => drv.exited(exit).await,
                 Got::Line { unterminated, .. } if unterminated => {}
-                Got::Line { text, .. } => drv.line(&text).await,
+                Got::Line { text, .. } => {
+                    if !drv.m.main.turn.can_open(drv.st) {
+                        continue;
+                    }
+                    drv.line(&text).await;
+                }
             }
         }
         (drv.got_at, drv.end) = (0, 0);

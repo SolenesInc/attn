@@ -1,15 +1,44 @@
 use attn_foundation::protocol::CourierFrame;
 use attn_machine::courier::Inflater;
 use attn_protocol::{ChatState, ChatWatchMessage, CourierAckMessage};
-use serde_json::Value;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::App;
 use crate::chats::shown;
+use crate::{App, Phone};
+
+enum Peer {
+    App(App),
+    Phone(Phone),
+}
+
+impl Peer {
+    fn ack(&self, courier: &str, applied: u32) {
+        match self {
+            Peer::App(app) => app.send(&CourierAckMessage {
+                applied: applied.into(),
+                courier: courier.into(),
+                ..CourierAckMessage::default()
+            }),
+            Peer::Phone(phone) => phone.send(&json!({
+                "cmd": "courier_ack",
+                "courier": courier,
+                "applied": applied,
+            })),
+        }
+    }
+
+    fn next_courier_frame(&self, courier: &str, shown: &Value) -> Vec<u8> {
+        match self {
+            Peer::App(app) => app.next_courier_frame(courier, shown),
+            Peer::Phone(phone) => phone.next_courier_frame(courier, shown),
+        }
+    }
+}
 
 /// What an app that shows a chat has of it. The daemon sends the whole chat first and then each change.
 pub struct ChatScreen {
-    app: App,
+    peer: Peer,
     courier: String,
     inflater: Inflater,
     applied: u32,
@@ -25,7 +54,7 @@ impl App {
             ..ChatWatchMessage::default()
         });
         ChatScreen {
-            app: self.clone(),
+            peer: Peer::App(self.clone()),
             courier,
             inflater: Inflater::default(),
             applied: 0,
@@ -42,6 +71,16 @@ impl App {
 }
 
 impl ChatScreen {
+    pub(crate) fn over_phone(phone: Phone, courier: String) -> ChatScreen {
+        ChatScreen {
+            peer: Peer::Phone(phone),
+            courier,
+            inflater: Inflater::default(),
+            applied: 0,
+            chat: Value::Null,
+        }
+    }
+
     pub fn await_row(&mut self, matches: impl Fn(&Value) -> bool) -> Value {
         self.wait(|chat| {
             let rows = chat["rows"].as_array().into_iter().flatten();
@@ -85,17 +124,13 @@ impl ChatScreen {
             if let Some(found) = check(&self.chat) {
                 return found;
             }
-            self.app.send(&CourierAckMessage {
-                applied: self.applied.into(),
-                courier: self.courier.clone(),
-                ..CourierAckMessage::default()
-            });
+            self.peer.ack(&self.courier, self.applied);
             self.apply_next();
         }
     }
 
     fn apply_next(&mut self) {
-        let frame = self.app.next_courier_frame(&self.courier, &self.chat);
+        let frame = self.peer.next_courier_frame(&self.courier, &self.chat);
         let frame = CourierFrame::decode(&frame).unwrap();
         assert!(
             frame.fresh || frame.n == self.applied + 1,

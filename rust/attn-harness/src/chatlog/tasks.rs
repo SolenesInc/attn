@@ -19,7 +19,7 @@ use tokio::task::JoinHandle;
 
 use super::kernel::{Checkpoints, TASK_ASKED};
 use super::session::{Commits, Kept};
-use super::{Batch, FailureKind, Head, Mark, Result};
+use super::{Batch, Committed, FailureKind, Head, Mark, Result};
 use crate::Error;
 use crate::error::errors;
 
@@ -84,30 +84,37 @@ enum Changes {
 struct Commit {
     changes: Changes,
     next: Next,
-    answer: oneshot::Sender<Result<Head>>,
+    answer: oneshot::Sender<Result<Committed>>,
 }
 
 impl TaskStep {
     /// Commits the batch together with what the task does next.
     pub async fn commit(&self, batch: Batch, next: Next) -> Result<Head> {
+        Ok(self.commit_step(batch, next).await?.head)
+    }
+
+    /// Commits the batch and returns the new head, any dropped compactions, and whether words returned.
+    pub async fn commit_step(&self, batch: Batch, next: Next) -> Result<Committed> {
         self.store(Changes::Batch(Box::new(batch)), next).await
     }
 
     /// Makes the place that the input goes on from the live one, with what the input has ready. The task is done then.
     pub async fn turn(&self, input: &str, harness: &str) -> Result<Head> {
         let (input, harness) = (input.into(), harness.into());
-        self.store(Changes::Turn { input, harness }, Next::Done)
-            .await
+        Ok(self
+            .store(Changes::Turn { input, harness }, Next::Done)
+            .await?
+            .head)
     }
 
     /// Ends the open run of the drain's agent, which did not do in time what it had to, and takes no more of its journal.
     pub async fn give_up_silent(&self, why: String, at: i64) -> Result<Head> {
         let journal = self.from.host.clone();
         let silent = Changes::Silent { journal, at };
-        self.store(silent, Next::Failed(why)).await
+        Ok(self.store(silent, Next::Failed(why)).await?.head)
     }
 
-    async fn store(&self, changes: Changes, next: Next) -> Result<Head> {
+    async fn store(&self, changes: Changes, next: Next) -> Result<Committed> {
         let (answer, answered) = oneshot::channel();
         let commit = Commit {
             changes,
@@ -520,14 +527,29 @@ impl AgentTask {
         };
         let mut kept = self.0.shelf.kept.lock().await;
         let stored = kept.change_in(Stepping(run, step), async |kept| match changes {
-            Changes::Batch(batch) => kept.commit(*batch).await,
+            Changes::Batch(batch) => kept.commit_batch(*batch).await,
             Changes::Turn { input, harness } => {
                 let turned = kept.turn(&input, &harness).await?;
-                Ok((kept.head(), turned))
+                Ok((
+                    Committed {
+                        head: kept.head(),
+                        dropped_compactions: Vec::new(),
+                        returned_words: false,
+                    },
+                    turned,
+                ))
             }
             Changes::Silent { journal, at } => {
                 let kind = FailureKind::AgentSilent;
-                kept.give_up(&journal, kind, &why, at).await
+                let (head, changed) = kept.give_up(&journal, kind, &why, at).await?;
+                Ok((
+                    Committed {
+                        head,
+                        dropped_compactions: Vec::new(),
+                        returned_words: false,
+                    },
+                    changed,
+                ))
             }
         });
         let stored = stored.await;
@@ -537,7 +559,7 @@ impl AgentTask {
         if let Some(position) = position {
             (self.0.shelf.hands().tell)(position);
         }
-        let _ = answer.send(stored.map(|(head, _)| head));
+        let _ = answer.send(stored.map(|(committed, _)| committed));
         (ok, position.is_some())
     }
 

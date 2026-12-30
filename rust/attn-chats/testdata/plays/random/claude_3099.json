@@ -452,13 +452,16 @@
   },
   {
     "did": "{\"do\":\"interrupt\",\"request\":\"storm-stop-29\"}",
+    "said": [
+      "[\"unread\",\"chat\",[{\"id\":\"storm-1\",\"text\":\"/compact\"}]]"
+    ],
     "rows": [
-      "chat chat: position=39 | stopped_at=<time>",
-      "new table=entry | chat=chat | seq=7 | id=stop/storm-stop-29 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.request_id=storm-stop-29 | data.text= | data.withdrawn=[{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"storm-1\",\"text\":\"/compact\"}] | changed=39",
+      "chat chat: position=40 | stopped_at=<time>",
+      "new table=entry | chat=chat | seq=7 | id=stop/storm-stop-29 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.request_id=storm-stop-29 | data.text= | changed=39",
       "input chat storm-1: state=withdrawn"
     ],
     "at": [
-      39,
+      40,
       0
     ]
   },
@@ -466,7 +469,7 @@
     "did": "{\"afterTurn\":true,\"do\":\"compact\",\"input\":\"storm-2\",\"text\":\"go on\",\"turn\":\"steer\",\"voice\":\"attn\"}",
     "gives": "[4,true,\"\",0,false]",
     "at": [
-      39,
+      40,
       0
     ]
   },
@@ -476,12 +479,12 @@
       "[\"left\",\"chat\",{\"harness\":\"agy\",\"model\":\"opus\"}]"
     ],
     "rows": [
-      "chat chat: position=40 | stopped_at=",
-      "new table=entry | chat=chat | seq=8 | id=continue/end/<agent1>/exit | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=continued | data.text= | changed=40",
+      "chat chat: position=41 | stopped_at=",
+      "new table=entry | chat=chat | seq=8 | id=continue/end/<agent1>/exit | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=continued | data.text= | changed=41",
       "new table=input | chat=chat | id=continue/end/<agent1>/exit | seq=3 | author_id=attn | author_name=attn | text=Your last turn was cut short: your process ended before it finished.\nCarry on from where you stopped. | turn=steer | state=stored | ring_settled=1 | origin.kind=attn | origin.name=attn"
     ],
     "at": [
-      40,
+      41,
       0
     ]
   },
@@ -492,25 +495,25 @@
       "[\"left\",\"chat\",{\"harness\":\"agy\",\"model\":\"opus\"}]"
     ],
     "rows": [
-      "chat chat: position=41",
+      "chat chat: position=42",
       "new table=input | chat=chat | id=storm-3 | seq=4 | author_id=attn | author_name=attn | text=look at @file.rs and\nsay why | turn=queue | state=stored | ring_settled=1 | origin.kind=attn | origin.name=attn | ask=ask-1"
     ],
     "at": [
-      41,
+      42,
       0
     ]
   },
   {
     "did": "put {\"tools\":true}",
     "at": [
-      41,
+      42,
       0
     ]
   },
   {
     "did": "{\"do\":\"sync\"}",
     "at": [
-      41,
+      42,
       0
     ]
   },
@@ -518,7 +521,7 @@
     "did": "{\"do\":\"mode\",\"mode\":\"accept_edits\"}",
     "err": "chat chat is switching to agy: pick again once it has",
     "at": [
-      41,
+      42,
       0
     ]
   },
@@ -529,7 +532,7 @@
       "[\"left\",\"chat\",{\"harness\":\"agy\",\"model\":\"opus\"}]"
     ],
     "at": [
-      41,
+      42,
       0
     ]
   },
@@ -540,34 +543,34 @@
       "[\"left\",\"chat\",{\"harness\":\"agy\",\"model\":\"opus\"}]"
     ],
     "rows": [
-      "chat chat: position=42",
+      "chat chat: position=43",
       "new table=input | chat=chat | id=storm-4 | seq=5 | author_id=attn | author_name=attn | text= | turn=queue | state=stored | compact=request | ring_settled=1"
     ],
     "at": [
-      42,
+      43,
       0
     ]
   },
   {
     "did": "advance 901s",
     "at": [
-      42,
+      43,
       0
     ]
   },
   {
     "did": "{\"do\":\"rows\"}",
-    "gives": "{\"rows\":[{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"ask a subagent about the readme\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":3,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched from Claude Code to agy · opus\"},{\"_tag\":\"call\",\"entry\":4,\"id\":\"c/<agent1>/toolu_9e81f60766a940a7876cdcfe\",\"kind\":\"agent\",\"ms\":<took>,\"name\":\"Agent\",\"output\":{\"text\":\"Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)\\nagentId: <run-id> (internal ID - do not mention to user. Use SendMessage with to: '<run-id>', summary: '<5-10 word recap>' to continue this agent.)\\nThe agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives — do not report, assume, or predict them; continue other work or respond to the user in the meantime.\\nDo not duplicate this agent's work — avoid working with the same files or topics it is using.\\noutput_file: <cli-temp>/<root-slug>-work/<uuid1>/tasks/<run-id>.output\\nDo NOT Read or tail this file via the shell tool — it is the full subagent JSONL transcript and reading it will overflow your context. If the user asks for progress, say the agent is still running; you'll get a completion notification.\"},\"status\":\"done\",\"subject\":\"Inspect the readme\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":5,\"id\":\"m/<agent1>/34496\",\"text\":\"Noted.\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":6,\"failure\":{\"kind\":\"agent_exited\",\"model\":\"claude-opus-5-6\",\"steps\":[\"retry\",\"details\"],\"text\":\"The agent stopped before it answered.\"},\"harness\":\"claude\",\"id\":\"end/<agent1>/exit\",\"message\":\"The agent stopped before it answered.\",\"ms\":<took>,\"outcome\":\"cut_short\",\"reason\":\"agent_exited\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":7,\"event\":\"interrupted\",\"id\":\"stop/storm-stop-29\",\"requestId\":\"storm-stop-29\",\"text\":\"Ada interrupted\",\"withdrawn\":[{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"storm-1\",\"text\":\"/compact\"}]},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":8,\"event\":\"continued\",\"id\":\"continue/end/<agent1>/exit\",\"text\":\"Ada continued\"}]}",
+    "gives": "{\"rows\":[{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"ask a subagent about the readme\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":3,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched from Claude Code to agy · opus\"},{\"_tag\":\"call\",\"entry\":4,\"id\":\"c/<agent1>/toolu_9e81f60766a940a7876cdcfe\",\"kind\":\"agent\",\"ms\":<took>,\"name\":\"Agent\",\"output\":{\"text\":\"Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)\\nagentId: <run-id> (internal ID - do not mention to user. Use SendMessage with to: '<run-id>', summary: '<5-10 word recap>' to continue this agent.)\\nThe agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives — do not report, assume, or predict them; continue other work or respond to the user in the meantime.\\nDo not duplicate this agent's work — avoid working with the same files or topics it is using.\\noutput_file: <cli-temp>/<root-slug>-work/<uuid1>/tasks/<run-id>.output\\nDo NOT Read or tail this file via the shell tool — it is the full subagent JSONL transcript and reading it will overflow your context. If the user asks for progress, say the agent is still running; you'll get a completion notification.\"},\"status\":\"done\",\"subject\":\"Inspect the readme\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":5,\"id\":\"m/<agent1>/34496\",\"text\":\"Noted.\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":6,\"failure\":{\"kind\":\"agent_exited\",\"model\":\"claude-opus-5-6\",\"steps\":[\"retry\",\"details\"],\"text\":\"The agent stopped before it answered.\"},\"harness\":\"claude\",\"id\":\"end/<agent1>/exit\",\"message\":\"The agent stopped before it answered.\",\"ms\":<took>,\"outcome\":\"cut_short\",\"reason\":\"agent_exited\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":7,\"event\":\"interrupted\",\"id\":\"stop/storm-stop-29\",\"requestId\":\"storm-stop-29\",\"text\":\"Ada interrupted\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":8,\"event\":\"continued\",\"id\":\"continue/end/<agent1>/exit\",\"text\":\"Ada continued\"}]}",
     "at": [
-      42,
+      43,
       0
     ]
   },
   {
     "did": "{\"do\":\"timeline\"}",
-    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"ask a subagent about the readme\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":3,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched from Claude Code to agy · opus\"},{\"_tag\":\"call\",\"entry\":4,\"id\":\"c/<agent1>/toolu_9e81f60766a940a7876cdcfe\",\"kind\":\"agent\",\"ms\":<took>,\"name\":\"Agent\",\"output\":{\"text\":\"Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)\\nagentId: <run-id> (internal ID - do not mention to user. Use SendMessage with to: '<run-id>', summary: '<5-10 word recap>' to continue this agent.)\\nThe agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives — do not report, assume, or predict them; continue other work or respond to the user in the meantime.\\nDo not duplicate this agent's work — avoid working with the same files or topics it is using.\\noutput_file: <cli-temp>/<root-slug>-work/<uuid1>/tasks/<run-id>.output\\nDo NOT Read or tail this file via the shell tool — it is the full subagent JSONL transcript and reading it will overflow your context. If the user asks for progress, say the agent is still running; you'll get a completion notification.\"},\"status\":\"done\",\"subject\":\"Inspect the readme\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":5,\"id\":\"m/<agent1>/34496\",\"text\":\"Noted.\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":6,\"failure\":{\"kind\":\"agent_exited\",\"model\":\"claude-opus-5-6\",\"steps\":[\"retry\",\"details\"],\"text\":\"The agent stopped before it answered.\"},\"harness\":\"claude\",\"id\":\"end/<agent1>/exit\",\"message\":\"The agent stopped before it answered.\",\"ms\":<took>,\"outcome\":\"cut_short\",\"reason\":\"agent_exited\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":7,\"event\":\"interrupted\",\"id\":\"stop/storm-stop-29\",\"requestId\":\"storm-stop-29\",\"text\":\"Ada interrupted\",\"withdrawn\":[{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"storm-1\",\"text\":\"/compact\"}]},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":8,\"event\":\"continued\",\"id\":\"continue/end/<agent1>/exit\",\"text\":\"Ada continued\"}],\"state\":{\"branches\":1,\"commands\":[{\"description\":\"Compact the conversation context\",\"kind\":\"command\",\"name\":\"compact\"},{\"description\":\"Change reasoning effort\",\"hint\":\"[level]\",\"kind\":\"command\",\"name\":\"effort\"},{\"description\":\"Switch model\",\"hint\":\"[id]\",\"kind\":\"command\",\"name\":\"model\"}],\"inbox\":[{\"author\":{\"id\":\"attn\",\"name\":\"attn\"},\"from\":{\"kind\":\"attn\",\"name\":\"attn\"},\"input\":\"continue/end/<agent1>/exit\",\"steer\":false,\"text\":\"Your last turn was cut short: your process ended before it finished.\\nCarry on from where you stopped.\"},{\"author\":{\"id\":\"attn\",\"name\":\"attn\"},\"from\":{\"kind\":\"attn\",\"name\":\"attn\"},\"input\":\"storm-3\",\"steer\":false,\"text\":\"look at @file.rs and\\nsay why\"}],\"model\":{\"harness\":\"agy\",\"model\":\"opus\"},\"permission\":{\"mode\":\"yolo\",\"modes\":[\"accept_edits\",\"auto\",\"yolo\"]},\"place\":2,\"requests\":{\"storm-stop-29\":{\"command\":\"stop\",\"id\":\"storm-stop-29\",\"status\":\"done\"}},\"status\":\"idle\",\"writesNotes\":false}}}],true]",
+    "gives": "[[{\"_tag\":\"timeline\",\"timeline\":{\"conversation\":\"chat\",\"rows\":[{\"_tag\":\"user\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":2,\"id\":\"u/input-1\",\"text\":\"ask a subagent about the readme\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":3,\"event\":\"model\",\"id\":\"<notice1>\",\"text\":\"Ada switched from Claude Code to agy · opus\"},{\"_tag\":\"call\",\"entry\":4,\"id\":\"c/<agent1>/toolu_9e81f60766a940a7876cdcfe\",\"kind\":\"agent\",\"ms\":<took>,\"name\":\"Agent\",\"output\":{\"text\":\"Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)\\nagentId: <run-id> (internal ID - do not mention to user. Use SendMessage with to: '<run-id>', summary: '<5-10 word recap>' to continue this agent.)\\nThe agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives — do not report, assume, or predict them; continue other work or respond to the user in the meantime.\\nDo not duplicate this agent's work — avoid working with the same files or topics it is using.\\noutput_file: <cli-temp>/<root-slug>-work/<uuid1>/tasks/<run-id>.output\\nDo NOT Read or tail this file via the shell tool — it is the full subagent JSONL transcript and reading it will overflow your context. If the user asks for progress, say the agent is still running; you'll get a completion notification.\"},\"status\":\"done\",\"subject\":\"Inspect the readme\"},{\"_tag\":\"assistant\",\"at\":<time>,\"entry\":5,\"id\":\"m/<agent1>/34496\",\"text\":\"Noted.\"},{\"_tag\":\"end\",\"at\":<time>,\"entry\":6,\"failure\":{\"kind\":\"agent_exited\",\"model\":\"claude-opus-5-6\",\"steps\":[\"retry\",\"details\"],\"text\":\"The agent stopped before it answered.\"},\"harness\":\"claude\",\"id\":\"end/<agent1>/exit\",\"message\":\"The agent stopped before it answered.\",\"ms\":<took>,\"outcome\":\"cut_short\",\"reason\":\"agent_exited\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":7,\"event\":\"interrupted\",\"id\":\"stop/storm-stop-29\",\"requestId\":\"storm-stop-29\",\"text\":\"Ada interrupted\"},{\"_tag\":\"notice\",\"at\":<time>,\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"entry\":8,\"event\":\"continued\",\"id\":\"continue/end/<agent1>/exit\",\"text\":\"Ada continued\"}],\"state\":{\"branches\":1,\"commands\":[{\"description\":\"Compact the conversation context\",\"kind\":\"command\",\"name\":\"compact\"},{\"description\":\"Change reasoning effort\",\"hint\":\"[level]\",\"kind\":\"command\",\"name\":\"effort\"},{\"description\":\"Switch model\",\"hint\":\"[id]\",\"kind\":\"command\",\"name\":\"model\"}],\"inbox\":[{\"author\":{\"id\":\"attn\",\"name\":\"attn\"},\"from\":{\"kind\":\"attn\",\"name\":\"attn\"},\"input\":\"continue/end/<agent1>/exit\",\"steer\":false,\"text\":\"Your last turn was cut short: your process ended before it finished.\\nCarry on from where you stopped.\"},{\"author\":{\"id\":\"attn\",\"name\":\"attn\"},\"from\":{\"kind\":\"attn\",\"name\":\"attn\"},\"input\":\"storm-3\",\"steer\":false,\"text\":\"look at @file.rs and\\nsay why\"}],\"model\":{\"harness\":\"agy\",\"model\":\"opus\"},\"permission\":{\"mode\":\"yolo\",\"modes\":[\"accept_edits\",\"auto\",\"yolo\"]},\"place\":2,\"requests\":{\"storm-stop-29\":{\"command\":\"stop\",\"id\":\"storm-stop-29\",\"status\":\"done\"}},\"status\":\"idle\",\"writesNotes\":false}}}],true]",
     "at": [
-      42,
+      43,
       0
     ]
   },
@@ -575,7 +578,7 @@
     "did": "{\"do\":\"page\",\"limit\":50}",
     "gives": "{\"AtEnd\":true,\"AtStart\":true,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:6:1\",\"kind\":\"error\",\"text\":\"The agent stopped before it answered.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:5:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Noted.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:4:2\",\"kind\":\"tool_result\",\"text\":\"Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)\\nagentId: <run-id> (internal ID - do not mention to user. Use SendMessage with to: '<run-id>', summary: '<5-10 word recap>' to continue this agent.)\\nThe agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives — do not report, assume, or predict them; continue other work or respond to the user in the meantime.\\nDo not duplicate this agent's work — avoid working with the same files or topics it is using.\\noutput_file: <cli-temp>/<root-slug>-work/<uuid1>/tasks/<run-id>.output\\nDo NOT Read or tail this file via the shell tool — it is the full subagent JSONL transcript and reading it will overflow your context. If the user asks for progress, say the agent is still running; you'll get a completion notification.\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/toolu_9e81f60766a940a7876cdcfe\",\"tool_name\":\"Agent\"},{\"cursor\":\"c1:4:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"description\\\":\\\"Inspect the readme\\\",\\\"prompt\\\":\\\"inspect the readme for the scripted subagent\\\",\\\"subagent_type\\\":\\\"general-purpose\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/toolu_9e81f60766a940a7876cdcfe\",\"tool_name\":\"Agent\"},{\"cursor\":\"c1:2:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"ask a subagent about the readme\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:8:0\"}",
     "at": [
-      42,
+      43,
       0
     ]
   },
@@ -583,14 +586,14 @@
     "did": "{\"do\":\"lastReply\",\"limit\":4000}",
     "gives": "\"Noted.\"",
     "at": [
-      42,
+      43,
       0
     ]
   },
   {
     "did": "nothing more",
     "at": [
-      42,
+      43,
       0
     ]
   }

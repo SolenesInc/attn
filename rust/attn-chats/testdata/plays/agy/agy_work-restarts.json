@@ -2343,15 +2343,17 @@
       "ended"
     ],
     "said": [
+      "[\"unread\",\"chat\",[{\"id\":\"input-6\",\"text\":\"with the other model\"}]]",
       "[\"turn\",\"chat\",true,7,171,false,false,false,\"\",null,0,null,false,\"agent_exited\"]"
     ],
     "rows": [
-      "chat chat: position=171 | journal_offset=4024 | journal_ended=<host>/<agent2>",
+      "chat chat: position=172 | journal_offset=4024 | journal_ended=<host>/<agent2>",
       "new table=entry | chat=chat | seq=31 | id=end/<agent2>/exit | kind=end | data.at=<time> | data.failure.kind=agent_exited | data.harness=agy | data.outcome=cut_short | changed=171",
+      "input chat input-6: state=unsent",
       "gone waiting chat 36"
     ],
     "at": [
-      171,
+      172,
       4024
     ]
   },
@@ -2359,10 +2361,10 @@
     "did": "restart",
     "said": [
       "[\"restore\",\"chat\"]",
-      "[\"turn\",\"chat\",true,7,171,false,false,false,\"\",null,0,null,true,\"agent_exited\"]"
+      "[\"turn\",\"chat\",true,7,172,false,false,false,\"\",null,0,null,true,\"agent_exited\"]"
     ],
     "at": [
-      171,
+      172,
       4024
     ]
   },
@@ -2374,18 +2376,18 @@
       "{\"id\":48,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false,\"writeTextFile\":false},\"terminal\":false,\"session\":{\"compaction\":{},\"cursors\":{},\"rewind\":{}}},\"clientInfo\":{\"name\":\"attn\",\"version\":\"1\"}}}"
     ],
     "said": [
-      "[\"turn\",\"chat\",true,1,174,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,1,175,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
       "chat-answer about 10m"
     ],
     "rows": [
-      "chat chat: position=175 | journal_host=<host>/<agent3> | journal_offset=308 | out_seq=48 | journal_state.loadSession=false | journal_ended=",
+      "chat chat: position=176 | journal_host=<host>/<agent3> | journal_offset=308 | out_seq=48 | journal_state.loadSession=false | journal_ended=",
       "new table=input | chat=chat | id=input-7 | seq=13 | author_id=ada | author_name=Ada | text=are you there | turn=steer | state=stored | ring_settled=1",
       "new table=waiting | chat=chat | rpc_id=48 | method=initialize | input="
     ],
     "at": [
-      175,
+      176,
       308
     ]
   },
@@ -2393,13 +2395,13 @@
     "did": "restart",
     "said": [
       "[\"restore\",\"chat\"]",
-      "[\"turn\",\"chat\",true,1,175,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,1,176,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
       "chat-answer about 10m"
     ],
     "at": [
-      175,
+      176,
       308
     ]
   },
@@ -2412,12 +2414,12 @@
       "chat-answer about 10m"
     ],
     "rows": [
-      "chat chat: position=177 | journal_offset=1562 | out_seq=49 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true | journal_state.sessionCapabilities=",
+      "chat chat: position=178 | journal_offset=1562 | out_seq=49 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true | journal_state.sessionCapabilities=",
       "new table=waiting | chat=chat | rpc_id=49 | method=session/resume | input.instructed=true | input.instructions_in_session=true | input.instructions_version=3 | input.tools_hash=392ae6a5b380b63c36c25ce01f5e4753",
       "gone waiting chat 48"
     ],
     "at": [
-      177,
+      178,
       1562
     ]
   },
@@ -2425,13 +2427,13 @@
     "did": "restart",
     "said": [
       "[\"restore\",\"chat\"]",
-      "[\"turn\",\"chat\",true,1,177,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,1,178,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
       "chat-answer about 10m"
     ],
     "at": [
-      177,
+      178,
       1562
     ]
   },
@@ -2444,12 +2446,12 @@
       "chat-answer about 10m"
     ],
     "rows": [
-      "chat chat: position=179 | journal_offset=2320 | out_seq=50",
+      "chat chat: position=180 | journal_offset=2320 | out_seq=50",
       "new table=waiting | chat=chat | rpc_id=50 | method=session/load | input.instructed=true | input.instructions_in_session=true | input.instructions_version=3 | input.tools_hash=392ae6a5b380b63c36c25ce01f5e4753",
       "gone waiting chat 49"
     ],
     "at": [
-      179,
+      180,
       2320
     ]
   },
@@ -2457,38 +2459,36 @@
     "did": "restart",
     "said": [
       "[\"restore\",\"chat\"]",
-      "[\"turn\",\"chat\",true,1,179,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,1,180,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
       "chat-answer about 10m"
     ],
     "at": [
-      179,
+      180,
       2320
     ]
   },
   {
     "did": "write {\"id\":50,\"jsonrpc\":\"2.0\",\"result\":{}}",
     "read": [
-      "{\"id\":51,\"jsonrpc\":\"2.0\",\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"with the other model\"}]}}",
-      "{\"id\":52,\"jsonrpc\":\"2.0\",\"method\":\"_session/steering\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"are you there\"}],\"_meta\":{\"steering\":{\"idleBehavior\":\"promptRequired\"}}}}"
+      "{\"id\":51,\"jsonrpc\":\"2.0\",\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"@session@\",\"prompt\":[{\"type\":\"text\",\"text\":\"are you there\"}]}}"
     ],
     "said": [
-      "[\"prompt\",\"chat\",true,\"with the other model\",true,false,true]",
-      "[\"turn\",\"chat\",true,1,180,false,false,false,\"\",null,0,null,false]"
+      "[\"prompt\",\"chat\",true,\"are you there\",true,false,true]",
+      "[\"turn\",\"chat\",true,1,181,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=182 | journal_offset=2751 | out_seq=52 | applied.agent=<agent3>",
-      "new table=entry | chat=chat | seq=32 | id=mode/<agent3>/179 | kind=notice | data.at=<time> | data.event=info | data.text=agy did not switch to YOLO: it offers no such mode | changed=180",
-      "new table=entry | chat=chat | seq=33 | id=u/input-6 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-6 | data.text=with the other model | changed=180",
-      "input chat input-6: state=sent",
-      "new table=waiting | chat=chat | rpc_id=51 | method=session/prompt | input=input-6",
-      "new table=waiting | chat=chat | rpc_id=52 | method=_session/steering | input=input-7",
+      "chat chat: position=182 | journal_offset=2530 | out_seq=51 | applied.agent=<agent3>",
+      "new table=entry | chat=chat | seq=32 | id=mode/<agent3>/180 | kind=notice | data.at=<time> | data.event=info | data.text=agy did not switch to YOLO: it offers no such mode | changed=181",
+      "new table=entry | chat=chat | seq=33 | id=u/input-7 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-7 | data.text=are you there | changed=181",
+      "input chat input-7: state=sent",
+      "new table=waiting | chat=chat | rpc_id=51 | method=session/prompt | input=input-7",
       "gone waiting chat 50"
     ],
     "at": [
       182,
-      2751
+      2530
     ]
   },
   {
@@ -2499,18 +2499,18 @@
     ],
     "at": [
       182,
-      2751
+      2530
     ]
   },
   {
     "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"tex",
     "rows": [
-      "chat chat: position=183 | journal_offset=2945",
-      "new table=entry | chat=chat | seq=34 | id=m/<agent3>/2945 | kind=assistant | data.at=<time> | data.text=I am new here. | changed=183"
+      "chat chat: position=183 | journal_offset=2724",
+      "new table=entry | chat=chat | seq=34 | id=m/<agent3>/2724 | kind=assistant | data.at=<time> | data.text=I am new here. | changed=183"
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2521,7 +2521,7 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2532,15 +2532,15 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
     "did": "{\"do\":\"page\",\"forward\":false,\"limit\":2}",
-    "gives": "{\"AtEnd\":true,\"AtStart\":false,\"BeforeCursor\":\"c1:31:0\",\"Events\":[{\"cursor\":\"c1:33:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"with the other model\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:31:1\",\"kind\":\"error\",\"text\":\"The agent stopped before it answered.\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:34:0\"}",
+    "gives": "{\"AtEnd\":true,\"AtStart\":false,\"BeforeCursor\":\"c1:31:0\",\"Events\":[{\"cursor\":\"c1:33:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"are you there\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:31:1\",\"kind\":\"error\",\"text\":\"The agent stopped before it answered.\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:34:0\"}",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2551,7 +2551,7 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2559,7 +2559,7 @@
     "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:27:0\",\"Events\":[{\"cursor\":\"c1:30:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Hello again.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:27:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"faster\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2570,7 +2570,7 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2578,7 +2578,7 @@
     "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:25:0\",\"Events\":[{\"cursor\":\"c1:26:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Writing.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:25:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"write it\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2589,7 +2589,7 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2597,7 +2597,7 @@
     "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:23:0\",\"Events\":[{\"cursor\":\"c1:24:1\",\"kind\":\"compaction\",\"text\":\"Compacted when full · from 9k tokens\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:23:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"compacting\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2608,7 +2608,7 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2616,7 +2616,7 @@
     "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:21:0\",\"Events\":[{\"cursor\":\"c1:22:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"and now\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:21:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"/status\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2627,7 +2627,7 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2635,7 +2635,7 @@
     "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:17:0\",\"Events\":[{\"cursor\":\"c1:20:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:17:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"one more thing\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2646,7 +2646,7 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2654,7 +2654,7 @@
     "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:14:0\",\"Events\":[{\"cursor\":\"c1:15:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Going on.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:14:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"and stop there\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2665,7 +2665,7 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2673,7 +2673,7 @@
     "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:11:0\",\"Events\":[{\"cursor\":\"c1:12:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:11:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed: the model refused\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2684,7 +2684,7 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2692,7 +2692,7 @@
     "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:9:1\",\"Events\":[{\"cursor\":\"c1:10:1\",\"kind\":\"compaction\",\"text\":\"Compacted when full\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:9:2\",\"is_error\":true,\"kind\":\"tool_result\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-2\",\"tool_name\":\"edit\"}],\"NextCursor\":\"\"}",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2703,7 +2703,7 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2711,7 +2711,7 @@
     "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:8:1\",\"Events\":[{\"cursor\":\"c1:9:1\",\"kind\":\"tool_call\",\"text\":\"src/main.rs\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-2\",\"tool_name\":\"edit\"},{\"cursor\":\"c1:8:2\",\"kind\":\"tool_result\",\"text\":\"added\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-1\",\"tool_name\":\"other\"}],\"NextCursor\":\"\"}",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2722,7 +2722,7 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2730,7 +2730,7 @@
     "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:7:0\",\"Events\":[{\"cursor\":\"c1:8:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"text\\\":\\\"a note\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-1\",\"tool_name\":\"other\"},{\"cursor\":\"c1:7:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Done.\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2741,7 +2741,7 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2749,7 +2749,7 @@
     "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:5:0\",\"Events\":[{\"cursor\":\"c1:6:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"and the docs\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:5:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Then the tests. Now the docs.\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2760,7 +2760,7 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2768,7 +2768,7 @@
     "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:3:0\",\"Events\":[{\"cursor\":\"c1:4:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"also read the tests\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:3:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"I look at it.\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2779,7 +2779,7 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2787,7 +2787,7 @@
     "gives": "{\"AtEnd\":false,\"AtStart\":true,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:2:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"look at the code\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2798,7 +2798,7 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2806,7 +2806,7 @@
     "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:2:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"look at the code\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:3:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"I look at it.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:4:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"also read the tests\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:5:0\"}",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2817,7 +2817,7 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2825,7 +2825,7 @@
     "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:5:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Then the tests. Now the docs.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:6:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"and the docs\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:7:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Done.\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:8:0\"}",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2836,7 +2836,7 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2844,7 +2844,7 @@
     "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:8:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"text\\\":\\\"a note\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-1\",\"tool_name\":\"other\"},{\"cursor\":\"c1:8:2\",\"kind\":\"tool_result\",\"text\":\"added\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-1\",\"tool_name\":\"other\"},{\"cursor\":\"c1:9:1\",\"kind\":\"tool_call\",\"text\":\"src/main.rs\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-2\",\"tool_name\":\"edit\"}],\"NextCursor\":\"c1:9:1\"}",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2855,7 +2855,7 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2863,7 +2863,7 @@
     "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:9:2\",\"is_error\":true,\"kind\":\"tool_result\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-2\",\"tool_name\":\"edit\"},{\"cursor\":\"c1:10:1\",\"kind\":\"compaction\",\"text\":\"Compacted when full\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:11:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed: the model refused\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:12:0\"}",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2874,7 +2874,7 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2882,7 +2882,7 @@
     "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:12:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:14:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"and stop there\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:15:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Going on.\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:17:0\"}",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2893,7 +2893,7 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2901,7 +2901,7 @@
     "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:17:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"one more thing\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:20:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:21:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"/status\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:22:0\"}",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2912,7 +2912,7 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2920,7 +2920,7 @@
     "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:22:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"and now\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:23:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"compacting\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:24:1\",\"kind\":\"compaction\",\"text\":\"Compacted when full · from 9k tokens\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:25:0\"}",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2931,7 +2931,7 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2939,7 +2939,7 @@
     "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:25:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"write it\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:26:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Writing.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:27:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"faster\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:30:0\"}",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2950,15 +2950,15 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
     "did": "{\"cursor\":\"c1:30:0\",\"do\":\"page\",\"forward\":true,\"limit\":3}",
-    "gives": "{\"AtEnd\":true,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:30:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Hello again.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:31:1\",\"kind\":\"error\",\"text\":\"The agent stopped before it answered.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:33:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"with the other model\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:34:0\"}",
+    "gives": "{\"AtEnd\":true,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:30:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Hello again.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:31:1\",\"kind\":\"error\",\"text\":\"The agent stopped before it answered.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:33:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"are you there\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:34:0\"}",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2969,7 +2969,7 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2977,7 +2977,7 @@
     "gives": "{\"available\":true,\"head\":\"c1:34:0\"}",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2988,7 +2988,7 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -2996,7 +2996,7 @@
     "gives": "{\"available\":true,\"modified_at\":\"<time>\"}",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -3007,15 +3007,15 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
     "did": "{\"do\":\"activity\",\"kind\":\"events\"}",
-    "gives": "{\"available\":true,\"window\":\"{\\\"Events\\\":[{\\\"cursor\\\":\\\"c1:2:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"look at the code\\\"},{\\\"cursor\\\":\\\"c1:3:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"I look at it.\\\"},{\\\"cursor\\\":\\\"c1:4:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"also read the tests\\\"},{\\\"cursor\\\":\\\"c1:5:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Then the tests. Now the docs.\\\"},{\\\"cursor\\\":\\\"c1:6:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"and the docs\\\"},{\\\"cursor\\\":\\\"c1:7:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Done.\\\"},{\\\"cursor\\\":\\\"c1:8:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_call\\\",\\\"text\\\":\\\"{\\\\\\\"text\\\\\\\":\\\\\\\"a note\\\\\\\"}\\\",\\\"tool_name\\\":\\\"other\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/call-1\\\"},{\\\"cursor\\\":\\\"c1:8:2\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_result\\\",\\\"text\\\":\\\"added\\\",\\\"tool_name\\\":\\\"other\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/call-1\\\"},{\\\"cursor\\\":\\\"c1:9:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_call\\\",\\\"text\\\":\\\"src/main.rs\\\",\\\"tool_name\\\":\\\"edit\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/call-2\\\"},{\\\"cursor\\\":\\\"c1:9:2\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_result\\\",\\\"tool_name\\\":\\\"edit\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/call-2\\\",\\\"is_error\\\":true},{\\\"cursor\\\":\\\"c1:10:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compacted when full\\\"},{\\\"cursor\\\":\\\"c1:11:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compaction failed: the model refused\\\"},{\\\"cursor\\\":\\\"c1:12:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compaction failed\\\"},{\\\"cursor\\\":\\\"c1:14:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"and stop there\\\"},{\\\"cursor\\\":\\\"c1:15:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Going on.\\\"},{\\\"cursor\\\":\\\"c1:17:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"one more thing\\\"},{\\\"cursor\\\":\\\"c1:20:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"go on\\\"},{\\\"cursor\\\":\\\"c1:21:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"/status\\\"},{\\\"cursor\\\":\\\"c1:22:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"and now\\\"},{\\\"cursor\\\":\\\"c1:23:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"compacting\\\"},{\\\"cursor\\\":\\\"c1:24:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compacted when full · from 9k tokens\\\"},{\\\"cursor\\\":\\\"c1:25:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"write it\\\"},{\\\"cursor\\\":\\\"c1:26:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Writing.\\\"},{\\\"cursor\\\":\\\"c1:27:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"faster\\\"},{\\\"cursor\\\":\\\"c1:30:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Hello again.\\\"},{\\\"cursor\\\":\\\"c1:31:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"error\\\",\\\"text\\\":\\\"The agent stopped before it answered.\\\"},{\\\"cursor\\\":\\\"c1:33:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"with the other model\\\"}],\\\"NextCursor\\\":\\\"c1:34:0\\\",\\\"Report\\\":{\\\"DroppedOld\\\":0,\\\"TotalEvents\\\":27,\\\"HitEventCap\\\":false,\\\"HitCharCap\\\":false}}\"}",
+    "gives": "{\"available\":true,\"window\":\"{\\\"Events\\\":[{\\\"cursor\\\":\\\"c1:2:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"look at the code\\\"},{\\\"cursor\\\":\\\"c1:3:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"I look at it.\\\"},{\\\"cursor\\\":\\\"c1:4:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"also read the tests\\\"},{\\\"cursor\\\":\\\"c1:5:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Then the tests. Now the docs.\\\"},{\\\"cursor\\\":\\\"c1:6:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"and the docs\\\"},{\\\"cursor\\\":\\\"c1:7:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Done.\\\"},{\\\"cursor\\\":\\\"c1:8:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_call\\\",\\\"text\\\":\\\"{\\\\\\\"text\\\\\\\":\\\\\\\"a note\\\\\\\"}\\\",\\\"tool_name\\\":\\\"other\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/call-1\\\"},{\\\"cursor\\\":\\\"c1:8:2\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_result\\\",\\\"text\\\":\\\"added\\\",\\\"tool_name\\\":\\\"other\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/call-1\\\"},{\\\"cursor\\\":\\\"c1:9:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_call\\\",\\\"text\\\":\\\"src/main.rs\\\",\\\"tool_name\\\":\\\"edit\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/call-2\\\"},{\\\"cursor\\\":\\\"c1:9:2\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_result\\\",\\\"tool_name\\\":\\\"edit\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/call-2\\\",\\\"is_error\\\":true},{\\\"cursor\\\":\\\"c1:10:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compacted when full\\\"},{\\\"cursor\\\":\\\"c1:11:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compaction failed: the model refused\\\"},{\\\"cursor\\\":\\\"c1:12:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compaction failed\\\"},{\\\"cursor\\\":\\\"c1:14:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"and stop there\\\"},{\\\"cursor\\\":\\\"c1:15:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Going on.\\\"},{\\\"cursor\\\":\\\"c1:17:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"one more thing\\\"},{\\\"cursor\\\":\\\"c1:20:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"go on\\\"},{\\\"cursor\\\":\\\"c1:21:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"/status\\\"},{\\\"cursor\\\":\\\"c1:22:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"and now\\\"},{\\\"cursor\\\":\\\"c1:23:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"compacting\\\"},{\\\"cursor\\\":\\\"c1:24:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compacted when full · from 9k tokens\\\"},{\\\"cursor\\\":\\\"c1:25:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"write it\\\"},{\\\"cursor\\\":\\\"c1:26:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Writing.\\\"},{\\\"cursor\\\":\\\"c1:27:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"faster\\\"},{\\\"cursor\\\":\\\"c1:30:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Hello again.\\\"},{\\\"cursor\\\":\\\"c1:31:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"error\\\",\\\"text\\\":\\\"The agent stopped before it answered.\\\"},{\\\"cursor\\\":\\\"c1:33:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"are you there\\\"}],\\\"NextCursor\\\":\\\"c1:34:0\\\",\\\"Report\\\":{\\\"DroppedOld\\\":0,\\\"TotalEvents\\\":27,\\\"HitEventCap\\\":false,\\\"HitCharCap\\\":false}}\"}",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -3026,15 +3026,15 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
     "did": "{\"cursor\":\"c1:9:0\",\"do\":\"activity\",\"kind\":\"events\"}",
-    "gives": "{\"available\":true,\"window\":\"{\\\"Events\\\":[{\\\"cursor\\\":\\\"c1:9:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_call\\\",\\\"text\\\":\\\"src/main.rs\\\",\\\"tool_name\\\":\\\"edit\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/call-2\\\"},{\\\"cursor\\\":\\\"c1:9:2\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_result\\\",\\\"tool_name\\\":\\\"edit\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/call-2\\\",\\\"is_error\\\":true},{\\\"cursor\\\":\\\"c1:10:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compacted when full\\\"},{\\\"cursor\\\":\\\"c1:11:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compaction failed: the model refused\\\"},{\\\"cursor\\\":\\\"c1:12:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compaction failed\\\"},{\\\"cursor\\\":\\\"c1:14:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"and stop there\\\"},{\\\"cursor\\\":\\\"c1:15:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Going on.\\\"},{\\\"cursor\\\":\\\"c1:17:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"one more thing\\\"},{\\\"cursor\\\":\\\"c1:20:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"go on\\\"},{\\\"cursor\\\":\\\"c1:21:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"/status\\\"},{\\\"cursor\\\":\\\"c1:22:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"and now\\\"},{\\\"cursor\\\":\\\"c1:23:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"compacting\\\"},{\\\"cursor\\\":\\\"c1:24:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compacted when full · from 9k tokens\\\"},{\\\"cursor\\\":\\\"c1:25:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"write it\\\"},{\\\"cursor\\\":\\\"c1:26:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Writing.\\\"},{\\\"cursor\\\":\\\"c1:27:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"faster\\\"},{\\\"cursor\\\":\\\"c1:30:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Hello again.\\\"},{\\\"cursor\\\":\\\"c1:31:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"error\\\",\\\"text\\\":\\\"The agent stopped before it answered.\\\"},{\\\"cursor\\\":\\\"c1:33:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"with the other model\\\"}],\\\"NextCursor\\\":\\\"c1:34:0\\\",\\\"Report\\\":{\\\"DroppedOld\\\":0,\\\"TotalEvents\\\":19,\\\"HitEventCap\\\":false,\\\"HitCharCap\\\":false}}\"}",
+    "gives": "{\"available\":true,\"window\":\"{\\\"Events\\\":[{\\\"cursor\\\":\\\"c1:9:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_call\\\",\\\"text\\\":\\\"src/main.rs\\\",\\\"tool_name\\\":\\\"edit\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/call-2\\\"},{\\\"cursor\\\":\\\"c1:9:2\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_result\\\",\\\"tool_name\\\":\\\"edit\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/call-2\\\",\\\"is_error\\\":true},{\\\"cursor\\\":\\\"c1:10:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compacted when full\\\"},{\\\"cursor\\\":\\\"c1:11:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compaction failed: the model refused\\\"},{\\\"cursor\\\":\\\"c1:12:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compaction failed\\\"},{\\\"cursor\\\":\\\"c1:14:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"and stop there\\\"},{\\\"cursor\\\":\\\"c1:15:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Going on.\\\"},{\\\"cursor\\\":\\\"c1:17:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"one more thing\\\"},{\\\"cursor\\\":\\\"c1:20:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"go on\\\"},{\\\"cursor\\\":\\\"c1:21:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"/status\\\"},{\\\"cursor\\\":\\\"c1:22:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"and now\\\"},{\\\"cursor\\\":\\\"c1:23:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"compacting\\\"},{\\\"cursor\\\":\\\"c1:24:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compacted when full · from 9k tokens\\\"},{\\\"cursor\\\":\\\"c1:25:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"write it\\\"},{\\\"cursor\\\":\\\"c1:26:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Writing.\\\"},{\\\"cursor\\\":\\\"c1:27:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"faster\\\"},{\\\"cursor\\\":\\\"c1:30:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Hello again.\\\"},{\\\"cursor\\\":\\\"c1:31:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"error\\\",\\\"text\\\":\\\"The agent stopped before it answered.\\\"},{\\\"cursor\\\":\\\"c1:33:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"are you there\\\"}],\\\"NextCursor\\\":\\\"c1:34:0\\\",\\\"Report\\\":{\\\"DroppedOld\\\":0,\\\"TotalEvents\\\":19,\\\"HitEventCap\\\":false,\\\"HitCharCap\\\":false}}\"}",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -3045,7 +3045,7 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -3053,7 +3053,7 @@
     "gives": "{\"available\":true,\"error\":\"invalid transcript cursor\",\"error_kind\":\"invalid_cursor\"}",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -3064,7 +3064,7 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -3072,7 +3072,7 @@
     "err": "invalid transcript cursor",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -3083,7 +3083,7 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -3091,7 +3091,7 @@
     "gives": "[\"ready\",[{\"Content\":\"I look at it.\",\"Key\":\"c1:3:1\"},{\"Content\":\"Then the tests. Now the docs.\",\"Key\":\"c1:5:1\"},{\"Content\":\"Done.\",\"Key\":\"c1:7:1\"},{\"Content\":\"Going on.\",\"Key\":\"c1:15:1\"},{\"Content\":\"compacting\",\"Key\":\"c1:23:1\"},{\"Content\":\"Writing.\",\"Key\":\"c1:26:1\"},{\"Content\":\"Hello again.\",\"Key\":\"c1:30:1\"}],\"\",true]",
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -3102,7 +3102,7 @@
     ],
     "at": [
       183,
-      2945
+      2724
     ]
   },
   {
@@ -3114,7 +3114,7 @@
     ],
     "at": [
       184,
-      2945
+      2724
     ]
   },
   {
@@ -3125,7 +3125,7 @@
     ],
     "at": [
       184,
-      2945
+      2724
     ]
   },
   {
@@ -3187,8 +3187,7 @@
       "gone input chat steer-3",
       "gone input chat steer-4",
       "gone input chat steer-5",
-      "gone waiting chat 51",
-      "gone waiting chat 52"
+      "gone waiting chat 51"
     ],
     "at": [
       0,

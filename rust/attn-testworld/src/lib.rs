@@ -15,12 +15,14 @@ mod chat_screen;
 mod chats;
 mod client;
 mod clock;
+mod cloud;
 mod daemon;
 mod door;
 mod faults;
 mod modules;
 mod outposts;
 mod pauses;
+mod phone;
 mod providers;
 mod steps;
 mod terminals;
@@ -36,6 +38,7 @@ pub use faults::Fault;
 pub use modules::{FailingModuleData, can_be_run};
 pub use outposts::PairedOutpost;
 pub use pauses::{Held, Pause};
+pub use phone::Phone;
 pub use providers::HeldUsage;
 pub use steps::{
     await_successor, branches, git, git_repository, queried_session, register_sessions,

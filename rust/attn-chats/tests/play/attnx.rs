@@ -72,9 +72,19 @@ impl Attnx {
                 let status = self.status(request).unwrap_or_default();
                 self.say("submission", json!({"request": request, "status": status}));
             }
-            "stop" if self.working => {
-                self.returns("aborted", "");
-                self.end("aborted");
+            "stop" => {
+                if self.working {
+                    self.returns("aborted", "");
+                    self.end("aborted");
+                } else {
+                    for message in std::mem::take(&mut self.queue) {
+                        self.became(&message.request, "unanswered");
+                        self.say(
+                            "submission",
+                            json!({"request": message.request, "status": "unanswered", "reason": "aborted"}),
+                        );
+                    }
+                }
             }
             _ => {}
         }

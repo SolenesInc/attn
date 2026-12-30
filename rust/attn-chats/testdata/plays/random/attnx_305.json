@@ -81,18 +81,19 @@
   {
     "did": "{\"do\":\"interrupt\",\"request\":\"stop-0\"}",
     "said": [
-      "[\"turn\",\"chat\",true,4,8,false,false,false,\"\",null,0,null,false]"
+      "[\"unread\",\"chat\",[{\"id\":\"storm-1\",\"text\":\"go on\"}]]",
+      "[\"turn\",\"chat\",true,4,9,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
       "chat-answer about 10m"
     ],
     "rows": [
-      "chat chat: position=8 | stopped_at=<time>",
-      "new table=entry | chat=chat | seq=1 | id=stop/stop-0 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.request_id=stop-0 | data.text= | data.withdrawn=[{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"storm-1\",\"text\":\"go on\"}] | changed=8",
+      "chat chat: position=9 | stopped_at=<time>",
+      "new table=entry | chat=chat | seq=1 | id=stop/stop-0 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.request_id=stop-0 | data.text= | changed=8",
       "input chat storm-1: state=withdrawn"
     ],
     "at": [
-      8,
+      9,
       252
     ]
   },
@@ -100,17 +101,17 @@
     "did": "{\"do\":\"deliver\",\"input\":\"input-1\",\"text\":\"go on\",\"turn\":\"steer\"}",
     "gives": "[1,true,\"\",0,false]",
     "said": [
-      "[\"turn\",\"chat\",true,1,9,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,1,10,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
       "chat-answer about 10m"
     ],
     "rows": [
-      "chat chat: position=9 | stopped_at=",
+      "chat chat: position=10 | stopped_at=",
       "new table=input | chat=chat | id=input-1 | seq=2 | author_id=ada | author_name=Ada | text=go on | turn=steer | state=stored | ring_settled=1"
     ],
     "at": [
-      9,
+      10,
       252
     ]
   },
@@ -121,7 +122,7 @@
       "chat-answer about 10m"
     ],
     "at": [
-      9,
+      10,
       252
     ]
   },
@@ -132,7 +133,7 @@
       "chat-answer about 10m"
     ],
     "at": [
-      9,
+      10,
       252
     ]
   },

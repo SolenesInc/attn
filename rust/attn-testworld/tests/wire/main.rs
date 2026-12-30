@@ -26,6 +26,7 @@ mod document_store;
 mod draw_module;
 mod dropped_launches;
 mod ended_sessions;
+mod failed_and_stopped_words;
 mod failed_chat;
 mod garden_pages;
 mod go_back;

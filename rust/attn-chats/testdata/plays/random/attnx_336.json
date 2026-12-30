@@ -245,12 +245,15 @@
     ],
     "said": [
       "[\"models\",\"attnx\",\"chat\",\"\"]",
+      "[\"compaction\",\"chat\",\"input-4\",1,\"It ended as signedOut.\",false]",
       "[\"turn\",\"chat\",true,7,23,false,false,false,\"\",null,0,null,false,\"signed_out\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent2>/4\",\"gpt-6.1-terra\",\"3000 50 300 20 0 0 0.000000000\"]]]"
     ],
     "rows": [
       "chat chat: position=24 | journal_offset=2671 | agent_config.after=4 | journal_state.ended=4 | journal_ended=<host>/<agent2> | journal_state.running=",
-      "new table=entry | chat=chat | seq=7 | id=end/<agent2>/4 | kind=end | data.at=<time> | data.context.size=1050000 | data.context.used=3370 | data.failure.details=It ended as signedOut. | data.failure.kind=signed_out | data.failure.model=openai/gpt-6.1-terra | data.harness=attnx | data.model=gpt-6.1-terra | data.outcome=failed | data.stop_reason=signedOut | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=3000 | data.usage.output=50 | changed=23"
+      "new table=entry | chat=chat | seq=7 | id=n/unsent/c/input-4 | kind=notice | data.at=<time> | data.compaction.trigger=request | data.event=compaction_failed | data.text= | changed=23",
+      "new table=entry | chat=chat | seq=8 | id=end/<agent2>/4 | kind=end | data.at=<time> | data.context.size=1050000 | data.context.used=3370 | data.failure.details=It ended as signedOut. | data.failure.kind=signed_out | data.failure.model=openai/gpt-6.1-terra | data.harness=attnx | data.model=gpt-6.1-terra | data.outcome=failed | data.stop_reason=signedOut | data.usage.cached_read=300 | data.usage.cached_write=20 | data.usage.input=3000 | data.usage.output=50 | changed=23",
+      "input chat input-4: state=unsent"
     ],
     "at": [
       24,
@@ -262,7 +265,7 @@
     "gives": "\"card/card-2\"",
     "rows": [
       "chat chat: position=25",
-      "new table=entry | chat=chat | seq=8 | id=card/card-2 | kind=card | data.at=<time> | data.module=notes | data.screen=row | data.subject.n=0 | data.text=Card 0 | changed=25"
+      "new table=entry | chat=chat | seq=9 | id=card/card-2 | kind=card | data.at=<time> | data.module=notes | data.screen=row | data.subject.n=0 | data.text=Card 0 | changed=25"
     ],
     "at": [
       25,
@@ -271,13 +274,8 @@
   },
   {
     "did": "{\"do\":\"interrupt\",\"request\":\"stop-4\"}",
-    "said": [
-      "[\"compaction\",\"chat\",\"input-4\",1,\"stopped\",false]"
-    ],
     "rows": [
-      "chat chat: position=26 | stopped_at=<time>",
-      "new table=entry | chat=chat | seq=9 | id=stop/stop-4 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.request_id=stop-4 | data.text= | changed=26",
-      "input chat input-4: state=withdrawn"
+      "chat chat: position=26"
     ],
     "at": [
       26,
@@ -327,7 +325,7 @@
   },
   {
     "did": "{\"do\":\"page\",\"forward\":true,\"limit\":4,\"text\":\"the\"}",
-    "gives": "{\"AtEnd\":true,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:2:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed: attn could not start the agent: attnx ended with 137\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:3:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: attnx ended with 137\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:9:0\"}",
+    "gives": "{\"AtEnd\":true,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:2:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed: attn could not start the agent: attnx ended with 137\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:3:1\",\"kind\":\"error\",\"text\":\"attn could not start the agent: attnx ended with 137\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:9:1\"}",
     "at": [
       26,
       2671

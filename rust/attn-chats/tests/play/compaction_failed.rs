@@ -56,9 +56,21 @@ fn assert_waiting_never_sent(stage: &Stage) {
         !stage.programs.iter().any(|program| program
             .reads
             .iter()
-            .any(|line| line.contains("waiting message"))),
+            .any(|line| line.contains("waiting message") || line.contains("waiting person"))),
         "waiting message was sent to an agent"
     );
+}
+
+fn returned_words(stage: &Stage) -> Vec<String> {
+    stage
+        .step
+        .said
+        .iter()
+        .filter_map(|said| serde_json::from_str::<Value>(said).ok())
+        .filter(|said| said[0] == "unread")
+        .flat_map(|said| said[2].as_array().cloned().unwrap_or_default())
+        .filter_map(|message| message["text"].as_str().map(str::to_owned))
+        .collect()
 }
 
 fn stored_count(stage: &Stage) -> i64 {
@@ -192,20 +204,31 @@ async fn launch_claude_and_init(stage: &mut Stage, prompt_id: &str, prompt_text:
     .await;
 }
 
-/// Runs a Claude Code turn that fails with `prompt_too_long` while a second message waits behind it.
+/// Runs a Claude Code turn that fails with `prompt_too_long` while a person's message and an attn message wait behind it.
 async fn fail_too_long_with_waiting_message(stage: &mut Stage) {
     launch_claude_and_init(stage, "input-full", "too long").await;
     stage
         .tell(json!({
             "do": "deliver",
             "harness": "claude",
-            "input": "input-wait",
-            "text": "waiting message",
+            "input": "input-person-wait",
+            "text": "waiting person message",
             "afterTurn": true
         }))
         .await;
-    while stored_count(stage) != 1 {
-        next(stage, "the waiting message was never stored").await;
+    stage
+        .tell(json!({
+            "do": "deliver",
+            "harness": "claude",
+            "input": "input-wait",
+            "text": "waiting message",
+            "voice": "attn",
+            "from": {"kind": "session", "name": "Ada"},
+            "afterTurn": true
+        }))
+        .await;
+    while stored_count(stage) != 2 {
+        next(stage, "the waiting messages were never stored").await;
     }
     say(
         stage,
@@ -226,13 +249,18 @@ async fn fail_too_long_with_waiting_message(stage: &mut Stage) {
     )
     .await;
     say(stage, claude_state("idle")).await;
-    while rows_of(stage, "end") == 0 {
-        next(stage, "the prompt_too_long run never ended").await;
+    while rows_of(stage, "end") == 0 || returned_words(stage).is_empty() {
+        next(
+            stage,
+            "the prompt_too_long run never ended or returned words",
+        )
+        .await;
     }
     let end = stage.newest("end");
     assert_eq!(end["outcome"], "failed", "{end}");
     assert_eq!(end["failure"]["kind"], "context_full", "{end}");
-    assert_eq!(stored_count(stage), 1, "waiting message did not wait");
+    assert_eq!(returned_words(stage), ["waiting person message"]);
+    assert_eq!(stored_count(stage), 1, "only the attn message should wait");
 }
 
 async fn wait_for_run_end_report(stage: &mut Stage) {
@@ -576,13 +604,24 @@ pub async fn claude_same_batch_compact_and_fail(stage: &mut Stage) {
         .tell(json!({
             "do": "deliver",
             "harness": "claude",
-            "input": "input-wait",
-            "text": "waiting message",
+            "input": "input-person-wait",
+            "text": "waiting person message",
             "afterTurn": true
         }))
         .await;
-    while stored_count(stage) != 1 {
-        next(stage, "waiting message never stored").await;
+    stage
+        .tell(json!({
+            "do": "deliver",
+            "harness": "claude",
+            "input": "input-wait",
+            "text": "waiting message",
+            "voice": "attn",
+            "from": {"kind": "session", "name": "Ada"},
+            "afterTurn": true
+        }))
+        .await;
+    while stored_count(stage) != 2 {
+        next(stage, "waiting messages never stored").await;
     }
     say_batch(
         stage,
@@ -623,9 +662,14 @@ pub async fn claude_same_batch_compact_and_fail(stage: &mut Stage) {
         ],
     )
     .await;
-    while rows_of(stage, "end") == 0 {
-        next(stage, "same-batch compact+fail run never ended").await;
+    while rows_of(stage, "end") == 0 || returned_words(stage).is_empty() {
+        next(
+            stage,
+            "same-batch compact+fail run never ended or returned words",
+        )
+        .await;
     }
+    assert_eq!(returned_words(stage), ["waiting person message"]);
     assert_own_fix_stands(stage, "signed_out", json!(["sign_in"])).await;
     assert_waiting_never_sent(stage);
 }
@@ -748,15 +792,40 @@ pub async fn claude_queued_compact_before_failure_waits(stage: &mut Stage) {
     )
     .await;
     say(stage, claude_state("idle")).await;
-    while rows_of(stage, "end") == 0 {
-        next(stage, "prompt_too_long run never ended").await;
+    while rows_of(stage, "end") == 0 || returned_words(stage).is_empty() {
+        next(stage, "prompt_too_long run never ended or returned words").await;
     }
     let position = stage.position();
     assert!(stage.rests(position).await, "the daemon ended");
     assert_eq!(
         stored_count(stage),
-        2,
-        "pre-queued compact ran immediately after failure"
+        0,
+        "pre-queued compact and person message should leave stored on failure"
+    );
+    assert_eq!(
+        returned_words(stage),
+        ["waiting message"],
+        "only the person's message should return, not /compact"
+    );
+    let page = stage.order(json!({"do": "rows"})).await;
+    let rows = page["rows"].as_array().unwrap();
+    let notice_pos = rows
+        .iter()
+        .position(|row| {
+            row["_tag"] == "notice"
+                && row["event"] == "compaction_failed"
+                && row["text"] == "Compaction failed"
+        })
+        .unwrap_or_else(|| {
+            panic!("dropped compact left no bare Compaction failed notice: {rows:?}")
+        });
+    let end_pos = rows
+        .iter()
+        .position(|row| row["_tag"] == "end" && row["failure"]["kind"] == "context_full")
+        .unwrap_or_else(|| panic!("no context_full end row: {rows:?}"));
+    assert!(
+        notice_pos < end_pos,
+        "compaction_failed should precede the failure card: {rows:?}"
     );
     let compact_sends = |stage: &Stage| {
         stage
@@ -781,8 +850,8 @@ pub async fn claude_queued_compact_before_failure_waits(stage: &mut Stage) {
     );
     assert_eq!(
         stored_count(stage),
-        2,
-        "pre-queued compact ran after daemon restart"
+        0,
+        "nothing should be stored after daemon restart"
     );
     assert_eq!(
         compact_sends(stage),
@@ -796,15 +865,11 @@ pub async fn claude_queued_compact_before_failure_waits(stage: &mut Stage) {
         stage.rests(position).await,
         "the daemon ended after post-failure compact"
     );
-    assert_eq!(
-        stored_count(stage),
-        2,
-        "TakeFirst let pre-queued compact or waiting message pass the failure mark"
-    );
+    assert_eq!(stored_count(stage), 0);
     assert_eq!(
         compact_sends(stage),
         1,
-        "pre-queued compact ran after TakeFirst post-failure compact failed"
+        "pre-queued compact ran after post-failure compact failed"
     );
     assert_waiting_never_sent(stage);
 }

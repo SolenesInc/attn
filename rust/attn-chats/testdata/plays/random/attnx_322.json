@@ -676,12 +676,13 @@
   {
     "did": "{\"do\":\"interrupt\",\"request\":\"stop-15\"}",
     "said": [
+      "[\"unread\",\"chat\",[{\"id\":\"input-13\",\"text\":\"go on\"},{\"id\":\"input-15\",\"text\":\"go on\"}]]",
       "[\"compaction\",\"chat\",\"input-12\",1,\"stopped\",false]",
       "[\"compaction\",\"chat\",\"input-14\",1,\"stopped\",false]"
     ],
     "rows": [
-      "chat chat: position=35 | stopped_at=<time>",
-      "new table=entry | chat=chat | seq=10 | id=stop/stop-15 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=\"false\" | data.event=interrupted | data.request_id=stop-15 | data.text= | data.withdrawn=[{\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"input\":\"input-13\",\"text\":\"go on\"},{\"author\":{\"id\":\"attn\",\"name\":\"attn\"},\"input\":\"storm-3\",\"text\":\"look at @file.rs and\\nsay why\"},{\"author\":{\"id\":\"ada\",\"name\":\"false\"},\"input\":\"input-15\",\"text\":\"go on\"}] | changed=35",
+      "chat chat: position=36 | stopped_at=<time>",
+      "new table=entry | chat=chat | seq=10 | id=stop/stop-15 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=\"false\" | data.event=interrupted | data.request_id=stop-15 | data.text= | changed=35",
       "input chat input-12: state=withdrawn",
       "input chat input-13: state=withdrawn",
       "input chat input-14: state=withdrawn",
@@ -689,7 +690,7 @@
       "input chat storm-3: state=withdrawn"
     ],
     "at": [
-      35,
+      36,
       0
     ]
   },
@@ -697,10 +698,10 @@
     "did": "{\"do\":\"interrupt\",\"request\":\"storm-stop-0\",\"target\":{\"conversation\":\"chat\",\"entry\":2}}",
     "err": "what this Stop was for already ended; nothing was stopped",
     "rows": [
-      "chat chat: position=36"
+      "chat chat: position=37"
     ],
     "at": [
-      36,
+      37,
       0
     ]
   },
@@ -708,14 +709,14 @@
     "did": "{\"do\":\"model\",\"effort\":\"high\",\"model\":\"openai/gpt-6.1-terra\"}",
     "err": "chat chat is switching to Codex: pick again once it has",
     "at": [
-      36,
+      37,
       0
     ]
   },
   {
     "did": "exit 1 ",
     "at": [
-      36,
+      37,
       0
     ]
   },
@@ -726,25 +727,25 @@
       "[\"left\",\"chat\",{\"harness\":\"codex\",\"model\":\"opus\"}]"
     ],
     "rows": [
-      "chat chat: position=37 | stopped_at=",
+      "chat chat: position=38 | stopped_at=",
       "new table=input | chat=chat | id=input-16 | seq=8 | author_id=attn | author_name=attn | text= | turn=queue | state=stored | compact=request | ring_settled=1"
     ],
     "at": [
-      37,
+      38,
       0
     ]
   },
   {
     "did": "put {\"tools\":true}",
     "at": [
-      37,
+      38,
       0
     ]
   },
   {
     "did": "{\"do\":\"sync\"}",
     "at": [
-      37,
+      38,
       0
     ]
   },
@@ -755,11 +756,11 @@
       "[\"left\",\"chat\",{\"harness\":\"codex\",\"model\":\"opus\"}]"
     ],
     "rows": [
-      "chat chat: position=38",
+      "chat chat: position=39",
       "new table=input | chat=chat | id=input-17 | seq=9 | author_id=ada | author_name=false | text=go on | turn=steer | state=stored | ring_settled=1"
     ],
     "at": [
-      38,
+      39,
       0
     ]
   },

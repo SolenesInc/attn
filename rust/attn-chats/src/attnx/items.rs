@@ -461,6 +461,7 @@ impl StreamStep<'_> {
         if used > 0 && size > 0 {
             end.context = Some(chatlog::Context { used, size });
         }
+        let failed = end.failure.is_some();
         let ended = format!("end/{}/{id}", self.ctx.session);
         self.end_run(ended, end);
         let place = Place {
@@ -470,8 +471,11 @@ impl StreamStep<'_> {
         if place.conversation != 0 {
             self.st.mark(place.to_string());
         }
-        let asks_the_person = item.end == MODEL_ERROR || item.end == SIGNED_OUT;
+        let asks_the_person = item.end == MODEL_ERROR
+            || item.end == SIGNED_OUT
+            || (failed && !self.state.steering.is_empty());
         if asks_the_person && self.state.background.is_empty() {
+            self.config.after = self.config.after.max(self.state.ended);
             self.st.stop();
         }
     }

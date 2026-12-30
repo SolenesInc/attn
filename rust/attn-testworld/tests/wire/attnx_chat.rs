@@ -4,6 +4,7 @@ use attn_testworld::{App, Gate, World, queried_session};
 use serde_json::Value;
 
 use crate::connections::{OPEN_AI, enable_attnx, idle_attnx_chat};
+use crate::returned_words::draft_reads;
 
 fn attnx_chat(w: &mut World) -> (App, Session) {
     let app = enable_attnx(w);
@@ -34,7 +35,7 @@ fn waiting(chat: &ChatState) -> Vec<&str> {
 }
 
 #[test]
-fn a_steer_that_waits_as_an_attnx_run_fails_is_answered_once_the_next_words_are_sent() {
+fn a_steer_that_waits_as_an_attnx_run_fails_comes_back_to_the_draft_and_the_next_words_go_alone() {
     let mut w = World::with_attnx_providers();
     let (app, idle) = attnx_chat(&mut w);
     let mut screen = app.watch_chat(&idle.id);
@@ -48,12 +49,20 @@ fn a_steer_that_waits_as_an_attnx_run_fails_is_answered_once_the_next_words_are_
     let end = screen.await_row(|row| row["_tag"] == "end");
     assert_eq!(end["outcome"], "failed", "{end}");
     let failed = rests(&app, &working);
-    assert_eq!(waiting(&app.chat_state(&idle.id)), ["and the tests"]);
+    draft_reads(&app, &idle.id, "and the tests");
+    assert!(waiting(&app.chat_state(&idle.id)).is_empty());
 
     let working = works_on(&app, &failed, "and the docs");
-    screen.await_row(answers("you said: and the tests"));
-    screen.await_row(answers("you said: and the docs"));
+    let rows = screen.rows_once(answers("you said: and the docs"));
     rests(&app, &working);
+    assert!(
+        !rows.iter().any(|row| {
+            row["text"]
+                .as_str()
+                .is_some_and(|text| text.contains("and the tests"))
+        }),
+        "returned steer must not be answered by the next attnx: {rows:?}"
+    );
 }
 
 #[test]
@@ -76,8 +85,9 @@ fn a_message_waits_beside_a_run_whose_agent_cannot_be_ended_and_the_run_still_st
 
     hosts.let_go();
     app.stop_chat(&idle.id);
-    let stopped = screen.await_row(|row| !row["withdrawn"].is_null());
-    assert_eq!(stopped["withdrawn"][0]["text"], "and the tests");
+    draft_reads(&app, &idle.id, "and the tests");
+    let stopped = screen.await_row(|row| row["event"] == "interrupted");
+    assert!(stopped["withdrawn"].is_null(), "{stopped}");
     let end = screen.await_row(|row| row["_tag"] == "end");
     assert_eq!(end["outcome"], "interrupted", "{end}");
     assert_eq!(rests(&app, &working).failure, None);
@@ -105,6 +115,19 @@ fn an_attnx_chat_whose_session_is_gone_says_so_and_the_next_words_start_a_new_on
     w.await_refused_open();
     lost.release();
     rests(&app, &working);
-    app.say_to_chat(&last.id, "and after that?");
-    screen.await_row(answers("still there?"));
+    draft_reads(&app, &last.id, "still there?");
+    assert!(waiting(&app.chat_state(&last.id)).is_empty());
+    let next = works_on(&app, &last, "and after that?");
+    screen.await_row(answers("you said: and after that?"));
+    rests(&app, &next);
+    let viewer = w.app();
+    let draft = viewer
+        .initial
+        .drafts
+        .iter()
+        .flatten()
+        .find(|d| d.owner.kind == "chat" && d.owner.id == last.id)
+        .and_then(|d| d.chat.as_ref())
+        .and_then(|c| c.markdown.as_deref());
+    assert_eq!(draft, Some("still there?"));
 }

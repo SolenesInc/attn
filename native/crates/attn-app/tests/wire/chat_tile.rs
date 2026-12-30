@@ -1500,15 +1500,11 @@ fn words_typed_in_a_chat_are_sent_to_it_and_sent_again_under_their_request_after
     );
 }
 
-/// The interrupted row of the stop `request`, which took back `withdrawn` as `[author, text]`.
-fn interrupted(request: &str, withdrawn: &[(&str, &str)]) -> Value {
-    let withdrawn: Vec<Value> = withdrawn
-        .iter()
-        .map(|(author, text)| json!({"requestId": format!("r-{text}"), "author": {"id": author, "name": author}, "text": text}))
-        .collect();
+/// The interrupted row of the stop `request`.
+fn interrupted(request: &str) -> Value {
     json!({"_tag": "notice", "id": "e5", "entry": 5, "event": "interrupted",
            "author": {"id": "ada", "name": "ada"}, "text": "ada interrupted",
-           "requestId": request, "withdrawn": withdrawn})
+           "requestId": request})
 }
 
 fn stop_request(world: &World) -> String {
@@ -1538,9 +1534,43 @@ fn a_send_the_chat_refuses_puts_its_words_back_ahead_of_the_words_typed_meanwhil
 }
 
 #[test]
-fn a_stop_whose_answer_the_dropped_link_lost_gives_back_its_words_from_the_chat_s_row() {
+fn a_stop_whose_answer_the_dropped_link_lost_gets_its_words_from_the_chats_draft() {
     let daemon = Daemon::scripted();
     daemon.answer_in_turn("chat_stop", [Answer::Hold]);
+    daemon.on("draft_save", |request| {
+        let coming: attn_protocol::Draft =
+            serde_json::from_value(request["draft"].clone()).unwrap();
+        let written = coming
+            .chat
+            .as_ref()
+            .map_or("", |chat| chat.text.as_str())
+            .to_owned();
+        let merged = if written.is_empty() {
+            "only the payment step".to_owned()
+        } else {
+            format!("only the payment step\n\n{written}")
+        };
+        let result = attn_testkit::message(attn_protocol::DraftSaveResultMessage {
+            request_id: request["request_id"].as_str().unwrap().into(),
+            success: true,
+            generation: coming.generation,
+            ..attn_protocol::DraftSaveResultMessage::new()
+        });
+        let updated = attn_testkit::push(attn_protocol::DraftUpdatedMessage {
+            profile_id: "work".into(),
+            draft: attn_protocol::Draft {
+                owner: coming.owner,
+                generation: (1 << 20) + coming.generation,
+                chat: Some(attn_protocol::ChatDraft {
+                    text: merged,
+                    ..attn_protocol::ChatDraft::default()
+                }),
+                ..attn_protocol::Draft::default()
+            },
+            ..attn_protocol::DraftUpdatedMessage::new()
+        });
+        vec![result, updated]
+    });
     let mut world = opened(daemon);
     change(
         &mut world,
@@ -1561,16 +1591,14 @@ fn a_stop_whose_answer_the_dropped_link_lost_gives_back_its_words_from_the_chat_
     world.advance(Duration::from_millis(1000));
     world.settle();
     let mut after = rows().as_array().cloned().unwrap_or_default();
-    after.push(interrupted(
-        &request,
-        &[("ada", "only the payment step"), ("attn", "📬 mail")],
-    ));
+    after.push(interrupted(&request));
     emit(
         &mut world,
         1,
         true,
         timeline(Value::Array(after.clone()), idle()),
     );
+    draft_saves(&mut world);
     assert_eq!(composed(&world), "only the payment step\n\nand the cart");
 
     emit(&mut world, 1, true, timeline(Value::Array(after), idle()));

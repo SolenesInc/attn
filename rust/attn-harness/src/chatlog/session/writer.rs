@@ -4,12 +4,12 @@ use attn_rt::golang::quote;
 use super::super::entry::SENT_ALONE;
 use super::super::go_back::{GoBack, Side};
 use super::super::{
-    Add, Answer, Applied, ApprovalChoice, Assistant, Batch, Card, Change, CompactTrigger, Data,
-    Desired, End, Ending, Failure, FailureKind, HANDED_ENTRY, Head, Hold, Input, InputChange,
-    InputState, Kind, Mark as JournalMark, NEWEST, NoMessage, NotRunning, Notice, NoticeEvent,
-    Outcome, PersonWrote, RequestCommand, RequestOutcome, RequestStatus, Result,
-    SETTLED_REQUEST_WINDOW, Still, StoredRequest, Wait, applied_in_session, conflict,
-    optional_text, replace, sent_alone_end,
+    Add, Answer, Applied, ApprovalChoice, Assistant, Batch, Card, Change, Committed,
+    CompactTrigger, Compaction, Data, Desired, DroppedCompaction, End, Ending, Failure,
+    FailureKind, HANDED_ENTRY, Head, Hold, Input, InputChange, InputState, Kind,
+    Mark as JournalMark, NEWEST, NoMessage, NotRunning, Notice, NoticeEvent, Outcome, PersonWrote,
+    RequestCommand, RequestOutcome, RequestStatus, Result, SETTLED_REQUEST_WINDOW, Still,
+    StoredRequest, Wait, applied_in_session, conflict, optional_text, replace, sent_alone_end,
 };
 use super::{
     Held, InputPlace, InputRow, Kept, Mark, Parked, Placed, Said, SessionRef, Stored, lines_of,
@@ -28,11 +28,27 @@ impl Kept {
             let (head, _, changed) = self.commit_request(batch).await?;
             return Ok((head, changed));
         }
-        let changed = self.apply(batch).await?;
+        let (committed, changed) = self.commit_batch(batch).await?;
+        Ok((committed.head, changed))
+    }
+
+    /// Gives the chat's head, any queued compactions it dropped, and whether words returned.
+    pub(in super::super) async fn commit_batch(
+        &mut self,
+        batch: Batch,
+    ) -> Result<(Committed, bool)> {
+        let (changed, dropped_compactions, returned_words) = self.apply(batch).await?;
         if changed {
             self.small.head.position += 1;
         }
-        Ok((self.small.head.clone(), changed))
+        Ok((
+            Committed {
+                head: self.small.head.clone(),
+                dropped_compactions,
+                returned_words,
+            },
+            changed,
+        ))
     }
 
     pub(in super::super) async fn commit_request(
@@ -49,7 +65,7 @@ impl Kept {
                 false,
             ));
         }
-        let mut changed = self.apply(batch).await?;
+        let (mut changed, _, _) = self.apply(batch).await?;
         let outcome = if let Some(mut req) = admit {
             let agent_can_end = self.small.head.open_journal().is_some()
                 || self.small.head.ending.is_some_and(|ending| ending.again);
@@ -131,9 +147,11 @@ impl Kept {
         true
     }
 
-    /// Whether the batch changed anything.
-    async fn apply(&mut self, batch: Batch) -> Result<bool> {
+    /// Whether the batch changed anything, any queued compactions it dropped, and whether words returned.
+    async fn apply(&mut self, batch: Batch) -> Result<(bool, Vec<DroppedCompaction>, bool)> {
         let mut changed = false;
+        let mut dropped_compactions = Vec::new();
+        let mut returned_words = false;
         if let Some(entry) = batch.running {
             self.running(entry).await?;
         }
@@ -143,7 +161,8 @@ impl Kept {
             return Err(conflict("chat is not idle"));
         }
         let head = &mut self.small.head;
-        let fails = batch.fails_a_run() && (head.leaving_for.is_none() || batch.stays);
+        let fails_run = batch.fails_a_run();
+        let fails = fails_run && (head.leaving_for.is_none() || batch.stays);
         let waited = head.waits_after_failure;
         if goes_on_after_failure(&batch) {
             head.waits_after_failure = false;
@@ -209,8 +228,30 @@ impl Kept {
             }
             _ => false,
         });
+        let moved_inputs: Vec<String> = batch
+            .inputs
+            .iter()
+            .filter_map(|change| match change {
+                InputChange::Move(to) => Some(to.id.clone()),
+                _ => None,
+            })
+            .collect();
+        let mut failed_compactions = false;
         changed |= !batch.entries.is_empty();
         for change in batch.entries {
+            if fails_run
+                && !failed_compactions
+                && let Change::Add(Add {
+                    data: Data::End(end),
+                    ..
+                }) = &change
+                && end.failure.is_some()
+            {
+                let dropped = self.fail_queued_compactions(end, &moved_inputs).await?;
+                changed |= !dropped.is_empty();
+                dropped_compactions.extend(dropped);
+                failed_compactions = true;
+            }
             self.entry_change(change).await?;
         }
         if let Some(end) = run_end {
@@ -254,8 +295,15 @@ impl Kept {
         for change in batch.inputs {
             changed |= self.input_change(change, waited).await?;
         }
+        let held_by_agent = match batch.journal_ended.is_empty() {
+            true => batch.holding,
+            false => Vec::new(),
+        };
         if fails {
             self.small.head.failed_after_input = self.last_input_seq();
+            let gave_back = self.return_waiting_on_failure(&held_by_agent).await?;
+            changed |= gave_back;
+            returned_words |= gave_back;
         }
         if let Some(journal) = batch.journal {
             if journal.host != self.small.head.journal.host {
@@ -357,7 +405,7 @@ impl Kept {
         {
             head.applied.desired_gen = head.desired_gen;
         }
-        Ok(changed)
+        Ok((changed, dropped_compactions, returned_words))
     }
 
     pub(in super::super) async fn is_at_rest(&self, expected_end: Option<i64>) -> Result<bool> {
@@ -484,7 +532,7 @@ impl Kept {
 
     /// Takes the words of an input that no agent read out of the chat, for the person to have them back.
     async fn give_words_back(&mut self, row: &mut InputRow) -> Result<()> {
-        if !row.input.comes_back {
+        if !row.input.comes_back || !row.input.compact.is_empty() {
             return Ok(());
         }
         row.owes_words = true;
@@ -622,6 +670,74 @@ impl Kept {
             .unwrap_or_default()
     }
 
+    async fn fail_queued_compactions(
+        &mut self,
+        end: &End,
+        already_moved: &[String],
+    ) -> Result<Vec<DroppedCompaction>> {
+        let waiting = self
+            .inputs_where(|id, at| {
+                at.state == InputState::STORED
+                    && !at.goes_back
+                    && !already_moved.iter().any(|moved| moved == id)
+            })
+            .await?;
+        let mut dropped = Vec::new();
+        for mut row in waiting {
+            if row.input.compact.is_empty() {
+                continue;
+            }
+            let notice_id = format!("n/unsent/c/{}", row.input.id);
+            if self.timeline.at(&notice_id).is_none() {
+                let failed = Notice {
+                    event: NoticeEvent::COMPACTION_FAILED,
+                    compaction: Some(Compaction {
+                        trigger: row.input.compact.clone(),
+                        ..Compaction::default()
+                    }),
+                    at: end.at,
+                    ..Notice::default()
+                };
+                self.add(Add {
+                    id: notice_id,
+                    data: Data::Notice(failed),
+                })?;
+            }
+            dropped.push(DroppedCompaction {
+                id: row.input.id.clone(),
+                why: end.why(),
+            });
+            row.input.state = InputState::UNSENT;
+            row.ring_settled = row.input.ring.is_none();
+            row.compact_open = false;
+            self.set_input(row);
+        }
+        Ok(dropped)
+    }
+
+    async fn return_waiting_on_failure(&mut self, holding: &[String]) -> Result<bool> {
+        let waiting = self
+            .inputs_where(|id, at| {
+                at.state == InputState::STORED
+                    && !at.goes_back
+                    && !holding.iter().any(|held| held == id)
+            })
+            .await?;
+        let mut changed = false;
+        for mut row in waiting {
+            if !row.input.comes_back {
+                continue;
+            }
+            row.input.state = InputState::UNSENT;
+            row.ring_settled = row.input.ring.is_none();
+            row.compact_open = false;
+            self.give_words_back(&mut row).await?;
+            self.set_input(row);
+            changed = true;
+        }
+        Ok(changed)
+    }
+
     fn next_input_seq(&self) -> i64 {
         self.last_input_seq() + 1
     }
@@ -692,7 +808,9 @@ impl Kept {
                     row.ring_settled = row.input.ring.is_none();
                     row.compact_open = false;
                 }
-                if to.to == InputState::UNSENT {
+                if to.to == InputState::UNSENT
+                    || (to.to == InputState::WITHDRAWN && row.input.go_back.is_none())
+                {
                     self.give_words_back(&mut row).await?;
                 }
                 row.input.state = to.to;

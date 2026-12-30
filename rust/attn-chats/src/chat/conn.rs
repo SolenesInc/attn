@@ -308,6 +308,23 @@ impl Step {
         self.spent_beside.push(spent_beside(question, model, used));
     }
 
+    pub fn hold_inputs(&mut self, inputs: Vec<String>) {
+        self.batch.holding = inputs;
+    }
+
+    pub async fn stored_input(&self, id: &str, due: &[Input]) -> Option<Input> {
+        if let Some(input) = due.iter().find(|input| input.id == id) {
+            return Some(input.clone());
+        }
+        self.chat
+            .log()
+            .stored()
+            .await
+            .ok()?
+            .into_iter()
+            .find(|input| input.id == id)
+    }
+
     pub fn set_state(&mut self, state: Vec<u8>) {
         self.batch.state = Some(state);
     }
@@ -836,14 +853,17 @@ impl Conn {
         let stops = (batch.ending.is_some() || was_to_stop) && !ended;
         let next = journaled.unwrap_or(task.from.offset);
         let allowed = self.chat.allowed_in(&batch);
-        let head = match task.commit(batch, Next::GoOn(next)).await {
-            Ok(head) => head,
+        let result = match task.commit_step(batch, Next::GoOn(next)).await {
+            Ok(result) => result,
             Err(err) => {
                 self.chat.forget_allowed(&allowed);
                 let to = journaled.unwrap_or(-1);
                 return Err(super::doing(format!("chat: commit journal to {to}"), err));
             }
         };
+        let head = result.head;
+        let dropped_compactions = result.dropped_compactions;
+        let returned_words = result.returned_words;
         self.chat.forget_allowed(&allowed);
         pausepoint::at(committed).await;
         crashpoint::at(committed).await;
@@ -873,8 +893,11 @@ impl Conn {
         } else if answers {
             chat.clear_start_refusal();
         }
-        if rolls_back {
+        if rolls_back || returned_words {
             chat.return_unread().await;
+        }
+        for dropped in dropped_compactions {
+            chat.compaction_failed(&dropped.id, &dropped.why).await;
         }
         if let Some(idle) = step.idle {
             match idle {

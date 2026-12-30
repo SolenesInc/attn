@@ -19,7 +19,7 @@ use super::bot_branches::a_bot_and_its_routine;
 const EXECUTABLE: &str = "codex_chat_executable";
 const CLAUDE_EXECUTABLE: &str = "claude_chat_executable";
 const ATTNX_KEY: &str = "attnx.opencode_key";
-const PICTURE: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+pub(super) const PICTURE: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
 /// Has every Codex that starts from now on end before it reads anything.
 fn break_codex(w: &World, app: &App) {
@@ -36,7 +36,7 @@ pub fn draft_reads(app: &App, chat: &str, text: &str) -> Draft {
     updated.draft
 }
 
-fn save(app: &App, chat: &str, generation: i64, text: &str) -> DraftSaveResultMessage {
+pub(super) fn save(app: &App, chat: &str, generation: i64, text: &str) -> DraftSaveResultMessage {
     let written = (!text.is_empty()).then(|| ChatDraft {
         text: text.into(),
         ..ChatDraft::default()
@@ -69,7 +69,7 @@ fn save_draft(
     })
 }
 
-fn saves(app: &App, chat: &str, generation: i64, text: &str) {
+pub(super) fn saves(app: &App, chat: &str, generation: i64, text: &str) {
     let saved = save(app, chat, generation, text);
     assert!(saved.success, "{:?}", saved.error);
 }
@@ -273,7 +273,7 @@ fn all_turns_stay_in_reach_when_no_agent_read_a_new_version_of_the_first_message
     all_turns_stay_in_reach_of_a_message_after(None);
 }
 
-fn pictures(draft: &Draft) -> Vec<&str> {
+pub(super) fn pictures(draft: &Draft) -> Vec<&str> {
     let held = draft.chat.iter().flat_map(|chat| &chat.pictures).flatten();
     held.map(|held| &held.picture.id[..]).collect()
 }

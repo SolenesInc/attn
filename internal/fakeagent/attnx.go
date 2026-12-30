@@ -457,6 +457,19 @@ func (a *attnxAgent) handle(c attnxCommand) bool {
 		stopping := a.stopping
 		a.stopping = nil
 		cancelled := len(a.asking) > 0
+		var drained bool
+		a.kept.Queue = slices.DeleteFunc(a.kept.Queue, func(m attnxMessage) bool {
+			if m.Request == "" {
+				return false
+			}
+			a.became(m.Request, "unanswered")
+			a.say("submission", map[string]any{"request": m.Request, "status": "unanswered", "reason": "aborted"})
+			drained = true
+			return true
+		})
+		if drained {
+			a.save()
+		}
 		a.mu.Unlock()
 		if cancelled {
 			a.tell(ACPRead{Method: AttnxDecide, Text: AttnxCancelled})

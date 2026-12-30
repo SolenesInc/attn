@@ -621,7 +621,15 @@ pub async fn stop_after_end_starts_no_stopping_on_next_run(stage: &mut Stage) {
 pub async fn stop_withdrawing_idle_compact_starts_no_stopping(stage: &mut Stage) {
     start_claude_working(stage).await;
     stage
-        .tell(json!({"do": "compact", "harness": "claude", "input": "compact-before"}))
+        .tell(json!({
+            "do": "deliver",
+            "harness": "claude",
+            "input": "attn-before",
+            "text": "waiting from attn",
+            "voice": "attn",
+            "from": {"kind": "session", "name": "Ada"},
+            "afterTurn": true
+        }))
         .await;
     say(
         stage,

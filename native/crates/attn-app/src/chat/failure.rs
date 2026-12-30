@@ -249,6 +249,16 @@ pub(crate) fn standing(state: &State, session: &str) -> Option<Failure> {
     marked(state, session).filter(|failure| !failure.is_over)
 }
 
+/// Identifies the standing failure so the composer can tell when a new failure arrives.
+pub(super) fn standing_id(state: &State, session: &str) -> Option<String> {
+    let failure = standing(state, session)?;
+    Some(failure.row.unwrap_or_else(|| {
+        kind_of(&state.facts, session)
+            .unwrap_or_default()
+            .to_owned()
+    }))
+}
+
 /// The failure that the daemon marks the chat with, also when it is fixed.
 fn marked(state: &State, session: &str) -> Option<Failure> {
     let kind = kind_of(&state.facts, session)?;

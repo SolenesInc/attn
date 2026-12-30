@@ -2025,6 +2025,7 @@
       "{\"jsonrpc\":\"2.0\",\"method\":\"session/cancel\",\"params\":{\"sessionId\":\"@session@\"}}"
     ],
     "said": [
+      "[\"unread\",\"chat\",[{\"id\":\"input-3\",\"text\":\"/status\"},{\"id\":\"input-4\",\"text\":\"and now\"},{\"id\":\"input-5\",\"text\":\"write it\"},{\"id\":\"steer-5\",\"text\":\"faster\"}]]",
       "[\"compaction\",\"chat\",\"compact-1\",1,\"stopped\",false]",
       "[\"said\",\"chat\",\"Writing.\"]"
     ],
@@ -2032,8 +2033,8 @@
       "chat-answer about 2m"
     ],
     "rows": [
-      "chat chat: position=145 | journal_offset=2079 | out_seq=36 | stopped_at=<time>",
-      "new table=entry | chat=chat | seq=22 | id=stop/stop-9 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.request_id=stop-9 | data.text= | data.withdrawn=[{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-3\",\"text\":\"/status\"},{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-4\",\"text\":\"and now\"},{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"input-5\",\"text\":\"write it\"},{\"author\":{\"id\":\"ada\",\"name\":\"Ada\"},\"input\":\"steer-5\",\"text\":\"faster\"}] | changed=143",
+      "chat chat: position=146 | journal_offset=2079 | out_seq=36 | stopped_at=<time>",
+      "new table=entry | chat=chat | seq=22 | id=stop/stop-9 | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=interrupted | data.request_id=stop-9 | data.text= | changed=143",
       "input chat compact-1: state=withdrawn",
       "input chat input-3: state=withdrawn",
       "input chat input-4: state=withdrawn",
@@ -2041,7 +2042,7 @@
       "input chat steer-5: state=withdrawn"
     ],
     "at": [
-      145,
+      146,
       2079
     ]
   },
@@ -2053,16 +2054,16 @@
     "said": [
       "[\"restore\",\"chat\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,146,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,1,147,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
       "chat-answer about 2m"
     ],
     "rows": [
-      "chat chat: position=147 | journal_offset=2177 | out_seq=37"
+      "chat chat: position=148 | journal_offset=2177 | out_seq=37"
     ],
     "at": [
-      147,
+      148,
       2177
     ]
   },
@@ -2073,11 +2074,11 @@
       "chat-answer about 2m"
     ],
     "rows": [
-      "chat chat: position=148 | desired.effort=high | desired.model=opencode/deepseek-v4.1-flash-free | desired_gen=4",
-      "new table=entry | chat=chat | seq=23 | id=<notice1> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=model | data.model.effort=high | data.model.harness=pi | data.model.id=opencode/deepseek-v4.1-flash-free | data.text= | changed=148"
+      "chat chat: position=149 | desired.effort=high | desired.model=opencode/deepseek-v4.1-flash-free | desired_gen=4",
+      "new table=entry | chat=chat | seq=23 | id=<notice1> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=model | data.model.effort=high | data.model.harness=pi | data.model.id=opencode/deepseek-v4.1-flash-free | data.text= | changed=149"
     ],
     "at": [
-      148,
+      149,
       2177
     ]
   },
@@ -2089,16 +2090,16 @@
     "said": [
       "[\"restore\",\"chat\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,149,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,1,150,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
       "chat-answer about 2m"
     ],
     "rows": [
-      "chat chat: position=150 | journal_offset=2275 | out_seq=38"
+      "chat chat: position=151 | journal_offset=2275 | out_seq=38"
     ],
     "at": [
-      150,
+      151,
       2275
     ]
   },
@@ -2108,7 +2109,7 @@
       "chat-answer about 2m"
     ],
     "at": [
-      150,
+      151,
       2275
     ]
   },
@@ -2120,16 +2121,16 @@
     "said": [
       "[\"restore\",\"chat\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,151,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,1,152,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
       "chat-answer about 2m"
     ],
     "rows": [
-      "chat chat: position=152 | journal_offset=2373 | out_seq=39"
+      "chat chat: position=153 | journal_offset=2373 | out_seq=39"
     ],
     "at": [
-      152,
+      153,
       2373
     ]
   },
@@ -2140,11 +2141,11 @@
       "chat-answer about 2m"
     ],
     "rows": [
-      "chat chat: position=153 | stopped_at=",
+      "chat chat: position=154 | stopped_at=",
       "new table=input | chat=chat | id=input-6 | seq=12 | author_id=ada | author_name=Ada | text=with the other model | turn=steer | state=stored | ring_settled=1"
     ],
     "at": [
-      153,
+      154,
       2373
     ]
   },
@@ -2156,16 +2157,16 @@
     "said": [
       "[\"restore\",\"chat\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,154,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,1,155,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
       "chat-answer about 2m"
     ],
     "rows": [
-      "chat chat: position=155 | journal_offset=2471 | out_seq=40"
+      "chat chat: position=156 | journal_offset=2471 | out_seq=40"
     ],
     "at": [
-      155,
+      156,
       2471
     ]
   },
@@ -2175,11 +2176,11 @@
       "chat-answer about 2m"
     ],
     "rows": [
-      "chat chat: position=156 | journal_offset=2663",
-      "new table=entry | chat=chat | seq=24 | id=m/<agent2>/2663 | kind=assistant | data.at=<time> | data.text=Hello again. | changed=156"
+      "chat chat: position=157 | journal_offset=2663",
+      "new table=entry | chat=chat | seq=24 | id=m/<agent2>/2663 | kind=assistant | data.at=<time> | data.text=Hello again. | changed=157"
     ],
     "at": [
-      156,
+      157,
       2663
     ]
   },
@@ -2191,16 +2192,16 @@
     "said": [
       "[\"restore\",\"chat\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,157,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,1,158,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
       "chat-answer about 2m"
     ],
     "rows": [
-      "chat chat: position=158 | journal_offset=2761 | out_seq=41"
+      "chat chat: position=159 | journal_offset=2761 | out_seq=41"
     ],
     "at": [
-      158,
+      159,
       2761
     ]
   },
@@ -2210,15 +2211,17 @@
       "ended"
     ],
     "said": [
-      "[\"turn\",\"chat\",true,7,159,false,false,false,\"\",null,0,null,false,\"agent_exited\"]"
+      "[\"unread\",\"chat\",[{\"id\":\"input-6\",\"text\":\"with the other model\"}]]",
+      "[\"turn\",\"chat\",true,7,160,false,false,false,\"\",null,0,null,false,\"agent_exited\"]"
     ],
     "rows": [
-      "chat chat: position=159 | journal_offset=2779 | journal_ended=<host>/<agent2>",
-      "new table=entry | chat=chat | seq=25 | id=end/<agent2>/exit | kind=end | data.at=<time> | data.failure.kind=agent_exited | data.failure.model=opencode/big-pickle | data.harness=pi | data.outcome=cut_short | changed=159",
+      "chat chat: position=161 | journal_offset=2779 | journal_ended=<host>/<agent2>",
+      "new table=entry | chat=chat | seq=25 | id=end/<agent2>/exit | kind=end | data.at=<time> | data.failure.kind=agent_exited | data.failure.model=opencode/big-pickle | data.harness=pi | data.outcome=cut_short | changed=160",
+      "input chat input-6: state=unsent",
       "gone waiting chat 35"
     ],
     "at": [
-      159,
+      161,
       2779
     ]
   },
@@ -2227,10 +2230,10 @@
     "said": [
       "[\"restore\",\"chat\"]",
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,7,159,false,false,false,\"\",null,0,null,true,\"agent_exited\"]"
+      "[\"turn\",\"chat\",true,7,161,false,false,false,\"\",null,0,null,true,\"agent_exited\"]"
     ],
     "at": [
-      159,
+      161,
       2779
     ]
   },
@@ -2243,52 +2246,19 @@
     ],
     "said": [
       "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,162,false,false,false,\"\",null,0,null,false]"
+      "[\"turn\",\"chat\",true,1,164,false,false,false,\"\",null,0,null,false]"
     ],
     "timers": [
       "chat-answer about 10m"
     ],
     "rows": [
-      "chat chat: position=163 | journal_host=<host>/<agent3> | journal_offset=308 | out_seq=42 | journal_state.loadSession=false | journal_ended=",
+      "chat chat: position=165 | journal_host=<host>/<agent3> | journal_offset=308 | out_seq=42 | journal_state.loadSession=false | journal_ended=",
       "new table=input | chat=chat | id=input-7 | seq=13 | author_id=ada | author_name=Ada | text=are you there | turn=steer | state=stored | ring_settled=1",
       "new table=waiting | chat=chat | rpc_id=42 | method=initialize | input="
     ],
     "at": [
-      163,
-      308
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,163,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 10m"
-    ],
-    "at": [
-      163,
-      308
-    ]
-  },
-  {
-    "did": "write {\"id\":42,\"jsonrpc\":\"2.0\",\"result\":{\"_meta\":{\"steering\":{\"supported\":true}},\"agentCapabilities\":{\"_meta\":{\"opencode/child-session-updates\":true},\"loadSessi",
-    "read": [
-      "{\"id\":43,\"jsonrpc\":\"2.0\",\"method\":\"session/resume\",\"params\":{\"sessionId\":\"@session@\",\"cwd\":\"<root>/work\",\"mcpServers\":[{\"name\":\"files\",\"command\":\"/opt/files\",\"args\":[\"--root\",\"/tmp\"],\"env\":[{\"name\":\"ALSO\",\"value\":\"x\"},{\"name\":\"MODE\",\"value\":\"ro\"}]},{\"type\":\"http\",\"name\":\"notes\",\"url\":\"http://127.0.0.1:2/mcp\",\"headers\":[{\"name\":\"A-Header\",\"value\":\"a\"},{\"name\":\"X-Token\",\"value\":\"t-1\"}]}]}}"
-    ],
-    "timers": [
-      "chat-answer about 10m"
-    ],
-    "rows": [
-      "chat chat: position=165 | journal_offset=1323 | out_seq=43 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true | journal_state.sessionCapabilities=",
-      "new table=waiting | chat=chat | rpc_id=43 | method=session/resume | input.instructed=true | input.instructions_in_session=true | input.instructions_version=3 | input.tools_hash=392ae6a5b380b63c36c25ce01f5e4753",
-      "gone waiting chat 42"
-    ],
-    "at": [
       165,
-      1323
+      308
     ]
   },
   {
@@ -2303,25 +2273,25 @@
     ],
     "at": [
       165,
-      1323
+      308
     ]
   },
   {
-    "did": "write {\"error\":{\"code\":-32002,\"message\":\"no such session\"},\"id\":43,\"jsonrpc\":\"2.0\"}",
+    "did": "write {\"id\":42,\"jsonrpc\":\"2.0\",\"result\":{\"_meta\":{\"steering\":{\"supported\":true}},\"agentCapabilities\":{\"_meta\":{\"opencode/child-session-updates\":true},\"loadSessi",
     "read": [
-      "{\"id\":44,\"jsonrpc\":\"2.0\",\"method\":\"session/load\",\"params\":{\"sessionId\":\"@session@\",\"cwd\":\"<root>/work\",\"mcpServers\":[{\"name\":\"files\",\"command\":\"/opt/files\",\"args\":[\"--root\",\"/tmp\"],\"env\":[{\"name\":\"ALSO\",\"value\":\"x\"},{\"name\":\"MODE\",\"value\":\"ro\"}]},{\"type\":\"http\",\"name\":\"notes\",\"url\":\"http://127.0.0.1:2/mcp\",\"headers\":[{\"name\":\"A-Header\",\"value\":\"a\"},{\"name\":\"X-Token\",\"value\":\"t-1\"}]}]}}"
+      "{\"id\":43,\"jsonrpc\":\"2.0\",\"method\":\"session/resume\",\"params\":{\"sessionId\":\"@session@\",\"cwd\":\"<root>/work\",\"mcpServers\":[{\"name\":\"files\",\"command\":\"/opt/files\",\"args\":[\"--root\",\"/tmp\"],\"env\":[{\"name\":\"ALSO\",\"value\":\"x\"},{\"name\":\"MODE\",\"value\":\"ro\"}]},{\"type\":\"http\",\"name\":\"notes\",\"url\":\"http://127.0.0.1:2/mcp\",\"headers\":[{\"name\":\"A-Header\",\"value\":\"a\"},{\"name\":\"X-Token\",\"value\":\"t-1\"}]}]}}"
     ],
     "timers": [
       "chat-answer about 10m"
     ],
     "rows": [
-      "chat chat: position=167 | journal_offset=1842 | out_seq=44",
-      "new table=waiting | chat=chat | rpc_id=44 | method=session/load | input.instructed=true | input.instructions_in_session=true | input.instructions_version=3 | input.tools_hash=392ae6a5b380b63c36c25ce01f5e4753",
-      "gone waiting chat 43"
+      "chat chat: position=167 | journal_offset=1323 | out_seq=43 | journal_state.loadSession=true | journal_state.mcpCapabilities.http=true | journal_state.promptCapabilities.embeddedContext=true | journal_state.promptCapabilities.image=true | journal_state.sessionCapabilities.resume={} | journal_state.steering=true | journal_state.sessionCapabilities=",
+      "new table=waiting | chat=chat | rpc_id=43 | method=session/resume | input.instructed=true | input.instructions_in_session=true | input.instructions_version=3 | input.tools_hash=392ae6a5b380b63c36c25ce01f5e4753",
+      "gone waiting chat 42"
     ],
     "at": [
       167,
-      1842
+      1323
     ]
   },
   {
@@ -2336,6 +2306,39 @@
     ],
     "at": [
       167,
+      1323
+    ]
+  },
+  {
+    "did": "write {\"error\":{\"code\":-32002,\"message\":\"no such session\"},\"id\":43,\"jsonrpc\":\"2.0\"}",
+    "read": [
+      "{\"id\":44,\"jsonrpc\":\"2.0\",\"method\":\"session/load\",\"params\":{\"sessionId\":\"@session@\",\"cwd\":\"<root>/work\",\"mcpServers\":[{\"name\":\"files\",\"command\":\"/opt/files\",\"args\":[\"--root\",\"/tmp\"],\"env\":[{\"name\":\"ALSO\",\"value\":\"x\"},{\"name\":\"MODE\",\"value\":\"ro\"}]},{\"type\":\"http\",\"name\":\"notes\",\"url\":\"http://127.0.0.1:2/mcp\",\"headers\":[{\"name\":\"A-Header\",\"value\":\"a\"},{\"name\":\"X-Token\",\"value\":\"t-1\"}]}]}}"
+    ],
+    "timers": [
+      "chat-answer about 10m"
+    ],
+    "rows": [
+      "chat chat: position=169 | journal_offset=1842 | out_seq=44",
+      "new table=waiting | chat=chat | rpc_id=44 | method=session/load | input.instructed=true | input.instructions_in_session=true | input.instructions_version=3 | input.tools_hash=392ae6a5b380b63c36c25ce01f5e4753",
+      "gone waiting chat 43"
+    ],
+    "at": [
+      169,
+      1842
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,169,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 10m"
+    ],
+    "at": [
+      169,
       1842
     ]
   },
@@ -2348,762 +2351,13 @@
       "chat-answer about 2m"
     ],
     "rows": [
-      "chat chat: position=169 | journal_offset=2076 | out_seq=45 | applied.agent=<agent3>",
+      "chat chat: position=171 | journal_offset=2076 | out_seq=45 | applied.agent=<agent3>",
       "new table=waiting | chat=chat | rpc_id=45 | method=session/set_config_option | input=",
       "gone waiting chat 44"
     ],
     "at": [
-      169,
-      2076
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,169,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      169,
-      2076
-    ]
-  },
-  {
-    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"tex",
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "rows": [
-      "chat chat: position=170 | journal_offset=2270"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "{\"do\":\"page\",\"forward\":false,\"limit\":2}",
-    "gives": "{\"AtEnd\":true,\"AtStart\":false,\"BeforeCursor\":\"c1:24:0\",\"Events\":[{\"cursor\":\"c1:25:1\",\"kind\":\"error\",\"text\":\"The agent stopped before it answered.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:24:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Hello again.\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:25:1\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "{\"cursor\":\"c1:24:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
-    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:20:0\",\"Events\":[{\"cursor\":\"c1:21:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Writing.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:20:1\",\"kind\":\"compaction\",\"text\":\"Compacted when full · from 9k tokens\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "{\"cursor\":\"c1:20:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
-    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:18:0\",\"Events\":[{\"cursor\":\"c1:19:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"compacting\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:18:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "{\"cursor\":\"c1:18:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
-    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:14:0\",\"Events\":[{\"cursor\":\"c1:16:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"one more thing\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:14:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Going on.\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "{\"cursor\":\"c1:14:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
-    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:11:0\",\"Events\":[{\"cursor\":\"c1:13:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"and stop there\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:11:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "{\"cursor\":\"c1:11:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
-    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:9:0\",\"Events\":[{\"cursor\":\"c1:10:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed: the model refused\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:9:1\",\"kind\":\"compaction\",\"text\":\"Compacted when full\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "{\"cursor\":\"c1:9:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
-    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:8:0\",\"Events\":[{\"cursor\":\"c1:8:2\",\"is_error\":true,\"kind\":\"tool_result\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-2\",\"tool_name\":\"edit\"},{\"cursor\":\"c1:8:1\",\"kind\":\"tool_call\",\"text\":\"src/main.rs\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-2\",\"tool_name\":\"edit\"}],\"NextCursor\":\"\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "{\"cursor\":\"c1:8:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
-    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:7:0\",\"Events\":[{\"cursor\":\"c1:7:2\",\"kind\":\"tool_result\",\"text\":\"added\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-1\",\"tool_name\":\"other\"},{\"cursor\":\"c1:7:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"text\\\":\\\"a note\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-1\",\"tool_name\":\"other\"}],\"NextCursor\":\"\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "{\"cursor\":\"c1:7:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
-    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:5:0\",\"Events\":[{\"cursor\":\"c1:6:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Done.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:5:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"and the docs\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "{\"cursor\":\"c1:5:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
-    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:3:0\",\"Events\":[{\"cursor\":\"c1:4:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Then the tests. Now the docs.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:3:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"also read the tests\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "{\"cursor\":\"c1:3:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
-    "gives": "{\"AtEnd\":false,\"AtStart\":true,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:2:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"I look at it.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:1:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"look at the code\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "{\"do\":\"page\",\"forward\":true,\"limit\":3}",
-    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:1:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"look at the code\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:2:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"I look at it.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:3:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"also read the tests\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:4:0\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "{\"cursor\":\"c1:4:0\",\"do\":\"page\",\"forward\":true,\"limit\":3}",
-    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:4:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Then the tests. Now the docs.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:5:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"and the docs\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:6:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Done.\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:7:0\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "{\"cursor\":\"c1:7:0\",\"do\":\"page\",\"forward\":true,\"limit\":3}",
-    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:7:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"text\\\":\\\"a note\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-1\",\"tool_name\":\"other\"},{\"cursor\":\"c1:7:2\",\"kind\":\"tool_result\",\"text\":\"added\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-1\",\"tool_name\":\"other\"},{\"cursor\":\"c1:8:1\",\"kind\":\"tool_call\",\"text\":\"src/main.rs\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-2\",\"tool_name\":\"edit\"}],\"NextCursor\":\"c1:8:1\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "{\"cursor\":\"c1:8:1\",\"do\":\"page\",\"forward\":true,\"limit\":3}",
-    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:8:2\",\"is_error\":true,\"kind\":\"tool_result\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-2\",\"tool_name\":\"edit\"},{\"cursor\":\"c1:9:1\",\"kind\":\"compaction\",\"text\":\"Compacted when full\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:10:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed: the model refused\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:11:0\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "{\"cursor\":\"c1:11:0\",\"do\":\"page\",\"forward\":true,\"limit\":3}",
-    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:11:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:13:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"and stop there\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:14:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Going on.\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:16:0\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "{\"cursor\":\"c1:16:0\",\"do\":\"page\",\"forward\":true,\"limit\":3}",
-    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:16:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"one more thing\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:18:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:19:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"compacting\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:20:0\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "{\"cursor\":\"c1:20:0\",\"do\":\"page\",\"forward\":true,\"limit\":3}",
-    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:20:1\",\"kind\":\"compaction\",\"text\":\"Compacted when full · from 9k tokens\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:21:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Writing.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:24:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Hello again.\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:25:0\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "{\"cursor\":\"c1:25:0\",\"do\":\"page\",\"forward\":true,\"limit\":3}",
-    "gives": "{\"AtEnd\":true,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:25:1\",\"kind\":\"error\",\"text\":\"The agent stopped before it answered.\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:25:1\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "{\"do\":\"activity\",\"kind\":\"head\"}",
-    "gives": "{\"available\":true,\"head\":\"c1:25:1\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "{\"do\":\"activity\",\"kind\":\"modified\"}",
-    "gives": "{\"available\":true,\"modified_at\":\"<time>\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "{\"do\":\"activity\",\"kind\":\"events\"}",
-    "gives": "{\"available\":true,\"window\":\"{\\\"Events\\\":[{\\\"cursor\\\":\\\"c1:1:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"look at the code\\\"},{\\\"cursor\\\":\\\"c1:2:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"I look at it.\\\"},{\\\"cursor\\\":\\\"c1:3:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"also read the tests\\\"},{\\\"cursor\\\":\\\"c1:4:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Then the tests. Now the docs.\\\"},{\\\"cursor\\\":\\\"c1:5:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"and the docs\\\"},{\\\"cursor\\\":\\\"c1:6:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Done.\\\"},{\\\"cursor\\\":\\\"c1:7:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_call\\\",\\\"text\\\":\\\"{\\\\\\\"text\\\\\\\":\\\\\\\"a note\\\\\\\"}\\\",\\\"tool_name\\\":\\\"other\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/call-1\\\"},{\\\"cursor\\\":\\\"c1:7:2\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_result\\\",\\\"text\\\":\\\"added\\\",\\\"tool_name\\\":\\\"other\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/call-1\\\"},{\\\"cursor\\\":\\\"c1:8:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_call\\\",\\\"text\\\":\\\"src/main.rs\\\",\\\"tool_name\\\":\\\"edit\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/call-2\\\"},{\\\"cursor\\\":\\\"c1:8:2\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_result\\\",\\\"tool_name\\\":\\\"edit\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/call-2\\\",\\\"is_error\\\":true},{\\\"cursor\\\":\\\"c1:9:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compacted when full\\\"},{\\\"cursor\\\":\\\"c1:10:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compaction failed: the model refused\\\"},{\\\"cursor\\\":\\\"c1:11:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compaction failed\\\"},{\\\"cursor\\\":\\\"c1:13:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"and stop there\\\"},{\\\"cursor\\\":\\\"c1:14:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Going on.\\\"},{\\\"cursor\\\":\\\"c1:16:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"one more thing\\\"},{\\\"cursor\\\":\\\"c1:18:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"go on\\\"},{\\\"cursor\\\":\\\"c1:19:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"compacting\\\"},{\\\"cursor\\\":\\\"c1:20:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compacted when full · from 9k tokens\\\"},{\\\"cursor\\\":\\\"c1:21:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Writing.\\\"},{\\\"cursor\\\":\\\"c1:24:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Hello again.\\\"},{\\\"cursor\\\":\\\"c1:25:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"error\\\",\\\"text\\\":\\\"The agent stopped before it answered.\\\"}],\\\"NextCursor\\\":\\\"c1:25:1\\\",\\\"Report\\\":{\\\"DroppedOld\\\":0,\\\"TotalEvents\\\":22,\\\"HitEventCap\\\":false,\\\"HitCharCap\\\":false}}\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "{\"cursor\":\"c1:9:0\",\"do\":\"activity\",\"kind\":\"events\"}",
-    "gives": "{\"available\":true,\"window\":\"{\\\"Events\\\":[{\\\"cursor\\\":\\\"c1:9:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compacted when full\\\"},{\\\"cursor\\\":\\\"c1:10:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compaction failed: the model refused\\\"},{\\\"cursor\\\":\\\"c1:11:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compaction failed\\\"},{\\\"cursor\\\":\\\"c1:13:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"and stop there\\\"},{\\\"cursor\\\":\\\"c1:14:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Going on.\\\"},{\\\"cursor\\\":\\\"c1:16:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"one more thing\\\"},{\\\"cursor\\\":\\\"c1:18:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"go on\\\"},{\\\"cursor\\\":\\\"c1:19:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"compacting\\\"},{\\\"cursor\\\":\\\"c1:20:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compacted when full · from 9k tokens\\\"},{\\\"cursor\\\":\\\"c1:21:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Writing.\\\"},{\\\"cursor\\\":\\\"c1:24:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Hello again.\\\"},{\\\"cursor\\\":\\\"c1:25:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"error\\\",\\\"text\\\":\\\"The agent stopped before it answered.\\\"}],\\\"NextCursor\\\":\\\"c1:25:1\\\",\\\"Report\\\":{\\\"DroppedOld\\\":0,\\\"TotalEvents\\\":12,\\\"HitEventCap\\\":false,\\\"HitCharCap\\\":false}}\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "{\"cursor\":\"c1:x:0\",\"do\":\"activity\",\"kind\":\"events\"}",
-    "gives": "{\"available\":true,\"error\":\"invalid transcript cursor\",\"error_kind\":\"invalid_cursor\"}",
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "{\"cursor\":\"nonsense\",\"do\":\"page\"}",
-    "err": "invalid transcript cursor",
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "{\"do\":\"window\"}",
-    "gives": "[\"ready\",[{\"Content\":\"I look at it.\",\"Key\":\"c1:2:1\"},{\"Content\":\"Then the tests. Now the docs.\",\"Key\":\"c1:4:1\"},{\"Content\":\"Done.\",\"Key\":\"c1:6:1\"},{\"Content\":\"Going on.\",\"Key\":\"c1:14:1\"},{\"Content\":\"compacting\",\"Key\":\"c1:19:1\"},{\"Content\":\"Writing.\",\"Key\":\"c1:21:1\"},{\"Content\":\"Hello again.\",\"Key\":\"c1:24:1\"}],\"\",true]",
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "restart",
-    "said": [
-      "[\"restore\",\"chat\"]",
-      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
-      "[\"turn\",\"chat\",true,1,170,false,false,false,\"\",null,0,null,false]"
-    ],
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "at": [
-      170,
-      2270
-    ]
-  },
-  {
-    "did": "{\"afterTurn\":true,\"do\":\"deliver\",\"input\":\"ring-1\",\"ring\":{\"address\":\"other\",\"notified\":true,\"profile_id\":\"p\",\"stamp\":\"s-1\"},\"text\":\"somebody wrote to you\",\"voic",
-    "gives": "[1,true,\"\",0,false]",
-    "timers": [
-      "chat-answer about 2m"
-    ],
-    "rows": [
-      "chat chat: position=171",
-      "new table=input | chat=chat | id=ring-1 | seq=14 | author_id=attn | author_name=attn | text=somebody wrote to you | turn=queue | state=stored | ring.address=other | ring.notified=true | ring.profile_id=p | ring.stamp=s-1 | origin.kind=attn | origin.name=attn"
-    ],
-    "at": [
       171,
-      2270
+      2076
     ]
   },
   {
@@ -3118,6 +2372,755 @@
     ],
     "at": [
       171,
+      2076
+    ]
+  },
+  {
+    "did": "write {\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"@session@\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"tex",
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "rows": [
+      "chat chat: position=172 | journal_offset=2270"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,172,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,172,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "{\"do\":\"page\",\"forward\":false,\"limit\":2}",
+    "gives": "{\"AtEnd\":true,\"AtStart\":false,\"BeforeCursor\":\"c1:24:0\",\"Events\":[{\"cursor\":\"c1:25:1\",\"kind\":\"error\",\"text\":\"The agent stopped before it answered.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:24:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Hello again.\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:25:1\"}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,172,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:24:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:20:0\",\"Events\":[{\"cursor\":\"c1:21:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Writing.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:20:1\",\"kind\":\"compaction\",\"text\":\"Compacted when full · from 9k tokens\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,172,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:20:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:18:0\",\"Events\":[{\"cursor\":\"c1:19:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"compacting\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:18:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,172,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:18:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:14:0\",\"Events\":[{\"cursor\":\"c1:16:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"one more thing\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:14:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Going on.\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,172,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:14:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:11:0\",\"Events\":[{\"cursor\":\"c1:13:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"and stop there\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:11:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,172,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:11:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:9:0\",\"Events\":[{\"cursor\":\"c1:10:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed: the model refused\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:9:1\",\"kind\":\"compaction\",\"text\":\"Compacted when full\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,172,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:9:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:8:0\",\"Events\":[{\"cursor\":\"c1:8:2\",\"is_error\":true,\"kind\":\"tool_result\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-2\",\"tool_name\":\"edit\"},{\"cursor\":\"c1:8:1\",\"kind\":\"tool_call\",\"text\":\"src/main.rs\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-2\",\"tool_name\":\"edit\"}],\"NextCursor\":\"\"}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,172,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:8:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:7:0\",\"Events\":[{\"cursor\":\"c1:7:2\",\"kind\":\"tool_result\",\"text\":\"added\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-1\",\"tool_name\":\"other\"},{\"cursor\":\"c1:7:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"text\\\":\\\"a note\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-1\",\"tool_name\":\"other\"}],\"NextCursor\":\"\"}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,172,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:7:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:5:0\",\"Events\":[{\"cursor\":\"c1:6:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Done.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:5:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"and the docs\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,172,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:5:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"c1:3:0\",\"Events\":[{\"cursor\":\"c1:4:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Then the tests. Now the docs.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:3:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"also read the tests\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,172,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:3:0\",\"do\":\"page\",\"forward\":false,\"limit\":2}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":true,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:2:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"I look at it.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:1:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"look at the code\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"\"}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,172,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "{\"do\":\"page\",\"forward\":true,\"limit\":3}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:1:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"look at the code\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:2:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"I look at it.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:3:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"also read the tests\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:4:0\"}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,172,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:4:0\",\"do\":\"page\",\"forward\":true,\"limit\":3}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:4:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Then the tests. Now the docs.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:5:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"and the docs\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:6:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Done.\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:7:0\"}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,172,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:7:0\",\"do\":\"page\",\"forward\":true,\"limit\":3}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:7:1\",\"kind\":\"tool_call\",\"text\":\"{\\\"text\\\":\\\"a note\\\"}\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-1\",\"tool_name\":\"other\"},{\"cursor\":\"c1:7:2\",\"kind\":\"tool_result\",\"text\":\"added\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-1\",\"tool_name\":\"other\"},{\"cursor\":\"c1:8:1\",\"kind\":\"tool_call\",\"text\":\"src/main.rs\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-2\",\"tool_name\":\"edit\"}],\"NextCursor\":\"c1:8:1\"}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,172,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:8:1\",\"do\":\"page\",\"forward\":true,\"limit\":3}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:8:2\",\"is_error\":true,\"kind\":\"tool_result\",\"timestamp\":\"<time>\",\"tool_call_id\":\"c/<agent1>/call-2\",\"tool_name\":\"edit\"},{\"cursor\":\"c1:9:1\",\"kind\":\"compaction\",\"text\":\"Compacted when full\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:10:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed: the model refused\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:11:0\"}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,172,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:11:0\",\"do\":\"page\",\"forward\":true,\"limit\":3}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:11:1\",\"kind\":\"compaction\",\"text\":\"Compaction failed\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:13:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"and stop there\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:14:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Going on.\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:16:0\"}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,172,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:16:0\",\"do\":\"page\",\"forward\":true,\"limit\":3}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:16:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"one more thing\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:18:1\",\"kind\":\"user\",\"role\":\"user\",\"text\":\"go on\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:19:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"compacting\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:20:0\"}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,172,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:20:0\",\"do\":\"page\",\"forward\":true,\"limit\":3}",
+    "gives": "{\"AtEnd\":false,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:20:1\",\"kind\":\"compaction\",\"text\":\"Compacted when full · from 9k tokens\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:21:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Writing.\",\"timestamp\":\"<time>\"},{\"cursor\":\"c1:24:1\",\"kind\":\"assistant\",\"role\":\"assistant\",\"text\":\"Hello again.\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:25:0\"}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,172,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:25:0\",\"do\":\"page\",\"forward\":true,\"limit\":3}",
+    "gives": "{\"AtEnd\":true,\"AtStart\":false,\"BeforeCursor\":\"\",\"Events\":[{\"cursor\":\"c1:25:1\",\"kind\":\"error\",\"text\":\"The agent stopped before it answered.\",\"timestamp\":\"<time>\"}],\"NextCursor\":\"c1:25:1\"}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,172,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "{\"do\":\"activity\",\"kind\":\"head\"}",
+    "gives": "{\"available\":true,\"head\":\"c1:25:1\"}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,172,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "{\"do\":\"activity\",\"kind\":\"modified\"}",
+    "gives": "{\"available\":true,\"modified_at\":\"<time>\"}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,172,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "{\"do\":\"activity\",\"kind\":\"events\"}",
+    "gives": "{\"available\":true,\"window\":\"{\\\"Events\\\":[{\\\"cursor\\\":\\\"c1:1:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"look at the code\\\"},{\\\"cursor\\\":\\\"c1:2:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"I look at it.\\\"},{\\\"cursor\\\":\\\"c1:3:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"also read the tests\\\"},{\\\"cursor\\\":\\\"c1:4:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Then the tests. Now the docs.\\\"},{\\\"cursor\\\":\\\"c1:5:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"and the docs\\\"},{\\\"cursor\\\":\\\"c1:6:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Done.\\\"},{\\\"cursor\\\":\\\"c1:7:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_call\\\",\\\"text\\\":\\\"{\\\\\\\"text\\\\\\\":\\\\\\\"a note\\\\\\\"}\\\",\\\"tool_name\\\":\\\"other\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/call-1\\\"},{\\\"cursor\\\":\\\"c1:7:2\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_result\\\",\\\"text\\\":\\\"added\\\",\\\"tool_name\\\":\\\"other\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/call-1\\\"},{\\\"cursor\\\":\\\"c1:8:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_call\\\",\\\"text\\\":\\\"src/main.rs\\\",\\\"tool_name\\\":\\\"edit\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/call-2\\\"},{\\\"cursor\\\":\\\"c1:8:2\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"tool_result\\\",\\\"tool_name\\\":\\\"edit\\\",\\\"tool_call_id\\\":\\\"c/<agent1>/call-2\\\",\\\"is_error\\\":true},{\\\"cursor\\\":\\\"c1:9:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compacted when full\\\"},{\\\"cursor\\\":\\\"c1:10:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compaction failed: the model refused\\\"},{\\\"cursor\\\":\\\"c1:11:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compaction failed\\\"},{\\\"cursor\\\":\\\"c1:13:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"and stop there\\\"},{\\\"cursor\\\":\\\"c1:14:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Going on.\\\"},{\\\"cursor\\\":\\\"c1:16:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"one more thing\\\"},{\\\"cursor\\\":\\\"c1:18:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"go on\\\"},{\\\"cursor\\\":\\\"c1:19:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"compacting\\\"},{\\\"cursor\\\":\\\"c1:20:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compacted when full · from 9k tokens\\\"},{\\\"cursor\\\":\\\"c1:21:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Writing.\\\"},{\\\"cursor\\\":\\\"c1:24:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Hello again.\\\"},{\\\"cursor\\\":\\\"c1:25:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"error\\\",\\\"text\\\":\\\"The agent stopped before it answered.\\\"}],\\\"NextCursor\\\":\\\"c1:25:1\\\",\\\"Report\\\":{\\\"DroppedOld\\\":0,\\\"TotalEvents\\\":22,\\\"HitEventCap\\\":false,\\\"HitCharCap\\\":false}}\"}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,172,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:9:0\",\"do\":\"activity\",\"kind\":\"events\"}",
+    "gives": "{\"available\":true,\"window\":\"{\\\"Events\\\":[{\\\"cursor\\\":\\\"c1:9:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compacted when full\\\"},{\\\"cursor\\\":\\\"c1:10:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compaction failed: the model refused\\\"},{\\\"cursor\\\":\\\"c1:11:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compaction failed\\\"},{\\\"cursor\\\":\\\"c1:13:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"and stop there\\\"},{\\\"cursor\\\":\\\"c1:14:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Going on.\\\"},{\\\"cursor\\\":\\\"c1:16:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"one more thing\\\"},{\\\"cursor\\\":\\\"c1:18:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"user\\\",\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"go on\\\"},{\\\"cursor\\\":\\\"c1:19:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"compacting\\\"},{\\\"cursor\\\":\\\"c1:20:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"compaction\\\",\\\"text\\\":\\\"Compacted when full · from 9k tokens\\\"},{\\\"cursor\\\":\\\"c1:21:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Writing.\\\"},{\\\"cursor\\\":\\\"c1:24:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"assistant\\\",\\\"role\\\":\\\"assistant\\\",\\\"text\\\":\\\"Hello again.\\\"},{\\\"cursor\\\":\\\"c1:25:1\\\",\\\"timestamp\\\":\\\"<time>\\\",\\\"kind\\\":\\\"error\\\",\\\"text\\\":\\\"The agent stopped before it answered.\\\"}],\\\"NextCursor\\\":\\\"c1:25:1\\\",\\\"Report\\\":{\\\"DroppedOld\\\":0,\\\"TotalEvents\\\":12,\\\"HitEventCap\\\":false,\\\"HitCharCap\\\":false}}\"}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,172,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"c1:x:0\",\"do\":\"activity\",\"kind\":\"events\"}",
+    "gives": "{\"available\":true,\"error\":\"invalid transcript cursor\",\"error_kind\":\"invalid_cursor\"}",
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,172,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "{\"cursor\":\"nonsense\",\"do\":\"page\"}",
+    "err": "invalid transcript cursor",
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,172,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "{\"do\":\"window\"}",
+    "gives": "[\"ready\",[{\"Content\":\"I look at it.\",\"Key\":\"c1:2:1\"},{\"Content\":\"Then the tests. Now the docs.\",\"Key\":\"c1:4:1\"},{\"Content\":\"Done.\",\"Key\":\"c1:6:1\"},{\"Content\":\"Going on.\",\"Key\":\"c1:14:1\"},{\"Content\":\"compacting\",\"Key\":\"c1:19:1\"},{\"Content\":\"Writing.\",\"Key\":\"c1:21:1\"},{\"Content\":\"Hello again.\",\"Key\":\"c1:24:1\"}],\"\",true]",
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,172,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      172,
+      2270
+    ]
+  },
+  {
+    "did": "{\"afterTurn\":true,\"do\":\"deliver\",\"input\":\"ring-1\",\"ring\":{\"address\":\"other\",\"notified\":true,\"profile_id\":\"p\",\"stamp\":\"s-1\"},\"text\":\"somebody wrote to you\",\"voic",
+    "gives": "[1,true,\"\",0,false]",
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "rows": [
+      "chat chat: position=173",
+      "new table=input | chat=chat | id=ring-1 | seq=14 | author_id=attn | author_name=attn | text=somebody wrote to you | turn=queue | state=stored | ring.address=other | ring.notified=true | ring.profile_id=p | ring.stamp=s-1 | origin.kind=attn | origin.name=attn"
+    ],
+    "at": [
+      173,
+      2270
+    ]
+  },
+  {
+    "did": "restart",
+    "said": [
+      "[\"restore\",\"chat\"]",
+      "[\"usage\",\"chat\",\"chat\",true,[[\"end/<agent1>/13834\",\"opencode/big-pickle\",\"100 20 5 1 0 0 0.000000000\"]]]",
+      "[\"turn\",\"chat\",true,1,173,false,false,false,\"\",null,0,null,false]"
+    ],
+    "timers": [
+      "chat-answer about 2m"
+    ],
+    "at": [
+      173,
       2270
     ]
   },
