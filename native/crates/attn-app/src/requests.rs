@@ -80,13 +80,37 @@ impl Refused {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub(crate) struct ProfileGen(u64);
+
+impl ProfileGen {
+    pub(crate) fn advance(&mut self) {
+        self.0 += 1;
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum SlotKey {
+    MachineProcesses(String),
+    NotificationsList,
+    NotificationsLeaving(String),
+    AutomationsList,
+    AutomationsRuns(i64),
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Scope {
+    pub(crate) profile: Option<ProfileGen>,
+    pub(crate) slot: Option<SlotKey>,
+}
+
 pub fn reply_sink(shared: Arc<AppStore>) -> ReplySink {
     Box::new(move |reply| shared.route_reply(reply))
 }
 
 pub struct Requests<S = State> {
     pub(crate) inbox: Vec<Reply>,
-    deferred: Vec<(Then<S>, Answer)>,
+    deferred: Vec<Deferred<S>>,
     waiting: HashMap<String, VecDeque<Waiting<S>>>,
     sent: u64,
 }
@@ -102,16 +126,44 @@ impl<S> Default for Requests<S> {
     }
 }
 
+struct Deferred<S> {
+    scope: Scope,
+    then: Then<S>,
+    answer: Answer,
+}
+
 struct Waiting<S> {
     command: serde_json::Value,
     sent: u64,
     on: attn_client::Reach,
+    scope: Scope,
+    then: Then<S>,
+}
+
+struct Matched<S> {
+    profile: Option<ProfileGen>,
     then: Then<S>,
 }
 
 impl<S> Requests<S> {
-    fn defer(&mut self, then: Then<S>, answer: Answer, tx: &mut Tx) {
-        self.deferred.push((then, answer));
+    pub(crate) fn cancel_slot(&mut self, slot: &SlotKey) {
+        self.waiting.retain(|_, queue| {
+            queue.retain(|w| w.scope.slot.as_ref() != Some(slot));
+            !queue.is_empty()
+        });
+        self.deferred
+            .retain(|d| d.scope.slot.as_ref() != Some(slot));
+    }
+
+    fn defer(&mut self, scope: Scope, then: Then<S>, answer: Answer, tx: &mut Tx) {
+        if let Some(slot) = &scope.slot {
+            self.cancel_slot(slot);
+        }
+        self.deferred.push(Deferred {
+            scope,
+            then,
+            answer,
+        });
         tx.wake_at(tx.clock());
     }
 
@@ -122,17 +174,36 @@ impl<S> Requests<S> {
         on: attn_client::Reach,
         then: Then<S>,
     ) {
+        self.wait_scoped(id, command, on, Scope::default(), then);
+    }
+
+    fn wait_scoped(
+        &mut self,
+        id: String,
+        command: &impl Serialize,
+        on: attn_client::Reach,
+        scope: Scope,
+        then: Then<S>,
+    ) {
+        if let Some(slot) = &scope.slot {
+            self.cancel_slot(slot);
+        }
         self.sent += 1;
         let waiting = Waiting {
             command: serde_json::to_value(command).unwrap_or_default(),
             sent: self.sent,
             on,
+            scope,
             then,
         };
         self.waiting.entry(id).or_default().push_back(waiting);
     }
 
     pub(crate) fn answered_by(&mut self, reply: &Reply) -> Option<Then<S>> {
+        self.answered_matched(reply).map(|matched| matched.then)
+    }
+
+    fn answered_matched(&mut self, reply: &Reply) -> Option<Matched<S>> {
         if reply.event == "command_error" && reply.body["terminal_id"].is_string() {
             return None;
         }
@@ -147,22 +218,35 @@ impl<S> Requests<S> {
         self.take_at(id, index)
     }
 
-    fn take_at(&mut self, id: &str, index: usize) -> Option<Then<S>> {
+    fn take_at(&mut self, id: &str, index: usize) -> Option<Matched<S>> {
         let queue = self.waiting.get_mut(id)?;
         let waiting = queue.remove(index)?;
         if queue.is_empty() {
             self.waiting.remove(id);
         }
-        Some(waiting.then)
+        Some(Matched {
+            profile: waiting.scope.profile,
+            then: waiting.then,
+        })
     }
 
     pub(crate) fn unanswerable(&mut self, on: attn_client::Reach) -> Vec<Then<S>> {
+        self.unanswerable_matched(on)
+            .into_iter()
+            .map(|matched| matched.then)
+            .collect()
+    }
+
+    fn unanswerable_matched(&mut self, on: attn_client::Reach) -> Vec<Matched<S>> {
         let mut dropped = Vec::new();
         self.waiting.retain(|_, queue| {
             let mut kept = VecDeque::new();
             while let Some(waiting) = queue.pop_front() {
                 if waiting.on == on {
-                    dropped.push(waiting.then);
+                    dropped.push(Matched {
+                        profile: waiting.scope.profile,
+                        then: waiting.then,
+                    });
                 } else {
                     kept.push_back(waiting);
                 }
@@ -197,14 +281,43 @@ impl State {
         self.claim_request(&id);
         match self.daemon.send(&command) {
             Ok(()) => {
-                self.requests
-                    .wait(id, &command, attn_client::Reach::Home, Box::new(then));
+                self.requests.wait_scoped(
+                    id,
+                    &command,
+                    attn_client::Reach::Home,
+                    Scope::default(),
+                    Box::new(then),
+                );
             }
             Err(_) => {
                 self.shared.release_request(&id);
-                self.requests.defer(Box::new(then), Answer::NotSent, tx);
+                self.requests
+                    .defer(Scope::default(), Box::new(then), Answer::NotSent, tx);
             }
         }
+    }
+
+    pub(crate) fn ask_scoped<M: Serialize>(
+        &mut self,
+        scope: Scope,
+        build: impl FnOnce(String) -> M,
+        then: impl FnOnce(&mut State, Answer, &mut Tx) + 'static,
+        tx: &mut Tx,
+    ) -> bool {
+        let id = self.next_request_id();
+        let command = build(id.clone());
+        self.ask_scoped_as(id, scope, &command, then, tx)
+    }
+
+    pub(crate) fn ask_scoped_as(
+        &mut self,
+        id: String,
+        scope: Scope,
+        command: &impl Serialize,
+        then: impl FnOnce(&mut State, Answer, &mut Tx) + 'static,
+        tx: &mut Tx,
+    ) -> bool {
+        self.ask_on_scoped(attn_client::Reach::Home, id, scope, command, then, tx)
     }
 
     pub(crate) fn claim_request(&self, id: &str) {
@@ -235,6 +348,18 @@ impl State {
         then: impl FnOnce(&mut State, Answer, &mut Tx) + 'static,
         tx: &mut Tx,
     ) -> bool {
+        self.ask_on_scoped(on, id, Scope::default(), command, then, tx)
+    }
+
+    fn ask_on_scoped(
+        &mut self,
+        on: attn_client::Reach,
+        id: String,
+        scope: Scope,
+        command: &impl Serialize,
+        then: impl FnOnce(&mut State, Answer, &mut Tx) + 'static,
+        tx: &mut Tx,
+    ) -> bool {
         self.claim_request(&id);
         let sent = match on {
             attn_client::Reach::Machine => self.terminals.links.to(on).send(command),
@@ -247,12 +372,14 @@ impl State {
         };
         match sent {
             Ok(()) => {
-                self.requests.wait(id, command, on, Box::new(then));
+                self.requests
+                    .wait_scoped(id, command, on, scope, Box::new(then));
                 true
             }
             Err(_) => {
                 self.shared.release_request(&id);
-                self.requests.defer(Box::new(then), Answer::NotSent, tx);
+                self.requests
+                    .defer(scope, Box::new(then), Answer::NotSent, tx);
                 false
             }
         }
@@ -316,11 +443,38 @@ impl<S> Requests<S> {
     }
 }
 
+fn deliver_matched(
+    state: &mut State,
+    matched: Matched<State>,
+    answer: Answer,
+    tx: &mut Tx,
+) -> bool {
+    if matched
+        .profile
+        .is_some_and(|profile| profile != state.current_profile_gen())
+    {
+        return false;
+    }
+    (matched.then)(state, answer, tx);
+    true
+}
+
+pub(crate) fn deliver_direct(state: &mut State, reply: &Reply, tx: &mut Tx) -> bool {
+    let Some(matched) = state.requests.answered_matched(reply) else {
+        return false;
+    };
+    deliver_matched(state, matched, Answer::Reply(reply.clone()), tx)
+}
+
 pub(crate) fn drain(state: &mut State, tx: &mut Tx) -> bool {
     let deferred = std::mem::take(&mut state.requests.deferred);
-    let mut answered = !deferred.is_empty();
-    for (then, answer) in deferred {
-        then(state, answer, tx);
+    let mut answered = false;
+    for deferred in deferred {
+        let matched = Matched {
+            profile: deferred.scope.profile,
+            then: deferred.then,
+        };
+        answered |= deliver_matched(state, matched, deferred.answer, tx);
     }
     let replies = std::mem::take(&mut state.requests.inbox);
     let mut unclaimed = Vec::new();
@@ -342,9 +496,8 @@ pub(crate) fn drain(state: &mut State, tx: &mut Tx) -> bool {
             answered = true;
             continue;
         }
-        if let Some(then) = state.requests.answered_by(&reply) {
-            then(state, Answer::Reply(reply), tx);
-            answered = true;
+        if let Some(matched) = state.requests.answered_matched(&reply) {
+            answered |= deliver_matched(state, matched, Answer::Reply(reply), tx);
         } else if crate::settings::machines::refused(state, &reply)
             || crate::desktop::refusal::receive(state, &reply, tx)
         {
@@ -459,8 +612,8 @@ fn unasked_refusal(reply: &Reply) -> Option<String> {
 }
 
 pub(crate) fn forget(state: &mut State, on: attn_client::Reach, tx: &mut Tx) {
-    for then in state.requests.unanswerable(on) {
-        then(state, Answer::Dropped, tx);
+    for matched in state.requests.unanswerable_matched(on) {
+        deliver_matched(state, matched, Answer::Dropped, tx);
     }
 }
 

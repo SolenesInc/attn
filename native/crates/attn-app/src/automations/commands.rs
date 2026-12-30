@@ -9,9 +9,10 @@ use attn_ui::blocks::Block;
 use attn_ui::system::{Tone, Type, words};
 use rune::Tx;
 
-use super::{Automations, ask_in_tenure, is_open};
+use super::{Automations, is_open};
 use crate::State;
 use crate::calendar;
+use crate::requests::Scope;
 
 const READ_AGAIN_SECONDS: f64 = 1.0;
 
@@ -80,17 +81,20 @@ fn read(state: &mut State, definition: i64, run: &str, tx: &mut Tx) {
     if known.is_some_and(|output| output.ended) {
         return;
     }
-    let (id, run) = (state.next_request_id(), run.to_owned());
-    let message = AutomationOutputGetMessage {
-        request_id: Some(id.clone()),
-        definition_id: definition,
-        run_id: run.clone(),
-        ..AutomationOutputGetMessage::new()
+    let run = run.to_owned();
+    let reply_run = run.clone();
+    let scope = Scope {
+        profile: Some(state.current_profile_gen()),
+        slot: None,
     };
-    ask_in_tenure(
-        state,
-        id,
-        &message,
+    state.ask_scoped(
+        scope,
+        move |request_id| AutomationOutputGetMessage {
+            request_id: Some(request_id),
+            definition_id: definition,
+            run_id: run,
+            ..AutomationOutputGetMessage::new()
+        },
         move |state, answer, tx| {
             let read = answer.outcome().ok();
             let read = read.and_then(|reply| reply.parse::<AutomationOutputResultMessage>());
@@ -100,7 +104,7 @@ fn read(state: &mut State, definition: i64, run: &str, tx: &mut Tx) {
                 .and_then(|run| run.command)
                 .is_some_and(|c| c.running);
             let automations = &mut state.window.automations;
-            if running && automations.read_run.as_deref() == Some(&*run) {
+            if running && automations.read_run.as_deref() == Some(&*reply_run) {
                 let due = tx.clock() + READ_AGAIN_SECONDS;
                 automations.output_due = Some(due);
                 tx.wake_at(due);
@@ -109,7 +113,7 @@ fn read(state: &mut State, definition: i64, run: &str, tx: &mut Tx) {
                 text: read.output.unwrap_or_default(),
                 ended: !running,
             };
-            automations.outputs.insert(run, output);
+            automations.outputs.insert(reply_run, output);
         },
         tx,
     );
@@ -121,16 +125,17 @@ pub(super) fn stop(state: &mut State, definition: i64, tx: &mut Tx) {
         return;
     }
     automations.run_errors.remove(&definition);
-    let id = state.next_request_id();
-    let message = AutomationRunStopMessage {
-        request_id: Some(id.clone()),
-        definition_id: definition,
-        ..AutomationRunStopMessage::new()
+    let scope = Scope {
+        profile: Some(state.current_profile_gen()),
+        slot: None,
     };
-    ask_in_tenure(
-        state,
-        id,
-        &message,
+    state.ask_scoped(
+        scope,
+        |request_id| AutomationRunStopMessage {
+            request_id: Some(request_id),
+            definition_id: definition,
+            ..AutomationRunStopMessage::new()
+        },
         move |state, answer, _| {
             let automations = &mut state.window.automations;
             automations.stopping.remove(&definition);

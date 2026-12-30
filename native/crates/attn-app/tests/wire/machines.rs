@@ -736,7 +736,9 @@ fn each_keystroke_in_the_filter_asks_every_machine_with_the_whole_filter() {
     let (mut world, _) = start(typical(), with_tile());
     filter(&mut world);
     let before = asks_for_processes(&world).len();
-    world.gesture(|app| app.type_text("rus"));
+    for ch in ["r", "u", "s"] {
+        world.gesture(|app| app.type_text(ch));
+    }
 
     let asks = asks_for_processes(&world);
     for host in ["home-id", "oma", "sandbox"] {
@@ -872,20 +874,27 @@ fn an_answer_older_than_the_latest_ask_is_dropped() {
         .daemon
         .answer_in_turn("machine_processes", (0..16).map(|_| Answer::Hold));
     filter(&mut world);
-    world.gesture(|app| app.type_text("ca"));
-    let mut asks = asks_for_processes(&world);
-    asks.retain(|ask| ask["host"] == "oma");
-    let (older, newer) = (&asks[asks.len() - 2], &asks[asks.len() - 1]);
-    assert_eq!(
-        (&older["filter"], &newer["filter"]),
-        (&json!("c"), &json!("ca"))
-    );
+    world.gesture(|app| app.type_text("c"));
+    let older = asks_for_processes(&world)
+        .into_iter()
+        .rfind(|ask| ask["host"] == "oma")
+        .expect("oma was asked for c");
+    assert_eq!(older["filter"], json!("c"));
+
+    world.cover(true);
+    world.cover(false);
+    world.advance(Duration::from_secs(2));
+    let newer = asks_for_processes(&world)
+        .into_iter()
+        .rfind(|ask| ask["host"] == "oma")
+        .expect("oma was asked again after returning from cover");
+    assert_ne!(older["request_id"], newer["request_id"]);
 
     world
         .daemon
-        .reply_to(newer, listing("cargo build --release"));
+        .reply_to(&newer, listing("cargo build --release"));
     world.settle();
-    world.daemon.reply_to(older, listing("cat stale-answer"));
+    world.daemon.reply_to(&older, listing("cat stale-answer"));
     world.settle();
 
     let table = words(&world, "machines.processes");
@@ -894,6 +903,107 @@ fn an_answer_older_than_the_latest_ask_is_dropped() {
         !table.contains("cat stale-answer"),
         "the older answer replaced the newer: {table:?}"
     );
+}
+
+#[test]
+fn rapid_filter_edits_keep_one_request_in_flight_ignore_superseded_replies_and_converge() {
+    let (mut world, _) = start(typical(), with_tile());
+    world
+        .daemon
+        .answer_in_turn("machine_processes", (0..32).map(|_| Answer::Hold));
+    filter(&mut world);
+    let before = asks_for_processes(&world).len();
+
+    world.gesture(|app| app.type_text("cargo"));
+
+    let asks = asks_for_processes(&world);
+    for host in ["home-id", "oma", "sandbox"] {
+        let sent: Vec<Value> = asks[before..]
+            .iter()
+            .filter(|ask| ask["host"] == host)
+            .map(|ask| ask["filter"].clone())
+            .collect();
+        assert_eq!(
+            sent,
+            [json!("c")],
+            "host {host} must keep at most one request in flight during rapid edits"
+        );
+    }
+
+    let oma_first = asks[before..]
+        .iter()
+        .find(|ask| ask["host"] == "oma")
+        .cloned()
+        .expect("oma first ask");
+    world
+        .daemon
+        .reply_to(&oma_first, listing("cat stale-answer"));
+    world.settle();
+
+    let table = words(&world, "machines.processes");
+    assert!(
+        !table.contains("cat stale-answer"),
+        "superseded reply for 'c' must be ignored while dirty: {table:?}"
+    );
+
+    let oma_asks: Vec<attn_testkit::Request> = asks_for_processes(&world)[before..]
+        .iter()
+        .filter(|ask| ask["host"] == "oma")
+        .cloned()
+        .collect();
+    assert_eq!(
+        oma_asks
+            .iter()
+            .map(|a| a["filter"].clone())
+            .collect::<Vec<_>>(),
+        [json!("c"), json!("cargo")],
+        "reply to 'c' issues one coalesced follow-up for the latest filter 'cargo'"
+    );
+
+    world.gesture(|app| app.type_text(" test"));
+    let oma_while_busy: Vec<Value> = asks_for_processes(&world)[before..]
+        .iter()
+        .filter(|ask| ask["host"] == "oma")
+        .map(|ask| ask["filter"].clone())
+        .collect();
+    assert_eq!(
+        oma_while_busy,
+        [json!("c"), json!("cargo")],
+        "further rapid edits while 'cargo' is in flight do not overlap"
+    );
+
+    world
+        .daemon
+        .reply_to(&oma_asks[1], listing("cargo stale-mid"));
+    world.settle();
+    let table = words(&world, "machines.processes");
+    assert!(
+        !table.contains("cargo stale-mid"),
+        "superseded mid-edit reply must be ignored: {table:?}"
+    );
+
+    let oma_latest = asks_for_processes(&world)[before..]
+        .iter()
+        .filter(|ask| ask["host"] == "oma")
+        .cloned()
+        .collect::<Vec<_>>();
+    assert_eq!(
+        oma_latest
+            .iter()
+            .map(|a| a["filter"].clone())
+            .collect::<Vec<_>>(),
+        [json!("c"), json!("cargo"), json!("cargo test")],
+        "follow-up converges to the latest filter 'cargo test'"
+    );
+
+    world
+        .daemon
+        .reply_to(&oma_latest[2], listing("cargo test --locked"));
+    world.settle();
+    let table = words(&world, "machines.processes");
+    assert!(table.contains("cargo test --locked"), "{table:?}");
+    assert!(!table.contains("cat stale-answer"), "{table:?}");
+    assert!(!table.contains("cargo stale-mid"), "{table:?}");
 }
 
 #[test]
@@ -1413,6 +1523,82 @@ fn a_window_that_moves_to_another_profile_keeps_no_agent_of_the_one_it_left() {
     assert!(
         tile.contains("oma") && !tile.contains("Agent"),
         "the tile says {tile:?}"
+    );
+}
+
+#[test]
+fn a_popped_out_machines_tile_drops_stale_profile_replies_after_switching_profile() {
+    let (mut world, _) = start_on(
+        vec![oma_strained()],
+        vec![desktop(with_tile_popped_out()), other_desktop()],
+        OTHER,
+    );
+    let window = world.tile_windows().remove(0).key;
+    world
+        .daemon
+        .answer_in_turn("machine_processes", (0..16).map(|_| Answer::Hold));
+    world.advance(Duration::from_secs(2));
+    let stale_work = asks_for_processes(&world)
+        .into_iter()
+        .rfind(|ask| ask["host"] == "oma")
+        .expect("pop-out tile asked oma on work profile");
+
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "side".into(),
+            name: "Side".into(),
+            current_desktop_id: DESKTOP.into(),
+            ..Profile::default()
+        },
+        desktops: vec![Desktop {
+            profile_id: "side".into(),
+            ..desktop(with_tile_popped_out())
+        }],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+
+    world
+        .daemon
+        .reply_to(&stale_work, listing("stale-from-work-profile"));
+    world.settle();
+
+    let shown: String = world
+        .tile_screen(&window)
+        .descendants(Target::key("machines.tile"))
+        .into_iter()
+        .filter_map(|node| node.name)
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        !shown.contains("stale-from-work-profile"),
+        "pop-out window must drop replies from the old ProfileGen: {shown:?}"
+    );
+    let fresh = asks_for_processes(&world)
+        .into_iter()
+        .rfind(|ask| ask["host"] == "oma")
+        .unwrap();
+    assert_ne!(
+        fresh["request_id"], stale_work["request_id"],
+        "the tile asks again after the switch"
+    );
+    world.daemon.reply_to(&fresh, listing("fresh-on-side"));
+    world.settle();
+    let shown: String = world
+        .tile_screen(&window)
+        .descendants(Target::key("machines.tile"))
+        .into_iter()
+        .filter_map(|node| node.name)
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(shown.contains("fresh-on-side"), "{shown:?}");
+    let before = asks_for_processes(&world).len();
+    world.advance(Duration::from_secs(4));
+    assert!(
+        asks_for_processes(&world)[before..]
+            .iter()
+            .any(|ask| ask["host"] == "oma"),
+        "the tile keeps polling after the switch"
     );
 }
 

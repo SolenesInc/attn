@@ -15,7 +15,7 @@ use attn_protocol::{
 use rune::{TextEdit, Tx};
 
 use crate::State;
-use crate::requests::Answer;
+use crate::requests::{Answer, Scope, SlotKey};
 use crate::shell::Drawer;
 
 pub(crate) use drawer::drawer;
@@ -29,7 +29,6 @@ const MANUAL: &str = "manual:";
 #[derive(Default)]
 pub struct Automations {
     profile: String,
-    tenure: u64,
     issued: u64,
     pub(crate) definitions: Vec<AutomationDefinitionSummary>,
     pub(crate) loaded: bool,
@@ -125,47 +124,27 @@ fn hold_selected_profile(state: &mut State) -> bool {
     if &automations.profile == selected {
         return false;
     }
-    let mut fresh = Automations {
+    let fresh = Automations {
         profile: selected.clone(),
         issued: automations.issued,
         form: automations.form.take(),
         ..Automations::default()
     };
-    fresh.tenure = fresh.issue();
     *automations = fresh;
     true
 }
 
-fn ask_in_tenure(
-    state: &mut State,
-    id: String,
-    command: &impl serde::Serialize,
-    then: impl FnOnce(&mut State, Answer, &mut Tx) + 'static,
-    tx: &mut Tx,
-) {
-    let tenure = state.window.automations.tenure;
-    state.ask_as(
-        id,
-        command,
-        move |state, answer, tx| {
-            if state.window.automations.tenure == tenure {
-                then(state, answer, tx);
-            }
-        },
-        tx,
-    );
-}
-
 fn list(state: &mut State, tx: &mut Tx) {
-    let id = format!("automation_definitions_get:{}", state.next_request_id());
-    let message = AutomationDefinitionsGetMessage {
-        request_id: Some(id.clone()),
-        ..AutomationDefinitionsGetMessage::new()
+    let scope = Scope {
+        profile: Some(state.current_profile_gen()),
+        slot: Some(SlotKey::AutomationsList),
     };
-    ask_in_tenure(
-        state,
-        id,
-        &message,
+    state.ask_scoped(
+        scope,
+        |request_id| AutomationDefinitionsGetMessage {
+            request_id: Some(request_id),
+            ..AutomationDefinitionsGetMessage::new()
+        },
         |state, answer, tx| {
             let now_ms = state.wall_ms();
             let automations = &mut state.window.automations;
@@ -198,12 +177,14 @@ fn list(state: &mut State, tx: &mut Tx) {
 }
 
 fn read_runs(state: &mut State, definition: i64, tx: &mut Tx) {
-    let id = state.next_request_id();
-    ask_in_tenure(
-        state,
-        id.clone(),
-        &AutomationRunsGetMessage {
-            request_id: Some(id),
+    let scope = Scope {
+        profile: Some(state.current_profile_gen()),
+        slot: Some(SlotKey::AutomationsRuns(definition)),
+    };
+    state.ask_scoped(
+        scope,
+        |request_id| AutomationRunsGetMessage {
+            request_id: Some(request_id),
             definition_id: definition,
             ..AutomationRunsGetMessage::new()
         },
@@ -270,12 +251,14 @@ pub(crate) fn set_enabled(state: &mut State, definition: i64, enabled: bool, tx:
         return;
     }
     automations.toggle_errors.remove(&definition);
-    let id = state.next_request_id();
-    ask_in_tenure(
-        state,
-        id.clone(),
-        &AutomationSetEnabledMessage {
-            request_id: Some(id),
+    let scope = Scope {
+        profile: Some(state.current_profile_gen()),
+        slot: None,
+    };
+    state.ask_scoped(
+        scope,
+        |request_id| AutomationSetEnabledMessage {
+            request_id: Some(request_id),
             definition_id: definition,
             enabled,
             ..AutomationSetEnabledMessage::new()
@@ -359,9 +342,13 @@ fn run(state: &mut State, definition: i64, pr_url: Option<String>, tx: &mut Tx) 
         pr_url,
         ..AutomationRunMessage::new()
     };
-    ask_in_tenure(
-        state,
+    let scope = Scope {
+        profile: Some(state.current_profile_gen()),
+        slot: None,
+    };
+    state.ask_scoped_as(
         key,
+        scope,
         &message,
         move |state, answer: Answer, _| {
             let automations = &mut state.window.automations;

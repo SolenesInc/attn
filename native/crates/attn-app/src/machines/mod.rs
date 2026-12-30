@@ -451,9 +451,12 @@ pub(crate) fn reading(reply: &Reply) -> bool {
 
 pub(crate) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> Option<bool> {
     if processes::heard(reply) {
-        let drew = processes::receive(state, reply, tx);
-        let cleared = drew.is_some() && state.window.machines.follow_works(&state.facts);
-        return drew.map(|drew| drew || cleared);
+        let rev = state.window.machines.revision;
+        if !crate::requests::deliver_direct(state, reply, tx) {
+            return None;
+        }
+        let cleared = state.window.machines.follow_works(&state.facts);
+        return Some(state.window.machines.revision != rev || cleared);
     }
     if recording::heard(reply) {
         let drew = recording::receive(state, reply, tx);

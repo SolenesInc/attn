@@ -194,6 +194,7 @@ pub struct State {
     capture_shortcut: quick_capture::shortcut::Global,
     daemon: Commands,
     requests: requests::Requests,
+    profile_gen: requests::ProfileGen,
     wall: WallClock,
     age_wake: Option<AgeWake>,
     menus: Option<Menus>,
@@ -279,6 +280,14 @@ impl State {
 
     pub(crate) fn wall_ms(&self) -> i64 {
         self.wall.now_ms()
+    }
+
+    pub(crate) fn current_profile_gen(&self) -> requests::ProfileGen {
+        self.profile_gen
+    }
+
+    fn advance_profile_gen(&mut self) {
+        self.profile_gen.advance();
     }
 
     pub(crate) fn reset_ephemeral_window(&mut self, tx: &mut Tx) {
@@ -407,7 +416,11 @@ pub fn bind(
             let home_closed = facts.home_closes != state.facts.home_closes;
             let machine_lost = state.facts.machine.connected && !facts.machine.connected;
             let tiles_moved = !Arc::ptr_eq(&state.facts.moved_tiles, &facts.moved_tiles);
+            let profile_changed = state.facts.profiles.selected != facts.profiles.selected;
             let previous = std::mem::replace(&mut state.facts, facts);
+            if profile_changed {
+                state.advance_profile_gen();
+            }
             if tiles_moved {
                 state.scripts.moved(&state.facts.moved_tiles);
                 state.module_pastes.moved(&state.facts.moved_tiles);
@@ -550,6 +563,7 @@ pub(crate) fn take_shared_snapshot(state: &mut State, tx: &mut Tx) -> bool {
         state.keymap = keymap;
     }
     if profile_changed {
+        state.advance_profile_gen();
         state.synced_domain_rev = 0;
         state.drafts.reset_shared_rev();
         state.window.garden.reset_shared_rev();

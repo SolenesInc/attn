@@ -671,6 +671,81 @@ fn a_profile_switch_shows_the_new_profile_s_automations_and_drops_what_the_old_o
 }
 
 #[test]
+fn late_reply_after_profile_gen_advances_is_dropped_without_mutating_new_profile() {
+    let work_stale = AutomationDefinitionSummary {
+        profile_id: "work".into(),
+        ..definition(1, "Stale work reviewer")
+    };
+    let work_fresh = AutomationDefinitionSummary {
+        profile_id: "work".into(),
+        ..definition(3, "Fresh work reviewer")
+    };
+    let home = AutomationDefinitionSummary {
+        profile_id: "home".into(),
+        ..definition(2, "Home triage")
+    };
+    let mut world = opened_with(&Scene::default(), |daemon| {
+        daemon.answer_in_turn(
+            "automation_definitions_get",
+            [
+                listing(vec![work_stale.clone()]),
+                attn_testkit::Answer::Hold,
+                listing(vec![home.clone()]),
+                listing(vec![work_fresh.clone()]),
+                attn_testkit::Answer::Hold,
+                listing(vec![home.clone()]),
+            ],
+        );
+    });
+
+    changed(&mut world);
+    let stale_work_gen1 = world.daemon.sent_of("automation_definitions_get")[1].clone();
+
+    switch_profile(&mut world, "home");
+    assert!(has(&world, "automations.row.2"));
+    assert!(!has(&world, "automations.row.1"));
+
+    switch_profile(&mut world, "work");
+    assert!(has(&world, "automations.row.3"));
+    assert!(!has(&world, "automations.row.2"));
+
+    world.daemon.reply_to(
+        &stale_work_gen1,
+        AutomationDefinitionsResultMessage {
+            success: true,
+            definitions: Some(vec![work_stale.clone()]),
+            ..AutomationDefinitionsResultMessage::new()
+        },
+    );
+    world.settle();
+    assert!(
+        has(&world, "automations.row.3") && !has(&world, "automations.row.1"),
+        "late reply from an earlier ProfileGen of the same profile must be dropped"
+    );
+
+    changed(&mut world);
+    let stale_work_gen3 = world.daemon.sent_of("automation_definitions_get")[4].clone();
+    switch_profile(&mut world, "home");
+    assert!(has(&world, "automations.row.2"));
+
+    world.daemon.reply_to(
+        &stale_work_gen3,
+        AutomationDefinitionsResultMessage {
+            success: true,
+            definitions: Some(vec![work_stale]),
+            ..AutomationDefinitionsResultMessage::new()
+        },
+    );
+    world.settle();
+    assert!(
+        has(&world, "automations.row.2")
+            && !has(&world, "automations.row.1")
+            && !has(&world, "automations.row.3"),
+        "late reply after switching profiles must not mutate the new profile's state"
+    );
+}
+
+#[test]
 fn an_assistive_scroll_moves_the_drawer_s_body_when_its_definitions_overflow_as_on_main() {
     let definitions = (1..=12)
         .map(|i| definition(i, &format!("Automation {i}")))

@@ -11,7 +11,7 @@ use rune::{El, Tx};
 
 use crate::State;
 use crate::ledger::query::{base_name, full_stamp, idle_stamp};
-use crate::requests::Answer;
+use crate::requests::{Answer, Scope, SlotKey};
 use crate::sidebar::queue::epoch_ms;
 
 const ACTION: &str = "list_leaving_worktrees";
@@ -20,8 +20,7 @@ const SHOWN: usize = 5;
 
 #[derive(Default)]
 pub(super) struct Leaving {
-    epoch: u64,
-    seen: u64,
+    seen: Option<u64>,
     read: Option<Result<Vec<Worktree>, String>>,
     keeping: usize,
     undoing: bool,
@@ -49,12 +48,6 @@ fn of<'a>(state: &'a mut State, machine: &str) -> &'a mut Leaving {
     leaving.entry(machine.to_owned()).or_default()
 }
 
-fn answered<'a>(state: &'a mut State, machine: &str, asked_in: u64) -> Option<&'a mut Leaving> {
-    let panel = &mut state.window.notifications;
-    let current = panel.profile_switches == asked_in;
-    current.then(|| panel.leaving.get_mut(machine)).flatten()
-}
-
 pub(super) fn follow(state: &mut State, tx: &mut Tx) {
     let seen = state.facts.worktrees.seq;
     let panel = &state.window.notifications;
@@ -68,31 +61,34 @@ pub(super) fn follow(state: &mut State, tx: &mut Tx) {
         return;
     };
     let leaving = of(state, &machine);
-    if leaving.epoch == 0 || leaving.seen != seen {
+    if leaving.seen != Some(seen) {
         read(state, machine, tx);
     }
 }
 
 pub(super) fn read(state: &mut State, machine: String, tx: &mut Tx) {
     let seen = state.facts.worktrees.seq;
-    let asked_in = state.window.notifications.profile_switches;
     let leaving = of(state, &machine);
-    leaving.epoch += 1;
-    leaving.seen = seen;
-    let (epoch, asked) = (leaving.epoch, machine.clone());
-    state.ask(
+    leaving.seen = Some(seen);
+    let asked = machine.clone();
+    let scope = Scope {
+        profile: Some(state.current_profile_gen()),
+        slot: Some(SlotKey::NotificationsLeaving(machine.clone())),
+    };
+    state.ask_scoped(
+        scope,
         |request_id| WorktreeListMessage {
             request_id: Some(request_id),
             machine: Some(asked),
             ..WorktreeListMessage::new()
         },
         move |state, answer, _| {
-            let Some(leaving) = answered(state, &machine, asked_in) else {
-                return;
-            };
-            if leaving.epoch != epoch || matches!(answer, Answer::NotSent | Answer::Dropped) {
+            if matches!(answer, Answer::NotSent | Answer::Dropped) {
                 return;
             }
+            let Some(leaving) = state.window.notifications.leaving.get_mut(&machine) else {
+                return;
+            };
             let listed = answer.parse::<WorktreeListResultEvent>();
             leaving.read = Some(match listed.filter(|reply| reply.success) {
                 Some(reply) => {
@@ -112,7 +108,6 @@ pub(super) fn read(state: &mut State, machine: String, tx: &mut Tx) {
 }
 
 fn keep(state: &mut State, machine: &str, paths: Vec<String>, keep: bool, tx: &mut Tx) {
-    let asked_in = state.window.notifications.profile_switches;
     let leaving = of(state, machine);
     if leaving.keeping > 0 {
         return;
@@ -120,10 +115,16 @@ fn keep(state: &mut State, machine: &str, paths: Vec<String>, keep: bool, tx: &m
     leaving.keeping = paths.len();
     leaving.undoing = !keep;
     leaving.refused = None;
+    let profile = state.current_profile_gen();
     for path in paths {
         let (asked, of_machine) = (path.clone(), machine.to_owned());
         let machine = of_machine.clone();
-        state.ask(
+        let scope = Scope {
+            profile: Some(profile),
+            slot: None,
+        };
+        state.ask_scoped(
+            scope,
             |request_id| WorktreeKeepMessage {
                 request_id: Some(request_id),
                 path: asked,
@@ -132,7 +133,7 @@ fn keep(state: &mut State, machine: &str, paths: Vec<String>, keep: bool, tx: &m
                 ..WorktreeKeepMessage::new()
             },
             move |state, answer, tx| {
-                let Some(leaving) = answered(state, &machine, asked_in) else {
+                let Some(leaving) = state.window.notifications.leaving.get_mut(&machine) else {
                     return;
                 };
                 leaving.keeping -= 1;

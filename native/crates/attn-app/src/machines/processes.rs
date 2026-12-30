@@ -15,6 +15,7 @@ use super::{Health, Machines, recording};
 use crate::State;
 use crate::action::Action;
 use crate::keymap::Press;
+use crate::requests::{Answer, Scope, SlotKey};
 
 /// The filter field, which holds the keyboard while the tile has it.
 pub(crate) const FILTER: &str = "machines.filter";
@@ -47,7 +48,8 @@ impl Sort {
 /// What one machine last answered.
 #[derive(Default)]
 pub(crate) struct Host {
-    latest: Option<String>,
+    in_flight: bool,
+    dirty: bool,
     asked_at: Option<f64>,
     listing: Option<Listing>,
     refused: Option<String>,
@@ -119,7 +121,7 @@ impl Table {
                 .collect();
             self.order.extend(new);
         }
-        if self.hosts.values().all(|host| host.latest.is_none()) {
+        if self.hosts.values().all(|host| !host.in_flight) {
             self.resorts = false;
             self.reorders = false;
         }
@@ -388,8 +390,13 @@ impl Listing {
 pub(super) fn poll(state: &mut State, now: f64, every: Option<f64>, tx: &mut Tx) {
     let machines = &mut state.window.machines;
     let Some(every) = every else {
+        let hosts: Vec<String> = machines.table.hosts.keys().cloned().collect();
         for host in machines.table.hosts.values_mut() {
-            host.latest = None;
+            host.in_flight = false;
+            host.dirty = false;
+        }
+        for host in hosts {
+            state.requests.cancel_slot(&SlotKey::MachineProcesses(host));
         }
         return;
     };
@@ -399,7 +406,7 @@ pub(super) fn poll(state: &mut State, now: f64, every: Option<f64>, tx: &mut Tx)
     table.reorders |= table.ordered_at.is_none_or(|at| now - at >= SETTLED);
     let mut due: Vec<String> = Vec::new();
     for (host, said) in &table.hosts {
-        if said.latest.is_some() {
+        if said.in_flight {
             continue;
         }
         let at = said.asked_at.map_or(now, |at| at + every);
@@ -411,7 +418,7 @@ pub(super) fn poll(state: &mut State, now: f64, every: Option<f64>, tx: &mut Tx)
         }
     }
     for host in due {
-        ask(state, &host, now);
+        ask(state, &host, now, tx);
     }
 }
 
@@ -435,35 +442,59 @@ pub(super) fn follow(machines: &mut Machines) {
     }
 }
 
-fn ask(state: &mut State, host: &str, now: f64) {
-    let request_id = state.next_request_id();
-    state.claim_request(&request_id);
+fn request_host(state: &mut State, host: &str, now: f64, tx: &mut Tx) {
+    let Some(said) = state.window.machines.table.hosts.get_mut(host) else {
+        return;
+    };
+    if said.in_flight {
+        said.dirty = true;
+        return;
+    }
+    ask(state, host, now, tx);
+}
+
+fn ask(state: &mut State, host: &str, now: f64, tx: &mut Tx) {
     let table = &state.window.machines.table;
     let filter = table.filter.text.trim().to_owned();
+    let sort = table.sort.wire();
     let expand = (table.picked_owner())
         .filter(|(on, _)| *on == host)
         .map(|(_, owner)| owner.expand());
-    let sent = state.daemon.send(&MachineProcessesMessage {
-        request_id: Some(request_id.clone()),
-        host: host.to_owned(),
-        filter: (!filter.is_empty()).then_some(filter),
-        sort: table.sort.wire().into(),
-        limit: LIMIT,
-        each: Some(EACH as i64),
-        expand,
-        ..MachineProcessesMessage::new()
-    });
+    let target_host = host.to_owned();
+    let reply_host = target_host.clone();
+    let scope = Scope {
+        profile: Some(state.current_profile_gen()),
+        slot: Some(SlotKey::MachineProcesses(target_host.clone())),
+    };
+    let sent = state.ask_scoped(
+        scope,
+        move |request_id| MachineProcessesMessage {
+            request_id: Some(request_id),
+            host: target_host,
+            filter: (!filter.is_empty()).then_some(filter),
+            sort: sort.into(),
+            limit: LIMIT,
+            each: Some(EACH as i64),
+            expand,
+            ..MachineProcessesMessage::new()
+        },
+        move |state, answer, tx| {
+            receive_answer(state, &reply_host, answer, tx);
+        },
+        tx,
+    );
     if let Some(said) = state.window.machines.table.hosts.get_mut(host) {
         said.asked_at = Some(now);
-        said.latest = sent.is_ok().then_some(request_id);
+        said.in_flight = sent;
+        said.dirty = false;
     }
 }
 
-fn ask_all(state: &mut State, now: f64) {
+fn ask_all(state: &mut State, now: f64, tx: &mut Tx) {
     state.window.machines.table.resorts = true;
     let hosts: Vec<String> = state.window.machines.table.hosts.keys().cloned().collect();
     for host in hosts {
-        ask(state, &host, now);
+        request_host(state, &host, now, tx);
     }
 }
 
@@ -473,7 +504,7 @@ pub(crate) fn filter(state: &mut State) -> &mut TextEdit {
 }
 
 pub(crate) fn edited(state: &mut State, tx: &mut Tx) {
-    ask_all(state, tx.clock());
+    ask_all(state, tx.clock(), tx);
 }
 
 pub(super) fn heard(reply: &Reply) -> bool {
@@ -481,18 +512,37 @@ pub(super) fn heard(reply: &Reply) -> bool {
         || (reply.event == "command_error" && reply.body["cmd"] == "machine_processes")
 }
 
-pub(super) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> Option<bool> {
+fn receive_answer(state: &mut State, host: &str, answer: Answer, tx: &mut Tx) {
     let now = tx.clock();
+    let disconnected = matches!(answer, Answer::NotSent | Answer::Dropped);
+    let (follow_up, late) = {
+        let Some(said) = state.window.machines.table.hosts.get_mut(host) else {
+            return;
+        };
+        said.in_flight = false;
+        let follow_up = std::mem::take(&mut said.dirty);
+        let late = said
+            .asked_at
+            .is_some_and(|at| now >= at + super::TILE_EVERY);
+        (follow_up, late)
+    };
+    if disconnected {
+        return;
+    }
+    if follow_up {
+        ask(state, host, now, tx);
+        return;
+    }
+    let Answer::Reply(reply) = answer else {
+        return;
+    };
     let machines = &mut state.window.machines;
     let table = &mut machines.table;
     let unfiltered = table.filter.text.trim().is_empty();
     let holds = !table.resorts && (table.holds_order() || !table.reorders);
-    let (host, said) = table.hosts.iter_mut().find(|(_, said)| {
-        said.latest
-            .as_ref()
-            .is_some_and(|latest| reply.event == "command_error" || *latest == reply.request_id)
-    })?;
-    said.latest = None;
+    let Some(said) = table.hosts.get_mut(host) else {
+        return;
+    };
     let mut changed = true;
     match reply.parse::<MachineProcessesResultMessage>() {
         Some(result) if result.success => {
@@ -507,9 +557,9 @@ pub(super) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> Option<b
             changed = said.refused.take().is_some() || said.listing != listing;
             said.listing = listing;
         }
-        answer => {
+        parsed => {
             said.refused = Some(
-                (answer.and_then(|result| result.error))
+                (parsed.and_then(|result| result.error))
                     .or_else(|| reply.body["error"].as_str().map(str::to_owned))
                     .unwrap_or_else(|| "the machine did not list its processes".to_owned()),
             );
@@ -522,7 +572,10 @@ pub(super) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> Option<b
         table.picked = None;
         changed = true;
     }
-    Some(machines.flows(now, changed))
+    machines.flows(now, changed);
+    if late && super::tile_on_screen(state) {
+        tx.wake_at(now);
+    }
 }
 
 pub(crate) fn field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
@@ -584,7 +637,7 @@ pub(super) fn pick(state: &mut State, pick: Option<Pick>, tx: &mut Tx) {
     }
     tx.focus_and_reveal(FILTER, false);
     if let Some((host, _)) = now.filter(|now| before.as_ref() != Some(now)) {
-        ask(state, &host, tx.clock());
+        request_host(state, &host, tx.clock(), tx);
     }
 }
 
@@ -633,7 +686,7 @@ fn escape(state: &mut State, tx: &mut Tx) -> bool {
     if !machines.table.filter.text.is_empty() {
         machines.table.filter = TextEdit::default();
         machines.revision += 1;
-        ask_all(state, tx.clock());
+        ask_all(state, tx.clock(), tx);
         return true;
     }
     let left = machines.table.picked.take().is_some()
@@ -666,7 +719,7 @@ pub(crate) fn sort_by(state: &mut State, sort: Sort, tx: &mut Tx) {
     let machines = &mut state.window.machines;
     machines.table.sort = sort;
     machines.revision += 1;
-    ask_all(state, tx.clock());
+    ask_all(state, tx.clock(), tx);
     tx.focus_and_reveal(FILTER, false);
 }
 
@@ -708,7 +761,12 @@ fn kill(state: &mut State, tx: &mut Tx) -> bool {
     };
     machines.table.marks.insert(target.clone(), mark);
     machines.revision += 1;
-    state.ask(
+    let scope = Scope {
+        profile: Some(state.current_profile_gen()),
+        slot: None,
+    };
+    state.ask_scoped(
+        scope,
         move |request_id| MachineSignalMessage {
             request_id: Some(request_id),
             host,
@@ -722,7 +780,7 @@ fn kill(state: &mut State, tx: &mut Tx) -> bool {
             ..MachineSignalMessage::new()
         },
         move |state, answer, tx| match answer.outcome() {
-            Ok(_) => ask(state, &target.0, tx.clock()),
+            Ok(_) => request_host(state, &target.0, tx.clock(), tx),
             Err(reason) => {
                 let machines = &mut state.window.machines;
                 if let Some(mark) = machines.table.marks.get_mut(&target) {

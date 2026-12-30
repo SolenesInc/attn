@@ -10,7 +10,7 @@ use attn_protocol::{
 use rune::Tx;
 
 use crate::State;
-use crate::requests::{Answer, Refused};
+use crate::requests::{Answer, Refused, Scope, SlotKey};
 use crate::shell::Layer;
 
 pub(crate) use leaving::is_leaving;
@@ -20,10 +20,8 @@ pub(crate) use view::{CRITICAL, bar_notice, critical_strip, panel, title_button}
 pub(crate) struct Panel {
     list: Option<Vec<Notification>>,
     error: Option<String>,
-    epoch: u64,
     seen: u64,
     profile: String,
-    profile_switches: u64,
     expanded: Option<String>,
     diagnostic: bool,
     retrying: BTreeSet<String>,
@@ -110,9 +108,8 @@ pub(crate) fn close(state: &mut State, tx: &mut Tx) {
     if !is_open(state) {
         return;
     }
-    let panel = &mut state.window.notifications;
-    panel.epoch += 1;
-    panel.expanded = None;
+    state.requests.cancel_slot(&SlotKey::NotificationsList);
+    state.window.notifications.expanded = None;
     crate::focus::close_layer(state, Layer::Notifications, tx);
 }
 
@@ -132,12 +129,11 @@ pub(crate) fn follow(state: &mut State, was_connected: bool, tx: &mut Tx) {
     let panel = &mut state.window.notifications;
     if panel.profile != *profile {
         panel.profile = profile.clone();
-        panel.profile_switches += 1;
         panel.list = None;
         panel.error = None;
         panel.expanded = None;
+        panel.retrying.clear();
         panel.leaving.clear();
-        panel.epoch += 1;
     }
     if !is_open(state) || !connected {
         return;
@@ -149,20 +145,19 @@ pub(crate) fn follow(state: &mut State, was_connected: bool, tx: &mut Tx) {
 }
 
 fn read(state: &mut State, tx: &mut Tx) {
-    let panel = &mut state.window.notifications;
-    panel.epoch += 1;
-    panel.seen = state.facts.notifications.changes;
-    let epoch = panel.epoch;
-    state.ask(
+    state.window.notifications.seen = state.facts.notifications.changes;
+    let scope = Scope {
+        profile: Some(state.current_profile_gen()),
+        slot: Some(SlotKey::NotificationsList),
+    };
+    state.ask_scoped(
+        scope,
         |request_id| NotificationListMessage {
             request_id: Some(request_id),
             ..NotificationListMessage::new()
         },
         move |state, answer, _| {
             let panel = &mut state.window.notifications;
-            if panel.epoch != epoch {
-                return;
-            }
             let listed = answer.parse::<NotificationListResultMessage>();
             match listed.filter(|r| r.success) {
                 Some(listed) => {
@@ -239,7 +234,12 @@ pub(crate) fn run(state: &mut State, act: Act, tx: &mut Tx) {
             {
                 return;
             }
-            state.ask(
+            let scope = Scope {
+                profile: Some(state.current_profile_gen()),
+                slot: None,
+            };
+            state.ask_scoped(
+                scope,
                 |request_id| TaskRetryMessage {
                     request_id: Some(request_id),
                     task_id: task,
