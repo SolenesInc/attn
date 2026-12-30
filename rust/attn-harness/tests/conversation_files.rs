@@ -1,5 +1,8 @@
 //! The files of agents' conversations, which are read and restored without following a link.
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use std::fs;
 use std::io::Read;

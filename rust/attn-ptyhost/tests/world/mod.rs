@@ -1,5 +1,8 @@
 //! What the tests of the hosts share: the program that attn ships as its host, and waits that say what they waited for.
-#![allow(dead_code, clippy::disallowed_methods)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use std::process::Command;
 use std::sync::OnceLock;

@@ -1,5 +1,9 @@
 //! Each call runs in a process of its own, whose environment names a keychain of the test's.
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;

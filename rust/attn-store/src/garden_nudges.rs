@@ -159,7 +159,10 @@ impl Store {
     }
 
     /// Who was rung, and whether this call is the one that handled the event.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "signature carries all fields of the domain operation"
+    )]
     pub async fn handle_garden_seed_event(
         &self,
         event_seq: i64,

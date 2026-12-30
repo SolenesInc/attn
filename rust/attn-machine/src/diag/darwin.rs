@@ -144,7 +144,10 @@ fn joined(pids: &[i32]) -> String {
 struct Folder(String);
 
 impl Drop for Folder {
-    #[allow(clippy::disallowed_methods)]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "Drop removes the temporary footprint folder synchronously"
+    )]
     fn drop(&mut self) {
         let _ = files::here(|fs| fs.remove_dir_all(&self.0));
     }

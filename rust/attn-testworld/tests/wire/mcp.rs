@@ -1,4 +1,7 @@
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_types,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use std::io::{Read, Write};
 use std::net::TcpStream;

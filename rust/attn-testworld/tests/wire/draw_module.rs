@@ -1,4 +1,7 @@
-#![allow(clippy::disallowed_methods)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 //! The built-in Board, the module `draw`: its switch, and the drawings that a person and agents make on it.
 
 use std::fs;

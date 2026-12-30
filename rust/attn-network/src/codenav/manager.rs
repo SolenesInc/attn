@@ -483,7 +483,10 @@ impl Manager {
     }
 
     /// Asks about the name at a place. The answer names the language and its program also when it failed.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "signature carries all fields of the domain operation"
+    )]
     pub async fn ask(
         self: &Arc<Self>,
         ctx: &CancelCtx,

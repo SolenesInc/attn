@@ -76,7 +76,10 @@ mod tests {
     use super::write_all;
 
     #[test]
-    #[allow(clippy::disallowed_methods)]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "test code exercises runtime and filesystem primitives directly"
+    )]
     fn a_pipe_that_does_not_block_gets_all_of_it() {
         let (mut reader, writer) = pipe().unwrap();
         assert_eq!(

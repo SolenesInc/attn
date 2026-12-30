@@ -282,7 +282,10 @@ async fn unanswered(err: &str) -> String {
 
 /// One ensure at a time. The wait has a thread of its own, because only the lock's holder ends it. When the caller stops
 /// waiting, the thread lets go of the lock as soon as it has it.
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "waits for a cross-process file lock on a dedicated thread"
+)]
 async fn ensure_lock(ctx: &CancelCtx) -> Result<Locked, String> {
     let file = files::run(|fs| {
         let path = format!("{}.ensure", config::pid_path());

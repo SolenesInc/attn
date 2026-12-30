@@ -1,5 +1,9 @@
 //! The answers recorded in internal/github/testdata, with a stand-in for GitHub that says the same.
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    reason = "corpus test runner drives local stand-in server directly"
+)]
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;

@@ -1,5 +1,4 @@
 //! What a test controls outside the crate: the step clock, and a guard that turns a wait for nothing into a failure.
-#![allow(dead_code)]
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};

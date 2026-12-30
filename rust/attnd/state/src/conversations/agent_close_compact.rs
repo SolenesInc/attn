@@ -55,5 +55,5 @@ pub enum State {
         again: bool,
     },
     /// Until the harness reports, or the timer fires.
-    Placed(#[allow(dead_code, reason = "dropping it stops the timer")] FuncTimer),
+    Placed(FuncTimer),
 }

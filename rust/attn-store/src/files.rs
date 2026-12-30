@@ -25,7 +25,10 @@ impl<'a> Files<'a> {
     }
 
     /// Opens on this thread the mirror that the writer made after the thread had started.
-    #[allow(clippy::disallowed_methods)]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "mirror operations run on the dedicated database thread"
+    )]
     pub(crate) fn see_mirror(&mut self) -> Result<()> {
         if self.open.mirror.is_none() && self.store.mirror.read().exists {
             let path = self.store.beside_home(MIRROR_DB_FILE_NAME);
@@ -37,7 +40,10 @@ impl<'a> Files<'a> {
     }
 
     /// For the writer's thread.
-    #[allow(clippy::disallowed_methods)]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "mirror operations run on the dedicated database thread"
+    )]
     pub(crate) fn ensure_mirror(&mut self) -> Result<&Connection> {
         if self.open.mirror.is_none() {
             let path = self.store.beside_home(MIRROR_DB_FILE_NAME);

@@ -16,7 +16,10 @@ use attnd_daemon::StartError;
 use attnd_state::daemon::Daemon;
 
 /// What the process exits with.
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "daemon startup runs before the async runtime starts"
+)]
 pub fn run_daemon() -> i32 {
     let mut signal = match daemonctl::take_startup_signal() {
         Ok(signal) => signal,

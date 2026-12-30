@@ -21,21 +21,30 @@ unsafe extern "C" {
 /// The port of this machine's kernel, given back when it is dropped.
 struct Host(libc::mach_port_t);
 
-#[allow(deprecated)]
+#[expect(
+    deprecated,
+    reason = "mach host, task, and timebase symbols are deprecated in libc"
+)]
 impl Host {
     fn new() -> Host {
         Host(unsafe { libc::mach_host_self() })
     }
 }
 
-#[allow(deprecated)]
+#[expect(
+    deprecated,
+    reason = "mach host, task, and timebase symbols are deprecated in libc"
+)]
 impl Drop for Host {
     fn drop(&mut self) {
         unsafe { mach_port_deallocate(libc::mach_task_self(), self.0) };
     }
 }
 
-#[allow(deprecated)]
+#[expect(
+    deprecated,
+    reason = "mach host, task, and timebase symbols are deprecated in libc"
+)]
 pub fn cpu(_: &Fs) -> Result<CpuTicks, String> {
     let host = Host::new();
     let (mut cpus, mut info, mut count) = (0, ptr::null_mut(), 0);
@@ -198,7 +207,10 @@ fn ticks(pid: i32) -> Result<(u64, u64), Option<i32>> {
 }
 
 /// Nanoseconds are ticks times the first over the second.
-#[allow(deprecated)]
+#[expect(
+    deprecated,
+    reason = "mach host, task, and timebase symbols are deprecated in libc"
+)]
 fn timebase() -> (u64, u64) {
     let mut base = libc::mach_timebase_info { numer: 0, denom: 0 };
     unsafe { libc::mach_timebase_info(&raw mut base) };

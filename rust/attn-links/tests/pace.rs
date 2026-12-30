@@ -1,11 +1,14 @@
 //! How a bridge shares a way whose speed and length are given: on the clock of the test, with nothing else on the machine to
 //! wait for. The clock stands from the start of each test and moves only when everything waits: tokio counts its timers in
 //! whole milliseconds from there, so a clock stopped later gives other times in each run.
-#![allow(
+#![expect(
     clippy::disallowed_methods,
-    clippy::disallowed_types,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
+#![expect(
     clippy::print_stdout,
-    clippy::print_stderr
+    clippy::print_stderr,
+    reason = "pace test prints benchmark and diagnostic output"
 )]
 
 mod way;

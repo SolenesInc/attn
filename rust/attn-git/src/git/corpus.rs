@@ -1,5 +1,8 @@
 //! Runs the scenarios of internal/git/testdata/corpus.jsonl on real repositories, against the answers recorded there. Each runs in a process of its own, because a scenario changes the environment.
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "corpus test runner drives real git processes directly"
+)]
 
 use std::collections::HashMap;
 use std::ffi::OsString;

@@ -5,7 +5,10 @@ use std::path::PathBuf;
 
 use sha2::{Digest, Sha256};
 
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "build script runs at compile time outside the daemon runtime"
+)]
 fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "macos") {
         return;

@@ -1,4 +1,7 @@
-#![allow(clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_types,
+    reason = "db wrapper owns its dedicated database threads and connections"
+)]
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -280,7 +283,10 @@ pub fn writing_copies<T, E: From<rusqlite::Error>>(
 }
 
 /// For a database that may belong to another build: it is read and never changed, as Go's CheckSchema reads one.
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "db wrapper owns its dedicated database threads and connections"
+)]
 pub fn connect_read_only(fs: &Fs, path: &Path) -> rusqlite::Result<Connection> {
     let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|err| naming_the_cause(fs, path, err))?;
@@ -303,7 +309,10 @@ fn naming_the_cause(fs: &Fs, path: &Path, err: rusqlite::Error) -> rusqlite::Err
 }
 
 /// For a database that no one has open and that may be of any build: nothing about it is set or changed.
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "db wrapper owns its dedicated database threads and connections"
+)]
 pub fn connect_as_it_is(_: &Fs, path: &Path) -> rusqlite::Result<Connection> {
     let conn = Connection::open(path)?;
     conn.busy_timeout(BUSY_TIMEOUT)?;
@@ -339,7 +348,10 @@ fn create_private(fs: &Fs, path: &Path) -> Result<(), PathError> {
     }
 }
 
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "db wrapper owns its dedicated database threads and connections"
+)]
 fn open_connection(
     fs: &Fs,
     path: &Path,
@@ -363,7 +375,10 @@ fn open_connection(
     Ok(conn)
 }
 
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "db wrapper owns its dedicated database threads and connections"
+)]
 fn serve(
     name: String,
     files: Serves,
@@ -439,7 +454,10 @@ impl Database {
             (0..readers)
                 .map(|_| {
                     let path = path.to_path_buf();
-                    #[allow(clippy::disallowed_methods)]
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "db wrapper owns its dedicated database threads and connections"
+                    )]
                     let open = move || {
                         files::here(|fs| connect_reader(fs, &path, home_setting))
                             .map(Connections::from)

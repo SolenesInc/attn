@@ -117,7 +117,10 @@ pub fn clear(fs: &Fs, dir: &Path) -> io::Result<()> {
     }
 }
 
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "panic hook writes synchronously outside the async runtime"
+)]
 fn write(record: &PathBuf, panicked: &PanickedJob) -> io::Result<()> {
     let staged = record.with_extension("json.new");
     files::here(|fs| {

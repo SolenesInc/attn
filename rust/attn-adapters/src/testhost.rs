@@ -1,5 +1,9 @@
 //! The daemon as a test's adapter sees it: it keeps terminals and sessions in memory, and records what it was asked.
-#![allow(unused_variables, clippy::unimplemented)]
+#![expect(
+    unused_variables,
+    clippy::unimplemented,
+    reason = "test host double stubs unexercised daemon methods"
+)]
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;

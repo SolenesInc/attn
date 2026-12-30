@@ -33,10 +33,9 @@ pub use delete::DeleteProfileFacts;
 pub(crate) use desktops::order_desktops;
 pub use moves::{LeafMove, LeafMoveRequest, SessionDesktopMove};
 pub use place::SessionPlacementRequest;
-#[allow(unused_imports)]
 pub(crate) use place::{
-    SessionTile, load_launch_desktop, open_session_profile_id, place_session_in_tree,
-    remove_session_placement, remove_session_tiles, require_terminal,
+    load_launch_desktop, open_session_profile_id, place_session_in_tree, remove_session_placement,
+    remove_session_tiles, require_terminal,
 };
 pub(crate) use rows::{
     delete_desktop, insert_desktop, load_desktop, load_live_profile, load_profile, new_desktop_id,

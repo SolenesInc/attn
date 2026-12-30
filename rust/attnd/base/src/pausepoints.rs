@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 pub const ENV_POINTS: &str = "ATTN_PAUSE_AT";
 
 pub const ENV_SOCKET: &str = "ATTN_PAUSE_SOCK";

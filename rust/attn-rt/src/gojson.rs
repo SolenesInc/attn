@@ -307,7 +307,10 @@ const STACK: usize = 128 << 20;
 
 /// What comes of a text's JSON value. None when the text is no JSON or Go refuses it. Deep values recurse on a stack of
 /// their own, because one that a thread has no room for ends the process. The caller waits for the thread of that stack.
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "spawns a dedicated thread with a larger stack for deep JSON"
+)]
 pub fn with_value<T: Send>(text: &str, work: impl FnOnce(Value) -> T + Send) -> Option<T> {
     let depth = depth(text);
     if depth > MAX_DEPTH {

@@ -1,6 +1,10 @@
 //! Faults that a test turns on and off in a running daemon.
 
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    reason = "test fault injection hook uses a dedicated blocking socket and thread"
+)]
 
 use std::collections::HashSet;
 use std::io::{BufRead, BufReader, Write};

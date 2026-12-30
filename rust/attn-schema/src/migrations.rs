@@ -238,7 +238,10 @@ fn recovered_history(fs: &Fs, path: &Path) -> Result<History> {
     history
 }
 
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "schema migration runs on the database worker thread"
+)]
 fn recover(_: &Fs, path: &Path) -> Result<Connection> {
     Ok(Connection::open_with_flags(
         path,
@@ -452,8 +455,12 @@ pub(crate) fn apply_pending(
 }
 
 #[cfg(test)]
-#[allow(clippy::disallowed_methods)]
 mod tests {
+    #![expect(
+        clippy::disallowed_methods,
+        reason = "test code exercises runtime and filesystem primitives directly"
+    )]
+
     use attn_rt::golang::valid_stamp;
 
     use super::*;

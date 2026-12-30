@@ -292,7 +292,6 @@ pub(crate) fn save_launch_setting(
 }
 
 /// Nothing while the old workspaces still wait for their launch desktops: `finish_launch_migration` gives one to each.
-#[allow(dead_code)]
 pub(crate) fn start_on_own_desktop(tx: &Connection, kind: &str, id: &str) -> Result<()> {
     let query = "SELECT launch_review_complete FROM profile_migration WHERE id = 1";
     match tx.value(query, [])? {
@@ -414,7 +413,6 @@ fn launch_item_desktop(at: &Arranging, profile: &Profile, kind: &str, id: &str) 
 }
 
 /// A desktop that attn made for the item goes by the item's name.
-#[allow(dead_code)]
 pub(crate) fn rename_ephemeral_launch_desktop(
     tx: &Connection,
     kind: &str,

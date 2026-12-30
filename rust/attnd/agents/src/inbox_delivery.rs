@@ -500,7 +500,10 @@ impl Daemon {
         started
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "signature carries all fields of the domain operation"
+    )]
     async fn open_member_for_mail(
         self: &Arc<Self>,
         to: &Address,

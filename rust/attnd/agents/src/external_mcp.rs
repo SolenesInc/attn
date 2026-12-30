@@ -78,7 +78,6 @@ impl Daemon {
         .await
     }
 
-    #[allow(clippy::result_large_err)]
     fn external_mcp_is_served(&self) -> Result<(), Response<HttpBody>> {
         if !self.on(&EXTERNAL_MCP_ENABLED) {
             let why = "external MCP is disabled";

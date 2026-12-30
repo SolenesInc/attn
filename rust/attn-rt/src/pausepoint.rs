@@ -1,4 +1,7 @@
-#![allow(clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_types,
+    reason = "test pausepoint hook connects over a blocking unix socket"
+)]
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};

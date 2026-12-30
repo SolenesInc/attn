@@ -130,7 +130,10 @@ pub async fn forget_instance_browser(instance: &str) -> Result<(), String> {
     Ok(())
 }
 
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "keychain operations run on a dedicated OS thread"
+)]
 async fn on_a_thread<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, Fault> + Send + 'static,
 ) -> Result<T, Fault> {

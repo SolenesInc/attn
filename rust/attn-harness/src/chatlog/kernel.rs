@@ -935,8 +935,12 @@ pub fn rows_in_session(fs: &Fs, dir: &str, chat: &str) -> Result<Option<KeptRows
 }
 
 #[cfg(test)]
-#[allow(clippy::disallowed_methods, clippy::print_stdout)]
 mod tests {
+    #![expect(
+        clippy::disallowed_methods,
+        reason = "test code exercises runtime and filesystem primitives directly"
+    )]
+
     use attn_rt::files::here;
     use attnx_storage_tests::{CASES, check_sql};
     use tempfile::TempDir;

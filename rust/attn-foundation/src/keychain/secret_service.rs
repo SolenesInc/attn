@@ -37,7 +37,10 @@ fn told(err: zbus::Error) -> String {
 }
 
 /// Called on the call's own thread. Only a local unix socket, so the secrets are never sent over a network. It never starts a bus.
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "secret service client runs on a dedicated blocking thread"
+)]
 fn bus_address() -> Result<String, String> {
     let mut address = config::env("DBUS_SESSION_BUS_ADDRESS");
     if address.is_empty() || address == "autolaunch:" {

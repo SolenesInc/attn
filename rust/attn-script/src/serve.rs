@@ -10,7 +10,10 @@ use crate::script::{Job, Message, decode_line, encode_line};
 const STACK: usize = 8 << 20; // The 8 MB that Go's threads have for C. A script may use 512 KB of it.
 
 /// The child's side of [`crate::run`]. The caller ends the process when it returns: a script may still run.
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "script child process runs outside the daemon runtime"
+)]
 pub fn serve(
     input: impl Read + Send + 'static,
     output: impl Write + Send + 'static,

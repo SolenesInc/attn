@@ -4,7 +4,10 @@ use attn_markdown::attndoc::{
     FallbackReason, ParseOutcome, canonical_text, parse_strict, parse_tolerant,
 };
 
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 fn read_golden(name: &str) -> String {
     let path = PathBuf::from(
         std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into()),

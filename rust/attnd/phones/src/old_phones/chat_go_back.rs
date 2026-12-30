@@ -1,4 +1,7 @@
-#![allow(deprecated)]
+#![expect(
+    deprecated,
+    reason = "compatibility handler for legacy phone API versions"
+)]
 
 use attn_links::homegateway::{HomeGatewayChatBringBack, HomeGatewayChatRows, SubmitPrompt};
 

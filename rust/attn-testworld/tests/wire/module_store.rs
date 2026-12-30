@@ -1,4 +1,7 @@
-#![allow(clippy::disallowed_methods)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use std::fs::{self, OpenOptions};
 use std::os::unix::fs::symlink;

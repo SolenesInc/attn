@@ -1,5 +1,13 @@
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
+#[expect(
+    dead_code,
+    reason = "shared test world includes helpers used by other integration tests"
+)]
 mod world;
 
 use std::fs;
@@ -27,7 +35,10 @@ struct Shell {
     _input: ChildStdin,
 }
 
-#[allow(clippy::zombie_processes)]
+#[expect(
+    clippy::zombie_processes,
+    reason = "test intentionally leaves child unwaited until reap verifies cleanup"
+)]
 fn shell(script: &str, own_group: bool, collected: bool) -> Shell {
     let mut command = Command::new("sh");
     command.args(["-c", script]);

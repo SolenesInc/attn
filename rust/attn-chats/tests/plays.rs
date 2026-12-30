@@ -2,7 +2,11 @@
 //!
 //! With ATTN_PLAY_RECORD set, a test records new values instead of comparing.
 
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 mod play;
 

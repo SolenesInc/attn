@@ -1,5 +1,8 @@
 //! Codex's answers, against the recorded ones.
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;

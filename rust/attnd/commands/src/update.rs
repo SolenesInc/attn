@@ -222,7 +222,10 @@ fn follow(client: &Client, mut run: UpdateRun) -> i32 {
     }
 }
 
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "CLI command sleeps in its own process outside the daemon runtime"
+)]
 fn wait_before_next_read() {
     std::thread::sleep(FOLLOW_INTERVAL);
 }

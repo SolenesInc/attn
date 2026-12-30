@@ -1,9 +1,12 @@
 //! Plays recorded scenarios of the shared app-server, and compares what the adapter then does.
-#![allow(
+#![expect(
     clippy::disallowed_methods,
-    clippy::disallowed_types,
+    reason = "test replay harness runs recorded scenarios directly"
+)]
+#![expect(
     unused_variables,
-    clippy::unimplemented
+    clippy::unimplemented,
+    reason = "replay host double stubs unexercised trait methods"
 )]
 
 use std::collections::{BTreeMap, HashMap, HashSet};

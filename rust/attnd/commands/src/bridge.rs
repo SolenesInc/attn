@@ -118,7 +118,10 @@ fn detach_from_ssh_session() {
 }
 
 /// On a thread that ends with the process: a read of stdin has no other end.
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "CLI command runs in its own process outside the daemon runtime"
+)]
 fn send_input(mut to: Conn) {
     std::thread::spawn(move || {
         let mut stdin =

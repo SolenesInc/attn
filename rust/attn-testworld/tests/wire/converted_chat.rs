@@ -1,4 +1,7 @@
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 #[path = "../../../attn-harness/tests/support/log_of_sessions.rs"]
 mod log_of_sessions;

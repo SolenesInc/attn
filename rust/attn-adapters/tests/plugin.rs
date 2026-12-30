@@ -1,5 +1,8 @@
 //! What attn asks of an agent that a plugin registered and makes of its answers, against testdata/plugin.json.
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 mod world;
 

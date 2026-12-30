@@ -61,7 +61,10 @@ pub(super) fn apply(tx: &Connection) -> Result<()> {
 		  )
 	"#,
     )?;
-    #[allow(clippy::disallowed_methods)]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "schema migration runs on the database worker thread"
+    )]
     attn_rt::files::here(|fs| backfill_by_notebook_root(tx, fs))?;
     tx.execute_batch(
         r#"

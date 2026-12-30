@@ -367,7 +367,10 @@ impl Daemon {
     }
 
     /// `restore` brings back an automation that was removed.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "signature carries all fields of the domain operation"
+    )]
     pub(super) async fn save_automation(
         self: &Arc<Self>,
         ctx: &CancelCtx,

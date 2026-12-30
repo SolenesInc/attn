@@ -68,7 +68,10 @@ pub fn child_arguments(_: i32) -> Vec<(i32, Vec<String>)> {
     Vec::new()
 }
 
-#[allow(clippy::unused_async)]
+#[expect(
+    clippy::unused_async,
+    reason = "matches the async signature of the macOS implementation"
+)]
 pub async fn web_content_split(
     _: &CancelCtx,
     _: &[i32],

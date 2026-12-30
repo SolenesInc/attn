@@ -1,5 +1,8 @@
 //! The branches of a chat that is kept in a kernel session.
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use std::path::Path;
 use std::sync::Arc;

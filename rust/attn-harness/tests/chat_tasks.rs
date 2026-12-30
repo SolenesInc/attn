@@ -1,5 +1,8 @@
 //! What a chat keeps of its agent's journal while steps fail, panic, or take the daemon with them.
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use std::fs;
 use std::path::Path;

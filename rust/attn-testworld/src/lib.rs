@@ -1,6 +1,6 @@
 //! A world in which a test runs the real daemon and reaches it only from outside: the app's WebSocket, the CLI's socket,
 //! the stepped clock, the stand-in agents and the fake PTY host.
-#![allow(
+#![expect(
     clippy::disallowed_methods,
     clippy::disallowed_types,
     clippy::print_stderr,

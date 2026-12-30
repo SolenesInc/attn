@@ -1,5 +1,8 @@
 //! What the corpus of internal/github cannot hold: the environment, the gh command, and requests that nobody waits for.
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use std::sync::Arc;
 

@@ -1,8 +1,11 @@
-#![allow(
+#![expect(
     clippy::disallowed_methods,
     clippy::disallowed_types,
+    reason = "test code exercises runtime, socket, and filesystem primitives directly"
+)]
+#![expect(
     clippy::print_stdout,
-    clippy::print_stderr
+    reason = "subprocess test role reports output over stdout"
 )]
 
 mod world;

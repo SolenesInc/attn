@@ -1,7 +1,10 @@
 //! Every case of the options sweep: the port starts the CLI with the argv and env that the SDK gave it and writes the same
 //! first lines, or refuses the options as the SDK did. scripts/sdk-parity records the cases from the SDK.
 
-#![allow(clippy::disallowed_methods)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use std::collections::BTreeMap;
 use std::fs;

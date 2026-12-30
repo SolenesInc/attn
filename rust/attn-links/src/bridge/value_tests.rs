@@ -1,6 +1,9 @@
 //! What the bridge answers, against recorded values.
 
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test helper reads fixture files directly"
+)]
 
 use attn_rt::files::here;
 use attnd_bridge_transport::KeyKind;

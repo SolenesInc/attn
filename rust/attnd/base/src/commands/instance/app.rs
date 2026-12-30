@@ -218,7 +218,7 @@ fn same_executable(a: &str, b: &str) -> bool {
 }
 
 /// Only for a command that runs nothing else meanwhile.
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "a command is a process of its own, without the daemon's clock"
 )]

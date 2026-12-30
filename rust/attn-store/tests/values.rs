@@ -1,5 +1,8 @@
 //! Plays recorded scenes on the store.
-#![allow(clippy::disallowed_methods)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 mod play;
 

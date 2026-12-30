@@ -30,7 +30,10 @@ pub struct Logger {
 }
 
 impl Logger {
-    #[allow(clippy::disallowed_methods)]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "Logger::open runs on a filesystem worker thread"
+    )]
     pub fn open(fs: &Fs, path: &str) -> Result<Logger, String> {
         filepath::mkdir_all(fs, &filepath::dir(path), 0o700).map_err(|err| err.to_string())?;
         let mut how = OpenOptions::new();

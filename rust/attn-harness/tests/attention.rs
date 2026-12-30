@@ -1,5 +1,4 @@
 //! Go's own tables of the attention rules, and how the supervisor falls back from one model to the next.
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::time::Duration;
 

@@ -1,5 +1,8 @@
 //! A process of its own, because the answer comes from its environment.
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use attn_asks::automation::machine_time_zone;
 use attn_rt::files;

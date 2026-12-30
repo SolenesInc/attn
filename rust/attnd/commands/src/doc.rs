@@ -65,7 +65,10 @@ fn watch(args: &[String]) -> ! {
 
 const RECONNECT_INTERVAL: Duration = Duration::from_millis(200);
 
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "CLI command sleeps in its own process outside the daemon runtime"
+)]
 fn wait_for_the_daemon() {
     std::thread::sleep(RECONNECT_INTERVAL);
 }

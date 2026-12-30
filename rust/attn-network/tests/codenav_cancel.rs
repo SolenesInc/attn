@@ -1,6 +1,9 @@
 //! Canceling a code-nav question while its document notification is queued must not desynchronize the language server.
 //! A test that arms a pausepoint needs a process of its own.
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use std::fs;
 use std::sync::Arc;

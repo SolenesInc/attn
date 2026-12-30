@@ -543,7 +543,10 @@ impl Store {
 
     /// Writes down that a look failed. The outage notice is put once for each outage, and returned when it is. The answer
     /// also says whether the failure reads differently from the one before.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "signature carries all fields of the domain operation"
+    )]
     pub async fn record_pull_request_watch_failure(
         &self,
         to: Address,

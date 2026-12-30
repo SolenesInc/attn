@@ -230,7 +230,10 @@ fn is_unrebindable_host(host: &str) -> bool {
 }
 
 /// Binds the address, or takes the listener for it that a test harness hands over in the file descriptor `inherited`.
-#[allow(clippy::disallowed_types)]
+#[expect(
+    clippy::disallowed_types,
+    reason = "takes an inherited std TcpListener before handing it to tokio"
+)]
 pub async fn listener(address: &str, inherited: &str) -> Result<TcpListener, String> {
     if inherited.is_empty() {
         return TcpListener::bind(address)

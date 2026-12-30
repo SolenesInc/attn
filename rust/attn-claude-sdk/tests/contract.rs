@@ -1,7 +1,10 @@
 //! Each dispatch table of the port holds one row per row of its kind in the SDK's manifest, under the family that the
 //! row's classification names. A release that adds an option, a method or a frame fails here until a table has it.
 
-#![allow(clippy::disallowed_methods)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;

@@ -49,7 +49,10 @@ pub struct Record {
     pub props: Option<String>,
 }
 
-#[allow(clippy::trivially_copy_pass_by_ref)]
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if passes a reference to the field"
+)]
 fn is_zero(bytes: &i64) -> bool {
     *bytes == 0
 }

@@ -1,5 +1,8 @@
 //! What manifests, values and store operations give, against recorded answers.
-#![allow(clippy::disallowed_methods)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use std::collections::BTreeMap;
 use std::os::unix::fs::MetadataExt as _;

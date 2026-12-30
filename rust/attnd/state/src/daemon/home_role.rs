@@ -6,10 +6,7 @@ use tokio::sync::Notify;
 pub enum State {
     /// This machine is an outpost, or the daemon is not started.
     Off,
-    Active(
-        CancelCtx,
-        #[allow(dead_code, reason = "dropping it ends the context")] CancelGuard,
-    ),
+    Active(CancelCtx, CancelGuard),
     Held,
     Yielded,
 }

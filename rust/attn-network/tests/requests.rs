@@ -1,5 +1,8 @@
 //! What the crate asks of servers over HTTP.
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use attn_foundation::http::Proxies;
 use attn_network::download::{self, Archive};

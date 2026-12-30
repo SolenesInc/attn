@@ -24,7 +24,10 @@ use attnd_state::documents::notebook_sync::state::NotebookState;
 
 /// Ends or undoes a move of the home that the daemon stopped in the middle of. For a thread that may block inside the
 /// runtime, before anything opens the store.
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "home move settles synchronously at daemon startup before the store opens"
+)]
 pub fn settle_home_move_at_start(
     fs: &Fs,
     data_root: &Path,
@@ -86,7 +89,10 @@ pub fn settle_home_move_at_start(
 
 /// Builds the new home's database again, now that nothing writes this machine's own any more, and puts the home's secrets
 /// into the keychain.
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "home move settles synchronously at daemon startup before the store opens"
+)]
 fn rebuild_moved_home(
     fs: &Fs,
     root: &str,

@@ -179,7 +179,6 @@ impl Shared {
     }
 
     /// Where Go holds MachineStore.mu for reading and not Store.mu.
-    #[allow(dead_code)]
     pub(crate) async fn machine_read<T: Send + 'static>(
         self: &Arc<Self>,
         work: impl FnOnce(&Files) -> Result<T> + Send + 'static,
@@ -236,7 +235,10 @@ impl Store {
                 .map(|_| {
                     let home = path.clone();
                     let machine = path.with_file_name(MACHINE_DB_FILE_NAME);
-                    #[allow(clippy::disallowed_methods)]
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "store initialization runs on the dedicated database thread"
+                    )]
                     let open = move || {
                         files::here(|fs| {
                             let reader = |path: &Path| db::connect_reader(fs, path, home_setting);

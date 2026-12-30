@@ -41,7 +41,10 @@ pub fn temp_dir() -> PathBuf {
 
 /// `run` that starts at once, also when nothing awaits it, as for what a `Drop` cleans up. A thread that is none of the
 /// runtime's may block, so there it runs in place.
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "files wrapper owns its dedicated filesystem threads and std::fs calls"
+)]
 pub fn start<T: Send + 'static>(
     work: impl FnOnce(&Fs) -> T + Send + 'static,
 ) -> impl Future<Output = T> + Send {
@@ -273,7 +276,10 @@ static HANDED: Condvar = Condvar::new();
 /// Starting a thread cost 0.37 ms of CPU, and a `seed show` started five (Linux, 12 threads, 2026-12-25).
 const REST: Duration = Duration::from_secs(10);
 
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "files wrapper owns its dedicated filesystem threads and std::fs calls"
+)]
 fn on_own_thread(work: impl FnOnce() + Send + 'static) {
     let mut work: Work = Box::new(work);
     {
@@ -315,7 +321,10 @@ pub fn here<T>(work: impl FnOnce(&Outside) -> T) -> T {
     work(&Outside(Fs(())))
 }
 
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "files wrapper owns its dedicated filesystem threads and std::fs calls"
+)]
 impl Fs {
     pub fn open(&self, how: &OpenOptions, path: impl AsRef<Path>) -> Result<File> {
         how.open(path)

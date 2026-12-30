@@ -1,4 +1,7 @@
-#![allow(clippy::unit_arg)]
+#![expect(
+    clippy::unit_arg,
+    reason = "replay helper passes unit return values generically to told()"
+)]
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;

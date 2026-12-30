@@ -197,7 +197,10 @@ fn delegation_failure_code(message: &str) -> &'static str {
 impl Store {
     /// The operation of this request id, and true when this call made it. A profile that is missing or deleted is
     /// refused.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "signature carries all fields of the domain operation"
+    )]
     pub async fn claim_delegation_operation_with_handover_snapshot(
         &self,
         request_id: &str,
@@ -354,7 +357,10 @@ impl Store {
             .await
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "signature carries all fields of the domain operation"
+    )]
     pub async fn record_delegation_resolution(
         &self,
         id: &str,
@@ -425,7 +431,10 @@ impl Store {
             .await
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "signature carries all fields of the domain operation"
+    )]
     pub async fn update_delegation_operation(
         &self,
         id: &str,

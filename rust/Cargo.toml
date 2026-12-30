@@ -6,12 +6,15 @@ exclude = ["attnd-linked", "cli"]
 [workspace.lints.rust]
 unused_must_use = "deny"
 unfulfilled_lint_expectations = "deny"
+unsafe_op_in_unsafe_fn = "deny"
 
 [workspace.lints.clippy]
 all = { level = "deny", priority = -1 }
 type_complexity = "allow"
 print_stdout = "deny"
 print_stderr = "deny"
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
 
 [profile.release]
 opt-level = 3

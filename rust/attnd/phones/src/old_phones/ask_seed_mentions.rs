@@ -1,4 +1,7 @@
-#![allow(deprecated)]
+#![expect(
+    deprecated,
+    reason = "compatibility handler for legacy phone API versions"
+)]
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 

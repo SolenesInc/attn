@@ -1,5 +1,8 @@
 //! What this crate answers, against the recorded answers of `testdata/values.json`.
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 #[path = "../answers/mod.rs"]
 mod answers;

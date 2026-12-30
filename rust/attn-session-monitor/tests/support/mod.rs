@@ -1,8 +1,15 @@
-#![allow(
+#![expect(
     clippy::disallowed_methods,
     clippy::disallowed_types,
+    reason = "test harness exercises runtime, socket, and filesystem primitives directly"
+)]
+#![expect(
+    dead_code,
+    reason = "shared test support includes helpers used only by some integration tests"
+)]
+#![expect(
     clippy::unimplemented,
-    dead_code
+    reason = "test double stubs unexercised trait methods"
 )]
 
 use std::io::{BufRead, BufReader, Write};

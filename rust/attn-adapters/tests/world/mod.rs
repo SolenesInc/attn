@@ -1,10 +1,17 @@
 //! What the adapters' tests control outside the crate: a daemon that says what it was told, a stand-in for the claude
 //! program, and the environment.
-#![allow(
-    dead_code,
+#![expect(
     clippy::disallowed_methods,
     clippy::disallowed_types,
-    clippy::unimplemented
+    reason = "test harness exercises runtime, socket, and filesystem primitives directly"
+)]
+#![expect(
+    dead_code,
+    reason = "shared test world includes helpers used only by some integration tests"
+)]
+#![expect(
+    clippy::unimplemented,
+    reason = "test host double stubs unexercised trait methods"
 )]
 
 pub mod clock;

@@ -1,7 +1,14 @@
 //! The port's side of an SDK parity run: it reads the run.json the node driver reads, drives the port through the
 //! scenario against the run's claude, and writes the same channel files.
 
-#![allow(clippy::disallowed_methods, clippy::print_stdout, clippy::print_stderr)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "standalone example binary runs outside the daemon runtime"
+)]
+#![expect(
+    clippy::print_stderr,
+    reason = "example binary reports errors to stderr"
+)]
 
 mod callbacks;
 mod driver;

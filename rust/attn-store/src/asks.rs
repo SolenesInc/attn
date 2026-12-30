@@ -614,7 +614,6 @@ impl Store {
             .await
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(crate) async fn reply_to_ask(
         &self,
         profile: &str,
@@ -636,7 +635,6 @@ impl Store {
     }
 
     /// A reply that the seed's log keeps as a note. The note, the reply and every event commit together.
-    #[allow(clippy::too_many_arguments)]
     pub(crate) async fn reply_to_ask_with_note(
         &self,
         profile: &str,

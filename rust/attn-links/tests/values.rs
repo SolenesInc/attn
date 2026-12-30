@@ -1,6 +1,9 @@
 //! What this crate answers, against recorded values.
 
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use std::collections::BTreeMap;
 use std::time::{Duration, UNIX_EPOCH};
@@ -225,7 +228,10 @@ fn again<T: DeserializeOwned + serde::Serialize>(text: &str) -> String {
 }
 
 #[test]
-#[allow(deprecated)]
+#[expect(
+    deprecated,
+    reason = "round-trip test covers deprecated home gateway message types"
+)]
 fn a_phones_messages_are_read_and_written_as_in_go() {
     let mut messages = values().messages;
     macro_rules! same {

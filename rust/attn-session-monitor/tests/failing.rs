@@ -1,5 +1,4 @@
 //! A session keeps why its newest run failed through each signal that is not of a newer run.
-#![allow(clippy::disallowed_methods)]
 
 use attn_session_monitor::*;
 use support::world::{Session, session};

@@ -45,7 +45,10 @@ pub(crate) fn halved(now: SystemTime, then: SystemTime, half_life: Duration) -> 
 }
 
 /// Go's math.Exp2 for what is not above zero. A score is stored, and the last digit of the system's exp2 differs.
-#[allow(clippy::excessive_precision)]
+#[expect(
+    clippy::excessive_precision,
+    reason = "matches Go math.Exp2 constant precision"
+)]
 fn exp2(x: f64) -> f64 {
     const LN2_HIGH: f64 = 6.93147180369123816490e-01;
     const LN2_LOW: f64 = 1.90821492927058770002e-10;

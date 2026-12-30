@@ -91,7 +91,6 @@ fn name_held(tx: &Connection, profile: &str, name: &str, except: &str) -> Result
     }
 }
 
-#[allow(dead_code)]
 pub(crate) fn remove_session_bot(
     tx: &Connection,
     session: &str,

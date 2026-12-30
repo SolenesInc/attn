@@ -1,5 +1,8 @@
 //! That each task of a chat is done by the harness that asked for it.
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use std::sync::Arc;
 

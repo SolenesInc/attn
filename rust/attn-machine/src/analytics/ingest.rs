@@ -31,7 +31,10 @@ pub struct Refusal {
     pub retry_after_s: i64,
 }
 
-#[allow(clippy::trivially_copy_pass_by_ref)]
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if passes a reference to the field"
+)]
 fn is_zero(seconds: &i64) -> bool {
     *seconds == 0
 }

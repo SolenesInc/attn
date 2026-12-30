@@ -22,7 +22,10 @@ fn spawn_task(life: &Lifetime, name: &str, work: impl Future<Output = ()> + Send
     if let Err(work) = life.go_or_hand_back(name, work)
         && let Ok(runtime) = tokio::runtime::Handle::try_current()
     {
-        #[allow(clippy::disallowed_methods)]
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "SDK driver spawns onto the caller-provided runtime"
+        )]
         runtime.spawn(work);
     }
 }

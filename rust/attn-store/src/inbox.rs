@@ -693,7 +693,10 @@ impl Store {
 
     /// Marks what a ring of the session shows. `typed` are the items that the ring types in, `opened` the address that
     /// the ring is for, and the answer the stamp that takes the ring back.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "signature carries all fields of the domain operation"
+    )]
     pub async fn ring_session(
         &self,
         session: &SessionID,

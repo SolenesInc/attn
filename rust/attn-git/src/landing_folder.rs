@@ -33,8 +33,12 @@ pub fn free_landing_folder(fs: &Fs, path: &str) -> Result<()> {
 }
 
 #[cfg(test)]
-#[allow(clippy::disallowed_methods)]
 mod tests {
+    #![expect(
+        clippy::disallowed_methods,
+        reason = "test code exercises runtime and filesystem primitives directly"
+    )]
+
     use attn_rt::files;
 
     use super::*;

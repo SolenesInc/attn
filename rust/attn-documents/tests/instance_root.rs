@@ -3,7 +3,10 @@ use attn_foundation::config;
 use attn_rt::files::here;
 
 #[test]
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 fn the_default_notebook_lies_inside_a_temporary_data_folder_and_beside_an_instances_own() {
     let temporary = tempfile::tempdir().unwrap();
     let temporary = temporary.path().to_str().unwrap();

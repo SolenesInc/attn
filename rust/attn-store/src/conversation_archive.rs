@@ -336,8 +336,12 @@ impl Packing<'_> {
 }
 
 #[cfg(test)]
-#[allow(clippy::disallowed_methods)]
 mod tests {
+    #![expect(
+        clippy::disallowed_methods,
+        reason = "test code exercises runtime and filesystem primitives directly"
+    )]
+
     use std::time::{Duration, UNIX_EPOCH};
 
     use attn_rt::files::here;

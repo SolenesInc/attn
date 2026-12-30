@@ -324,7 +324,6 @@ impl Store {
 
     /// Posts the wake of the wait that was set at `set_at`, or rings it again. False when there is nothing to do:
     /// that wait is over, or its wake is there.
-    #[allow(clippy::too_many_arguments)]
     pub async fn post_wait_wake(
         &self,
         item: Item,

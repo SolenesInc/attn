@@ -1,5 +1,8 @@
 //! Alone in its file, because it changes the environment of the process.
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use std::fs;
 

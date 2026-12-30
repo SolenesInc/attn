@@ -1,6 +1,9 @@
 //! Replays what the monitors of the Go daemon were told in its wire tests (testdata/recorded.json), against the answers
 //! that daemon gave (testdata/replayed.json).
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::io::Write;
@@ -1199,7 +1202,10 @@ impl ReplayedAdapter {
     }
 }
 
-#[allow(clippy::unimplemented)]
+#[expect(
+    clippy::unimplemented,
+    reason = "replay adapter double stubs trait methods never called during replay"
+)]
 impl Adapter for ReplayedAdapter {
     fn facts(&self) -> AdapterFacts {
         AdapterFacts {

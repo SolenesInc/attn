@@ -1,5 +1,8 @@
 //! What the values from Go cannot show of the job queue's store: the lock of its one runner, and a job as the runner has it.
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 mod play;
 

@@ -173,7 +173,10 @@ impl ProfileStore {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "signature carries all fields of the domain operation"
+    )]
     pub async fn upsert_automation_definition_with_launch(
         &self,
         id: i64,

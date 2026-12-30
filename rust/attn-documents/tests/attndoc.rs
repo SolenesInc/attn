@@ -200,7 +200,10 @@ fn every_edit_is_as_go_makes_it() {
     )
     .join("../../internal/attndoc/testdata/edit-vectors.json");
     let vectors: Vec<Vector> = {
-        #[allow(clippy::disallowed_methods)]
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "test code exercises runtime and filesystem primitives directly"
+        )]
         let text = std::fs::read_to_string(path).expect("Go's vectors are there");
         serde_json::from_str(&text).expect("Go's vectors parse")
     };

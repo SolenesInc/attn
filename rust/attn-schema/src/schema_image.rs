@@ -211,8 +211,12 @@ fn stamp_identity(conn: &Connection, identity: &Identity) -> Result<()> {
 }
 
 #[cfg(test)]
-#[allow(clippy::disallowed_methods)]
 mod tests {
+    #![expect(
+        clippy::disallowed_methods,
+        reason = "test code exercises runtime and filesystem primitives directly"
+    )]
+
     use super::*;
 
     #[test]

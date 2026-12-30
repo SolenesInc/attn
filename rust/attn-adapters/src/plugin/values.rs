@@ -108,7 +108,10 @@ fn rebuildable(fs: &Fs, root: &str, question: &str) -> String {
 }
 
 #[test]
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 fn plugins_are_read_as_go_reads_them() {
     let mut go: BTreeMap<String, Answers> =
         serde_json::from_str(include_str!("../../testdata/plugins.json")).unwrap();

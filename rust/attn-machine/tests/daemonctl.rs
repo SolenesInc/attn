@@ -1,10 +1,13 @@
 //! Starts and stops through processes of their own: this test binary runs again as each of them, in a home that is a
 //! temporary folder. Nothing here starts a daemon; a script takes its place.
-#![allow(
+#![expect(
     clippy::disallowed_methods,
     clippy::disallowed_types,
+    reason = "test code exercises runtime, socket, and filesystem primitives directly"
+)]
+#![expect(
     clippy::print_stdout,
-    clippy::print_stderr
+    reason = "subprocess test role reports results to parent over stdout"
 )]
 
 use std::fs::{self, OpenOptions};

@@ -602,7 +602,6 @@ impl AllProfilesStore<'_> {
         self.0.reorder_desktop(id, previous_id, next_id).await
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub async fn reply_to_ask(
         self,
         profile: &str,
@@ -617,7 +616,6 @@ impl AllProfilesStore<'_> {
             .await
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub async fn reply_to_ask_with_note(
         self,
         profile: &str,
@@ -966,7 +964,10 @@ impl AllProfilesStore<'_> {
         self.0.update_session_label(id, label, facts).await
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "signature carries all fields of the domain operation"
+    )]
     pub async fn upsert_automation_definition_with_launch(
         self,
         id: i64,

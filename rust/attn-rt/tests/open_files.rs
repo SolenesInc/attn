@@ -1,4 +1,11 @@
-#![allow(clippy::disallowed_methods, clippy::print_stdout, clippy::print_stderr)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
+#![expect(
+    clippy::print_stdout,
+    reason = "custom harness test prints test status to stdout"
+)]
 
 use std::io::Read;
 use std::os::fd::AsRawFd;

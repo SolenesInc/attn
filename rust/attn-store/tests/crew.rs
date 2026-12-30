@@ -1,5 +1,4 @@
 //! What the values from Go cannot show of the crew's files: what a hook that refuses leaves behind.
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 mod play;
 

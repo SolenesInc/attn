@@ -11,7 +11,10 @@ fn nested(levels: usize) -> String {
 }
 
 #[test]
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 fn a_deeply_nested_value_is_written_on_a_small_stack() {
     let written = std::thread::Builder::new()
         .stack_size(128 << 10)

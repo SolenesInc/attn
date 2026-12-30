@@ -742,7 +742,10 @@ impl Store {
 
     /// An `id` of 0 makes a new definition. An empty `changed_fact` appends no
     /// event.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "signature carries all fields of the domain operation"
+    )]
     pub(crate) async fn upsert_automation_definition_with_launch(
         &self,
         id: i64,
@@ -1143,7 +1146,10 @@ impl Store {
     }
 
     /// The run of this request, and whether this call made it.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "signature carries all fields of the domain operation"
+    )]
     pub async fn claim_manual_automation_run(
         &self,
         definition_id: i64,
@@ -1190,7 +1196,10 @@ impl Store {
     }
 
     /// The run of this occurrence, and whether this call made it. An empty `continuity_key` binds no thread.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "signature carries all fields of the domain operation"
+    )]
     pub async fn claim_scheduled_automation_run(
         &self,
         definition_id: i64,
@@ -1433,7 +1442,10 @@ impl Store {
 
     /// The run of this review cycle, and whether this call made it. None, without an error, for an observation from
     /// before the definition's last fence.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "signature carries all fields of the domain operation"
+    )]
     pub async fn claim_github_review_automation_run(
         &self,
         definition_id: i64,
@@ -1849,7 +1861,10 @@ impl Store {
             .await
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "signature carries all fields of the domain operation"
+    )]
     pub async fn mark_automation_run_failed(
         &self,
         id: &str,

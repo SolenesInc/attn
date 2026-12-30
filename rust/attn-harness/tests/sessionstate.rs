@@ -1,5 +1,4 @@
 //! Go's own tables of what a session's evidence says of its state.
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::time::{Duration, SystemTime};
 

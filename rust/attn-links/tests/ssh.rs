@@ -1,5 +1,3 @@
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
-
 use attn_links::outpostssh::Client;
 use attn_rt::{CancelCtx, Lifetime};
 use attn_test_programs::write_program;

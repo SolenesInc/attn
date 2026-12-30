@@ -1,5 +1,4 @@
 //! Requests to GitHub that end before their answer.
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 use std::sync::Arc;
 

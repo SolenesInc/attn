@@ -1,5 +1,4 @@
 //! A save that fails, or whose view is never shown, is let go of and tried again.
-#![allow(clippy::disallowed_methods)]
 
 use attn_session_monitor::*;
 use support::world::{HUB, Session, session};

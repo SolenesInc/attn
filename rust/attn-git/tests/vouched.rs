@@ -1,6 +1,9 @@
 //! What a corpus that Macs run cannot hold: a folder whose name is not UTF-8.
 #![cfg(target_os = "linux")]
-#![allow(clippy::disallowed_methods)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::symlink;

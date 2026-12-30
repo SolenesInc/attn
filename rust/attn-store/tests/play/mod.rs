@@ -1,5 +1,12 @@
 //! Replays recorded calls on the crate's store, and answers in the shape of the recorded answers.
-#![allow(clippy::disallowed_methods, dead_code)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test replay exercises filesystem and runtime primitives directly"
+)]
+#![expect(
+    dead_code,
+    reason = "shared store replay module includes helpers used only by some test targets"
+)]
 
 mod activity;
 mod asks;

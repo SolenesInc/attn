@@ -1,6 +1,14 @@
 //! Runs each case recorded in internal/script/testdata/corpus.jsonl, and the promises that a corpus
 //! cannot hold. The script's child is this same program, so the tests have a main of their own.
-#![allow(clippy::disallowed_methods, clippy::print_stdout, clippy::print_stderr)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
+#![expect(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    reason = "corpus test reports case output and diagnostics"
+)]
 
 use std::io::{BufRead, BufReader, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};

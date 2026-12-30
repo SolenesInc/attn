@@ -23,7 +23,10 @@ struct Printed {
     answer: [Value; 2],
 }
 
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 fn attnd_bin() -> std::path::PathBuf {
     if let Some(path) = std::env::var_os("CARGO_BIN_EXE_attnd").filter(|path| !path.is_empty()) {
         return std::path::PathBuf::from(path);
@@ -42,7 +45,10 @@ fn attnd_bin() -> std::path::PathBuf {
     std::path::PathBuf::from(env!("CARGO_BIN_EXE_attnd"))
 }
 
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 fn registered(printed: &BTreeMap<String, Printed>) -> Registered {
     let written = printed.iter().map(|(cmd, Printed { call, answer })| {
         let written = serde_json::json!({"call": call, "answer": answer});

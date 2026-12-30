@@ -1,6 +1,9 @@
 //! What holds for a folder whatever the migrations are.
 
-#![allow(clippy::disallowed_methods)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use std::collections::HashSet;
 use std::path::Path;

@@ -1,5 +1,9 @@
 //! What a process of its own does: the test binary runs again as that process.
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use std::collections::BTreeMap;
 use std::fs;

@@ -1,4 +1,7 @@
-#![allow(clippy::disallowed_methods)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use std::os::unix::process::ExitStatusExt;
 use std::path::Path;

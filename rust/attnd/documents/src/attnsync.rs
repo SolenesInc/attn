@@ -21,7 +21,7 @@ use parking_lot::Mutex;
 use tokio::io::{AsyncRead, AsyncWrite, ReadHalf, WriteHalf};
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
-#[allow(
+#[expect(
     clippy::disallowed_types,
     reason = "the engine wants one, and a task on the Lifetime waits for it"
 )]

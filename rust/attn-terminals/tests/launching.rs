@@ -1,4 +1,7 @@
-#![allow(clippy::disallowed_methods)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use attn_rt::files;
 use attn_terminals::pty::{Machine, SpawnOptions, prepare_launch};

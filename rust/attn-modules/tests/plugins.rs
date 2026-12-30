@@ -22,7 +22,10 @@ use base64::engine::general_purpose::STANDARD;
 use regex::Regex;
 use serde_json::{Value, json};
 
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 fn values(name: &str) -> Value {
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR")
         .unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string());
@@ -365,7 +368,10 @@ fn default_install_options() -> InstallOptions {
     }
 }
 
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 async fn differences(scenario: &Value) -> Vec<String> {
     let temp = tempfile::tempdir().expect("a folder");
     let real = files::here(|fs| fs.canonicalize(temp.path()).expect("the folder"));
@@ -435,7 +441,10 @@ fn git_sources_and_install_names_are_told_apart_as_go_tells_them() {
     }
 }
 
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 fn manifest_refusal(manifest: String) -> String {
     let temp = tempfile::tempdir().expect("a folder");
     let path = format!("{}/attn-plugin.toml", temp.path().display());
@@ -497,7 +506,6 @@ async fn an_archive_with_a_sparse_entry_is_refused() {
     );
 }
 
-#[allow(clippy::disallowed_methods)]
 fn gzipped(tarred: tar::Builder<Vec<u8>>) -> Vec<u8> {
     let tarred = tarred.into_inner().expect("a tar");
     let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
@@ -534,7 +542,10 @@ fn one_entry(name: &[u8]) -> Vec<u8> {
 
 #[cfg(target_os = "linux")]
 #[test]
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 fn an_installed_folder_named_in_other_bytes_than_utf8_is_reported() {
     let temp = tempfile::tempdir().expect("a folder");
     let root = temp.path().to_string_lossy().into_owned();
@@ -583,7 +594,10 @@ async fn an_archive_path_of_any_depth_is_refused_as_too_long() {
 }
 
 #[test]
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 fn a_replacement_that_its_caller_left_is_rolled_back() {
     let temp = tempfile::tempdir().expect("a folder");
     let root = temp.path().to_string_lossy().into_owned();
@@ -672,7 +686,10 @@ fn a_replacement_that_its_caller_left_is_rolled_back() {
     }
 }
 
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 fn make_fifo(path: &str) {
     let made = std::process::Command::new("mkfifo")
         .arg(path)
@@ -690,7 +707,10 @@ impl Wake for Signal {
 }
 
 #[test]
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 fn a_linked_folder_that_never_answers_holds_up_no_stop() {
     let temp = tempfile::tempdir().expect("a folder");
     let root = temp.path().to_string_lossy().into_owned();

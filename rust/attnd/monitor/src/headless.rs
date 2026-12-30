@@ -84,7 +84,10 @@ impl Daemon {
         })
     }
 
-    #[expect(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "signature carries all fields of the domain operation"
+    )]
     pub(super) async fn model_call(
         &self,
         task: Task,

@@ -1,5 +1,8 @@
 //! How the chats of a chat log, which had them all in one SQL database, get to a session each.
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use std::collections::BTreeMap;
 use std::fs;

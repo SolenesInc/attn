@@ -33,7 +33,10 @@ struct Launcher {
 }
 
 impl Launcher {
-    #[allow(clippy::disallowed_methods)]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "process wrapper owns process spawning and launcher checks"
+    )]
     fn this() -> std::io::Result<Launcher> {
         let path = match cfg!(target_os = "linux") {
             true => PathBuf::from("/proc/self/exe"),
@@ -44,7 +47,10 @@ impl Launcher {
         Ok(Launcher { path, file })
     }
 
-    #[allow(clippy::disallowed_methods)]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "process wrapper owns process spawning and launcher checks"
+    )]
     fn is_there(&self) -> bool {
         cfg!(target_os = "linux")
             || std::fs::metadata(&self.path)
@@ -136,7 +142,10 @@ impl DerefMut for StdCommand {
 }
 
 impl StdCommand {
-    #[allow(clippy::disallowed_methods)]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "process wrapper owns process spawning and launcher checks"
+    )]
     pub fn spawn(mut self) -> std::io::Result<std::process::Child> {
         start(
             &mut self.inner,
@@ -231,7 +240,6 @@ pub fn std_command(program: impl AsRef<OsStr>) -> StdCommand {
     StdCommand { inner, start }
 }
 
-#[allow(clippy::disallowed_methods)]
 fn prepared(program: &OsStr) -> (std::process::Command, Start) {
     let mut start = Start {
         launched: false,
@@ -286,7 +294,10 @@ fn settle(soft: Option<libc::rlim_t>) {
 /// The launcher's side of [command]: when main runs as the launcher, it sets the soft limit it was given, enters the
 /// program's folder and becomes the program, or reports why it could not. From then on this program can be a launcher. Call it first in main, before
 /// anything opens a file or reads the environment.
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "process wrapper owns process spawning and launcher checks"
+)]
 pub fn launch_if_asked() {
     let mut args = std::env::args_os();
     let arg0 = args.next().unwrap_or_default();
@@ -344,7 +355,10 @@ pub fn hold_starts() -> impl Drop {
 
 /// Looks at the folder and the program of a process that no launcher starts, so that a disk which does not answer holds up
 /// this thread and not the start that follows under the lock.
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "process wrapper owns process spawning and launcher checks"
+)]
 fn wait_for_the_disk(command: &std::process::Command) {
     let dir = command.get_current_dir().unwrap_or(Path::new(""));
     let _ = std::fs::metadata(dir);
@@ -426,7 +440,10 @@ struct HandedOver {
 }
 
 impl Drop for HandedOver {
-    #[allow(clippy::disallowed_methods)]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "process wrapper owns process spawning and launcher checks"
+    )]
     fn drop(&mut self) {
         let Some(mut child) = self.child.take() else {
             return;
@@ -447,7 +464,7 @@ fn leads_a_group(process: u32) -> bool {
 
 /// Starts a process on a thread that nothing else needs: the program and its folder can lie on a disk that never answers. A
 /// process that starts after the limit is killed, because nobody holds it.
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "it is where processes start, and it limits them"
 )]
@@ -530,7 +547,7 @@ pub async fn reap_group(leader: &mut Child) -> std::io::Result<ExitStatus> {
 }
 
 /// Kills a group until it has no member. Its leader may have ended, as long as a member still holds the group's number.
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "it limits the end of processes, also after a stop"
 )]

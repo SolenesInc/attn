@@ -1,5 +1,8 @@
 //! What a corpus of answers cannot hold: when a git process ends that its caller no longer wants.
-#![allow(clippy::disallowed_methods)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use std::io::{ErrorKind, Write};
 use std::path::Path;

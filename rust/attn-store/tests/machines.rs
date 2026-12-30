@@ -1,6 +1,10 @@
 //! What the values from Go cannot show: a keychain. The calls that reach a keychain run in a process of its own, whose
 //! environment names one of the test's.
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 mod play;
 

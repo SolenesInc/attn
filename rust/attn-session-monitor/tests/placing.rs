@@ -1,5 +1,8 @@
 //! What an await inside a placement lets happen, where Go holds a lock instead.
-#![allow(clippy::disallowed_methods)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use std::future::poll_fn;
 use std::sync::Arc;

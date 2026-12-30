@@ -1,7 +1,10 @@
 //! A disk can say only at the close of a file that it could not keep it. This program has a close(2) of its own that says so
 //! for files in a folder named "full".
 #![cfg(target_os = "linux")]
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use std::path::Path;
 use std::sync::atomic::{AtomicI32, Ordering};

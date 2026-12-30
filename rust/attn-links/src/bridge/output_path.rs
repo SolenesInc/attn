@@ -62,18 +62,29 @@ impl Default for OutputPath {
 }
 
 /// The nanoseconds that bytes take at a rate.
-#[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "pacing math matches Go float64 arithmetic on bounded byte counts and positive rates"
+)]
 fn takes(bytes: i64, rate: f64) -> i64 {
     (bytes as f64 / rate * SECOND) as i64
 }
 
-#[allow(clippy::cast_precision_loss)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "splits whole and fractional seconds to match Go Duration::Seconds float64 precision"
+)]
 fn seconds(nanos: i64) -> f64 {
     let (whole, rest) = (nanos / 1_000_000_000, nanos % 1_000_000_000);
     whole as f64 + rest as f64 / SECOND
 }
 
-#[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "rate and delay math matches Go float64 arithmetic on bounded ack counts and nanosecond deltas"
+)]
 impl OutputPath {
     pub fn sent(&mut self, sent: &mut Sent, n: i64, now: i64) {
         sent.push_back((n, now));

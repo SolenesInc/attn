@@ -1,5 +1,9 @@
 //! What the values from Go cannot show: threads, wakes, and files that the store writes.
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 mod play;
 

@@ -1,5 +1,8 @@
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
-#[allow(clippy::disallowed_types)]
+#[expect(
+    clippy::disallowed_types,
+    reason = "binds a std UnixListener atomically before handoff to tokio"
+)]
 use std::os::unix::net::UnixListener;
 
 use attn_rt::files::Fs;
@@ -56,7 +59,10 @@ pub fn ensure_private_dir(fs: &Fs, dir: &str) -> Result<(), String> {
 
 /// A listener at the path, which a caller finds either as the last one or as this one, never missing. It does not block,
 /// so a runtime can take it with UnixListener::from_std.
-#[allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#[expect(
+    clippy::disallowed_types,
+    reason = "binds a std UnixListener atomically before handoff to tokio"
+)]
 pub fn listen_atomically(fs: &Fs, path: &str) -> Result<UnixListener, String> {
     let staging = format!("{path}.listen");
     let _ = fs.remove_file(&staging);

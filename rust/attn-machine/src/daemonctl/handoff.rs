@@ -79,7 +79,10 @@ impl StartupSignal {
 }
 
 /// Ends the process once the test process that started it is gone. Call it before the process has threads.
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test handoff watcher uses a dedicated thread before runtime shutdown"
+)]
 pub fn exit_when_harness_goes() -> Result<(), String> {
     let lifeline = take_fd(HARNESS_LIFELINE_FD_ENV);
     let lifeline = lifeline.map_err(|raw| format!("invalid {HARNESS_LIFELINE_FD_ENV} {raw}"))?;

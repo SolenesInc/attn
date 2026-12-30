@@ -1,7 +1,11 @@
 //! Replays what Go left behind of each update, build, install and check, with the same tools, pages and files, and with
 //! each step broken in the same way.
 
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use std::collections::BTreeMap;
 use std::fs;

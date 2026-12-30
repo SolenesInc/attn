@@ -38,7 +38,10 @@ pub(super) fn apply(tx: &Connection, log: Log<'_>) -> Result<()> {
         |row| scan::text(row, 0),
     )
     .context(|| "find the database file".to_string())?;
-    #[allow(clippy::disallowed_methods)]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "schema migration runs on the database worker thread"
+    )]
     attn_rt::files::here(|fs| remove_view_folders(fs, &database.lossy(), log));
     Ok(())
 }

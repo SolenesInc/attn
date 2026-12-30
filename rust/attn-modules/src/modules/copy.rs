@@ -126,7 +126,10 @@ impl Store {
     /// Checks a copy's files atomically and commits them as the running version with `origin`.
     /// Reuses an existing version only when both content hash and `origin` match.
     /// The turns of one module must not overlap.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "signature carries all fields of the domain operation"
+    )]
     pub fn commit(
         &self,
         fs: &Fs,

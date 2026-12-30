@@ -352,7 +352,10 @@ impl Daemon {
             at: self.clock.wall(),
         };
         // The store runs it on the writer's own thread.
-        #[allow(clippy::disallowed_methods)]
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "store callback runs on the database writer thread"
+        )]
         let keeping = move |id: &str| {
             let kept = files::here(|fs| keep(fs, id, &sha, &body));
             kept.map_err(|err| StoreError::from(err.to_string()))

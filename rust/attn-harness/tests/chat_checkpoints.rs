@@ -1,5 +1,8 @@
 //! What waits while the disk takes in the log of a chat, and that the log begins again after it.
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use std::fs;
 use std::path::PathBuf;
@@ -41,7 +44,11 @@ static PAUSES: LazyLock<(TempDir, Mutex<()>)> = LazyLock::new(|| {
 });
 
 /// Holds each checkpoint of the process once it has moved its pages, for one test at a time.
-struct Checkpoints(UnixListener, #[expect(dead_code)] MutexGuard<'static, ()>);
+struct Checkpoints(
+    UnixListener,
+    #[expect(dead_code, reason = "field held for drop side effects in test")]
+    MutexGuard<'static, ()>,
+);
 
 impl Checkpoints {
     async fn held() -> Checkpoints {

@@ -1,4 +1,7 @@
-#![allow(clippy::disallowed_methods)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "build script runs at compile time outside the daemon runtime"
+)]
 
 use std::fmt::Write;
 use std::path::Path;

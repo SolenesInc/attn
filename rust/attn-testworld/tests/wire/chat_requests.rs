@@ -1655,7 +1655,10 @@ fn concurrent_duplicate_switch_ids_wait_on_picking_and_return_stored_outcome() {
 }
 
 #[test]
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 fn non_chat_terminal_commands_do_not_open_chat_log() {
     let mut w = World::new(&[]);
     let app = w.app();

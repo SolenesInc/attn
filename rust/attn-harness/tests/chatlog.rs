@@ -1,5 +1,8 @@
 //! What a chat from a build before reads as, and what a chat's readers wait for.
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use std::fs;
 use std::path::Path;

@@ -1,5 +1,8 @@
 //! The keychain that a test serves over HTTP, on its own machine.
-#![allow(clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_types,
+    reason = "test HTTP keychain client uses blocking TcpStream on a test thread"
+)]
 
 use std::io::{Read, Write};
 use std::net::TcpStream;

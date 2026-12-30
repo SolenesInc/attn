@@ -1,5 +1,8 @@
 //! The one way a Rust test writes a program that it, or what it starts, then runs. `make lint-harness` refuses others.
-#![allow(clippy::disallowed_methods)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test helper writes executable test programs directly"
+)]
 
 use std::fs::Permissions;
 use std::io::Write;

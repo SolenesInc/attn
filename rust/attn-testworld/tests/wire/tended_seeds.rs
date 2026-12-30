@@ -1,5 +1,3 @@
-#![allow(clippy::disallowed_methods)]
-
 use attn_protocol::{
     AgentListResult, AgentPeekResult, CrewStartResult, ListResult, SeedPlantResult, TendedSeed,
 };

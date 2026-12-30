@@ -1,5 +1,13 @@
-#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
+#[expect(
+    dead_code,
+    reason = "shared test world includes helpers used by other integration tests"
+)]
 mod world;
 
 use std::os::unix::fs::PermissionsExt;

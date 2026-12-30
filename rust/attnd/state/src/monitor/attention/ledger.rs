@@ -41,18 +41,15 @@ pub type EntryId = u64;
 
 pub struct Armed {
     pub id: EntryId,
-    #[allow(dead_code, reason = "dropping it stops the timer")]
     pub timer: FuncTimer,
 }
 
 pub struct ReadRest {
-    #[allow(dead_code, reason = "dropping it stops the timer")]
     pub timer: FuncTimer,
     pub due: SystemTime,
 }
 
 pub struct ElapsedCheckpoint {
-    #[allow(dead_code, reason = "dropping it stops the timer")]
     pub timer: FuncTimer,
     pub due: SystemTime,
     pub silent: Option<SystemTime>,

@@ -1,5 +1,4 @@
 //! A fresh session that is offered two conversations before the first is settled goes on in the first alone.
-#![allow(clippy::disallowed_methods)]
 
 use std::sync::Arc;
 

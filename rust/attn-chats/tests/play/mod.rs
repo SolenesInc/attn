@@ -2,7 +2,10 @@
 //! says, a clock that the play moves, and the sessions of its chats on disk. After each step a play notes what the program read, what
 //! the daemon was told, and which rows changed.
 
-#![allow(clippy::print_stderr)]
+#![expect(
+    clippy::print_stderr,
+    reason = "play runner prints replay progress and failures to stderr"
+)]
 
 pub mod accounts;
 pub mod attnx;

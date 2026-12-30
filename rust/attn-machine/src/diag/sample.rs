@@ -60,7 +60,6 @@ pub fn cpu_time() -> Duration {
 
 /// In use and free, in the C library's allocator.
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
-#[allow(deprecated)]
 fn c_heap() -> (u64, u64) {
     let info = unsafe { libc::mallinfo() };
     let bytes = |count: libc::c_int| u64::from(count.cast_unsigned());

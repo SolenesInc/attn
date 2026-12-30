@@ -46,7 +46,10 @@ impl fmt::Display for ClientError {
 }
 
 /// A socket that blocks its thread, for a command. The daemon's threads must not wait.
-#[allow(clippy::disallowed_types)]
+#[expect(
+    clippy::disallowed_types,
+    reason = "CLI command uses a blocking unix socket outside the daemon runtime"
+)]
 pub type Conn = std::os::unix::net::UnixStream;
 
 pub type Result<T, E = ClientError> = std::result::Result<T, E>;

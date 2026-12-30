@@ -16,7 +16,10 @@ use attn_rt::{CancelCtx, files};
 
 /// Files on the calling thread, which is this program's first and may wait for a disk. Work inside a runtime that also has
 /// something else to do calls attn_rt::files::run.
-#[allow(clippy::disallowed_methods)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "CLI command runs synchronously outside the daemon runtime"
+)]
 pub fn disk<T>(work: impl FnOnce(&Outside) -> T) -> T {
     files::here(work)
 }

@@ -357,7 +357,10 @@ impl ParkingFolder {
 }
 
 impl Drop for ParkingFolder {
-    #[allow(clippy::disallowed_methods)]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "Drop cleans up the temp parking folder synchronously"
+    )]
     fn drop(&mut self) {
         if let Some(path) = self.0.take() {
             let _ = files::here(|fs| fs.remove_dir_all(path));

@@ -1,4 +1,7 @@
-#![allow(clippy::disallowed_types)]
+#![expect(
+    clippy::disallowed_types,
+    reason = "Lifetime owns the underlying task tracker and spawn calls"
+)]
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -55,7 +58,10 @@ impl Drop for Held {
 
 impl Lifetime {
     /// Call it on a runtime thread. Every other method works on any thread, such as the database's.
-    #[allow(clippy::new_without_default)]
+    #[expect(
+        clippy::new_without_default,
+        reason = "constructor requires explicit runtime context"
+    )]
     pub fn new() -> Lifetime {
         Lifetime::beside(None)
     }
@@ -112,7 +118,10 @@ impl Lifetime {
     }
 
     /// Go's `if !life.Go(name, fn) { fn() }`: a refused future comes back unstarted, for the caller to await in place.
-    #[allow(clippy::disallowed_methods)]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "Lifetime owns the underlying task tracker and spawn calls"
+    )]
     pub fn go_or_hand_back<F: Future<Output = ()> + Send + 'static>(
         &self,
         name: &str,

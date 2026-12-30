@@ -1,5 +1,8 @@
 //! The answers recorded in internal/daemon/internal/checkout/testdata.
-#![allow(clippy::disallowed_methods)]
+#![expect(
+    clippy::disallowed_methods,
+    reason = "test code exercises runtime and filesystem primitives directly"
+)]
 
 use std::fmt::Display;
 use std::path::Path;
