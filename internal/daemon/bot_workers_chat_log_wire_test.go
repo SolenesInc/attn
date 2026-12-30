@@ -218,6 +218,8 @@ func TestAMessageThatArrivesWhileAChatWorkersCloseEndsItsChatOpensItAfterThat(t 
 func TestAChatWorkersLogGoesThirtyDaysAfterItsLastCloseAndItsBotHearsIt(t *testing.T) {
 	c := newChatWorker(t, fakeagent.Claude)
 	c.userClosesAndItEnds("close-1")
+	c.settle()
+	readInbox(t, c.cli, string(c.bot.SessionID), 0)
 	botRests := c.PassesOf(pausepoint.ChatAgentEndHandled)
 	c.advance(chatLogKeptFor - 24*time.Hour)
 	<-botRests
