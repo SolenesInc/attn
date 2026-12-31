@@ -221,6 +221,10 @@ pub struct Stage {
     /// Keeps each step of the chat from storing what it did until the play lets it.
     holds_steps: bool,
     held_steps: Vec<UnixStream>,
+    /// Subscribes to and optionally holds mode pick commits between reading head and committing.
+    sees_mode_picks: bool,
+    holds_mode_picks: bool,
+    held_mode_picks: Vec<UnixStream>,
     /// What the daemon has in its environment beside what each play gives it.
     env: Vec<(&'static str, String)>,
     /// What a play compares of the log includes the places that the chat can go back to.
@@ -430,6 +434,7 @@ const CHAT_RESTS: &str = "chat-rests";
 const COMMITTING: [&str; 2] = ["chat-batch-committing", "stream-json-batch-committing"];
 const CHAT_AGENT_ENDED: &str = "chat-agent-ended";
 const CHAT_AGENT_END_HANDLED: &str = "chat-agent-end-handled";
+const CHAT_MODE_PICK_COMMITTING: &str = "chat-mode-pick-committing";
 static PLATFORM: LazyLock<Regex> = LazyLock::new(|| regex(r"\b(linux|darwin)-(amd64|arm64)\b"));
 static PORT: LazyLock<Regex> = LazyLock::new(|| regex(r"\b127\.0\.0\.1:[0-9]{4,5}\b"));
 static UUID: LazyLock<Regex> =
@@ -688,6 +693,9 @@ impl Stage {
             held_ends: Vec::new(),
             holds_steps: false,
             held_steps: Vec::new(),
+            sees_mode_picks: false,
+            holds_mode_picks: false,
+            held_mode_picks: Vec::new(),
             env: Vec::new(),
             compares_places: false,
             replies: None,
@@ -728,6 +736,13 @@ impl Stage {
     async fn lets_steps_go(&mut self) {
         self.holds_steps = false;
         for mut held in std::mem::take(&mut self.held_steps) {
+            held.write_all(b"go\n").await.unwrap();
+        }
+    }
+
+    async fn lets_mode_picks_go(&mut self) {
+        self.holds_mode_picks = false;
+        for mut held in std::mem::take(&mut self.held_mode_picks) {
             held.write_all(b"go\n").await.unwrap();
         }
     }
@@ -773,6 +788,7 @@ impl Stage {
         let points = [
             Some(CHAT_AGENT_ENDED),
             Some(CHAT_AGENT_END_HANDLED),
+            self.sees_mode_picks.then_some(CHAT_MODE_PICK_COMMITTING),
             self.installed.as_ref().map(|_| LOGIN_ENV_ASKED),
             self.dies_at,
         ];
@@ -1034,6 +1050,10 @@ impl Stage {
                 }
                 if self.holds_steps && COMMITTING.contains(&&point[..]) {
                     self.held_steps.push(conn);
+                    return false;
+                }
+                if self.holds_mode_picks && point == CHAT_MODE_PICK_COMMITTING {
+                    self.held_mode_picks.push(conn);
                     return false;
                 }
                 let is_there = self.dies_at == Some(&point[..]) && !self.is_spared;

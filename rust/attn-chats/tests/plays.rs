@@ -1463,6 +1463,21 @@ async fn late_press_attnx_mode_pick_survives_spawn_and_restart() {
     stage.end().await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn late_press_claude_two_step_restore_first_step_refusal_stops_retrying() {
+    let mut stage = Stage::new("claude", None);
+    play::late_press::claude_two_step_restore_first_step_refusal_stops_retrying(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn late_press_claude_mode_pick_conflict_retries_on_confirm_and_before_change() {
+    let mut stage = Stage::new("claude", None);
+    play::late_press::claude_mode_pick_conflict_retries_on_confirm_and_before_change(&mut stage)
+        .await;
+    stage.end().await;
+}
+
 /// With ATTN_HARNESS_TABLE_WRITE set, it writes the table instead of comparing.
 #[tokio::test]
 async fn the_guide_shows_what_each_harness_can_do() {

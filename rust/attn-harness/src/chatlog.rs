@@ -256,8 +256,13 @@ pub enum PickChange {
     OpenMode {
         notice: Option<String>,
         before: ChatPermissionMode,
+        expected: Option<ModePick>,
     },
-    ConfirmMode(i64),
+    ConfirmMode {
+        pick_gen: i64,
+        mode: ChatPermissionMode,
+        final_step: bool,
+    },
     RefuseMode {
         pick_gen: i64,
         reason: String,

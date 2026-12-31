@@ -1764,6 +1764,7 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
             pick: Some(PickChange::OpenMode {
                 notice: Some("mode/1".into()),
                 before: "accept_edits".into(),
+                expected: Some(head.mode_pick.clone()),
             }),
             ..Batch::default()
         })
@@ -1796,9 +1797,26 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
     );
     let head = chat
         .commit(Batch {
+            pick: Some(PickChange::ConfirmMode {
+                pick_gen: mode_gen1,
+                mode: "auto".into(),
+                final_step: false,
+            }),
+            ..Batch::default()
+        })
+        .await
+        .unwrap();
+    assert!(
+        head.mode_pick.open && head.mode_pick.before == "accept_edits",
+        "non-final ConfirmMode for current generation must keep mode_pick open and before unchanged: {head:?}"
+    );
+    let stale_before_open = head.mode_pick.clone();
+    let head = chat
+        .commit(Batch {
             pick: Some(PickChange::OpenMode {
                 notice: Some("mode/2".into()),
                 before: "auto".into(),
+                expected: Some(head.mode_pick.clone()),
             }),
             ..Batch::default()
         })
@@ -1807,6 +1825,67 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
     assert_eq!(
         head.mode_pick.before, "accept_edits",
         "second OpenMode while open must keep the original confirmed before: {head:?}"
+    );
+    let err = chat
+        .commit(Batch {
+            desired: Some(Desired {
+                harness: "claude".into(),
+                permission_mode: "yolo".into(),
+                ..Desired::default()
+            }),
+            pick: Some(PickChange::OpenMode {
+                notice: Some("mode/stale-gen".into()),
+                before: "accept_edits".into(),
+                expected: Some(stale_before_open),
+            }),
+            ..Batch::default()
+        })
+        .await
+        .unwrap_err();
+    assert!(
+        cause::<Conflict>(&*err).is_some(),
+        "OpenMode with stale generation must return Conflict: {err}"
+    );
+    let before_older_confirm = chat.head().await.unwrap().mode_pick;
+    let head = chat
+        .commit(Batch {
+            pick: Some(PickChange::ConfirmMode {
+                pick_gen: mode_gen1,
+                mode: "auto".into(),
+                final_step: true,
+            }),
+            ..Batch::default()
+        })
+        .await
+        .unwrap();
+    assert!(
+        head.mode_pick.open && head.mode_pick.before == "auto",
+        "ConfirmMode for older generation must update mode_pick.before without closing: {head:?}"
+    );
+    let err = chat
+        .commit(Batch {
+            desired: Some(Desired {
+                harness: "claude".into(),
+                permission_mode: "yolo".into(),
+                ..Desired::default()
+            }),
+            pick: Some(PickChange::OpenMode {
+                notice: Some("mode/stale-before".into()),
+                before: "accept_edits".into(),
+                expected: Some(before_older_confirm),
+            }),
+            ..Batch::default()
+        })
+        .await
+        .unwrap_err();
+    assert!(
+        cause::<Conflict>(&*err).is_some(),
+        "OpenMode with stale before must return Conflict: {err}"
+    );
+    let after_conflict = chat.head().await.unwrap();
+    assert_ne!(
+        after_conflict.desired.permission_mode, "yolo",
+        "Conflict in OpenMode must roll back desired mutation: {after_conflict:?}"
     );
     let head = chat
         .commit(Batch {
@@ -1824,6 +1903,49 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
         head.pick_failure.is_none() && head.mode_pick.open,
         "stale RefuseMode gen must be ignored: {head:?}"
     );
+    let open_before_close = head.mode_pick.clone();
+    let head = chat
+        .commit(Batch {
+            pick: Some(PickChange::ConfirmMode {
+                pick_gen: head.mode_pick.generation,
+                mode: "yolo".into(),
+                final_step: true,
+            }),
+            ..Batch::default()
+        })
+        .await
+        .unwrap();
+    assert!(
+        !head.mode_pick.open && head.mode_pick.before.is_empty(),
+        "final ConfirmMode for current generation must close mode_pick: {head:?}"
+    );
+    let err = chat
+        .commit(Batch {
+            pick: Some(PickChange::OpenMode {
+                notice: Some("mode/stale-open".into()),
+                before: "auto".into(),
+                expected: Some(open_before_close),
+            }),
+            ..Batch::default()
+        })
+        .await
+        .unwrap_err();
+    assert!(
+        cause::<Conflict>(&*err).is_some(),
+        "OpenMode with stale open=true after ConfirmMode close must return Conflict: {err}"
+    );
+    let head = chat
+        .commit(Batch {
+            pick: Some(PickChange::OpenMode {
+                notice: Some("mode/reopen".into()),
+                before: "auto".into(),
+                expected: Some(head.mode_pick.clone()),
+            }),
+            ..Batch::default()
+        })
+        .await
+        .unwrap();
+    assert!(head.mode_pick.open && head.mode_pick.before == "auto");
 
     chat.commit(Batch {
         leaving: Some(Choice {
@@ -1853,6 +1975,7 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
             pick: Some(PickChange::OpenMode {
                 notice: Some("mode/empty-before".into()),
                 before: String::new(),
+                expected: None,
             }),
             ..Batch::default()
         })

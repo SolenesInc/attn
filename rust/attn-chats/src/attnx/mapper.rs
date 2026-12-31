@@ -324,7 +324,10 @@ impl DriverStep<'_> {
         {
             if self.st.head.mode_pick.open {
                 let agent_mode = has.agent_mode.clone();
-                self.st.confirm_permission_mode(&agent_mode, true);
+                let pick_gen = self.st.head.mode_pick.generation;
+                let chat_mode = self.st.permission_mode();
+                self.st
+                    .confirm_permission_mode(&agent_mode, pick_gen, chat_mode, true);
             }
             return Ok(());
         }
@@ -337,7 +340,10 @@ impl DriverStep<'_> {
         let agent_mode = applied.agent_mode.clone();
         self.st.set_applied(applied);
         if self.st.head.mode_pick.open {
-            self.st.confirm_permission_mode(&agent_mode, true);
+            let pick_gen = self.st.head.mode_pick.generation;
+            let chat_mode = self.st.permission_mode();
+            self.st
+                .confirm_permission_mode(&agent_mode, pick_gen, chat_mode, true);
         }
         self.st.send(Command::Configure { setup }.encode());
         Ok(())

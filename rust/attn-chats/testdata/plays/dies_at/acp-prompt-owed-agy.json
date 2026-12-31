@@ -92,7 +92,7 @@
     ],
     "rows": [
       "chat chat: position=12 | journal_offset=7269 | out_seq=4 | desired.effort=high | desired.model=gemini-4-hydrogen | desired_gen=2 | applied.agent=<agent1> | applied.agent_mode=default | applied.desired_gen=2 | applied.harness=agy | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.tools_hash=a202eb86df87496257b7b160b7c9247e",
-      "new table=waiting | chat=chat | rpc_id=4 | method=session/set_config_option | input=mode/0/accept-edits",
+      "new table=waiting | chat=chat | rpc_id=4 | method=session/set_config_option | input=mode/0/yolo/accept-edits",
       "gone waiting chat 3"
     ],
     "at": [

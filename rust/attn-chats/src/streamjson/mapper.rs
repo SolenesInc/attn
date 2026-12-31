@@ -3,6 +3,7 @@ use std::future::ready;
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
+use attn_adapters::chatdef::permission_mode;
 use attn_adapters::claude::runs_model;
 use attn_claude_sdk::claudesdk::{
     ApplyFlagSettingsRequest, Event, InterruptRequest, PERMISSION_MODE_ACCEPT_EDITS,
@@ -458,9 +459,16 @@ impl Fx<'_> {
             let steps = modes_on_the_way(&from, to);
             if let Some(&step) = steps.first() {
                 let generation = self.st.head.mode_pick.generation;
+                let chat_mode = match step == to {
+                    true => self.st.permission_mode(),
+                    false => permission_mode::ACCEPT_EDITS,
+                };
                 self.s.mode_switching = step.into();
                 self.dirty = true;
-                let reference = format!("{MODE_REF}/{}/{generation}/{step}", self.st.head.position);
+                let reference = format!(
+                    "{MODE_REF}/{}/{generation}/{chat_mode}/{step}",
+                    self.st.head.position
+                );
                 let request = SetPermissionModeRequest { mode: step.into() };
                 self.feed(self.call_core(reference, request.into())).await;
                 self.failed()?;
