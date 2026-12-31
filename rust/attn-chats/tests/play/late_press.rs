@@ -1809,3 +1809,552 @@ pub async fn acp_idle_mode_pick_rpc_err_reverts(stage: &mut Stage) {
         "idle ACP mode pick refused via RPC must revert to accept_edits, not default yolo: {tl}"
     );
 }
+
+pub async fn codex_shared_agent_mode_refusal_during_held_reconcile(stage: &mut Stage) {
+    start(stage).await;
+    stage
+        .tell(json!({"do": "launch", "harness": "codex", "reason": "start"}))
+        .await;
+    stage
+        .tell(json!({"do": "deliver", "harness": "codex", "input": "in-0", "text": "hello"}))
+        .await;
+    while stage.running().is_none() {
+        next(stage, "codex never started").await;
+    }
+    let mut seen = 0;
+    let config_options = |mode: &str| {
+        json!([
+            {
+                "category": "mode",
+                "id": "mode",
+                "name": "Mode",
+                "currentValue": mode,
+                "options": [
+                    {"value": "workspace-write", "name": "Workspace write"},
+                    {"value": "agent", "name": "Agent"}
+                ]
+            },
+            {
+                "category": "model",
+                "id": "model",
+                "name": "Model",
+                "currentValue": "gpt-6",
+                "options": [{"value": "gpt-6", "name": "GPT 6"}]
+            }
+        ])
+    };
+    let mut prompt_done = false;
+    while !prompt_done {
+        let reads: Vec<String> = stage.running().unwrap().reads[seen..].to_vec();
+        seen += reads.len();
+        for raw in reads {
+            let Ok(msg) = serde_json::from_str::<Value>(&raw) else {
+                continue;
+            };
+            let Some(method) = msg["method"].as_str() else {
+                continue;
+            };
+            let id = msg["id"].clone();
+            match method {
+                "initialize" => {
+                    say(
+                        stage,
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": {
+                                "protocolVersion": 1,
+                                "agentCapabilities": {"loadSession": true},
+                                "agentInfo": {"name": "codex", "version": "1"}
+                            }
+                        }),
+                    )
+                    .await;
+                }
+                "session/new" => {
+                    say(
+                        stage,
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": {
+                                "sessionId": "codex-held-1",
+                                "configOptions": config_options("workspace-write")
+                            }
+                        }),
+                    )
+                    .await;
+                }
+                "session/prompt" => {
+                    say(
+                        stage,
+                        json!({
+                            "jsonrpc": "2.0",
+                            "method": "session/update",
+                            "params": {
+                                "sessionId": "codex-held-1",
+                                "update": {
+                                    "sessionUpdate": "agent_message_chunk",
+                                    "content": {"type": "text", "text": "ok"}
+                                }
+                            }
+                        }),
+                    )
+                    .await;
+                    say_step(
+                        stage,
+                        json!({"jsonrpc": "2.0", "id": id, "result": {"stopReason": "end_turn"}}),
+                    )
+                    .await;
+                    prompt_done = true;
+                }
+                _ => {}
+            }
+        }
+        if !prompt_done {
+            next(stage, "codex prompt never arrived").await;
+        }
+    }
+
+    let await_mode_rpc = async |stage: &mut Stage, seen: &mut usize, expected: &str| -> Value {
+        loop {
+            let reads: Vec<String> = stage.running().unwrap().reads[*seen..].to_vec();
+            *seen += reads.len();
+            if let Some(msg) = reads
+                .iter()
+                .filter_map(|r| serde_json::from_str::<Value>(r).ok())
+                .find(|m| {
+                    m["method"] == "session/set_config_option" && m["params"]["configId"] == "mode"
+                })
+            {
+                assert_eq!(msg["params"]["value"], expected, "{msg}");
+                return msg["id"].clone();
+            }
+            next(stage, "codex mode RPC never arrived").await;
+        }
+    };
+
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "codex", "mode": "auto"}),
+    )
+    .await;
+    let auto_id = await_mode_rpc(stage, &mut seen, "agent").await;
+    say_step(
+        stage,
+        json!({"jsonrpc": "2.0", "id": auto_id, "result": {"configOptions": config_options("agent")}}),
+    )
+    .await;
+
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "codex", "mode": "yolo"}),
+    )
+    .await;
+    let yolo_id = await_mode_rpc(stage, &mut seen, "workspace-write").await;
+    say_step(
+        stage,
+        json!({"jsonrpc": "2.0", "id": yolo_id, "result": {"configOptions": config_options("workspace-write")}}),
+    )
+    .await;
+
+    stage.holds_steps = true;
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "codex", "mode": "accept_edits"}),
+    )
+    .await;
+    while stage.held_steps.is_empty() {
+        next(stage, "reconcile step never paused before committing").await;
+    }
+
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "codex", "mode": "auto"}),
+    )
+    .await;
+    stage.lets_steps_go().await;
+
+    let auto2_id = await_mode_rpc(stage, &mut seen, "agent").await;
+    say_step(
+        stage,
+        json!({
+            "jsonrpc": "2.0",
+            "id": auto2_id,
+            "error": {"code": -32602, "message": "agent mode denied"}
+        }),
+    )
+    .await;
+
+    let tl = timeline(stage).await;
+    assert_eq!(tl["state"]["pick_failure"]["kind"], "mode_failed", "{tl}");
+    assert_eq!(
+        tl["state"]["permission"]["mode"], "accept_edits",
+        "held reconcile step must not overwrite confirmed accept_edits with stale yolo: {tl}"
+    );
+
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "codex", "mode": "auto"}),
+    )
+    .await;
+    let first_auto = await_mode_rpc(stage, &mut seen, "agent").await;
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "codex", "mode": "yolo"}),
+    )
+    .await;
+    say_step(
+        stage,
+        json!({
+            "jsonrpc": "2.0",
+            "id": first_auto,
+            "error": {"code": -32602, "message": "auto denied"}
+        }),
+    )
+    .await;
+    let tl = timeline(stage).await;
+    assert_eq!(tl["state"]["permission"]["mode"], "yolo", "{tl}");
+    assert!(tl["state"]["pick_failure"].is_null(), "{tl}");
+
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "codex", "mode": "accept_edits"}),
+    )
+    .await;
+    let pos = stage.position();
+    assert!(stage.rests(pos).await, "daemon died before resting");
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "codex", "mode": "auto"}),
+    )
+    .await;
+    let restart_auto = await_mode_rpc(stage, &mut seen, "agent").await;
+    stage.kill().await;
+    stage.again(None).await;
+    say_step(
+        stage,
+        json!({
+            "jsonrpc": "2.0",
+            "id": restart_auto,
+            "error": {"code": -32602, "message": "auto denied after restart"}
+        }),
+    )
+    .await;
+    let tl = timeline(stage).await;
+    assert_eq!(tl["state"]["pick_failure"]["kind"], "mode_failed", "{tl}");
+    assert_eq!(
+        tl["state"]["permission"]["mode"], "accept_edits",
+        "mode_pick.before must survive daemon restart and revert to accept_edits: {tl}"
+    );
+}
+
+pub async fn claude_mode_pick_older_confirm_newer_refusal_and_restart(stage: &mut Stage) {
+    let mut seen = 0;
+    await_claude_ready(stage, &mut seen, "claude-opus-5-6").await;
+
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "claude", "mode": "accept_edits"}),
+    )
+    .await;
+    let (ae_id, ae_req) = await_control(stage, &mut seen, "set_permission_mode").await;
+    assert_eq!(ae_req["mode"], "acceptEdits");
+    say_step(stage, control_response_ok(&ae_id)).await;
+    let tl = timeline(stage).await;
+    assert_eq!(tl["state"]["permission"]["mode"], "accept_edits", "{tl}");
+
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "claude", "mode": "auto"}),
+    )
+    .await;
+    let (auto1_id, auto1_req) = await_control(stage, &mut seen, "set_permission_mode").await;
+    assert_eq!(auto1_req["mode"], "auto");
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "claude", "mode": "yolo"}),
+    )
+    .await;
+    say(stage, control_response_err(&auto1_id, "auto denied")).await;
+    let (yolo1_id, yolo1_req) = await_control(stage, &mut seen, "set_permission_mode").await;
+    assert_eq!(yolo1_req["mode"], "bypassPermissions");
+    say_step(stage, control_response_err(&yolo1_id, "yolo denied")).await;
+    let tl = timeline(stage).await;
+    assert_eq!(tl["state"]["pick_failure"]["kind"], "mode_failed", "{tl}");
+    assert_eq!(
+        tl["state"]["permission"]["mode"], "accept_edits",
+        "two unanswered refused picks must revert to original accept_edits: {tl}"
+    );
+
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "claude", "mode": "auto"}),
+    )
+    .await;
+    let (auto2_id, auto2_req) = await_control(stage, &mut seen, "set_permission_mode").await;
+    assert_eq!(auto2_req["mode"], "auto");
+    let pos = stage.position();
+    assert!(stage.rests(pos).await, "daemon died before resting");
+
+    stage.holds_steps = true;
+    say(stage, control_response_ok(&auto2_id)).await;
+    while stage.held_steps.is_empty() {
+        next(stage, "gen1 confirm step never paused at committing").await;
+    }
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "claude", "mode": "yolo"}),
+    )
+    .await;
+    stage.lets_steps_go().await;
+
+    let (yolo2_id, yolo2_req) = await_control(stage, &mut seen, "set_permission_mode").await;
+    assert_eq!(yolo2_req["mode"], "bypassPermissions");
+    say(stage, control_response_err(&yolo2_id, "yolo denied")).await;
+
+    let (restore_id, restore_req) = await_control(stage, &mut seen, "set_permission_mode").await;
+    assert_eq!(
+        restore_req["mode"], "acceptEdits",
+        "after older confirm + newer refusal, agent must be told to switch back to acceptEdits"
+    );
+    say_step(stage, control_response_ok(&restore_id)).await;
+    let tl = timeline(stage).await;
+    assert_eq!(tl["state"]["pick_failure"]["kind"], "mode_failed", "{tl}");
+    assert_eq!(
+        tl["state"]["permission"]["mode"], "accept_edits",
+        "older confirm + newer refusal must leave chat and agent on accept_edits: {tl}"
+    );
+
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "claude", "mode": "auto"}),
+    )
+    .await;
+    let (restart_id, restart_req) = await_control(stage, &mut seen, "set_permission_mode").await;
+    assert_eq!(restart_req["mode"], "auto");
+    stage.kill().await;
+    stage.again(None).await;
+    say_step(
+        stage,
+        control_response_err(&restart_id, "auto denied after restart"),
+    )
+    .await;
+    let tl = timeline(stage).await;
+    assert_eq!(tl["state"]["pick_failure"]["kind"], "mode_failed", "{tl}");
+    assert_eq!(
+        tl["state"]["permission"]["mode"], "accept_edits",
+        "Claude mode_pick.before must survive daemon restart and revert to accept_edits: {tl}"
+    );
+}
+
+pub async fn attnx_mode_pick_survives_spawn_and_restart(stage: &mut Stage) {
+    let models = super::attnx::offers();
+    stage.change_world(&json!({
+        "secrets": {"attnx.anthropic_key": "sk-anthropic"},
+        "binaries": {
+            "models --all": {"output": models.to_string()},
+            "account": {"output": r#"{"chatgpt":null}"#},
+        },
+    }));
+    start(stage).await;
+    stage
+        .tell(json!({
+            "do": "launch",
+            "harness": "attnx",
+            "reason": "start",
+            "model": "anthropic/claude-opus-5-6"
+        }))
+        .await;
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "attnx", "mode": "accept_edits"}),
+    )
+    .await;
+    let tl_before = timeline(stage).await;
+    assert_eq!(
+        tl_before["state"]["permission"]["mode"], "accept_edits",
+        "before kill: {tl_before}"
+    );
+
+    stage.kill().await;
+    stage.again(None).await;
+    let tl_after = timeline(stage).await;
+    assert_eq!(
+        tl_after["state"]["permission"]["mode"], "accept_edits",
+        "after restart: {tl_after}"
+    );
+
+    stage
+        .tell(json!({"do": "deliver", "harness": "attnx", "input": "in-0", "text": "hello"}))
+        .await;
+    fn running_agent(stage: &mut Stage) -> Option<&mut super::Program> {
+        stage
+            .programs
+            .iter_mut()
+            .rev()
+            .find(|p| !p.is_asked && p.alive && !p.eof)
+    }
+    while running_agent(stage).is_none() {
+        next(stage, "attnx never started").await;
+    }
+    let mut seen = 0;
+    let open_line = loop {
+        let reads: Vec<String> = running_agent(stage).unwrap().reads[seen..].to_vec();
+        seen += reads.len();
+        if let Some(msg) = reads
+            .iter()
+            .filter_map(|r| serde_json::from_str::<Value>(r).ok())
+            .find(|m| m["type"] == "open")
+        {
+            break msg;
+        }
+        next(stage, "attnx open never arrived").await;
+    };
+    let open_free = open_line["setup"]["freeTools"].as_array().unwrap();
+    assert!(
+        open_free.iter().any(|v| v == "*"),
+        "attnx initially spawned in default yolo before mode pick: {open_line}"
+    );
+    let say_attnx = async |stage: &mut Stage, line: Value| {
+        let text = format!("{}\n", json!({"write": format!("{line}\n")}));
+        let prog = running_agent(stage).expect("no attnx agent runs");
+        prog.says.write_all(text.as_bytes()).await.unwrap();
+    };
+    say_attnx(
+        stage,
+        json!({
+            "type": "opened",
+            "protocol": 1,
+            "conversation": 1,
+            "models": models
+        }),
+    )
+    .await;
+    let first_count = stage.programs.iter().filter(|p| !p.is_asked).count();
+    running_agent(stage).unwrap().seen = seen;
+    let mut got_accept_edits = false;
+    let mut got_submit = false;
+    while !got_accept_edits || !got_submit {
+        while running_agent(stage).is_none() {
+            next(stage, "attnx never restarted").await;
+        }
+        let is_new = stage.programs.iter().filter(|p| !p.is_asked).count() > first_count;
+        let prog = running_agent(stage).unwrap();
+        let reads: Vec<String> = prog.reads[prog.seen..].to_vec();
+        prog.seen = prog.reads.len();
+        for msg in reads
+            .iter()
+            .filter_map(|r| serde_json::from_str::<Value>(r).ok())
+        {
+            if is_new && msg["type"] == "open" {
+                let free = msg["setup"]["freeTools"].as_array().unwrap();
+                assert!(
+                    !free.iter().any(|v| v == "*"),
+                    "restarted attnx open must carry open accept_edits pick: {msg}"
+                );
+                got_accept_edits = true;
+                say_attnx(
+                    stage,
+                    json!({
+                        "type": "opened",
+                        "protocol": 1,
+                        "conversation": 1,
+                        "models": models
+                    }),
+                )
+                .await;
+            }
+            if msg["type"] == "configure" {
+                let free = msg["setup"]["freeTools"].as_array().unwrap();
+                assert!(
+                    !free.iter().any(|v| v == "*"),
+                    "configure after restart must apply open accept_edits pick: {msg}"
+                );
+                got_accept_edits = true;
+            }
+            if msg["type"] == "submit" {
+                got_submit = true;
+            }
+        }
+        if !got_accept_edits || !got_submit {
+            next(stage, "attnx configure/open and submit never arrived").await;
+        }
+    }
+    say_attnx(
+        stage,
+        json!({"type": "submission", "request": "in-0", "status": "placed", "entry": 1}),
+    )
+    .await;
+    say_attnx(
+        stage,
+        json!({"type": "item", "id": "1", "item": {"kind": "user", "request": "in-0", "text": "hello", "images": 0}}),
+    )
+    .await;
+    say_attnx(stage, json!({"type": "position", "after": 1})).await;
+    say_attnx(stage, json!({"type": "status", "working": true})).await;
+    say_attnx(
+        stage,
+        json!({"type": "item", "id": "2", "item": {"kind": "assistant", "text": "ok"}}),
+    )
+    .await;
+    say_attnx(
+        stage,
+        json!({
+            "type": "item",
+            "id": "3",
+            "item": {
+                "kind": "end",
+                "end": "answered",
+                "rounds": 1,
+                "milliseconds": 8,
+                "usage": {"input": 100, "output": 10},
+                "context": {"input": 100, "output": 10}
+            }
+        }),
+    )
+    .await;
+    say_attnx(stage, json!({"type": "position", "after": 3})).await;
+    let before = stage.at().await.expect("daemon died before status");
+    say_attnx(stage, json!({"type": "status", "working": false})).await;
+    loop {
+        let now = stage.at().await.expect("daemon died waiting for status");
+        if now.1 > before.1 {
+            break;
+        }
+        next(stage, "daemon never read attnx status").await;
+    }
+    let pos = stage.position();
+    assert!(stage.rests(pos).await, "daemon died before resting");
+
+    let tl = timeline(stage).await;
+    assert_eq!(tl["state"]["permission"]["mode"], "accept_edits", "{tl}");
+    assert!(tl["state"]["pick_failure"].is_null(), "{tl}");
+
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "attnx", "mode": "yolo"}),
+    )
+    .await;
+    let cfg_line = loop {
+        let prog = running_agent(stage).unwrap();
+        let reads: Vec<String> = prog.reads[prog.seen..].to_vec();
+        prog.seen = prog.reads.len();
+        if let Some(msg) = reads
+            .iter()
+            .filter_map(|r| serde_json::from_str::<Value>(r).ok())
+            .find(|m| m["type"] == "configure")
+        {
+            break msg;
+        }
+        next(stage, "attnx configure never arrived").await;
+    };
+    assert_eq!(
+        cfg_line["setup"]["freeTools"],
+        json!(["*"]),
+        "yolo configure must enable wildcard freeTools: {cfg_line}"
+    );
+    let tl = timeline(stage).await;
+    assert_eq!(tl["state"]["permission"]["mode"], "yolo", "{tl}");
+    assert!(tl["state"]["pick_failure"].is_null(), "{tl}");
+}

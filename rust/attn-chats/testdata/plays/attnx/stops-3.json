@@ -841,7 +841,7 @@
       "[\"turn\",\"chat\",true,1,80,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=81 | journal_offset=1838 | out_seq=20 | desired.permission_mode=accept_edits | desired_gen=2 | applied.agent_mode=files | applied.permission_mode=accept_edits",
+      "chat chat: position=81 | journal_offset=1838 | out_seq=20 | desired.permission_mode=accept_edits | desired_gen=2 | applied.agent_mode=files",
       "new table=entry | chat=chat | seq=14 | id=<notice1> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from YOLO to Accept edits | changed=79"
     ],
     "died": [
@@ -1276,7 +1276,7 @@
       "[\"turn\",\"chat\",true,1,113,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=114 | journal_offset=3159 | out_seq=28 | desired.permission_mode=yolo | desired_gen=4 | applied.agent_mode=* | applied.permission_mode=yolo",
+      "chat chat: position=114 | journal_offset=3159 | out_seq=28 | desired.permission_mode=yolo | desired_gen=4 | applied.agent_mode=*",
       "new table=entry | chat=chat | seq=20 | id=<notice3> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from Accept edits to YOLO | changed=112"
     ],
     "died": [

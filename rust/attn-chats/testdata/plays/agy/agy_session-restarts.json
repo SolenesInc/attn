@@ -232,7 +232,7 @@
       "chat-answer about 2m"
     ],
     "rows": [
-      "chat chat: position=17 | journal_offset=9106 | out_seq=5 | applied.mode_tried=accept-edits",
+      "chat chat: position=17 | journal_offset=9106 | out_seq=5 | applied.mode_tried_gen=0",
       "new table=entry | chat=chat | seq=1 | id=mode/<agent1>/4 | kind=notice | data.at=<time> | data.event=info | data.text=agy did not switch to YOLO: acp: error -32601: Method not found | changed=16",
       "new table=waiting | chat=chat | rpc_id=5 | method=session/set_config_option | input=thought_level/0",
       "gone waiting chat 4"

@@ -107,7 +107,7 @@
       "chat-answer about 2m"
     ],
     "rows": [
-      "chat chat: position=10 | journal_offset=21315 | out_seq=2 | journal_state.core.calls=[{\"id\":\"<request2>\",\"ref\":\"mode/8/1/acceptEdits\"}] | journal_state.core.minted=2 | journal_state.core.rev=5 | journal_state.mode_switching=acceptEdits | desired.permission_mode=accept_edits | desired_gen=2 | applied.desired_gen=2 | applied.permission_mode=yolo",
+      "chat chat: position=10 | journal_offset=21315 | out_seq=2 | journal_state.core.calls=[{\"id\":\"<request2>\",\"ref\":\"mode/8/1/acceptEdits\"}] | journal_state.core.minted=2 | journal_state.core.rev=5 | journal_state.mode_switching=acceptEdits | desired.permission_mode=accept_edits | desired_gen=2 | applied.desired_gen=2",
       "new table=entry | chat=chat | seq=2 | id=<notice1> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from YOLO to Accept edits | changed=8"
     ],
     "at": [
@@ -168,7 +168,7 @@
   {
     "did": "write {\"response\":{\"request_id\":\"<request2>\",\"response\":{},\"subtype\":\"success\"},\"type\":\"control_response\"}",
     "rows": [
-      "chat chat: position=14 | journal_offset=21536 | journal_state.core.rev=7 | applied.agent_mode=acceptEdits | applied.permission_mode=accept_edits | journal_state.core.calls= | journal_state.mode_switching="
+      "chat chat: position=14 | journal_offset=21536 | journal_state.core.rev=7 | applied.agent_mode=acceptEdits | journal_state.core.calls= | journal_state.mode_switching="
     ],
     "at": [
       14,
@@ -523,7 +523,7 @@
   {
     "did": "write {\"response\":{\"request_id\":\"<request3>\",\"response\":{\"mode\":\"acceptEdits\"},\"subtype\":\"success\"},\"type\":\"control_response\"}",
     "rows": [
-      "chat chat: position=31 | journal_offset=28986 | journal_state.core.rev=12 | applied.agent_mode=auto | applied.permission_mode=auto | journal_state.core.calls= | journal_state.mode_switching="
+      "chat chat: position=31 | journal_offset=28986 | journal_state.core.rev=12 | applied.agent_mode=auto | journal_state.core.calls= | journal_state.mode_switching="
     ],
     "at": [
       31,
@@ -575,7 +575,7 @@
   {
     "did": "write {\"response\":{\"request_id\":\"<request4>\",\"response\":{},\"subtype\":\"success\"},\"type\":\"control_response\"}",
     "rows": [
-      "chat chat: position=35 | journal_offset=29442 | journal_state.core.rev=15 | applied.agent_mode=bypassPermissions | applied.permission_mode=yolo | journal_state.core.calls= | journal_state.mode_switching="
+      "chat chat: position=35 | journal_offset=29442 | journal_state.core.rev=15 | applied.agent_mode=bypassPermissions | journal_state.core.calls= | journal_state.mode_switching="
     ],
     "at": [
       35,

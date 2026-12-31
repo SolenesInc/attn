@@ -1857,7 +1857,7 @@
   {
     "did": "{\"do\":\"mode\",\"mode\":\"accept_edits\"}",
     "rows": [
-      "chat chat: position=150 | desired.permission_mode=accept_edits | desired_gen=2 | applied.permission_mode=yolo",
+      "chat chat: position=150 | desired.permission_mode=accept_edits | desired_gen=2",
       "new table=entry | chat=chat | seq=27 | id=<notice1> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from YOLO to Accept edits | changed=150"
     ],
     "at": [
@@ -1939,7 +1939,7 @@
       "chat-answer about 10m"
     ],
     "rows": [
-      "chat chat: position=159 | journal_host=<host>/<agent18> | out_seq=33 | applied.agent=<agent18> | applied.permission_mode=accept_edits"
+      "chat chat: position=159 | journal_host=<host>/<agent18> | out_seq=33 | applied.agent=<agent18>"
     ],
     "at": [
       159,
@@ -2962,7 +2962,7 @@
       "{\"type\":\"configure\",\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"openai\",\"model\":\"gpt-6.1-terra\"},\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"*\"]}}"
     ],
     "rows": [
-      "chat chat: position=246 | journal_offset=1562 | out_seq=51 | desired.permission_mode=yolo | desired_gen=3 | applied.agent_mode=* | applied.permission_mode=yolo",
+      "chat chat: position=246 | journal_offset=1562 | out_seq=51 | desired.permission_mode=yolo | desired_gen=3 | applied.agent_mode=*",
       "new table=entry | chat=chat | seq=44 | id=<notice2> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from Accept edits to YOLO | changed=244"
     ],
     "at": [
@@ -3237,7 +3237,7 @@
       "[\"said\",\"chat\",\"Well, this is it.\"]"
     ],
     "rows": [
-      "chat chat: position=270 | journal_offset=2587 | out_seq=56 | desired.permission_mode=accept_edits | desired_gen=4 | applied.agent_mode=files | applied.permission_mode=accept_edits",
+      "chat chat: position=270 | journal_offset=2587 | out_seq=56 | desired.permission_mode=accept_edits | desired_gen=4 | applied.agent_mode=files",
       "new table=entry | chat=chat | seq=49 | id=<notice3> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from YOLO to Accept edits | changed=268"
     ],
     "at": [

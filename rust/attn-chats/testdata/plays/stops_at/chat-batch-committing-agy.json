@@ -155,7 +155,7 @@
       "[\"restore\",\"chat\"]"
     ],
     "rows": [
-      "chat chat: position=13 | journal_offset=7363 | applied.mode_tried=accept-edits",
+      "chat chat: position=13 | journal_offset=7363 | applied.mode_tried_gen=0",
       "new table=entry | chat=chat | seq=1 | id=mode/<agent1>/4 | kind=notice | data.at=<time> | data.event=info | data.text=agy did not switch to YOLO: acp: error -32601: Method not found | changed=13",
       "gone waiting chat 4"
     ],

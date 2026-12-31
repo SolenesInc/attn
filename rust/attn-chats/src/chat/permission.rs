@@ -56,8 +56,8 @@ impl Harness {
                     .done_request(request, RequestCommand::PermissionMode)
                     .await;
             }
-            let confirmed = match head.mode_pick.open && !head.applied.permission_mode.is_empty() {
-                true => self.def().permission_mode(&head.applied.permission_mode),
+            let confirmed = match head.mode_pick.open && !head.mode_pick.before.is_empty() {
+                true => self.def().permission_mode(&head.mode_pick.before),
                 false => current,
             };
             let mut next = chat.desired_from(&head).await;
@@ -65,7 +65,7 @@ impl Harness {
             let (entry, pick) = if head.mode_pick.open && mode == confirmed {
                 let notice = head.open_journal().is_some().then(String::new);
                 (
-                    hide_notice(&head.mode_pick, chat.now()),
+                    hide_notice(head.mode_pick.open_notice(), chat.now()),
                     PickChange::OpenMode {
                         notice,
                         before: confirmed.into(),
@@ -81,7 +81,8 @@ impl Harness {
                     ..Notice::default()
                 };
                 let agent_differs = self.def().modes.get(confirmed) != self.def().modes.get(mode);
-                let (change, notice_id) = pick_notice(&head.mode_pick, id.clone(), notice);
+                let (change, notice_id) =
+                    pick_notice(head.mode_pick.open_notice(), id.clone(), notice);
                 let pick = match agent_differs || head.mode_pick.open {
                     true => PickChange::OpenMode {
                         notice: Some(notice_id),
@@ -139,7 +140,9 @@ impl Step {
             }
             return None;
         }
-        if !self.head.mode_pick.open && mode == self.applied.mode_tried {
+        if !self.head.mode_pick.open
+            && self.applied.mode_tried_gen == Some(self.head.mode_pick.generation)
+        {
             return None;
         }
         Some(mode)
@@ -148,19 +151,16 @@ impl Step {
     pub fn confirm_permission_mode(&mut self, agent_mode: &str, final_step: bool) {
         let mut applied = self.applied.clone();
         applied.agent_mode = agent_mode.into();
-        applied.mode_tried.clear();
-        if final_step {
-            applied.permission_mode = self.permission_mode().into();
-            if self.head.mode_pick.open {
-                self.batch.pick = Some(PickChange::ConfirmMode(self.head.mode_pick.generation));
-            }
+        applied.mode_tried_gen = None;
+        if final_step && self.head.mode_pick.open {
+            self.batch.pick = Some(PickChange::ConfirmMode(self.head.mode_pick.generation));
         }
         self.set_applied(applied);
     }
 
-    pub fn permission_mode_tried(&mut self, agent_mode: &str) {
+    pub fn permission_mode_tried(&mut self) {
         let mut applied = self.applied.clone();
-        applied.mode_tried = agent_mode.into();
+        applied.mode_tried_gen = Some(self.head.mode_pick.generation);
         self.set_applied(applied);
     }
 
@@ -172,7 +172,9 @@ impl Step {
         let mode = mode_name(self.permission_mode());
         let text = format!("{name} did not switch to {mode}: {reason}");
         if self.head.mode_pick.open {
-            self.desired.permission_mode = self.applied.permission_mode.clone();
+            if !self.head.mode_pick.before.is_empty() {
+                self.desired.permission_mode = self.head.mode_pick.before.clone();
+            }
             self.batch.pick = Some(PickChange::RefuseMode {
                 pick_gen,
                 reason: reason.into(),

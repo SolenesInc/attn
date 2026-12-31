@@ -1686,8 +1686,7 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
                 harness: "claude".into(),
                 model: "m1".into(),
                 effort: "low".into(),
-                permission_mode: "yolo".into(),
-                mode_tried: "acceptEdits".into(),
+                mode_tried_gen: Some(0),
                 ..Applied::default()
             }),
             pick: Some(PickChange::OpenModel(Some("model/1".into()))),
@@ -1730,8 +1729,7 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
                 harness: "claude".into(),
                 model: "m2".into(),
                 effort: "high".into(),
-                permission_mode: "yolo".into(),
-                mode_tried: "acceptEdits".into(),
+                mode_tried_gen: Some(0),
                 ..Applied::default()
             }),
             ..Batch::default()
@@ -1765,26 +1763,51 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
         .commit(Batch {
             pick: Some(PickChange::OpenMode {
                 notice: Some("mode/1".into()),
-                before: "yolo".into(),
+                before: "accept_edits".into(),
             }),
             ..Batch::default()
         })
         .await
         .unwrap();
-    assert!(
-        head.applied.mode_tried.is_empty(),
-        "OpenMode must clear mode_tried: {head:?}"
-    );
     let mode_gen1 = head.mode_pick.generation;
-    chat.commit(Batch {
-        pick: Some(PickChange::OpenMode {
-            notice: Some("mode/2".into()),
-            before: "yolo".into(),
-        }),
-        ..Batch::default()
-    })
-    .await
-    .unwrap();
+    assert_eq!(head.mode_pick.before, "accept_edits");
+    assert_ne!(
+        head.applied.mode_tried_gen,
+        Some(mode_gen1),
+        "OpenMode must advance mode_pick generation past prior mode_tried_gen: {head:?}"
+    );
+    let head = chat
+        .commit(Batch {
+            applied: Some(Applied {
+                harness: "claude".into(),
+                model: "m2".into(),
+                effort: "high".into(),
+                desired_gen: head.desired_gen,
+                mode_tried_gen: Some(0),
+                ..Applied::default()
+            }),
+            ..Batch::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        head.mode_pick.before, "accept_edits",
+        "stale batch.applied must not overwrite mode_pick.before: {head:?}"
+    );
+    let head = chat
+        .commit(Batch {
+            pick: Some(PickChange::OpenMode {
+                notice: Some("mode/2".into()),
+                before: "auto".into(),
+            }),
+            ..Batch::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        head.mode_pick.before, "accept_edits",
+        "second OpenMode while open must keep the original confirmed before: {head:?}"
+    );
     let head = chat
         .commit(Batch {
             pick: Some(PickChange::RefuseMode {
@@ -1816,7 +1839,40 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
     chat.hold("opencode").await.unwrap();
     let held = chat.head().await.unwrap();
     assert!(
-        !held.mode_pick.open,
-        "cross-harness hold must close mode_pick: {held:?}"
+        !held.mode_pick.open && held.mode_pick.before.is_empty(),
+        "cross-harness hold must close mode_pick and clear before: {held:?}"
+    );
+
+    let head = chat
+        .commit(Batch {
+            desired: Some(Desired {
+                harness: "opencode".into(),
+                permission_mode: "accept_edits".into(),
+                ..Desired::default()
+            }),
+            pick: Some(PickChange::OpenMode {
+                notice: Some("mode/empty-before".into()),
+                before: String::new(),
+            }),
+            ..Batch::default()
+        })
+        .await
+        .unwrap();
+    let empty_gen = head.mode_pick.generation;
+    let head = chat
+        .commit(Batch {
+            pick: Some(PickChange::RefuseMode {
+                pick_gen: empty_gen,
+                reason: "refused with empty before".into(),
+                text: "refused".into(),
+                at: 20,
+            }),
+            ..Batch::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        head.desired.permission_mode, "accept_edits",
+        "RefuseMode with empty before must not clear desired.permission_mode: {head:?}"
     );
 }

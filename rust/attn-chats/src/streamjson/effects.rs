@@ -554,7 +554,7 @@ impl<'a> Fx<'a> {
                         self.st
                             .permission_mode_refused(&id, at, &err.to_string(), pick_gen);
                         if mode == self.st.desired_agent_mode() {
-                            self.st.permission_mode_tried(mode);
+                            self.st.permission_mode_tried();
                         }
                     }
                 }

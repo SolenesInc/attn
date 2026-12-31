@@ -1911,7 +1911,7 @@
       "{\"type\":\"configure\",\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\",\"mcp__attn__react\",\"mcp__attn__ask_answer\",\"mcp__attn__ask_pass\",\"mcp__attn__bot_msg\"]}}"
     ],
     "rows": [
-      "chat chat: position=157 | journal_offset=1687 | out_seq=31 | desired.permission_mode=accept_edits | desired_gen=6 | applied.agent_mode=files | applied.permission_mode=accept_edits",
+      "chat chat: position=157 | journal_offset=1687 | out_seq=31 | desired.permission_mode=accept_edits | desired_gen=6 | applied.agent_mode=files",
       "new table=entry | chat=chat | seq=28 | id=<notice4> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from YOLO to Accept edits | changed=155"
     ],
     "at": [

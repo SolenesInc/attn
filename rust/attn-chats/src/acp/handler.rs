@@ -887,7 +887,7 @@ impl<'a> Fx<'a> {
                 self.st
                     .permission_mode_refused(&id, at, &err.to_string(), pick_gen);
                 if target == self.st.desired_agent_mode() {
-                    self.st.permission_mode_tried(target);
+                    self.st.permission_mode_tried();
                 }
             }
             Err(err) => {
@@ -1355,7 +1355,7 @@ impl<'a> Fx<'a> {
             let now = self.h.chat.now();
             let reason = "it offers no such mode";
             if !self.st.head.mode_pick.open {
-                self.st.permission_mode_tried(mode);
+                self.st.permission_mode_tried();
             }
             self.st.permission_mode_refused(&id, now, reason, pick_gen);
             return Ok(());
@@ -1432,7 +1432,6 @@ impl<'a> Fx<'a> {
             desired_gen: before.desired_gen,
             instructions_in_session: with.instructions_in_session,
             agent_mode: self.config.current(CATEGORY_MODE),
-            permission_mode: before.carried_permission_mode(&harness),
             ..Applied::default()
         };
         if is_new {

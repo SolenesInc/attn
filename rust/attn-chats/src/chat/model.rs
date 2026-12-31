@@ -2,7 +2,7 @@ use attn_foundation::launchmodel::LaunchModel;
 use attn_harness::Error;
 use attn_harness::chatlog::{
     self, Add, AdmitRequest, Applied, Batch, Change, Data, Desired, FailureKind, Head, Model,
-    NEWEST, Notice, NoticeEvent, OpenPick, PickChange, RequestCommand, SlashCommand,
+    NEWEST, Notice, NoticeEvent, PickChange, RequestCommand, SlashCommand,
 };
 use attn_harness::harness::{Choice, LaunchRequest, ModelGiven};
 use attn_rt::golang::quote;
@@ -12,9 +12,13 @@ use super::switch::switching;
 use super::{Chat, Harness};
 
 /// What the chat runs on, or is to run on.
-pub(super) fn pick_notice(pick: &OpenPick, fresh_id: String, notice: Notice) -> (Change, String) {
-    if pick.open && !pick.notice.is_empty() {
-        let id = pick.notice.clone();
+pub(super) fn pick_notice(
+    existing: Option<&str>,
+    fresh_id: String,
+    notice: Notice,
+) -> (Change, String) {
+    if let Some(id) = existing {
+        let id = id.to_string();
         (
             Change::Set {
                 id: id.clone(),
@@ -33,9 +37,9 @@ pub(super) fn pick_notice(pick: &OpenPick, fresh_id: String, notice: Notice) -> 
     }
 }
 
-pub(super) fn hide_notice(pick: &OpenPick, at: i64) -> Option<Change> {
-    (pick.open && !pick.notice.is_empty()).then(|| Change::Set {
-        id: pick.notice.clone(),
+pub(super) fn hide_notice(existing: Option<&str>, at: i64) -> Option<Change> {
+    existing.map(|id| Change::Set {
+        id: id.to_string(),
         data: Data::Notice(Notice {
             event: NoticeEvent::HIDDEN,
             at,
@@ -283,7 +287,7 @@ impl Harness {
             });
         let (entry, pick) = if back_to_running {
             (
-                hide_notice(&head.model_pick, chat.now()),
+                hide_notice(head.model_pick.open_notice(), chat.now()),
                 PickChange::OpenModel(None),
             )
         } else {
@@ -300,7 +304,8 @@ impl Harness {
                 at: chat.now(),
                 ..Notice::default()
             };
-            let (change, notice_id) = pick_notice(&head.model_pick, pick_id("model"), asked);
+            let (change, notice_id) =
+                pick_notice(head.model_pick.open_notice(), pick_id("model"), asked);
             (Some(change), PickChange::OpenModel(Some(notice_id)))
         };
         let batch = Batch {

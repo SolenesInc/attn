@@ -98,7 +98,7 @@
   {
     "did": "write {\"error\":{\"code\":-32601,\"message\":\"Method not found\"},\"id\":3,\"jsonrpc\":\"2.0\"}",
     "rows": [
-      "chat chat: position=12 | journal_offset=16543 | applied.mode_tried=workspace-write",
+      "chat chat: position=12 | journal_offset=16543 | applied.mode_tried_gen=0",
       "new table=entry | chat=chat | seq=1 | id=mode/<agent1>/3 | kind=notice | data.at=<time> | data.event=info | data.text=Codex did not switch to YOLO: acp: error -32601: Method not found | changed=12",
       "gone waiting chat 3"
     ],

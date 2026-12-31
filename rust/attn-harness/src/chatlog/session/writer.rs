@@ -202,11 +202,7 @@ impl Kept {
                 }
                 PickChange::OpenMode { notice, before } => {
                     head.pick_failure = None;
-                    if !before.is_empty() {
-                        head.applied.permission_mode = before;
-                    }
-                    head.applied.mode_tried.clear();
-                    head.mode_pick.open(notice);
+                    head.mode_pick.open(notice, before);
                     changed = true;
                 }
                 PickChange::ConfirmMode(g) => {
@@ -222,10 +218,12 @@ impl Kept {
                     at,
                 } => {
                     if head.mode_pick.open && head.mode_pick.generation == pick_gen {
-                        if replace(
-                            &mut head.desired.permission_mode,
-                            head.applied.permission_mode.clone(),
-                        ) {
+                        if !head.mode_pick.before.is_empty()
+                            && replace(
+                                &mut head.desired.permission_mode,
+                                head.mode_pick.before.clone(),
+                            )
+                        {
                             head.desired_gen += 1;
                         }
                         let notice = Add {
