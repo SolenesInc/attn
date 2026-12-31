@@ -381,7 +381,7 @@ describe('the chat of a bot', () => {
           const asked: ChatRow = { _tag: 'user', id: 'u', entry: 1, at: now, text: 'Is the rent paid?' }
           yield* w.showChat(chatOf([asked], { state }))
           yield* w.expect(testId('chat-reply-comes')).toExist()
-          yield* w.expect(testId('chat-working')).toBeAbsent()
+          yield* w.expect(testId('chat-live')).toBeAbsent()
           yield* w.showChat(
             chatOf([asked, { _tag: 'assistant', id: 'a', text: 'Yes', streaming: true }], { state }),
           )

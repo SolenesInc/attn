@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { canContinue, chatItems, composerAction, returnedBy, type ChatItem, type Shown } from './items'
+import { liveKey } from './live'
 import type { ChatRow } from './rows'
 import type { ChatCallRow, ChatState } from './rows.generated'
 
@@ -81,7 +82,6 @@ const named = (item: ChatItem) => {
       return `${'  '.repeat(item.depth)}${item.failed ?? 'reading'}`
     case 'answer':
       return `answer ${item.key}${item.settled ? '' : ', unsettled'}`
-    case 'working':
     case 'replyComes':
       return item.kind
     case 'day':
@@ -308,25 +308,20 @@ describe('a bot’s own chat', () => {
 
 describe('a turn that runs', () => {
   const cases: ReadonlyArray<readonly [string, ReadonlyArray<ChatRow>, ReadonlyArray<string>]> = [
-    ['nothing yet', [user('u')], ['user u', 'working']],
-    ['nothing yet after a settled turn', [says('a'), turn('t')], ['answer a', 'working']],
+    ['nothing yet', [user('u')], ['user u']],
     [
-      'steps show without a fold',
-      [user('u'), says('b'), call('c', { status: 'running' })],
-      ['user u', 'working', 'answer b, unsettled', 'step c'],
+      'its calls stand in the live card until it speaks',
+      [user('u'), call('b'), says('a'), call('c', { status: 'running' })],
+      ['user u', 'step b', 'answer a, unsettled'],
     ],
     [
       'the words that stream stand as the answer',
       [user('u'), thinks('r'), says('a')],
-      ['user u', 'working', 'step r', 'answer a, unsettled'],
+      ['user u', 'step r', 'answer a, unsettled'],
     ],
-    ['it thinks', [user('u'), thinks('r')], ['user u', 'working', 'step r, thinking']],
-    [
-      'it stops thinking at the next step',
-      [user('u'), thinks('r'), call('c')],
-      ['user u', 'working', 'step r', 'step c'],
-    ],
-    ['it says its thinking is over', [user('u'), thinks('r', false)], ['user u', 'working', 'step r']],
+    ['it thinks', [user('u'), thinks('r')], ['user u', 'step r, thinking']],
+    ['it stops thinking at the next step', [user('u'), thinks('r'), call('c')], ['user u', 'step r']],
+    ['it says its thinking is over', [user('u'), thinks('r', false)], ['user u', 'step r']],
   ]
   it.each(cases)('%s', (_, rows, expected) => {
     expect(lines(chat(rows, { status: 'working' }))).toEqual(expected)
@@ -336,7 +331,6 @@ describe('a turn that runs', () => {
     const rows = [user('u'), says('a'), notice('n', 'compacting')]
     expect(lines(chat(rows, { status: 'compacting' }))).toEqual([
       'user u',
-      'working',
       'answer a, unsettled',
       'compaction n',
     ])
@@ -349,7 +343,7 @@ describe('a turn that runs', () => {
     expect(composerAction(chat(settledRows, { state }), false)).toBe('Send')
     const waits = call('c', { approval: { state: 'waiting' }, waiting: 1 }) as ChatCallRow
     const asks = chat([...settledRows, waits], { state, waiting: { calls: [waits], known: true } })
-    expect(lines(asks)).toEqual(['answer a', 'working', 'step c'])
+    expect(lines(asks)).toEqual(['answer a', 'step c'])
     expect(composerAction(asks, false)).toBe('Stop')
   })
 
@@ -358,52 +352,24 @@ describe('a turn that runs', () => {
     expect(lines(chat(rows, { status: 'compacting' }))).toEqual(['user u', 'answer a', 'compaction n'])
   })
 
-  it('folds heading-only stubs into the working item while keeping commentary and calls inline', () => {
-    const first = thinks('r1', false, '**Checking process IDs**')
-    const second = thinks('r2', true, '**Inspecting sockets**\n\n**Guarding helper')
-    const rows = [user('u'), first, says('commentary'), call('c'), second]
-    const folded = chatItems(chat(rows, { status: 'working' }), new Set())
-    const workingItem = folded.find((item) => item.kind === 'working')
-    expect(workingItem?.kind === 'working' ? workingItem.thought : undefined).toMatchObject({
-      row: second,
-      thinking: true,
-      count: 2,
-      open: false,
-    })
-    const foldKey = workingItem?.kind === 'working' ? workingItem.thought!.key : ''
-    expect(folded.filter((item) => item.kind === 'step').map((item) => item.key)).toEqual(['c'])
-
-    const expanded = chatItems(chat(rows, { status: 'working' }), new Set([foldKey]))
-    const expandedWorking = expanded.find((item) => item.kind === 'working')
-    expect(expandedWorking?.kind === 'working' && expandedWorking.thought?.open).toBe(true)
-    expect(expanded.filter((item) => item.kind === 'step').map((item) => item.key)).toEqual(['r1', 'c', 'r2'])
+  it('shows what the live card holds in its place while the live line is open', () => {
+    const heading = thinks('r1', false, '**Checking process IDs**')
+    const rows = [user('u'), heading, says('a'), call('c'), thinks('r2', false, 'The loop ends early.')]
+    const runs = { ...chat(rows), state: { status: 'working', stopTarget: { conversation: 'c', entry: 1 } } }
+    const shown = runs as Shown
+    expect(lines(shown)).toEqual(['user u', 'answer a, unsettled', 'step r2'])
+    expect(lines(shown, liveKey)).toEqual(['user u', 'step r1', 'answer a, unsettled', 'step c', 'step r2'])
   })
 
-  it('keeps prose thoughts inline and clears stale stub preview when prose follows while keeping count', () => {
-    const stub = thinks('r1', false, '**Checking files**')
-    const prose = thinks('r2', false, 'I found the bug in items.ts because folding skipped prose.')
-    const rows = [user('u'), stub, prose]
-    const items = chatItems(chat(rows, { status: 'working' }), new Set())
-    const workingItem = items.find((item) => item.kind === 'working')
-    expect(workingItem?.kind === 'working' ? workingItem.thought : undefined).toMatchObject({
-      thinking: false,
-      count: 1,
-      open: false,
-    })
-    expect(workingItem?.kind === 'working' ? workingItem.thought?.row : 'missing').toBeUndefined()
-    expect(items.filter((item) => item.kind === 'step').map((item) => item.key)).toEqual(['r2'])
+  it('shows the calls that led to one that waits for the user', () => {
+    const waits = call('c', { status: 'running', approval: { state: 'waiting' }, waiting: 1 }) as ChatCallRow
+    const asks = chat([user('u'), call('b'), waits], { waiting: { calls: [waits], known: true } })
+    expect(lines({ ...asks, state: { status: 'working' } })).toEqual(['user u', 'step b', 'step c'])
   })
 
-  it('leaves working.thought absent when only prose thoughts exist, and keeps stubs inside settled work', () => {
-    const prose = thinks('r1', false, 'I am checking the layout math.')
-    const liveOnlyProse = chatItems(chat([user('u'), prose], { status: 'working' }), new Set())
-    const workingItem = liveOnlyProse.find((item) => item.kind === 'working')
-    expect(workingItem?.kind === 'working' ? workingItem.thought : 'missing').toBeUndefined()
-    expect(liveOnlyProse.filter((item) => item.kind === 'step').map((item) => item.key)).toEqual(['r1'])
-
-    const stub = thinks('s1', false, '**Checking process IDs**')
-    const settled = chatItems(chat([user('u'), stub, says('a'), turn('t')]), new Set())
-    expect(settled.filter((item) => item.kind === 'step').map((item) => item.key)).toEqual(['s1'])
+  it('keeps the headings of a finished turn in the transcript', () => {
+    const rows = [user('u'), thinks('r', false, '**Checking process IDs**'), says('a'), turn('t')]
+    expect(lines(chat(rows))).toEqual(['user u', 'step r', 'answer a'])
   })
 })
 

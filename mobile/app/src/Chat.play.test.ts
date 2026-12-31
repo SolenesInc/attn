@@ -647,11 +647,10 @@ describe('a live chat', () => {
         const state = { status: 'working', since: now, silent: true } as const
         const rows = [asked('u', 'Why the gap?'), said('a', 'A margin.'), settled('t')]
         yield* shows(w, chatOf(rows, { state }))
-        yield* w.expect(testId('chat-working')).toBeAbsent()
+        yield* w.expect(testId('chat-live')).toBeAbsent()
         yield* w.expect(role('button', 'Send')).toExist()
         const waits = call('c', { approval: { state: 'waiting' }, waiting: 1 }) as ChatCallRow
         yield* w.showChat(chatOf([...rows, waits], { state, waiting: { calls: [waits], known: true } }))
-        yield* w.expect(testId('chat-working')).toExist()
         yield* w.expect(testId('chat-waiting-call')).toExist()
         yield* w.expect(role('button', 'Send')).toBeAbsent()
       }),
@@ -715,7 +714,7 @@ describe('a live chat', () => {
     ),
   )
 
-  it.effect('folds live heading-only reasoning stubs into the working pulse and expands them on press', () =>
+  it.effect('folds live heading-only thoughts into the live card and shows them on press', () =>
     opened((w) =>
       Effect.gen(function* () {
         const first: ChatRow = {
@@ -731,16 +730,17 @@ describe('a live chat', () => {
           text: '**Checking process IDs**\n\n**Inspecting sockets',
         }
         const rows = [asked('u', 'Check the scripts'), first, said('c1', 'Hardened macOS cleanup.'), second]
-        yield* shows(w, chatOf(rows, { state: { status: 'working', since: now } }))
+        const stopTarget = { conversation: 'c-1', entry: 1 }
+        yield* shows(w, chatOf(rows, { state: { status: 'working', since: now, stopTarget } }))
 
-        const pulse = testId('chat-working-thought')
+        const pulse = testId('chat-live')
         yield* w.expect(pulse).toExist()
         yield* w.expect(Locator.inside(pulse, Locator.text('Inspecting sockets'))).toExist()
         yield* w.expect(Locator.inside(pulse, Locator.text('2 thoughts'))).toExist()
         yield* w.expect(testId('chat-reasoning')).toBeAbsent()
         yield* sees(w, 'Hardened macOS cleanup.')
 
-        yield* w.press(pulse)
+        yield* w.press(Locator.inside(pulse, role('button', /thought/)))
         assert.lengthOf(yield* w.all(testId('chat-reasoning')), 2)
         yield* sees(w, 'Ensuring Linux output test …')
         yield* sees(w, 'Checking process IDs …')
@@ -750,7 +750,7 @@ describe('a live chat', () => {
         yield* w.press(fold(/Ensuring Linux output test/))
         yield* sees(w, 'Testing modified scripts')
 
-        yield* w.press(pulse)
+        yield* w.press(Locator.inside(pulse, role('button', /thought/)))
         yield* w.expect(testId('chat-reasoning')).toBeAbsent()
 
         yield* w.showChat(chatOf([asked('u', 'Check the scripts'), first, said('a', 'Done.'), settled('t')]))
@@ -778,13 +778,13 @@ describe('a live chat', () => {
             text: 'The layout looks right, but **Enter** on the focused button does nothing.\n\nChecking `flat_core`.',
           }
           const empty: ChatRow = { _tag: 'reasoning', id: 'r3', streaming: true, text: '' }
-          const pulse = testId('chat-working-thought')
+          const pulse = testId('chat-live')
 
           yield* shows(
             w,
             chatOf([asked('u', 'Debug Enter key'), prose], { state: { status: 'working', since: now } }),
           )
-          yield* w.expect(pulse).toBeAbsent()
+          yield* w.expect(Locator.inside(pulse, role('button', /./))).toBeAbsent()
           yield* sees(w, 'The layout looks right, but Enter on the focused button does nothing. …')
 
           yield* w.showChat(
@@ -804,7 +804,7 @@ describe('a live chat', () => {
           yield* w.press(fold(/The layout looks right/))
           yield* sees(w, 'flat_core')
 
-          yield* w.press(pulse)
+          yield* w.press(Locator.inside(pulse, role('button', /thought/)))
           yield* sees(w, 'Checking handler')
         }),
       ),
@@ -4274,7 +4274,7 @@ describe('chat failure banner and waiting messages', () => {
           const rows = [asked('u', 'Keep going')]
           yield* shows(w, chatOf(rows, working(1)))
           yield* confirmStop(w)
-          yield* w.expect(testId('chat-stopping')).toExist()
+          yield* w.expect(testId('chat-live')).toExist()
           yield* w.expect(button('Stopping')).toExist()
           yield* w.answer(stopSent(w), undefined)
           const failedEnd: ChatRow = {
@@ -4285,7 +4285,7 @@ describe('chat failure banner and waiting messages', () => {
             failure: { kind: 'overloaded', text: 'Overloaded', steps: [] },
           }
           yield* w.showChat(chatOf([...rows, failedEnd]))
-          yield* w.expect(testId('chat-stopping')).toBeAbsent()
+          yield* w.expect(testId('chat-live')).toBeAbsent()
           yield* w.expect(testId('chat-failure-card')).toExist()
           yield* w.press(testId('chat-failure-dismiss'))
           yield* w.expect(testId('chat-failure-card')).toBeAbsent()
@@ -4312,7 +4312,7 @@ describe('chat failure banner and waiting messages', () => {
           yield* TestClock.adjust('317 seconds')
           yield* confirmStop(w)
           yield* TestClock.adjust('1 second')
-          yield* w.expect(testId('chat-stopping')).toExist()
+          yield* w.expect(testId('chat-live')).toExist()
           yield* sees(w, 'Stopping for 1s')
           yield* lacks(w, 'Stopping for 18s')
           yield* w.answer(stopSent(w), undefined)
@@ -4327,7 +4327,7 @@ describe('chat failure banner and waiting messages', () => {
             }),
           )
           yield* TestClock.adjust('1 second')
-          yield* w.expect(testId('chat-stopping')).toExist()
+          yield* w.expect(testId('chat-live')).toExist()
           yield* sees(w, 'Stopping for 8s')
           yield* w.expect(button('Stopping')).toExist()
           assert.isTrue(yield* disabled(w, 'Stopping'))

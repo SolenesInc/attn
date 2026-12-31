@@ -2,6 +2,7 @@ import {
   AccessibilityInfo,
   BackHandler,
   Dimensions,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Pressable,
@@ -33,6 +34,7 @@ import {
   type ChatItem,
   askOfCard,
 } from 'attn-phone-core/chat/items'
+import { backgroundKey, liveKey, liveWork } from 'attn-phone-core/chat/live'
 import { answerOf, answersWithRules, patternWords } from 'attn-phone-core/chat/rules'
 import type { ChatAssistantRow, ChatReasoningRow, ChatState } from 'attn-phone-core/chat/rows.generated'
 import { counted, tokensShort } from 'attn-phone-core/chat/words'
@@ -91,10 +93,11 @@ import { Phone, PhoneError, type HomeCommand } from '../Phone'
 import { launchText } from '../QueueScreen'
 import { navigationOf, openArtifact } from '../routes'
 import { Title, chatDark, chatLight, readable, type ChatPalette, type H } from '../ui'
-import { Elapsed, Week, days } from './Clocks'
+import { Week, days } from './Clocks'
 import { Composer, StopDialog, draftNote, showCaret, showStart } from './Composer'
 import { PickFailureBar, PressFailureBar, StandingFailureBar } from './Failure'
 import { Icon, SessionMark, Spinner, chatWhere, logoUriOf, type ChatIcon } from './Marks'
+import { LiveCard } from './LiveCard'
 import {
   ModelButton,
   ModelReads,
@@ -520,6 +523,7 @@ const ChatLocal = Schema.Struct({
   dismissingPickFailure: Schema.Boolean,
   compacting: Schema.Boolean,
   inboxOpen: Schema.Boolean,
+  keyboardUp: Schema.Boolean,
   permission: Permission,
   seeking: Schema.NullOr(Schema.String),
   tapped: Schema.NullOr(Schema.String),
@@ -1321,6 +1325,7 @@ export const ChatScreen = Native.component({
     dismissingPickFailure: false,
     compacting: false,
     inboxOpen: false,
+    keyboardUp: false,
     permission: noPermission,
     seeking: null,
     tapped: props.call ?? null,
@@ -1574,7 +1579,9 @@ export const ChatScreen = Native.component({
         )?.row
         const pickRow = away ? undefined : pickFailureOf(seen?.state?.pick_failure)?.row
         const staysAtEnd =
-          ((standingRow !== undefined && key === standingRow) ||
+          (key === liveKey ||
+            key === backgroundKey ||
+            (standingRow !== undefined && key === standingRow) ||
             (pickRow !== undefined && key === pickRow)) &&
           (model.atEnd || model.following)
         if (!model.opened.has(key)) {
@@ -2066,6 +2073,8 @@ export const ChatScreen = Native.component({
         return model.refused === null ? $.send(Owner, message) : $.evolve(clearPress).send(Owner, message)
       case 'PressedHideKeyboard':
         return $.run(hideKeyboard)
+      case 'ChangedKeyboard':
+        return $.evolve({ keyboardUp: message.height > 0 })
       default: {
         const sheet = model.sheet && sheetAfter(model.sheet, message)
         if (sheet) return $.evolve({ sheet })
@@ -2086,6 +2095,7 @@ export const ChatScreen = Native.component({
     }
   },
   subscriptions: ({ props: { pairingId, sessionId }, model }) => [
+    Keyboard.onChange((keyboard) => AppMessage.ChangedKeyboard({ height: keyboard?.height ?? 0 })),
     model.tree === 'open' && BackHandler.onPress(AppMessage.PressedTree()),
     AccessibilityInfo.onChange('reduceMotion', (reduced) => AppMessage.LearnedReduceMotion({ reduced })),
     Subscription.make('followed-chat', [pairingId, sessionId], () =>
@@ -2170,7 +2180,6 @@ export const ChatScreen = Native.component({
       canAct: sends,
       dismissingFailure: local.dismissingFailure,
       compacting: local.compacting,
-      waits: !away && calls.length > 0,
       ringed: calls.length > 1 ? (askedCall(local.permission) ?? calls[0]!.id) : undefined,
       now,
       opened: local.opened,
@@ -2244,29 +2253,16 @@ export const ChatScreen = Native.component({
                   controls: picksModels,
                 }),
                 Banner(h, palette, home, session, local.view),
-                stopping
-                  ? h.view
-                      .key('stopping')
-                      .prop('testID', 'chat-stopping')
-                      .style({
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 6,
-                        paddingHorizontal: 16,
-                        paddingBottom: 6,
-                      })
-                      .children(
-                        Spinner(h, palette, 12),
-                        Elapsed(h, {
-                          key: 'stopping',
-                          props: {
-                            said: 'Stopping',
-                            since: state?.stoppingSince ?? null,
-                            color: palette.muted,
-                          },
-                        }),
-                      )
-                  : null,
+                view === null || brief
+                  ? null
+                  : LiveCard(h, palette, {
+                      chat: view,
+                      work: liveWork(view),
+                      stopping,
+                      opened: local.opened,
+                      brief: local.keyboardUp,
+                      now,
+                    }),
                 showStandingBar
                   ? StandingFailureBar(h, palette, standingChatFailure!, {
                       key: standingChatFailure!.row ?? standingChatFailure!.kind,

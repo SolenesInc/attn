@@ -20,7 +20,6 @@ import {
   callVerb,
   cameFrom,
   clockTime,
-  counted,
   dayName,
   heldBack,
   thoughtPreview,
@@ -42,7 +41,6 @@ import type { ShowMention } from '../mentions'
 import { AppMessage, type HeldRule, type OpenSession } from '../model'
 import { monospace } from '../monospace'
 import type { ChatPalette, H } from '../ui'
-import { Elapsed } from './Clocks'
 import { FailureCard, FailureLine } from './Failure'
 import { Fade, Icon, Spinner, ToolApprovalMark, turning, type ChatIcon } from './Marks'
 import { messageImageShown, type MessageImageStates } from './MessageImages'
@@ -63,7 +61,6 @@ export type Shown = {
   readonly canAct: boolean
   readonly dismissingFailure: boolean
   readonly compacting: boolean
-  readonly waits: boolean
   readonly ringed: string | undefined
   readonly now: number
   readonly opened: ReadonlySet<string>
@@ -148,7 +145,7 @@ const numbers = { fontVariant: ['tabular-nums'] } as const
 
 const pressedStyle = { opacity: 0.6 }
 
-const Chevron = (h: H, palette: ChatPalette, open: boolean) =>
+export const Chevron = (h: H, palette: ChatPalette, open: boolean) =>
   turning.prop('angle', open ? 90 : 0).children(Icon(h, 'chevron', 14, palette.muted))
 
 const CopyButton = (h: H, shown: Shown, rowId: string, text: string) =>
@@ -308,60 +305,6 @@ const Compaction = (h: H, palette: ChatPalette, row: ChatNoticeRow) => {
     )
 }
 
-const WorkingLine = (
-  h: H,
-  { palette, state, waits }: Shown,
-  { thought }: Extract<ChatItem, { readonly kind: 'working' }>,
-) => {
-  const said = state?.status === 'compacting' ? 'Compacting' : 'Working'
-  const status = h.view.style({ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40 }).children(
-    waits
-      ? h.text.style({ fontSize: 14, color: palette.approval }).children('Needs your OK')
-      : h.view.style({ flexDirection: 'row', alignItems: 'center', gap: 6 }).children(
-          Spinner(h, palette, 12),
-          state?.since === undefined
-            ? h.text.style({ fontSize: 14, color: palette.muted }).children(said)
-            : Elapsed(h, {
-                key: `${said}/${state.since}`,
-                props: { said, since: state.since, color: palette.muted },
-              }),
-        ),
-  )
-  const preview = thought?.row ? thoughtPreview(thought.row.text, 'latest', thought.thinking) : ''
-  const countLabel = thought ? counted(thought.count, 'thought', 'thoughts') : ''
-  return h.view
-    .prop('testID', 'chat-working')
-    .style({
-      marginBottom: 10,
-      borderBottomWidth: 1,
-      borderBottomColor: palette.line,
-    })
-    .children(
-      status,
-      thought === undefined
-        ? null
-        : Pressable(h, {
-            onPress: AppMessage.PressedChatFold({ key: thought.key }),
-            props: { pressedStyle },
-          })
-            .prop('testID', 'chat-working-thought')
-            .prop('accessibilityRole', 'button')
-            .prop('accessibilityState', { expanded: thought.open })
-            .style({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36, paddingBottom: 4 })
-            .children(
-              Icon(h, 'reasoning', 16, palette.muted),
-              h.text
-                .prop('numberOfLines', 1)
-                .style({ flex: 1, fontSize: 13, color: palette.muted })
-                .children(preview !== '' ? preview : countLabel),
-              preview !== ''
-                ? h.text.style({ fontSize: 12, color: palette.muted, ...numbers }).children(countLabel)
-                : null,
-              Chevron(h, palette, thought.open),
-            ),
-    )
-}
-
 const Work = (h: H, palette: ChatPalette, item: Extract<ChatItem, { readonly kind: 'work' }>) =>
   Pressable(h, { onPress: AppMessage.PressedChatFold({ key: item.key }), props: { pressedStyle } })
     .prop('testID', 'chat-work')
@@ -391,7 +334,7 @@ const Notice = (h: H, palette: ChatPalette, row: ChatNoticeRow) =>
     .style({ fontSize: 13, lineHeight: 19, color: palette.muted, paddingVertical: 6 })
     .children(row.text)
 
-const callIcon = ({ kind, server }: ChatCallRow): ChatIcon => (server ? 'other' : kind)
+export const callIcon = ({ kind, server }: ChatCallRow): ChatIcon => (server ? 'other' : kind)
 
 export const patchColor = (palette: ChatPalette, line: string) =>
   line.startsWith('+') && !line.startsWith('+++')
@@ -829,8 +772,6 @@ export const leastHeight = (item: ChatItem): number => {
       return 45
     case 'card':
       return 21 * linesAtLeast(item.row.text) + 48
-    case 'working':
-      return item.thought ? 90 : 50
     case 'work':
       return 46
     case 'reading':
@@ -894,8 +835,6 @@ export const ItemView = (h: H, shown: Shown, item: ChatItem, next: ChatItem | un
               .children(Reaction(h, palette, item.reaction)),
       )
     }
-    case 'working':
-      return WorkingLine(h, shown, item)
     case 'work':
       return nested(Work(h, palette, item))
     case 'step':

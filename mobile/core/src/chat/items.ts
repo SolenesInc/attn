@@ -1,4 +1,5 @@
 import type { ChatView } from './chat'
+import { isThinking, liveKey, liveWork, works, worksUnseen } from './live'
 import { firstEntry, holdsEntry, holdsRows, type ChatRow, type FoldedRow } from './rows'
 import type {
   ChatAssistantRow,
@@ -14,17 +15,9 @@ import type {
   ChatWithdrawnInput,
   ChatWorkRow,
 } from './rows.generated'
-import { isHeadingOnlyThought, sameDay } from './words'
+import { sameDay } from './words'
 
 type StepRow = ChatAssistantRow | ChatReasoningRow | ChatCallRow | ChatNoticeRow
-
-export type WorkingThought = {
-  readonly key: string
-  readonly row?: ChatReasoningRow
-  readonly thinking: boolean
-  readonly count: number
-  readonly open: boolean
-}
 
 export type ChatItem = { readonly key: string } & (
   | { readonly kind: 'day'; readonly at: number }
@@ -33,7 +26,6 @@ export type ChatItem = { readonly key: string } & (
   | { readonly kind: 'notice'; readonly row: ChatNoticeRow }
   | { readonly kind: 'compaction'; readonly row: ChatNoticeRow }
   | { readonly kind: 'card'; readonly row: ChatCardRow; readonly reaction?: string }
-  | { readonly kind: 'working'; readonly thought?: WorkingThought }
   | { readonly kind: 'work'; readonly row: ChatWorkRow; readonly open: boolean; readonly depth: number }
   | {
       readonly kind: 'step'
@@ -63,9 +55,6 @@ type OpeningRow = ChatUserRow | ChatAttnRow | ChatNoticeRow | ChatCardRow
 export type Shown = Pick<ChatView, 'rows' | 'state' | 'older' | 'unfolded' | 'waiting'> & {
   readonly hiddenNotices?: ReadonlySet<string>
 }
-
-const worksUnseen = ({ state, waiting }: Pick<ChatView, 'state' | 'waiting'>): boolean =>
-  state?.silent === true && waiting.calls.length === 0
 
 export const isCompaction = (row: ChatNoticeRow): boolean =>
   row.event === 'compacting' || row.event === 'compacted' || row.event === 'compaction_failed'
@@ -103,46 +92,6 @@ const readingItems = (row: FoldedRow, shown: Shown, depth: number): ReadonlyArra
   if (failed === undefined && unfolded && !(unfolded.reading && unfolded.rows.length === 0)) return []
   const more = failed === undefined ? {} : { failed }
   return [{ kind: 'reading', key: `${row.id}/reading`, rowId: row.id, depth, ...more }]
-}
-
-const isThinking = (row: ChatReasoningRow, live: boolean, isLast: boolean): boolean =>
-  row.streaming ?? (live && isLast)
-
-const liveHeadingStubs = (
-  rows: ReadonlyArray<ChatRow>,
-  live: boolean,
-  key: string,
-  opened: ReadonlySet<string>,
-): {
-  readonly thought: WorkingThought | undefined
-  readonly hidden: ReadonlySet<string> | undefined
-} => {
-  let stubs: Set<string> | undefined
-  let latest: { readonly row: ChatReasoningRow; readonly thinking: boolean } | undefined
-  for (let index = 0; index < rows.length; index++) {
-    const row = rows[index]!
-    if (row._tag !== 'reasoning') continue
-    const thinking = isThinking(row, live, index === rows.length - 1)
-    if (isHeadingOnlyThought(row.text, thinking)) {
-      stubs ??= new Set()
-      stubs.add(row.id)
-      latest = { row, thinking }
-    } else if (row.text.trim() !== '') {
-      latest = undefined
-    }
-  }
-  if (stubs === undefined) return { thought: undefined, hidden: undefined }
-  const stubKey = `${key}/working/thoughts`
-  const open = opened.has(stubKey)
-  return {
-    thought: {
-      key: stubKey,
-      ...(latest === undefined ? { thinking: false } : { row: latest.row, thinking: latest.thinking }),
-      count: stubs.size,
-      open,
-    },
-    hidden: open ? undefined : stubs,
-  }
 }
 
 const isRepeatOf = (one: ChatCallRow, other: ChatRow | undefined): boolean =>
@@ -255,11 +204,6 @@ const openingItems = (
   return [{ kind: isCompaction(row) ? 'compaction' : 'notice', key: row.id, row }]
 }
 
-const runsNow = ({ boundary }: RunRows, shown: Shown, hasSteps: boolean): boolean => {
-  const status = shown.state?.status ?? 'idle'
-  return !boundary && !worksUnseen(shown) && (status === 'working' || (status === 'compacting' && hasSteps))
-}
-
 const undated = new Set<ChatRow['_tag']>(['card', 'work', 'call'])
 
 const startOf = (rows: ReadonlyArray<ChatRow>): number | undefined => {
@@ -273,22 +217,23 @@ type DrawnRun = { readonly items: ReadonlyArray<ChatItem>; readonly start: numbe
 const isStep = (row: ChatRow): boolean =>
   says(row) || row._tag === 'reasoning' || row._tag === 'call' || row._tag === 'work'
 
-const runItems = (run: RunRows, shown: Shown, opened: ReadonlySet<string>, unended: string): DrawnRun => {
+const runItems = (
+  run: RunRows,
+  shown: Shown,
+  opened: ReadonlySet<string>,
+  inLiveCard: ReadonlySet<string>,
+): DrawnRun => {
   const { boundary } = run
   const botsOwn = isBotsOwn(shown)
   const rows = withoutRepeats(run.rows)
-  const firstStep = rows.findIndex(isStep)
-  const live = runsNow(run, shown, firstStep >= 0)
-  const key = boundary?.id ?? unended
   const last = rows.findLast(says)
-  const { thought, hidden } =
-    live && !botsOwn ? liveHeadingStubs(rows, live, key, opened) : { thought: undefined, hidden: undefined }
   const settled = (row: ChatAssistantRow) => {
     if (botsOwn) return row.streaming ? {} : { settled: row.at === undefined ? {} : { at: row.at } }
     if (boundary === undefined || row !== last) return {}
     return { settled: boundary.at === undefined ? {} : { at: boundary.at } }
   }
-  const drawn = (row: ChatRow, index: number): ReadonlyArray<ChatItem> => {
+  const drawn = (row: ChatRow): ReadonlyArray<ChatItem> => {
+    if (inLiveCard.has(row.id)) return []
     switch (row._tag) {
       case 'user':
       case 'attn':
@@ -300,9 +245,7 @@ const runItems = (run: RunRows, shown: Shown, opened: ReadonlySet<string>, unend
       case 'call':
         return callItems(row, shown, opened, 0)
       case 'reasoning':
-        return botsOwn || hidden?.has(row.id)
-          ? []
-          : thoughtItems(row, opened, 0, isThinking(row, live, index === rows.length - 1))
+        return botsOwn ? [] : thoughtItems(row, opened, 0, isThinking(shown, row))
       case 'work':
         return botsOwn ? [] : workItems(row, shown, opened, 0)
       case 'turn':
@@ -310,16 +253,13 @@ const runItems = (run: RunRows, shown: Shown, opened: ReadonlySet<string>, unend
         return []
     }
   }
-  const working: ReadonlyArray<ChatItem> =
-    live && !botsOwn ? [{ kind: 'working', key: `${key}/working`, ...(thought ? { thought } : {}) }] : []
-  const steps = firstStep < 0 ? rows.length : firstStep
   return {
     items: [
-      ...rows.slice(0, steps).flatMap(drawn),
-      ...working,
-      ...rows.slice(steps).flatMap((row, index) => drawn(row, steps + index)),
+      ...rows.flatMap(drawn),
       ...(boundary?._tag === 'end' ? [{ kind: 'end', key: boundary.id, row: boundary } as const] : []),
-      ...(boundary || live || firstStep >= 0 ? [{ kind: 'turnEnd', key: `${key}/turnEnd` } as const] : []),
+      ...(boundary || rows.some(isStep)
+        ? [{ kind: 'turnEnd', key: `${boundary?.id ?? 'live'}/turnEnd` } as const]
+        : []),
     ],
     start: startOf(rows),
   }
@@ -329,10 +269,9 @@ const isBotsOwn = ({ state }: Shown): boolean => state?.bot === true
 
 /** Whether the chat still works on a message of the user, also when it has said something about it. */
 const replyComes = (shown: Shown): boolean =>
-  (shown.state?.status === 'working' || shown.state?.status === 'compacting') &&
-  !worksUnseen(shown) &&
+  works(shown) &&
   shown.waiting.calls.length === 0 &&
-  (shown.state.inbox?.some(({ author }) => author?.id !== 'attn') === true ||
+  (shown.state?.inbox?.some(({ author }) => author?.id !== 'attn') === true ||
     runsOf(shown.rows).some(
       ({ rows, boundary }) =>
         boundary === undefined && rows.some((row) => row._tag === 'user' && !byAttn(row)),
@@ -366,10 +305,10 @@ const withReactions = (items: ReadonlyArray<ChatItem>): ReadonlyArray<ChatItem> 
 export const chatItems = (shown: Shown, opened: ReadonlySet<string>): ReadonlyArray<ChatItem> => {
   const items: Array<ChatItem> = []
   let day: number | undefined
-  const runs = runsOf(shown.rows)
-  const botsOwn = isBotsOwn(shown)
-  for (const run of runs) {
-    const { items: drawn, start } = runItems(run, shown, opened, 'live')
+  const liveCardIsClosed = !isBotsOwn(shown) && !opened.has(liveKey) && shown.waiting.calls.length === 0
+  const inLiveCard = liveCardIsClosed ? liveWork(shown).folded : new Set<string>()
+  for (const run of runsOf(shown.rows)) {
+    const { items: drawn, start } = runItems(run, shown, opened, inLiveCard)
     const at = start ?? run.boundary?.at
     if (at !== undefined && drawn.length > 0) {
       const opens = day === undefined ? !shown.older.more : !sameDay(day, at)
@@ -378,14 +317,7 @@ export const chatItems = (shown: Shown, opened: ReadonlySet<string>): ReadonlyAr
     }
     items.push(...drawn)
   }
-  if (botsOwn) {
-    if (replyComes(shown)) items.push({ kind: 'replyComes', key: 'live/reply' })
-  } else if (
-    shown.state?.status === 'working' &&
-    !worksUnseen(shown) &&
-    (runs.length === 0 || runs.at(-1)!.boundary)
-  )
-    items.push({ kind: 'working', key: 'live/working' }, { kind: 'turnEnd', key: 'live/turnEnd' })
+  if (isBotsOwn(shown) && replyComes(shown)) items.push({ kind: 'replyComes', key: 'live/reply' })
   return withReactions(items)
 }
 

@@ -144,6 +144,14 @@ between them folds into lines such as `Worked for 1m 19s`, with a count of what
 the agent did. Tap a line to read the steps, and tap a step to read what it did.
 A line that says the conversation was compacted stays where it happened.
 
+While the agent works, a card above the message box says for how long, how many
+calls it made since its last words, how many failed, and what it does now. Tap
+the card to show those calls in the chat, and tap it again to fold them. The card
+also says what the agent runs in the background, such as `2 in the background`.
+Tap that line to list the commands and subagents, and when each started. The card
+stays while something runs in the background, also after the agent has finished.
+While a call waits for your OK, the approval takes the card's place.
+
 A bot's own chat shows its messages, its cards and the calls that wait for you,
 and no other work.
 

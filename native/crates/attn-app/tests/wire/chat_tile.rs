@@ -681,6 +681,65 @@ fn a_working_chat_folds_heading_only_thoughts_into_the_live_line_until_opened_wh
     assert!(world.runtime_is_at_rest());
 }
 
+/// Chats at work with what the live card says of each, which the phone app's tests read too.
+const LIVE_WORK: &str = include_str!("../fixtures/chat/live-work.json");
+
+#[test]
+fn the_live_card_says_what_the_phones_card_says_of_the_same_chats() {
+    const LINE: &str = "tile.c.chat.live_calls";
+    const STATUS: &str = "tile.c.chat.status";
+    let cases: Vec<Value> = serde_json::from_str(LIVE_WORK).unwrap();
+    assert!(!cases.is_empty());
+    for case in &cases {
+        let id = &case["id"];
+        let said = |part: &str, field: &str| case[part][field].as_str().unwrap_or_default();
+        let mut world = start(Daemon::scripted());
+        emit(
+            &mut world,
+            1,
+            true,
+            timeline(case["rows"].clone(), case["state"].clone()),
+        );
+
+        let folded = case["live"]["folded"].as_array();
+        let stay: Vec<&str> = case["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| !folded.is_some_and(|folded| folded.contains(&row["id"])))
+            .filter_map(|row| row["id"].as_str())
+            .collect();
+        assert_eq!(shown(&world), stay, "{id}");
+
+        let live = !case["live"].is_null();
+        let status = world.screen().find(Target::key(STATUS)).is_some();
+        assert_eq!(status, live, "{id}: {}", world.screen());
+        let line = crate::wire::drawn_words(&world, LINE).unwrap_or_default();
+        for field in ["count", "thought", "current"] {
+            assert!(line.contains(said("live", field)), "{id}: {field}: {line}");
+        }
+        let failed = case["live"]["failed"].as_i64();
+        let failures = failed.map(|n| format!("{n} failed")).unwrap_or_default();
+        assert!(line.contains(&failures), "{id}: {line}");
+        assert_eq!(failed.is_some(), line.contains("failed"), "{id}: {line}");
+
+        for field in ["count", "newest"] {
+            let words = said("background", field);
+            assert!(says(&world, words), "{id}: {words}: {}", world.screen());
+        }
+        let heading = match live {
+            true => " in the background",
+            false => "Running in the background",
+        };
+        assert_eq!(
+            says(&world, heading),
+            !case["background"].is_null(),
+            "{id}: {}",
+            world.screen()
+        );
+    }
+}
+
 #[test]
 fn a_chat_names_what_it_runs_in_the_background_until_it_ends_and_lists_it_by_key_or_press() {
     const LINE: &str = "tile.c.chat.background";

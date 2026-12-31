@@ -1449,19 +1449,19 @@ drive "In the phone app, a long chat loads its earlier messages as the user scro
   _reaches_first() { to_top; _on_handset "you said: tide 1"; }
   WITHIN=60 _until _reaches_first || _fail "the first message never shows" "$(_read_screen)"
 
-drive "In the phone app, a running turn folds its short thoughts into one line, and a command shows what it is for until a tap shows the command"
+drive "In the phone app, a card says what a running turn does, a tap shows its short thoughts, and a command shows what it is for until a tap shows the command"
   chat thinks
   tab Queue
   tap "thinks$N"
   enters "Message.*" "build make boats"
   tap Send
-  app_shows "Planning the trip, 2 thoughts"
+  app_shows ".*2 thoughts, Planning the trip"
   _off_handset "Reading the map" || _fail "the thoughts are not folded"
-  tap chat-working-thought
+  tap chat-live-line
   app_shows "Reading the map"
-  _off_handset "make boats" || _fail "the command shows before the tap"
+  _off_handset "[$] make boats" || _fail "the command shows before the tap"
   tap "Build the boats"
-  app_shows "make boats"
+  app_shows "[$] make boats"
 
 drive "In the phone app, the user can continue a turn they stopped, while a failed run does not offer Continue"
   chat breaks

@@ -1,0 +1,752 @@
+[
+  {
+    "id": "one call that runs",
+    "rows": [
+      {
+        "_tag": "user",
+        "id": "u1",
+        "entry": 1,
+        "text": "Fix the parser"
+      },
+      {
+        "_tag": "call",
+        "id": "c1",
+        "entry": 2,
+        "kind": "execute",
+        "name": "Bash",
+        "subject": "make c1",
+        "summary": "List the sources",
+        "status": "running",
+        "ms": 40
+      }
+    ],
+    "state": {
+      "status": "working"
+    },
+    "live": {
+      "count": "1 call",
+      "current": "List the sources",
+      "folded": [
+        "c1"
+      ]
+    }
+  },
+  {
+    "id": "the newest call after all ended",
+    "rows": [
+      {
+        "_tag": "user",
+        "id": "u1",
+        "entry": 1,
+        "text": "Fix the parser"
+      },
+      {
+        "_tag": "call",
+        "id": "c1",
+        "entry": 2,
+        "kind": "execute",
+        "name": "Bash",
+        "subject": "make c1",
+        "summary": "List the sources",
+        "status": "done",
+        "ms": 40
+      },
+      {
+        "_tag": "call",
+        "id": "c2",
+        "entry": 3,
+        "kind": "execute",
+        "name": "Bash",
+        "subject": "make c2",
+        "summary": "Run the tests",
+        "status": "done",
+        "ms": 40
+      }
+    ],
+    "state": {
+      "status": "working"
+    },
+    "live": {
+      "count": "2 calls",
+      "current": "Run the tests",
+      "folded": [
+        "c1",
+        "c2"
+      ]
+    }
+  },
+  {
+    "id": "a call that runs beside a newer one that ended",
+    "rows": [
+      {
+        "_tag": "user",
+        "id": "u1",
+        "entry": 1,
+        "text": "Fix the parser"
+      },
+      {
+        "_tag": "call",
+        "id": "c1",
+        "entry": 2,
+        "kind": "execute",
+        "name": "Bash",
+        "subject": "make c1",
+        "summary": "List the sources",
+        "status": "running",
+        "ms": 40
+      },
+      {
+        "_tag": "call",
+        "id": "c2",
+        "entry": 3,
+        "kind": "execute",
+        "name": "Bash",
+        "subject": "make c2",
+        "summary": "Run the tests",
+        "status": "done",
+        "ms": 40
+      }
+    ],
+    "state": {
+      "status": "working"
+    },
+    "live": {
+      "count": "2 calls",
+      "current": "List the sources",
+      "folded": [
+        "c1",
+        "c2"
+      ]
+    }
+  },
+  {
+    "id": "failed calls and headings",
+    "rows": [
+      {
+        "_tag": "user",
+        "id": "u1",
+        "entry": 1,
+        "text": "Fix the parser"
+      },
+      {
+        "_tag": "call",
+        "id": "c1",
+        "entry": 2,
+        "kind": "execute",
+        "name": "Bash",
+        "subject": "make c1",
+        "summary": "List the sources",
+        "status": "failed",
+        "ms": 40
+      },
+      {
+        "_tag": "reasoning",
+        "id": "t1",
+        "entry": 3,
+        "text": "**Reading the parser**\n\n**Checking `parse_line`**"
+      },
+      {
+        "_tag": "call",
+        "id": "c2",
+        "entry": 4,
+        "kind": "execute",
+        "name": "Bash",
+        "subject": "make c2",
+        "summary": "Run the tests",
+        "status": "running",
+        "ms": 40
+      }
+    ],
+    "state": {
+      "status": "working"
+    },
+    "live": {
+      "count": "2 calls · 1 thought",
+      "failed": 1,
+      "thought": "Checking parse_line",
+      "current": "Run the tests",
+      "folded": [
+        "c1",
+        "t1",
+        "c2"
+      ]
+    }
+  },
+  {
+    "id": "only the calls since the last words, and every heading of the run",
+    "rows": [
+      {
+        "_tag": "user",
+        "id": "u1",
+        "entry": 1,
+        "text": "Fix the parser"
+      },
+      {
+        "_tag": "assistant",
+        "id": "a1",
+        "entry": 2,
+        "text": "I will read the parser first."
+      },
+      {
+        "_tag": "user",
+        "id": "u2",
+        "entry": 5,
+        "text": "Fix the parser"
+      },
+      {
+        "_tag": "reasoning",
+        "id": "t1",
+        "entry": 6,
+        "text": "**Reading the parser**"
+      },
+      {
+        "_tag": "call",
+        "id": "c1",
+        "entry": 7,
+        "kind": "execute",
+        "name": "Bash",
+        "subject": "make c1",
+        "summary": "List the sources",
+        "status": "done",
+        "ms": 40
+      },
+      {
+        "_tag": "assistant",
+        "id": "a2",
+        "entry": 8,
+        "text": "I will read the parser first."
+      },
+      {
+        "_tag": "call",
+        "id": "c2",
+        "entry": 9,
+        "kind": "execute",
+        "name": "Bash",
+        "subject": "make c2",
+        "summary": "Run the tests",
+        "status": "running",
+        "ms": 40
+      }
+    ],
+    "state": {
+      "status": "working",
+      "stopTarget": {
+        "conversation": "c1",
+        "entry": 5
+      }
+    },
+    "live": {
+      "count": "1 call · 1 thought",
+      "thought": "Reading the parser",
+      "current": "Run the tests",
+      "folded": [
+        "t1",
+        "c2"
+      ]
+    }
+  },
+  {
+    "id": "prose stays and ends the thought before it",
+    "rows": [
+      {
+        "_tag": "user",
+        "id": "u1",
+        "entry": 1,
+        "text": "Fix the parser"
+      },
+      {
+        "_tag": "reasoning",
+        "id": "t1",
+        "entry": 2,
+        "text": "**Reading the parser**"
+      },
+      {
+        "_tag": "reasoning",
+        "id": "t2",
+        "entry": 3,
+        "text": "The loop stops one line early."
+      }
+    ],
+    "state": {
+      "status": "working"
+    },
+    "live": {
+      "count": "1 thought",
+      "folded": [
+        "t1"
+      ]
+    }
+  },
+  {
+    "id": "a heading that has only begun keeps the one before it",
+    "rows": [
+      {
+        "_tag": "user",
+        "id": "u1",
+        "entry": 1,
+        "text": "Fix the parser"
+      },
+      {
+        "_tag": "reasoning",
+        "id": "t1",
+        "entry": 2,
+        "text": "**Reading the parser**"
+      },
+      {
+        "_tag": "reasoning",
+        "id": "t2",
+        "entry": 3,
+        "text": "**",
+        "streaming": true
+      }
+    ],
+    "state": {
+      "status": "working"
+    },
+    "live": {
+      "count": "2 thoughts",
+      "thought": "Reading the parser",
+      "folded": [
+        "t1",
+        "t2"
+      ]
+    }
+  },
+  {
+    "id": "notices leave the calls before them folded",
+    "rows": [
+      {
+        "_tag": "user",
+        "id": "u1",
+        "entry": 1,
+        "text": "Fix the parser"
+      },
+      {
+        "_tag": "call",
+        "id": "c1",
+        "entry": 2,
+        "kind": "execute",
+        "name": "Bash",
+        "subject": "make c1",
+        "summary": "List the sources",
+        "status": "done",
+        "ms": 40
+      },
+      {
+        "_tag": "notice",
+        "id": "n1",
+        "entry": 3,
+        "event": "compacted",
+        "text": "Compacted"
+      },
+      {
+        "_tag": "call",
+        "id": "c2",
+        "entry": 4,
+        "kind": "execute",
+        "name": "Bash",
+        "subject": "make c2",
+        "summary": "Run the tests",
+        "status": "running",
+        "ms": 40
+      }
+    ],
+    "state": {
+      "status": "working"
+    },
+    "live": {
+      "count": "2 calls",
+      "current": "Run the tests",
+      "folded": [
+        "c1",
+        "c2"
+      ]
+    }
+  },
+  {
+    "id": "a refused call, a rule and a subagent stay",
+    "rows": [
+      {
+        "_tag": "user",
+        "id": "u1",
+        "entry": 1,
+        "text": "Fix the parser"
+      },
+      {
+        "_tag": "call",
+        "id": "c1",
+        "entry": 2,
+        "kind": "execute",
+        "name": "Bash",
+        "subject": "make c1",
+        "summary": "Remove the build",
+        "status": "done",
+        "ms": 40,
+        "approval": {
+          "state": "refused",
+          "choice": "refuse"
+        }
+      },
+      {
+        "_tag": "call",
+        "id": "c2",
+        "entry": 3,
+        "kind": "execute",
+        "name": "Bash",
+        "subject": "make c2",
+        "summary": "Run the tests",
+        "status": "done",
+        "ms": 40,
+        "approval": {
+          "state": "allowed",
+          "choice": "always"
+        }
+      },
+      {
+        "_tag": "call",
+        "id": "c3",
+        "entry": 4,
+        "kind": "agent",
+        "name": "Agent",
+        "subject": "Second reader",
+        "status": "running",
+        "calls": {
+          "read": 2
+        }
+      },
+      {
+        "_tag": "call",
+        "id": "c4",
+        "entry": 5,
+        "kind": "execute",
+        "name": "Bash",
+        "subject": "make c4",
+        "summary": "Check the format",
+        "status": "running",
+        "ms": 40
+      }
+    ],
+    "state": {
+      "status": "working"
+    },
+    "live": {
+      "count": "4 calls",
+      "current": "Check the format",
+      "folded": [
+        "c4"
+      ]
+    }
+  },
+  {
+    "id": "calls in the background stay and do not count",
+    "rows": [
+      {
+        "_tag": "user",
+        "id": "u1",
+        "entry": 1,
+        "text": "Fix the parser"
+      },
+      {
+        "_tag": "call",
+        "id": "c1",
+        "entry": 2,
+        "kind": "execute",
+        "name": "Bash",
+        "subject": "make c1",
+        "summary": "Build the shop",
+        "status": "done",
+        "ms": 40
+      },
+      {
+        "_tag": "call",
+        "id": "c2",
+        "entry": 3,
+        "kind": "execute",
+        "name": "Bash",
+        "subject": "make c2",
+        "summary": "Run the tests",
+        "status": "running",
+        "ms": 40
+      }
+    ],
+    "state": {
+      "status": "working",
+      "background": [
+        {
+          "id": "b1",
+          "kind": "command",
+          "call": "c1",
+          "description": "Build the shop"
+        }
+      ]
+    },
+    "live": {
+      "count": "1 call",
+      "current": "Run the tests",
+      "folded": [
+        "c2"
+      ]
+    },
+    "background": {
+      "newest": "Build the shop"
+    }
+  },
+  {
+    "id": "compacting",
+    "rows": [
+      {
+        "_tag": "user",
+        "id": "u1",
+        "entry": 1,
+        "text": "Fix the parser"
+      },
+      {
+        "_tag": "call",
+        "id": "c1",
+        "entry": 2,
+        "kind": "execute",
+        "name": "Bash",
+        "subject": "make c1",
+        "summary": "List the sources",
+        "status": "done",
+        "ms": 40
+      }
+    ],
+    "state": {
+      "status": "compacting"
+    },
+    "live": {
+      "count": "1 call",
+      "current": "List the sources",
+      "folded": [
+        "c1"
+      ]
+    }
+  },
+  {
+    "id": "no calls yet",
+    "rows": [
+      {
+        "_tag": "user",
+        "id": "u1",
+        "entry": 1,
+        "text": "Fix the parser"
+      }
+    ],
+    "state": {
+      "status": "working"
+    },
+    "live": {
+      "count": "",
+      "folded": []
+    }
+  },
+  {
+    "id": "idle",
+    "rows": [
+      {
+        "_tag": "user",
+        "id": "u1",
+        "entry": 1,
+        "text": "Fix the parser"
+      },
+      {
+        "_tag": "call",
+        "id": "c1",
+        "entry": 2,
+        "kind": "execute",
+        "name": "Bash",
+        "subject": "make c1",
+        "summary": "List the sources",
+        "status": "done",
+        "ms": 40
+      },
+      {
+        "_tag": "assistant",
+        "id": "a1",
+        "entry": 3,
+        "text": "I will read the parser first."
+      },
+      {
+        "_tag": "call",
+        "id": "c2",
+        "entry": 4,
+        "kind": "execute",
+        "name": "Bash",
+        "subject": "make c2",
+        "summary": "Run the tests",
+        "status": "done",
+        "ms": 40
+      }
+    ],
+    "state": {
+      "status": "idle"
+    },
+    "live": null
+  },
+  {
+    "id": "a run that works unseen",
+    "rows": [
+      {
+        "_tag": "user",
+        "id": "u1",
+        "entry": 1,
+        "text": "Fix the parser"
+      },
+      {
+        "_tag": "call",
+        "id": "c1",
+        "entry": 2,
+        "kind": "execute",
+        "name": "Bash",
+        "subject": "make c1",
+        "summary": "List the sources",
+        "status": "done",
+        "ms": 40
+      }
+    ],
+    "state": {
+      "status": "working",
+      "silent": true
+    },
+    "live": null
+  },
+  {
+    "id": "only commands in the background",
+    "rows": [
+      {
+        "_tag": "user",
+        "id": "u1",
+        "entry": 1,
+        "text": "Fix the parser"
+      },
+      {
+        "_tag": "assistant",
+        "id": "a1",
+        "entry": 2,
+        "text": "I will read the parser first."
+      }
+    ],
+    "state": {
+      "status": "idle",
+      "background": [
+        {
+          "id": "b1",
+          "kind": "command",
+          "description": "Build the shop"
+        },
+        {
+          "id": "b2",
+          "kind": "command",
+          "description": "Run the end to end tests"
+        }
+      ]
+    },
+    "live": null,
+    "background": {
+      "count": "2 commands",
+      "newest": "Run the end to end tests"
+    }
+  },
+  {
+    "id": "subagents in the background",
+    "rows": [
+      {
+        "_tag": "user",
+        "id": "u1",
+        "entry": 1,
+        "text": "Fix the parser"
+      },
+      {
+        "_tag": "assistant",
+        "id": "a1",
+        "entry": 2,
+        "text": "I will read the parser first."
+      }
+    ],
+    "state": {
+      "status": "idle",
+      "background": [
+        {
+          "id": "b1",
+          "kind": "agent",
+          "description": "Second reader"
+        },
+        {
+          "id": "b2",
+          "kind": "agent"
+        }
+      ]
+    },
+    "live": null,
+    "background": {
+      "count": "2 subagents",
+      "newest": "A subagent"
+    }
+  },
+  {
+    "id": "different kinds in the background",
+    "rows": [
+      {
+        "_tag": "user",
+        "id": "u1",
+        "entry": 1,
+        "text": "Fix the parser"
+      },
+      {
+        "_tag": "assistant",
+        "id": "a1",
+        "entry": 2,
+        "text": "I will read the parser first."
+      }
+    ],
+    "state": {
+      "status": "idle",
+      "background": [
+        {
+          "id": "b1",
+          "kind": "agent"
+        },
+        {
+          "id": "b2",
+          "kind": "command"
+        }
+      ]
+    },
+    "live": null,
+    "background": {
+      "count": "2 tasks",
+      "newest": "A command"
+    }
+  },
+  {
+    "id": "one task without a name in the background",
+    "rows": [
+      {
+        "_tag": "user",
+        "id": "u1",
+        "entry": 1,
+        "text": "Fix the parser"
+      },
+      {
+        "_tag": "assistant",
+        "id": "a1",
+        "entry": 2,
+        "text": "I will read the parser first."
+      }
+    ],
+    "state": {
+      "status": "idle",
+      "background": [
+        {
+          "id": "b1",
+          "kind": "other"
+        }
+      ]
+    },
+    "live": null,
+    "background": {
+      "newest": "A task"
+    }
+  }
+]
