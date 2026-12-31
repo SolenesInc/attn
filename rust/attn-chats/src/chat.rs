@@ -1263,7 +1263,13 @@ impl Chat {
             false => Ok(None),
         };
         let is_shown = match &read {
-            Ok(failure) => session.failure.as_deref() == failure.map(|kind| kind.as_str()),
+            Ok(failure) => {
+                session
+                    .failure
+                    .as_ref()
+                    .map(attn_protocol::ChatFailureKind::as_str)
+                    == failure.map(|kind| kind.as_str())
+            }
             Err(_) => true,
         };
         let failure = read.unwrap_or_default();
@@ -1386,7 +1392,8 @@ impl Chat {
                     .get(&self.id)
                     .await
                     .and_then(|s| s.pick_failure);
-                shown.as_deref() != kind.map(FailureKind::as_str)
+                shown.as_ref().map(attn_protocol::ChatFailureKind::as_str)
+                    != kind.map(FailureKind::as_str)
             }
         };
         if needs_report {

@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::mem::take;
 
 use attn_markdown::nested::{Nested, deep};
+use attn_protocol::ProfileErrorCode;
 use attn_rt::gojson::{self, from_json, is_default, to_json, write_float};
 use attn_rt::golang::{self, quote};
 
@@ -9,7 +10,7 @@ use super::groups::desktops_by_id;
 use super::{GroupState, Manifest};
 use crate::layouttree::{DEFAULT_SPLIT_RATIO, DIRECTION_HORIZONTAL, DIRECTION_VERTICAL};
 use crate::profiles::{
-    self, Code, Error, FIRST_SHORTCUT_SLOT, LAST_SHORTCUT_SLOT, validate_shortcut_slot,
+    self, Error, FIRST_SHORTCUT_SLOT, LAST_SHORTCUT_SLOT, validate_shortcut_slot,
 };
 
 from_json! {
@@ -162,7 +163,7 @@ fn merge_trees(first: Option<Node>, second: Option<Node>) -> Option<Node> {
 }
 
 fn refused(reason: String) -> Result<(), Error> {
-    Err(Error::new(Code::Invalid, reason))
+    Err(Error::new(ProfileErrorCode::Invalid, reason))
 }
 
 impl Plan {

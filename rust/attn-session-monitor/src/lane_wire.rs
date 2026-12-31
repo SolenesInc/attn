@@ -9,8 +9,6 @@ use crate::lane::{Attempt, AttemptID, Delivery, InputError, InputOrigin, Placeme
 
 const ORIGIN_MAINTENANCE: &str = "maintenance";
 const ORIGIN_USER_CONVERSATION: &str = "user_conversation";
-const TURN_STEER: &str = "steer";
-const TURN_INTERRUPT: &str = "interrupt";
 
 impl Placement {
     fn name(self) -> &'static str {
@@ -102,7 +100,7 @@ impl Delivery {
         };
         Delivery {
             voice,
-            turn: turn_use(msg.turn.as_deref()),
+            turn: turn_use(msg.turn.as_ref()),
             id: AttemptID::new(domain, key),
             text: msg.text,
             pictures: msg.pictures.unwrap_or_default(),
@@ -201,15 +199,15 @@ impl Attempt {
 pub fn peer_turn(turn: TurnUse) -> Option<PeerTurn> {
     match turn {
         TurnUse::Queue => None,
-        TurnUse::Steer => Some(TURN_STEER.into()),
-        TurnUse::Interrupt => Some(TURN_INTERRUPT.into()),
+        TurnUse::Steer => Some(PeerTurn::Steer),
+        TurnUse::Interrupt => Some(PeerTurn::Interrupt),
     }
 }
 
-pub fn turn_use(turn: Option<&str>) -> TurnUse {
+pub fn turn_use(turn: Option<&PeerTurn>) -> TurnUse {
     match turn {
-        Some(TURN_STEER) => TurnUse::Steer,
-        Some(TURN_INTERRUPT) => TurnUse::Interrupt,
+        Some(PeerTurn::Steer) => TurnUse::Steer,
+        Some(PeerTurn::Interrupt) => TurnUse::Interrupt,
         _ => TurnUse::Queue,
     }
 }

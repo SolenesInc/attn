@@ -97,8 +97,8 @@ fn state_in(directory: &str, host: Option<&str>) -> attn_protocol::InitialStateM
             .map(|id| attn_protocol::OutpostInfo {
                 id: id.into(),
                 name: id.into(),
-                state: "connected".into(),
-                reach: "reachable".into(),
+                state: attn_protocol::OutpostState::Connected,
+                reach: attn_protocol::OutpostReach::Reachable,
                 ..attn_protocol::OutpostInfo::default()
             })
             .collect(),

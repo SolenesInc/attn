@@ -3,6 +3,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use attn_protocol::OutpostState;
 use attn_rt::clock::FuncTimer;
 use attn_rt::{CancelCtx, CancelGuard, Clock, Lifetime, gojson, golang, pausepoint};
 use parking_lot::Mutex;
@@ -94,34 +95,13 @@ fn is_zero(n: &u64) -> bool {
     *n == 0
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum State {
-    Connecting,
-    Connected,
-    Stalled,
-    Lost,
-    Refused,
-}
-
-impl State {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            State::Connecting => "connecting",
-            State::Connected => "connected",
-            State::Stalled => "stalled",
-            State::Lost => "lost",
-            State::Refused => "refused",
-        }
-    }
-}
-
 /// What a bridge goes through. One who reads late gets the newest, and none comes after the bridge ended.
-pub struct States(watch::Receiver<State>);
+pub struct States(watch::Receiver<OutpostState>);
 
 impl States {
-    pub async fn next(&mut self) -> Option<State> {
+    pub async fn next(&mut self) -> Option<OutpostState> {
         self.0.changed().await.ok()?;
-        Some(*self.0.borrow_and_update())
+        Some(self.0.borrow_and_update().clone())
     }
 }
 
@@ -140,8 +120,8 @@ struct Inner {
     credit: OutputCredit,
     input: OnceLock<InputSender>,
     heartbeat_gap: AtomicU64,
-    states: Mutex<Option<watch::Sender<State>>>,
-    watched: Mutex<Option<watch::Receiver<State>>>,
+    states: Mutex<Option<watch::Sender<OutpostState>>>,
+    watched: Mutex<Option<watch::Receiver<OutpostState>>>,
     done: CancellationToken,
     err: OnceLock<Error>,
 }
@@ -163,7 +143,7 @@ impl Conn {
         peer: Identity,
     ) -> Conn {
         let (ctx, cancel) = ctx.with_cancel();
-        let (states, watched) = watch::channel(State::Connecting);
+        let (states, watched) = watch::channel(OutpostState::Connecting);
         let done = CancellationToken::new();
         Conn(Arc::new(Inner {
             life: life.clone(),
@@ -265,7 +245,7 @@ impl Conn {
         self.0.done.cancel();
     }
 
-    fn publish(&self, state: State) {
+    fn publish(&self, state: OutpostState) {
         if let Some(states) = &*self.0.states.lock() {
             let _ = states.send(state);
         }
@@ -286,7 +266,7 @@ impl Conn {
         self.0.transport.close();
         dispatched.cancelled().await;
         self.0.transport.wait().await;
-        self.publish(State::Lost);
+        self.publish(OutpostState::Lost);
         self.0.states.lock().take();
         self.0.done.cancel();
     }
@@ -351,7 +331,7 @@ impl Conn {
         let clock = &self.0.clock;
         let mut stall = clock.new_timer(STALL_TIMER, STALL_AFTER);
         let mut lost = clock.new_timer(LOST_TIMER, LOST_AFTER);
-        self.publish(State::Connected);
+        self.publish(OutpostState::Connected);
         let mut stalled = false;
         let mut last = attn_rt::realtime::now();
         loop {
@@ -363,12 +343,12 @@ impl Conn {
                     stall.reset(STALL_AFTER);
                     lost.reset(LOST_AFTER);
                     if std::mem::take(&mut stalled) {
-                        self.publish(State::Connected);
+                        self.publish(OutpostState::Connected);
                     }
                 }
                 _ = stall.fired() => {
                     stalled = true;
-                    self.publish(State::Stalled);
+                    self.publish(OutpostState::Stalled);
                 }
                 _ = lost.fired() => {
                     return Error::of(Kind::Timeout, "no frame for 1m0s");

@@ -10,13 +10,14 @@ use attn_foundation::crashpoint;
 use attn_protocol::{
     DocConvertMessage, DocConvertResultMessage, DocCopyToNotebookMessage,
     DocCopyToNotebookResultMessage, DocExportMarkdownMessage, DocExportMarkdownResultMessage,
+    NotificationSeverity,
 };
 use attn_rt::files;
 use attn_rt::files::Fs;
 use attn_rt::golang::text::{PathError, to_lower};
 use attn_rt::golang::{filepath, quote, tolerant_text};
 use attn_rt::receive::From;
-use attn_store::{NotificationRecord, NotificationSeverity};
+use attn_store::NotificationRecord;
 use unicode_normalization::UnicodeNormalization;
 
 use crate::prelude::*;

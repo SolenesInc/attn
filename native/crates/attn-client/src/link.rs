@@ -1130,7 +1130,7 @@ impl Task {
                 let reachable: Vec<String> = message
                     .outposts
                     .iter()
-                    .filter(|outpost| outpost.reach == "reachable")
+                    .filter(|outpost| outpost.reach == attn_protocol::OutpostReach::Reachable)
                     .map(|outpost| outpost.id.clone())
                     .collect();
                 self.store

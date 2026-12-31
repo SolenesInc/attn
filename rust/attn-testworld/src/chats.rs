@@ -425,7 +425,7 @@ impl App {
             name: "Screenshot.png".into(),
             owner: AttachmentOwner {
                 id: chat.into(),
-                kind: "chat".into(),
+                kind: attn_protocol::AttachmentOwnerKind::Chat,
             },
             ..AttachmentPutMessage::new()
         };

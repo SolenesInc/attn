@@ -9,7 +9,7 @@ use attn_protocol::{AttachmentOwner, AttachmentPutMessage};
 use attn_rt::golang::quote;
 
 use crate::prelude::*;
-use attnd_base::asks::attachments::{OF_ASK, OF_CHAT, is_chat};
+use attnd_base::asks::attachments::is_chat;
 use attnd_base::phones::home_gateway_commands::{
     attachment_discard_unread, attachment_put_unread, chat_file_bring_unread,
 };
@@ -103,8 +103,8 @@ impl Daemon {
         asked: HomeGatewayAttachmentPut,
     ) -> Result<HomeGatewayAttachmentPutResult, HandlerError> {
         let owner_kind = match asked.owner.kind.as_str() {
-            HOME_GATEWAY_ATTACHMENT_OWNER_KIND_CHAT => OF_CHAT,
-            HOME_GATEWAY_ATTACHMENT_OWNER_KIND_ASK => OF_ASK,
+            HOME_GATEWAY_ATTACHMENT_OWNER_KIND_CHAT => attn_protocol::AttachmentOwnerKind::Chat,
+            HOME_GATEWAY_ATTACHMENT_OWNER_KIND_ASK => attn_protocol::AttachmentOwnerKind::Ask,
             other => {
                 return Err(format!("invalid attachment owner kind {}", quote(other)).into());
             }
@@ -113,9 +113,11 @@ impl Daemon {
         let owner_id = asked.owner.id;
         let attachment_id = asked.attachment_id;
         let is_first = asked.offset == 0;
+        let is_ask = owner_kind == attn_protocol::AttachmentOwnerKind::Ask;
+        let is_chat = owner_kind == attn_protocol::AttachmentOwnerKind::Chat;
         let put = AttachmentPutMessage {
             owner: AttachmentOwner {
-                kind: owner_kind.into(),
+                kind: owner_kind,
                 id: owner_id.clone(),
             },
             attachment_id: attachment_id.clone(),
@@ -128,7 +130,7 @@ impl Daemon {
         let taken = self
             .phone_attachment_put(profile, put, MAX_ATTACHMENT_BYTES, CHAT_PICTURE_MAX_BYTES)
             .await?;
-        if owner_kind == OF_ASK && is_first {
+        if is_ask && is_first {
             self.discard_attachment_later(
                 profile,
                 attachment_id.clone(),
@@ -142,8 +144,7 @@ impl Daemon {
         };
         if let Some(attachment) = taken.attachment {
             result.bytes = Some(attachment.bytes);
-            let is_picture =
-                owner_kind == OF_CHAT && is_chat_picture_media_type(&attachment.media_type);
+            let is_picture = is_chat && is_chat_picture_media_type(&attachment.media_type);
             result.media_type = Some(attachment.media_type);
             if is_picture
                 && let Ok(picture) = self.chat_picture(profile, &owner_id, &attachment.id).await

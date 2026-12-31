@@ -2,7 +2,8 @@
 
 use attn_garden::layouttree;
 use attn_garden::layouttree::{TILE_KIND_MARKDOWN, TILE_KIND_MODULE, TILE_KIND_NOTEBOOK};
-use attn_garden::profiles::{Code, Desktop, PANE_KIND_AGENT};
+use attn_garden::profiles::{Desktop, PANE_KIND_AGENT};
+use attn_protocol::ProfileErrorCode;
 use attn_rt::gojson;
 use attn_rt::golang::quote;
 use attn_store::StoreError;
@@ -32,7 +33,7 @@ impl Daemon {
             if !profile.is_empty() && location.profile != profile {
                 let (owner, asked) = (quote(&location.profile), quote(profile));
                 let reason = format!("session {session} belongs to profile {owner}, not {asked}");
-                return Err(refused(Code::CrossProfile, reason));
+                return Err(refused(ProfileErrorCode::CrossProfile, reason));
             }
             return Ok(location);
         }
@@ -65,7 +66,7 @@ impl Daemon {
         let profile = self.store.session_profile_id(session).await?;
         if profile.is_empty() {
             let reason = format!("session {session} belongs to no profile");
-            return Err(refused(Code::NotFound, reason));
+            return Err(refused(ProfileErrorCode::NotFound, reason));
         }
         let mut location = AgentLocation {
             session: session.into(),
@@ -108,7 +109,7 @@ impl Daemon {
             let (profile, kind) = (&location.profile, &tile.kind);
             let reason =
                 format!("profile {profile} has no current desktop to open a {kind} tile on");
-            return Err(refused(Code::NotFound, reason));
+            return Err(refused(ProfileErrorCode::NotFound, reason));
         }
         if !location.session.is_empty()
             && let Ok(placed) = self.agent_location(&location.session).await

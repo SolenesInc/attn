@@ -1,6 +1,6 @@
 use attn_foundation::filetypes;
 use attn_garden::layouttree::*;
-use attn_garden::profiles::Code;
+use attn_protocol::ProfileErrorCode;
 use attn_rt::golang::{filepath, quote};
 use attn_rt::{gojson, golang};
 use attn_store::StoreError;
@@ -174,11 +174,11 @@ impl Daemon {
             TILE_KIND_MARKDOWN => self.file_tile_params(params),
             TILE_KIND_BROWSER if params.is_empty() => Ok(String::new()),
             TILE_KIND_BROWSER => {
-                validate_browser_url(params).map_err(|err| refused(Code::Invalid, err))
+                validate_browser_url(params).map_err(|err| refused(ProfileErrorCode::Invalid, err))
             }
             TILE_KIND_SEED => match self.read_seed(params).await {
                 Ok(_) => Ok(params.into()),
-                Err(err) => Err(refused(Code::NotFound, err.to_string())),
+                Err(err) => Err(refused(ProfileErrorCode::NotFound, err.to_string())),
             },
             TILE_KIND_NOTEBOOK => self.notebook_tile_params(params),
             TILE_KIND_MACHINES => Ok(String::new()),
@@ -188,7 +188,7 @@ impl Daemon {
             _ => {
                 let names = tile_kind_names();
                 let reason = format!("tile kind {} is not one of {names}", quote(kind));
-                Err(refused(Code::Invalid, reason))
+                Err(refused(ProfileErrorCode::Invalid, reason))
             }
         }
     }
@@ -213,7 +213,7 @@ impl Daemon {
             kind => {
                 let kind = quote(kind);
                 let reason = format!("tile parameters cannot be updated for tile kind {kind}");
-                Err(refused(Code::Invalid, reason))
+                Err(refused(ProfileErrorCode::Invalid, reason))
             }
         }
     }
@@ -235,7 +235,7 @@ impl Daemon {
 
     fn file_tile_params(&self, params: &str) -> Result<String, StoreError> {
         let document = self.file_tile_document(params);
-        let document = document.map_err(|err| refused(Code::Invalid, err))?;
+        let document = document.map_err(|err| refused(ProfileErrorCode::Invalid, err))?;
         Ok(self.stored_tile_params(&document))
     }
 
@@ -248,7 +248,7 @@ impl Daemon {
                 let reason = format!(
                     "{kind} tile {id} keeps its file {params}; dock a new tile for another file"
                 );
-                Err(refused(Code::Invalid, reason))
+                Err(refused(ProfileErrorCode::Invalid, reason))
             }
         }
     }
@@ -262,7 +262,7 @@ impl Daemon {
             let reason = format!(
                 "an editor tile of another machine needs the absolute root and the path of its file, not {params}"
             );
-            return Err(refused(Code::Invalid, reason));
+            return Err(refused(ProfileErrorCode::Invalid, reason));
         }
         self.located_notebook_params(shown)
             .map_err(StoreError::from)
@@ -285,7 +285,7 @@ impl Daemon {
                 let reason = format!(
                     "module tile {id} keeps its screen {params}; dock a new tile for another screen"
                 );
-                Err(refused(Code::Invalid, reason))
+                Err(refused(ProfileErrorCode::Invalid, reason))
             }
         }
     }

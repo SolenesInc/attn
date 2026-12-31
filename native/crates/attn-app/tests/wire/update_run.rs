@@ -511,7 +511,7 @@ fn an_outpost_that_did_not_come_back_can_be_updated_from_the_banner_unless_it_al
             outposts: vec![OutpostInfo {
                 id: "o1".into(),
                 name: "box".into(),
-                state: "lost".into(),
+                state: attn_protocol::OutpostState::Lost,
                 build: Some("0.0.1 (source git:old, protocol p)".into()),
                 update: update.map(|phase| OutpostUpdate {
                     phase: phase.into(),

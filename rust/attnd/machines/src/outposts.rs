@@ -5,9 +5,9 @@ pub(crate) mod dialing;
 use std::sync::Arc;
 use std::time::Duration;
 
-use attn_links::bridge::{Conn, Error, NotDialed, Pin, RECONNECT_INTERVAL, Refusal, State};
+use attn_links::bridge::{Conn, Error, NotDialed, Pin, RECONNECT_INTERVAL, Refusal};
 use attn_links::{bridge, outpostssh};
-use attn_protocol::{OutpostUpdate, SessionID};
+use attn_protocol::{OutpostState, OutpostUpdate, SessionID};
 use attn_rt::CancelCtx;
 use attn_store::Machine;
 use parking_lot::Mutex;
@@ -96,7 +96,7 @@ pub fn still_starting(err: &Error) -> bool {
 
 /// What a failed dial means for the state that the outpost is shown in.
 pub struct Failed {
-    pub state: State,
+    pub state: OutpostState,
     pub floor: Duration,
     pub build: String,
 }
@@ -105,8 +105,8 @@ impl Failed {
     pub fn of(err: &Error) -> Failed {
         let refused = err.refusal();
         let (state, floor) = match refused.is_some() || connectable(Some(err)) {
-            true => (State::Refused, bridge::REFUSED_RETRY_INTERVAL),
-            false => (State::Lost, Duration::ZERO),
+            true => (OutpostState::Refused, bridge::REFUSED_RETRY_INTERVAL),
+            false => (OutpostState::Lost, Duration::ZERO),
         };
         let build = refused.map_or_else(String::new, |refusal| match &refusal.peer {
             Some(peer) => peer.build.to_string(),
@@ -249,7 +249,7 @@ impl Outposts {
         &self,
         id: &str,
         dial: &Arc<Dial>,
-        state: State,
+        state: OutpostState,
         build: &str,
         err: Option<&Error>,
         now: impl Fn() -> String,
@@ -262,7 +262,8 @@ impl Outposts {
         let connectable = connectable(err);
         let mut changed = view.state != state || view.connectable != connectable;
         view.connectable = connectable;
-        let connected = changed && state == State::Connected;
+        let is_connected = state == OutpostState::Connected;
+        let connected = changed && is_connected;
         if changed {
             (view.state, view.since) = (state, now());
         }
@@ -270,7 +271,7 @@ impl Outposts {
             view.build = build.into();
             changed = true;
         }
-        if state == State::Connected && view.last_error.take().is_some() {
+        if is_connected && view.last_error.take().is_some() {
             view.last_error_at.clear();
             changed = true;
         }
@@ -318,8 +319,8 @@ impl Outposts {
         {
             before.cancel();
         }
-        if session.is_some() && matches!(view.state, State::Lost | State::Refused) {
-            view.state = State::Connecting;
+        if session.is_some() && matches!(view.state, OutpostState::Lost | OutpostState::Refused) {
+            view.state = OutpostState::Connecting;
         }
         view.session = session;
         drop(view);

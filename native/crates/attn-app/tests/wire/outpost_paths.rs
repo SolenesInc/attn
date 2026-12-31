@@ -45,7 +45,7 @@ fn start_on(
             id: "studio".into(),
             name: "Studio".into(),
             destination: "studio:2200".into(),
-            state: "connected".into(),
+            state: attn_protocol::OutpostState::Connected,
             ..OutpostInfo::default()
         }]),
         sessions: Some(vec![Session {

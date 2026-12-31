@@ -1004,8 +1004,8 @@ fn studio(name: &str) -> OutpostInfo {
         id: "studio-id".into(),
         name: name.into(),
         destination: "studio:2200".into(),
-        state: "connected".into(),
-        reach: "reachable".into(),
+        state: attn_protocol::OutpostState::Connected,
+        reach: attn_protocol::OutpostReach::Reachable,
         state_since: "2026-10-18T18:00:00Z".into(),
         ..OutpostInfo::default()
     }

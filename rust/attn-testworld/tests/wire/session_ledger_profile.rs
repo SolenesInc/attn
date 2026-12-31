@@ -188,8 +188,8 @@ fn session_ledger_resolves_profile_by_name_or_id_across_all_paths() {
         "{refused_sock:?}"
     );
     assert_eq!(
-        refused_sock.refusal.as_deref(),
-        Some(REFUSAL_INVALID_INPUT),
+        refused_sock.refusal,
+        Some(attn_protocol::Refusal::InvalidInput),
         "{refused_sock:?}"
     );
 

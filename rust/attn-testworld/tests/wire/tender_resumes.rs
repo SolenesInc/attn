@@ -102,6 +102,7 @@ fn is_not_blocked(app: &App, cli: &Client, tender: &DelegateResult) {
         |_| true,
     );
     let mut listed = listed.notifications.iter().flatten();
-    let critical = listed.find(|told| told.severity == "critical");
+    let critical =
+        listed.find(|told| told.severity == attn_protocol::NotificationSeverity::Critical);
     assert!(critical.is_none(), "{critical:?}");
 }

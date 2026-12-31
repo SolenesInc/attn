@@ -6,7 +6,8 @@ use attn_testworld::{App, World, queried_session};
 use serde_json::{Value, json};
 
 fn rests_at_a_limit(session: &Session) -> bool {
-    session.state == STATE_IDLE && session.failure.as_deref() == Some("rate_limited")
+    session.state == STATE_IDLE
+        && session.failure == Some(attn_protocol::ChatFailureKind::RateLimited)
 }
 
 fn rests_well(session: &Session) -> bool {
@@ -60,7 +61,10 @@ fn a_chat_that_was_compacted_after_it_failed_still_goes_on_with_retry() {
     app.say_to_chat(&chat, "/compact");
     let compacting = app.await_state_after(&failed, |session| session.state == STATE_WORKING);
     let compacted = app.await_state_after(&compacting, |session| session.state == STATE_IDLE);
-    assert_eq!(compacted.failure.as_deref(), Some("no_credit"));
+    assert_eq!(
+        compacted.failure,
+        Some(attn_protocol::ChatFailureKind::NoCredit)
+    );
     app.continue_chat(&chat);
     app.await_state_after(&compacted, rests_well);
 }
@@ -188,7 +192,7 @@ fn a_phone_sees_a_pick_failure_and_dismisses_it_by_target() {
     held.release();
 
     let failed = app.await_shown(&chat, |session| {
-        session.pick_failure.as_deref() == Some("switch_failed")
+        session.pick_failure == Some(attn_protocol::ChatFailureKind::SwitchFailed)
     });
     let old = w.phone_of_api(&app, 57);
 

@@ -1090,7 +1090,7 @@ fn toggle_details(state: &mut State, id: &str) {
 fn can_make_home(state: &State, id: &str) -> Option<String> {
     let outpost = state.facts.outposts.iter().find(|o| o.id == id)?;
     let ready = connected(state)
-        && outpost.state == "connected"
+        && outpost.state == attn_protocol::OutpostState::Connected
         && state.window.settings.machines.moving.is_none();
     ready.then(|| machine_name(state, outpost))
 }
@@ -1745,7 +1745,7 @@ fn row_state(state: &State, row: &Row) -> String {
         return "moving".to_owned();
     }
     if let Some(outpost) = row.outpost {
-        return outpost.state.clone();
+        return outpost.state.as_str().to_owned();
     }
     match state.facts.connection {
         Connection::Connected => "connected",
@@ -1882,7 +1882,7 @@ fn projects_editable(state: &State, row: &Row) -> bool {
     connected(state)
         && row
             .outpost
-            .is_none_or(|outpost| outpost.state == "connected")
+            .is_none_or(|outpost| outpost.state == attn_protocol::OutpostState::Connected)
 }
 
 fn begin_projects(state: &mut State, id: &str, tx: &mut Tx) -> bool {
@@ -2308,7 +2308,9 @@ fn actions(state: &State, row: &Row, t: &Tokens) -> Vec<El> {
                 move |state, tx| crate::update_run::start(state, Some(vec![id.clone()]), tx),
             ));
         }
-        if outpost.state == "refused" && outpost.connectable == Some(true) {
+        if outpost.state == attn_protocol::OutpostState::Refused
+            && outpost.connectable == Some(true)
+        {
             let id = id.clone();
             actions.push(action(
                 part("connect"),
@@ -2323,7 +2325,10 @@ fn actions(state: &State, row: &Row, t: &Tokens) -> Vec<El> {
             let confirming =
                 page.removing.as_deref() == Some(id.as_str()) && asks_before_removing(state, &id);
             let noun = if count == 1 { "terminal" } else { "terminals" };
-            let remove_label = match (confirming, outpost.reach == "reachable") {
+            let remove_label = match (
+                confirming,
+                outpost.reach == attn_protocol::OutpostReach::Reachable,
+            ) {
                 (false, _) => "Remove".to_owned(),
                 (true, _) if count == 0 => REMOVE_ANYWAY.to_owned(),
                 (true, true) => format!("Remove and close {count} {noun}"),
@@ -2436,10 +2441,10 @@ fn machine_row(
     if page.details.as_deref() == Some(row.id.as_str()) {
         under.extend(details(state, row, t));
     }
-    if let Some(outpost) = row
-        .outpost
-        .filter(|o| page.removing.as_deref() == Some(o.id.as_str()) && o.reach != "reachable")
-    {
+    if let Some(outpost) = row.outpost.filter(|o| {
+        page.removing.as_deref() == Some(o.id.as_str())
+            && o.reach != attn_protocol::OutpostReach::Reachable
+    }) {
         let note = if outpost.dials_home == Some(true) {
             format!(
                 "{0} isn't connected. Its daemon and shells keep running there until it next dials this home, then it learns it was removed, stops this home's shells and becomes its own home again. To end that sooner, run this instance's attn enrollment leave on {0}.",

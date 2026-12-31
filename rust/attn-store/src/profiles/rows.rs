@@ -3,8 +3,9 @@ use std::collections::HashSet;
 use attn_foundation::rankkey;
 use attn_garden::layouttree;
 use attn_garden::profiles::{
-    self, Code, DESKTOP_KIND_HOME, Desktop, FIRST_SHORTCUT_SLOT, LAST_SHORTCUT_SLOT, Pane, Profile,
+    self, DESKTOP_KIND_HOME, Desktop, FIRST_SHORTCUT_SLOT, LAST_SHORTCUT_SLOT, Pane, Profile,
 };
+use attn_protocol::ProfileErrorCode;
 use attn_rt::gojson;
 use attn_rt::golang::{self, quote};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -37,7 +38,7 @@ pub(crate) fn load_profile(conn: &Connection, id: &str) -> Result<Profile> {
     let query = format!("SELECT {PROFILE_COLUMNS} FROM profiles WHERE id = ?");
     conn.one(&query, [id], profile).optional()?.ok_or_else(|| {
         refused(
-            Code::NotFound,
+            ProfileErrorCode::NotFound,
             format!("profile {} does not exist", quote(id)),
         )
     })
@@ -47,7 +48,7 @@ pub(crate) fn load_live_profile(conn: &Connection, id: &str) -> Result<Profile> 
     let profile = load_profile(conn, id)?;
     if profile.deleted() {
         return Err(refused(
-            Code::ProfileDeleted,
+            ProfileErrorCode::ProfileDeleted,
             format!(
                 "profile {} ({}) was deleted at {}",
                 quote(&profile.name),
@@ -109,7 +110,7 @@ impl DesktopRow {
                 "desktop {} has a stored {what} that does not decode: {err}",
                 desktop.id
             );
-            refused(Code::Invalid, reason)
+            refused(ProfileErrorCode::Invalid, reason)
         };
         let tree = layouttree::decode_layout(&self.tree_json);
         let tree = tree.map_err(|err| undecoded("tree", err))?;
@@ -149,7 +150,7 @@ pub(crate) fn load_desktop(conn: &Connection, id: &str) -> Result<Desktop> {
     let query = format!("SELECT {DESKTOP_COLUMNS} FROM desktops WHERE id = ?");
     let Some(found) = conn.one(&query, [id], desktop_row).optional()? else {
         let reason = format!("desktop {} does not exist", quote(id));
-        return Err(refused(Code::NotFound, reason));
+        return Err(refused(ProfileErrorCode::NotFound, reason));
     };
     let mut desktop = found.decode()?;
     desktop.panes = desktop_panes(conn, id)?;
@@ -238,7 +239,7 @@ fn ensure_shortcut_slot_free(tx: &Connection, profile_id: &str, slot: i64) -> Re
     if taken.is_some() {
         let reason =
             format!("shortcut slot {slot} of profile {profile_id} is held by desktop {holder}");
-        return Err(refused(Code::SlotTaken, reason));
+        return Err(refused(ProfileErrorCode::SlotTaken, reason));
     }
     Ok(())
 }

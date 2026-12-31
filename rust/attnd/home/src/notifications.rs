@@ -63,7 +63,7 @@ fn shown(rec: NotificationRecord) -> Notification {
     Notification {
         id: rec.id,
         kind: rec.kind,
-        severity: rec.severity.as_str().into(),
+        severity: rec.severity,
         title: rec.title,
         body: rec.body,
         detail: rec.detail,

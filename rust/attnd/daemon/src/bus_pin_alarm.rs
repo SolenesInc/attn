@@ -2,9 +2,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use attn_machine::jobs::{Failure, HandlerConfig, Job, encode};
+use attn_protocol::NotificationSeverity;
 use attn_rt::bus::Pin;
 use attn_rt::{CancelCtx, golang};
-use attn_store::{NotificationRecord, NotificationSeverity};
+use attn_store::NotificationRecord;
 use serde_json::json;
 
 use crate::prelude::*;

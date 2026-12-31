@@ -399,8 +399,8 @@ fn offers_resume_of_an_outpost_session_and_reads_the_seed_again_when_the_outpost
             id: "studio-id".into(),
             name: "studio".into(),
             destination: "studio:2200".into(),
-            state: "connected".into(),
-            reach: "reachable".into(),
+            state: attn_protocol::OutpostState::Connected,
+            reach: attn_protocol::OutpostReach::Reachable,
             state_since: "2026-10-27T10:00:00Z".into(),
             ..OutpostInfo::default()
         }],

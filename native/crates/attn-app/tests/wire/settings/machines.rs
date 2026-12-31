@@ -38,8 +38,8 @@ fn studio() -> OutpostInfo {
         id: "outpost-1".into(),
         name: "studio".into(),
         destination: "studio:2200".into(),
-        state: "connected".into(),
-        reach: "reachable".into(),
+        state: attn_protocol::OutpostState::Connected,
+        reach: attn_protocol::OutpostReach::Reachable,
         state_since: "2026-10-18T18:00:00Z".into(),
         daemon_id: Some("studio-daemon".into()),
         host_key_fingerprint: Some("SHA256:studio-key".into()),
@@ -50,8 +50,8 @@ fn studio() -> OutpostInfo {
 
 fn refused() -> OutpostInfo {
     OutpostInfo {
-        state: "refused".into(),
-        reach: "unreachable".into(),
+        state: attn_protocol::OutpostState::Refused,
+        reach: attn_protocol::OutpostReach::Unreachable,
         ..studio()
     }
 }
@@ -508,7 +508,7 @@ fn an_ssh_refusal_offers_a_terminal_and_a_failed_open_shows_in_the_dialog() {
     list(
         &mut world,
         vec![OutpostInfo {
-            state: "lost".into(),
+            state: attn_protocol::OutpostState::Lost,
             ..row
         }],
     );

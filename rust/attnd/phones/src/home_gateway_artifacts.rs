@@ -5,8 +5,8 @@ use std::io::{ErrorKind, Read, Seek, SeekFrom};
 
 use attn_foundation::command::HandlerError;
 use attn_foundation::setting::ARTIFACTS_ENABLED;
-use attn_garden::profiles::Code;
 use attn_links::homegateway::*;
+use attn_protocol::ProfileErrorCode;
 use attn_rt::files;
 use attn_rt::files::Fs;
 use attn_store::{Artifact, Kind};
@@ -55,7 +55,8 @@ impl Daemon {
         let profile = &conn.phone.profile_id;
         let found = match self.store.for_profile(profile).artifact(id).await {
             Err(err)
-                if err.is(Kind::ArtifactNotFound) || err.is(Kind::Profile(Code::CrossProfile)) =>
+                if err.is(Kind::ArtifactNotFound)
+                    || err.is(Kind::Profile(ProfileErrorCode::CrossProfile)) =>
             {
                 None
             }

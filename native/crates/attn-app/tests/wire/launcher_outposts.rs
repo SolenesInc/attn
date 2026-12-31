@@ -32,8 +32,8 @@ fn sandbox() -> OutpostInfo {
         id: SANDBOX.into(),
         name: "ai-sandbox".into(),
         destination: "ai-sandbox:2200".into(),
-        state: "connected".into(),
-        reach: "reachable".into(),
+        state: attn_protocol::OutpostState::Connected,
+        reach: attn_protocol::OutpostReach::Reachable,
         state_since: "2026-05-16T16:00:00Z".into(),
         ..OutpostInfo::default()
     }
@@ -44,8 +44,8 @@ fn field_lab() -> OutpostInfo {
         id: FIELD.into(),
         name: "field-lab".into(),
         destination: "field-lab:2200".into(),
-        state: "lost".into(),
-        reach: "unreachable".into(),
+        state: attn_protocol::OutpostState::Lost,
+        reach: attn_protocol::OutpostReach::Unreachable,
         state_since: "2026-05-16T16:00:00Z".into(),
         ..OutpostInfo::default()
     }
@@ -598,7 +598,7 @@ fn emit_outposts(world: &mut World, outposts: Vec<OutpostInfo>) {
 
 fn stalled() -> OutpostInfo {
     OutpostInfo {
-        state: "stalled".into(),
+        state: attn_protocol::OutpostState::Stalled,
         ..sandbox()
     }
 }
@@ -723,7 +723,7 @@ fn a_start_on_an_unreachable_machine_is_refused_without_a_request_and_says_why()
         ..field_lab()
     };
     let refused = OutpostInfo {
-        state: "refused".into(),
+        state: attn_protocol::OutpostState::Refused,
         last_error: Some("field-lab runs attn 0.41.2 and this Mac runs 0.43.0.".into()),
         ..field_lab()
     };
@@ -1076,7 +1076,7 @@ fn an_outpost_that_becomes_reachable_is_asked_for_the_folder_the_text_browses() 
         outposts: vec![
             sandbox(),
             OutpostInfo {
-                state: "connecting".into(),
+                state: attn_protocol::OutpostState::Connecting,
                 ..field_lab()
             },
         ],
@@ -1093,8 +1093,8 @@ fn an_outpost_that_becomes_reachable_is_asked_for_the_folder_the_text_browses() 
         vec![
             sandbox(),
             OutpostInfo {
-                state: "connected".into(),
-                reach: "reachable".into(),
+                state: attn_protocol::OutpostState::Connected,
+                reach: attn_protocol::OutpostReach::Reachable,
                 ..field_lab()
             },
         ],
@@ -1108,8 +1108,8 @@ fn an_outpost_that_becomes_reachable_is_asked_for_the_folder_the_text_browses() 
 fn an_outpost_is_asked_once_for_its_harnesses_while_reachable_and_again_after_a_failed_answer_and_an_outage()
  {
     let reachable = OutpostInfo {
-        state: "connected".into(),
-        reach: "reachable".into(),
+        state: attn_protocol::OutpostState::Connected,
+        reach: attn_protocol::OutpostReach::Reachable,
         ..field_lab()
     };
     let mut world = open(Setup {

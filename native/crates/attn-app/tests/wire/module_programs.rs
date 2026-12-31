@@ -239,8 +239,8 @@ fn link(world: &World, state: &str, reach: &str) {
         outposts: vec![OutpostInfo {
             id: "studio-id".into(),
             name: "studio".into(),
-            state: state.into(),
-            reach: reach.into(),
+            state: attn_protocol::OutpostState::from_wire(state),
+            reach: attn_protocol::OutpostReach::from_wire(reach),
             ..OutpostInfo::default()
         }],
         ..OutpostsUpdatedMessage::new()

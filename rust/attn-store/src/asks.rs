@@ -329,7 +329,7 @@ fn reply_to(
     let files = reply.attachments.iter().flatten();
     let ids: Vec<String> = files.map(|file| file.id.clone()).collect();
     let owner = AttachmentOwner {
-        kind: "ask".into(),
+        kind: attn_protocol::AttachmentOwnerKind::Ask,
         id: id.into(),
     };
     commit_attachments(tx, profile, &owner, &ids)?;

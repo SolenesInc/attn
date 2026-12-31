@@ -6,13 +6,12 @@ use std::time::{Duration, SystemTime};
 
 use attn_foundation::command::HandlerError;
 use attn_foundation::{crashpoint, setting};
-use attn_garden::profiles::Code;
 use attn_harness::harness::NoChat;
 use attn_modules::modules::pasted_picture;
 use attn_protocol::{
     Attachment, AttachmentDiscardMessage, AttachmentGetMessage, AttachmentGetResult,
-    AttachmentOwner, AttachmentPutMessage, AttachmentPutResult, ChatPicture, Session,
-    SessionPlacePicture,
+    AttachmentOwner, AttachmentPutMessage, AttachmentPutResult, ChatPicture, ProfileErrorCode,
+    Session, SessionPlacePicture,
 };
 use attn_rt::files::Fs;
 use attn_rt::golang::filepath::{ext, mkdir_all};
@@ -29,7 +28,6 @@ use uuid::Uuid;
 
 use crate::prelude::*;
 use attnd_base::asks::ASK_GONE;
-pub use attnd_base::asks::attachments::{OF_ASK, OF_CHAT};
 use attnd_base::asks::attachments::{Places, failed, failed_between, is_chat};
 use attnd_base::pausepoints;
 use attnd_base::phones::awaited::PHONE_PICTURE_SUFFIX;
@@ -40,14 +38,6 @@ use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 use attnd_state::daemon::steps::Step;
-
-pub const OF_ASK_RUN: &str = "ask_run";
-
-pub const OF_MODULE: &str = "module";
-
-pub const OF_QUICK_CAPTURE: &str = "quick_capture";
-
-pub const OF_TERMINAL: &str = "terminal";
 
 /// How long a picture pasted into a module's field stays in its files folder.
 const PASTED_KEPT: Duration = Duration::from_hours(24);
@@ -83,12 +73,12 @@ fn is_same(one: &AttachmentOwner, other: &AttachmentOwner) -> bool {
 pub fn uploaded_for(held: &StoredAttachment, owner: &AttachmentOwner) -> bool {
     is_same(&held.owner, owner)
         || held.state != ATTACHMENT_COMMITTED
-            && held.owner.kind == OF_QUICK_CAPTURE
+            && held.owner.kind == attn_protocol::AttachmentOwnerKind::QuickCapture
             && owner.kind == held.owner.kind
 }
 
 fn is_cross_profile(err: &StoreError) -> bool {
-    err.is(Kind::Profile(Code::CrossProfile))
+    err.is(Kind::Profile(ProfileErrorCode::CrossProfile))
 }
 
 fn is_missing(err: &PathError) -> bool {
@@ -252,8 +242,8 @@ fn pasted_after(fs: &Fs, places: &Places, oldest: SystemTime) -> Result<bool, Pa
 impl Daemon {
     pub fn attachment_places(&self, held: &StoredAttachment) -> Places {
         let (profile, owner, id) = (&held.profile_id, &held.owner, &held.attachment.id);
-        match &owner.kind[..] {
-            OF_QUICK_CAPTURE => {
+        match owner.kind {
+            attn_protocol::AttachmentOwnerKind::QuickCapture => {
                 let root = self.data_root.join("quick-captures").join(profile);
                 Places {
                     stage: root
@@ -263,7 +253,7 @@ impl Daemon {
                     file: root.join(&owner.id).join(id),
                 }
             }
-            OF_MODULE => Places {
+            attn_protocol::AttachmentOwnerKind::Module => Places {
                 file: (self.module_files_folder(profile, &owner.id)).join(pasted_picture(id)),
                 ..self.stored_attachment_places(profile, id)
             },
@@ -325,11 +315,10 @@ impl Daemon {
     pub async fn forget_session_pictures(&self, closed: &Session) {
         let owner = AttachmentOwner {
             kind: if is_chat(closed) {
-                OF_CHAT
+                attn_protocol::AttachmentOwnerKind::Chat
             } else {
-                OF_TERMINAL
-            }
-            .into(),
+                attn_protocol::AttachmentOwnerKind::Terminal
+            },
             id: closed.id.to_string(),
         };
         if let Err(err) = self.forget_pastes(&closed.profile_id, &owner).await {
@@ -347,15 +336,16 @@ impl Daemon {
     ) -> Result<(), HandlerError> {
         let store = self.store.for_profile(profile);
         let id = &owner.id;
-        match &owner.kind[..] {
-            OF_QUICK_CAPTURE => {
+        match &owner.kind {
+            attn_protocol::AttachmentOwnerKind::QuickCapture => {
                 require_canonical_uuid(id)?;
                 match store.quick_capture(id).await {
                     Ok(_) => Err(format!("quick capture {id} is already saved").into()),
                     Err(_) => Ok(()),
                 }
             }
-            OF_ASK | OF_ASK_RUN => {
+            attn_protocol::AttachmentOwnerKind::Ask
+            | attn_protocol::AttachmentOwnerKind::AskRun => {
                 let ask = match store.get_open_ask(id).await {
                     Err(err) if err.is(Kind::AskNotOpen) || is_cross_profile(&err) => {
                         return Err(ASK_GONE.into());
@@ -367,7 +357,7 @@ impl Daemon {
                     false => Err(ASK_GONE.into()),
                 }
             }
-            OF_MODULE => {
+            attn_protocol::AttachmentOwnerKind::Module => {
                 if !setting::parse_bool(&self.setting(&setting::MODULES_ENABLED)) {
                     return Err(format!(
                         "a picture pasted into a module needs the setting {} on",
@@ -377,15 +367,17 @@ impl Daemon {
                 }
                 self.require_running_module(profile, id).await
             }
-            OF_CHAT => match store.session(id).await {
+            attn_protocol::AttachmentOwnerKind::Chat => match store.session(id).await {
                 Some(session) if is_chat(&session) => Ok(()),
                 _ => Err(NoChat(id.as_str().into()).into()),
             },
-            OF_TERMINAL => match store.session(id).await {
+            attn_protocol::AttachmentOwnerKind::Terminal => match store.session(id).await {
                 Some(session) if !is_chat(&session) => Ok(()),
                 _ => Err(format!("no terminal of session {id} takes a picture").into()),
             },
-            kind => Err(format!("unknown attachment owner kind {}", quote(kind)).into()),
+            attn_protocol::AttachmentOwnerKind::Unrecognized(kind) => {
+                Err(format!("unknown attachment owner kind {}", quote(kind)).into())
+            }
         }
     }
 
@@ -470,7 +462,7 @@ impl Daemon {
         }
         let all_here = held.state != ATTACHMENT_STAGED;
         if let Some(caps) = &caps
-            && held.owner.kind == OF_CHAT
+            && held.owner.kind == attn_protocol::AttachmentOwnerKind::Chat
             && end > caps.chat_picture_max_bytes
         {
             let is_picture = match all_here {
@@ -523,7 +515,8 @@ impl Daemon {
         if end != size {
             return Err(format!("final chunk ends at {end}, next_offset={size}").into());
         }
-        let dated = (held.owner.kind == OF_MODULE).then(|| self.clock.now());
+        let dated = (held.owner.kind == attn_protocol::AttachmentOwnerKind::Module)
+            .then(|| self.clock.now());
         let (root, name) = (self.data_root.clone(), m.name);
         let installed = files::run(move |fs| install(fs, &places, &name, &root, dated)).await;
         (held.attachment.media_type, held.attachment.bytes) = installed?;
@@ -556,7 +549,7 @@ impl Daemon {
             state: ATTACHMENT_STAGED.into(),
         };
         self.save_uploaded_attachment(&staged).await?;
-        if owner.kind == OF_MODULE
+        if owner.kind == attn_protocol::AttachmentOwnerKind::Module
             && let Err(err) = self.forget_old_pastes(profile, owner, id).await
         {
             self.logf(&format!(
@@ -603,7 +596,7 @@ impl Daemon {
         ids: &[String],
     ) -> Result<(), HandlerError> {
         let owner = AttachmentOwner {
-            kind: OF_QUICK_CAPTURE.into(),
+            kind: attn_protocol::AttachmentOwnerKind::QuickCapture,
             id: capture.into(),
         };
         let store = self.store.for_profile(profile);
@@ -723,7 +716,7 @@ impl Daemon {
         let pasted = found.filter(|held| {
             let owner = &held.owner;
             [ATTACHMENT_READY, ATTACHMENT_COMMITTED].contains(&&held.state[..])
-                && owner.kind == OF_CHAT
+                && owner.kind == attn_protocol::AttachmentOwnerKind::Chat
                 && owner.id == chat
         });
         let held = pasted.ok_or_else(|| format!("the picture {id} is not in this chat"))?;
@@ -801,7 +794,7 @@ impl Daemon {
         let Some(held) = self.store.for_profile(profile).attachment(id).await? else {
             return Err(format!("attachment {id} is not finalized").into());
         };
-        if held.owner.kind != OF_CHAT || held.owner.id != session {
+        if held.owner.kind != attn_protocol::AttachmentOwnerKind::Chat || held.owner.id != session {
             return Err(format!("attachment {id} does not belong to chat {session}").into());
         }
         if held.state == ATTACHMENT_COMMITTED {
@@ -886,7 +879,12 @@ impl Daemon {
                 None => return Ok(()),
             },
         };
-        if from_phone && ![OF_CHAT, OF_ASK].contains(&&held.owner.kind[..]) {
+        if from_phone
+            && !matches!(
+                held.owner.kind,
+                attn_protocol::AttachmentOwnerKind::Chat | attn_protocol::AttachmentOwnerKind::Ask
+            )
+        {
             return Err(format!("attachment {id} is not a chat or ask attachment").into());
         }
         if held.state == ATTACHMENT_COMMITTED {
@@ -907,7 +905,7 @@ impl Daemon {
             self.remove_attachment_files(&held).await?;
         }
         for mut held in self.store.attachments_in(&[ATTACHMENT_STAGED]).await? {
-            if held.owner.kind == OF_ASK_RUN {
+            if held.owner.kind == attn_protocol::AttachmentOwnerKind::AskRun {
                 held.state = ATTACHMENT_DISCARDED.into();
                 self.store
                     .across_profiles("startup attachment recovery runs across all profiles")
@@ -981,7 +979,7 @@ impl Daemon {
             ATTACHMENT_DISCARDED,
         ];
         for held in self.store.attachments_in(&states).await? {
-            if held.owner.kind != OF_QUICK_CAPTURE {
+            if held.owner.kind != attn_protocol::AttachmentOwnerKind::QuickCapture {
                 continue;
             }
             let moved = self.stored_attachment_places(&held.profile_id, &held.attachment.id);
@@ -999,7 +997,11 @@ impl Daemon {
     pub(super) async fn remove_discarded_ask_files(&self, ids: &[String]) {
         pausepoint::at(pausepoints::ASK_FILES_DISCARDING).await;
         let _held = self.asks.attachments.lock().await;
-        let discarded = match self.store.discarded_attachments_of(OF_ASK, ids).await {
+        let discarded = match self
+            .store
+            .discarded_attachments_of(attn_protocol::AttachmentOwnerKind::Ask.as_str(), ids)
+            .await
+        {
             Ok(discarded) => discarded,
             Err(err) => {
                 return self.logf(&format!(

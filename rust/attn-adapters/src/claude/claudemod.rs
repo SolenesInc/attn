@@ -1228,8 +1228,8 @@ gojson::from_json! {
 impl Ack {
     fn taken_as(&self) -> Option<PeerTurn> {
         match &self.outcome[..] {
-            APPENDED => Some(STEER.into()),
-            INTERRUPTED => Some(INTERRUPT.into()),
+            APPENDED => Some(PeerTurn::Steer),
+            INTERRUPTED => Some(PeerTurn::Interrupt),
             _ => None,
         }
     }

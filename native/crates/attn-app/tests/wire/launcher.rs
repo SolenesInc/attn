@@ -1144,8 +1144,8 @@ fn outpost(name: &str) -> OutpostInfo {
         id: format!("outpost-{name}"),
         name: name.into(),
         destination: format!("{name}:2200"),
-        state: "connected".into(),
-        reach: "reachable".into(),
+        state: attn_protocol::OutpostState::Connected,
+        reach: attn_protocol::OutpostReach::Reachable,
         state_since: "2026-05-16T16:00:00Z".into(),
         ..OutpostInfo::default()
     }
@@ -1617,12 +1617,12 @@ fn deleting_a_worktree_shows_deleting_progress_and_stalled_outpost_delete_can_be
     let connected_outpost = OutpostInfo {
         id: outpost_id.into(),
         name: "ai-sandbox".into(),
-        state: "connected".into(),
-        reach: "reachable".into(),
+        state: attn_protocol::OutpostState::Connected,
+        reach: attn_protocol::OutpostReach::Reachable,
         ..OutpostInfo::default()
     };
     let stalled_outpost = OutpostInfo {
-        state: "stalled".into(),
+        state: attn_protocol::OutpostState::Stalled,
         state_since: "2026-05-16T16:00:00Z".into(),
         ..connected_outpost.clone()
     };
@@ -1745,12 +1745,12 @@ fn dismissed_stalled_delete_error_is_suppressed_after_switching_profiles() {
     let connected_outpost = OutpostInfo {
         id: outpost_id.into(),
         name: "ai-sandbox".into(),
-        state: "connected".into(),
-        reach: "reachable".into(),
+        state: attn_protocol::OutpostState::Connected,
+        reach: attn_protocol::OutpostReach::Reachable,
         ..OutpostInfo::default()
     };
     let stalled_outpost = OutpostInfo {
-        state: "stalled".into(),
+        state: attn_protocol::OutpostState::Stalled,
         state_since: "2026-05-16T16:00:00Z".into(),
         ..connected_outpost.clone()
     };

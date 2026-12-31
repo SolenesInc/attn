@@ -989,7 +989,7 @@ impl HostSessions for Daemon {
             agent: world.agent,
             kind: Kind::Chat.as_str().into(),
             state: world.state,
-            failure: world.failure,
+            failure: world.failure.map(attn_protocol::ChatFailureKind::from_wire),
             bot: world.bot,
             ..Session::default()
         }))

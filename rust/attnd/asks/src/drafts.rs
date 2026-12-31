@@ -12,7 +12,7 @@ use attn_rt::receive::{Denied, From, Holds, PartError, Recovery, Refusal, Rules,
 use attn_store::{ATTACHMENT_READY, ATTACHMENT_STAGED, DraftError};
 use serde_json::{Map, json};
 
-use crate::attachments::{OF_ASK, OF_QUICK_CAPTURE, uploaded_for};
+use crate::attachments::uploaded_for;
 use crate::prelude::*;
 use attnd_base::asks::attachments::is_chat;
 use attnd_base::asks::drafts::{DRAFTS_UPDATED, FOR_CHAT};
@@ -61,7 +61,7 @@ pub fn register(f: &mut Features) {
 fn files_named_by(draft: &Draft) -> Option<(AttachmentOwner, Vec<String>)> {
     if let Some(ask) = &draft.ask {
         let owner = AttachmentOwner {
-            kind: OF_ASK.into(),
+            kind: attn_protocol::AttachmentOwnerKind::Ask,
             id: draft.owner.id.clone(),
         };
         let on_answers = ask
@@ -73,7 +73,7 @@ fn files_named_by(draft: &Draft) -> Option<(AttachmentOwner, Vec<String>)> {
     }
     let capture = draft.quick_capture.as_ref()?;
     let owner = AttachmentOwner {
-        kind: OF_QUICK_CAPTURE.into(),
+        kind: attn_protocol::AttachmentOwnerKind::QuickCapture,
         id: capture.capture_id.clone(),
     };
     Some((owner, capture.attachments.clone().unwrap_or_default()))
@@ -215,9 +215,9 @@ impl Daemon {
     }
 
     pub async fn project_draft_with_file(self: &Arc<Self>, profile: &str, owner: &AttachmentOwner) {
-        let (kind, id) = match &owner.kind[..] {
-            OF_ASK => (FOR_ASK, &owner.id[..]),
-            OF_QUICK_CAPTURE => (FOR_QUICK_CAPTURE, profile),
+        let (kind, id) = match owner.kind {
+            attn_protocol::AttachmentOwnerKind::Ask => (FOR_ASK, &owner.id[..]),
+            attn_protocol::AttachmentOwnerKind::QuickCapture => (FOR_QUICK_CAPTURE, profile),
             _ => return,
         };
         let owner = DraftOwner {

@@ -113,7 +113,7 @@ async fn whoever_acts_on_a_closed_session_can_tell_that_it_is_closed() {
     let facts = SuccessionFacts::default();
     let succeeded = store.commit_succession(succession, "t-1", facts).await;
     for refused in [added, switched, succeeded.map(drop)] {
-        assert_eq!(refused.unwrap_err().kind(), Kind::SessionClosed);
+        assert_eq!(refused.unwrap_err().kind(), &Kind::SessionClosed);
     }
 }
 
@@ -159,8 +159,20 @@ async fn a_session_whose_chat_failed_says_so_when_it_is_read_again() {
             .into_iter()
             .find(|s| s.id == "chat")
             .unwrap();
-        assert_eq!(session.failure.as_deref(), read);
-        assert_eq!(session.pick_failure.as_deref(), read_pick);
+        assert_eq!(
+            session
+                .failure
+                .as_ref()
+                .map(attn_protocol::ChatFailureKind::as_str),
+            read
+        );
+        assert_eq!(
+            session
+                .pick_failure
+                .as_ref()
+                .map(attn_protocol::ChatFailureKind::as_str),
+            read_pick
+        );
     }
 }
 

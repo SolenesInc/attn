@@ -33,7 +33,7 @@ fn send_with_id<T: Serialize>(app: &App, request_id: &str, command: &T) -> ChatR
 }
 
 type FailureKey = (
-    String,
+    attn_protocol::ChatFailureKind,
     String,
     Option<String>,
     Option<String>,
@@ -751,10 +751,14 @@ fn a_switch_request_that_fails_stays_accepted_on_retry_and_keeps_pick_failure() 
         state
             .pick_failure
             .as_ref()
-            .is_some_and(|f| f.kind == "switch_failed")
+            .is_some_and(|f| f.kind == attn_protocol::ChatFailureKind::SwitchFailed)
     });
     let pick_failure = state.pick_failure.as_ref().expect("stored pick failure");
-    assert_eq!(pick_failure.kind, "switch_failed", "{state:?}");
+    assert_eq!(
+        pick_failure.kind,
+        attn_protocol::ChatFailureKind::SwitchFailed,
+        "{state:?}"
+    );
     assert!(
         pick_failure
             .details
@@ -891,7 +895,11 @@ fn a_go_back_request_that_fails_settles_failed_with_failure_and_replays_on_retry
     let retry_fail = send_with_id(&app, fail_id, &fail_cmd);
     assert!(!retry_fail.success, "{retry_fail:?}");
     let failure = retry_fail.failure.as_ref().expect("failed go-back failure");
-    assert_eq!(failure.kind, "attn_failed", "{failure:?}");
+    assert_eq!(
+        failure.kind,
+        attn_protocol::ChatFailureKind::AttnFailed,
+        "{failure:?}"
+    );
     assert!(
         failure
             .details
@@ -949,7 +957,11 @@ fn a_same_daemon_retry_of_a_failed_go_back_returns_stored_failure() {
         "same-daemon retry of failed go-back must return stored failure, got {retry:?}"
     );
     let failure = retry.failure.as_ref().expect("failed go-back failure");
-    assert_eq!(failure.kind, "attn_failed", "{failure:?}");
+    assert_eq!(
+        failure.kind,
+        attn_protocol::ChatFailureKind::AttnFailed,
+        "{failure:?}"
+    );
 }
 
 #[test]
@@ -1030,7 +1042,10 @@ fn a_failed_go_back_does_not_strand_a_queued_switch() {
     app.await_shown(&chat, |session| session.agent == CODEX);
     let gb_retry = send_with_id(&app, gb_id, &gb_cmd);
     assert!(!gb_retry.success, "{gb_retry:?}");
-    assert_eq!(gb_retry.failure.as_ref().unwrap().kind, "attn_failed");
+    assert_eq!(
+        gb_retry.failure.as_ref().unwrap().kind,
+        attn_protocol::ChatFailureKind::AttnFailed
+    );
     let sw_retry = send_with_id(&app, sw_id, &sw_cmd);
     assert!(sw_retry.success, "{sw_retry:?}");
 }
@@ -1282,7 +1297,7 @@ fn a_refused_send_from_check_model_stores_refusal_and_replays_on_retry() {
     assert!(!first.success, "expected check_model refusal: {first:?}");
     assert_eq!(
         first.failure.as_ref().unwrap().kind,
-        "model_not_offered",
+        attn_protocol::ChatFailureKind::ModelNotOffered,
         "{first:?}"
     );
 
@@ -1403,7 +1418,11 @@ fn a_switch_whose_start_batch_fails_stays_accepted_on_retry_and_keeps_pick_failu
 
     let state = app.chat_state(&chat);
     let failure = state.pick_failure.as_ref().expect("stored pick failure");
-    assert_eq!(failure.kind, "switch_failed", "{failure:?}");
+    assert_eq!(
+        failure.kind,
+        attn_protocol::ChatFailureKind::SwitchFailed,
+        "{failure:?}"
+    );
     assert!(
         failure
             .details

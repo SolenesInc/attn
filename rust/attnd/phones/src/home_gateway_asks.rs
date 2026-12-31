@@ -203,7 +203,7 @@ fn gateway_question(question: AskQuestion, api: i64) -> HomeGatewayAskQuestion {
     let number = question.number.filter(|_| api >= ASK_CONDITIONAL_API);
     HomeGatewayAskQuestion {
         key: question.key,
-        kind: question.kind,
+        kind: question.kind.as_str().to_owned(),
         prompt: question.prompt,
         context: question.context,
         choices: choices.collect(),

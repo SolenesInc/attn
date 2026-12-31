@@ -7,10 +7,10 @@ use attn_foundation::config;
 use attn_links::bridge;
 use attn_links::bridge::{
     Conn, DialConfig, Error, Pin, RECONNECT_INTERVAL, REFUSED_RETRY_INTERVAL, RETRY_TIMER, Raw,
-    Refusal, Route, State,
+    Refusal, Route,
 };
 use attn_links::outpostssh::{Client, control_path};
-use attn_protocol::TerminalThemeMessage;
+use attn_protocol::{OutpostState, TerminalThemeMessage};
 use attn_rt::bus::Event;
 use attn_rt::{CancelCtx, CtxError, golang, pausepoint};
 use attn_store::{Machine, OutpostRekey};
@@ -120,7 +120,7 @@ impl Daemon {
         let running = dial.running();
         if let Some(err) = unread {
             let err = Error::new(format!("read connection terminals: {err}"));
-            self.update_outpost(&row.id, &dial, State::Refused, "", Some(&err))
+            self.update_outpost(&row.id, &dial, OutpostState::Refused, "", Some(&err))
                 .await;
             return dial;
         }
@@ -156,7 +156,7 @@ impl Daemon {
         self: &Arc<Self>,
         id: &str,
         dial: &Arc<Dial>,
-        state: State,
+        state: OutpostState,
         build: &str,
         err: Option<&Error>,
     ) {
@@ -210,7 +210,7 @@ impl Daemon {
                 return;
             };
             if code == 0 {
-                self.update_outpost(&row.id, dial, State::Connecting, "", None)
+                self.update_outpost(&row.id, dial, OutpostState::Connecting, "", None)
                     .await;
             } else if !self.wait_outpost_retry(ctx, REFUSED_RETRY_INTERVAL).await {
                 return;
@@ -406,17 +406,18 @@ impl Daemon {
             Err(err) if still_starting(&err) => {
                 self.logf(&format!("outpost {} is still starting: {err}", row.id));
                 self.machines.outposts.note_still_starting(&row.id, dial);
-                self.update_outpost(&row.id, dial, State::Connecting, "", None)
+                self.update_outpost(&row.id, dial, OutpostState::Connecting, "", None)
                     .await;
                 return Tried::Starting(push);
             }
             Err(err) => {
                 let failed = Failed::of(&err);
+                let state = failed.state.clone();
                 let tells = async {
                     if let Some(push) = &push {
                         self.finish_outpost_push(push, Some(&err)).await;
                     }
-                    self.update_outpost(&row.id, dial, failed.state, &failed.build, Some(&err))
+                    self.update_outpost(&row.id, dial, state, &failed.build, Some(&err))
                         .await;
                 };
                 self.snapshots.coalesce(tells).await;
@@ -578,14 +579,13 @@ impl Daemon {
                 return;
             }
             let err = match state {
-                State::Lost => Some(conn.err().await),
+                OutpostState::Lost => Some(conn.err().await),
                 _ => None,
             };
+            let connected = state == OutpostState::Connected;
             self.update_outpost(id, dial, state, &build, err.as_ref())
                 .await;
-            if state == State::Connected
-                && let Some(push) = push.take()
-            {
+            if connected && let Some(push) = push.take() {
                 self.finish_outpost_push(&push, None).await;
             }
         }

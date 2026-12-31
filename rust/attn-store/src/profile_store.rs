@@ -2,8 +2,10 @@ use std::collections::HashMap;
 use std::time::SystemTime;
 
 use attn_garden::layouttree::TileWindow;
-use attn_garden::profiles::{Code, Desktop, Placement, Profile};
-use attn_protocol::{RecentLocation, Session, SessionID, SessionLedgerEntry, TerminalExit};
+use attn_garden::profiles::{Desktop, Placement, Profile};
+use attn_protocol::{
+    ProfileErrorCode, RecentLocation, Session, SessionID, SessionLedgerEntry, TerminalExit,
+};
 use attn_rt::bus::Event;
 
 use crate::activity::SessionActivity;
@@ -69,7 +71,7 @@ impl Store {
 
 pub(crate) fn another_profiles(what: &str, id: &str) -> StoreError {
     let reason = format!("{what} {id} belongs to another profile");
-    refused(Code::CrossProfile, reason)
+    refused(ProfileErrorCode::CrossProfile, reason)
 }
 
 /// What every method asks first. A later module's methods ask the same.

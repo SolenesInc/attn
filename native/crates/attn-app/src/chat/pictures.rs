@@ -90,7 +90,7 @@ pub(super) fn send_up(
     let (sender, sent) = (session.to_owned(), id.clone());
     let file = Chunked {
         owner: AttachmentOwner {
-            kind: "chat".into(),
+            kind: attn_protocol::AttachmentOwnerKind::Chat,
             id: session.to_owned(),
         },
         id,

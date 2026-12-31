@@ -235,7 +235,7 @@ pub(crate) fn stop(state: &mut State, harness: &Harness, tx: &mut Tx) {
     }
 }
 
-pub(crate) type Reach = (bool, Option<String>);
+pub(crate) type Reach = (bool, Option<attn_protocol::OutpostReach>);
 
 pub(crate) fn reach(facts: &attn_client::Facts, host: &str) -> Reach {
     let outpost = (facts.outposts.iter()).find(|outpost| outpost.id == host);

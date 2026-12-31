@@ -396,5 +396,5 @@ impl Daemon {
 pub(super) fn kind_behind(err: &(dyn std::error::Error + 'static)) -> Kind {
     let mut chain = std::iter::successors(Some(err), |err| err.source());
     let stored = chain.find_map(|err| err.downcast_ref::<StoreError>());
-    stored.map_or(Kind::Other, StoreError::kind)
+    stored.map_or(Kind::Other, |err| err.kind().clone())
 }

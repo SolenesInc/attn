@@ -184,7 +184,7 @@ pub use mirror_store::MirrorStore;
 pub use model_calls::{ModelCallFilter, model_call_time};
 pub use module_command_runs::ModuleCommandRun;
 pub use notebook_folders::NotebookFolderKey;
-pub use notifications::{NotificationAction, NotificationRecord, NotificationSeverity};
+pub use notifications::{NotificationAction, NotificationRecord, normalize_notification_severity};
 pub use outpost_copy::OutboxBatch;
 pub use phone_pairings::{PhonePairing, PhonePushKey};
 pub use phone_push_bells::{

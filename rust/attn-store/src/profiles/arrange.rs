@@ -2,8 +2,9 @@ use std::collections::HashMap;
 
 use attn_garden::layouttree;
 use attn_garden::profiles::{
-    self, Code, Desktop, PANE_KIND_AGENT, PANE_STATUS_READY, Pane, recent_then_position,
+    self, Desktop, PANE_KIND_AGENT, PANE_STATUS_READY, Pane, recent_then_position,
 };
+use attn_protocol::ProfileErrorCode;
 use attn_rt::golang::quote;
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -42,12 +43,12 @@ fn check_pane_session(
             return Ok(false);
         }
         let reason = format!("pane {pane_id} names session {session_id}, which does not exist");
-        return Err(refused(Code::NotFound, reason));
+        return Err(refused(ProfileErrorCode::NotFound, reason));
     };
     if !closed_at.is_empty() && !persisted {
         let reason =
             format!("pane {pane_id} names session {session_id}, which closed at {closed_at}");
-        return Err(refused(Code::SessionClosed, reason));
+        return Err(refused(ProfileErrorCode::SessionClosed, reason));
     }
     if profile_id != desktop.profile_id {
         let reason = format!(
@@ -56,7 +57,7 @@ fn check_pane_session(
             desktop.id,
             quote(&desktop.profile_id)
         );
-        return Err(refused(Code::CrossProfile, reason));
+        return Err(refused(ProfileErrorCode::CrossProfile, reason));
     }
     Ok(true)
 }
@@ -70,7 +71,7 @@ fn check_tile_id(tx: &Connection, desktop: &Desktop, pane: &Pane) -> Result<()> 
         .optional()?;
     match holder.filter(|holder| *holder != desktop.id) {
         Some(holder) => Err(refused(
-            Code::Invalid,
+            ProfileErrorCode::Invalid,
             format!(
                 "pane id {} is already used on desktop {holder}",
                 pane.pane_id
@@ -90,7 +91,7 @@ fn refuse_second_tile(tx: &Connection, desktop: &Desktop, pane: &Pane) -> Result
             "desktop {}: session {session_id} is placed in tiles {} and {}",
             desktop.id, other.pane_id, pane.pane_id
         );
-        return Err(refused(Code::AlreadyPlaced, reason));
+        return Err(refused(ProfileErrorCode::AlreadyPlaced, reason));
     }
     let held: Option<(String, String)> = tx
         .one(
@@ -102,7 +103,7 @@ fn refuse_second_tile(tx: &Connection, desktop: &Desktop, pane: &Pane) -> Result
     if let Some((holder, tile)) = held {
         let reason =
             format!("session {session_id} is already placed in tile {tile} of desktop {holder}");
-        return Err(refused(Code::AlreadyPlaced, reason));
+        return Err(refused(ProfileErrorCode::AlreadyPlaced, reason));
     }
     Ok(())
 }
@@ -174,8 +175,12 @@ pub(crate) fn write_arrangement(
     mut desktop: Desktop,
     arriving: &HashMap<String, String>,
 ) -> Result<Desktop> {
-    layouttree::validate(&desktop.tree)
-        .map_err(|err| refused(Code::Invalid, format!("desktop {}: {err}", desktop.id)))?;
+    layouttree::validate(&desktop.tree).map_err(|err| {
+        refused(
+            ProfileErrorCode::Invalid,
+            format!("desktop {}: {err}", desktop.id),
+        )
+    })?;
     let mut previous = desktop_without_panes(tx, &desktop.id)?;
     let previous_tree = std::mem::take(&mut previous.tree);
     let active = previous.active_pane_id.clone();

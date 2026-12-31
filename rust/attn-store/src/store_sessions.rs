@@ -236,8 +236,8 @@ impl Files<'_> {
             command_terminal: set(28)?.then_some(true),
             conversation_started: set(29)?.then_some(true),
             model: row.filled(30)?,
-            failure: filled(31)?,
-            pick_failure: filled(32)?,
+            failure: filled(31)?.map(attn_protocol::ChatFailureKind::from_wire),
+            pick_failure: filled(32)?.map(attn_protocol::ChatFailureKind::from_wire),
             ..Session::default()
         };
         let (line, stamp) = (filled(18)?, filled(19)?);

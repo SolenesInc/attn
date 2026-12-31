@@ -178,7 +178,7 @@ pub(super) fn payers_away(state: &State, agent: &str, model: &str, home: &str) -
 
 fn outposts(state: &State) -> impl Iterator<Item = &str> {
     (state.facts.outposts.iter())
-        .filter(|outpost| outpost.reach == "reachable")
+        .filter(|outpost| outpost.reach == attn_protocol::OutpostReach::Reachable)
         .map(|outpost| outpost.id.as_str())
 }
 

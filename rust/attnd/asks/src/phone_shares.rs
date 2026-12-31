@@ -9,7 +9,6 @@ use attn_protocol::{
     QuickCaptureSendMessage,
 };
 
-use crate::attachments::OF_QUICK_CAPTURE;
 use crate::prelude::*;
 use attnd_base::phones::home_gateway_commands::{
     share_discard_unread, share_file_unread, share_send_unread,
@@ -104,7 +103,7 @@ impl Daemon {
         }
         let put = AttachmentPutMessage {
             owner: AttachmentOwner {
-                kind: OF_QUICK_CAPTURE.into(),
+                kind: attn_protocol::AttachmentOwnerKind::QuickCapture,
                 id: asked.share_id,
             },
             attachment_id: asked.file_id,

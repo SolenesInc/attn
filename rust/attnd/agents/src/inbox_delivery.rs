@@ -928,7 +928,7 @@ impl Daemon {
         let key = Uuid::new_v4().to_string();
         let mut input = Delivery::inbox_ring(&key, &paste.text, paste.when(), paste.voice());
         input.bypass_initial_gate = bell.opening_member().is_none();
-        input.turn = turn_use(paste.turn.as_deref());
+        input.turn = turn_use(paste.turn.as_ref());
         input.from = paste.from;
         input.ask = paste.ask;
         input.shown = paste.shown;

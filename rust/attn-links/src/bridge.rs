@@ -27,7 +27,7 @@ pub use channels::{Handler, Handlers, MAX_CALL_REQUEST, Route, answer, call_head
 pub use conn::{
     ANSWER_TIMER, ANSWER_WITHIN, AnswerDeadline, Conn, HEARTBEAT_INTERVAL, HEARTBEAT_TIMER,
     LOST_AFTER, LOST_TIMER, RECONNECT_INTERVAL, REFUSED_RETRY_INTERVAL, RETRY_TIMER, STALL_AFTER,
-    STALL_TIMER, State, States,
+    STALL_TIMER, States,
 };
 pub use courier::{COURIER_CHANNEL, CourierHold, CourierRequest, CourierStream};
 pub use dial::{DialConfig, NotDialed, Pin, Recognized, dial};

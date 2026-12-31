@@ -587,7 +587,7 @@ impl Daemon {
                         told.extend(self.sessions_of_watch(watch).await);
                     }
                 }
-                Err(err) if err.kind() == Kind::NoRows => {}
+                Err(err) if err.is(Kind::NoRows) => {}
                 Err(err) => self.logf(&format!(
                     "pull request watch: record failure for {}/{}: {err}",
                     watch.session_id, watch.pr_id
@@ -631,7 +631,7 @@ impl Daemon {
                     self.publish_wait_view_changed(&watch.to).await;
                     told.extend(self.sessions_of_watch(watch).await);
                 }
-                Err(err) if err.kind() == Kind::NoRows => {}
+                Err(err) if err.is(Kind::NoRows) => {}
                 Err(err) => self.logf(&format!(
                     "pull request watch: end {}/{}: {err}",
                     watch.session_id, watch.pr_id
@@ -672,7 +672,7 @@ impl Daemon {
                 });
             let (put, shown_differs) = match reconciled.await {
                 Ok(reconciled) => reconciled,
-                Err(err) if err.kind() == Kind::NoRows => continue,
+                Err(err) if err.is(Kind::NoRows) => continue,
                 Err(err) => {
                     let (session, pr_id) = (&watch.session_id, &watch.pr_id);
                     self.logf(&format!(

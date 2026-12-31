@@ -955,7 +955,7 @@ fn a_message_whose_agent_did_not_start_shows_why_on_a_card_also_after_a_card_cam
     let mut world = start(&home, json!([said, failed, made]));
     world.daemon.emit(SessionStateChangedMessage {
         session: Session {
-            failure: Some("not_started".into()),
+            failure: Some(attn_protocol::ChatFailureKind::NotStarted),
             ..bot_session("s-ledger", "ledger", "Ledger", "idle")
         },
         ..SessionStateChangedMessage::new()

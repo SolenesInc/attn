@@ -265,7 +265,7 @@ impl Daemon {
         }
         let build = vent.context.build.clone();
         match self.store.queue_vent_record(id, record, build, facts).await {
-            Err(err) if err.kind() == Kind::VentSent => Err(format!("vent {id} was already sent")),
+            Err(err) if err.is(Kind::VentSent) => Err(format!("vent {id} was already sent")),
             Err(err) => Err(err.to_string()),
             Ok(false) if vent.withdrawn_at.is_some() => Err(format!(
                 "vent {id} was withdrawn by its agent, so there is nothing to send"
@@ -338,7 +338,7 @@ impl Daemon {
             store.set_vent_kind(id, kind, changed(id)).await
         };
         match filed {
-            Err(err) if err.kind() == Kind::VentSent => {
+            Err(err) if err.is(Kind::VentSent) => {
                 let refusal = format!(
                     "vent {id} was already sent to attn's maintainers, so its kind stays attn"
                 );
@@ -509,7 +509,7 @@ impl Daemon {
         match self.store.for_profile(profile).vent(id).await {
             Ok(vent) if vent.profile_id == profile => Ok(vent),
             Ok(_) => Err(missing()),
-            Err(err) if err.kind() == Kind::VentNotFound => Err(missing()),
+            Err(err) if err.is(Kind::VentNotFound) => Err(missing()),
             Err(err) => Err(err.to_string()),
         }
     }

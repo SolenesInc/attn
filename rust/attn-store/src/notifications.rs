@@ -1,6 +1,6 @@
 use std::time::SystemTime;
 
-use attn_protocol::SessionID;
+use attn_protocol::{NotificationSeverity, SessionID};
 use attn_rt::bus::Event;
 use attn_rt::{from_json, gojson, golang, to_json};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -14,32 +14,13 @@ use crate::timestamps::parse_store_time;
 
 const NOTIFICATIONS_SEEN_BY: &str = "profile_id IN ('', ?)";
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum NotificationSeverity {
-    #[default]
-    Info,
-    Warning,
-    Critical,
-}
-
-impl NotificationSeverity {
-    /// Any text that names no other severity is Info.
-    #[must_use]
-    pub fn normalize(raw: &str) -> NotificationSeverity {
-        match golang::text::to_lower(raw.trim()).as_str() {
-            "warning" => NotificationSeverity::Warning,
-            "critical" => NotificationSeverity::Critical,
-            _ => NotificationSeverity::Info,
-        }
-    }
-
-    #[must_use]
-    pub fn as_str(self) -> &'static str {
-        match self {
-            NotificationSeverity::Info => "info",
-            NotificationSeverity::Warning => "warning",
-            NotificationSeverity::Critical => "critical",
-        }
+/// Any text that names no other severity is Info.
+#[must_use]
+pub fn normalize_notification_severity(raw: &str) -> NotificationSeverity {
+    match golang::text::to_lower(raw.trim()).as_str() {
+        "warning" => NotificationSeverity::Warning,
+        "critical" => NotificationSeverity::Critical,
+        _ => NotificationSeverity::Info,
     }
 }
 
@@ -109,6 +90,7 @@ fn insert_notification_tx(
     now: SystemTime,
     created_fact: &str,
 ) -> Result<(NotificationRecord, bool)> {
+    rec.severity = normalize_notification_severity(rec.severity.as_str());
     rec.created_at = now;
     rec.read_at = golang::zero_time();
     let actions_json = golang::json(&rec.actions).doing(|| "store: encode notification actions")?;
@@ -169,7 +151,7 @@ fn scan_notification_row(row: &Row) -> Result<NotificationRecord> {
         rec.actions =
             gojson::parse(actions_json.as_bytes()).doing(|| "decode notification actions")?;
     }
-    rec.severity = NotificationSeverity::normalize(&severity);
+    rec.severity = normalize_notification_severity(&severity);
     rec.created_at = moment(created);
     rec.read_at = moment(read);
     Ok(rec)

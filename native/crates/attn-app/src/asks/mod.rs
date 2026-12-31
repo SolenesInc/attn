@@ -753,13 +753,13 @@ pub(crate) enum Kind {
 
 impl Kind {
     pub(crate) fn of(question: &AskQuestion) -> Kind {
-        match question.kind.as_str() {
-            "one" => Kind::One,
-            "any" => Kind::Any,
-            "text" => Kind::Text,
-            "file" => Kind::File,
-            "number" => Kind::Number,
-            _ => Kind::Unknown,
+        match question.kind {
+            attn_protocol::AskQuestionKind::One => Kind::One,
+            attn_protocol::AskQuestionKind::Any => Kind::Any,
+            attn_protocol::AskQuestionKind::Text => Kind::Text,
+            attn_protocol::AskQuestionKind::File => Kind::File,
+            attn_protocol::AskQuestionKind::Number => Kind::Number,
+            attn_protocol::AskQuestionKind::Unrecognized(_) => Kind::Unknown,
         }
     }
 

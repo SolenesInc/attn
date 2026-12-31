@@ -94,7 +94,7 @@ fn choices_among(known: &Known) -> Vec<Choice> {
     choices.extend(known.outposts.iter().map(|o| {
         Choice {
             routing: o.name.clone(),
-            detail: if o.reach == "reachable" {
+            detail: if o.reach == attn_protocol::OutpostReach::Reachable {
                 "machine"
             } else {
                 "unreachable"

@@ -9,12 +9,12 @@ use attn_foundation::command::{CODE_NOT_FOUND, Caller, HandlerError, refuse};
 use attn_foundation::setting::MODULES_ENABLED;
 use attn_garden::inbox::{Item, SURFACE_ANSWERS};
 use attn_garden::layouttree::{Node, TILE_KIND_SURFACE, TileLeaf};
-use attn_garden::profiles::{Code, Desktop, Profile};
+use attn_garden::profiles::{Desktop, Profile};
 use attn_garden::{layouttree, profiles};
 use attn_markdown::json::Value;
 use attn_modules::modules::Change;
 use attn_protocol::go_values::STATE_PENDING_APPROVAL;
-use attn_protocol::{LeafMoved, SurfaceActionMessage, SurfaceActionResultEvent};
+use attn_protocol::{LeafMoved, ProfileErrorCode, SurfaceActionMessage, SurfaceActionResultEvent};
 use attn_rt::gojson::Decoded;
 use attn_rt::golang;
 use attn_rt::golang::quote;
@@ -209,12 +209,12 @@ impl Daemon {
     pub fn surface_tile_params(&self, profile: &str, params: &str) -> Result<String, StoreError> {
         self.needs_modules("surface")?;
         let tile = parse_surface_tile_params(params)
-            .map_err(|reason| profiles::Error::new(Code::Invalid, reason))?;
+            .map_err(|reason| profiles::Error::new(ProfileErrorCode::Invalid, reason))?;
         let id = &tile.surface;
         let surfaces = self.modules.surfaces.0.lock();
         let Some(s) = surfaces.get(id).filter(|s| s.profile == profile) else {
             let reason = format!("no surface {id} in this profile");
-            return Err(profiles::Error::new(Code::NotFound, reason).into());
+            return Err(profiles::Error::new(ProfileErrorCode::NotFound, reason).into());
         };
         let (title, host) = (or(&tile.title, &s.title), or(&tile.host, &s.host));
         Ok(encode_surface_tile_params(id, title, host))

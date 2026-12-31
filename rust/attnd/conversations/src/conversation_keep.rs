@@ -15,12 +15,13 @@ use attn_harness::harness::{Adapter, ConversationRef, KeptFile, Kind};
 use attn_machine::jobs::{CRON_KEY, EnqueueOptions, HandlerConfig, Runner};
 use attn_protocol::{
     KeptConversation as WireKept, KeptConversationCrewLetter, KeptConversationSeed,
+    NotificationSeverity,
 };
 use attn_rt::bus::Event;
 use attn_rt::golang::filepath;
 use attn_rt::{CancelCtx, files, golang};
 use attn_store::conversation_archive::{Archive, path_of};
-use attn_store::{ConversationPin, KeptConversation, NotificationRecord, NotificationSeverity};
+use attn_store::{ConversationPin, KeptConversation, NotificationRecord};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 

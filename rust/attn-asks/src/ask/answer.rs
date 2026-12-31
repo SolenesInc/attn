@@ -3,8 +3,8 @@ use std::collections::{HashMap, HashSet};
 use attn_documents::document::{choice_label, format_number, validate_number_answer};
 use attn_garden::inbox::file_lines;
 use attn_protocol::{
-    Ask, AskAnswer, AskAnswerArtifact, AskCommand, AskCommandRun, AskPart, AskQuestion, AskWhen,
-    Attachment,
+    Ask, AskAnswer, AskAnswerArtifact, AskCommand, AskCommandRun, AskPart, AskQuestion,
+    AskQuestionKind, AskWhen, Attachment,
 };
 use attn_rt::golang::text::equal_fold;
 use attn_rt::golang::{duration_string, quote};
@@ -163,8 +163,8 @@ impl Entry<'_> {
     fn render(&self, event: &str, files: &str, more: &[(&str, &str)]) -> String {
         let (question, answer) = (self.question, &self.answer);
         let text = answer.text.as_deref().unwrap_or_default();
-        let (picked, text) = match question.kind.as_str() {
-            "number" => (text.to_string(), String::new()),
+        let (picked, text) = match question.kind {
+            AskQuestionKind::Number => (text.to_string(), String::new()),
             _ => (picked_labels(question, &answer.picked), blockquote(text)),
         };
         let mut values = vec![
@@ -417,7 +417,7 @@ fn normalize_answer(question: &AskQuestion, answer: &AskAnswer) -> Result<AskAns
     let other = trimmed(&answer.other);
     let mut text = trimmed(&answer.text);
     let condition = trimmed(&answer.condition);
-    if has_files(answer) && question.kind != "file" {
+    if has_files(answer) && question.kind != AskQuestionKind::File {
         return refused("takes no files");
     }
     if !condition.is_empty() && picked.is_empty() {
@@ -431,24 +431,26 @@ fn normalize_answer(question: &AskQuestion, answer: &AskAnswer) -> Result<AskAns
         return refused("names no artifact version its answer came from");
     }
     let chooses = !picked.is_empty() || !other.is_empty();
-    match question.kind.as_str() {
-        "text" if chooses => return refused("takes a written answer"),
-        "text" => {}
-        "number" if chooses => return refused("takes a number"),
-        "number" if text.is_empty() => {}
-        "number" => match validate_number_answer(question.number.as_ref(), &text) {
+    match question.kind {
+        AskQuestionKind::Text if chooses => return refused("takes a written answer"),
+        AskQuestionKind::Text => {}
+        AskQuestionKind::Number if chooses => return refused("takes a number"),
+        AskQuestionKind::Number if text.is_empty() => {}
+        AskQuestionKind::Number => match validate_number_answer(question.number.as_ref(), &text) {
             Ok(number) => text = format_number(number),
             Err(err) => return refused(&err),
         },
-        "file" if chooses || !text.is_empty() => return refused("takes files"),
-        "file" => {}
-        "one" if !text.is_empty() => return refused("takes a choice"),
-        "one" if picked.len() + usize::from(!other.is_empty()) > 1 => {
+        AskQuestionKind::File if chooses || !text.is_empty() => return refused("takes files"),
+        AskQuestionKind::File => {}
+        AskQuestionKind::One if !text.is_empty() => return refused("takes a choice"),
+        AskQuestionKind::One if picked.len() + usize::from(!other.is_empty()) > 1 => {
             return refused("takes one choice");
         }
-        "one" => {}
-        _ if !text.is_empty() => return refused("takes choices"),
-        _ => {}
+        AskQuestionKind::One => {}
+        AskQuestionKind::Any | AskQuestionKind::Unrecognized(_) if !text.is_empty() => {
+            return refused("takes choices");
+        }
+        AskQuestionKind::Any | AskQuestionKind::Unrecognized(_) => {}
     }
     let optional = |text: String| (!text.is_empty()).then_some(text);
     Ok(AskAnswer {
@@ -488,7 +490,7 @@ fn artifacts_seen_lines(
 }
 
 fn picked_labels(question: &AskQuestion, picked: &[String]) -> String {
-    if question.kind != "any" {
+    if question.kind != AskQuestionKind::Any {
         return picked.join(", ");
     }
     let quoted: Vec<String> = picked.iter().map(|label| quote(label)).collect();

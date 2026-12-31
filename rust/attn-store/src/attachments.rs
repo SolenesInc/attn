@@ -30,7 +30,7 @@ fn stored_attachment(row: &Row) -> rusqlite::Result<StoredAttachment> {
         },
         profile_id: row.get(1)?,
         owner: AttachmentOwner {
-            kind: row.get(2)?,
+            kind: attn_protocol::AttachmentOwnerKind::from_wire(row.get::<String>(2)?),
             id: row.get(3)?,
         },
         state: row.get(7)?,
@@ -57,7 +57,7 @@ pub(crate) fn commit_attachments(
         let found: Option<(String, String)> = tx
             .one(
                 "SELECT name,state FROM attachments WHERE attachment_id=? AND profile_id=? AND owner_kind=? AND owner_id=?",
-                params![id, profile, owner.kind, owner.id],
+                params![id, profile, owner.kind.as_str(), owner.id],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .optional()?;
@@ -87,14 +87,18 @@ pub(crate) fn committed_attachments(
     owner: &AttachmentOwner,
 ) -> rusqlite::Result<Vec<Attachment>> {
     let query = "SELECT attachment_id,name,media_type,byte_count FROM attachments WHERE profile_id=? AND owner_kind=? AND owner_id=? AND state='committed' ORDER BY position,attachment_id";
-    conn.all(query, params![profile, owner.kind, owner.id], |row| {
-        Ok(Attachment {
-            id: row.get(0)?,
-            name: row.get(1)?,
-            media_type: row.get(2)?,
-            bytes: row.get(3)?,
-        })
-    })
+    conn.all(
+        query,
+        params![profile, owner.kind.as_str(), owner.id],
+        |row| {
+            Ok(Attachment {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                media_type: row.get(2)?,
+                bytes: row.get(3)?,
+            })
+        },
+    )
 }
 
 impl Store {
@@ -125,8 +129,8 @@ impl Store {
 SELECT ?,?,?,?,?,?,?,?
 WHERE ?!='ask' OR EXISTS(SELECT 1 FROM asks WHERE id=? AND answered_at='') OR EXISTS(SELECT 1 FROM attachments WHERE attachment_id=?)
 ON CONFLICT(attachment_id) DO UPDATE SET media_type=excluded.media_type,byte_count=excluded.byte_count,state=excluded.state WHERE attachments.state NOT IN ('committed','discarded')",
-                    params![attachment.id, profile_id, owner.kind, owner.id, attachment.name, attachment.media_type, attachment.bytes, state,
-                        owner.kind, owner.id, attachment.id],
+                    params![attachment.id, profile_id, owner.kind.as_str(), owner.id, attachment.name, attachment.media_type, attachment.bytes, state,
+                        owner.kind.as_str(), owner.id, attachment.id],
                 )?;
                 match changed {
                     0 => Err(StoreError::of(
@@ -183,7 +187,7 @@ ON CONFLICT(attachment_id) DO UPDATE SET media_type=excluded.media_type,byte_cou
             .read(move |files| {
                 let condition =
                     "WHERE profile_id=? AND owner_kind=? AND owner_id=? ORDER BY attachment_id";
-                let args = params![profile, owner.kind, owner.id];
+                let args = params![profile, owner.kind.as_str(), owner.id];
                 Ok(attachments_where(files.home(), condition, args)?)
             })
             .await
@@ -196,7 +200,7 @@ ON CONFLICT(attachment_id) DO UPDATE SET media_type=excluded.media_type,byte_cou
             .locked(move |files| {
                 files.home().exec(
                     "UPDATE attachments SET owner_kind=?,owner_id=? WHERE attachment_id=? AND state='ready'",
-                    params![owner.kind, owner.id, id],
+                    params![owner.kind.as_str(), owner.id, id],
                 )?;
                 Ok(())
             })
@@ -246,7 +250,7 @@ mod tests {
             &["INSERT INTO attachments VALUES ('a', 'p', 'chat', 'c', 'A', 'text/plain', 1, 'ready', 0), ('b', 'p', 'chat', 'c', 'B', 'text/plain', 1, 'ready', 0)".into()],
         );
         let owner = AttachmentOwner {
-            kind: "chat".into(),
+            kind: attn_protocol::AttachmentOwnerKind::Chat,
             id: "c".into(),
         };
         let send = |ids: &[&str]| {

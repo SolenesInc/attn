@@ -4,13 +4,13 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use attn_git::{Error, Result};
-use attn_protocol::{WorktreeSweepStart, WorktreeSweepStartMessage};
+use attn_protocol::{NotificationSeverity, WorktreeSweepStart, WorktreeSweepStartMessage};
 use attn_rt::CancelCtx;
 use attn_rt::golang::{parse_rfc3339, rfc3339_local};
 use attn_store::worktree_removal_policy::WorktreeHold;
 use attn_store::{
-    NotificationAction, NotificationRecord, NotificationSeverity, WORKTREE_SWEEP_LEAVING,
-    WORKTREE_SWEEP_UNKNOWN, Worktree,
+    NotificationAction, NotificationRecord, WORKTREE_SWEEP_LEAVING, WORKTREE_SWEEP_UNKNOWN,
+    Worktree,
 };
 
 use crate::prelude::*;

@@ -9,10 +9,9 @@ use attn_asks::automation::{DefinitionSpec, LaunchSpec, ScheduleSpec};
 use attn_foundation::command::HandlerError;
 use attn_foundation::crashpoint;
 use attn_foundation::who::Actor;
-use attn_garden::profiles::Code;
 use attn_git::git_executor::{GitTask, GitTaskKind};
 use attn_harness::harness::Kind as HarnessKind;
-use attn_protocol::{LaunchDesktopSetting, SessionID};
+use attn_protocol::{LaunchDesktopSetting, ProfileErrorCode, SessionID};
 use attn_rt::bus::Event;
 use attn_rt::{CancelCtx, files};
 use attn_store::{
@@ -463,12 +462,12 @@ impl Daemon {
             &changed_by,
             AUTOMATION_CHANGED,
         );
-        let saved = saved
-            .await
-            .map_err(|err| match err.is(Kind::Profile(Code::CrossProfile)) {
+        let saved = saved.await.map_err(|err| {
+            match err.is(Kind::Profile(ProfileErrorCode::CrossProfile)) {
                 true => missing(spec.id),
                 false => err.into(),
-            })?;
+            }
+        })?;
         crashpoint::at(DEFINITION_SAVED).await;
         if existing.is_some_and(|before| changes_contract(before, &spec, saved.revision)) {
             let why = AUTOMATION_BINDING_RELEASED_CONTRACT_ROTATED;
@@ -564,10 +563,12 @@ impl Daemon {
             .set_automation_enabled(id, enabled, self.clock.now(), facts)
             .await;
         let (definition, changed) =
-            set.map_err(|err| match err.is(Kind::Profile(Code::CrossProfile)) {
-                true => not_found(id),
-                false => err.into(),
-            })?;
+            set.map_err(
+                |err| match err.is(Kind::Profile(ProfileErrorCode::CrossProfile)) {
+                    true => not_found(id),
+                    false => err.into(),
+                },
+            )?;
         let definition = definition.ok_or_else(|| not_found(id))?;
         if !changed {
             return Ok(definition);

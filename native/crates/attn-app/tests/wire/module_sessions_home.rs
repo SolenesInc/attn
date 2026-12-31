@@ -652,7 +652,7 @@ fn homes_sessions_screen_lists_an_idle_bot_as_waiting_while_a_question_that_it_b
 #[test]
 fn a_bot_whose_run_failed_shows_as_failed_beside_an_open_question_whichever_came_first() {
     let ledger = |failure: Option<&str>| Session {
-        failure: failure.map(Into::into),
+        failure: failure.map(attn_protocol::ChatFailureKind::from_wire),
         ..bot_session("s-ledger", "ledger", "Ledger", "idle")
     };
     let mut state = with_bots(

@@ -132,8 +132,8 @@ fn outpost(world: &mut World, reach: &str) {
             id: "outpost-1".into(),
             name: "studio".into(),
             destination: "studio:7777".into(),
-            state: "connected".into(),
-            reach: reach.into(),
+            state: attn_protocol::OutpostState::Connected,
+            reach: attn_protocol::OutpostReach::from_wire(reach),
             state_since: "2026-11-30T12:00:00Z".into(),
             ..OutpostInfo::default()
         }],

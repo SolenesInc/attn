@@ -1,12 +1,13 @@
 use std::collections::{HashMap, HashSet};
 
 use attn_markdown::nested::deep;
+use attn_protocol::ProfileErrorCode;
 use attn_rt::golang::quote;
 
 use super::groups::desktops_by_id;
 use super::{GroupState, Node, Plan, prune};
 use crate::layouttree::{self, DEFAULT_SPLIT_RATIO, DIRECTION_VERTICAL, RATIO_MODE_PREFERRED};
-use crate::profiles::{self, Code, Desktop, Error, Pane};
+use crate::profiles::{self, Desktop, Error, Pane};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Outcome {
@@ -189,7 +190,7 @@ pub fn materialize(
         layouttree::validate(&desktop.tree).map_err(|err| {
             let id = quote(&desktop.id);
             Error::new(
-                Code::Invalid,
+                ProfileErrorCode::Invalid,
                 format!("finishing the migration would write an invalid desktop {id}: {err}"),
             )
         })?;

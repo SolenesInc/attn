@@ -182,7 +182,7 @@ fn typing_in_an_ask_does_not_reparse_its_markdown_prose_on_each_keystroke() {
                 AskPart {
                     question: Some(AskQuestion {
                         key: "q1".into(),
-                        kind: "text".into(),
+                        kind: attn_protocol::AskQuestionKind::Text,
                         prompt: "Your thoughts?".into(),
                         ..AskQuestion::default()
                     }),

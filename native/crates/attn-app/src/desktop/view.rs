@@ -1648,7 +1648,14 @@ fn reaches(
 fn outposts_shown(outposts: &[attn_protocol::OutpostInfo]) -> Vec<[String; 4]> {
     outposts
         .iter()
-        .map(|o| [&o.id, &o.name, &o.state, &o.reach].map(String::clone))
+        .map(|o| {
+            [
+                o.id.clone(),
+                o.name.clone(),
+                o.state.as_str().to_owned(),
+                o.reach.as_str().to_owned(),
+            ]
+        })
         .collect()
 }
 

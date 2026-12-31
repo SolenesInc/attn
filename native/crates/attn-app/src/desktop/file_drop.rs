@@ -166,7 +166,7 @@ pub(crate) fn paste_picture(
     let id = state.window.desk.file_drops.expect(terminal, coming);
     let file = Chunked {
         owner: AttachmentOwner {
-            kind: "terminal".into(),
+            kind: attn_protocol::AttachmentOwnerKind::Terminal,
             id: session,
         },
         id: picture.clone(),

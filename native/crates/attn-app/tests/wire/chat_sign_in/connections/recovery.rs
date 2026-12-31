@@ -22,7 +22,7 @@ fn stopped_on(daemon: Daemon, kind: &str, model: &str) -> World {
     daemon.on("chat_dismiss_failure", |_| talked());
     let session = Session {
         agent: "attnx".into(),
-        failure: Some(kind.into()),
+        failure: Some(attn_protocol::ChatFailureKind::from_wire(kind)),
         ..chat_session(None)
     };
     let mut world = start_as(daemon, session);
@@ -347,7 +347,7 @@ fn refuse_limit(world: &mut World) {
         &first,
         attn_protocol::ChatResultMessage {
             failure: Some(attn_protocol::ChatFailure {
-                kind: "rate_limited".into(),
+                kind: attn_protocol::ChatFailureKind::RateLimited,
                 model: Some(GO.into()),
                 text: "Usage limit reached".into(),
                 ..Default::default()

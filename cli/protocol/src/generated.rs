@@ -1379,7 +1379,13 @@ pub struct AskQuestion {
 }
 
 read_object!(AskQuestion requires [0, 3, 4, 6] reads [0 "choices" choices many, 1 "context" context plain, 2 "default" default plain, 3 "key" key required, 4 "kind" kind required, 5 "number" number plain, 6 "prompt" prompt required, 7 "recommended" recommended plain, 8 "when" when many_or_none]);
-pub type AskQuestionKind = String;
+wire_enum!(AskQuestionKind {
+    One => "one",
+    Any => "any",
+    Text => "text",
+    File => "file",
+    Number => "number",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct AskReadMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1732,7 +1738,14 @@ pub struct AttachmentOwner {
 }
 
 read_object!(AttachmentOwner requires [0, 1] reads [0 "id" id required, 1 "kind" kind required]);
-pub type AttachmentOwnerKind = String;
+wire_enum!(AttachmentOwnerKind {
+    QuickCapture => "quick_capture",
+    Ask => "ask",
+    AskRun => "ask_run",
+    Module => "module",
+    Chat => "chat",
+    Terminal => "terminal",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct AttachmentPutMessage {
     pub attachment_id: String,
@@ -5359,7 +5372,23 @@ pub struct ChatFailure {
 }
 
 read_object!(ChatFailure requires [1, 7, 8] reads [0 "details" details plain, 1 "kind" kind required, 2 "limit" limit plain, 3 "model" model plain, 4 "no_model" no_model plain, 5 "not_sent" not_sent plain, 6 "resets_at" resets_at plain, 7 "steps" steps many, 8 "text" text required]);
-pub type ChatFailureKind = String;
+wire_enum!(ChatFailureKind {
+    SignedOut => "signed_out",
+    KeyRefused => "key_refused",
+    NoCredit => "no_credit",
+    RateLimited => "rate_limited",
+    Overloaded => "overloaded",
+    ModelNotOffered => "model_not_offered",
+    ContextFull => "context_full",
+    AgentExited => "agent_exited",
+    AgentSilent => "agent_silent",
+    NotStarted => "not_started",
+    AttnFailed => "attn_failed",
+    StorageFailed => "storage_failed",
+    SwitchFailed => "switch_failed",
+    ModeFailed => "mode_failed",
+    Unknown => "unknown",
+});
 pub type ChatFailureStep = String;
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ChatFileDiff {
@@ -19673,7 +19702,11 @@ impl NotificationMarkReadResultMessage {
         Self::default()
     }
 }
-pub type NotificationSeverity = String;
+wire_enum!(NotificationSeverity {
+    Info => "info",
+    Warning => "warning",
+    Critical => "critical",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct NotificationsUpdatedMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -19974,8 +20007,18 @@ pub struct OutpostNotebook {
 
 read_object!(OutpostNotebook requires [4] reads [0 "conflicts" conflicts plain, 1 "error" error plain, 2 "need_items" need_items plain, 3 "previous_root" previous_root plain, 4 "state" state required]);
 pub type OutpostNotebookState = String;
-pub type OutpostReach = String;
-pub type OutpostState = String;
+wire_enum!(OutpostReach {
+    Reachable => "reachable",
+    Connecting => "connecting",
+    Unreachable => "unreachable",
+});
+wire_enum!(OutpostState {
+    Connecting => "connecting",
+    Connected => "connected",
+    Stalled => "stalled",
+    Lost => "lost",
+    Refused => "refused",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct OutpostUpdate {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -20198,7 +20241,10 @@ pub struct PathInspection {
 }
 
 read_object!(PathInspection requires [0, 2, 3, 5] reads [0 "exists" exists required, 1 "home_path" home_path plain, 2 "input_path" input_path required, 3 "is_directory" is_directory required, 4 "repo_root" repo_root plain, 5 "resolved_path" resolved_path required]);
-pub type PeerTurn = String;
+wire_enum!(PeerTurn {
+    Steer => "steer",
+    Interrupt => "interrupt",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct PhoneLink {
     pub cloud_url: String,
@@ -21944,7 +21990,15 @@ impl RefreshPRsResultMessage {
         Self::default()
     }
 }
-pub type Refusal = String;
+wire_enum!(Refusal {
+    InvalidInput => "invalid_input",
+    Limit => "limit",
+    NotFound => "not_found",
+    WrongState => "wrong_state",
+    NotTender => "not_tender",
+    Conflict => "conflict",
+    Unclassified => "unclassified",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct ReloadPluginMessage {
     pub cmd: String,

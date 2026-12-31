@@ -158,7 +158,7 @@ fn keep(state: &mut State, machine: &str, paths: Vec<String>, keep: bool, tx: &m
 
 fn unreachable(state: &State, machine: &str, why: &str) -> String {
     let mut outposts = state.facts.outposts.iter();
-    match outposts.find(|o| o.id == machine && o.state != "connected") {
+    match outposts.find(|o| o.id == machine && o.state != attn_protocol::OutpostState::Connected) {
         Some(outpost) => format!(
             "{} is unreachable, so attn cannot list its worktrees.",
             outpost.name

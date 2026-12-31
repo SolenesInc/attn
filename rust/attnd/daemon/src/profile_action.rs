@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use attn_garden::profiles::{Code, Desktop};
-use attn_protocol::{LeafMoved, ProfileActionResultMessage};
+use attn_garden::profiles::Desktop;
+use attn_protocol::{LeafMoved, ProfileActionResultMessage, ProfileErrorCode};
 use attn_rt::bus::Event;
 use attn_rt::receive::Refusal;
 use attn_rt::{BoxFuture, pausepoint};
@@ -62,10 +62,10 @@ impl Daemon {
 
     fn fail_profile_action(&self, client: &Arc<WsClient>, asked: Asked, err: &StoreError) {
         let code = match err.kind() {
-            Kind::Profile(code) => code,
+            Kind::Profile(code) => code.clone(),
             _ => {
                 self.logf(&format!("{} failed: {err}", asked.action));
-                Code::Internal
+                ProfileErrorCode::Internal
             }
         };
         self.send_profile_action_refusal(client, asked, code, &err.to_string());
@@ -75,14 +75,14 @@ impl Daemon {
         &self,
         client: &Arc<WsClient>,
         asked: Asked,
-        code: Code,
+        code: ProfileErrorCode,
         reason: &str,
     ) {
         let answer = ProfileActionResultMessage {
             action: asked.action,
             request_id: asked.request_id,
             error: Some(reason.into()),
-            error_code: Some(wire_profile_error_code(code)),
+            error_code: Some(code),
             ..ProfileActionResultMessage::default()
         };
         self.send_to_client(client, &answer);
@@ -104,7 +104,12 @@ impl Daemon {
                     request_id: request_id.into(),
                     profile: client.selected_profile(),
                 };
-                self.send_profile_action_refusal(client, asked, Code::CrossProfile, &denied.reason);
+                self.send_profile_action_refusal(
+                    client,
+                    asked,
+                    ProfileErrorCode::CrossProfile,
+                    &denied.reason,
+                );
             }
         }
     }
@@ -166,24 +171,5 @@ impl Daemon {
             arranges: true,
             ..ProfileActionOutcome::default()
         }
-    }
-}
-
-fn wire_profile_error_code(code: Code) -> attn_protocol::ProfileErrorCode {
-    use attn_protocol::ProfileErrorCode;
-    match code {
-        Code::Invalid => ProfileErrorCode::Invalid,
-        Code::LastDesktop => ProfileErrorCode::LastDesktop,
-        Code::NotFound => ProfileErrorCode::NotFound,
-        Code::StaleRevision => ProfileErrorCode::StaleRevision,
-        Code::NameTaken => ProfileErrorCode::NameTaken,
-        Code::SlotTaken => ProfileErrorCode::SlotTaken,
-        Code::LastProfile => ProfileErrorCode::LastProfile,
-        Code::ProfileDeleted => ProfileErrorCode::ProfileDeleted,
-        Code::CrossProfile => ProfileErrorCode::CrossProfile,
-        Code::AlreadyPlaced => ProfileErrorCode::AlreadyPlaced,
-        Code::SessionClosed => ProfileErrorCode::SessionClosed,
-        Code::Unavailable => ProfileErrorCode::Unavailable,
-        Code::Internal => ProfileErrorCode::Internal,
     }
 }

@@ -1,5 +1,6 @@
 use attn_machine::jobs::Job;
-use attn_store::{NotificationRecord, NotificationSeverity};
+use attn_protocol::NotificationSeverity;
+use attn_store::NotificationRecord;
 
 pub const NOTIFICATIONS_UPDATED: &str = "notifications_updated";
 

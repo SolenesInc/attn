@@ -323,7 +323,7 @@ impl PhoneConn {
 
 pub(crate) fn phone_failure(failure: ChatFailure) -> HomeGatewayChatFailure {
     HomeGatewayChatFailure {
-        kind: failure.kind,
+        kind: failure.kind.as_str().to_owned(),
         text: failure.text,
         details: failure.details,
         steps: failure.steps,

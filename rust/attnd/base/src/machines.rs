@@ -8,7 +8,7 @@ pub mod outpost_update;
 pub mod outposts;
 pub mod ws_outposts;
 
-use attn_protocol::MachineReading;
+use attn_protocol::{MachineReading, OutpostReach};
 use attn_rt::clock::FuncTimer;
 use attn_rt::{CancelCtx, CancelGuard};
 
@@ -22,9 +22,9 @@ pub const WORKING: &str = "working";
 
 /// Why a machine that is not within reach does not answer.
 pub fn unanswered_reason(reach: &str) -> Option<&'static str> {
-    match reach {
-        outposts::REACH_CONNECTING => Some("the bridge is connecting"),
-        outposts::UNREACHABLE => Some("the bridge is down"),
+    match OutpostReach::parse_known(reach) {
+        Some(OutpostReach::Connecting) => Some("the bridge is connecting"),
+        Some(OutpostReach::Unreachable) => Some("the bridge is down"),
         _ => None,
     }
 }

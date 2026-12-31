@@ -5,9 +5,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use attn_documents::notebook::hash;
-use attn_links::bridge::State;
 use attn_machine::supervise::Exit;
 use attn_modules::modules::{Program, Source};
+use attn_protocol::OutpostState;
 use attn_rt::{files, golang};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -20,7 +20,7 @@ use crate::prelude::*;
 use crate::program_channel::{
     FromHome, Hears, PROGRAM_CHANNEL, ProgramFile, ProgramStart, Tells, ToHome, ends_of,
 };
-use attnd_base::machines::outposts::{REACHABLE, reach};
+use attnd_base::machines::outposts::reach;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::modules::module_programs::{
@@ -289,7 +289,7 @@ impl Daemon {
     /// Whether the home can reach the outpost now. A silent link counts, because it can come back as it is.
     pub(super) fn has_link_to(&self, machine: &str) -> bool {
         let dial = self.machines.outposts.dial(machine).map(|dial| dial.view());
-        reach(true, dial.as_ref()).1 == REACHABLE
+        reach(true, dial.as_ref()).1 == attn_protocol::OutpostReach::Reachable
     }
 
     /// Handles what the program writes until it has ended on the outpost, over each link that comes. While the link is away
@@ -428,7 +428,7 @@ impl Daemon {
         let mut changes = outposts.changes();
         loop {
             let dial = outposts.dial(machine).map(|dial| dial.view());
-            if dial.is_none_or(|dial| dial.state != State::Connected) {
+            if dial.is_none_or(|dial| dial.state != OutpostState::Connected) {
                 return;
             }
             if changes.changed().await.is_err() {

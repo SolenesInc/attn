@@ -2215,7 +2215,7 @@ fn refuse_send(world: &mut World, kind: &str) {
         attn_protocol::ChatResultMessage {
             success: false,
             failure: Some(attn_protocol::ChatFailure {
-                kind: kind.into(),
+                kind: attn_protocol::ChatFailureKind::from_wire(kind),
                 text: text.into(),
                 details: Some(details.into()),
                 steps,

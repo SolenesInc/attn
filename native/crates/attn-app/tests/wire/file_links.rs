@@ -92,8 +92,8 @@ pub(super) fn outpost() -> OutpostInfo {
     OutpostInfo {
         id: "box".into(),
         name: "box".into(),
-        state: "connected".into(),
-        reach: "reachable".into(),
+        state: attn_protocol::OutpostState::Connected,
+        reach: attn_protocol::OutpostReach::Reachable,
         ..OutpostInfo::default()
     }
 }

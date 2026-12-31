@@ -1,6 +1,7 @@
 use attn_foundation::rankkey;
 use attn_garden::layouttree;
-use attn_garden::profiles::{self, Code, DESKTOP_KIND_HOME, Desktop};
+use attn_garden::profiles::{self, DESKTOP_KIND_HOME, Desktop};
+use attn_protocol::ProfileErrorCode;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::error::{Result, StoreError};
@@ -53,7 +54,7 @@ pub(crate) fn insert_home_desktop(tx: &Connection, now: &str, profile_id: &str) 
 
 pub(crate) fn refuse_home_desktop(desktop: &Desktop, refusal: &str) -> Result<()> {
     match desktop.kind == DESKTOP_KIND_HOME {
-        true => Err(refused(Code::Invalid, refusal)),
+        true => Err(refused(ProfileErrorCode::Invalid, refusal)),
         false => Ok(()),
     }
 }
@@ -63,7 +64,7 @@ fn home_of(at: &Arranging, profile_id: &str) -> Result<Desktop> {
     let id: Option<String> = at.tx.value(query, [profile_id]).optional()?;
     let Some(id) = id else {
         let reason = format!("profile {profile_id} has no Home desktop");
-        return Err(refused(Code::NotFound, reason));
+        return Err(refused(ProfileErrorCode::NotFound, reason));
     };
     load_desktop(at.tx, &id)
 }
@@ -87,7 +88,7 @@ impl Store {
         let reset = move |at: &Arranging| {
             let home = home_of(at, &profile_id)?;
             if at.store.unlisted_home(&home) {
-                return Err(refused(Code::Invalid, HOME_UNLISTED));
+                return Err(refused(ProfileErrorCode::Invalid, HOME_UNLISTED));
             }
             checked_edit(at, &home.id, |desktop| {
                 let tree = profiles::reset_home_tree(&desktop.tree, new_split_id);

@@ -1,6 +1,7 @@
 use attn_garden::garden;
-use attn_garden::profiles::{Code, Profile};
+use attn_garden::profiles::Profile;
 use attn_garden::{crew, layouttree};
+use attn_protocol::ProfileErrorCode;
 use attn_rt::bus::Event;
 use attn_rt::docstore::{self, Collection};
 use attn_rt::golang::{self, quote};
@@ -85,7 +86,7 @@ fn ensure_not_last_profile(tx: &Connection, profile: &Profile) -> Result<()> {
             quote(&profile.name),
             profile.id
         );
-        return Err(refused(Code::LastProfile, reason));
+        return Err(refused(ProfileErrorCode::LastProfile, reason));
     }
     Ok(())
 }

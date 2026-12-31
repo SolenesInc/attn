@@ -325,7 +325,7 @@ pub(crate) struct Garden {
     shared_rev: u64,
     window_key: Option<String>,
     marked: (usize, String),
-    reach: (Vec<(String, String)>, usize),
+    reach: (Vec<(String, attn_protocol::OutpostReach)>, usize),
     pushes: (usize, usize),
     full: bool,
     last: Option<Mode>,

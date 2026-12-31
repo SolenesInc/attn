@@ -33,7 +33,7 @@ pub(in crate::settings) fn page(state: &State, t: &Tokens) -> Vec<Block> {
         .facts
         .outposts
         .iter()
-        .filter(|o| o.reach == "unreachable")
+        .filter(|o| o.reach == attn_protocol::OutpostReach::Unreachable)
         .map(|o| o.name.as_str())
         .collect();
     let warning = status

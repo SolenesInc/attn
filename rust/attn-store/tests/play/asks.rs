@@ -106,7 +106,7 @@ fn message(given: Value) -> Message {
         sender: (!sender.is_empty()).then(|| Actor::parse(&sender).unwrap()),
         body: part("Body"),
         created_at: part("CreatedAt"),
-        turn: part("Turn"),
+        turn: attn_protocol::PeerTurn::from_wire(part("Turn")),
         as_user: given["AsUser"].as_bool().unwrap_or_default(),
     }
 }
@@ -536,13 +536,14 @@ async fn peer_messages(store: &Store, op: &str, given: &mut Given<'_>) -> Option
         "DeliverPeerAs" => {
             let items = strings(given);
             store
-                .deliver_peer_as(items, &given.text())
+                .deliver_peer_as(items, &attn_protocol::PeerTurn::from_wire(given.text()))
                 .await
                 .and_then(told)
         }
         "PlaceHeldRing" => {
             let (to, items, stamp) = (addresses(given), strings(given), given.text());
             let taken_as: Option<String> = given.take();
+            let taken_as = taken_as.map(attn_protocol::PeerTurn::from_wire);
             let placed = store.place_held_ring(to, items, &stamp, taken_as).await;
             placed.and_then(told)
         }

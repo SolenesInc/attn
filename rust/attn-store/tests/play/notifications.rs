@@ -1,7 +1,7 @@
 use std::time::SystemTime;
 
 use attn_rt::golang;
-use attn_store::{NotificationRecord, NotificationSeverity, Result, Store};
+use attn_store::{NotificationRecord, Result, Store, normalize_notification_severity};
 use serde_json::{Value, json};
 
 use super::{Given, told};
@@ -85,7 +85,7 @@ fn record(given: &mut Given<'_>) -> NotificationRecord {
     NotificationRecord {
         id: text("ID"),
         kind: text("Kind"),
-        severity: NotificationSeverity::normalize(&text("Severity")),
+        severity: normalize_notification_severity(&text("Severity")),
         title: text("Title"),
         body: text("Body"),
         detail: text("Detail"),

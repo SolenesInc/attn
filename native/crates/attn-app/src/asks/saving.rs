@@ -234,7 +234,7 @@ impl Attaching for Draft {
 
     fn owner(&self, ask: &str) -> AttachmentOwner {
         AttachmentOwner {
-            kind: "ask".into(),
+            kind: attn_protocol::AttachmentOwnerKind::Ask,
             id: ask.to_owned(),
         }
     }

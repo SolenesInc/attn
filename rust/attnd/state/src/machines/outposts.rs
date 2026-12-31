@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use attn_links::bridge::{Conn, Error, Pin, State};
-use attn_protocol::{OutpostNotebook, OutpostUpdate, SessionID};
+use attn_links::bridge::{Conn, Error, Pin};
+use attn_protocol::{OutpostNotebook, OutpostState, OutpostUpdate, SessionID};
 use attn_rt::{CancelCtx, CancelGuard};
 use parking_lot::Mutex;
 use tokio::sync::{Notify, mpsc, watch};
@@ -13,7 +13,7 @@ use crate::machines::bridge_session::BridgeSession;
 
 #[derive(Clone)]
 pub struct DialView {
-    pub state: State,
+    pub state: OutpostState,
     pub since: String,
     pub build: String,
     pub host_missing: bool,

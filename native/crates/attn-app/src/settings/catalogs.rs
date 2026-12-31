@@ -149,11 +149,11 @@ pub(crate) fn follow(state: &mut State, previous: &attn_client::Facts, tx: &mut 
                 && facts
                     .outposts
                     .iter()
-                    .any(|o| o.id == host && o.reach == "reachable")
+                    .any(|o| o.id == host && o.reach == attn_protocol::OutpostReach::Reachable)
                 && !previous
                     .outposts
                     .iter()
-                    .any(|o| o.id == host && o.reach == "reachable"))
+                    .any(|o| o.id == host && o.reach == attn_protocol::OutpostReach::Reachable))
             || facts.harness_models_changed.iter().any(|(key, count)| {
                 key.0 == agent
                     && key.1 == kind

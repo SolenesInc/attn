@@ -3,8 +3,10 @@ use std::sync::Arc;
 
 use attn_garden::layouttree;
 use attn_garden::layouttree::{DIRECTION_VERTICAL, Node, Placement, Tab, TileLeaf};
-use attn_garden::profiles::{Code, Desktop};
-use attn_protocol::{BrowserTab, DesktopDockTileMessage, DesktopUpdateTileMessage};
+use attn_garden::profiles::Desktop;
+use attn_protocol::{
+    BrowserTab, DesktopDockTileMessage, DesktopUpdateTileMessage, ProfileErrorCode,
+};
 use attn_rt::golang::quote;
 use attn_rt::receive::From;
 use attn_store::{Kind, StoreError};
@@ -109,7 +111,7 @@ pub fn dock_tile_on_desktop(
     let tile_id = &dock.tile_id;
     if layouttree::has_pane(&desktop.tree, tile_id) {
         let reason = format!("{tile_id} is a pane of desktop {}, not a tile", desktop.id);
-        return Err(refused(Code::Invalid, reason));
+        return Err(refused(ProfileErrorCode::Invalid, reason));
     }
     let anchor = dock_anchor(&desktop, &dock.anchor_id, tile_id);
     if !dock.keep_active {
@@ -144,7 +146,7 @@ pub fn dock_tile_on_desktop(
             "tile {tile_id} could not dock {beside} {anchor} on desktop {}",
             desktop.id
         );
-        refused(Code::Invalid, reason)
+        refused(ProfileErrorCode::Invalid, reason)
     })?;
     Ok(desktop)
 }
@@ -180,7 +182,7 @@ fn browser_tabs_of(
     tabs: Option<Vec<BrowserTab>>,
     shown: Option<i64>,
 ) -> Result<Option<(Vec<Tab>, i64)>, StoreError> {
-    let invalid = |reason: String| Err(refused(Code::Invalid, reason));
+    let invalid = |reason: String| Err(refused(ProfileErrorCode::Invalid, reason));
     let Some(tabs) = tabs else {
         return match shown {
             Some(_) => invalid("tile_tab_shown needs tile_tabs".into()),
@@ -218,7 +220,7 @@ fn browser_tabs_of(
             return invalid(format!("tab id {id} is used by two tabs"));
         }
         let url = validate_browser_url(&tab.url)
-            .map_err(|err| refused(Code::Invalid, format!("tab {i}: {err}")))?;
+            .map_err(|err| refused(ProfileErrorCode::Invalid, format!("tab {i}: {err}")))?;
         let shortened = |text: Option<String>| -> String {
             let text = text.unwrap_or_default();
             text.trim().chars().take(BROWSER_TAB_TITLE_RUNES).collect()
@@ -236,7 +238,7 @@ fn browser_tabs_of(
 
 fn no_tile(tile_id: &str, desktop_id: &str) -> StoreError {
     let reason = format!("tile {tile_id} does not belong to desktop {desktop_id}");
-    refused(Code::NotFound, reason)
+    refused(ProfileErrorCode::NotFound, reason)
 }
 
 pub fn apply_desktop_tile_update(
@@ -293,7 +295,10 @@ impl Daemon {
         mut dock: DesktopTileDock,
     ) -> Result<DesktopTileDock, StoreError> {
         if dock.tile_id.is_empty() {
-            return Err(refused(Code::Invalid, "docking a tile needs tile_id"));
+            return Err(refused(
+                ProfileErrorCode::Invalid,
+                "docking a tile needs tile_id",
+            ));
         }
         let desktop = self
             .store
@@ -314,7 +319,7 @@ impl Daemon {
                     "tile {id} is a {kind} tile and cannot be docked as {}; dock a new tile instead",
                     dock.tile_kind
                 );
-                return Err(refused(Code::Invalid, reason));
+                return Err(refused(ProfileErrorCode::Invalid, reason));
             }
             Some(existing) => {
                 if dock.session_id.is_empty() {
@@ -345,7 +350,7 @@ impl Daemon {
             .is_none()
         {
             let reason = format!("session {session} does not exist");
-            return Err(refused(Code::NotFound, reason));
+            return Err(refused(ProfileErrorCode::NotFound, reason));
         }
         let owner = self.store.session_profile_id(session).await?;
         if owner == desktop.profile_id {
@@ -357,7 +362,7 @@ impl Daemon {
             desktop.id,
             quote(&desktop.profile_id)
         );
-        Err(refused(Code::CrossProfile, reason))
+        Err(refused(ProfileErrorCode::CrossProfile, reason))
     }
 
     pub(super) async fn checked_desktop_tile_update(
@@ -365,7 +370,7 @@ impl Daemon {
         desktop_id: &str,
         mut update: DesktopTileUpdate,
     ) -> Result<DesktopTileUpdate, StoreError> {
-        let invalid = |reason: String| Err(refused(Code::Invalid, reason));
+        let invalid = |reason: String| Err(refused(ProfileErrorCode::Invalid, reason));
         let tile_id = &update.tile_id;
         let changes =
             update.params.is_some() || update.tabs.is_some() || !update.session_id.is_empty();
@@ -446,21 +451,21 @@ impl Daemon {
                 "an artifact tile opens a link such as {ARTIFACT_ADDRESS_START}art-7k3f9m#b, not {}",
                 quote(link)
             );
-            return Err(refused(Code::Invalid, reason));
+            return Err(refused(ProfileErrorCode::Invalid, reason));
         }
         match self.store.for_profile(profile).artifact(id).await {
             Err(err)
                 if matches!(
                     err.kind(),
-                    Kind::ArtifactNotFound | Kind::Profile(Code::CrossProfile)
+                    Kind::ArtifactNotFound | Kind::Profile(ProfileErrorCode::CrossProfile)
                 ) =>
             {
                 let reason = format!("no artifact {id} in this desktop's profile");
-                Err(refused(Code::NotFound, reason))
+                Err(refused(ProfileErrorCode::NotFound, reason))
             }
             Err(err) => Err(err),
             Ok(artifact) if artifact.withdrawn_at.is_some() => Err(refused(
-                Code::Invalid,
+                ProfileErrorCode::Invalid,
                 format!("artifact {id} was withdrawn"),
             )),
             Ok(_) => Ok(link.into()),

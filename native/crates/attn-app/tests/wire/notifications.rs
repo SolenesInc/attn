@@ -21,7 +21,7 @@ fn notification(id: &str, severity: &str, title: &str) -> Notification {
     Notification {
         id: id.into(),
         kind: "task_failed".into(),
-        severity: severity.into(),
+        severity: attn_protocol::NotificationSeverity::from_wire(severity),
         title: title.into(),
         body: "body".into(),
         created_at: "2026-08-15T09:00:00Z".into(),
@@ -54,7 +54,9 @@ type Feed = Arc<Mutex<Vec<Notification>>>;
 fn listed(request: &Request, feed: &[Notification]) -> serde_json::Value {
     let critical: Vec<&Notification> = feed
         .iter()
-        .filter(|n| n.read_at.is_empty() && n.severity == "critical")
+        .filter(|n| {
+            n.read_at.is_empty() && n.severity == attn_protocol::NotificationSeverity::Critical
+        })
         .collect();
     message(NotificationListResultMessage {
         request_id: request["request_id"].as_str().unwrap().into(),

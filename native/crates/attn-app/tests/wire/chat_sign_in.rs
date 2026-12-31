@@ -606,7 +606,7 @@ fn a_run_the_provider_signed_out_reads_the_account_again_and_its_sign_in_opens_t
     change(&mut world, 2, json!([["s", ["rows", 3], ended]]));
     world.daemon.emit(SessionStateChangedMessage {
         session: Session {
-            failure: Some("signed_out".into()),
+            failure: Some(attn_protocol::ChatFailureKind::SignedOut),
             ..chat_session(None)
         },
         ..SessionStateChangedMessage::new()
@@ -701,8 +701,8 @@ fn reached(world: &mut World, reach: &str) {
             id: "outpost-1".into(),
             name: "studio".into(),
             destination: "studio:7777".into(),
-            state: "connected".into(),
-            reach: reach.into(),
+            state: attn_protocol::OutpostState::Connected,
+            reach: attn_protocol::OutpostReach::from_wire(reach),
             state_since: "2026-11-30T12:00:00Z".into(),
             ..OutpostInfo::default()
         }],

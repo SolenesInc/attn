@@ -41,10 +41,6 @@ const STEERED: &str = "steered";
 
 const INTERRUPTED: &str = "interrupted";
 
-const STEER: &str = "steer";
-
-const INTERRUPT: &str = "interrupt";
-
 pub const NOT_TAKING_INPUT: &str = "queued (target is not taking input right now — lands when it is running again; don't wait for a reply)";
 
 pub const RING_OUTSTANDING: &str =
@@ -226,16 +222,16 @@ impl Daemon {
             });
         }
         let turn = match (args.steer, args.interrupt) {
-            (true, _) => STEER,
-            (_, true) => INTERRUPT,
-            _ => "",
+            (true, _) => attn_protocol::PeerTurn::Steer,
+            (_, true) => attn_protocol::PeerTurn::Interrupt,
+            _ => attn_protocol::PeerTurn::default(),
         };
         let message = Message {
             id: Uuid::new_v4().to_string(),
             sender: Some(sender.actor),
             body: content.into(),
             created_at: rfc3339_nano(now),
-            turn: turn.into(),
+            turn,
             as_user: args.as_user,
         };
         let before_save = self.clock.now();
@@ -427,8 +423,12 @@ impl Daemon {
     }
 }
 
-fn took_mid_turn(turn: &str, recipient: &str, as_user: bool) -> (&'static str, String) {
-    if turn == STEER {
+fn took_mid_turn(
+    turn: &attn_protocol::PeerTurn,
+    recipient: &str,
+    as_user: bool,
+) -> (&'static str, String) {
+    if *turn == attn_protocol::PeerTurn::Steer {
         return (
             STEERED,
             format!("{recipient} gets your message at its next step; its turn goes on"),

@@ -5,12 +5,10 @@ use std::sync::Arc;
 use attn_foundation::command::{Refusal, refuse};
 use attn_garden::layouttree::{DIRECTION_HORIZONTAL, DIRECTION_VERTICAL};
 use attn_garden::profiles;
-use attn_garden::profiles::{
-    Code, Desktop, PANE_KIND_AGENT, PANE_KIND_CHAT, PANE_STATUS_READY, Profile,
-};
+use attn_garden::profiles::{Desktop, PANE_KIND_AGENT, PANE_KIND_CHAT, PANE_STATUS_READY, Profile};
 use attn_harness::Error;
 use attn_protocol::go_values::{REFUSAL_INVALID_INPUT, REFUSAL_WRONG_STATE};
-use attn_protocol::{ChatSignInPlace, Session, SessionPlacement};
+use attn_protocol::{ChatSignInPlace, ProfileErrorCode, Session, SessionPlacement};
 use attn_rt::golang::quote;
 use attn_store::{Kind as StoreKind, SessionPlacementRequest, StoreError};
 
@@ -348,7 +346,7 @@ impl Daemon {
             quote(&owner.name),
             profiles::desktop_directory(profile, &desktops)
         );
-        Err(profiles::Error::new(Code::CrossProfile, crossed).into())
+        Err(profiles::Error::new(ProfileErrorCode::CrossProfile, crossed).into())
     }
 
     /// The id of the desktop, also of a numbered one that no session has opened yet.

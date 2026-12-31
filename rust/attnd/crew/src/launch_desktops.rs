@@ -2,10 +2,10 @@ use std::sync::Arc;
 
 use attn_asks::automation::DefinitionSpec;
 use attn_foundation::command::HandlerError;
-use attn_garden::profiles::{Code, numbered_desktop_ref};
+use attn_garden::profiles::numbered_desktop_ref;
 use attn_protocol::{
     Desktop, LaunchDesktopGetMessage, LaunchDesktopItem, LaunchDesktopResultMessage,
-    LaunchDesktopSetMessage, LaunchDesktopSetting,
+    LaunchDesktopSetMessage, LaunchDesktopSetting, ProfileErrorCode,
 };
 use attn_rt::bus::Event;
 use attn_rt::golang::quote;
@@ -225,7 +225,7 @@ impl Daemon {
         let store = self.store.for_profile(scope);
         if !scope.is_empty()
             && let Err(err) = store.launch_desktop_item(kind, id).await
-            && err.is(Kind::Profile(Code::CrossProfile))
+            && err.is(Kind::Profile(ProfileErrorCode::CrossProfile))
         {
             return Err(err.into());
         }
@@ -334,11 +334,13 @@ impl Daemon {
             Err(err) => err,
         };
         match numbered_desktop_ref(&profile.id, reference) {
-            Some(numbered) if missing.is(Kind::Profile(Code::NotFound)) => Ok(Setting {
-                desktop_id: numbered,
-                desktop_name: name.unwrap_or(item_name).into(),
-                own: false,
-            }),
+            Some(numbered) if missing.is(Kind::Profile(ProfileErrorCode::NotFound)) => {
+                Ok(Setting {
+                    desktop_id: numbered,
+                    desktop_name: name.unwrap_or(item_name).into(),
+                    own: false,
+                })
+            }
             _ => Err(missing.into()),
         }
     }

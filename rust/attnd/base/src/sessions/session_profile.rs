@@ -1,6 +1,6 @@
 use attn_garden::layouttree::DIRECTION_VERTICAL;
-use attn_garden::profiles::{Code, Placement};
-use attn_protocol::ChatSignInPlace;
+use attn_garden::profiles::Placement;
+use attn_protocol::{ChatSignInPlace, ProfileErrorCode};
 use attn_store::{Kind as StoreKind, StoreError};
 
 #[derive(Clone, Debug, Default)]
@@ -72,5 +72,5 @@ impl LaunchPlacement {
 }
 
 pub fn profile_not_found(err: &StoreError) -> bool {
-    matches!(err.kind(), StoreKind::Profile(code) if code == Code::NotFound)
+    matches!(err.kind(), StoreKind::Profile(code) if *code == ProfileErrorCode::NotFound)
 }

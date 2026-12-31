@@ -936,8 +936,8 @@ fn a_remote_row_names_its_outpost_reopens_by_session_and_shows_why_the_outpost_r
         id: "host-linux".into(),
         name: "Linux studio".into(),
         destination: "studio:2200".into(),
-        state: "connected".into(),
-        reach: "reachable".into(),
+        state: attn_protocol::OutpostState::Connected,
+        reach: attn_protocol::OutpostReach::Reachable,
         ..OutpostInfo::default()
     }]);
     let mut world = World::start(ledger_daemon(initial, vec![remote]));

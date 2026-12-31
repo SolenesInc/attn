@@ -1,5 +1,6 @@
 use attn_garden::layouttree::{self, Node, TileWindow};
-use attn_garden::profiles::{Code, Desktop};
+use attn_garden::profiles::Desktop;
+use attn_protocol::ProfileErrorCode;
 use attn_rt::golang::{float, quote};
 
 use super::refused;
@@ -11,7 +12,7 @@ pub(super) fn no_leaf(leaf_id: &str, desktop_id: &str) -> StoreError {
         "leaf {} does not belong to desktop {desktop_id}",
         quote(leaf_id)
     );
-    refused(Code::NotFound, reason)
+    refused(ProfileErrorCode::NotFound, reason)
 }
 
 /// The desktop without the leaf and its pane, or None when the leaf is not on it.
@@ -53,7 +54,7 @@ impl Store {
                 "wanted width {cols} for leaf {} is negative; send a width in cols, or 0 to clear it",
                 quote(leaf_id)
             );
-            return Err(refused(Code::Invalid, reason));
+            return Err(refused(ProfileErrorCode::Invalid, reason));
         }
         let (on, leaf) = (desktop_id.to_string(), leaf_id.to_string());
         let set = move |tree: &Node| {
@@ -78,7 +79,7 @@ impl Store {
                     "leaf {} is not in a stack on desktop {desktop}",
                     quote(&leaf)
                 );
-                return Err(refused(Code::Invalid, reason));
+                return Err(refused(ProfileErrorCode::Invalid, reason));
             }
             let mut traits = layouttree::column_traits_of(tree, &leaf);
             traits.accordion = on;
@@ -102,7 +103,7 @@ impl Store {
                 float(width),
                 float(height)
             );
-            return Err(refused(Code::Invalid, reason));
+            return Err(refused(ProfileErrorCode::Invalid, reason));
         }
         let (on, leaf) = (desktop_id.to_string(), leaf_id.to_string());
         let pop_out = move |tree: &Node| {
@@ -130,7 +131,7 @@ impl Store {
         let set = move |tree: &Node| {
             layouttree::set_split_ratio(tree, &split, ratio).ok_or_else(|| {
                 let reason = format!("split {} does not belong to desktop {on}", quote(&split));
-                refused(Code::NotFound, reason)
+                refused(ProfileErrorCode::NotFound, reason)
             })
         };
         self.edit_tree(desktop_id, set).await
@@ -150,7 +151,7 @@ impl Store {
                     "leaf {} has no tile {neighbour} it in its stack on desktop {on}",
                     quote(&leaf)
                 );
-                refused(Code::Invalid, reason)
+                refused(ProfileErrorCode::Invalid, reason)
             })
         };
         self.edit_tree(desktop_id, shift).await

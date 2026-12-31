@@ -2,7 +2,9 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::PathBuf;
 
-use attn_protocol::{AddOutpostMessage, OutpostInfo, OutpostsUpdatedMessage, RepairOutpostMessage};
+use attn_protocol::{
+    AddOutpostMessage, OutpostInfo, OutpostState, OutpostsUpdatedMessage, RepairOutpostMessage,
+};
 use attn_test_programs::write_program;
 
 use crate::{App, World};
@@ -23,7 +25,8 @@ pub struct Road {
 
 fn is_in_sync(outpost: &OutpostInfo) -> bool {
     let notebook = outpost.notebook.as_ref();
-    outpost.state == "connected" && notebook.is_some_and(|notebook| notebook.state == "in_sync")
+    outpost.state == OutpostState::Connected
+        && notebook.is_some_and(|notebook| notebook.state == "in_sync")
 }
 
 fn shell_quote(value: &str) -> String {
@@ -139,7 +142,7 @@ impl PairedOutpost {
         app.await_event("outposts_updated", |m: &OutpostsUpdatedMessage| {
             m.outposts
                 .iter()
-                .any(|o| o.id == self.id && o.state != "connected")
+                .any(|o| o.id == self.id && o.state != OutpostState::Connected)
         });
     }
 
@@ -151,7 +154,7 @@ impl PairedOutpost {
         app.await_event("outposts_updated", |m: &OutpostsUpdatedMessage| {
             m.outposts
                 .iter()
-                .any(|o| o.id == self.id && o.state != "connected")
+                .any(|o| o.id == self.id && o.state != OutpostState::Connected)
         });
     }
 
@@ -178,7 +181,7 @@ impl PairedOutpost {
         app.await_event("outposts_updated", |m: &OutpostsUpdatedMessage| {
             m.outposts
                 .iter()
-                .any(|o| o.id == self.id && o.state == "connected")
+                .any(|o| o.id == self.id && o.state == OutpostState::Connected)
         });
     }
 }

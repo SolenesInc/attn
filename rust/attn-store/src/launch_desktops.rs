@@ -4,8 +4,8 @@ use std::time::{Duration, SystemTime};
 use attn_garden::crew;
 use attn_garden::layouttree::DIRECTION_VERTICAL;
 use attn_garden::profilemigration::PHASE_COMPLETE;
-use attn_garden::profiles::{self, Code, Desktop, PANE_STATUS_READY, Profile};
-use attn_protocol::{ChatSignInPlace, SessionID};
+use attn_garden::profiles::{self, Desktop, PANE_STATUS_READY, Profile};
+use attn_protocol::{ChatSignInPlace, ProfileErrorCode, SessionID};
 use attn_rt::bus::Event;
 use attn_rt::docstore::{self, Change, Write, Written};
 use attn_rt::golang::{self, quote};
@@ -136,7 +136,7 @@ const LAUNCH_ITEMS: [(&str, &str); 2] = [
 ];
 
 fn not_found(err: &StoreError) -> bool {
-    err.is(Kind::Profile(Code::NotFound))
+    err.is(Kind::Profile(ProfileErrorCode::NotFound))
 }
 
 fn launch_desktop_name(tx: &Connection, desktop: &Desktop) -> Result<String> {
@@ -181,7 +181,7 @@ fn load_launch_item(tx: &Connection, kind: &str, id: &str) -> Result<LaunchDeskt
         "crew" => "SELECT name,profile_id FROM crew_members WHERE member_key = ?",
         _ => {
             let reason = format!("unknown launch desktop kind {}", quote(kind));
-            return Err(refused(Code::Invalid, reason));
+            return Err(refused(ProfileErrorCode::Invalid, reason));
         }
     };
     let found: Option<(String, String)> = tx
@@ -189,7 +189,7 @@ fn load_launch_item(tx: &Connection, kind: &str, id: &str) -> Result<LaunchDeskt
         .optional()?;
     let Some((name, profile_id)) = found else {
         let reason = format!("{kind} {} does not exist", quote(id));
-        return Err(refused(Code::NotFound, reason));
+        return Err(refused(ProfileErrorCode::NotFound, reason));
     };
     let profile_name = tx.value("SELECT name FROM profiles WHERE id = ?", [&profile_id])?;
     let desktop: Option<(String, bool)> = tx
@@ -254,7 +254,7 @@ pub(crate) fn save_launch_setting(
         && let Some(does) = opens_no_desktop(tx, id)?
     {
         let reason = format!("an automation that {does} opens no desktop");
-        return Err(refused(Code::Invalid, reason));
+        return Err(refused(ProfileErrorCode::Invalid, reason));
     }
     let item = load_launch_item(tx, kind, id)?;
     let mut desktop_id = setting.desktop_id.clone();

@@ -8,7 +8,7 @@ use std::time::UNIX_EPOCH;
 use attn_asks::ask;
 use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::RefusedError;
-use attn_garden::profiles::Code;
+use attn_protocol::ProfileErrorCode;
 use attn_protocol::go_values::{ASK_MAX_IMAGE_BYTES, REFUSAL_INVALID_INPUT};
 use attn_rt::files;
 use attn_rt::files::{Fs, close};
@@ -286,7 +286,10 @@ impl Daemon {
     pub async fn ask_shown_to(&self, id: &str, profile: &str) -> Result<Ask, HandlerError> {
         let gone = || format!("ask {id} is gone");
         let stored = match self.store.for_profile(profile).get_ask(id).await {
-            Err(err) if err.is(Kind::AskGone) || err.is(Kind::Profile(Code::CrossProfile)) => {
+            Err(err)
+                if err.is(Kind::AskGone)
+                    || err.is(Kind::Profile(ProfileErrorCode::CrossProfile)) =>
+            {
                 return Err(gone().into());
             }
             stored => stored?,

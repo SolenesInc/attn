@@ -254,7 +254,10 @@ fn a_pick_beside_a_switch_that_the_disk_fails_is_answered() {
     let _disk = w.fail_chat_log(&chat);
     held.release();
     let answered = app.await_event("chat_result", |result: &ChatResultMessage| !result.success);
-    assert_eq!(answered.failure.unwrap().kind, "storage_failed");
+    assert_eq!(
+        answered.failure.unwrap().kind,
+        attn_protocol::ChatFailureKind::StorageFailed
+    );
 }
 
 #[test]
@@ -322,10 +325,10 @@ fn pick_failure_persists_across_restart_broadcasts_to_two_apps_opens_no_turn_and
     held.release();
 
     app1.await_shown(&chat, |s| {
-        s.pick_failure.as_deref() == Some("switch_failed")
+        s.pick_failure == Some(attn_protocol::ChatFailureKind::SwitchFailed)
     });
     let seen = app2.await_session(&chat, |s| {
-        s.pick_failure.as_deref() == Some("switch_failed")
+        s.pick_failure == Some(attn_protocol::ChatFailureKind::SwitchFailed)
     });
     assert_eq!(
         seen.failure, None,
@@ -348,8 +351,8 @@ fn pick_failure_persists_across_restart_broadcasts_to_two_apps_opens_no_turn_and
     let working = app2.await_state_after(&seen, |s| s.state == "working");
     let after_turn = app2.await_state_after(&working, |s| s.state == "idle");
     assert_eq!(
-        after_turn.pick_failure.as_deref(),
-        Some("switch_failed"),
+        after_turn.pick_failure,
+        Some(attn_protocol::ChatFailureKind::SwitchFailed),
         "Session.pick_failure must survive idle -> working -> idle: {after_turn:?}"
     );
 
@@ -357,7 +360,7 @@ fn pick_failure_persists_across_restart_broadcasts_to_two_apps_opens_no_turn_and
     let app3 = w.app();
     let app4 = w.app();
     let after_restart = app3.await_shown(&chat, |s| {
-        s.pick_failure.as_deref() == Some("switch_failed")
+        s.pick_failure == Some(attn_protocol::ChatFailureKind::SwitchFailed)
     });
     assert_eq!(after_restart.failure, None);
 
@@ -385,7 +388,7 @@ fn pick_failure_persists_across_restart_broadcasts_to_two_apps_opens_no_turn_and
     w.advance(SWITCH_TRIPWIRE);
     held.release();
     app5.await_shown(&chat, |s| {
-        s.pick_failure.as_deref() == Some("switch_failed")
+        s.pick_failure == Some(attn_protocol::ChatFailureKind::SwitchFailed)
     });
 
     app5.pick_harness(&chat, OPENCODE);

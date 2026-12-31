@@ -21,14 +21,14 @@ fn await_outpost_connected(app: &App, outpost_id: &str) {
         .as_deref()
         .unwrap_or_default()
         .iter()
-        .any(|o| o.id == outpost_id && o.state == "connected")
+        .any(|o| o.id == outpost_id && o.state == attn_protocol::OutpostState::Connected)
     {
         return;
     }
     app.await_event("outposts_updated", |m: &OutpostsUpdatedMessage| {
         m.outposts
             .iter()
-            .any(|o| o.id == outpost_id && o.state == "connected")
+            .any(|o| o.id == outpost_id && o.state == attn_protocol::OutpostState::Connected)
     });
 }
 

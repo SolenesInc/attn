@@ -198,7 +198,7 @@ impl Attaching for Draft {
 
     fn owner(&self, _: &str) -> AttachmentOwner {
         AttachmentOwner {
-            kind: "quick_capture".into(),
+            kind: attn_protocol::AttachmentOwnerKind::QuickCapture,
             id: self.id.clone(),
         }
     }

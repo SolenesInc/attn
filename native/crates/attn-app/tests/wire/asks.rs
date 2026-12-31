@@ -28,7 +28,7 @@ pub(super) fn question(key: &str, kind: &str, prompt: &str, choices: &[&str]) ->
     AskPart {
         question: Some(AskQuestion {
             key: key.into(),
-            kind: kind.into(),
+            kind: attn_protocol::AskQuestionKind::from_wire(kind),
             prompt: prompt.into(),
             choices: choices.iter().map(|c| choice(c)).collect(),
             ..AskQuestion::default()
@@ -3349,7 +3349,7 @@ fn number_question(
     AskPart {
         question: Some(AskQuestion {
             key: key.into(),
-            kind: "number".into(),
+            kind: attn_protocol::AskQuestionKind::Number,
             prompt: prompt.into(),
             choices: Vec::new(),
             recommended: recommended.map(str::to_owned),

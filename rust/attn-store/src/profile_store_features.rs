@@ -4,7 +4,7 @@ use attn_documents::bot::{Bot, Maker, Version};
 use attn_foundation::protocol::Delegate;
 use attn_foundation::who::{Address, Party};
 use attn_garden::inbox::Item;
-use attn_garden::profiles::Code;
+use attn_protocol::ProfileErrorCode;
 use attn_protocol::{
     ApprovalRule, AskReply, AttachmentOwner, ModelCall, NoticeRunCost, QuickCaptureRecord,
     QuickCaptureSendMessage, TaskCost,
@@ -654,7 +654,7 @@ impl ProfileStore {
         let found = self.store.attachment(id).await?;
         if found.as_ref().is_some_and(|a| a.profile_id != profile) {
             let reason = format!("attachment {id} belongs to another owner");
-            return Err(refused(Code::CrossProfile, reason));
+            return Err(refused(ProfileErrorCode::CrossProfile, reason));
         }
         Ok(found)
     }

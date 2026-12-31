@@ -9,7 +9,6 @@ use attn_foundation::command::{
 use attn_foundation::config;
 use attn_foundation::protocol::cli_text;
 use attn_garden::layouttree::{Node, TILE_KIND_MODULE, TileLeaf};
-use attn_garden::profiles::Code;
 use attn_modules::git_source::{
     REDACTED_SECRET, clone_git_source, git_head, is_git_source, redact_git_source,
 };
@@ -21,6 +20,7 @@ use attn_protocol::{
     ModuleFile, ModuleFolderRead, ModuleFolderReadMessage, ModuleFolderRefusal,
     ModuleFolderWriteMessage, ModuleFolderWritten, ModuleForkResult, ModuleInstallResult,
     ModuleNewResult, ModuleOpenResult, ModuleRefreshMessage, ModuleRefreshResultEvent,
+    ProfileErrorCode,
 };
 use attn_rt::golang::{filepath, quote};
 use attn_rt::receive::{Beside, From, PartError, Recovery, Rules, own_view};
@@ -771,7 +771,7 @@ impl Daemon {
         if !a.desktop.is_empty() {
             desktop = match self.desktop_named(&profile, &a.desktop).await {
                 Ok(desktop) => desktop.id,
-                Err(err) if err.is(Kind::Profile(Code::NotFound)) => {
+                Err(err) if err.is(Kind::Profile(ProfileErrorCode::NotFound)) => {
                     return Err(refuse(CODE_NOT_FOUND, err.to_string()).into());
                 }
                 Err(err) => return Err(err.into()),

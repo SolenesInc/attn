@@ -150,7 +150,7 @@ fn ask_metadata(shown: &ShownAsk) -> PushAsk {
         }
         (Some(question), 1) => {
             told.question_key = question.key.clone();
-            told.question_kind = question.kind.clone();
+            told.question_kind = question.kind.as_str().to_owned();
             told.prompt = plain(&question.prompt).trim().into();
             let recommended = question.recommended.as_deref().unwrap_or_default();
             told.recommended = recommended.trim().into();
@@ -205,9 +205,9 @@ fn takes_inline_reply(shown: &ShownAsk, question: &AskQuestion) -> bool {
     {
         return false;
     }
-    match &question.kind[..] {
-        "text" => true,
-        "one" => {
+    match question.kind {
+        attn_protocol::AskQuestionKind::Text => true,
+        attn_protocol::AskQuestionKind::One => {
             (1..=INLINE_CHOICES).contains(&question.choices.len())
                 && question.choices.iter().all(|choice| {
                     let label = choice.label.trim().chars().count();

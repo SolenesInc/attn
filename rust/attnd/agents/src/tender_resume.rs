@@ -11,12 +11,11 @@ use attn_garden::inbox::{
     ATTEMPT_DELAY, MAX_ATTEMPTS, NOTICE, PEER_MESSAGE, Receipt, SEED_UPDATE, due,
 };
 use attn_git::worktree_maintenance::CleanupProtection;
-use attn_protocol::SessionID;
+use attn_protocol::{NotificationSeverity, SessionID};
 use attn_rt::golang::{duration_string, quote, rfc3339};
 use attn_rt::{CancelCtx, pausepoint};
 use attn_store::{
-    InboxDelivery, InboxItem, NotificationAction, NotificationRecord, NotificationSeverity,
-    SeedWait, SessionClose,
+    InboxDelivery, InboxItem, NotificationAction, NotificationRecord, SeedWait, SessionClose,
 };
 use attn_transcript::prompts::render_text;
 

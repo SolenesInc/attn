@@ -12,9 +12,10 @@ use attn_machine::supervise::{
 };
 use attn_modules::plugins;
 use attn_modules::plugins::{ENTRYPOINT_BUN, ENTRYPOINT_EXECUTABLE, Manifest, ManifestIssue};
+use attn_protocol::NotificationSeverity;
 use attn_rt::golang::{duration_string, filepath, quote};
 use attn_rt::{BoxFuture, Clock, files, process};
-use attn_store::{NotificationRecord, NotificationSeverity};
+use attn_store::NotificationRecord;
 
 use crate::prelude::*;
 use attnd_base::daemon::ephemeral_fact::EphemeralFact;

@@ -25,8 +25,12 @@ pub fn apply_committed_core(session: &mut Session, core: &RuntimeCore) {
     let owned = RESOLVER_OWNED_STATES.contains(&&*core.state);
     let reason = Some(core.state_reason.clone());
     session.state_reason = reason.filter(|reason| owned && !reason.is_empty());
-    session.failure = Some(core.failure.clone()).filter(|kind| !kind.is_empty());
-    session.pick_failure = Some(core.pick_failure.clone()).filter(|kind| !kind.is_empty());
+    session.failure = Some(&core.failure)
+        .filter(|kind| !kind.is_empty())
+        .map(|kind| attn_protocol::ChatFailureKind::from_wire(kind.clone()));
+    session.pick_failure = Some(&core.pick_failure)
+        .filter(|kind| !kind.is_empty())
+        .map(|kind| attn_protocol::ChatFailureKind::from_wire(kind.clone()));
     apply_turn_stamps(session, &core.turn);
     if let Some(at) = core.last_model_request_at {
         session.last_model_request_at = Some(stamp(at));

@@ -304,8 +304,12 @@ fn msg_status_line(message: &AgentPeerMessage) -> String {
         message.message_id,
         short(&message.target_session_id)
     );
-    let with_article = |turn: &str| {
-        let article = if turn == "interrupt" { "an" } else { "a" };
+    let with_article = |turn: &attn_protocol::PeerTurn| {
+        let article = if *turn == attn_protocol::PeerTurn::Interrupt {
+            "an"
+        } else {
+            "a"
+        };
         format!("{article} {turn}")
     };
     match (&message.delivered_as, &message.turn) {

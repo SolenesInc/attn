@@ -16,8 +16,8 @@ fn studio(state: &str, reach: &str) -> OutpostInfo {
         id: OUTPOST.into(),
         name: "studio".into(),
         destination: "studio:2200".into(),
-        state: state.into(),
-        reach: reach.into(),
+        state: attn_protocol::OutpostState::from_wire(state),
+        reach: attn_protocol::OutpostReach::from_wire(reach),
         state_since: "2026-10-27T10:00:00Z".into(),
         ..OutpostInfo::default()
     }

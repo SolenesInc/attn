@@ -1,4 +1,5 @@
-use attn_garden::profiles::{Code, Desktop};
+use attn_garden::profiles::Desktop;
+use attn_protocol::ProfileErrorCode;
 use rusqlite::params;
 
 use crate::error::Result;
@@ -13,7 +14,7 @@ impl Store {
             let reason = format!(
                 "narrowest width {cols} for desktop {id} is negative; send a width in cols, or 0 to follow the home's narrowest_tile_cols"
             );
-            return Err(refused(Code::Invalid, reason));
+            return Err(refused(ProfileErrorCode::Invalid, reason));
         }
         let set = move |at: &Arranging, desktop: &mut Desktop| {
             desktop.narrowest_cols = cols;

@@ -15,7 +15,6 @@ use attn_foundation::setting::{
     BOARD_ENABLED, BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLED, SHELF_SCREEN, SIDEBAR_SCREEN,
 };
 use attn_garden::profiles;
-use attn_garden::profiles::Code;
 use attn_modules::modules::{
     CHECKER_NAME, CommandWhere, Error, Maker, MakerKind, Manifest, Module, Origin, Problem, Source,
     Store, When, codes, decode_value, stamp_untyped, wire_files,
@@ -26,7 +25,7 @@ use attn_protocol::{
     AttachmentOwner, ModuleData, ModuleListResult, ModuleListing, ModuleOrigin,
     ModulePersonCommand, ModuleProblem, ModuleProblemsEvent, ModuleProgram, ModuleRemoveResult,
     ModuleRemovedEvent, ModuleScreen, ModuleScreenProgram, ModuleScreenShown, ModuleSource,
-    ModuleUndoResult, ModuleVersion, ModuleVersionMaker,
+    ModuleUndoResult, ModuleVersion, ModuleVersionMaker, ProfileErrorCode,
 };
 use attn_rt::files::Fs;
 use attn_rt::golang::filepath;
@@ -858,7 +857,7 @@ impl Daemon {
         self.sync_module_programs(profile, &a.module).await;
         self.forget_module_data(profile, &a.module).await;
         let owner = AttachmentOwner {
-            kind: "module".into(),
+            kind: attn_protocol::AttachmentOwnerKind::Module,
             id: a.module.clone(),
         };
         if let Err(err) = self.forget_pastes(profile, &owner).await {
@@ -1100,14 +1099,15 @@ impl Daemon {
             return Ok(());
         }
         let reason = format!("a {tile} tile needs the setting {} on", MODULES_ENABLED.key);
-        Err(profiles::Error::new(Code::Invalid, reason).into())
+        Err(profiles::Error::new(ProfileErrorCode::Invalid, reason).into())
     }
 
     /// The params that a module's tile keeps. A tile opens on a screen that no module has yet, as in Go.
     pub fn module_tile_params(&self, params: &str) -> Result<String, StoreError> {
         self.needs_modules("module")?;
-        let invalid =
-            |reason: String| StoreError::from(profiles::Error::new(Code::Invalid, reason));
+        let invalid = |reason: String| {
+            StoreError::from(profiles::Error::new(ProfileErrorCode::Invalid, reason))
+        };
         let tile = module_tile_of(params).ok_or_else(|| {
             invalid(format!(
                 "module tile_params {params} are not {{\"module\", \"screen\"}}"

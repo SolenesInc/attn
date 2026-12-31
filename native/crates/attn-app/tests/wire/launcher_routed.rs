@@ -32,13 +32,16 @@ fn outpost(id: &str, name: &str, reachable: bool) -> OutpostInfo {
         id: id.into(),
         name: name.into(),
         destination: format!("{name}:2200"),
-        state: if reachable { "connected" } else { "lost" }.into(),
-        reach: if reachable {
-            "reachable"
+        state: if reachable {
+            attn_protocol::OutpostState::Connected
         } else {
-            "unreachable"
-        }
-        .into(),
+            attn_protocol::OutpostState::Lost
+        },
+        reach: if reachable {
+            attn_protocol::OutpostReach::Reachable
+        } else {
+            attn_protocol::OutpostReach::Unreachable
+        },
         state_since: "2026-05-16T16:00:00Z".into(),
         ..OutpostInfo::default()
     }

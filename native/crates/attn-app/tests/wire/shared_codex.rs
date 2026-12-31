@@ -762,8 +762,8 @@ fn install_offers_each_machine_and_all_even_when_home_is_current() {
     state.outposts = Some(vec![attn_protocol::OutpostInfo {
         id: "machine-42".into(),
         name: "studio".into(),
-        reach: "reachable".into(),
-        state: "connected".into(),
+        reach: attn_protocol::OutpostReach::Reachable,
+        state: attn_protocol::OutpostState::Connected,
         ..Default::default()
     }]);
     let mut world = launch(scripted_from(state), &dir.path().join("prefs.json"));

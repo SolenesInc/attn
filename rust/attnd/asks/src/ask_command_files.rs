@@ -10,7 +10,6 @@ use base64::prelude::{BASE64_STANDARD, Engine};
 use futures_util::StreamExt;
 use uuid::Uuid;
 
-use crate::attachments::OF_ASK_RUN;
 use crate::prelude::*;
 use attnd_base::asks::ask_command_runs::AskCommandOpen;
 use attnd_macros::methods;
@@ -105,7 +104,7 @@ impl Daemon {
             let put = AttachmentPutMessage {
                 attachment_id: id.into(),
                 owner: AttachmentOwner {
-                    kind: OF_ASK_RUN.into(),
+                    kind: attn_protocol::AttachmentOwnerKind::AskRun,
                     id: open.stored.id.clone(),
                 },
                 name: filepath::base(&open.command.file).into(),

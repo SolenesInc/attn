@@ -186,7 +186,7 @@ fn an_inbox_tells_its_items_apart_as_gos_does() {
         sender: None,
         body: String::new(),
         created_at: String::new(),
-        turn: turn.into(),
+        turn: attn_protocol::PeerTurn::from_wire(turn),
         as_user,
     };
     let peers = [

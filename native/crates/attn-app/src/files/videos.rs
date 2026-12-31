@@ -442,7 +442,7 @@ pub(super) struct Shown {
 fn connected_since(state: &State, recording: &Recording) -> Option<String> {
     let host = recording.host.as_ref()?;
     let outpost = (state.facts.outposts.iter()).find(|outpost| outpost.id == *host)?;
-    (outpost.state == "connected").then(|| outpost.state_since.clone())
+    (outpost.state == attn_protocol::OutpostState::Connected).then(|| outpost.state_since.clone())
 }
 
 pub(crate) fn disconnected(state: &State) {

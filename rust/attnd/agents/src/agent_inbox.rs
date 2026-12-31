@@ -353,8 +353,8 @@ impl Daemon {
             content: message.body.clone(),
             state: record.state().as_str().into(),
             created_at: message.created_at.clone(),
-            turn: some(&message.turn),
-            delivered_as: some(&record.delivered_as),
+            turn: (!message.turn.is_empty()).then(|| message.turn.clone()),
+            delivered_as: (!record.delivered_as.is_empty()).then(|| record.delivered_as.clone()),
             as_user: message.as_user.then_some(true),
             notified_at: some(&record.notified_at),
             read_at: (record.state() == State::Read).then(|| record.read_at.clone()),
@@ -371,9 +371,11 @@ impl Daemon {
     }
 
     pub async fn peer_ring_text(&self, message: &Message, tools: bool) -> String {
-        let event = match &message.turn[..] {
-            "interrupt" => "peer-message-interrupt",
-            _ => "peer-message-steer",
+        let event = match message.turn {
+            attn_protocol::PeerTurn::Interrupt => "peer-message-interrupt",
+            attn_protocol::PeerTurn::Steer | attn_protocol::PeerTurn::Unrecognized(_) => {
+                "peer-message-steer"
+            }
         };
         let (sender, reply_to) = self.sender_words(message.sender.as_ref()).await;
         let tools = tools.to_string();

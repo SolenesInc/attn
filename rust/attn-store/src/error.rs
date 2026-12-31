@@ -1,11 +1,12 @@
 use std::fmt;
 
-use attn_garden::profiles::{self, Code};
+use attn_garden::profiles;
+use attn_protocol::ProfileErrorCode;
 use attn_rt::db::DbError;
 use attn_rt::docstore::DocError;
 
 /// What a caller asks of an error, as Go's errors.Is asks for one of the store's own.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
     Other,
     /// A query for one row found none.
@@ -43,7 +44,7 @@ pub enum Kind {
     AttachmentNotSaved,
     SessionClosed,
     /// Go's profiles.Error, which the app gets by its code.
-    Profile(Code),
+    Profile(ProfileErrorCode),
     /// Another open session is in the conversation.
     ConversationClaimed,
     /// Go's ErrAskNotOpen.
@@ -89,8 +90,8 @@ impl StoreError {
         }
     }
 
-    pub fn kind(&self) -> Kind {
-        self.kind
+    pub fn kind(&self) -> &Kind {
+        &self.kind
     }
 
     pub fn is(&self, kind: Kind) -> bool {

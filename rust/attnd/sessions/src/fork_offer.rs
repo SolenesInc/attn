@@ -2,8 +2,9 @@
 
 use std::sync::Arc;
 
-use attn_garden::profiles::Code;
-use attn_protocol::{ForkOfferDismissMessage, ForkOfferOpenMessage, Session, SessionID};
+use attn_protocol::{
+    ForkOfferDismissMessage, ForkOfferOpenMessage, ProfileErrorCode, Session, SessionID,
+};
 use attn_rt::receive::{From, Holds, Recovery, Rules, within_profile};
 use attn_store::{Kind, StoreError};
 
@@ -86,7 +87,10 @@ impl Daemon {
         let store = self.client_store(client);
         if store.session(fork).await.is_none() {
             let reason = format!("session {fork} is not open");
-            return Err(StoreError::of(Kind::Profile(Code::NotFound), reason));
+            return Err(StoreError::of(
+                Kind::Profile(ProfileErrorCode::NotFound),
+                reason,
+            ));
         }
         let Some(original) = self.sessions.fork_offers.of(fork) else {
             return Ok(ProfileActionOutcome::default());

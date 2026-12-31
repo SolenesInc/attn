@@ -1915,8 +1915,8 @@ fn machines_routing(dark: bool) {
             id: id.into(),
             name: name.into(),
             destination: format!("{name}:22"),
-            state: "connected".into(),
-            reach: "reachable".into(),
+            state: attn_protocol::OutpostState::Connected,
+            reach: attn_protocol::OutpostReach::Reachable,
             state_since: "2026-12-01T10:00:00Z".into(),
             groups: Some(groups.iter().map(|g| (*g).to_owned()).collect()),
             ..Default::default()
@@ -2003,8 +2003,8 @@ fn settings_machines_health(dark: bool) {
                 id: "oma".into(),
                 name: "oma".into(),
                 destination: "me@oma".into(),
-                state: "connected".into(),
-                reach: "reachable".into(),
+                state: attn_protocol::OutpostState::Connected,
+                reach: attn_protocol::OutpostReach::Reachable,
                 state_since: "2026-10-18T18:00:00Z".into(),
                 ..OutpostInfo::default()
             }]);
@@ -2147,8 +2147,8 @@ fn agent_sublines(dark: bool) {
         id: id.into(),
         name: name.into(),
         destination: format!("{name}:22"),
-        state: "connected".into(),
-        reach: reach.into(),
+        state: attn_protocol::OutpostState::Connected,
+        reach: attn_protocol::OutpostReach::from_wire(reach),
         state_since: "2026-12-01T10:00:00Z".into(),
         ..Default::default()
     };
@@ -3080,8 +3080,8 @@ fn settings_chat(dark: bool) {
             id: "outpost-1".into(),
             name: "studio".into(),
             destination: "studio:7777".into(),
-            state: "connected".into(),
-            reach: "reachable".into(),
+            state: attn_protocol::OutpostState::Connected,
+            reach: attn_protocol::OutpostReach::Reachable,
             state_since: "2026-11-30T12:00:00Z".into(),
             ..Default::default()
         }],
@@ -3201,8 +3201,8 @@ fn opener_outposts(dark: bool, scoped: bool) {
         id: id.into(),
         name: name.into(),
         destination: format!("{name}:2200"),
-        state: state.into(),
-        reach: reach.into(),
+        state: attn_protocol::OutpostState::from_wire(state),
+        reach: attn_protocol::OutpostReach::from_wire(reach),
         state_since: "2026-11-13T08:00:00Z".into(),
         ..OutpostInfo::default()
     };
@@ -3411,7 +3411,7 @@ fn tile_notices(dark: bool) {
             first.terminal_build_stale = Some(true);
             first.host = Some("studio".into());
             state.outposts = Some(vec![OutpostInfo {
-                reach: "connecting".into(),
+                reach: attn_protocol::OutpostReach::Connecting,
                 ..outpost("studio", HOME_BUILD, None, None)
             }]);
         },
@@ -3957,7 +3957,7 @@ fn launch_tiles(dark: bool) {
     launch_tile(dark, "launch-tile-outpost", outpost_launch, None, |state| {
         first_session(state).host = Some("ai-sandbox".into());
         state.outposts = Some(vec![OutpostInfo {
-            reach: "connecting".into(),
+            reach: attn_protocol::OutpostReach::Connecting,
             ..outpost("ai-sandbox", HOME_BUILD, None, None)
         }]);
     });
@@ -4219,8 +4219,8 @@ fn launcher_missing_harness(dark: bool) {
         id: SANDBOX.into(),
         name: "ai-sandbox".into(),
         destination: "ai-sandbox:2200".into(),
-        state: "connected".into(),
-        reach: "reachable".into(),
+        state: attn_protocol::OutpostState::Connected,
+        reach: attn_protocol::OutpostReach::Reachable,
         state_since: "2026-11-13T08:00:00Z".into(),
         ..OutpostInfo::default()
     }]);
@@ -4298,8 +4298,8 @@ fn launcher_outposts_from(dark: bool, inline: bool, typed: Option<&str>, relayin
         id: id.into(),
         name: name.into(),
         destination: format!("{name}:2200"),
-        state: state.into(),
-        reach: reach.into(),
+        state: attn_protocol::OutpostState::from_wire(state),
+        reach: attn_protocol::OutpostReach::from_wire(reach),
         state_since: "2026-11-13T08:00:00Z".into(),
         ..OutpostInfo::default()
     };
@@ -4404,8 +4404,8 @@ fn launcher_routed(dark: bool, step: Routed) {
         id: id.into(),
         name: id.into(),
         destination: format!("{id}:2200"),
-        state: state.into(),
-        reach: reach.into(),
+        state: attn_protocol::OutpostState::from_wire(state),
+        reach: attn_protocol::OutpostReach::from_wire(reach),
         state_since: "2026-11-13T08:00:00Z".into(),
         home: home.map(str::to_owned),
         ..OutpostInfo::default()
@@ -4916,8 +4916,8 @@ fn settings_machines_move(dark: bool) {
                 id: "studio".into(),
                 name: "studio".into(),
                 destination: "me@studio".into(),
-                state: "connected".into(),
-                reach: "reachable".into(),
+                state: attn_protocol::OutpostState::Connected,
+                reach: attn_protocol::OutpostReach::Reachable,
                 state_since: "2026-10-18T18:00:00Z".into(),
                 build: Some(build.into()),
                 ..OutpostInfo::default()
@@ -4987,8 +4987,8 @@ fn settings_machines_remove_dial_in(dark: bool) {
             state.outposts = Some(vec![OutpostInfo {
                 id: "laptop".into(),
                 name: "laptop".into(),
-                state: "refused".into(),
-                reach: "unreachable".into(),
+                state: attn_protocol::OutpostState::Refused,
+                reach: attn_protocol::OutpostReach::Unreachable,
                 state_since: "2026-10-18T18:00:00Z".into(),
                 dials_home: Some(true),
                 ..OutpostInfo::default()
@@ -7490,8 +7490,8 @@ fn settings_smallest_pages(dark: bool) {
                 id: "outpost-1".into(),
                 name: "engineering-observability-staging-builder".into(),
                 destination: "deploy-automation@builder-07.eu-north-1.internal.example.com".into(),
-                state: "error".into(),
-                reach: "unreachable".into(),
+                state: attn_protocol::OutpostState::from_wire("error"),
+                reach: attn_protocol::OutpostReach::Unreachable,
                 state_since: "2026-11-12T08:00:00Z".into(),
                 last_error: Some("ssh: connect to host builder-07.eu-north-1.internal.example.com port 22: Connection timed out after 30 seconds while the daemon was still pairing".into()),
                 ..attn_protocol::OutpostInfo::default()
@@ -7981,7 +7981,7 @@ fn asks_labels(dark: bool) {
             AskPart {
                 question: Some(AskQuestion {
                     key: "q1".into(),
-                    kind: "text".into(),
+                    kind: attn_protocol::AskQuestionKind::Text,
                     prompt: "Ship it?".into(),
                     ..AskQuestion::default()
                 }),
@@ -8029,7 +8029,7 @@ fn asks(dark: bool) {
             AskPart {
                 question: Some(AskQuestion {
                     key: "q1".into(),
-                    kind: "text".into(),
+                    kind: attn_protocol::AskQuestionKind::Text,
                     prompt: "What should the banner say?".into(),
                     ..AskQuestion::default()
                 }),
@@ -8094,7 +8094,7 @@ fn asks_commands(dark: bool) {
             AskPart {
                 question: Some(AskQuestion {
                     key: "q1".into(),
-                    kind: "text".into(),
+                    kind: attn_protocol::AskQuestionKind::Text,
                     prompt: "What failed?".into(),
                     ..AskQuestion::default()
                 }),
@@ -8173,7 +8173,7 @@ fn asks_reopened(dark: bool) {
             AskPart {
                 question: Some(AskQuestion {
                     key: "q1".into(),
-                    kind: "text".into(),
+                    kind: attn_protocol::AskQuestionKind::Text,
                     prompt: "What should the release announcement say?".into(),
                     ..AskQuestion::default()
                 }),
@@ -8342,7 +8342,7 @@ fn cache_ask(session: &str) -> Ask {
             AskPart {
                 question: Some(AskQuestion {
                     key: "store".into(),
-                    kind: "one".into(),
+                    kind: attn_protocol::AskQuestionKind::One,
                     prompt: "Which store should keep the cache?".into(),
                     context: Some(
                         "Postgres runs already; Redis is faster but adds a service to operate."
@@ -8375,7 +8375,7 @@ fn asks_preview(dark: bool) {
             parts: vec![AskPart {
                 question: Some(AskQuestion {
                     key: "name".into(),
-                    kind: "text".into(),
+                    kind: attn_protocol::AskQuestionKind::Text,
                     prompt: "What should the release be called?".into(),
                     ..AskQuestion::default()
                 }),
@@ -8461,7 +8461,7 @@ fn video_world(dark: bool, clip: Clip, in_ask: bool) -> World {
                 AskPart {
                     question: Some(AskQuestion {
                         key: "q1".into(),
-                        kind: "text".into(),
+                        kind: attn_protocol::AskQuestionKind::Text,
                         prompt: "Should the list keep it for a day?".into(),
                         ..AskQuestion::default()
                     }),
@@ -8577,7 +8577,7 @@ fn asks_panel_tabs(dark: bool, many: bool) {
             AskPart {
                 question: Some(AskQuestion {
                     key: "q1".into(),
-                    kind: "text".into(),
+                    kind: attn_protocol::AskQuestionKind::Text,
                     prompt: "Ship it today?".into(),
                     ..AskQuestion::default()
                 }),
@@ -8657,8 +8657,8 @@ fn asks_panel_column(dark: bool) {
         id: "outpost-ai".into(),
         name: "ai-sandbox".into(),
         destination: "ai-sandbox:2200".into(),
-        state: "connected".into(),
-        reach: "reachable".into(),
+        state: attn_protocol::OutpostState::Connected,
+        reach: attn_protocol::OutpostReach::Reachable,
         state_since: "2026-11-13T08:00:00Z".into(),
         ..OutpostInfo::default()
     }]);
@@ -8677,7 +8677,7 @@ fn asks_panel_column(dark: bool) {
             AskPart {
                 question: Some(AskQuestion {
                     key: "q1".into(),
-                    kind: "text".into(),
+                    kind: attn_protocol::AskQuestionKind::Text,
                     prompt: "Ship it today?".into(),
                     ..AskQuestion::default()
                 }),
@@ -10983,7 +10983,7 @@ fn asks_about_the_backups(by: &str, prompt: &str, choices: [&str; 2]) -> Ask {
         parts: vec![AskPart {
             question: Some(AskQuestion {
                 key: "q1".into(),
-                kind: "one".into(),
+                kind: attn_protocol::AskQuestionKind::One,
                 prompt: prompt.into(),
                 choices: choices
                     .map(|label| AskChoice {
@@ -11762,8 +11762,8 @@ fn tiles_of_a_lost_machine(dark: bool) {
         vec![OutpostInfo {
             id: "sandbox".into(),
             name: "ai-sandbox".into(),
-            state: state.into(),
-            reach: reach.into(),
+            state: attn_protocol::OutpostState::from_wire(state),
+            reach: attn_protocol::OutpostReach::from_wire(reach),
             ..OutpostInfo::default()
         }]
     };
@@ -12011,7 +12011,7 @@ fn cleanup_warning(
     let warning = Notification {
         id: format!("worktree_sweep_start:{machine}"),
         kind: "worktree_sweep_start".into(),
-        severity: "warning".into(),
+        severity: attn_protocol::NotificationSeverity::Warning,
         title: format!(
             "Worktree cleanup on {}",
             outpost.map_or("home", |(name, _)| name)
@@ -12048,8 +12048,8 @@ fn cleanup_warning(
             id: name.into(),
             name: name.into(),
             destination: format!("{name}:22"),
-            state: reached.into(),
-            reach: "reachable".into(),
+            state: attn_protocol::OutpostState::from_wire(reached),
+            reach: attn_protocol::OutpostReach::Reachable,
             state_since: minutes_ago(DAY),
             ..Default::default()
         }]
@@ -12326,7 +12326,7 @@ fn title_bar_critical(dark: bool, sidebar_hidden: bool) {
         Notification {
             id: "n1".into(),
             kind: "task_failed".into(),
-            severity: "critical".into(),
+            severity: attn_protocol::NotificationSeverity::Critical,
             title: "The nightly review automation failed three times in a row and stopped retrying"
                 .into(),
             body: "exit status 1".into(),
@@ -12336,7 +12336,7 @@ fn title_bar_critical(dark: bool, sidebar_hidden: bool) {
         Notification {
             id: "n2".into(),
             kind: "task_failed".into(),
-            severity: "warning".into(),
+            severity: attn_protocol::NotificationSeverity::Warning,
             title: "A delegate's worktree could not be cleaned".into(),
             body: "busy".into(),
             created_at: "2026-11-12T07:00:00Z".into(),
@@ -13276,7 +13276,7 @@ fn chat_with_tree(dark: bool, width: f32, status: &str) -> World {
         agent: "codex".into(),
         label: "Chat about the importer".into(),
         branch: Some("importer".into()),
-        failure: (status == "failed").then(|| "overloaded".into()),
+        failure: (status == "failed").then_some(attn_protocol::ChatFailureKind::Overloaded),
         ..session("chat", "idle")
     };
     state.sessions.get_or_insert_default().push(chat);
@@ -14810,7 +14810,7 @@ fn notifications_listed(dark: bool) {
     let notification = |id: &str, severity: &str, title: &str| attn_protocol::Notification {
         id: id.into(),
         kind: "task_failed".into(),
-        severity: severity.into(),
+        severity: attn_protocol::NotificationSeverity::from_wire(severity),
         title: title.into(),
         body: "The nightly dependency upgrade stopped before it opened its pull request.".into(),
         created_at: "2030-06-01T07:00:00Z".into(),
@@ -15136,8 +15136,8 @@ fn outpost(id: &str, build: &str, phase: Option<&str>, outcome: Option<&str>) ->
         id: id.into(),
         name: id.into(),
         destination: format!("{id}:7777"),
-        state: "connected".into(),
-        reach: "reachable".into(),
+        state: attn_protocol::OutpostState::Connected,
+        reach: attn_protocol::OutpostReach::Reachable,
         state_since: "2026-11-12T08:00:00Z".into(),
         build: Some(build.into()),
         update: phase.map(|phase| OutpostUpdate {
@@ -15267,7 +15267,7 @@ fn an_outpost_behind(
     row: UpdateOutpostProgress,
 ) {
     let behind = OutpostInfo {
-        state: "connecting".into(),
+        state: attn_protocol::OutpostState::Connecting,
         ..outpost("ai-sandbox", HOME_BUILD, None, None)
     };
     let run = UpdateRun {

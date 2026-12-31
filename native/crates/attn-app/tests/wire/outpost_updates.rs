@@ -19,8 +19,8 @@ fn old() -> OutpostInfo {
         id: "studio".into(),
         name: "Studio".into(),
         destination: "studio:7777".into(),
-        state: "refused".into(),
-        reach: "unreachable".into(),
+        state: attn_protocol::OutpostState::Refused,
+        reach: attn_protocol::OutpostReach::Unreachable,
         state_since: "2026-10-26T12:00:00Z".into(),
         build: Some("0.13.0 (source git:old, protocol old)".into()),
         ..OutpostInfo::default()
@@ -44,8 +44,8 @@ fn done() -> OutpostInfo {
         "done",
         OutpostInfo {
             build: Some(HOME_BUILD.into()),
-            state: "connected".into(),
-            reach: "reachable".into(),
+            state: attn_protocol::OutpostState::Connected,
+            reach: attn_protocol::OutpostReach::Reachable,
             ..old()
         },
     )
@@ -135,8 +135,8 @@ fn updates_sent(world: &World) -> Vec<Value> {
 fn an_outpost_on_the_home_build_without_the_shared_host_is_offered_it_until_installed() {
     let lacking = OutpostInfo {
         build: Some(HOME_BUILD.into()),
-        state: "connected".into(),
-        reach: "reachable".into(),
+        state: attn_protocol::OutpostState::Connected,
+        reach: attn_protocol::OutpostReach::Reachable,
         host_missing: Some(true),
         ..old()
     };

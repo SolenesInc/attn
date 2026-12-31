@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use attn_garden::profiles::Code;
+use attn_protocol::ProfileErrorCode;
 use attn_store::{Kind, StoreError};
 
 use crate::prelude::*;
@@ -27,7 +27,7 @@ impl Daemon {
         };
         if request_id.trim().is_empty() {
             let reason = format!("{action} needs a request_id");
-            let refusal = StoreError::of(Kind::Profile(Code::Invalid), reason);
+            let refusal = StoreError::of(Kind::Profile(ProfileErrorCode::Invalid), reason);
             return self.fail_profile_action(client, asked, &refusal);
         }
         let answering = asked.clone();

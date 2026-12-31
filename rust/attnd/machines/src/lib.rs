@@ -153,7 +153,9 @@ impl Daemon {
     ) {
         let (answered, mut answers) = mpsc::unbounded_channel();
         for (at, reading) in readings.iter_mut().enumerate() {
-            if ![HERE, attnd_base::machines::outposts::REACHABLE].contains(&&reading.reach[..]) {
+            if ![HERE, attn_protocol::OutpostReach::Reachable.as_str()]
+                .contains(&&reading.reach[..])
+            {
                 continue;
             }
             let (d, ctx, answered) = (self.clone(), ctx.clone(), answered.clone());

@@ -36,11 +36,17 @@ pub(crate) fn home_reach(host: Option<&str>, outposts: &[OutpostInfo]) -> Reach 
     let Some(outpost) = outposts.iter().find(|o| o.id == host) else {
         return Reach::Unreachable;
     };
-    match outpost.reach.as_str() {
-        "reachable" if outpost.state == "stalled" => Reach::Stalled,
-        "reachable" => Reach::Reachable,
-        "connecting" => Reach::Connecting,
-        _ => Reach::Unreachable,
+    match outpost.reach {
+        attn_protocol::OutpostReach::Reachable
+            if outpost.state == attn_protocol::OutpostState::Stalled =>
+        {
+            Reach::Stalled
+        }
+        attn_protocol::OutpostReach::Reachable => Reach::Reachable,
+        attn_protocol::OutpostReach::Connecting => Reach::Connecting,
+        attn_protocol::OutpostReach::Unreachable | attn_protocol::OutpostReach::Unrecognized(_) => {
+            Reach::Unreachable
+        }
     }
 }
 
@@ -136,7 +142,7 @@ pub(crate) fn needs_update(row: &OutpostInfo, home_build: &str) -> bool {
         && (row.host_missing == Some(true)
             || match row.build.as_deref().filter(|b| !b.is_empty()) {
                 Some(build) => build != home_build,
-                None => row.state == "refused",
+                None => row.state == attn_protocol::OutpostState::Refused,
             })
 }
 

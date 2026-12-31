@@ -274,7 +274,9 @@ pub(crate) fn machine_of(machines: &Machines, host: Option<&str>) -> Machine {
 }
 
 pub(crate) fn reachable(outposts: &[OutpostInfo], host: Option<&str>) -> bool {
-    host.is_none_or(|host| outpost(outposts, host).is_some_and(|o| o.reach == "reachable"))
+    host.is_none_or(|host| {
+        outpost(outposts, host).is_some_and(|o| o.reach == attn_protocol::OutpostReach::Reachable)
+    })
 }
 
 fn unreachable_reason(outpost: Option<&OutpostInfo>, now_ms: i64) -> String {
@@ -284,17 +286,21 @@ fn unreachable_reason(outpost: Option<&OutpostInfo>, now_ms: i64) -> String {
             crate::machine::this_machine()
         );
     };
-    match outpost.state.as_str() {
-        "refused" => outpost
+    match outpost.state {
+        attn_protocol::OutpostState::Refused => outpost
             .last_error
             .clone()
             .filter(|e| !e.is_empty())
             .unwrap_or_else(|| "It refused the connection.".into()),
-        "lost" => match view::age(&outpost.state_since, now_ms).as_str() {
+        attn_protocol::OutpostState::Lost => match view::age(&outpost.state_since, now_ms).as_str()
+        {
             "now" | "" => "Lost just now.".into(),
             age => format!("Lost for {age}."),
         },
-        _ => "Still connecting.".into(),
+        attn_protocol::OutpostState::Connecting
+        | attn_protocol::OutpostState::Connected
+        | attn_protocol::OutpostState::Stalled
+        | attn_protocol::OutpostState::Unrecognized(_) => "Still connecting.".into(),
     }
 }
 
@@ -863,7 +869,7 @@ impl Launcher {
 
     pub(crate) fn stalled<'a>(&self, state: &'a State) -> Option<&'a OutpostInfo> {
         let host = self.busy.as_ref()?.host()?;
-        outpost(outposts(state), host).filter(|o| o.state == "stalled")
+        outpost(outposts(state), host).filter(|o| o.state == attn_protocol::OutpostState::Stalled)
     }
 
     pub(crate) fn asking(&self, state: &State) -> bool {
@@ -1263,7 +1269,7 @@ fn fetch_wanted(state: &mut State, which: Which, tx: &mut Tx) {
         if let Some(home) = o.home.clone().filter(|h| !h.is_empty()) {
             launcher.homes.entry(o.id.clone()).or_insert(home);
         }
-        if o.reach != "reachable" {
+        if o.reach != attn_protocol::OutpostReach::Reachable {
             launcher.forget_unanswered(&o.id);
         }
     }
@@ -1280,7 +1286,7 @@ fn fetch_wanted(state: &mut State, which: Which, tx: &mut Tx) {
     }
     let reachable_hosts: Vec<String> = outposts
         .iter()
-        .filter(|o| o.reach == "reachable")
+        .filter(|o| o.reach == attn_protocol::OutpostReach::Reachable)
         .map(|o| o.id.clone())
         .collect();
     let mut listings: Vec<(Option<String>, String)> = Vec::new();

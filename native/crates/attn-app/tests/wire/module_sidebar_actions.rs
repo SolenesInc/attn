@@ -1154,8 +1154,8 @@ fn an_agent_in_every_state() -> InitialStateMessage {
     initial.outposts = Some(vec![OutpostInfo {
         id: "studio".into(),
         name: "studio".into(),
-        state: "lost".into(),
-        reach: "unreachable".into(),
+        state: attn_protocol::OutpostState::Lost,
+        reach: attn_protocol::OutpostReach::Unreachable,
         ..OutpostInfo::default()
     }]);
     initial.asks = Some(vec![ask("a-1", "a", "Which?", 5, vec![prose("One.")])]);

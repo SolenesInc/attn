@@ -569,12 +569,11 @@ fn outpost(reach: &str) -> OutpostInfo {
         name: "Studio".into(),
         destination: "studio:7777".into(),
         state: if reach == "reachable" {
-            "connected"
+            attn_protocol::OutpostState::Connected
         } else {
-            "lost"
-        }
-        .into(),
-        reach: reach.into(),
+            attn_protocol::OutpostState::Lost
+        },
+        reach: attn_protocol::OutpostReach::from_wire(reach),
         state_since: "2026-11-30T12:00:00Z".into(),
         ..OutpostInfo::default()
     }

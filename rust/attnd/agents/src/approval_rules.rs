@@ -1,10 +1,9 @@
 use std::sync::Arc;
 
 use attn_garden::profiles;
-use attn_garden::profiles::Code;
 use attn_protocol::{
     ApprovalRule, ApprovalRuleRevokeMessage, ApprovalRulesKeepMessage, ApprovalRulesKeepResult,
-    ApprovalRulesMessage, ChatResultMessage,
+    ApprovalRulesMessage, ChatResultMessage, ProfileErrorCode,
 };
 use attn_rt::CancelCtx;
 use attn_rt::receive::{Denied, From, Holds, PartError, Recovery, Rules, within_profile};
@@ -72,7 +71,8 @@ impl Daemon {
         match owner {
             Some(owner) if !owner.is_empty() && owner != selected => {
                 let words = format!("approval rule {rule} belongs to another profile");
-                let reason = profiles::Error::new(Code::CrossProfile, words).to_string();
+                let reason =
+                    profiles::Error::new(ProfileErrorCode::CrossProfile, words).to_string();
                 Err(Denied {
                     reason,
                     refusal: None,

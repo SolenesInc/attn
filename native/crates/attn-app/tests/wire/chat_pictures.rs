@@ -716,7 +716,7 @@ fn a_failed_run_takes_back_a_message_that_still_waits_for_its_upload() {
         .daemon
         .emit(attn_protocol::SessionStateChangedMessage {
             session: attn_protocol::Session {
-                failure: Some("overloaded".into()),
+                failure: Some(attn_protocol::ChatFailureKind::Overloaded),
                 ..chat_session(None)
             },
             ..attn_protocol::SessionStateChangedMessage::new()
@@ -784,7 +784,7 @@ fn a_failed_run_places_uploading_picture_behind_daemon_returned_words_when_draft
         .daemon
         .emit(attn_protocol::SessionStateChangedMessage {
             session: attn_protocol::Session {
-                failure: Some("overloaded".into()),
+                failure: Some(attn_protocol::ChatFailureKind::Overloaded),
                 ..chat_session(None)
             },
             ..attn_protocol::SessionStateChangedMessage::new()

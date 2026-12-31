@@ -7,14 +7,13 @@ use attn_foundation::command::HandlerError;
 use attn_foundation::setting::ARTIFACTS_ENABLED;
 use attn_foundation::who::Address;
 use attn_garden::inbox::{ARTIFACT_COMMENTS, Item};
-use attn_garden::profiles::Code;
 use attn_links::homegateway::{
     HomeGatewayArtifactCommentCommand, HomeGatewayArtifactCommentResult,
 };
 use attn_protocol::go_values::STATE_PENDING_APPROVAL;
 use attn_protocol::{
     ArtifactBox, ArtifactComment, ArtifactCommentMessage, ArtifactCommentResultMessage,
-    ArtifactWindow,
+    ArtifactWindow, ProfileErrorCode,
 };
 use attn_rt::receive::{Beside, Denied, From, Recovery, Rules, within_profile};
 use attn_store::{Artifact, Kind};
@@ -205,7 +204,8 @@ impl Daemon {
         let id = msg.artifact_id.trim();
         let artifact = match self.store.for_profile(profile).artifact(id).await {
             Err(err)
-                if err.is(Kind::ArtifactNotFound) || err.is(Kind::Profile(Code::CrossProfile)) =>
+                if err.is(Kind::ArtifactNotFound)
+                    || err.is(Kind::Profile(ProfileErrorCode::CrossProfile)) =>
             {
                 None
             }

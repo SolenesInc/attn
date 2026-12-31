@@ -6,13 +6,13 @@ use std::time::Duration;
 use attn_foundation::launchenv::merge_environment;
 use attn_foundation::{buildinfo, config};
 use attn_harness::harness::environ;
-use attn_links::bridge::{Build, Error, Identity, Refusal, State};
+use attn_links::bridge::{Build, Error, Identity, Refusal};
 use attn_links::outpostbuild;
 use attn_links::outpostbuild::Binaries;
 use attn_links::outpostssh::{Client, Probe};
 use attn_network::enrollment::Home;
 use attn_protocol::{
-    AddOutpostMessage, OutpostUpdate, RemoveOutpostMessage, RepairOutpostMessage,
+    AddOutpostMessage, OutpostState, OutpostUpdate, RemoveOutpostMessage, RepairOutpostMessage,
     UpdateOutpostMessage,
 };
 use attn_rt::golang::{duration_string, filepath};
@@ -345,7 +345,7 @@ impl Daemon {
         loop {
             let mut changes = self.machines.outposts.changes();
             let now = dial.view();
-            if now.state == State::Connected && now.build == own {
+            if now.state == OutpostState::Connected && now.build == own {
                 return Ok(());
             }
             if now.still_starting != answers {

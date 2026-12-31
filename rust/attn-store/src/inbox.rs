@@ -146,7 +146,7 @@ fn delivery(row: &Row) -> Result<InboxDelivery> {
         sender: None,
         body: row.get(18)?,
         created_at: row.get(19)?,
-        turn: row.get(20)?,
+        turn: attn_protocol::PeerTurn::from_wire(row.get::<String>(20)?),
         as_user: row.get(21)?,
     };
     item.item.notice = notice_of(&item.item.id, &notice)?;
@@ -284,7 +284,7 @@ fn count_unread(conn: &Connection, addresses: &[Address], last: &str) -> Result<
         [PEER_MESSAGE, &address_json(addresses)],
         |row| {
             let peer = Message {
-                turn: row.get(2)?,
+                turn: attn_protocol::PeerTurn::from_wire(row.get::<String>(2)?),
                 as_user: row.get(3)?,
                 ..Message::default()
             };

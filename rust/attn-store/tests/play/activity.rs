@@ -603,7 +603,7 @@ fn committed_attachments(
     let mut query = conn.prepare(
         "SELECT attachment_id,name,media_type,byte_count FROM attachments WHERE profile_id=? AND owner_kind=? AND owner_id=? AND state='committed' ORDER BY position,attachment_id",
     )?;
-    let rows = query.query_map(params![profile, owner.kind, owner.id], |row| {
+    let rows = query.query_map(params![profile, owner.kind.as_str(), owner.id], |row| {
         Ok(Attachment {
             id: row.get(0)?,
             name: row.get(1)?,

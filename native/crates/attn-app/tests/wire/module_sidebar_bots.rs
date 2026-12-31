@@ -351,7 +351,7 @@ fn a_bot_whose_agent_did_not_start_opens_on_why_and_its_row_waits_for_the_user_u
         );
         let mut waiting = bot_session("s-quill", "quill", "Quill", "waiting_input");
         waiting.turn_owed = Some(true);
-        waiting.failure = Some("not_started".into());
+        waiting.failure = Some(attn_protocol::ChatFailureKind::NotStarted);
         world.daemon.emit(SessionRegisteredMessage {
             session: waiting.clone(),
             ..SessionRegisteredMessage::new()

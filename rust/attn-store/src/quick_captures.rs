@@ -34,7 +34,7 @@ fn quick_capture_submission(msg: &QuickCaptureSendMessage) -> Result<String> {
 
 fn owner(capture_id: &str) -> AttachmentOwner {
     AttachmentOwner {
-        kind: "quick_capture".to_string(),
+        kind: attn_protocol::AttachmentOwnerKind::QuickCapture,
         id: capture_id.to_string(),
     }
 }

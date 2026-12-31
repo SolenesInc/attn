@@ -38,14 +38,14 @@ impl Daemon {
             count.working += i64::from(session.state == WORKING);
         }
         let home = self.enrollment_status().is_home();
-        let here = std::iter::once((own, HERE));
+        let here = std::iter::once((own, HERE.to_owned()));
         let reached = rows.into_iter().map(|row| {
             let dial = self.machines.outposts.dial(&row.id).map(|dial| dial.view());
             let (_, reach) = outposts::reach(home, dial.as_ref());
-            (row, reach)
+            (row, reach.as_str().to_owned())
         });
         let read = here.chain(reached).map(|(row, reach)| MachineReading {
-            reach: reach.into(),
+            reach,
             agents: agents.get(&row.id).cloned().unwrap_or_default(),
             clones: self.last_scan(&row.id),
             id: row.id,

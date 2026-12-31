@@ -12,12 +12,12 @@ use attn_foundation::sessionref::short;
 use attn_foundation::who::Address;
 use attn_garden::garden::{NOTE_KIND_ANSWER, Note};
 use attn_garden::inbox::{ASK_ANSWER, Item};
-use attn_garden::profiles::Code;
 use attn_machine::jobs::{Failure, HandlerConfig, Job, encode};
 use attn_protocol::go_values::{NOTE_KIND_NOTE, REFUSAL_WRONG_STATE, STATE_PENDING_APPROVAL};
 use attn_protocol::{
     AskAnswerMessage, AskAnswerResultMessage, AskDismissMessage, AskDismissResultMessage,
-    AskFollowUpMessage, AskFollowUpResultMessage, AskReply, Attachment, AttachmentOwner, Session,
+    AskFollowUpMessage, AskFollowUpResultMessage, AskReply, Attachment, AttachmentOwner,
+    ProfileErrorCode, Session,
 };
 use attn_rt::CancelCtx;
 use attn_rt::bus::Event;
@@ -30,7 +30,6 @@ use parking_lot::Mutex;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::attachments::OF_ASK;
 use crate::prelude::*;
 use attnd_base::asks::answering::{AnswerError, Answerer};
 use attnd_base::asks::reading::{ShownAsk, some_text};
@@ -150,7 +149,7 @@ fn answer_item_id(ask: &str, submission: &str) -> String {
 }
 
 fn is_another_profiles(err: &StoreError) -> bool {
-    err.is(Kind::Profile(Code::CrossProfile))
+    err.is(Kind::Profile(ProfileErrorCode::CrossProfile))
 }
 
 #[methods]
@@ -521,7 +520,9 @@ impl Daemon {
         let mut files = Vec::new();
         for id in ids {
             let held = store.attachment(id).await?;
-            let ours = |of: &AttachmentOwner| of.kind == OF_ASK && of.id == ask;
+            let ours = |of: &AttachmentOwner| {
+                of.kind == attn_protocol::AttachmentOwnerKind::Ask && of.id == ask
+            };
             let Some(held) = held.filter(|held| ours(&held.owner)) else {
                 return Err(format!("attachment {id} was not uploaded for this ask").into());
             };

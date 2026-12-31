@@ -1,8 +1,8 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use attn_garden::layouttree::{self, DIRECTION_VERTICAL, RowMove};
-use attn_garden::profiles::{self, Code, Desktop, PANE_STATUS_READY, Pane};
-use attn_protocol::LeafMoved;
+use attn_garden::profiles::{self, Desktop, PANE_STATUS_READY, Pane};
+use attn_protocol::{LeafMoved, ProfileErrorCode};
 use attn_rt::golang::quote;
 use rusqlite::{Connection, OptionalExtension};
 
@@ -63,7 +63,7 @@ impl LeafMoveRequest {
                 quote(id),
                 desktop.id
             );
-            Err(refused(Code::NotFound, reason))
+            Err(refused(ProfileErrorCode::NotFound, reason))
         };
         if !layouttree::has_leaf(&source.tree, &self.leaf_id) {
             return missing("leaf", &self.leaf_id, source);
@@ -99,7 +99,7 @@ fn move_within_desktop(at: &Arranging, request: &LeafMoveRequest) -> Result<Leaf
                     quote(&request.anchor_id),
                     desktop.id
                 );
-                refused(Code::Invalid, reason)
+                refused(ProfileErrorCode::Invalid, reason)
             })?;
         let mut desktop = Desktop { tree, ..desktop };
         if request.activate {
@@ -133,7 +133,7 @@ fn move_destination(
         (id, 0) => id.into(),
         _ => {
             return Err(refused(
-                Code::Invalid,
+                ProfileErrorCode::Invalid,
                 "a move needs a target desktop or shortcut slot, not both",
             ));
         }
@@ -150,7 +150,7 @@ fn load_move_ends(at: &Arranging, request: &LeafMoveRequest) -> Result<(Desktop,
             "desktop {} belongs to profile {} and desktop {} to profile {}; a move between desktops cannot change membership",
             source.id, source.profile_id, target.id, target.profile_id
         );
-        return Err(refused(Code::CrossProfile, reason));
+        return Err(refused(ProfileErrorCode::CrossProfile, reason));
     }
     load_live_profile(at.tx, &source.profile_id)?;
     Ok((source, target))
@@ -174,7 +174,7 @@ fn move_group(
         if !layouttree::has_leaf(&source.tree, &request.leaf_id) {
             let leaf = quote(&request.leaf_id);
             let reason = format!("leaf {leaf} does not belong to desktop {}", source.id);
-            return Err(refused(Code::NotFound, reason));
+            return Err(refused(ProfileErrorCode::NotFound, reason));
         }
         return Ok(LeafMove {
             source,
@@ -219,7 +219,7 @@ impl Carrying<'_> {
                 quote(&request.anchor_id),
                 target.id
             );
-            refused(Code::Invalid, reason)
+            refused(ProfileErrorCode::Invalid, reason)
         })?;
         (source.tree, target.tree) = (moved.source_layout, moved.target_layout);
         let mut final_leaf_id = String::new();
@@ -288,7 +288,7 @@ fn move_between_desktops(
                     quote(&follower.pane_id),
                     quote(&follower.beside_pane_id)
                 );
-                return Err(refused(Code::Invalid, reason));
+                return Err(refused(ProfileErrorCode::Invalid, reason));
             };
             carrying.carry(&LeafMoveRequest {
                 leaf_id: follower.pane_id.clone(),
@@ -383,7 +383,7 @@ fn move_terminal(
             "desktop {} belongs to profile {}, and session {session_id} to profile {profile_id}; a move between desktops cannot change membership",
             target.id, target.profile_id
         );
-        return Err(refused(Code::CrossProfile, reason));
+        return Err(refused(ProfileErrorCode::CrossProfile, reason));
     }
     let profile = load_live_profile(at.tx, &profile_id)?;
     let Some((desktop_id, tile_id)) = terminal_tile(at.tx, &terminal)? else {

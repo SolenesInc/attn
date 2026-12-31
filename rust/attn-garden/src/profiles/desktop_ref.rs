@@ -1,8 +1,9 @@
+use attn_protocol::ProfileErrorCode;
 use attn_rt::golang::quote;
 use attn_rt::golang::text::equal_fold;
 
 use super::{
-    Code, DESKTOP_KIND_HOME, Desktop, Error, HOME_DESKTOP_LABEL, LAST_SHORTCUT_SLOT, Profile,
+    DESKTOP_KIND_HOME, Desktop, Error, HOME_DESKTOP_LABEL, LAST_SHORTCUT_SLOT, Profile,
     shortcut_digit,
 };
 
@@ -52,7 +53,7 @@ pub fn resolve_desktop_ref<'a>(
     if reference.is_empty() {
         let directory = directory();
         return Err(Error::new(
-            Code::Invalid,
+            ProfileErrorCode::Invalid,
             format!(
                 "empty desktop; pass a shortcut digit, a desktop name or a desktop id ({directory})"
             ),
@@ -63,7 +64,7 @@ pub fn resolve_desktop_ref<'a>(
         return holder.ok_or_else(|| {
             let directory = directory();
             Error::new(
-                Code::NotFound,
+                ProfileErrorCode::NotFound,
                 format!("no desktop holds shortcut {slot} in profile {name}; {directory}"),
             )
         });
@@ -79,14 +80,14 @@ pub fn resolve_desktop_ref<'a>(
         [] => {
             let directory = directory();
             Err(Error::new(
-                Code::NotFound,
+                ProfileErrorCode::NotFound,
                 format!("unknown desktop {reference} in profile {name}; {directory}"),
             ))
         }
         _ => {
             let entries = desktop_entries(&matches, desktops);
             Err(Error::new(
-                Code::Invalid,
+                ProfileErrorCode::Invalid,
                 format!(
                     "desktop {reference} is ambiguous in profile {name}: {entries}; pass its digit or id"
                 ),

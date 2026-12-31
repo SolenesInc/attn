@@ -6,12 +6,11 @@ use attn_foundation::command::HandlerError;
 use attn_git::git::Identity;
 use attn_git::machine_pick::{count_in_flight, pick_machine};
 use attn_git::repository_places::{FoundRepository, Scans};
-use attn_protocol::{MachineReading, RepositoryScan};
+use attn_protocol::{MachineReading, OutpostReach, RepositoryScan};
 use attn_rt::{CancelCtx, pausepoint};
 use tokio::sync::mpsc;
 
 use crate::prelude::*;
-use attnd_base::machines::outposts::REACHABLE;
 use attnd_base::machines::{HERE, answered_point};
 use attnd_base::repositories::machine_pick::{AskOffer, RoutedPick};
 use attnd_base::repositories::repository_places::pin_of;
@@ -52,7 +51,7 @@ impl<T> Asked<T> {
 }
 
 pub fn within_reach(reading: &MachineReading) -> bool {
-    [HERE, REACHABLE].contains(&&reading.reach[..])
+    [HERE, OutpostReach::Reachable.as_str()].contains(&&reading.reach[..])
 }
 
 #[methods]

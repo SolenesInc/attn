@@ -1,7 +1,8 @@
 use attn_git::checkout::Ready;
 use attn_harness::Error;
+use attn_protocol::NotificationSeverity;
 use attn_rt::CancelCtx;
-use attn_store::{NotificationRecord, NotificationSeverity};
+use attn_store::NotificationRecord;
 use attn_terminals::ptybackend;
 use attn_terminals::ptybackend::{Kind, SharedArtifactRejection, SpawnOptions};
 

@@ -57,7 +57,7 @@ use std::path::Path;
 use std::sync::Weak;
 
 use attn_garden::profiles;
-use attn_garden::profiles::Code;
+use attn_protocol::ProfileErrorCode;
 use attn_rt::Clock;
 use attn_store::{Store, StoreError};
 
@@ -99,7 +99,7 @@ impl DesktopsFiles {
     }
 }
 
-fn refused(code: Code, reason: impl Into<String>) -> StoreError {
+fn refused(code: ProfileErrorCode, reason: impl Into<String>) -> StoreError {
     profiles::Error::new(code, reason).into()
 }
 

@@ -5,11 +5,11 @@ use std::sync::Arc;
 use attn_foundation::{config, setting};
 use attn_links::bridge;
 use attn_links::bridge::{
-    Conn, Error, Handler, Handlers, Identity, OnConn, Refusal, Rollback, ServerConfig, State,
+    Conn, Error, Handler, Handlers, Identity, OnConn, Refusal, Rollback, ServerConfig,
 };
 use attn_network::enrollment;
 use attn_network::enrollment::Home;
-use attn_protocol::{TileDocumentVersions, TileDocumentsWatchMessage};
+use attn_protocol::{OutpostState, TileDocumentVersions, TileDocumentsWatchMessage};
 use attn_rt::golang::duration_string;
 use attn_rt::{CancelCtx, CtxError, Lifetime, files, pausepoint, socket};
 use attn_schema::sqlite::hostname;
@@ -544,22 +544,24 @@ impl Daemon {
                     break;
                 }
                 match state {
-                    State::Lost => {
+                    OutpostState::Lost => {
                         pausepoint::at(OUTPOST_BRIDGE_LOST).await;
                         self.lost_home(run, session, &conn.err().await).await;
                         self.forget_home_tile_documents(run, session).await;
                     }
                     _ if !session.active() => {}
-                    State::Connected => {
+                    OutpostState::Connected => {
                         self.report_home_bridge(run, Some(session), BRIDGED, None)
                             .await;
                         self.home_connected().await;
                     }
-                    State::Stalled => {
+                    OutpostState::Stalled => {
                         self.report_home_bridge(run, Some(session), BRIDGED, None)
                             .await;
                     }
-                    State::Connecting | State::Refused => {}
+                    OutpostState::Connecting
+                    | OutpostState::Refused
+                    | OutpostState::Unrecognized(_) => {}
                 }
             }
         }

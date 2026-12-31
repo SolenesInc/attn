@@ -19,9 +19,10 @@ use attn_links::selfupdate::{
 };
 use attn_machine::supervise::{START_DEADLINE, exit_of};
 use attn_protocol::{
-    DeclineUpdateMessage, DeclineUpdateResultMessage, Response, StartUpdateMessage,
-    StartUpdateResultMessage, UpdateChangedMessage, UpdateFromSourceMessage, UpdateOutpostProgress,
-    UpdateRequestMessage, UpdateRequestResult, UpdateRun as ShownRun, UpdateStatusMessage,
+    DeclineUpdateMessage, DeclineUpdateResultMessage, NotificationSeverity, Response,
+    StartUpdateMessage, StartUpdateResultMessage, UpdateChangedMessage, UpdateFromSourceMessage,
+    UpdateOutpostProgress, UpdateRequestMessage, UpdateRequestResult, UpdateRun as ShownRun,
+    UpdateStatusMessage,
 };
 use attn_rt::bus::Event;
 use attn_rt::golang::text::{PathError, os_error};
@@ -31,8 +32,8 @@ use attn_rt::receive::{
 };
 use attn_rt::{CancelCtx, CtxError, files, golang, pausepoint, process};
 use attn_store::{
-    NotificationAction, NotificationRecord, NotificationSeverity, StoreError, UPDATE_OUTPOST_DONE,
-    UPDATE_OUTPOST_FAILED, UPDATE_OUTPOST_SKIPPED, UPDATE_OUTPOST_STAGED, UPDATE_OUTPOST_SWITCHING,
+    NotificationAction, NotificationRecord, StoreError, UPDATE_OUTPOST_DONE, UPDATE_OUTPOST_FAILED,
+    UPDATE_OUTPOST_SKIPPED, UPDATE_OUTPOST_STAGED, UPDATE_OUTPOST_SWITCHING,
     UPDATE_REQUEST_PENDING, UPDATE_REQUEST_STARTED, UPDATE_ROLE_APP_MACHINE, UPDATE_ROLE_HOME,
     UPDATE_ROLE_OUTPOST, UpdateRequest, UpdateRun, UpdateRunOutpost,
 };

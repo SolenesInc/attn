@@ -5,10 +5,11 @@ use std::io::ErrorKind;
 use std::sync::Arc;
 
 use attn_documents::{attndoc, notebook};
+use attn_protocol::NotificationSeverity;
 use attn_rt::files;
 use attn_rt::golang::filepath;
 use attn_rt::golang::text::PathError;
-use attn_store::{NotificationRecord, NotificationSeverity};
+use attn_store::NotificationRecord;
 use unicode_normalization::UnicodeNormalization;
 
 use crate::attndoc_files::conflict_original;

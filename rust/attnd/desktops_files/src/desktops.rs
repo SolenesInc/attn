@@ -8,7 +8,8 @@ use attn_garden::layouttree::{
     DIRECTION_HORIZONTAL, DIRECTION_VERTICAL, TILE_KIND_SURFACE, TileWindow,
 };
 use attn_garden::profiles;
-use attn_garden::profiles::{Code, Desktop, Pane, Profile, desktop_directory, resolve_desktop_ref};
+use attn_garden::profiles::{Desktop, Pane, Profile, desktop_directory, resolve_desktop_ref};
+use attn_protocol::ProfileErrorCode;
 use attn_protocol::*;
 use attn_rt::golang::quote;
 use attn_rt::receive::{From, in_order_beside};
@@ -245,7 +246,7 @@ impl Daemon {
             let protected = protected.join("; ");
             let reason =
                 format!("Cannot close desktop: move these protected sessions first: {protected}");
-            return Err(refused(Code::Invalid, reason));
+            return Err(refused(ProfileErrorCode::Invalid, reason));
         }
         let closing = async {
             let profile = store.close_desktop(desktop_id, expected_revision).await?;
@@ -307,7 +308,7 @@ impl Daemon {
             if !failures.is_empty() {
                 let failures = failures.join("; ");
                 let reason = format!("Desktop closed; failed to close sessions: {failures}");
-                return Err(refused(Code::Invalid, reason));
+                return Err(refused(ProfileErrorCode::Invalid, reason));
             }
             Ok(ProfileActionOutcome {
                 profile: Some(d.store.get_profile(&profile_id).await?),
@@ -598,7 +599,7 @@ impl Daemon {
             quote(&profile.name),
             desktop_directory(profile, &desktops)
         );
-        Err(profiles::Error::new(Code::CrossProfile, reason).into())
+        Err(profiles::Error::new(ProfileErrorCode::CrossProfile, reason).into())
     }
 
     /// Takes a tile off its desktop. A session that a terminal tile showed goes on without one.
@@ -637,7 +638,7 @@ impl Daemon {
             .find(|pane| pane.pane_id == tile_id);
         let Some(tile) = tile else {
             let reason = format!("desktop {desktop_id} has no terminal tile {tile_id}");
-            return Err(refused(Code::NotFound, reason));
+            return Err(refused(ProfileErrorCode::NotFound, reason));
         };
         if self.keeps_routine_chat(&tile.session_id).await {
             let desktop = self.remove_tile(&store, desktop_id, tile_id).await?;

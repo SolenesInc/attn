@@ -9,14 +9,15 @@ use attn_foundation::launchmodel::ModelChoice;
 use attn_foundation::protocol::AGENT_SHELL;
 use attn_foundation::who::Party;
 use attn_garden::garden::Execution;
-use attn_garden::profiles::{Code, Profile};
+use attn_garden::profiles::Profile;
 use attn_git::checkout::{Admission, Target};
 use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_harness::harness::{Kind, Request};
 use attn_protocol::{
     AgentCatalogMessage, AgentCatalogResult, CreateWorktreeFromBranchMessage,
     CreateWorktreeMessage, DelegateResult, DelegateWorktreeRequest, DelegationWorktreeOwner,
-    HarnessModel, Session, SessionID, SessionPlacement, SpawnSessionMessage, WorktreeCreation,
+    HarnessModel, ProfileErrorCode, Session, SessionID, SessionPlacement, SpawnSessionMessage,
+    WorktreeCreation,
 };
 use attn_rt::golang::text::{equal_fold, to_lower};
 use attn_rt::golang::{filepath, quote};
@@ -244,7 +245,7 @@ impl Daemon {
             .await
         {
             Ok(desktop) => desktop,
-            Err(err) if err.is(StoreKind::Profile(Code::NotFound)) => return Ok(false),
+            Err(err) if err.is(StoreKind::Profile(ProfileErrorCode::NotFound)) => return Ok(false),
             Err(err) => {
                 let name = quote(name);
                 return Err(format!("read desktop {id} to check the name {name}: {err}").into());

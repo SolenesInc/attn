@@ -1132,7 +1132,7 @@ fn the_newest_failed_run_ends_on_a_card_and_an_earlier_or_a_stopped_one_on_a_lin
     let said =
         |id: &str, entry: i64| json!({"_tag": "user", "id": id, "entry": entry, "text": "Go on"});
     let session = Session {
-        failure: Some("agent_exited".into()),
+        failure: Some(attn_protocol::ChatFailureKind::AgentExited),
         ..chat_session(None)
     };
     let mut world = start_as(Daemon::scripted(), session);
@@ -1179,7 +1179,7 @@ fn a_start_that_a_signed_out_agent_refused_says_who_is_signed_out() {
     let refused = json!({"_tag": "end", "id": "e2", "entry": 2, "outcome": "failed", "notStarted": true, "harness": "opencode",
         "failure": failure("signed_out", "The agent is signed out.", "Authentication required")});
     let session = Session {
-        failure: Some("signed_out".into()),
+        failure: Some(attn_protocol::ChatFailureKind::SignedOut),
         ..chat_session(None)
     };
     let mut world = start_as(Daemon::scripted(), session);
@@ -1204,7 +1204,7 @@ fn failed_starts_that_the_chat_went_on_from_are_lines_that_open_to_their_errors(
     };
     let part = |id: &str, part: &str| Target::key(format!("tile.c.chat.failed.{id}.{part}"));
     let session = Session {
-        failure: Some("not_started".into()),
+        failure: Some(attn_protocol::ChatFailureKind::NotStarted),
         ..chat_session(None)
     };
     let mut world = start_as(Daemon::scripted(), session);

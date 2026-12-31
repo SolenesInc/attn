@@ -74,7 +74,7 @@ fn send(
     let sent = id.clone();
     let file = Chunked {
         owner: AttachmentOwner {
-            kind: "module".into(),
+            kind: attn_protocol::AttachmentOwnerKind::Module,
             id: module,
         },
         id,

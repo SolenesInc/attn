@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use attn_foundation::protocol::parse_duration;
-use attn_protocol::{AskChoice, AskDefault, AskNumberSpec, AskQuestion, AskWhen};
+use attn_protocol::{AskChoice, AskDefault, AskNumberSpec, AskQuestion, AskQuestionKind, AskWhen};
 use attn_rt::gojson::{positional, scientific};
 use attn_rt::golang::quote;
 use attn_rt::golang::text::equal_fold;
@@ -11,24 +11,18 @@ use super::{Block, Fence, LineError, is_directive, stray_directive};
 
 pub const MAX_CHOICES: usize = 20;
 
-const ONE: &str = "one";
-const ANY: &str = "any";
-const TEXT: &str = "text";
-const FILE: &str = "file";
-const NUMBER: &str = "number";
-
 const EQ: &str = "eq";
 const NEQ: &str = "neq";
 
 /// The kind, whether it takes whole numbers only, and the key.
-pub fn parse_question_opener(opener: &str) -> Option<(&'static str, bool, &str)> {
+pub fn parse_question_opener(opener: &str) -> Option<(AskQuestionKind, bool, &str)> {
     let (head, tail) = split_first_space(opener);
     let kind = match head {
-        ":::question" => ONE,
-        ":::question-multi" => ANY,
-        ":::question-text" => TEXT,
-        ":::question-file" => FILE,
-        ":::question-int" | ":::question-number" => NUMBER,
+        ":::question" => AskQuestionKind::One,
+        ":::question-multi" => AskQuestionKind::Any,
+        ":::question-text" => AskQuestionKind::Text,
+        ":::question-file" => AskQuestionKind::File,
+        ":::question-int" | ":::question-number" => AskQuestionKind::Number,
         _ => return None,
     };
     Some((kind, head == ":::question-int", tail.trim()))
@@ -147,7 +141,7 @@ pub fn question(
     let (kind, integer, _) = parse_question_opener(&part.opener).unwrap_or_default();
     let (opener_head, _) = split_first_space(&part.opener);
     let mut question = AskQuestion {
-        kind: kind.to_owned(),
+        kind,
         ..AskQuestion::default()
     };
 
@@ -243,23 +237,23 @@ pub fn question(
         return refuse("question block has no question".to_owned());
     }
     let no_choices = question.choices.is_empty();
-    if question.kind == ONE && no_choices {
-        question.kind = TEXT.to_owned();
+    if question.kind == AskQuestionKind::One && no_choices {
+        question.kind = AskQuestionKind::Text;
     }
-    match question.kind.as_str() {
-        TEXT if !no_choices => {
+    match question.kind {
+        AskQuestionKind::Text if !no_choices => {
             return refuse(":::question-text takes no choices".to_owned());
         }
-        FILE if strict && !no_choices => {
+        AskQuestionKind::File if strict && !no_choices => {
             return refuse(":::question-file takes no choices".to_owned());
         }
-        FILE if strict && recommended.is_some() => {
+        AskQuestionKind::File if strict && recommended.is_some() => {
             return refuse(":::question-file takes no Recommended:".to_owned());
         }
-        NUMBER if !no_choices => {
+        AskQuestionKind::Number if !no_choices => {
             return refuse(format!("{opener_head} takes no choices"));
         }
-        ANY if no_choices => {
+        AskQuestionKind::Any if no_choices => {
             return refuse(":::question-multi needs choices".to_owned());
         }
         _ => {}
@@ -269,16 +263,18 @@ pub fn question(
     parse_when_lines(&mut question, when_lines, rules, &mut in_context)?;
 
     if let Some(recommended) = recommended {
-        match question.kind.as_str() {
-            TEXT => question.recommended = Some(recommended.value),
-            NUMBER => match validate_number_answer(question.number.as_ref(), &recommended.value) {
-                Ok(value) => question.recommended = Some(format_number(value)),
-                Err(err) if strict => {
-                    let message = format!("Recommended: {err}");
-                    return Err(LineError::new(recommended.line, message));
+        match question.kind {
+            AskQuestionKind::Text => question.recommended = Some(recommended.value),
+            AskQuestionKind::Number => {
+                match validate_number_answer(question.number.as_ref(), &recommended.value) {
+                    Ok(value) => question.recommended = Some(format_number(value)),
+                    Err(err) if strict => {
+                        let message = format!("Recommended: {err}");
+                        return Err(LineError::new(recommended.line, message));
+                    }
+                    Err(_) => in_context[recommended.offset] = true,
                 }
-                Err(_) => in_context[recommended.offset] = true,
-            },
+            }
             _ => {
                 let Some(label) = choice_label(&question.choices, &recommended.value) else {
                     let named = quote(&recommended.value);
@@ -352,7 +348,7 @@ fn parse_number_bounds(
         let Some(directive) = directive else {
             continue;
         };
-        let parsed = if question.kind == NUMBER {
+        let parsed = if question.kind == AskQuestionKind::Number {
             parse_bound(name, &directive.value, integer)
         } else {
             Err(format!(
@@ -378,7 +374,7 @@ fn parse_number_bounds(
         in_context[max_line.offset] = true;
         (min, max) = (None, None);
     }
-    let whole = question.kind == NUMBER && integer;
+    let whole = question.kind == AskQuestionKind::Number && integer;
     if whole || min.is_some() || max.is_some() {
         question.number = Some(AskNumberSpec {
             integer: whole.then_some(true),
@@ -502,7 +498,9 @@ fn validate_when_target(
             "When: {key} references the question on line {line}, which comes later; move this question after it or reference an earlier choice question"
         ));
     }
-    let offers_choices = |question: &AskQuestion| matches!(question.kind.as_str(), ONE | ANY);
+    let offers_choices = |question: &AskQuestion| {
+        matches!(question.kind, AskQuestionKind::One | AskQuestionKind::Any)
+    };
     let earlier = rules.earlier.iter().map(|earlier| &earlier.question);
     let Some(target) = earlier.clone().rfind(|question| question.key == when.key) else {
         let choices: Vec<&str> = earlier
@@ -547,7 +545,7 @@ fn validate_when_target(
             ));
         }
         let both_equal = old.op == EQ && when.op == EQ;
-        if target.kind == ONE && both_equal && old.value != when.value {
+        if target.kind == AskQuestionKind::One && both_equal && old.value != when.value {
             return Err(format!(
                 "When: {} contradicts When: {} on line {line} because {key} only allows one choice",
                 shown(&when),
@@ -567,7 +565,7 @@ fn when_op_symbol(op: &str) -> &'static str {
 }
 
 fn parse_default(question: &AskQuestion, line: &str) -> Result<(AskDefault, Duration), String> {
-    if question.kind != ONE {
+    if question.kind != AskQuestionKind::One {
         return Err(
             "Default: goes in a :::question with choices, where the user picks one".to_owned(),
         );

@@ -5,9 +5,9 @@ use std::time::Duration;
 use attn_foundation::setting::Setting;
 use attn_foundation::{buildinfo, config, setting};
 use attn_links::selfupdate::{Facts, Install, Kind, Line, find_latest, is_newer};
-use attn_protocol::{Response, UpdateStatus};
+use attn_protocol::{NotificationSeverity, Response, UpdateStatus};
 use attn_rt::golang::rfc3339;
-use attn_store::{NotificationAction, NotificationRecord, NotificationSeverity};
+use attn_store::{NotificationAction, NotificationRecord};
 
 use crate::prelude::*;
 use crate::update_run::START_UPDATE;

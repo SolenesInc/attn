@@ -877,8 +877,14 @@ impl Daemon {
                 }
             }
             if api >= FAILURE_API {
-                out.failure = session.failure.clone();
-                out.pick_failure = session.pick_failure.clone();
+                out.failure = session
+                    .failure
+                    .as_ref()
+                    .map(|kind| kind.as_str().to_owned());
+                out.pick_failure = session
+                    .pick_failure
+                    .as_ref()
+                    .map(|kind| kind.as_str().to_owned());
             }
             let bot = bots.remove(id);
             if api >= BOT_ROWS_API

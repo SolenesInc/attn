@@ -691,12 +691,12 @@ pub(crate) fn machine_tag(
     let reach_word = match host {
         None if machines.on_app_machine(None) => "local".to_owned(),
         None => "reachable".to_owned(),
-        Some(h) => {
-            outpost(outposts, h).map_or_else(|| "unreachable".to_owned(), |o| o.reach.clone())
-        }
+        Some(h) => outpost(outposts, h)
+            .map_or_else(|| "unreachable".to_owned(), |o| o.reach.as_str().to_owned()),
     };
     let name = machine_name(machines, host);
-    let shown = host.map(|h| outpost(outposts, h).map_or("lost", |o| o.state.as_str()));
+    let shown =
+        host.map(|h| outpost(outposts, h).map_or(&attn_protocol::OutpostState::Lost, |o| &o.state));
     Inline::joined()
         .key(key)
         .label(name.clone())
@@ -706,11 +706,17 @@ pub(crate) fn machine_tag(
         .child(quiet(name, t).truncate().shrink().min_w(0.0))
 }
 
-fn machine_dot(state: Option<&str>, t: &Tokens) -> El {
+fn machine_dot(state: Option<&attn_protocol::OutpostState>, t: &Tokens) -> El {
     match state {
-        Some("connected") => dot(t.success, DotShape::Filled, DotSize::Small),
-        Some("stalled") => dot(t.warning, DotShape::Filled, DotSize::Small),
-        Some("lost" | "refused") => dot(t.error, DotShape::Filled, DotSize::Small),
+        Some(attn_protocol::OutpostState::Connected) => {
+            dot(t.success, DotShape::Filled, DotSize::Small)
+        }
+        Some(attn_protocol::OutpostState::Stalled) => {
+            dot(t.warning, DotShape::Filled, DotSize::Small)
+        }
+        Some(attn_protocol::OutpostState::Lost | attn_protocol::OutpostState::Refused) => {
+            dot(t.error, DotShape::Filled, DotSize::Small)
+        }
         _ => dot(t.text_tertiary, DotShape::Hollow, DotSize::Small),
     }
 }
@@ -780,9 +786,11 @@ fn location_row(
     });
     let reach = host.map(|h| outpost(outposts, h).map(|o| o.reach.clone()));
     let unreachable = r.kind != Kind::Machine
-        && reach
-            .as_ref()
-            .is_some_and(|reach| reach.as_deref().is_none_or(|r| r == "unreachable"));
+        && reach.as_ref().is_some_and(|reach| {
+            reach
+                .as_ref()
+                .is_none_or(|r| *r == attn_protocol::OutpostReach::Unreachable)
+        });
     let age = r
         .last_seen
         .as_deref()

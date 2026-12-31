@@ -15,7 +15,7 @@ fn rests(session: &Session) -> bool {
 }
 
 fn rests_on_a_storage_failure(session: &Session) -> bool {
-    rests(session) && session.failure.as_deref() == Some("storage_failed")
+    rests(session) && session.failure == Some(attn_protocol::ChatFailureKind::StorageFailed)
 }
 
 fn rests_well(session: &Session) -> bool {

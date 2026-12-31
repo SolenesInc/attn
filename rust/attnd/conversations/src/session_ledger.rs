@@ -513,7 +513,7 @@ fn refused_ledger(err: LedgerRefusal) -> Response {
     Response {
         error: Some(err.text()),
         error_code: invalid.then(|| REFUSAL_INVALID_INPUT.into()),
-        refusal: invalid.then(|| REFUSAL_INVALID_INPUT.into()),
+        refusal: invalid.then_some(attn_protocol::Refusal::InvalidInput),
         ..Response::default()
     }
 }

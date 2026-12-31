@@ -4,7 +4,7 @@ mod home;
 use std::collections::HashSet;
 use std::fmt;
 
-use attn_protocol::SessionID;
+use attn_protocol::{ProfileErrorCode, SessionID};
 use attn_rt::golang::quote;
 
 use crate::layouttree::{self, Node};
@@ -89,58 +89,21 @@ pub struct Placement {
     pub pane_id: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Code {
-    Invalid,
-    LastDesktop,
-    NotFound,
-    StaleRevision,
-    NameTaken,
-    SlotTaken,
-    LastProfile,
-    ProfileDeleted,
-    CrossProfile,
-    AlreadyPlaced,
-    SessionClosed,
-    Unavailable,
-    Internal,
-}
-
-impl Code {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Code::Invalid => "invalid",
-            Code::LastDesktop => "last_desktop",
-            Code::NotFound => "not_found",
-            Code::StaleRevision => "stale_revision",
-            Code::NameTaken => "name_taken",
-            Code::SlotTaken => "slot_taken",
-            Code::LastProfile => "last_profile",
-            Code::ProfileDeleted => "profile_deleted",
-            Code::CrossProfile => "cross_profile",
-            Code::AlreadyPlaced => "already_placed",
-            Code::SessionClosed => "session_closed",
-            Code::Unavailable => "unavailable",
-            Code::Internal => "internal",
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Error {
-    pub code: Code,
+    pub code: ProfileErrorCode,
     pub message: String,
 }
 
 impl Error {
-    pub fn new(code: Code, message: impl Into<String>) -> Error {
+    pub fn new(code: ProfileErrorCode, message: impl Into<String>) -> Error {
         let message = message.into();
         Error { code, message }
     }
 
     pub fn stale(entity: &str, id: &str, expected: i64, current: i64) -> Error {
         Error::new(
-            Code::StaleRevision,
+            ProfileErrorCode::StaleRevision,
             format!(
                 "{entity} {id} is at revision {current}, the edit was made against revision {expected}; re-read and retry"
             ),
@@ -148,7 +111,7 @@ impl Error {
     }
 
     pub fn is_not_found(&self) -> bool {
-        self.code == Code::NotFound
+        self.code == ProfileErrorCode::NotFound
     }
 }
 
@@ -162,7 +125,10 @@ impl std::error::Error for Error {}
 
 pub fn validate_name<'a>(entity: &str, name: &'a str) -> Result<&'a str, Error> {
     match name.trim() {
-        "" => Err(Error::new(Code::Invalid, format!("{entity} name is empty"))),
+        "" => Err(Error::new(
+            ProfileErrorCode::Invalid,
+            format!("{entity} name is empty"),
+        )),
         trimmed => Ok(trimmed),
     }
 }
@@ -172,7 +138,7 @@ pub fn validate_shortcut_slot(slot: i64) -> Result<(), Error> {
         return Ok(());
     }
     Err(Error::new(
-        Code::Invalid,
+        ProfileErrorCode::Invalid,
         format!("shortcut slot {slot} is outside {FIRST_SHORTCUT_SLOT}-{LAST_SHORTCUT_SLOT}"),
     ))
 }
@@ -252,7 +218,10 @@ fn check_pane_rows(desktop: &Desktop, in_tree: &[String]) -> Result<(), Error> {
 }
 
 fn invalid(desktop: &Desktop, reason: impl fmt::Display) -> Error {
-    Error::new(Code::Invalid, format!("desktop {}: {reason}", desktop.id))
+    Error::new(
+        ProfileErrorCode::Invalid,
+        format!("desktop {}: {reason}", desktop.id),
+    )
 }
 
 fn check_active_leaf(desktop: &Desktop) -> Result<(), Error> {

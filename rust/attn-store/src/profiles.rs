@@ -13,8 +13,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::SystemTime;
 
-use attn_garden::profiles::{self, Code, Desktop, FIRST_SHORTCUT_SLOT, Profile};
-use attn_protocol::LeafMoved;
+use attn_garden::profiles::{self, Desktop, FIRST_SHORTCUT_SLOT, Profile};
+use attn_protocol::{LeafMoved, ProfileErrorCode};
 use attn_rt::bus::Event;
 use attn_rt::golang::{self, quote};
 use parking_lot::Mutex;
@@ -154,7 +154,7 @@ pub(crate) struct Arranging<'a> {
     pub store: &'a Shared,
 }
 
-pub(crate) fn refused(code: Code, reason: impl Into<String>) -> StoreError {
+pub(crate) fn refused(code: ProfileErrorCode, reason: impl Into<String>) -> StoreError {
     StoreError::of(Kind::Profile(code), reason)
 }
 
@@ -268,7 +268,7 @@ fn ensure_live_profile_name_free(tx: &Connection, name: &str, except_id: &str) -
     };
     let (name, holder_name) = (quote(name), quote(&holder_name));
     Err(refused(
-        Code::NameTaken,
+        ProfileErrorCode::NameTaken,
         format!(
             "profile name {name} is already used by profile {holder_name} ({holder}); names ignore case"
         ),
@@ -340,7 +340,7 @@ impl Store {
             let mut found = rows::profiles(at.tx, " WHERE deleted_at = ''", order)?;
             found
                 .pop()
-                .ok_or_else(|| refused(Code::NotFound, "no profile exists"))
+                .ok_or_else(|| refused(ProfileErrorCode::NotFound, "no profile exists"))
         };
         self.0.profiles_read(read).await
     }

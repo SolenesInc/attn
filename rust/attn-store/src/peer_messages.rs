@@ -41,10 +41,10 @@ fn scan_record(row: &Row) -> Result<PeerRecord> {
         sender,
         body: row.get(2)?,
         created_at: row.get(3)?,
-        turn: row.get(4)?,
+        turn: attn_protocol::PeerTurn::from_wire(row.get::<String>(4)?),
         as_user: row.get(5)?,
     };
-    let delivered_as = row.get(6)?;
+    let delivered_as = attn_protocol::PeerTurn::from_wire(row.get::<String>(6)?);
     let turn_lapse = row.get(7)?;
     let address: String = row.get(8)?;
     let (notified_at, read_at) = (row.get(9)?, row.get(10)?);
@@ -79,10 +79,10 @@ fn record_of(conn: &Connection, id: &str) -> Result<PeerRecord> {
     read().doing(|| "read peer message")?.ok_or_else(not_found)
 }
 
-pub(crate) fn deliver_peer_as(conn: &Connection, items: &[String], turn: &str) -> Result<()> {
+pub(crate) fn deliver_peer_as(conn: &Connection, items: &[String], turn: &PeerTurn) -> Result<()> {
     conn.exec(
         "UPDATE peer_messages SET delivered_as=? WHERE id IN (SELECT source_id FROM inbox_items WHERE kind=? AND id IN (SELECT value FROM json_each(?)))",
-        [turn, PEER_MESSAGE, &items_json(items)],
+        [turn.as_str(), PEER_MESSAGE, &items_json(items)],
     )?;
     Ok(())
 }
@@ -210,7 +210,7 @@ impl Store {
                 })?;
                 tx.exec(
                     "INSERT INTO peer_messages(id,sender,body,created_at,turn,as_user) VALUES(?,?,?,?,?,?)",
-                    params![message.id, sender, message.body, golang::sortable(at), message.turn, message.as_user],
+                    params![message.id, sender, message.body, golang::sortable(at), message.turn.as_str(), message.as_user],
                 )?;
                 let item = Item {
                     id: message.id.clone(),

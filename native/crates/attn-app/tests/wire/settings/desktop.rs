@@ -276,8 +276,8 @@ fn with_the_home_on_another_machine_the_folder_chooser_asks_only_the_home_even_f
             id: "box".into(),
             name: "box".into(),
             destination: "box:2200".into(),
-            state: "connected".into(),
-            reach: "reachable".into(),
+            state: attn_protocol::OutpostState::Connected,
+            reach: attn_protocol::OutpostReach::Reachable,
             state_since: "2026-05-16T16:00:00Z".into(),
             ..attn_protocol::OutpostInfo::default()
         }],

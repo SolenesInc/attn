@@ -51,8 +51,8 @@ fn studio(reach: &str, state: &str) -> OutpostInfo {
         id: "studio".into(),
         name: "Studio".into(),
         destination: "studio:2200".into(),
-        reach: reach.into(),
-        state: state.into(),
+        reach: attn_protocol::OutpostReach::from_wire(reach),
+        state: attn_protocol::OutpostState::from_wire(state),
         ..OutpostInfo::default()
     }
 }

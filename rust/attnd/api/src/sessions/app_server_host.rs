@@ -33,7 +33,7 @@ use attn_rt::bus::Event;
 use attn_rt::socket::listen_atomically;
 use attn_rt::{CancelCtx, Clock, Lifetime as Life};
 use attn_session_monitor::Origin;
-use attn_store::{NotificationAction, NotificationRecord, NotificationSeverity};
+use attn_store::{NotificationAction, NotificationRecord, normalize_notification_severity};
 use attn_terminals::pty;
 use attn_terminals::ptybackend::SpawnOptions;
 use futures_util::future::BoxFuture;
@@ -849,7 +849,7 @@ impl HostNotifications for AdapterHost {
             let record = NotificationRecord {
                 id: notification.id,
                 kind: notification.kind,
-                severity: NotificationSeverity::normalize(&notification.severity),
+                severity: normalize_notification_severity(&notification.severity),
                 title: notification.title,
                 body: notification.body,
                 trigger: notification.trigger,

@@ -30,7 +30,7 @@ use attn_modules::modules::{
 };
 use attn_protocol::{
     ModuleFilesResult, ModuleProgramListing, ModuleProgramSetMessage, ModuleProgramSetResultEvent,
-    ModuleProgramsEvent, ModuleProgramsResult, ModuleScreenProgram,
+    ModuleProgramsEvent, ModuleProgramsResult, ModuleScreenProgram, NotificationSeverity,
 };
 use attn_rt::files::Fs;
 use attn_rt::gojson::Raw;
@@ -40,7 +40,7 @@ use attn_rt::receive::{Beside, From, Recovery, Rules, own_view};
 use attn_rt::{
     BoxFuture, CancelCtx, Clock, CtxError, Lifetime, files, gojson, golang, pausepoint, process,
 };
-use attn_store::{NotificationRecord, NotificationSeverity};
+use attn_store::NotificationRecord;
 use parking_lot::Mutex;
 use serde::{Deserialize, Deserializer, Serialize};
 use tokio::io::{AsyncBufReadExt, BufReader};

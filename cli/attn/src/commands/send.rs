@@ -8,7 +8,7 @@ use crate::paths::{base, os_error_text};
 use attn::go::flag::{Flag, FlagDefault, FlagSet, Value};
 use attn::go::quote::quote;
 use attn::go::tabwriter;
-use attn_protocol::go_values::{ATTACHMENT_OWNER_QUICK_CAPTURE, QUICK_CAPTURE_MAILBOX_SESSION};
+use attn_protocol::go_values::QUICK_CAPTURE_MAILBOX_SESSION;
 use attn_protocol::session_id::short;
 use attn_protocol::{
     AttachmentDiscardMessage, AttachmentOwner, AttachmentPutMessage, AttachmentResult,
@@ -313,7 +313,7 @@ impl Capture<'_> {
             message.profile_id = Some(profile_id.to_string());
             message.sender_token = Some(self.token.clone());
             message.owner = AttachmentOwner {
-                kind: ATTACHMENT_OWNER_QUICK_CAPTURE.to_string(),
+                kind: attn_protocol::AttachmentOwnerKind::QuickCapture,
                 id: capture_id.to_string(),
             };
             message.attachment_id = id.to_string();

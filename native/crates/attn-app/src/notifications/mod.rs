@@ -66,10 +66,11 @@ pub(crate) enum Severity {
 
 impl Severity {
     fn of(n: &Notification) -> Severity {
-        match n.severity.as_str() {
-            "critical" => Severity::Critical,
-            "warning" => Severity::Warning,
-            _ => Severity::Info,
+        match n.severity {
+            attn_protocol::NotificationSeverity::Critical => Severity::Critical,
+            attn_protocol::NotificationSeverity::Warning => Severity::Warning,
+            attn_protocol::NotificationSeverity::Info
+            | attn_protocol::NotificationSeverity::Unrecognized(_) => Severity::Info,
         }
     }
 

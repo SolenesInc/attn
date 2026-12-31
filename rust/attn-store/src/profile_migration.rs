@@ -4,7 +4,8 @@ use attn_foundation::rankkey;
 use attn_garden::profilemigration::{
     self, GroupState, Manifest, Outcome, PHASE_COMPLETE, PHASE_PLACEMENT_REQUIRED, Plan,
 };
-use attn_garden::profiles::{Code, Desktop, MigrationState, Profile};
+use attn_garden::profiles::{Desktop, MigrationState, Profile};
+use attn_protocol::ProfileErrorCode;
 use attn_rt::golang::quote;
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -53,7 +54,7 @@ fn load_profile_migration(tx: &Connection) -> Result<ProfileMigration> {
     );
     let Some(state) = state.optional()? else {
         let reason = "no workspace conversion is recorded in this database";
-        return Err(refused(Code::NotFound, reason));
+        return Err(refused(ProfileErrorCode::NotFound, reason));
     };
     let manifest = profilemigration::decode_manifest(&state.imported_groups)?;
     let mut view = ProfileMigration {
@@ -164,7 +165,7 @@ pub(crate) fn ensure_no_pending_migration(tx: &Connection, profile: &Profile) ->
             "profile {} holds the workspace migration that is still waiting for placement; finish the migration before deleting it",
             quote(&profile.name)
         );
-        return Err(refused(Code::Invalid, reason));
+        return Err(refused(ProfileErrorCode::Invalid, reason));
     }
     Ok(())
 }

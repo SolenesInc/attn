@@ -11,11 +11,12 @@ use attn_foundation::protocol::RefusedError;
 use attn_foundation::setting::ASKS_ENABLED;
 use attn_foundation::who::Address;
 use attn_garden::inbox::Message;
-use attn_garden::profiles::Code;
 use attn_protocol::go_values::{
     ASK_MAX_MARKDOWN_BYTES, REFUSAL_INVALID_INPUT, REFUSAL_WRONG_STATE,
 };
-use attn_protocol::{AskAmendMessage, AskOpenMessage, AskThread, Response, Session};
+use attn_protocol::{
+    AskAmendMessage, AskOpenMessage, AskThread, ProfileErrorCode, Response, Session,
+};
 use attn_rt::bus::Event;
 use attn_rt::golang::rfc3339_nano;
 use attn_rt::pausepoint;
@@ -262,7 +263,9 @@ impl Daemon {
                     ..AskThread::default()
                 }));
             }
-            Err(err) if err.is(Kind::Profile(Code::CrossProfile)) => return not_reached(),
+            Err(err) if err.is(Kind::Profile(ProfileErrorCode::CrossProfile)) => {
+                return not_reached();
+            }
             stored => stored?,
         };
         let earlier = self.read_ask(stored).await?;

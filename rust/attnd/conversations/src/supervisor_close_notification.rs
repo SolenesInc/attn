@@ -1,5 +1,5 @@
-use attn_protocol::SessionLedgerEntry;
-use attn_store::{NotificationAction, NotificationRecord, NotificationSeverity};
+use attn_protocol::{NotificationSeverity, SessionLedgerEntry};
+use attn_store::{NotificationAction, NotificationRecord};
 
 use crate::prelude::*;
 use attnd_base::daemon::facts::{NOTIFICATION_CREATED, NOTIFICATION_READ};

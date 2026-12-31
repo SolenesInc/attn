@@ -183,7 +183,7 @@ fn wheel(world: &mut World, dy: f32) {
 fn failed_session(kind: &str) -> Session {
     Session {
         state: "idle".into(),
-        failure: Some(kind.into()),
+        failure: Some(attn_protocol::ChatFailureKind::from_wire(kind)),
         ..chat_session(None)
     }
 }
@@ -1562,7 +1562,7 @@ fn pick_failure_shows_bar_marks_sidebar_dismisses_with_pick_target_and_stays_at_
     ] {
         let mut session = chat_session(None);
         session.state = "idle".into();
-        session.pick_failure = Some(kind.into());
+        session.pick_failure = Some(attn_protocol::ChatFailureKind::from_wire(kind));
         let mut world = start_as(with_two_providers("ready"), session);
         let mut state = on_north();
         state["pick_failure"] = failure(kind, "", "provider rejected pick");
@@ -1605,7 +1605,7 @@ fn pick_failure_shows_bar_marks_sidebar_dismisses_with_pick_target_and_stays_at_
 #[test]
 fn pick_failure_stands_beside_run_failure_card_and_working_chat_with_esc_priority() {
     let mut session = failed_session("context_full");
-    session.pick_failure = Some("switch_failed".into());
+    session.pick_failure = Some(attn_protocol::ChatFailureKind::SwitchFailed);
     let mut world = start_as(with_two_providers("ready"), session);
     let end = ended(told(
         "context_full",

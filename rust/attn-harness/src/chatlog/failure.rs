@@ -1,6 +1,6 @@
 use std::fmt;
 
-use attn_protocol::ChatFailure;
+use attn_protocol::{ChatFailure, ChatFailureKind};
 use attn_rt::gojson::is_default;
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -215,7 +215,7 @@ impl Failure {
 
     /// The failure that another daemon sent.
     pub fn of_wire(sent: ChatFailure) -> Failure {
-        let kind = FailureKind::read(&sent.kind).unwrap_or(FailureKind::Unknown);
+        let kind = FailureKind::read(sent.kind.as_str()).unwrap_or(FailureKind::Unknown);
         let details = sent.details.unwrap_or_default();
         let no_model = infer_no_model(kind, &details, sent.no_model);
         Failure {
@@ -232,7 +232,7 @@ impl Failure {
     pub fn wire(&self) -> ChatFailure {
         let filled = |text: &String| Some(text.clone()).filter(|text| !text.is_empty());
         ChatFailure {
-            kind: self.kind.as_str().into(),
+            kind: ChatFailureKind::from_wire(self.kind.as_str()),
             text: self.kind.sentence().into(),
             details: filled(&self.details),
             steps: (self.kind.steps().iter())
@@ -282,7 +282,7 @@ mod tests {
         assert!(reworded.no_model);
 
         let wire_legacy = Failure::of_wire(ChatFailure {
-            kind: "model_not_offered".into(),
+            kind: ChatFailureKind::ModelNotOffered,
             text: String::new(),
             details: Some(CHOOSE_MODEL.into()),
             steps: Vec::new(),
@@ -295,7 +295,7 @@ mod tests {
         assert!(wire_legacy.no_model);
 
         let wire_reworded = Failure::of_wire(ChatFailure {
-            kind: "model_not_offered".into(),
+            kind: ChatFailureKind::ModelNotOffered,
             text: String::new(),
             details: Some("Pick any model".into()),
             steps: Vec::new(),

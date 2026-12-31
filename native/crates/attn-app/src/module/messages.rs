@@ -95,7 +95,7 @@ fn attach(state: &mut State, message: Message, png: Arc<[u8]>, outcome: Outcome,
     };
     let file = Chunked {
         owner: AttachmentOwner {
-            kind: "quick_capture".into(),
+            kind: attn_protocol::AttachmentOwnerKind::QuickCapture,
             id: capture,
         },
         id: picture,

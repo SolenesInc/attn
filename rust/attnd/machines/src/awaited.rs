@@ -172,7 +172,7 @@ impl Daemon {
         let home = self.enrollment_status().is_home();
         let dial = self.machines.outposts.dial(&row.id).map(|dial| dial.view());
         match outposts::reach(home, dial.as_ref()) {
-            (Some(session), outposts::REACHABLE) => Ok(session),
+            (Some(session), attn_protocol::OutpostReach::Reachable) => Ok(session),
             _ => Err(outpost_lost(format!(
                 "{} is unreachable; this needs it now",
                 row.name

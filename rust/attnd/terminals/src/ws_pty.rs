@@ -874,7 +874,7 @@ impl Daemon {
             self.logf(&format!("set_terminal_theme: {err}"));
         }
         for outpost in self.outposts_message().await.outposts {
-            if outpost.reach != "reachable" {
+            if outpost.reach != attn_protocol::OutpostReach::Reachable {
                 continue;
             }
             let d = self.clone();

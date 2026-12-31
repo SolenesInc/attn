@@ -565,7 +565,7 @@ pub fn refused(refusal: Refusal) -> Response {
     let mut reply = Response::default();
     if !refusal.arguments {
         reply.error = Some(cli_text(&refusal.message).into_owned());
-        reply.refusal = Some(refusal.code.clone());
+        reply.refusal = Some(attn_protocol::Refusal::from_wire(refusal.code.clone()));
     }
     reply.command_refusal = Some(CommandRefusal {
         code: refusal.code,

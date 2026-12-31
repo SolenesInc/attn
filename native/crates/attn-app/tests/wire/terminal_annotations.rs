@@ -914,12 +914,11 @@ fn an_offline_sessions_marks_stay_and_say_its_machine_is_unreachable_with_no_sen
         id: "studio-id".into(),
         name: "studio".into(),
         state: if reach == "reachable" {
-            "connected"
+            attn_protocol::OutpostState::Connected
         } else {
-            "lost"
-        }
-        .into(),
-        reach: reach.into(),
+            attn_protocol::OutpostState::Lost
+        },
+        reach: attn_protocol::OutpostReach::from_wire(reach),
         ..attn_protocol::OutpostInfo::default()
     };
     let home = Drafts::holding([held("s1", 1, vec![stored_mark("cut-this")], "")]);

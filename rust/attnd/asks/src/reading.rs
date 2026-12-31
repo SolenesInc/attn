@@ -10,7 +10,6 @@ use attn_rt::files;
 use attn_rt::golang::{parse_rfc3339, quote, rfc3339_nano};
 use attn_store::Ask;
 
-use crate::attachments::OF_ASK;
 use crate::prelude::*;
 use attnd_base::asks::reading::{ShownAsk, some_text};
 use attnd_macros::methods;
@@ -92,7 +91,7 @@ impl Daemon {
         };
         if let Some(reply) = &stored.reply {
             let owner = AttachmentOwner {
-                kind: OF_ASK.into(),
+                kind: attn_protocol::AttachmentOwnerKind::Ask,
                 id: stored.id.clone(),
             };
             let files = self.store.owned_attachments(&profile, &owner).await?;

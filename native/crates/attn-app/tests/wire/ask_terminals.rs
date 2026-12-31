@@ -84,8 +84,8 @@ fn far_state() -> InitialStateMessage {
         id: "host-1".into(),
         name: "far".into(),
         destination: "far".into(),
-        state: "connected".into(),
-        reach: "reachable".into(),
+        state: attn_protocol::OutpostState::Connected,
+        reach: attn_protocol::OutpostReach::Reachable,
         ..OutpostInfo::default()
     }]);
     state
@@ -794,8 +794,8 @@ fn cmd_clicking_a_markdown_link_in_an_ask_shell_shows_the_shells_file_in_a_tab()
         id: "mac".into(),
         name: "mac".into(),
         destination: "mac".into(),
-        state: "connected".into(),
-        reach: "reachable".into(),
+        state: attn_protocol::OutpostState::Connected,
+        reach: attn_protocol::OutpostReach::Reachable,
         ..OutpostInfo::default()
     }]);
     let daemon = attn_testkit::Daemon::scripted()

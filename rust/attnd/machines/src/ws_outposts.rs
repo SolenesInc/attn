@@ -5,7 +5,7 @@ use std::sync::Arc;
 use attn_foundation::config;
 use attn_foundation::who::Actor;
 use attn_links::bridge::Pin;
-use attn_protocol::{OutpostInfo, OutpostsUpdatedMessage};
+use attn_protocol::{OutpostInfo, OutpostState, OutpostsUpdatedMessage};
 use attn_rt::bus::Event;
 use attn_rt::pausepoint;
 use attn_store::{Machine, SessionClose};
@@ -23,10 +23,6 @@ use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 use attnd_state::machines::outposts::{DialView, Outposts};
-
-const STATE_CONNECTING: &str = "connecting";
-
-const STATE_LOST: &str = "lost";
 
 fn some(text: &str) -> Option<String> {
     (!text.is_empty()).then(|| text.into())
@@ -58,7 +54,7 @@ pub fn info(known: &Outposts, home: bool, row: &Machine) -> OutpostInfo {
         id: row.id.clone(),
         name: row.name.clone(),
         destination: row.destination.clone(),
-        state: STATE_CONNECTING.into(),
+        state: OutpostState::Connecting,
         state_since: row.added_at.clone(),
         home: some(&row.home),
         projects_directory: some(&row.projects_directory),
@@ -67,14 +63,14 @@ pub fn info(known: &Outposts, home: bool, row: &Machine) -> OutpostInfo {
         daemon_id: some(&row.daemon_id),
         host_key_fingerprint: paired.then(|| pin.fingerprint()),
         update: known.shown_push(&row.id),
-        reach: outposts::reach(home, dial.as_ref()).1.into(),
+        reach: outposts::reach(home, dial.as_ref()).1,
         ..OutpostInfo::default()
     };
     if let Some(view) = dial {
         show(&mut info, view);
     }
     if !home {
-        info.state = STATE_LOST.into();
+        info.state = OutpostState::Lost;
     }
     info
 }
@@ -82,7 +78,7 @@ pub fn info(known: &Outposts, home: bool, row: &Machine) -> OutpostInfo {
 fn show(info: &mut OutpostInfo, view: DialView) {
     info.connectable = view.connectable.then_some(true);
     info.notebook = view.notebook;
-    info.state = view.state.as_str().into();
+    info.state = view.state;
     info.state_since = view.since;
     info.build = some(&view.build);
     info.host_missing = view.host_missing.then_some(true);

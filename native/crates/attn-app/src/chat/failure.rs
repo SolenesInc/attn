@@ -232,7 +232,9 @@ fn failed_end<'a>(facts: &'a Facts, session: &str) -> Option<&'a Row> {
 /// The failure that the chat stands on, which the daemon alone decides.
 pub(super) fn kind_of<'a>(facts: &'a Facts, session: &str) -> Option<&'a str> {
     let held = facts.sessions.iter().find(|s| s.id == session)?;
-    held.failure.as_deref()
+    held.failure
+        .as_ref()
+        .map(attn_protocol::ChatFailureKind::as_str)
 }
 
 /// The failure that the row ends on.

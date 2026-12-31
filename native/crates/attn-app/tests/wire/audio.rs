@@ -279,8 +279,8 @@ fn each_semantic_channel_triggers_on_transition_and_respects_exclusions() {
     let offline_outpost = OutpostInfo {
         id: "box-offline".into(),
         name: "Offline Box".into(),
-        reach: "unreachable".into(),
-        state: "lost".into(),
+        reach: attn_protocol::OutpostReach::Unreachable,
+        state: attn_protocol::OutpostState::Lost,
         ..OutpostInfo::default()
     };
     let mut s_offline = session("s_offline", "working");

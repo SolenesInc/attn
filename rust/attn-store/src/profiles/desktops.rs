@@ -2,7 +2,8 @@ use std::collections::HashMap;
 
 use attn_foundation::rankkey;
 use attn_garden::layouttree;
-use attn_garden::profiles::{self, Code, Desktop, Placement, Profile};
+use attn_garden::profiles::{self, Desktop, Placement, Profile};
+use attn_protocol::ProfileErrorCode;
 use attn_rt::golang::{self, quote};
 
 use super::edits::no_leaf;
@@ -46,7 +47,7 @@ fn neighbour_key(at: &Arranging, desktop: &Desktop, neighbour_id: &str) -> Resul
     }
     if neighbour_id == desktop.id {
         let reason = format!("desktop {neighbour_id} cannot be ordered against itself");
-        return Err(refused(Code::Invalid, reason));
+        return Err(refused(ProfileErrorCode::Invalid, reason));
     }
     let neighbour = load_desktop(at.tx, neighbour_id)?;
     if neighbour.profile_id != desktop.profile_id {
@@ -54,7 +55,7 @@ fn neighbour_key(at: &Arranging, desktop: &Desktop, neighbour_id: &str) -> Resul
             "desktop {neighbour_id} belongs to profile {}, not {}",
             neighbour.profile_id, desktop.profile_id
         );
-        return Err(refused(Code::CrossProfile, reason));
+        return Err(refused(ProfileErrorCode::CrossProfile, reason));
     }
     Ok(neighbour.order_key)
 }
@@ -67,7 +68,7 @@ fn in_order(profile_id: &str, desktops: Vec<Desktop>, ids: &[String]) -> Result<
             desktops.len(),
             ids.len()
         );
-        return Err(refused(Code::Invalid, reason));
+        return Err(refused(ProfileErrorCode::Invalid, reason));
     }
     let desktops = desktops.into_iter();
     let mut remaining: HashMap<String, Desktop> = desktops
@@ -78,7 +79,7 @@ fn in_order(profile_id: &str, desktops: Vec<Desktop>, ids: &[String]) -> Result<
             let reason = format!(
                 "desktop order for profile {profile_id} contains unknown or repeated desktop {id}"
             );
-            refused(Code::Invalid, reason)
+            refused(ProfileErrorCode::Invalid, reason)
         })
     };
     ids.iter().map(take).collect()
@@ -211,7 +212,7 @@ impl Store {
                     quote(&previous_id),
                     quote(&next_id)
                 );
-                refused(Code::Invalid, reason)
+                refused(ProfileErrorCode::Invalid, reason)
             })?;
             Ok(())
         };
@@ -240,7 +241,7 @@ impl Store {
             let desktops = at.store.listed_desktops(desktops);
             if desktops.len() == 1 {
                 let reason = format!("Cannot close the only desktop in profile {}", profile.name);
-                return Err(refused(Code::LastDesktop, reason));
+                return Err(refused(ProfileErrorCode::LastDesktop, reason));
             }
             if profile.current_desktop_id == id
                 && let Some(position) = desktops.iter().position(|desktop| desktop.id == id)
@@ -272,10 +273,10 @@ impl Store {
                     "desktop {desktop_id} belongs to profile {}, not {profile_id}",
                     desktop.profile_id
                 );
-                return Err(refused(Code::CrossProfile, reason));
+                return Err(refused(ProfileErrorCode::CrossProfile, reason));
             }
             if at.store.unlisted_home(&desktop) {
-                return Err(refused(Code::Invalid, HOME_UNLISTED));
+                return Err(refused(ProfileErrorCode::Invalid, HOME_UNLISTED));
             }
             make_current(at, &mut profile, &desktop_id)?;
             Ok(profile)
@@ -313,13 +314,13 @@ impl Store {
         let show = move |at: &Arranging| {
             if desktop_id.is_empty() || leaf_id.is_empty() {
                 return Err(refused(
-                    Code::Invalid,
+                    ProfileErrorCode::Invalid,
                     "showing a leaf needs desktop_id and leaf_id",
                 ));
             }
             let desktop = load_desktop(at.tx, &desktop_id)?;
             if at.store.unlisted_home(&desktop) {
-                return Err(refused(Code::Invalid, HOME_UNLISTED));
+                return Err(refused(ProfileErrorCode::Invalid, HOME_UNLISTED));
             }
             let profile = load_live_profile(at.tx, &desktop.profile_id)?;
             let (profile, desktop) = show_leaf(at, profile, desktop, &leaf_id)?;
@@ -337,12 +338,15 @@ impl Store {
         let session_id = session_id.trim().to_string();
         let show = move |at: &Arranging| {
             if session_id.is_empty() {
-                return Err(refused(Code::Invalid, "showing a session needs session_id"));
+                return Err(refused(
+                    ProfileErrorCode::Invalid,
+                    "showing a session needs session_id",
+                ));
             }
             let profile_id = open_session_profile_id(at.tx, &session_id)?;
             if profile_id.is_empty() {
                 let reason = format!("session {session_id} belongs to no profile yet");
-                return Err(refused(Code::NotFound, reason));
+                return Err(refused(ProfileErrorCode::NotFound, reason));
             }
             let profile = load_live_profile(at.tx, &profile_id)?;
             let tiles = session_tiles(at.tx, &session_id)?;

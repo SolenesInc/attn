@@ -3,8 +3,9 @@ use std::time::SystemTime;
 
 use attn_garden::layouttree::{self, DEFAULT_SPLIT_RATIO, DIRECTION_HORIZONTAL};
 use attn_garden::profiles::{
-    Code, Desktop, PANE_KIND_AGENT, PANE_STATUS_READY, Pane, Placement, Profile,
+    Desktop, PANE_KIND_AGENT, PANE_STATUS_READY, Pane, Placement, Profile,
 };
+use attn_protocol::ProfileErrorCode;
 use attn_rt::golang::{self, quote};
 use rusqlite::{Connection, OptionalExtension};
 
@@ -56,7 +57,7 @@ fn no_anchor(anchor: &str, desktop: &Desktop) -> StoreError {
         quote(anchor),
         desktop.id
     );
-    refused(Code::NotFound, reason)
+    refused(ProfileErrorCode::NotFound, reason)
 }
 
 fn tree_with_pane(
@@ -86,7 +87,7 @@ fn tree_with_pane(
                 desktop.id,
                 layouttree::tile_ids(tree).join(" ")
             );
-            refused(Code::Invalid, reason)
+            refused(ProfileErrorCode::Invalid, reason)
         })?;
         return Ok(docked.target_layout);
     }
@@ -159,7 +160,7 @@ pub(crate) fn load_launch_desktop(
             "desktop {} belongs to profile {}, not profile {}",
             desktop.id, desktop.profile_id, profile.id
         );
-        return Err(refused(Code::CrossProfile, reason));
+        return Err(refused(ProfileErrorCode::CrossProfile, reason));
     }
     Ok(desktop)
 }
@@ -185,7 +186,7 @@ fn place_launched(
     {
         elsewhere(request);
     }
-    let missing = |found: &Result<Desktop>| matches!(found, Err(err) if err.is(Kind::Profile(Code::NotFound)));
+    let missing = |found: &Result<Desktop>| matches!(found, Err(err) if err.is(Kind::Profile(ProfileErrorCode::NotFound)));
     if !request.desktop_id.is_empty() && missing(&found) {
         elsewhere(request);
         found = load_or_create_numbered_desktop(at.tx, at.now, &profile.id, &request.desktop_id)
@@ -319,7 +320,7 @@ fn remove_tile(tx: &Connection, now: &str, desktop_id: &str, tile_id: &str) -> R
     let left = without_leaf(load_desktop(tx, desktop_id)?, tile_id).ok_or_else(|| {
         let reason =
             format!("pane {tile_id} has a row on desktop {desktop_id} but no leaf in its tree");
-        refused(Code::Invalid, reason)
+        refused(ProfileErrorCode::Invalid, reason)
     })?;
     write_arrangement(tx, now, left, &HashMap::new())
 }
@@ -353,14 +354,14 @@ pub(crate) fn open_session_profile_id(tx: &Connection, session_id: &str) -> Resu
         let reason = format!(
             "session {session_id} closed at {closed_at}; closed sessions keep their profile as history"
         );
-        return Err(refused(Code::SessionClosed, reason));
+        return Err(refused(ProfileErrorCode::SessionClosed, reason));
     }
     Ok(profile_id)
 }
 
 fn no_session(session_id: &str) -> StoreError {
     let reason = format!("session {} does not exist", quote(session_id));
-    refused(Code::NotFound, reason)
+    refused(ProfileErrorCode::NotFound, reason)
 }
 
 impl Files<'_> {
