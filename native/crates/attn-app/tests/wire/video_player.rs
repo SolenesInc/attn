@@ -194,8 +194,8 @@ pub(super) mod on_the_mac {
 
     use attn_app::Action;
     use attn_protocol::{
-        Desktop, InitialStateMessage, LeafMoved, OutpostInfo, OutpostsUpdatedMessage, Profile,
-        ProfileArrangementChangedMessage, TileRequestMessage,
+        Desktop, InitialStateMessage, LeafMoved, OutpostInfo, OutpostState, OutpostsUpdatedMessage,
+        Profile, ProfileArrangementChangedMessage, TileRequestMessage,
     };
     use attn_testkit::tree::{pane, row};
 
@@ -348,10 +348,10 @@ pub(super) mod on_the_mac {
 
     #[test]
     fn a_tile_whose_machine_is_away_says_so_and_loads_once_the_machine_is_back() {
-        let machine = |state: &str| OutpostInfo {
+        let machine = |state: OutpostState| OutpostInfo {
             id: "box".into(),
             name: "box".into(),
-            state: state.into(),
+            state,
             ..OutpostInfo::default()
         };
         let mut far = tile();
@@ -359,7 +359,7 @@ pub(super) mod on_the_mac {
         let mut world = markdown::start_with_state(
             row(vec![pane("a"), far]),
             InitialStateMessage {
-                outposts: Some(vec![machine("connecting")]),
+                outposts: Some(vec![machine(OutpostState::Connecting)]),
                 ..InitialStateMessage::new()
             },
         );
@@ -372,7 +372,7 @@ pub(super) mod on_the_mac {
             .daemon
             .on_file_open(|_| Ok(include_bytes!("../fixtures/twenty-seconds.mp4").to_vec()));
         world.daemon.emit(OutpostsUpdatedMessage {
-            outposts: vec![machine("connected")],
+            outposts: vec![machine(OutpostState::Connected)],
             ..OutpostsUpdatedMessage::new()
         });
         world.settle();
