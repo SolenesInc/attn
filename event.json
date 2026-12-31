@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: An outpost's windows get an empty session list (TestOutpostCopyFollowsTheHomeForItsTerminalsOnly)",
+  "at": "2026-12-31T06:04:35.104Z",
+  "fixesBug": "61416cdcc6b87ab1673744e6ae4102a87a3775aa"
+}
