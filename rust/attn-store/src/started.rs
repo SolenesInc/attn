@@ -118,14 +118,15 @@ fn resolve_live_anchor(conn: &Connection, parent: &str) -> rusqlite::Result<Opti
     Ok(None)
 }
 
-fn record_started_title(tx: &Connection, id: &str, title: &str) -> Result<()> {
+fn record_started_title(tx: &Connection, id: &str, title: &str, at: &str) -> Result<()> {
     if title.is_empty() {
         return Ok(());
     }
     tx.exec(
-        "INSERT INTO session_runtime (session_id, harness_title) VALUES (?, ?)
+        "INSERT INTO session_runtime (session_id, harness_title, state_since, state_updated_at, last_seen)
+		VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT(session_id) DO UPDATE SET harness_title = excluded.harness_title",
-        [id, title],
+        [id, title, at, at, at],
     )
     .doing(|| format!("record the title of started session {id}"))?;
     Ok(())
@@ -219,7 +220,7 @@ fn start(
             [closed.as_str()],
         )
         .doing(|| format!("clear exit screen of {closed}"))?;
-        record_started_title(tx, closed.as_str(), &s.harness_title)?;
+        record_started_title(tx, closed.as_str(), &s.harness_title, &created_at)?;
         let outcome = StartOutcome {
             session: closed,
             reopened: true,
@@ -259,7 +260,7 @@ fn start(
         ],
     )
     .doing(|| format!("insert started session {}", s.id))?;
-    record_started_title(tx, s.id.as_str(), &s.harness_title)?;
+    record_started_title(tx, s.id.as_str(), &s.harness_title, &created_at)?;
     let outcome = StartOutcome {
         session: s.id.clone(),
         created: true,
@@ -307,7 +308,8 @@ impl Store {
         self.0
             .locked(move |files| {
                 let tx = files.begin()?;
-                record_started_title(&tx, &id, &title)?;
+                let at = golang::rfc3339_nano(files.store.clock.wall());
+                record_started_title(&tx, &id, &title, &at)?;
                 tx.commit()?;
                 Ok(())
             })

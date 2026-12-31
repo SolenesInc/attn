@@ -11,6 +11,7 @@ use attn_protocol::{
     Session, SessionID, StartServerConversationMessage, StartServerConversationResult,
 };
 use attn_rt::{CancelCtx, pausepoint};
+use attn_session_monitor::RunRecord;
 use attn_store::{Kind, StoreError};
 use uuid::Uuid;
 
@@ -199,9 +200,13 @@ impl Daemon {
         self.apply_outpost_copy(conn.ctx(), &conn.peer().home_id, copy, "")
             .await
             .map_err(|err| format!("apply started session copy: {err}"))?;
-        let Some(session) = answer.session_id.filter(|_| !started.title.is_empty()) else {
+        let Some(session) = answer.session_id else {
             return Ok(());
         };
+        self.begin_started_chat(session.as_str()).await;
+        if started.title.is_empty() {
+            return Ok(());
+        }
         self.store
             .record_started_title(&session, &started.title)
             .await?;
@@ -209,6 +214,23 @@ impl Daemon {
             monitor.report_harness_title(&started.title).await;
         }
         Ok(())
+    }
+
+    /// Gives a chat that no launch began the run that attn takes its states for. A chat's run has the id of its session.
+    async fn begin_started_chat(&self, session: &str) {
+        let doing = "check whether a started session is a chat";
+        let row = self.store.across_profiles(doing).session(session).await;
+        let runs_here = self.session_place(session).await.outpost().is_empty();
+        if let Some(monitor) = self.session_monitor(session)
+            && runs_here
+            && row.as_ref().is_some_and(is_chat)
+        {
+            let run = RunRecord {
+                id: session.into(),
+                ..RunRecord::default()
+            };
+            monitor.restore_run(run).await;
+        }
     }
 
     /// Asks the home again, once it is reachable, for the started conversations that it has not answered.
@@ -262,6 +284,7 @@ impl Daemon {
                 self.mark_session_hidden(session.as_str()).await;
             }
             self.start_session_monitor(session.as_str()).await;
+            self.begin_started_chat(session.as_str()).await;
             #[expect(
                 clippy::disallowed_methods,
                 reason = "the app is told once the session is live"

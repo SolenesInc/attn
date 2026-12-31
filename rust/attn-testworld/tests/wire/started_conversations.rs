@@ -223,6 +223,7 @@ fn a_closed_started_chat_can_come_back_for_thirty_days() {
     cli.try_start_server_conversation(main.id.as_str(), "conv-a", Some("Helper A"), true)
         .unwrap();
     let child = await_started_session(&app, main.id.as_str(), "Helper A");
+    app.pick_for_chat(child.id.as_str(), "attnx", "openai/gpt-6.1-terra");
     app.say_to_chat(child.id.as_str(), "count the rows");
     w.await_chat_prompt("count the rows");
     let working = app.await_state_after(&child, |s| s.state == SessionState::Working);
@@ -469,6 +470,11 @@ fn start_on_outpost_replicates_to_home_and_supports_closed_parent() {
         outpost_cli.query().iter().any(|s| s.id == outpost_a.id),
         "outpost mirror must receive the started session copy"
     );
+    app.pick_for_chat(outpost_a.id.as_str(), "attnx", "openai/gpt-6.1-terra");
+    app.say_to_chat(outpost_a.id.as_str(), "count the rows");
+    outpost.await_chat_prompt("count the rows");
+    let working = app.await_state_after(&outpost_a, |s| s.state == SessionState::Working);
+    app.await_state_after(&working, |s| s.state == SessionState::Idle);
 
     close_session_via_app(&home, &app, outpost_a.id.as_str());
     assert!(find_session(&home_cli, outpost_a.id.as_str()).is_none());
