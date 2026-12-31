@@ -539,23 +539,21 @@ impl<'a> Fx<'a> {
                 self.refuse(kind, &err.to_string()).await;
             }
             Ok(answer) if reference == INITIALIZE_REF => self.initialized(answer).await,
-            result if let Some((pick_gen, mode)) = parse_mode_ref(reference) => {
+            result if let Some((pick_gen, chat_mode, mode)) = parse_mode_ref(reference) => {
                 self.s.mode_switching.clear();
                 self.dirty = true;
                 match result {
                     Ok(_) => {
                         let final_step = pick_gen == self.st.head.mode_pick.generation
                             && mode == self.st.desired_agent_mode();
-                        self.st.confirm_permission_mode(mode, final_step);
+                        self.st
+                            .confirm_permission_mode(mode, pick_gen, chat_mode, final_step);
                     }
                     Err(err) => {
                         let id = format!("{}/{reference}", self.m.agent);
                         let at = self.at();
                         self.st
-                            .permission_mode_refused(&id, at, &err.to_string(), pick_gen);
-                        if mode == self.st.desired_agent_mode() {
-                            self.st.permission_mode_tried(mode);
-                        }
+                            .permission_mode_refused(&id, at, &err.to_string(), pick_gen, mode);
                     }
                 }
             }
@@ -941,9 +939,10 @@ impl Port for Fx<'_> {
     }
 }
 
-fn parse_mode_ref(reference: &str) -> Option<(i64, &str)> {
+fn parse_mode_ref(reference: &str) -> Option<(i64, &str, &str)> {
     let rest = reference.strip_prefix(&format!("{MODE_REF}/"))?;
     let (_, rest) = rest.split_once('/')?;
-    let (g, mode) = rest.split_once('/')?;
-    Some((g.parse().ok()?, mode))
+    let (g, rest) = rest.split_once('/')?;
+    let (chat_mode, mode) = rest.split_once('/')?;
+    Some((g.parse().ok()?, chat_mode, mode))
 }

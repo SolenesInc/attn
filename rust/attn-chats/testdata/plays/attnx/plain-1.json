@@ -681,7 +681,7 @@
   {
     "did": "{\"do\":\"mode\",\"mode\":\"accept_edits\"}",
     "rows": [
-      "chat chat: position=75 | desired.permission_mode=accept_edits | desired_gen=2 | applied.permission_mode=yolo",
+      "chat chat: position=75 | desired.permission_mode=accept_edits | desired_gen=2",
       "new table=entry | chat=chat | seq=27 | id=<notice1> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from YOLO to Accept edits | changed=75"
     ],
     "at": [

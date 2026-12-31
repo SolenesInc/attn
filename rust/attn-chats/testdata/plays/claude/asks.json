@@ -68,7 +68,7 @@
       "chat-answer about 2m"
     ],
     "rows": [
-      "chat chat: position=10 | journal_offset=21315 | out_seq=2 | journal_state.core.calls=[{\"id\":\"<request2>\",\"ref\":\"mode/8/1/acceptEdits\"}] | journal_state.core.minted=2 | journal_state.core.rev=5 | journal_state.mode_switching=acceptEdits | desired.permission_mode=accept_edits | desired_gen=2 | applied.desired_gen=2 | applied.permission_mode=yolo",
+      "chat chat: position=10 | journal_offset=21315 | out_seq=2 | journal_state.core.calls=[{\"id\":\"<request2>\",\"ref\":\"mode/8/1/accept_edits/acceptEdits\"}] | journal_state.core.minted=2 | journal_state.core.rev=5 | journal_state.mode_switching=acceptEdits | desired.permission_mode=accept_edits | desired_gen=2 | applied.desired_gen=2",
       "new table=entry | chat=chat | seq=2 | id=<notice1> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from YOLO to Accept edits | changed=8"
     ],
     "at": [
@@ -102,7 +102,7 @@
   {
     "did": "write {\"response\":{\"request_id\":\"<request2>\",\"response\":{},\"subtype\":\"success\"},\"type\":\"control_response\"}",
     "rows": [
-      "chat chat: position=14 | journal_offset=21536 | journal_state.core.rev=7 | applied.agent_mode=acceptEdits | applied.permission_mode=accept_edits | journal_state.core.calls= | journal_state.mode_switching="
+      "chat chat: position=14 | journal_offset=21536 | journal_state.core.rev=7 | applied.agent_mode=acceptEdits | journal_state.core.calls= | journal_state.mode_switching="
     ],
     "at": [
       14,
@@ -270,7 +270,7 @@
       "{\"request_id\":\"<request3>\",\"type\":\"control_request\",\"request\":{\"subtype\":\"set_permission_mode\",\"mode\":\"auto\"}}"
     ],
     "rows": [
-      "chat chat: position=30 | journal_offset=28848 | out_seq=4 | journal_state.core.calls=[{\"id\":\"<request3>\",\"ref\":\"mode/28/2/auto\"}] | journal_state.core.minted=3 | journal_state.core.rev=11 | journal_state.mode_switching=auto | desired.permission_mode=auto | desired_gen=4",
+      "chat chat: position=30 | journal_offset=28848 | out_seq=4 | journal_state.core.calls=[{\"id\":\"<request3>\",\"ref\":\"mode/28/2/auto/auto\"}] | journal_state.core.minted=3 | journal_state.core.rev=11 | journal_state.mode_switching=auto | desired.permission_mode=auto | desired_gen=4",
       "new table=entry | chat=chat | seq=7 | id=<notice2> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from Accept edits to Auto | changed=28"
     ],
     "at": [
@@ -281,7 +281,7 @@
   {
     "did": "write {\"response\":{\"request_id\":\"<request3>\",\"response\":{\"mode\":\"acceptEdits\"},\"subtype\":\"success\"},\"type\":\"control_response\"}",
     "rows": [
-      "chat chat: position=31 | journal_offset=28986 | journal_state.core.rev=12 | applied.agent_mode=auto | applied.permission_mode=auto | journal_state.core.calls= | journal_state.mode_switching="
+      "chat chat: position=31 | journal_offset=28986 | journal_state.core.rev=12 | applied.agent_mode=auto | journal_state.core.calls= | journal_state.mode_switching="
     ],
     "at": [
       31,
@@ -298,7 +298,7 @@
       "[\"turn\",\"chat\",true,1,33,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=34 | journal_offset=29324 | out_seq=6 | journal_state.core.asks=[{\"id\":\"ask-a\",\"request\":{\"input\":{\"command\":\"touch a\"},\"permission_suggestions\":[],\"subtype\":\"can_use_tool\",\"tool_name\":\"Bash\",\"tool_use_id\":\"toolu_ask-a\"}}] | journal_state.core.calls=[{\"id\":\"<request4>\",\"ref\":\"mode/32/3/bypassPermissions\"}] | journal_state.core.minted=4 | journal_state.core.rev=14 | journal_state.mode_switching=bypassPermissions | desired.permission_mode=yolo | desired_gen=5",
+      "chat chat: position=34 | journal_offset=29324 | out_seq=6 | journal_state.core.asks=[{\"id\":\"ask-a\",\"request\":{\"input\":{\"command\":\"touch a\"},\"permission_suggestions\":[],\"subtype\":\"can_use_tool\",\"tool_name\":\"Bash\",\"tool_use_id\":\"toolu_ask-a\"}}] | journal_state.core.calls=[{\"id\":\"<request4>\",\"ref\":\"mode/32/3/yolo/bypassPermissions\"}] | journal_state.core.minted=4 | journal_state.core.rev=14 | journal_state.mode_switching=bypassPermissions | desired.permission_mode=yolo | desired_gen=5",
       "entry chat 6: data.approval.choice=now | data.approval.state=allowed | changed=33 | data.approval.choices= | data.approval.commands= | data.approval.pick= | data.approval.tool=",
       "new table=entry | chat=chat | seq=8 | id=<notice3> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from Auto to YOLO | changed=32",
       "gone held chat c/<agent1>/toolu_ask-b"
@@ -311,7 +311,7 @@
   {
     "did": "write {\"response\":{\"request_id\":\"<request4>\",\"response\":{},\"subtype\":\"success\"},\"type\":\"control_response\"}",
     "rows": [
-      "chat chat: position=35 | journal_offset=29442 | journal_state.core.rev=15 | applied.agent_mode=bypassPermissions | applied.permission_mode=yolo | journal_state.core.calls= | journal_state.mode_switching="
+      "chat chat: position=35 | journal_offset=29442 | journal_state.core.rev=15 | applied.agent_mode=bypassPermissions | journal_state.core.calls= | journal_state.mode_switching="
     ],
     "at": [
       35,

@@ -51,7 +51,6 @@ impl Mapper {
         let (core, out) = begin(&launch, beginning);
         let runs = prepared.runs;
         let harness = self.chat.harness().id().clone();
-        let permission_mode = head.applied.carried_permission_mode(&harness);
         let applied = Applied {
             agent: spawning.agent,
             harness,
@@ -63,7 +62,6 @@ impl Mapper {
             tools_hash: spawning.desired.tools_hash,
             desired_gen: spawning.desired_gen,
             agent_mode: agent_mode.unwrap_or_default(),
-            permission_mode,
             ..Applied::default()
         };
         let state = Saved::new(core, runs).encode()?;

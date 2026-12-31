@@ -651,7 +651,7 @@
       "[\"said\",\"chat\",\"Well, this is it.\"]"
     ],
     "rows": [
-      "chat chat: position=65 | journal_offset=2063 | out_seq=13 | desired.effort=high | desired_gen=2 | applied.desired_gen=2 | applied.effort=high | applied.permission_mode=yolo",
+      "chat chat: position=65 | journal_offset=2063 | out_seq=13 | desired.effort=high | desired_gen=2 | applied.desired_gen=2 | applied.effort=high",
       "new table=entry | chat=chat | seq=20 | id=<notice1> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=model | data.model.effort=high | data.model.harness=attnx | data.model.id=openai/gpt-6.1-terra | data.text= | changed=63"
     ],
     "at": [
@@ -1000,7 +1000,7 @@
       "chat-answer about 2m"
     ],
     "rows": [
-      "chat chat: position=104 | journal_offset=7378 | out_seq=22 | desired.permission_mode=accept_edits | desired_gen=3 | applied.agent_mode=files | applied.desired_gen=3 | applied.permission_mode=accept_edits",
+      "chat chat: position=104 | journal_offset=7378 | out_seq=22 | desired.permission_mode=accept_edits | desired_gen=3 | applied.agent_mode=files | applied.desired_gen=3",
       "new table=entry | chat=chat | seq=32 | id=<notice2> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from YOLO to Accept edits | changed=102"
     ],
     "at": [
@@ -1094,7 +1094,7 @@
       "{\"type\":\"configure\",\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"*\"]}}"
     ],
     "rows": [
-      "chat chat: position=116 | journal_offset=8800 | out_seq=25 | desired.permission_mode=yolo | desired_gen=6 | applied.agent_mode=* | applied.desired_gen=6 | applied.permission_mode=yolo",
+      "chat chat: position=116 | journal_offset=8800 | out_seq=25 | desired.permission_mode=yolo | desired_gen=6 | applied.agent_mode=* | applied.desired_gen=6",
       "new table=entry | chat=chat | seq=35 | id=<notice4> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from Accept edits to YOLO | changed=114"
     ],
     "at": [
@@ -1185,7 +1185,7 @@
       "{\"type\":\"configure\",\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\",\"mcp__attn__react\",\"mcp__attn__ask_answer\",\"mcp__attn__ask_pass\",\"mcp__attn__bot_msg\"]}}"
     ],
     "rows": [
-      "chat chat: position=122 | journal_offset=9320 | out_seq=26 | desired.permission_mode=accept_edits | desired_gen=7 | applied.agent_mode=files | applied.desired_gen=7 | applied.permission_mode=accept_edits",
+      "chat chat: position=122 | journal_offset=9320 | out_seq=26 | desired.permission_mode=accept_edits | desired_gen=7 | applied.agent_mode=files | applied.desired_gen=7",
       "new table=entry | chat=chat | seq=36 | id=<notice5> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from YOLO to Accept edits | changed=120"
     ],
     "at": [
@@ -1223,7 +1223,7 @@
       "{\"type\":\"configure\",\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"anthropic\",\"model\":\"claude-opus-5-6\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"*\"]}}"
     ],
     "rows": [
-      "chat chat: position=127 | journal_offset=9562 | out_seq=27 | desired.permission_mode=yolo | desired_gen=8 | applied.agent_mode=* | applied.desired_gen=8 | applied.permission_mode=yolo",
+      "chat chat: position=127 | journal_offset=9562 | out_seq=27 | desired.permission_mode=yolo | desired_gen=8 | applied.agent_mode=* | applied.desired_gen=8",
       "new table=entry | chat=chat | seq=37 | id=<notice6> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from Accept edits to YOLO | changed=125"
     ],
     "at": [

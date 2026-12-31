@@ -193,26 +193,44 @@ impl Kept {
                 changed = true;
             }
         }
-        if let Some(pick) = batch.pick {
+        for pick in batch.picks {
+            let head = &mut self.small.head;
             match pick {
                 PickChange::OpenModel(notice) => {
                     head.pick_failure = None;
                     head.model_pick.open(notice);
                     changed = true;
                 }
-                PickChange::OpenMode { notice, before } => {
-                    head.pick_failure = None;
-                    if !before.is_empty() {
-                        head.applied.permission_mode = before;
+                PickChange::OpenMode {
+                    notice,
+                    before,
+                    expected,
+                } => {
+                    if expected.is_some_and(|expected| {
+                        head.mode_pick.generation != expected.generation
+                            || head.mode_pick.open != expected.open
+                            || head.mode_pick.before != expected.before
+                    }) {
+                        return Err(conflict("mode pick changed"));
                     }
-                    head.applied.mode_tried.clear();
-                    head.mode_pick.open(notice);
+                    head.pick_failure = None;
+                    head.mode_pick.open(notice, before);
                     changed = true;
                 }
-                PickChange::ConfirmMode(g) => {
-                    if head.mode_pick.open && head.mode_pick.generation == g {
-                        head.mode_pick.close();
-                        changed = true;
+                PickChange::ConfirmMode {
+                    pick_gen,
+                    mode,
+                    final_step,
+                } => {
+                    if head.mode_pick.open {
+                        if head.mode_pick.generation == pick_gen {
+                            if final_step {
+                                head.mode_pick.close();
+                                changed = true;
+                            }
+                        } else if pick_gen < head.mode_pick.generation && !mode.is_empty() {
+                            changed |= replace(&mut head.mode_pick.before, mode);
+                        }
                     }
                 }
                 PickChange::RefuseMode {
@@ -222,10 +240,12 @@ impl Kept {
                     at,
                 } => {
                     if head.mode_pick.open && head.mode_pick.generation == pick_gen {
-                        if replace(
-                            &mut head.desired.permission_mode,
-                            head.applied.permission_mode.clone(),
-                        ) {
+                        if !head.mode_pick.before.is_empty()
+                            && replace(
+                                &mut head.desired.permission_mode,
+                                head.mode_pick.before.clone(),
+                            )
+                        {
                             head.desired_gen += 1;
                         }
                         let notice = Add {

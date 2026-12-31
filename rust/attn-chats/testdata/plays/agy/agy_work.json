@@ -97,7 +97,7 @@
       "[\"turn\",\"chat\",true,1,11,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=12 | journal_offset=2549 | out_seq=4 | applied.agent=<agent1> | applied.desired_gen=1 | applied.harness=agy | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.mode_tried=accept-edits | applied.tools_hash=392ae6a5b380b63c36c25ce01f5e4753",
+      "chat chat: position=12 | journal_offset=2549 | out_seq=4 | applied.agent=<agent1> | applied.desired_gen=1 | applied.harness=agy | applied.instructed=true | applied.instructions_in_session=true | applied.instructions_version=1 | applied.mode_tried_gen=0 | applied.tools_hash=392ae6a5b380b63c36c25ce01f5e4753",
       "new table=entry | chat=chat | seq=1 | id=mode/<agent1>/10 | kind=notice | data.at=<time> | data.event=info | data.text=agy did not switch to YOLO: it offers no such mode | changed=11",
       "new table=entry | chat=chat | seq=2 | id=u/input-1 | kind=user | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.input=input-1 | data.text=look at the code | changed=11",
       "input chat input-1: state=sent",

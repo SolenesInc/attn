@@ -22,3 +22,4 @@ pub const CHAT_SWITCH_LEAVING: &str = "chat-switch-leaving";
 pub const CHAT_SWITCH_PARKED: &str = "chat-switch-parked";
 pub const CHAT_SWITCH_HELD: &str = "chat-switch-held";
 pub const CHAT_PICK_FAILURE_REPORT: &str = "chat-pick-failure-report";
+pub const CHAT_MODE_PICK_COMMITTING: &str = "chat-mode-pick-committing";

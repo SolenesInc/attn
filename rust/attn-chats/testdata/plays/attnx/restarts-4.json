@@ -2797,7 +2797,7 @@
       "{\"type\":\"configure\",\"setup\":{\"cwd\":\"<root>/work\",\"model\":{\"provider\":\"openai\",\"model\":\"gpt-6.1-terra\"},\"effort\":\"high\",\"instructions\":\"You run inside attn.\\ntools: true\\nUse them.\",\"freeTools\":[\"read\",\"write\",\"edit\",\"codemode\",\"stop\",\"mcp__attn__attn_record\",\"mcp__attn__skill\",\"mcp__attn__ask\",\"mcp__attn__tell\",\"mcp__attn__say\",\"mcp__attn__react\",\"mcp__attn__ask_answer\",\"mcp__attn__ask_pass\",\"mcp__attn__bot_msg\"]}}"
     ],
     "rows": [
-      "chat chat: position=250 | journal_offset=4438 | out_seq=53 | desired.permission_mode=accept_edits | desired_gen=3 | applied.agent_mode=files | applied.permission_mode=accept_edits",
+      "chat chat: position=250 | journal_offset=4438 | out_seq=53 | desired.permission_mode=accept_edits | desired_gen=3 | applied.agent_mode=files",
       "new table=entry | chat=chat | seq=38 | id=<notice2> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from YOLO to Accept edits | changed=248"
     ],
     "at": [

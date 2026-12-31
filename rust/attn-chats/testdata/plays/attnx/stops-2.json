@@ -1679,7 +1679,7 @@
       "[\"turn\",\"chat\",true,1,131,false,false,false,\"\",null,0,null,false]"
     ],
     "rows": [
-      "chat chat: position=132 | journal_offset=1687 | out_seq=26 | desired.permission_mode=accept_edits | desired_gen=6 | applied.agent_mode=files | applied.permission_mode=accept_edits",
+      "chat chat: position=132 | journal_offset=1687 | out_seq=26 | desired.permission_mode=accept_edits | desired_gen=6 | applied.agent_mode=files",
       "new table=entry | chat=chat | seq=28 | id=<notice4> | kind=notice | data.at=<time> | data.author.id=ada | data.author.name=Ada | data.event=info | data.text=Ada switched from YOLO to Accept edits | changed=130"
     ],
     "died": [

@@ -875,20 +875,26 @@ impl<'a> Fx<'a> {
             Ok(set) => {
                 self.set_config(set.config_options);
                 self.apply_config_model();
-                if let Some((pick_gen, target)) = parse_acp_mode_input(&wait.input) {
+                if let Some((pick_gen, chat_mode, target)) = parse_acp_mode_input(&wait.input) {
                     let confirmed = self.config.current(CATEGORY_MODE);
                     let final_step = pick_gen == self.st.head.mode_pick.generation
                         && target == self.st.desired_agent_mode();
-                    self.st.confirm_permission_mode(&confirmed, final_step);
+                    let confirmed_chat = match confirmed == target {
+                        true => chat_mode,
+                        false => "",
+                    };
+                    self.st.confirm_permission_mode(
+                        &confirmed,
+                        pick_gen,
+                        confirmed_chat,
+                        final_step,
+                    );
                 }
             }
-            Err(err) if let Some((pick_gen, target)) = parse_acp_mode_input(&wait.input) => {
+            Err(err) if let Some((pick_gen, _, target)) = parse_acp_mode_input(&wait.input) => {
                 let id = format!("{}/{}", self.h.agent, wait.rpc);
                 self.st
-                    .permission_mode_refused(&id, at, &err.to_string(), pick_gen);
-                if target == self.st.desired_agent_mode() {
-                    self.st.permission_mode_tried(target);
-                }
+                    .permission_mode_refused(&id, at, &err.to_string(), pick_gen, target);
             }
             Err(err) => {
                 let Some(pick_gen) = wait
@@ -1349,15 +1355,14 @@ impl<'a> Fx<'a> {
             return Ok(());
         };
         let pick_gen = self.st.head.mode_pick.generation;
+        let chat_mode = self.st.permission_mode();
         let option = self.config.option(CATEGORY_MODE);
         let Some(option) = option.filter(|_| self.config.offers(CATEGORY_MODE, mode)) else {
             let id = format!("{}/{}", self.h.agent, self.st.head.position);
             let now = self.h.chat.now();
             let reason = "it offers no such mode";
-            if !self.st.head.mode_pick.open {
-                self.st.permission_mode_tried(mode);
-            }
-            self.st.permission_mode_refused(&id, now, reason, pick_gen);
+            self.st
+                .permission_mode_refused(&id, now, reason, pick_gen, mode);
             return Ok(());
         };
         let params = SetConfigOptionParams {
@@ -1365,7 +1370,7 @@ impl<'a> Fx<'a> {
             config_id: option.id.clone(),
             value: mode.into(),
         };
-        let input = format!("{CATEGORY_MODE}/{pick_gen}/{mode}");
+        let input = format!("{CATEGORY_MODE}/{pick_gen}/{chat_mode}/{mode}");
         self.call(METHOD_SET_CONFIG_OPTION, &params, &input)
     }
 
@@ -1432,7 +1437,6 @@ impl<'a> Fx<'a> {
             desired_gen: before.desired_gen,
             instructions_in_session: with.instructions_in_session,
             agent_mode: self.config.current(CATEGORY_MODE),
-            permission_mode: before.carried_permission_mode(&harness),
             ..Applied::default()
         };
         if is_new {
@@ -1752,9 +1756,10 @@ pub(super) fn used(tokens: &acp::Usage) -> chatlog::Usage {
     }
 }
 
-fn parse_acp_mode_input(input: &str) -> Option<(i64, &str)> {
-    let (g, mode) = input
+fn parse_acp_mode_input(input: &str) -> Option<(i64, &str, &str)> {
+    let (g, rest) = input
         .strip_prefix(&format!("{CATEGORY_MODE}/"))?
         .split_once('/')?;
-    Some((g.parse().ok()?, mode))
+    let (chat_mode, mode) = rest.split_once('/')?;
+    Some((g.parse().ok()?, chat_mode, mode))
 }

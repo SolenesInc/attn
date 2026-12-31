@@ -130,7 +130,7 @@ pub fn unswitched(head: &Head, harness: &str, why: String, at: i64) -> Batch {
     Batch {
         stays: true,
         desired,
-        pick: Some(PickChange::Unswitch { why, at }),
+        picks: vec![PickChange::Unswitch { why, at }],
         ..Batch::default()
     }
 }

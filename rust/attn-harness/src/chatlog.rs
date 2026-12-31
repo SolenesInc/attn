@@ -208,22 +208,9 @@ pub struct Applied {
     /// The agent's own word for the mode attn last put it in.
     #[serde(skip_serializing_if = "is_default")]
     pub agent_mode: String,
-    /// The permission mode the agent last confirmed.
-    #[serde(skip_serializing_if = "is_default")]
-    pub permission_mode: ChatPermissionMode,
-    /// An agent mode tried at startup and refused/unoffered when no pick was open, so it is not retried.
-    #[serde(skip_serializing_if = "is_default")]
-    pub mode_tried: String,
-}
-
-impl Applied {
-    pub fn carried_permission_mode(&self, harness: &harness::ID) -> ChatPermissionMode {
-        if self.harness.is_empty() || self.harness == *harness {
-            self.permission_mode.clone()
-        } else {
-            ChatPermissionMode::default()
-        }
-    }
+    /// The mode_pick generation at which a mode attempt was refused/unoffered while no pick was open.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mode_tried_gen: Option<i64>,
 }
 
 stored_names! {
@@ -269,8 +256,13 @@ pub enum PickChange {
     OpenMode {
         notice: Option<String>,
         before: ChatPermissionMode,
+        expected: Option<ModePick>,
     },
-    ConfirmMode(i64),
+    ConfirmMode {
+        pick_gen: i64,
+        mode: ChatPermissionMode,
+        final_step: bool,
+    },
     RefuseMode {
         pick_gen: i64,
         reason: String,
@@ -305,6 +297,48 @@ impl OpenPick {
     pub fn close(&mut self) -> String {
         self.open = false;
         std::mem::take(&mut self.notice)
+    }
+
+    pub fn open_notice(&self) -> Option<&str> {
+        (self.open && !self.notice.is_empty()).then_some(&self.notice)
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ModePick {
+    #[serde(skip_serializing_if = "is_default")]
+    pub generation: i64,
+    #[serde(skip_serializing_if = "is_default")]
+    pub open: bool,
+    #[serde(skip_serializing_if = "is_default")]
+    pub notice: String,
+    /// The mode confirmed before this open pick; used to revert on refusal or name the prior mode on a replacement pick.
+    #[serde(skip_serializing_if = "is_default")]
+    pub before: ChatPermissionMode,
+}
+
+impl ModePick {
+    pub fn open(&mut self, notice: Option<String>, before: ChatPermissionMode) {
+        self.generation += 1;
+        let was_open = self.open;
+        self.open = notice.is_some();
+        self.notice = notice.unwrap_or_default();
+        if !self.open {
+            self.before.clear();
+        } else if !was_open || self.before.is_empty() {
+            self.before = before;
+        }
+    }
+
+    pub fn close(&mut self) -> String {
+        self.open = false;
+        self.before.clear();
+        std::mem::take(&mut self.notice)
+    }
+
+    pub fn open_notice(&self) -> Option<&str> {
+        (self.open && !self.notice.is_empty()).then_some(&self.notice)
     }
 }
 
@@ -349,7 +383,7 @@ pub struct Head {
     #[serde(skip_serializing_if = "is_default")]
     pub model_pick: OpenPick,
     #[serde(skip_serializing_if = "is_default")]
-    pub mode_pick: OpenPick,
+    pub mode_pick: ModePick,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -454,7 +488,7 @@ pub struct Batch {
     pub desired_expected_gen: Option<i64>,
     pub applied: Option<Applied>,
     pub settle_model: Option<SettleModel>,
-    pub pick: Option<PickChange>,
+    pub picks: Vec<PickChange>,
     pub stopped_at: Option<i64>,
     pub background: Option<Vec<BackgroundTask>>,
     /// Commits the batch only while this entry begins the open run, or is the open compaction outside a run.
