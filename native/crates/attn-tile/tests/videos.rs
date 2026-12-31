@@ -1,5 +1,7 @@
 //! `ui.video` and `attn.video` in a module's screen, with the test as the host that plays them.
 
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 #[expect(
     dead_code,
     reason = "shared test harness module; each integration test uses a subset"

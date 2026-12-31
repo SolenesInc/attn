@@ -288,7 +288,9 @@ fn read(state: &mut State, harness: Harness, refresh: bool, tx: &mut Tx) {
         message.request_id.clone(),
         &message,
         move |state: &mut State, answer: Answer, tx: &mut Tx| {
-            let read = accounts(state).reads.get_mut(&harness).unwrap();
+            let Some(read) = accounts(state).reads.get_mut(&harness) else {
+                return;
+            };
             read.asking = false;
             if let Some(probe) = read.again.take() {
                 self::read(state, harness, probe || refresh, tx);
@@ -800,4 +802,28 @@ pub(crate) fn cancel(state: &mut State, harness: &Harness, tx: &mut Tx) {
     accounts(state).changed();
     held_shell::close(state, |owner| *owner == harness.shell(), tx);
     crate::settings::route::sync_focus(state, tx);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn late_read_answer_for_missing_entry_is_dropped() {
+        let mut state = State::default();
+        std::sync::Arc::make_mut(&mut state.facts).connection = attn_client::Connection::Connected;
+        let harness = Harness {
+            host: String::new(),
+            agent: "opencode".into(),
+        };
+        let mut tx = Tx::default();
+
+        read(&mut state, harness.clone(), false, &mut tx);
+        assert!(state.window.accounts.reading(&harness));
+        state.window.accounts.reads.remove(&harness);
+        crate::requests::drain(&mut state, &mut tx);
+
+        assert!(!state.window.accounts.reading(&harness));
+        assert!(state.window.accounts.listed(&harness).is_none());
+    }
 }

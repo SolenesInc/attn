@@ -189,3 +189,4 @@ disallowed-methods = [
 allow-print-in-tests = true
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
+allow-unwrap-types = ["std::sync::LockResult"]

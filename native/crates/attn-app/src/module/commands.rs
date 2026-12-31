@@ -1397,8 +1397,12 @@ fn on_agent(
                     format!("until is an RFC 3339 instant or one of 30m, 1h, 2h, 4h, 8h, tomorrow, saturday or monday, not {until}")
                 })?),
             };
-            match args.text("level").as_deref() {
-                Some("default") => at_home(
+            match args
+                .text("level")
+                .as_deref()
+                .map(|level| (level, attn_protocol::PhonePushLevel::parse_known(level)))
+            {
+                Some(("default", _)) => at_home(
                     request_id.clone(),
                     SessionPushBellClearMessage {
                         session_id: id,
@@ -1406,19 +1410,16 @@ fn on_agent(
                         ..SessionPushBellClearMessage::new()
                     },
                 ),
-                Some(level) if attn_protocol::PhonePushLevel::parse_known(level).is_some() => {
-                    let level = attn_protocol::PhonePushLevel::parse_known(level).unwrap();
-                    at_home(
-                        request_id.clone(),
-                        SessionPushBellSetMessage {
-                            session_id: id,
-                            level,
-                            until,
-                            request_id,
-                            ..SessionPushBellSetMessage::new()
-                        },
-                    )
-                }
+                Some((_, Some(level))) => at_home(
+                    request_id.clone(),
+                    SessionPushBellSetMessage {
+                        session_id: id,
+                        level,
+                        until,
+                        request_id,
+                        ..SessionPushBellSetMessage::new()
+                    },
+                ),
                 _ => Err("level is all, attention, none or default".into()),
             }
         }

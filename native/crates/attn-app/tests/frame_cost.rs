@@ -1,3 +1,5 @@
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 #[global_allocator]
 static ALLOCATOR: attn_testkit::allocations::Counting = attn_testkit::allocations::Counting;
 

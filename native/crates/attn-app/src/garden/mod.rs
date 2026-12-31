@@ -1085,7 +1085,9 @@ fn fetch_page(state: &mut State, key: PageKey, page: Page, tx: &mut Tx) {
         ),
         Page::More(cursor) => (Some(cursor.clone()), PAGE_LIMIT, Some(cursor.clone())),
     };
-    let bucket = state.window.profile.garden.pages.get_mut(&key).unwrap();
+    let Some(bucket) = state.window.profile.garden.pages.get_mut(&key) else {
+        return;
+    };
     bucket.request_id = Some(request_id.clone());
     bucket.error = None;
     bucket.retry_before = None;
