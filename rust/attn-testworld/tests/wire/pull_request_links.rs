@@ -58,7 +58,7 @@ fn a_non_live_session_keeps_recorded_pull_requests_and_a_forgotten_link_does_not
         .run_in(&session, "pr record", json!({"url": pr1}));
     app.await_session(&session, |s| pull_numbers(s) == vec![1]);
 
-    home.restart_crashing_at("pull-request-link-saved-before-record");
+    home.restart_crashing_at("pull-request-link-committed-before-react");
     let app = home.app();
     await_outpost_connected(&app, &paired.id);
     home.client()

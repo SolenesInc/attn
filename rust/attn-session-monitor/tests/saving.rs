@@ -1,4 +1,4 @@
-//! A save that fails, or whose view is never shown, is let go of and tried again.
+//! A commit that fails is retried, and `After` runs after `publish_lock` is dropped.
 
 use attn_session_monitor::*;
 use support::world::{HUB, Session, session};
@@ -6,9 +6,7 @@ use support::world::{HUB, Session, session};
 mod support;
 
 async fn working() -> Session {
-    let session = session(Policy::default()).await;
-    session.world.held.lock().clear();
-    session
+    session(Policy::default()).await
 }
 
 async fn starts_work(session: &Session) {
@@ -55,35 +53,34 @@ async fn a_state_that_was_not_saved_shows_once_a_retry_saves_it() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_save_is_let_go_of_when_its_view_was_not_shown() {
+async fn after_callback_can_reenter_publish_without_deadlocking() {
     let session = working().await;
-    *session.world.refuses_views.lock() = true;
+    let monitor = session.monitor.clone();
+    *session.world.after_commit.lock() = Some(Box::pin(async move {
+        let idle = Change::new("idle", Cause::LiveSignal);
+        assert!(monitor.apply_state(idle).await);
+    }));
     starts_work(&session).await;
-    assert_eq!(*session.world.held.lock(), []);
+    let states: Vec<String> = session
+        .world
+        .shown
+        .lock()
+        .iter()
+        .map(|view| view.record.core.state.clone())
+        .collect();
+    assert_eq!(states, vec!["working", "idle"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_save_is_let_go_of_when_the_proposal_beside_it_was_not_saved() {
+async fn a_proposal_whose_pending_save_fails_reports_not_saved() {
     let session = working().await;
     *session.world.refuses_moves.lock() = true;
     assert!(!proposes(&session).await);
-    assert_eq!(*session.world.held.lock(), []);
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_save_is_let_go_of_when_the_daemon_ends_before_the_proposal_is_settled() {
+async fn a_proposal_when_the_daemon_ended_reports_not_saved() {
     let session = working().await;
     session.life.end();
     assert!(!proposes(&session).await);
-    assert_eq!(*session.world.held.lock(), []);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_monitor_that_stops_leaves_the_saves_of_the_next_one() {
-    let session = working().await;
-    starts_work(&session).await;
-    let next = ("session".to_string(), "next".to_string(), 1);
-    session.world.held.lock().push(next.clone());
-    session.monitor.stop().await;
-    assert_eq!(*session.world.held.lock(), [next]);
 }

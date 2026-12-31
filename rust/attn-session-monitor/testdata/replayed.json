@@ -1986,9 +1986,6 @@
      "idle",
      "idle"
     ]
-   },
-   {
-    "released": 17
    }
   ],
   "watchers": [
@@ -2287,16 +2284,10 @@
     "remaining": []
    },
    {
-    "released": 5
-   },
-   {
     "state": [
      "launching",
      "working"
     ]
-   },
-   {
-    "released": 1
    },
    {
     "state": [
@@ -2344,9 +2335,6 @@
      "working",
      "working"
     ]
-   },
-   {
-    "released": 7
    },
    {
     "state": [
@@ -2442,9 +2430,6 @@
      "waiting_input",
      "waiting_input"
     ]
-   },
-   {
-    "released": 11
    },
    {
     "cost": {
@@ -3146,9 +3131,6 @@
     "remaining": []
    },
    {
-    "released": 5
-   },
-   {
     "state": [
      "idle",
      "idle"
@@ -3290,9 +3272,6 @@
     ],
     "moved to": "f6c65a3a-855e-47b8-a401-782322f58efd",
     "remaining": []
-   },
-   {
-    "released": 17
    },
    {
     "moved": [
@@ -4797,9 +4776,6 @@
     "remaining": []
    },
    {
-    "released": 5
-   },
-   {
     "state": [
      "idle",
      "idle"
@@ -4985,9 +4961,6 @@
     ],
     "moved to": "3628afe9-e0bf-455c-bf6f-b475fdb42e6c",
     "remaining": []
-   },
-   {
-    "released": 21
    },
    {
     "moved": [
@@ -7429,9 +7402,6 @@
     "remaining": []
    },
    {
-    "released": 21
-   },
-   {
     "moved": [],
     "moved to": "56bde522-e982-4fa7-87c3-60162cb1c5f4",
     "remaining": []
@@ -8097,9 +8067,6 @@
     "remaining": []
    },
    {
-    "released": 62
-   },
-   {
     "moved": [],
     "moved to": "41228e57-75a4-4992-8e33-504ef0550db3",
     "remaining": []
@@ -8688,9 +8655,6 @@
      "idle",
      "idle"
     ]
-   },
-   {
-    "released": 17
    }
   ],
   "watchers": [
@@ -9082,16 +9046,10 @@
     "remaining": []
    },
    {
-    "released": 5
-   },
-   {
     "state": [
      "idle",
      "working"
     ]
-   },
-   {
-    "released": 1
    },
    {
     "state": [
@@ -9173,9 +9131,6 @@
      "working",
      "working"
     ]
-   },
-   {
-    "released": 11
    },
    {
     "cost": {
@@ -9907,9 +9862,6 @@
     "remaining": []
    },
    {
-    "released": 6
-   },
-   {
     "state": [
      "launching",
      "launching"
@@ -10006,9 +9958,6 @@
     ],
     "moved to": "efc1dab0-9f2f-4eba-91fc-29f2dc58afc2",
     "remaining": []
-   },
-   {
-    "released": 5
    },
    {
     "state": [
@@ -10851,9 +10800,6 @@
     "remaining": []
    },
    {
-    "released": 6
-   },
-   {
     "state": [
      "launching",
      "launching"
@@ -11177,9 +11123,6 @@
     "remaining": []
    },
    {
-    "released": 6
-   },
-   {
     "state": [
      "launching",
      "launching"
@@ -11231,9 +11174,6 @@
      "working",
      "working"
     ]
-   },
-   {
-    "released": 8
    },
    {
     "state": [
@@ -11990,34 +11930,22 @@
     "remaining": []
    },
    {
-    "released": 4
-   },
-   {
     "state": [
      "launching",
      "launching"
     ]
    },
    {
-    "released": 1
-   },
-   {
     "state": [
      "launching",
      "working"
     ]
    },
    {
-    "released": 1
-   },
-   {
     "state": [
      "working",
      "working"
     ]
-   },
-   {
-    "released": 1
    },
    {
     "state": [
@@ -12192,9 +12120,6 @@
      "idle",
      "idle"
     ]
-   },
-   {
-    "released": 20
    },
    {
     "cost": {
@@ -12492,9 +12417,6 @@
      "working",
      "working"
     ]
-   },
-   {
-    "released": 18
    },
    {
     "cost": {
@@ -13406,7 +13328,7 @@
    },
    [
     "ac6f90f7-a0a9-4360-bbb0-4f0d111ca358",
-    "\u001b[200~🙋 The user answered the ask \"Which store should keep the cache?\" (a-dhte0z).\n\n## 1. Which store should keep the cache?\n\nAnswer: Postgres (the recommended choice)\n\n---\n\nThey have likely moved on and wi\u001b[201~"
+    "\u001b[200~\ud83d\ude4b The user answered the ask \"Which store should keep the cache?\" (a-dhte0z).\n\n## 1. Which store should keep the cache?\n\nAnswer: Postgres (the recommended choice)\n\n---\n\nThey have likely moved on and wi\u001b[201~"
    ],
    [
     "ac6f90f7-a0a9-4360-bbb0-4f0d111ca358",
@@ -13468,9 +13390,6 @@
     "remaining": []
    },
    {
-    "released": 6
-   },
-   {
     "state": [
      "launching",
      "launching"
@@ -13498,9 +13417,6 @@
      "launching",
      "launching"
     ]
-   },
-   {
-    "released": 4
    },
    {
     "state": [
@@ -13537,9 +13453,6 @@
      "recoverable",
      "recoverable"
     ]
-   },
-   {
-    "released": 6
    },
    {
     "state": [
@@ -14931,9 +14844,6 @@
     "remaining": []
    },
    {
-    "released": 6
-   },
-   {
     "state": [
      "working",
      "working"
@@ -15194,9 +15104,6 @@
     "remaining": []
    },
    {
-    "released": 6
-   },
-   {
     "state": [
      "working",
      "working"
@@ -15455,9 +15362,6 @@
     ],
     "moved to": "168ce00e-53d1-42a0-9611-b8dae59a054b",
     "remaining": []
-   },
-   {
-    "released": 6
    },
    {
     "state": [
@@ -16204,9 +16108,6 @@
     ],
     "moved to": "a7b367d8-0a02-4928-9522-39dc60bb0cc1",
     "remaining": []
-   },
-   {
-    "released": 5
    },
    {
     "state": [
@@ -17499,9 +17400,6 @@
     "remaining": []
    },
    {
-    "released": 5
-   },
-   {
     "state": [
      "idle",
      "idle"
@@ -17717,9 +17615,6 @@
     "remaining": []
    },
    {
-    "released": 5
-   },
-   {
     "state": [
      "idle",
      "idle"
@@ -17764,9 +17659,6 @@
     ],
     "moved to": "481da0ef-bb6e-47e1-81e3-f3aef86da2cd",
     "remaining": []
-   },
-   {
-    "released": 4
    },
    {
     "cost": {
@@ -18031,9 +17923,6 @@
      "idle",
      "idle"
     ]
-   },
-   {
-    "released": 8
    }
   ],
   "watchers": [
@@ -18598,9 +18487,6 @@
     "remaining": []
    },
    {
-    "released": 5
-   },
-   {
     "state": [
      "idle",
      "idle"
@@ -18660,16 +18546,10 @@
     "remaining": []
    },
    {
-    "released": 5
-   },
-   {
     "state": [
      "launching",
      "working"
     ]
-   },
-   {
-    "released": 1
    },
    {
     "state": [
@@ -18686,9 +18566,6 @@
     "remaining": []
    },
    {
-    "released": 1
-   },
-   {
     "state": [
      "working",
      "working"
@@ -18708,7 +18585,10 @@
     ]
    },
    {
-    "released": 2
+    "state": [
+     "working",
+     "working"
+    ]
    },
    {
     "state": [
@@ -18717,7 +18597,10 @@
     ]
    },
    {
-    "released": 1
+    "state": [
+     "working",
+     "working"
+    ]
    },
    {
     "state": [
@@ -18726,34 +18609,10 @@
     ]
    },
    {
-    "released": 1
-   },
-   {
     "state": [
      "working",
      "working"
     ]
-   },
-   {
-    "released": 1
-   },
-   {
-    "state": [
-     "working",
-     "working"
-    ]
-   },
-   {
-    "released": 1
-   },
-   {
-    "state": [
-     "working",
-     "working"
-    ]
-   },
-   {
-    "released": 1
    },
    {
     "state": [
@@ -18849,9 +18708,6 @@
     "remaining": []
    },
    {
-    "released": 5
-   },
-   {
     "state": [
      "idle",
      "idle"
@@ -18867,9 +18723,6 @@
      "idle",
      "idle"
     ]
-   },
-   {
-    "released": 2
    }
   ],
   "saves of c22fbd67-6707-4f44-aa95-98f2e56558c9": [
@@ -18914,16 +18767,10 @@
     "remaining": []
    },
    {
-    "released": 5
-   },
-   {
     "state": [
      "launching",
      "working"
     ]
-   },
-   {
-    "released": 1
    },
    {
     "state": [
@@ -19096,9 +18943,6 @@
     ],
     "moved to": "e8c6c77e-3f43-4f4f-b0c2-918413d2872f",
     "remaining": []
-   },
-   {
-    "released": 5
    },
    {
     "state": [
@@ -20137,9 +19981,6 @@
     "remaining": []
    },
    {
-    "released": 5
-   },
-   {
     "state": [
      "idle",
      "idle"
@@ -20688,9 +20529,6 @@
     "remaining": []
    },
    {
-    "released": 6
-   },
-   {
     "state": [
      "working",
      "working"
@@ -21182,9 +21020,6 @@
      "recoverable",
      "recoverable"
     ]
-   },
-   {
-    "released": 3
    }
   ],
   "watchers": [
@@ -21543,9 +21378,6 @@
     ],
     "moved to": "5206d3ed-9b3d-4eeb-83ec-54a094271906",
     "remaining": []
-   },
-   {
-    "released": 5
    },
    {
     "state": [

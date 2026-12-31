@@ -7,24 +7,14 @@ use attn_harness::runtime::RuntimeRecord;
 use attn_protocol::SessionID;
 use attn_rt::CancelCtx;
 use attn_transcript::sessioncost::Checkpoint;
-use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 
 use crate::autosettle::AutoSettleSettings;
 use crate::conversation::SavedConversation;
 use crate::registry::{Locked, Monitor};
-use crate::view::View;
 
-/// What runs once the commit gate is open again.
+/// What runs once the publish lock is open again.
 pub type After = Option<attn_rt::BoxFuture<()>>;
-
-/// Shows a session's committed views. The home holds its monitor weakly, because the monitor owns it.
-pub trait Home: Send + Sync {
-    /// Whether the view was applied, and what announces it. The commit gate is held until it returns.
-    fn apply_view(&self, view: View) -> BoxFuture<'_, (bool, After)>;
-
-    fn resolve_conversation(&self, view: View) -> BoxFuture<'_, ConversationOutcome>;
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConversationOutcomeKind {

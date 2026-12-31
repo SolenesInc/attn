@@ -133,6 +133,7 @@ fn given_bundle(given: &Fields) -> SessionRuntimeBundle {
         cost: given.some("Cost").map(cost),
         exit_screen: given.some("ExitScreen").as_ref().map(given_exit),
         file_reports: given.0["FileReports"].as_str().map(String::from),
+        pull_requests: Vec::new(),
         after_exit: None,
     }
 }
@@ -614,7 +615,9 @@ async fn runtime(
             let heard = heard.clone();
             let hear = move |seqs: &[i64]| heard.lock().push(json!(seqs));
             let saved = store.save_session_runtime_bundle(&id, bundle, facts, now, hear);
-            saved.await.and_then(told)
+            saved
+                .await
+                .and_then(|outcome| told((outcome.saved, outcome.seqs)))
         }
         "MarkSessionRecoverable" => {
             let (id, at) = (given.text(), now(given));
