@@ -23,10 +23,6 @@ const WAKES_OPEN_SESSION: &str = "open_session";
 
 const WAKES_CLOSED_SESSION: &str = "closed_session";
 
-const CHECK_OK: &str = "ok";
-
-const CHECK_AT_RISK: &str = "at_risk";
-
 #[methods]
 impl Daemon {
     pub async fn wait_view(
@@ -123,8 +119,8 @@ impl Daemon {
         };
         WakeCheck {
             state: match reason {
-                Some(_) => CHECK_AT_RISK.into(),
-                None => CHECK_OK.into(),
+                Some(_) => attn_protocol::WakeCheckState::AtRisk,
+                None => attn_protocol::WakeCheckState::Ok,
             },
             reason,
         }

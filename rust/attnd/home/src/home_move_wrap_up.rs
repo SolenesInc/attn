@@ -10,7 +10,7 @@ use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::timestamp;
 use attn_foundation::who::Party;
 use attn_garden::inbox::{Item, NOTICE};
-use attn_protocol::{HomeMoveAgent, Session, SessionID};
+use attn_protocol::{HomeMoveAgent, HomeMoveAgentKind, HomeMoveAgentState, Session, SessionID};
 use attn_rt::bus::Filter;
 use attn_rt::{gojson, golang};
 use attn_store::AUTOMATION_CANCEL_REASON_HOME_MOVED;
@@ -30,22 +30,6 @@ use attnd_state::daemon::Daemon;
 
 pub(super) const STEP_WRAPPING_UP: &str = "wrapping-up";
 
-const CREW: &str = "crew";
-
-const AUTOMATION: &str = "automation";
-
-const IN_SESSION: &str = "in_session";
-
-const WRITING_LETTER: &str = "writing_letter";
-
-const RUNNING: &str = "running";
-
-const CLOSED: &str = "closed";
-
-const FINISHED: &str = "finished";
-
-const STOPPED: &str = "stopped";
-
 const HOLDS_AGENTS: &str =
     "the home is moving to another machine, and nothing starts until the move ends";
 
@@ -61,7 +45,12 @@ pub struct MoveAgent {
 
 impl MoveAgent {
     pub fn waited(&self) -> bool {
-        matches!(&*self.shown.state, IN_SESSION | WRITING_LETTER | RUNNING)
+        matches!(
+            self.shown.state,
+            HomeMoveAgentState::InSession
+                | HomeMoveAgentState::WritingLetter
+                | HomeMoveAgentState::Running
+        )
     }
 }
 
@@ -100,8 +89,9 @@ pub(super) fn wire_agents(agents: &[MoveAgent]) -> Vec<HomeMoveAgent> {
 
 /// Whether the move waits for the letter of the agent that asked for it, which cannot write it while it waits itself.
 pub(super) fn waits_for_letter_of(agents: &[HomeMoveAgent], session: &str) -> bool {
-    let writes =
-        |agent: &HomeMoveAgent| *agent.session_id == *session && agent.state == WRITING_LETTER;
+    let writes = |agent: &HomeMoveAgent| {
+        *agent.session_id == *session && agent.state == HomeMoveAgentState::WritingLetter
+    };
     !session.is_empty() && agents.iter().any(writes)
 }
 
@@ -144,10 +134,10 @@ impl Daemon {
             }
             agents.push(MoveAgent {
                 shown: HomeMoveAgent {
-                    kind: CREW.into(),
+                    kind: HomeMoveAgentKind::Crew,
                     name: member.name,
                     session_id: member.binding_session,
-                    state: IN_SESSION.into(),
+                    state: HomeMoveAgentState::InSession,
                     chief: member.chief.then_some(true),
                     since: None,
                 },
@@ -178,10 +168,10 @@ impl Daemon {
             let since = since.filter(|since| *since != golang::zero_time());
             agents.push(MoveAgent {
                 shown: HomeMoveAgent {
-                    kind: AUTOMATION.into(),
+                    kind: HomeMoveAgentKind::Automation,
                     name: run.definition_name.clone(),
                     session_id: session.id,
-                    state: RUNNING.into(),
+                    state: HomeMoveAgentState::Running,
                     since: Some(since.map_or(session.state_since, timestamp)),
                     chief: None,
                 },
@@ -202,8 +192,8 @@ impl Daemon {
     ) -> bool {
         for agent in agents.iter_mut() {
             let session = &agent.shown.session_id;
-            match &*agent.shown.state {
-                IN_SESSION | WRITING_LETTER => {
+            match agent.shown.state {
+                HomeMoveAgentState::InSession | HomeMoveAgentState::WritingLetter => {
                     let there = match self.crew_member(&agent.member).await {
                         Ok(member) => {
                             member.binding_session == *session
@@ -212,22 +202,22 @@ impl Daemon {
                         Err(_) => false,
                     };
                     if !there {
-                        agent.shown.state = CLOSED.into();
+                        agent.shown.state = HomeMoveAgentState::Closed;
                     }
                 }
-                RUNNING => {
+                HomeMoveAgentState::Running => {
                     match self
                         .store
                         .for_profile(&agent.profile)
                         .session(session)
                         .await
                     {
-                        None => agent.shown.state = STOPPED.into(),
+                        None => agent.shown.state = HomeMoveAgentState::Stopped,
                         Some(open)
                             if finished.contains(session)
                                 || !self.session_automation_works(&open).await =>
                         {
-                            agent.shown.state = FINISHED.into();
+                            agent.shown.state = HomeMoveAgentState::Finished;
                         }
                         Some(_) => {}
                     }
@@ -282,10 +272,13 @@ impl Daemon {
             })
         };
         let mut agents = self.home_agents().await;
-        for agent in agents.iter_mut().filter(|agent| agent.shown.kind == CREW) {
+        for agent in agents
+            .iter_mut()
+            .filter(|agent| agent.shown.kind == HomeMoveAgentKind::Crew)
+        {
             let session = &agent.shown.session_id;
             match self.request_crew_close_for(&agent.member, session).await {
-                Ok(()) => agent.shown.state = WRITING_LETTER.into(),
+                Ok(()) => agent.shown.state = HomeMoveAgentState::WritingLetter,
                 Err(err) => {
                     let name = &agent.shown.name;
                     self.logf(&format!("home move {id}: ask {name} to close: {err}"));
@@ -316,14 +309,15 @@ impl Daemon {
             closed_chiefs: Vec::new(),
         };
         for agent in agents {
-            let state = &*agent.shown.state;
-            let asked_to_close = state == CLOSED || ended && state == WRITING_LETTER;
+            let state = &agent.shown.state;
+            let asked_to_close = *state == HomeMoveAgentState::Closed
+                || ended && *state == HomeMoveAgentState::WritingLetter;
             if agent.shown.chief.unwrap_or_default()
                 && asked_to_close
                 && !wrapped.closed_chiefs.contains(&agent.profile)
             {
                 wrapped.closed_chiefs.push(agent.profile);
-            } else if state == STOPPED {
+            } else if *state == HomeMoveAgentState::Stopped {
                 wrapped.stopped.push(StoppedRun {
                     automation: agent.shown.name,
                     definition_id: agent.automation,

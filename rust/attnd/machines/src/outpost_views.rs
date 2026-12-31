@@ -41,10 +41,7 @@ pub fn register(f: &mut Features) {
 fn shown_outcome(outcome: ConversationOutcome) -> Option<protocol::ConversationOutcome> {
     (!outcome.conversation.is_empty()).then(|| protocol::ConversationOutcome {
         conversation: outcome.conversation,
-        kind: outcome
-            .kind
-            .map_or("", ConversationOutcomeKind::as_str)
-            .into(),
+        kind: outcome.kind.unwrap_or_default(),
         reason: Some(outcome.reason).filter(|reason| !reason.is_empty()),
     })
 }
@@ -87,7 +84,7 @@ impl Daemon {
         }
         let resolved = self.resolve_monitor_conversation(session, &proposed, None);
         let outcome = resolved.await;
-        if outcome.kind.is_some_and(moved_the_view) {
+        if outcome.kind.as_ref().is_some_and(moved_the_view) {
             crashpoint::at(CRASH_CONVERSATION_APPLIED).await;
             pausepoint::at(CONVERSATION_MOVE_SAVED).await;
         }
@@ -242,7 +239,7 @@ impl Daemon {
     ) {
         let outcome = ConversationOutcome {
             conversation: reply.conversation,
-            kind: ConversationOutcomeKind::read(&reply.kind),
+            kind: ConversationOutcomeKind::parse_known(reply.kind.as_str()),
             reason: reply.reason.unwrap_or_default(),
             ..ConversationOutcome::default()
         };

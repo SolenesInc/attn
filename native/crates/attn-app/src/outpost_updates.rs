@@ -1,5 +1,5 @@
 use attn_client::Connection;
-use attn_protocol::OutpostInfo;
+use attn_protocol::{OutpostInfo, OutpostUpdatePhase};
 use attn_ui::Tokens;
 use attn_ui::blocks::{self, BannerTone};
 use attn_ui::system::Button;
@@ -54,9 +54,11 @@ fn updates(state: &State) -> Option<Updates<'_>> {
         .collect();
     let done = different.is_empty()
         && !updated.is_empty()
-        && updated
-            .iter()
-            .all(|o| o.update.as_ref().is_some_and(|u| u.phase == "done"));
+        && updated.iter().all(|o| {
+            o.update
+                .as_ref()
+                .is_some_and(|u| u.phase == OutpostUpdatePhase::Done)
+        });
     let key = if done {
         std::iter::once(home)
             .chain(updated.iter().map(|o| o.id.as_str()))
@@ -142,7 +144,11 @@ fn headline(updates: &Updates) -> String {
     let failed: Vec<&str> = updates
         .updated
         .iter()
-        .filter(|o| o.update.as_ref().is_some_and(|u| u.phase == "failed"))
+        .filter(|o| {
+            o.update
+                .as_ref()
+                .is_some_and(|u| u.phase == OutpostUpdatePhase::Failed)
+        })
         .map(|o| o.name.as_str())
         .collect();
     if !failed.is_empty() {
@@ -185,10 +191,11 @@ struct Said {
 
 fn notes(updates: &Updates) -> Vec<(String, Said)> {
     let mut groups: Vec<(Said, Vec<&OutpostInfo>)> = Vec::new();
-    let unfinished = updates
-        .updated
-        .iter()
-        .filter(|o| o.update.as_ref().is_some_and(|u| u.phase != "done"));
+    let unfinished = updates.updated.iter().filter(|o| {
+        o.update
+            .as_ref()
+            .is_some_and(|u| u.phase != OutpostUpdatePhase::Done)
+    });
     for outpost in unfinished {
         let said = Said {
             gist: update_cause(outpost).map(str::to_owned),
@@ -214,10 +221,11 @@ fn notes(updates: &Updates) -> Vec<(String, Said)> {
 }
 
 fn tone(updates: &Updates) -> BannerTone {
-    let failed = updates
-        .updated
-        .iter()
-        .any(|o| o.update.as_ref().is_some_and(|u| u.phase == "failed"));
+    let failed = updates.updated.iter().any(|o| {
+        o.update
+            .as_ref()
+            .is_some_and(|u| u.phase == OutpostUpdatePhase::Failed)
+    });
     if updates.busy() {
         BannerTone::Calm
     } else if failed {

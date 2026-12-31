@@ -284,7 +284,12 @@ impl Daemon {
         caller: Caller,
         action: &str,
     ) -> Result<Then, HandlerError> {
-        let outcome = self.agent_turn(&caller.session, action.into()).await?;
+        let outcome = self
+            .agent_turn(
+                &caller.session,
+                attn_protocol::AgentTurnAction::from_wire(action),
+            )
+            .await?;
         Then::answer(&AgentTurnResult { outcome })
     }
 
@@ -303,7 +308,7 @@ impl Daemon {
         };
         let Err(err) = hidden else {
             return Then::answer(&AgentTurnResult {
-                outcome: "hidden".into(),
+                outcome: attn_protocol::AgentTurnOutcome::Hidden,
             });
         };
         if cause::<PersonWrote>(&*err).is_some() {

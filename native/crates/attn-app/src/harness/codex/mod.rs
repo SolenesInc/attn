@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
 use attn_protocol::{
-    InstallCodexUpdateMessage, RestartSharedCodexMessage, SharedCodexBlocker, SharedCodexState,
+    InstallCodexUpdateMessage, RestartSharedCodexMessage, SharedCodexBlocker,
+    SharedCodexBlockerReason, SharedCodexRestart, SharedCodexState,
 };
 use attn_ui::blocks::{Actions, Banner, BannerTone, Block, List};
 use attn_ui::system::{Button, ListRow, Look, Type, words};
@@ -92,7 +93,8 @@ fn stale(state: &SharedCodexState) -> &[String] {
 }
 
 fn can_restart_now(state: &SharedCodexState) -> bool {
-    state.restart == "pending" && state.blockers.as_ref().is_some_and(|b| !b.is_empty())
+    state.restart == SharedCodexRestart::Pending
+        && state.blockers.as_ref().is_some_and(|b| !b.is_empty())
 }
 
 fn dismissed(state: &State) -> Dismissed {
@@ -116,14 +118,16 @@ fn old_tiles_dismissed(state: &SharedCodexState, dismissal: Option<&OldTiles>) -
 }
 
 fn stage(state: &State, codex: &SharedCodexState) -> Option<Stage> {
-    match codex.restart.as_str() {
-        "failed" => return Some(Stage::Failed),
-        "restarting" if codex.force_at.as_deref().is_some_and(|f| !f.is_empty()) => {
+    match codex.restart {
+        SharedCodexRestart::Failed => return Some(Stage::Failed),
+        SharedCodexRestart::Restarting
+            if codex.force_at.as_deref().is_some_and(|f| !f.is_empty()) =>
+        {
             return Some(Stage::Draining);
         }
-        "restarting" => return Some(Stage::Restarting),
-        "pending" => return Some(Stage::Pending),
-        _ => {}
+        SharedCodexRestart::Restarting => return Some(Stage::Restarting),
+        SharedCodexRestart::Pending => return Some(Stage::Pending),
+        SharedCodexRestart::None | SharedCodexRestart::Unrecognized(_) => {}
     }
     let window = &state.window.shared_codex;
     if window.installing {
@@ -155,20 +159,24 @@ fn name_of(state: &State, session: &str) -> (String, bool) {
 }
 
 fn blocker_reason(blocker: &SharedCodexBlocker) -> &'static str {
-    match blocker.reason.as_str() {
-        "approval" => "waiting on an approval",
-        "question" => "asking a question",
-        "starting" => "still starting or asking whether to trust its folder",
-        _ => "working",
+    match blocker.reason {
+        SharedCodexBlockerReason::Approval => "waiting on an approval",
+        SharedCodexBlockerReason::Question => "asking a question",
+        SharedCodexBlockerReason::Starting => {
+            "still starting or asking whether to trust its folder"
+        }
+        SharedCodexBlockerReason::Turn | SharedCodexBlockerReason::Unrecognized(_) => "working",
     }
 }
 
 fn blocker_loss(blocker: &SharedCodexBlocker) -> &'static str {
-    match blocker.reason.as_str() {
-        "approval" => "Waiting for your approval. The request is lost.",
-        "question" => "Asking you a question. The question is lost.",
-        "starting" => "Still starting. Its tile relaunches.",
-        _ => "Turn running. Gets up to 60s to finish, then it is stopped.",
+    match blocker.reason {
+        SharedCodexBlockerReason::Approval => "Waiting for your approval. The request is lost.",
+        SharedCodexBlockerReason::Question => "Asking you a question. The question is lost.",
+        SharedCodexBlockerReason::Starting => "Still starting. Its tile relaunches.",
+        SharedCodexBlockerReason::Turn | SharedCodexBlockerReason::Unrecognized(_) => {
+            "Turn running. Gets up to 60s to finish, then it is stopped."
+        }
     }
 }
 
@@ -206,7 +214,7 @@ pub(crate) fn poll(state: &mut State, tx: &mut Tx) -> bool {
     }
     if let Some(at) = codex
         .as_ref()
-        .filter(|c| c.restart == "restarting")
+        .filter(|c| c.restart == SharedCodexRestart::Restarting)
         .and_then(|c| c.force_at.clone())
         .filter(|f| !f.is_empty())
     {
@@ -393,7 +401,7 @@ pub(crate) fn commands(state: &State) -> Vec<crate::palette::commands::Command> 
     };
     let installed = codex.installed_version.clone().unwrap_or_default();
     let latest = codex.latest_version.clone().unwrap_or_default();
-    if codex.restart == "failed" {
+    if codex.restart == SharedCodexRestart::Failed {
         commands.push(
             Command::new(
                 "retry-shared-codex-restart",
@@ -481,7 +489,7 @@ fn waiting_on(state: &State, blockers: &[SharedCodexBlocker], banner: Banner) ->
             format!("{key}.reason"),
             format!("({}){end}", blocker_reason(blocker)),
         );
-        if blocker.reason == "starting" {
+        if blocker.reason == SharedCodexBlockerReason::Starting {
             let id = blocker.session_id.clone();
             banner = banner.note_button(
                 format!("{key}.relaunch"),

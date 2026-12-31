@@ -5,15 +5,13 @@ use std::sync::Arc;
 
 use attn_foundation::command::{Caller, HandlerError, MachinePsArgs, Then, refuse};
 use attn_foundation::sessionref;
-use attn_machine::machine_processes::{
-    OWNER_ATTN, OWNER_PROGRAM, OWNER_SESSION, OWNER_TERMINAL, Owner, SORT_CPU, arrange, attn_owner,
-    filter_of, redact,
-};
+use attn_machine::machine_processes::{Owner, arrange, attn_owner, filter_of, redact};
 use attn_machine::machinevitals::signal;
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_protocol::{
-    MachineProcessOwner, MachineProcesses, MachineProcessesMessage, MachineProcessesResultMessage,
-    MachineSignalMessage, MachineSignalResultMessage, Session,
+    MachineProcessOwner, MachineProcessOwnerKind, MachineProcessSort, MachineProcesses,
+    MachineProcessesMessage, MachineProcessesResultMessage, MachineSignal, MachineSignalMessage,
+    MachineSignalResultMessage, Session,
 };
 use attn_rt::golang::quote;
 use attn_rt::receive::{Beside, From, PartError, Recovery, Rules, everyone};
@@ -24,8 +22,6 @@ use crate::prelude::*;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
-
-const SIGNAL_KILL: &str = "kill";
 
 pub const DEFAULT_LIMIT: i64 = 20;
 
@@ -86,8 +82,8 @@ impl Daemon {
             let message = format!("started_at {} is not an RFC3339 time", quote(at));
             return Err(refuse(REFUSAL_INVALID_INPUT, message).into());
         };
-        let number = match &m.signal[..] {
-            SIGNAL_KILL => libc::SIGKILL,
+        let number = match m.signal {
+            MachineSignal::Kill => libc::SIGKILL,
             _ => libc::SIGTERM,
         };
         self.logf(&format!(
@@ -105,7 +101,7 @@ impl Daemon {
         for (key, pid) in self.module_program_processes() {
             let owner = match profile.is_empty() || key.profile == profile {
                 true => Arc::new(MachineProcessOwner {
-                    kind: OWNER_PROGRAM.into(),
+                    kind: MachineProcessOwnerKind::Program,
                     id: Some(format!("{}/{}", key.module, key.program)),
                     name: format!("{} of {}", key.program, key.module),
                 }),
@@ -145,7 +141,7 @@ impl Daemon {
             let info = self.backend.session_info(ctx, terminal).await;
             let title = info.map(|info| info.title).unwrap_or_default();
             return Arc::new(MachineProcessOwner {
-                kind: OWNER_TERMINAL.into(),
+                kind: MachineProcessOwnerKind::Terminal,
                 id: Some(terminal.into()),
                 name: match title.is_empty() {
                     true => terminal.into(),
@@ -180,7 +176,7 @@ impl Daemon {
         let owner = match session {
             None if !profile.is_empty() => attn.clone(),
             session => Arc::new(MachineProcessOwner {
-                kind: OWNER_SESSION.into(),
+                kind: MachineProcessOwnerKind::Session,
                 name: session.map_or_else(
                     || sessionref::short(id).into(),
                     |found| display_name(&found),
@@ -258,10 +254,10 @@ impl Daemon {
     pub async fn is_foreign(&self, owner: Option<&MachineProcessOwner>, profile: &str) -> bool {
         let Some(owner) = owner else { return false };
         let id = owner.id.as_deref().unwrap_or_default();
-        let session = match &owner.kind[..] {
-            OWNER_ATTN => return false,
-            OWNER_SESSION => id.to_string(),
-            OWNER_TERMINAL => self.terminals.owner(id).unwrap_or_default(),
+        let session = match owner.kind {
+            MachineProcessOwnerKind::Attn => return false,
+            MachineProcessOwnerKind::Session => id.to_string(),
+            MachineProcessOwnerKind::Terminal => self.terminals.owner(id).unwrap_or_default(),
             _ => return true,
         };
         session.is_empty() || self.session_profile_owner(&session).await != profile
@@ -276,8 +272,8 @@ impl Daemon {
         let asked = MachineProcessesMessage {
             host: self.read_machine(&args.machine).await?.id().into(),
             sort: match args.sort.is_empty() {
-                true => SORT_CPU.into(),
-                false => args.sort,
+                true => MachineProcessSort::Cpu,
+                false => MachineProcessSort::from_wire(&args.sort),
             },
             limit: args.limit.unwrap_or(DEFAULT_LIMIT),
             filter: Some(args.filter).filter(|filter| !filter.is_empty()),

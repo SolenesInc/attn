@@ -4,6 +4,7 @@ use std::time::SystemTime;
 use attn_harness::harness::{Lifetime, Signals, TerminalID};
 use attn_harness::moment;
 use attn_harness::runtime::RuntimeRecord;
+pub use attn_protocol::ConversationOutcomeKind;
 use attn_protocol::{SavedPath, SessionID};
 use attn_rt::CancelCtx;
 use attn_transcript::sessioncost::Checkpoint;
@@ -15,34 +16,6 @@ use crate::registry::{Locked, Monitor};
 
 /// What runs once the publish lock is open again.
 pub type After = Option<attn_rt::BoxFuture<()>>;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ConversationOutcomeKind {
-    Bound,
-    Opened,
-    Shows,
-    InPlace,
-    Dropped,
-}
-
-impl ConversationOutcomeKind {
-    /// None for an outcome that this build does not know.
-    pub fn read(name: &str) -> Option<ConversationOutcomeKind> {
-        use ConversationOutcomeKind::{Bound, Dropped, InPlace, Opened, Shows};
-        let mut all = [Bound, Opened, Shows, InPlace, Dropped].into_iter();
-        all.find(|kind| kind.as_str() == name)
-    }
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            ConversationOutcomeKind::Bound => "bound",
-            ConversationOutcomeKind::Opened => "opened",
-            ConversationOutcomeKind::Shows => "shows",
-            ConversationOutcomeKind::InPlace => "in_place",
-            ConversationOutcomeKind::Dropped => "dropped",
-        }
-    }
-}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ConversationOutcome {

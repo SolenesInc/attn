@@ -7,7 +7,7 @@ use attn_harness::Error;
 use attn_harness::harness::{
     ConversationRef, TranscriptWatcher as Behavior, UnjudgedReplies, WatcherLine,
 };
-use attn_protocol::SessionState;
+use attn_protocol::{SessionMessageWindowStatus, SessionState};
 use attn_rt::clock::Hold;
 use attn_rt::golang::text::PathError;
 use attn_rt::golang::{parse_rfc3339, quote, rfc3339_nano, zero_time};
@@ -40,10 +40,6 @@ pub const TRANSCRIPT_POLL: &str = "transcript-poll";
 /// How much of a transcript's tail a new watcher reads back: 256 KiB, as both transcript harnesses asked.
 const TRANSCRIPT_BOOTSTRAP_BYTES: u64 = 256 * 1024;
 
-const DISCOVERING: &str = "discovering";
-const READY: &str = "ready";
-const UNAVAILABLE: &str = "unavailable";
-
 /// Reads one session's transcript as it grows, for its last messages, its usage and its stops.
 pub(crate) struct TranscriptWatcher {
     monitor: Arc<Monitor>,
@@ -60,7 +56,7 @@ pub(crate) struct TranscriptWatcher {
 }
 
 struct Shown {
-    status: &'static str,
+    status: SessionMessageWindowStatus,
     detail: &'static str,
     transcript_path: String,
     window: Window,
@@ -162,7 +158,7 @@ impl TranscriptWatcher {
         let shown = self.shown.lock();
         let (messages, report) = shown.window.snapshot();
         AssistantWindow {
-            status: shown.status.into(),
+            status: shown.status.clone(),
             messages,
             report,
             detail: shown.detail.into(),
@@ -172,12 +168,18 @@ impl TranscriptWatcher {
     fn exact_path(&self) -> String {
         let shown = self.shown.lock();
         match shown.status {
-            READY => shown.transcript_path.clone(),
+            SessionMessageWindowStatus::Ready => shown.transcript_path.clone(),
             _ => String::new(),
         }
     }
 
-    fn reset_source(&self, status: &'static str, path: &str, detail: &'static str, omitted: bool) {
+    fn reset_source(
+        &self,
+        status: SessionMessageWindowStatus,
+        path: &str,
+        detail: &'static str,
+        omitted: bool,
+    ) {
         let mut window = Window::annotatable();
         if omitted {
             window.mark_prefix_omitted();
@@ -191,7 +193,7 @@ impl TranscriptWatcher {
     }
 
     async fn unavailable(&self, detail: &'static str) {
-        self.reset_source(UNAVAILABLE, "", detail, false);
+        self.reset_source(SessionMessageWindowStatus::Unavailable, "", detail, false);
         self.monitor.assistant_window_changed().await;
     }
 
@@ -427,8 +429,9 @@ impl Reader<'_> {
         let changed = {
             let mut shown = watcher.shown.lock();
             let detail = "no exact transcript is bound to this live session";
-            let changed = shown.status != UNAVAILABLE || shown.detail != detail;
-            shown.status = UNAVAILABLE;
+            let changed =
+                shown.status != SessionMessageWindowStatus::Unavailable || shown.detail != detail;
+            shown.status = SessionMessageWindowStatus::Unavailable;
             shown.detail = detail;
             changed
         };
@@ -478,7 +481,7 @@ impl Reader<'_> {
                 return false;
             }
         };
-        watcher.reset_source(READY, &path, "", offset > 0);
+        watcher.reset_source(SessionMessageWindowStatus::Ready, &path, "", offset > 0);
         self.fallback_attempted = false;
         *watcher.usage.lock() = watcher
             .bound
@@ -753,7 +756,7 @@ impl Monitor {
                 stop: CancellationToken::new(),
                 done: CancellationToken::new(),
                 shown: Mutex::new(Shown {
-                    status: DISCOVERING,
+                    status: SessionMessageWindowStatus::Discovering,
                     detail: "",
                     transcript_path: String::new(),
                     window: Window::annotatable(),

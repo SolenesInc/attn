@@ -122,7 +122,7 @@ impl Host for MonitorHost {
             let outcome = d
                 .resolve_monitor_conversation(&session, pending, Some(monitor))
                 .await;
-            if outcome.kind.is_some_and(moved_the_view) {
+            if outcome.kind.as_ref().is_some_and(moved_the_view) {
                 crashpoint::at(CRASH_CONVERSATION_APPLIED).await;
                 pausepoint::at(pausepoints::CONVERSATION_MOVE_SAVED).await;
             }

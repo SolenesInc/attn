@@ -75,7 +75,7 @@ pub(super) fn troubled(id: &str, title: &str) -> Seed {
         target: "s-rollout".into(),
     }];
     wait.check = Some(WakeCheck {
-        state: "at_risk".into(),
+        state: attn_protocol::WakeCheckState::AtRisk,
         reason: Some("the original directory no longer exists".into()),
     });
     wait.resume_blocked = Some("the conversation is gone".into());

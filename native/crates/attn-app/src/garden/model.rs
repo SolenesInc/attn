@@ -397,7 +397,7 @@ pub(crate) fn wait_of(seed: &Seed, now_ms: i64) -> Option<Wait> {
         at_risk: wait
             .check
             .as_ref()
-            .filter(|c| c.state == "at_risk")
+            .filter(|c| c.state == attn_protocol::WakeCheckState::AtRisk)
             .map(|c| c.reason.clone().unwrap_or_default())
             .unwrap_or_default(),
     })

@@ -7,7 +7,7 @@ use attn_foundation::protocol::{
     HEAT_COLD_INTERVAL, HEAT_HOT_DURATION, HEAT_HOT_INTERVAL, HEAT_WARM_DURATION,
     HEAT_WARM_INTERVAL, PrId, format_pr_id, timestamp_time,
 };
-use attn_protocol::{AuthorState, PR, RepoState};
+use attn_protocol::{AuthorState, HeatState, PR, RepoState};
 use attn_rt::bus::Event;
 use attn_rt::golang::{self, rfc3339_local};
 use rusqlite::{Connection, params};
@@ -18,9 +18,6 @@ use crate::files::Files;
 use crate::sql::{Row, Sql};
 use crate::store::Store;
 
-const HOT: &str = "hot";
-const WARM: &str = "warm";
-const COLD: &str = "cold";
 const AUTHOR: &str = "author";
 
 const SELECT_PRS: &str = "SELECT id, host, repo, number, title, url, author, role, state, reason,
@@ -108,7 +105,11 @@ fn pull_request(row: &Row) -> rusqlite::Result<PR> {
         head_branch: row.get(18)?,
         comment_count: Some(row.get(19)?),
         approved_by_me: is_one(20)?,
-        heat_state: Some(or_null(&heat).unwrap_or(COLD).into()),
+        heat_state: Some(
+            or_null(&heat)
+                .map(HeatState::from_wire)
+                .unwrap_or(HeatState::Cold),
+        ),
         last_heat_activity_at: row.get(22)?,
         merge_queue_state: row.get(23)?,
         merge_queue_position: row.get(24)?,
@@ -169,7 +170,11 @@ fn keep_stored(pr: &mut PR, stored: &PR) {
     if text(&pr.head_branch).is_empty() {
         pr.head_branch.clone_from(&stored.head_branch);
     }
-    if pr.heat_state.as_deref().is_none_or(|heat| heat == COLD) {
+    if pr
+        .heat_state
+        .as_ref()
+        .is_none_or(|heat| *heat == HeatState::Cold)
+    {
         pr.heat_state.clone_from(&stored.heat_state);
         pr.last_heat_activity_at
             .clone_from(&stored.last_heat_activity_at);
@@ -252,7 +257,9 @@ fn save(tx: &Connection, pr: &mut PR) -> rusqlite::Result<()> {
             or_null(&pr.head_branch),
             pr.comment_count.unwrap_or_default(),
             pr.approved_by_me,
-            pr.heat_state.as_deref().unwrap_or(COLD),
+            pr.heat_state
+                .as_ref()
+                .map_or(HeatState::Cold.as_str(), HeatState::as_str),
             or_null(&pr.last_heat_activity_at),
             or_null(&pr.merge_queue_state),
             pr.merge_queue_position,
@@ -283,9 +290,9 @@ impl Seen {
 }
 
 fn refresh_interval(pr: &PR) -> Duration {
-    match pr.heat_state.as_deref() {
-        Some(HOT) => HEAT_HOT_INTERVAL,
-        Some(WARM) => HEAT_WARM_INTERVAL,
+    match pr.heat_state {
+        Some(HeatState::Hot) => HEAT_HOT_INTERVAL,
+        Some(HeatState::Warm) => HEAT_WARM_INTERVAL,
         _ => HEAT_COLD_INTERVAL,
     }
 }
@@ -379,7 +386,7 @@ impl Files<'_> {
         let tx = self.begin().doing(updating)?;
         tx.exec(
             "UPDATE prs SET heat_state = ?, last_heat_activity_at = ? WHERE id = ? AND head_sha IS NOT NULL AND head_sha != '' AND head_sha IS NOT ?",
-            [HOT, &now, id, &found.head_sha],
+            [HeatState::Hot.as_str(), &now, id, &found.head_sha],
         ).doing(|| format!("heat {id} on a new head"))?;
         let stamp = "UPDATE prs SET details_fetched_at = ? WHERE id = ?";
         tx.exec(stamp, [&*now, id])
@@ -672,7 +679,11 @@ impl Store {
         let id = id.to_string();
         self.write_home(facts, move |files| {
             let query = "UPDATE prs SET heat_state = ?, last_heat_activity_at = ? WHERE id = ?";
-            files.exec_log(files.home(), query, [HOT, &files.now(), &id]);
+            files.exec_log(
+                files.home(),
+                query,
+                [HeatState::Hot.as_str(), &files.now(), &id],
+            );
         })
         .await;
     }
@@ -681,8 +692,8 @@ impl Store {
         self.write_home(Vec::new(), |files| {
             let now = files.store.clock.wall();
             for (from, to, after) in [
-                (HOT, WARM, HEAT_HOT_DURATION),
-                (WARM, COLD, HEAT_WARM_DURATION),
+                (HeatState::Hot.as_str(), HeatState::Warm.as_str(), HEAT_HOT_DURATION),
+                (HeatState::Warm.as_str(), HeatState::Cold.as_str(), HEAT_WARM_DURATION),
             ] {
                 let query = "UPDATE prs SET heat_state = ? WHERE heat_state = ? AND last_heat_activity_at < ?";
                 files.exec_log(files.home(), query, [to, from, &rfc3339_local(now - after)]);

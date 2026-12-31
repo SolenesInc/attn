@@ -213,7 +213,7 @@ fn at_risk(seed: Seed) -> Seed {
     with(seed, |s| {
         if let Some(wait) = s.wait.as_mut() {
             wait.check = Some(WakeCheck {
-                state: "at_risk".into(),
+                state: attn_protocol::WakeCheckState::AtRisk,
                 reason: Some("the original directory no longer exists".into()),
             });
         }

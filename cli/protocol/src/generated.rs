@@ -411,8 +411,19 @@ pub struct AgentReloadResult {
 }
 
 read_object!(AgentReloadResult requires [0] reads [0 "outcomes" outcomes many]);
-pub type AgentTurnAction = String;
-pub type AgentTurnOutcome = String;
+wire_enum!(AgentTurnAction {
+    Open => "open",
+    Settle => "settle",
+});
+wire_enum!(AgentTurnOutcome {
+    OpensAtStop => "opens_at_stop",
+    Opened => "opened",
+    Snoozed => "snoozed",
+    Settled => "settled",
+    Withdrawn => "withdrawn",
+    NotOpen => "not_open",
+    Hidden => "hidden",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct AgentTurnResult {
     pub outcome: AgentTurnOutcome,
@@ -7065,7 +7076,10 @@ pub struct CheckoutRef {
 }
 
 read_object!(CheckoutRef requires [0, 1] reads [0 "commit" commit required, 1 "ref" r#ref required, 2 "remote" remote plain]);
-pub type ClaudeModReachChange = String;
+wire_enum!(ClaudeModReachChange {
+    Changed => "changed",
+    FirstPollMissed => "first_poll_missed",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct ClaudeModReachMessage {
     pub cmd: String,
@@ -7533,7 +7547,12 @@ pub struct CodeNavStatusResult {
 }
 
 read_object!(CodeNavStatusResult requires [0, 1, 3] reads [0 "bin_dir" bin_dir required, 1 "languages" languages many, 2 "origin" origin plain, 3 "servers" servers many]);
-pub type CodexMachineAction = String;
+wire_enum!(CodexMachineAction {
+    Status => "status",
+    Update => "update",
+    Restart => "restart",
+    RestartNow => "restart_now",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct CodexMachineMessage {
     pub action: CodexMachineAction,
@@ -7921,7 +7940,10 @@ pub struct ConnectionsResult {
 }
 
 read_object!(ConnectionsResult requires [0] reads [0 "connections" connections many]);
-pub type ConversationLifetime = String;
+wire_enum!(ConversationLifetime {
+    Terminal => "terminal",
+    Server => "server",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ConversationOutcome {
     pub conversation: String,
@@ -7931,7 +7953,13 @@ pub struct ConversationOutcome {
 }
 
 read_object!(ConversationOutcome requires [0, 1] reads [0 "conversation" conversation required, 1 "kind" kind required, 2 "reason" reason plain]);
-pub type ConversationOutcomeKind = String;
+wire_enum!(ConversationOutcomeKind {
+    Bound => "bound",
+    Opened => "opened",
+    Shows => "shows",
+    InPlace => "in_place",
+    Dropped => "dropped",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct ConversationReadinessMessage {
     pub agent: String,
@@ -14766,7 +14794,11 @@ pub struct HarnessProvider {
 }
 
 read_object!(HarnessProvider requires [0, 2] reads [0 "id" id required, 1 "logo" logo plain, 2 "name" name required]);
-pub type HeatState = String;
+wire_enum!(HeatState {
+    Cold => "cold",
+    Warm => "warm",
+    Hot => "hot",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct HomeDial {
     pub destination: String,
@@ -14910,8 +14942,18 @@ pub struct HomeMoveAgent {
 }
 
 read_object!(HomeMoveAgent requires [1, 2, 3, 5] reads [0 "chief" chief plain, 1 "kind" kind required, 2 "name" name required, 3 "session_id" session_id required, 4 "since" since plain, 5 "state" state required]);
-pub type HomeMoveAgentKind = String;
-pub type HomeMoveAgentState = String;
+wire_enum!(HomeMoveAgentKind {
+    Crew => "crew",
+    Automation => "automation",
+});
+wire_enum!(HomeMoveAgentState {
+    InSession => "in_session",
+    WritingLetter => "writing_letter",
+    Closed => "closed",
+    Running => "running",
+    Finished => "finished",
+    Stopped => "stopped",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct HomeMoveCheck {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -15430,7 +15472,11 @@ impl HookStopFailureMessage {
 impl Command for HookStopFailureMessage {
     const CMD: &'static str = "hook_stop_failure";
 }
-pub type HookTurn = String;
+wire_enum!(HookTurn {
+    Approval => "approval",
+    PromptIdle => "prompt_idle",
+    Unknown => "unknown",
+});
 pub type InboxRingOutcome = String;
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct InboxRingRecord {
@@ -17465,7 +17511,12 @@ pub struct MachineDisk {
 }
 
 read_object!(MachineDisk requires [0, 1, 2] reads [0 "free" free required, 1 "path" path required, 2 "total" total required]);
-pub type MachineHealth = String;
+wire_enum!(MachineHealth {
+    Ok => "ok",
+    Busy => "busy",
+    Strained => "strained",
+    Unreachable => "unreachable",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct MachineLoad {
     pub at_ms: Vec<i64>,
@@ -17540,7 +17591,11 @@ impl MachineLoadResultMessage {
         Self::default()
     }
 }
-pub type MachineMemoryLevel = String;
+wire_enum!(MachineMemoryLevel {
+    Normal => "normal",
+    Warn => "warn",
+    Critical => "critical",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct MachineOwnerLoad {
     pub cpu_cores: Vec<f64>,
@@ -17599,8 +17654,16 @@ pub struct MachineProcessOwner {
 }
 
 read_object!(MachineProcessOwner requires [1, 2] reads [0 "id" id plain, 1 "kind" kind required, 2 "name" name required]);
-pub type MachineProcessOwnerKind = String;
-pub type MachineProcessSort = String;
+wire_enum!(MachineProcessOwnerKind {
+    Session => "session",
+    Terminal => "terminal",
+    Attn => "attn",
+    Program => "program",
+});
+wire_enum!(MachineProcessSort {
+    Cpu => "cpu",
+    Memory => "memory",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct MachineProcesses {
     pub cpu_window_ms: i64,
@@ -17683,7 +17746,12 @@ impl MachineProcessesResultMessage {
         Self::default()
     }
 }
-pub type MachineReach = String;
+wire_enum!(MachineReach {
+    Here => "here",
+    Reachable => "reachable",
+    Connecting => "connecting",
+    Unreachable => "unreachable",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct MachineReading {
     pub agents: MachineAgents,
@@ -17701,7 +17769,10 @@ pub struct MachineReading {
 }
 
 read_object!(MachineReading requires [0, 2, 3, 4, 5, 6] reads [0 "agents" agents required, 1 "clones" clones plain, 2 "groups" groups many, 3 "health" health required, 4 "id" id required, 5 "name" name required, 6 "reach" reach required, 7 "reason" reason plain, 8 "vitals" vitals plain]);
-pub type MachineSignal = String;
+wire_enum!(MachineSignal {
+    Term => "term",
+    Kill => "kill",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct MachineSignalMessage {
     pub cmd: String,
@@ -19315,7 +19386,15 @@ pub struct MonitorAssistantWindowResult {
 }
 
 read_object!(MonitorAssistantWindowResult requires [0, 1] reads [0 "available" available required, 1 "window" window required]);
-pub type MonitorCommandKind = String;
+wire_enum!(MonitorCommandKind {
+    Settle => "settle",
+    HandBack => "hand_back",
+    Snooze => "snooze",
+    Wake => "wake",
+    CancelCountdown => "cancel_countdown",
+    AgentTurn => "agent_turn",
+    Surface => "surface",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct MonitorCommandMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -19399,7 +19478,13 @@ pub struct MonitorLastAssistantResult {
 }
 
 read_object!(MonitorLastAssistantResult requires [1] reads [0 "first_line" first_line plain, 1 "text" text required]);
-pub type MonitorReadErrorKind = String;
+wire_enum!(MonitorReadErrorKind {
+    TranscriptUnavailable => "transcript_unavailable",
+    InvalidCursor => "invalid_cursor",
+    CursorMismatch => "cursor_mismatch",
+    CursorPastEnd => "cursor_past_end",
+    DeltaTooLarge => "delta_too_large",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct MonitorStateTraceMessage {
     pub cmd: String,
@@ -20260,7 +20345,12 @@ pub struct OutpostNotebook {
 }
 
 read_object!(OutpostNotebook requires [4] reads [0 "conflicts" conflicts plain, 1 "error" error plain, 2 "need_items" need_items plain, 3 "previous_root" previous_root plain, 4 "state" state required]);
-pub type OutpostNotebookState = String;
+wire_enum!(OutpostNotebookState {
+    FirstSync => "first_sync",
+    Syncing => "syncing",
+    InSync => "in_sync",
+    Error => "error",
+});
 wire_enum!(OutpostReach {
     Reachable => "reachable",
     Connecting => "connecting",
@@ -20283,7 +20373,16 @@ pub struct OutpostUpdate {
 }
 
 read_object!(OutpostUpdate requires [2] reads [0 "cause" cause plain, 1 "outcome" outcome plain, 2 "phase" phase required]);
-pub type OutpostUpdatePhase = String;
+wire_enum!(OutpostUpdatePhase {
+    Connecting => "connecting",
+    Building => "building",
+    Downloading => "downloading",
+    Sending => "sending",
+    Verifying => "verifying",
+    Restarting => "restarting",
+    Done => "done",
+    Failed => "failed",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct OutpostsUpdatedMessage {
     pub event: String,
@@ -26988,7 +27087,11 @@ pub struct SessionMessage {
 }
 
 read_object!(SessionMessage requires [0, 1] reads [0 "key" key required, 1 "markdown" markdown required]);
-pub type SessionMessageWindowStatus = String;
+wire_enum!(SessionMessageWindowStatus {
+    Discovering => "discovering",
+    Ready => "ready",
+    Unavailable => "unavailable",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct SessionMessagesChangedMessage {
     pub event: String,
@@ -27080,7 +27183,15 @@ impl SessionMessagesGetResultMessage {
         Self::default()
     }
 }
-pub type SessionPlaceErrorKind = String;
+wire_enum!(SessionPlaceErrorKind {
+    LaneClosed => "lane_closed",
+    BlockedByApproval => "blocked_by_approval",
+    UserTyping => "user_typing",
+    InitialPrompt => "initial_prompt",
+    SessionStopped => "session_stopped",
+    SessionClosing => "session_closing",
+    HarnessStarting => "harness_starting",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct SessionPlaceMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -27176,8 +27287,15 @@ impl SessionPlaceMessage {
 impl Command for SessionPlaceMessage {
     const CMD: &'static str = "session_place";
 }
-pub type SessionPlaceOrigin = String;
-pub type SessionPlacePhase = String;
+wire_enum!(SessionPlaceOrigin {
+    Maintenance => "maintenance",
+    UserConversation => "user_conversation",
+});
+wire_enum!(SessionPlacePhase {
+    PromptReady => "prompt_ready",
+    WorkingOrPromptReady => "working_or_prompt_ready",
+    TurnBoundary => "turn_boundary",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct SessionPlacePicture {
     pub data_base64: String,
@@ -27210,7 +27328,11 @@ pub struct SessionPlaceResult {
 }
 
 read_object!(SessionPlaceResult requires [6] reads [0 "at" at plain, 1 "error" error plain, 2 "error_kind" error_kind plain, 3 "failure" failure plain, 4 "held" held plain, 5 "retry_after_ms" retry_after_ms plain, 6 "stage" stage required, 7 "taken_as" taken_as plain, 8 "uncertain" uncertain plain]);
-pub type SessionPlaceStage = String;
+wire_enum!(SessionPlaceStage {
+    Placed => "placed",
+    Deferred => "deferred",
+    Failed => "failed",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct SessionPlacement {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -28493,7 +28615,12 @@ pub struct SharedCodexBlocker {
 }
 
 read_object!(SharedCodexBlocker requires [0, 1] reads [0 "reason" reason required, 1 "session_id" session_id required]);
-pub type SharedCodexBlockerReason = String;
+wire_enum!(SharedCodexBlockerReason {
+    Turn => "turn",
+    Approval => "approval",
+    Question => "question",
+    Starting => "starting",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct SharedCodexChangedMessage {
     pub event: String,
@@ -28520,7 +28647,12 @@ impl SharedCodexChangedMessage {
         Self::default()
     }
 }
-pub type SharedCodexRestart = String;
+wire_enum!(SharedCodexRestart {
+    None => "none",
+    Pending => "pending",
+    Restarting => "restarting",
+    Failed => "failed",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct SharedCodexState {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -30697,7 +30829,11 @@ pub struct TileWindowFrame {
 }
 
 read_object!(TileWindowFrame requires [0, 1, 2, 3] reads [0 "height" height required, 1 "width" width required, 2 "x" x required, 3 "y" y required]);
-pub type TranscriptActivityKind = String;
+wire_enum!(TranscriptActivityKind {
+    Modified => "modified",
+    Head => "head",
+    Events => "events",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct TranscriptActivityMessage {
     pub cmd: String,
@@ -30891,7 +31027,14 @@ impl UpdateChangedMessage {
         Self::default()
     }
 }
-pub type UpdateFailureReason = String;
+wire_enum!(UpdateFailureReason {
+    NoBuild => "no_build",
+    Unreachable => "unreachable",
+    Refused => "refused",
+    NotBack => "not_back",
+    Behind => "behind",
+    Interrupted => "interrupted",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct UpdateFromSourceMessage {
     pub cmd: String,
@@ -30922,7 +31065,11 @@ impl UpdateFromSourceMessage {
 impl Command for UpdateFromSourceMessage {
     const CMD: &'static str = "update_from_source";
 }
-pub type UpdateMachineRole = String;
+wire_enum!(UpdateMachineRole {
+    Home => "home",
+    AppMachine => "app_machine",
+    Outpost => "outpost",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct UpdateOutpostMessage {
     pub cmd: String,
@@ -30968,8 +31115,23 @@ pub struct UpdateOutpostProgress {
 }
 
 read_object!(UpdateOutpostProgress requires [3, 4, 7] reads [0 "action" action plain, 1 "build" build plain, 2 "detail" detail plain, 3 "id" id required, 4 "name" name required, 5 "reason" reason plain, 6 "role" role plain, 7 "state" state required]);
-pub type UpdateOutpostState = String;
-pub type UpdatePhase = String;
+wire_enum!(UpdateOutpostState {
+    Staging => "staging",
+    Staged => "staged",
+    Skipped => "skipped",
+    Failed => "failed",
+    Switching => "switching",
+    Done => "done",
+});
+wire_enum!(UpdatePhase {
+    Preparing => "preparing",
+    Staging => "staging",
+    Applying => "applying",
+    HomeRestarted => "home_restarted",
+    Outposts => "outposts",
+    Done => "done",
+    Failed => "failed",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct UpdatePluginMessage {
     pub cmd: String,
@@ -31250,7 +31412,10 @@ pub struct WakeCheck {
 }
 
 read_object!(WakeCheck requires [1] reads [0 "reason" reason plain, 1 "state" state required]);
-pub type WakeCheckState = String;
+wire_enum!(WakeCheckState {
+    Ok => "ok",
+    AtRisk => "at_risk",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct WakeTurnMessage {
     #[serde(skip_serializing_if = "Option::is_none")]

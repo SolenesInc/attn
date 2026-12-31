@@ -117,15 +117,15 @@ impl HookHarness for Claude {
         match kind.trim() {
             "" => None,
             "permission_prompt" => Some(Notification {
-                turn: HookTurn::from("approval"),
+                turn: HookTurn::Approval,
                 detail: message,
             }),
             "idle_prompt" => Some(Notification {
-                turn: HookTurn::from("prompt_idle"),
+                turn: HookTurn::PromptIdle,
                 detail: message,
             }),
             other => Some(Notification {
-                turn: HookTurn::from("unknown"),
+                turn: HookTurn::Unknown,
                 detail: Some(other.to_string()),
             }),
         }

@@ -1,6 +1,6 @@
 //! The one health word that every consumer of a machine reading shows (D8 of s-q3a6rm).
 
-use attn_protocol::{MachineHealth, MachineVitals};
+use attn_protocol::{MachineHealth, MachineMemoryLevel, MachineVitals};
 
 // Receipt (s-m84x4m, 2026-12-05): idle, 1.2-1.9 of 24 cores on oma and p95 4.4 of 10 on the Mac; a cold build of attn, p50
 // 11.3 of 12 on attn-linux and 9.4 of 10 on the Mac.
@@ -22,29 +22,22 @@ pub const AVAILABLE_SHARE: f64 = 0.05;
 // Receipt: a cold build of attn writes 2.3 GB on attn-linux and 1.7 GB on the Mac, so this holds four.
 pub const DISK_FREE: i64 = 10_000_000_000;
 
-pub const OK: &str = "ok";
-pub const BUSY: &str = "busy";
-pub const STRAINED: &str = "strained";
-pub const UNREACHABLE: &str = "unreachable";
-
-const MEMORY_LEVEL_NORMAL: &str = "normal";
-
 pub fn of(v: &MachineVitals) -> (MachineHealth, String) {
     if let Some(reason) = strained(v) {
-        return (STRAINED.into(), reason);
+        return (MachineHealth::Strained, reason);
     }
     let cores = v.capacity.cores;
     if cores > 0 && v.cpu_busy_cores >= BUSY_SHARE * cores as f64 {
         let reason = format!("{:.1} of {cores} cores busy", v.cpu_busy_cores);
-        return (BUSY.into(), reason);
+        return (MachineHealth::Busy, reason);
     }
-    (OK.into(), String::new())
+    (MachineHealth::Ok, String::new())
 }
 
 fn strained(v: &MachineVitals) -> Option<String> {
     let p = &v.pressure;
     if let Some(level) = &p.memory_level
-        && level != MEMORY_LEVEL_NORMAL
+        && *level != MachineMemoryLevel::Normal
     {
         return Some(format!("memory pressure {level}"));
     }

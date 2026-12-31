@@ -5,10 +5,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use attn_links::bridge::Conn;
+use attn_protocol::OutpostNotebookState;
 use attn_rt::{CancelCtx, golang, pausepoint};
 use tokio_util::sync::CancellationToken;
 
-use crate::notebook_sync::progress::{IN_SYNC, SYNCING};
 use crate::prelude::*;
 use attnd_base::home::home_move::target::FrozenFolder;
 use attnd_base::pausepoints::HOME_MOVE_NOTEBOOK_FREEZING;
@@ -26,9 +26,9 @@ impl Daemon {
     /// Whether a move to the outpost can begin. `freeze_notebook` waits for what is still on its way.
     pub fn check_notebook_for_move(&self, daemon: &str, name: &str) -> Result<(), String> {
         let shown = self.notebook_peer_state(daemon, name);
-        let on_its_way = shown.state == SYNCING && shown.need_items.is_some();
-        match shown.state.as_str() {
-            IN_SYNC => Ok(()),
+        let on_its_way = shown.state == OutpostNotebookState::Syncing && shown.need_items.is_some();
+        match shown.state {
+            OutpostNotebookState::InSync => Ok(()),
             _ if on_its_way => Ok(()),
             state => Err(format!(
                 "the Notebook on {name} is {state}; wait until it is in sync"

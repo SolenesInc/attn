@@ -404,14 +404,15 @@ impl Daemon {
         if adapter.facts().recovery == Recovery::ByServer {
             return answer(true, true);
         }
-        let known_lifetimes = [Lifetime::InTerminal, Lifetime::InServer];
         let asked = ConversationRef {
             harness: harness.id,
             profile: m.profile,
             id: m.conversation,
-            lifetime: known_lifetimes
-                .into_iter()
-                .find(|known| known.to_string() == m.lifetime),
+            lifetime: match m.lifetime {
+                attn_protocol::ConversationLifetime::Terminal => Some(Lifetime::InTerminal),
+                attn_protocol::ConversationLifetime::Server => Some(Lifetime::InServer),
+                attn_protocol::ConversationLifetime::Unrecognized(_) => None,
+            },
             ..ConversationRef::default()
         };
         let conversations = adapter.conversations();
@@ -456,7 +457,9 @@ impl Daemon {
             conversation: conversation.into(),
             restore,
             profile: profile.into(),
-            lifetime: self.lifetime(session).await.to_string(),
+            lifetime: attn_protocol::ConversationLifetime::from_wire(
+                self.lifetime(session).await.to_string(),
+            ),
             ..ConversationReadinessMessage::default()
         };
         self.call(&CancelCtx::background(), asked).await

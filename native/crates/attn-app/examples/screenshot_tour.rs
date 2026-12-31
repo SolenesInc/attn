@@ -1459,8 +1459,8 @@ fn reading(
     MachineReading {
         id: id.into(),
         name: name.into(),
-        health: health.into(),
-        reach: reach.into(),
+        health: attn_protocol::MachineHealth::from_wire(health),
+        reach: attn_protocol::MachineReach::from_wire(reach),
         agents: MachineAgents {
             live: 4,
             working: 1,
@@ -1741,7 +1741,7 @@ fn machines_typical() -> Vec<MachineReading> {
 
 fn machines_low() -> Vec<MachineReading> {
     let mut machines = machines_typical();
-    machines[2].health = "strained".into();
+    machines[2].health = attn_protocol::MachineHealth::Strained;
     machines[2].reason = Some("1.1 GB memory available".into());
     if let Some(vitals) = machines[2].vitals.as_mut() {
         vitals.memory_available = 1_100_000_000;
@@ -1751,8 +1751,8 @@ fn machines_low() -> Vec<MachineReading> {
 
 fn machines_unreachable() -> Vec<MachineReading> {
     let mut machines = machines_typical();
-    machines[1].health = "unreachable".into();
-    machines[1].reach = "unreachable".into();
+    machines[1].health = attn_protocol::MachineHealth::Unreachable;
+    machines[1].reach = attn_protocol::MachineReach::Unreachable;
     machines[1].reason = Some("the bridge is down".into());
     machines[1].vitals = None;
     machines
@@ -3348,7 +3348,7 @@ fn terminal_overlays(dark: bool) {
         message(SessionMessagesGetResultMessage {
             session_id: "s0".into(),
             success: true,
-            status: "ready".into(),
+            status: attn_protocol::SessionMessageWindowStatus::Ready,
             messages: vec![SessionMessage {
                 key: "m1".into(),
                 markdown: MESSAGE.into(),
@@ -4010,7 +4010,7 @@ fn shop_cloned_on(machines: &[(&str, &str, &str)]) -> Value {
                 .map(|(machine, name, reach)| RepositoryPlace {
                     machine: (*machine).into(),
                     name: (*name).into(),
-                    reach: (*reach).into(),
+                    reach: attn_protocol::MachineReach::from_wire(*reach),
                     checkouts: vec![RepositoryCheckout {
                         path: SHOP.into(),
                         branch: "main".into(),
@@ -4482,7 +4482,7 @@ fn launcher_routed(dark: bool, step: Routed) {
             let place = |machine: &str, name: &str, reach: &str, checkouts| RepositoryPlace {
                 machine: machine.into(),
                 name: name.into(),
-                reach: reach.into(),
+                reach: attn_protocol::MachineReach::from_wire(reach),
                 checkouts,
                 ..RepositoryPlace::default()
             };
@@ -15040,13 +15040,13 @@ fn shared_codex_restart(dark: bool) {
                 running_version: Some("0.162.1".into()),
                 installed_version: Some("0.163.0".into()),
                 latest_version: Some("0.163.0".into()),
-                restart: "pending".into(),
+                restart: attn_protocol::SharedCodexRestart::Pending,
                 blockers: Some(
                     [("s0", "turn"), ("s2", "approval")]
                         .iter()
                         .map(|(session, reason)| SharedCodexBlocker {
                             session_id: (*session).into(),
-                            reason: (*reason).into(),
+                            reason: attn_protocol::SharedCodexBlockerReason::from_wire(*reason),
                         })
                         .collect(),
                 ),
@@ -15097,13 +15097,13 @@ fn dialogs_smallest(dark: bool) {
                 running_version: Some("0.162.1".into()),
                 installed_version: Some("0.163.0-alpha.7+linux.landing-runner".into()),
                 latest_version: Some("0.163.0".into()),
-                restart: "pending".into(),
+                restart: attn_protocol::SharedCodexRestart::Pending,
                 blockers: Some(
                     [("s0", "turn"), ("s2", "approval")]
                         .iter()
                         .map(|(session, reason)| SharedCodexBlocker {
                             session_id: (*session).into(),
-                            reason: (*reason).into(),
+                            reason: attn_protocol::SharedCodexBlockerReason::from_wire(*reason),
                         })
                         .collect(),
                 ),
@@ -15148,7 +15148,7 @@ fn outpost(id: &str, build: &str, phase: Option<&str>, outcome: Option<&str>) ->
         state_since: "2026-11-12T08:00:00Z".into(),
         build: Some(build.into()),
         update: phase.map(|phase| OutpostUpdate {
-            phase: phase.into(),
+            phase: attn_protocol::OutpostUpdatePhase::from_wire(phase),
             outcome: outcome.map(Into::into),
             cause: None,
         }),
@@ -15203,7 +15203,7 @@ fn update_outpost(id: &str, state: &str, detail: Option<&str>) -> UpdateOutpostP
     UpdateOutpostProgress {
         id: id.into(),
         name: id.into(),
-        state: state.into(),
+        state: attn_protocol::UpdateOutpostState::from_wire(state),
         detail: detail.map(Into::into),
         ..UpdateOutpostProgress::default()
     }
@@ -15220,7 +15220,7 @@ fn update_banner(
         id: "u1".into(),
         install_kind: "release_app".into(),
         log_path: "/tmp/u1.log".into(),
-        phase: phase.into(),
+        phase: attn_protocol::UpdatePhase::from_wire(phase),
         outcome: outcome.map(Into::into),
         outposts,
         ..UpdateRun::default()
@@ -15282,7 +15282,7 @@ fn an_outpost_behind(
         install_kind: "source_app".into(),
         target_build: HOME_BUILD.into(),
         log_path: "/tmp/u1.log".into(),
-        phase: phase.into(),
+        phase: attn_protocol::UpdatePhase::from_wire(phase),
         outcome: outcome.map(Into::into),
         outposts: vec![row, update_outpost("studio", "done", None)],
         ..UpdateRun::default()
@@ -15316,7 +15316,7 @@ fn outposts_behind(dark: bool) {
         ),
         UpdateOutpostProgress {
             build: Some(HOME_BUILD.into()),
-            reason: Some("not_back".into()),
+            reason: Some(attn_protocol::UpdateFailureReason::NotBack),
             action: Some("Update outpost".into()),
             ..update_outpost(
                 "ai-sandbox",
@@ -15349,7 +15349,7 @@ fn could_not_stage(hosts: &[&str]) -> UpdateRun {
         id: "u1".into(),
         install_kind: "release_app".into(),
         log_path: "/tmp/u1.log".into(),
-        phase: "failed".into(),
+        phase: attn_protocol::UpdatePhase::Failed,
         outcome: Some(format!(
             "could not stage {}. attn did not restart. Log: /Users/sam/.attn/update/run-20261119.log",
             each.join("; ")
@@ -15359,7 +15359,7 @@ fn could_not_stage(hosts: &[&str]) -> UpdateRun {
             .map(|h| UpdateOutpostProgress {
                 id: (*h).into(),
                 name: (*h).into(),
-                state: "failed".into(),
+                state: attn_protocol::UpdateOutpostState::Failed,
                 detail: Some(NO_SPACE.into()),
                 ..UpdateOutpostProgress::default()
             })
@@ -15396,7 +15396,7 @@ fn smallest_open_run(dark: bool, name: &str, phase: &str, outposts: Vec<UpdateOu
         id: "u1".into(),
         install_kind: "release_app".into(),
         log_path: "/tmp/u1.log".into(),
-        phase: phase.into(),
+        phase: attn_protocol::UpdatePhase::from_wire(phase),
         outposts,
         ..UpdateRun::default()
     };
@@ -15415,7 +15415,7 @@ fn distinct_errors(count: usize) -> Vec<UpdateOutpostProgress> {
         .map(|n| UpdateOutpostProgress {
             id: format!("o{n}"),
             name: format!("ci-runner-{n:02}.build-and-validation.platform.example.org"),
-            state: "failed".into(),
+            state: attn_protocol::UpdateOutpostState::Failed,
             detail: Some(format!(
                 "ssh: connect to host ci-runner-{n:02}.example.org port 22: Connection timed out"
             )),
@@ -15444,7 +15444,7 @@ fn smallest_codex_wait(dark: bool, name: &str, count: usize, open: bool) {
                 });
                 blockers.push(SharedCodexBlocker {
                     session_id: id,
-                    reason: "starting".into(),
+                    reason: attn_protocol::SharedCodexBlockerReason::Starting,
                 });
             }
             state.shared_codex = Some(SharedCodexState {
@@ -15486,7 +15486,7 @@ fn smallest_banners(dark: bool) {
         .map(|(i, step)| UpdateOutpostProgress {
             id: format!("o{i}"),
             name: format!("ci-runner-{i:02}.build-and-validation.platform.example.org"),
-            state: "staging".into(),
+            state: attn_protocol::UpdateOutpostState::Staging,
             detail: Some((*step).into()),
             ..UpdateOutpostProgress::default()
         })
@@ -15526,7 +15526,7 @@ fn smallest_banners(dark: bool) {
                 );
                 blockers.push(SharedCodexBlocker {
                     session_id: session.id.clone(),
-                    reason: "starting".into(),
+                    reason: attn_protocol::SharedCodexBlockerReason::Starting,
                 });
             }
             state.shared_codex = Some(SharedCodexState {
@@ -15571,7 +15571,7 @@ fn smallest_banners(dark: bool) {
                         .zip(["starting", "turn"])
                         .map(|(id, reason)| SharedCodexBlocker {
                             session_id: id.clone(),
-                            reason: reason.into(),
+                            reason: attn_protocol::SharedCodexBlockerReason::from_wire(reason),
                         })
                         .collect(),
                 ),
@@ -15625,7 +15625,7 @@ fn codex(restart: &str) -> SharedCodexState {
         running_version: Some("0.162.1".into()),
         installed_version: Some("0.163.0".into()),
         latest_version: Some("0.163.0".into()),
-        restart: restart.into(),
+        restart: attn_protocol::SharedCodexRestart::from_wire(restart),
         ..SharedCodexState::default()
     }
 }
@@ -15687,7 +15687,7 @@ fn codex_banners(dark: bool) {
         .iter()
         .map(|(session, reason)| SharedCodexBlocker {
             session_id: (*session).into(),
-            reason: (*reason).into(),
+            reason: attn_protocol::SharedCodexBlockerReason::from_wire(*reason),
         })
         .collect::<Vec<_>>();
     codex_banner(

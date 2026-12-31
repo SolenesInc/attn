@@ -250,7 +250,7 @@ async fn window(
     window.apply(&recent.collected);
     let (messages, report) = window.snapshot();
     Ok(AssistantWindow {
-        status: "ready".into(),
+        status: attn_protocol::SessionMessageWindowStatus::Ready,
         messages,
         report,
         detail: String::new(),

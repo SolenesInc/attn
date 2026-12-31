@@ -24,8 +24,8 @@ fn a_terminal_beside_the_machines_in(size: (f32, f32), active: &str) -> World {
             machines: vec![MachineReading {
                 id: "home-id".into(),
                 name: "home".into(),
-                reach: "here".into(),
-                health: "ok".into(),
+                reach: attn_protocol::MachineReach::Here,
+                health: attn_protocol::MachineHealth::Ok,
                 ..MachineReading::default()
             }],
             ..MachinesReadResultMessage::new()

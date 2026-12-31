@@ -135,8 +135,8 @@ fn reading(id: &str, name: &str, reach: &str) -> MachineReading {
     MachineReading {
         id: id.into(),
         name: name.into(),
-        health: "ok".into(),
-        reach: reach.into(),
+        health: attn_protocol::MachineHealth::Ok,
+        reach: attn_protocol::MachineReach::from_wire(reach),
         ..MachineReading::default()
     }
 }

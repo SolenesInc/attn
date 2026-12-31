@@ -10,13 +10,10 @@ use attn::go::flag::FlagSet;
 use attn::go::quote::quote;
 use attn::go::tabwriter;
 use attn::go::time::Time;
-use attn_protocol::go_values::{
-    SHARED_CODEX_RESTART_FAILED, SHARED_CODEX_RESTART_PENDING, SHARED_CODEX_RESTART_RESTARTING,
-};
 use attn_protocol::session_id::short;
 use attn_protocol::{
-    CodexMachineResult, CodexMachinesMessage, CodexStatusMessage, CodexStatusResult, QueryMessage,
-    RestartSharedCodexMessage,
+    CodexMachineAction, CodexMachineResult, CodexMachinesMessage, CodexStatusMessage,
+    CodexStatusResult, QueryMessage, RestartSharedCodexMessage, SharedCodexRestart,
 };
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -207,9 +204,9 @@ fn machines(
 ) -> Result<(), Stop> {
     let message = CodexMachinesMessage {
         action: if now {
-            "restart_now".into()
+            CodexMachineAction::RestartNow
         } else {
-            codex.action.clone()
+            CodexMachineAction::from_wire(codex.action.as_str())
         },
         machine,
         all: Some(all),
@@ -370,10 +367,11 @@ fn render_status(result: &CodexStatusResult, names: &HashMap<String, String>) ->
         "latest\t{}  (codex doctor, daily)",
         version_or(state.latest_version.as_ref(), "not checked yet")
     );
-    let mut restart = state.restart.clone();
-    if state.restart == SHARED_CODEX_RESTART_PENDING
-        || state.restart == SHARED_CODEX_RESTART_RESTARTING
-    {
+    let mut restart = state.restart.as_str().to_owned();
+    if matches!(
+        state.restart,
+        SharedCodexRestart::Pending | SharedCodexRestart::Restarting
+    ) {
         if let Some(remaining) = state.force_at.as_deref().and_then(time_until) {
             let _ = write!(restart, ", force stop in {remaining}");
         }
@@ -385,7 +383,7 @@ fn render_status(result: &CodexStatusResult, names: &HashMap<String, String>) ->
                 .collect();
             let _ = write!(restart, ", waiting on {}", waiting.join(", "));
         }
-    } else if state.restart == SHARED_CODEX_RESTART_FAILED {
+    } else if state.restart == SharedCodexRestart::Failed {
         let _ = write!(restart, ": {}", state.error.as_deref().unwrap_or(""));
     }
     let _ = writeln!(table, "restart\t{restart}");

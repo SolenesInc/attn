@@ -38,7 +38,7 @@ use serde::de::DeserializeOwned;
 use tokio::sync::mpsc;
 
 use crate::prelude::*;
-use attnd_base::machines::{Answering, HERE, answered_point, unanswered_reason};
+use attnd_base::machines::{Answering, answered_point, unanswered_reason};
 use attnd_macros::methods;
 use attnd_state::daemon::features::Features;
 use attnd_state::daemon::{Daemon, STOPPING};
@@ -153,9 +153,10 @@ impl Daemon {
     ) {
         let (answered, mut answers) = mpsc::unbounded_channel();
         for (at, reading) in readings.iter_mut().enumerate() {
-            if ![HERE, attn_protocol::OutpostReach::Reachable.as_str()]
-                .contains(&&reading.reach[..])
-            {
+            if !matches!(
+                reading.reach,
+                attn_protocol::MachineReach::Here | attn_protocol::MachineReach::Reachable
+            ) {
                 continue;
             }
             let (d, ctx, answered) = (self.clone(), ctx.clone(), answered.clone());
@@ -215,7 +216,7 @@ impl Daemon {
 
 fn judge(reading: &mut MachineReading, ctx: &CancelCtx) {
     let Some(vitals) = &reading.vitals else {
-        reading.health = machinehealth::UNREACHABLE.into();
+        reading.health = attn_protocol::MachineHealth::Unreachable;
         if reading.reason.is_none() {
             let reason = unanswered_reason(&reading.reach).map(str::to_string);
             let cause = || ctx.err().map(|ended| ended.to_string());

@@ -1,4 +1,7 @@
-use attn_protocol::{StartUpdateMessage, UpdateOutpostMessage, UpdateOutpostProgress, UpdateRun};
+use attn_protocol::{
+    StartUpdateMessage, UpdateFailureReason, UpdateMachineRole, UpdateOutpostMessage,
+    UpdateOutpostProgress, UpdateOutpostState, UpdatePhase, UpdateRun,
+};
 use attn_ui::Tokens;
 use attn_ui::blocks::{self, BannerTone};
 use attn_ui::system::Button;
@@ -17,16 +20,16 @@ pub(crate) struct Banner {
 }
 
 pub(crate) fn is_open(run: &UpdateRun) -> bool {
-    !matches!(run.phase.as_str(), "done" | "failed")
+    !matches!(run.phase, UpdatePhase::Done | UpdatePhase::Failed)
 }
 
 pub(crate) fn failed_outposts(run: &UpdateRun) -> Vec<&UpdateOutpostProgress> {
-    if run.phase != "failed" {
+    if run.phase != UpdatePhase::Failed {
         return Vec::new();
     }
     run.outposts
         .iter()
-        .filter(|o| o.state == "failed" && is_outpost(o))
+        .filter(|o| o.state == UpdateOutpostState::Failed && is_outpost(o))
         .collect()
 }
 
@@ -39,12 +42,15 @@ pub(crate) fn brings(facts: &Facts, outpost: &str) -> bool {
         .filter(|run| is_open(run));
     open.any(|run| match run.outposts.iter().find(|o| o.id == outpost) {
         Some(row) => is_outpost(row) && !left_behind(row),
-        None => matches!(run.phase.as_str(), "preparing" | "staging"),
+        None => matches!(run.phase, UpdatePhase::Preparing | UpdatePhase::Staging),
     })
 }
 
 fn left_behind(row: &UpdateOutpostProgress) -> bool {
-    matches!(row.state.as_str(), "failed" | "skipped")
+    matches!(
+        row.state,
+        UpdateOutpostState::Failed | UpdateOutpostState::Skipped
+    )
 }
 
 fn updating(facts: &Facts, outpost: &str) -> bool {
@@ -62,12 +68,14 @@ pub(crate) fn asks_for(state: &State, outpost: &str) -> bool {
 
 /// The outposts of a finished update that got the build, were not seen again, and had no update of their own since.
 fn not_back(run: &UpdateRun, facts: &Facts) -> Vec<String> {
-    if run.phase != "done" {
+    if run.phase != UpdatePhase::Done {
         return Vec::new();
     }
     run.outposts
         .iter()
-        .filter(|o| is_outpost(o) && left_behind(o) && o.reason.as_deref() == Some("not_back"))
+        .filter(|o| {
+            is_outpost(o) && left_behind(o) && o.reason == Some(UpdateFailureReason::NotBack)
+        })
         .filter(|o| {
             let mut outposts = facts.outposts.iter();
             !outposts.any(|row| row.id == o.id && row.update.is_some())
@@ -77,13 +85,13 @@ fn not_back(run: &UpdateRun, facts: &Facts) -> Vec<String> {
 }
 
 fn is_outpost(row: &UpdateOutpostProgress) -> bool {
-    row.role.as_deref().is_none_or(|role| role == "outpost")
+    row.role
+        .as_ref()
+        .is_none_or(|role| *role == UpdateMachineRole::Outpost)
 }
 
-fn row<'a>(run: &'a UpdateRun, role: &str) -> Option<&'a UpdateOutpostProgress> {
-    run.outposts
-        .iter()
-        .find(|o| o.role.as_deref() == Some(role))
+fn row(run: &UpdateRun, role: UpdateMachineRole) -> Option<&UpdateOutpostProgress> {
+    run.outposts.iter().find(|o| o.role.as_ref() == Some(&role))
 }
 
 fn version(build: &str) -> &str {
@@ -131,8 +139,8 @@ pub(crate) fn home_says(run: &UpdateRun) -> Option<HomeSays> {
     if !matches!(run.install_kind.as_str(), "home" | "fleet") {
         return None;
     }
-    let home = row(run, "home")?;
-    let this = row(run, "app_machine");
+    let home = row(run, UpdateMachineRole::Home)?;
+    let this = row(run, UpdateMachineRole::AppMachine);
     let builds = || {
         let theirs = version(home.build.as_deref().unwrap_or_default());
         let ours = version(this.and_then(|r| r.build.as_deref()).unwrap_or_default());
@@ -150,7 +158,7 @@ pub(crate) fn home_says(run: &UpdateRun) -> Option<HomeSays> {
             action: None,
         });
     }
-    if run.phase == "done" {
+    if run.phase == UpdatePhase::Done {
         let mut left_behind = run
             .outposts
             .iter()
@@ -168,7 +176,7 @@ pub(crate) fn home_says(run: &UpdateRun) -> Option<HomeSays> {
             },
             Some(outpost) => HomeSays {
                 tone: BannerTone::Warn,
-                head: if outpost.reason.as_deref() == Some("not_back") {
+                head: if outpost.reason == Some(UpdateFailureReason::NotBack) {
                     format!(
                         "Updated {}; {} switched and did not connect again.",
                         home.name, outpost.name
@@ -184,8 +192,10 @@ pub(crate) fn home_says(run: &UpdateRun) -> Option<HomeSays> {
             },
         });
     }
-    if let Some(this) = this.filter(|r| r.reason.is_some() || r.state == "skipped") {
-        let head = if this.reason.as_deref() == Some("behind") {
+    if let Some(this) =
+        this.filter(|r| r.reason.is_some() || r.state == UpdateOutpostState::Skipped)
+    {
+        let head = if this.reason == Some(UpdateFailureReason::Behind) {
             format!(
                 "{} is behind {}.",
                 crate::machine::this_machine_title(),
@@ -221,8 +231,8 @@ pub(crate) fn home_says(run: &UpdateRun) -> Option<HomeSays> {
             failed.name,
             failed
                 .reason
-                .as_deref()
-                .unwrap_or_default()
+                .as_ref()
+                .map_or("", UpdateFailureReason::as_str)
                 .replace('_', " ")
         ),
         note: failed.detail.clone(),
@@ -234,7 +244,7 @@ pub(crate) fn current(state: &State) -> Option<&UpdateRun> {
     let own = state.facts.machine.update_run.as_deref();
     let home = state.facts.update_run.as_ref().as_ref();
     match &state.facts.connection {
-        Connection::HomeUnreachable(_) => own.filter(|run| run.phase != "done"),
+        Connection::HomeUnreachable(_) => own.filter(|run| run.phase != UpdatePhase::Done),
         _ => match (own.filter(|run| run.install_kind != "home"), home) {
             (Some(own), Some(home)) if home.created_at >= own.created_at => Some(home),
             (Some(own), _) => Some(own),
@@ -299,23 +309,25 @@ pub(crate) fn action_button(action: &RowAction) -> Button {
 }
 
 fn closes_by_itself(run: &UpdateRun) -> bool {
-    run.phase == "done" && !run.outposts.iter().any(left_behind)
+    run.phase == UpdatePhase::Done && !run.outposts.iter().any(left_behind)
 }
 
-fn phase_text(phase: &str) -> &str {
+fn phase_text(phase: &UpdatePhase) -> &str {
     match phase {
-        "preparing" => "Building the update.",
-        "staging" => "Getting the update ready.",
-        "applying" => "Installing the update. attn will restart; your agents keep running.",
-        "home_restarted" => "attn restarted.",
-        "outposts" => "Finishing up.",
-        other => other,
+        UpdatePhase::Preparing => "Building the update.",
+        UpdatePhase::Staging => "Getting the update ready.",
+        UpdatePhase::Applying => {
+            "Installing the update. attn will restart; your agents keep running."
+        }
+        UpdatePhase::HomeRestarted => "attn restarted.",
+        UpdatePhase::Outposts => "Finishing up.",
+        UpdatePhase::Done | UpdatePhase::Failed | UpdatePhase::Unrecognized(_) => phase.as_str(),
     }
 }
 
 pub(crate) fn outpost_step(outpost: &UpdateOutpostProgress) -> &str {
-    match outpost.state.as_str() {
-        "staging" => match outpost.detail.as_deref() {
+    match outpost.state {
+        UpdateOutpostState::Staging => match outpost.detail.as_deref() {
             Some("connecting") => "Connecting.",
             Some("building") => "Building attn for Linux.",
             Some("downloading") => "Downloading attn for Linux.",
@@ -323,10 +335,15 @@ pub(crate) fn outpost_step(outpost: &UpdateOutpostProgress) -> &str {
             Some("verifying") => "Checking it runs.",
             _ => "Getting ready.",
         },
-        "staged" => "Ready.",
-        "switching" => "Switching to the new build.",
-        "done" => "Up to date.",
-        state => outpost.detail.as_deref().unwrap_or(state),
+        UpdateOutpostState::Staged => "Ready.",
+        UpdateOutpostState::Switching => "Switching to the new build.",
+        UpdateOutpostState::Done => "Up to date.",
+        UpdateOutpostState::Failed
+        | UpdateOutpostState::Skipped
+        | UpdateOutpostState::Unrecognized(_) => outpost
+            .detail
+            .as_deref()
+            .unwrap_or_else(|| outpost.state.as_str()),
     }
 }
 
@@ -412,7 +429,7 @@ pub(crate) fn start(state: &mut State, without: Option<Vec<String>>, tx: &mut Tx
 fn tone(run: &UpdateRun) -> BannerTone {
     if is_open(run) {
         BannerTone::Calm
-    } else if run.phase == "failed" {
+    } else if run.phase == UpdatePhase::Failed {
         BannerTone::Bad
     } else if closes_by_itself(run) {
         BannerTone::Good
@@ -443,7 +460,7 @@ pub(crate) fn said(state: &State) -> Option<blocks::Banner> {
         run.outcome.clone().unwrap_or_default()
     };
     let mut banner = blocks::Banner::new("update-run", "attn update", tone(run))
-        .value(run.phase.clone())
+        .value(run.phase.as_str())
         .says("update-run.text", says)
         .on_hover(hold);
     if open {
@@ -451,7 +468,7 @@ pub(crate) fn said(state: &State) -> Option<blocks::Banner> {
             banner = banner.item().note(format!("update-run.outpost.{id}"), note);
         }
     }
-    if run.phase == "failed" {
+    if run.phase == UpdatePhase::Failed {
         banner = banner.action(
             "update-run.retry",
             Button::new("Retry").disabled(!connected),
@@ -498,7 +515,7 @@ pub(crate) fn said(state: &State) -> Option<blocks::Banner> {
 
 fn home_banner(state: &State, run: &UpdateRun, home: HomeSays, connected: bool) -> blocks::Banner {
     let mut banner = blocks::Banner::new("update-run", "attn update", home.tone)
-        .value(run.phase.clone())
+        .value(run.phase.as_str())
         .says("update-run.text", home.head)
         .on_hover(hold);
     if is_open(run) {

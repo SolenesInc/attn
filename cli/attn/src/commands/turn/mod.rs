@@ -4,7 +4,7 @@ mod table_generated;
 use super::{Run, Stop, print_stdout};
 use crate::client::Reply;
 use crate::command::{self, Command, Family, Parsed};
-use attn_protocol::AgentTurnResult;
+use attn_protocol::{AgentTurnOutcome, AgentTurnResult};
 
 struct Turn;
 
@@ -16,21 +16,23 @@ pub fn run(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     command::run_group(run, &Turn, args)
 }
 
-fn outcome_text(outcome: &str) -> &'static str {
+fn outcome_text(outcome: &AgentTurnOutcome) -> &'static str {
     match outcome {
-        "opens_at_stop" => {
+        AgentTurnOutcome::OpensAtStop => {
             "Your turn opens when you stop; it then shows in the user's queue and notifies their phone, if they use them."
         }
-        "opened" => {
+        AgentTurnOutcome::Opened => {
             "Your turn is open; it shows in the user's queue and notifies their phone, if they use them."
         }
-        "snoozed" => {
+        AgentTurnOutcome::Snoozed => {
             "The user snoozed you; your turn opens once the snooze ends and you have stopped."
         }
-        "settled" => "Your turn is settled.",
-        "hidden" => "The user sees none of your words from this turn.",
-        "withdrawn" => "Your turn will not open when you stop.",
-        _ => "No turn was open; nothing changed.",
+        AgentTurnOutcome::Settled => "Your turn is settled.",
+        AgentTurnOutcome::Hidden => "The user sees none of your words from this turn.",
+        AgentTurnOutcome::Withdrawn => "Your turn will not open when you stop.",
+        AgentTurnOutcome::NotOpen | AgentTurnOutcome::Unrecognized(_) => {
+            "No turn was open; nothing changed."
+        }
     }
 }
 

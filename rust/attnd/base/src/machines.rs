@@ -8,7 +8,7 @@ pub mod outpost_update;
 pub mod outposts;
 pub mod ws_outposts;
 
-use attn_protocol::{MachineReading, OutpostReach};
+use attn_protocol::{MachineReach, MachineReading};
 use attn_rt::clock::FuncTimer;
 use attn_rt::{CancelCtx, CancelGuard};
 
@@ -17,10 +17,10 @@ use crate::pausepoints::MACHINE_ANSWERED;
 pub const HERE: &str = "here";
 
 /// Why a machine that is not within reach does not answer.
-pub fn unanswered_reason(reach: &str) -> Option<&'static str> {
-    match OutpostReach::parse_known(reach) {
-        Some(OutpostReach::Connecting) => Some("the bridge is connecting"),
-        Some(OutpostReach::Unreachable) => Some("the bridge is down"),
+pub fn unanswered_reason(reach: &MachineReach) -> Option<&'static str> {
+    match reach {
+        MachineReach::Connecting => Some("the bridge is connecting"),
+        MachineReach::Unreachable => Some("the bridge is down"),
         _ => None,
     }
 }
@@ -33,8 +33,8 @@ pub struct Answering {
 }
 
 pub fn answered_point(kind: &str, reading: &MachineReading) -> String {
-    let machine = match &reading.reach[..] {
-        HERE => HERE,
+    let machine = match reading.reach {
+        MachineReach::Here => HERE,
         _ => &reading.id,
     };
     format!("{MACHINE_ANSWERED}:{kind}:{machine}")

@@ -67,7 +67,7 @@ fn list_processes(w: &World, app: &App, request: &str, cold: bool) -> MachinePro
     let armings = w.clock_armings();
     let asked = MachineProcessesMessage {
         request_id: Some(request.into()),
-        sort: "memory".into(),
+        sort: attn_protocol::MachineProcessSort::Memory,
         limit: 100_000,
         ..MachineProcessesMessage::new()
     };
@@ -170,7 +170,11 @@ fn a_chat_agents_processes_belong_to_its_session_across_a_daemon_restart_and_hid
     let (group, _) = group_of(&listed, child_pid)
         .unwrap_or_else(|| panic!("child pid {child_pid} missing from {listed:?}"));
     let owner = group.owner.as_ref().expect("chat child has an owner");
-    assert_eq!(owner.kind, "session", "chat child owner: {owner:?}");
+    assert_eq!(
+        owner.kind,
+        attn_protocol::MachineProcessOwnerKind::Session,
+        "chat child owner: {owner:?}"
+    );
     assert_eq!(owner.id.as_deref(), Some(chat.as_str()));
     assert!(
         group.count >= 2,
@@ -184,7 +188,8 @@ fn a_chat_agents_processes_belong_to_its_session_across_a_daemon_restart_and_hid
         .as_ref()
         .expect("harness-host has an owner");
     assert_eq!(
-        host_owner.kind, "attn",
+        host_owner.kind,
+        attn_protocol::MachineProcessOwnerKind::Attn,
         "harness-host owner: {host_owner:?}"
     );
 
@@ -198,7 +203,8 @@ fn a_chat_agents_processes_belong_to_its_session_across_a_daemon_restart_and_hid
         .as_ref()
         .expect("foreign chat child merges into attn");
     assert_eq!(
-        hidden_owner.kind, "attn",
+        hidden_owner.kind,
+        attn_protocol::MachineProcessOwnerKind::Attn,
         "foreign profile must not see another profile's chat session: {hidden_owner:?}"
     );
     assert!(
@@ -225,7 +231,8 @@ fn a_chat_agents_processes_belong_to_its_session_across_a_daemon_restart_and_hid
         .as_ref()
         .expect("chat child still has an owner after restart");
     assert_eq!(
-        after_owner.kind, "session",
+        after_owner.kind,
+        attn_protocol::MachineProcessOwnerKind::Session,
         "chat child owner after restart: {after_owner:?}"
     );
     assert_eq!(after_owner.id.as_deref(), Some(chat.as_str()));
@@ -241,7 +248,8 @@ fn a_chat_agents_processes_belong_to_its_session_across_a_daemon_restart_and_hid
         .as_ref()
         .expect("harness-host still has an owner after restart");
     assert_eq!(
-        after_host_owner.kind, "attn",
+        after_host_owner.kind,
+        attn_protocol::MachineProcessOwnerKind::Attn,
         "harness-host owner after restart: {after_host_owner:?}"
     );
 

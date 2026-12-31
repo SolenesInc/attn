@@ -84,7 +84,7 @@ fn shop_cloned_on(machine: &str, name: &str) -> Value {
             places: vec![RepositoryPlace {
                 machine: machine.into(),
                 name: name.into(),
-                reach: "reachable".into(),
+                reach: attn_protocol::MachineReach::Reachable,
                 checkouts: vec![
                     checkout(REPO, "topic", None),
                     checkout(TREE, "feature", Some(REPO)),

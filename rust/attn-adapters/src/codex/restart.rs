@@ -7,7 +7,7 @@ use attn_foundation::launchenv::merge_environment;
 use attn_harness::Error;
 use attn_harness::harness::{SessionID, TerminalID, environ};
 use attn_network::codexshared::{CallError, Client, ClientInfo};
-use attn_protocol::SharedCodexBlocker;
+use attn_protocol::{SharedCodexBlocker, SharedCodexBlockerReason};
 use attn_rt::golang::duration_string;
 use attn_rt::golang::filepath::join;
 use attn_rt::{CancelCtx, CtxError, process};
@@ -31,11 +31,15 @@ pub const START_COOLDOWN: Duration = Duration::from_secs(10);
 const REFUSAL_LIMIT: usize = 4096;
 const AGENT_ENV: [&str; 3] = ["ATTN_TERMINAL_ID=", "ATTN_SESSION_ID=", "ATTN_AGENT="];
 
-pub const QUESTION: &str = "question";
-pub const APPROVAL: &str = "approval";
-pub const STARTING: &str = "starting";
-pub const TURN: &str = "turn";
-const BY_URGENCY: [&str; 4] = [QUESTION, APPROVAL, STARTING, TURN];
+fn urgency(reason: &SharedCodexBlockerReason) -> u8 {
+    match reason {
+        SharedCodexBlockerReason::Question => 0,
+        SharedCodexBlockerReason::Approval => 1,
+        SharedCodexBlockerReason::Starting => 2,
+        SharedCodexBlockerReason::Turn => 3,
+        SharedCodexBlockerReason::Unrecognized(_) => 4,
+    }
+}
 
 /// A terminal whose Codex shows no conversation yet.
 pub struct Starting {
@@ -46,22 +50,22 @@ pub struct Starting {
 
 impl ThreadStatus {
     /// Why the conversation holds up a restart, if it does.
-    fn blocks(&self) -> Option<&'static str> {
+    fn blocks(&self) -> Option<SharedCodexBlockerReason> {
         if !self.active() {
             return None;
         }
         Some(if self.flagged("waitingOnApproval") {
-            APPROVAL
+            SharedCodexBlockerReason::Approval
         } else if self.flagged("waitingOnUserInput") {
-            QUESTION
+            SharedCodexBlockerReason::Question
         } else {
-            TURN
+            SharedCodexBlockerReason::Turn
         })
     }
 }
 
 impl ServerSeen {
-    fn blocking(&self) -> Vec<(String, &'static str)> {
+    fn blocking(&self) -> Vec<(String, SharedCodexBlockerReason)> {
         let held = self.held.iter();
         held.filter_map(|(id, status)| Some((id.clone(), status.blocks()?)))
             .collect()
@@ -299,18 +303,14 @@ impl CodexShared {
         }
         let sessions = starting.into_iter().map(|starting| starting.session);
         let shown = sessions.filter(|session| !session.is_empty());
-        blockers.extend(shown.map(|session| (session, STARTING)));
-        let urgency = |reason| BY_URGENCY.iter().position(|known| *known == reason);
+        blockers.extend(shown.map(|session| (session, SharedCodexBlockerReason::Starting)));
         blockers.sort_by(|(a, why), (b, other)| {
-            a.cmp(b).then_with(|| urgency(*why).cmp(&urgency(*other)))
+            a.cmp(b).then_with(|| urgency(why).cmp(&urgency(other)))
         });
         blockers.dedup_by(|(a, _), (b, _)| a == b);
         let blockers = blockers
             .into_iter()
-            .map(|(session_id, reason)| SharedCodexBlocker {
-                session_id,
-                reason: reason.into(),
-            });
+            .map(|(session_id, reason)| SharedCodexBlocker { session_id, reason });
         (blockers.collect(), quiet)
     }
 
@@ -394,7 +394,10 @@ impl CodexShared {
 
     async fn interrupt_waiting(&self, ctx: &CancelCtx, link: &Link, client: &Client) {
         let blocking = link.state.seen.lock().blocking();
-        for (conversation, _) in blocking.into_iter().filter(|(_, why)| *why != TURN) {
+        for (conversation, _) in blocking
+            .into_iter()
+            .filter(|(_, why)| *why != SharedCodexBlockerReason::Turn)
+        {
             let (ctx, _limit) = ctx.with_timeout(SERVER_CALL_LIMIT);
             let interrupted = async {
                 if let Some(turn) = running_turn(&ctx, client, &conversation).await? {

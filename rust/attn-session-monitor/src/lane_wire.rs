@@ -2,48 +2,47 @@ use std::time::Duration;
 
 use attn_harness::chatlog::Failure;
 use attn_harness::harness::{TurnUse, Voice};
-use attn_protocol::{Command, PeerTurn, SessionPlaceMessage, SessionPlaceResult};
+use attn_protocol::{
+    Command, PeerTurn, SessionPlaceErrorKind, SessionPlaceMessage, SessionPlaceOrigin,
+    SessionPlacePhase, SessionPlaceResult, SessionPlaceStage,
+};
 use attn_rt::golang::{parse_rfc3339, rfc3339_nano};
 
 use crate::lane::{Attempt, AttemptID, Delivery, InputError, InputOrigin, Placement, Stage};
 
-const ORIGIN_MAINTENANCE: &str = "maintenance";
-const ORIGIN_USER_CONVERSATION: &str = "user_conversation";
-
 impl Placement {
-    fn name(self) -> &'static str {
+    fn wire(self) -> SessionPlacePhase {
         match self {
-            Placement::WhenPromptReady => "prompt_ready",
-            Placement::WhenWorkingOrPromptReady => "working_or_prompt_ready",
-            Placement::AtTurnBoundary => "turn_boundary",
+            Placement::WhenPromptReady => SessionPlacePhase::PromptReady,
+            Placement::WhenWorkingOrPromptReady => SessionPlacePhase::WorkingOrPromptReady,
+            Placement::AtTurnBoundary => SessionPlacePhase::TurnBoundary,
         }
     }
 
-    fn read(name: &str) -> Placement {
-        let others = [
-            Placement::WhenWorkingOrPromptReady,
-            Placement::AtTurnBoundary,
-        ];
-        let named = others
-            .into_iter()
-            .find(|placement| placement.name() == name);
-        named.unwrap_or_default()
+    fn from_wire(phase: &SessionPlacePhase) -> Placement {
+        match phase {
+            SessionPlacePhase::WorkingOrPromptReady => Placement::WhenWorkingOrPromptReady,
+            SessionPlacePhase::TurnBoundary => Placement::AtTurnBoundary,
+            _ => Placement::default(),
+        }
     }
 }
 
 impl Stage {
-    fn name(self) -> &'static str {
+    fn wire(self) -> SessionPlaceStage {
         match self {
-            Stage::Deferred => "deferred",
-            Stage::Placed => "placed",
-            Stage::Failed => "failed",
+            Stage::Deferred => SessionPlaceStage::Deferred,
+            Stage::Placed => SessionPlaceStage::Placed,
+            Stage::Failed => SessionPlaceStage::Failed,
         }
     }
 
-    fn read(name: &str) -> Stage {
-        let others = [Stage::Placed, Stage::Failed];
-        let named = others.into_iter().find(|stage| stage.name() == name);
-        named.unwrap_or_default()
+    fn from_wire(stage: &SessionPlaceStage) -> Stage {
+        match stage {
+            SessionPlaceStage::Placed => Stage::Placed,
+            SessionPlaceStage::Failed => Stage::Failed,
+            _ => Stage::default(),
+        }
     }
 }
 
@@ -54,8 +53,8 @@ fn unless_empty(text: &str) -> Option<String> {
 impl Delivery {
     pub fn message(&self, session: &str) -> SessionPlaceMessage {
         let origin = match self.origin.user {
-            true => ORIGIN_USER_CONVERSATION,
-            false => ORIGIN_MAINTENANCE,
+            true => SessionPlaceOrigin::UserConversation,
+            false => SessionPlaceOrigin::Maintenance,
         };
         let users_words = self.voice == Voice::User && !self.origin.user;
         SessionPlaceMessage {
@@ -64,8 +63,8 @@ impl Delivery {
             delivery_id: self.id.to_string(),
             text: self.text.clone(),
             pictures: (!self.pictures.is_empty()).then(|| self.pictures.clone()),
-            phase: self.placement.name().into(),
-            origin: origin.into(),
+            phase: self.placement.wire(),
+            origin,
             source: Some(self.origin.source.clone()),
             bypass_initial_gate: Some(self.bypass_initial_gate),
             allow_user_composer: Some(self.allow_user_composer),
@@ -93,7 +92,7 @@ impl Delivery {
             .delivery_id
             .split_once('/')
             .unwrap_or((&msg.delivery_id, ""));
-        let user = msg.origin == ORIGIN_USER_CONVERSATION;
+        let user = msg.origin == SessionPlaceOrigin::UserConversation;
         let voice = match user || msg.user_words.unwrap_or_default() {
             true => Voice::User,
             false => Voice::Attn,
@@ -104,7 +103,7 @@ impl Delivery {
             id: AttemptID::new(domain, key),
             text: msg.text,
             pictures: msg.pictures.unwrap_or_default(),
-            placement: Placement::read(&msg.phase),
+            placement: Placement::from_wire(&msg.phase),
             origin: InputOrigin {
                 user,
                 source: msg.source.unwrap_or_default(),
@@ -130,29 +129,33 @@ impl Delivery {
 }
 
 impl InputError {
-    fn kind(&self) -> Option<&'static str> {
+    fn kind(&self) -> Option<SessionPlaceErrorKind> {
         Some(match self {
-            InputError::LaneClosed => "lane_closed",
-            InputError::BlockedByApproval => "blocked_by_approval",
-            InputError::UserTyping(_) => "user_typing",
-            InputError::InitialPrompt => "initial_prompt",
-            InputError::HarnessStarting => "harness_starting",
-            InputError::SessionStopped(_) => "session_stopped",
-            InputError::SessionClosing => "session_closing",
+            InputError::LaneClosed => SessionPlaceErrorKind::LaneClosed,
+            InputError::BlockedByApproval => SessionPlaceErrorKind::BlockedByApproval,
+            InputError::UserTyping(_) => SessionPlaceErrorKind::UserTyping,
+            InputError::InitialPrompt => SessionPlaceErrorKind::InitialPrompt,
+            InputError::HarnessStarting => SessionPlaceErrorKind::HarnessStarting,
+            InputError::SessionStopped(_) => SessionPlaceErrorKind::SessionStopped,
+            InputError::SessionClosing => SessionPlaceErrorKind::SessionClosing,
             _ => return None,
         })
     }
 
-    fn read(kind: &str, text: &str, retry_after: Option<Duration>) -> InputError {
+    fn read(
+        kind: Option<&SessionPlaceErrorKind>,
+        text: &str,
+        retry_after: Option<Duration>,
+    ) -> InputError {
         match kind {
-            "lane_closed" => InputError::LaneClosed,
-            "blocked_by_approval" => InputError::BlockedByApproval,
-            "user_typing" => InputError::UserTyping(retry_after),
-            "initial_prompt" => InputError::InitialPrompt,
-            "harness_starting" => InputError::HarnessStarting,
-            "session_stopped" => InputError::SessionStopped(retry_after),
-            "session_closing" => InputError::SessionClosing,
-            _ => InputError::other(text),
+            Some(SessionPlaceErrorKind::LaneClosed) => InputError::LaneClosed,
+            Some(SessionPlaceErrorKind::BlockedByApproval) => InputError::BlockedByApproval,
+            Some(SessionPlaceErrorKind::UserTyping) => InputError::UserTyping(retry_after),
+            Some(SessionPlaceErrorKind::InitialPrompt) => InputError::InitialPrompt,
+            Some(SessionPlaceErrorKind::HarnessStarting) => InputError::HarnessStarting,
+            Some(SessionPlaceErrorKind::SessionStopped) => InputError::SessionStopped(retry_after),
+            Some(SessionPlaceErrorKind::SessionClosing) => InputError::SessionClosing,
+            Some(SessionPlaceErrorKind::Unrecognized(_)) | None => InputError::other(text),
         }
     }
 }
@@ -163,13 +166,13 @@ impl Attempt {
         let retry_after = err.and_then(InputError::retry_delay);
         let whole_millis = |after: Duration| after.as_nanos().div_ceil(1_000_000);
         SessionPlaceResult {
-            stage: self.stage.name().into(),
+            stage: self.stage.wire(),
             uncertain: self.uncertain.then_some(true),
             at: self.at.map(rfc3339_nano),
             held: self.held.then_some(true),
             taken_as: self.taken_as.clone(),
             error: err.map(InputError::to_string),
-            error_kind: err.and_then(InputError::kind).map(Into::into),
+            error_kind: err.and_then(InputError::kind),
             failure: err.and_then(InputError::failure).map(Failure::wire),
             retry_after_ms: retry_after
                 .map(|after| i64::try_from(whole_millis(after)).unwrap_or(i64::MAX)),
@@ -178,14 +181,14 @@ impl Attempt {
 
     pub fn from_result(result: SessionPlaceResult) -> Attempt {
         let retry_after = result.retry_after_ms.map(|ms| ms.max(0).unsigned_abs());
-        let kind = result.error_kind.unwrap_or_default();
+        let kind = result.error_kind;
         let failure = result.failure.map(Failure::of_wire);
         let read = |text: String| match failure {
             Some(failure) => InputError::Refused(text, failure),
-            None => InputError::read(&kind, &text, retry_after.map(Duration::from_millis)),
+            None => InputError::read(kind.as_ref(), &text, retry_after.map(Duration::from_millis)),
         };
         Attempt {
-            stage: Stage::read(&result.stage),
+            stage: Stage::from_wire(&result.stage),
             held: result.held.unwrap_or_default(),
             taken_as: result.taken_as,
             uncertain: result.uncertain.unwrap_or_default(),

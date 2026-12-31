@@ -2,8 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use attn_machine::machinehealth::{STRAINED, UNREACHABLE};
-use attn_protocol::{MachineReading, MachineVitals};
+use attn_protocol::{MachineHealth, MachineReading, MachineVitals};
 
 use crate::repository_places::{FoundRepository, checkouts_of, clones_among};
 
@@ -34,9 +33,12 @@ pub fn pick_machine(
     let mut dropped = Vec::new();
     for reading in readings {
         let name = &reading.name;
-        let unfit = [UNREACHABLE, STRAINED];
+        let unfit = matches!(
+            reading.health,
+            MachineHealth::Unreachable | MachineHealth::Strained
+        );
         let vitals = reading.vitals.as_ref();
-        let Some(vitals) = vitals.filter(|_| !unfit.contains(&&reading.health[..])) else {
+        let Some(vitals) = vitals.filter(|_| !unfit) else {
             let reason = reading.reason.as_deref().unwrap_or_default();
             dropped.push(format!("{name} is {}: {reason}", reading.health));
             continue;

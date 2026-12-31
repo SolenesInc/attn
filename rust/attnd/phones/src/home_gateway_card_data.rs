@@ -393,7 +393,7 @@ impl ModuleFacts {
                     deadline: &wait.deadline,
                     wakes: &wait.wakes,
                     conditions: wait_conditions(wait),
-                    check: wait.check.as_ref().map(|check| &check.state[..]),
+                    check: wait.check.as_ref().map(|check| check.state.as_str()),
                     check_reason: wait.check.as_ref().and_then(|check| filled(&check.reason)),
                     resume_blocked: filled(&wait.resume_blocked),
                 };

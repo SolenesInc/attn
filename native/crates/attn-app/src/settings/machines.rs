@@ -1,10 +1,11 @@
 use attn_client::{Connection, Reply, Slices};
 use attn_protocol::{
-    AddOutpostMessage, ConnectOutpostInTerminalMessage, HomeMove, HomeMoveAgent, HomeMoveMessage,
-    HomeMoveProgressMessage, HomeMoveResultMessage, HomeMoveRollbackMessage, HomeMoveStatusMessage,
-    HomePath, HomePathSetMessage, HomePathsMessage, OutpostInfo, OutpostNotebook,
-    ProfileActionResultMessage, RemoveOutpostMessage, RepairOutpostMessage,
-    SetMachineGroupsMessage, SetSettingMessage, UnregisterMessage, UpdateOutpostMessage,
+    AddOutpostMessage, ConnectOutpostInTerminalMessage, HomeMove, HomeMoveAgent, HomeMoveAgentKind,
+    HomeMoveAgentState, HomeMoveMessage, HomeMoveProgressMessage, HomeMoveResultMessage,
+    HomeMoveRollbackMessage, HomeMoveStatusMessage, HomePath, HomePathSetMessage, HomePathsMessage,
+    OutpostInfo, OutpostNotebook, OutpostNotebookState, ProfileActionResultMessage,
+    RemoveOutpostMessage, RepairOutpostMessage, SetMachineGroupsMessage, SetSettingMessage,
+    UnregisterMessage, UpdateOutpostMessage,
 };
 use attn_ui::Tokens;
 use attn_ui::blocks::{
@@ -1179,8 +1180,10 @@ fn wrapping_up(moving: &Move) -> bool {
 
 fn waits_for(agent: &HomeMoveAgent) -> bool {
     matches!(
-        agent.state.as_str(),
-        "in_session" | "writing_letter" | "running"
+        agent.state,
+        HomeMoveAgentState::InSession
+            | HomeMoveAgentState::WritingLetter
+            | HomeMoveAgentState::Running
     )
 }
 
@@ -1238,8 +1241,8 @@ fn moving_agents(state: &State, key: &str, checked: &HomeMove, to: &str, t: &Tok
 
 fn checked_agent_text(agent: &HomeMoveAgent, to: &str, now_ms: i64) -> String {
     const CLOSES: &str = "In session. It writes its letter and closes";
-    match agent.kind.as_str() {
-        "automation" => format!(
+    match agent.kind {
+        HomeMoveAgentKind::Automation => format!(
             "{} The move waits for it to finish.",
             running_for(agent, now_ms)
         ),
@@ -1272,13 +1275,15 @@ fn wrap_up(state: &State, key: &str, moving: &Move, t: &Tokens) -> Vec<Block> {
 
 fn wrap_up_row(key: &str, agent: &HomeMoveAgent, now_ms: i64, t: &Tokens) -> El {
     let part = |name: &str| format!("{key}.waiting.{}.{name}", agent.session_id);
-    let said = match agent.state.as_str() {
-        "closed" => "Wrote its letter and closed.".to_owned(),
-        "finished" => "Finished.".to_owned(),
-        "stopped" => "Stopped. The Chief checks whether it needs to run again.".to_owned(),
-        "writing_letter" => "Writing its letter.".to_owned(),
-        "in_session" => "In session.".to_owned(),
-        _ => format!(
+    let said = match agent.state {
+        HomeMoveAgentState::Closed => "Wrote its letter and closed.".to_owned(),
+        HomeMoveAgentState::Finished => "Finished.".to_owned(),
+        HomeMoveAgentState::Stopped => {
+            "Stopped. The Chief checks whether it needs to run again.".to_owned()
+        }
+        HomeMoveAgentState::WritingLetter => "Writing its letter.".to_owned(),
+        HomeMoveAgentState::InSession => "In session.".to_owned(),
+        HomeMoveAgentState::Running | HomeMoveAgentState::Unrecognized(_) => format!(
             "{} Stopping ends this run, and the Chief then checks whether it needs to run again.",
             running_for(agent, now_ms)
         ),
@@ -1303,7 +1308,7 @@ fn wrap_up_row(key: &str, agent: &HomeMoveAgent, now_ms: i64, t: &Tokens) -> El 
             );
         }));
     }
-    if agent.state == "running" {
+    if agent.state == HomeMoveAgentState::Running {
         let session = agent.session_id.clone();
         controls.push(action(
             part("stop"),
@@ -1643,18 +1648,20 @@ fn timestamp(at: &str) -> String {
 }
 
 fn notebook_text(notebook: &OutpostNotebook) -> String {
-    if notebook.state == "error" {
+    if notebook.state == OutpostNotebookState::Error {
         return format!(
             "Notebook sync error: {}",
             notebook.error.as_deref().unwrap_or_default()
         );
     }
     let items = notebook.need_items.unwrap_or(0);
-    let label = match notebook.state.as_str() {
-        "first_sync" => "first sync",
-        "syncing" => "syncing",
-        "in_sync" => "in sync",
-        other => other,
+    let label = match &notebook.state {
+        OutpostNotebookState::FirstSync => "first sync",
+        OutpostNotebookState::Syncing => "syncing",
+        OutpostNotebookState::InSync => "in sync",
+        OutpostNotebookState::Error | OutpostNotebookState::Unrecognized(_) => {
+            notebook.state.as_str()
+        }
     };
     if items <= 0 {
         return format!("Notebook: {label}");
@@ -1697,7 +1704,7 @@ fn notebook(key: &str, notebook: &OutpostNotebook, t: &Tokens) -> Block {
             .child(line(
                 format!("{key}.notebook.state"),
                 said,
-                notebook.state == "error",
+                notebook.state == OutpostNotebookState::Error,
             ))
             .children((conflicts > 0).then(|| {
                 let copies = if conflicts == 1 { "copy" } else { "copies" };

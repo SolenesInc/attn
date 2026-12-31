@@ -6,12 +6,12 @@ use std::collections::HashMap;
 
 use attn_client::Reply;
 use attn_protocol::{
-    MachineProcessOwner, MachineProcessesMessage, MachineProcessesResultMessage,
-    MachineSignalMessage,
+    MachineHealth, MachineProcessOwner, MachineProcessOwnerKind, MachineProcessSort,
+    MachineProcessesMessage, MachineProcessesResultMessage, MachineSignal, MachineSignalMessage,
 };
 use rune::{Key, KeyEvent, TextEdit, Tx};
 
-use super::{Health, Machines, ProfileState, recording};
+use super::{Machines, ProfileState, recording};
 use crate::State;
 use crate::action::Action;
 use crate::keymap::Press;
@@ -37,10 +37,10 @@ pub(crate) enum Sort {
 }
 
 impl Sort {
-    fn wire(self) -> &'static str {
+    fn wire(self) -> MachineProcessSort {
         match self {
-            Sort::Memory => "memory",
-            Sort::Cpu => "cpu",
+            Sort::Memory => MachineProcessSort::Memory,
+            Sort::Cpu => MachineProcessSort::Cpu,
         }
     }
 }
@@ -205,11 +205,11 @@ impl Owner {
         };
         let id = owner.id.clone().unwrap_or_default();
         let name = owner.name.clone();
-        match owner.kind.as_str() {
-            "session" => Owner::Session { id, name },
-            "terminal" => Owner::Terminal { id, name },
-            "program" => Owner::Program { id, name },
-            _ => Owner::Attn,
+        match owner.kind {
+            MachineProcessOwnerKind::Session => Owner::Session { id, name },
+            MachineProcessOwnerKind::Terminal => Owner::Terminal { id, name },
+            MachineProcessOwnerKind::Program => Owner::Program { id, name },
+            MachineProcessOwnerKind::Attn | MachineProcessOwnerKind::Unrecognized(_) => Owner::Attn,
         }
     }
 
@@ -426,7 +426,7 @@ pub(super) fn poll(state: &mut State, now: f64, every: Option<f64>, tx: &mut Tx)
 pub(super) fn follow(machines: &Machines, profile: &mut ProfileState) {
     let answers = |id: &str| {
         let card = machines.cards.iter().find(|card| card.id == id);
-        card.is_some_and(|card| card.health != Health::Unreachable)
+        card.is_some_and(|card| card.health != MachineHealth::Unreachable)
     };
     let table = &mut profile.table;
     table.hosts.retain(|host, _| answers(host));
@@ -472,7 +472,7 @@ fn ask(state: &mut State, host: &str, now: f64, tx: &mut Tx) {
             request_id: Some(request_id),
             host: target_host,
             filter: (!filter.is_empty()).then_some(filter),
-            sort: sort.into(),
+            sort,
             limit: LIMIT,
             each: Some(EACH as i64),
             expand,
@@ -780,10 +780,9 @@ fn kill(state: &mut State, tx: &mut Tx) -> bool {
             pid: named.pid,
             started_at: named.started_at,
             signal: match signal {
-                Signal::Term => "term",
-                Signal::Kill => "kill",
-            }
-            .into(),
+                Signal::Term => MachineSignal::Term,
+                Signal::Kill => MachineSignal::Kill,
+            },
             ..MachineSignalMessage::new()
         },
         move |state, answer, tx| match answer.outcome() {

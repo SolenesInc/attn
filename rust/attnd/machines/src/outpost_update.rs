@@ -12,8 +12,8 @@ use attn_links::outpostbuild::Binaries;
 use attn_links::outpostssh::{Client, Probe};
 use attn_network::enrollment::Home;
 use attn_protocol::{
-    AddOutpostMessage, OutpostState, OutpostUpdate, RemoveOutpostMessage, RepairOutpostMessage,
-    UpdateOutpostMessage,
+    AddOutpostMessage, OutpostState, OutpostUpdate, OutpostUpdatePhase, RemoveOutpostMessage,
+    RepairOutpostMessage, UpdateOutpostMessage,
 };
 use attn_rt::golang::{duration_string, filepath};
 use attn_rt::receive::{Beside, From, Holds, Recovery, Rules, everyone};
@@ -21,7 +21,7 @@ use attn_rt::{CancelCtx, files, pausepoint};
 use attn_store::Machine;
 use tokio::sync::mpsc;
 
-use crate::outposts::{PHASE_CONNECTING, PHASE_DONE, PHASE_FAILED, PHASE_RESTARTING, of_ssh};
+use crate::outposts::of_ssh;
 use crate::prelude::*;
 use crate::reverse_bridge::refuse_reverse;
 use attnd_base::daemon::ephemeral_fact::EphemeralFact;
@@ -226,7 +226,8 @@ impl Daemon {
         let Some(push) = outposts.begin_push(self.life.ctx(), &row.id) else {
             return;
         };
-        self.set_outpost_update(&push, PHASE_CONNECTING, None).await;
+        self.set_outpost_update(&push, OutpostUpdatePhase::Connecting, None)
+            .await;
         let (d, installing) = (self.clone(), push.clone());
         let name = format!("installOutpost:{}", row.id);
         let started = self.life.go(&name, async move {
@@ -241,19 +242,27 @@ impl Daemon {
         }
     }
 
-    async fn set_outpost_update(&self, push: &Arc<Push>, phase: &str, failure: Option<&Error>) {
+    async fn set_outpost_update(
+        &self,
+        push: &Arc<Push>,
+        phase: OutpostUpdatePhase,
+        failure: Option<&Error>,
+    ) {
         let outcome = failure
             .map(Error::to_string)
             .filter(|text| !text.is_empty());
         let now = OutpostUpdate {
-            phase: phase.into(),
+            phase: phase.clone(),
             outcome: outcome.clone(),
             cause: failure.and_then(cause),
         };
         let Some(id) = self.machines.outposts.set_push(push, now) else {
             return;
         };
-        let reached = outcome.map_or_else(|| phase.into(), |outcome| format!("{phase}: {outcome}"));
+        let reached = outcome.map_or_else(
+            || phase.as_str().to_owned(),
+            |outcome| format!("{phase}: {outcome}"),
+        );
         let took = duration_string(Duration::from_millis(push.took().as_millis() as u64));
         self.logf(&format!("outpost {id} update: {reached} after {took}"));
         self.publish_ephemeral(EphemeralFact::OutpostChanged { id })
@@ -263,8 +272,8 @@ impl Daemon {
     pub async fn finish_outpost_push(&self, push: &Arc<Push>, failure: Option<&Error>) {
         self.machines.outposts.stop_running(push);
         let phase = match failure {
-            Some(_) => PHASE_FAILED,
-            None => PHASE_DONE,
+            Some(_) => OutpostUpdatePhase::Failed,
+            None => OutpostUpdatePhase::Done,
         };
         self.set_outpost_update(push, phase, failure).await;
         pausepoint::at(OUTPOST_UPDATE_SHOWN).await;
@@ -299,7 +308,8 @@ impl Daemon {
                     return Err(failed(&probe, err));
                 }
                 self.note_outpost_host_missing(&row.id, false).await;
-                self.set_outpost_update(push, PHASE_RESTARTING, None).await;
+                self.set_outpost_update(push, OutpostUpdatePhase::Restarting, None)
+                    .await;
             }
             _ if needs.build => return Err(wants_update(&probe, &own, &remote.install_path())),
             _ => {}
@@ -430,7 +440,8 @@ impl Daemon {
         };
         let tells = async {
             while let Some(phase) = phases.recv().await {
-                self.set_outpost_update(push, &phase, None).await;
+                self.set_outpost_update(push, OutpostUpdatePhase::from_wire(&phase), None)
+                    .await;
             }
         };
         tokio::join!(installs, tells).0
