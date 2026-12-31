@@ -39,16 +39,14 @@ pub(crate) fn mcp_tool_response(
     tool: &str,
     arguments: Value,
 ) -> Value {
-    let body = json!({
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": "tools/call",
-        "params": {
-            "name": tool,
-            "arguments": arguments
-        }
-    })
-    .to_string();
+    let params = json!({"name": tool, "arguments": arguments});
+    mcp_response(addr, path, authorization, &params)
+}
+
+/// What a call of a tool with these parameters is answered.
+pub(crate) fn mcp_response(addr: &str, path: &str, authorization: &str, params: &Value) -> Value {
+    let body = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params});
+    let body = body.to_string();
     let mut stream = TcpStream::connect(addr).unwrap();
     let req = format!(
         "POST {path} HTTP/1.1\r\nHost: {addr}\r\nAuthorization: {authorization}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",

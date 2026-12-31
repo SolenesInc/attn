@@ -7,7 +7,7 @@ use attn_testworld::{App, World};
 use serde_json::json;
 use uuid::Uuid;
 
-fn create_profile(app: &App, name: &str) -> Profile {
+pub fn create_profile(app: &App, name: &str) -> Profile {
     let req = ProfileCreateMessage {
         name: name.into(),
         request_id: Uuid::new_v4().to_string(),
@@ -22,7 +22,7 @@ fn create_profile(app: &App, name: &str) -> Profile {
     created.profile.expect("created profile")
 }
 
-fn select_profile(app: &App, profile_id: &str) {
+pub fn select_profile(app: &App, profile_id: &str) {
     let req = ProfileSelectMessage {
         profile_id: ProfileID::new(profile_id),
         request_id: Uuid::new_v4().to_string(),
@@ -36,7 +36,7 @@ fn select_profile(app: &App, profile_id: &str) {
     assert!(selected.success, "{selected:?}");
 }
 
-fn delete_profile(app: &App, profile: &Profile) {
+pub fn delete_profile(app: &App, profile: &Profile) {
     let req = ProfileDeleteMessage {
         profile_id: profile.id.clone(),
         expected_revision: profile.revision,

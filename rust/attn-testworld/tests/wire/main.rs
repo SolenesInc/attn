@@ -4,6 +4,7 @@ mod agent_tools_hints;
 mod analytics_mirror;
 mod attnx_chat;
 mod attnx_keys;
+mod attnx_server;
 mod automations_after_stop;
 mod board_on_phone;
 mod bot_branches;

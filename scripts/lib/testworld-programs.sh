@@ -1,6 +1,12 @@
 # The programs that the tests of rust/attn-testworld start.
 
+source scripts/lib/libghostty-vt.sh
+source scripts/lib/lock-fd.sh
+source scripts/lib/machine-cargo.sh
+source scripts/lib/pinned-attnx.sh
+
 provide_testworld_programs() {
+  provide_attnx || return 1
   local paths
   paths="$(mktemp "${TMPDIR:-/tmp}/attn-testworld-programs.XXXXXX")"
   # The package names what the Go tests need beside these programs, and this one needs nothing.

@@ -26,6 +26,7 @@ use crate::clock::Clock;
 use crate::cloud::Cloud;
 use crate::daemon::{Daemon, end_hosts};
 use crate::faults::{Fault, Faults};
+use crate::model::Model;
 use crate::pauses::{Pause, Pauses};
 use crate::providers::{HeldUsage, Providers};
 use crate::terminals::Terminals;
@@ -113,6 +114,11 @@ pub struct Ran {
     pub stderr: String,
 }
 
+/// The attnx of scripts/lib/pinned-attnx.sh.
+pub fn pinned_attnx() -> String {
+    std::env::var("ATTN_TEST_ATTNX_BIN").expect("ATTN_TEST_ATTNX_BIN")
+}
+
 impl World {
     /// A world whose terminals run stand-ins of the harnesses. The start of any other agent fails the test.
     pub fn new(harnesses: &[&str]) -> World {
@@ -187,6 +193,20 @@ impl World {
         let mut world = World::start_with(&harnesses, false, &[("ATTN_ATTNX_TEST_SERVER", &url)]);
         world.providers = Some(providers);
         world
+    }
+
+    /// Attnx, of which [`pinned_attnx`] is the real one, and a model that answers as the test says.
+    pub fn with_attnx_server() -> World {
+        let providers = Providers::serve();
+        let url = providers.url();
+        let vars = [("ATTN_ATTNX_TEST_SERVER", url.as_str())];
+        let mut world = World::start_with(&["attnx"], false, &vars);
+        world.providers = Some(providers);
+        world
+    }
+
+    pub fn model(&self) -> &Model {
+        &self.providers.as_ref().unwrap().model
     }
 
     pub fn refuse_opencode(&self, refused: bool) {

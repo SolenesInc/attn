@@ -1,4 +1,4 @@
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -6,6 +6,7 @@ use std::thread;
 
 use serde_json::json;
 
+use crate::model::{Model, read_body};
 use crate::watched::{HANG_GUARD, Watched};
 
 const GO_USAGE: &str = "/inference/go/v1/usage";
@@ -15,6 +16,7 @@ const GO_USAGE: &str = "/inference/go/v1/usage";
 pub struct Providers {
     address: SocketAddr,
     state: Arc<Watched<State>>,
+    pub(crate) model: Arc<Model>,
 }
 
 #[derive(Default)]
@@ -52,18 +54,31 @@ impl Providers {
         let door = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = door.local_addr().unwrap();
         let state = Arc::new(Watched::<State>::default());
-        let serving = state.clone();
+        let model = Arc::new(Model::default());
+        let (serving, answering) = (state.clone(), model.clone());
         thread::spawn(move || {
             while let Ok((client, _)) = door.accept() {
-                let mut lines = BufReader::new(&client).lines().map_while(Result::ok);
+                let mut read = BufReader::new(&client);
+                let mut lines = read.by_ref().lines().map_while(Result::ok);
                 let Some(get) = lines.next() else { break };
                 let headers: Vec<_> = lines.take_while(|line| !line.is_empty()).collect();
+                if get.starts_with("POST ") {
+                    let body = read_body(&mut read, &headers);
+                    let (model, key) = (answering.clone(), key_in(&headers));
+                    drop(read);
+                    thread::spawn(move || model.answer(client, &key, &body));
+                    continue;
+                }
                 let path = get.split_whitespace().nth(1).unwrap_or_default().to_owned();
                 let state = serving.clone();
                 thread::spawn(move || answer(&state, client, &path, &key_in(&headers)));
             }
         });
-        Self { address, state }
+        Self {
+            address,
+            state,
+            model,
+        }
     }
 
     pub fn refuse_opencode(&self, refused: bool) {
