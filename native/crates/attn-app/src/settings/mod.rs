@@ -362,19 +362,15 @@ fn arrive(state: &mut State, tx: &mut Tx) {
     hygiene::arrive(state);
     instructions::follow(state, tx);
     if state.window.settings.section == Section::Browser {
-        extensions::reread(state);
+        extensions::arrive(state);
     }
 }
 
-/// The download of a Chrome extension the person added in `profile` ended.
-pub(crate) fn extension_added(
-    state: &mut State,
-    profile: &str,
-    result: Result<crate::browser::extensions::Added, String>,
-) {
-    extensions::added(state, profile, result);
+pub(crate) fn extension_added(state: &mut State, added: &crate::browser::extensions::Added) {
+    extensions::added(state, added);
 }
 
+pub(crate) use browser::profile_name;
 pub(crate) use chrome::{imported as chrome_imported, sites_read as chrome_sites_read};
 
 pub(crate) fn close(state: &mut State, tx: &mut Tx) {
