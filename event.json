@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Home tells outposts the new Notebook folder list while its old engine still runs, causing a false stream failure and 2 s retry",
+  "at": "2026-12-31T18:42:33.354Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/53014007477",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "4c94964b6fac6fad5b746191a0f80f1db6372ff5"
+}
