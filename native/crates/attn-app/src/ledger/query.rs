@@ -644,7 +644,7 @@ pub fn is_closed(entry: &SessionLedgerEntry) -> bool {
 pub fn closed_by(entry: &SessionLedgerEntry, label: impl Fn(&str) -> Option<String>) -> String {
     match entry.closed_by.as_deref().unwrap_or_default() {
         "user" => "you".into(),
-        by if by == entry.id => "itself".into(),
+        by if by == entry.id.as_str() => "itself".into(),
         by => label(by).unwrap_or_else(|| by.to_owned()),
     }
 }

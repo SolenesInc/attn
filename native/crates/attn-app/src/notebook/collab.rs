@@ -3,6 +3,7 @@ use std::ops::Range;
 
 use attn_protocol::{
     DocCollabGetMessage, DocCollabSetMessage, DocThreadActMessage, DocThreadActResultMessage,
+    SessionID,
 };
 use attn_ui::Tokens;
 use attn_ui::blocks::{Card, Inline, Standing};
@@ -43,7 +44,7 @@ pub(crate) enum OpenRestore {
 pub(crate) struct CollabUi {
     pub(crate) owner: Option<(String, String)>,
     menu_open: bool,
-    selected: BTreeSet<String>,
+    selected: BTreeSet<SessionID>,
     policy: String,
     replies: BTreeMap<String, TextEdit>,
     show_resolved: bool,
@@ -161,7 +162,7 @@ pub(crate) fn active_summary(surface: &Surface) -> Option<String> {
     active_collab(surface).map(collaborator_summary)
 }
 
-fn live_session_ids(state: &State) -> BTreeSet<String> {
+fn live_session_ids(state: &State) -> BTreeSet<SessionID> {
     state
         .facts
         .sessions
@@ -361,8 +362,8 @@ fn toggle_menu(state: &mut State, id: &SurfaceId, was_open: bool, tx: &mut Tx) {
             ui.selected = collab
                 .collaborators
                 .into_iter()
-                .filter(|a| !a.session_id.is_empty() && live_ids.contains(&a.session_id))
-                .map(|a| a.session_id)
+                .filter(|a| !a.session_id.is_empty() && live_ids.contains(a.session_id.as_str()))
+                .map(|a| SessionID::new(a.session_id))
                 .collect();
             ui.policy = if collab.policy.is_empty() {
                 fallback_policy
@@ -389,7 +390,7 @@ pub(crate) fn menus(state: &State, t: &Tokens) -> Vec<El> {
     if !state.notebook.collab.values().any(|ui| ui.menu_open) {
         return Vec::new();
     }
-    let sessions: Vec<(String, String)> = state
+    let sessions: Vec<(SessionID, String)> = state
         .facts
         .sessions
         .iter()
@@ -586,7 +587,7 @@ fn send_collab_set(
     state: &mut State,
     id: &SurfaceId,
     active: bool,
-    collaborators: Vec<String>,
+    collaborators: Vec<SessionID>,
     policy: String,
     tx: &mut Tx,
 ) {

@@ -32,9 +32,9 @@ impl Daemon {
         if entry.agent != AGENT_SHELL || !entry.label.is_empty() || closed {
             return;
         }
-        let title = self.session_terminal_title(&entry.id);
+        let title = self.session_terminal_title(entry.id.as_str());
         entry.label = title.unwrap_or_else(|| {
-            default_session_label(entry.directory.as_unverified_str(), &entry.id)
+            default_session_label(entry.directory.as_unverified_str(), entry.id.as_str())
         });
     }
 }

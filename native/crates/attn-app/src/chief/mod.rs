@@ -2,7 +2,7 @@ pub(crate) mod setup;
 
 use attn_protocol::{
     CrewCloseMessage, CrewMember, CrewSetMessage, CrewSetResultMessage, CrewStartMessage,
-    CrewStartResultMessage,
+    CrewStartResultMessage, SessionID,
 };
 use rune::Tx;
 
@@ -58,7 +58,7 @@ pub(crate) struct View {
     pub(crate) agent: Option<String>,
     pub(crate) phase: Phase,
     pub(crate) busy: bool,
-    pub(crate) session: Option<String>,
+    pub(crate) session: Option<SessionID>,
 }
 
 pub(crate) fn member(state: &State) -> Option<&CrewMember> {
@@ -291,7 +291,10 @@ fn refusal(answer: &Answer, failed: &str) -> String {
 
 pub(crate) fn close(state: &mut State, tx: &mut Tx) {
     let Some(member) = member(state) else { return };
-    if member.binding_session.as_deref().is_none_or(str::is_empty)
+    if member
+        .binding_session
+        .as_ref()
+        .is_none_or(SessionID::is_empty)
         || pending(state, &member.id).is_some()
     {
         return;

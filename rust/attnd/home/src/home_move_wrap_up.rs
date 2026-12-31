@@ -90,7 +90,7 @@ pub(super) fn wire_agents(agents: &[MoveAgent]) -> Vec<HomeMoveAgent> {
 /// Whether the move waits for the letter of the agent that asked for it, which cannot write it while it waits itself.
 pub(super) fn waits_for_letter_of(agents: &[HomeMoveAgent], session: &str) -> bool {
     let writes = |agent: &HomeMoveAgent| {
-        *agent.session_id == *session && agent.state == HomeMoveAgentState::WritingLetter
+        agent.session_id.as_str() == session && agent.state == HomeMoveAgentState::WritingLetter
     };
     !session.is_empty() && agents.iter().any(writes)
 }
@@ -110,7 +110,7 @@ impl Daemon {
     }
 
     async fn session_automation_works(&self, session: &Session) -> bool {
-        match self.session_runtime_view(&session.id).await {
+        match self.session_runtime_view(session.id.as_str()).await {
             Some(view) => works(&view.record.core.state),
             None => works(&session.state),
         }
@@ -163,7 +163,7 @@ impl Daemon {
             {
                 continue;
             }
-            let view = self.session_runtime_view(&session.id).await;
+            let view = self.session_runtime_view(session.id.as_str()).await;
             let since = view.and_then(|view| view.record.core.state_since);
             let since = since.filter(|since| *since != golang::zero_time());
             agents.push(MoveAgent {
@@ -209,7 +209,7 @@ impl Daemon {
                     match self
                         .store
                         .for_profile(&agent.profile)
-                        .session(session)
+                        .session(session.as_str())
                         .await
                     {
                         None => agent.shown.state = HomeMoveAgentState::Stopped,
@@ -322,7 +322,7 @@ impl Daemon {
                     automation: agent.shown.name,
                     definition_id: agent.automation,
                     run_id: agent.run,
-                    session_id: agent.shown.session_id,
+                    session_id: agent.shown.session_id.into_inner(),
                     profile_id: agent.profile,
                     ran_command: false,
                 });

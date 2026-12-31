@@ -36,7 +36,10 @@ macro_rules! serve_turn {
     ($f:ident, $message:ident, $handler:ident, $check:ident) => {
         $f.commands.app(
             |d: Arc<Daemon>, from: From<Daemon>, m: $message| async move {
-                let (client, session) = (from.client.clone(), m.session_id.trim().to_string());
+                let (client, session) = (
+                    from.client.clone(),
+                    m.session_id.as_str().trim().to_string(),
+                );
                 let work = d.clone().$handler(from, m);
                 d.beside_in_order_when_remote(&client, &session, work).await;
             },
@@ -63,7 +66,8 @@ macro_rules! check_of_session {
             profile: &str,
             m: &$message,
         ) -> Result<(), attn_rt::receive::Denied> {
-            d.require_session_in_profile(profile, &m.session_id).await
+            d.require_session_in_profile(profile, m.session_id.as_str())
+                .await
         }
     };
 }
@@ -84,7 +88,7 @@ pub fn register(f: &mut Features) {
         Daemon::set_session_priority_app,
         Holds,
         within_profile(|d: &Daemon, profile, m: &SetSessionPriorityMessage| {
-            Box::pin(d.require_session_in_profile(profile, &m.session_id))
+            Box::pin(d.require_session_in_profile(profile, m.session_id.as_str()))
         }),
         Recovery::Served,
         Rules {
@@ -103,7 +107,7 @@ pub fn register(f: &mut Features) {
     f.commands.socket(
         Daemon::set_session_priority_socket,
         within_profile(|d: &Daemon, profile, m: &SetSessionPriorityMessage| {
-            Box::pin(d.require_session_in_profile(profile, &m.session_id))
+            Box::pin(d.require_session_in_profile(profile, m.session_id.as_str()))
         }),
         Recovery::Served,
     );
@@ -183,12 +187,12 @@ impl Daemon {
     }
 
     async fn settle_turn(self: Arc<Self>, from: From<Self>, m: SettleTurnMessage) {
-        let settled = self.settle_turn_of(m.session_id.trim()).await;
+        let settled = self.settle_turn_of(m.session_id.as_str().trim()).await;
         let request = m.request_id.as_deref();
         self.answer_turn_command(
             &from.client,
             (&m.cmd, "settle"),
-            &m.session_id,
+            m.session_id.as_str(),
             request,
             settled,
         )
@@ -215,7 +219,7 @@ impl Daemon {
     }
 
     async fn cancel_countdown(self: Arc<Self>, from: From<Self>, m: CancelCountdownMessage) {
-        let session = m.session_id.trim();
+        let session = m.session_id.as_str().trim();
         let cancelled = match session.is_empty() {
             true => Ok(()),
             false => {
@@ -240,7 +244,10 @@ impl Daemon {
         m: SetSessionPriorityMessage,
     ) {
         let request = m.request_id.as_deref();
-        match self.set_session_priority(&m.session_id, m.priority).await {
+        match self
+            .set_session_priority(m.session_id.as_str(), m.priority)
+            .await
+        {
             Ok(()) => drop(self.answer_command(&from.client, request, Ok(()))),
             Err(err) => {
                 self.refuse_session_command(&from.client, &m.cmd, request, &err.to_string());
@@ -253,7 +260,10 @@ impl Daemon {
         _: SocketCaller,
         m: SetSessionPriorityMessage,
     ) -> Value {
-        outcome(self.set_session_priority(&m.session_id, m.priority).await)
+        outcome(
+            self.set_session_priority(m.session_id.as_str(), m.priority)
+                .await,
+        )
     }
 
     pub async fn set_session_priority(

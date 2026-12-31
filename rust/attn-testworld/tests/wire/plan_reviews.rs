@@ -30,8 +30,8 @@ fn worker_with_plan(w: &World, cli: &Client) -> (String, String) {
     let planted = json!({"title": "Booking the club boats", "body": PLAN});
     let planted: SeedPlantResult = cli.run("seed plant", planted);
     let tend = json!({"seed": planted.id});
-    let _: Value = cli.run_as(&sent.session_id, "seed tend", tend);
-    (sent.session_id, planted.id)
+    let _: Value = cli.run_as(sent.session_id.as_str(), "seed tend", tend);
+    (sent.session_id.into_inner(), planted.id)
 }
 
 #[test]

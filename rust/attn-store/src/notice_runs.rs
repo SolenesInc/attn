@@ -24,7 +24,7 @@ impl Store {
                     params![
                         profile,
                         run.ended_at,
-                        run.session_id,
+                        run.session_id.as_str(),
                         run.tokens_in,
                         run.tokens_out,
                         run.usd,

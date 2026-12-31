@@ -330,7 +330,7 @@ fn full_facts() -> Facts {
             },
         ],
         delegates: vec![Delegate {
-            session: "d".into(),
+            session: attn_protocol::SessionID::new("d"),
             stake: "s-2".into(),
             live: true,
             state: attn_protocol::SessionState::Working,
@@ -519,7 +519,9 @@ fn harnesses(go: &mut Go) {
             .map(|text| quote(text))
             .join(" ");
         let is_chat = session.is_some();
-        let named = session.or_else(|| (!terminal.is_empty()).then(|| terminal.into()));
+        let named = session
+            .map(attn_protocol::SessionID::into_inner)
+            .or_else(|| (!terminal.is_empty()).then(|| terminal.into()));
         format!(
             "{quoted} {parsed} {} {} {is_chat}",
             caller.terminal(),
@@ -577,7 +579,7 @@ fn harnesses(go: &mut Go) {
         };
         [
             harness::no_compaction("x"),
-            harness::NoChat("s".into()).to_string(),
+            harness::NoChat(attn_protocol::SessionID::new("s")).to_string(),
             harness::NoShellMarksError {
                 shell: "fish".into(),
             }

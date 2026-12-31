@@ -427,7 +427,7 @@ impl Store {
     ) -> Result<ToldOfSeed> {
         let (seed, agent) = (
             seed.to_string(),
-            Party::session(&agent[..]).actor().to_string(),
+            Party::session(agent.as_str()).actor().to_string(),
         );
         self.0
             .read(move |files| {

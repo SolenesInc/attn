@@ -55,7 +55,13 @@ impl Store {
                 "INSERT INTO session_launches (session_id, request, steps, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT(session_id) DO UPDATE SET request = excluded.request, steps = excluded.steps, updated_at = excluded.updated_at",
-                [&session.id, &launch.request, &steps, &stamp, &stamp],
+                [
+                    session.id.as_str(),
+                    &launch.request,
+                    &steps,
+                    &stamp,
+                    &stamp,
+                ],
             )?;
             bus::append(&tx, &facts, now)?;
             tx.commit()?;
@@ -80,7 +86,8 @@ impl Store {
             let mut launches = HashMap::new();
             let query = "SELECT session_id, request, steps FROM session_launches";
             files.home().each(query, [], |row| {
-                let columns = || Ok::<_, rusqlite::Error>((row.get(0)?, row.get(1)?, row.get(2)?));
+                let columns =
+                    || Ok::<_, rusqlite::Error>((row.scalar(0)?, row.get(1)?, row.get(2)?));
                 let (id, request, steps): (SessionID, String, String) = match columns() {
                     Ok(columns) => columns,
                     Err(err) => {
@@ -174,7 +181,7 @@ impl Store {
                 "SELECT l.session_id FROM session_launches l JOIN sessions s ON s.id = l.session_id
 		WHERE s.closed_at = '' ORDER BY l.created_at, l.session_id",
                 [],
-                |row| match row.get(0) {
+                |row| match row.scalar(0) {
                     Ok(id) => {
                         ids.push(id);
                         ControlFlow::Continue(())

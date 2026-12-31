@@ -277,7 +277,7 @@ impl Daemon {
     }
 
     async fn pending_target_matches(&self, pending: &InboxRing, session: &str) -> bool {
-        if pending.message.session_id != session {
+        if pending.message.session_id.as_str() != session {
             return false;
         }
         let run = pending.expected_run();
@@ -313,7 +313,7 @@ impl Daemon {
     }
 
     fn kick_doorbell(&self, session: &str) {
-        let session = session.to_string();
+        let session = SessionID::new(session);
         self.spawn_inbox_delivery(move |d, ctx| async move {
             if let Err(err) = d.ring_session(&ctx, &session, true).await {
                 d.logf(&format!("inbox: session {session}: {err}"));
@@ -340,7 +340,7 @@ impl Daemon {
 
     /// The session that reads a mailbox, and the crew member that would.
     pub async fn inbox_recipient(&self, of: &Address) -> Result<Recipient> {
-        let mut session = of.as_session().map(str::to_string);
+        let mut session = of.as_session().map(SessionID::new);
         let mut member = of.as_member().cloned();
         if let Some(seed) = of.as_tender_of() {
             let (seed, _) = self.read_seed(seed).await?;
@@ -348,7 +348,7 @@ impl Daemon {
                 .tender
                 .as_ref()
                 .and_then(Party::as_session)
-                .map(Into::into);
+                .map(SessionID::new);
             if let Some(key) = seed.tender.as_ref().and_then(Party::as_member) {
                 let named = format!("{CREW_KEY_REF_PREFIX}{key}");
                 let Some(tender) = self.crew_member_in(&seed.profile_id, &named).await? else {
@@ -364,7 +364,7 @@ impl Daemon {
             Some(session) => {
                 self.store
                     .across_profiles("inbox delivery resolves the recipient session by id")
-                    .session(&session)
+                    .session(session.as_str())
                     .await
             }
             None => None,
@@ -515,7 +515,7 @@ impl Daemon {
             return Ok(Receipt::default());
         }
         let cause = self.inbox_start_cause(to).await?;
-        let session: SessionID = Uuid::new_v4().to_string();
+        let session = SessionID::new(Uuid::new_v4().to_string());
         let mut bell = self.lock_doorbell(&CancelCtx::background(), &session).await;
         let started = self
             .open_member_for_mail(to, wake, &member, &session, &mut bell, cause, now)
@@ -581,12 +581,14 @@ impl Daemon {
             return Ok(Receipt::default());
         }
         if let Some(seed) = to.as_tender_of() {
-            let resume = self.member_tender_resume(seed, session).await?;
+            let resume = self.member_tender_resume(seed, session.as_str()).await?;
             if let Some(opening) = &mut bell.opening {
                 opening.tender_resume = resume;
             }
         }
-        Ok(queued(self.member_start_queued(member, session).await))
+        Ok(queued(
+            self.member_start_queued(member, session.as_str()).await,
+        ))
     }
 
     /// Counts the start for a mailbox, once the member is about to start.
@@ -640,11 +642,11 @@ impl Daemon {
         ctx: &CancelCtx,
         session: &SessionID,
     ) -> Option<Turn<Doorbell>> {
-        if self.outlast_session_close(session).await {
+        if self.outlast_session_close(session.as_str()).await {
             return None;
         }
         let bell = self.lock_doorbell(ctx, session).await;
-        (!self.session_close_under_way(session)).then_some(bell)
+        (!self.session_close_under_way(session.as_str())).then_some(bell)
     }
 
     async fn ring_session_locked(
@@ -674,7 +676,7 @@ impl Daemon {
         let Some(holder) = self
             .store
             .across_profiles("inbox delivery checks whether the target session is open")
-            .session(session)
+            .session(session.as_str())
             .await
         else {
             bell.opening = None;
@@ -682,7 +684,7 @@ impl Daemon {
             self.clear_pending_doorbell(session, bell).await?;
             return Ok(Receipt::default());
         };
-        let addresses = self.inbox_addresses_of(session).await?;
+        let addresses = self.inbox_addresses_of(session.as_str()).await?;
         self.discard_ineligible_bells_of(&addresses).await?;
         let attempt = self.store.session_inbox(session, addresses.clone()).await?;
         if bell.pending.is_none() {
@@ -716,7 +718,7 @@ impl Daemon {
             return Ok(queued(waiting));
         }
         if let Some(pending) = &bell.pending
-            && (!self.pending_target_matches(pending, session).await
+            && (!self.pending_target_matches(pending, session.as_str()).await
                 || bell.opening.is_some() && !pending.finishing_start)
         {
             self.clear_pending_doorbell(session, bell).await?;
@@ -743,18 +745,18 @@ impl Daemon {
     /// Why a session that has mail is not ready to be rung.
     async fn unready(&self, holder: &Session, bell: &Doorbell) -> Option<String> {
         let name = session_display_name(holder);
-        match self.session_lifecycle_phase(&holder.id).await {
+        match self.session_lifecycle_phase(holder.id.as_str()).await {
             SessionPhase::Closing => return Some(format!("queued ({name} is closing)")),
             SessionPhase::Launching => {
                 return Some(match bell.opening_member() {
-                    Some(member) => self.member_start_queued(member, &holder.id).await,
-                    None if bell.opens_worker() => worker_is_back(&holder.id),
+                    Some(member) => self.member_start_queued(member, holder.id.as_str()).await,
+                    None if bell.opens_worker() => worker_is_back(holder.id.as_str()),
                     None => format!("queued ({name} is launching; lands once it starts)"),
                 });
             }
             _ => {}
         }
-        if let Some(host) = self.unreachable_session_host(&holder.id).await {
+        if let Some(host) = self.unreachable_session_host(holder.id.as_str()).await {
             let host = self.outpost_name(&host).await;
             return Some(format!(
                 "queued: {} is on {host}, which is unreachable; it rings when {host} is back",
@@ -775,13 +777,13 @@ impl Daemon {
         if !self.harness_has_channel(&holder.agent, &holder.kind) {
             return None;
         }
-        let reach = self.channel_reach(&holder.id).await;
+        let reach = self.channel_reach(holder.id.as_str()).await;
         if reach.up {
             return None;
         }
         Some(match bell.opening_member() {
-            Some(member) => self.member_start_queued(member, &holder.id).await,
-            None if bell.opens_worker() => worker_is_back(&holder.id),
+            Some(member) => self.member_start_queued(member, holder.id.as_str()).await,
+            None if bell.opens_worker() => worker_is_back(holder.id.as_str()),
             None => format!(
                 "queued ({}: {}; lands once it connects)",
                 session_display_name(holder),
@@ -831,7 +833,7 @@ impl Daemon {
                     .across_profiles(
                         "inbox delivery reads the session's bound conversation for a pending ring",
                     )
-                    .session_conversation(session)
+                    .session_conversation(session.as_str())
                     .await
                     .native_id;
                 if !native.is_empty() {
@@ -843,12 +845,12 @@ impl Daemon {
             let addresses = self.held_ring_addresses(&ring.record()).await?;
             let opened = ring.opened()?;
             if let Some(record) = &mut ring.message.ring {
-                let asks = self.has_unanswered_asks(session).await;
+                let asks = self.has_unanswered_asks(session.as_str()).await;
                 record.keep_turn = asks.then_some(true);
             }
             bell.pending = Some(ring.clone());
             let delivery = Delivery::from_message(ring.message.clone());
-            let attempt = self.place_delivery(ctx, session, &delivery).await;
+            let attempt = self.place_delivery(ctx, session.as_str(), &delivery).await;
             let unanswered = matches!(attempt.err, Some(InputError::CallFailed(_)));
             let runs_a_turn = !unanswered
                 && attempt
@@ -887,7 +889,7 @@ impl Daemon {
         let session = &rung.holder.id;
         let bell_waits_for_prompt =
             rung.attempt.typed > 0 && (retried || !prompt_ready(&rung.state, &rung.reason));
-        let tools = self.session_carries_agent_tools(session).await;
+        let tools = self.session_carries_agent_tools(session.as_str()).await;
         let taking = Taking {
             bell: rung.bell_held_until.is_none() && !bell_waits_for_prompt,
             working,
@@ -909,7 +911,7 @@ impl Daemon {
                 )));
             }
             return Ok(Err(queued(match bell.opening_member() {
-                Some(member) => self.member_start_queued(member, session).await,
+                Some(member) => self.member_start_queued(member, session.as_str()).await,
                 None => NOT_TAKING_INPUT.into(),
             })));
         }
@@ -936,7 +938,7 @@ impl Daemon {
         let at = self.clock.now();
         let recorded = rung.addresses.iter().map(ToString::to_string).collect();
         input.ring = Some(InboxRingRecord {
-            address: Address::session(&session[..]).to_string(),
+            address: Address::session(session.as_str()).to_string(),
             addresses: some(recorded),
             session_id: Some(session.clone()),
             profile_id: profile.clone(),
@@ -947,9 +949,12 @@ impl Daemon {
             authorized_seeds: some(paste.authorized_seeds),
             turn: paste.turn,
             notice: paste.notice,
-            keep_turn: self.has_unanswered_asks(session).await.then_some(true),
+            keep_turn: self
+                .has_unanswered_asks(session.as_str())
+                .await
+                .then_some(true),
         });
-        let run = self.store.agent_driver_run(session).await;
+        let run = self.store.agent_driver_run(session.as_str()).await;
         if run.route == DIRECT && !run.run_id.is_empty() {
             input.expected_driver_run = run.run_id;
             let conversation = self
@@ -957,12 +962,12 @@ impl Daemon {
                 .across_profiles(
                     "inbox delivery reads the session's bound conversation for a new ring",
                 )
-                .session_conversation(session)
+                .session_conversation(session.as_str())
                 .await;
             input.expected_conversation = conversation.native_id;
         }
         let ring = InboxRing {
-            message: input.message(session),
+            message: input.message(session.as_str()),
             finishing_start: bell.opening.is_some(),
             opened,
             bell_waits_for_prompt,
@@ -1068,7 +1073,7 @@ impl Daemon {
         if ring.resumes && attempt.held {
             bell.held_resume = ring.message.delivery_id.clone();
         }
-        let own = Address::session(&session[..]);
+        let own = Address::session(session.as_str());
         if let Some(opened) =
             opened.filter(|opened| opened.as_tender_of().is_some() || *opened == own)
         {
@@ -1091,7 +1096,7 @@ impl Daemon {
         }
         let remaining = self.store.session_inbox(session, rung.addresses.clone());
         if remaining.await.is_ok_and(|remaining| remaining.typed > 0) {
-            self.kick_doorbell(session);
+            self.kick_doorbell(session.as_str());
         }
         let mut detail = format!("notified {}", session_display_name(&rung.holder));
         if let Some(taken_as) = &attempt.taken_as
@@ -1137,7 +1142,7 @@ impl Daemon {
             let typed = record.typed.unwrap_or_default();
             self.store.drop_peer_turn(typed, &detail).await?;
             self.clear_pending_doorbell(session, bell).await?;
-            self.kick_doorbell(session);
+            self.kick_doorbell(session.as_str());
             return Ok(queued(detail));
         }
         let known = !unanswered && !attempt.uncertain;
@@ -1152,8 +1157,8 @@ impl Daemon {
         }
         if detail == NOT_TAKING_INPUT && ring.finishing_start {
             detail = match bell.opening_member() {
-                Some(member) => self.member_start_queued(member, session).await,
-                None if bell.opens_worker() => worker_is_back(session),
+                Some(member) => self.member_start_queued(member, session.as_str()).await,
+                None if bell.opens_worker() => worker_is_back(session.as_str()),
                 None => detail,
             };
         }
@@ -1227,7 +1232,7 @@ impl Daemon {
                 self.end_waits_on_read_items(typed).await;
             }
             if resume_settled {
-                self.kick_doorbell(session);
+                self.kick_doorbell(session.as_str());
             }
             return Ok(());
         }
@@ -1239,7 +1244,7 @@ impl Daemon {
         if pending.is_some_and(|pending| pending.message.delivery_id == *id) {
             self.clear_pending_doorbell(session, bell).await?;
         }
-        let subject = Address::session(&session[..]).to_string();
+        let subject = Address::session(session.as_str()).to_string();
         let fact = InboxRingReturned {
             profile_id: ring.profile_id,
             captures: ring.captures.unwrap_or_default(),
@@ -1258,7 +1263,7 @@ impl Daemon {
             .await
             .map_err(|err| format!("return ring to {session}: {err}"))?;
         self.announce_committed().await;
-        self.kick_doorbell(session);
+        self.kick_doorbell(session.as_str());
         Ok(())
     }
 
@@ -1417,9 +1422,9 @@ impl Daemon {
                 let ctx = CancelCtx::background();
                 let gate: Arc<Gate<Doorbell>> = gate;
                 let mut bell = loop {
-                    d.outlast_session_close(&session).await;
+                    d.outlast_session_close(session.as_str()).await;
                     let bell = gate.lock(&ctx).await;
-                    if !d.session_close_under_way(&session) {
+                    if !d.session_close_under_way(session.as_str()) {
                         break bell;
                     }
                 };

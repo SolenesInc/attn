@@ -116,7 +116,11 @@ pub(crate) fn tile_notice(session: &Session, facts: &Facts) -> Option<LinkNotice
 }
 
 pub(crate) fn unreachable(state: &State, session: &str) -> Option<String> {
-    let session = state.facts.sessions.iter().find(|s| s.id == session)?;
+    let session = state
+        .facts
+        .sessions
+        .iter()
+        .find(|s| s.id.as_str() == session)?;
     if !offline(session, &state.facts) {
         return None;
     }
@@ -125,11 +129,10 @@ pub(crate) fn unreachable(state: &State, session: &str) -> Option<String> {
 }
 
 pub(crate) fn refuse_unless_recoverable(state: &mut State, session: &str, tx: &mut Tx) -> bool {
-    let recoverable = state
-        .facts
-        .sessions
-        .iter()
-        .any(|s| s.id == session && s.state == attn_protocol::SessionState::Recoverable);
+    let recoverable =
+        state.facts.sessions.iter().any(|s| {
+            s.id.as_str() == session && s.state == attn_protocol::SessionState::Recoverable
+        });
     let Some(why) = unreachable(state, session).filter(|_| !recoverable) else {
         return false;
     };

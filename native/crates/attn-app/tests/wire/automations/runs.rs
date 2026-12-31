@@ -44,7 +44,7 @@ fn delegated(id: &str, from: &str, owed_minutes_ago: Option<i64>) -> Session {
     };
     Session {
         automations_queue: Some(true),
-        dispatcher_session_id: Some(from.into()),
+        dispatcher_session_id: Some(attn_protocol::SessionID::new(from)),
         ..base
     }
 }
@@ -349,14 +349,14 @@ fn closing_an_automations_queue_agent_walks_that_queue_then_the_queue_then_home(
         idle.clone(),
     ]))));
     let close = |world: &mut World, leaving: &Session, left: &[&Session]| {
-        daemon_shows(world, &[&[leaving][..], left].concat(), &leaving.id);
+        daemon_shows(world, &[&[leaving][..], left].concat(), leaving.id.as_str());
         world.gesture(|app| app.key(chord(Action::SessionClose)));
         world.daemon.emit(SessionUnregisteredMessage {
             session: leaving.clone(),
             ..SessionUnregisteredMessage::new()
         });
-        daemon_shows(world, left, &left[0].id);
-        tile_close_succeeded(world, Some(&leaving.id));
+        daemon_shows(world, left, left[0].id.as_str());
+        tile_close_succeeded(world, Some(leaving.id.as_str()));
     };
 
     next_run(&mut world);

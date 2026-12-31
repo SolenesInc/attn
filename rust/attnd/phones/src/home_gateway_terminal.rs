@@ -7,7 +7,8 @@ use attn_foundation::protocol::{encode_pty_output_frame, pty_output_frame_header
 use attn_links::homegateway::*;
 use attn_network::cloudlink::MAX_MESSAGE_BYTES;
 use attn_protocol::{
-    ChatSendMessage, GetScreenSnapshotMessage, GetScreenSnapshotResultMessage, TerminalWriteMessage,
+    ChatSendMessage, GetScreenSnapshotMessage, GetScreenSnapshotResultMessage, SessionID,
+    TerminalWriteMessage,
 };
 use attn_rt::{CancelCtx, pausepoint};
 use attn_session_monitor::{Delivery, Stage};
@@ -317,7 +318,7 @@ impl Daemon {
             }
             let sent = ChatSendMessage {
                 request_id: asked.request_id.clone(),
-                session_id: id.into(),
+                session_id: SessionID::new(id),
                 text: asked.text.clone(),
                 pictures: Some(asked.pictures.clone()).filter(|pictures| !pictures.is_empty()),
                 after_turn: asked.after_turn,

@@ -110,15 +110,15 @@ fn a_phone_reads_agent_logo_hashes_and_fetches_only_offered_monochrome_pngs() {
 
     let closed_result: SessionCloseResultMessage = app.request(
         &UnregisterMessage {
-            id: claude_session.clone(),
+            id: attn_protocol::SessionID::new(&claude_session),
             ..UnregisterMessage::new()
         },
         "session_close_result",
-        |m: &SessionCloseResultMessage| m.session_id == claude_session,
+        |m: &SessionCloseResultMessage| m.session_id.as_str() == claude_session,
     );
     assert!(closed_result.accepted, "close: {:?}", closed_result.error);
     app.await_event("session_closed", |m: &SessionClosedMessage| {
-        m.session_ledger_entry.id == claude_session
+        m.session_ledger_entry.id.as_str() == claude_session
     });
 
     let closed_new = phone.request(

@@ -35,8 +35,8 @@ pub fn register(f: &mut Features) {
         });
 }
 
-fn key(parent: &str, conversation: &str) -> (SessionID, String) {
-    (parent.into(), conversation.into())
+fn key(parent: &SessionID, conversation: &str) -> (SessionID, String) {
+    (parent.clone(), conversation.into())
 }
 
 #[methods]
@@ -81,7 +81,7 @@ impl Daemon {
             return true;
         }
         if let Some(anchor) = self.store.started_live_anchor(parent).await {
-            return self.copied_session(&anchor).await;
+            return self.copied_session(anchor.as_str()).await;
         }
         self.enrollment_status().is_outpost() && self.store.session_host(parent).await.is_none()
     }
@@ -100,7 +100,7 @@ impl Daemon {
         self: &Arc<Self>,
         started: StartedConversation,
     ) -> Option<Receipt> {
-        if self.start_runs_on_home(&started.parent).await {
+        if self.start_runs_on_home(started.parent.as_str()).await {
             let d = self.clone();
             return Some(Box::new(move |ctx| {
                 Box::pin(async move { d.start_on_home(&ctx, started).await })
@@ -119,10 +119,10 @@ impl Daemon {
         if let Some(origin) = &origin {
             let anchor = self
                 .store
-                .started_live_anchor(&m.parent_session_id)
+                .started_live_anchor(m.parent_session_id.as_str())
                 .await
                 .unwrap_or_else(|| m.parent_session_id.clone());
-            if self.session_host(&anchor).await != origin.host {
+            if self.session_host(anchor.as_str()).await != origin.host {
                 let (session, name) = (&m.parent_session_id, &origin.name);
                 return Err(format!("session {session} does not run on {name}").into());
             }
@@ -139,7 +139,7 @@ impl Daemon {
             return Ok(result);
         }
         if origin.is_some() {
-            let copy = self.store.home().session_copy(&session).await?;
+            let copy = self.store.home().session_copy(session.as_str()).await?;
             result.copy = Some(copy);
         }
         result.session_id = Some(session);
@@ -176,7 +176,7 @@ impl Daemon {
             (Some(conn), Ok(answer)) => (conn, answer),
             (conn, Err(err)) => {
                 let answered = self.enrollment_status().is_home() || self.bridge_answered(&err);
-                if answered || !self.start_parent_still_live(&started.parent).await {
+                if answered || !self.start_parent_still_live(started.parent.as_str()).await {
                     pending.clear(&started, true);
                     return Err(err);
                 }
@@ -205,7 +205,7 @@ impl Daemon {
         self.store
             .record_started_title(&session, &started.title)
             .await?;
-        if let Some(monitor) = self.session_monitor(&session) {
+        if let Some(monitor) = self.session_monitor(session.as_str()) {
             monitor.report_harness_title(&started.title).await;
         }
         Ok(())
@@ -221,7 +221,7 @@ impl Daemon {
         self.life.go("retryPendingStarts", async move {
             let (ctx, _limit) = d.life.ctx().with_timeout(RETRY_LIMIT);
             for started in pending {
-                if !d.start_parent_still_live(&started.parent).await {
+                if !d.start_parent_still_live(started.parent.as_str()).await {
                     d.sessions.pending_starts.clear(&started, true);
                     continue;
                 }
@@ -244,7 +244,7 @@ impl Daemon {
         let committed = self
             .store
             .commit_started_conversation(attn_store::StartedConversation {
-                id: Uuid::new_v4().to_string(),
+                id: SessionID::new(Uuid::new_v4().to_string()),
                 parent: parent.clone(),
                 conversation: started.conversation,
                 harness_title: started.title,
@@ -255,32 +255,33 @@ impl Daemon {
             });
         let outcome = committed.await?;
         let session = outcome.session;
-        let hidden = !session.is_empty() && self.hidden(&session).await;
+        let hidden = !session.is_empty() && self.hidden(session.as_str()).await;
         if outcome.created || outcome.reopened {
-            self.mark_session_live(&session);
+            self.mark_session_live(session.as_str());
             if hidden {
-                self.mark_session_hidden(&session).await;
+                self.mark_session_hidden(session.as_str()).await;
             }
-            self.start_session_monitor(&session).await;
+            self.start_session_monitor(session.as_str()).await;
             #[expect(
                 clippy::disallowed_methods,
                 reason = "the app is told once the session is live"
             )]
-            self.publish_fact(SESSION_REGISTERED, &session).await;
+            self.publish_fact(SESSION_REGISTERED, session.as_str())
+                .await;
         } else if !hidden {
             return Ok(session);
         }
         let show = !self
             .store
             .across_profiles("check whether started session is a chat before placing a tile")
-            .session(&session)
+            .session(session.as_str())
             .await
             .as_ref()
             .is_some_and(is_chat);
         if show {
             let (d, shown) = (self.clone(), session.clone());
             self.life.go("showStartedWorker", async move {
-                d.show_started_worker(&shown, &parent).await;
+                d.show_started_worker(shown.as_str(), parent.as_str()).await;
             });
         }
         Ok(session)
@@ -337,7 +338,7 @@ impl Daemon {
         session: &str,
         beside: Option<Placement>,
     ) -> Result<(), HandlerError> {
-        let id = SessionID::from(session);
+        let id = SessionID::new(session);
         let beside = beside.map(LaunchPlacement::focused_beside);
         let known: Option<Session> = self
             .store

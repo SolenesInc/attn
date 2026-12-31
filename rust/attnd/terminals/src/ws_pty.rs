@@ -291,24 +291,25 @@ impl Daemon {
     }
 
     pub async fn kill_session(self: Arc<Self>, from: From<Self>, m: KillSessionMessage) {
-        if self.session_host(&m.id).await.is_empty() {
+        if self.session_host(m.id.as_str()).await.is_empty() {
             let (terminals, signal) = self.leave_terminals_to_kill(&from.client, &m).await;
             let d = self.clone();
             self.life.go("killSessionRuntimeAsync", async move {
-                d.stop_terminals(&m.id, &terminals, signal).await
+                d.stop_terminals(m.id.as_str(), &terminals, signal).await
             });
             return;
         }
         let (d, client, id) = (self.clone(), from.client.clone(), m.id.clone());
         let work = async move {
-            if let Err(err) = d.require_session_host(&m.id).await {
+            if let Err(err) = d.require_session_host(m.id.as_str()).await {
                 d.send_command_error(&client, "kill_session", &err.to_string());
                 return;
             }
             let (terminals, signal) = d.leave_terminals_to_kill(&client, &m).await;
-            d.stop_terminals(&m.id, &terminals, signal).await;
+            d.stop_terminals(m.id.as_str(), &terminals, signal).await;
         };
-        self.beside_in_order_of(&from.client, &id, work).await;
+        self.beside_in_order_of(&from.client, id.as_str(), work)
+            .await;
     }
 
     async fn leave_terminals_to_kill(
@@ -316,7 +317,7 @@ impl Daemon {
         client: &Arc<WsClient>,
         m: &KillSessionMessage,
     ) -> (Vec<String>, i32) {
-        let terminals = self.terminals.of(&m.id);
+        let terminals = self.terminals.of(m.id.as_str());
         for terminal in &terminals {
             self.detach_session(client, terminal).await;
         }

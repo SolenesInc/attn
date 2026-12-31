@@ -26,7 +26,7 @@ impl FileConversations for AdapterHost {
     ) -> BoxFuture<'a, Result<EventPage, Error>> {
         Box::pin(async move {
             let d = self.d();
-            let (session, agent) = (&conversation.session, &conversation.harness);
+            let (session, agent) = (conversation.session.as_str(), &conversation.harness);
             let opened = d.open_inspectable_transcript(session, agent).await;
             let file = opened.ok_or(TranscriptUnavailable)?.file;
             pausepoint::at(TRANSCRIPT_PAGE_RESOLVED).await;
@@ -57,7 +57,7 @@ impl FileConversations for AdapterHost {
     ) -> BoxFuture<'a, Result<String, Error>> {
         Box::pin(async move {
             let d = self.d();
-            let (session, agent) = (&conversation.session, &conversation.harness);
+            let (session, agent) = (conversation.session.as_str(), &conversation.harness);
             let Some(opened) = d.open_inspectable_transcript(session, agent).await else {
                 return Ok(String::new());
             };
@@ -73,7 +73,7 @@ impl FileConversations for AdapterHost {
         conversation: &'a ConversationRef,
     ) -> BoxFuture<'a, (AssistantWindow, bool)> {
         Box::pin(async move {
-            let monitor = self.d().session_monitor(&conversation.session);
+            let monitor = self.d().session_monitor(conversation.session.as_str());
             let window =
                 monitor.and_then(|monitor| monitor.assistant_window(&conversation.harness));
             let available = window.is_some();
@@ -90,14 +90,15 @@ impl FileConversations for AdapterHost {
     ) -> BoxFuture<'a, Result<TranscriptActivityResult, Error>> {
         Box::pin(async move {
             let d = self.d();
-            d.read_activity(&conversation.session, kind, cursor).await
+            d.read_activity(conversation.session.as_str(), kind, cursor)
+                .await
         })
     }
 
     fn path<'a>(&'a self, conversation: &'a ConversationRef) -> BoxFuture<'a, String> {
         Box::pin(async move {
             let d = self.d();
-            let (session, agent) = (&conversation.session, &conversation.harness);
+            let (session, agent) = (conversation.session.as_str(), &conversation.harness);
             let Some(opened) = d.open_inspectable_transcript(session, agent).await else {
                 return String::new();
             };

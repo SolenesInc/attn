@@ -109,7 +109,7 @@ impl Family for Presence {
         let result = command::result(reply);
         let presence: PresenceResult = command::decode(run, self, cmd, &result)?;
         if parsed.on("session_id") {
-            return lines_or_exit(&[presence.session_id]);
+            return lines_or_exit(&[presence.session_id.into_inner()]);
         }
         if parsed.on("seed_ids") {
             return lines_or_exit(&presence.seed_ids);
@@ -119,7 +119,7 @@ impl Family for Presence {
         } else {
             print_stdout(&format!(
                 "running inside attn (session {})\n",
-                short(&presence.session_id)
+                short(presence.session_id.as_str())
             ));
         }
         Ok(())

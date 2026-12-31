@@ -41,13 +41,13 @@ pub fn register(f: &mut Features) {
                     .terminal_id
                     .as_ref()
                     .map_or("", attn_protocol::TerminalID::as_str);
-                let session = d.require_session_in_profile(profile, &m.id).await;
+                let session = d.require_session_in_profile(profile, m.id.as_str()).await;
                 let both = match session {
                     Ok(()) => d.require_terminal_in_profile(profile, terminal).await,
                     refused => refused,
                 };
                 both.map_err(|_| Denied {
-                    reason: format!("unknown session {}", m.id.trim()),
+                    reason: format!("unknown session {}", m.id.as_str().trim()),
                     refusal: None,
                 })
             })
@@ -59,7 +59,7 @@ pub fn register(f: &mut Features) {
 fn addresses_of(session: &Session) -> Vec<Address> {
     let member = session.crew_member.as_deref().unwrap_or_default();
     let member = MemberKey::parse(member).map(|key| Party::member(key).address());
-    let own = Address::session(session.id.clone());
+    let own = Address::session(session.id.as_str().to_owned());
     std::iter::once(own).chain(member.ok()).collect()
 }
 
@@ -205,14 +205,20 @@ impl Daemon {
         session: &SessionID,
         seed: &str,
     ) -> Result<Vec<SessionPullRequest>, HandlerError> {
-        if !self.session_known_to(caller, session).await {
+        if !self
+            .session_known_to(caller.as_str(), session.as_str())
+            .await
+        {
             return Err(format!("unknown session {session}").into());
         }
         if seed.is_empty() {
-            let addresses = self.inbox_role_addresses(session).await;
+            let addresses = self.inbox_role_addresses(session.as_str()).await;
             return Ok(self.session_pull_requests_to(session, &addresses).await);
         }
-        let seed = self.seed_of_session_profile(session, seed).await?.id;
+        let seed = self
+            .seed_of_session_profile(session.as_str(), seed)
+            .await?
+            .id;
         let address = Address::tender_of(&*seed);
         let watched = self.store.pull_request_watches_to(address.clone()).await;
         let watched = watched.map_err(failed(format!("pull requests watched for seed {seed}")))?;
@@ -279,7 +285,7 @@ impl Daemon {
             mode,
             reviewer,
             now,
-            vec![changed_fact(&rec.session_id, pr_id)],
+            vec![changed_fact(rec.session_id.as_str(), pr_id)],
         );
         let watching = watching.await;
         let (recorded, changed) =
@@ -302,7 +308,9 @@ impl Daemon {
         seed: &str,
     ) -> Result<Address, HandlerError> {
         if !seed.is_empty() {
-            let seed = self.seed_of_session_profile(&rec.session_id, seed).await?;
+            let seed = self
+                .seed_of_session_profile(rec.session_id.as_str(), seed)
+                .await?;
             if closed(&seed.status) {
                 let (id, status) = (seed.id, seed.status);
                 return Err(format!(
@@ -312,7 +320,7 @@ impl Daemon {
             }
             return Ok(Address::tender_of(seed.id));
         }
-        for held in self.inbox_role_addresses(&rec.session_id).await {
+        for held in self.inbox_role_addresses(rec.session_id.as_str()).await {
             if self
                 .store
                 .pull_request_watch(held.clone(), &rec.pr_id)
@@ -322,7 +330,7 @@ impl Daemon {
                 return Ok(held);
             }
         }
-        Ok(self.inbox_address_of(&rec.session_id).await)
+        Ok(self.inbox_address_of(rec.session_id.as_str()).await)
     }
 
     pub async fn unwatch_seed_pull_request(
@@ -331,7 +339,7 @@ impl Daemon {
         seed: &str,
     ) -> Result<(), HandlerError> {
         let (seed, pr_id) = (
-            self.seed_of_session_profile(&rec.session_id, seed)
+            self.seed_of_session_profile(rec.session_id.as_str(), seed)
                 .await?
                 .id,
             &rec.pr_id,
@@ -383,7 +391,7 @@ impl Daemon {
         rec: &SessionPullRequestRecord,
     ) -> Result<(), HandlerError> {
         let (session, pr_id) = (&rec.session_id, &rec.pr_id);
-        let addresses = self.inbox_role_addresses(session).await;
+        let addresses = self.inbox_role_addresses(session.as_str()).await;
         let mut changed = false;
         for address in &addresses {
             let stopped = self
@@ -480,17 +488,17 @@ impl Daemon {
     ) -> Result<(), HandlerError> {
         let (session, pr_id) = (&rec.session_id, &rec.pr_id);
         self.forget_monitor_pull_request(session, pr_id).await?;
-        let addresses = self.inbox_role_addresses(session).await;
+        let addresses = self.inbox_role_addresses(session.as_str()).await;
         let mut forgotten = false;
         for address in &addresses {
             let removed = self
                 .store
-                .forget_session_pull_request(session, address, pr_id)
+                .forget_session_pull_request(session.as_str(), address, pr_id)
                 .await;
             let removed = removed.map_err(failed(format!("forget pull request {pr_id}")))?;
             forgotten |= removed.is_some();
             for other in removed.unwrap_or_default() {
-                if other != *session && self.session_is_live(&other).await {
+                if other != *session && self.session_is_live(other.as_str()).await {
                     self.forget_monitor_pull_request(&other, pr_id).await?;
                 }
             }
@@ -518,11 +526,14 @@ impl Daemon {
         session: &SessionID,
         url: &str,
     ) -> Result<SessionPullRequestRecord, HandlerError> {
-        let session = SessionID::from(session.trim());
+        let session = SessionID::new(session.as_str().trim());
         if session.is_empty() {
             return Err("pull request report needs a session id".into());
         }
-        if !self.session_known_to(caller, &session).await {
+        if !self
+            .session_known_to(caller.as_str(), session.as_str())
+            .await
+        {
             return Err(format!("unknown session {session}").into());
         }
         Ok(record_of_url(&session, url)?)
@@ -534,12 +545,13 @@ impl Daemon {
         m: PullRequestCreatedMessage,
     ) -> Value {
         let session = match &m.terminal_id {
-            Some(terminal) => self.session_in_terminal(terminal.as_str()).await,
+            Some(terminal) => SessionID::new(self.session_in_terminal(terminal.as_str()).await),
             None => m.id.clone(),
         };
+        let caller = SessionID::new(&from.session);
         let recorded = async {
             let rec = self
-                .session_pull_request_identity(&from.session, &session, &m.url)
+                .session_pull_request_identity(&caller, &session, &m.url)
                 .await?;
             self.record_session_pull_request(&rec).await
         };

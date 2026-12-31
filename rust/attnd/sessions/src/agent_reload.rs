@@ -64,7 +64,7 @@ impl Daemon {
         }
         targets.sort_by_key(|target| target.id == source.id);
         for target in targets {
-            let error = self.reload_for(&source.id, &target).await.err();
+            let error = self.reload_for(source.id.as_str(), &target).await.err();
             outcomes.push(AgentReloadOutcome {
                 target: target.id.to_string(),
                 session_id: Some(target.id),
@@ -82,7 +82,7 @@ impl Daemon {
     ) -> Result<(), HandlerError> {
         self.require_act_on_session(caller, target, "reload")
             .await?;
-        Box::pin(self.reload_session(&target.id, 80, 24)).await
+        Box::pin(self.reload_session(target.id.as_str(), 80, 24)).await
     }
 
     /// The agents of the profile, for its Chief.
@@ -94,7 +94,10 @@ impl Daemon {
         }
         let mut sessions = self.store.for_profile(profile).sessions("").await;
         sessions.retain(|session| session.agent != AGENT_SHELL);
-        let mut agents: Vec<String> = sessions.into_iter().map(|session| session.id).collect();
+        let mut agents: Vec<String> = sessions
+            .into_iter()
+            .map(|session| session.id.into_inner())
+            .collect();
         agents.sort();
         Ok(agents)
     }
@@ -102,7 +105,7 @@ impl Daemon {
     async fn agent_to_reload(&self, named: &str, profile: &str) -> Result<Session, HandlerError> {
         let store = self.store.for_profile(profile);
         if let Some(member) = self.crew_member_in(profile, named).await? {
-            let session = store.session(&member.binding_session).await;
+            let session = store.session(member.binding_session.as_str()).await;
             return match session {
                 Some(session) if self.crew_binding_live(&member).await => Ok(session),
                 _ => Err(format!(

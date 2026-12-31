@@ -53,7 +53,7 @@ fn side_profile(current: &str) -> Profile {
 fn open_ask(id: &str, session_id: &str) -> Ask {
     Ask {
         id: id.into(),
-        session_id: session_id.into(),
+        session_id: attn_protocol::SessionID::new(session_id),
         subject: format!("Question {id}"),
         created_at: "2026-11-12T09:00:00Z".into(),
         ..Ask::default()
@@ -70,7 +70,7 @@ fn initial_state(
         .iter()
         .filter(|s| s.profile_id == "work")
         .enumerate()
-        .map(|(i, s)| pane("d1", &format!("p{}", i + 1), &s.id))
+        .map(|(i, s)| pane("d1", &format!("p{}", i + 1), s.id.as_str()))
         .collect();
     InitialStateMessage {
         selected_profile_id: Some("work".into()),
@@ -158,7 +158,7 @@ fn off_by_default_and_startup_reconnect_and_profile_switch_never_play_sounds() {
     let mut owed = session("s_owed", "waiting_input");
     owed.turn_owed = Some(true);
     let mut delegate = session("s_del", "idle");
-    delegate.dispatcher_session_id = Some("s_owed".into());
+    delegate.dispatcher_session_id = Some(attn_protocol::SessionID::new("s_owed"));
     delegate.seed_id = Some("s-del".into());
     let mut side_session = session("s_side", "pending_approval");
     side_session.profile_id = "side".into();
@@ -290,13 +290,13 @@ fn each_semantic_channel_triggers_on_transition_and_respects_exclusions() {
     let mut s_auto = session("s_auto", "working");
     s_auto.automations_queue = Some(true);
     let mut s_del = session("s_del", "working");
-    s_del.dispatcher_session_id = Some("s1".into());
+    s_del.dispatcher_session_id = Some(attn_protocol::SessionID::new("s1"));
     s_del.seed_id = Some("s-del".into());
     let mut s_del_fin = session("s_del_fin", "working");
-    s_del_fin.dispatcher_session_id = Some("s1".into());
+    s_del_fin.dispatcher_session_id = Some(attn_protocol::SessionID::new("s1"));
     s_del_fin.seed_id = Some("s-delfin".into());
     let mut s_adopted = session("s_adopted", "working");
-    s_adopted.dispatcher_session_id = Some("s1".into());
+    s_adopted.dispatcher_session_id = Some(attn_protocol::SessionID::new("s1"));
 
     let mut world = start_audio_world(
         vec![
@@ -472,7 +472,7 @@ fn each_semantic_channel_triggers_on_transition_and_respects_exclusions() {
 
     world.advance(Duration::from_millis(250));
     let mut s_del_err = session("s_del_err", "working");
-    s_del_err.dispatcher_session_id = Some("s1".into());
+    s_del_err.dispatcher_session_id = Some(attn_protocol::SessionID::new("s1"));
     s_del_err.seed_id = Some("s-delerr".into());
     emit_session(&mut world, s_del_err.clone());
     s_del_err.state = attn_protocol::SessionState::Unknown;
@@ -506,7 +506,7 @@ fn a_bots_worker_plays_no_sound() {
         ("bots_enabled", "true"),
     ]);
     let delegate = |id: &str, state: &str, worker_of: Option<&str>| Session {
-        dispatcher_session_id: Some("s_bot".into()),
+        dispatcher_session_id: Some(attn_protocol::SessionID::new("s_bot")),
         seed_id: Some("s-seed".into()),
         worker_of: worker_of.map(str::to_owned),
         ..session(id, state)
@@ -550,7 +550,7 @@ fn focus_gate_skips_unknown_tracks_popped_out_tiles_and_skips_when_locked() {
         ..Desktop::default()
     };
     let mut s_del = session("s_del", "working");
-    s_del.dispatcher_session_id = Some("s1".into());
+    s_del.dispatcher_session_id = Some(attn_protocol::SessionID::new("s1"));
     s_del.seed_id = Some("s-del".into());
     let daemon = Daemon::scripted().state(InitialStateMessage {
         selected_profile_id: Some("work".into()),
@@ -741,7 +741,7 @@ fn coalescing_picks_highest_priority_and_enforces_250ms_quiet_window_without_tim
         ],
     );
     let mut s5_del = session("s5", "working");
-    s5_del.dispatcher_session_id = Some("s1".into());
+    s5_del.dispatcher_session_id = Some(attn_protocol::SessionID::new("s1"));
     s5_del.seed_id = Some("s-del".into());
     emit_session(&mut world, s5_del.clone());
     let mut s5_done = s5_del;

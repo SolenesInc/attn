@@ -88,7 +88,7 @@ pub(crate) fn current_copy_rows(
             };
             let session = columns.get("session_id").and_then(|id| id.as_str());
             let session = session.unwrap_or_default().to_string();
-            if carried.contains(&session) {
+            if carried.contains(session.as_str()) {
                 return Ok(vec![row]);
             }
             let owner = copy_row(

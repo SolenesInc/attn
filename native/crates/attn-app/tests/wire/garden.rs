@@ -99,7 +99,7 @@ fn closed(mut seed: Seed, status: &str) -> Seed {
 
 fn session(id: &str, label: &str) -> Session {
     Session {
-        id: id.into(),
+        id: attn_protocol::SessionID::new(id),
         label: label.into(),
         agent: "claude".into(),
         state: attn_protocol::SessionState::Idle,
@@ -259,8 +259,8 @@ pub(super) fn search_reply(
         let Some(t) = &s.tender else {
             return String::new();
         };
-        if let Some(sid) = t.session_id.as_deref()
-            && let Some(sess) = sessions.iter().find(|x| x.id == sid)
+        if let Some(sid) = t.session_id.as_ref()
+            && let Some(sess) = sessions.iter().find(|x| &x.id == sid)
         {
             return sess.label.to_lowercase();
         }
@@ -1211,7 +1211,7 @@ fn follows_a_tender_session_to_its_new_label() {
         s.tender = Some(PartyView {
             name: "old name".into(),
             r#ref: attn_protocol::PartyRef::new("session:sess-1"),
-            session_id: Some("sess-1".into()),
+            session_id: Some(attn_protocol::SessionID::new("sess-1")),
         });
         s.claimed = true;
         s.status = "growing".into();

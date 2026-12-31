@@ -234,7 +234,7 @@ impl Daemon {
             return false;
         };
         if let Some(holder) = recipient.holder {
-            return self.session_carries_agent_tools(&holder.id).await;
+            return self.session_carries_agent_tools(holder.id.as_str()).await;
         }
         let Some(key) = recipient.member else {
             return false;
@@ -296,7 +296,7 @@ impl Daemon {
                 subject: name.into(),
                 server: server.clone(),
             },
-            false => CalledFrom::Caller(self.session_caller(&known.session).await),
+            false => CalledFrom::Caller(self.session_caller(known.session.as_str()).await),
         };
         Ok(ToolCaller {
             who: known.who,

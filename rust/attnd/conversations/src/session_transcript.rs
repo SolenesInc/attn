@@ -10,7 +10,8 @@ use attn_harness::Error;
 use attn_harness::harness::ConversationRef;
 use attn_protocol::{
     MonitorReadErrorKind, MonitorTranscriptPageMessage, MonitorTranscriptPageResult, Session,
-    SessionTranscriptEvent, SessionTranscriptResult, TranscriptActivityResult, VentTranscript,
+    SessionID, SessionTranscriptEvent, SessionTranscriptResult, TranscriptActivityResult,
+    VentTranscript,
 };
 use attn_rt::golang::text::PathError;
 use attn_rt::golang::{quote, rfc3339_nano_local};
@@ -159,7 +160,7 @@ impl Daemon {
         }
         let conversation = ConversationRef {
             harness: agent.into(),
-            session: session.into(),
+            session: SessionID::new(session),
             id: conversation,
             ..ConversationRef::default()
         };
@@ -168,7 +169,7 @@ impl Daemon {
     }
 
     pub async fn inspectable_transcript(&self, session: &Session) -> Option<VentTranscript> {
-        let opened = self.open_inspectable_transcript(&session.id, &session.agent);
+        let opened = self.open_inspectable_transcript(session.id.as_str(), &session.agent);
         let OpenTranscript { path, file } = opened.await?;
         let read = files::outside(move |_| file.metadata().map(|about| about.len()));
         Some(VentTranscript {

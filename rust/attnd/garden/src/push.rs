@@ -70,7 +70,7 @@ impl Daemon {
         let crowns = dispatches.crowns.iter();
         crowns
             .filter(|(session, seed)| {
-                read.parties.is_open(session) && read.plots().seed(seed).is_some()
+                read.parties.is_open(session.as_str()) && read.plots().seed(seed).is_some()
             })
             .map(|(_, seed)| seed.clone())
             .collect()

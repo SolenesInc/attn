@@ -248,7 +248,7 @@ impl Daemon {
         m: &mut M,
     ) -> Result<Option<Actor>> {
         self.scope_message(m, &caller.profile, false).await?;
-        let named = m.session().map(|session| session.trim());
+        let named = m.session().map(|session| session.as_str().trim());
         let named = named.filter(|session| !session.is_empty());
         let session = named.unwrap_or(&caller.session);
         Ok(self.session_or_owner(session).await)
@@ -259,7 +259,7 @@ impl Daemon {
         from: From<Self>,
         m: SeedTransitionMessage,
     ) {
-        let session = m.source_session_id.as_deref().unwrap_or_default();
+        let session = m.source_session_id.as_ref().map_or("", SessionID::as_str);
         let session = session.trim().to_string();
         if !harvest_when_requested(&m) || self.session_place(&session).await.outpost().is_empty() {
             return self.answer_seed_transition(from, m).await;
@@ -294,12 +294,12 @@ impl Daemon {
             kind: m.kind.as_deref().unwrap_or_default(),
             document: m.document.as_ref().map(linked_document),
             attention_requested: m.ring.unwrap_or_default(),
-            cause: m
-                .source_session_id
-                .as_deref()
-                .unwrap_or_default()
-                .trim()
-                .into(),
+            cause: SessionID::new(
+                m.source_session_id
+                    .as_ref()
+                    .map_or("", SessionID::as_str)
+                    .trim(),
+            ),
         };
         let written = self
             .append_seed_note(&m.seed_id, Some(Actor::USER), asked)

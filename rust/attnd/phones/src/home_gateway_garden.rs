@@ -470,7 +470,7 @@ impl Daemon {
             status: status_of(&hit.seed.status).into(),
             bed_id: hit.seed.bed_id,
             pulse: hit.seed.pulse,
-            agent: hit.seed.last_execution_id,
+            agent: hit.seed.last_execution_id.map(SessionID::into_inner),
             reason: hit.seed.reason,
             created_at: hit.seed.created_at,
         });

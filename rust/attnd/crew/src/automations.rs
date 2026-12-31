@@ -4,6 +4,7 @@ use attn_asks::automation::{DefinitionSpec, Snapshot, effective, parse_pull_requ
 use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::RefusedError;
 use attn_garden::garden::{COLLECTION_SEEDS, new_id};
+use attn_protocol::SessionID;
 use attn_protocol::go_values::{REFUSAL_INVALID_INPUT, REFUSAL_WRONG_STATE};
 use attn_rt::docstore::DocError;
 use attn_rt::{CancelCtx, golang, pausepoint};
@@ -170,7 +171,7 @@ impl Daemon {
         };
         if snapshot.starts_agent() {
             reservation.seed_id = self.new_automation_seed_id().await?;
-            reservation.session_id = new_run_id();
+            reservation.session_id = SessionID::new(new_run_id());
         }
         Ok(reservation)
     }

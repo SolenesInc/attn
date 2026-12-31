@@ -512,7 +512,7 @@ impl Daemon {
         let scope = self.command_archived_seed(&caller, &args.seed).await?;
         let asked = NotesAsked {
             seed_id: scope.seed,
-            reader: scope.session,
+            reader: SessionID::new(scope.session),
             kind: some_text(args.kind.trim()),
             since,
             limit: args.limit.filter(|limit| *limit > 0),
@@ -528,7 +528,7 @@ impl Daemon {
         let scope = self.command_seed(caller, &msg.seed_id).await?;
         msg.seed_id = scope.seed;
         msg.profile_id = Some(scope.profile);
-        msg.source_session_id = some_text(&scope.session);
+        msg.source_session_id = some_text(&scope.session).map(SessionID::new);
         let by = self.caller_actor(caller).await;
         self.seed_note(&msg, by).await
     }
@@ -592,7 +592,7 @@ impl Daemon {
         let scope = self.command_seed(caller, &msg.seed_id).await?;
         msg.seed_id = scope.seed;
         msg.profile_id = Some(scope.profile);
-        msg.source_session_id = some_text(&scope.session);
+        msg.source_session_id = some_text(&scope.session).map(SessionID::new);
         let by = self.caller_actor(caller).await;
         self.seed_transition(&msg, by).await
     }
@@ -747,7 +747,7 @@ impl Daemon {
             commit: some_text(&args.commit),
             evidence: Some(cited).filter(|cited| !cited.is_empty()),
             evidence_files: Some(files).filter(|files| !files.is_empty()),
-            source_session_id: some_text(&scope.session),
+            source_session_id: some_text(&scope.session).map(SessionID::new),
             profile_id: Some(scope.profile),
             ..SeedCheckMessage::default()
         };
@@ -951,7 +951,7 @@ impl Daemon {
             seed_id: scope.seed,
             text: some_text(words),
             clear: some_true(args.clear),
-            source_session_id: some_text(&scope.session),
+            source_session_id: some_text(&scope.session).map(SessionID::new),
             profile_id: Some(scope.profile),
             ..SeedAuthorizationMessage::default()
         };
@@ -967,7 +967,7 @@ impl Daemon {
         args: PresenceArgs,
     ) -> Answer {
         let mut result = PresenceResult {
-            session_id: caller.session[..].into(),
+            session_id: SessionID::new(&caller.session),
             seed_ids: Vec::new(),
         };
         if caller.session.is_empty() || args.session_only {
@@ -998,7 +998,7 @@ impl Daemon {
             .across_profiles("presence stake lookup loads session to verify its profile")
             .session(session)
             .await?;
-        let dispatch = self.garden_dispatch(&session.id).await?;
+        let dispatch = self.garden_dispatch(session.id.as_str()).await?;
         let stake = attnd_base::garden::dispatches::active_crown(&dispatch);
         if stake.is_empty() {
             return None;

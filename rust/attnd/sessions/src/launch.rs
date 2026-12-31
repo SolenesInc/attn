@@ -59,7 +59,7 @@ pub fn register(f: &mut Features) {
         Daemon::retry_launch_asked,
         Beside,
         within_profile(|d: &Daemon, profile, m: &RetryLaunchMessage| {
-            Box::pin(d.require_session_in_profile(profile, &m.session_id))
+            Box::pin(d.require_session_in_profile(profile, m.session_id.as_str()))
         }),
         Recovery::Refused,
         Rules {
@@ -156,9 +156,9 @@ impl Daemon {
         let given = |text: String| (!text.is_empty()).then_some(text);
         let answer = match self.run_spawn_pipeline(m, policy, None).await {
             Ok(placed) => SpawnResultMessage {
-                id: placed.session,
+                id: attn_protocol::SessionID::new(placed.session),
                 success: true,
-                shown: given(placed.shown),
+                shown: given(placed.shown).map(attn_protocol::SessionID::new),
                 desktop_id: given(placed.pane_id.clone()).map(|_| placed.desktop_id),
                 pane_id: given(placed.pane_id),
                 ..SpawnResultMessage::default()
@@ -265,7 +265,7 @@ impl Daemon {
         record: &'a Recorded,
     ) -> WorktreeLaunch<'a> {
         WorktreeLaunch {
-            session: &req.msg.id,
+            session: req.msg.id.as_str(),
             host: req.host(),
             asked,
             found_repository: req.repository.is_some(),
@@ -339,7 +339,9 @@ impl Daemon {
             ))
         })?;
         let request = golang::json(&req.stored())?;
-        Ok(store.set_launch_request(&req.msg.id, &request).await?)
+        Ok(store
+            .set_launch_request(req.msg.id.as_str(), &request)
+            .await?)
     }
 
     /// Stores and shows a new session before its steps run, or takes up a stored launch where it was cut.
@@ -384,14 +386,14 @@ impl Daemon {
                 Ok(())
             }
             Err(err) => {
-                self.discard_spawn_session(&id).await;
+                self.discard_spawn_session(id.as_str()).await;
                 Err(err)
             }
         }
     }
 
     async fn take_up_launch(self: &Arc<Self>, req: &mut SpawnRequest) -> Result<(), Error> {
-        let (stored, was) = self.stored_launch_request(&req.msg.id).await?;
+        let (stored, was) = self.stored_launch_request(req.msg.id.as_str()).await?;
         req.worktree.clone_from(&was.worktree);
         if !was.resolved_cwd.is_empty() {
             req.resolved_cwd.clone_from(&was.resolved_cwd);
@@ -424,7 +426,7 @@ impl Daemon {
         req: &SpawnRequest,
         was: LaunchRequest,
     ) -> Result<(), Error> {
-        let id = &*req.msg.id;
+        let id = req.msg.id.as_str();
         let request = golang::json(&LaunchRequest {
             policy: was.policy,
             ..req.stored()
@@ -529,7 +531,7 @@ impl Daemon {
             step.finished_at = Some(now);
         }
         if req.recorded {
-            self.store_launch_step(&req.msg.id, index, step.clone())
+            self.store_launch_step(req.msg.id.as_str(), index, step.clone())
                 .await;
         }
         if is_running {
@@ -563,19 +565,20 @@ impl Daemon {
         let id = req.msg.id.clone();
         if !req.recorded {
             if let Some(worktree) = &req.worktree {
-                let removed = self.remove_dropped_launch_worktree(&id, worktree, req.host());
+                let removed =
+                    self.remove_dropped_launch_worktree(id.as_str(), worktree, req.host());
                 if let Err(err) = removed.await {
                     self.logf(&format!("launch {id}: {err}"));
                 }
             }
             return failure;
         }
-        if self.sessions.lifecycles().launch_closing(&id) {
+        if self.sessions.lifecycles().launch_closing(id.as_str()) {
             return failure;
         }
         self.mark_launch_step(req, index, LaunchStepState::Failed, Some(&failure))
             .await;
-        self.keep_or_drop_failed_launch(&id, req.policy.user_started)
+        self.keep_or_drop_failed_launch(id.as_str(), req.policy.user_started)
             .await;
         failure
     }
@@ -683,7 +686,7 @@ impl Daemon {
             if delegated.contains(&id) {
                 continue;
             }
-            let (stored, request) = match self.stored_launch_request(&id).await {
+            let (stored, request) = match self.stored_launch_request(id.as_str()).await {
                 Ok(launch) => launch,
                 Err(err) => {
                     self.logf(&format!("resume launch: {err}"));
@@ -698,7 +701,7 @@ impl Daemon {
                 if home.err().is_some() {
                     return;
                 }
-                let Some(run) = d.try_resume_launch(&id).await else {
+                let Some(run) = d.try_resume_launch(id.as_str()).await else {
                     return;
                 };
                 let (msg, policy) = request.resumed();
@@ -716,7 +719,7 @@ impl Daemon {
     }
 
     async fn retry_launch_asked(self: Arc<Self>, from: From<Self>, m: RetryLaunchMessage) {
-        let retried = self.retry_launch(&m.session_id, m.choices).await;
+        let retried = self.retry_launch(m.session_id.as_str(), m.choices).await;
         let answer = RetryLaunchResultMessage {
             request_id: m.request_id,
             success: retried.is_ok(),
@@ -872,7 +875,7 @@ impl Daemon {
         }
         let placed = self
             .resume_as_member(
-                &id.to_string(),
+                &attn_protocol::SessionID::new(id),
                 Box::pin(async {
                     match self.revive_as_stored(id, cols, rows).await? {
                         Again::Placed(placed) => Ok(placed),
@@ -929,7 +932,7 @@ impl Daemon {
         let start = self
             .admit_recorded_start(
                 protection.ctx(),
-                &session.id,
+                session.id.as_str(),
                 deref(&session.host),
                 &session.directory,
             )
@@ -968,7 +971,7 @@ impl Daemon {
         let start = self
             .admit_recorded_start(
                 &background,
-                &session.id,
+                session.id.as_str(),
                 deref(&session.host),
                 &session.directory,
             )
@@ -983,15 +986,23 @@ impl Daemon {
 
     async fn allow_spawn(&self, selected: &str, m: &SpawnSessionMessage) -> Result<(), Denied> {
         self.require_client_profile(selected, &m.profile_id).await?;
-        let owner = self.session_profile_owner(&m.id).await;
+        let owner = self.session_profile_owner(m.id.as_str()).await;
         if !owner.is_empty() && owner != selected {
             return Err(Denied {
-                reason: format!("session {} belongs to another profile", m.id.trim()),
+                reason: format!(
+                    "session {} belongs to another profile",
+                    m.id.as_str().trim()
+                ),
                 refusal: None,
             });
         }
-        self.require_session_in_profile(selected, m.spawned_from.as_deref().unwrap_or_default())
-            .await?;
+        self.require_session_in_profile(
+            selected,
+            m.spawned_from
+                .as_ref()
+                .map_or("", attn_protocol::SessionID::as_str),
+        )
+        .await?;
         let Some(placement) = &m.placement else {
             return Ok(());
         };

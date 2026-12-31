@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use attn_harness::harness::Kind;
+use attn_protocol::SessionID;
 use attn_session_monitor::{Monitor, View};
 
 use crate::prelude::*;
@@ -20,8 +21,8 @@ impl Index {
         copied: bool,
     ) {
         let bound = Bound::new(monitor, committed, copied);
-        let _replaced = self.sessions.lock().insert(id.into(), bound);
-        self.snapshots.write().insert(id.into(), snapshot);
+        let _replaced = self.sessions.lock().insert(SessionID::new(id), bound);
+        self.snapshots.write().insert(SessionID::new(id), snapshot);
     }
 
     /// Lets go of a session whose monitor went on as another one's.
@@ -59,7 +60,7 @@ impl Index {
         };
         Some(ReplacingRun {
             index: self,
-            session: id.into(),
+            session: SessionID::new(id),
             binding,
             run: run.into(),
         })
@@ -92,7 +93,7 @@ impl Index {
 
     pub fn note_kind(&self, id: &str, kind: &str) {
         let kind = Kind::read(kind).unwrap_or(Kind::Terminal);
-        self.kinds.lock().insert(id.into(), kind);
+        self.kinds.lock().insert(SessionID::new(id), kind);
     }
 
     pub fn kind(&self, id: &str) -> Kind {

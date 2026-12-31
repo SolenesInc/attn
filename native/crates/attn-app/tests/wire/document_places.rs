@@ -41,7 +41,7 @@ fn desktop(id: &str, tree: Value) -> Desktop {
             desktop_id: id.into(),
             pane_id: "a".into(),
             runtime_id: attn_protocol::TerminalID::new(format!("r-{id}")),
-            session_id: "s-a".into(),
+            session_id: attn_protocol::SessionID::new("s-a"),
             kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()
         }],
@@ -94,7 +94,7 @@ fn daemon() -> Daemon {
             selected_profile_id: Some("work".into()),
             profiles: Some(vec![profile(HERE), profile(SIDE)]),
             sessions: Some(vec![Session {
-                id: "s-a".into(),
+                id: attn_protocol::SessionID::new("s-a"),
                 label: "Agent a".into(),
                 directory: "/repo".into(),
                 profile_id: "work".into(),

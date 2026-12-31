@@ -75,7 +75,7 @@ impl Daemon {
             } else {
                 EDGE_LINKED
             };
-            let session = SessionID::from(asked.session.trim());
+            let session = SessionID::new(asked.session.trim());
             let payload = EdgePayload {
                 edge_kind: kind.into(),
                 target_seed_id: to.into(),

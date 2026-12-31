@@ -32,7 +32,7 @@ fn pane(desktop: &str, id: &str) -> DesktopPane {
         desktop_id: desktop.into(),
         pane_id: id.into(),
         runtime_id: attn_protocol::TerminalID::new(format!("rt-{id}")),
-        session_id: format!("s-{id}"),
+        session_id: attn_protocol::SessionID::new(format!("s-{id}")),
         title: format!("Agent {id}"),
         kind: attn_protocol::LayoutPaneKind::Agent,
     }
@@ -220,7 +220,7 @@ fn machine(
         })
         .on("spawn_session", |r| {
             message(SpawnResultMessage {
-                id: r["id"].as_str().unwrap().into(),
+                id: attn_protocol::SessionID::new(r["id"].as_str().unwrap()),
                 success: true,
                 desktop_id: r["placement"]["desktop_id"].as_str().map(str::to_owned),
                 pane_id: Some(format!("pane-{}", r["id"].as_str().unwrap())),
@@ -1328,7 +1328,7 @@ fn a_refused_start_says_why_in_a_notice_and_a_failed_tile_says_nothing_more() {
     world.daemon.reply_to(
         &refused,
         message(SpawnResultMessage {
-            id: refused["id"].as_str().unwrap().into(),
+            id: attn_protocol::SessionID::new(refused["id"].as_str().unwrap()),
             success: false,
             error: Some("unknown agent \"claude\"".into()),
             ..SpawnResultMessage::new()
@@ -1351,7 +1351,7 @@ fn a_refused_start_says_why_in_a_notice_and_a_failed_tile_says_nothing_more() {
     type_path(&mut world, "new-session", "slow-hook");
     press(&mut world, Key::Enter);
     let held = world.daemon.sent_of("spawn_session").remove(0);
-    let id = held["id"].as_str().unwrap().to_owned();
+    let id = attn_protocol::SessionID::new(held["id"].as_str().unwrap());
     world.daemon.emit(arrangement(
         "d1",
         vec![desktop(
@@ -1390,7 +1390,7 @@ fn a_failed_launch_whose_tile_stays_leaves_the_launcher_closed_and_remembers_the
     type_path(&mut world, "new-session", "fix-login");
     press(&mut world, Key::Enter);
     let held = world.daemon.sent_of("spawn_session").remove(0);
-    let id = held["id"].as_str().unwrap().to_owned();
+    let id = attn_protocol::SessionID::new(held["id"].as_str().unwrap());
     world.daemon.emit(arrangement(
         "d1",
         vec![desktop(
@@ -1524,7 +1524,7 @@ fn a_profile_switch_right_after_enter_leaves_a_worktree_start_in_the_profile_and
     world.daemon.reply_to(
         &held,
         message(SpawnResultMessage {
-            id: held["id"].as_str().unwrap().into(),
+            id: attn_protocol::SessionID::new(held["id"].as_str().unwrap()),
             success: true,
             desktop_id: Some("d1".into()),
             pane_id: Some("p2".into()),

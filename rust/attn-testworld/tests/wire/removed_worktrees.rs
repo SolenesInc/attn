@@ -110,7 +110,8 @@ fn assert_followed(w: &World, removed: &Removed) {
     let cli = w.client();
     let open = cli.query();
     assert!(
-        open.iter().all(|session| session.id != removed.session),
+        open.iter()
+            .all(|session| session.id.as_str() != removed.session),
         "the session of the removed worktree is still open"
     );
     let log: Value = cli.run("seed notes", json!({"seed": removed.seed}));

@@ -27,7 +27,7 @@ pub(super) const SEED_CARD: &str = "terminal.r1.seed-card";
 
 pub(super) fn agent(id: &str, label: &str) -> Session {
     Session {
-        id: id.into(),
+        id: attn_protocol::SessionID::new(id),
         label: label.into(),
         agent: "claude".into(),
         state: attn_protocol::SessionState::Working,
@@ -59,7 +59,7 @@ pub(super) fn mapped() -> Seed {
         id: SEED.into(),
         title: "Map the uploader".into(),
         status: "harvested".into(),
-        last_execution_id: Some(MAPPER.into()),
+        last_execution_id: Some(attn_protocol::SessionID::new(MAPPER)),
         ..Seed::default()
     }
 }
@@ -73,7 +73,7 @@ pub(super) fn start(
     let mut sessions = vec![agent("s1", "Reader")];
     sessions.extend(others);
     let reader = DesktopPane {
-        session_id: "s1".into(),
+        session_id: attn_protocol::SessionID::new("s1"),
         ..pane("t1", "r1")
     };
     let mut state = showing(vec![reader], "daemon-1");
@@ -91,7 +91,10 @@ pub(super) fn resolves(world: &World, ledger: Vec<SessionLedgerEntry>) {
     world.daemon.on("resolve_sessions", move |r| {
         let found = ledger
             .iter()
-            .filter(|e| names(r).contains(&e.id) || names(r).contains(&short(&e.id)))
+            .filter(|e| {
+                names(r).iter().any(|n| n == e.id.as_str())
+                    || names(r).contains(&short(e.id.as_str()))
+            })
             .map(|e| resolved(r, e))
             .collect();
         answer(r, found)
@@ -112,7 +115,7 @@ fn names(request: &Request) -> Vec<String> {
 fn resolved(request: &Request, entry: &SessionLedgerEntry) -> ResolvedSession {
     let named = names(request)
         .into_iter()
-        .find(|r| *r == entry.id || *r == short(&entry.id));
+        .find(|r| r.as_str() == entry.id.as_str() || *r == short(entry.id.as_str()));
     ResolvedSession {
         r#ref: named.unwrap(),
         closed: entry.clone(),
@@ -690,7 +693,7 @@ fn a_terminal_slug_tracks_the_newest_seed_when_only_an_older_seed_is_pushed() {
 #[test]
 fn a_seed_id_inside_a_path_in_a_terminal_of_a_home_elsewhere_opens_the_seed_on_a_click() {
     let reader = DesktopPane {
-        session_id: "s1".into(),
+        session_id: attn_protocol::SessionID::new("s1"),
         ..pane("t1", "r1")
     };
     let mut state = showing(vec![reader], "daemon-1");
@@ -786,7 +789,7 @@ pub(super) fn resumed(session: &str) -> SessionReopenResultMessage {
     SessionReopenResultMessage {
         success: true,
         result: Some(SessionReopenResult {
-            session_id: session.into(),
+            session_id: attn_protocol::SessionID::new(session),
             action: attn_protocol::SessionReopenAction::Reopen,
             ..SessionReopenResult::default()
         }),
@@ -982,7 +985,7 @@ pub(super) fn popped_out(
 
 fn beside_popped_out(active: &str) -> Desktop {
     let of = |session: &str, n: u8| DesktopPane {
-        session_id: session.into(),
+        session_id: attn_protocol::SessionID::new(session),
         ..pane(&format!("t{n}"), &format!("r{n}"))
     };
     let mut popped = tree::pane("t1");
@@ -1114,7 +1117,7 @@ fn a_live_agents_id_in_a_popped_out_terminal_shows_its_card_there_and_opens_the_
     let ways: [fn(&mut World, &str); 3] = [by_click, by_card, by_seed_card];
     for way in ways {
         let tended = Seed {
-            last_execution_id: Some(BUILDER.into()),
+            last_execution_id: Some(attn_protocol::SessionID::new(BUILDER)),
             ..mapped()
         };
         let (mut world, window) = popped_out(vec![tended], vec![], vec![]);

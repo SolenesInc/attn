@@ -216,7 +216,7 @@ impl InServer {
                 reason,
                 ..Compaction::default()
             };
-            self.r.host.events().compaction(&holder, busy).await;
+            self.r.host.events().compaction(holder.as_str(), busy).await;
             return self.taken(TurnUse::Queue);
         }
         let pending = PendingCompaction {

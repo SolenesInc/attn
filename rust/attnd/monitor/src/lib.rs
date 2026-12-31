@@ -102,7 +102,7 @@ pub fn register(f: &mut Features) {
                     .sessions("")
                     .await
                 {
-                    d.start_session_monitor(&session.id).await;
+                    d.start_session_monitor(session.id.as_str()).await;
                 }
                 Ok(())
             })

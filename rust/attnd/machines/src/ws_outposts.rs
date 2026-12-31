@@ -214,7 +214,7 @@ impl Daemon {
                 ..SessionClose::default()
             };
             let teardown = self
-                .begin_session_close_or_abandon(&session.id, closed)
+                .begin_session_close_or_abandon(session.id.as_str(), closed)
                 .await;
             let teardown = teardown.map_err(|err| err.to_string())?;
             if let Some(teardown) = teardown {
@@ -223,7 +223,7 @@ impl Daemon {
                     .cancelled()
                     .await;
                 self.store
-                    .clear_session_intentional_close(&session.id)
+                    .clear_session_intentional_close(session.id.as_str())
                     .await;
             }
         }

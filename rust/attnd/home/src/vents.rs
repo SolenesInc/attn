@@ -14,9 +14,9 @@ use attn_machine::analytics::{Build, RECORD_LINE_LIMIT, Record, Stream, VENT_TEX
 use attn_machine::jobs::{Failure, HandlerConfig, Job, encode};
 use attn_protocol::go_values::{REFUSAL_LIMIT, REFUSAL_WRONG_STATE};
 use attn_protocol::{
-    PlantVentSeedMessage, PlantVentSeedResultMessage, Seed, Session, SetVentDismissedMessage,
-    SetVentDismissedResultMessage, SetVentKindMessage, SetVentKindResultMessage,
-    SetVentSendMessage, SetVentSendResultMessage, UnplantVentSeedMessage,
+    PlantVentSeedMessage, PlantVentSeedResultMessage, Seed, Session, SessionID,
+    SetVentDismissedMessage, SetVentDismissedResultMessage, SetVentKindMessage,
+    SetVentKindResultMessage, SetVentSendMessage, SetVentSendResultMessage, UnplantVentSeedMessage,
     UnplantVentSeedResultMessage, Vent as ShownVent, VentContext, VentKind, VentSend,
     VentWithdrawResult,
 };
@@ -414,7 +414,7 @@ impl Daemon {
         let vent = Vent {
             id: shortid::new("v-"),
             profile_id: session.profile_id.clone(),
-            session_id: session_id.into(),
+            session_id: SessionID::new(session_id),
             kind,
             text: text.into(),
             turn: self.vent_turn(session_id).await,
@@ -449,7 +449,7 @@ impl Daemon {
     }
 
     async fn vent_context(&self, session: &Session, experimental: Vec<String>) -> VentContext {
-        let intent = self.store.launch_intent(&session.id).await;
+        let intent = self.store.launch_intent(session.id.as_str()).await;
         let models = self
             .session_models(session, &intent.unwrap_or_default())
             .await;
@@ -461,7 +461,7 @@ impl Daemon {
             experimental,
             model: given(models.reported),
             model_requested: given(models.requested),
-            seed_id: self.dispatch_crown(&session.id).await,
+            seed_id: self.dispatch_crown(session.id.as_str()).await,
             transcript: self.inspectable_transcript(session).await,
             harness_version: given(self.harness_version(session).await),
         }
@@ -475,7 +475,7 @@ impl Daemon {
         let id = id.trim();
         let withdrawn = {
             let _run = self.home.analytics.upload.run.lock().await;
-            let (session, now) = (session.to_string(), self.clock.wall());
+            let (session, now) = (SessionID::new(session), self.clock.wall());
             self.store
                 .withdraw_vent(&session, id, now, changed(id))
                 .await?

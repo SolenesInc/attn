@@ -206,7 +206,7 @@ impl Daemon {
         let answer: MonitorStateTraceResult = self.call(ctx, ask).await?;
         let recorded: Option<Vec<Traced>> = serde_json::from_str(&answer.observations)?;
         let recorded = recorded.unwrap_or_default().into_iter();
-        let view = self.session_runtime_view(&session.id).await;
+        let view = self.session_runtime_view(session.id.as_str()).await;
         let core = view.as_ref().map(|view| &view.record.core);
         let stamp = |at: Option<SystemTime>, stored: &str| {
             let at = at.map(golang::rfc3339_nano);
@@ -227,7 +227,7 @@ impl Daemon {
             state_since: stamp(core.and_then(|core| core.state_since), &session.state_since),
             last_model_request_at: stamp(requested_at, requested),
             facts: Some(serde_json::to_value(&facts)?),
-            verdict: self.latest_attention_verdict(&session.id),
+            verdict: self.latest_attention_verdict(session.id.as_str()),
         })
     }
 

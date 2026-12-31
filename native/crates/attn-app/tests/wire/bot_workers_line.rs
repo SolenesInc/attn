@@ -18,7 +18,7 @@ fn seed(id: &str, title: &str, agent: &str, pulse: &str) -> Seed {
         title: title.into(),
         status: "growing".into(),
         pulse: Some(pulse.into()),
-        last_execution_id: Some(agent.into()),
+        last_execution_id: Some(attn_protocol::SessionID::new(agent)),
         created_at: format!("2026-12-28T10:00:00.{}Z", id.len()),
         state_changed_at: "2026-12-28T10:00:00Z".into(),
         ..Seed::default()
@@ -46,7 +46,7 @@ fn harvested(seed: Seed, reason: &str, at: &str) -> Seed {
 
 fn worker(id: &str, state: &str, seed: &str) -> Session {
     Session {
-        id: id.into(),
+        id: attn_protocol::SessionID::new(id),
         label: id.into(),
         agent: "claude".into(),
         kind: attn_protocol::SessionKind::Terminal,
@@ -54,7 +54,7 @@ fn worker(id: &str, state: &str, seed: &str) -> Session {
         directory: "/notebook/bots/iris".into(),
         state: attn_protocol::SessionState::from_wire(state),
         seed_id: Some(seed.into()),
-        dispatcher_session_id: Some(BOT_CHAT.into()),
+        dispatcher_session_id: Some(attn_protocol::SessionID::new(BOT_CHAT)),
         hidden: Some(true),
         ..Session::default()
     }
@@ -316,7 +316,7 @@ fn plots_asked(world: &World) -> usize {
 
 fn untold() -> SeedResult {
     SeedResult {
-        reader: Some(BOT_CHAT.into()),
+        reader: Some(attn_protocol::SessionID::new(BOT_CHAT)),
         ..SeedResult::default()
     }
 }
@@ -400,7 +400,7 @@ fn a_closed_line_shows_who_needs_somebody_and_the_keyboard_opens_the_rows_and_a_
         profile_id: "work".into(),
         asks: vec![Ask {
             id: "a-backups".into(),
-            session_id: "w4".into(),
+            session_id: attn_protocol::SessionID::new("w4"),
             subject: "Delete the backups?".into(),
             created_at: "2026-12-28T10:00:00Z".into(),
             ..Ask::default()
@@ -498,7 +498,7 @@ fn the_line_of_two_workers_stays_full_until_the_bot_told_of_both() {
     );
     let told = |seed: &str, at: Option<&str>| SeedResult {
         seed_id: seed.into(),
-        reader: Some(BOT_CHAT.into()),
+        reader: Some(attn_protocol::SessionID::new(BOT_CHAT)),
         told_at: at.map(Into::into),
     };
     let reads = |world: &mut World, seeds: &[&Seed], results: Vec<SeedResult>| {
@@ -576,7 +576,7 @@ fn the_line_shrinks_though_a_worker_had_help_and_left_a_step_of_its_own_open() {
     );
     let result = |seed: &str, reader: Option<&str>, at: Option<&str>| SeedResult {
         seed_id: seed.into(),
-        reader: reader.map(Into::into),
+        reader: reader.map(attn_protocol::SessionID::new),
         told_at: at.map(Into::into),
     };
     let reads = |world: &mut World, lead: SeedResult| {
@@ -666,7 +666,7 @@ fn the_line_waits_for_no_message_about_a_result_that_is_not_the_bots_to_tell() {
         );
         shows(&mut world, CAME_OF_IT);
         let result = SeedResult {
-            reader: reader.map(Into::into),
+            reader: reader.map(attn_protocol::SessionID::new),
             ..SeedResult::default()
         };
         plot_is_read(&mut world, 0, &done, result);

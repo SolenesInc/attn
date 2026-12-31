@@ -8,7 +8,7 @@ use attn_protocol::{
     CrewCharterDocument, CrewCharterGetMessage, CrewCharterGetResult, CrewCharterGetResultMessage,
     CrewCharterSetMessage, CrewCharterSetResult, CrewCharterSetResultMessage, CrewHandoffDocument,
     CrewHandoffGetMessage, CrewHandoffGetResult, CrewHandoffGetResultMessage, CrewHandoffSummary,
-    CrewHandoffsGetMessage, CrewHandoffsGetResult, CrewHandoffsGetResultMessage,
+    CrewHandoffsGetMessage, CrewHandoffsGetResult, CrewHandoffsGetResultMessage, SessionID,
 };
 use attn_rt::files::Fs;
 use attn_rt::golang::text::PathError;
@@ -39,7 +39,7 @@ macro_rules! serve_document {
                 Box::pin(d.require_crew_request(
                     profile,
                     m.profile_id.as_deref(),
-                    m.source_session_id.as_deref(),
+                    m.source_session_id.as_ref().map(SessionID::as_str),
                     &m.member,
                 ))
             }),
@@ -64,11 +64,11 @@ macro_rules! serve_document {
                 Box::pin(d.require_crew_request(
                     profile,
                     m.profile_id.as_deref(),
-                    m.source_session_id.as_deref(),
+                    m.source_session_id.as_ref().map(SessionID::as_str),
                     &m.member,
                 ))
             })
-            .caller_in(|m| m.source_session_id.as_deref()),
+            .caller_in(|m| m.source_session_id.as_ref().map(SessionID::as_str)),
             Recovery::Served,
         );
     };
@@ -118,21 +118,21 @@ fn answer<T>(verb: &str, result: Result<T, HandlerError>) -> Answer<T> {
     }))
 }
 
-fn app_asker(from: &From<Daemon>, session: Option<String>) -> CrewAsker {
+fn app_asker(from: &From<Daemon>, session: Option<SessionID>) -> CrewAsker {
     CrewAsker {
-        session: session.unwrap_or_default(),
+        session: session.map(SessionID::into_inner).unwrap_or_default(),
         profile: from.profile.clone(),
     }
 }
 
 fn socket_asker(
     caller: SocketCaller,
-    session: Option<String>,
+    session: Option<SessionID>,
     profile: Option<String>,
 ) -> CrewAsker {
     let named = profile.unwrap_or_default().trim().to_string();
     CrewAsker {
-        session: session.unwrap_or_default(),
+        session: session.map(SessionID::into_inner).unwrap_or_default(),
         profile: Some(named)
             .filter(|named| !named.is_empty())
             .unwrap_or(caller.profile),

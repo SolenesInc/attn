@@ -133,7 +133,11 @@ pub(super) fn width(badge: &Badge) -> super::fit::Widths {
 const BREAKDOWN_W: f32 = 390.0;
 
 pub(crate) fn popover(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
-    let session = state.facts.sessions.iter().find(|s| s.id == pop.session)?;
+    let session = state
+        .facts
+        .sessions
+        .iter()
+        .find(|s| s.id.as_str() == pop.session)?;
     let usage = shown(session)?;
     let key = pop.surface();
     let total = words(

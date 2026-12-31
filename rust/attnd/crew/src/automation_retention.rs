@@ -219,7 +219,7 @@ impl Daemon {
         if self
             .store
             .for_profile(&run.profile_id)
-            .session(session)
+            .session(session.as_str())
             .await
             .is_some()
         {

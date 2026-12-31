@@ -66,21 +66,21 @@ fn with_sessions(world: &mut World) {
     world.daemon.emit(attn_protocol::SessionsUpdatedMessage {
         sessions: Some(vec![
             Session {
-                id: "s-a".into(),
+                id: attn_protocol::SessionID::new("s-a"),
                 label: "Agent a".into(),
                 directory: "/work/a".into(),
                 profile_id: "work".into(),
                 ..Session::default()
             },
             Session {
-                id: "s-b".into(),
+                id: attn_protocol::SessionID::new("s-b"),
                 label: "Agent b".into(),
                 directory: "/work/b".into(),
                 profile_id: "work".into(),
                 ..Session::default()
             },
             Session {
-                id: "s-other-profile".into(),
+                id: attn_protocol::SessionID::new("s-other-profile"),
                 label: "Other profile".into(),
                 directory: "/work/other".into(),
                 profile_id: "personal".into(),

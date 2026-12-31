@@ -44,7 +44,7 @@ fn desktop(id: &str, slot: i64, active: &str) -> Desktop {
             desktop_id: id.into(),
             pane_id: "a".into(),
             runtime_id: attn_protocol::TerminalID::new("r-a"),
-            session_id: "s-a".into(),
+            session_id: attn_protocol::SessionID::new("s-a"),
             kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()
         }],
@@ -69,7 +69,7 @@ fn start(vim: bool, active: &str) -> World {
             selected_profile_id: Some("work".into()),
             profiles: Some(vec![profile(DESKTOP)]),
             sessions: Some(vec![Session {
-                id: "s-a".into(),
+                id: attn_protocol::SessionID::new("s-a"),
                 label: "Agent a".into(),
                 directory: "/work/a".into(),
                 profile_id: "work".into(),
@@ -515,7 +515,7 @@ fn start_garden(vim: bool, size: (f32, f32), tiles: serde_json::Value, active: &
             ..desktop(DESKTOP, 1, active)
         }]),
         sessions: Some(vec![Session {
-            id: "s-a".into(),
+            id: attn_protocol::SessionID::new("s-a"),
             label: "Agent a".into(),
             directory: "/work/a".into(),
             profile_id: "work".into(),

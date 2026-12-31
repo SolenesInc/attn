@@ -31,7 +31,7 @@ fn vim_chats() -> World {
         state.settings = Some([("vim_mode_enabled".to_owned(), "true".to_owned())].into());
         state.asks = Some(vec![cache_store()]);
         state.sessions.as_mut().unwrap().push(Session {
-            id: "sess-term".into(),
+            id: attn_protocol::SessionID::new("sess-term"),
             label: "Terminal".into(),
             kind: attn_protocol::SessionKind::default(),
             ..chat_session(None)
@@ -41,7 +41,7 @@ fn vim_chats() -> World {
         desktop.panes.push(DesktopPane {
             desktop_id: desktop.id.clone(),
             pane_id: "e".into(),
-            session_id: "sess-term".into(),
+            session_id: attn_protocol::SessionID::new("sess-term"),
             kind: attn_protocol::LayoutPaneKind::Agent,
             runtime_id: attn_protocol::TerminalID::new("rt-term"),
             ..DesktopPane::default()

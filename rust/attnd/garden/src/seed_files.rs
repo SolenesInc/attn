@@ -24,7 +24,7 @@ use attn_git::git_executor::{GitTask, GitTaskKind};
 use attn_protocol::go_values::{NOTE_KIND_ATTACH, NOTE_KIND_DETACH};
 use attn_protocol::{
     SeedFile, SeedFileTransferHereMessage, SeedFileTransferMessage, SeedFileTransferResult,
-    SeedLinkedDocument, SeedNoteMessage,
+    SeedLinkedDocument, SeedNoteMessage, SessionID,
 };
 use attn_rt::files::Fs;
 use attn_rt::golang::text::PathError;
@@ -527,7 +527,7 @@ impl Daemon {
         let from = match self.origin_of(ctx) {
             Some(origin) => {
                 if let Some(id) = &m.source_session_id
-                    && self.session_host(id).await != origin.host
+                    && self.session_host(id.as_str()).await != origin.host
                 {
                     return Err(Error::Other(format!(
                         "session {id} does not run on {}",
@@ -648,7 +648,7 @@ impl Daemon {
         let session = m.source_session_id.clone().unwrap_or_default();
         let _changing = self.garden.files.lock().await;
         if let Some(legacy) = &receipt.legacy {
-            let detached = self.detach_legacy(&receipt.seed_id, &session, by, legacy);
+            let detached = self.detach_legacy(&receipt.seed_id, session.as_str(), by, legacy);
             detached.await.map_err(|err| {
                 format!("seed file transferred but linked file is still associated: {err}; run the same command again")
             })?;
@@ -710,7 +710,7 @@ impl Daemon {
         let detach = NewNote {
             kind: NOTE_KIND_DETACH,
             document: Some(legacy.clone()),
-            cause: session.trim().into(),
+            cause: SessionID::new(session.trim()),
             ..NewNote::default()
         };
         self.append_seed_note(id, by.cloned(), detach).await?;
@@ -823,7 +823,7 @@ impl Daemon {
         let mut msg = SeedFileTransferMessage {
             seed_id: scope.seed,
             profile_id: Some(scope.profile),
-            source_session_id: some_text(&scope.session),
+            source_session_id: some_text(&scope.session).map(SessionID::new),
             ..SeedFileTransferMessage::default()
         };
         if attaches {

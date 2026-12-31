@@ -49,7 +49,7 @@ fn an_agent_whose_question_was_judged_just_before_the_daemon_ended_is_owed_a_tur
     let app = w.app();
     decision.held().release();
     let next = await_successor(&app, &first);
-    let waits = app.await_session(&next.id, |s| {
+    let waits = app.await_session(next.id.as_str(), |s| {
         s.state == attn_protocol::SessionState::WaitingInput
     });
     assert_eq!(waits.turn_owed, Some(true), "{waits:?}");
@@ -678,9 +678,9 @@ fn a_seeded_monitor_start_persists_its_merged_runtime_row_on_first_publish() {
     );
     let session = spawned.id;
     let run = outpost.next_launched();
-    app.type_line(&session, "warmup");
+    app.type_line(session.as_str(), "warmup");
     run.prompted();
-    app.await_session(&session, |s| {
+    app.await_session(session.as_str(), |s| {
         s.state == attn_protocol::SessionState::Working
     });
 
@@ -691,7 +691,7 @@ fn a_seeded_monitor_start_persists_its_merged_runtime_row_on_first_publish() {
     let before: Option<String> = mirror
         .query_row(
             "SELECT state FROM session_runtime WHERE session_id = ?1",
-            [&session],
+            [session.as_str()],
             |row| row.get(0),
         )
         .optional()
@@ -705,7 +705,7 @@ fn a_seeded_monitor_start_persists_its_merged_runtime_row_on_first_publish() {
     let stored: Option<String> = mirror
         .query_row(
             "SELECT state FROM session_runtime WHERE session_id = ?1",
-            [&session],
+            [session.as_str()],
             |row| row.get(0),
         )
         .optional()
@@ -733,7 +733,7 @@ fn a_codex_resume_into_a_closed_session_settles_session_start_arriving_before_bi
     app.await_session(&first, |s| s.state == attn_protocol::SessionState::Idle);
     cli.unregister(&first);
     app.await_event("session_closed", |m: &SessionClosedMessage| {
-        m.session_ledger_entry.id == first
+        m.session_ledger_entry.id.as_str() == first
     });
 
     let fresh = w.spawn(&app, CODEX, &cwd, |_| {});
@@ -743,7 +743,7 @@ fn a_codex_resume_into_a_closed_session_settles_session_start_arriving_before_bi
     resumed.prompted();
     let moved = move_saved.held();
     let back = await_successor(&app, &fresh);
-    assert_eq!(back.id, first);
+    assert_eq!(back.id.as_str(), first);
 
     let receipt_awaited = w.pause_at(CONVERSATION_RECEIPT_AWAITED);
     app.type_line(&first, "now fix it");
@@ -840,7 +840,7 @@ fn assert_unbound_reply_judged_after_restart(
     still_undecided.release();
 
     let next = await_successor(&after, &first);
-    let waits = after.await_session(&next.id, |s| {
+    let waits = after.await_session(next.id.as_str(), |s| {
         s.state == attn_protocol::SessionState::WaitingInput && s.turn_owed == Some(true)
     });
     assert_eq!(
@@ -898,7 +898,7 @@ fn an_unbound_pending_approval_survives_restart() {
     still_undecided.release();
 
     let next = await_successor(&after, &first);
-    let shown = after.await_session(&next.id, |s| {
+    let shown = after.await_session(next.id.as_str(), |s| {
         s.state == attn_protocol::SessionState::PendingApproval
     });
     assert_eq!(
@@ -934,7 +934,7 @@ fn an_unbound_waiting_question_survives_restart_with_one_turn() {
     still_undecided.release();
 
     let next = await_successor(&after, &first);
-    let shown = after.await_session(&next.id, |s| {
+    let shown = after.await_session(next.id.as_str(), |s| {
         s.state == attn_protocol::SessionState::WaitingInput && s.turn_owed == Some(true)
     });
     assert_eq!(
@@ -943,7 +943,7 @@ fn an_unbound_waiting_question_survives_restart_with_one_turn() {
         "{shown:?}"
     );
     assert_eq!(shown.turn_owed, Some(true), "{shown:?}");
-    let events = turn_opened_events(&w.data().join("home.db"), &next.id);
+    let events = turn_opened_events(&w.data().join("home.db"), next.id.as_str());
     assert_eq!(events.len(), 1, "{events:#?}");
 }
 
@@ -1048,7 +1048,7 @@ fn assert_unbound_reply_before_restart_counts_tokens_once(harness: &str, move_co
 
     let next = await_successor(&after, &first);
     let before_tokens = 2 * before_restart.len() as i64;
-    let bound = after.await_session(&next.id, |s| {
+    let bound = after.await_session(next.id.as_str(), |s| {
         s.usage
             .as_ref()
             .is_some_and(|u| u.total_tokens == before_tokens)
@@ -1060,11 +1060,11 @@ fn assert_unbound_reply_before_restart_counts_tokens_once(harness: &str, move_co
     );
 
     let after_bind = "With tax applied. <!-- attn:state=idle -->";
-    after.type_line(&next.id, "with tax");
+    after.type_line(next.id.as_str(), "with tax");
     run.prompted();
     run.reply(after_bind);
     let after_tokens = before_tokens + 2 * after_bind.len() as i64;
-    let settled = after.await_session(&next.id, |s| {
+    let settled = after.await_session(next.id.as_str(), |s| {
         s.usage
             .as_ref()
             .is_some_and(|u| u.total_tokens == after_tokens)

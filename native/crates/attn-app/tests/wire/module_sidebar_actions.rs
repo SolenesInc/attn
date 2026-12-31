@@ -291,7 +291,7 @@ fn with_a_chain() -> InitialStateMessage {
         },
         Session {
             delegation_role: role("builder", "Builder"),
-            dispatcher_session_id: Some("lead".into()),
+            dispatcher_session_id: Some(attn_protocol::SessionID::new("lead")),
             pull_requests: Some(vec![SessionPullRequest {
                 repository: "github.com/victorarias/attn".into(),
                 number: 71,
@@ -306,7 +306,7 @@ fn with_a_chain() -> InitialStateMessage {
             ..turn("tb", 20)
         },
         Session {
-            dispatcher_session_id: Some("lead".into()),
+            dispatcher_session_id: Some(attn_protocol::SessionID::new("lead")),
             ..session("w2", "working")
         },
     ]))
@@ -1449,7 +1449,7 @@ fn pinned_as_its_agent_starts_work(screen: &str) -> Value {
     world.daemon.emit(SessionStateChangedMessage {
         session: Session {
             delegation_role: role("builder", "Builder"),
-            dispatcher_session_id: Some("lead".into()),
+            dispatcher_session_id: Some(attn_protocol::SessionID::new("lead")),
             ..session("tb", "working")
         },
         ..SessionStateChangedMessage::new()
@@ -1623,7 +1623,7 @@ fn the_chain_peek_opens_beside_the_row_it_was_asked_for_when_the_sidebar_and_a_t
 fn the_card_of_a_row_lists_agents_of_one_level_by_name_and_takes_its_keys_in_both_sidebars() {
     let named = |id: &str, label: &str| Session {
         label: label.into(),
-        dispatcher_session_id: Some("lead".into()),
+        dispatcher_session_id: Some(attn_protocol::SessionID::new("lead")),
         ..turn(id, 20)
     };
     let shown = |screen: &str| {
@@ -1682,7 +1682,7 @@ fn a_hovered_card_goes_as_its_row_leaves_from_under_a_still_pointer_in_both_side
         assert!(has(&world, PEEK), "{screen:?}");
         world.daemon.emit(SessionStateChangedMessage {
             session: Session {
-                dispatcher_session_id: Some("lead".into()),
+                dispatcher_session_id: Some(attn_protocol::SessionID::new("lead")),
                 ..session("tb", "working")
             },
             ..SessionStateChangedMessage::new()
@@ -1702,7 +1702,7 @@ fn a_hovered_card_goes_as_its_row_slides_from_under_a_still_pointer_in_both_side
         let before = world.screen().bounds(Target::key("queue-turn.tb.state"));
         world.daemon.emit(SessionStateChangedMessage {
             session: Session {
-                dispatcher_session_id: Some("lead".into()),
+                dispatcher_session_id: Some(attn_protocol::SessionID::new("lead")),
                 ..turn("w2", 90)
             },
             ..SessionStateChangedMessage::new()
@@ -1741,7 +1741,7 @@ fn a_pinned_card_goes_as_its_agent_closes_and_the_next_hover_opens_a_card_in_bot
     for screen in ["", MODULE_SCREEN] {
         let mut agents = with_a_chain().sessions.expect("sessions");
         agents.push(Session {
-            dispatcher_session_id: Some("lead".into()),
+            dispatcher_session_id: Some(attn_protocol::SessionID::new("lead")),
             ..turn("other", 5)
         });
         let mut world = started(queue(one_desktop(agents)), screen);
@@ -1949,7 +1949,7 @@ fn bots_and_their_routines_stay_out_of_the_sessions_screen() {
     settings.insert("chat_agents_enabled".into(), "true".into());
     if let Some(sessions) = initial.sessions.as_mut() {
         for s in sessions.iter_mut() {
-            if s.id == "tb" {
+            if s.id.as_str() == "tb" {
                 s.seed_id = Some("s-1".into());
             }
         }

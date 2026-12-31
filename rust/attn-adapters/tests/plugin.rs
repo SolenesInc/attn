@@ -170,7 +170,7 @@ fn request(case: &Case) -> LaunchRequest {
             crew: text(12, "captain"),
             ..prompts::Launch::default()
         },
-        ..LaunchRequest::new(reason, "s-1")
+        ..LaunchRequest::new(reason, attn_harness::harness::SessionID::new("s-1"))
     }
 }
 
@@ -187,7 +187,11 @@ fn session(case: &Case) -> SessionFacts {
         }
         .into(),
         conversation: if on(2) { "c-1" } else { "" }.into(),
-        ..SessionFacts::new("s-1", AGENT, Kind::Terminal)
+        ..SessionFacts::new(
+            attn_harness::harness::SessionID::new("s-1"),
+            AGENT,
+            Kind::Terminal,
+        )
     }
 }
 
@@ -216,7 +220,7 @@ fn run_end(case: &Case) -> RunEnd {
         RunEndReason::ReloadFailed,
     ];
     RunEnd {
-        session: "s-1".into(),
+        session: attn_harness::harness::SessionID::new("s-1"),
         terminal: attn_harness::harness::TerminalID::new("t-1"),
         owner: case.owner.clone(),
         run: "run-1".into(),

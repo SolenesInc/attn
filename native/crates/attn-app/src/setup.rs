@@ -183,7 +183,7 @@ fn shell(
         Shown::Held(binding) => crate::desktop::embedded_terminal(
             state,
             colors,
-            (binding.terminal_id.as_str(), &binding.session_id),
+            (binding.terminal_id.as_str(), binding.session_id.as_str()),
             held_shell::holds_keys(state, owner),
             scale,
         ),

@@ -86,7 +86,11 @@ impl Daemon {
             seed: &msg.seed_id,
             text,
             setter: by,
-            cause: msg.source_session_id.as_deref().unwrap_or_default().trim(),
+            cause: msg
+                .source_session_id
+                .as_ref()
+                .map_or("", SessionID::as_str)
+                .trim(),
             tell_tender: true,
         };
         let change = self.write_authorization(asked).await?;
@@ -207,7 +211,7 @@ impl Daemon {
                 }
             }
             change.seed.authorization = Some(next);
-            let cause = SessionID::from(asked.cause);
+            let cause = SessionID::new(asked.cause);
             let entry = LogEntry {
                 note: Note {
                     seed: seed.id,
@@ -345,7 +349,7 @@ impl Daemon {
         };
         if !item.read_at.is_empty() {
             if !item.read_by.is_empty() {
-                view.recipient.session_id = Some(item.read_by[..].into());
+                view.recipient.session_id = Some(SessionID::new(&item.read_by));
             }
             view.typed_at = Some(item.read_at);
             return Some(view);

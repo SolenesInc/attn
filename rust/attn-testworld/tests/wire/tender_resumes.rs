@@ -36,7 +36,7 @@ fn a_tender_whose_storage_does_not_answer_is_resumed_for_its_mail_at_the_next_tr
     );
     let tender = delegated(&w, &cli, &plugin);
     let wait = json!({"seed": tender.seed_id, "next": WAIT_NOTE, "in": "6h"});
-    let _: Value = cli.run_as(&tender.session_id, "seed wait", wait);
+    let _: Value = cli.run_as(tender.session_id.as_str(), "seed wait", wait);
     w.settle();
     assert!(is_closed(&cli, &tender));
 
@@ -67,7 +67,8 @@ fn a_tender_whose_storage_does_not_answer_is_resumed_for_its_mail_at_the_next_tr
     let typed = w.typed(&resumed.session_id);
     let (submitted, _) = typed.rsplit_once('\r').expect("a submitted line");
     assert!(submitted.contains(WAIT_NOTE), "{typed:?}");
-    let inbox: AgentInboxBatchResult = cli.run_as(&tender.session_id, "agent inbox", json!({}));
+    let inbox: AgentInboxBatchResult =
+        cli.run_as(tender.session_id.as_str(), "agent inbox", json!({}));
     let address = format!("seed:{}", tender.seed_id);
     let mail = inbox.items.iter().filter(|item| item.address == address);
     let mail: Vec<_> = mail.map(|item| &*item.content).collect();

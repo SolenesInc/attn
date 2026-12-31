@@ -182,7 +182,7 @@ impl Daemon {
         if id.is_empty() {
             return None;
         }
-        let open = self.store.for_profile(profile).session(id).await;
+        let open = self.store.for_profile(profile).session(id.as_str()).await;
         open.map(|_| id.clone())
     }
 

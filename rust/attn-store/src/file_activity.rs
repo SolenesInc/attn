@@ -107,10 +107,16 @@ impl Files<'_> {
         } = activity;
         if source == FILE_ACTIVITY_EDITED && !session_id.is_empty() {
             let edited = std::slice::from_ref(path);
-            self.record_session_files(session_id, host, edited, SessionFileUse::Edited, *at)?;
+            self.record_session_files(
+                session_id.as_str(),
+                host,
+                edited,
+                SessionFileUse::Edited,
+                *at,
+            )?;
         }
         let mut at = parse_rfc3339(&golang::rfc3339(*at)).unwrap_or(*at);
-        let mut session = Some(session_id).filter(|id| !id.is_empty());
+        let mut session = Some(session_id.as_str()).filter(|id| !id.is_empty());
         let mut score = 1.0;
         let stored: Option<(f64, String)> = self.home().one(
             "SELECT use_score, last_at FROM file_activity WHERE profile_id = ? AND host = ? AND path = ? AND source = ?",
@@ -151,7 +157,7 @@ impl Files<'_> {
                 let file = attn_protocol::FileActivity {
                     path: row.get(1)?,
                     source: row.get(2)?,
-                    session_id: row.get(3)?,
+                    session_id: row.optional_scalar(3)?,
                     last_at: row.get(4)?,
                     count: row.get(5)?,
                     host: None,

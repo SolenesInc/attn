@@ -21,13 +21,13 @@ impl Daemon {
     pub async fn live_terminals(&self) -> HashSet<TerminalID> {
         let mut live = self.local_live_terminals();
         for binding in self.terminals.bindings() {
-            let place = self.session_place(&binding.session_id).await;
+            let place = self.session_place(binding.session_id.as_str()).await;
             if place.outpost().is_empty() {
                 continue;
             }
             if self
                 .store
-                .load_runtime_record(&binding.session_id)
+                .load_runtime_record(binding.session_id.as_str())
                 .await
                 .is_some_and(|loaded| loaded.record.core.live)
             {

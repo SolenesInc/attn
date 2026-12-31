@@ -6,7 +6,7 @@ use attn_links::homegateway::*;
 use attn_protocol::go_values::CREW_KEY_REF_PREFIX;
 use attn_protocol::{
     AttachmentDiscardMessage, AttachmentOwner, AttachmentPutMessage, QuickCaptureMailbox,
-    QuickCaptureSendMessage,
+    QuickCaptureSendMessage, SessionID,
 };
 
 use crate::prelude::*;
@@ -160,7 +160,7 @@ impl Daemon {
             (None, Some(session)) => QuickCaptureMailbox {
                 kind: attn_protocol::QuickCaptureMailboxKind::Session,
                 member_id: None,
-                session_id: Some(session),
+                session_id: Some(SessionID::new(session)),
             },
             _ => return Err("name one crew member or one session".into()),
         };

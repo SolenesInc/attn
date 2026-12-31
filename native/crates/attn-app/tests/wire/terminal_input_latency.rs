@@ -17,7 +17,7 @@ fn live_terminal(daemon: Daemon) -> World {
 
 fn one_agent() -> Daemon {
     let mut agent = pane("t1", "r1");
-    agent.session_id = "s1".into();
+    agent.session_id = attn_protocol::SessionID::new("s1");
     Daemon::scripted().state(showing(vec![agent], "daemon-1"))
 }
 

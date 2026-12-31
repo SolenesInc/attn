@@ -77,7 +77,7 @@ impl Daemon {
             seen => seen,
         };
         let session = seen.map_err(|err| err.refusal(target))?;
-        self.require_session_host(&session.id).await?;
+        self.require_session_host(session.id.as_str()).await?;
         let mut tended = self.tended_seeds(&session.profile_id).await?;
         let tended = tended.remove(&session.id).unwrap_or_default();
         Then::answer(&self.peek_at(&ctx, session, tended).await)
@@ -119,7 +119,7 @@ impl Daemon {
         };
         if let Some(member) = self.member_to_peek(&profile, target).await? {
             let store = self.store.for_profile(&profile);
-            let session = store.session(&member.binding_session).await;
+            let session = store.session(member.binding_session.as_str()).await;
             return session.ok_or(NoPeek::Asleep);
         }
         let found = match self.resolve_live_session(target, &profile).await {
@@ -180,7 +180,7 @@ impl Daemon {
         let last = last.map(|answer| answer.text).unwrap_or_default();
         let mut screen = self.peek_at_screen(ctx, &session).await;
         let store = self.store.for_profile(&session.profile_id);
-        let ended = store.session_exit_screen(&session.id).await;
+        let ended = store.session_exit_screen(session.id.as_str()).await;
         let exit = ended.map(|ended| {
             if screen.is_none() && !ended.text.trim().is_empty() {
                 screen = Some(AgentPeekScreen {
@@ -221,7 +221,7 @@ impl Daemon {
         session: &Session,
     ) -> Option<AgentPeekScreen> {
         let (ctx, _limit) = ctx.with_timeout(SCREEN_WITHIN);
-        let terminal = self.primary_terminal(&session.id).await;
+        let terminal = self.primary_terminal(session.id.as_str()).await;
         let asked = GetScreenSnapshotMessage {
             id: terminal.clone(),
             ..GetScreenSnapshotMessage::default()

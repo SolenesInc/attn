@@ -27,12 +27,17 @@ fn acted(app: &App, command: &impl Serialize, request: &str) -> ProfileActionRes
 }
 
 fn find_session(cli: &Client, id: &str) -> Option<Session> {
-    cli.query().into_iter().find(|s| s.id == id)
+    cli.query().into_iter().find(|s| s.id.as_str() == id)
 }
 
 fn await_started_session(app: &App, parent: &str, title: &str) -> Session {
     app.await_event("session_registered", |m: &SessionRegisteredMessage| {
-        m.session.dispatcher_session_id.as_deref() == Some(parent) && m.session.label == title
+        m.session
+            .dispatcher_session_id
+            .as_ref()
+            .map(attn_protocol::SessionID::as_str)
+            == Some(parent)
+            && m.session.label == title
     })
     .session
 }
@@ -42,15 +47,15 @@ fn close_session_via_app(w: &World, app: &App, id: &str) {
     let released = w.pause_at("session-close-released");
     let result: SessionCloseResultMessage = app.request(
         &UnregisterMessage {
-            id: id.into(),
+            id: attn_protocol::SessionID::new(id),
             ..UnregisterMessage::new()
         },
         "session_close_result",
-        |m: &SessionCloseResultMessage| m.session_id == id,
+        |m: &SessionCloseResultMessage| m.session_id.as_str() == id,
     );
     assert!(result.accepted, "close {id}: {:?}", result.error);
     app.await_event("session_closed", |m: &SessionClosedMessage| {
-        m.session_ledger_entry.id == id
+        m.session_ledger_entry.id.as_str() == id
     });
     teardown.held().release();
     teardown.disarm();
@@ -66,15 +71,15 @@ fn started_chat_opens_hidden_hides_on_close_tile_closes_alone_and_handles_closed
     let main = idle_attnx_chat(&w, &app);
     let cli = w.client();
 
-    cli.try_start_server_conversation(&main.id, "conv-a", Some("Helper A"), true)
+    cli.try_start_server_conversation(main.id.as_str(), "conv-a", Some("Helper A"), true)
         .unwrap();
-    let child_a = await_started_session(&app, &main.id, "Helper A");
+    let child_a = await_started_session(&app, main.id.as_str(), "Helper A");
     assert_eq!(child_a.hidden, Some(true));
     assert_eq!(child_a.parent_session_id, None);
     assert_eq!(child_a.seed_id, None);
-    assert!(app.pane(&child_a.id).is_none());
+    assert!(app.pane(child_a.id.as_str()).is_none());
 
-    cli.try_start_server_conversation(&main.id, "conv-a", Some("Helper A"), true)
+    cli.try_start_server_conversation(main.id.as_str(), "conv-a", Some("Helper A"), true)
         .unwrap();
     assert_eq!(
         cli.query().iter().filter(|s| s.label == "Helper A").count(),
@@ -91,8 +96,8 @@ fn started_chat_opens_hidden_hides_on_close_tile_closes_alone_and_handles_closed
         },
         "show-a",
     );
-    let (desktop_id, tile_id) = app.pane(&child_a.id).expect("Helper A tile opened");
-    let shown_a = find_session(&cli, &child_a.id).unwrap();
+    let (desktop_id, tile_id) = app.pane(child_a.id.as_str()).expect("Helper A tile opened");
+    let shown_a = find_session(&cli, child_a.id.as_str()).unwrap();
     assert_ne!(shown_a.hidden, Some(true));
 
     acted(
@@ -105,74 +110,72 @@ fn started_chat_opens_hidden_hides_on_close_tile_closes_alone_and_handles_closed
         },
         "close-tile-a",
     );
-    assert!(app.pane(&child_a.id).is_none());
-    let hidden_a = find_session(&cli, &child_a.id).expect("Close tile must keep Helper A open");
+    assert!(app.pane(child_a.id.as_str()).is_none());
+    let hidden_a =
+        find_session(&cli, child_a.id.as_str()).expect("Close tile must keep Helper A open");
     assert_eq!(hidden_a.hidden, Some(true));
 
-    cli.try_start_server_conversation(&child_a.id, "conv-b", Some("Helper B"), true)
+    cli.try_start_server_conversation(child_a.id.as_str(), "conv-b", Some("Helper B"), true)
         .unwrap();
-    let child_b = await_started_session(&app, &child_a.id, "Helper B");
+    let child_b = await_started_session(&app, child_a.id.as_str(), "Helper B");
     assert_eq!(child_b.hidden, Some(true));
 
-    close_session_via_app(&w, &app, &child_a.id);
-    assert!(find_session(&cli, &child_a.id).is_none());
+    close_session_via_app(&w, &app, child_a.id.as_str());
+    assert!(find_session(&cli, child_a.id.as_str()).is_none());
     assert!(
-        find_session(&cli, &main.id).is_some(),
+        find_session(&cli, main.id.as_str()).is_some(),
         "closing Helper A must leave main open"
     );
     let live_b =
-        find_session(&cli, &child_b.id).expect("closing Helper A must leave Helper B open");
-    assert_eq!(
-        live_b.dispatcher_session_id.as_deref(),
-        Some(child_a.id.as_str())
-    );
+        find_session(&cli, child_b.id.as_str()).expect("closing Helper A must leave Helper B open");
+    assert_eq!(live_b.dispatcher_session_id.as_ref(), Some(&child_a.id));
     let closed_above_b = live_b.closed_dispatchers.as_deref().unwrap_or(&[]);
     assert_eq!(closed_above_b.len(), 1);
     assert_eq!(closed_above_b[0].entry.id, child_a.id);
     assert_eq!(
-        closed_above_b[0].dispatcher_session_id.as_deref(),
-        Some(main.id.as_str())
+        closed_above_b[0].dispatcher_session_id.as_ref(),
+        Some(&main.id)
     );
 
-    cli.try_start_server_conversation(&child_a.id, "conv-c", Some("Helper C"), true)
+    cli.try_start_server_conversation(child_a.id.as_str(), "conv-c", Some("Helper C"), true)
         .unwrap();
-    let child_c = await_started_session(&app, &child_a.id, "Helper C");
+    let child_c = await_started_session(&app, child_a.id.as_str(), "Helper C");
     assert_eq!(child_c.hidden, Some(true));
-    let live_c = find_session(&cli, &child_c.id).unwrap();
+    let live_c = find_session(&cli, child_c.id.as_str()).unwrap();
     let closed_above_c = live_c.closed_dispatchers.as_deref().unwrap_or(&[]);
     assert_eq!(closed_above_c.len(), 1);
     assert_eq!(closed_above_c[0].entry.id, child_a.id);
     assert_eq!(
-        closed_above_c[0].dispatcher_session_id.as_deref(),
-        Some(main.id.as_str())
+        closed_above_c[0].dispatcher_session_id.as_ref(),
+        Some(&main.id)
     );
 
-    close_session_via_app(&w, &app, &child_b.id);
-    assert!(find_session(&cli, &child_b.id).is_none());
+    close_session_via_app(&w, &app, child_b.id.as_str());
+    assert!(find_session(&cli, child_b.id.as_str()).is_none());
 
-    cli.try_start_server_conversation(&main.id, "conv-b", Some("Helper B"), true)
+    cli.try_start_server_conversation(main.id.as_str(), "conv-b", Some("Helper B"), true)
         .unwrap();
-    let reopened_b = await_started_session(&app, &child_a.id, "Helper B");
+    let reopened_b = await_started_session(&app, child_a.id.as_str(), "Helper B");
     assert_eq!(
         reopened_b.id, child_b.id,
         "reopen must bring back the same session row"
     );
     assert_eq!(
-        reopened_b.dispatcher_session_id.as_deref(),
-        Some(child_a.id.as_str()),
+        reopened_b.dispatcher_session_id.as_ref(),
+        Some(&child_a.id),
         "reopen must preserve original started_by"
     );
 
-    close_session_via_app(&w, &app, &main.id);
-    assert!(find_session(&cli, &main.id).is_none());
+    close_session_via_app(&w, &app, main.id.as_str());
+    assert!(find_session(&cli, main.id.as_str()).is_none());
     assert!(
-        find_session(&cli, &child_c.id).is_some(),
+        find_session(&cli, child_c.id.as_str()).is_some(),
         "closing main must close only main now that family-close machinery is gone"
     );
 
     let err = cli
         .try_start_server_conversation(
-            &child_a.id,
+            child_a.id.as_str(),
             "conv-after-root-closed",
             Some("Too Late"),
             true,
@@ -219,12 +222,12 @@ fn started_terminal_opens_tile_and_closes_on_close_tile() {
     cli.try_start_server_conversation(&parent_id, &child_conv, Some("OpenCode Helper"), true)
         .unwrap();
     let child = await_started_session(&app, &parent_id, "OpenCode Helper");
-    let _ = app.terminal(&child.id);
-    let shown = app.await_session(&child.id, |s| s.hidden != Some(true));
+    let _ = app.terminal(child.id.as_str());
+    let shown = app.await_session(child.id.as_str(), |s| s.hidden != Some(true));
     assert_ne!(shown.hidden, Some(true));
 
     let (desktop_id, tile_id) = app
-        .pane(&child.id)
+        .pane(child.id.as_str())
         .expect("started terminal must open with a tile");
 
     acted(
@@ -240,7 +243,7 @@ fn started_terminal_opens_tile_and_closes_on_close_tile() {
     app.await_event("session_closed", |m: &SessionClosedMessage| {
         m.session_ledger_entry.id == child.id
     });
-    assert!(find_session(&cli, &child.id).is_none());
+    assert!(find_session(&cli, child.id.as_str()).is_none());
     assert!(find_session(&cli, &parent_id).is_some());
 }
 
@@ -258,7 +261,7 @@ fn mixed_delegation_and_started_chain_projects_together_and_governs_agent_close(
     app.await_session(&orch_id, |s| s.state == attn_protocol::SessionState::Idle);
 
     let main_del = cli.delegate_request(&DelegateMessage {
-        source_session_id: Some(orch_id.clone()),
+        source_session_id: Some(attn_protocol::SessionID::new(&orch_id)),
         agent: Some("attnx".into()),
         kind: Some(attn_protocol::SessionKind::Chat),
         model: Some("openai/gpt-6.1-terra".into()),
@@ -271,27 +274,37 @@ fn mixed_delegation_and_started_chain_projects_together_and_governs_agent_close(
         },
         ..DelegateMessage::new()
     });
-    app.await_session(&main_del.session_id, |s| {
+    app.await_session(main_del.session_id.as_str(), |s| {
         s.state == attn_protocol::SessionState::Idle
     });
 
-    cli.try_start_server_conversation(&main_del.session_id, "conv-a", Some("Agent A"), true)
-        .unwrap();
-    let child_a = await_started_session(&app, &main_del.session_id, "Agent A");
+    cli.try_start_server_conversation(
+        main_del.session_id.as_str(),
+        "conv-a",
+        Some("Agent A"),
+        true,
+    )
+    .unwrap();
+    let child_a = await_started_session(&app, main_del.session_id.as_str(), "Agent A");
 
-    cli.try_start_server_conversation(&main_del.session_id, "conv-s", Some("Sibling S"), true)
-        .unwrap();
-    let sibling_s = await_started_session(&app, &main_del.session_id, "Sibling S");
+    cli.try_start_server_conversation(
+        main_del.session_id.as_str(),
+        "conv-s",
+        Some("Sibling S"),
+        true,
+    )
+    .unwrap();
+    let sibling_s = await_started_session(&app, main_del.session_id.as_str(), "Sibling S");
 
-    let builder_del = cli.delegate(&child_a.id, CLAUDE, "terminal", &shop, "Leaf build");
+    let builder_del = cli.delegate(child_a.id.as_str(), CLAUDE, "terminal", &shop, "Leaf build");
     let builder_run = w.next_launched();
     builder_run.reply("Ready. <!-- attn:state=idle -->");
-    app.await_session(&builder_del.session_id, |s| {
+    app.await_session(builder_del.session_id.as_str(), |s| {
         s.state == attn_protocol::SessionState::Idle
     });
 
     let refusal_sibling = cli.refusal_as(
-        &sibling_s.id,
+        sibling_s.id.as_str(),
         "agent close",
         json!({"target": child_a.id, "reason": "not my child"}),
     );
@@ -301,7 +314,7 @@ fn mixed_delegation_and_started_chain_projects_together_and_governs_agent_close(
     );
 
     let refusal_parent = cli.refusal_as(
-        &child_a.id,
+        child_a.id.as_str(),
         "agent close",
         json!({"target": main_del.session_id, "reason": "cannot close parent"}),
     );
@@ -324,7 +337,7 @@ fn mixed_delegation_and_started_chain_projects_together_and_governs_agent_close(
     });
 
     let closed_a: Value = cli.run_in(
-        &child_a.id,
+        child_a.id.as_str(),
         "agent close",
         json!({"self": true, "reason": "done"}),
     );
@@ -336,19 +349,16 @@ fn mixed_delegation_and_started_chain_projects_together_and_governs_agent_close(
         m.session_ledger_entry.id == child_a.id
     });
 
-    assert!(find_session(&cli, &main_del.session_id).is_some());
-    let leaf = find_session(&cli, &builder_del.session_id)
+    assert!(find_session(&cli, main_del.session_id.as_str()).is_some());
+    let leaf = find_session(&cli, builder_del.session_id.as_str())
         .expect("closing Agent A must leave its delegated builder running");
-    assert_eq!(
-        leaf.dispatcher_session_id.as_deref(),
-        Some(child_a.id.as_str())
-    );
+    assert_eq!(leaf.dispatcher_session_id.as_ref(), Some(&child_a.id));
     let closed_above = leaf.closed_dispatchers.as_deref().unwrap_or(&[]);
     assert_eq!(closed_above.len(), 1);
     assert_eq!(closed_above[0].entry.id, child_a.id);
     assert_eq!(
-        closed_above[0].dispatcher_session_id.as_deref(),
-        Some(main_del.session_id.as_str())
+        closed_above[0].dispatcher_session_id.as_ref(),
+        Some(&main_del.session_id)
     );
 }
 
@@ -373,16 +383,21 @@ fn start_on_outpost_replicates_to_home_and_supports_closed_parent() {
         spawned.error
     );
     let outpost_main_id = spawned.id;
-    app.await_session(&outpost_main_id, |s| {
+    app.await_session(outpost_main_id.as_str(), |s| {
         s.state == attn_protocol::SessionState::Idle
     });
 
     let home_cli = home.client();
     let outpost_cli = outpost.client();
     outpost_cli
-        .try_start_server_conversation(&outpost_main_id, "outpost-conv-a", Some("Outpost A"), true)
+        .try_start_server_conversation(
+            outpost_main_id.as_str(),
+            "outpost-conv-a",
+            Some("Outpost A"),
+            true,
+        )
         .unwrap();
-    let outpost_a = await_started_session(&app, &outpost_main_id, "Outpost A");
+    let outpost_a = await_started_session(&app, outpost_main_id.as_str(), "Outpost A");
     assert_eq!(outpost_a.host.as_deref(), Some(paired.id.as_str()));
     assert_eq!(outpost_a.hidden, Some(true));
     assert!(
@@ -390,25 +405,35 @@ fn start_on_outpost_replicates_to_home_and_supports_closed_parent() {
         "outpost mirror must receive the started session copy"
     );
 
-    close_session_via_app(&home, &app, &outpost_a.id);
-    assert!(find_session(&home_cli, &outpost_a.id).is_none());
+    close_session_via_app(&home, &app, outpost_a.id.as_str());
+    assert!(find_session(&home_cli, outpost_a.id.as_str()).is_none());
 
     outpost_cli
-        .try_start_server_conversation(&outpost_a.id, "outpost-conv-b", Some("Outpost B"), true)
+        .try_start_server_conversation(
+            outpost_a.id.as_str(),
+            "outpost-conv-b",
+            Some("Outpost B"),
+            true,
+        )
         .unwrap();
-    let outpost_b = await_started_session(&app, &outpost_a.id, "Outpost B");
+    let outpost_b = await_started_session(&app, outpost_a.id.as_str(), "Outpost B");
     assert_eq!(outpost_b.host.as_deref(), Some(paired.id.as_str()));
     assert_eq!(outpost_b.hidden, Some(true));
     let closed_above = outpost_b.closed_dispatchers.as_deref().unwrap_or(&[]);
     assert_eq!(closed_above.len(), 1);
     assert_eq!(closed_above[0].entry.id, outpost_a.id);
     assert_eq!(
-        closed_above[0].dispatcher_session_id.as_deref(),
-        Some(outpost_main_id.as_str())
+        closed_above[0].dispatcher_session_id.as_ref(),
+        Some(&outpost_main_id)
     );
 
     let err = outpost_cli
-        .try_start_server_conversation(&home_main.id, "wrong-host", Some("Wrong Host"), true)
+        .try_start_server_conversation(
+            home_main.id.as_str(),
+            "wrong-host",
+            Some("Wrong Host"),
+            true,
+        )
         .unwrap_err();
     assert!(
         err.contains("does not run on studio"),

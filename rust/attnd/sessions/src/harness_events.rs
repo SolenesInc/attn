@@ -69,7 +69,10 @@ impl Daemon {
                 let monitor = self.monitor_in_terminal(terminal.as_str(), &session).await;
                 (session, monitor)
             }
-            Reporter::Session(session) => (session.clone(), self.session_monitor(session)),
+            Reporter::Session(session) => (
+                session.as_str().to_owned(),
+                self.session_monitor(session.as_str()),
+            ),
         }
     }
 
@@ -289,7 +292,7 @@ impl Daemon {
         if !self.record_edited_files(session, used.edited_files).await {
             failed.push("edited file monitor view was not applied".into());
         }
-        let session = session.to_string();
+        let session = attn_protocol::SessionID::new(session);
         for url in &used.pull_requests {
             let named = self.session_pull_request_identity(&session, &session, url);
             let recorded = match named.await {
@@ -325,7 +328,7 @@ impl Daemon {
                 host: self.store.machine_id().into(),
                 path: path.clone(),
                 source: FILE_ACTIVITY_EDITED.into(),
-                session_id: session.into(),
+                session_id: attn_protocol::SessionID::new(session),
                 at: now,
             };
             store.record_file_activity(edited).await;

@@ -95,7 +95,8 @@ fn register_live_docs(f: &mut Features) {
         within_profile(|d: &Daemon, profile, m: &DocCollabSetMessage| {
             Box::pin(async move {
                 for session in m.collaborators.iter().flatten() {
-                    d.require_session_in_profile(profile, session).await?;
+                    d.require_session_in_profile(profile, session.as_str())
+                        .await?;
                 }
                 Ok(())
             })

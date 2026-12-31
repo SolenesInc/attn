@@ -146,7 +146,7 @@ struct StoredWatch {
 fn stored_watch(row: &Row) -> rusqlite::Result<StoredWatch> {
     Ok(StoredWatch {
         address: row.get(0)?,
-        session_id: row.get(1)?,
+        session_id: row.scalar(1)?,
         pr_id: row.get(2)?,
         mode: row.get(3)?,
         reviewer: row.get(4)?,
@@ -249,7 +249,7 @@ impl Store {
 			cursor_json=excluded.cursor_json, last_error='', feedback_error='', outage_active=0,
 			readiness_state='', readiness_reason='', settling_until='', last_checked_at=''
 	",
-                    params![to, rec.session_id, rec.pr_id, mode.as_str(), reviewer.trim(), stamp, encoded],
+                    params![to, rec.session_id.as_str(), rec.pr_id, mode.as_str(), reviewer.trim(), stamp, encoded],
                 )?;
                 clear_unread_pull_request_state_items(&tx, &to, &rec.pr_id)?;
                 tx.exec(
@@ -466,7 +466,7 @@ impl Store {
 		SELECT title, draft, state, ci_status, review_status, mergeable_state, head_sha, head_branch
 		FROM session_pull_requests WHERE session_id=? AND pr_id=?
 	";
-                let previous_status = tx.one(query, params![update.session_id, pr_id], |row| {
+                let previous_status = tx.one(query, params![update.session_id.as_str(), pr_id], |row| {
                     Ok(SessionPullRequestStatus {
                         title: row.get(0)?,
                         draft: row.get(1)?,
@@ -513,7 +513,7 @@ impl Store {
                         status.head_branch,
                         stamp,
                         stamp,
-                        update.session_id,
+                        update.session_id.as_str(),
                         pr_id
                     ],
                 )?;
@@ -591,7 +591,7 @@ impl Store {
                 )?;
                 tx.exec(
                     "UPDATE session_pull_requests SET status_checked_at=? WHERE session_id=? AND pr_id=?",
-                    params![stamp, session, pr_id],
+                    params![stamp, session.as_str(), pr_id],
                 )?;
                 let delivery = outage.filter(|_| !active);
                 if let Some(item) = &delivery {

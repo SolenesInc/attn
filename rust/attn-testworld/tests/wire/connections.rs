@@ -195,7 +195,7 @@ fn refused_run(world: &World, app: &App, before_reply: impl FnOnce()) {
     let idle = idle_attnx_chat(world, app);
     let chat = idle.id.clone();
     let gate = Gate::new(world, "refuse");
-    app.say_to_chat(&chat, &gate.failure_words());
+    app.say_to_chat(chat.as_str(), &gate.failure_words());
     world.await_chat_prompt(&gate.failure_words());
     let working = app.await_state_after(&idle, |s| s.state == attn_protocol::SessionState::Working);
     before_reply();

@@ -108,7 +108,7 @@ fn watched(result: &PullRequestWatchResult) -> String {
             "watching {} in {} mode for session {}; updates arrive in the agent inbox\n",
             result.url,
             result.mode,
-            short(&result.session_id)
+            short(result.session_id.as_str())
         ),
     }
 }
@@ -119,17 +119,17 @@ fn recorded(verb: &str, result: &PullRequestResult) -> String {
         ("unwatch", None) => format!(
             "stopped watching {} for session {}\n",
             result.url,
-            short(&result.session_id)
+            short(result.session_id.as_str())
         ),
         ("forget", _) => format!(
             "forgot {} for session {}\n",
             result.url,
-            short(&result.session_id)
+            short(result.session_id.as_str())
         ),
         _ => format!(
             "recorded {} for session {}\n",
             result.url,
-            short(&result.session_id)
+            short(result.session_id.as_str())
         ),
     }
 }
@@ -140,11 +140,11 @@ fn list(verb: &str, result: &PullRequestListResult) -> String {
             (Some(seed), _) => format!("seed {seed} has no watched pull requests\n"),
             (None, "status") => format!(
                 "session {} has no watched pull requests\n",
-                short(&result.session_id)
+                short(result.session_id.as_str())
             ),
             (None, _) => format!(
                 "session {} has opened no pull requests\n",
-                short(&result.session_id)
+                short(result.session_id.as_str())
             ),
         };
     }

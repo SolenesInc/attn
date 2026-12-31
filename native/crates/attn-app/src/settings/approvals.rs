@@ -24,9 +24,9 @@ pub(super) fn follow(state: &mut State, tx: &mut Tx) {
     }
 }
 
-fn chat_name(state: &State, session: &str) -> String {
+fn chat_name(state: &State, session: &attn_protocol::SessionID) -> String {
     (state.facts.sessions.iter())
-        .find(|s| s.id == session)
+        .find(|s| &s.id == session)
         .map_or_else(
             || "a closed chat".to_owned(),
             |s| crate::sidebar::model::display_name(s, &state.facts.harnesses),

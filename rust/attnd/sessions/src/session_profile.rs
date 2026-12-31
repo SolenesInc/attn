@@ -209,13 +209,13 @@ impl Daemon {
                     clippy::disallowed_methods,
                     reason = "the app is told of the session once it is placed"
                 )]
-                self.publish_fact(fact, &session.id).await;
+                self.publish_fact(fact, session.id.as_str()).await;
             }
             if let Some(profile) = arranged {
                 self.publish_arrangement_changed(&profile).await;
             }
             if let Some(client) = requester.filter(|_| !placed.pane_id.is_empty()) {
-                self.send_arrangement(client, &session.id).await;
+                self.send_arrangement(client, session.id.as_str()).await;
             }
             Ok(placed)
         };
@@ -234,7 +234,7 @@ impl Daemon {
         let Some(placement) = placement else {
             return Ok((Placed::default(), None));
         };
-        let (id, terminal) = (&*session.id, &*placement.terminal);
+        let (id, terminal) = (session.id.as_str(), &*placement.terminal);
         if is_chat(session) && placement.holds() {
             return Err(format!("session {id} is a chat, which has no terminal an ask, a move check or a chat sign-in could hold").into());
         }

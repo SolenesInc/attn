@@ -96,7 +96,12 @@ pub(super) fn fields_of(seed: &Seed) -> BTreeMap<String, Data> {
             "part_of",
             Some(plot).filter(|id| !id.is_empty()).map(Data::from),
         ),
-        ("agent", text(&seed.last_execution_id)),
+        (
+            "agent",
+            seed.last_execution_id
+                .as_ref()
+                .map(|id| Data::from(id.as_str())),
+        ),
         ("reason", text(&seed.reason)),
         ("created_at", Some(Data::from(seed.created_at.as_str()))),
         (

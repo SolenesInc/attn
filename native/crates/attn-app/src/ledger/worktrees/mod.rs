@@ -238,7 +238,10 @@ impl Row<'_> {
 pub enum Verb {
     Keep(bool),
     SessionsHere,
-    GoTo { id: String, name: String },
+    GoTo {
+        id: attn_protocol::SessionID,
+        name: String,
+    },
     Delete,
     CloseAndDelete,
     SaveAndDelete,
@@ -246,7 +249,9 @@ pub enum Verb {
     FinishRemoval,
     Discard,
     DiscardNow,
-    ShowCheckout { path: String },
+    ShowCheckout {
+        path: String,
+    },
 }
 
 impl Verb {
@@ -350,7 +355,7 @@ impl ProfileState {
 }
 
 pub(crate) struct LiveSession {
-    pub id: String,
+    pub id: attn_protocol::SessionID,
     pub name: String,
 }
 
@@ -416,9 +421,9 @@ pub(crate) fn verbs(state: &State, worktree: &Worktree) -> Vec<Verb> {
     if ledger.machine.is_some() {
         return vec![Verb::Keep(!worktree.pinned.unwrap_or_default())];
     }
-    let flagged = |id: &str| {
+    let flagged = |id: &attn_protocol::SessionID| {
         state.facts.sessions.iter().any(|s| {
-            is_profile_session_here(state, s) && s.id == id && s.priority.unwrap_or_default()
+            is_profile_session_here(state, s) && &s.id == id && s.priority.unwrap_or_default()
         })
     };
     let mut verbs = vec![

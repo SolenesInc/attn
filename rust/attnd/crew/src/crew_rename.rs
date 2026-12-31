@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use attn_foundation::command::HandlerError;
 use attn_garden::crew;
-use attn_protocol::{CrewRenameMessage, CrewRenameResult, CrewRenameResultMessage};
+use attn_protocol::{CrewRenameMessage, CrewRenameResult, CrewRenameResultMessage, SessionID};
 use attn_rt::bus::Event;
 use attn_rt::golang::{filepath, quote};
 use attn_rt::receive::{Beside, From, Recovery, Refusal, Rules, within_profile};
@@ -24,7 +24,7 @@ pub fn register(f: &mut Features) {
             Box::pin(d.require_crew_request(
                 profile,
                 m.profile_id.as_deref(),
-                m.source_session_id.as_deref(),
+                m.source_session_id.as_ref().map(SessionID::as_str),
                 &m.member,
             ))
         }),
@@ -55,7 +55,10 @@ pub struct Renaming {
 impl Daemon {
     async fn crew_rename_app(self: Arc<Self>, from: From<Self>, m: CrewRenameMessage) {
         let asker = CrewAsker {
-            session: m.source_session_id.unwrap_or_default(),
+            session: m
+                .source_session_id
+                .map(SessionID::into_inner)
+                .unwrap_or_default(),
             profile: from.profile.clone(),
         };
         let renamed = self.crew_rename(&asker, &m.member, &m.name).await;
@@ -100,7 +103,7 @@ impl Daemon {
         };
         if self.crew_binding_live(&member).await {
             let session = member.binding_session;
-            match self.rename_session(&session, name, "").await {
+            match self.rename_session(session.as_str(), name, "").await {
                 Ok(()) => result.session_id = Some(session),
                 Err(err) => self.logf(&format!(
                     "crew: {name}'s session {session} keeps its label: {err}"

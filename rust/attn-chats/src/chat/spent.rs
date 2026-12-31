@@ -80,7 +80,9 @@ impl Chat {
         if spent.usage.has_usage() && !spent.model.is_empty() {
             let source = format!("{USAGE_SOURCE}/{}", spent.observation_id);
             let events = self.host().events();
-            events.usage(&self.id, &source, true, vec![spent]).await;
+            events
+                .usage(self.id.as_str(), &source, true, vec![spent])
+                .await;
         }
     }
 
@@ -92,14 +94,16 @@ impl Chat {
         let spent = spent_by(&ends.entries);
         if !spent.is_empty() {
             let events = self.host().events();
-            events.usage(&self.id, USAGE_SOURCE, true, spent).await;
+            events
+                .usage(self.id.as_str(), USAGE_SOURCE, true, spent)
+                .await;
         }
     }
 
     pub async fn report_tool(&self, call: &Call) {
         let home = config::user_home_dir().unwrap_or_default();
         let host = self.host();
-        let session = host.sessions().get(&self.id).await;
+        let session = host.sessions().get(self.id.as_str()).await;
         let cwd = session
             .map(|session| session.directory.into_unverified_string())
             .unwrap_or_default();
@@ -117,7 +121,7 @@ impl Chat {
         if used == ToolUse::default() {
             return;
         }
-        if let Err(err) = host.events().tool(&self.id, used).await {
+        if let Err(err) = host.events().tool(self.id.as_str(), used).await {
             self.logf(&format!("record what call {} did: {err}", call.name));
         }
     }

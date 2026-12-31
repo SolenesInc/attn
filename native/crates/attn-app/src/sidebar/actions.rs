@@ -1,5 +1,5 @@
 use attn_protocol::{
-    CancelCountdownMessage, Session, SetSessionPriorityMessage, SetSettingMessage,
+    CancelCountdownMessage, Session, SessionID, SetSessionPriorityMessage, SetSettingMessage,
     SettleTurnMessage, WakeTurnMessage,
 };
 use rune::Tx;
@@ -147,7 +147,7 @@ fn walk(state: &mut State, down: bool, tx: &mut Tx) -> bool {
 }
 
 struct Target {
-    session: String,
+    session: SessionID,
     row: Option<String>,
 }
 
@@ -170,36 +170,36 @@ fn target(state: &State, tx: &Tx) -> Option<Target> {
 pub(crate) fn step(state: &mut State, by: isize, tx: &mut Tx) {
     let on_screen = state.window.on_screen(&state.facts);
     let next = queue::bands(&state.facts, state.window.now_ms)
-        .step(on_screen.as_deref(), by)
+        .step(on_screen.as_ref(), by)
         .map(|s| s.id.clone());
     if let Some(id) = next {
         open_agent(state, &id, tx);
     }
 }
 
-fn session<'a>(state: &'a State, id: &str) -> Option<&'a Session> {
-    state.facts.sessions.iter().find(|s| s.id == id)
+fn session<'a>(state: &'a State, id: &SessionID) -> Option<&'a Session> {
+    state.facts.sessions.iter().find(|s| &s.id == id)
 }
 
-pub(crate) fn turn_ends(state: &mut State, session: &str, seen: bool) {
+pub(crate) fn turn_ends(state: &mut State, session: &SessionID, seen: bool) {
     let unseen = &mut state.window.turns_ended_unseen;
     unseen.retain(|id| id != session);
     if !seen {
-        unseen.push(session.to_owned());
+        unseen.push(session.clone());
     }
 }
 
-pub(crate) fn settle(state: &mut State, session: &str) {
+pub(crate) fn settle(state: &mut State, session: &SessionID) {
     turn_ends(state, session, true);
     let _ = state.daemon.send(&SettleTurnMessage {
-        session_id: session.into(),
+        session_id: session.clone(),
         ..SettleTurnMessage::new()
     });
 }
 
-pub(crate) fn wake(state: &State, session: &str) {
+pub(crate) fn wake(state: &State, session: &SessionID) {
     let _ = state.daemon.send(&WakeTurnMessage {
-        session_id: session.into(),
+        session_id: session.clone(),
         ..WakeTurnMessage::new()
     });
 }
@@ -233,11 +233,11 @@ pub(crate) fn settle_key(state: &mut State, tx: &mut Tx) {
     open_or_go_home(state, to, tx);
 }
 
-fn back_to_the_queue(next_run: Option<String>, bands: &queue::Bands<'_>) -> Option<String> {
+fn back_to_the_queue(next_run: Option<SessionID>, bands: &queue::Bands<'_>) -> Option<SessionID> {
     next_run.or_else(|| bands.head().map(|head| head.id.clone()))
 }
 
-fn open_or_go_home(state: &mut State, to: Option<String>, tx: &mut Tx) {
+fn open_or_go_home(state: &mut State, to: Option<SessionID>, tx: &mut Tx) {
     match to {
         Some(id) => open_agent(state, &id, tx),
         None => crate::home::go(state, true, tx),
@@ -265,9 +265,10 @@ pub(crate) fn cancel_countdown(state: &State) {
         View::Desktop => crate::desktop::on_screen_sessions(state),
         _ => Vec::new(),
     };
-    let reachable =
-        |id: &String| session(state, id).is_some_and(|s| !crate::outpost::offline(s, &state.facts));
-    let counting: Vec<&String> = on_screen
+    let reachable = |id: &SessionID| {
+        session(state, id).is_some_and(|s| !crate::outpost::offline(s, &state.facts))
+    };
+    let counting: Vec<&SessionID> = on_screen
         .iter()
         .filter(|id| reachable(id))
         .filter(|id| {
@@ -279,7 +280,7 @@ pub(crate) fn cancel_countdown(state: &State) {
         .window
         .on_screen(&state.facts)
         .filter(|id| on_screen.contains(id) && reachable(id));
-    let targets: Vec<String> = if counting.is_empty() {
+    let targets: Vec<SessionID> = if counting.is_empty() {
         shown.into_iter().collect()
     } else {
         counting.into_iter().cloned().collect()
@@ -298,22 +299,22 @@ pub(crate) fn priority_key(state: &mut State, tx: &Tx) {
     }
 }
 
-pub(crate) fn toggle_priority(state: &State, id: &str) {
+pub(crate) fn toggle_priority(state: &State, id: &SessionID) {
     let Some(priority) = session(state, id).map(|s| s.priority == Some(true)) else {
         return;
     };
     set_priority(state, id, !priority);
 }
 
-pub(crate) fn set_priority(state: &State, session: &str, priority: bool) {
+pub(crate) fn set_priority(state: &State, session: &SessionID, priority: bool) {
     let _ = state.daemon.send(&SetSessionPriorityMessage {
-        session_id: session.into(),
+        session_id: session.clone(),
         priority,
         ..SetSessionPriorityMessage::new()
     });
 }
 
-pub(crate) fn closing(state: &mut State, session: &str, tx: &mut Tx) {
+pub(crate) fn closing(state: &mut State, session: &SessionID, tx: &mut Tx) {
     if let Some(advance) = CloseAdvance::from_screen(state, session)
         && let Some(to) = advance.destination(state)
     {
@@ -322,26 +323,31 @@ pub(crate) fn closing(state: &mut State, session: &str, tx: &mut Tx) {
 }
 
 pub(crate) struct CloseAdvance {
-    session: String,
-    automation_turns: Option<Vec<String>>,
+    session: SessionID,
+    automation_turns: Option<Vec<SessionID>>,
 }
 
 impl CloseAdvance {
-    pub(crate) fn from_screen(state: &State, leaving: &str) -> Option<Self> {
-        if !queue_flow(state) || state.window.on_screen(&state.facts).as_deref() != Some(leaving) {
+    pub(crate) fn from_screen(state: &State, leaving: &SessionID) -> Option<Self> {
+        if !queue_flow(state) || state.window.on_screen(&state.facts).as_ref() != Some(leaving) {
             return None;
         }
         let agent = session(state, leaving).filter(|agent| agent.agent != "shell")?;
         let automation_turns = queue::in_automations_queue(agent)
             .then(|| queue::automation_bands(&state.facts, state.window.now_ms).turn_ids());
         Some(Self {
-            session: leaving.to_owned(),
+            session: leaving.clone(),
             automation_turns,
         })
     }
 
-    pub(crate) fn after_tile_close(self, state: &mut State, closed_session: &str, tx: &mut Tx) {
-        if closed_session != self.session || !queue_flow(state) {
+    pub(crate) fn after_tile_close(
+        self,
+        state: &mut State,
+        closed_session: &SessionID,
+        tx: &mut Tx,
+    ) {
+        if *closed_session != self.session || !queue_flow(state) {
             return;
         }
         if let Some(to) = self.destination(state) {
@@ -352,7 +358,7 @@ impl CloseAdvance {
         }
     }
 
-    fn destination(self, state: &State) -> Option<Option<String>> {
+    fn destination(self, state: &State) -> Option<Option<SessionID>> {
         if let Some(previous_turns) = self.automation_turns {
             let now_ms = state.window.now_ms;
             let runs = queue::automation_bands(&state.facts, now_ms);
@@ -362,7 +368,8 @@ impl CloseAdvance {
                 &queue::bands(&state.facts, now_ms),
             ));
         }
-        queue::oldest_wanted(&state.facts, Some(&self.session)).map(|agent| Some(agent.id.clone()))
+        queue::oldest_wanted(&state.facts, Some(self.session.as_str()))
+            .map(|agent| Some(agent.id.clone()))
     }
 }
 
@@ -385,7 +392,7 @@ pub(crate) fn advance(state: &mut State, tx: &mut Tx) {
     let unseen = &mut state.window.turns_ended_unseen;
     let stays = on_screen.as_ref().is_some_and(|id| unseen.contains(id));
     unseen.retain(|id| {
-        let owed = |turns: &[String]| turns.contains(id);
+        let owed = |turns: &[SessionID]| turns.contains(id);
         owed(&state.window.queue_turns) || owed(&state.window.automation_turns)
     });
     let (reason, to) = match state.window.view {
@@ -393,16 +400,16 @@ pub(crate) fn advance(state: &mut State, tx: &mut Tx) {
         View::Desktop if !stays => (
             "turn_closed",
             bands
-                .advance_after_turn_closed(&previous, on_screen.as_deref())
+                .advance_after_turn_closed(&previous, on_screen.as_ref())
                 .or_else(|| {
-                    runs.advance_after_turn_closed(&previous_runs, on_screen.as_deref())
+                    runs.advance_after_turn_closed(&previous_runs, on_screen.as_ref())
                         .map(|next| back_to_the_queue(next, &bands))
                 }),
         ),
         _ => ("", None),
     };
     if let Some(to) = &to {
-        record_advance(state, reason, to.as_deref(), state.wall_ms());
+        record_advance(state, reason, to.as_ref(), state.wall_ms());
     }
     match to {
         Some(Some(id)) if tx.focused().is_none() => open_agent(state, &id, tx),
@@ -412,7 +419,7 @@ pub(crate) fn advance(state: &mut State, tx: &mut Tx) {
     }
 }
 
-fn record_advance(state: &State, reason: &str, to: Option<&str>, now_ms: i64) {
+fn record_advance(state: &State, reason: &str, to: Option<&SessionID>, now_ms: i64) {
     let Some(id) = to else {
         let props = [("reason", reason.into()), ("to", "dashboard".into())];
         return crate::app_actions::record(state, "queue_advance", &props);
@@ -421,7 +428,7 @@ fn record_advance(state: &State, reason: &str, to: Option<&str>, now_ms: i64) {
         .facts
         .sessions
         .iter()
-        .find(|s| s.id == id)
+        .find(|s| &s.id == id)
         .and_then(|s| s.turn_opened_at.as_deref())
         .and_then(queue::epoch_ms);
     let mut props = vec![("reason", reason.into()), ("to", "session".into())];

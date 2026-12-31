@@ -80,7 +80,7 @@ pub(crate) fn open(state: &mut State, session: &str, ask: &str, tx: &mut Tx) {
         return;
     }
     crate::shell::uncover_tiles(state, tx);
-    crate::sidebar::open_agent(state, session, tx);
+    crate::sidebar::open_agent(state, &attn_protocol::SessionID::new(session), tx);
     go_to(state, session, ask, tx);
 }
 

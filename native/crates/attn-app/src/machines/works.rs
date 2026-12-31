@@ -39,15 +39,23 @@ impl<'a> Chain<'a> {
         for closed in (facts.sessions.iter()).flat_map(|s| s.closed_dispatchers.iter().flatten()) {
             let id = closed.entry.id.as_str();
             chain.names.insert(id, closed.entry.label.clone());
-            if let Some(above) = closed.dispatcher_session_id.as_deref() {
+            if let Some(above) = closed
+                .dispatcher_session_id
+                .as_ref()
+                .map(attn_protocol::SessionID::as_str)
+            {
                 chain.above.insert(id, above);
             }
         }
         for session in facts.sessions.iter() {
             let name = crate::sidebar::model::display_name(session, &facts.harnesses);
-            chain.names.insert(&session.id, name);
-            if let Some(above) = session.dispatcher_session_id.as_deref() {
-                chain.above.insert(&session.id, above);
+            chain.names.insert(session.id.as_str(), name);
+            if let Some(above) = session
+                .dispatcher_session_id
+                .as_ref()
+                .map(attn_protocol::SessionID::as_str)
+            {
+                chain.above.insert(session.id.as_str(), above);
             }
         }
         chain
@@ -74,8 +82,8 @@ impl Works {
         self.roots
             .retain(|id, _| recorded.contains_key(id.as_str()));
         for session in facts.sessions.iter() {
-            let root = chain.root(&session.id).to_owned();
-            self.roots.insert(session.id.clone(), root);
+            let root = chain.root(session.id.as_str()).to_owned();
+            self.roots.insert(session.id.as_str().to_owned(), root);
         }
         let mut agents: HashMap<&str, usize> = HashMap::new();
         let mut used: HashMap<&str, f32> = HashMap::new();

@@ -298,7 +298,7 @@ impl Adapter for CodexHarness {
                 keeps_log: _,
             } = ending;
             self.shared
-                .session_closed(&session, &profile, &released)
+                .session_closed(session.as_str(), &profile, &released)
                 .await;
         })
     }
@@ -312,7 +312,9 @@ impl Adapter for CodexHarness {
                 TerminalEvent::Handed { profile } => {
                     shared.terminal_moved(terminal, &profile).await;
                 }
-                TerminalEvent::Working { session } => shared.check_working_soon(&session).await,
+                TerminalEvent::Working { session } => {
+                    shared.check_working_soon(session.as_str()).await
+                }
                 TerminalEvent::Restarting => shared.retire_connections(terminal).await,
                 TerminalEvent::Started { .. } => {}
             }

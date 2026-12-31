@@ -42,7 +42,7 @@ pub(crate) fn started_by<'a>(
             return Some(automation);
         }
         current = by_id
-            .get(current.dispatcher_session_id.as_deref()?)
+            .get(current.dispatcher_session_id.as_ref()?.as_str())
             .copied()?;
     }
     None
@@ -147,7 +147,7 @@ mod tests {
             _ => (2, "pr reviewer"),
         };
         Session {
-            id: id.into(),
+            id: attn_protocol::SessionID::new(id),
             state: attn_protocol::SessionState::from_wire(state),
             automations_queue: Some(true),
             automation: Some(AutomationProvenance {
@@ -171,7 +171,7 @@ mod tests {
     }
 
     fn ids(runs: &[&Session]) -> Vec<String> {
-        runs.iter().map(|r| r.id.clone()).collect()
+        runs.iter().map(|r| r.id.as_str().to_owned()).collect()
     }
 
     #[test]

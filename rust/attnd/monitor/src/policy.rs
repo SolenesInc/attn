@@ -128,7 +128,7 @@ impl Daemon {
                 Kind::from_wire(&row.kind).unwrap_or(Kind::Terminal),
             ),
             chief_of_staff: !row.profile_id.is_empty()
-                && chief.is_some_and(|chief| chief == session),
+                && chief.is_some_and(|chief| chief.as_str() == session),
             titles_allowed,
             worker: worker_of.is_some(),
             ..policy
@@ -152,7 +152,7 @@ impl Daemon {
         }
         let sources = self.monitor_policy_sources().await;
         for (session, monitor) in monitors {
-            monitor.set_policy(self.monitor_policy_from(&sources, &session).await);
+            monitor.set_policy(self.monitor_policy_from(&sources, session.as_str()).await);
         }
     }
 }

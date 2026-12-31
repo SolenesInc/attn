@@ -1372,7 +1372,7 @@ impl Task {
             }
             "session_unregistered" => {
                 let message: SessionUnregisteredMessage = parse(&header.event, text)?;
-                self.store.remove_session(&message.session.id);
+                self.store.remove_session(message.session.id.as_str());
                 None
             }
             "sessions_updated" => {

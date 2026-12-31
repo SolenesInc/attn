@@ -155,7 +155,9 @@ impl Reading<'_> {
                     "tile_kind" => reading.string(value, "string", &mut node.tile_kind),
                     "tile_params" => reading.string(value, "string", &mut node.tile_params),
                     "tile_session_id" => {
-                        reading.string(value, "protocol.SessionID", &mut node.tile_session_id);
+                        let mut session_id = std::mem::take(&mut node.tile_session_id).into_inner();
+                        reading.string(value, "protocol.SessionID", &mut session_id);
+                        node.tile_session_id = attn_protocol::SessionID::new(session_id);
                     }
                     "show_requests" => reading.integer(value, &mut node.show_requests),
                     "tabs" => reading.slice(value, "[]layouttree.Tab", &mut node.tabs, Self::tab),

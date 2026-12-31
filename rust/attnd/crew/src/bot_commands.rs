@@ -236,7 +236,7 @@ impl Daemon {
             },
             model: args.model,
             effort: args.effort,
-            from: caller.session,
+            from: SessionID::new(caller.session),
         };
         let set = self.set_bot(&profile, &args.bot, change).await?;
         Then::answer(&self.bot_wire(&set).await)

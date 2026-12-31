@@ -275,7 +275,7 @@ impl Daemon {
         };
         let ready = WorkReadyPayload {
             automation_run_id: run.id.clone(),
-            caused_by: self.session_or_attn(&cause).await.to_string(),
+            caused_by: self.session_or_attn(cause.as_str()).await.to_string(),
             caused_by_session_id: cause,
         };
         Ok(WORK_READY.occur(&run.seed_id, &ready)?)

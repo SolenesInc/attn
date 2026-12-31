@@ -33,7 +33,9 @@ impl Daemon {
         {
             let launching = launches.contains_key(&session.id);
             let phase = self.stored_phase(&session, launching).await;
-            self.sessions.lifecycles().seed_phase(&session.id, phase);
+            self.sessions
+                .lifecycles()
+                .seed_phase(session.id.as_str(), phase);
         }
     }
 
@@ -42,7 +44,7 @@ impl Daemon {
             Launching
         } else if session.state == SessionState::Recoverable {
             Recoverable
-        } else if self.hidden(&session.id).await {
+        } else if self.hidden(session.id.as_str()).await {
             Hidden
         } else {
             Live

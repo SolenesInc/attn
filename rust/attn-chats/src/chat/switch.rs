@@ -184,7 +184,7 @@ impl Chat {
 
     async fn route_name(&self, route: &Model) -> String {
         let host = self.host();
-        let model = host.chat_model_name(&self.id, &route.harness, &route.id);
+        let model = host.chat_model_name(self.id.as_str(), &route.harness, &route.id);
         let model = model.await;
         let parts = [display_name(&route.harness), &model, &route.effort];
         let parts: Vec<&str> = parts.into_iter().filter(|part| !part.is_empty()).collect();
@@ -194,8 +194,8 @@ impl Chat {
     /// Says that the agent runs a model nobody picked.
     pub(crate) async fn runs_instead(&self, now: &str, before: &str) -> String {
         let (id, host) = (self.h.id(), self.host());
-        let now = host.chat_model_name(&self.id, id, now).await;
-        let before = host.chat_model_name(&self.id, id, before).await;
+        let now = host.chat_model_name(self.id.as_str(), id, now).await;
+        let before = host.chat_model_name(self.id.as_str(), id, before).await;
         format!("{} runs {now} instead of {before}", display_name(id))
     }
 
@@ -260,7 +260,9 @@ impl Chat {
         if self.leaves_for(&head).is_none() {
             return Ok(None);
         }
-        let turn = ctx.wait(self.host().events().pick_turn(&self.id)).await?;
+        let turn = ctx
+            .wait(self.host().events().pick_turn(self.id.as_str()))
+            .await?;
         Ok(Some(turn))
     }
 
@@ -302,7 +304,7 @@ impl Chat {
             return format!("{holder} holds chat {chat}, not {name}").into();
         }
         match self.leaves_for(head) {
-            Some(to) => switching(chat, to),
+            Some(to) => switching(chat.as_str(), to),
             None => format!("{name} does not hold chat {chat}").into(),
         }
     }
@@ -313,7 +315,7 @@ impl Chat {
         if head.harness == *id {
             return Ok(true);
         }
-        let owner = self.host().sessions().get(&self.id).await;
+        let owner = self.host().sessions().get(self.id.as_str()).await;
         if owner.is_some_and(|session| !session.agent.is_empty() && session.agent != *id) {
             return Ok(false);
         }
@@ -355,7 +357,7 @@ impl Chat {
                 Some(turn) => turn,
                 None => {
                     let events = chat.host().events();
-                    let Ok(turn) = ctx.wait(events.pick_turn(&chat.id)).await else {
+                    let Ok(turn) = ctx.wait(events.pick_turn(chat.id.as_str())).await else {
                         return;
                     };
                     turn
@@ -366,10 +368,10 @@ impl Chat {
                 return;
             };
             chat.logf(&format!("switch to {}: {err}", to.harness));
-            let has_it = chat.host().sessions().get(&chat.id).await;
+            let has_it = chat.host().sessions().get(chat.id.as_str()).await;
             if has_it.is_some_and(|session| session.agent != *chat.h.id()) {
-                chat.host().events().switch_failed(&chat.id).await;
-            } else if let Err(err) = chat.h.goes_on_with(&chat.id).await {
+                chat.host().events().switch_failed(chat.id.as_str()).await;
+            } else if let Err(err) = chat.h.goes_on_with(chat.id.as_str()).await {
                 chat.logf(&format!("go on after a switch that failed: {err}"));
             }
         });
@@ -390,7 +392,7 @@ impl Chat {
         };
         let clock = self.host().clock();
         let (within, _deadline) = clock.with_timeout(ctx, CHAT_SWITCH_TIMER, SWITCH_TRIPWIRE);
-        let mut left = self.host().events().left(ctx, &self.id, to.clone());
+        let mut left = self.host().events().left(ctx, self.id.as_str(), to.clone());
         let switched = match within.wait(&mut left).await {
             Ok(switched) => switched,
             Err(_) if !self.log.head().await?.harness.is_empty() => left.await,
@@ -407,7 +409,7 @@ impl Chat {
             self.logf(&format!("switch to {}: {err}", to.harness));
             return Ok(());
         }
-        let has_it = self.host().sessions().get(&self.id).await;
+        let has_it = self.host().sessions().get(self.id.as_str()).await;
         let has_it = has_it.map_or_else(|| self.h.id().to_string(), |session| session.agent);
         let (name, wanted) = (display_name(&has_it), display_name(&to.harness));
         let why = match has_it == to.harness {

@@ -420,7 +420,7 @@ impl SessionSnapshot {
             && ((is_delegated
                 && session
                     .dispatcher_session_id
-                    .as_deref()
+                    .as_ref()
                     .is_some_and(|id| !id.is_empty()))
                 || in_automations);
         let marked_finished = session
@@ -443,7 +443,7 @@ impl SessionSnapshot {
 struct Baseline {
     profile: String,
     queue_mode: bool,
-    sessions: HashMap<String, SessionSnapshot>,
+    sessions: HashMap<attn_protocol::SessionID, SessionSnapshot>,
     live_asks: Option<HashSet<String>>,
     asks_cleared_arc: Option<Arc<Vec<Ask>>>,
     notifications_seeded: bool,
@@ -513,7 +513,7 @@ fn snapshot_sessions(
     profile: &str,
     now_ms: i64,
     queue_mode: bool,
-) -> HashMap<String, SessionSnapshot> {
+) -> HashMap<attn_protocol::SessionID, SessionSnapshot> {
     heard(facts, profile)
         .map(|s| {
             (

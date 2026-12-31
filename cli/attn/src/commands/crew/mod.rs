@@ -169,7 +169,7 @@ fn shell_word(arg: &str) -> String {
 }
 
 fn start_lines(result: &CrewStartResult) -> String {
-    let session = short(&result.session_id);
+    let session = short(result.session_id.as_str());
     if result.already_in_session {
         return format!(
             "{} is already in session {session} — nothing was launched.\n",
@@ -177,7 +177,10 @@ fn start_lines(result: &CrewStartResult) -> String {
         );
     }
     let mut out = String::new();
-    let released = result.released_session_id.as_deref().map_or("", str::trim);
+    let released = result
+        .released_session_id
+        .as_ref()
+        .map_or("", |id| id.as_str().trim());
     if !released.is_empty() {
         let _ = writeln!(
             out,
@@ -202,7 +205,12 @@ fn close_outcome(result: &CrewCloseResult) -> String {
         }
         return format!("{name} is between sessions — no close request was sent.");
     }
-    let session = short(result.session_id.as_deref().unwrap_or(""));
+    let session = short(
+        result
+            .session_id
+            .as_ref()
+            .map_or("", attn_protocol::SessionID::as_str),
+    );
     if result.delivery_status == Some(AgentMsgStatus::Queued) {
         let detail = if detail.is_empty() {
             "the member is not taking input right now"
@@ -253,7 +261,10 @@ fn roster(members: &[CrewMember]) -> String {
         "MEMBER", "STATE", "AGENT", "MODEL", "EFFORT", "SESSION", "LAUNCH DESKTOP", "HOME"
     );
     for member in members {
-        let binding = member.binding_session.as_deref().map_or("", str::trim);
+        let binding = member
+            .binding_session
+            .as_ref()
+            .map_or("", |id| id.as_str().trim());
         let (mut state, session) = if binding.is_empty() {
             ("between sessions", "-".into())
         } else {

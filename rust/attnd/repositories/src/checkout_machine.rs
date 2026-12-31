@@ -248,7 +248,7 @@ impl Daemon {
         inspection: &CheckoutInspection,
     ) -> Execution {
         Execution {
-            session_id: session.into(),
+            session_id: attn_protocol::SessionID::new(session),
             machine: Some(host.into()),
             agent: agent.into(),
             cwd: inspection.cwd.clone(),

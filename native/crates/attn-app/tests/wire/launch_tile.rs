@@ -50,7 +50,7 @@ fn failed() -> SessionLaunch {
 
 fn session(launch: Option<SessionLaunch>) -> Session {
     Session {
-        id: "s1".into(),
+        id: attn_protocol::SessionID::new("s1"),
         label: "shop".into(),
         agent: "claude".into(),
         directory: "/Users/me/src/shop".into(),
@@ -63,7 +63,7 @@ fn session(launch: Option<SessionLaunch>) -> Session {
 
 fn launching_pane() -> DesktopPane {
     DesktopPane {
-        session_id: "s1".into(),
+        session_id: attn_protocol::SessionID::new("s1"),
         ..pane("t1", "r1")
     }
 }
@@ -352,7 +352,7 @@ fn change_opens_the_launcher_filled_from_the_failed_launch_and_its_start_closes_
         "the failed session stays until the new one is placed beside it"
     );
 
-    let id = started["id"].as_str().unwrap().to_owned();
+    let id = attn_protocol::SessionID::new(started["id"].as_str().unwrap());
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: profile(),
         desktops: vec![desktop(vec![
@@ -521,7 +521,7 @@ fn a_refused_change_leaves_the_failed_launch_to_try_again() {
     world.daemon.reply_to(
         &refused,
         message(SpawnResultMessage {
-            id: refused["id"].as_str().unwrap().into(),
+            id: attn_protocol::SessionID::new(refused["id"].as_str().unwrap()),
             success: false,
             error: Some("unknown agent \"claude\"".into()),
             ..SpawnResultMessage::new()
@@ -537,7 +537,7 @@ fn a_refused_change_leaves_the_failed_launch_to_try_again() {
 fn a_launching_tile_on_another_desktop_does_not_tick_while_hidden() {
     let mut initial = state(running());
     initial.sessions.as_mut().unwrap().push(Session {
-        id: "s2".into(),
+        id: attn_protocol::SessionID::new("s2"),
         label: "idle".into(),
         agent: "claude".into(),
         state: attn_protocol::SessionState::Idle,
@@ -557,7 +557,7 @@ fn a_launching_tile_on_another_desktop_does_not_tick_while_hidden() {
             desktop_id: "d2".into(),
             pane_id: "t2".into(),
             runtime_id: attn_protocol::TerminalID::new("r2"),
-            session_id: "s2".into(),
+            session_id: attn_protocol::SessionID::new("s2"),
             kind: attn_protocol::LayoutPaneKind::Agent,
             title: "idle".into(),
         }],

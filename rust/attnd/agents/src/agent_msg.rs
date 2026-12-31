@@ -61,7 +61,7 @@ fn guard_verdict(counts: &PeerGuardCounts) -> Option<String> {
 pub fn session_display_name(session: &Session) -> String {
     let title = session.title.as_deref().unwrap_or_default();
     match (session.label.trim(), title) {
-        ("", "") => sessionref::short(&session.id).into_owned(),
+        ("", "") => sessionref::short(session.id.as_str()).into_owned(),
         ("", title) => title.into(),
         (label, _) => label.into(),
     }
@@ -158,7 +158,7 @@ impl Daemon {
             .message_address(&caller, &sender.profile, target)
             .await?;
         if let Some(holder) = self.inbox_holder(&address).await
-            && self.outlast_session_close(&holder.id).await
+            && self.outlast_session_close(holder.id.as_str()).await
         {
             address = self
                 .message_address(&caller, &sender.profile, target)
@@ -177,7 +177,8 @@ impl Daemon {
         if let Some(target) = self.inbox_holder(&address).await {
             result.target_session_id = target.id.clone();
             if let Some(writer) = &sender.session {
-                self.refuse_message_between_bots(writer, &target.id).await?;
+                self.refuse_message_between_bots(writer.as_str(), target.id.as_str())
+                    .await?;
             }
             if sender.session.as_ref() == Some(&target.id) {
                 return Then::answer(&AgentMsgResult {
@@ -275,7 +276,7 @@ impl Daemon {
             return Err(sender_refusal(&caller.session).into());
         };
         Ok(Sender {
-            actor: self.party_of_session(&session.id).await.actor(),
+            actor: self.party_of_session(session.id.as_str()).await.actor(),
             profile: session.profile_id,
             session: Some(session.id),
         })
@@ -303,7 +304,7 @@ impl Daemon {
             result.detail = format!("notified {}", self.party_name(&member).await);
         }
         if let Some(holder) = holder.as_ref().filter(|_| receipt.rang) {
-            result.detail += self.overtime_note(&holder.id).await;
+            result.detail += self.overtime_note(holder.id.as_str()).await;
         }
         result.as_user = message.as_user.then_some(true);
         if let Some(holder) = holder.filter(|_| !message.turn.is_empty())

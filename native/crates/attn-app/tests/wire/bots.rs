@@ -121,7 +121,7 @@ pub(super) fn bot(id: &str, name: &str, session_id: &str) -> Bot {
         memory_version: 0,
         versions: None,
         folder: format!("/notebook/bots/{id}"),
-        session_id: session_id.into(),
+        session_id: attn_protocol::SessionID::new(session_id),
         last_line: None,
         start_error: None,
         last_line_at: None,
@@ -131,7 +131,7 @@ pub(super) fn bot(id: &str, name: &str, session_id: &str) -> Bot {
 
 pub(super) fn bot_session(id: &str, bot_id: &str, name: &str, state: &str) -> Session {
     Session {
-        id: id.into(),
+        id: attn_protocol::SessionID::new(id),
         label: name.into(),
         agent: "claude".into(),
         kind: attn_protocol::SessionKind::Chat,
@@ -180,7 +180,7 @@ pub(super) fn bot_desktop(
         panes: vec![DesktopPane {
             desktop_id: "work/desktop_1".into(),
             pane_id: "p-bot".into(),
-            session_id: session_id.into(),
+            session_id: attn_protocol::SessionID::new(session_id),
             title: name.into(),
             kind: attn_protocol::LayoutPaneKind::Chat,
             ..DesktopPane::default()
@@ -306,7 +306,7 @@ fn bot_sessions_are_queued_and_closable_while_bots_enabled_is_off() {
     desktop.panes.push(DesktopPane {
         desktop_id: "work/desktop_1".into(),
         pane_id: "p-a1".into(),
-        session_id: "a1".into(),
+        session_id: attn_protocol::SessionID::new("a1"),
         title: "a1".into(),
         ..DesktopPane::default()
     });
@@ -599,7 +599,7 @@ fn bot_rows_say_busy_and_unread_and_block_normal_session_close() {
     desktop.panes.push(DesktopPane {
         desktop_id: "work/desktop_1".into(),
         pane_id: "p-ledger".into(),
-        session_id: "s-ledger".into(),
+        session_id: attn_protocol::SessionID::new("s-ledger"),
         title: "Ledger".into(),
         kind: attn_protocol::LayoutPaneKind::Chat,
         ..DesktopPane::default()
@@ -607,7 +607,7 @@ fn bot_rows_say_busy_and_unread_and_block_normal_session_close() {
     desktop.panes.push(DesktopPane {
         desktop_id: "work/desktop_1".into(),
         pane_id: "p-a1".into(),
-        session_id: "a1".into(),
+        session_id: attn_protocol::SessionID::new("a1"),
         title: "a1".into(),
         ..DesktopPane::default()
     });
@@ -1524,7 +1524,7 @@ fn a_routine_chat_and_a_bots_worker_are_in_no_list_and_the_bots_row_opens_the_bo
         desktop.panes.push(DesktopPane {
             desktop_id: "work/desktop_1".into(),
             pane_id: pane_id.into(),
-            session_id: session_id.into(),
+            session_id: attn_protocol::SessionID::new(session_id),
             kind: attn_protocol::LayoutPaneKind::Chat,
             ..DesktopPane::default()
         });

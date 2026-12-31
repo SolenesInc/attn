@@ -9,7 +9,7 @@ use attn_harness::harness::{ConversationRef, Kind};
 use attn_protocol::{
     KeptConversationCrewLetter, KeptConversationForgetMessage, KeptConversationForgetResult,
     KeptConversationKeepMessage, KeptConversationListMessage, KeptConversationListResult,
-    KeptConversationRow, Response, WebSocketEvent,
+    KeptConversationRow, Response, SessionID, WebSocketEvent,
 };
 use attn_rt::bus::Event;
 use attn_rt::golang::text::PathError;
@@ -171,7 +171,7 @@ impl Daemon {
     async fn resolve_kept_conversation(
         &self,
         named: &str,
-    ) -> Result<(ConversationKey, String), String> {
+    ) -> Result<(ConversationKey, SessionID), String> {
         let (scope, id) = Named::split(named);
         if let Some(found) = self.kept_conversation_named(scope, id).await? {
             return Ok(found);
@@ -200,11 +200,11 @@ impl Daemon {
         &self,
         scope: Named,
         id: &str,
-    ) -> Result<Option<(ConversationKey, String)>, String> {
-        let mut matches: HashMap<ConversationKey, String> = HashMap::new();
+    ) -> Result<Option<(ConversationKey, SessionID)>, String> {
+        let mut matches: HashMap<ConversationKey, SessionID> = HashMap::new();
         let sessions = self.store.conversation_sessions(id).await;
         for of in sessions.map_err(|err| err.to_string())? {
-            let by_session = scope != Named::Conversation && of.id == id;
+            let by_session = scope != Named::Conversation && of.id.as_str() == id;
             if !by_session && (scope == Named::Session || of.resume_id != id) {
                 continue;
             }
@@ -286,7 +286,7 @@ impl Daemon {
         };
         let mut live = HashSet::new();
         for session in self.sessions_for_caller(&caller).await {
-            let resume_id = self.store.resume_session_id(&session.id).await;
+            let resume_id = self.store.resume_session_id(session.id.as_str()).await;
             live.insert(ConversationKey::new(&session.agent, &resume_id));
         }
         for pin in &pins {
@@ -354,7 +354,7 @@ impl Daemon {
         let ConversationKey { agent, resume_id } = &key;
         let facts = vec![Event::new(CONVERSATION_KEPT_CHANGED, resume_id)];
         let changed = if keep {
-            let place = self.session_place(&session).await;
+            let place = self.session_place(session.as_str()).await;
             if !place.outpost().is_empty() {
                 let outpost = self.outpost_name(place.outpost()).await;
                 return Err(format!(
@@ -367,7 +367,7 @@ impl Daemon {
                 id: resume_id.clone(),
                 ..ConversationRef::default()
             };
-            let kind = self.kind_of(&session).await;
+            let kind = self.kind_of(session.as_str()).await;
             let keepable = kind != Kind::Chat
                 && !resume_id.is_empty()
                 && self
@@ -380,16 +380,16 @@ impl Daemon {
                 ));
             }
             let now = self.clock.wall();
-            let pinned = self
-                .store
-                .pin_conversation(agent, resume_id, &session, now, facts);
+            let pinned =
+                self.store
+                    .pin_conversation(agent, resume_id, session.as_str(), now, facts);
             pinned.await
         } else {
             self.store.unpin_conversation(agent, resume_id, facts).await
         };
         changed.map_err(|err| err.to_string())?;
         self.announce_committed().await;
-        let profile = self.session_profile_owner(&session).await;
+        let profile = self.session_profile_owner(session.as_str()).await;
         self.queue_conversation_keep_for(&profile).await;
         Ok(())
     }
@@ -400,7 +400,7 @@ impl Daemon {
             Ok(found) => found,
             Err(err) => return (None, Err(err)),
         };
-        let profile = self.session_profile_owner(&session).await;
+        let profile = self.session_profile_owner(session.as_str()).await;
         let mut done = Forgotten {
             key,
             unlinked: Vec::new(),

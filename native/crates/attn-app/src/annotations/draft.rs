@@ -54,7 +54,7 @@ fn fetch_messages(state: &mut State, id: &str, session: &str, tx: &mut Tx) {
     marking.messages_asked += 1;
     let asked = marking.messages_asked;
     let (id, session) = (id.to_owned(), session.to_owned());
-    let session_id = session.clone();
+    let session_id = attn_protocol::SessionID::new(&session);
     state.ask(
         move |request_id| SessionMessagesGetMessage {
             request_id,
@@ -467,7 +467,7 @@ pub(crate) fn send(state: &mut State, id: &str, tx: &mut Tx) {
     };
     marking.outcome = Some(Outcome::Sending);
     let session = marking.session.clone();
-    let (id, session_id) = (id.to_owned(), session.clone());
+    let (id, session_id) = (id.to_owned(), attn_protocol::SessionID::new(&session));
     state.ask(
         move |request_id| SessionAnnotationsSubmitMessage {
             request_id,

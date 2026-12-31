@@ -188,7 +188,7 @@ impl App {
                 .frames
                 .iter()
                 .flat_map(|frame| frame.sessions().1)
-                .filter(|session| session.id == id)
+                .filter(|session| session.id.as_str() == id)
                 .collect()
         })
     }
@@ -224,7 +224,7 @@ impl App {
         previous: &Session,
         matches: impl Fn(&Session) -> bool,
     ) -> Session {
-        self.await_session(&previous.id, |session| {
+        self.await_session(previous.id.as_str(), |session| {
             is_after(session, previous) && matches(session)
         })
     }
@@ -232,7 +232,7 @@ impl App {
     /// The session as this app was shown it when it connected, or else in an update since.
     pub fn await_shown(&self, id: &str, matches: impl Fn(&Session) -> bool) -> Session {
         let mut sessions = self.initial.sessions.iter().flatten();
-        match sessions.find(|session| session.id == id && matches(session)) {
+        match sessions.find(|session| session.id.as_str() == id && matches(session)) {
             Some(shown) => shown.clone(),
             None => self.await_session(id, matches),
         }
@@ -243,7 +243,7 @@ impl App {
         previous: &Session,
         matches: impl Fn(&Session) -> bool,
     ) -> Session {
-        self.await_shown(&previous.id, |session| {
+        self.await_shown(previous.id.as_str(), |session| {
             is_after(session, previous) && matches(session)
         })
     }
@@ -254,7 +254,8 @@ impl App {
             |_| format!("a pane that shows session {session}"),
             |received| {
                 let mut panes = received.desktops.values().flat_map(|desk| &desk.panes);
-                let shows = panes.find(|p| p.session_id == session && !p.runtime_id.is_empty());
+                let shows =
+                    panes.find(|p| p.session_id.as_str() == session && !p.runtime_id.is_empty());
                 shows.map(|pane| pane.runtime_id.clone())
             },
         )
@@ -265,7 +266,11 @@ impl App {
         self.sync();
         self.received.change(|received| {
             for desktop in received.desktops.values() {
-                if let Some(pane) = desktop.panes.iter().find(|p| p.session_id == session) {
+                if let Some(pane) = desktop
+                    .panes
+                    .iter()
+                    .find(|p| p.session_id.as_str() == session)
+                {
                     return Some((desktop.id.clone(), pane.pane_id.clone()));
                 }
             }
@@ -301,12 +306,12 @@ impl App {
     /// Ends the session's agent. A terminal starts another at once, and a chat does with what it says next.
     pub fn reload(&self, session: &str) {
         let reload = ReloadSessionMessage {
-            id: session.into(),
+            id: attn_protocol::SessionID::new(session),
             cols: 100,
             rows: 30,
             ..ReloadSessionMessage::new()
         };
-        let answers = |result: &ReloadSessionResultMessage| result.id == session;
+        let answers = |result: &ReloadSessionResultMessage| result.id.as_str() == session;
         let reloaded = self.request(&reload, "reload_session_result", answers);
         assert!(reloaded.success, "reload: {:?}", reloaded.error);
     }
@@ -387,7 +392,7 @@ impl Frame {
 
     fn states_of(&self, id: &str) -> Vec<String> {
         let (_, sessions) = self.sessions();
-        let shown = sessions.iter().filter(|session| session.id == id);
+        let shown = sessions.iter().filter(|session| session.id.as_str() == id);
         shown
             .map(|session| {
                 let (owed, snoozed) = (session.turn_owed, &session.turn_snoozed_until);
@@ -404,7 +409,7 @@ impl Frame {
             return None;
         }
         let mut sessions = sessions.into_iter();
-        let found = sessions.find(|session| session.id == id && matches(session))?;
+        let found = sessions.find(|session| session.id.as_str() == id && matches(session))?;
         self.taken = true;
         if listed {
             self.taken_for.insert(id.into());

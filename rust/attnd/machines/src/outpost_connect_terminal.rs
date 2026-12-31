@@ -98,10 +98,10 @@ impl Daemon {
             return Err(refuse_reverse(&target.row, "open ssh to").into());
         }
         if let Some(command) = &target.command {
-            return self.show_outpost_command(client, command).await;
+            return self.show_outpost_command(client, command.as_str()).await;
         }
         let message = SpawnSessionMessage {
-            id: Uuid::new_v4().to_string(),
+            id: SessionID::new(Uuid::new_v4().to_string()),
             profile_id: client.selected_profile(),
             agent: SHELL.into(),
             label: Some(format!("Connect to {}", target.row.name)),
@@ -238,7 +238,7 @@ impl Daemon {
         };
         let cut = exit.stopped || !exit.signal.is_empty();
         let code = if cut { CUT } else { exit.code as i32 };
-        self.release_outpost_command(&session.into(), &command.outpost_id, code)
+        self.release_outpost_command(&SessionID::new(session), &command.outpost_id, code)
             .await;
         true
     }
@@ -254,7 +254,10 @@ impl Daemon {
                 reason: "outpost connection cancelled".into(),
                 ..SessionClose::default()
             };
-            match self.begin_session_close(&session, closed, None).await {
+            match self
+                .begin_session_close(session.as_str(), closed, None)
+                .await
+            {
                 Ok(Some(teardown)) => {
                     self.terminate_session_async(teardown, libc::SIGTERM)
                         .await
@@ -286,13 +289,13 @@ impl Daemon {
                 .across_profiles(
                     "outpost command terminal reconciliation reads session exit across profiles",
                 )
-                .session_exit(&session)
+                .session_exit(session.as_str())
                 .await
             {
                 let signalled = exit.signal.is_some_and(|signal| !signal.is_empty());
                 let code = if signalled { CUT } else { exit.code as i32 };
                 self.release_outpost_command(&session, &outpost, code).await;
-            } else if !runs(&session) {
+            } else if !runs(session.as_str()) {
                 self.release_outpost_command(&session, &outpost, CUT).await;
             }
         }

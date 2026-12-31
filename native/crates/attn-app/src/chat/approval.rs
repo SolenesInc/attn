@@ -415,7 +415,7 @@ fn answer(
     let makes_rules = patterns.is_some();
     let message = ChatApproveMessage {
         request_id: state.next_request_id(),
-        session_id: session.to_owned(),
+        session_id: attn_protocol::SessionID::new(session),
         call: call.row.id().to_owned(),
         choice,
         patterns,

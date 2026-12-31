@@ -234,7 +234,7 @@ pub(crate) fn progress_words(seed: &Seed) -> String {
     parts.join(" · ")
 }
 
-pub(crate) type SessionNames = HashMap<String, String>;
+pub(crate) type SessionNames = HashMap<attn_protocol::SessionID, String>;
 
 pub(crate) fn session_names(
     sessions: &[Session],

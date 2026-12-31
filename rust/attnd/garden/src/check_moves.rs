@@ -95,8 +95,12 @@ impl Daemon {
             commit: text(&msg.commit),
             actor,
         };
-        let session = msg.source_session_id.clone().unwrap_or_default();
-        let session = attn_protocol::SessionID::from(session.trim());
+        let session = attn_protocol::SessionID::new(
+            msg.source_session_id
+                .as_ref()
+                .map_or("", attn_protocol::SessionID::as_str)
+                .trim(),
+        );
         let ring = msg.ring.unwrap_or_default();
         let files = msg.evidence_files.as_deref().unwrap_or_default();
         let mut evidence = ReportEvidence {
@@ -122,7 +126,7 @@ impl Daemon {
             let written = {
                 let _roles = self.lock_garden_roles().await;
                 let recipients = match ring {
-                    true => self.seed_parties(id, &session).await?,
+                    true => self.seed_parties(id, session.as_str()).await?,
                     false => Vec::new(),
                 };
                 let change = SeedChange {
@@ -147,7 +151,7 @@ impl Daemon {
             if verb == CheckVerb::Confirm {
                 let tally = read.plots().check_tally(id);
                 if tally.total > 0 && tally.confirmed == tally.total {
-                    live_delegate = self.live_delegate_to_close(&next, &session).await;
+                    live_delegate = self.live_delegate_to_close(&next, session.as_str()).await;
                 }
             }
             return Ok(SeedCheckResult {

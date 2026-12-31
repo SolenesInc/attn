@@ -1329,11 +1329,11 @@ fn wrap_up_row(key: &str, agent: &HomeMoveAgent, now_ms: i64, t: &Tokens) -> El 
         .build(t)
 }
 
-fn stop_run(state: &mut State, session: &str) {
+fn stop_run(state: &mut State, session: &attn_protocol::SessionID) {
     send(
         state,
         &UnregisterMessage {
-            id: session.to_owned(),
+            id: session.clone(),
             ..UnregisterMessage::new()
         },
     );

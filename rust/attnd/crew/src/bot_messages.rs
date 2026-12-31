@@ -372,10 +372,11 @@ impl Daemon {
             ],
         );
         let writer = self.bot_with_id(&message.from).await?;
-        let session = writer.map(|writer| writer.session_id);
+        let session = writer.map(|writer| SessionID::new(writer.session_id));
         let from = bot_source(&message.from, &message.from_name, session);
         let id = format!("{}/{offer}", message.id);
-        let offer = self.offer(&reader.session_id, BOT_MESSAGE, &id, from, &text);
+        let reader_session = SessionID::new(&reader.session_id);
+        let offer = self.offer(&reader_session, BOT_MESSAGE, &id, from, &text);
         match offer.await {
             Offered::Waits => Ok(()),
             Offered::After(delay) => {
@@ -423,9 +424,13 @@ impl Daemon {
                 ("why", why),
             ],
         );
-        let from = bot_source(&reader.id, &reader.name, Some(reader.session_id.clone()));
-        let (chat, id) = (&writer.session_id, &message.id);
-        let offer = self.offer(chat, BOT_NOT_STARTED, id, from, &text);
+        let from = bot_source(
+            &reader.id,
+            &reader.name,
+            Some(SessionID::new(&reader.session_id)),
+        );
+        let (chat, id) = (SessionID::new(&writer.session_id), &message.id);
+        let offer = self.offer(&chat, BOT_NOT_STARTED, id, from, &text);
         if let Offered::After(delay) = offer.await {
             self.settle_bot_messages_after(settling, &writer.id, delay);
         }

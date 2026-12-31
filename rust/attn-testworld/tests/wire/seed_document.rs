@@ -133,14 +133,14 @@ fn a_reopened_chat_worker_brings_its_closed_seed_back_into_the_garden_push() {
     let tap = cli.delegate(&bot, CODEX, "chat", &w.path("shop"), "Tap letter draft");
     w.next_chat_instructions();
     w.await_chat_prompt(&tap.seed_id);
-    app.await_session(&tap.session_id, |s| {
+    app.await_session(tap.session_id.as_str(), |s| {
         s.state == attn_protocol::SessionState::Idle
     });
 
     let old = cli.delegate(&bot, CODEX, "chat", &w.path("shop"), "Old backup");
     w.next_chat_instructions();
     w.await_chat_prompt(&old.seed_id);
-    app.await_session(&old.session_id, |s| {
+    app.await_session(old.session_id.as_str(), |s| {
         s.state == attn_protocol::SessionState::Idle
     });
 
@@ -152,7 +152,7 @@ fn a_reopened_chat_worker_brings_its_closed_seed_back_into_the_garden_push() {
 
     app.take_events::<GardenSeedsChangedMessage>("garden_seeds_changed");
     let _: Value = cli.run_as(
-        &tap.session_id,
+        tap.session_id.as_str(),
         "seed harvest",
         json!({"seed": tap.seed_id, "reason": "Drafted letter."}),
     );
@@ -165,7 +165,7 @@ fn a_reopened_chat_worker_brings_its_closed_seed_back_into_the_garden_push() {
 
     app.take_events::<GardenSeedsChangedMessage>("garden_seeds_changed");
     let _: Value = cli.run_as(
-        &old.session_id,
+        old.session_id.as_str(),
         "seed wither",
         json!({"seed": old.seed_id, "reason": "No longer needed."}),
     );

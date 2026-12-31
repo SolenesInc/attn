@@ -21,17 +21,26 @@ use attnd_state::daemon::websocket::WsClient;
 macro_rules! checks {
     ($message:ident, $on_app:ident, $on_socket:ident) => {
         async fn $on_app(d: &Daemon, profile: &str, m: &$message) -> Result<(), Denied> {
-            let caller = m.caller_session_id.as_deref().unwrap_or_default();
+            let caller = m
+                .caller_session_id
+                .as_ref()
+                .map_or("", attn_protocol::SessionID::as_str);
             d.require_session_in_profile(profile, caller).await?;
-            d.require_session_in_profile(profile, &m.session_id).await
+            d.require_session_in_profile(profile, m.session_id.as_str())
+                .await
         }
 
         async fn $on_socket(d: &Daemon, profile: &str, m: &$message) -> Result<(), Denied> {
-            let caller = m.caller_session_id.as_deref().unwrap_or_default();
+            let caller = m
+                .caller_session_id
+                .as_ref()
+                .map_or("", attn_protocol::SessionID::as_str);
             d.require_session_in_profile(profile, caller).await?;
-            let own = d.require_session_in_profile(profile, &m.session_id).await;
+            let own = d
+                .require_session_in_profile(profile, m.session_id.as_str())
+                .await;
             own.map_err(|_| Denied {
-                reason: format!("unknown live session {}", m.session_id.trim()),
+                reason: format!("unknown live session {}", m.session_id.as_str().trim()),
                 refusal: Some(REFUSAL_NOT_FOUND),
             })
         }
@@ -50,7 +59,11 @@ pub fn register(f: &mut Features) {
         within_profile(|d: &Daemon, profile, m: &SnoozeTurnMessage| {
             Box::pin(snooze_on_socket(d, profile, m))
         })
-        .caller_in(|m| m.caller_session_id.as_deref()),
+        .caller_in(|m| {
+            m.caller_session_id
+                .as_ref()
+                .map(attn_protocol::SessionID::as_str)
+        }),
         Recovery::Served,
     );
     f.commands.socket(
@@ -58,7 +71,11 @@ pub fn register(f: &mut Features) {
         within_profile(|d: &Daemon, profile, m: &WakeTurnMessage| {
             Box::pin(wake_on_socket(d, profile, m))
         })
-        .caller_in(|m| m.caller_session_id.as_deref()),
+        .caller_in(|m| {
+            m.caller_session_id
+                .as_ref()
+                .map(attn_protocol::SessionID::as_str)
+        }),
         Recovery::Served,
     );
 }
@@ -66,35 +83,41 @@ pub fn register(f: &mut Features) {
 #[methods]
 impl Daemon {
     async fn snooze_turn_app(self: Arc<Self>, from: From<Self>, m: SnoozeTurnMessage) {
-        let snoozed = self.snooze_turn(&m.session_id, &m.until).await;
+        let snoozed = self.snooze_turn(m.session_id.as_str(), &m.until).await;
         let (named, request) = ((m.cmd.as_str(), "snooze"), m.request_id.as_deref());
-        self.answer_turn_command(&from.client, named, &m.session_id, request, snoozed)
+        self.answer_turn_command(&from.client, named, m.session_id.as_str(), request, snoozed)
             .await;
     }
 
     async fn wake_turn_app(self: Arc<Self>, from: From<Self>, m: WakeTurnMessage) {
-        let woken = self.wake_turn(&m.session_id).await;
+        let woken = self.wake_turn(m.session_id.as_str()).await;
         let (named, request) = ((m.cmd.as_str(), "unsnooze"), m.request_id.as_deref());
-        self.answer_turn_command(&from.client, named, &m.session_id, request, woken)
+        self.answer_turn_command(&from.client, named, m.session_id.as_str(), request, woken)
             .await;
     }
 
     async fn snooze_turn_socket(self: Arc<Self>, _: SocketCaller, m: SnoozeTurnMessage) -> Value {
-        let caller = m.caller_session_id.as_deref().unwrap_or_default();
+        let caller = m
+            .caller_session_id
+            .as_ref()
+            .map_or("", attn_protocol::SessionID::as_str);
         let snoozed = async {
-            self.authorize_snooze(caller, &m.session_id, "snooze")
+            self.authorize_snooze(caller, m.session_id.as_str(), "snooze")
                 .await?;
-            self.snooze_turn(&m.session_id, &m.until).await
+            self.snooze_turn(m.session_id.as_str(), &m.until).await
         };
         outcome(snoozed.await)
     }
 
     async fn wake_turn_socket(self: Arc<Self>, _: SocketCaller, m: WakeTurnMessage) -> Value {
-        let caller = m.caller_session_id.as_deref().unwrap_or_default();
+        let caller = m
+            .caller_session_id
+            .as_ref()
+            .map_or("", attn_protocol::SessionID::as_str);
         let woken = async {
-            self.authorize_snooze(caller, &m.session_id, "unsnooze")
+            self.authorize_snooze(caller, m.session_id.as_str(), "unsnooze")
                 .await?;
-            self.wake_turn(&m.session_id).await
+            self.wake_turn(m.session_id.as_str()).await
         };
         outcome(woken.await)
     }

@@ -15,7 +15,7 @@ use attn_protocol::go_values::{
     ASK_MAX_MARKDOWN_BYTES, REFUSAL_INVALID_INPUT, REFUSAL_WRONG_STATE,
 };
 use attn_protocol::{
-    AskAmendMessage, AskOpenMessage, AskThread, ProfileErrorCode, Response, Session,
+    AskAmendMessage, AskOpenMessage, AskThread, ProfileErrorCode, Response, Session, SessionID,
 };
 use attn_rt::bus::Event;
 use attn_rt::golang::rfc3339_nano;
@@ -43,7 +43,8 @@ pub fn register(f: &mut Features) {
         },
         within_profile(|d: &Daemon, profile, m: &AskOpenMessage| {
             Box::pin(async move {
-                d.require_session_in_profile(profile, &m.session_id).await?;
+                d.require_session_in_profile(profile, m.session_id.as_str())
+                    .await?;
                 d.require_seed_ref_in_profile(profile, m.seed_id.as_deref(), false)
                     .await
             })
@@ -58,7 +59,8 @@ pub fn register(f: &mut Features) {
         },
         within_profile(|d: &Daemon, profile, m: &AskAmendMessage| {
             Box::pin(async move {
-                d.require_session_in_profile(profile, &m.session_id).await?;
+                d.require_session_in_profile(profile, m.session_id.as_str())
+                    .await?;
                 d.require_ask_in_profile(profile, &m.ask_id).await
             })
         }),
@@ -124,7 +126,7 @@ impl Daemon {
         self: &Arc<Self>,
         m: AskOpenMessage,
     ) -> Result<attn_protocol::Ask, HandlerError> {
-        let session = self.asking_session(m.session_id.trim()).await?;
+        let session = self.asking_session(m.session_id.as_str().trim()).await?;
         let opened_at = self.clock.wall();
         let parts = ask::parse(&m.markdown, opened_at)?;
         let images = parse_ask_images(m.images.as_deref().unwrap_or_default())?;
@@ -141,7 +143,7 @@ impl Daemon {
             );
         }
         let earlier = m.re.as_deref().unwrap_or_default().trim();
-        let re = self.ask_thread(&session.id, earlier).await?;
+        let re = self.ask_thread(session.id.as_str(), earlier).await?;
         let host = self.store.stored_host(session.host.as_deref());
         let given = m.subject.as_deref().unwrap_or_default();
         let subject = ask::subject(given, &parts);
@@ -157,7 +159,7 @@ impl Daemon {
             .ask_references(written_subject, &m.markdown, place, &m.base_dir, "")
             .await?;
         let awaits_answer = ask::awaits_answer(&parts);
-        let works_for = self.bot_of_worker(&session.id).await;
+        let works_for = self.bot_of_worker(session.id.as_str()).await;
         let works_for = works_for.filter(|_| self.bots_on());
         let stored = Ask {
             id: ask::new_id(),
@@ -181,8 +183,13 @@ impl Daemon {
         };
         let opened = self.describe_ask(stored, parts).await?;
         if let Some(bot) = works_for.as_ref().filter(|_| !awaits_answer) {
-            self.tell_bot(bot, &session.id, given.trim(), &opened.stored.markdown)
-                .await?;
+            self.tell_bot(
+                bot,
+                session.id.as_str(),
+                given.trim(),
+                &opened.stored.markdown,
+            )
+            .await?;
             return Ok(opened.wire);
         }
         let id = opened.stored.id.clone();
@@ -194,7 +201,7 @@ impl Daemon {
         if let Err(err) = self.store.add_ask(opened.stored, due_at, vec![fact]).await {
             self.forget_ask_images(&[id]).await;
             return Err(match err.kind() {
-                Kind::AskerGone => session_not_live(&session.id),
+                Kind::AskerGone => session_not_live(session.id.as_str()),
                 Kind::AskSeedClosed => {
                     let seed = to.as_tender_of().unwrap_or_default();
                     format!("{seed} closed before the ask was saved; ask again").into()
@@ -205,7 +212,7 @@ impl Daemon {
         self.announce_committed().await;
         if let Some(bot) = works_for {
             self.settle_worker_questions(&bot.id);
-        } else if awaits_answer && let Some(bot) = self.bot_running(&session.id).await {
+        } else if awaits_answer && let Some(bot) = self.bot_running(session.id.as_str()).await {
             self.place_bot_question(&bot, &opened.wire).await;
         }
         Ok(opened.wire)
@@ -231,8 +238,11 @@ impl Daemon {
             ..Message::default()
         };
         let above = self.chat_above_worker(worker).await;
-        let chat = above.unwrap_or_else(|| bot.session_id.clone());
-        let (to, item) = (self.inbox_address_of(&chat).await, message.id.clone());
+        let chat = above.unwrap_or_else(|| SessionID::new(&bot.session_id));
+        let (to, item) = (
+            self.inbox_address_of(chat.as_str()).await,
+            message.id.clone(),
+        );
         self.store.put_peer_message(message, &to).await?;
         self.deliver_saved_inbox(&to, &item, before_save).await;
         Ok(())
@@ -296,13 +306,13 @@ impl Daemon {
     ) -> Result<Address, HandlerError> {
         let profile = &session.profile_id;
         if named.is_empty() {
-            if let Some(stake) = self.dispatch_crown(&session.id).await {
+            if let Some(stake) = self.dispatch_crown(session.id.as_str()).await {
                 let to = Address::tender_of(stake);
-                if self.holds_inbox(&session.id, &to).await {
+                if self.holds_inbox(session.id.as_str(), &to).await {
                     return Ok(to);
                 }
             }
-            return Ok(self.inbox_address_of(&session.id).await);
+            return Ok(self.inbox_address_of(session.id.as_str()).await);
         }
         let id = self.resolve_seed_ref(named, profile).await?;
         let (seed, _) = self.read_seed(&id).await?;
@@ -312,7 +322,7 @@ impl Daemon {
                 .await?;
             return Ok(to);
         }
-        if self.holds_inbox(&session.id, &to).await {
+        if self.holds_inbox(session.id.as_str(), &to).await {
             return Ok(to);
         }
         let id = &seed.id;
@@ -335,7 +345,7 @@ impl Daemon {
         m: AskAmendMessage,
     ) -> Result<attn_protocol::Ask, HandlerError> {
         let (shown, _) = self
-            .reachable_open_ask(m.session_id.trim(), &m.ask_id)
+            .reachable_open_ask(m.session_id.as_str().trim(), &m.ask_id)
             .await?;
         let asked = shown.stored;
         let id = &asked.id;

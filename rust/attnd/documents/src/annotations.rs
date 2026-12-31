@@ -7,7 +7,7 @@ use attn_protocol::{
     MarkdownAnnotationsGetResultMessage, MarkdownAnnotationsSaveMessage,
     MarkdownAnnotationsSaveResultMessage, MarkdownAnnotationsSubmitMessage,
     MarkdownAnnotationsSubmitResultMessage, ReviewSentMessage, SessionAnnotationsSubmitMessage,
-    SessionAnnotationsSubmitResultMessage,
+    SessionAnnotationsSubmitResultMessage, SessionID,
 };
 use attn_rt::golang::filepath;
 use attn_rt::receive::{From, Holds, Recovery, Refusal, Rules, Way, within_profile};
@@ -159,10 +159,10 @@ pub fn register(f: &mut Features) {
     f.commands.app(
         Daemon::session_annotations_submit,
         |d: &Daemon, m: &SessionAnnotationsSubmitMessage| {
-            Way::InOrderBeside(d.session_order(m.session_id.trim()))
+            Way::InOrderBeside(d.session_order(m.session_id.as_str().trim()))
         },
         within_profile(|d: &Daemon, profile, m: &SessionAnnotationsSubmitMessage| {
-            Box::pin(d.require_session_in_profile(profile, &m.session_id))
+            Box::pin(d.require_session_in_profile(profile, m.session_id.as_str()))
         }),
         Recovery::Refused,
         Rules {
@@ -237,7 +237,7 @@ impl Daemon {
         }
         let answer = SessionAnnotationsSubmitResultMessage {
             request_id: m.request_id.clone(),
-            session_id: m.session_id.trim().to_owned(),
+            session_id: SessionID::new(m.session_id.as_str().trim()),
             status: ERROR.to_owned(),
             error: Some(refusal.reason().to_owned()),
             ..SessionAnnotationsSubmitResultMessage::default()
@@ -549,7 +549,7 @@ impl Daemon {
         from: From<Self>,
         m: SessionAnnotationsSubmitMessage,
     ) {
-        let session = m.session_id.trim().to_owned();
+        let session = m.session_id.as_str().trim().to_owned();
         let sent = if session.is_empty() {
             Sent::Failed("session_annotations_submit: session_id is required".to_owned())
         } else if m.text.trim().is_empty() {
@@ -565,7 +565,7 @@ impl Daemon {
         };
         let mut result = SessionAnnotationsSubmitResultMessage {
             request_id: m.request_id,
-            session_id: session,
+            session_id: SessionID::new(session),
             status: ERROR.to_owned(),
             ..SessionAnnotationsSubmitResultMessage::default()
         };
@@ -601,7 +601,7 @@ impl Daemon {
             host,
             seed_id,
             status: ERROR.to_owned(),
-            target_session_id: filled(&trimmed(&m.target_session_id)),
+            target_session_id: filled(&trimmed(&m.target_session_id)).map(SessionID::new),
             target_seed_id: filled(&trimmed(&m.target_seed_id)),
             ..MarkdownAnnotationsSubmitResultMessage::default()
         };

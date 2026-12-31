@@ -110,7 +110,7 @@ fn worker_source(asked: &Ask, worker: String) -> ChatFrom {
     ChatFrom {
         kind: attn_protocol::ChatFromKind::Session,
         name: worker,
-        id: Some(asked.session_id.clone()),
+        id: Some(asked.session_id.as_str().to_owned()),
         session: Some(asked.session_id.clone()),
     }
 }
@@ -184,7 +184,7 @@ impl Daemon {
         let Some(routine) = self.routine_that_started(&asked).await else {
             return self.hand_to_bot(settling, bot, asked, "").await;
         };
-        let chat = log.chat(&routine.session);
+        let chat = log.chat(routine.session.as_str());
         let is_held = match question_note(&chat, &asked).await? {
             Some(note) => can_answer(&chat, &note).await?,
             None => match self.offer_question(&routine.session, &asked, "").await? {
@@ -204,8 +204,8 @@ impl Daemon {
 
     /// The open chat of the routine that the question goes to before the bot's own chat.
     async fn routine_that_started(&self, asked: &Ask) -> Option<RoutineChat> {
-        let above = self.chat_above_worker(&asked.session_id).await?;
-        self.routine_chat_of_session(&above).await
+        let above = self.chat_above_worker(asked.session_id.as_str()).await?;
+        self.routine_chat_of_session(above.as_str()).await
     }
 
     /// Hands the question to the bot's own chat, from the routine that left it, or else to the user.
@@ -217,7 +217,7 @@ impl Daemon {
         routine: &str,
     ) -> Result<(), HandlerError> {
         match self
-            .offer_question(&bot.session_id, &asked, routine)
+            .offer_question(&SessionID::new(&bot.session_id), &asked, routine)
             .await?
         {
             Offered::Waits => Ok(()),
@@ -252,7 +252,7 @@ impl Daemon {
         bot: &Bot,
         asked: Ask,
     ) -> Result<(), HandlerError> {
-        if *from == bot.session_id {
+        if from.as_str() == bot.session_id {
             return self.pass_to_user(bot, asked).await.map(drop);
         }
         let mut settling = self.crew.worker_questions.lock().await;
@@ -261,13 +261,13 @@ impl Daemon {
         if handed.is_some() || !asked.is_kept_from_user() {
             return Ok(());
         }
-        let routine = self.routine_chat_of_session(from).await;
+        let routine = self.routine_chat_of_session(from.as_str()).await;
         let routine = routine.map(|chat| chat.name).unwrap_or_default();
         self.hand_to_bot(&mut settling, bot, asked, &routine).await
     }
 
     async fn worker_name(&self, asked: &Ask) -> String {
-        let worker = Party::session(asked.session_id.clone()).actor();
+        let worker = Party::session(asked.session_id.as_str()).actor();
         self.actor_name(Some(&worker)).await
     }
 
@@ -283,7 +283,7 @@ impl Daemon {
         let mut note = Delivery::maintenance(domain, id, text, Placement::AtTurnBoundary);
         note.from = Some(from);
         let ctx = self.life.ctx();
-        let attempt = self.place_delivery(ctx, chat, &note).await;
+        let attempt = self.place_delivery(ctx, chat.as_str(), &note).await;
         if attempt.stage != Stage::Placed {
             let why = attempt.err.as_ref().map(ToString::to_string);
             self.logf(&format!(
@@ -310,7 +310,8 @@ impl Daemon {
         let worker = self.worker_name(&asked).await;
         let text = ask::users_answer_to_bot(&shown.wire, &worker)?;
         let from = worker_source(&asked, worker);
-        let offer = self.offer(&bot.session_id, WORKER_ANSWER, &asked.id, from, &text);
+        let bot_session = SessionID::new(&bot.session_id);
+        let offer = self.offer(&bot_session, WORKER_ANSWER, &asked.id, from, &text);
         if let Offered::After(delay) = offer.await {
             self.settle_questions_after(settling, &bot.id, delay);
         }

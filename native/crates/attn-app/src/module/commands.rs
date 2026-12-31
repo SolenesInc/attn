@@ -363,7 +363,7 @@ fn execute(
             let ran = agent(state, &id)
                 .and_then(|session| on_agent(state, press, command, &session, &args, tx));
             if ENDS_A_TURN.contains(&command) && matches!(ran, Ok(Ran::AtHome { .. })) {
-                actions::turn_ends(state, &id, press.seen);
+                actions::turn_ends(state, &attn_protocol::SessionID::new(&id), press.seen);
             }
             ask_home(state, press, ran, outcome, tx);
         }
@@ -1180,7 +1180,7 @@ fn on_member(
 
 fn agent(state: &State, id: &str) -> Result<Session, String> {
     (state.facts.sessions.iter())
-        .find(|s| s.id == id && in_profile(&state.facts, &s.profile_id))
+        .find(|s| s.id.as_str() == id && in_profile(&state.facts, &s.profile_id))
         .cloned()
         .ok_or_else(|| format!("No agent {id} in this profile"))
 }
@@ -1226,7 +1226,7 @@ fn on_agent(
                 Some(beside) => Some(agent(state, &beside)?.id),
                 None => None,
             };
-            crate::sidebar::open_agent_beside(state, &id, beside.as_deref(), tx);
+            crate::sidebar::open_agent_beside(state, &id, beside.as_ref(), tx);
             Ok(Ran::Here)
         }
         "chat.model" => {
@@ -1237,14 +1237,14 @@ fn on_agent(
             let model = args.text("model").filter(|v| !v.is_empty());
             let effort = args.text("effort").filter(|v| !v.is_empty());
             if names_no_model(args) {
-                let target = crate::chat::model_target(&id);
+                let target = crate::chat::model_target(id.as_str());
                 if (target.read)(state, &target.id).is_none() {
                     return Err(format!("open {name}'s chat before changing its model"));
                 }
                 let anchor = match menu_anchor(state, press.tile, args) {
                     Spot::Beside(part, _) => Some(part),
                     Spot::Over(_) => {
-                        crate::chat::chip_mounted(state, &id).then(|| target.chip_key())
+                        crate::chat::chip_mounted(state, id.as_str()).then(|| target.chip_key())
                     }
                 };
                 crate::settings::open_route_picker_at(state, target, anchor, None, tx);
@@ -1316,7 +1316,7 @@ fn on_agent(
         ),
         "session.rename" => match args.text("name") {
             None => {
-                let under = match crate::desktop::on_screen_tile(state, &id) {
+                let under = match crate::desktop::on_screen_tile(state, id.as_str()) {
                     Some(agent) => rename::Opener::Tile(format!("{agent}.header")),
                     None => rename::Opener::Screen(screen_part(press.tile)),
                 };
@@ -1455,9 +1455,9 @@ fn ask_home(
                 &message,
                 move |state, answer, tx| {
                     let started = match &answer {
-                        Answer::Reply(reply) if opens => {
-                            reply.body["session_id"].as_str().map(str::to_owned)
-                        }
+                        Answer::Reply(reply) if opens => reply.body["session_id"]
+                            .as_str()
+                            .map(attn_protocol::SessionID::new),
                         _ => None,
                     };
                     let ok = outcome_of(answer);

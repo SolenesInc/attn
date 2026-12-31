@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use attn_harness::attention;
+use attn_protocol::SessionID;
 use attn_rt::bus::{BusHold, Event};
 use attn_rt::{BoxFuture, pausepoint};
 use attn_session_monitor::{
@@ -106,7 +107,7 @@ impl Daemon {
             || prev_core.driver_run_id != core.driver_run_id
             || conversation(previous) != conversation(view)
         {
-            self.kick_session_inbox_addresses(session.into());
+            self.kick_session_inbox_addresses(SessionID::new(session));
         }
 
         let mut told = Vec::new();
@@ -188,7 +189,7 @@ impl Daemon {
                     host: machine.clone(),
                     path: path.clone(),
                     source: FILE_ACTIVITY_EDITED.into(),
-                    session_id: session.into(),
+                    session_id: SessionID::new(session),
                     at: at(report),
                 };
                 if report.away_from_home {

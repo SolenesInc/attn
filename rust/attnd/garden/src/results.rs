@@ -38,7 +38,7 @@ impl Daemon {
 
     /// Whether the session worked at the seed and handed it to another.
     async fn handed_over(&self, session: &SessionID, seed: &str) -> Result<bool> {
-        let sent = self.dispatch_document(session).await?;
+        let sent = self.dispatch_document(session.as_str()).await?;
         Ok(sent.is_some_and(|(sent, _)| sent.crown == *seed && !sent.superseded_by.is_empty()))
     }
 
@@ -50,7 +50,7 @@ impl Daemon {
         let entry = self
             .store
             .for_profile(&seed.profile_id)
-            .session_ledger_entry(agent)
+            .session_ledger_entry(agent.as_str())
             .await;
         let agent_closed = entry.and_then(|entry| parse_rfc3339(entry.closed_at.as_deref()?));
         agent_closed.is_some_and(|at| Some(at) < parse_rfc3339(&seed.state_changed_at))
@@ -62,14 +62,13 @@ impl Daemon {
             reader: None,
             told_at: None,
         };
-        let agent = seed.last_execution_id.as_deref().unwrap_or_default();
-        let agent = SessionID::from(agent);
+        let agent = seed.last_execution_id.clone().unwrap_or_default();
         if self.stopped_before_it_closed(seed, &agent).await {
             return Ok(result);
         }
         let dispatches = self.dispatches().await;
         let mut reader = None;
-        for above in dispatches.chain(&agent) {
+        for above in dispatches.chain(agent.as_str()) {
             if !self.handed_over(&above, &seed.id).await? {
                 reader = Some(above);
                 break;
@@ -79,7 +78,7 @@ impl Daemon {
             return Ok(result);
         };
         result.reader = Some(reader.clone());
-        let addresses = self.inbox_addresses_of(&reader).await?;
+        let addresses = self.inbox_addresses_of(reader.as_str()).await?;
         let told = self.store.told_of_seed(addresses, &seed.id, &agent).await?;
         let closed_at = parse_rfc3339(&seed.state_changed_at);
         let read_at = told.last_read_at.max(closed_at);
@@ -87,7 +86,7 @@ impl Daemon {
             return Ok(result);
         };
         let log = self.open_chat_log().await;
-        let chat = log.map_err(|err| err.to_string())?.chat(&reader);
+        let chat = log.map_err(|err| err.to_string())?.chat(reader.as_str());
         let told = chat.told_since(millis(read_at)).await;
         if let Some(at) = told.map_err(|err| err.to_string())? {
             let at = UNIX_EPOCH + Duration::from_millis(at.unsigned_abs());

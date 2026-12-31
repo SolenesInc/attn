@@ -329,11 +329,11 @@ fn a_pasted_picture_reaches_its_agent_comes_back_on_stop_and_leaves_when_the_cha
 
         let ended = w.pause_every("chat-agent-end-handled");
         app.send(&UnregisterMessage {
-            id: chat.clone(),
+            id: attn_protocol::SessionID::new(&chat),
             ..UnregisterMessage::new()
         });
         app.await_event("session_closed", |m: &SessionClosedMessage| {
-            m.session_ledger_entry.id == chat
+            m.session_ledger_entry.id.as_str() == chat
         });
         ended.held().release();
         w.settle();
@@ -392,7 +392,7 @@ fn a_phone_stops_the_run_it_sees_returns_waiting_words_to_the_draft_and_continue
         assert!(!refused["error"].is_null(), "{refused}");
 
         app.send(&UnregisterMessage {
-            id: chat.clone(),
+            id: attn_protocol::SessionID::new(&chat),
             ..UnregisterMessage::new()
         });
         let ended = phone.courier_ended("phone-1");
@@ -528,7 +528,7 @@ fn stop_gives_waiting_words_back_even_when_the_app_that_pressed_it_is_gone() {
 
     app1.send(&ChatStopMessage {
         request_id: "stop-gone".into(),
-        session_id: chat.clone(),
+        session_id: attn_protocol::SessionID::new(&chat),
         ..ChatStopMessage::new()
     });
     app1.close();
@@ -571,7 +571,7 @@ fn stop_and_failure_of_the_same_run_return_waiting_words_once_in_order_across_re
 
         app.send(&ChatStopMessage {
             request_id: "stop-race".into(),
-            session_id: chat.clone(),
+            session_id: attn_protocol::SessionID::new(&chat),
             ..ChatStopMessage::new()
         });
         gate.open();

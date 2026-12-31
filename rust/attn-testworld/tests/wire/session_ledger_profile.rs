@@ -65,7 +65,11 @@ fn ws_session_list(app: &App, msg: SessionListMessage) -> SessionListResultMessa
 }
 
 fn sorted_ids(page: &SessionListResult) -> Vec<String> {
-    let mut ids: Vec<String> = page.entries.iter().map(|entry| entry.id.clone()).collect();
+    let mut ids: Vec<String> = page
+        .entries
+        .iter()
+        .map(|entry| entry.id.as_str().to_owned())
+        .collect();
     ids.sort();
     ids
 }
@@ -75,7 +79,12 @@ fn sorted_tree_ids(page: &SessionListResult) -> Vec<String> {
         .tree
         .iter()
         .flatten()
-        .flat_map(|group| group.rows.iter().map(|row| row.session_id.clone()))
+        .flat_map(|group| {
+            group
+                .rows
+                .iter()
+                .map(|row| row.session_id.as_str().to_owned())
+        })
         .collect();
     ids.sort();
     ids
@@ -83,7 +92,7 @@ fn sorted_tree_ids(page: &SessionListResult) -> Vec<String> {
 
 fn inject(w: &World, id: &str, profile_id: &str) {
     w.client().inject_session(Session {
-        id: id.into(),
+        id: attn_protocol::SessionID::new(id),
         label: id.into(),
         directory: w.path(id).to_str().unwrap().into(),
         agent: "claude".into(),

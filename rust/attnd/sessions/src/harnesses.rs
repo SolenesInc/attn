@@ -50,7 +50,7 @@ impl ProcessTracker for DaemonChatProcesses {
             d.chats.running_agents.lock().insert(
                 journal.into(),
                 RunningChatAgent {
-                    session: session.into(),
+                    session: attn_protocol::SessionID::new(session),
                     pid,
                     host_pid,
                 },
@@ -163,7 +163,7 @@ impl Daemon {
     }
 
     pub async fn conversations_of(&self, of: &ConversationRef) -> Arc<dyn ConversationStore> {
-        let kind = self.kind_of(&of.session).await;
+        let kind = self.kind_of(of.session.as_str()).await;
         self.harnesses()
             .adapter_of(&of.harness, kind)
             .conversations()
@@ -185,7 +185,8 @@ impl Daemon {
     }
 
     pub async fn session_facts(&self, session: &str) -> SessionFacts {
-        let mut facts = SessionFacts::new(session, "", Kind::Terminal);
+        let mut facts =
+            SessionFacts::new(attn_protocol::SessionID::new(session), "", Kind::Terminal);
         facts.lifetime = Some(self.lifetime(session).await);
         facts.terminal = self.primary_terminal(session).await;
         let store = self
@@ -207,7 +208,7 @@ impl Daemon {
     /// Whether attn can reach the agent of a session, on whichever machine runs it.
     pub async fn channel_reach(self: &Arc<Self>, session: &str) -> Reach {
         let asked = ClaudeModReachMessage {
-            session_id: session.into(),
+            session_id: attn_protocol::SessionID::new(session),
             ..ClaudeModReachMessage::default()
         };
         let reach: Result<ClaudeModReachResult, _> = self.call(self.life.ctx(), asked).await;
@@ -228,7 +229,9 @@ impl Daemon {
         ctx: CancelCtx,
         asked: ClaudeModReachMessage,
     ) -> Result<ClaudeModReachResult, PartError> {
-        let reach = self.local_channel_reach(&ctx, &asked.session_id).await;
+        let reach = self
+            .local_channel_reach(&ctx, asked.session_id.as_str())
+            .await;
         Ok(ClaudeModReachResult {
             reachable: reach.up,
             reason: Some(reach.reason).filter(|reason| !reason.is_empty()),

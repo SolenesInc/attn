@@ -419,7 +419,7 @@ impl Daemon {
                     "reload" => Reason::Reload,
                     _ => Reason::Start,
                 };
-                let mut request = LaunchRequest::new(reason, id);
+                let mut request = LaunchRequest::new(reason, attn_protocol::SessionID::new(id));
                 request.dir = self.now().dir;
                 request.conversation.clone_from(&order.conversation);
                 request.initial_prompt.clone_from(&order.text);
@@ -472,7 +472,11 @@ impl Daemon {
                     bot_instructions: None,
                     go_on_from,
                 };
-                let conversation = h.conversation(&SessionFacts::new(id, "", Kind::Chat));
+                let conversation = h.conversation(&SessionFacts::new(
+                    attn_protocol::SessionID::new(id),
+                    "",
+                    Kind::Chat,
+                ));
                 let took = match &order.what[..] {
                     "deliver" => conversation.deliver(ctx, input).await,
                     _ => conversation.compact(ctx, input).await,
@@ -487,12 +491,16 @@ impl Daemon {
                 ]))
             }
             "canCompact" => {
-                let conversation = h.conversation(&SessionFacts::new(id, "", Kind::Chat));
+                let conversation = h.conversation(&SessionFacts::new(
+                    attn_protocol::SessionID::new(id),
+                    "",
+                    Kind::Chat,
+                ));
                 done(conversation.can_compact().await)
             }
             "end" => {
                 let ending = Ending {
-                    session: id,
+                    session: attn_protocol::SessionID::new(id),
                     profile: String::new(),
                     released: order.released.clone(),
                     keeps_log: false,
@@ -649,7 +657,7 @@ impl Daemon {
         let store = h.conversations();
         let of = ConversationRef {
             harness: order.harness.clone(),
-            session: id.into(),
+            session: attn_protocol::SessionID::new(id),
             id: id.into(),
             ..ConversationRef::default()
         };
@@ -971,7 +979,7 @@ impl HostApprovalRules for Daemon {
             .map(|(n, pattern)| ApprovalRule {
                 id: format!("rule-{n}"),
                 made_at: String::new(),
-                made_in: session.into(),
+                made_in: attn_protocol::SessionID::new(session),
                 pattern: pattern.clone(),
                 scope: attn_protocol::ApprovalRuleScope::from_wire(scope),
                 tool: tool.into(),
@@ -986,7 +994,7 @@ impl HostSessions for Daemon {
     fn get<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Option<Session>> {
         let world = self.now();
         soon((id == self.cfg.session).then(|| Session {
-            id: id.into(),
+            id: attn_protocol::SessionID::new(id),
             directory: world.dir.into(),
             agent: world.agent,
             kind: attn_protocol::SessionKind::Chat,
@@ -1211,7 +1219,7 @@ impl FileConversations for Daemon {
 
 fn named(from: &Reporter) -> &str {
     match from {
-        Reporter::Session(id) => id,
+        Reporter::Session(id) => id.as_str(),
         Reporter::Terminal(id) => id.as_str(),
     }
 }

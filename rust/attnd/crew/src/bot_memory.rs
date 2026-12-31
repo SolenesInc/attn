@@ -233,7 +233,8 @@ impl Daemon {
         session: &SessionID,
         words: &str,
     ) -> Result<Quote, HandlerError> {
-        let sessions = [&bot.session_id, session];
+        let bot_session = SessionID::new(&bot.session_id);
+        let sessions = [&bot_session, session];
         for asked in self.store.asks_answered(sessions, &bot.id).await? {
             let shown = self.read_ask(asked).await?;
             if let Some(reply) = &shown.wire.reply
@@ -245,8 +246,8 @@ impl Daemon {
             }
         }
         let log = self.open_chat_log().await?;
-        let others = Some(session).filter(|session| **session != bot.session_id);
-        for chat in [&bot.session_id].into_iter().chain(others) {
+        let others = Some(session.as_str()).filter(|session| *session != bot.session_id);
+        for chat in [bot.session_id.as_str()].into_iter().chain(others) {
             if let Some(quote) = quote_in(&log.chat(chat), words).await? {
                 return Ok(quote);
             }

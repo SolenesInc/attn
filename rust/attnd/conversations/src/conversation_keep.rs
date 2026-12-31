@@ -15,7 +15,7 @@ use attn_harness::harness::{Adapter, ConversationRef, KeptFile, Kind};
 use attn_machine::jobs::{CRON_KEY, EnqueueOptions, HandlerConfig, Runner};
 use attn_protocol::{
     KeptConversation as WireKept, KeptConversationCrewLetter, KeptConversationDeletedBy,
-    KeptConversationSeed, NotificationSeverity,
+    KeptConversationSeed, NotificationSeverity, SessionID,
 };
 use attn_rt::bus::Event;
 use attn_rt::golang::filepath;
@@ -105,7 +105,7 @@ fn keep_interval() -> Duration {
 fn conversation_reference(seed: &Seed) -> &str {
     match closed(&seed.status) {
         true => "",
-        false => &seed.last_execution_id,
+        false => seed.last_execution_id.as_str(),
     }
 }
 
@@ -137,7 +137,7 @@ pub struct References {
 
 struct Letter {
     filename: String,
-    session: String,
+    session: SessionID,
     filed_at: SystemTime,
 }
 
@@ -342,11 +342,13 @@ impl Daemon {
             else {
                 continue;
             };
-            let place = self.session_place(&entry.id).await;
-            if !place.outpost().is_empty() || self.garden_dispatch(&entry.id).await.is_none() {
+            let place = self.session_place(entry.id.as_str()).await;
+            if !place.outpost().is_empty()
+                || self.garden_dispatch(entry.id.as_str()).await.is_none()
+            {
                 continue;
             }
-            let resume_id = self.store.resume_session_id(&entry.id).await;
+            let resume_id = self.store.resume_session_id(entry.id.as_str()).await;
             if resume_id.is_empty() {
                 continue;
             }
@@ -398,9 +400,9 @@ impl Daemon {
                 .across_profiles(
                     "daemon-wide conversation retention scans crew letters across profiles",
                 )
-                .session_ledger_entry(&letter.session)
+                .session_ledger_entry(letter.session.as_str())
                 .await;
-            let resume_id = self.store.resume_session_id(&letter.session).await;
+            let resume_id = self.store.resume_session_id(letter.session.as_str()).await;
             let Some(entry) = entry.filter(|_| !resume_id.is_empty()) else {
                 continue;
             };
@@ -422,7 +424,7 @@ impl Daemon {
         keys.extend(letters.referenced.into_keys());
         let pins = self.store.conversation_pins().await;
         for pin in pins.map_err(|err| err.to_string())? {
-            let place = self.session_place(&pin.session_id).await;
+            let place = self.session_place(pin.session_id.as_str()).await;
             if place.outpost().is_empty() {
                 keys.insert(ConversationKey::new(&pin.agent, &pin.resume_id));
             }
@@ -452,7 +454,7 @@ impl Daemon {
             .sessions("")
             .await
         {
-            let resume_id = self.store.resume_session_id(&session.id).await;
+            let resume_id = self.store.resume_session_id(session.id.as_str()).await;
             live.insert(ConversationKey::new(&session.agent, &resume_id));
         }
         let mut transcripts = self.conversation_files(&referenced.keys).await;

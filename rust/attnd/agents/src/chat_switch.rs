@@ -5,7 +5,7 @@ use std::sync::Arc;
 use attn_foundation::crashpoint;
 use attn_harness::Error;
 use attn_harness::harness::{Choice, Kind, ModelGiven};
-use attn_protocol::{SessionAgentSaveMessage, SessionAgentSaveResult};
+use attn_protocol::{SessionAgentSaveMessage, SessionAgentSaveResult, SessionID};
 use attn_rt::bus::Event;
 use attn_rt::receive::PartError;
 use attn_rt::{CancelCtx, pausepoint};
@@ -63,7 +63,7 @@ impl Daemon {
             };
         }
         let save = SessionAgentSaveMessage {
-            session_id: session.into(),
+            session_id: SessionID::new(session),
             agent: to.harness.clone(),
             model: named(&to.model),
             effort: named(&to.effort),
@@ -91,7 +91,7 @@ impl Daemon {
         ctx: CancelCtx,
         m: SessionAgentSaveMessage,
     ) -> Result<SessionAgentSaveResult, PartError> {
-        let (session, agent) = (&m.session_id, &m.agent);
+        let (session, agent) = (m.session_id.as_str(), &m.agent);
         let remote = self.require_origin_runs(&ctx, session).await?;
         self.harnesses().adapter(agent, Kind::Chat)?;
         let to = Choice {

@@ -393,7 +393,7 @@ fn beside_an_active(other: DesktopPane, agent: &str) -> World {
     world.gesture(|app| app.resize((1800.0, 900.0)));
     world.daemon.emit(SessionRegisteredMessage {
         session: Session {
-            id: OTHER.into(),
+            id: attn_protocol::SessionID::new(OTHER),
             agent: agent.into(),
             ..chat_session(None)
         },
@@ -402,7 +402,7 @@ fn beside_an_active(other: DesktopPane, agent: &str) -> World {
     let chat = DesktopPane {
         desktop_id: "work/desktop_1".into(),
         pane_id: "c".into(),
-        session_id: SESSION.into(),
+        session_id: attn_protocol::SessionID::new(SESSION),
         kind: attn_protocol::LayoutPaneKind::Chat,
         ..DesktopPane::default()
     };
@@ -436,7 +436,7 @@ fn beside_an_active_chat() -> World {
     let other = DesktopPane {
         desktop_id: "work/desktop_1".into(),
         pane_id: "a".into(),
-        session_id: OTHER.into(),
+        session_id: attn_protocol::SessionID::new(OTHER),
         kind: attn_protocol::LayoutPaneKind::Chat,
         ..DesktopPane::default()
     };
@@ -456,7 +456,7 @@ fn beside_an_active_terminal() -> World {
         desktop_id: "work/desktop_1".into(),
         pane_id: "a".into(),
         runtime_id: attn_protocol::TerminalID::new("r1"),
-        session_id: OTHER.into(),
+        session_id: attn_protocol::SessionID::new(OTHER),
         kind: attn_protocol::LayoutPaneKind::Agent,
         ..DesktopPane::default()
     };

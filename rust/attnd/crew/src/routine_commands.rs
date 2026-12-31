@@ -13,7 +13,7 @@ use attn_harness::chatlog::{Batch, Change, NotRunning, Notice, NoticeEvent};
 use attn_protocol::{
     Routine, RoutineCatchUp, RoutineListResult, RoutineNewMessage, RoutineRemoveMessage,
     RoutineReportOutcome, RoutineReportResult, RoutineRevertMessage, RoutineRun, RoutineRunMessage,
-    RoutineSetMessage,
+    RoutineSetMessage, SessionID,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::text::equal_fold;
@@ -118,7 +118,7 @@ impl Daemon {
         };
         Ok(RoutineScope {
             profile,
-            by: caller.session.clone(),
+            by: SessionID::new(&caller.session),
             bot,
         })
     }
@@ -481,7 +481,7 @@ impl Daemon {
         let mut session = None;
         if let Some(chat) = self.store.routine_chat_of(id).await? {
             let store = self.store.for_profile(&definition.profile_id);
-            if store.session(&chat.session).await.is_some() {
+            if store.session(chat.session.as_str()).await.is_some() {
                 session = Some(chat.session);
             }
         }

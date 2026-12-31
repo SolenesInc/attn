@@ -575,7 +575,7 @@ impl CodexShared {
             let (shared, profile) = (self.clone(), link.profile.clone());
             link.state.events.run(&*self.host, async move {
                 let holder = shared.holder(&profile, &thread).await;
-                shared.check_working_soon(&holder).await;
+                shared.check_working_soon(holder.as_str()).await;
             });
         }
         startup.forwards
@@ -649,15 +649,22 @@ impl CodexShared {
         let variable = "shell_environment_policy.set.ATTN_TERMINAL_ID";
         set(&mut config, variable, &view.terminal);
         let (shown, launch_as) = self.launching(view, "thread/fork", params).await;
-        let dir = self.conversation_dir(&shown, params).await;
+        let dir = self.conversation_dir(shown.as_str(), params).await;
         let plugins = self.plugin_mcp_settings(connection, &view.profile, &dir);
         for CodexSetting { key, value } in plugins.await? {
             set(&mut config, &key, &value);
         }
         let offered = self.host.terminal_tools(view.terminal.as_str()).await;
         let tools = serve_codex_tools(&mut config, offered);
-        self.instruct(connection, params, &launch_as, &tools, &view.profile, &dir)
-            .await?;
+        self.instruct(
+            connection,
+            params,
+            launch_as.as_str(),
+            &tools,
+            &view.profile,
+            &dir,
+        )
+        .await?;
         set(params, "config", &config);
         Ok(())
     }
@@ -671,14 +678,25 @@ impl CodexShared {
     ) -> Result<Opening, Error> {
         let profile = &view.profile;
         let (session, launch_as) = self.launching(view, method, params).await;
-        let info = self.host.sessions().launch_info(&session, CODEX_ID).await;
+        let info = self
+            .host
+            .sessions()
+            .launch_info(session.as_str(), CODEX_ID)
+            .await;
         let mut config = object(params, "config");
-        let dir = self.conversation_dir(&session, params).await;
+        let dir = self.conversation_dir(session.as_str(), params).await;
         let tools = self
             .load_config(connection, &mut config, info.context_cap, profile, &dir)
             .await?;
-        self.instruct(connection, params, &launch_as, &tools, profile, &dir)
-            .await?;
+        self.instruct(
+            connection,
+            params,
+            launch_as.as_str(),
+            &tools,
+            profile,
+            &dir,
+        )
+        .await?;
         if info.attn_remembers {
             set(&mut config, "features.memories", &false);
             set(&mut config, "memories.generate_memories", &false);
@@ -703,7 +721,7 @@ impl CodexShared {
             view: view.clone(),
             connection: connection.clone(),
             opened,
-            first_of_its_session: opened && self.conversation(&session).await.is_empty(),
+            first_of_its_session: opened && self.conversation(session.as_str()).await.is_empty(),
             forked_from,
         })
     }
@@ -749,7 +767,7 @@ impl CodexShared {
                 }
             } else {
                 let holder = self.holder(&view.profile, id).await;
-                self.host.sessions().mirror_label(&holder).await;
+                self.host.sessions().mirror_label(holder.as_str()).await;
             }
         }
         let _replies = view.replies.lock().await;
@@ -849,18 +867,20 @@ impl CodexShared {
     ) -> (SessionID, SessionID) {
         let sessions = self.host.sessions();
         let shown = sessions.showing(view.terminal.as_str());
-        let mut session = shown.unwrap_or_else(|| view.terminal.as_str().to_owned());
+        let mut session = shown.unwrap_or_else(|| SessionID::new(view.terminal.as_str()));
         if method != "thread/resume" {
-            return match self.conversation(&session).await.is_empty() {
+            return match self.conversation(session.as_str()).await.is_empty() {
                 true => (session.clone(), session),
-                false => (session, SessionID::new()),
+                false => (session, SessionID::default()),
             };
         }
         let conversation = text(params, "threadId").unwrap_or_default();
         if !conversation.is_empty() {
             let mut holder = self.holder(&view.profile, &conversation).await;
             if holder.is_empty() {
-                holder = sessions.conversation_owner(&session, &conversation).await;
+                holder = sessions
+                    .conversation_owner(session.as_str(), &conversation)
+                    .await;
             }
             if !holder.is_empty() {
                 session = holder;

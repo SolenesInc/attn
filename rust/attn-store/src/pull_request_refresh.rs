@@ -258,7 +258,7 @@ mod tests {
         for case in values.news {
             let watch = PullRequestWatch {
                 to: Address::parse(&case.to).unwrap(),
-                session_id: "s-1".into(),
+                session_id: attn_protocol::SessionID::new("s-1"),
                 pr_id: "github.com:o/r#7".into(),
                 mode: Mode::Green,
                 reviewer: String::new(),

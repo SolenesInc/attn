@@ -1,7 +1,7 @@
 //! Records of what the app, the CLI and the daemon itself did, beside those of the event log.
 
 use attn_machine::analytics::Stream;
-use attn_protocol::RecordAnalyticsMessage;
+use attn_protocol::{RecordAnalyticsMessage, SessionID};
 use attn_rt::golang::quote;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -41,7 +41,7 @@ impl Daemon {
             Stream::APP => {}
             Stream::CLI => {
                 session = match caller.is_empty() {
-                    true => m.session_id.unwrap_or_default(),
+                    true => m.session_id.map(SessionID::into_inner).unwrap_or_default(),
                     false => caller,
                 };
                 self.add_analytics_caller(&mut props, &session).await;

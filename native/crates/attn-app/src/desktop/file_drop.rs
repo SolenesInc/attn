@@ -205,7 +205,7 @@ fn session_in(state: &State, terminal: &str) -> Option<String> {
 
 fn host_of(state: &State, session: &str) -> Option<Option<String>> {
     (state.facts.sessions.iter())
-        .find(|s| s.id == session)
+        .find(|s| s.id.as_str() == session)
         .map(|s| s.host.clone())
 }
 

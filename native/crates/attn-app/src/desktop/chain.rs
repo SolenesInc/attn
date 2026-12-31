@@ -93,13 +93,13 @@ fn links(facts: &Facts) -> Vec<Link<'_>> {
 }
 
 pub(crate) fn closed_entry<'a>(id: &str, state: &'a State) -> Option<&'a SessionLedgerEntry> {
-    if state.facts.sessions.iter().any(|s| s.id == id) {
+    if state.facts.sessions.iter().any(|s| s.id.as_str() == id) {
         return None;
     }
     state.terminals.closed_session(id).or_else(|| {
         closed_above(&state.facts)
             .map(|above| &above.entry)
-            .find(|entry| entry.id == id)
+            .find(|entry| entry.id.as_str() == id)
     })
 }
 
@@ -109,20 +109,20 @@ fn dispatched(session: &Session) -> bool {
         || dispatched_by_party(session)
 }
 
-fn dispatchers(facts: &Facts) -> impl Iterator<Item = &str> {
-    let of_live = (facts.sessions.iter()).filter_map(|s| s.dispatcher_session_id.as_deref());
-    let of_dormant = waiting(facts).filter_map(|(_, t)| t.dispatcher_session_id.as_deref());
-    let of_closed = closed_above(facts).filter_map(|c| c.dispatcher_session_id.as_deref());
+fn dispatchers(facts: &Facts) -> impl Iterator<Item = &attn_protocol::SessionID> {
+    let of_live = (facts.sessions.iter()).filter_map(|s| s.dispatcher_session_id.as_ref());
+    let of_dormant = waiting(facts).filter_map(|(_, t)| t.dispatcher_session_id.as_ref());
+    let of_closed = closed_above(facts).filter_map(|c| c.dispatcher_session_id.as_ref());
     of_live.chain(of_dormant).chain(of_closed)
 }
 
 pub(crate) fn shown(session: &Session, facts: &Facts) -> bool {
-    dispatched(session) || dispatchers(facts).any(|id| id == session.id)
+    dispatched(session) || dispatchers(facts).any(|id| *id == session.id)
 }
 
 pub(crate) struct Dispatchers<'a> {
     facts: &'a Facts,
-    ids: OnceCell<HashSet<&'a str>>,
+    ids: OnceCell<HashSet<&'a attn_protocol::SessionID>>,
 }
 
 impl<'a> Dispatchers<'a> {
@@ -133,7 +133,7 @@ impl<'a> Dispatchers<'a> {
         }
     }
 
-    fn has(&self, id: &str) -> bool {
+    fn has(&self, id: &attn_protocol::SessionID) -> bool {
         (self.ids.get_or_init(|| dispatchers(self.facts).collect())).contains(id)
     }
 
@@ -229,7 +229,11 @@ pub(crate) fn tree<'a>(id: &str, facts: &'a Facts) -> (Vec<(Link<'a>, usize)>, O
 }
 
 fn shown_rows<'a>(session: &str, state: &'a State) -> (Vec<(Link<'a>, usize)>, Option<String>) {
-    let live = state.facts.sessions.iter().any(|s| s.id == session);
+    let live = state
+        .facts
+        .sessions
+        .iter()
+        .any(|s| s.id.as_str() == session);
     match state.terminals.closed_session(session).filter(|_| !live) {
         Some(entry) => (vec![(Link::Closed(entry, None), 0)], None),
         None => tree(session, &state.facts),
@@ -247,7 +251,7 @@ pub(crate) fn current_row(session: &str, facts: &Facts) -> usize {
 pub(crate) fn agent_at(session: &str, i: usize, facts: &Facts) -> Option<String> {
     let (rows, _) = tree(session, facts);
     match rows.get(i.min(rows.len().checked_sub(1)?))?.0 {
-        Link::Live(session) => Some(session.id.clone()),
+        Link::Live(session) => Some(session.id.as_str().to_owned()),
         Link::Dormant(..) | Link::Closed(..) => None,
     }
 }
@@ -558,7 +562,7 @@ fn agent_row(
                 .as_ref()
                 .map(|r| r.name.clone())
                 .unwrap_or_else(|| harness_label(&facts.harnesses, &session.agent));
-            let current = session.id == pop.session;
+            let current = session.id.as_str() == pop.session;
             let label = format!(
                 "{} · {kind}{}",
                 agent.card.name,
@@ -809,7 +813,7 @@ fn pinned_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
 #[derive(Clone)]
 enum Pick {
-    Agent(String),
+    Agent(attn_protocol::SessionID),
     Seed(String),
     Go(Go),
 }

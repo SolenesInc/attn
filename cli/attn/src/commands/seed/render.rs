@@ -683,7 +683,10 @@ fn authorization_update_state(update: &SeedAuthorizationUpdate) -> String {
 }
 
 fn recipient_label(party: &PartyView) -> String {
-    let id = party.session_id.as_deref().unwrap_or_default();
+    let id = party
+        .session_id
+        .as_ref()
+        .map_or("", attn_protocol::SessionID::as_str);
     let id = short(id);
     if id.is_empty() || party.name == id {
         party.name.clone()
@@ -1431,7 +1434,7 @@ pub fn transition(result: &SeedTransitionResult, cleared: bool) -> String {
     } else {
         plural_rang(&mut out, &seed.id, result.ring_recipients.as_deref());
     }
-    live_delegate_nudge(&mut out, result.live_delegate.as_deref());
+    live_delegate_nudge(&mut out, result.live_delegate.as_ref());
     if let Some(handoff) = &result.handoff {
         out.push('\n');
         handoff_block(&mut out, handoff);
@@ -1439,8 +1442,11 @@ pub fn transition(result: &SeedTransitionResult, cleared: bool) -> String {
     out
 }
 
-pub fn live_delegate_nudge(out: &mut String, session: Option<&str>) {
-    let Some(id) = session.map(str::trim).filter(|id| !id.is_empty()) else {
+pub fn live_delegate_nudge(out: &mut String, session: Option<&attn_protocol::SessionID>) {
+    let Some(id) = session
+        .map(|id| id.as_str().trim())
+        .filter(|id| !id.is_empty())
+    else {
         return;
     };
     let short = short(id);
@@ -1451,7 +1457,7 @@ pub fn live_delegate_nudge(out: &mut String, session: Option<&str>) {
 }
 
 pub fn agent_close(out: &mut String, result: &AgentCloseResult) {
-    let id = short(&result.target_session_id);
+    let id = short(result.target_session_id.as_str());
     if result.pending_compact == Some(true) {
         let _ = writeln!(
             out,

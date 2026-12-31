@@ -80,13 +80,13 @@ pub(super) fn in_directory(directory: &str, host: Option<&str>) -> Daemon {
 fn state_in(directory: &str, host: Option<&str>) -> attn_protocol::InitialStateMessage {
     let mut state = showing(
         vec![attn_protocol::DesktopPane {
-            session_id: "s1".into(),
+            session_id: attn_protocol::SessionID::new("s1"),
             ..pane("t1", "r1")
         }],
         "daemon-1",
     );
     state.sessions = Some(vec![Session {
-        id: "s1".into(),
+        id: attn_protocol::SessionID::new("s1"),
         directory: directory.into(),
         profile_id: "work".into(),
         host: host.map(str::to_owned),

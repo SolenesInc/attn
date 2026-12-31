@@ -321,7 +321,7 @@ fn an_offline_automation_delegate_stays_grouped_without_offering_a_waiting_actio
     };
     let delegate = on_studio(Session {
         automations_queue: Some(true),
-        dispatcher_session_id: Some("root".into()),
+        dispatcher_session_id: Some(attn_protocol::SessionID::new("root")),
         ..turn("delegate", 10)
     });
     let other_run = on_studio(Session {

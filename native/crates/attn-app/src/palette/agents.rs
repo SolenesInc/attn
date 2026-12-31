@@ -41,7 +41,7 @@ pub(crate) fn rows(state: &State, query: &str, each_tab: bool) -> Vec<Row> {
         state,
         terms: &terms,
         each_tab,
-        head: head.as_deref(),
+        head: head.as_ref(),
         seen: HashSet::new(),
         rows: Vec::new(),
     };
@@ -187,7 +187,7 @@ pub(crate) fn run_rows(state: &State) -> Vec<Row> {
         });
         for run in &group.runs {
             list.agent(run);
-            if next.as_deref() == Some(run.id.as_str())
+            if next.as_ref() == Some(&run.id)
                 && let Some(Row {
                     look: Look::Agent { tag, .. },
                     ..
@@ -206,8 +206,8 @@ struct List<'a> {
     state: &'a State,
     terms: &'a [String],
     each_tab: bool,
-    head: Option<&'a str>,
-    seen: HashSet<String>,
+    head: Option<&'a attn_protocol::SessionID>,
+    seen: HashSet<attn_protocol::SessionID>,
     rows: Vec<Row>,
 }
 
@@ -239,7 +239,7 @@ impl List<'_> {
             .map(|a| a.definition_name.as_str())
             .unwrap_or_default();
         let crew = session.crew_member.as_deref().unwrap_or_default();
-        if !self.names(&session.id) && !self.matches(&[&name, crew, automation]) {
+        if !self.names(session.id.as_str()) && !self.matches(&[&name, crew, automation]) {
             return;
         }
         let state = self.state;
@@ -250,8 +250,8 @@ impl List<'_> {
             .facts
             .desktops
             .iter()
-            .find(|d| d.panes.iter().any(|p| p.session_id == session.id));
-        let tag = (self.head == Some(session.id.as_str()))
+            .find(|d| d.panes.iter().any(|p| p.session_id == session.id.as_str()));
+        let tag = (self.head == Some(&session.id))
             .then(|| super::label_of(state, &Action::SessionJumpToWaiting))
             .flatten();
         self.rows.push(Row {

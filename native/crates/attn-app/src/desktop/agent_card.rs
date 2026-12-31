@@ -1,7 +1,8 @@
 use attn_client::Facts;
 use attn_protocol::session_id::short;
 use attn_protocol::{
-    ActorView, ClosedDispatcher, Seed, Session, SessionLedgerEntry, SessionReopenAction, WaitTender,
+    ActorView, ClosedDispatcher, Seed, Session, SessionID, SessionLedgerEntry, SessionReopenAction,
+    WaitTender,
 };
 use attn_ui::blocks::{Inline, Stack};
 use attn_ui::system::{
@@ -27,17 +28,22 @@ pub(crate) enum Link<'a> {
 impl<'a> Link<'a> {
     pub(super) fn id(self) -> &'a str {
         match self {
-            Link::Live(session) => &session.id,
-            Link::Dormant(_, tender) => &tender.session_id,
-            Link::Closed(entry, _) => &entry.id,
+            Link::Live(session) => session.id.as_str(),
+            Link::Dormant(_, tender) => tender.session_id.as_str(),
+            Link::Closed(entry, _) => entry.id.as_str(),
         }
     }
 
     pub(super) fn dispatcher_id(self) -> Option<&'a str> {
         match self {
-            Link::Live(session) => session.dispatcher_session_id.as_deref(),
-            Link::Dormant(_, tender) => tender.dispatcher_session_id.as_deref(),
-            Link::Closed(_, above) => above?.dispatcher_session_id.as_deref(),
+            Link::Live(session) => session
+                .dispatcher_session_id
+                .as_ref()
+                .map(SessionID::as_str),
+            Link::Dormant(_, tender) => {
+                tender.dispatcher_session_id.as_ref().map(SessionID::as_str)
+            }
+            Link::Closed(_, above) => above?.dispatcher_session_id.as_ref().map(SessionID::as_str),
         }
     }
 
@@ -148,10 +154,10 @@ pub(super) fn held(iso: &str, now_ms: i64) -> Option<String> {
 #[derive(Clone)]
 pub(super) enum Go {
     Resume {
-        session: String,
+        session: SessionID,
         action: SessionReopenAction,
     },
-    Ledger(String),
+    Ledger(SessionID),
     Seed(String),
     PullRequest(String),
     Ask(String),
@@ -210,11 +216,11 @@ pub(super) fn goes(link: Link<'_>, state: &State) -> Vec<Go> {
     }
 }
 
-fn seed_of_closed<'a>(facts: &'a Facts, session: &str) -> Option<&'a Seed> {
+fn seed_of_closed<'a>(facts: &'a Facts, session: &SessionID) -> Option<&'a Seed> {
     let tends = |seed: &Seed| {
-        let tender = seed.tender.as_ref().and_then(|t| t.session_id.as_deref());
+        let tender = seed.tender.as_ref().and_then(|t| t.session_id.as_ref());
         let waiting = crate::garden::model::open_wait(seed).and_then(|w| w.tender.as_ref());
-        tender == Some(session) || waiting.is_some_and(|t| t.session_id == session)
+        tender == Some(session) || waiting.is_some_and(|t| &t.session_id == session)
     };
     let seeds = facts.garden.of(&facts.profiles.selected);
     seeds
@@ -222,7 +228,7 @@ fn seed_of_closed<'a>(facts: &'a Facts, session: &str) -> Option<&'a Seed> {
         .find(|seed| tends(seed))
         .or_else(|| {
             let last =
-                |seed: &&std::sync::Arc<Seed>| seed.last_execution_id.as_deref() == Some(session);
+                |seed: &&std::sync::Arc<Seed>| seed.last_execution_id.as_ref() == Some(session);
             seeds.iter().find(last)
         })
         .map(|seed| seed.as_ref())
@@ -406,7 +412,7 @@ pub(super) fn who(key: Option<&str>, card: &Card<'_>, state: &State, t: &Tokens)
             let about = [
                 role.map(|r| r.name.clone()),
                 Some(harness_label(&facts.harnesses, &entry.agent)),
-                Some(short(&entry.id).into_owned()),
+                Some(short(entry.id.as_str()).into_owned()),
                 crate::machine::Machines::of(facts).away(entry.host.as_deref()),
             ]
             .into_iter()
@@ -491,12 +497,12 @@ pub(super) fn doing(card: &Card<'_>, state: &State, t: &Tokens) -> Option<El> {
 pub(super) fn follow(state: &mut State, go: &Go, beside: Option<&str>, tx: &mut Tx) {
     match go {
         Go::Resume { session, action } => {
-            if let Some(entry) = super::chain::closed_entry(session, state).cloned() {
+            if let Some(entry) = super::chain::closed_entry(session.as_str(), state).cloned() {
                 crate::ledger::resume(state, entry, action.clone(), tx);
             }
         }
         Go::Ledger(session) => {
-            if let Some(entry) = super::chain::closed_entry(session, state).cloned() {
+            if let Some(entry) = super::chain::closed_entry(session.as_str(), state).cloned() {
                 header_pop::close(state);
                 crate::shell::uncover_tiles(state, tx);
                 crate::ledger::open_session(state, entry, tx);
@@ -528,15 +534,17 @@ pub(crate) fn open_seed(state: &mut State, seed: &str, beside: Option<&str>, tx:
     header_pop::close(state);
     crate::shell::uncover_tiles(state, tx);
     match beside {
-        Some(session) => crate::garden::open_tile_beside(state, seed, Some(session.to_owned()), tx),
+        Some(session) => {
+            crate::garden::open_tile_beside(state, seed, Some(SessionID::new(session)), tx)
+        }
         None => crate::garden::open_tile(state, seed, tx),
     }
 }
 
-pub(crate) fn select(state: &mut State, session: &str, tx: &mut Tx) {
+pub(crate) fn select(state: &mut State, session: &SessionID, tx: &mut Tx) {
     header_pop::close(state);
     crate::shell::uncover_tiles(state, tx);
-    let session = session.to_owned();
+    let session = session.clone();
     crate::dispatch(state, Action::OpenAgent { session }, tx);
 }
 

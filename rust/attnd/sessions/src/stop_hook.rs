@@ -147,7 +147,7 @@ impl Daemon {
         let bound = self
             .store
             .across_profiles("read bound transcript path for stop hook")
-            .session_conversation(&session.id)
+            .session_conversation(session.id.as_str())
             .await;
         let bound = LocalPath::saved_here(
             &bound.transcript_path.trimmed(),
@@ -158,7 +158,7 @@ impl Daemon {
         if let Some(found) = found {
             return found;
         }
-        if let Some(monitor) = self.session_monitor(&session.id) {
+        if let Some(monitor) = self.session_monitor(session.id.as_str()) {
             let watched = monitor.live_transcript_path(&session.agent);
             if !watched.is_empty() {
                 return watched;

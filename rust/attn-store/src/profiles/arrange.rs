@@ -18,7 +18,7 @@ use crate::store::Store;
 fn pane_persisted(tx: &Connection, desktop_id: &str, pane: &Pane) -> Result<bool> {
     let count: i64 = tx.value(
         "SELECT count(*) FROM desktop_panes WHERE pane_id = ? AND session_id = ? AND desktop_id = ?",
-        [&pane.pane_id, &pane.session_id, desktop_id],
+        [&pane.pane_id, pane.session_id.as_str(), desktop_id],
     )?;
     Ok(count == 1)
 }
@@ -34,7 +34,7 @@ fn check_pane_session(
     let found: Option<(String, String)> = tx
         .one(
             "SELECT profile_id, closed_at FROM sessions WHERE id = ?",
-            [session_id],
+            [session_id.as_str()],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?;
@@ -96,7 +96,7 @@ fn refuse_second_tile(tx: &Connection, desktop: &Desktop, pane: &Pane) -> Result
     let held: Option<(String, String)> = tx
         .one(
             "SELECT desktop_id, pane_id FROM desktop_panes WHERE session_id = ? AND desktop_id != ? LIMIT 1",
-            [session_id, &desktop.id],
+            [session_id.as_str(), &desktop.id],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?;
@@ -145,7 +145,7 @@ fn insert_panes(
         let at = created_at.get(&pane.pane_id).map(String::as_str);
         let at = at.filter(|at| !at.is_empty()).unwrap_or(now);
         if pane.kind == PANE_KIND_AGENT && !pane.runtime_id.is_empty() {
-            bind_terminal(tx, &pane.runtime_id, &pane.session_id)?;
+            bind_terminal(tx, &pane.runtime_id, pane.session_id.as_str())?;
         }
         tx.exec(
             "INSERT INTO desktop_panes (pane_id, desktop_id, kind, session_id, runtime_id, title, status, error, created_at, updated_at)
@@ -154,7 +154,7 @@ fn insert_panes(
                 pane.pane_id,
                 desktop.id,
                 pane.kind,
-                pane.session_id,
+                pane.session_id.as_str(),
                 pane.runtime_id,
                 pane.title,
                 pane.status,

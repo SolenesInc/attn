@@ -36,7 +36,7 @@ fn profile_sessions<'a>(desktop: &Desktop, sessions: &'a [Session]) -> Vec<&'a S
     let mut out: Vec<&'a Session> = desktop
         .panes
         .iter()
-        .filter_map(|p| sessions.iter().find(|s| s.id == p.session_id))
+        .filter_map(|p| sessions.iter().find(|s| s.id.as_str() == p.session_id))
         .filter(|s| same_profile(desktop, s) && seen.insert(s.id.as_str()))
         .collect();
     for session in sessions {
@@ -58,7 +58,7 @@ fn destination<'a>(
     let id = picked.or(bound)?;
     sessions
         .iter()
-        .find(|s| s.id == id && same_profile(desktop, s))
+        .find(|s| s.id.as_str() == id && same_profile(desktop, s))
 }
 
 pub(crate) enum Kind {
@@ -72,7 +72,11 @@ impl Kind {
             id: seed.id.clone(),
             tender: seed
                 .claimed
-                .then(|| seed.tender.as_ref().and_then(|t| t.session_id.clone()))
+                .then(|| {
+                    seed.tender
+                        .as_ref()
+                        .and_then(|t| t.session_id.as_ref().map(|id| id.as_str().to_owned()))
+                })
                 .flatten()
                 .filter(|s| !s.is_empty()),
         }
@@ -391,7 +395,7 @@ pub(crate) fn destination_of(state: &State, tile: &str) -> Option<(String, Optio
             tile,
             bound.as_deref(),
         )
-        .map(|s| To::Session(s.id.clone())),
+        .map(|s| To::Session(s.id.as_str().to_owned())),
         Kind::Seed {
             tender: Some(session),
             ..
@@ -416,7 +420,7 @@ pub(crate) fn send(state: &mut State, tile: &str, tx: &mut Tx) {
             tile,
             bound.as_deref(),
         )
-        .map(|s| To::Session(s.id.clone())),
+        .map(|s| To::Session(s.id.as_str().to_owned())),
         Kind::Seed {
             tender: Some(session),
             ..
@@ -579,7 +583,7 @@ fn retarget(state: &mut State, tile: &str, session: &str, tx: &mut Tx) {
             request_id,
             desktop_id,
             tile_id,
-            tile_session_id: Some(session_id),
+            tile_session_id: Some(attn_protocol::SessionID::new(&session_id)),
             ..DesktopUpdateTileMessage::new()
         },
         move |state, answer, _| {
@@ -614,7 +618,7 @@ pub(crate) fn layers(state: &State, cx: &Cx<State>, t: &Tokens) -> Vec<El> {
                         tile,
                         profile_sessions(desktop, &state.facts.sessions),
                         &state.facts.harnesses,
-                        current.as_deref(),
+                        current.as_ref(),
                         t,
                     )
                 }
@@ -648,16 +652,16 @@ fn menu(
     tile: &str,
     sessions: Vec<&Session>,
     harnesses: &[attn_protocol::Harness],
-    current: Option<&str>,
+    current: Option<&attn_protocol::SessionID>,
     t: &Tokens,
 ) -> Vec<El> {
     let items = sessions.into_iter().enumerate().map(|(i, s)| {
         let (pressed, session) = (tile.to_owned(), s.id.clone());
         let item = MenuItem::new(crate::sidebar::model::display_name(s, harnesses))
             .key(key(tile, &format!("send.menu.{i}")))
-            .checked(current == Some(s.id.as_str()))
+            .checked(current == Some(&s.id))
             .on_select_tx(move |state: &mut State, tx: &mut Tx| {
-                retarget(state, &pressed, &session, tx)
+                retarget(state, &pressed, session.as_str(), tx)
             });
         if s.state == attn_protocol::SessionState::PendingApproval {
             item.badge("approval")

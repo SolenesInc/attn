@@ -251,11 +251,11 @@ pub(crate) fn run(state: &mut State, act: Act, tx: &mut Tx) {
         }
         Act::OpenSession(session) => {
             close(state, tx);
-            crate::sidebar::open_agent(state, &session, tx);
+            crate::sidebar::open_agent(state, &attn_protocol::SessionID::new(session), tx);
         }
         Act::ResumeSession(session) => {
             close(state, tx);
-            crate::ledger::resume_session(state, &session, tx);
+            crate::ledger::resume_session(state, &attn_protocol::SessionID::new(session), tx);
         }
         Act::OpenSeed(seed) => {
             close(state, tx);

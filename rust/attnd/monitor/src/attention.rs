@@ -173,7 +173,7 @@ impl Daemon {
             let entry = LogEntry {
                 verdict_at,
                 follow_up: checkpoints::UNKNOWN.into(),
-                ..self.ended(LogKind::FollowUp, &session)
+                ..self.ended(LogKind::FollowUp, session.as_str())
             };
             self.append_attention_log(&entry).await;
         }

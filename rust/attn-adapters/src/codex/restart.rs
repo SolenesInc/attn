@@ -278,7 +278,7 @@ impl CodexShared {
                 &*self.host,
                 "shared Codex",
                 terminal.as_str(),
-                &session,
+                session.as_str(),
                 WHY,
             )
             .await

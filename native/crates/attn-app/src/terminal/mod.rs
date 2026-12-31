@@ -361,7 +361,12 @@ pub(crate) struct Drawn<'f> {
 pub(crate) fn rides_runtime(facts: &Facts, runtime: &str) -> Reach {
     let session = crate::desktop::held_terminals(facts)
         .find(|drawn| drawn.runtime == runtime)
-        .and_then(|drawn| facts.sessions.iter().find(|s| s.id == drawn.session));
+        .and_then(|drawn| {
+            facts
+                .sessions
+                .iter()
+                .find(|s| s.id.as_str() == drawn.session)
+        });
     rides(
         facts,
         session
@@ -522,7 +527,10 @@ impl Terminals {
             .iter()
             .filter(|terminal| !terminal.runtime.is_empty())
             .map(|terminal| {
-                let session = facts.sessions.iter().find(|s| s.id == terminal.session);
+                let session = facts
+                    .sessions
+                    .iter()
+                    .find(|s| s.id.as_str() == terminal.session);
                 let recoverable = session.is_some_and(recoverable);
                 let place = links::Place {
                     cwd: session
@@ -1069,7 +1077,9 @@ impl Terminals {
                 tx.clock(),
                 daemon,
             ),
-            TerminalEvent::MessagesChanged(changed) => self.messages_changed(&changed.session_id),
+            TerminalEvent::MessagesChanged(changed) => {
+                self.messages_changed(changed.session_id.as_str())
+            }
             TerminalEvent::Exited(exited) => {
                 if let Some(term) = self.panes.get_mut(&exited.id) {
                     term.phase = Phase::Stopped;

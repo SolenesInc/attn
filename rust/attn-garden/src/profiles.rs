@@ -203,7 +203,7 @@ fn check_pane_rows(desktop: &Desktop, in_tree: &[String]) -> Result<(), Error> {
                 ));
             }
         }
-        if pane.session_id.trim().is_empty() {
+        if pane.session_id.as_str().trim().is_empty() {
             return refused(format!("pane {id} names no session"));
         }
         let (PANE_STATUS_SPAWNING | PANE_STATUS_READY | PANE_STATUS_FAILED) = &pane.status[..]

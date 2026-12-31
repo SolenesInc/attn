@@ -391,8 +391,8 @@ pub(crate) fn fix(state: &mut State, fix: AutomationRunFix, tx: &mut Tx) {
     );
 }
 
-pub(crate) fn open_run(state: &mut State, session: &str, tx: &mut Tx) {
-    if state.facts.sessions.iter().any(|s| s.id == session) {
+pub(crate) fn open_run(state: &mut State, session: &attn_protocol::SessionID, tx: &mut Tx) {
+    if state.facts.sessions.iter().any(|s| &s.id == session) {
         crate::sidebar::open_agent(state, session, tx);
     } else {
         crate::ledger::resume_session(state, session, tx);

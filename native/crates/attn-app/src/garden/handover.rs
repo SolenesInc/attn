@@ -333,14 +333,14 @@ fn keyed(spot: &Spot, state: &mut State, ev: &KeyEvent, sends: Sends, tx: &mut T
     )
 }
 
-pub(super) fn source_session(state: &State) -> Option<String> {
+pub(super) fn source_session(state: &State) -> Option<attn_protocol::SessionID> {
     let holder = state.window.keyboard.as_ref()?;
     let desktop = state
         .facts
         .desktops
         .iter()
         .find(|d| d.id == holder.desktop)?;
-    crate::desktop::session_of_leaf(desktop, &holder.pane)
+    crate::desktop::session_of_leaf(desktop, &holder.pane).map(attn_protocol::SessionID::new)
 }
 
 fn hand_over(spot: &Spot, state: &mut State, tx: &mut Tx) {

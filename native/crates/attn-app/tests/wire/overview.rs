@@ -18,7 +18,7 @@ const THREE: &str = "work/desktop_3";
 
 fn session(id: &str, state: &str) -> Session {
     Session {
-        id: format!("s-{id}"),
+        id: attn_protocol::SessionID::new(format!("s-{id}")),
         label: format!("Agent {id}"),
         directory: format!("/work/{id}").into(),
         profile_id: "work".into(),
@@ -57,7 +57,7 @@ fn desktop(slot: u32, active: &str, tree: Option<Value>) -> Desktop {
             .map(|pane| DesktopPane {
                 desktop_id: id.clone(),
                 runtime_id: attn_protocol::TerminalID::new(format!("r-{pane}")),
-                session_id: format!("s-{pane}"),
+                session_id: attn_protocol::SessionID::new(format!("s-{pane}")),
                 title: format!("Agent {pane}"),
                 kind: attn_protocol::LayoutPaneKind::Agent,
                 pane_id: pane,
@@ -460,7 +460,7 @@ fn return_and_a_press_land_on_the_tile_and_close() {
     for (name, on, leaf, land) in landings {
         let mut state = initial(three_desktops());
         for session in state.sessions.iter_mut().flatten() {
-            if session.id == "s-d" {
+            if session.id.as_str() == "s-d" {
                 session.state = attn_protocol::SessionState::WaitingInput;
                 state.asks = Some(vec![question("s-d")]);
             }

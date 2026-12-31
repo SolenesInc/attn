@@ -353,15 +353,19 @@ fn snoozed(cmd: &Command, result: &SessionSnoozeResult) -> Result<(), Stop> {
                 eprintln!(
                     "session {} {}: {error}",
                     cmd.name,
-                    short(&outcome.session_id)
+                    short(outcome.session_id.as_str())
                 );
                 failed = true;
             }
             (None, Some(until)) => {
-                let _ = writeln!(out, "{} snoozed until {until}", short(&outcome.session_id));
+                let _ = writeln!(
+                    out,
+                    "{} snoozed until {until}",
+                    short(outcome.session_id.as_str())
+                );
             }
             (None, None) => {
-                let _ = writeln!(out, "{} unsnoozed", short(&outcome.session_id));
+                let _ = writeln!(out, "{} unsnoozed", short(outcome.session_id.as_str()));
             }
         }
     }
@@ -375,7 +379,7 @@ fn trimmed(value: Option<&str>) -> Option<&str> {
 
 fn closer(entry: &SessionLedgerEntry) -> Cow<'_, str> {
     match entry.closed_by.as_deref().unwrap_or("") {
-        by if by == entry.id => Cow::Borrowed("itself"),
+        by if by == entry.id.as_str() => Cow::Borrowed("itself"),
         by => short(by),
     }
 }
@@ -437,7 +441,7 @@ fn list(parsed: &Parsed, result: &SessionListResult) -> String {
         let _ = write!(
             table,
             "{}\t{}\t{}\t{}\t{}\t{}\t",
-            short(&entry.id),
+            short(entry.id.as_str()),
             entry.agent,
             ledger_state(entry),
             or_dash(entry.turn_snoozed_until.as_deref().unwrap_or("")),
@@ -468,7 +472,11 @@ fn list(parsed: &Parsed, result: &SessionListResult) -> String {
     let mut out = tabwriter::format(&table);
     for entry in &result.entries {
         if let Some(reason) = trimmed(entry.close_reason.as_deref()) {
-            let _ = write!(out, "\n{} closed because: {reason}\n", short(&entry.id));
+            let _ = write!(
+                out,
+                "\n{} closed because: {reason}\n",
+                short(entry.id.as_str())
+            );
         }
     }
     if result.omitted > 0 {
@@ -499,7 +507,7 @@ fn tree(parsed: &Parsed, profiles: &[SessionTreeProfile]) -> String {
                 table,
                 "{}{}  {}\t{}\t{}\t{}\t{}",
                 row.prefix,
-                short(&row.session_id),
+                short(row.session_id.as_str()),
                 row.label,
                 row.agent,
                 row.state,
@@ -547,7 +555,7 @@ fn ledger_profile(entry: &SessionLedgerEntry) -> String {
 fn show(result: &SessionShowResult) -> String {
     let entry = &result.entry;
     let mut out = String::new();
-    let _ = writeln!(out, "{}  {}", short(&entry.id), entry.label);
+    let _ = writeln!(out, "{}  {}", short(entry.id.as_str()), entry.label);
     let _ = writeln!(out, "agent      {}", entry.agent);
     let _ = writeln!(out, "state      {}", ledger_state(entry));
     if entry.priority == Some(true) {
@@ -591,7 +599,7 @@ fn show(result: &SessionShowResult) -> String {
         }
     }
     if let Some(reopen) = &result.reopen {
-        verdict(&mut out, &short(&entry.id), reopen);
+        verdict(&mut out, &short(entry.id.as_str()), reopen);
     }
     out
 }
@@ -648,7 +656,12 @@ fn waited(result: &SessionWaitResult) -> String {
         } else {
             ""
         };
-        let _ = writeln!(out, "{}  {label}  {}{ask}", short(&entry.id), entry.state);
+        let _ = writeln!(
+            out,
+            "{}  {label}  {}{ask}",
+            short(entry.id.as_str()),
+            entry.state
+        );
     }
     if result.timed_out {
         out.push_str("nothing changed before the timeout\n");
@@ -660,7 +673,7 @@ fn reopened(result: &SessionReopenResult) -> String {
     if result.already_running == Some(true) {
         return format!(
             "{} is already running in profile {}\n",
-            short(&result.session_id),
+            short(result.session_id.as_str()),
             result.profile_id
         );
     }
@@ -671,7 +684,7 @@ fn reopened(result: &SessionReopenResult) -> String {
     let _ = writeln!(
         out,
         "{} reopened in {} (profile {}, last or current desktop, {})",
-        short(&result.session_id),
+        short(result.session_id.as_str()),
         result.directory,
         result.profile_id,
         result.action

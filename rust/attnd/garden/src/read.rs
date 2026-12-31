@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use attn_garden::garden::{Bed, HarvestCondition, Seed, effective_bed_id, ready};
-use attn_protocol::{SeedEdge, SeedHarvestCondition, SeedRow, SeedVar};
+use attn_protocol::{SeedEdge, SeedHarvestCondition, SeedRow, SeedVar, SessionID};
 use attn_rt::golang;
 
 use crate::prelude::*;
@@ -146,7 +146,7 @@ impl Daemon {
             harvest_when: harvest_condition_view(&read.parties, seed.harvest_when.as_ref()),
             hidden_closed_children: hidden,
             id: seed.id.clone(),
-            last_execution_id: shown(seed.last_execution_id.trim()),
+            last_execution_id: shown(seed.last_execution_id.as_str().trim()).map(SessionID::new),
             planter: read.parties.actor(seed.planter.as_ref()),
             plot_progress,
             profile_id: seed.profile_id.clone(),

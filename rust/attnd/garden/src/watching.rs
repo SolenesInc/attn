@@ -52,7 +52,7 @@ impl Daemon {
         seed: &str,
         watching: bool,
     ) -> Result<SeedWatchResult> {
-        let watcher = self.party_of_session(session).await;
+        let watcher = self.party_of_session(session.as_str()).await;
         if watching
             && let Some(member) = watcher.as_member()
             && let Some(retired) = self.retired_member_refusal(member).await
@@ -74,7 +74,7 @@ impl Daemon {
                 ))
             })?;
         }
-        let watching_via = self.watch_coverage(session, seed).await?;
+        let watching_via = self.watch_coverage(session.as_str(), seed).await?;
         Ok(SeedWatchResult {
             changed,
             seed_id: seed.into(),

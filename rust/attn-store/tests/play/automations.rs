@@ -66,7 +66,7 @@ fn reservation(given: &mut Given<'_>) -> AutomationRunReservation {
         run_id: ids.run_id,
         occurrence_id: ids.occurrence_id,
         seed_id: ids.seed_id,
-        session_id: ids.session_id,
+        session_id: attn_protocol::SessionID::new(ids.session_id),
     }
 }
 
@@ -274,15 +274,19 @@ pub async fn answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
             released.and_then(told)
         }
         "AutomationSessionAwaitsRotatedSeed" => {
-            let (id, seed, session, previous) =
-                (given.take(), given.text(), given.text(), given.text());
+            let (id, seed, session, previous) = (
+                given.take(),
+                given.text(),
+                attn_protocol::SessionID::new(given.text()),
+                attn_protocol::SessionID::new(given.text()),
+            );
             let awaits = store
                 .automation_session_awaits_rotated_seed(id, &seed, &session, &previous)
                 .await;
             awaits.and_then(told)
         }
         "AutomationSessionHasContinuityBinding" => {
-            let session = given.text();
+            let session = attn_protocol::SessionID::new(given.text());
             let has = store.automation_session_has_continuity_binding(&session);
             has.await.and_then(told)
         }
@@ -455,7 +459,9 @@ pub async fn answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
         ),
         "GetLatestAutomationProvenanceRecordForSession" => one(
             store
-                .latest_automation_provenance_record_for_session(&given.text())
+                .latest_automation_provenance_record_for_session(&attn_protocol::SessionID::new(
+                    given.text(),
+                ))
                 .await,
             record,
         ),
@@ -554,7 +560,11 @@ pub async fn answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
             done.and_then(told)
         }
         "RoutineChats" => listed(store.routine_chats().await, |c| chat(&c)),
-        "RoutineChatOfSession" => found_chat(store.routine_chat_of_session(&given.text()).await),
+        "RoutineChatOfSession" => found_chat(
+            store
+                .routine_chat_of_session(&attn_protocol::SessionID::new(given.text()))
+                .await,
+        ),
         "RoutineChatOf" => found_chat(store.routine_chat_of(given.take()).await),
         "ListRoutines" => listed(store.routines(&given.text()).await, definition),
         "ListRoutineRuns" => {
@@ -562,7 +572,11 @@ pub async fn answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
             runs(store.routine_runs(id, limit).await)
         }
         "SetAutomationRunSession" => {
-            let (id, session, now) = (given.text(), given.text(), at(given));
+            let (id, session, now) = (
+                given.text(),
+                attn_protocol::SessionID::new(given.text()),
+                at(given),
+            );
             let done = store.set_automation_run_session(&id, &session, now).await;
             done.and_then(told)
         }

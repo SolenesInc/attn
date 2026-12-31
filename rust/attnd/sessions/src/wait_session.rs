@@ -19,10 +19,10 @@ pub fn register(f: &mut Features) {
     f.commands.app(
         Daemon::wait_session_of_app,
         |d: &Daemon, m: &WaitSessionMessage| {
-            Way::InOrderBeside(d.session_order(m.session_id.trim()))
+            Way::InOrderBeside(d.session_order(m.session_id.as_str().trim()))
         },
         within_profile(|d: &Daemon, profile, m: &WaitSessionMessage| {
-            Box::pin(d.require_session_in_profile(profile, &m.session_id))
+            Box::pin(d.require_session_in_profile(profile, m.session_id.as_str()))
         }),
         Recovery::Refused,
         Rules {
@@ -37,7 +37,7 @@ pub fn register(f: &mut Features) {
 #[methods]
 impl Daemon {
     async fn wait_session_of_app(self: Arc<Self>, from: From<Self>, m: WaitSessionMessage) {
-        let asked = self.wait_session(m.session_id.trim(), &m).await;
+        let asked = self.wait_session(m.session_id.as_str().trim(), &m).await;
         let refusal = asked.err().map(|err| err.to_string());
         if let Some(refusal) = &refusal {
             self.logf(&format!("wait request rejected: {refusal}"));

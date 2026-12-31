@@ -132,7 +132,12 @@ fn world_with(
         .map(|(at, s)| {
             let id = format!("d{at}");
             let p = format!("p{at}");
-            desktop(&id, &format!("a{at}"), "One", vec![pane(&id, &p, &s.id)])
+            desktop(
+                &id,
+                &format!("a{at}"),
+                "One",
+                vec![pane(&id, &p, s.id.as_str())],
+            )
         })
         .collect();
     let world = World::start(ledger_daemon(state(sessions, desktops), vec![]));
@@ -792,7 +797,7 @@ fn switching_profiles_clears_recovery_previews_and_filters_live_sessions_by_prof
     let personal_id = "22222222-2222-2222-2222-222222222222";
     let remote_id = "33333333-3333-3333-3333-333333333333";
     let work_session = Session {
-        id: work_id.into(),
+        id: attn_protocol::SessionID::new(work_id),
         label: "Work Agent".into(),
         agent: "claude".into(),
         state: attn_protocol::SessionState::Working,
@@ -801,7 +806,7 @@ fn switching_profiles_clears_recovery_previews_and_filters_live_sessions_by_prof
         ..Session::default()
     };
     let personal_session = Session {
-        id: personal_id.into(),
+        id: attn_protocol::SessionID::new(personal_id),
         label: "Personal Secret".into(),
         agent: "claude".into(),
         state: attn_protocol::SessionState::Working,
@@ -810,7 +815,7 @@ fn switching_profiles_clears_recovery_previews_and_filters_live_sessions_by_prof
         ..Session::default()
     };
     let remote_session = Session {
-        id: remote_id.into(),
+        id: attn_protocol::SessionID::new(remote_id),
         label: "Remote Box".into(),
         agent: "claude".into(),
         state: attn_protocol::SessionState::Working,

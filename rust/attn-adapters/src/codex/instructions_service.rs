@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use attn_protocol::{EvidenceExcerpt, SessionInstructionsResult};
+use attn_protocol::{EvidenceExcerpt, SessionID, SessionInstructionsResult};
 use attn_rt::gojson;
 use attn_rt::golang::text::to_lower;
 use attn_transcript::prompts::render_text;
@@ -106,7 +106,7 @@ pub fn result_from_candidate(
     SessionInstructionsResult {
         answer: safe_answer(&answer.answer),
         evidence: evidence.collect(),
-        session_id: source.session.into(),
+        session_id: SessionID::new(source.session),
         transcript_path: source.path.into(),
         transcript_fingerprint: source.fingerprint.into(),
         model: MODEL.into(),

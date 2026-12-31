@@ -112,7 +112,7 @@ impl Parties {
             r#ref: PartyRef::new(r#ref),
             session_id: open
                 .filter(|session| session.claim == Claim::Held)
-                .map(|_| id.into()),
+                .map(|_| attn_protocol::SessionID::new(id)),
         }
     }
 

@@ -272,7 +272,7 @@ impl ConvertedWorkspaces {
         self.manifest.dropped_panes.push(migration::DroppedPane {
             workspace_id: marshaled(&ws.id),
             pane_id: pane_id.to_string(),
-            session_id: marshaled(session_id),
+            session_id: attn_protocol::SessionID::new(marshaled(session_id)),
             reason: reason.to_string(),
         });
     }
@@ -377,7 +377,7 @@ fn convert_legacy_workspaces(
             .manifest
             .dropped_placements
             .push(migration::DroppedPlacement {
-                session_id: marshaled(&candidate.session_id),
+                session_id: attn_protocol::SessionID::new(marshaled(&candidate.session_id)),
                 workspace_id: marshaled(&workspace.id),
                 pane_id: candidate.pane_id.clone(),
                 kept_workspace_id: marshaled(&input.workspaces[winner.workspace].id),
@@ -527,7 +527,7 @@ fn legacy_desktop_pane(
         pane_id: pane_id.to_string(),
         desktop_id: desktop_id.to_string(),
         kind: profiles::PANE_KIND_AGENT.to_string(),
-        session_id: marshaled(&text.session_id),
+        session_id: attn_protocol::SessionID::new(marshaled(&text.session_id)),
         runtime_id: marshaled(&text.runtime_id),
         title: marshaled(&text.title),
         status: status.to_string(),

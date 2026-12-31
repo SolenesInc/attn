@@ -832,7 +832,9 @@ impl Conn {
         let chat = &self.chat;
         let events = chat.host().events();
         for (at, call) in step.model_calls {
-            events.model_called(&chat.id, at_millis(at), call).await;
+            events
+                .model_called(chat.id.as_str(), at_millis(at), call)
+                .await;
         }
         if let Some(question) = &step.asked {
             chat.beside.sent(question, self.agent.id());
@@ -876,7 +878,7 @@ impl Conn {
             chat.compaction(true).await;
         }
         for compacted in step.compacted {
-            events.compaction(&chat.id, compacted).await;
+            events.compaction(chat.id.as_str(), compacted).await;
         }
         self.wake = step.wake;
         if stops {

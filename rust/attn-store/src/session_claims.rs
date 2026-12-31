@@ -41,7 +41,7 @@ fn open_claim(row: &Row) -> rusqlite::Result<SessionClaim> {
     let id: String = row.get(0)?;
     Ok(SessionClaim {
         label: labels.shown(&id, &row.get::<String>(6)?, &row.get::<String>(5)?),
-        id,
+        id: SessionID::new(id),
         kind: attn_protocol::SessionKind::from_wire(row.get::<String>(1)?),
         state: attn_protocol::SessionState::from_wire(row.get::<String>(2)?),
         open: true,
@@ -99,7 +99,7 @@ impl Store {
                     }
                 }
             }
-            let reserved: Vec<SessionID> = files.home().column(
+            let reserved: Vec<SessionID> = files.home().scalar_column(
                 "SELECT DISTINCT session_id FROM delegation_operations WHERE session_id != '' AND state IN ('accepted', 'preparing')",
                 [],
             )?;

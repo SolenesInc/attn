@@ -507,7 +507,7 @@ impl World {
     ) -> String {
         let spawned = self.try_spawn(app, harness, cwd, with);
         assert!(spawned.success, "spawn {harness}: {:?}", spawned.error);
-        spawned.id
+        spawned.id.into_inner()
     }
 
     pub fn try_spawn(
@@ -519,7 +519,7 @@ impl World {
     ) -> SpawnResultMessage {
         fs::create_dir_all(cwd).unwrap();
         let mut spawn = SpawnSessionMessage {
-            id: Uuid::new_v4().to_string(),
+            id: attn_protocol::SessionID::new(Uuid::new_v4().to_string()),
             agent: harness.into(),
             cwd: cwd.to_str().unwrap().into(),
             profile_id: app.selected_profile(),
@@ -566,7 +566,7 @@ impl World {
     /// The terminal that shows the session, as an app that connects now sees it.
     pub fn terminal(&self, session: &str) -> String {
         let mut sessions = self.client().query().into_iter();
-        let profile = sessions.find(|listed| listed.id == session);
+        let profile = sessions.find(|listed| listed.id.as_str() == session);
         let profile = profile.map(|listed: Session| listed.profile_id);
         let app = self.connect(profile.filter(|profile| !profile.is_empty()), None);
         let terminal = app.terminal(session);

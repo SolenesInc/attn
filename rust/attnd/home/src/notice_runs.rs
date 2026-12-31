@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use attn_protocol::{NoticeRun, NoticeRunReportMessage};
+use attn_protocol::{NoticeRun, NoticeRunReportMessage, SessionID};
 use attn_rt::receive::PartError;
 use attn_rt::{CancelCtx, pausepoint};
 use attn_store::model_call_time;
@@ -32,7 +32,7 @@ impl Daemon {
         let tokens = props.tokens.as_ref();
         let run = NoticeRun {
             ended_at: model_call_time(ended_at.unwrap_or_else(|| self.clock.wall())),
-            session_id: session.into(),
+            session_id: SessionID::new(session),
             tokens_in: tokens.map(|used| used.input + used.cache_read + used.cache_write),
             tokens_out: tokens.map(|used| used.output),
             usd: props.usd,

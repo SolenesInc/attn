@@ -758,7 +758,11 @@ const DETAILS_W: f32 = 400.0;
 const IN_BROWSER_TILE: &str = "mod+shift+enter";
 
 pub(crate) fn popover(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
-    let session = state.facts.sessions.iter().find(|s| s.id == pop.session)?;
+    let session = state
+        .facts
+        .sessions
+        .iter()
+        .find(|s| s.id.as_str() == pop.session)?;
     let all = pull_requests(session);
     let picked = state
         .window

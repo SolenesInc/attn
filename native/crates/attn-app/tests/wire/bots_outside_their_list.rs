@@ -52,7 +52,7 @@ fn bots_and_agents_in(tree: Value) -> World {
         tree_json: tree.to_string(),
         active_pane_id: "scout".into(),
         panes: (sessions.iter())
-            .map(|s| pane("work/desktop_1", &s.id, &s.id))
+            .map(|s| pane("work/desktop_1", s.id.as_str(), s.id.as_str()))
             .collect(),
         revision: 1,
         ..Desktop::default()

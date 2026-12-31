@@ -23,7 +23,9 @@ use attnd_state::sessions::fork_offer::ForkOffers;
 #[methods]
 impl ForkOffers {
     pub fn offer(&self, fork: &str, original: &str) {
-        self.0.lock().insert(fork.into(), original.into());
+        self.0
+            .lock()
+            .insert(SessionID::new(fork), SessionID::new(original));
     }
 
     pub fn of(&self, fork: &str) -> Option<SessionID> {
@@ -41,13 +43,15 @@ pub fn register(f: &mut Features) {
         f,
         Daemon::fork_offer_open,
         Served,
-        |d, profile, m: ForkOfferOpenMessage| d.require_session_in_profile(profile, &m.session_id)
+        |d, profile, m: ForkOfferOpenMessage| {
+            d.require_session_in_profile(profile, m.session_id.as_str())
+        }
     );
     f.commands.app(
         Daemon::fork_offer_dismiss,
         Holds,
         within_profile(|d: &Daemon, profile, m: &ForkOfferDismissMessage| {
-            Box::pin(d.require_session_in_profile(profile, &m.session_id))
+            Box::pin(d.require_session_in_profile(profile, m.session_id.as_str()))
         }),
         Recovery::Served,
         Rules::default(),
@@ -57,7 +61,7 @@ pub fn register(f: &mut Features) {
 #[methods]
 impl Daemon {
     pub fn decorate_session_fork_offer(&self, session: &mut Session) {
-        session.fork_offer = self.sessions.fork_offers.of(&session.id);
+        session.fork_offer = self.sessions.fork_offers.of(session.id.as_str());
     }
 
     pub async fn end_fork_offer(&self, fork: &str) {
@@ -70,11 +74,11 @@ impl Daemon {
     }
 
     async fn fork_offer_dismiss(self: Arc<Self>, _: From<Self>, m: ForkOfferDismissMessage) {
-        self.end_fork_offer(m.session_id.trim()).await;
+        self.end_fork_offer(m.session_id.as_str().trim()).await;
     }
 
     async fn fork_offer_open(self: Arc<Self>, from: From<Self>, m: ForkOfferOpenMessage) {
-        let open = self.open_fork_original(&from.client, m.session_id.trim());
+        let open = self.open_fork_original(&from.client, m.session_id.as_str().trim());
         self.run_profile_action(&from.client, &m.cmd, &m.request_id, open)
             .await;
     }
@@ -96,11 +100,15 @@ impl Daemon {
             return Ok(ProfileActionOutcome::default());
         };
         let beside = self.placement_beside(fork).await;
-        if store.session(&original).await.is_some() {
-            let shown = self.show_session(client, &original, beside).await?;
+        if store.session(original.as_str()).await.is_some() {
+            let shown = self.show_session(client, original.as_str(), beside).await?;
             return Ok(self.ending_offer(fork, shown).await);
         }
-        if store.session_ledger_entry(&original).await.is_none() {
+        if store
+            .session_ledger_entry(original.as_str())
+            .await
+            .is_none()
+        {
             self.end_fork_offer(fork).await;
             return Err(StoreError::new(format!(
                 "open the original of {fork}: the session it was forked from is gone"
@@ -111,7 +119,7 @@ impl Daemon {
             let beside = beside.map(LaunchPlacement::focused_beside);
             let reopened = d
                 .reopen_session(
-                    &original,
+                    original.as_str(),
                     &attn_protocol::SessionReopenAction::Reopen,
                     beside,
                 )
@@ -120,7 +128,7 @@ impl Daemon {
                 let failed = format!("reopen {original}, which {fork} was forked from: {err}");
                 StoreError::of(kind_behind(&*err), failed)
             })?;
-            let shown = d.show_session(&client, &original, None).await?;
+            let shown = d.show_session(&client, original.as_str(), None).await?;
             Ok(d.ending_offer(&fork, shown).await)
         };
         Ok(ProfileActionOutcome {

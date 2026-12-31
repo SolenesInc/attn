@@ -479,7 +479,7 @@ impl Daemon {
             let session = self
                 .store
                 .across_profiles("pull request refresh checks active session state across profiles")
-                .session(id)
+                .session(id.as_str())
                 .await;
             if session.is_some_and(|session| session.state != SessionState::Recoverable) {
                 active.insert(id.clone());
@@ -704,7 +704,10 @@ impl Daemon {
                     .map_err(|err| err.to_string())
             }
             None => {
-                let profile = self.store.session_profile_id(&watch.session_id).await;
+                let profile = self
+                    .store
+                    .session_profile_id(watch.session_id.as_str())
+                    .await;
                 profile.map_err(|err| err.to_string())
             }
         }

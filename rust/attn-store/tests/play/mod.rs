@@ -365,14 +365,18 @@ impl World {
             ),
             "SnoozedSessions" => {
                 let snoozed = store.snoozed_sessions().await.into_iter();
-                Ok(snoozed.map(|(id, at)| (id, time(Some(at)))).collect())
+                Ok(snoozed
+                    .map(|(id, at)| (id.into_inner(), time(Some(at))))
+                    .collect())
             }
             "SessionCost" => Ok(totals(store.session_cost(&given.text()).await?)),
             "SessionCostCheckpoint" => told(store.session_cost_checkpoint(&given.text()).await?),
             "SessionMainLoopModel" => told(store.session_main_loop_model(&given.text()).await?),
             "SessionCostUsages" => {
                 let usages = store.session_cost_usages(given.take()).await?;
-                let usages = usages.into_iter().map(|(id, usage)| (id, totals(usage)));
+                let usages = usages
+                    .into_iter()
+                    .map(|(id, usage)| (id.into_inner(), totals(usage)));
                 Ok(usages.collect())
             }
             "ApplySessionCostSnapshot" => {

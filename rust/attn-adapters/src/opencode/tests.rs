@@ -190,7 +190,7 @@ struct Stage {
 
 fn session(id: &str, profile: &str, state: &str) -> Session {
     Session {
-        id: id.into(),
+        id: attn_harness::harness::SessionID::new(id),
         profile_id: profile.into(),
         agent: ID.into(),
         state: attn_protocol::SessionState::from_wire(state),
@@ -205,9 +205,12 @@ fn stage(state: &str) -> Stage {
     *sessions.lifetime.lock() = Some((ID.into(), Kind::Terminal, Lifetime::InServer));
     *sessions.all.lock() = vec![session("sess_1", "prof1", state)];
     let root = "ses_root".to_string();
-    let holder = (("prof1".into(), root.clone()), "sess_1".into());
+    let holder = (
+        ("prof1".into(), root.clone()),
+        attn_harness::harness::SessionID::new("sess_1"),
+    );
     sessions.holders.lock().extend([holder]);
-    let conversation = ("sess_1".into(), root);
+    let conversation = (attn_harness::harness::SessionID::new("sess_1"), root);
     sessions.conversations.lock().extend([conversation]);
     let on = ("opencode_terminal_enabled".into(), "true".into());
     host.settings.lock().extend([on]);
@@ -265,7 +268,7 @@ impl Stage {
     fn compacting(&self, conversation: &str, session: &str, input: &str) {
         let pending = PendingCompaction {
             profile: "prof1".into(),
-            session: session.into(),
+            session: attn_harness::harness::SessionID::new(session),
             input: input.into(),
         };
         self.opencode.0.compacting(conversation, pending);
@@ -276,7 +279,11 @@ impl Stage {
             profile: "prof1".into(),
             lifetime: Some(Lifetime::InServer),
             conversation: "ses_root".into(),
-            ..SessionFacts::new("sess_1", ID, Kind::Terminal)
+            ..SessionFacts::new(
+                attn_harness::harness::SessionID::new("sess_1"),
+                ID,
+                Kind::Terminal,
+            )
         })
     }
 }
@@ -509,7 +516,12 @@ async fn a_follower_of_a_replaced_server_says_nothing_of_the_next_one() {
 #[tokio::test]
 async fn a_server_of_another_binary_is_replaced_when_only_sessions_elsewhere_use_it() {
     let stage = stage(STATE_IDLE);
-    stage.host.sessions.remote.lock().insert("sess_1".into());
+    stage
+        .host
+        .sessions
+        .remote
+        .lock()
+        .insert(attn_harness::harness::SessionID::new("sess_1"));
     let empty = &[("GET /api/session", r#"{"data":[]}"#)];
     let old = StandIn::says(empty).await;
     let new = StandIn::says(&[
@@ -771,13 +783,16 @@ async fn a_server_that_went_with_the_daemon_ends_the_turns_that_no_terminal_show
     ];
     let sessions = &stage.host.sessions;
     sessions.all.lock().extend(more);
-    sessions.remote.lock().insert("sess_remote".into());
+    sessions
+        .remote
+        .lock()
+        .insert(attn_harness::harness::SessionID::new("sess_remote"));
     let r = &stage.opencode.0;
     r.open_view("term_1", "prof1", "", "launch1").await.unwrap();
     stage.host.terminals.put("term_1", true, 0);
     let showing = (
         attn_harness::harness::TerminalID::new("term_1"),
-        "sess_shown".into(),
+        attn_harness::harness::SessionID::new("sess_shown"),
     );
     sessions.showing.lock().extend([showing]);
     r.server_missing(&stage.ctx, "prof1").await;
@@ -809,7 +824,7 @@ async fn a_compaction_that_begins_as_a_turn_ends_is_not_the_one_that_was_lost() 
         if compaction.result == CompactionResult::Ready {
             let pending = PendingCompaction {
                 profile: "prof1".into(),
-                session: session.into(),
+                session: attn_harness::harness::SessionID::new(session),
                 input: "cmp_new".into(),
             };
             r.compacting("ses_root", pending);
@@ -855,7 +870,10 @@ async fn a_tool_call_is_of_the_session_that_holds_the_conversation_or_its_parent
     .await;
     stage.attach("work", &server, "opencode").await;
     let holds = |session: &str| {
-        let holder = (("work".into(), "root".into()), session.into());
+        let holder = (
+            ("work".into(), "root".into()),
+            attn_harness::harness::SessionID::new(session),
+        );
         stage.host.sessions.holders.lock().extend([holder]);
     };
     let check = async |conversation: &str, want: &str| {
@@ -863,7 +881,7 @@ async fn a_tool_call_is_of_the_session_that_holds_the_conversation_or_its_parent
         let subject = tool_subject("work");
         let meta = RawJson::new(meta);
         let called = stage.opencode.identify_call(&subject, &meta).await;
-        assert_eq!((&called.session[..], called.refusal), (want, None));
+        assert_eq!((called.session.as_str(), called.refusal), (want, None));
         let caller = ServerCaller {
             variable: CONVERSATION_ENV.into(),
             scope: "work".into(),
@@ -873,7 +891,7 @@ async fn a_tool_call_is_of_the_session_that_holds_the_conversation_or_its_parent
             .opencode
             .resolve_caller(caller.terminal().as_str())
             .await;
-        assert_eq!(resolved.unwrap().session, want);
+        assert_eq!(resolved.unwrap().session.as_str(), want);
     };
     holds("session");
     check("root", "session").await;
@@ -976,7 +994,7 @@ async fn a_server_that_exits_takes_its_terminals_to_a_new_one() {
     stage.host.terminals.put("term_1", true, 0);
     let shown = (
         attn_harness::harness::TerminalID::new("term_1"),
-        "sess_1".into(),
+        attn_harness::harness::SessionID::new("sess_1"),
     );
     stage.host.sessions.showing.lock().extend([shown]);
     stage
@@ -1010,7 +1028,7 @@ async fn a_daemon_that_comes_back_takes_up_the_views_of_the_one_before() {
     stage.host.terminals.put("term_1", true, 0);
     let shown = (
         attn_harness::harness::TerminalID::new("term_1"),
-        "sess_1".into(),
+        attn_harness::harness::SessionID::new("sess_1"),
     );
     stage.host.sessions.showing.lock().extend([shown]);
     let before = &stage.opencode;

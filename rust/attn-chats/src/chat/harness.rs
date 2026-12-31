@@ -236,7 +236,7 @@ impl Harness {
     pub fn plan(&self, req: &LaunchRequest) -> Planned {
         Planned {
             lifetime: Lifetime::InServer,
-            conversation: LaunchConversation::is(req.session.clone()),
+            conversation: LaunchConversation::is(req.session.as_str()),
         }
     }
 
@@ -245,7 +245,7 @@ impl Harness {
         if off.is_err() && !req.keeps_failed_start {
             return off;
         }
-        let chat = self.lookup_launch_chat(ctx, &req.session).await?;
+        let chat = self.lookup_launch_chat(ctx, req.session.as_str()).await?;
         self.launch_chat_process(ctx, &chat, req, off).await
     }
 
@@ -266,7 +266,7 @@ impl Harness {
     ) -> Result<(), Error> {
         let sessions = self.host().sessions();
         sessions
-            .begin_launch(&req.session, "", chat.epoch(), "")
+            .begin_launch(req.session.as_str(), "", chat.epoch(), "")
             .await;
         chat.init_desired(&req).await?;
         if off.is_ok() && self.connections().is_some() {
@@ -316,7 +316,7 @@ impl Harness {
             return Ok(chat.clone());
         }
         let chat = self.open_chat_handle(session).await?;
-        chats.insert(session.into(), chat.clone());
+        chats.insert(attn_protocol::SessionID::new(session), chat.clone());
         Ok(chat)
     }
 
@@ -326,7 +326,7 @@ impl Harness {
         let rested = log.last_end().await?;
         Ok(Arc::new(Chat {
             h: self.clone(),
-            id: session.into(),
+            id: attn_protocol::SessionID::new(session),
             log,
             store,
             state: Mutex::default(),
@@ -359,7 +359,7 @@ impl Harness {
 
     pub async fn held_chat(&self, session: &str) -> Result<Arc<Chat>, Error> {
         if session.is_empty() {
-            return Err(NoChat(session.into()).into());
+            return Err(NoChat(attn_protocol::SessionID::new(session)).into());
         }
         self.off().await?;
         self.asked(session).await
@@ -374,13 +374,13 @@ impl Harness {
     pub(super) fn conversation(&self, session: &str) -> Box<dyn Conversation> {
         Box::new(ChatConversation {
             h: self.clone(),
-            session: session.into(),
+            session: attn_protocol::SessionID::new(session),
         })
     }
 
     pub async fn end(&self, ending: Ending) {
         let session = &ending.session;
-        let chat = match self.asked(session).await {
+        let chat = match self.asked(session.as_str()).await {
             Ok(chat) => chat,
             Err(err) => {
                 let line = format!("{}: end chat {session}: {err}", self.id());
@@ -401,11 +401,11 @@ impl Harness {
         for session in sessions.list().await {
             if session.agent != *self.id()
                 || session.kind != attn_protocol::SessionKind::Chat
-                || sessions.remote(&session.id).await
+                || sessions.remote(session.id.as_str()).await
             {
                 continue;
             }
-            if let Err(err) = self.recover_chat(ctx, &session.id).await {
+            if let Err(err) = self.recover_chat(ctx, session.id.as_str()).await {
                 let line = format!("{}: recover chat {}: {err}", self.id(), session.id);
                 self.host().logf(&line);
             }
@@ -423,7 +423,7 @@ impl Harness {
             ..TurnEvent::default()
         };
         let host = self.host();
-        let from = Reporter::Session(session.into());
+        let from = Reporter::Session(attn_protocol::SessionID::new(session));
         host.events().turn(&from, host.clock().wall(), event).await;
     }
 
@@ -765,7 +765,7 @@ impl ChatConversation {
     }
 
     async fn try_deliver(&self, ctx: &CancelCtx, input: Input) -> Result<Custody, Error> {
-        let chat = self.h.held_chat(&self.session).await?;
+        let chat = self.h.held_chat(self.session.as_str()).await?;
         let users = input.voice == Voice::User;
         let the_persons = users && input.ring.is_none();
         let is_client = the_persons && input.from.is_none() && !input.request_id.is_empty();
@@ -925,7 +925,7 @@ impl ChatConversation {
     }
 
     async fn try_compact(&self, ctx: &CancelCtx, input: Input) -> Result<Custody, Error> {
-        let chat = self.h.held_chat(&self.session).await?;
+        let chat = self.h.held_chat(self.session.as_str()).await?;
         let the_persons = input.voice == Voice::User && input.ring.is_none();
         let is_client = the_persons && input.from.is_none() && !input.request_id.is_empty();
         if is_client && let Some(existing) = chat.log.request(&input.request_id).await? {
@@ -1101,7 +1101,7 @@ impl ConversationStore for Harness {
         Box::pin(async move {
             let mut checked = HashMap::new();
             for asked in refs {
-                checked.insert(asked.clone(), self.has_log(&asked.session).await);
+                checked.insert(asked.clone(), self.has_log(asked.session.as_str()).await);
             }
             checked
         })

@@ -11,10 +11,10 @@ use attn_garden::layouttree::{Node, same_column};
 use attn_garden::profiles;
 use attn_garden::profiles::Desktop;
 use attn_protocol::{
-    Session, SpawnSessionMessage, TerminalCloseResult, TerminalEntry, TerminalInputResult,
-    TerminalListResult, TerminalMoveResult, TerminalOpenResult, TerminalReadResult,
-    TerminalReadTextMessage, TerminalRunResult, TerminalText, TerminalWaitBlockMessage,
-    TerminalWaitResult,
+    Session, SessionID, SpawnSessionMessage, TerminalCloseResult, TerminalEntry,
+    TerminalInputResult, TerminalListResult, TerminalMoveResult, TerminalOpenResult,
+    TerminalReadResult, TerminalReadTextMessage, TerminalRunResult, TerminalText,
+    TerminalWaitBlockMessage, TerminalWaitResult,
 };
 use attn_rt::{CancelCtx, CtxError, golang};
 use attn_store::{SessionClose, TerminalOpenCommand};
@@ -210,7 +210,7 @@ impl Daemon {
         let store = self.store.for_profile(&caller.profile_id);
         let mut matches = Vec::new();
         for binding in self.terminals.bindings() {
-            let Some(session) = store.session(&binding.session_id).await else {
+            let Some(session) = store.session(binding.session_id.as_str()).await else {
                 continue;
             };
             let terminal = binding.terminal_id;
@@ -241,7 +241,7 @@ impl Daemon {
         }
         let session = self.terminal_session(caller, named).await?;
         let session = session.ok_or_else(|| refusal("not_found", format!("target rule: terminal {} not found in the caller's profile; `{{attn terminal ls --all}}` lists its terminals", golang::quote(named))))?;
-        let mut terminals = self.terminals.of(&session.id);
+        let mut terminals = self.terminals.of(session.id.as_str());
         if terminals.len() != 1 {
             return Err(refusal(
                 "invalid_input",
@@ -279,7 +279,7 @@ impl Daemon {
         };
         if found.is_none() {
             if let Some(member) = self.crew_member_in(profile, named).await? {
-                return Ok(store.session(&member.binding_session).await);
+                return Ok(store.session(member.binding_session.as_str()).await);
             }
             found = match self.live_session_named(named, profile).await {
                 Err(NotOneSession::SeveralNamed(sessions)) => {
@@ -360,7 +360,7 @@ impl Daemon {
         if target.is_shell() {
             return Ok(());
         }
-        self.require_act_on_session(&caller.id, &target.session, action)
+        self.require_act_on_session(caller.id.as_str(), &target.session, action)
             .await
     }
 
@@ -390,7 +390,7 @@ impl Daemon {
                 if pane.runtime_id.is_empty() {
                     continue;
                 }
-                let Some(session) = store.session(&pane.session_id).await else {
+                let Some(session) = store.session(pane.session_id.as_str()).await else {
                     continue;
                 };
                 let session = self.session_for_broadcast(session).await;
@@ -422,7 +422,7 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let caller = self.terminal_caller(&caller.session).await?;
         let asked = Some(&*a.host).filter(|host| !host.is_empty());
-        let host = self.resolve_caller_host(&caller.id, asked).await?;
+        let host = self.resolve_caller_host(caller.id.as_str(), asked).await?;
         let line = shell_command(&a.command);
         if !line.is_empty() {
             self.require_command_marks(&host).await?;
@@ -471,7 +471,7 @@ impl Daemon {
         } else {
             caller.directory.as_unverified_str().into()
         };
-        let session = Uuid::new_v4().to_string();
+        let session = SessionID::new(Uuid::new_v4().to_string());
         let spawn = SpawnSessionMessage {
             id: session.clone(),
             profile_id: caller.profile_id.clone(),
@@ -489,13 +489,13 @@ impl Daemon {
                 direction: if a.down { "horizontal" } else { "vertical" }.into(),
                 ..LaunchPlacement::default()
             }),
-            parent_session_id: caller.id.clone(),
+            parent_session_id: caller.id.as_str().to_owned(),
             ..SpawnPolicy::default()
         };
         let placed = Box::pin(self.run_spawn_pipeline(spawn, policy, None)).await?;
-        let terminal = self.primary_terminal(&session).await;
+        let terminal = self.primary_terminal(session.as_str()).await;
         if !line.is_empty() && a.wait_for_shell {
-            self.type_first_command(ctx, terminal.as_str(), &session, &line, false)
+            self.type_first_command(ctx, terminal.as_str(), session.as_str(), &line, false)
                 .await?;
         } else if !line.is_empty() {
             let command = TerminalOpenCommand {
@@ -509,9 +509,9 @@ impl Daemon {
                 .record_terminal_open_command(command, self.clock.wall());
             kept.await.map_err(|err| format!("opened terminal {terminal}, but could not keep its command, so nothing will be typed: {err}"))?;
             self.type_opened_command(
-                caller.id,
+                caller.id.into_inner(),
                 terminal.as_str().to_owned(),
-                session.clone(),
+                session.as_str().to_owned(),
                 line,
             );
         }
@@ -536,15 +536,15 @@ impl Daemon {
             if !same_column(&desktop.tree, anchor, &pane.pane_id) {
                 continue;
             }
-            let Some(session) = store.session(&pane.session_id).await else {
+            let Some(session) = store.session(pane.session_id.as_str()).await else {
                 continue;
             };
             let opened =
                 session.agent == SHELL && session.parent_session_id.as_ref() == Some(&caller.id);
-            if !opened || !self.session_live(&session.id).await {
+            if !opened || !self.session_live(session.id.as_str()).await {
                 continue;
             }
-            let at = self.store.session_launched_at(&session.id).await;
+            let at = self.store.session_launched_at(session.id.as_str()).await;
             if newest.as_ref().is_none_or(|(newest, _)| at > *newest) {
                 newest = Some((at, pane.pane_id.clone()));
             }
@@ -757,10 +757,10 @@ impl Daemon {
         let session = &target.session;
         if waited.is_err()
             && ctx.err().is_none()
-            && self.terminals.of(&session.id) == [&*target.terminal]
+            && self.terminals.of(session.id.as_str()) == [&*target.terminal]
         {
             let store = self.store.for_profile(&session.profile_id);
-            if let Some(exit) = store.session_exit(&session.id).await {
+            if let Some(exit) = store.session_exit(session.id.as_str()).await {
                 return Ok(TerminalWaitResult {
                     exited: Some(true),
                     exit_code: Some(exit.code),
@@ -778,7 +778,7 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let caller = self.terminal_caller(&caller.session).await?;
         let named = match &*a.terminal {
-            "" => &*caller.id,
+            "" => caller.id.as_str(),
             named => named,
         };
         let target = self.terminal_target(&caller, named).await?;
@@ -789,7 +789,7 @@ impl Daemon {
         let desktop = self.resolve_desktop_target(&profile, &a.desktop).await?;
         let moved = self
             .store
-            .move_terminal_to_desktop(&terminal, &session.id, &desktop, &session.label)
+            .move_terminal_to_desktop(&terminal, session.id.as_str(), &desktop, &session.label)
             .await?;
         let from = moved.leaf_move.source.id;
         let mut result = TerminalMoveResult {
@@ -825,11 +825,11 @@ impl Daemon {
         self.terminal_act(&caller, &target, &a.desktop, "close")
             .await?;
         let closed = SessionClose {
-            by: Some(Party::session(&caller.id).actor()),
+            by: Some(Party::session(caller.id.as_str()).actor()),
             reason: "shell closed by attn terminal close".into(),
             ..SessionClose::default()
         };
-        let closing = self.begin_session_close(&target.session.id, closed, None);
+        let closing = self.begin_session_close(target.session.id.as_str(), closed, None);
         let teardown = closing.await?;
         let d = self.clone();
         let finish = async move { drop(d.finish_session_close(teardown).await) };

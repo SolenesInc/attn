@@ -1,5 +1,5 @@
 use attn_client::Desktop;
-use attn_protocol::Session;
+use attn_protocol::{Session, SessionID};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Notice};
 
@@ -7,7 +7,7 @@ pub(super) fn notices(
     sessions: &[Session],
     desktops: &[Desktop],
     viewing: &str,
-) -> Vec<(String, String)> {
+) -> Vec<(SessionID, String)> {
     sessions
         .iter()
         .filter_map(|s| {
@@ -27,16 +27,23 @@ pub(super) fn notices(
         .collect()
 }
 
-fn where_open(peer: &str, sessions: &[Session], desktops: &[Desktop], viewing: &str) -> String {
+fn where_open(
+    peer: &SessionID,
+    sessions: &[Session],
+    desktops: &[Desktop],
+    viewing: &str,
+) -> String {
     let named = sessions
         .iter()
-        .find(|s| s.id == peer)
+        .find(|s| &s.id == peer)
         .map(|s| s.label.as_str())
         .filter(|l| !l.is_empty())
         .map_or_else(|| "another terminal".to_owned(), |l| format!("“{l}”"));
-    let home = desktops
-        .iter()
-        .find(|d| d.panes.iter().any(|p| !p.is_chat() && p.session_id == peer));
+    let home = desktops.iter().find(|d| {
+        d.panes
+            .iter()
+            .any(|p| !p.is_chat() && p.session_id == peer.as_str())
+    });
     match home {
         None => named,
         Some(d) if d.id == viewing => format!("{named} on this desktop"),
@@ -47,7 +54,7 @@ fn where_open(peer: &str, sessions: &[Session], desktops: &[Desktop], viewing: &
     }
 }
 
-pub(super) fn notice(session: &str, lead: &str, t: &Tokens) -> Block {
+pub(super) fn notice(session: &SessionID, lead: &str, t: &Tokens) -> Block {
     Notice::warn(
         format!("session.{session}.shared-conversation"),
         format!(

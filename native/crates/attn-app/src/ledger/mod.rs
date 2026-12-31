@@ -8,8 +8,8 @@ use std::collections::HashMap;
 
 use attn_protocol::session_id::short;
 use attn_protocol::{
-    KeptConversationKeepMessage, SessionLedgerEntry, SessionLedgerFacets, SessionListResultMessage,
-    SetSettingMessage,
+    KeptConversationKeepMessage, SessionID, SessionLedgerEntry, SessionLedgerFacets,
+    SessionListResultMessage, SetSettingMessage,
 };
 use rune::{TextEdit, Tx};
 
@@ -73,10 +73,10 @@ pub struct Ledger {
     epoch: u64,
     seen_closes: u64,
     priced_with: String,
-    pub selected: Option<String>,
-    pub menu: Option<String>,
-    attempts: HashMap<String, Attempt>,
-    keep_notes: HashMap<String, Note>,
+    pub selected: Option<SessionID>,
+    pub menu: Option<SessionID>,
+    attempts: HashMap<SessionID, Attempt>,
+    keep_notes: HashMap<SessionID, Note>,
     seen_kept: u64,
     pub legend: bool,
     pub copied: Option<String>,
@@ -217,7 +217,7 @@ fn open_on(
     let mut conversations = conversations::Kept::default();
     conversations.epoch = state.window.ledger.conversations.epoch;
     let query = match &sought {
-        Some(entry) => short(&entry.id).into_owned(),
+        Some(entry) => short(entry.id.as_str()).into_owned(),
         None => query::format(&filters, &named_with),
     };
     state.window.ledger = Ledger {
@@ -679,11 +679,11 @@ pub(crate) fn rows(state: &State) -> Vec<Row<'_>> {
         .iter()
         .filter(|e| query::matches_dir(e.directory.as_unverified_str(), &parsed.dir))
         .filter(|e| {
-            let short = attn_protocol::session_id::short(&e.id);
+            let short = attn_protocol::session_id::short(e.id.as_str());
             query::matches_words(
                 &[
                     &e.label,
-                    &e.id,
+                    e.id.as_str(),
                     &short,
                     &e.agent,
                     e.branch.as_deref().unwrap_or_default(),
@@ -714,7 +714,7 @@ fn row<'a>(state: &State, entry: &'a SessionLedgerEntry) -> Row<'a> {
     if let Some(seed) = crate::garden::seeds(state).iter().find(|s| {
         s.tender
             .as_ref()
-            .is_some_and(|t| t.session_id.as_deref() == Some(entry.id.as_str()))
+            .is_some_and(|t| t.session_id.as_ref() == Some(&entry.id))
     }) {
         verbs.push(Verb::Seed {
             id: seed.id.clone(),
@@ -779,14 +779,14 @@ pub(crate) fn keeps_conversation(
 }
 
 pub(crate) fn selected<'a>(state: &State, rows: &'a [Row<'a>]) -> Option<&'a Row<'a>> {
-    let chosen = state.window.ledger.selected.as_deref();
+    let chosen = state.window.ledger.selected.as_ref();
     rows.iter()
-        .find(|r| Some(r.entry.id.as_str()) == chosen)
+        .find(|r| Some(&r.entry.id) == chosen)
         .or_else(|| rows.first())
 }
 
 fn keep_selection(state: &mut State) {
-    let ids: Vec<String> = rows(state).iter().map(|r| r.entry.id.clone()).collect();
+    let ids: Vec<SessionID> = rows(state).iter().map(|r| r.entry.id.clone()).collect();
     let ledger = &mut state.window.ledger;
     if ledger.selected.as_ref().is_some_and(|s| !ids.contains(s)) {
         ledger.selected = None;
@@ -796,16 +796,16 @@ fn keep_selection(state: &mut State) {
     }
 }
 
-pub(crate) fn select(state: &mut State, id: &str) {
+pub(crate) fn select(state: &mut State, id: &SessionID) {
     let ledger = &mut state.window.ledger;
-    if ledger.selected.as_deref() != Some(id) {
+    if ledger.selected.as_ref() != Some(id) {
         ledger.menu = None;
     }
-    ledger.selected = Some(id.to_owned());
+    ledger.selected = Some(id.clone());
 }
 
 pub(crate) fn step(state: &mut State, by: isize) {
-    let ids: Vec<String> = rows(state).iter().map(|r| r.entry.id.clone()).collect();
+    let ids: Vec<SessionID> = rows(state).iter().map(|r| r.entry.id.clone()).collect();
     if ids.is_empty() {
         return;
     }
@@ -828,7 +828,7 @@ pub(crate) fn run(state: &mut State, id: &str, verb: Verb, tx: &mut Tx) {
         .ledger
         .entries()
         .iter()
-        .find(|e| e.id == id)
+        .find(|e| e.id.as_str() == id)
         .cloned()
     else {
         return;
@@ -864,7 +864,7 @@ pub(crate) fn open_seed(state: &mut State, id: String, tx: &mut Tx) {
     crate::garden::open_tile(state, &id, tx);
 }
 
-fn keep_conversation(state: &mut State, id: String, keep: bool, tx: &mut Tx) {
+fn keep_conversation(state: &mut State, id: SessionID, keep: bool, tx: &mut Tx) {
     state
         .window
         .ledger
@@ -889,13 +889,13 @@ fn keep_conversation(state: &mut State, id: String, keep: bool, tx: &mut Tx) {
     );
 }
 
-pub(crate) fn run_nth(state: &mut State, id: &str, index: usize, tx: &mut Tx) {
+pub(crate) fn run_nth(state: &mut State, id: &SessionID, index: usize, tx: &mut Tx) {
     let verb = rows(state)
         .iter()
-        .find(|r| r.entry.id == id)
+        .find(|r| &r.entry.id == id)
         .and_then(|r| r.verbs.get(index).cloned());
     if let Some(verb) = verb {
-        run(state, id, verb, tx);
+        run(state, id.as_str(), verb, tx);
     }
 }
 
@@ -914,19 +914,19 @@ pub(crate) fn resume(
     }
 }
 
-pub(crate) fn resume_session(state: &mut State, session: &str, tx: &mut Tx) {
+pub(crate) fn resume_session(state: &mut State, session: &SessionID, tx: &mut Tx) {
     let entry = state
         .facts
         .closes
         .recent
         .iter()
         .rev()
-        .find(|e| e.id == session)
+        .find(|e| &e.id == session)
         .cloned();
     let Some(entry) = entry else {
         reopen::ask(
             state,
-            session.to_owned(),
+            session.clone(),
             attn_protocol::SessionReopenAction::Reopen,
             |state, answer, tx| match answer {
                 Reopened::Shown(session) => {
@@ -962,10 +962,10 @@ fn reopen(
                 if is_open(state) {
                     close(state, tx);
                 }
-                if crate::desktop::header_pop::is_on(state, &session) {
+                if crate::desktop::header_pop::is_on(state, session.as_str()) {
                     crate::shell::uncover_tiles(state, tx);
                 }
-                crate::desktop::header_pop::close_of(state, &session);
+                crate::desktop::header_pop::close_of(state, session.as_str());
                 crate::dispatch(state, Action::OpenAgent { session }, tx);
             }
             Reopened::Refused { why, verdict } => {
@@ -973,7 +973,7 @@ fn reopen(
                 state.window.ledger.record(&entry, Some(note), verdict);
                 if is_open(state) {
                     read(state, tx);
-                } else if !crate::desktop::header_pop::is_on(state, &entry.id) {
+                } else if !crate::desktop::header_pop::is_on(state, entry.id.as_str()) {
                     state.window.notify(why, tx);
                 }
             }

@@ -77,7 +77,7 @@ impl<S: FnMut() -> String> Layouts<S> {
             tile_id: id.into(),
             tile_kind: kind.into(),
             tile_params: params.into(),
-            tile_session_id: session.into(),
+            tile_session_id: attn_protocol::SessionID::new(session),
         };
         let next = match step[0] {
             "split" => {
@@ -325,7 +325,7 @@ impl From<AskedDesktop> for Desktop {
                     pane_id: pane.pane_id,
                     desktop_id: pane.desktop_id,
                     kind: pane.kind,
-                    session_id: pane.session_id,
+                    session_id: attn_protocol::SessionID::new(pane.session_id),
                     runtime_id: pane.runtime_id,
                     title: pane.title,
                     status: pane.status,

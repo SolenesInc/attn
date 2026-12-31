@@ -644,7 +644,7 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
     ]));
     if let Some(first) = state.desktops.as_mut().and_then(|d| d.first_mut()) {
         for p in &mut first.panes {
-            if p.session_id == "c" {
+            if p.session_id.as_str() == "c" {
                 p.kind = attn_protocol::LayoutPaneKind::Chat;
             }
         }
@@ -667,7 +667,7 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
         versions: None,
         start_error: None,
         folder: "/notebook/bots/ledger".into(),
-        session_id: "c".into(),
+        session_id: attn_protocol::SessionID::new("c"),
         last_line: Some("Ready.".into()),
         last_line_at: Some("2026-12-28T19:09:00Z".into()),
         unread: Some(2),
@@ -677,7 +677,7 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
             id: "scout".into(),
             name: "Scout".into(),
             profile_id: "work".into(),
-            binding_session: Some("a".into()),
+            binding_session: Some(attn_protocol::SessionID::new("a")),
             ..CrewMember::default()
         },
         CrewMember {
@@ -725,7 +725,7 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
             reason: Some("Written".into()),
             status: "harvested".into(),
             state_changed_at: "2026-11-02T08:00:00Z".into(),
-            last_execution_id: Some("a".into()),
+            last_execution_id: Some(attn_protocol::SessionID::new("a")),
             edges: vec![SeedEdge {
                 kind: "part-of".into(),
                 to: "s-2".into(),
@@ -792,7 +792,7 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
         }]),
         results: Some(vec![SeedResult {
             seed_id: "s-1".into(),
-            reader: Some("c".into()),
+            reader: Some(attn_protocol::SessionID::new("c")),
             ..SeedResult::default()
         }]),
         ..GardenPlotReadMessage::new()

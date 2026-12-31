@@ -350,7 +350,7 @@ impl App {
         let request = request_id("tree");
         self.send(&ChatTreeMessage {
             request_id: request.clone(),
-            session_id: chat.into(),
+            session_id: attn_protocol::SessionID::new(chat),
             ..ChatTreeMessage::default()
         });
         self.await_page::<ChatTree>(&request).places
@@ -372,7 +372,7 @@ impl App {
     pub fn pick_for_chat(&self, chat: &str, harness: &str, model: &str) {
         let pick = ChatModelMessage {
             request_id: format!("pick-{harness}-{model}"),
-            session_id: chat.into(),
+            session_id: attn_protocol::SessionID::new(chat),
             harness: Some(harness.into()),
             model: model.into(),
             ..ChatModelMessage::new()
@@ -386,7 +386,7 @@ impl App {
     pub fn continue_chat(&self, chat: &str) {
         self.ask_chat("continue", |request_id| ChatContinueMessage {
             request_id,
-            session_id: chat.into(),
+            session_id: attn_protocol::SessionID::new(chat),
             ..ChatContinueMessage::new()
         });
     }
@@ -395,7 +395,7 @@ impl App {
     pub fn refused_continue(&self, chat: &str) -> String {
         let told = self.try_chat(|request_id| ChatContinueMessage {
             request_id,
-            session_id: chat.into(),
+            session_id: attn_protocol::SessionID::new(chat),
             ..ChatContinueMessage::new()
         });
         assert!(!told.success, "the chat went on");
@@ -486,7 +486,7 @@ impl App {
     pub fn stop_chat_with(&self, chat: &str, request_id: &str) {
         let stop = ChatStopMessage {
             request_id: request_id.into(),
-            session_id: chat.into(),
+            session_id: attn_protocol::SessionID::new(chat),
             ..ChatStopMessage::new()
         };
         let told: ChatResultMessage =
@@ -500,7 +500,7 @@ impl App {
     pub fn dismiss_failure(&self, chat: &str) {
         self.ask_chat("dismiss", |request_id| ChatDismissFailureMessage {
             request_id,
-            session_id: chat.into(),
+            session_id: attn_protocol::SessionID::new(chat),
             ..ChatDismissFailureMessage::new()
         });
     }
@@ -509,7 +509,7 @@ impl App {
     pub fn stop_chat(&self, chat: &str) {
         self.ask_chat("stop", |request_id| ChatStopMessage {
             request_id,
-            session_id: chat.into(),
+            session_id: attn_protocol::SessionID::new(chat),
             ..ChatStopMessage::new()
         });
     }
@@ -544,7 +544,7 @@ impl App {
         self.try_chat(|request_id| {
             let mut m = ChatSendMessage {
                 request_id,
-                session_id: chat.into(),
+                session_id: attn_protocol::SessionID::new(chat),
                 text: words.into(),
                 ..ChatSendMessage::new()
             };
@@ -567,7 +567,7 @@ impl App {
     pub fn pick_model(&self, chat: &str, model: &str) {
         let pick = ChatModelMessage {
             request_id: format!("pick-{model}"),
-            session_id: chat.into(),
+            session_id: attn_protocol::SessionID::new(chat),
             model: model.into(),
             effort: Some(String::new()),
             ..ChatModelMessage::default()
@@ -609,7 +609,7 @@ impl App {
         let request = request_id("rows");
         let asked = ChatRowsMessage {
             request_id: Some(request.clone()),
-            session_id: chat.into(),
+            session_id: attn_protocol::SessionID::new(chat),
             ..ChatRowsMessage::new()
         };
         let page: Rows = self.page(&asked, &request);
@@ -631,7 +631,7 @@ pub(crate) fn shown(rows: Vec<Row>) -> Vec<String> {
 fn pick_of(chat: &str, harness: &str) -> ChatModelMessage {
     ChatModelMessage {
         request_id: request_id("pick"),
-        session_id: chat.into(),
+        session_id: attn_protocol::SessionID::new(chat),
         harness: Some(harness.into()),
         ..ChatModelMessage::new()
     }
@@ -674,7 +674,7 @@ impl Row {
 fn words_for(chat: &str, words: &str) -> ChatSendMessage {
     ChatSendMessage {
         request_id: request_id("words"),
-        session_id: chat.into(),
+        session_id: attn_protocol::SessionID::new(chat),
         text: words.into(),
         ..ChatSendMessage::new()
     }

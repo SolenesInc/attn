@@ -244,7 +244,7 @@ impl Daemon {
         let message = RunCommandMessage {
             command: name.into(),
             args,
-            session_id: given(&caller.session),
+            session_id: given(&caller.session).map(attn_protocol::SessionID::new),
             profile_id: given(&caller.profile),
             caller_id: given(&caller.terminal).map(attn_protocol::TerminalID::new),
             directory: given(&caller.directory),

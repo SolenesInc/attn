@@ -8,7 +8,7 @@ use attn_links::homegateway::*;
 use attn_protocol::{
     ApprovalRule, ChatApproveMessage, ChatContinueMessage, ChatDismissFailureMessage, ChatFailure,
     ChatFileDiffMessage, ChatNoteMessage, ChatNoteResult, ChatPointFilesMessage, ChatRowsMessage,
-    ChatStopMessage, ChatStopTarget, ChatTreeMessage, ChatWatchMessage, Command,
+    ChatStopMessage, ChatStopTarget, ChatTreeMessage, ChatWatchMessage, Command, SessionID,
 };
 use attn_rt::files;
 use attn_rt::golang::parse_rfc3339;
@@ -59,7 +59,7 @@ pub fn register(f: &mut Features) {
             } = asked;
             let watch = ChatWatchMessage {
                 courier,
-                session_id,
+                session_id: SessionID::new(session_id),
                 resume,
                 ..ChatWatchMessage::new()
             };
@@ -90,7 +90,7 @@ pub fn register(f: &mut Features) {
         }
         let HomeGatewayChatRows { request_id, .. } = asked;
         let rows = ChatRowsMessage {
-            session_id: asked.session_id,
+            session_id: SessionID::new(asked.session_id),
             request_id: Some(request_id),
             from: asked.from,
             to: asked.to,
@@ -111,7 +111,7 @@ pub fn register(f: &mut Features) {
         } = asked;
         let tree = ChatTreeMessage {
             request_id,
-            session_id,
+            session_id: SessionID::new(session_id),
             ..ChatTreeMessage::new()
         };
         d.home_gateway_chat_page(&conn, PageAsked::Tree(tree));
@@ -131,7 +131,7 @@ pub fn register(f: &mut Features) {
             } = asked;
             let diff = ChatFileDiffMessage {
                 request_id,
-                session_id,
+                session_id: SessionID::new(session_id),
                 place,
                 restored,
                 path,
@@ -153,7 +153,7 @@ pub fn register(f: &mut Features) {
             } = asked;
             let stop = ChatStopMessage {
                 request_id: request_id.clone(),
-                session_id: session_id.clone(),
+                session_id: SessionID::new(&session_id),
                 target: Some(ChatStopTarget {
                     conversation: target.conversation,
                     entry: target.entry,
@@ -175,7 +175,7 @@ pub fn register(f: &mut Features) {
             } = asked;
             let go_on = ChatContinueMessage {
                 request_id: request_id.clone(),
-                session_id: session_id.clone(),
+                session_id: SessionID::new(&session_id),
                 ..ChatContinueMessage::new()
             };
             d.home_gateway_answer_chat(conn, session_id, request_id, go_on)
@@ -194,7 +194,7 @@ pub fn register(f: &mut Features) {
             } = asked;
             let dismiss = ChatDismissFailureMessage {
                 request_id: request_id.clone(),
-                session_id: session_id.clone(),
+                session_id: SessionID::new(&session_id),
                 target,
                 ..ChatDismissFailureMessage::new()
             };
@@ -219,7 +219,7 @@ pub fn register(f: &mut Features) {
             };
             let note = ChatNoteMessage {
                 request_id: request_id.clone(),
-                session_id: session_id.clone(),
+                session_id: SessionID::new(&session_id),
                 place,
                 ..ChatNoteMessage::new()
             };
@@ -250,7 +250,7 @@ pub fn register(f: &mut Features) {
             }
             let point = ChatPointFilesMessage {
                 request_id,
-                session_id,
+                session_id: SessionID::new(session_id),
                 place,
                 restored,
                 ..ChatPointFilesMessage::new()
@@ -350,7 +350,7 @@ pub(crate) fn chat_result(
         tool: rule.tool,
         pattern: rule.pattern,
         scope: rule.scope.to_string(),
-        made_in: rule.made_in,
+        made_in: rule.made_in.into_inner(),
         made_at: parse_rfc3339(&rule.made_at)
             .map(Time::from)
             .unwrap_or_default(),
@@ -419,7 +419,7 @@ impl Daemon {
         }
         let approval = ChatApproveMessage {
             request_id: asked.request_id,
-            session_id: asked.session_id,
+            session_id: SessionID::new(asked.session_id),
             call: asked.call,
             choice: attn_protocol::ChatApprovalChoice::from_wire(asked.choice),
             patterns: Some(asked.patterns).filter(|patterns| !patterns.is_empty()),

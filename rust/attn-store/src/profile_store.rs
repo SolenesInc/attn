@@ -316,7 +316,7 @@ impl ProfileStore {
 
     pub async fn open_session_holding(&self, native_id: &str) -> SessionID {
         if !self.valid() {
-            return SessionID::new();
+            return SessionID::default();
         }
         self.store
             .open_session_holding(&self.profile_id, native_id)
@@ -325,7 +325,7 @@ impl ProfileStore {
 
     pub async fn open_session_holding_on_host(&self, host: &str, native_id: &str) -> SessionID {
         if !self.valid() {
-            return SessionID::new();
+            return SessionID::default();
         }
         self.store
             .open_session_holding_on_host(&self.profile_id, host, native_id)
@@ -334,7 +334,7 @@ impl ProfileStore {
 
     pub async fn open_session_holding_outside(&self, native_id: &str) -> SessionID {
         if !self.valid() {
-            return SessionID::new();
+            return SessionID::default();
         }
         self.store
             .open_session_holding_outside(&self.profile_id, native_id)

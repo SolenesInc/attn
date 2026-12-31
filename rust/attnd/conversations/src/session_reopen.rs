@@ -14,7 +14,8 @@ use attn_git::{Error, Result};
 use attn_harness::harness::{Availability, ConversationRef, DirMissing, Kind};
 use attn_protocol::{
     Command, ReopenInspectMessage, ReopenInspection, ReopenTarget, ReopenWorktreeMessage,
-    ReopenWorktreeResult, SavedPath, SessionLedgerEntry, SessionReopen, SessionReopenAction,
+    ReopenWorktreeResult, SavedPath, SessionID, SessionLedgerEntry, SessionReopen,
+    SessionReopenAction,
 };
 use attn_rt::golang::{duration_string, filepath, quote};
 use attn_rt::{CancelCtx, files};
@@ -67,7 +68,7 @@ impl BranchState {
 /// Whether a closed session can open again, and what that takes.
 #[derive(Debug, Clone, Default)]
 pub struct SessionReopenVerdict {
-    pub session_id: String,
+    pub session_id: SessionID,
     pub kind: attn_protocol::SessionKind,
     pub execution: Execution,
     /// The conversation to resume, or "".
@@ -285,7 +286,10 @@ async fn add_reopened_worktree(
 #[methods]
 impl Daemon {
     pub async fn reopen_execution_from_ledger(&self, entry: &SessionLedgerEntry) -> Execution {
-        let mut execution = self.garden_dispatch(&entry.id).await.unwrap_or_default();
+        let mut execution = self
+            .garden_dispatch(entry.id.as_str())
+            .await
+            .unwrap_or_default();
         execution.session_id = entry.id.clone();
         if execution.cwd.is_empty() {
             execution.cwd = entry.directory.clone();
@@ -306,7 +310,7 @@ impl Daemon {
 
     pub async fn plan_reopen_profile(&self, verdict: &mut SessionReopenVerdict) {
         let id = &verdict.session_id;
-        let profile = self.store.session_profile_id(id).await;
+        let profile = self.store.session_profile_id(id.as_str()).await;
         verdict.profile_id = profile.unwrap_or_else(|err| {
             self.logf(&format!(
                 "reopen: reading the profile of session {id}: {err}"
@@ -594,7 +598,7 @@ impl Daemon {
     }
 
     pub async fn resumable_in_its_session(&self, conversation: ConversationRef) -> Availability {
-        let kind = self.kind_of(&conversation.session).await;
+        let kind = self.kind_of(conversation.session.as_str()).await;
         self.conversation_resumable(conversation, kind).await
     }
 
@@ -637,7 +641,10 @@ impl Daemon {
             };
         };
         if conversation.profile.is_empty() && !conversation.session.is_empty() {
-            let owner = self.store.session_profile_id(&conversation.session).await;
+            let owner = self
+                .store
+                .session_profile_id(conversation.session.as_str())
+                .await;
             conversation.profile = owner.unwrap_or_default();
         }
         let conversations = adapter.conversations();
@@ -654,7 +661,7 @@ impl Daemon {
         let entry = self
             .store
             .across_profiles("look up ledger entry for worktree return")
-            .session_ledger_entry(&execution.session_id)
+            .session_ledger_entry(execution.session_id.as_str())
             .await;
         let kind = entry.map_or(attn_protocol::SessionKind::Terminal, |entry| entry.kind);
         WorktreeReturn {
@@ -704,7 +711,7 @@ impl Daemon {
         ctx: &CancelCtx,
         back: WorktreeReturn,
     ) -> std::result::Result<ReopenWorktreeResult, NoReturn> {
-        let (d, id) = (self.clone(), back.target.session_id.clone());
+        let (d, id) = (self.clone(), back.target.session_id.clone().into_inner());
         let returning = &self.conversations.returning;
         let returning =
             returning.get_or_init(|| SharedCalls::detached(self.life.clone(), "worktreeReturn"));

@@ -87,7 +87,7 @@ use layout::{DEFAULT_NARROWEST_COLS, FirstColumn, Measures, Node, RowInput, RowP
 pub struct Desk {
     pub(crate) chats: crate::chat::Tiles,
     pub(crate) launch_tiles: crate::launch_tile::LaunchTiles,
-    pub(crate) stale_build_dismissed: std::collections::HashSet<String>,
+    pub(crate) stale_build_dismissed: std::collections::HashSet<attn_protocol::SessionID>,
     pub(crate) reported_area: Option<Area>,
     pub(crate) rows: HashMap<String, RowState>,
     pub(crate) history: History,
@@ -114,7 +114,7 @@ pub struct Desk {
     pub(crate) arranging: Option<String>,
     pub(crate) nudge: Option<nudge::Nudge>,
     pub(crate) header_pop: header_pop::HeaderPop,
-    pub(crate) settling: HashMap<String, attn_ui::blocks::Countdown>,
+    pub(crate) settling: HashMap<attn_protocol::SessionID, attn_ui::blocks::Countdown>,
     pub(crate) windows: windows::Pool,
     pub(crate) split: Option<String>,
 }
@@ -468,7 +468,7 @@ pub(crate) fn follow_settling(state: &mut State, now_ms: i64) -> bool {
         return false;
     }
     let on_screen = on_screen_sessions(state);
-    let counting: Vec<(String, String)> = state
+    let counting: Vec<(attn_protocol::SessionID, String)> = state
         .facts
         .sessions
         .iter()
@@ -586,7 +586,7 @@ pub(crate) fn kept_terminals(facts: &Facts) -> impl Iterator<Item = &str> {
 pub(crate) fn held_terminals(facts: &Facts) -> impl Iterator<Item = crate::terminal::Drawn<'_>> {
     let held = facts.held_terminals.iter().map(|b| crate::terminal::Drawn {
         runtime: b.terminal_id.as_str(),
-        session: &b.session_id,
+        session: b.session_id.as_str(),
         kind: "shell",
     });
     facts
@@ -605,7 +605,7 @@ fn drawn<'f>(pane: &'f attn_client::Pane, runtime: &'f str) -> Option<crate::ter
     })
 }
 
-pub(crate) fn on_screen_sessions(state: &crate::State) -> Vec<String> {
+pub(crate) fn on_screen_sessions(state: &crate::State) -> Vec<attn_protocol::SessionID> {
     crate::visibility::SurfaceVisibility::layout(state).on_screen_sessions(&state.facts)
 }
 

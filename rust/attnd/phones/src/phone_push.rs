@@ -300,7 +300,7 @@ impl Pushing {
             attn_protocol::SessionState::Working
                 | attn_protocol::SessionState::Launching
                 | attn_protocol::SessionState::Scheduled
-        ) && (self.pushed_approval(&session.id) || core.is_some_and(|core| core.user_run))
+        ) && (self.pushed_approval(session.id.as_str()) || core.is_some_and(|core| core.user_run))
     }
 
     fn pushed_approval(&self, session: &str) -> bool {

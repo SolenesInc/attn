@@ -550,7 +550,7 @@ fn launch_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {
         } else {
             crate::harness::catalog::name(&state.facts.harnesses, &running)
         };
-        let short = attn_protocol::session_id::short(session);
+        let short = attn_protocol::session_id::short(session.as_str());
         let said = format!("{harness} · Model not reported · Effort not reported · {short}");
         tab.push(
             Section::new("crew.running", "Running now")

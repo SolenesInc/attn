@@ -63,7 +63,7 @@ fn has(what: What, session: &str, facts: &Facts) -> bool {
     facts
         .sessions
         .iter()
-        .find(|s| s.id == session)
+        .find(|s| s.id.as_str() == session)
         .is_some_and(|s| what.shown_for(s, facts))
 }
 
@@ -366,7 +366,7 @@ pub(crate) fn open_mark(state: &mut State, place: Place, mark: Mark, from: From,
             super::agent_card::open_seed(state, &id, pop.beside(), tx)
         }
         Subject::Session(id) if !from.in_ask() && state.terminals.closed_session(id).is_none() => {
-            super::agent_card::select(state, id, tx)
+            super::agent_card::select(state, &attn_protocol::SessionID::new(id), tx)
         }
         Subject::Session(_) => pin_mark(state, place, mark, tx),
     }
@@ -505,7 +505,7 @@ pub(crate) fn take_keyboard(state: &mut State, tx: &mut Tx) {
             };
             let what = [What::Chain, What::Details]
                 .into_iter()
-                .find(|what| has(*what, &session, &state.facts));
+                .find(|what| has(*what, session.as_str(), &state.facts));
             if let Some(what) = what {
                 pin(state, &session, what, tx);
             }
@@ -605,14 +605,14 @@ pub(crate) fn foot(
     })
 }
 
-pub(crate) fn pin(state: &mut State, session: &str, what: What, tx: &mut Tx) {
+pub(crate) fn pin(state: &mut State, session: &attn_protocol::SessionID, what: What, tx: &mut Tx) {
     let leaf = state
         .facts
         .current_desktop()
-        .and_then(|d| d.panes.iter().find(|p| p.session_id == session))
+        .and_then(|d| d.panes.iter().find(|p| p.session_id == session.as_str()))
         .map(|p| p.pane_id.clone());
     if let Some(leaf) = leaf {
-        pinned(state, Host::Tile(leaf), session, what, tx);
+        pinned(state, Host::Tile(leaf), session.as_str(), what, tx);
     }
 }
 

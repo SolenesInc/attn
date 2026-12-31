@@ -196,7 +196,13 @@ fn send(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     print_stdout(&format!(
         "Sent {} file(s) and the message to session {} as capture {}.\n",
         record.attachments.len(),
-        short(record.mailbox.session_id.as_deref().unwrap_or_default()),
+        short(
+            record
+                .mailbox
+                .session_id
+                .as_ref()
+                .map_or("", attn_protocol::SessionID::as_str),
+        ),
         record.id
     ));
     Ok(())
@@ -226,7 +232,7 @@ impl Capture<'_> {
 
     fn send(&self, run: &mut Run<'_>, session: &str) -> Result<Reply, String> {
         let mut show = SessionShowMessage::new();
-        show.session_id = session.trim().to_string();
+        show.session_id = attn_protocol::SessionID::new(session.trim());
         let shown: SessionShowResult = self
             .client
             .call_field(
@@ -240,7 +246,10 @@ impl Capture<'_> {
                 format!("session {session}: {}", daemon_message(&error))
             })?;
         if shown.entry.closed_at.is_some() {
-            return Err(format!("session {} is closed", short(&shown.entry.id)));
+            return Err(format!(
+                "session {} is closed",
+                short(shown.entry.id.as_str())
+            ));
         }
         let profile_id = shown.entry.profile_id.clone();
         let capture_id = new_uuid();
@@ -551,7 +560,7 @@ fn sessions(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
         let _ = writeln!(
             table,
             "{}\t{}\t{}\t{}\t{}\t{}",
-            short(&session.id),
+            short(session.id.as_str()),
             session.agent,
             session.state,
             or_dash(

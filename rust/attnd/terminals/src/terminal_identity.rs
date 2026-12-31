@@ -15,10 +15,10 @@ impl Daemon {
     pub async fn terminal_identity(&self, terminal: &str) -> (String, String) {
         if let Some(caller) = self.resolve_caller(terminal).await {
             let profile = match caller.profile.is_empty() {
-                true => self.session_profile_owner(&caller.session).await,
+                true => self.session_profile_owner(caller.session.as_str()).await,
                 false => caller.profile,
             };
-            return (caller.session, profile);
+            return (caller.session.into_inner(), profile);
         }
         let terminal = terminal.trim();
         let session = match chat_of_anchor(terminal) {
@@ -26,12 +26,12 @@ impl Daemon {
                 let row = self
                     .store
                     .across_profiles("resolves chat session identity from terminal anchor")
-                    .session(&session)
+                    .session(session.as_str())
                     .await;
                 if row.is_none_or(|row| row.kind != attn_protocol::SessionKind::Chat) {
                     return Default::default();
                 }
-                session
+                session.into_inner()
             }
             None => self.terminals.showing(terminal).unwrap_or_default(),
         };

@@ -176,7 +176,7 @@ impl Daemon {
             read => read?,
         };
         let mut members = roster.members.into_iter();
-        let Some(member) = members.find(|member| member.binding_session == session) else {
+        let Some(member) = members.find(|member| member.binding_session.as_str() == session) else {
             return Ok(dir.into());
         };
         let (data_root, dir) = (self.data_root_text(), dir.to_string());

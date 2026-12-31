@@ -264,7 +264,7 @@ impl Daemon {
             if let Some(holder) = self.inbox_holder(&address).await
                 && holder.state != attn_protocol::SessionState::PendingApproval
             {
-                self.hand_back_turn(&holder.id).await;
+                self.hand_back_turn(holder.id.as_str()).await;
             }
         }
         Ok(Commented {
@@ -283,7 +283,7 @@ impl Daemon {
     ) -> Result<Placed, String> {
         let session = self.live_session_of(&receiver.party).await;
         let mut author = match &session {
-            Some(session) => self.session_author(session).await,
+            Some(session) => self.session_author(session.as_str()).await,
             None => Author {
                 kind: AuthorKind::Agent,
                 ..Author::default()

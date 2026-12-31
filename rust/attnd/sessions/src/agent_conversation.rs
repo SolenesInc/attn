@@ -120,14 +120,16 @@ impl Daemon {
             .store
             .across_profiles("apply monitor conversation for terminal session");
         let held = store.session_conversation(&current).await.native_id;
-        let mut owner = String::new();
+        let mut owner = attn_protocol::SessionID::default();
         if held != native {
             owner = self.store.conversation_owner(&current, native).await;
             if !held.is_empty() {
                 pausepoint::at(pausepoints::CONVERSATION_OWNER_RESOLVED).await;
             }
         }
-        let _lifecycles = self.lock_session_lifecycles([&*current, &*owner]).await;
+        let _lifecycles = self
+            .lock_session_lifecycles([&*current, owner.as_str()])
+            .await;
         let ends = self.lock_terminal_ends(&current).await;
         if !still_pending(source, proposed) {
             return false;
@@ -146,40 +148,48 @@ impl Daemon {
             ));
             return false;
         }
-        if self.run_replaced(&session.id, &proposed.run) {
+        if self.run_replaced(session.id.as_str(), &proposed.run) {
             let run = &proposed.run;
             self.logf(&format!("agent conversation: dropped {native} from terminal {terminal}, reported by run {run} that a reload replaced"));
             return false;
         }
         let moved = ConversationTransition::Move;
-        let held = store.session_conversation(&session.id).await.native_id;
+        let held = store
+            .session_conversation(session.id.as_str())
+            .await
+            .native_id;
         if held == native {
             return self
-                .apply_agent_conversation(&session.id, observed, moved)
+                .apply_agent_conversation(session.id.as_str(), observed, moved)
                 .await;
         }
-        let now = self.store.conversation_owner(&session.id, native).await;
+        let now = self
+            .store
+            .conversation_owner(session.id.as_str(), native)
+            .await;
         if now != owner {
-            let (owner, now) = (quote(&owner), quote(&now));
+            let (owner, now) = (quote(owner.as_str()), quote(now.as_str()));
             self.logf(&format!("agent conversation: dropped {native} from terminal {terminal}; its owner changed from {owner} to {now} meanwhile"));
             return false;
         }
         let goes_on = match owner.is_empty() {
             true => held.is_empty(),
             false => {
-                self.session_live(&owner).await
-                    && !self.conversation_shows_in_many_terminals(&session.id).await
+                self.session_live(owner.as_str()).await
+                    && !self
+                        .conversation_shows_in_many_terminals(session.id.as_str())
+                        .await
             }
         };
         if goes_on {
             return self
-                .apply_agent_conversation(&session.id, observed, moved)
+                .apply_agent_conversation(session.id.as_str(), observed, moved)
                 .await;
         }
         let succeeded = match owner.is_empty() {
             true => self.opened(&ends, terminal, &session, observed).await,
             false => {
-                self.shows(&ends, terminal, &session, &owner, observed)
+                self.shows(&ends, terminal, &session, owner.as_str(), observed)
                     .await
             }
         };
@@ -302,14 +312,21 @@ impl Daemon {
     }
 
     pub async fn can_revive_session(self: &Arc<Self>, session: &Session) -> bool {
-        !self.store.session_close_intentional(&session.id).await
-            && self.store.launch_intent(&session.id).await.is_some()
+        !self
+            .store
+            .session_close_intentional(session.id.as_str())
+            .await
+            && self
+                .store
+                .launch_intent(session.id.as_str())
+                .await
+                .is_some()
             && self.session_conversation_survives(session).await
     }
 
     /// Whether starting the session again picks up what it held. An agent whose first prompt never came holds nothing.
     async fn session_conversation_survives(self: &Arc<Self>, session: &Session) -> bool {
-        let id = &*session.id;
+        let id = session.id.as_str();
         let served = self.server_owns(id).await && !self.server_conversation(id).await.is_empty();
         if served || session.agent == AGENT_SHELL {
             return true;
@@ -347,7 +364,7 @@ impl Daemon {
             };
             let conversation = ConversationRef {
                 harness: session.agent.clone(),
-                session: id.into(),
+                session: session.id.clone(),
                 id: resumed,
                 dir_missing,
                 dir,

@@ -98,9 +98,9 @@ impl Daemon {
         conversation: &str,
     ) -> Result<(), Error> {
         let kind = &session.kind;
-        self.held_in_other_kind(&session.id, kind.as_str(), conversation)
+        self.held_in_other_kind(session.id.as_str(), kind.as_str(), conversation)
             .await?;
-        if !self.server_owns(&session.id).await {
+        if !self.server_owns(session.id.as_str()).await {
             return Ok(());
         }
         let read = Kind::from_wire(kind).unwrap_or(Kind::Terminal);
@@ -127,12 +127,17 @@ impl Daemon {
             return Ok(());
         }
         let mut holders = self.store.open_sessions_holding(conversation).await;
-        holders.extend(self.chats_holding(conversation).await);
+        holders.extend(
+            self.chats_holding(conversation)
+                .await
+                .into_iter()
+                .map(attn_protocol::SessionID::new),
+        );
         let store = self
             .store
             .across_profiles("check kind of session holding same conversation");
-        for holder in holders.iter().filter(|holder| *holder != session) {
-            let row = store.session(holder).await;
+        for holder in holders.iter().filter(|holder| holder.as_str() != session) {
+            let row = store.session(holder.as_str()).await;
             let Some(row) = row.filter(|row| row.kind.as_str() != kind) else {
                 continue;
             };
@@ -218,8 +223,12 @@ impl Daemon {
         else {
             return;
         };
-        if !session_label_is_placeholder(&row.label, row.directory.as_unverified_str(), &row.id) {
-            self.link_renamed(&row.id, &row.label).await;
+        if !session_label_is_placeholder(
+            &row.label,
+            row.directory.as_unverified_str(),
+            row.id.as_str(),
+        ) {
+            self.link_renamed(row.id.as_str(), &row.label).await;
         }
     }
 }

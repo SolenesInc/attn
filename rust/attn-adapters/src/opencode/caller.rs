@@ -59,7 +59,7 @@ impl CallerResolver for OpenCode {
 
     fn authenticate(&self, subject: &str) -> Result<Authenticated, Error> {
         Ok(Authenticated {
-            session: SessionID::new(),
+            session: SessionID::default(),
             who: server_of(subject),
             per_call: true,
         })
@@ -72,7 +72,7 @@ impl CallerResolver for OpenCode {
     ) -> BoxFuture<'a, Identified> {
         Box::pin(async move {
             let refused = |who, code: &str, message, fix: &str| Identified {
-                session: SessionID::new(),
+                session: SessionID::default(),
                 who,
                 refusal: Some(Refusal {
                     code: code.into(),
@@ -177,15 +177,15 @@ impl Runtime {
         let view = self.showing(profile, root);
         if !view.is_empty()
             && let Some(session) = sessions.showing(view.as_str())
-            && self.launched(&session).await
+            && self.launched(session.as_str()).await
         {
             return (session, view);
         }
         let holder = sessions.holder(profile, root).await;
-        if !holder.is_empty() && self.launched(&holder).await {
+        if !holder.is_empty() && self.launched(holder.as_str()).await {
             return (holder, view);
         }
-        (SessionID::new(), view)
+        (SessionID::default(), view)
     }
 
     /// The MCP servers of the profile's server: those of attn's plugins, and attn.

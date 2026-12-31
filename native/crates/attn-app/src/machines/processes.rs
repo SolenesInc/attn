@@ -684,7 +684,7 @@ fn open_owner(state: &mut State, tx: &mut Tx) -> bool {
     let Some((_, Owner::Session { id, .. })) = owner else {
         return false;
     };
-    let session = id.clone();
+    let session = attn_protocol::SessionID::new(id);
     crate::dispatch(state, Action::OpenAgent { session }, tx);
     true
 }

@@ -131,7 +131,10 @@ fn show_header(definition: &AutomationDefinitionSummary) -> String {
         definition.profile_name.as_deref().unwrap_or("")
     );
     if let Some(last) = &definition.last_run {
-        let session = last.session_id.as_deref().unwrap_or("");
+        let session = last
+            .session_id
+            .as_ref()
+            .map_or("", attn_protocol::SessionID::as_str);
         if !session.is_empty() {
             let _ = write!(out, "# Last run session: {}", short(session));
             let superseded = last

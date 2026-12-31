@@ -121,7 +121,7 @@ fn capture(state: &State, tx: &Tx) -> Capture {
         facts
             .sessions
             .iter()
-            .find(|s| s.id == session_id)
+            .find(|s| s.id.as_str() == session_id)
             .map(|s| s.label.clone())
             .filter(|l| !l.is_empty())
     };
@@ -182,8 +182,8 @@ fn capture(state: &State, tx: &Tx) -> Capture {
                 "state": s.state,
                 "agent": s.agent,
                 "cwd": report::shortened(s.directory.as_unverified_str()),
-                "desktopId": desktop_of(&s.id),
-                "active": Some(&s.id) == active_session.as_ref(),
+                "desktopId": desktop_of(s.id.as_str()),
+                "active": Some(s.id.as_str()) == active_session.as_deref(),
             })
         })
         .collect();

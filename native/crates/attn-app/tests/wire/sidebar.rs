@@ -17,7 +17,7 @@ pub(super) fn chord(action: Action) -> KeyEvent {
 
 pub(super) fn session(id: &str, state: &str) -> Session {
     Session {
-        id: id.into(),
+        id: attn_protocol::SessionID::new(id),
         label: id.into(),
         agent: "claude".into(),
         state: attn_protocol::SessionState::from_wire(state),
@@ -30,7 +30,7 @@ pub(super) fn pane(desktop: &str, pane: &str, session: &str) -> DesktopPane {
     DesktopPane {
         desktop_id: desktop.into(),
         pane_id: pane.into(),
-        session_id: session.into(),
+        session_id: attn_protocol::SessionID::new(session),
         kind: attn_protocol::LayoutPaneKind::Agent,
         ..DesktopPane::default()
     }
@@ -955,7 +955,7 @@ fn crew_pills_deduplicate_own_launch_desktops_while_keeping_companion_tiles() {
         chief: Some(true),
         agent: Some("claude".into()),
         resolved_agent: "claude".into(),
-        binding_session: Some("sess-chief".into()),
+        binding_session: Some(attn_protocol::SessionID::new("sess-chief")),
         launch_desktop: Some(LaunchDesktopSetting {
             desktop_id: Some("d-chief".into()),
             ..LaunchDesktopSetting::default()
@@ -1487,7 +1487,7 @@ fn desktop_sidebar_unifies_automation_desktops_folds_finished_runs_and_cleans_ra
         from: "Chief".into(),
         steps: vec![CalloutStep {
             anchor: attn_protocol::CalloutAnchor::Agent,
-            session_id: Some("run-fin-old".into()),
+            session_id: Some(attn_protocol::SessionID::new("run-fin-old")),
             text: "Check the finished run".into(),
             ..CalloutStep::default()
         }],
@@ -1957,20 +1957,20 @@ fn automation_delegates_on_launch_desktop_stay_unified_until_a_manual_agent_join
 
     let mut delegate_working = session("del-work", "working");
     delegate_working.label = "Review Garden fullscreen".into();
-    delegate_working.dispatcher_session_id = Some("auto-root".into());
+    delegate_working.dispatcher_session_id = Some(attn_protocol::SessionID::new("auto-root"));
     delegate_working.automations_queue = Some(true);
 
     let mut delegate_nested_waiting = session("del-wait", "waiting_input");
     delegate_nested_waiting.label = "Verify edge case".into();
     delegate_nested_waiting.turn_owed = Some(true);
     delegate_nested_waiting.turn_opened_at = Some("2026-09-26T10:00:00Z".into());
-    delegate_nested_waiting.dispatcher_session_id = Some("del-work".into());
+    delegate_nested_waiting.dispatcher_session_id = Some(attn_protocol::SessionID::new("del-work"));
     delegate_nested_waiting.automations_queue = Some(true);
 
     let mut delegate_finished = session("del-fin", "idle");
     delegate_finished.label = "Review palette action".into();
     delegate_finished.state_since = "2026-09-26T08:30:00Z".into();
-    delegate_finished.dispatcher_session_id = Some("auto-root".into());
+    delegate_finished.dispatcher_session_id = Some(attn_protocol::SessionID::new("auto-root"));
     delegate_finished.automations_queue = Some(true);
 
     let mut d_work = desktop("d1", "a", "Work", vec![pane("d1", "p-work", "work-1")]);

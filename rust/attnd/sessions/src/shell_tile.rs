@@ -35,7 +35,7 @@ impl Daemon {
         }
         let session = Uuid::new_v4().to_string();
         let spawn = SpawnSessionMessage {
-            id: session.clone(),
+            id: attn_protocol::SessionID::new(&session),
             profile_id: tile.profile.into(),
             agent: "shell".into(),
             host: (!tile.host.is_empty()).then(|| tile.host.into()),

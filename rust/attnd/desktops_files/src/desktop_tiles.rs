@@ -5,7 +5,7 @@ use attn_garden::layouttree;
 use attn_garden::layouttree::{DIRECTION_VERTICAL, Node, Placement, Tab, TileLeaf};
 use attn_garden::profiles::Desktop;
 use attn_protocol::{
-    BrowserTab, DesktopDockTileMessage, DesktopUpdateTileMessage, ProfileErrorCode,
+    BrowserTab, DesktopDockTileMessage, DesktopUpdateTileMessage, ProfileErrorCode, SessionID,
 };
 use attn_rt::golang::quote;
 use attn_rt::receive::From;
@@ -38,7 +38,7 @@ pub fn register(f: &mut Features) {
         Daemon::desktop_dock_tile,
         Served,
         |d, profile, m: DesktopDockTileMessage| async move {
-            let session = m.tile_session_id.as_deref().unwrap_or_default();
+            let session = m.tile_session_id.as_ref().map_or("", SessionID::as_str);
             d.require_desktop_in_profile(profile, &m.desktop_id).await?;
             d.require_session_in_profile(profile, session).await
         }
@@ -48,7 +48,7 @@ pub fn register(f: &mut Features) {
         Daemon::desktop_update_tile,
         Served,
         |d, profile, m: DesktopUpdateTileMessage| async move {
-            let session = m.tile_session_id.as_deref().unwrap_or_default();
+            let session = m.tile_session_id.as_ref().map_or("", SessionID::as_str);
             d.require_desktop_in_profile(profile, &m.desktop_id).await?;
             d.require_session_in_profile(profile, session).await
         }
@@ -91,7 +91,7 @@ impl DesktopTileDock {
             tile_id: self.tile_id.clone(),
             tile_kind: self.tile_kind.clone(),
             tile_params: self.params.clone(),
-            tile_session_id: self.session_id.clone(),
+            tile_session_id: SessionID::new(&self.session_id),
         }
     }
 }
@@ -159,7 +159,7 @@ fn alone_on_desktop(tree: &Node, dock: &DesktopTileDock) -> Node {
             tile_id: tile_id.clone(),
             tile_kind: dock.tile_kind.clone(),
             tile_params: dock.params.clone(),
-            tile_session_id: dock.session_id.clone(),
+            tile_session_id: SessionID::new(&dock.session_id),
             ..Node::default()
         };
     }
@@ -269,7 +269,12 @@ impl Daemon {
                 tile_id: m.tile_id.trim().into(),
                 tile_kind: m.tile_kind.trim().into(),
                 params: m.tile_params.unwrap_or_default().trim().into(),
-                session_id: m.tile_session_id.unwrap_or_default().trim().into(),
+                session_id: m
+                    .tile_session_id
+                    .as_ref()
+                    .map_or("", SessionID::as_str)
+                    .trim()
+                    .into(),
                 anchor_id: m.anchor_id.unwrap_or_default(),
                 edge: m.edge.as_str().to_owned(),
                 share: m.tile_share.unwrap_or_default(),
@@ -323,7 +328,7 @@ impl Daemon {
             }
             Some(existing) => {
                 if dock.session_id.is_empty() {
-                    dock.session_id = existing.tile_session_id.clone();
+                    dock.session_id = existing.tile_session_id.as_str().to_owned();
                 }
                 self.effective_tile_params(profile, &existing, &dock.params)
                     .await?
@@ -425,7 +430,12 @@ impl Daemon {
                 tabs: browser_tabs_of(m.tile_tabs, m.tile_tab_shown)?,
                 tile_id: m.tile_id.trim().into(),
                 params: m.tile_params.map(|params| params.trim().into()),
-                session_id: m.tile_session_id.unwrap_or_default().trim().into(),
+                session_id: m
+                    .tile_session_id
+                    .as_ref()
+                    .map_or("", SessionID::as_str)
+                    .trim()
+                    .into(),
             };
             let update = self
                 .checked_desktop_tile_update(&m.desktop_id, asked)

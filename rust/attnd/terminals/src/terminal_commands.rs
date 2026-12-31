@@ -83,11 +83,11 @@ fn cut_by_restart_notice(command: &TerminalOpenCommand) -> Item {
     } = command;
     if !submitting {
         let failure = format!("the daemon restarted before attn typed {line}");
-        return not_typed_notice(opener, terminal.as_str(), &failure);
+        return not_typed_notice(opener.as_str(), terminal.as_str(), &failure);
     }
     let values = [("terminal", terminal.as_str()), ("command", line)];
     let text = render_text("terminal", "command-may-have-run", &values);
-    command_notice(opener, terminal.as_str(), text)
+    command_notice(opener.as_str(), terminal.as_str(), text)
 }
 
 pub fn register(f: &mut Features) {

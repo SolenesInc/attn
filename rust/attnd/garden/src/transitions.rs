@@ -129,7 +129,10 @@ impl Daemon {
                 false => None,
             },
             live_delegate: match ended && !harvests_later {
-                true => self.live_delegate_to_close(&moved.seed, &caller).await,
+                true => {
+                    self.live_delegate_to_close(&moved.seed, caller.as_str())
+                        .await
+                }
                 false => None,
             },
             noted: moved.noted,
@@ -151,12 +154,12 @@ impl Daemon {
             actor: by,
             reason: msg.reason.clone().unwrap_or_default(),
             force: msg.force.unwrap_or_default(),
-            cause_session: msg
-                .source_session_id
-                .as_deref()
-                .unwrap_or_default()
-                .trim()
-                .into(),
+            cause_session: SessionID::new(
+                msg.source_session_id
+                    .as_ref()
+                    .map_or("", SessionID::as_str)
+                    .trim(),
+            ),
             ..Ask::default()
         };
         let assignee = msg.assignee.as_deref().unwrap_or_default().trim();
@@ -198,7 +201,7 @@ impl Daemon {
 
     /// The delegate of a closed seed that still runs and that the caller may close.
     pub async fn live_delegate_to_close(&self, seed: &Seed, caller: &str) -> Option<SessionID> {
-        let (caller, delegate) = (caller.trim(), seed.last_execution_id.trim());
+        let (caller, delegate) = (caller.trim(), seed.last_execution_id.as_str().trim());
         if caller.is_empty() || delegate.is_empty() || delegate == caller {
             return None;
         }
@@ -208,11 +211,11 @@ impl Daemon {
             .for_profile(&seed.profile_id)
             .session(delegate)
             .await?;
-        if !self.session_live(&live.id).await {
+        if !self.session_live(live.id.as_str()).await {
             return None;
         }
         let may = self.may_act_on_session(caller, &live).await
-            && self.session_close_error(&live.id).await.is_ok();
+            && self.session_close_error(live.id.as_str()).await.is_ok();
         may.then_some(live.id)
     }
 
@@ -253,7 +256,7 @@ impl Daemon {
         }
         let tending = match (verb, asked.ask.claimant.as_ref()) {
             (Verb::Tend, Some(claimant)) => match self.live_session_of(claimant).await {
-                Some(working) => self.observe_garden_session(&working).await,
+                Some(working) => self.observe_garden_session(working.as_str()).await,
                 None => None,
             },
             _ => None,
@@ -317,9 +320,11 @@ impl Daemon {
         if verb == Verb::Tend
             && let Some(claimant) = &ask.claimant
             && let Some(working) = self.live_session_of(claimant).await
-            && (moves || working.as_str() != seed.last_execution_id.trim())
+            && (moves || working.as_str() != seed.last_execution_id.as_str().trim())
         {
-            let execution = self.ensure_observed_execution(&working, tending).await?;
+            let execution = self
+                .ensure_observed_execution(working.as_str(), tending)
+                .await?;
             next.last_execution_id = execution.session_id;
         }
         let cause = self.cause_of(ask).await;
@@ -334,7 +339,7 @@ impl Daemon {
             cause: cause.clone(),
             ..SeedChange::default()
         };
-        let notified = ask.directly_notified_session.trim();
+        let notified = ask.directly_notified_session.as_str().trim();
         let lifecycle = SeedCause {
             session: cause.clone(),
             by: ask.actor.as_ref(),
@@ -389,7 +394,7 @@ impl Daemon {
         let closed_asks = self.settle_move(roles, &seed, &next, verb, ask).await?;
         let mut ring_recipients = self.occurrence_recipients(change.occurrences()).await?;
         if let Some(plot) = &plot {
-            ring_recipients.extend(self.seed_parties(&plot.id, &cause).await?);
+            ring_recipients.extend(self.seed_parties(&plot.id, cause.as_str()).await?);
             ring_recipients.sort();
             ring_recipients.dedup();
         }
@@ -404,9 +409,9 @@ impl Daemon {
     }
 
     async fn cause_of(&self, ask: &Ask) -> SessionID {
-        match (ask.cause_session.trim(), &ask.actor) {
+        match (ask.cause_session.as_str().trim(), &ask.actor) {
             ("", Some(actor)) => self.session_of_actor(actor).await.unwrap_or_default(),
-            (cause, _) => cause.into(),
+            (cause, _) => SessionID::new(cause),
         }
     }
 

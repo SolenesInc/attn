@@ -572,7 +572,11 @@ impl Daemon {
         };
         let mut writes = Vec::new();
         for session in sessions {
-            let Some(document) = self.documents.get(&dispatches, session.trim()).await? else {
+            let Some(document) = self
+                .documents
+                .get(&dispatches, session.as_str().trim())
+                .await?
+            else {
                 continue;
             };
             let execution = Execution::decode(document.body.as_bytes())?;

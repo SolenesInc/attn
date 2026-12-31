@@ -9,7 +9,7 @@ use attn_harness::harness::{
     Compaction, CompactionResult, Events, Kind, Move, Prompt, Receipt, Reporter, SessionFacts,
     ToolUse, Turn, TurnEvent,
 };
-use attn_protocol::Session;
+use attn_protocol::{Session, SessionID};
 use attn_rt::golang::{filepath, quote};
 use attn_rt::{CancelCtx, gojson};
 use attn_session_monitor::Monitor;
@@ -238,7 +238,10 @@ impl Daemon {
         for run in self.store.agent_driver_runs(plugin).await {
             let is_json = gojson::parse::<serde::de::IgnoredAny>(run.metadata.as_bytes()).is_ok();
             runs.push(ActiveRun {
-                session_id: self.primary_terminal(&run.session_id).await.into_inner(),
+                session_id: self
+                    .primary_terminal(run.session_id.as_str())
+                    .await
+                    .into_inner(),
                 run_id: run.run_id,
                 metadata: RawJson::new(if is_json { run.metadata } else { String::new() }),
                 seq: run.seq,
@@ -382,7 +385,7 @@ impl Daemon {
     }
 
     async fn resolve_plugin_driver_routes(self: &Arc<Self>, plugin: &str, agent: &str) {
-        let mut facts = SessionFacts::new("", agent, Kind::Terminal);
+        let mut facts = SessionFacts::new(SessionID::default(), agent, Kind::Terminal);
         facts.run_owner = plugin.into();
         let Some(route) = self.run_route(&facts) else {
             return;
@@ -392,16 +395,16 @@ impl Daemon {
             let session = self
                 .store
                 .across_profiles("plugin driver runs span all profiles")
-                .session(id)
+                .session(id.as_str())
                 .await;
             if session.is_none_or(|session| session.agent != agent) {
                 continue;
             }
-            if let Some(monitor) = self.session_monitor(id) {
+            if let Some(monitor) = self.session_monitor(id.as_str()) {
                 monitor.resolve_route(plugin, &run.run_id, &route).await;
             }
             self.kick_session_inbox_addresses(id.clone());
-            self.kick_compacting_close(id);
+            self.kick_compacting_close(id.as_str());
         }
     }
 
@@ -602,7 +605,7 @@ impl Daemon {
         self.note_plugin_driver_report(session);
         let monitor: Option<Arc<Monitor>> = self.session_monitor(session);
         let events = self.harness_events();
-        let from = Reporter::Session(session.into());
+        let from = Reporter::Session(SessionID::new(session));
         match report {
             Report::Metadata(report) => {
                 let (run, seq) = (&report.run_id, report.seq);

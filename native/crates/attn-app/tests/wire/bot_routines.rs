@@ -88,7 +88,7 @@ fn routine(id: i64, name: &str, when: &str, cron: &str) -> AutomationState {
         cron: Some(cron.into()),
         prompt: MORNING.into(),
         revision: 1,
-        session: Some(format!("s-routine-{id}")),
+        session: Some(attn_protocol::SessionID::new(format!("s-routine-{id}"))),
         ..AutomationState::default()
     }
 }
@@ -100,7 +100,7 @@ fn ran(id: &str, at: &str, outcome: &str, line: &str) -> AutomationStateRun {
         state: "delivered".into(),
         outcome: Some(outcome.into()),
         line: Some(line.to_owned()).filter(|line| !line.is_empty()),
-        session: Some("s-routine-1".into()),
+        session: Some(attn_protocol::SessionID::new("s-routine-1")),
     }
 }
 
@@ -744,7 +744,7 @@ fn shows_the_run_beside_the_bot_chat(world: &mut World) {
     desktop.tree_json = row(vec![pane("p-bot"), pane("p-run"), page_tile()]).to_string();
     let mut run = desktop.panes[0].clone();
     run.pane_id = "p-run".into();
-    run.session_id = "s-routine-1".into();
+    run.session_id = attn_protocol::SessionID::new("s-routine-1");
     desktop.panes.push(run);
     desktop.active_pane_id = "p-run".into();
     world.daemon.emit(arrangement(desktop));

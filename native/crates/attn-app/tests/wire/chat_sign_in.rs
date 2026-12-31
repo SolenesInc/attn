@@ -202,7 +202,7 @@ pub(crate) fn bind_shell(
 ) {
     world.daemon.emit(SessionRegisteredMessage {
         session: Session {
-            id: session_id.into(),
+            id: attn_protocol::SessionID::new(session_id),
             label: session_id.into(),
             agent: "shell".into(),
             state: attn_protocol::SessionState::Idle,
@@ -220,7 +220,7 @@ pub(crate) fn bind_shell(
             chat_sign_in: Some(ChatSignInPlace {
                 agent: agent.into(),
             }),
-            session_id: session_id.into(),
+            session_id: attn_protocol::SessionID::new(session_id),
             terminal_id: attn_protocol::TerminalID::new(terminal_id),
         }],
         ..TerminalBindingsUpdatedMessage::new()
@@ -941,7 +941,7 @@ fn waiting_on(daemon: Daemon, state: Value) -> World {
     let mut world = start_as(daemon, session.clone());
     world.daemon.emit(SessionRegisteredMessage {
         session: Session {
-            id: OTHER.into(),
+            id: attn_protocol::SessionID::new(OTHER),
             label: "Other".into(),
             ..session
         },
@@ -972,7 +972,7 @@ fn waiting_on(daemon: Daemon, state: Value) -> World {
                 .map(|(pane, session)| attn_protocol::DesktopPane {
                     desktop_id: "work/desktop_1".into(),
                     pane_id: (*pane).into(),
-                    session_id: session.into(),
+                    session_id: attn_protocol::SessionID::new(session),
                     kind: attn_protocol::LayoutPaneKind::Chat,
                     ..attn_protocol::DesktopPane::default()
                 })

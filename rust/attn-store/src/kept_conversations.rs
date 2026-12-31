@@ -77,7 +77,7 @@ fn conversation_session(row: &Row) -> rusqlite::Result<ConversationSession> {
     let (id, agent) = (text(0)?, text(3)?);
     Ok(ConversationSession {
         label: labels.shown(&id, &text(4)?, &agent),
-        id,
+        id: SessionID::new(id),
         agent,
         resume_id: text(5)?,
         profile_id: text(6)?,
@@ -259,7 +259,7 @@ impl Store {
                 Ok(ConversationPin {
                     agent: row.get(0)?,
                     resume_id: row.get(1)?,
-                    session_id: row.get(2)?,
+                    session_id: row.scalar(2)?,
                     pinned_at: instant(row, 3)?,
                 })
             })?)

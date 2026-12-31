@@ -43,7 +43,7 @@ fn start_from(daemon: Daemon, tree: serde_json::Value, extra: InitialStateMessag
             ..Profile::default()
         }]),
         sessions: Some(vec![Session {
-            id: "s-a".into(),
+            id: attn_protocol::SessionID::new("s-a"),
             label: "Agent a".into(),
             directory: "/work/a".into(),
             profile_id: "work".into(),
@@ -70,7 +70,7 @@ pub(super) fn desktop(tree: serde_json::Value, revision: i64) -> Desktop {
             desktop_id: DESKTOP.into(),
             pane_id: "a".into(),
             runtime_id: attn_protocol::TerminalID::new("r-a"),
-            session_id: "s-a".into(),
+            session_id: attn_protocol::SessionID::new("s-a"),
             kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()
         }],

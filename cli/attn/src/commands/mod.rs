@@ -77,7 +77,7 @@ pub struct Run<'a> {
     pub path: String,
     pub usage_error: Option<&'static str>,
     pub refusal: Option<String>,
-    pub closed_session: Option<String>,
+    pub closed_session: Option<attn_protocol::SessionID>,
 }
 
 impl Run<'_> {

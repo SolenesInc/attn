@@ -239,7 +239,7 @@ fn filed(question: &str) -> String {
         let raw = here(|fs| fs.read_to_string(entry.path())).unwrap();
         writeln!(told, "{shown} {mode} {}", quote(&raw)).unwrap();
     }
-    told + &here(|fs| handoff_session(fs, &path)).unwrap()
+    told + here(|fs| handoff_session(fs, &path)).unwrap().as_str()
 }
 
 #[test]

@@ -175,7 +175,7 @@ pub fn register(f: &mut Features) {
         ],
         |d, event| async move {
             for delegate in d.delegates_below(&event.subject).await {
-                d.project_session_state_changed(&delegate).await;
+                d.project_session_state_changed(delegate.as_str()).await;
             }
         },
     );
@@ -217,7 +217,7 @@ impl Daemon {
         sessions.retain(|session| {
             machine_wide
                 || session.profile_id == profile
-                || self.terminals.has_move_check_session(&session.id)
+                || self.terminals.has_move_check_session(session.id.as_str())
         });
         sessions
     }
@@ -231,7 +231,7 @@ impl Daemon {
         session: Session,
         core: Option<&attn_harness::runtime::RuntimeCore>,
     ) -> Session {
-        let launch = self.store.session_launch(&session.id).await;
+        let launch = self.store.session_launch(session.id.as_str()).await;
         let mut shared = self.conversations_shared_by_live_sessions().await;
         let mut session = self.decorated_session(session, core, launch).await;
         session.conversation_shared_with = shared.remove(&session.id);
@@ -283,7 +283,7 @@ impl Daemon {
             let member = members.get(id);
             session.crew_member = member.map(|member| member.id.clone());
             session.crew_member_name = member.map(|member| member.name.clone());
-            session.bot = bots.remove(id).map(|bot| bot.id);
+            session.bot = bots.remove(id.as_str()).map(|bot| bot.id);
             let chat = routines.iter().rfind(|chat| chat.session == *id);
             session.routine = chat.map(|chat| chat.routine);
         }
@@ -292,11 +292,11 @@ impl Daemon {
     async fn show_automations(&self, sessions: &mut [Session]) {
         let dispatches = self.dispatches().await;
         if let [session] = sessions {
-            let root = dispatches.root(&session.id);
-            let run = self.starting_run(&session.id).await;
+            let root = dispatches.root(session.id.as_str());
+            let run = self.starting_run(session.id.as_str()).await;
             let queued = match root == session.id {
                 true => run.as_ref().is_some_and(|run| run.in_automations_queue),
-                false => self.session_in_automations_queue(&root).await,
+                false => self.session_in_automations_queue(root.as_str()).await,
             };
             session.automation = run.map(|run| run.provenance);
             session.automations_queue = queued.then_some(true);
@@ -306,7 +306,7 @@ impl Daemon {
         for session in sessions {
             let run = runs.get(&session.id);
             session.automation = run.map(|run| run.provenance.clone());
-            let first = runs.get(&dispatches.root(&session.id));
+            let first = runs.get(&dispatches.root(session.id.as_str()));
             let queued = first.is_some_and(|run| run.in_automations_queue);
             session.automations_queue = queued.then_some(true);
         }
@@ -329,7 +329,7 @@ impl Daemon {
         core: Option<&attn_harness::runtime::RuntimeCore>,
         launch: Option<SessionLaunch>,
     ) -> Session {
-        session.terminal_exit = self.shown_exit(&session.id).await;
+        session.terminal_exit = self.shown_exit(session.id.as_str()).await;
         match core {
             Some(core) => apply_committed_core(&mut session, core),
             None => self.decorate_session_with_monitor_state(&mut session),
@@ -344,7 +344,7 @@ impl Daemon {
         session.turn_opened_at = session.turn_opened_at.filter(|_| owes);
         session.turn_owed = owes.then_some(true);
         self.decorate_session_attention(&mut session);
-        session.hidden = self.hidden(&session.id).await.then_some(true);
+        session.hidden = self.hidden(session.id.as_str()).await.then_some(true);
         self.decorate_session_fork_offer(&mut session);
         name_after_repository(&mut session, launch.as_ref());
         session.launch = launch.map(wire_launch);
@@ -353,7 +353,7 @@ impl Daemon {
 
     pub fn show_shell_title(&self, session: &mut Session) {
         if session.agent == AGENT_SHELL {
-            let title = self.session_terminal_title(&session.id);
+            let title = self.session_terminal_title(session.id.as_str());
             session.title = title.or(session.title.take());
         }
     }
@@ -364,13 +364,15 @@ impl Daemon {
     }
 
     async fn decorate_session_with_terminal_build(&self, session: &mut Session) {
-        let terminal = self.primary_terminal(&session.id).await;
+        let terminal = self.primary_terminal(session.id.as_str()).await;
         let stale = self.terminals_ready() && self.runs_on_another_build(terminal.as_str());
         session.terminal_build_stale = stale.then_some(true);
     }
 
     /// The sessions whose conversation other live sessions are in too, with those others.
-    async fn conversations_shared_by_live_sessions(&self) -> HashMap<String, Vec<String>> {
+    async fn conversations_shared_by_live_sessions(
+        &self,
+    ) -> HashMap<attn_protocol::SessionID, Vec<attn_protocol::SessionID>> {
         let groups = self.store.conversations_open_in_many_sessions().await;
         let mut shared = HashMap::new();
         if groups.is_empty() {
@@ -426,7 +428,7 @@ impl Daemon {
             )]
             self.publish_session_message(
                 &session.profile_id,
-                &session.id,
+                session.id.as_str(),
                 &json!({"event": STATE_CHANGED, "session": session}),
             );
         }
@@ -446,7 +448,7 @@ impl Daemon {
             )]
             self.publish_session_message(
                 &session.profile_id,
-                &session.id,
+                session.id.as_str(),
                 &json!({"event": event, "session": session}),
             );
         }

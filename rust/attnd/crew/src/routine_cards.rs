@@ -4,7 +4,7 @@ use attn_documents::bot;
 use attn_documents::bot::{Bot, Maker};
 use attn_foundation::command::HandlerError;
 use attn_harness::chatlog::{CARD_ENTRY, Data, Kind, NEWEST};
-use attn_protocol::{ChatPlaceMessage, ChatPlaceResult, SessionState};
+use attn_protocol::{ChatPlaceMessage, ChatPlaceResult, SessionID, SessionState};
 use attn_rt::{CancelCtx, gojson};
 use attn_session_monitor::{Cause, Change, Origin, STATE_SOURCE_LINK};
 use attn_store::{AutomationDefinition, AutomationRun};
@@ -90,7 +90,7 @@ impl Daemon {
             let Some(bot) = self.bot_with_id(&bot).await? else {
                 return Ok(());
             };
-            let by = self.change_author_of(&bot, &made.by).await;
+            let by = self.change_author_of(&bot, made.by.as_str()).await;
             let card = BotCard {
                 screen: BOT_CHANGE_SCREEN,
                 key: format!("{}{}", routine_change_cards_of(after.id), after.revision),
@@ -118,7 +118,7 @@ impl Daemon {
         card: BotCard,
     ) -> Result<(), HandlerError> {
         let card = ChatPlaceMessage {
-            session_id: bot.session_id.clone(),
+            session_id: SessionID::new(&bot.session_id),
             key: Some(card.key).filter(|key| !key.is_empty()),
             module: BOTS_MODULE.into(),
             screen: card.screen.into(),
@@ -190,11 +190,11 @@ impl Daemon {
                 if self
                     .store
                     .for_profile(&run.profile_id)
-                    .session(&run.session_id)
+                    .session(run.session_id.as_str())
                     .await
                     .is_some()
                 {
-                    subject["session"] = run.session_id.clone().into();
+                    subject["session"] = run.session_id.as_str().into();
                 }
                 (ROUTINE_RUN_CARDS, why)
             }

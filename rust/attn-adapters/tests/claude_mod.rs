@@ -92,7 +92,11 @@ struct Mods {
 fn session(terminal: &str) -> SessionFacts {
     SessionFacts {
         terminal: attn_harness::harness::TerminalID::new(terminal),
-        ..SessionFacts::new(format!("session-of-{terminal}"), "claude", Kind::Terminal)
+        ..SessionFacts::new(
+            attn_harness::harness::SessionID::new(format!("session-of-{terminal}")),
+            "claude",
+            Kind::Terminal,
+        )
     }
 }
 
@@ -153,7 +157,7 @@ impl Mods {
                 let req = LaunchRequest {
                     terminal: attn_harness::harness::TerminalID::new(at),
                     dir: "/work".into(),
-                    ..LaunchRequest::new(Reason::Start, "")
+                    ..LaunchRequest::new(Reason::Start, attn_harness::harness::SessionID::default())
                 };
                 let launched = self.adapter.launch(&ctx, req).await;
                 return self.world.shown(&shown_error(&launched));

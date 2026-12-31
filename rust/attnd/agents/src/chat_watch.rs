@@ -34,7 +34,7 @@ pub fn register(f: &mut Features) {
         Daemon::watch_chat,
         Holds,
         within_profile(|d: &Daemon, profile, m: &ChatWatchMessage| {
-            Box::pin(d.require_chat_in_profile(profile, &m.session_id))
+            Box::pin(d.require_chat_in_profile(profile, m.session_id.as_str()))
         }),
         Recovery::Served,
         Rules {
@@ -49,7 +49,7 @@ pub fn register(f: &mut Features) {
         Daemon::show_chat_rows,
         Beside,
         within_profile(|d: &Daemon, profile, m: &ChatRowsMessage| {
-            Box::pin(d.require_chat_in_profile(profile, &m.session_id))
+            Box::pin(d.require_chat_in_profile(profile, m.session_id.as_str()))
         }),
         Recovery::Served,
         Rules {
@@ -106,11 +106,11 @@ impl ChatWatches {
     }
 
     /// The chats that the viewer watches now.
-    fn sessions(&self) -> Vec<String> {
+    fn sessions(&self) -> Vec<SessionID> {
         let couriers = self.0.lock();
         let held = couriers.iter().flat_map(HashMap::values);
         held.filter(|held| !held.ended.load(Ordering::Acquire))
-            .map(|held| held.session.clone())
+            .map(|held| SessionID::new(&held.session))
             .collect()
     }
 }
@@ -156,7 +156,7 @@ impl Daemon {
             reason: err.to_string(),
         })?;
         let Some(conn) = conn else {
-            let carried = self.carry_courier(&m.session_id, &m.courier, m.resume, screen);
+            let carried = self.carry_courier(m.session_id.as_str(), &m.courier, m.resume, screen);
             return Ok(Arc::new(carried.await.map_err(refused)?));
         };
         let request = CourierRequest {

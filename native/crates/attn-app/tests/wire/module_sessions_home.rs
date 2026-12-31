@@ -179,7 +179,7 @@ fn homes_sessions_screen_lists_asks_turns_settled_agents_waits_and_snoozes_as_th
             session("done", "idle"),
             Session {
                 state: attn_protocol::SessionState::Idle,
-                parent_session_id: Some("done".into()),
+                parent_session_id: Some(attn_protocol::SessionID::new("done")),
                 ..turn("child", 30)
             },
             Session {

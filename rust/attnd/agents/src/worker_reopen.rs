@@ -69,9 +69,9 @@ impl Daemon {
         let mut newest = None;
         let store = self.store.for_profile(&seed.profile_id);
         for (worker, _) in sent {
-            if let Some(address) = self.address_of_worker(worker, sender).await {
-                let open = store.session(worker).await.is_some();
-                let entry = store.session_ledger_entry(worker).await?;
+            if let Some(address) = self.address_of_worker(worker.as_str(), sender).await {
+                let open = store.session(worker.as_str()).await.is_some();
+                let entry = store.session_ledger_entry(worker.as_str()).await?;
                 newest = newest.max(Some((open, entry.closed_at, address.to_string())));
             }
         }
@@ -120,10 +120,10 @@ impl Daemon {
         wake: &mut Turn<MailboxWake>,
         now: SystemTime,
     ) -> Result<Option<Receipt>> {
-        let Some(worker) = to.as_session().map(SessionID::from) else {
+        let Some(worker) = to.as_session().map(SessionID::new) else {
             return Ok(None);
         };
-        if !self.has_mail_from_above(to, &worker).await? {
+        if !self.has_mail_from_above(to, worker.as_str()).await? {
             return Ok(None);
         }
         let again = due(self.store.inbox_attempt(to).await?.last, now);
@@ -132,7 +132,7 @@ impl Daemon {
             self.arm_mailbox_wake(to, wake, since(again, now));
             return Ok(Some(queued(refusal)));
         }
-        if let Some(host) = self.unreachable_session_host(&worker).await {
+        if let Some(host) = self.unreachable_session_host(worker.as_str()).await {
             self.arm_mailbox_wake(to, wake, ATTEMPT_DELAY);
             return Ok(Some(queued(format!(
                 "queued: outpost {} is unreachable; attn tries again in {}",
@@ -152,7 +152,7 @@ impl Daemon {
         let nowhere = Some(LaunchPlacement::nowhere());
         let reopened = self
             .reopen_session(
-                &worker,
+                worker.as_str(),
                 &attn_protocol::SessionReopenAction::Reopen,
                 nowhere,
             )
@@ -163,7 +163,7 @@ impl Daemon {
                     bell.opens_no_more();
                 }
                 self.kick_inbox(to);
-                queued(worker_is_back(&worker))
+                queued(worker_is_back(worker.as_str()))
             }
             Err(err) => {
                 bell.opens_no_more();

@@ -46,7 +46,8 @@ impl Daemon {
         }
         let seed = self.read_seed(seed_id).await;
         seed.is_ok_and(|(seed, _)| {
-            seed.tender == Some(Party::session(session)) && *seed.last_execution_id == *session
+            seed.tender == Some(Party::session(session))
+                && seed.last_execution_id.as_str() == session
         })
     }
 
@@ -65,7 +66,7 @@ impl Daemon {
         }
         let (seed, stamp) = self.read_seed(&request.seed_id).await?;
         if self
-            .handover_already_bound(operation_id, session, &request.seed_id)
+            .handover_already_bound(operation_id, session.as_str(), &request.seed_id)
             .await
         {
             return Ok(Some(Handover::Bound));
@@ -99,7 +100,7 @@ impl Daemon {
             return Err("missing Handover request".into());
         };
         if self
-            .handover_already_bound(delegate.operation_id, session, &request.seed_id)
+            .handover_already_bound(delegate.operation_id, session.as_str(), &request.seed_id)
             .await
         {
             return Ok(());
@@ -136,7 +137,7 @@ impl Daemon {
                     ..Note::default()
                 },
                 attention_requested: false,
-                cause: delegate.source.trim().into(),
+                cause: SessionID::new(delegate.source.trim()),
             });
         }
         let log = change.log()?;
@@ -175,7 +176,7 @@ impl Daemon {
         session: &SessionID,
         sent: Execution,
     ) -> Result<Vec<Write>, HandlerError> {
-        let known = self.dispatch_document(session).await?;
+        let known = self.dispatch_document(session.as_str()).await?;
         let expected = known.as_ref().map_or(EXPECT_ABSENT, |(_, stamp)| stamp.rev);
         let known = known.map(|(known, _)| known).unwrap_or_default();
         let crown = active_crown(&known);
@@ -199,14 +200,14 @@ impl Daemon {
         };
         let mut writes = vec![put(
             COLLECTION_DISPATCHES,
-            session,
+            session.as_str(),
             record.encode()?,
             Some(expected),
         )];
-        let previous = SessionID::from(seed.last_execution_id.trim());
+        let previous = SessionID::new(seed.last_execution_id.as_str().trim());
         if !previous.is_empty()
             && previous != *session
-            && let Some((superseded, stamp)) = self.dispatch_document(&previous).await?
+            && let Some((superseded, stamp)) = self.dispatch_document(previous.as_str()).await?
             && active_crown(&superseded) == seed.id
         {
             let superseded = Execution {
@@ -214,7 +215,12 @@ impl Daemon {
                 ..superseded
             };
             let body = superseded.encode()?;
-            writes.push(put(COLLECTION_DISPATCHES, &previous, body, Some(stamp.rev)));
+            writes.push(put(
+                COLLECTION_DISPATCHES,
+                previous.as_str(),
+                body,
+                Some(stamp.rev),
+            ));
         }
         Ok(writes)
     }

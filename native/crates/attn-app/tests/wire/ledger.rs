@@ -19,7 +19,7 @@ use super::sidebar::{chord, desktop, pane, session, state};
 
 pub(super) fn entry(id: &str, label: &str, minutes_ago: i64) -> SessionLedgerEntry {
     SessionLedgerEntry {
-        id: id.into(),
+        id: attn_protocol::SessionID::new(id),
         label: label.into(),
         agent: "claude".into(),
         directory: format!("/Users/victor/projects/{id}").into(),
@@ -468,7 +468,7 @@ fn reopen_shows_the_row_busy_then_leaves_for_the_reopened_session() {
         SessionReopenResultMessage {
             success: true,
             result: Some(SessionReopenResult {
-                session_id: "docs".into(),
+                session_id: attn_protocol::SessionID::new("docs"),
                 action: attn_protocol::SessionReopenAction::Reopen,
                 ..SessionReopenResult::default()
             }),
@@ -687,7 +687,7 @@ fn tending_a_seed() -> World {
         id: "s-cache1".into(),
         title: "Cache store migration".into(),
         tender: Some(PartyView {
-            session_id: Some("api".into()),
+            session_id: Some(attn_protocol::SessionID::new("api")),
             ..PartyView::default()
         }),
         ..Seed::default()

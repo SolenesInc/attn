@@ -31,7 +31,12 @@ fn table(entries: &[TerminalEntry]) -> String {
             entry.state,
             entry.desktop_label,
             entry.position.as_deref().unwrap_or_default(),
-            short(entry.opened_by.as_deref().unwrap_or_default()),
+            short(
+                entry
+                    .opened_by
+                    .as_ref()
+                    .map_or("", attn_protocol::SessionID::as_str),
+            ),
         );
     }
     tabwriter::format(&table)

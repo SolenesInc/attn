@@ -58,7 +58,7 @@ pub(super) fn review_names(request: &WorkRequest) -> Option<ReviewNames> {
 
 /// A move that the session itself asks for and that tells nobody.
 fn quiet_ask(session: &SessionID, reason: &str) -> Ask {
-    let party = Party::session(&session[..]);
+    let party = Party::session(session.as_str());
     Ask {
         actor: Some(party.clone().actor()),
         claimant: Some(party),
@@ -118,7 +118,7 @@ impl Daemon {
         }
         if withers {
             let ask = Ask {
-                actor: Some(Party::session(&run.session_id[..]).actor()),
+                actor: Some(Party::session(run.session_id.as_str()).actor()),
                 reason: trim_reason(comment),
                 ..Ask::default()
             };
@@ -149,7 +149,7 @@ impl Daemon {
                 false => run.session_id.clone(),
             },
         };
-        let author = self.session_or_attn(&run.session_id).await;
+        let author = self.session_or_attn(run.session_id.as_str()).await;
         let noted = self
             .append_seed_note(&run.seed_id, Some(author), note)
             .await;
@@ -177,7 +177,7 @@ impl Daemon {
                 &request.continuity_key,
             );
             let binding = binding.await?.filter(|binding| {
-                binding.seed_id == ids.seed_id && binding.session_id[..] == ids.session_id[..]
+                binding.seed_id == ids.seed_id && binding.session_id.as_str() == ids.session_id
             });
             binding.ok_or("automation seed does not match its continuity binding")?;
         }
@@ -216,7 +216,7 @@ impl Daemon {
         seed: Seed,
         continues: bool,
     ) -> Result<Option<SeedClose>, HandlerError> {
-        let session = SessionID::from(&request.ids.session_id[..]);
+        let session = SessionID::new(&request.ids.session_id);
         self.require_seed_in_profile(&seed.id, &request.ids.profile_id, false)
             .await?;
         if continues {
@@ -226,7 +226,7 @@ impl Daemon {
                 failed(&what, err.into())
             })?;
         }
-        if seed.tender == Some(Party::session(&session[..])) && seed.status == STATUS_GROWING {
+        if seed.tender == Some(Party::session(session.as_str())) && seed.status == STATUS_GROWING {
             return Ok(None);
         }
         self.activate_automation_seed(request.definition_id, &seed.id, &session)
@@ -268,7 +268,7 @@ impl Daemon {
         {
             seed = *tended;
         }
-        seed.last_execution_id = ids.session_id[..].into();
+        seed.last_execution_id = SessionID::new(&ids.session_id);
         self.plant_seeds(&mut [seed], &[body.into()]).await?;
         Ok(())
     }
@@ -297,16 +297,16 @@ impl Daemon {
             replanted.map_err(|err| failed(&doing("replant"), err.into()))?;
             seed.status = STATUS_PLANTED.into();
         }
-        let claimant = Party::session(&session[..]);
+        let claimant = Party::session(session.as_str());
         if seed.status == STATUS_GROWING && seed.tender.as_ref() == Some(&claimant) {
             return Ok(was_closed);
         }
         let mut tend = quiet_ask(session, "");
         let previous = seed.tender.as_ref().and_then(Party::as_session);
-        if let Some(previous) = previous.filter(|&previous| previous != &session[..])
+        if let Some(previous) = previous.filter(|&previous| previous != session.as_str())
             && self.parties_now().await.claim_holds(&seed)
         {
-            let previous = previous.into();
+            let previous = SessionID::new(previous);
             let handed_over = self
                 .store
                 .automation_session_awaits_rotated_seed(definition, id, session, &previous);
@@ -328,7 +328,7 @@ impl Daemon {
         request: &WorkRequest,
         close: SeedClose,
     ) -> Result<(), HandlerError> {
-        let ask = quiet_ask(&request.ids.session_id[..].into(), &close.reason);
+        let ask = quiet_ask(&SessionID::new(&request.ids.session_id), &close.reason);
         self.move_seed(moved(&request.ids.seed_id, close.verb, ask))
             .await?;
         Ok(())
@@ -363,7 +363,7 @@ impl Daemon {
             kind: "",
             document: None,
             attention_requested: false,
-            cause: ids.session_id[..].into(),
+            cause: SessionID::new(&ids.session_id),
         };
         let author = self.session_or_attn(&ids.session_id).await;
         self.append_seed_note(&ids.seed_id, Some(author), note)

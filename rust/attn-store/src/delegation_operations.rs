@@ -113,7 +113,7 @@ fn record(row: &Row) -> rusqlite::Result<(DelegationOperationRecord, String, Str
         operation_id: row.get(1)?,
         state: attn_protocol::DelegationOperationState::from_wire(row.get::<String>(3)?),
         progress: row.get(4)?,
-        session_id: row.get(5)?,
+        session_id: row.scalar(5)?,
         created_at: row.get(22)?,
         updated_at: row.get(23)?,
         directory: Some(directory)
@@ -141,7 +141,7 @@ fn record(row: &Row) -> rusqlite::Result<(DelegationOperationRecord, String, Str
         handoff_note_id: row.get(11)?,
         worktree_owned: row.get::<i64>(13)? == 1,
         worktree_token: row.get(14)?,
-        chief_session_id: row.get(15)?,
+        chief_session_id: row.scalar(15)?,
         handover_seed_rev: row.get(16)?,
         handover_tender: scanned_who(row, 17, Party::parse)?,
         resolved_preferences: row.get(21)?,
@@ -256,8 +256,8 @@ impl Store {
                         request_json,
                         ACCEPTED,
                         "accepted by daemon",
-                        session_id,
-                        chief_session_id,
+                        session_id.as_str(),
+                        chief_session_id.as_str(),
                         seed_id,
                         resolved_preferences,
                         base_commit,
@@ -314,7 +314,7 @@ impl Store {
         id: &SessionID,
     ) -> Result<Option<SessionDelegationRole>> {
         let mut roles = self
-            .delegation_roles_where("session.id = ?", Some(id.clone()))
+            .delegation_roles_where("session.id = ?", Some(id.as_str().to_owned()))
             .await?;
         Ok(roles.remove(id))
     }
@@ -335,7 +335,7 @@ impl Store {
                 let found = files
                     .home()
                     .all(&query, rusqlite::params_from_iter(arg), |row| {
-                        Ok((row.get::<SessionID>(0)?, row.get::<String>(1)?))
+                        Ok((row.scalar::<SessionID>(0)?, row.get::<String>(1)?))
                     })
                     .doing(|| "read session delegation roles")?;
                 let mut roles = HashMap::new();
@@ -604,7 +604,7 @@ impl Store {
         session: &SessionID,
         states: &'static [&'static str],
     ) -> bool {
-        let session = session.trim().to_string();
+        let session = session.as_str().trim().to_string();
         if session.is_empty() {
             return false;
         }

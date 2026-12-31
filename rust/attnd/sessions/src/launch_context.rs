@@ -77,7 +77,7 @@ impl InstructionSnapshot {
                     field("crew.notebook_root", root);
                 }
                 if let Some(first_day) = &member.first_day {
-                    field("crew.previous_chief", &first_day.previous_chief);
+                    field("crew.previous_chief", first_day.previous_chief.as_str());
                 }
                 if let Some(onboarding) = member.pending_onboarding() {
                     field("crew.onboarding", onboarding.as_str());

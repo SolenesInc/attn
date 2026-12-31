@@ -26,8 +26,8 @@ fn given_succession(of: Fields) -> Succession {
     let live = of.0["live"].as_object().cloned().unwrap_or_default();
     let live = live.into_iter().filter(|(_, lives)| *lives == true);
     Succession {
-        from: of.text("from"),
-        to: of.text("to"),
+        from: attn_protocol::SessionID::new(of.text("from")),
+        to: attn_protocol::SessionID::new(of.text("to")),
         label: of.text("label"),
         conversation: SessionConversation {
             native_id: native.text("native_id"),
@@ -84,7 +84,7 @@ fn view(of: TerminalView) -> Value {
 fn given_command(of: Fields) -> TerminalOpenCommand {
     TerminalOpenCommand {
         terminal: attn_protocol::TerminalID::new(of.text("terminal")),
-        opener: of.text("opener"),
+        opener: attn_protocol::SessionID::new(of.text("opener")),
         command: of.text("command"),
         submitting: false,
     }

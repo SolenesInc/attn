@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 pub(super) fn session(id: &str, agent: &str) -> Session {
     Session {
-        id: id.into(),
+        id: attn_protocol::SessionID::new(id),
         label: format!("Agent {id}"),
         agent: agent.into(),
         directory: format!("/work/{id}").into(),
@@ -41,7 +41,7 @@ pub(super) fn desktop(
                 desktop_id: id.into(),
                 pane_id: format!("p-{s}"),
                 runtime_id: attn_protocol::TerminalID::new(format!("r-{s}")),
-                session_id: (*s).into(),
+                session_id: attn_protocol::SessionID::new(*s),
                 title: format!("Agent {s}"),
                 kind: attn_protocol::LayoutPaneKind::Agent,
             })

@@ -172,7 +172,7 @@ impl Daemon {
         detail: String,
     ) -> Result<SeedChange, HandlerError> {
         let cause = SeedCause {
-            session: delegate.source.trim().into(),
+            session: SessionID::new(delegate.source.trim()),
             by: delegate.by,
             notified_session: delegate.session.clone(),
             directly_notified: Some(Party::session(delegate.session.as_str())),
@@ -180,7 +180,7 @@ impl Daemon {
         let occurrence = lifecycle_occurrence(Verb::Tend, seed_id, true, cause)?;
         Ok(SeedChange {
             author: delegate.by.cloned(),
-            cause: delegate.source.trim().into(),
+            cause: SessionID::new(delegate.source.trim()),
             events: vec![SeedEvent { occurrence, detail }],
             ..SeedChange::default()
         })
@@ -233,7 +233,7 @@ impl Daemon {
     ) -> Result<(), HandlerError> {
         let session = delegate.session;
         let operation = delegate.operation_id.trim();
-        if let Some(dispatch) = self.garden_dispatch(session).await
+        if let Some(dispatch) = self.garden_dispatch(session.as_str()).await
             && !active_crown(&dispatch).is_empty()
         {
             let bound = active_crown(&dispatch);
@@ -278,7 +278,7 @@ impl Daemon {
             put(COLLECTION_SEEDS, &id, next.encode()?, Some(stamp.rev)),
             put(
                 COLLECTION_DISPATCHES,
-                session,
+                session.as_str(),
                 dispatch.encode()?,
                 Some(EXPECT_ABSENT),
             ),
@@ -310,13 +310,14 @@ impl Daemon {
             || self
                 .store
                 .across_profiles("dropped delegate claim restore checks whether session exists")
-                .session(session)
+                .session(session.as_str())
                 .await
                 .is_some()
         {
             return Ok(());
         }
-        let Some((dispatch, dispatch_stamp)) = self.dispatch_document(session).await? else {
+        let Some((dispatch, dispatch_stamp)) = self.dispatch_document(session.as_str()).await?
+        else {
             return Ok(());
         };
         let crown = active_crown(&dispatch);
@@ -332,7 +333,7 @@ impl Daemon {
             )
             .into());
         }
-        let previous = SessionID::from(prior.last_execution_id.trim());
+        let previous = SessionID::new(prior.last_execution_id.as_str().trim());
         let earlier = prior.authorization.clone();
         let mut restored = prior.restore(seed.clone());
         if let Some(now) = &seed.authorization
@@ -350,14 +351,14 @@ impl Daemon {
             put(COLLECTION_SEEDS, &id, restored.encode()?, Some(stamp.rev)),
             put(
                 COLLECTION_DISPATCHES,
-                session,
+                session.as_str(),
                 dispatched.encode()?,
                 Some(dispatch_stamp.rev),
             ),
         ];
         if !previous.is_empty()
             && previous != *session
-            && let Some((superseded, stamp)) = self.dispatch_document(&previous).await?
+            && let Some((superseded, stamp)) = self.dispatch_document(previous.as_str()).await?
             && superseded.superseded_by == *session
         {
             let superseded = Execution {
@@ -365,7 +366,12 @@ impl Daemon {
                 ..superseded
             };
             let body = superseded.encode()?;
-            writes.push(put(COLLECTION_DISPATCHES, &previous, body, Some(stamp.rev)));
+            writes.push(put(
+                COLLECTION_DISPATCHES,
+                previous.as_str(),
+                body,
+                Some(stamp.rev),
+            ));
         }
         let committed = self.documents.commit_all(writes, self.clock.wall()).await;
         committed.map_err(|err| format!("put back the claim on {id}: {err}"))?;

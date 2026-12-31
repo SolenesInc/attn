@@ -3,7 +3,7 @@ use std::sync::Arc;
 use attn_documents::livedoc::{Author, Edit, diff};
 use attn_documents::notebook;
 use attn_foundation::command::{Caller, HandlerError, JournalAppendArgs, usage};
-use attn_protocol::JournalAppendResult;
+use attn_protocol::{JournalAppendResult, SessionID};
 use attn_rt::golang;
 use attn_rt::golang::filepath;
 use attn_store::{FILE_ACTIVITY_EDITED, FileActivity};
@@ -64,7 +64,7 @@ impl Daemon {
             host: self.store.machine_id().to_owned(),
             path: filepath::join(&[&root, &rel]),
             source: FILE_ACTIVITY_EDITED.to_owned(),
-            session_id: session.to_owned(),
+            session_id: SessionID::new(session),
             at: self.clock.wall(),
         };
         let store = self.store.for_profile(&profile_id);

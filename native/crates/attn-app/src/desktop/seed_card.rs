@@ -14,12 +14,16 @@ const EXCERPT_CHARS: usize = 260;
 
 fn agent<'a>(seed: &Seed, sessions: &'a [Session], host: Option<&str>) -> Option<&'a Session> {
     [
-        seed.tender.as_ref().and_then(|t| t.session_id.as_deref()),
-        seed.last_execution_id.as_deref(),
+        seed.tender
+            .as_ref()
+            .and_then(|t| t.session_id.as_ref().map(attn_protocol::SessionID::as_str)),
+        seed.last_execution_id
+            .as_ref()
+            .map(attn_protocol::SessionID::as_str),
     ]
     .into_iter()
     .flatten()
-    .find_map(|id| sessions.iter().find(|s| s.id == id))
+    .find_map(|id| sessions.iter().find(|s| s.id.as_str() == id))
     .filter(|s| Some(s.id.as_str()) != host)
 }
 

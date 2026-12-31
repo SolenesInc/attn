@@ -52,8 +52,8 @@ impl Daemon {
             .sessions("")
             .await
         {
-            if self.copied_session(&session.id).await {
-                for terminal in self.terminals.of(&session.id) {
+            if self.copied_session(session.id.as_str()).await {
+                for terminal in self.terminals.of(session.id.as_str()) {
                     let probe = self.recovered_terminal(&terminal).await;
                     report.probes.insert(terminal, probe);
                 }
@@ -145,9 +145,9 @@ impl Daemon {
             if session.host.as_deref() != Some(host) {
                 continue;
             }
-            placed.push((session.id.clone(), self.terminals.of(&session.id)));
-            if !self.hidden(&session.id).await {
-                previous.sessions.insert(session.id);
+            placed.push((session.id.clone(), self.terminals.of(session.id.as_str())));
+            if !self.hidden(session.id.as_str()).await {
+                previous.sessions.insert(session.id.into_inner());
             }
         }
         let route = Route::new();
@@ -163,7 +163,7 @@ impl Daemon {
             .map(attn_protocol::TerminalID::new)
             .collect();
         for (session, _) in &placed {
-            self.reconcile_remote_terminals(ctx, session, &running)
+            self.reconcile_remote_terminals(ctx, session.as_str(), &running)
                 .await?;
         }
         pausepoint::at(OUTPOST_RECOVERY_APPLIED).await;
@@ -176,7 +176,7 @@ impl Daemon {
         host: &str,
         report: &Report,
         previous: &PreviousRun,
-        placed: &[(String, Vec<String>)],
+        placed: &[(attn_protocol::SessionID, Vec<String>)],
     ) {
         let live = |terminals: &[String]| {
             let mut terminals = terminals.iter();
@@ -185,7 +185,7 @@ impl Daemon {
         let shown: BTreeSet<&str> = placed
             .iter()
             .filter(|(_, terminals)| live(terminals))
-            .map(|(session, _)| &**session)
+            .map(|(session, _)| session.as_str())
             .collect();
         let terminals: Vec<String> = report.live.keys().cloned().collect();
         for session in self.interrupted_closes_on(host).await {
@@ -194,7 +194,7 @@ impl Daemon {
                 .await;
         }
         for (session, terminals) in placed {
-            if !previous.sessions.contains(session) || shown.contains(&**session) {
+            if !previous.sessions.contains(session.as_str()) || shown.contains(session.as_str()) {
                 continue;
             }
             let probes = terminals.iter();
@@ -204,7 +204,7 @@ impl Daemon {
                 settle: true,
                 asked: Some((host, terminals)),
             };
-            self.recover_missing_session(previous, session, missing)
+            self.recover_missing_session(previous, session.as_str(), missing)
                 .await;
         }
     }

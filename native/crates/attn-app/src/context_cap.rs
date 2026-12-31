@@ -1,7 +1,9 @@
 //! The context cap prompt: the token budget an agent compacts at, which
 //! the daemon applies by reloading the agent.
 
-use attn_protocol::{SessionContextWindowCapResultMessage, SetSessionContextWindowCapMessage};
+use attn_protocol::{
+    SessionContextWindowCapResultMessage, SessionID, SetSessionContextWindowCapMessage,
+};
 use attn_ui::blocks::{Actions, Field};
 use attn_ui::system::{Button, FieldState, Look, Part, Said, TextInput, line_box};
 use attn_ui::{Dialog, Tokens};
@@ -13,7 +15,7 @@ use crate::sidebar::model::display_name;
 const KEY: &str = "context-cap";
 
 pub(crate) struct ContextCap {
-    session: String,
+    session: SessionID,
     name: String,
     current: i64,
     edit: TextEdit,
@@ -21,8 +23,8 @@ pub(crate) struct ContextCap {
     saving: bool,
 }
 
-pub(crate) fn open(state: &mut State, session: &str, tx: &mut Tx) {
-    let Some(found) = state.facts.sessions.iter().find(|s| s.id == session) else {
+pub(crate) fn open(state: &mut State, session: &SessionID, tx: &mut Tx) {
+    let Some(found) = state.facts.sessions.iter().find(|s| &s.id == session) else {
         return;
     };
     let current = found.context_window_cap.unwrap_or(0);
@@ -34,7 +36,7 @@ pub(crate) fn open(state: &mut State, session: &str, tx: &mut Tx) {
     edit.anchor = 0;
     let ret = crate::focus::FocusReturn::from_tx(tx);
     state.window.context_cap = Some(ContextCap {
-        session: session.to_owned(),
+        session: session.clone(),
         name: display_name(found, &state.facts.harnesses),
         current,
         edit,
@@ -103,7 +105,7 @@ fn submit(state: &mut State, tx: &mut Tx) {
         ..SetSessionContextWindowCapMessage::new()
     };
     state.ask_as(
-        attn_client::context_cap_id(&session),
+        attn_client::context_cap_id(session.as_str()),
         &command,
         move |state, answer, tx| {
             let refused = match answer.parse::<SessionContextWindowCapResultMessage>() {

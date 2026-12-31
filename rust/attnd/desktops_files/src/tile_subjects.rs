@@ -48,7 +48,7 @@ impl Daemon {
                 Err(shows_nothing(tile, "shows no terminal yet"))
             }
             TILE_KIND_TERMINAL => Ok(tile.pane.runtime_id.clone()),
-            TILE_KIND_CHAT => Ok(tile.pane.session_id.clone()),
+            TILE_KIND_CHAT => Ok(tile.pane.session_id.as_str().to_owned()),
             TILE_KIND_BROWSER => Ok(tile.name.clone()),
             TILE_KIND_SEED => Ok(tile.params.clone()),
             TILE_KIND_ARTIFACT => Ok(artifact_of_link(&tile.params).into()),
@@ -68,7 +68,7 @@ impl Daemon {
         let store = self.store.for_profile(&tile.profile_id);
         let title = match tile.kind.as_str() {
             TILE_KIND_TERMINAL | TILE_KIND_CHAT => {
-                let id = &tile.pane.session_id;
+                let id = tile.pane.session_id.as_str();
                 let Some(mut session) = store.session(id).await else {
                     return tile.pane.title.clone();
                 };

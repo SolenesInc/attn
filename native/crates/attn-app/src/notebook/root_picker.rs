@@ -49,7 +49,7 @@ fn options(
 
 fn desktop_folder(facts: &Facts, (desktop, leaf): Acting) -> Option<String> {
     let session = crate::desktop::session_of_leaf(desktop, leaf)?;
-    let session = facts.sessions.iter().find(|s| s.id == session)?;
+    let session = facts.sessions.iter().find(|s| s.id.as_str() == session)?;
     if session.host.as_deref().is_some_and(|h| !h.is_empty()) {
         return None;
     }

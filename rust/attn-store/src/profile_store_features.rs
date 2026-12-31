@@ -41,7 +41,7 @@ use crate::vents::Vent;
 impl ProfileStore {
     async fn ask_owner_profile(&self, ask: &Ask) -> String {
         if !ask.session_id.is_empty()
-            && let Some(owner) = self.session_owner(&ask.session_id).await
+            && let Some(owner) = self.session_owner(ask.session_id.as_str()).await
         {
             return owner;
         }
@@ -90,7 +90,9 @@ impl ProfileStore {
 
     pub async fn open_asks_from(&self, session: &str) -> Result<Vec<Ask>> {
         self.require_session(session).await?;
-        self.store.open_asks_from(&session.to_string()).await
+        self.store
+            .open_asks_from(&attn_protocol::SessionID::new(session))
+            .await
     }
 
     pub async fn reply_to_ask(
@@ -717,7 +719,10 @@ impl ProfileStore {
         let request = gojson::parse::<Delegate>(record.request_json.as_bytes());
         let named = request.ok().and_then(|request| request.0.profile_id);
         let mut owner = named.map(|id| id.trim().to_string()).unwrap_or_default();
-        for session in [&record.operation.session_id, &record.chief_session_id] {
+        for session in [
+            record.operation.session_id.as_str(),
+            record.chief_session_id.as_str(),
+        ] {
             if owner.is_empty() && !session.is_empty() {
                 owner = self.session_owner(session).await.unwrap_or_default();
             }
@@ -732,7 +737,7 @@ impl ProfileStore {
         routing: &str,
     ) -> Result<()> {
         let record = self.delegation_operation(operation_id).await?;
-        if record.is_none_or(|record| record.operation.session_id != session_id) {
+        if record.is_none_or(|record| record.operation.session_id.as_str() != session_id) {
             return Err(another_profiles("delegation", operation_id));
         }
         self.store

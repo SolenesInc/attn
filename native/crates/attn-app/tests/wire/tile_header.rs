@@ -16,7 +16,7 @@ const DESKTOP: &str = "work/desktop_1";
 
 fn session(id: &str, label: &str, usage: Option<SessionUsage>) -> Session {
     Session {
-        id: format!("s-{id}"),
+        id: attn_protocol::SessionID::new(format!("s-{id}")),
         label: label.into(),
         directory: format!("/work/{id}").into(),
         profile_id: "work".into(),
@@ -30,7 +30,7 @@ fn agent_pane(id: &str) -> DesktopPane {
         desktop_id: DESKTOP.into(),
         pane_id: id.into(),
         runtime_id: attn_protocol::TerminalID::new(format!("r-{id}")),
-        session_id: format!("s-{id}"),
+        session_id: attn_protocol::SessionID::new(format!("s-{id}")),
         kind: attn_protocol::LayoutPaneKind::Agent,
         ..DesktopPane::default()
     }
@@ -423,7 +423,7 @@ fn a_header_names_its_best_pull_request_by_title_with_the_first_thing_in_its_way
 fn delegate_of(id: &str, label: &str, dispatcher: &str) -> Session {
     Session {
         agent: "codex".into(),
-        dispatcher_session_id: Some(format!("s-{dispatcher}")),
+        dispatcher_session_id: Some(attn_protocol::SessionID::new(format!("s-{dispatcher}"))),
         ..session(id, label, None)
     }
 }
@@ -477,7 +477,7 @@ fn a_role_that_arrives_after_the_header_shows_and_its_chain_opens_the_agents_it_
     changes(
         &mut world,
         Session {
-            dispatcher_session_id: Some("s-dispatcher".into()),
+            dispatcher_session_id: Some(attn_protocol::SessionID::new("s-dispatcher")),
             delegation_role: Some(SessionDelegationRole {
                 name: "Orchestrator".into(),
                 ..SessionDelegationRole::default()
@@ -613,10 +613,10 @@ fn waiting(id: &str, tender: &str, label: &str, dispatcher: &str) -> Seed {
         set_at: "2026-11-17T09:00:00Z".into(),
         wakes: attn_protocol::SeedWaitWakes::ClosedSession,
         tender: Some(WaitTender {
-            session_id: format!("s-{tender}"),
+            session_id: attn_protocol::SessionID::new(format!("s-{tender}")),
             label: label.into(),
             agent: "claude".into(),
-            dispatcher_session_id: Some(format!("s-{dispatcher}")),
+            dispatcher_session_id: Some(attn_protocol::SessionID::new(format!("s-{dispatcher}"))),
             dispatcher: Some(session_actor(dispatcher)),
             ..WaitTender::default()
         }),
@@ -1090,7 +1090,7 @@ fn with_role(name: &str, builtin: &str, session: Session) -> Session {
 fn closed_orchestrator(id: &str, label: &str, dispatcher: &str) -> ClosedDispatcher {
     ClosedDispatcher {
         entry: SessionLedgerEntry {
-            id: format!("s-{id}"),
+            id: attn_protocol::SessionID::new(format!("s-{id}")),
             label: label.into(),
             agent: "claude".into(),
             directory: format!("/work/{id}").into(),
@@ -1103,7 +1103,7 @@ fn closed_orchestrator(id: &str, label: &str, dispatcher: &str) -> ClosedDispatc
             builtin: Some(attn_protocol::BuiltinDelegationRole::Orchestrator),
             ..SessionDelegationRole::default()
         }),
-        dispatcher_session_id: Some(format!("s-{dispatcher}")),
+        dispatcher_session_id: Some(attn_protocol::SessionID::new(format!("s-{dispatcher}"))),
         ..ClosedDispatcher::default()
     }
 }
@@ -1111,7 +1111,7 @@ fn closed_orchestrator(id: &str, label: &str, dispatcher: &str) -> ClosedDispatc
 fn under_closed(id: &str, label: &str, closed: &ClosedDispatcher) -> Session {
     Session {
         closed_dispatchers: Some(vec![closed.clone()]),
-        ..delegate_of(id, label, closed.entry.id.trim_start_matches("s-"))
+        ..delegate_of(id, label, closed.entry.id.as_str().trim_start_matches("s-"))
     }
 }
 

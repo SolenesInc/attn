@@ -17,7 +17,7 @@ fn rule(row: &Row) -> rusqlite::Result<ApprovalRule> {
         tool: row.get(1)?,
         pattern: row.get(2)?,
         scope: ApprovalRuleScope::from_wire(row.get::<String>(3)?),
-        made_in: row.get(4)?,
+        made_in: row.scalar(4)?,
         made_at: row.get(5)?,
     })
 }

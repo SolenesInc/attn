@@ -362,7 +362,7 @@ fn a_bot_remembers_what_the_user_answered_to_its_workers_question_and_not_what_t
     let (app, cli) = (w.app(), w.client());
     let (flats, _) = a_bot(&w, &app, &cli);
     let worker = cli.delegate(&flats.chat, CODEX, "chat", &w.path("shop"), "Find flats");
-    let worker = &*worker.session_id;
+    let worker = worker.session_id.as_str();
     app.await_session(worker, |s| s.state == attn_protocol::SessionState::Idle);
     let markdown =
         ":::question rooms\nHow many rooms, two or three bedrooms?\n- [ ] Two\n- [ ] Three\n:::\n";

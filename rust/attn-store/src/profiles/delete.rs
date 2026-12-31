@@ -408,7 +408,7 @@ impl Store {
                 [at.now, &id],
             )?;
             profile.current_desktop_id.clear();
-            profile.chief_session_id.clear();
+            profile.chief_session_id = attn_protocol::SessionID::default();
             profile.deleted_at = at.now.into();
             profile.revision += 1;
             tx.exec(

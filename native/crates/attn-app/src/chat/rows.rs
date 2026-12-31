@@ -36,7 +36,7 @@ pub(super) struct DocContext {
 
 impl DocContext {
     pub(super) fn for_session(facts: &attn_client::Facts, session: &str) -> Self {
-        let info = facts.sessions.iter().find(|s| s.id == session);
+        let info = facts.sessions.iter().find(|s| s.id.as_str() == session);
         let doc_path = info
             .map(|s| {
                 format!(
@@ -524,7 +524,12 @@ fn source(ctx: &RowCtx<'_>, from: &Value, t: &Tokens) -> Option<El> {
         .look(Look::Quiet)
         .size(Size::Compact)
         .on_press(move |s: &mut State, tx: &mut Tx| match opens_session {
-            true => crate::sidebar::open_agent_beside(s, &target, Some(&beside), tx),
+            true => crate::sidebar::open_agent_beside(
+                s,
+                &attn_protocol::SessionID::new(&target),
+                Some(&attn_protocol::SessionID::new(&beside)),
+                tx,
+            ),
             false => crate::garden::open_seed_or_tile(s, &target, tx),
         })
         .build(t);

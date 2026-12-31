@@ -47,7 +47,7 @@ fn desktop(tree: Value, revision: i64) -> Desktop {
         panes: vec![DesktopPane {
             desktop_id: DESKTOP.into(),
             pane_id: "c".into(),
-            session_id: SESSION.into(),
+            session_id: attn_protocol::SessionID::new(SESSION),
             kind: attn_protocol::LayoutPaneKind::Chat,
             ..DesktopPane::default()
         }],
@@ -76,7 +76,7 @@ pub(super) fn arranged(tree: Value, revision: i64) -> ProfileArrangementChangedM
 
 pub(super) fn chat_session(launch: Option<SessionLaunch>) -> Session {
     Session {
-        id: SESSION.into(),
+        id: attn_protocol::SessionID::new(SESSION),
         label: "Chat".into(),
         directory: "/work/a".into(),
         profile_id: "work".into(),
@@ -2698,14 +2698,14 @@ fn two_panes(active: &str, revision: i64) -> Desktop {
             DesktopPane {
                 desktop_id: DESKTOP.into(),
                 pane_id: "c".into(),
-                session_id: SESSION.into(),
+                session_id: attn_protocol::SessionID::new(SESSION),
                 kind: attn_protocol::LayoutPaneKind::Chat,
                 ..DesktopPane::default()
             },
             DesktopPane {
                 desktop_id: DESKTOP.into(),
                 pane_id: "d".into(),
-                session_id: OTHER_SESSION.into(),
+                session_id: attn_protocol::SessionID::new(OTHER_SESSION),
                 kind: attn_protocol::LayoutPaneKind::Chat,
                 ..DesktopPane::default()
             },
@@ -2735,7 +2735,7 @@ pub(super) fn two_chats_with(
         sessions: Some(vec![
             chat_session(None),
             Session {
-                id: OTHER_SESSION.into(),
+                id: attn_protocol::SessionID::new(OTHER_SESSION),
                 label: "Chat 2".into(),
                 ..chat_session(None)
             },
@@ -3430,7 +3430,7 @@ fn the_palette_shows_compact_this_chat_only_while_a_chat_tile_is_active_and_send
         })
     });
     let terminal_session = Session {
-        id: "sess-term".into(),
+        id: attn_protocol::SessionID::new("sess-term"),
         label: "Terminal".into(),
         directory: "/work/a".into(),
         profile_id: "work".into(),
@@ -3449,14 +3449,14 @@ fn the_palette_shows_compact_this_chat_only_while_a_chat_tile_is_active_and_send
             DesktopPane {
                 desktop_id: DESKTOP.into(),
                 pane_id: "c".into(),
-                session_id: SESSION.into(),
+                session_id: attn_protocol::SessionID::new(SESSION),
                 kind: attn_protocol::LayoutPaneKind::Chat,
                 ..DesktopPane::default()
             },
             DesktopPane {
                 desktop_id: DESKTOP.into(),
                 pane_id: "t".into(),
-                session_id: "sess-term".into(),
+                session_id: attn_protocol::SessionID::new("sess-term"),
                 kind: attn_protocol::LayoutPaneKind::from_wire("terminal"),
                 ..DesktopPane::default()
             },

@@ -85,7 +85,7 @@ impl Daemon {
             let asker = self
                 .store
                 .across_profiles("resolves the asking session's profile for an ask")
-                .session(&stored.session_id)
+                .session(stored.session_id.as_str())
                 .await;
             asker.map(|asker| asker.profile_id).unwrap_or_default()
         };
@@ -121,7 +121,7 @@ impl Daemon {
             Ok((seed, _)) if seed.tender.is_none() => {}
             _ => return asked.to.clone(),
         }
-        let asker = self.inbox_address_of(&asked.session_id).await;
+        let asker = self.inbox_address_of(asked.session_id.as_str()).await;
         match self.inbox_holder(&asker).await {
             Some(_) => asker,
             None => asked.to.clone(),
@@ -157,7 +157,7 @@ impl Daemon {
                 if of
                     .holder
                     .as_ref()
-                    .is_some_and(|holder| holder.id != *closing) =>
+                    .is_some_and(|holder| holder.id.as_str() != closing) =>
             {
                 return None;
             }

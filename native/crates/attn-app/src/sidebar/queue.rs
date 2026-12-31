@@ -289,8 +289,8 @@ fn bands_of(facts: &Facts, now_ms: i64, automations_queue: bool) -> Bands<'_> {
                     continue;
                 }
             }
-            if session.parent_session_id.as_deref().is_some_and(|parent| {
-                desktop_of.get(parent).copied() == *desktop && desktop.is_some()
+            if session.parent_session_id.as_ref().is_some_and(|parent| {
+                desktop_of.get(parent.as_str()).copied() == *desktop && desktop.is_some()
             }) {
                 continue;
             }
@@ -333,7 +333,7 @@ impl<'a> Bands<'a> {
         (self.turns.len() - unreachable, unreachable)
     }
 
-    pub fn step(&self, from: Option<&str>, step: isize) -> Option<&Session> {
+    pub fn step(&self, from: Option<&attn_protocol::SessionID>, step: isize) -> Option<&Session> {
         let order: Vec<&Session> = self
             .turns
             .iter()
@@ -346,7 +346,7 @@ impl<'a> Bands<'a> {
             return None;
         }
         let n = order.len() as isize;
-        let next = match order.iter().position(|s| Some(s.id.as_str()) == from) {
+        let next = match order.iter().position(|s| Some(&s.id) == from) {
             None if step > 0 => 0,
             None => n - 1,
             Some(at) => (at as isize + step).rem_euclid(n),
@@ -356,9 +356,9 @@ impl<'a> Bands<'a> {
 
     pub fn advance_after_turn_closed(
         &self,
-        previous_turns: &[String],
-        on_screen: Option<&str>,
-    ) -> Option<Option<String>> {
+        previous_turns: &[attn_protocol::SessionID],
+        on_screen: Option<&attn_protocol::SessionID>,
+    ) -> Option<Option<attn_protocol::SessionID>> {
         let id = on_screen?;
         if !previous_turns.iter().any(|t| t == id) {
             return None;
@@ -367,25 +367,29 @@ impl<'a> Bands<'a> {
             .settled
             .iter()
             .chain(&self.snoozed)
-            .find(|row| row.session.id == id)?;
+            .find(|row| &row.session.id == id)?;
         if closed.offline || closed.session.turn_by_agent == Some(true) {
             return None;
         }
         Some(self.next_turn_after(previous_turns, id))
     }
 
-    pub fn next_turn_after(&self, previous_turns: &[String], id: &str) -> Option<String> {
+    pub fn next_turn_after(
+        &self,
+        previous_turns: &[attn_protocol::SessionID],
+        id: &attn_protocol::SessionID,
+    ) -> Option<attn_protocol::SessionID> {
         if let Some(head) = self
             .head()
-            .filter(|h| h.priority == Some(true) && h.id != id)
+            .filter(|h| h.priority == Some(true) && &h.id != id)
         {
             return Some(head.id.clone());
         }
-        let still: HashSet<&str> = self
+        let still: HashSet<&attn_protocol::SessionID> = self
             .turns
             .iter()
             .filter(|r| !r.offline)
-            .map(|r| r.session.id.as_str())
+            .map(|r| &r.session.id)
             .collect();
         let at = previous_turns
             .iter()
@@ -394,12 +398,12 @@ impl<'a> Bands<'a> {
         let n = previous_turns.len();
         (0..n)
             .map(|offset| &previous_turns[(at + offset) % n])
-            .find(|t| *t != id && still.contains(t.as_str()))
+            .find(|t| *t != id && still.contains(t))
             .cloned()
-            .or_else(|| self.head().filter(|h| h.id != id).map(|h| h.id.clone()))
+            .or_else(|| self.head().filter(|h| &h.id != id).map(|h| h.id.clone()))
     }
 
-    pub fn turn_ids(&self) -> Vec<String> {
+    pub fn turn_ids(&self) -> Vec<attn_protocol::SessionID> {
         self.turns.iter().map(|r| r.session.id.clone()).collect()
     }
 }

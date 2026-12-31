@@ -741,7 +741,7 @@ fn reply_to_come(chat: &Chat, tile: &Tile) -> bool {
 }
 
 fn bot_of<'a>(facts: &'a attn_client::Facts, session: &str) -> Option<&'a attn_protocol::Bot> {
-    let session = facts.sessions.iter().find(|s| s.id == session)?;
+    let session = facts.sessions.iter().find(|s| s.id.as_str() == session)?;
     crate::sidebar::bots::bot_for_session(facts, session)
 }
 
@@ -817,7 +817,8 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
         let copies = state.shared.draft_copies();
         chats.talks.retain(|talking, talk| {
             let open = sessions.iter().any(|s| {
-                s.id == *talking && (s.profile_id.is_empty() || s.profile_id == *selected)
+                s.id.as_str() == talking.as_str()
+                    && (s.profile_id.is_empty() || s.profile_id == *selected)
             });
             if open {
                 return true;
@@ -860,7 +861,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
                 .facts
                 .sessions
                 .iter()
-                .find(|s| s.id == session)
+                .find(|s| s.id.as_str() == session.as_str())
                 .map(|s| s.profile_id.as_str())
                 .filter(|p| !p.is_empty())
         {
@@ -1425,8 +1426,8 @@ pub(crate) fn clear_refused_all(state: &mut State) {
     talk::clear_all_refused(state);
 }
 
-pub(crate) fn compact(state: &mut State, session: &str, tx: &mut Tx) {
-    talk::compact(state, session, tx);
+pub(crate) fn compact(state: &mut State, session: &attn_protocol::SessionID, tx: &mut Tx) {
+    talk::compact(state, session.as_str(), tx);
 }
 
 pub(crate) fn overlays(state: &State, t: &Tokens, layers: &mut Vec<El>) {

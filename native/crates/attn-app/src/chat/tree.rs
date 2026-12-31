@@ -268,7 +268,7 @@ pub(super) fn follow(state: &mut State, session: &str, tx: &mut Tx) {
     tile.tree.asked = Some(request.clone());
     let message = ChatTreeMessage {
         request_id: request.clone(),
-        session_id: session.to_owned(),
+        session_id: attn_protocol::SessionID::new(session),
         ..ChatTreeMessage::new()
     };
     let (session, asked) = (session.to_owned(), request.clone());

@@ -3,7 +3,7 @@ use std::hash::{Hash, Hasher};
 
 use attn_client::{Facts, TileKey};
 use attn_protocol::{
-    AskAnswerArtifact, DesktopShowSessionMessage, SessionPlacement, SpawnResultMessage,
+    AskAnswerArtifact, DesktopShowSessionMessage, SessionID, SessionPlacement, SpawnResultMessage,
     SpawnSessionMessage, TerminalBinding, TileDocumentReadMessage, TileDocumentReadResultMessage,
     UnregisterMessage,
 };
@@ -29,7 +29,7 @@ pub(crate) enum Reference {
     Text(TextFile),
     Web(String),
     Artifact(String),
-    Terminal(String),
+    Terminal(SessionID),
     Surface { id: String },
     Screen(ScreenFile),
 }
@@ -98,7 +98,7 @@ fn hash_of(file: &impl Hash) -> u64 {
 pub(crate) struct Panel {
     pub(crate) tabs: Vec<Reference>,
     pub(crate) shown: usize,
-    commands: HashMap<usize, String>,
+    commands: HashMap<usize, SessionID>,
     artifacts: HashMap<String, Shown>,
     seen: HashMap<String, u32>,
     wide: HashSet<Reference>,
@@ -141,16 +141,16 @@ pub(crate) struct Panels {
     by_ask: HashMap<String, Panel>,
     reads: HashMap<(Option<String>, String), Read>,
     answers: u64,
-    spawns: HashMap<String, Spawn>,
-    let_go: HashSet<String>,
-    closing: HashSet<String>,
+    spawns: HashMap<SessionID, Spawn>,
+    let_go: HashSet<SessionID>,
+    closing: HashSet<SessionID>,
     drawing: Option<String>,
     strip_px: Option<f32>,
 }
 
 pub(super) struct Keep {
     pub(super) left_terminal: bool,
-    pub(super) unregister: Vec<String>,
+    pub(super) unregister: Vec<SessionID>,
 }
 
 impl Panels {
@@ -213,7 +213,7 @@ impl Panels {
         }
         let mut left_terminal = false;
         for (ask, panel) in by_ask.iter_mut() {
-            let holds = |session: &String| {
+            let holds = |session: &SessionID| {
                 held.iter()
                     .any(|b| b.session_id == *session && b.ask_id.as_ref() == Some(ask))
             };
@@ -750,9 +750,9 @@ pub(crate) fn open_in(state: &mut State, ask: &str, reference: Reference, tx: &m
     }
 }
 
-fn runtime_of<'f>(facts: &'f Facts, session: &str) -> Option<&'f str> {
+fn runtime_of<'f>(facts: &'f Facts, session: &SessionID) -> Option<&'f str> {
     (facts.held_terminals.iter())
-        .find(|b| b.session_id == session)
+        .find(|b| &b.session_id == session)
         .map(|b| b.terminal_id.as_str())
 }
 
@@ -793,7 +793,7 @@ pub(crate) fn open_command(state: &mut State, ask_id: &str, n: usize, tx: &mut T
         crate::follow_terminals(state, tx);
         return;
     }
-    let session = uuid::Uuid::new_v4().to_string();
+    let session = SessionID::new(uuid::Uuid::new_v4().to_string());
     let panels = &mut state.window.asks.panels;
     let panel = panels.by_ask.entry(ask_id.to_owned()).or_default();
     panel.commands.insert(n, session.clone());
@@ -807,7 +807,13 @@ pub(crate) fn open_command(state: &mut State, ask_id: &str, n: usize, tx: &mut T
     panels.spawns.insert(session, Spawn::Unsized(opening));
 }
 
-fn start_sized(state: &mut State, session: &str, (w, h): (f32, f32), scale: f32, tx: &mut Tx) {
+fn start_sized(
+    state: &mut State,
+    session: &SessionID,
+    (w, h): (f32, f32),
+    scale: f32,
+    tx: &mut Tx,
+) {
     let spawns = &mut state.window.asks.panels.spawns;
     if w <= 0.0 || h <= 0.0 || !matches!(spawns.get(session), Some(Spawn::Unsized(_))) {
         tx.live_only();
@@ -817,12 +823,12 @@ fn start_sized(state: &mut State, session: &str, (w, h): (f32, f32), scale: f32,
         ask: ask_id,
         n,
         text,
-    })) = spawns.insert(session.to_owned(), Spawn::Starting)
+    })) = spawns.insert(session.clone(), Spawn::Starting)
     else {
         return;
     };
     let (cols, rows) = state.terminals.metrics().fit(w, h, scale);
-    let session = session.to_owned();
+    let session = session.clone();
     let spawn = SpawnSessionMessage {
         id: session.clone(),
         agent: "shell".into(),
@@ -838,7 +844,7 @@ fn start_sized(state: &mut State, session: &str, (w, h): (f32, f32), scale: f32,
         ..SpawnSessionMessage::new()
     };
     state.ask_as(
-        session.clone(),
+        session.as_str().to_owned(),
         &spawn,
         move |state: &mut State, answer, tx: &mut Tx| {
             let shown = answer.parse::<SpawnResultMessage>().and_then(|r| r.shown);
@@ -860,8 +866,8 @@ fn show_open_shell(
     state: &mut State,
     ask_id: &str,
     n: usize,
-    asked: &str,
-    shown: String,
+    asked: &SessionID,
+    shown: SessionID,
     tx: &mut Tx,
 ) {
     let panels = &mut state.window.asks.panels;
@@ -869,7 +875,7 @@ fn show_open_shell(
     let Some(panel) = panels.by_ask.get_mut(ask_id) else {
         return;
     };
-    let asked = Reference::Terminal(asked.to_owned());
+    let asked = Reference::Terminal(asked.clone());
     let held = Reference::Terminal(shown.clone());
     panel.tabs.retain(|tab| *tab != asked);
     let at = panel
@@ -950,7 +956,7 @@ pub(crate) fn drawn_terminals<'f>(
         .filter(|b| b.ask_id.as_deref() == Some(shown.as_str()))
         .map(|b| crate::terminal::Drawn {
             runtime: b.terminal_id.as_str(),
-            session: &b.session_id,
+            session: b.session_id.as_str(),
             kind: "shell",
         })
         .collect()
@@ -962,7 +968,7 @@ pub(crate) fn runs_command(state: &State, ask: &str) -> bool {
         .any(|b| state.terminals.runs_command(b.terminal_id.as_str()))
 }
 
-fn let_go_shown(state: &mut State) -> Option<(String, Option<Spawn>)> {
+fn let_go_shown(state: &mut State) -> Option<(SessionID, Option<Spawn>)> {
     let ask = shown_ask(state)?;
     let panels = &mut state.window.asks.panels;
     let panel = panels.by_ask.get_mut(&ask)?;
@@ -1346,7 +1352,7 @@ pub(crate) fn view(state: &State, ask: &str, scale: f32, t: &Tokens) -> Option<E
                 .drawing(
                     holding_keys(crate::desktop::ask_terminal(
                         state,
-                        (runtime, session),
+                        (runtime, session.as_str()),
                         state.window.ephemeral.focus.asks_terminal(),
                         scale,
                         t,
@@ -1559,9 +1565,9 @@ pub(crate) const QUESTION_STRIP: &str = "asks.panel.question";
 
 pub(crate) const QUESTION_STRIP_PROPOSED: &str = "asks.panel.question.proposed";
 
-fn place(state: &State, machines: &crate::machine::Machines, session: &str) -> String {
+fn place(state: &State, machines: &crate::machine::Machines, session: &SessionID) -> String {
     (state.facts.sessions.iter())
-        .find(|s| s.id == session)
+        .find(|s| &s.id == session)
         .map(|s| {
             format!(
                 "{} · {}",

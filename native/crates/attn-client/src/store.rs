@@ -52,7 +52,7 @@ impl Pane {
         };
         Pane {
             pane_id: sent.pane_id.clone(),
-            session_id: sent.session_id.clone(),
+            session_id: sent.session_id.as_str().to_owned(),
             title: sent.title.clone(),
             shows,
         }
@@ -304,7 +304,7 @@ pub struct Facts {
 /// changed without comparing them.
 #[derive(Clone, Debug, Default)]
 pub struct SessionRevisions {
-    pub of: HashMap<String, u64>,
+    pub of: HashMap<attn_protocol::SessionID, u64>,
     last: u64,
 }
 
@@ -317,9 +317,9 @@ impl SessionRevisions {
         }
     }
 
-    fn bump(&mut self, id: &str) {
+    fn bump(&mut self, id: attn_protocol::SessionID) {
         self.last += 1;
-        self.of.insert(id.to_owned(), self.last);
+        self.of.insert(id, self.last);
     }
 }
 
@@ -2149,7 +2149,7 @@ impl Store {
     pub(crate) fn upsert_session(&self, session: Session) {
         self.change(|facts| {
             let mut sessions = (*facts.sessions).clone();
-            Arc::make_mut(&mut facts.session_revisions).bump(&session.id);
+            Arc::make_mut(&mut facts.session_revisions).bump(session.id.clone());
             match sessions.iter_mut().find(|s| s.id == session.id) {
                 Some(known) => *known = session,
                 None => sessions.push(session),
@@ -2161,14 +2161,14 @@ impl Store {
 
     pub(crate) fn remove_session(&self, id: &str) {
         self.change(|facts| {
-            if !facts.sessions.iter().any(|s| s.id == id) {
+            if !facts.sessions.iter().any(|s| s.id.as_str() == id) {
                 return Slices::NONE;
             }
             facts.sessions = Arc::new(
                 facts
                     .sessions
                     .iter()
-                    .filter(|s| s.id != id)
+                    .filter(|s| s.id.as_str() != id)
                     .cloned()
                     .collect(),
             );

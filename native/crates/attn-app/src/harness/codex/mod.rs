@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use attn_protocol::{
-    InstallCodexUpdateMessage, RestartSharedCodexMessage, SharedCodexBlocker,
+    InstallCodexUpdateMessage, RestartSharedCodexMessage, SessionID, SharedCodexBlocker,
     SharedCodexBlockerReason, SharedCodexRestart, SharedCodexState,
 };
 use attn_ui::blocks::{Actions, Banner, BannerTone, Block, List};
@@ -44,7 +44,7 @@ struct Dismissed {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct OldTiles {
     running: String,
-    sessions: Vec<String>,
+    sessions: Vec<SessionID>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,7 +88,7 @@ fn update_available(state: &SharedCodexState) -> bool {
     }
 }
 
-fn stale(state: &SharedCodexState) -> &[String] {
+fn stale(state: &SharedCodexState) -> &[SessionID] {
     state.stale_sessions.as_deref().unwrap_or_default()
 }
 
@@ -144,13 +144,13 @@ fn stage(state: &State, codex: &SharedCodexState) -> Option<Stage> {
         .then_some(Stage::OldTiles)
 }
 
-fn name_of(state: &State, session: &str) -> (String, bool) {
+fn name_of(state: &State, session: &SessionID) -> (String, bool) {
     state
         .facts
         .sessions
         .iter()
-        .find(|s| s.id == session)
-        .map_or((session.to_owned(), false), |s| {
+        .find(|s| &s.id == session)
+        .map_or((session.as_str().to_owned(), false), |s| {
             (
                 crate::sidebar::model::display_name(s, &state.facts.harnesses),
                 s.hidden == Some(true),
@@ -629,7 +629,12 @@ pub(crate) fn said(state: &State) -> Option<Banner> {
     Some(banner)
 }
 
-fn affected(session: &str, name: String, loses: Option<&'static str>, t: &Tokens) -> Affected {
+fn affected(
+    session: &SessionID,
+    name: String,
+    loses: Option<&'static str>,
+    t: &Tokens,
+) -> Affected {
     let key = format!("shared-codex-confirm.item.{session}");
     let label = match loses {
         Some(loses) => format!("{name} · {loses}"),

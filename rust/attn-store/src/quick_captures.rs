@@ -60,7 +60,7 @@ fn scan_quick_capture(row: &Row) -> rusqlite::Result<QuickCaptureRecord> {
         mailbox: QuickCaptureMailbox {
             kind: attn_protocol::QuickCaptureMailboxKind::from_wire(row.get::<String>(1)?),
             member_id: some_text(row.get(2)?),
-            session_id: some_text(row.get(3)?),
+            session_id: some_text(row.get(3)?).map(attn_protocol::SessionID::new),
         },
         content: row.get(4)?,
         created_at: row.get(5)?,

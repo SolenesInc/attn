@@ -29,7 +29,7 @@ fn conversation(resume: &str, title: &str) -> KeptConversationRow {
         agent: "claude".into(),
         resume_id: resume.into(),
         title: title.into(),
-        session_ids: vec![format!("s-{resume}")],
+        session_ids: vec![attn_protocol::SessionID::new(format!("s-{resume}"))],
         kept: Some(copy()),
         ..KeptConversationRow::default()
     }

@@ -171,7 +171,7 @@ pub(super) fn given_activity(given: &mut Given<'_>) -> FileActivity {
         host: of.text("Host"),
         path: of.text("Path"),
         source: of.text("Source"),
-        session_id: of.text("SessionID"),
+        session_id: attn_protocol::SessionID::new(of.text("SessionID")),
         at: of.time("At").unwrap(),
     }
 }

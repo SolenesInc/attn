@@ -63,9 +63,9 @@ fn record(row: &Row) -> rusqlite::Result<SessionPullRequestRecord> {
 }
 
 pub(crate) fn record_at(row: &Row, first: usize) -> rusqlite::Result<SessionPullRequestRecord> {
-    let text = |column| row.get(first + column);
+    let text = |column| row.get::<String>(first + column);
     Ok(SessionPullRequestRecord {
-        session_id: text(0)?,
+        session_id: row.scalar(first)?,
         pr_id: text(1)?,
         repository: text(2)?,
         number: row.get(first + 3)?,
@@ -98,7 +98,7 @@ pub(crate) fn insert(
 			(session_id, pr_id, repository, number, url, created_at, state, last_activity_at)
 		VALUES (?, ?, ?, ?, ?, ?, 'open', ?)",
         params![
-            rec.session_id,
+            rec.session_id.as_str(),
             rec.pr_id,
             rec.repository,
             rec.number,
@@ -162,7 +162,11 @@ impl Store {
         let read = move |files: &Files| {
             let places = vec!["?"; ids.len()].join(", ");
             let query = format!("{RECORDS} WHERE session_id IN ({places}) {NEWEST_FIRST}");
-            Ok(files.home().all(&query, params_from_iter(&ids), record)?)
+            Ok(files.home().all(
+                &query,
+                params_from_iter(ids.iter().map(SessionID::as_str)),
+                record,
+            )?)
         };
         for rec in self.0.read(read).await.unwrap_or_default() {
             of.entry(rec.session_id.clone()).or_default().push(rec);
@@ -347,17 +351,17 @@ impl Store {
             let tx = files.begin()?;
             clear_unread_pull_request_items(&tx, &to, &pr_id)?;
             let watched: Option<SessionID> = tx
-                .value(
+                .scalar_value(
                     "SELECT session_id FROM pull_request_watches WHERE address=? AND pr_id=?",
                     [&to, &pr_id],
                 )
                 .optional()?;
-            let owner = watched.unwrap_or_else(|| session_id.clone());
+            let owner = watched.map_or_else(|| session_id.clone(), SessionID::into_inner);
             let watches = tx.exec(
                 "DELETE FROM pull_request_watches WHERE address=? AND pr_id=?",
                 [&to, &pr_id],
             )?;
-            let forgotten: Vec<SessionID> = tx.column(
+            let forgotten: Vec<SessionID> = tx.scalar_column(
                 "DELETE FROM session_pull_requests WHERE session_id IN (?,?) AND pr_id=? AND NOT EXISTS(SELECT 1 FROM pull_request_watches WHERE session_id=session_pull_requests.session_id AND pr_id=session_pull_requests.pr_id) RETURNING session_id",
                 [&owner, &session_id, &pr_id],
             )?;

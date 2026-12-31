@@ -30,7 +30,7 @@ impl Store {
 		WHERE session_id IN (SELECT value FROM json_each(?1)) AND state IN (?2, ?3)
 		ORDER BY delegated",
                 [&ids[..], accepted, preparing],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+                |row| Ok((row.scalar(0)?, row.get(1)?)),
             )?;
             let mut profiles = HashMap::with_capacity(session_ids.len());
             for (id, profile_id) in found {

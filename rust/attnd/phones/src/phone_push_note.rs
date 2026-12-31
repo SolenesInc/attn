@@ -11,7 +11,7 @@ use attn_harness::attention;
 use attn_machine::courier;
 use attn_protocol::{
     AskQuestion, ChatCallRow, ChatRowsMessage, MonitorLastAssistantMessage,
-    MonitorLastAssistantResult, Session, SessionKind, SessionState,
+    MonitorLastAssistantResult, Session, SessionID, SessionKind, SessionState,
 };
 use attn_rt::CancelCtx;
 use attn_rt::bus::Event;
@@ -227,7 +227,8 @@ impl Pushing {
             return (String::new(), false);
         }
         let turn = session.turn_opened_at.clone().unwrap_or_default();
-        let announced = !turn.is_empty() && self.pushed_agent_turn.get(&session.id) == Some(&turn);
+        let announced =
+            !turn.is_empty() && self.pushed_agent_turn.get(session.id.as_str()) == Some(&turn);
         (turn, !announced)
     }
 
@@ -403,7 +404,7 @@ impl Daemon {
 
     async fn in_automations_queue(&self, id: &str) -> bool {
         let chain = self.dispatches().await.chain(id);
-        let root = chain.last().map_or(id, |root| &root[..]);
+        let root = chain.last().map_or(id, SessionID::as_str);
         self.session_in_automations_queue(root).await
     }
 
@@ -438,18 +439,18 @@ impl Daemon {
         if kind == WAITING {
             said.text = match is_chat {
                 true => head(
-                    &self.chat_reply_line(ctx, &session.id).await,
+                    &self.chat_reply_line(ctx, session.id.as_str()).await,
                     WAITING_TEXT_CHARS,
                 ),
                 false => {
-                    let last = self.last_assistant(ctx, &session.id).await;
+                    let last = self.last_assistant(ctx, session.id.as_str()).await;
                     last_paragraph_tail(&statemarker::strip(&last.text), WAITING_TEXT_CHARS)
                 }
             };
             chat_reply = is_chat && !said.text.is_empty();
             inline_reply = self.session_takes_inline_reply(session).await;
         } else if kind == NEEDS_APPROVAL && is_chat {
-            said = self.waiting_approval(ctx, &session.id).await;
+            said = self.waiting_approval(ctx, session.id.as_str()).await;
             inline_reply = said.approval.is_some();
         }
         let call = said.approval.as_ref().map(|approval| &approval.call);
@@ -459,7 +460,7 @@ impl Daemon {
             wire: PushNote {
                 id: format!("s:{}", session.id),
                 profile_id: session.profile_id.clone(),
-                session_id: session.id.clone(),
+                session_id: session.id.as_str().into(),
                 title: self.phone_session_title(session).trim().into(),
                 kind: kind.into(),
                 text: said.text,
@@ -534,7 +535,7 @@ impl Daemon {
         session: &str,
     ) -> Result<Vec<ChatCallRow>, String> {
         let asked = ChatRowsMessage {
-            session_id: session.into(),
+            session_id: SessionID::new(session),
             waiting: Some(true),
             ..ChatRowsMessage::new()
         };
@@ -549,7 +550,7 @@ impl Daemon {
         if self
             .store
             .for_profile(&session.profile_id)
-            .session_exit(&session.id)
+            .session_exit(session.id.as_str())
             .await
             .is_some()
         {
@@ -560,9 +561,9 @@ impl Daemon {
         {
             return false;
         }
-        !self.is_session_launching(&session.id).await
+        !self.is_session_launching(session.id.as_str()).await
             && (session.kind == SessionKind::Chat
-                || !self.primary_terminal(&session.id).await.is_empty())
+                || !self.primary_terminal(session.id.as_str()).await.is_empty())
     }
 
     /// A worker's question rings when it reaches the user, as its bot's question, and any other when it is asked.
@@ -587,10 +588,13 @@ impl Daemon {
         let (asker, since) = if of_worker {
             let bot = self.bot_named(&shown.profile, &shown.stored.bot).await.ok();
             let asker = bot.map(|bot| bot.session_id);
-            let asker = asker.unwrap_or_else(|| shown.stored.session_id.clone());
+            let asker = asker.unwrap_or_else(|| shown.stored.session_id.as_str().into());
             (asker, &shown.stored.passed_at)
         } else {
-            (shown.stored.session_id.clone(), &shown.stored.created_at)
+            (
+                shown.stored.session_id.as_str().into(),
+                &shown.stored.created_at,
+            )
         };
         let since = parse_rfc3339(since)?;
         if shown.profile.is_empty() || shown.stored.reply.is_some() {
@@ -639,7 +643,7 @@ impl Daemon {
         session: &str,
     ) -> MonitorLastAssistantResult {
         let asked = MonitorLastAssistantMessage {
-            session_id: session.into(),
+            session_id: SessionID::new(session),
             ..MonitorLastAssistantMessage::new()
         };
         self.call(ctx, asked).await.unwrap_or_default()

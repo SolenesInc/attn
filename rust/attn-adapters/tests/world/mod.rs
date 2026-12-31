@@ -385,7 +385,7 @@ impl Host for World {
 
 impl HostSessions for World {
     fn showing(&self, terminal: &str) -> Option<SessionID> {
-        (terminal != "hidden").then(|| format!("session-of-{terminal}"))
+        (terminal != "hidden").then(|| SessionID::new(format!("session-of-{terminal}")))
     }
 
     fn channel_up<'a>(&'a self, id: &'a str) -> BoxFuture<'a, bool> {
@@ -394,7 +394,7 @@ impl HostSessions for World {
 
     fn list(&self) -> BoxFuture<'_, Vec<Session>> {
         let session = |id: &str| Session {
-            id: format!("session-of-{id}"),
+            id: SessionID::new(format!("session-of-{id}")),
             agent: if id == "codex" { id } else { "claude" }.into(),
             kind: attn_protocol::SessionKind::Terminal,
             ..Session::default()

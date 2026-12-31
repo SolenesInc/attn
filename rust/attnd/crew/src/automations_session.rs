@@ -7,8 +7,8 @@ use attn_foundation::command::HandlerError;
 use attn_foundation::crashpoint;
 use attn_foundation::who::Party;
 use attn_harness::harness::{Kind, LaunchRequest, Lifetime, Reason};
-use attn_protocol::SpawnSessionMessage;
 use attn_protocol::go_values::{LAUNCH_DESKTOP_KIND_AUTOMATION, STATUS_GROWING};
+use attn_protocol::{SessionID, SpawnSessionMessage};
 use attn_rt::CancelCtx;
 use attn_rt::golang::{filepath, parse_rfc3339, quote};
 use attn_store::{
@@ -56,7 +56,7 @@ impl Daemon {
             .await?
             .ok_or("automation continuity binding missing")?;
         let session = &request.ids.session_id;
-        if binding.seed_id != request.ids.seed_id || binding.session_id[..] != session[..] {
+        if binding.seed_id != request.ids.seed_id || binding.session_id.as_str() != session {
             return Err("automation run does not match its continuity binding".into());
         }
         let Some(origin) = self.automation_continuation_origin(request).await? else {
@@ -200,7 +200,7 @@ impl Daemon {
         if facts.signals.confirms_first_turn {
             return true;
         }
-        let mut asked = LaunchRequest::new(Reason::Start, "");
+        let mut asked = LaunchRequest::new(Reason::Start, SessionID::default());
         asked.lifetime = Some(Lifetime::InServer);
         asked.unattended = launch.clone();
         let planned = self.adapter_of(&launch.agent, Kind::Terminal).plan(&asked);
@@ -261,7 +261,7 @@ impl Daemon {
     async fn announce_automation_launch(&self, request: &WorkRequest) {
         let (id, session) = (
             request.definition_id.to_string(),
-            request.ids.session_id[..].into(),
+            SessionID::new(&request.ids.session_id),
         );
         let kind = LAUNCH_DESKTOP_KIND_AUTOMATION;
         self.announce_background_launch(kind, &id, &session, "automation")
@@ -279,7 +279,7 @@ impl Daemon {
         let prompt = self.automation_session_prompt(request, input).await?;
         let launch = &request.launch;
         let message = SpawnSessionMessage {
-            id: request.ids.session_id.clone(),
+            id: SessionID::new(&request.ids.session_id),
             cwd: directory.into(),
             profile_id: request.ids.profile_id.clone(),
             agent: launch.agent.clone(),
@@ -450,7 +450,7 @@ impl Daemon {
         }
         confirming.lock().remove(&run.id);
         let watches = self.sessions.launch_watches();
-        watches.forget(&run.session_id, &watched);
+        watches.forget(run.session_id.as_str(), &watched);
         let why = "the daemon stopped before the agent's first turn";
         Err(TriedAgain(why.into()).into())
     }

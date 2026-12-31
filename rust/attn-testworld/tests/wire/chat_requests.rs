@@ -4,7 +4,7 @@ use attn_protocol::{
     ChatApproveMessage, ChatContinueMessage, ChatDismissFailureMessage, ChatFailure,
     ChatModelMessage, ChatPermissionModeMessage, ChatResultMessage, ChatSendMessage,
     ChatStopMessage, Session, SessionAnnotationsSubmitMessage,
-    SessionAnnotationsSubmitResultMessage,
+    SessionAnnotationsSubmitResultMessage, SessionID,
 };
 use attn_testworld::{App, CLAUDE, CODEX, Gate, OPENCODE, PI, World, git_repository};
 use serde::Serialize;
@@ -75,7 +75,7 @@ fn duplicate_send_and_refused_commands_act_once_and_replay_their_stored_outcome(
     let second = send_with_id(&app, send_id, &send);
     assert!(second.success, "{second:?}");
 
-    let rows = app.watch_chat(&chat).await_rows(|rows| {
+    let rows = app.watch_chat(chat.as_str()).await_rows(|rows| {
         rows.iter()
             .any(|row| row["_tag"] == "user" && row["text"] == "hello once")
     });
@@ -164,7 +164,7 @@ fn a_request_whose_reply_is_dropped_is_found_with_its_outcome_after_reconnect() 
         failure_key(&after_refused.failure),
         failure_key(&retry_refused.failure)
     );
-    let rows = after_restart.watch_chat(&chat).await_rows(|rows| {
+    let rows = after_restart.watch_chat(chat.as_str()).await_rows(|rows| {
         rows.iter()
             .any(|row| row["_tag"] == "user" && row["text"] == "survived disconnect")
     });
@@ -182,7 +182,7 @@ fn a_stop_request_stays_pending_until_the_run_ends_and_fails_with_the_runs_failu
     let chat = idle.id.clone();
 
     let gate = Gate::new(&w, "stop-ok");
-    app.say_to_chat(&chat, &gate.words());
+    app.say_to_chat(chat.as_str(), &gate.words());
     let working = app.await_state_after(&idle, |s| s.state == attn_protocol::SessionState::Working);
     w.await_chat_prompt(&gate.words());
 
@@ -205,7 +205,7 @@ fn a_stop_request_stays_pending_until_the_run_ends_and_fails_with_the_runs_failu
         "settled stop must replay done: {retry_ok:?}"
     );
 
-    let rows = app.watch_chat(&chat).await_rows(|rows| {
+    let rows = app.watch_chat(chat.as_str()).await_rows(|rows| {
         rows.iter()
             .any(|row| row["_tag"] == "notice" && row["event"] == "interrupted")
     });
@@ -216,7 +216,7 @@ fn a_stop_request_stays_pending_until_the_run_ends_and_fails_with_the_runs_failu
     assert_eq!(interrupted_count, 1, "duplicate stop acted twice: {rows:?}");
 
     let fail_gate = Gate::new(&w, "stop-fail");
-    app.say_to_chat(&chat, &fail_gate.failure_words());
+    app.say_to_chat(chat.as_str(), &fail_gate.failure_words());
     let working2 =
         app.await_state_after(&rested, |s| s.state == attn_protocol::SessionState::Working);
     w.await_chat_prompt(&fail_gate.failure_words());
@@ -264,7 +264,7 @@ fn stored_requests_cover_compact_dismiss_continue_model_and_permission_mode() {
     let (app, idle) = attnx_chat(&mut w);
     let chat = idle.id.clone();
 
-    app.say_to_chat(&chat, "seed context");
+    app.say_to_chat(chat.as_str(), "seed context");
     let working = app.await_state_after(&idle, |s| s.state == attn_protocol::SessionState::Working);
     let answered =
         app.await_state_after(&working, |s| s.state == attn_protocol::SessionState::Idle);
@@ -321,7 +321,7 @@ fn stored_requests_cover_compact_dismiss_continue_model_and_permission_mode() {
     assert!(!e2.success, "{e2:?}");
     assert_eq!(failure_key(&e1.failure), failure_key(&e2.failure));
 
-    app.say_to_chat(&chat, "noCredit");
+    app.say_to_chat(chat.as_str(), "noCredit");
     let failed = app.await_state_after(&compacted, |s| s.failure.is_some());
 
     let continue_id = "req-continue-1";
@@ -336,7 +336,7 @@ fn stored_requests_cover_compact_dismiss_continue_model_and_permission_mode() {
     });
     assert!(send_with_id(&app, continue_id, &cont).success);
 
-    app.say_to_chat(&chat, "noCredit");
+    app.say_to_chat(chat.as_str(), "noCredit");
     let failed2 = app.await_state_after(&recovered, |s| s.failure.is_some());
     let dismiss_id = "req-dismiss-1";
     let dismiss = ChatDismissFailureMessage {
@@ -399,7 +399,7 @@ fn requests_past_the_settled_window_still_dedupe_on_retry() {
 
     let replayed_send = send_with_id(&app, first_send_id, &first_send);
     assert!(replayed_send.success, "{replayed_send:?}");
-    let rows = app.watch_chat(&chat).await_rows(|rows| {
+    let rows = app.watch_chat(chat.as_str()).await_rows(|rows| {
         rows.iter()
             .any(|row| row["_tag"] == "user" && row["text"] == "send before window")
     });
@@ -419,7 +419,7 @@ fn settled_model_request_does_not_replay_a_switch_after_changing_harness() {
     let pick_id = "req-claude-model";
     let pick = ChatModelMessage {
         request_id: pick_id.into(),
-        session_id: chat.clone(),
+        session_id: SessionID::new(&chat),
         harness: Some(CLAUDE.into()),
         model: String::new(),
         ..ChatModelMessage::new()
@@ -462,7 +462,7 @@ fn a_send_whose_words_come_back_stays_done_and_continue_agrees_with_stored_outco
     let send_id = "req-send-returns";
     let send = ChatSendMessage {
         request_id: send_id.into(),
-        session_id: chat.clone(),
+        session_id: SessionID::new(&chat),
         text: "words that come back".into(),
         ..ChatSendMessage::new()
     };
@@ -481,7 +481,7 @@ fn a_send_whose_words_come_back_stays_done_and_continue_agrees_with_stored_outco
     let cont_id = "req-continue-while-hidden";
     let cont = ChatContinueMessage {
         request_id: cont_id.into(),
-        session_id: chat.clone(),
+        session_id: SessionID::new(&chat),
         ..ChatContinueMessage::new()
     };
     let c1 = send_with_id(&app, cont_id, &cont);
@@ -501,7 +501,7 @@ fn stored_requests_dedupe_and_survive_reconnect_on_stream_json_and_acp_chats() {
         let send_id = format!("req-{label}-dup");
         let send = ChatSendMessage {
             request_id: send_id.clone(),
-            session_id: chat.clone(),
+            session_id: SessionID::new(&chat),
             text: format!("hello {label}"),
             ..ChatSendMessage::new()
         };
@@ -533,10 +533,10 @@ fn stored_requests_dedupe_and_survive_reconnect_on_stream_json_and_acp_chats() {
 fn a_stop_while_attnx_restarts_mid_run_stays_pending_and_stops_the_run() {
     let mut w = World::with_attnx_providers();
     let (app, idle) = attnx_chat(&mut w);
-    let mut screen = app.watch_chat(&idle.id);
+    let mut screen = app.watch_chat(idle.id.as_str());
     let gate = Gate::new(&w, "gate-restart");
 
-    app.say_to_chat(&idle.id, &gate.words());
+    app.say_to_chat(idle.id.as_str(), &gate.words());
     let working = app.await_state_after(&idle, |s| s.state == attn_protocol::SessionState::Working);
     w.await_chat_prompt(&gate.words());
 
@@ -587,7 +587,7 @@ fn a_stop_after_daemon_restart_before_chat_recovery_stays_pending_and_stops_the_
     let chat = idle.id.clone();
     let gate = Gate::new(&w, "gate-recover");
 
-    app.say_to_chat(&chat, &gate.words());
+    app.say_to_chat(chat.as_str(), &gate.words());
     app.await_state_after(&idle, |s| s.state == attn_protocol::SessionState::Working);
     w.await_chat_prompt(&gate.words());
 
@@ -612,7 +612,9 @@ fn a_stop_after_daemon_restart_before_chat_recovery_stays_pending_and_stops_the_
     );
 
     held.release();
-    app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Idle);
+    app.await_session(chat.as_str(), |s| {
+        s.state == attn_protocol::SessionState::Idle
+    });
 
     let settled = send_with_id(&app, stop_id, &stop);
     assert!(
@@ -621,7 +623,7 @@ fn a_stop_after_daemon_restart_before_chat_recovery_stays_pending_and_stops_the_
     );
 
     let rows = app
-        .watch_chat(&chat)
+        .watch_chat(chat.as_str())
         .await_rows(|rows| rows.iter().any(|row| row["_tag"] == "end"));
     let end = rows.iter().find(|row| row["_tag"] == "end").unwrap();
     assert_eq!(end["outcome"], "interrupted", "{end}");
@@ -646,7 +648,7 @@ fn a_switch_request_stays_pending_settles_done_on_handoff_and_dedupes_on_retry()
     let switch_id = "req-switch-ok";
     let switch = ChatModelMessage {
         request_id: switch_id.into(),
-        session_id: chat.clone(),
+        session_id: SessionID::new(&chat),
         harness: Some(OPENCODE.into()),
         model: String::new(),
         ..ChatModelMessage::new()
@@ -680,7 +682,7 @@ fn a_switch_request_stays_pending_settles_done_on_handoff_and_dedupes_on_retry()
     let bad_id = "req-switch-invalid-harness";
     let bad = ChatModelMessage {
         request_id: bad_id.into(),
-        session_id: chat.clone(),
+        session_id: SessionID::new(&chat),
         harness: Some("no-such-harness".into()),
         model: String::new(),
         ..ChatModelMessage::new()
@@ -710,7 +712,7 @@ fn a_switch_cancelled_by_picking_the_old_model_settles_done() {
     let switch_id = "req-switch-to-cancel";
     let switch = ChatModelMessage {
         request_id: switch_id.into(),
-        session_id: chat.clone(),
+        session_id: SessionID::new(&chat),
         harness: Some(OPENCODE.into()),
         model: String::new(),
         ..ChatModelMessage::new()
@@ -721,7 +723,7 @@ fn a_switch_cancelled_by_picking_the_old_model_settles_done() {
     let cancel_id = "req-switch-cancel-pick-old";
     let cancel = ChatModelMessage {
         request_id: cancel_id.into(),
-        session_id: chat.clone(),
+        session_id: SessionID::new(&chat),
         harness: Some(CODEX.into()),
         model: String::new(),
         ..ChatModelMessage::new()
@@ -748,7 +750,7 @@ fn a_switch_request_that_fails_stays_accepted_on_retry_and_keeps_pick_failure() 
     let switch_id = "req-switch-fail";
     let switch = ChatModelMessage {
         request_id: switch_id.into(),
-        session_id: chat.clone(),
+        session_id: SessionID::new(&chat),
         harness: Some(OPENCODE.into()),
         model: String::new(),
         ..ChatModelMessage::new()
@@ -819,7 +821,7 @@ fn a_go_back_request_stays_pending_settles_done_and_dedupes_on_retry() {
     let refused_id = "req-gb-stays-there";
     let refused_cmd = ChatSendMessage {
         request_id: refused_id.into(),
-        session_id: chat.clone(),
+        session_id: SessionID::new(&chat),
         text: "same place".into(),
         place: Some(second_place),
         note: Some("note on current place".into()),
@@ -840,7 +842,7 @@ fn a_go_back_request_stays_pending_settles_done_and_dedupes_on_retry() {
     let ok_id = "req-gb-ok";
     let ok_cmd = ChatSendMessage {
         request_id: ok_id.into(),
-        session_id: chat.clone(),
+        session_id: SessionID::new(&chat),
         text: "another way".into(),
         place: Some(first_place),
         ..ChatSendMessage::new()
@@ -883,7 +885,7 @@ fn a_go_back_request_that_fails_settles_failed_with_failure_and_replays_on_retry
     let fail_id = "req-gb-fail";
     let fail_cmd = ChatSendMessage {
         request_id: fail_id.into(),
-        session_id: chat.clone(),
+        session_id: SessionID::new(&chat),
         text: "doomed branch".into(),
         place: Some(first_place),
         ..ChatSendMessage::new()
@@ -943,7 +945,7 @@ fn a_same_daemon_retry_of_a_failed_go_back_returns_stored_failure() {
     let fail_id = "req-gb-same-daemon-fail";
     let cmd = ChatSendMessage {
         request_id: fail_id.into(),
-        session_id: chat.clone(),
+        session_id: SessionID::new(&chat),
         text: "another way".into(),
         place: Some(first_place),
         ..ChatSendMessage::new()
@@ -989,7 +991,7 @@ fn repeating_a_pending_switch_id_while_parked_returns_without_blocking() {
     let switch_id = "req-sw-repeat-pending";
     let switch = ChatModelMessage {
         request_id: switch_id.into(),
-        session_id: chat.clone(),
+        session_id: SessionID::new(&chat),
         harness: Some(OPENCODE.into()),
         model: String::new(),
         ..ChatModelMessage::new()
@@ -1027,7 +1029,7 @@ fn a_failed_go_back_does_not_strand_a_queued_switch() {
     let gb_id = "req-gb-fails-in-step";
     let gb_cmd = ChatSendMessage {
         request_id: gb_id.into(),
-        session_id: chat.clone(),
+        session_id: SessionID::new(&chat),
         text: "another way".into(),
         place: Some(first_place),
         restore_files: Some(true),
@@ -1040,7 +1042,7 @@ fn a_failed_go_back_does_not_strand_a_queued_switch() {
     let sw_id = "req-sw-queued-beside-gb";
     let sw_cmd = ChatModelMessage {
         request_id: sw_id.into(),
-        session_id: chat.clone(),
+        session_id: SessionID::new(&chat),
         harness: Some(CODEX.into()),
         model: String::new(),
         ..ChatModelMessage::new()
@@ -1082,7 +1084,7 @@ fn a_second_switch_to_same_harness_and_a_newer_switch_replacing_pending() {
         .map(|id| {
             let cmd = ChatModelMessage {
                 request_id: id.into(),
-                session_id: chat.clone(),
+                session_id: SessionID::new(&chat),
                 harness: Some(OPENCODE.into()),
                 model: String::new(),
                 ..ChatModelMessage::new()
@@ -1111,7 +1113,7 @@ fn a_second_switch_to_same_harness_and_a_newer_switch_replacing_pending() {
     let old_id = "req-sw-replaced-old";
     let old_cmd = ChatModelMessage {
         request_id: old_id.into(),
-        session_id: chat.clone(),
+        session_id: SessionID::new(&chat),
         harness: Some(OPENCODE.into()),
         model: String::new(),
         ..ChatModelMessage::new()
@@ -1121,7 +1123,7 @@ fn a_second_switch_to_same_harness_and_a_newer_switch_replacing_pending() {
     let new_id = "req-sw-replacing-new";
     let new_cmd = ChatModelMessage {
         request_id: new_id.into(),
-        session_id: chat.clone(),
+        session_id: SessionID::new(&chat),
         harness: Some(PI.into()),
         model: String::new(),
         ..ChatModelMessage::new()
@@ -1174,7 +1176,7 @@ fn refused_switch_and_go_back_commands_store_refusal_and_replay_on_retry() {
             "req-ref-sw-harness",
             serde_json::to_value(ChatModelMessage {
                 request_id: "req-ref-sw-harness".into(),
-                session_id: chat.clone(),
+                session_id: SessionID::new(&chat),
                 harness: Some("no-such-harness".into()),
                 model: String::new(),
                 ..ChatModelMessage::new()
@@ -1186,7 +1188,7 @@ fn refused_switch_and_go_back_commands_store_refusal_and_replay_on_retry() {
             "req-ref-sw-model",
             serde_json::to_value(ChatModelMessage {
                 request_id: "req-ref-sw-model".into(),
-                session_id: chat.clone(),
+                session_id: SessionID::new(&chat),
                 harness: Some(OPENCODE.into()),
                 model: "no-such-model".into(),
                 ..ChatModelMessage::new()
@@ -1198,7 +1200,7 @@ fn refused_switch_and_go_back_commands_store_refusal_and_replay_on_retry() {
             "req-ref-sw-effort",
             serde_json::to_value(ChatModelMessage {
                 request_id: "req-ref-sw-effort".into(),
-                session_id: chat.clone(),
+                session_id: SessionID::new(&chat),
                 harness: Some(OPENCODE.into()),
                 model: String::new(),
                 effort: Some("bogus-effort".into()),
@@ -1211,7 +1213,7 @@ fn refused_switch_and_go_back_commands_store_refusal_and_replay_on_retry() {
             "req-ref-gb-stays",
             serde_json::to_value(ChatSendMessage {
                 request_id: "req-ref-gb-stays".into(),
-                session_id: chat.clone(),
+                session_id: SessionID::new(&chat),
                 text: "same place".into(),
                 place: Some(second_place),
                 note: Some("note".into()),
@@ -1224,7 +1226,7 @@ fn refused_switch_and_go_back_commands_store_refusal_and_replay_on_retry() {
             "req-ref-gb-missing",
             serde_json::to_value(ChatSendMessage {
                 request_id: "req-ref-gb-missing".into(),
-                session_id: chat.clone(),
+                session_id: SessionID::new(&chat),
                 text: "missing place".into(),
                 place: Some(9999),
                 ..ChatSendMessage::new()
@@ -1245,7 +1247,7 @@ fn refused_switch_and_go_back_commands_store_refusal_and_replay_on_retry() {
         "req-ref-gb-files",
         &serde_json::to_value(ChatSendMessage {
             request_id: "req-ref-gb-files".into(),
-            session_id: chat.clone(),
+            session_id: SessionID::new(&chat),
             text: "shared folder".into(),
             place: Some(first_place),
             restore_files: Some(true),
@@ -1263,7 +1265,7 @@ fn refused_switch_and_go_back_commands_store_refusal_and_replay_on_retry() {
         "req-ref-gb-working",
         &serde_json::to_value(ChatSendMessage {
             request_id: "req-ref-gb-working".into(),
-            session_id: chat.clone(),
+            session_id: SessionID::new(&chat),
             text: "while working".into(),
             place: Some(first_place),
             ..ChatSendMessage::new()
@@ -1282,7 +1284,7 @@ fn refused_switch_and_go_back_commands_store_refusal_and_replay_on_retry() {
         "req-ref-gb-bot",
         &serde_json::to_value(ChatSendMessage {
             request_id: "req-ref-gb-bot".into(),
-            session_id: bot_chat.clone(),
+            session_id: SessionID::new(&bot_chat),
             text: "branch on bot".into(),
             place: Some(1),
             ..ChatSendMessage::new()
@@ -1303,7 +1305,7 @@ fn a_refused_send_from_check_model_stores_refusal_and_replays_on_retry() {
     let req_id = "req-ref-check-model";
     let cmd = ChatSendMessage {
         request_id: req_id.into(),
-        session_id: chat.clone(),
+        session_id: SessionID::new(&chat),
         text: "hello without model".into(),
         ..ChatSendMessage::new()
     };
@@ -1333,7 +1335,7 @@ fn a_switch_refused_during_recovery_stores_refusal_and_replays_on_retry() {
     let first_id = "req-sw-gs4-first";
     let first_switch = ChatModelMessage {
         request_id: first_id.into(),
-        session_id: chat.clone(),
+        session_id: SessionID::new(&chat),
         harness: Some(OPENCODE.into()),
         model: String::new(),
         ..ChatModelMessage::new()
@@ -1349,7 +1351,7 @@ fn a_switch_refused_during_recovery_stores_refusal_and_replays_on_retry() {
     let second_id = "req-sw-gs4-second";
     let second_switch = ChatModelMessage {
         request_id: second_id.into(),
-        session_id: chat.clone(),
+        session_id: SessionID::new(&chat),
         harness: Some(PI.into()),
         model: String::new(),
         ..ChatModelMessage::new()
@@ -1408,7 +1410,7 @@ fn a_switch_whose_start_batch_fails_stays_accepted_on_retry_and_keeps_pick_failu
     let gb_id = "req-gb-stuck-before-sw";
     let gb_cmd = ChatSendMessage {
         request_id: gb_id.into(),
-        session_id: chat.clone(),
+        session_id: SessionID::new(&chat),
         text: "branch while host refuses".into(),
         place: Some(first_place),
         ..ChatSendMessage::new()
@@ -1419,7 +1421,7 @@ fn a_switch_whose_start_batch_fails_stays_accepted_on_retry_and_keeps_pick_failu
     let sw_id = "req-sw-start-batch-fails";
     let sw_cmd = ChatModelMessage {
         request_id: sw_id.into(),
-        session_id: chat.clone(),
+        session_id: SessionID::new(&chat),
         harness: Some(OPENCODE.into()),
         model: String::new(),
         ..ChatModelMessage::new()
@@ -1473,7 +1475,7 @@ fn a_switch_whose_start_batch_fails_stays_accepted_on_retry_and_keeps_pick_failu
     let sw2_id = "req-sw-after-host-recovers";
     let sw2_cmd = ChatModelMessage {
         request_id: sw2_id.into(),
-        session_id: chat.clone(),
+        session_id: SessionID::new(&chat),
         harness: Some(OPENCODE.into()),
         model: String::new(),
         ..ChatModelMessage::new()
@@ -1504,7 +1506,7 @@ fn concurrent_duplicate_switch_ids_wait_on_picking_and_return_stored_outcome() {
     let blocker_id = "req-sw-race-blocker";
     app.send(&ChatModelMessage {
         request_id: blocker_id.into(),
-        session_id: chat.clone(),
+        session_id: SessionID::new(&chat),
         harness: Some(OPENCODE.into()),
         model: String::new(),
         ..ChatModelMessage::new()
@@ -1514,7 +1516,7 @@ fn concurrent_duplicate_switch_ids_wait_on_picking_and_return_stored_outcome() {
     let race_id = "req-sw-race-dup";
     app2.send(&ChatModelMessage {
         request_id: race_id.into(),
-        session_id: chat.clone(),
+        session_id: SessionID::new(&chat),
         harness: Some("no-such-harness".into()),
         model: String::new(),
         ..ChatModelMessage::new()
@@ -1522,7 +1524,7 @@ fn concurrent_duplicate_switch_ids_wait_on_picking_and_return_stored_outcome() {
     w.settle();
     app3.send(&ChatModelMessage {
         request_id: race_id.into(),
-        session_id: chat.clone(),
+        session_id: SessionID::new(&chat),
         harness: Some(PI.into()),
         model: String::new(),
         ..ChatModelMessage::new()
@@ -1574,7 +1576,7 @@ fn non_chat_terminal_commands_do_not_open_chat_log() {
         model_id,
         &ChatModelMessage {
             request_id: model_id.into(),
-            session_id: term.clone(),
+            session_id: SessionID::new(&term),
             harness: Some(CODEX.into()),
             model: String::new(),
             ..ChatModelMessage::new()
@@ -1590,7 +1592,7 @@ fn non_chat_terminal_commands_do_not_open_chat_log() {
     let ann_reply: SessionAnnotationsSubmitResultMessage = app.request(
         &SessionAnnotationsSubmitMessage {
             request_id: ann_id.into(),
-            session_id: term,
+            session_id: SessionID::new(term),
             text: "review note".into(),
             ..SessionAnnotationsSubmitMessage::default()
         },
@@ -1625,7 +1627,7 @@ fn outpost_bridge_drop_mid_send_reports_unanswered_details_and_dedupes_on_return
     let req_id = "req-outpost-bridge-drop";
     let send_cmd = ChatSendMessage {
         request_id: req_id.into(),
-        session_id: chat.clone(),
+        session_id: SessionID::new(&chat),
         text: "placed before bridge dropped".into(),
         ..ChatSendMessage::new()
     };

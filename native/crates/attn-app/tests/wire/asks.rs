@@ -58,7 +58,7 @@ pub(super) fn ask(
 ) -> Ask {
     Ask {
         id: id.into(),
-        session_id: session.into(),
+        session_id: attn_protocol::SessionID::new(session),
         subject: subject.into(),
         base_dir: format!("/tmp/{session}"),
         created_at: ago(minutes_ago),
@@ -817,7 +817,7 @@ fn a_follow_up_the_daemon_takes_after_send_came_back_closes_its_field() {
         AskFollowUpResultMessage {
             ask_id: "a-cache1".into(),
             success: true,
-            holder: Some("api".into()),
+            holder: Some(attn_protocol::SessionID::new("api")),
             ..AskFollowUpResultMessage::new()
         },
     );
@@ -978,7 +978,7 @@ fn migration(tender: Option<&str>) -> Seed {
     seed.tender = tender.map(|id| PartyView {
         name: id.into(),
         r#ref: attn_protocol::PartyRef::new(format!("session:{id}")),
-        session_id: Some(id.into()),
+        session_id: Some(attn_protocol::SessionID::new(id)),
     });
     seed
 }
@@ -2898,7 +2898,7 @@ fn a_replied_ask_takes_a_follow_up_sent_with_the_send_chord_and_says_who_it_went
             request_id: r["request_id"].as_str().unwrap().into(),
             ask_id: r["ask_id"].as_str().unwrap().into(),
             success: true,
-            holder: Some("api".into()),
+            holder: Some(attn_protocol::SessionID::new("api")),
             ..AskFollowUpResultMessage::new()
         })
     });
@@ -2951,7 +2951,7 @@ fn text_typed_while_a_follow_up_sends_stays_in_the_field_after_the_daemon_takes_
         message(AskFollowUpResultMessage {
             ask_id: "a-cache1".into(),
             success: true,
-            holder: Some("api".into()),
+            holder: Some(attn_protocol::SessionID::new("api")),
             ..AskFollowUpResultMessage::new()
         }),
     );
@@ -3166,7 +3166,7 @@ fn the_rail_groups_by_current_holder_across_handover_crew_waiting_and_stranded_a
     second_seed.tender = Some(PartyView {
         name: "successor".into(),
         r#ref: attn_protocol::PartyRef::new("session:s-b"),
-        session_id: Some("s-b".into()),
+        session_id: Some(attn_protocol::SessionID::new("s-b")),
     });
     let mut keel_seed = super::garden::seed("s-keel", "Keel task");
     keel_seed.tender = Some(PartyView {
@@ -3183,7 +3183,7 @@ fn the_rail_groups_by_current_holder_across_handover_crew_waiting_and_stranded_a
     let mut waiting_seed = super::garden::seed("s-wait", "Waiting work");
     waiting_seed.wait = Some(SeedWaitView {
         tender: Some(WaitTender {
-            session_id: "s-dormant".into(),
+            session_id: attn_protocol::SessionID::new("s-dormant"),
             label: "dormant".into(),
             agent: "claude".into(),
             ..WaitTender::default()

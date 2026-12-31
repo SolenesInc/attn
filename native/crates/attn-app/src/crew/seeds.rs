@@ -297,14 +297,14 @@ fn fetch(state: &mut State, page: Page, tx: &mut Tx) {
 
 pub(crate) fn tended<'a>(seeds: &'a [Arc<Seed>], member: &CrewMember) -> Vec<&'a Seed> {
     let reference = member_ref(&member.id);
-    let session = member.binding_session.as_deref().unwrap_or_default();
+    let session = member.binding_session.as_ref().filter(|s| !s.is_empty());
     seeds
         .iter()
         .map(Arc::as_ref)
         .filter(|seed| {
             seed.tender.as_ref().is_some_and(|t| {
                 t.r#ref.as_str() == reference
-                    || (!session.is_empty() && t.session_id.as_deref() == Some(session))
+                    || (session.is_some() && t.session_id.as_ref() == session)
             })
         })
         .collect()

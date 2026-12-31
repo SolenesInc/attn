@@ -651,11 +651,11 @@ impl CodexShared {
         let again = link.state.seen.lock().held.contains_key(conversation);
         let session = self.holder(&link.profile, conversation).await;
         let sessions = self.host.sessions();
-        if again || sessions.get(&session).await.is_none() {
+        if again || sessions.get(session.as_str()).await.is_none() {
             return;
         }
-        sessions.finish_usage(&session).await;
-        self.observe(&session, Turn::Ended).await;
+        sessions.finish_usage(session.as_str()).await;
+        self.observe(session.as_str(), Turn::Ended).await;
     }
 
     /// Asks the server for the parent and the status of conversations that it has loaded.
@@ -725,7 +725,7 @@ impl CodexShared {
                 None => break,
             }
         }
-        (SessionID::new(), view)
+        (SessionID::default(), view)
     }
 
     pub(super) fn connected_client(&self, profile: &str) -> Option<Arc<Client>> {

@@ -90,7 +90,12 @@ impl Family for Handoff {
         }
         print_stdout(&format!(
             "{name}'s next session is {} on its new harness, starting now. This one ends here.\n",
-            short(handed.session_id.as_deref().unwrap_or(""))
+            short(
+                handed
+                    .session_id
+                    .as_ref()
+                    .map_or("", attn_protocol::SessionID::as_str),
+            )
         ));
         Ok(())
     }

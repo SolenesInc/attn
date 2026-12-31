@@ -35,7 +35,7 @@ fn open(state: &mut State, machine: &str, check: &HomeMoveCheck, tx: &mut Tx) {
         return;
     };
     let spawn = SpawnSessionMessage {
-        id: uuid::Uuid::new_v4().to_string(),
+        id: attn_protocol::SessionID::new(uuid::Uuid::new_v4().to_string()),
         agent: "shell".into(),
         host: Some(machine.to_owned()),
         cwd: "~".into(),

@@ -5,8 +5,8 @@ use rune::Tx;
 
 use crate::State;
 
-pub(super) fn notice(session: &str, t: &Tokens) -> Block {
-    let (reloaded, dismissed) = (session.to_owned(), session.to_owned());
+pub(super) fn notice(session: &attn_protocol::SessionID, t: &Tokens) -> Block {
+    let (reloaded, dismissed) = (session.clone(), session.clone());
     let reload = Button::new("Reload session")
         .look(Look::Plain)
         .size(Size::Compact)

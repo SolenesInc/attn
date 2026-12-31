@@ -15,7 +15,7 @@ use attn_foundation::protocol::RefusedError;
 use attn_foundation::setting::ATTN_DOCS_ENABLED;
 use attn_garden::garden::{SeedBody, validate_body_edit, validate_body_edit_doc};
 use attn_protocol::go_values::REFUSAL_CONFLICT;
-use attn_protocol::{SeedEditResult, SeedExportResult};
+use attn_protocol::{SeedEditResult, SeedExportResult, SessionID};
 use attn_rt::CancelCtx;
 
 use crate::body::BodyEdit;
@@ -174,7 +174,7 @@ impl Daemon {
             body,
             doc,
             base_sha256: editing.sha256.clone(),
-            source_session: caller.session[..].into(),
+            source_session: SessionID::new(&caller.session),
             note: note.into(),
         };
         let by = self.caller_actor(caller).await;

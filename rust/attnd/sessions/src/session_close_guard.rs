@@ -30,7 +30,7 @@ impl Daemon {
             }
         };
         let mut members = members.into_iter();
-        match members.find(|member| member.binding_session == session) {
+        match members.find(|member| member.binding_session.as_str() == session) {
             Some(Member { name, .. }) => {
                 Err(format!("{name} is protected from closing; ask {name} to close first").into())
             }
@@ -42,7 +42,7 @@ impl Daemon {
         if !self.bots_on() {
             return Ok(());
         }
-        let id = session.to_string();
+        let id = attn_protocol::SessionID::new(session);
         let bot = self.store.bot_of_session(&id).await;
         let bot = bot.unwrap_or_else(|err| {
             self.logf(&format!("bots: read the bot of session {id}: {err}"));
@@ -55,7 +55,7 @@ impl Daemon {
                 bot.name, bot.id
             ));
         }
-        let Some(chat) = self.routine_chat_of_session(&id).await else {
+        let Some(chat) = self.routine_chat_of_session(session).await else {
             return Ok(());
         };
         if !chat.removed {
@@ -64,7 +64,7 @@ impl Daemon {
                 chat.name, chat.routine
             ));
         }
-        if self.chat_works(&id).await || !self.open_workers_below(&id).await.is_empty() {
+        if self.chat_works(session).await || !self.open_workers_below(session).await.is_empty() {
             return refused(format!(
                 "{}'s routine chat closes only after its run has ended",
                 chat.name

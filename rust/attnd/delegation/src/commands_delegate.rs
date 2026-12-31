@@ -8,7 +8,7 @@ use attn_foundation::protocol::Delegate;
 use attn_protocol::{
     DelegateAssignment, DelegateAssignmentKind, DelegateCheckout, DelegateCheckoutKind,
     DelegateHandover, DelegateMessage, DelegateResultMessage, DelegateStatusMessage,
-    DelegationOperation, DelegationOperationMessage, DelegationOperationState, Response,
+    DelegationOperation, DelegationOperationMessage, DelegationOperationState, Response, SessionID,
 };
 use attn_rt::receive::{Beside, From, Recovery, Refusal, Rules, SocketCaller, within_profile};
 use attn_rt::socket::Conn;
@@ -57,12 +57,12 @@ pub fn register(f: &mut Features) {
     );
     c.socket(
         Daemon::delegate_from_socket,
-        of_delegate().caller_in(|Delegate(m)| m.source_session_id.as_deref()),
+        of_delegate().caller_in(|Delegate(m)| m.source_session_id.as_ref().map(SessionID::as_str)),
         Recovery::Served,
     );
     c.socket_conn(
         Daemon::delegate_status_from_socket,
-        of_status().caller_in(|m| m.source_session_id.as_deref()),
+        of_status().caller_in(|m| m.source_session_id.as_ref().map(SessionID::as_str)),
         Recovery::Served,
     );
 }
@@ -70,7 +70,7 @@ pub fn register(f: &mut Features) {
 fn of_delegate() -> attn_rt::receive::Scope<Daemon, Delegate> {
     within_profile(|d: &Daemon, profile, Delegate(m): &Delegate| {
         Box::pin(async move {
-            let source = m.source_session_id.as_deref().unwrap_or_default();
+            let source = m.source_session_id.as_ref().map_or("", SessionID::as_str);
             d.require_client_profile(profile, said(&m.profile_id))
                 .await?;
             d.require_session_in_profile(profile, source).await
@@ -98,7 +98,7 @@ fn refuse_status(d: &Daemon, client: &Arc<WsClient>, _: &DelegateStatusMessage, 
 fn of_status() -> attn_rt::receive::Scope<Daemon, DelegateStatusMessage> {
     within_profile(|d: &Daemon, profile, m: &DelegateStatusMessage| {
         Box::pin(async move {
-            let source = m.source_session_id.as_deref().unwrap_or_default();
+            let source = m.source_session_id.as_ref().map_or("", SessionID::as_str);
             d.require_client_profile(profile, said(&m.profile_id))
                 .await?;
             d.require_session_in_profile(profile, source).await?;
@@ -257,7 +257,7 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let mut request = delegate_request(&a)?;
         if !c.session.is_empty() {
-            request.source_session_id = Some(c.session.clone());
+            request.source_session_id = Some(SessionID::new(&c.session));
         }
         let mut profile = c.profile.clone();
         request.profile_id = Some(profile.clone()).filter(|profile| !profile.is_empty());
@@ -298,7 +298,10 @@ impl Daemon {
         let gone = async {
             bounded.done().await;
         };
-        let source = request.source_session_id.as_deref().unwrap_or_default();
+        let source = request
+            .source_session_id
+            .as_ref()
+            .map_or("", SessionID::as_str);
         let answers = match self.starts_workers(source.trim()).await {
             true => started,
             false => settled,
@@ -321,8 +324,10 @@ impl Daemon {
             return Ok(operation);
         }
         let ps = self.store.for_profile(&profile);
-        if let Some(session) = ps.session(&operation.session_id).await {
-            let (question, _) = self.delegate_stopped_at(&session.agent, &session.id).await;
+        if let Some(session) = ps.session(operation.session_id.as_str()).await {
+            let (question, _) = self
+                .delegate_stopped_at(&session.agent, session.id.as_str())
+                .await;
             if !question.is_empty() {
                 operation.progress = format!("{question}; {}", operation.progress);
             }
@@ -339,7 +344,7 @@ impl Daemon {
         let msg = DelegateStatusMessage {
             id: a.id.trim().into(),
             wait_past: Some(a.wait_past).filter(|seen| !seen.is_empty()),
-            source_session_id: given(&c.session),
+            source_session_id: given(&c.session).map(SessionID::new),
             profile_id: given(&c.profile),
             ..DelegateStatusMessage::new()
         };
@@ -418,7 +423,7 @@ impl Daemon {
         from: &From<Self>,
         mut m: DelegateMessage,
     ) -> Result<DelegationOperation, WaitEnded> {
-        let source = m.source_session_id.as_deref().unwrap_or_default();
+        let source = m.source_session_id.as_ref().map_or("", SessionID::as_str);
         let requested = m.profile_id.as_deref().unwrap_or_default();
         let profile = self
             .resolve_garden_profile(source, requested, &from.profile)

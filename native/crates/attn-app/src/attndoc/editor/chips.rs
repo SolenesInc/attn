@@ -87,7 +87,7 @@ fn resolve_chip(
             if let Some(seed) = lookup
                 .seeds
                 .iter()
-                .find(|s| s.id == target && s.profile_id == lookup.profile_id)
+                .find(|s| s.id.as_str() == target && s.profile_id == lookup.profile_id)
             {
                 let label = if seed.title.trim().is_empty() {
                     seed.id.clone()
@@ -141,7 +141,7 @@ fn resolve_chip(
             if let Some(sess) = lookup
                 .sessions
                 .iter()
-                .find(|s| s.id == target && s.profile_id == lookup.profile_id)
+                .find(|s| s.id.as_str() == target && s.profile_id == lookup.profile_id)
             {
                 let label = sess
                     .title
@@ -151,7 +151,7 @@ fn resolve_chip(
                     .to_owned();
                 return ResolvedChip {
                     kind: "session".to_owned(),
-                    target: sess.id.clone(),
+                    target: sess.id.as_str().to_owned(),
                     label,
                     resolved: true,
                 };

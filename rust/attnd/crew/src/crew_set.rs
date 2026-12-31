@@ -5,7 +5,7 @@ use attn_foundation::protocol::RefusedError;
 use attn_garden::crew::{Bytes, COLLECTION_MEMBERS, Member, NAMESPACE, parse_icon, parse_icon_svg};
 use attn_harness::harness::Kind;
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
-use attn_protocol::{CrewSetMessage, CrewSetResultMessage, HarnessModel};
+use attn_protocol::{CrewSetMessage, CrewSetResultMessage, HarnessModel, SessionID};
 use attn_rt::golang::quote;
 use attn_rt::golang::text::{equal_fold, to_lower};
 use attn_rt::receive::{Beside, From, Recovery, Refusal, Rules, within_profile};
@@ -33,7 +33,10 @@ pub fn register(f: &mut Features) {
         Beside,
         within_profile(|d: &Daemon, profile, m: &CrewSetMessage| {
             Box::pin(async move {
-                let (client, session) = (m.profile_id.as_deref(), m.source_session_id.as_deref());
+                let (client, session) = (
+                    m.profile_id.as_deref(),
+                    m.source_session_id.as_ref().map(SessionID::as_str),
+                );
                 d.require_crew_request(profile, client, session, &m.member)
                     .await?;
                 let setting = m.launch_desktop_setting.as_ref();
@@ -95,7 +98,11 @@ impl Daemon {
         }
         answer.request_id = request_id;
         let asker = CrewAsker {
-            session: m.source_session_id.clone().unwrap_or_default(),
+            session: m
+                .source_session_id
+                .clone()
+                .map(SessionID::into_inner)
+                .unwrap_or_default(),
             profile: from.profile.clone(),
         };
         match self.crew_set(&asker, &m).await {

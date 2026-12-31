@@ -37,7 +37,7 @@ fn agent(desktop: &str, id: &str) -> DesktopPane {
         desktop_id: desktop.into(),
         pane_id: id.into(),
         runtime_id: attn_protocol::TerminalID::new(format!("r-{id}")),
-        session_id: format!("s-{id}"),
+        session_id: attn_protocol::SessionID::new(format!("s-{id}")),
         title: format!("Agent {id}"),
         kind: attn_protocol::LayoutPaneKind::Agent,
     }
@@ -45,7 +45,7 @@ fn agent(desktop: &str, id: &str) -> DesktopPane {
 
 fn session(id: &str) -> Session {
     Session {
-        id: format!("s-{id}"),
+        id: attn_protocol::SessionID::new(format!("s-{id}")),
         label: format!("Agent {id}"),
         directory: format!("/work/{id}").into(),
         profile_id: "work".into(),

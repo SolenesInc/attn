@@ -171,7 +171,7 @@ fn scan_ask(row: &Row) -> Result<Ask> {
         answered_by: non_empty(re_answered_by),
     });
     let mut ask = Ask {
-        session_id: row.get(1)?,
+        session_id: row.scalar(1)?,
         to: Address::parse(&address).map_err(StoreError::new)?,
         subject: row.get(3)?,
         markdown: row.get(4)?,
@@ -415,10 +415,11 @@ impl Store {
                 let re_answered_at = re.answered_at.unwrap_or_default();
                 let re_answered_by = re.answered_by.unwrap_or_default();
                 let cwd = ask.cwd.as_unverified_str();
+                let session_id = ask.session_id.as_str();
                 let mut args: Vec<&dyn ToSql> = vec![
-                    &ask.id, &ask.session_id, &address, &ask.subject, &ask.markdown, &ask.base_dir,
+                    &ask.id, &session_id, &address, &ask.subject, &ask.markdown, &ask.base_dir,
                     &ask.host, &cwd, &ask.created_at, &re.ask_id, &re_subject, &re_answer,
-                    &re_answered_at, &re_answered_by, &due_at, &ask.bot, &ask.session_id,
+                    &re_answered_at, &re_answered_by, &due_at, &ask.bot, &session_id,
                 ];
                 let seed = ask.to.as_tender_of();
                 if let Some(seed) = &seed {
@@ -439,7 +440,7 @@ impl Store {
                 }
                 let live: i64 = tx.value(
                     "SELECT count(*) FROM sessions WHERE id = ? AND closed_at = ''",
-                    [&ask.session_id],
+                    [ask.session_id.as_str()],
                 )?;
                 if live == 0 {
                     return Err(StoreError::of(

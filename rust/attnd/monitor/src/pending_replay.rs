@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use attn_harness::harness::Lifetime;
+use attn_protocol::SessionID;
 use attn_session_monitor::{Monitor, SavedConversation, Start, View};
 
 use crate::SHELL;
@@ -19,10 +20,10 @@ impl Daemon {
                 continue;
             };
             let terminal = first.conversation.terminal.clone();
-            if self.session_monitor(&id).is_none()
+            if self.session_monitor(id.as_str()).is_none()
                 && let Some(shown) = self.terminals.showing(terminal.as_str())
             {
-                self.start_monitor_of_pending(&id, &shown, terminal.as_str(), pending)
+                self.start_monitor_of_pending(id.as_str(), &shown, terminal.as_str(), pending)
                     .await;
             }
         }
@@ -90,7 +91,7 @@ impl Daemon {
         let sources = self.monitor_policy_sources().await;
         let (index, bound) = (self.monitors.index.clone(), id.to_string());
         let start = Start {
-            session: id.into(),
+            session: SessionID::new(id),
             terminal: attn_protocol::TerminalID::new(terminal),
             conversation: launch.record.conversation.native_id.clone(),
             linked: launch.lifetime == Some(Lifetime::InServer),

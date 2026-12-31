@@ -2,7 +2,8 @@ use std::collections::HashMap;
 
 use attn_client::Facts;
 use attn_protocol::{
-    LaunchChoices, LaunchStep, RetryLaunchMessage, Session, SessionLaunch, UnregisterMessage,
+    LaunchChoices, LaunchStep, RetryLaunchMessage, Session, SessionID, SessionLaunch,
+    UnregisterMessage,
 };
 use attn_ui::Tokens;
 use attn_ui::blocks::{Checklist, LaunchCard, Prose, StepMark};
@@ -21,7 +22,7 @@ const TICK_MS: i64 = 1000;
 
 #[derive(Default)]
 pub(crate) struct LaunchTiles {
-    tiles: HashMap<String, Tile>,
+    tiles: HashMap<SessionID, Tile>,
     now_ms: i64,
     revision: u64,
 }
@@ -32,12 +33,12 @@ struct Tile {
 }
 
 impl LaunchTiles {
-    fn drawn(&mut self, session: &str, failed: bool, now: f64, tx: &mut Tx) {
+    fn drawn(&mut self, session: &SessionID, failed: bool, now: f64, tx: &mut Tx) {
         if self.tiles.contains_key(session) {
             return;
         }
         self.tiles.insert(
-            session.to_owned(),
+            session.clone(),
             Tile {
                 drawn_at: now,
                 listed: failed,
@@ -52,7 +53,7 @@ impl LaunchTiles {
         self.revision
     }
 
-    fn listed(&self, session: &str) -> bool {
+    fn listed(&self, session: &SessionID) -> bool {
         self.tiles.get(session).is_some_and(|t| t.listed)
     }
 }
@@ -61,7 +62,7 @@ pub(crate) fn reads(facts: &Facts, desktop: &attn_protocol::Desktop) -> Vec<Stri
     desktop
         .panes
         .iter()
-        .filter_map(|p| launch_of(facts, &p.session_id))
+        .filter_map(|p| launch_of(facts, p.session_id.as_str()))
         .map(|launch| format!("{launch:?}"))
         .collect()
 }
@@ -70,7 +71,7 @@ pub(crate) fn launch_of<'f>(facts: &'f Facts, session: &str) -> Option<&'f Sessi
     facts
         .sessions
         .iter()
-        .find(|s| s.id == session)
+        .find(|s| s.id.as_str() == session)
         .and_then(|s| s.launch.as_ref())
 }
 
@@ -107,7 +108,7 @@ pub(crate) fn poll(
     let tiles = &mut state.window.desk.launch_tiles;
     tiles
         .tiles
-        .retain(|session, _| launch_of(facts, session).is_some());
+        .retain(|session, _| launch_of(facts, session.as_str()).is_some());
     let mut changed = false;
     for (session, tile) in tiles.tiles.iter_mut() {
         if tile.listed || !drawn.contains(&session.as_str()) {
@@ -123,7 +124,7 @@ pub(crate) fn poll(
     let counting = tiles.tiles.iter().any(|(session, tile)| {
         tile.listed
             && drawn.contains(&session.as_str())
-            && launch_of(facts, session).is_some_and(running)
+            && launch_of(facts, session.as_str()).is_some_and(running)
     });
     if counting {
         if changed || wall >= tiles.now_ms + TICK_MS {
@@ -177,7 +178,7 @@ pub(crate) fn tile(
         .steps(steps(session, launch, facts, tiles.now_ms));
     let card = match failure {
         Some(_) => {
-            let [retry, change, terminal, close] = actions(&session.id, t);
+            let [retry, change, terminal, close] = actions(session.id.as_str(), t);
             let card = card
                 .action(retry)
                 .action(change)
@@ -322,7 +323,12 @@ fn actions(session: &str, t: &Tokens) -> [El; 4] {
 }
 
 fn open_terminal(state: &mut State, session: &str, tx: &mut Tx) {
-    let Some(failed) = state.facts.sessions.iter().find(|s| s.id == session) else {
+    let Some(failed) = state
+        .facts
+        .sessions
+        .iter()
+        .find(|s| s.id.as_str() == session)
+    else {
         return;
     };
     let path = failed.directory.as_unverified_str().to_owned();
@@ -366,8 +372,8 @@ pub(crate) fn retry_with(
     choices: Option<LaunchChoices>,
     tx: &mut Tx,
 ) {
-    crate::sidebar::actions::turn_ends(state, session, false);
-    let (asked, id) = (session.to_owned(), session.to_owned());
+    crate::sidebar::actions::turn_ends(state, &SessionID::new(session), false);
+    let (asked, id) = (SessionID::new(session), session.to_owned());
     state.ask(
         |request_id| RetryLaunchMessage {
             request_id,
@@ -392,7 +398,7 @@ pub(crate) fn retry_with(
 
 pub(crate) fn close(state: &mut State, session: &str, tx: &mut Tx) {
     let sent = state.daemon.send(&UnregisterMessage {
-        id: session.into(),
+        id: SessionID::new(session),
         ..UnregisterMessage::new()
     });
     if sent.is_err() {
@@ -402,7 +408,7 @@ pub(crate) fn close(state: &mut State, session: &str, tx: &mut Tx) {
         );
         return;
     }
-    crate::sidebar::actions::closing(state, session, tx);
+    crate::sidebar::actions::closing(state, &SessionID::new(session), tx);
 }
 
 pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {

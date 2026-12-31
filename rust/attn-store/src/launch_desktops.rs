@@ -75,7 +75,7 @@ fn bindings(
     let binding = |row: &Row| {
         Ok(TerminalBinding {
             terminal_id: row.get(0)?,
-            session_id: row.get(1)?,
+            session_id: row.scalar(1)?,
             copied,
             ask_id: row.get(2)?,
             move_check: row.get(3)?,
@@ -811,7 +811,7 @@ impl Store {
         let binding = move |row: &Row| {
             let mut binding = TerminalBinding {
                 terminal_id: row.get(0)?,
-                session_id: row.get(1)?,
+                session_id: row.scalar(1)?,
                 ..TerminalBinding::default()
             };
             *holder(&mut binding) = row.get(2)?;

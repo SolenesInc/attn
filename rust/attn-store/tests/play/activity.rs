@@ -322,7 +322,7 @@ async fn pull_requests(store: &Store, op: &str, given: &mut Given<'_>) -> Option
         "WatchPullRequest" => {
             let r: Value = given.take();
             let rec = SessionPullRequestRecord {
-                session_id: text(&r, "SessionID"),
+                session_id: attn_protocol::SessionID::new(text(&r, "SessionID")),
                 pr_id: text(&r, "PRID"),
                 repository: text(&r, "Repository"),
                 number: r["Number"].as_i64().unwrap_or_default(),
@@ -569,7 +569,7 @@ fn reconcile(u: &Value) -> PullRequestWatchReconcile {
     let items = u["MailboxItems"].as_array();
     PullRequestWatchReconcile {
         to: Address::parse(&text(u, "To")).expect("an address"),
-        session_id: text(u, "SessionID"),
+        session_id: attn_protocol::SessionID::new(text(u, "SessionID")),
         pr_id: text(u, "PRID"),
         created_at: text(u, "CreatedAt"),
         mode: Mode::stored(&text(u, "Mode")),

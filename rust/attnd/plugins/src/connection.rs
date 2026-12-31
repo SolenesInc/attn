@@ -155,7 +155,7 @@ impl Daemon {
                 .await;
             self.clone().push_monitor_policies().await;
             for run in self.store.agent_driver_runs(name).await {
-                if let Some(monitor) = self.session_monitor(&run.session_id) {
+                if let Some(monitor) = self.session_monitor(run.session_id.as_str()) {
                     monitor.recompute().await;
                 }
             }

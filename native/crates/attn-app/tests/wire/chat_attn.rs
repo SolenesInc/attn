@@ -39,7 +39,7 @@ fn what_attn_handed_a_chat_is_one_line_that_opens_its_text_and_where_it_came_fro
     let mut world = start_with(Daemon::scripted(), chat_session(None), |state| {
         let mut sessions = state.sessions.unwrap_or_default();
         sessions.push(Session {
-            id: LEAD.into(),
+            id: attn_protocol::SessionID::new(LEAD),
             label: "fix-login".into(),
             directory: "/work/a".into(),
             profile_id: "work".into(),

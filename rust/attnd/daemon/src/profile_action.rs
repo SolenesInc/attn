@@ -53,7 +53,9 @@ impl Daemon {
             profile: outcome.profile.map(protocol_profile),
             desktops: Some(desktops).filter(|desktops| !desktops.is_empty()),
             pane_id: Some(outcome.pane_id).filter(|id| !id.is_empty()),
-            closed_session_id: Some(outcome.closed_session_id).filter(|id| !id.is_empty()),
+            closed_session_id: Some(outcome.closed_session_id)
+                .filter(|id| !id.is_empty())
+                .map(attn_protocol::SessionID::new),
             ..ProfileActionResultMessage::default()
         };
         self.send_to_client(client, &answer);

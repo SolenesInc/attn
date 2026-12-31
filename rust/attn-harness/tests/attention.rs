@@ -79,7 +79,7 @@ fn rows() -> [Row; 12] {
                     ..Seed::default()
                 }),
                 delegates: vec![Delegate {
-                    session: "8cd31fbd".into(),
+                    session: attn_protocol::SessionID::new("8cd31fbd"),
                     stake: "s-2r078a".into(),
                     live: true,
                     reports_here: true,
@@ -144,7 +144,7 @@ fn rows() -> [Row; 12] {
             label: None,
             facts: Facts {
                 delegates: vec![Delegate {
-                    session: "968dbe2e".into(),
+                    session: attn_protocol::SessionID::new("968dbe2e"),
                     stake: "s-0gyggj".into(),
                     live: true,
                     state: SessionState::Working,
@@ -289,7 +289,7 @@ fn a_wake_counts_only_with_an_active_delegate_or_tender() {
     ] {
         let delegate = Facts {
             delegates: vec![Delegate {
-                session: "d1".into(),
+                session: attn_protocol::SessionID::new("d1"),
                 stake: "s-1".into(),
                 live: true,
                 state: SessionState::Idle,

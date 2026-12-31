@@ -26,7 +26,7 @@ fn a_bot_is_told_that_its_worker_ended_its_turn_with_a_question_and_no_ask() {
     let run = w.next_launched();
     run.prompted();
     run.reply("Which column comes first?");
-    let asks = app.await_session(&worker.session_id, |s| {
+    let asks = app.await_session(worker.session_id.as_str(), |s| {
         s.state == attn_protocol::SessionState::WaitingInput
     });
     assert_ne!(

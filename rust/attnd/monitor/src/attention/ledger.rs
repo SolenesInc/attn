@@ -85,9 +85,9 @@ pub(super) fn subjects(facts: &Facts) -> Vec<String> {
     let woken = facts.wakes.iter().map(|wake| &wake.seed);
     subjects.extend(woken.filter(|seed| !seed.is_empty()).cloned());
     let reader = facts.done_worker.iter();
-    subjects.extend(reader.filter_map(|worker| worker.reader.clone()));
+    subjects.extend(reader.filter_map(|worker| worker.reader.as_ref().map(|r| r.as_str().into())));
     for delegate in &facts.delegates {
-        subjects.push(delegate.session.clone());
+        subjects.push(delegate.session.as_str().into());
         if !delegate.stake.is_empty() {
             subjects.push(delegate.stake.clone());
         }
@@ -197,7 +197,7 @@ impl Kept {
 
     pub fn has_quiet_watcher(&self, except: &str) -> bool {
         self.judged.iter().any(|(watcher, judged)| {
-            watcher != except && !self.stops.contains_key(watcher) && judged.quiet()
+            watcher.as_str() != except && !self.stops.contains_key(watcher) && judged.quiet()
         })
     }
 
@@ -208,7 +208,7 @@ impl Kept {
         skip: Option<&str>,
     ) -> Vec<SessionID> {
         let touched = self.judged.iter().filter(|(watcher, judged)| {
-            *watcher != session
+            watcher.as_str() != session
                 && Some(watcher.as_str()) != skip
                 && !self.stops.contains_key(*watcher)
                 && judged.quiet()
@@ -225,7 +225,7 @@ impl Kept {
             let hears = |subject: &String| subject == reader;
             attention::waits_for_a_reader(&judged.verdict.decider)
                 && !self.stops.contains_key(*worker)
-                && (*worker == reader || judged.subjects.iter().any(hears))
+                && (worker.as_str() == reader || judged.subjects.iter().any(hears))
         });
         waiting.map(|(worker, _)| worker.clone()).collect()
     }
@@ -299,17 +299,17 @@ impl Replayed {
                 self.unfollowed.insert((session.clone(), entry.at));
                 self.judged.insert(session, Judged::from_entry(&entry));
             }
-            Some(LogKind::Surfaced) if entry.verdict_at.is_some() && open(&session) => {
+            Some(LogKind::Surfaced) if entry.verdict_at.is_some() && open(session.as_str()) => {
                 self.surfaced.insert(session, entry);
             }
-            Some(LogKind::Notice) if open(&session) => self.read_notice(session, entry),
+            Some(LogKind::Notice) if open(session.as_str()) => self.read_notice(session, entry),
             Some(LogKind::WaitEnded) => {
                 self.waits.remove(&session);
             }
             Some(LogKind::NoticeDeadline) => {
                 self.dispatcher_notices.remove(&session);
             }
-            Some(LogKind::Marked) if entry.verdict_at.is_some() && open(&session) => {
+            Some(LogKind::Marked) if entry.verdict_at.is_some() && open(session.as_str()) => {
                 let agent = self.finished.entry(session).or_default();
                 agent.silent = entry.silent_since;
                 agent.mark = Some(session_attention(&entry, entry.verdict_at));

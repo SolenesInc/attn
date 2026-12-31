@@ -42,7 +42,7 @@ fn stalled() -> OutpostInfo {
 
 fn shell(id: &str, host: Option<&str>) -> Session {
     Session {
-        id: id.into(),
+        id: attn_protocol::SessionID::new(id),
         label: id.into(),
         agent: "shell".into(),
         state: attn_protocol::SessionState::Idle,
@@ -58,7 +58,7 @@ fn pane(desktop: &str, id: &str, runtime: &str, session: &str) -> DesktopPane {
         desktop_id: desktop.into(),
         pane_id: id.into(),
         runtime_id: attn_protocol::TerminalID::new(runtime),
-        session_id: session.into(),
+        session_id: attn_protocol::SessionID::new(session),
         kind: attn_protocol::LayoutPaneKind::Agent,
         ..DesktopPane::default()
     }
@@ -275,7 +275,7 @@ fn an_unreachable_outposts_shell_keeps_its_screen_is_marked_offline_and_refuses_
                 attn_app::dispatch(
                     state,
                     Action::ReloadSession {
-                        session: "remote".into(),
+                        session: attn_protocol::SessionID::new("remote"),
                     },
                     tx,
                 );
@@ -519,7 +519,7 @@ fn a_recoverable_shell_on_an_unreachable_outpost_closes_but_neither_reloads_nor_
             attn_app::dispatch(
                 state,
                 Action::ReloadSession {
-                    session: "remote".into(),
+                    session: attn_protocol::SessionID::new("remote"),
                 },
                 tx,
             );

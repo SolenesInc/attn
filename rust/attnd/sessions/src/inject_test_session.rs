@@ -90,7 +90,8 @@ impl Daemon {
         let session = match self.store.add_checked(session.clone(), &label).await {
             Ok(added) => added,
             Err(err) => {
-                self.release_crew_binding_if_session(&session.id).await;
+                self.release_crew_binding_if_session(session.id.as_str())
+                    .await;
                 return Err(err.into());
             }
         };
@@ -112,7 +113,8 @@ impl Daemon {
             clippy::disallowed_methods,
             reason = "the app is told once the session is live and placed"
         )]
-        self.publish_fact(SESSION_REGISTERED, &session.id).await;
+        self.publish_fact(SESSION_REGISTERED, session.id.as_str())
+            .await;
         Ok(())
     }
 }

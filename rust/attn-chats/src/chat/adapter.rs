@@ -84,7 +84,7 @@ impl Adapter for Chats {
     }
 
     fn conversation(&self, session: &SessionFacts) -> Box<dyn Conversation> {
-        self.0.chats().conversation(&session.session)
+        self.0.chats().conversation(session.session.as_str())
     }
 
     fn end<'a>(&'a self, _: &'a CancelCtx, ending: Ending) -> BoxFuture<'a, ()> {

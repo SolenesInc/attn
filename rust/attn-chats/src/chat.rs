@@ -380,7 +380,7 @@ fn changes_inputs(batch: &Batch) -> bool {
 
 impl Chat {
     pub fn id(&self) -> &str {
-        &self.id
+        self.id.as_str()
     }
 
     pub fn log(&self) -> &chatlog::Chat {
@@ -413,7 +413,7 @@ impl Chat {
     }
 
     fn epoch(&self) -> &str {
-        &self.id
+        self.id.as_str()
     }
 
     async fn start(self: &Arc<Self>, ctx: &CancelCtx) -> Result<(), Error> {
@@ -477,7 +477,7 @@ impl Chat {
             };
         }
         let sessions = self.host().sessions();
-        sessions.refuse_start(&self.id).await?;
+        sessions.refuse_start(self.id.as_str()).await?;
         let head = self.sync_desired().await?;
         let dir = launch.map(|launch| launch.dir.clone()).unwrap_or_default();
         self.outlast(ctx, &head).await?;
@@ -582,7 +582,7 @@ impl Chat {
             return None;
         }
         let tracker = self.h.deps().tracker.clone()?;
-        tracker.started(journal, &self.id, pid, host_pid);
+        tracker.started(journal, self.id.as_str(), pid, host_pid);
         Some(RunningAgent {
             tracker,
             journal: journal.into(),
@@ -904,7 +904,7 @@ impl Chat {
             ctx: ctx.clone(),
         });
         if starting.dir.is_empty()
-            && let Some(session) = self.host().sessions().get(&self.id).await
+            && let Some(session) = self.host().sessions().get(self.id.as_str()).await
         {
             starting.dir = session.directory.into_unverified_string();
         }
@@ -1192,14 +1192,14 @@ impl Chat {
         if let Err(err) = remove_folder(&self.folder()).await {
             self.logf(&format!("remove its files: {err}"));
         }
-        if let Err(err) = self.store.remove(&self.id).await {
+        if let Err(err) = self.store.remove(self.id.as_str()).await {
             self.logf(&format!("remove its log: {err}"));
         }
     }
 
     /// Where a mapper keeps files of the chat that are not in its log. It goes with the log.
     pub fn folder(&self) -> String {
-        join(&[self.host().data_dir(), "chats", &self.id])
+        join(&[self.host().data_dir(), "chats", self.id.as_str()])
     }
 
     async fn remove_journal(self: &Arc<Self>, harness: &str, mark: &str) {
@@ -1260,7 +1260,11 @@ impl Chat {
         let host = self.host();
         let first = reported.position == 0;
         let session = match first {
-            true => host.sessions().get(&self.id).await.unwrap_or_default(),
+            true => host
+                .sessions()
+                .get(self.id.as_str())
+                .await
+                .unwrap_or_default(),
             false => Session::default(),
         };
         let shown = session.state;
@@ -1397,7 +1401,7 @@ impl Chat {
                 let shown = self
                     .host()
                     .sessions()
-                    .get(&self.id)
+                    .get(self.id.as_str())
                     .await
                     .and_then(|s| s.pick_failure);
                 shown.as_ref().map(attn_protocol::ChatFailureKind::as_str)
@@ -1406,7 +1410,10 @@ impl Chat {
         };
         if needs_report {
             pausepoint::at(points::CHAT_PICK_FAILURE_REPORT).await;
-            self.host().events().pick_failure(&self.id, kind).await;
+            self.host()
+                .events()
+                .pick_failure(self.id.as_str(), kind)
+                .await;
         }
         reported.pick_failure = Some(kind);
     }
@@ -1445,7 +1452,7 @@ impl Chat {
             failed: true,
             ..*reported
         };
-        self.h.report_failed(&self.id, turn, why).await;
+        self.h.report_failed(self.id.as_str(), turn, why).await;
     }
 
     /// Whether the chat is shown as failed, by this daemon or, until this one has reported of it, by the one before.
@@ -1454,12 +1461,12 @@ impl Chat {
         if reported.failed || reported.position > 0 {
             return reported.failed;
         }
-        let session = self.host().sessions().get(&self.id).await;
+        let session = self.host().sessions().get(self.id.as_str()).await;
         session.is_some_and(|session| rests(&session.state) && session.failure.is_some())
     }
 
     async fn shown_state(&self) -> attn_protocol::SessionState {
-        let session = self.host().sessions().get(&self.id).await;
+        let session = self.host().sessions().get(self.id.as_str()).await;
         session.map(|session| session.state).unwrap_or_default()
     }
 
@@ -1467,7 +1474,7 @@ impl Chat {
         match reported.turn {
             0 => {
                 let sessions = self.host().sessions();
-                sessions.last_turn(&self.id, self.epoch()).await
+                sessions.last_turn(self.id.as_str(), self.epoch()).await
             }
             last => last,
         }
@@ -1485,13 +1492,13 @@ impl Chat {
     }
 
     async fn is_a_bots(&self) -> bool {
-        let session = self.host().sessions().get(&self.id).await;
+        let session = self.host().sessions().get(self.id.as_str()).await;
         session.is_some_and(|session| session.bot.is_some())
     }
 
     /// Whether the chat can go on from an earlier message. A bot's own chat and those of its routines only go on from their end.
     async fn keeps_branches(&self) -> bool {
-        let session = self.host().sessions().get(&self.id).await;
+        let session = self.host().sessions().get(self.id.as_str()).await;
         session.is_none_or(|session| session.bot.is_none() && session.routine.is_none())
     }
 
@@ -1626,7 +1633,9 @@ impl Chat {
         });
         let (done, told) = told();
         let events = self.host().events();
-        events.unread(&self.id, messages.collect(), done).await;
+        events
+            .unread(self.id.as_str(), messages.collect(), done)
+            .await;
         self.settle_once(told, ids, InputChange::WordsBack).await;
     }
 
@@ -1724,7 +1733,7 @@ impl Chat {
                 return existing.into_result();
             }
             let turned_at = self.log.head().await?.turned_at;
-            let conversation = timeline::conversation(&self.id, turned_at);
+            let conversation = timeline::conversation(self.id.as_str(), turned_at);
             if target.is_some_and(|target| target.conversation != conversation) {
                 return self
                     .refuse_request(request, RequestCommand::Stop, StopTargetOver.into())
@@ -1798,7 +1807,10 @@ impl Chat {
             reason: why.into(),
             ..api::Compaction::default()
         };
-        self.host().events().compaction(&self.id, failed).await;
+        self.host()
+            .events()
+            .compaction(self.id.as_str(), failed)
+            .await;
     }
 
     /// Returns once the log has all that the chat's agent wrote before the call. An agent's output and its calls of attn's
@@ -2452,7 +2464,7 @@ impl Chat {
         }
         let rules = self.host().approval_rules();
         let made = rules
-            .keep(ctx, &self.id, scope, &approval.tool, patterns)
+            .keep(ctx, self.id.as_str(), scope, &approval.tool, patterns)
             .await?;
         let first = made.into_iter().next();
         Ok(first.ok_or("attn kept no rule for the answer")?)

@@ -33,7 +33,7 @@ pub struct LogEntry {
     #[serde(with = "time")]
     pub at: Option<SystemTime>,
     pub session: SessionID,
-    #[serde(skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "SessionID::is_empty")]
     pub to: SessionID,
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "known")]
     pub checkpoint: Option<Checkpoint>,

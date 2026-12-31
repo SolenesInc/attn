@@ -38,7 +38,7 @@ pub fn chat_anchor(session: &str) -> TerminalID {
 
 pub fn chat_of_anchor(terminal: &str) -> Option<SessionID> {
     let session = terminal.strip_prefix(CHAT_ANCHOR_PREFIX)?;
-    (!session.is_empty()).then(|| session.into())
+    (!session.is_empty()).then(|| SessionID::new(session))
 }
 
 pub fn parse_server_caller(terminal: &str) -> Option<ServerCaller> {

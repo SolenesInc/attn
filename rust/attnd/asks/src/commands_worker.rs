@@ -8,7 +8,7 @@ use attn_foundation::command::{
 };
 use attn_foundation::protocol::RefusedError;
 use attn_protocol::go_values::REFUSAL_WRONG_STATE;
-use attn_protocol::{AskAnswerCommandResult, AskPassResult};
+use attn_protocol::{AskAnswerCommandResult, AskPassResult, SessionID};
 use attn_rt::CancelCtx;
 use attn_store::Ask;
 
@@ -68,7 +68,8 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let (bot, asked) = self.workers_question(&caller, ASK_PASS, &args.ask).await?;
         let id = asked.id.clone();
-        self.pass_on(&caller.session, &bot, asked).await?;
+        self.pass_on(&SessionID::new(&caller.session), &bot, asked)
+            .await?;
         Then::answer(&AskPassResult { id })
     }
 
@@ -93,7 +94,12 @@ impl Daemon {
         let mut asked = stored.ok().filter(|asked| asked.bot == bot.id);
         if caller.session != bot.session_id
             && let Some(of_bot) = &asked
-            && self.chat_above_worker(&of_bot.session_id).await.as_ref() != Some(&caller.session)
+            && self
+                .chat_above_worker(of_bot.session_id.as_str())
+                .await
+                .as_ref()
+                .map(SessionID::as_str)
+                != Some(caller.session.as_str())
         {
             asked = None;
         }

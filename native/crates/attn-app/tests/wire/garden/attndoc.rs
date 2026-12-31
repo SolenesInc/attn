@@ -363,7 +363,7 @@ fn asks_side_panel_renders_a1_seed_read_only_with_interactive_checklists() {
     let seed = a1_seed("s-panel-a1");
     let ask = Ask {
         id: "a-panel-1".into(),
-        session_id: "s1".into(),
+        session_id: attn_protocol::SessionID::new("s1"),
         subject: "Review migration".into(),
         base_dir: "/tmp/s1".into(),
         created_at: "2026-11-13T09:00:00Z".into(),

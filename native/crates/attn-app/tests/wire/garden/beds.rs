@@ -57,7 +57,7 @@ fn fullscreen_list_separates_automations_filters_beds_and_lenses_and_shows_pulse
         bed("b-pay001", "Payments", &["payments-api"]),
     ];
     let waiting_session = Session {
-        id: "sess-wait".into(),
+        id: attn_protocol::SessionID::new("sess-wait"),
         label: "garden-cleanup".into(),
         agent: "claude".into(),
         state: attn_protocol::SessionState::WaitingInput,
@@ -66,7 +66,7 @@ fn fullscreen_list_separates_automations_filters_beds_and_lenses_and_shows_pulse
         ..Session::default()
     };
     let working_session = Session {
-        id: "sess-work".into(),
+        id: attn_protocol::SessionID::new("sess-work"),
         label: "checkout-worker".into(),
         agent: "codex".into(),
         state: attn_protocol::SessionState::Working,
@@ -83,7 +83,7 @@ fn fullscreen_list_separates_automations_filters_beds_and_lenses_and_shows_pulse
         s.tender = Some(PartyView {
             name: "garden-cleanup".into(),
             r#ref: attn_protocol::PartyRef::new("session:sess-wait"),
-            session_id: Some("sess-wait".into()),
+            session_id: Some(attn_protocol::SessionID::new("sess-wait")),
         });
     });
     let live_seed = with(seed("s-live01", "Idempotent Stripe retries"), |s| {
@@ -95,7 +95,7 @@ fn fullscreen_list_separates_automations_filters_beds_and_lenses_and_shows_pulse
         s.tender = Some(PartyView {
             name: "checkout-worker".into(),
             r#ref: attn_protocol::PartyRef::new("session:sess-work"),
-            session_id: Some("sess-work".into()),
+            session_id: Some(attn_protocol::SessionID::new("sess-work")),
         });
     });
     let quiet_seed = with(seed("s-quiet1", "Detached HEAD sweep guard"), |s| {
@@ -781,7 +781,7 @@ fn bed_search_autocomplete_pulse_session_jump() {
         s.tender = Some(PartyView {
             name: "auth-agent".into(),
             r#ref: attn_protocol::PartyRef::new("session:sess-1"),
-            session_id: Some("sess-1".into()),
+            session_id: Some(attn_protocol::SessionID::new("sess-1")),
         });
     });
     let s2 = with(seed("s-two002", "Stripe retry"), |s| {
@@ -794,7 +794,7 @@ fn bed_search_autocomplete_pulse_session_jump() {
         s.bed = Some("Cloud Payments Express".into());
     });
     let sess = Session {
-        id: "sess-1".into(),
+        id: attn_protocol::SessionID::new("sess-1"),
         label: "auth-agent".into(),
         state: attn_protocol::SessionState::WaitingInput,
         profile_id: PROFILE.into(),

@@ -97,7 +97,7 @@ impl Chat {
     }
 
     async fn works_in(&self) -> String {
-        let session = self.host().sessions().get(&self.id).await;
+        let session = self.host().sessions().get(self.id.as_str()).await;
         session
             .map(|session| {
                 LocalPath::saved_here(
@@ -118,7 +118,9 @@ impl Chat {
     async fn require_alone(&self, ctx: &CancelCtx, root: &str) -> Result<(), Error> {
         let sessions = self.host().sessions();
         for other in sessions.list().await {
-            if other.id == self.id || other.agent == AGENT_SHELL || sessions.remote(&other.id).await
+            if other.id == self.id
+                || other.agent == AGENT_SHELL
+                || sessions.remote(other.id.as_str()).await
             {
                 continue;
             }
@@ -224,7 +226,7 @@ impl Chat {
             }
             FilesOf::Restored(entry) => entry,
         };
-        let branch = self.store.branch(&self.id, restored).await?;
+        let branch = self.store.branch(self.id.as_str(), restored).await?;
         let branch = branch.ok_or(NO_COPY)?;
         let message = branch.from(restored, 1).await?.entries;
         let message = message.first().map(|entry| entry.data.clone());

@@ -22,13 +22,16 @@ const AGENT_SHELL: &str = "shell";
 pub fn register(f: &mut Features) {
     f.commands.app(
         |d: Arc<Daemon>, from: From<Daemon>, m: RenameSessionMessage| async move {
-            let (client, session) = (from.client.clone(), m.session_id.trim().to_string());
+            let (client, session) = (
+                from.client.clone(),
+                m.session_id.as_str().trim().to_string(),
+            );
             let work = d.clone().rename_session_app(from, m);
             d.beside_in_order_when_remote(&client, &session, work).await;
         },
         Holds,
         within_profile(|d: &Daemon, profile, m: &RenameSessionMessage| {
-            Box::pin(d.require_session_in_profile(profile, &m.session_id))
+            Box::pin(d.require_session_in_profile(profile, m.session_id.as_str()))
         }),
         Recovery::Served,
         Rules {
@@ -43,7 +46,7 @@ pub fn register(f: &mut Features) {
     f.commands.socket(
         Daemon::rename_session_socket,
         within_profile(|d: &Daemon, profile, m: &RenameSessionMessage| {
-            Box::pin(d.require_session_in_profile(profile, &m.session_id))
+            Box::pin(d.require_session_in_profile(profile, m.session_id.as_str()))
         }),
         Recovery::Served,
     );
@@ -52,7 +55,9 @@ pub fn register(f: &mut Features) {
 #[methods]
 impl Daemon {
     async fn rename_session_app(self: Arc<Self>, from: From<Self>, m: RenameSessionMessage) {
-        let renamed = self.rename_session(&m.session_id, &m.label, "").await;
+        let renamed = self
+            .rename_session(m.session_id.as_str(), &m.label, "")
+            .await;
         let renamed = renamed.map_err(|err| err.to_string());
         self.answer_rename(
             &from.client,
@@ -69,7 +74,7 @@ impl Daemon {
     ) {
         let answer = RenameResultMessage {
             cmd: "rename_session".into(),
-            id: m.session_id.trim().into(),
+            id: attn_protocol::SessionID::new(m.session_id.as_str().trim()),
             success: renamed.is_ok(),
             error: renamed.err().map(Into::into),
             ..RenameResultMessage::new()
@@ -83,7 +88,10 @@ impl Daemon {
         _: SocketCaller,
         m: RenameSessionMessage,
     ) -> Value {
-        outcome(self.rename_session(&m.session_id, &m.label, "").await)
+        outcome(
+            self.rename_session(m.session_id.as_str(), &m.label, "")
+                .await,
+        )
     }
 
     /// Names an open session, and the bot or the routine whose chat it is. `by` is the session that asks, or empty for the

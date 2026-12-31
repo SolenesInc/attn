@@ -107,7 +107,7 @@ pub(crate) fn on_machine(host: Option<String>, path: String) -> FileAddress {
 
 pub(crate) fn shown_by_chat(session: &str) -> FileOwner {
     FileOwner {
-        session_id: Some(session.to_owned()),
+        session_id: Some(attn_protocol::SessionID::new(session)),
         ..FileOwner::default()
     }
 }

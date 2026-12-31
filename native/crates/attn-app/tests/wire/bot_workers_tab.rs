@@ -27,7 +27,7 @@ struct Worker {
 }
 
 fn worker(id: &str, title: &str, state: &str, says: &str, started: &str) -> Worker {
-    let agent = format!("w-{id}");
+    let agent = attn_protocol::SessionID::new(format!("w-{id}"));
     let status = match state {
         "done" => "harvested",
         "failed" => "withered",
@@ -163,7 +163,7 @@ fn routines(all: &[(i64, &str, &str)]) -> AutomationStatesMessage {
         id,
         name: name.into(),
         bot: Some("iris".into()),
-        session: Some(chat.into()),
+        session: Some(attn_protocol::SessionID::new(chat)),
         ..AutomationState::default()
     };
     AutomationStatesMessage {
@@ -374,7 +374,7 @@ fn list(iris: &Iris) -> Vec<String> {
 fn photos() -> (Worker, Ask) {
     let ask = Ask {
         id: "a-photos".into(),
-        session_id: "w-photos".into(),
+        session_id: attn_protocol::SessionID::new("w-photos"),
         subject: "Delete the 214 blurry photos?".into(),
         created_at: "2026-11-12T08:57:00Z".into(),
         ..Ask::default()
@@ -760,7 +760,7 @@ fn a_finished_worker_from_an_older_page_moves_up_at_once_when_it_works_again_and
         profile_id: "work".into(),
         asks: vec![Ask {
             id: "a-job".into(),
-            session_id: "w-job250".into(),
+            session_id: attn_protocol::SessionID::new("w-job250"),
             subject: "Which one?".into(),
             created_at: "2026-11-12T08:57:00Z".into(),
             ..Ask::default()

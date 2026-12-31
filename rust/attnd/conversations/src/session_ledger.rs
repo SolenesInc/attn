@@ -89,7 +89,7 @@ pub fn register(f: &mut Features) {
 
 fn of_shown_session() -> Scope<Daemon, SessionShowMessage> {
     within_profile(|d: &Daemon, profile, m: &SessionShowMessage| {
-        Box::pin(d.require_session_in_profile(profile, &m.session_id))
+        Box::pin(d.require_session_in_profile(profile, m.session_id.as_str()))
     })
 }
 
@@ -383,14 +383,14 @@ impl Daemon {
         m: SessionShowMessage,
     ) -> Response {
         let (named, profile) = (&m.session_id, &from.profile);
-        let found = match self.resolve_session(named, profile).await {
+        let found = match self.resolve_session(named.as_str(), profile).await {
             Ok(found) => found.id,
             Err(NotOneSession::Failed(err)) => return refused(err.to_string()),
             Err(NotOneSession::NotFound) => return refused(CODE_SESSION_NOT_FOUND.into()),
             Err(NotOneSession::Ambiguous | NotOneSession::SeveralNamed(_)) => {
                 let several = format!(
                     "{} matches more than one session; give more of the full id",
-                    quote(named.trim())
+                    quote(named.as_str().trim())
                 );
                 return refused(refuse(CODE_AMBIGUOUS_SESSION, several).to_string());
             }
@@ -439,7 +439,7 @@ impl Daemon {
     }
 
     async fn answer_session_show(self: Arc<Self>, from: From<Self>, m: SessionShowMessage) {
-        let id = m.session_id.trim();
+        let id = m.session_id.as_str().trim();
         let store = self.store.for_profile(&from.profile);
         let mut entry = store.session_ledger_entry(id).await;
         let mut reopen = None;
@@ -493,7 +493,7 @@ impl Daemon {
             {
                 self.decorate_ledger_entry_with_usage(&mut closed).await;
                 self.decorate_ledger_entry_with_title(&mut closed);
-                closed.worker_seed = self.seed_of_worker(&closed.id).await;
+                closed.worker_seed = self.seed_of_worker(closed.id.as_str()).await;
                 reply.found.push(ResolvedSession { r#ref, closed });
             }
         }

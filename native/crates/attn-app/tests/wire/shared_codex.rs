@@ -48,7 +48,12 @@ fn running(version: &str, stale: &[&str]) -> SharedCodexState {
         running_version: Some(version.into()),
         installed_version: Some(version.into()),
         latest_version: Some(version.into()),
-        stale_sessions: Some(stale.iter().map(|s| (*s).to_owned()).collect()),
+        stale_sessions: Some(
+            stale
+                .iter()
+                .map(|s| attn_protocol::SessionID::new(*s))
+                .collect(),
+        ),
         ..codex()
     }
 }
@@ -59,7 +64,7 @@ fn blocked(state: SharedCodexState, blockers: &[(&str, &str)]) -> SharedCodexSta
             blockers
                 .iter()
                 .map(|(session, reason)| SharedCodexBlocker {
-                    session_id: (*session).into(),
+                    session_id: attn_protocol::SessionID::new(*session),
                     reason: attn_protocol::SharedCodexBlockerReason::from_wire(*reason),
                 })
                 .collect(),
@@ -82,7 +87,7 @@ fn every_blocker() -> SharedCodexState {
 
 fn session(id: &str, hidden: bool) -> Session {
     Session {
-        id: id.into(),
+        id: attn_protocol::SessionID::new(id),
         label: id.into(),
         agent: "codex".into(),
         state: attn_protocol::SessionState::Idle,
@@ -320,7 +325,10 @@ fn run_command(world: &mut World, title: &str) {
 fn each_stage_shows_over_every_lower_one() {
     let lower = |state: SharedCodexState| SharedCodexState {
         latest_version: Some("0.164.0".into()),
-        stale_sessions: Some(vec!["fix-auth".into(), "docs-sweep".into()]),
+        stale_sessions: Some(vec![
+            attn_protocol::SessionID::new("fix-auth"),
+            attn_protocol::SessionID::new("docs-sweep"),
+        ]),
         ..state
     };
     let cases = [
@@ -353,7 +361,7 @@ fn each_stage_shows_over_every_lower_one() {
         ),
         (
             SharedCodexState {
-                stale_sessions: Some(vec!["fix-auth".into()]),
+                stale_sessions: Some(vec![attn_protocol::SessionID::new("fix-auth")]),
                 ..latest("0.163.0")
             },
             "Codex 0.163.0 is available. [Install] [Dismiss Codex update]".into(),

@@ -252,7 +252,7 @@ fn an_ask_of_the_other_bot_shows_on_the_line_until_it_is_answered_and_its_mark_o
     let mut world = iris_chat();
     let ask = Ask {
         id: "a-1".into(),
-        session_id: LEDGER.into(),
+        session_id: attn_protocol::SessionID::new(LEDGER),
         subject: "Move 5 000 kr to the flat account?".into(),
         ..Ask::default()
     };

@@ -159,7 +159,7 @@ const DRIVER_RUNS: &str =
 fn driver_run(row: &Row) -> rusqlite::Result<ActiveAgentDriverRun> {
     let text = |column| Ok::<_, rusqlite::Error>(row.get::<String>(column)?.trim().to_string());
     Ok(ActiveAgentDriverRun {
-        session_id: row.get(0)?,
+        session_id: row.scalar(0)?,
         run_id: text(1)?,
         metadata: text(2)?,
         seq: seq(row, 3)?,
@@ -191,7 +191,7 @@ fn refuse_joining_deleted_profile(conn: &Connection, session: &Session) -> Resul
     let current: Option<String> = conn
         .value(
             "SELECT profile_id FROM sessions WHERE id = ?",
-            [&session.id],
+            [session.id.as_str()],
         )
         .optional()?;
     if current.is_some_and(|current| !current.is_empty()) {
@@ -213,7 +213,7 @@ impl Files<'_> {
         let (id, agent, directory) = (text(0)?, text(3)?, text(5)?);
         let mut session = Session {
             label: labels.shown(&id, &directory, &agent),
-            id,
+            id: SessionID::new(id),
             agent,
             directory: directory.into(),
             kind: attn_protocol::SessionKind::from_wire(text(4)?),
@@ -228,9 +228,9 @@ impl Files<'_> {
             state_updated_at: text(14)?,
             last_model_request_at: filled(15)?,
             context_window_cap: Some(row.get(16)?).filter(|cap| *cap > 0),
-            parent_session_id: filled(17)?,
+            parent_session_id: row.filled_scalar(17)?,
             last_seen: text(20)?,
-            succeeds: filled(25)?,
+            succeeds: row.filled_scalar(25)?,
             priority: set(26)?.then_some(true),
             host: Some(self.wire_host(text(27)?)).filter(|host| !host.is_empty()),
             command_terminal: set(28)?.then_some(true),
@@ -298,14 +298,14 @@ impl Files<'_> {
             let closing: bool = conn
                 .value(
                     "SELECT EXISTS(SELECT 1 FROM session_teardown_tombstones WHERE session_id = ?)",
-                    [&id],
+                    [id.as_str()],
                 )
                 .doing(|| format!("check session {id} teardown before insert"))?;
             if closing {
                 return Err(StoreError::new(format!("session {id} is closing")));
             }
         }
-        if session_closed_in(conn, &id) {
+        if session_closed_in(conn, id.as_str()) {
             return Err(session_is_closed().context(format!("add session {id}")));
         }
         refuse_joining_deleted_profile(conn, &session).doing(|| format!("add session {id}"))?;
@@ -327,13 +327,16 @@ impl Files<'_> {
 			profile_id = CASE WHEN sessions.profile_id = '' THEN excluded.profile_id ELSE sessions.profile_id END,
 			parent_session_id = excluded.parent_session_id",
             params![
-                id,
+                id.as_str(),
                 user_label,
                 session.agent,
                 session.kind.as_str(),
                 session.directory.as_unverified_str(),
                 session.profile_id,
-                session.parent_session_id.as_deref().unwrap_or_default(),
+                session
+                    .parent_session_id
+                    .as_ref()
+                    .map_or("", SessionID::as_str),
                 session.priority.unwrap_or_default(),
                 golang::rfc3339_nano(clock::process().wall()),
                 self.store.stored_host(session.host.as_deref()),
@@ -874,7 +877,8 @@ impl Store {
 
     pub async fn session_teardown_intent_ids(&self) -> Vec<SessionID> {
         let query = "SELECT session_id FROM session_teardown_tombstones";
-        let read = move |files: &Files| Ok(files.home().readable(query, [], |row| row.get(0))?);
+        let read =
+            move |files: &Files| Ok(files.home().readable(query, [], |row| row.scalar(0))?);
         self.0.read(read).await.unwrap_or_default()
     }
 

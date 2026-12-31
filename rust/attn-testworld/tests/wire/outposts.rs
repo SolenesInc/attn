@@ -84,12 +84,12 @@ fn remote_terminal_attach_revives_and_shows_exit_screen_with_rewritten_session_n
         spawned_recoverable.error
     );
     let recoverable_id = spawned_recoverable.id;
-    let recoverable_terminal = app.terminal(&recoverable_id);
+    let recoverable_terminal = app.terminal(recoverable_id.as_str());
     let recoverable_run = outpost.next_launched();
-    app.type_line(&recoverable_id, "prepare remote patch");
+    app.type_line(recoverable_id.as_str(), "prepare remote patch");
     recoverable_run.prompted();
     recoverable_run.reply("Ready. <!-- attn:state=idle -->");
-    app.await_session(&recoverable_id, |s| {
+    app.await_session(recoverable_id.as_str(), |s| {
         s.state == attn_protocol::SessionState::Idle
     });
     let original_conversation = recoverable_run
@@ -107,9 +107,9 @@ fn remote_terminal_attach_revives_and_shows_exit_screen_with_rewritten_session_n
         spawned_exited.error
     );
     let exited_id = spawned_exited.id;
-    let exited_terminal = app.terminal(&exited_id);
+    let exited_terminal = app.terminal(exited_id.as_str());
     let exited_run = outpost.next_launched();
-    app.type_line(&exited_id, "deploy remote release");
+    app.type_line(exited_id.as_str(), "deploy remote release");
     exited_run.prompted();
     exited_run.reply("Error: remote build failed <!-- attn:state=idle -->");
     exited_run.exit(1);
@@ -134,7 +134,7 @@ fn remote_terminal_attach_revives_and_shows_exit_screen_with_rewritten_session_n
 
     paired.restore_link(&app);
     let revives_held = hold_revives.held();
-    app.await_session(&recoverable_id, |s| {
+    app.await_session(recoverable_id.as_str(), |s| {
         s.state == attn_protocol::SessionState::Recoverable
     });
 
@@ -256,12 +256,12 @@ fn idle_revived_outpost_session_revives_across_repeated_outpost_restarts() {
     });
     assert!(spawned.success, "spawn claude: {:?}", spawned.error);
     let session_id = spawned.id;
-    let terminal_id = app.terminal(&session_id);
+    let terminal_id = app.terminal(session_id.as_str());
     let first = outpost.next_launched();
-    let boot_idle = app.await_session(&session_id, |s| {
+    let boot_idle = app.await_session(session_id.as_str(), |s| {
         s.state == attn_protocol::SessionState::Idle
     });
-    app.type_line(&session_id, "start conversation");
+    app.type_line(session_id.as_str(), "start conversation");
     first.prompted();
     let working = app.await_state_after(&boot_idle, |s| {
         s.state == attn_protocol::SessionState::Working
@@ -282,10 +282,10 @@ fn idle_revived_outpost_session_revives_across_repeated_outpost_restarts() {
         Some(original_conversation.as_str()),
         "first automatic revival should resume the original conversation"
     );
-    let recoverable = app.await_session(&session_id, |s| {
+    let recoverable = app.await_session(session_id.as_str(), |s| {
         s.state == attn_protocol::SessionState::Recoverable && updated_after(s, &idle)
     });
-    let idle = app.await_session(&session_id, |s| {
+    let idle = app.await_session(session_id.as_str(), |s| {
         s.state == attn_protocol::SessionState::Idle && updated_after(s, &recoverable)
     });
 
@@ -298,10 +298,10 @@ fn idle_revived_outpost_session_revives_across_repeated_outpost_restarts() {
         Some(original_conversation.as_str()),
         "second automatic revival should resume the original conversation"
     );
-    let recoverable = app.await_session(&session_id, |s| {
+    let recoverable = app.await_session(session_id.as_str(), |s| {
         s.state == attn_protocol::SessionState::Recoverable && updated_after(s, &idle)
     });
-    let idle = app.await_session(&session_id, |s| {
+    let idle = app.await_session(session_id.as_str(), |s| {
         s.state == attn_protocol::SessionState::Idle && updated_after(s, &recoverable)
     });
 
@@ -310,7 +310,7 @@ fn idle_revived_outpost_session_revives_across_repeated_outpost_restarts() {
     let hold_revives = home.pause_at("recoverable-agents-reviving");
     paired.reconnect(&app, &mut outpost);
     let revives_held = hold_revives.held();
-    let recoverable = app.await_session(&session_id, |s| {
+    let recoverable = app.await_session(session_id.as_str(), |s| {
         s.state == attn_protocol::SessionState::Recoverable && updated_after(s, &idle)
     });
 
@@ -336,7 +336,7 @@ fn idle_revived_outpost_session_revives_across_repeated_outpost_restarts() {
         "third revival should resume the original conversation"
     );
     revives_held.release();
-    app.await_session(&session_id, |s| {
+    app.await_session(session_id.as_str(), |s| {
         s.state == attn_protocol::SessionState::Idle && updated_after(s, &recoverable)
     });
 }
@@ -864,7 +864,7 @@ fn home_caller_naming_outpost_session_without_folder_refuses_ask_instead_of_read
 
     let cli = home.client();
     cli.inject_session(Session {
-        id: "s-outpost-ask".into(),
+        id: attn_protocol::SessionID::new("s-outpost-ask"),
         label: "s-outpost-ask".into(),
         directory: shop.to_str().unwrap().into(),
         agent: "claude".into(),
@@ -905,7 +905,7 @@ fn home_caller_naming_outpost_session_without_folder_routes_caller_paths_to_outp
 
     let cli = home.client();
     cli.inject_session(Session {
-        id: "s-outpost-paths".into(),
+        id: attn_protocol::SessionID::new("s-outpost-paths"),
         label: "s-outpost-paths".into(),
         directory: shop.to_str().unwrap().into(),
         agent: "claude".into(),
@@ -941,7 +941,7 @@ fn home_caller_naming_outpost_session_without_folder_routes_caller_paths_to_outp
 
     let explicit: Value = cli
         .try_run_command(&RunCommandMessage {
-            session_id: Some("s-outpost-paths".into()),
+            session_id: Some(attn_protocol::SessionID::new("s-outpost-paths")),
             directory: Some(home_dir.to_str().unwrap().into()),
             command: "seed check report".into(),
             args: Some(

@@ -231,8 +231,8 @@ pub(crate) fn without_own(session: &Session, facts: &Facts) -> (String, Source) 
     }
     session
         .dispatcher_session_id
-        .as_deref()
-        .and_then(|id| facts.sessions.iter().find(|s| s.id == id))
+        .as_ref()
+        .and_then(|id| facts.sessions.iter().find(|s| &s.id == id))
         .and_then(|above| {
             let to = above.delegates_to.as_ref()?;
             let from = agent_name(&to.set_on, above, facts);
@@ -245,15 +245,15 @@ fn display_name(session: &Session, facts: &Facts) -> String {
     crate::sidebar::display_name(session, &facts.harnesses)
 }
 
-fn agent_name(id: &str, session: &Session, facts: &Facts) -> String {
-    if let Some(live) = facts.sessions.iter().find(|s| s.id == id) {
+fn agent_name(id: &attn_protocol::SessionID, session: &Session, facts: &Facts) -> String {
+    if let Some(live) = facts.sessions.iter().find(|s| &s.id == id) {
         return display_name(live, facts);
     }
     session
         .closed_dispatchers
         .iter()
         .flatten()
-        .find(|c| c.entry.id == id)
+        .find(|c| &c.entry.id == id)
         .map(|c| c.entry.label.clone())
         .filter(|label| !label.is_empty())
         .unwrap_or_else(|| "an agent above it".to_owned())

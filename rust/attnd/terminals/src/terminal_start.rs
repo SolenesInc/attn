@@ -147,7 +147,7 @@ impl Daemon {
         }
         .await;
         if !started {
-            self.abort_launch(&id).await;
+            self.abort_launch(id.as_str()).await;
         }
         launched
     }
@@ -170,7 +170,8 @@ impl Daemon {
         let copied = match start.copy.filter(|copy| !copy.is_empty()) {
             Some(copy) => {
                 let added = agent.as_ref().is_some_and(|agent| agent.added_terminal);
-                self.take_launch_copy(&session.id, copy, added).await?;
+                self.take_launch_copy(session.id.as_str(), copy, added)
+                    .await?;
                 true
             }
             None => false,
@@ -179,7 +180,7 @@ impl Daemon {
         options.host_name = start.host_name.unwrap_or_default();
         options.id = terminal.into();
         if !terminal.is_empty() {
-            self.expect_terminal(terminal, &session.id).await;
+            self.expect_terminal(terminal, session.id.as_str()).await;
         }
         let agent = agent.as_ref();
         let launched = self
@@ -207,7 +208,8 @@ impl Daemon {
             self.kick_monitor_terminals();
         }
         if launched.is_ok() && copied {
-            self.clear_exit_screen_before(&session.id, started_at).await;
+            self.clear_exit_screen_before(session.id.as_str(), started_at)
+                .await;
         }
         launched
     }
@@ -246,7 +248,7 @@ impl Daemon {
             apply_branch_info(session, info);
         }
         self.seed_agent_monitor(session, &options, agent).await;
-        let id = &*session.id;
+        let id = session.id.as_str();
         self.prepare_machine_agent(ctx, id, dir, &mut options, agent, false)
             .await?;
         pausepoint::at(pausepoints::AGENT_LAUNCH_ACTIVATING).await;
@@ -271,7 +273,7 @@ impl Daemon {
                             .is_none())
                 {
                     let ending = Ending {
-                        session: id.into(),
+                        session: attn_protocol::SessionID::new(id),
                         profile: agent.profile.clone(),
                         released: String::new(),
                         keeps_log: !agent.fresh_cost,

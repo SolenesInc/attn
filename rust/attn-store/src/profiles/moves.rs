@@ -342,21 +342,21 @@ fn followers_of_leaf(
         let Some(pane) = panes.get(&leaf_id[..]) else {
             continue;
         };
-        let dispatcher = dispatchers.get(&pane.session_id);
+        let dispatcher = dispatchers.get(pane.session_id.as_str());
         if let Some(dispatcher) = dispatcher.filter(|id| !id.is_empty()) {
             delegates.entry(dispatcher).or_default().push(pane);
         }
     }
     let mut followers = Vec::new();
-    let mut seen = HashSet::from([&root.session_id[..]]);
+    let mut seen = HashSet::from([root.session_id.as_str()]);
     let mut ahead = VecDeque::from([*root]);
     while let Some(dispatcher) = ahead.pop_front() {
         for pane in delegates
-            .get(&dispatcher.session_id[..])
+            .get(dispatcher.session_id.as_str())
             .into_iter()
             .flatten()
         {
-            if seen.insert(&pane.session_id) {
+            if seen.insert(pane.session_id.as_str()) {
                 ahead.push_back(pane);
                 followers.push(Follower {
                     pane_id: pane.pane_id.clone(),

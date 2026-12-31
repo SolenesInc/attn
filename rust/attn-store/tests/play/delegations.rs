@@ -269,8 +269,8 @@ async fn operations(store: &Store, op: &str, given: &mut Given<'_>) -> Result<Va
                 .claim_delegation_operation_with_handover_snapshot(
                     &request,
                     &operation_id,
-                    &session,
-                    &chief,
+                    &attn_protocol::SessionID::new(session),
+                    &attn_protocol::SessionID::new(chief),
                     &seed,
                     &request_json,
                     &preferences,
@@ -289,7 +289,11 @@ async fn operations(store: &Store, op: &str, given: &mut Given<'_>) -> Result<Va
                 .await?,
         ),
         "SessionDelegationRoles" => told(store.session_delegation_roles().await?)?,
-        "SessionDelegationRole" => told(store.session_delegation_role(&given.text()).await?)?,
+        "SessionDelegationRole" => told(
+            store
+                .session_delegation_role(&attn_protocol::SessionID::new(given.text()))
+                .await?,
+        )?,
         "RecordDelegationResolution" => {
             let (id, seed, directory) = (given.text(), given.text(), given.text());
             let (branch, base_commit, note) = (given.text(), given.text(), given.text());
@@ -345,10 +349,16 @@ async fn operations(store: &Store, op: &str, given: &mut Given<'_>) -> Result<Va
             let pending = store.pending_delegation_operations().await?;
             pending.into_iter().map(operation).collect()
         }
-        "DelegationSessionReserved" => {
-            told(store.delegation_session_reserved(&given.text()).await)?
-        }
-        _ => told(store.session_delegated(&given.text()).await)?,
+        "DelegationSessionReserved" => told(
+            store
+                .delegation_session_reserved(&attn_protocol::SessionID::new(given.text()))
+                .await,
+        )?,
+        _ => told(
+            store
+                .session_delegated(&attn_protocol::SessionID::new(given.text()))
+                .await,
+        )?,
     })
 }
 

@@ -48,7 +48,7 @@ fn scan_record(row: &Row) -> Result<PeerRecord> {
     let turn_lapse = row.get(7)?;
     let address: String = row.get(8)?;
     let (notified_at, read_at) = (row.get(9)?, row.get(10)?);
-    let (read_by, held) = (row.get(11)?, row.get(12)?);
+    let (read_by, held) = (row.scalar(11)?, row.get(12)?);
     Ok(PeerRecord {
         to: Address::parse(&address).map_err(StoreError::new)?,
         message,
@@ -131,7 +131,7 @@ impl Store {
                 }
                 acknowledge_read(&tx, &read_by, std::slice::from_ref(&record.to))?;
                 record.read_at = stamp;
-                record.read_by = read_by;
+                record.read_by = attn_protocol::SessionID::new(read_by);
                 tx.commit()?;
                 Ok((record, true))
             })

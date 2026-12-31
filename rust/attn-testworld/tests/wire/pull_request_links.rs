@@ -46,34 +46,34 @@ fn a_non_live_session_keeps_recorded_pull_requests_and_a_forgotten_link_does_not
     assert!(spawned.success, "spawn claude: {:?}", spawned.error);
     let session = spawned.id;
     let agent = outpost.next_launched();
-    app.type_line(&session, "open pull requests");
+    app.type_line(session.as_str(), "open pull requests");
     agent.prompted();
     agent.reply("Ready. <!-- attn:state=waiting_input -->");
-    app.await_session(&session, |s| s.turn_owed == Some(true));
+    app.await_session(session.as_str(), |s| s.turn_owed == Some(true));
 
     let pr1 = "https://github.com/acme/shop/pull/1";
     let pr2 = "https://github.com/acme/shop/pull/2";
-    let _: PullRequestResult = home
-        .client()
-        .run_in(&session, "pr record", json!({"url": pr1}));
-    app.await_session(&session, |s| pull_numbers(s) == vec![1]);
+    let _: PullRequestResult =
+        home.client()
+            .run_in(session.as_str(), "pr record", json!({"url": pr1}));
+    app.await_session(session.as_str(), |s| pull_numbers(s) == vec![1]);
 
     home.restart_crashing_at("pull-request-link-committed-before-react");
     let app = home.app();
     await_outpost_connected(&app, &paired.id);
     home.client()
-        .run_in_allowing_crash(&session, "pr record", json!({"url": pr2}));
+        .run_in_allowing_crash(session.as_str(), "pr record", json!({"url": pr2}));
     home.await_crash();
 
     home.start();
     let app = home.app();
     await_outpost_connected(&app, &paired.id);
-    app.await_session(&session, |s| pull_numbers(s) == vec![1, 2]);
+    app.await_session(session.as_str(), |s| pull_numbers(s) == vec![1, 2]);
 
-    let _: PullRequestResult = home
-        .client()
-        .run_in(&session, "pr forget", json!({"url": pr2}));
-    app.await_session(&session, |s| pull_numbers(s) == vec![1]);
+    let _: PullRequestResult =
+        home.client()
+            .run_in(session.as_str(), "pr forget", json!({"url": pr2}));
+    app.await_session(session.as_str(), |s| pull_numbers(s) == vec![1]);
 
     paired.disconnect(&app, &mut outpost);
     home.restart();

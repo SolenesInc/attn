@@ -52,10 +52,10 @@ impl Daemon {
     async fn routines_of_work(&self, event: &Event) -> Vec<i64> {
         let chats: HashSet<SessionID> = match &event.name[..] {
             SESSION_STATE_CHANGED => {
-                let turning = [SessionID::from(&event.subject[..])];
+                let turning = [SessionID::new(&event.subject)];
                 turning
                     .into_iter()
-                    .filter(|chat| self.policy_of(chat).routine)
+                    .filter(|chat| self.policy_of(chat.as_str()).routine)
                     .collect()
             }
             docstore::CHANGED => {
@@ -66,7 +66,7 @@ impl Daemon {
                 let dispatches = self.dispatches().await;
                 let at_seed = dispatches.crowns.iter().filter(|(_, crown)| *crown == seed);
                 at_seed
-                    .filter_map(|(worker, _)| self.routine_chat_above(&dispatches, worker))
+                    .filter_map(|(worker, _)| self.routine_chat_above(&dispatches, worker.as_str()))
                     .collect()
             }
             _ => {
@@ -78,14 +78,14 @@ impl Daemon {
         };
         let mut routines = Vec::new();
         for chat in chats {
-            routines.extend(self.routine_of_session(&chat).await);
+            routines.extend(self.routine_of_session(chat.as_str()).await);
         }
         routines
     }
 
     fn routine_chat_above(&self, dispatches: &Dispatches, worker: &str) -> Option<SessionID> {
         let mut chain = dispatches.chain(worker).into_iter();
-        chain.find(|above| self.policy_of(above).routine)
+        chain.find(|above| self.policy_of(above.as_str()).routine)
     }
 
     async fn project_automation_changed(&self, id: i64) {

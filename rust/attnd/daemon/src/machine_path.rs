@@ -29,19 +29,19 @@ impl Daemon {
         if session.host.is_some() {
             return false;
         }
-        let place = self.store.session_host(&session.id).await;
+        let place = self.store.session_host(session.id.as_str()).await;
         let copied = place.is_some_and(|(_, copied)| copied);
         !copied
             && self
                 .store
-                .session_runtime_home_id(&session.id)
+                .session_runtime_home_id(session.id.as_str())
                 .await
                 .is_empty()
     }
 
     /// The folder of a session of this machine, or None when it is on an outpost or empty.
     pub async fn local_directory(&self, session: &Session) -> Option<LocalPath> {
-        let place = self.store.session_host(&session.id).await;
+        let place = self.store.session_host(session.id.as_str()).await;
         let here = place.is_some_and(|(host, copied)| copied || self.is_here(&host));
         if !here || session.id.is_empty() {
             return None;

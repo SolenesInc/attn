@@ -35,7 +35,12 @@ impl Conversation for ClaudeConversation {
 
     fn can_compact(&self) -> BoxFuture<'_, Result<(), Error>> {
         Box::pin(async move {
-            if self.host.sessions().channel_up(&self.facts.session).await {
+            if self
+                .host
+                .sessions()
+                .channel_up(self.facts.session.as_str())
+                .await
+            {
                 return Ok(());
             }
             let refusal = format!(

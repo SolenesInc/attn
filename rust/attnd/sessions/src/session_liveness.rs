@@ -52,12 +52,12 @@ impl Daemon {
     }
 
     async fn liveness(&self, session: &Session) -> Liveness {
+        let id = session.id.as_str();
         let mut facts = Liveness {
-            changing: self.session_teardown_in_flight(&session.id)
-                || self.is_session_launching(&session.id).await,
+            changing: self.session_teardown_in_flight(id) || self.is_session_launching(id).await,
             state: session.state.clone(),
             chat: session.kind == SessionKind::Chat,
-            host: self.session_host(&session.id).await,
+            host: self.session_host(id).await,
             seen_live: None,
             kept_live: false,
             has_live_pty: false,
@@ -66,18 +66,18 @@ impl Daemon {
             return facts;
         }
         if !facts.host.is_empty() {
-            let latest = self.latest_view_mark(&session.id).await;
-            if self.terminals.started_since(&session.id, &latest) {
+            let latest = self.latest_view_mark(id).await;
+            if self.terminals.started_since(id, &latest) {
                 facts.seen_live = Some(true);
                 facts.state = SessionState::default();
                 return facts;
             }
         }
         let mut shown_state = SessionState::default();
-        if let Some(view) = self.committed_session_view(&session.id) {
+        if let Some(view) = self.committed_session_view(id) {
             facts.seen_live = Some(view.record.core.live);
             shown_state = view.record.core.state;
-        } else if let Some(view) = self.session_runtime_view(&session.id).await {
+        } else if let Some(view) = self.session_runtime_view(id).await {
             facts.kept_live = view.record.core.live;
             shown_state = view.record.core.state;
         }
@@ -86,7 +86,7 @@ impl Daemon {
         }
         if !facts.elsewhere() {
             let live = self.live_terminals().await;
-            let shown = self.terminals.of(&session.id);
+            let shown = self.terminals.of(id);
             facts.has_live_pty = shown
                 .iter()
                 .any(|terminal| live.contains(terminal.as_str()));

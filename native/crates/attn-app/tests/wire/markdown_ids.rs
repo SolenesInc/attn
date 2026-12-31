@@ -56,7 +56,7 @@ fn start_tile(
     let mut sessions = vec![agent("s1", "Reader")];
     sessions.extend(others);
     let reader = DesktopPane {
-        session_id: "s1".into(),
+        session_id: attn_protocol::SessionID::new("s1"),
         ..pane("t1", "r1")
     };
     let mut state = showing(vec![reader], "daemon-1");

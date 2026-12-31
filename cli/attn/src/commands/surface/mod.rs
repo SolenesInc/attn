@@ -138,7 +138,7 @@ fn run_open(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
         directory: dir,
         no_focus: no_focus.then_some(true),
         profile_id: profile,
-        session_id: session,
+        session_id: session.map(attn_protocol::SessionID::new),
         surface: id,
         title,
         ..SurfaceStreamMessage::new()

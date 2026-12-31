@@ -30,7 +30,7 @@ fn session_of(caller: &Caller) -> Result<SessionID, HandlerError> {
         let refusal = "no session — pass {session} <id>, or run inside an attn session";
         return Err(command::usage(refusal).into());
     }
-    Ok(caller.session.clone())
+    Ok(SessionID::new(caller.session.clone()))
 }
 
 fn some_text(text: &str) -> Option<String> {

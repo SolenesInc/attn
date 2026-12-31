@@ -5,7 +5,7 @@ use attn_foundation::crashpoint;
 use attn_harness::harness::NoChat;
 use attn_protocol::{
     AttachmentOwner, ChatUnreadReturnMessage, Draft, DraftFile, DraftKind, DraftOwner,
-    DraftSaveMessage, DraftSaveResultMessage, DraftUpdatedMessage,
+    DraftSaveMessage, DraftSaveResultMessage, DraftUpdatedMessage, SessionID,
 };
 use attn_rt::CancelCtx;
 use attn_rt::receive::{Denied, From, Holds, PartError, Recovery, Refusal, Rules, within_profile};
@@ -85,7 +85,7 @@ impl Daemon {
             DraftKind::Chat => {
                 let own = self.require_session_in_profile(selected, &owner.id).await;
                 own.map_err(|_| Denied {
-                    reason: NoChat(owner.id.as_str().into()).to_string(),
+                    reason: NoChat(SessionID::new(&owner.id)).to_string(),
                     refusal: None,
                 })
             }
@@ -137,7 +137,7 @@ impl Daemon {
         if draft.owner.kind == DraftKind::Chat {
             let session = self.store.for_profile(profile).session(id).await;
             if !session.is_some_and(|session| is_chat(&session)) {
-                return Err(NoChat(id.as_str().into()).into());
+                return Err(NoChat(SessionID::new(id)).into());
             }
         }
         Ok(self
@@ -155,7 +155,7 @@ impl Daemon {
         crashpoint::at(UNREAD_WORDS_RETURNING).await;
         let owner = DraftOwner {
             kind: DraftKind::Chat,
-            id: m.session_id[..].into(),
+            id: m.session_id.into_inner(),
         };
         let now = self.clock.now();
         let returned = self.store.return_to_draft(owner.clone(), m.messages, now);

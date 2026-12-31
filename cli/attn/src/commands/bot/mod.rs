@@ -233,7 +233,7 @@ fn table(bots: &[BotRecord]) -> String {
             [
                 bot.name.clone(),
                 bot.id.clone(),
-                bot.session_id.clone(),
+                bot.session_id.as_str().to_owned(),
                 bot.last_line.clone().unwrap_or_default(),
             ]
         })

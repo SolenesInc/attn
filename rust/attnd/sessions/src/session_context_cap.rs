@@ -22,7 +22,7 @@ pub fn register(f: &mut Features) {
         Holds,
         within_profile(
             |d: &Daemon, profile, m: &SetSessionContextWindowCapMessage| {
-                Box::pin(d.require_session_in_profile(profile, &m.session_id))
+                Box::pin(d.require_session_in_profile(profile, m.session_id.as_str()))
             },
         ),
         Recovery::Served,
@@ -42,7 +42,7 @@ pub fn register(f: &mut Features) {
         Daemon::set_session_context_window_cap_socket,
         within_profile(
             |d: &Daemon, profile, m: &SetSessionContextWindowCapMessage| {
-                Box::pin(d.require_session_in_profile(profile, &m.session_id))
+                Box::pin(d.require_session_in_profile(profile, m.session_id.as_str()))
             },
         ),
         Recovery::Served,
@@ -56,7 +56,7 @@ impl Daemon {
         from: From<Self>,
         m: SetSessionContextWindowCapMessage,
     ) {
-        let set = self.set_session_context_window_cap(&m.session_id, m.cap);
+        let set = self.set_session_context_window_cap(m.session_id.as_str(), m.cap);
         let set = set.await.map_err(|err| err.to_string());
         self.answer_context_window_cap(&from.client, &m, set);
     }
@@ -83,7 +83,7 @@ impl Daemon {
         m: SetSessionContextWindowCapMessage,
     ) -> Value {
         outcome(
-            self.set_session_context_window_cap(&m.session_id, m.cap)
+            self.set_session_context_window_cap(m.session_id.as_str(), m.cap)
                 .await,
         )
     }

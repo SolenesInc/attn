@@ -90,7 +90,7 @@ fn a_launch_passes_what_go_passes() {
                 context_cap: asked["cap"].as_i64().unwrap_or_default(),
                 ..LaunchOptions::default()
             },
-            ..LaunchRequest::new(Reason::Start, "")
+            ..LaunchRequest::new(Reason::Start, attn_harness::harness::SessionID::default())
         };
         let args = cli::build_args(text(asked, "executable"), &req, text(asked, "remote"));
         let env = cli::build_env(&req, text(asked, "socket"), text(asked, "wrapper"));
@@ -692,7 +692,7 @@ async fn a_compaction_is_asked_of_an_idle_conversation_and_its_failure_told() {
         let told = host.compactions.lock();
         let told = told.first().map(|(session, told)| {
             assert_eq!(
-                (&session[..], &told.input[..], told.result),
+                (session.as_str(), &told.input[..], told.result),
                 ("s", "d", CompactionResult::Failed)
             );
             (&told.reason[..], told.turn_unknown)
@@ -718,7 +718,7 @@ async fn a_compaction_is_asked_of_an_idle_conversation_and_its_failure_told() {
 
 fn target(conversation: &str) -> SessionFacts {
     SessionFacts {
-        session: "s".into(),
+        session: attn_harness::harness::SessionID::new("s"),
         harness: "codex".into(),
         kind: Kind::Terminal,
         profile: "work".into(),
@@ -993,11 +993,14 @@ async fn a_session_is_asked_for_its_instructions_as_in_go() {
                 conversation: conversation.into(),
                 path: path.to_str().unwrap().into(),
             };
-            host.sessions.stored.lock().insert("s-1".into(), stored);
+            host.sessions
+                .stored
+                .lock()
+                .insert(attn_harness::harness::SessionID::new("s-1"), stored);
         }
         if is != "gone" {
             host.sessions.all.lock().push(Session {
-                id: "s-1".into(),
+                id: attn_harness::harness::SessionID::new("s-1"),
                 agent: if is == "claude" { "claude" } else { "codex" }.into(),
                 kind: if is == "chat" {
                     attn_protocol::SessionKind::Chat

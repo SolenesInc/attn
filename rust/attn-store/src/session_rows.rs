@@ -37,7 +37,7 @@ impl SessionRows {
     pub fn keep_session(&self, id: &str, generation: u64, row: Option<Session>, copied: bool) {
         self.at(generation)
             .sessions
-            .insert(id.into(), (row, copied));
+            .insert(SessionID::new(id), (row, copied));
     }
 
     pub fn driver(&self, id: &str, generation: u64) -> Option<AgentDriverReportCursor> {
@@ -45,6 +45,8 @@ impl SessionRows {
     }
 
     pub fn keep_driver(&self, id: &str, generation: u64, cursor: AgentDriverReportCursor) {
-        self.at(generation).drivers.insert(id.into(), cursor);
+        self.at(generation)
+            .drivers
+            .insert(SessionID::new(id), cursor);
     }
 }

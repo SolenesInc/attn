@@ -7,8 +7,8 @@ use attn_foundation::setting;
 use attn_foundation::setting::{Kind, Scope, Setting};
 use attn_harness::headless;
 use attn_protocol::{
-    Command, GetSettingsMessage, ReadSecretMessage, SecretValue, SetSettingMessage, SettingEntry,
-    SettingsListResult, SettingsReadResultMessage, SettingsUpdatedMessage,
+    Command, GetSettingsMessage, ReadSecretMessage, SecretValue, SessionID, SetSettingMessage,
+    SettingEntry, SettingsListResult, SettingsReadResultMessage, SettingsUpdatedMessage,
 };
 use attn_rt::bus::Event;
 use attn_rt::receive::{Denied, From, PartError, Recovery, Refusal, Rules, Way, within_profile};
@@ -118,9 +118,9 @@ impl Daemon {
         &self,
         selected: &str,
         profile: &Option<String>,
-        session: &Option<String>,
+        session: &Option<SessionID>,
     ) -> Result<(), Denied> {
-        let (profile, session) = (profile.as_deref(), session.as_deref());
+        let (profile, session) = (profile.as_deref(), session.as_ref().map(SessionID::as_str));
         self.require_client_profile(selected, profile.unwrap_or_default())
             .await?;
         self.require_session_in_profile(selected, session.unwrap_or_default())
@@ -366,7 +366,7 @@ impl Daemon {
         spec: &Setting,
         asked: &SetSettingMessage,
     ) -> Result<SettingEntry, PartError> {
-        let session = asked.source_session_id.as_deref();
+        let session = asked.source_session_id.as_ref().map(SessionID::as_str);
         let profile = self
             .settings_profile(session, asked.profile_id.as_deref())
             .await?;

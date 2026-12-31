@@ -3,7 +3,7 @@ use std::time::Duration;
 use attn_harness::chatlog::Failure;
 use attn_harness::harness::{TurnUse, Voice};
 use attn_protocol::{
-    Command, PeerTurn, SessionPlaceErrorKind, SessionPlaceMessage, SessionPlaceOrigin,
+    Command, PeerTurn, SessionID, SessionPlaceErrorKind, SessionPlaceMessage, SessionPlaceOrigin,
     SessionPlacePhase, SessionPlaceResult, SessionPlaceStage,
 };
 use attn_rt::golang::{parse_rfc3339, rfc3339_nano};
@@ -59,7 +59,7 @@ impl Delivery {
         let users_words = self.voice == Voice::User && !self.origin.user;
         SessionPlaceMessage {
             cmd: SessionPlaceMessage::CMD.into(),
-            session_id: session.into(),
+            session_id: SessionID::new(session),
             delivery_id: self.id.to_string(),
             text: self.text.clone(),
             pictures: (!self.pictures.is_empty()).then(|| self.pictures.clone()),

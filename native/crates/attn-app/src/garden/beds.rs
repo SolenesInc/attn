@@ -183,12 +183,13 @@ pub(crate) fn live_session<'a>(
     let tender = seed.tender.as_ref()?;
     let id = tender
         .session_id
-        .as_deref()
+        .as_ref()
+        .map(attn_protocol::SessionID::as_str)
         .filter(|s| !s.is_empty())
         .or_else(|| tender.r#ref.as_str().strip_prefix("session:"))?;
     sessions
         .iter()
-        .find(|s| s.id == id)
+        .find(|s| s.id.as_str() == id)
         .map(|s| (s, crate::sidebar::model::agent_state(s)))
 }
 
@@ -270,7 +271,8 @@ impl<'a> AttentionIndex<'a> {
         let tender = seed.tender.as_ref()?;
         let id = tender
             .session_id
-            .as_deref()
+            .as_ref()
+            .map(attn_protocol::SessionID::as_str)
             .filter(|s| !s.is_empty())
             .or_else(|| tender.r#ref.as_str().strip_prefix("session:"))?;
         self.sessions.get(id).copied()
@@ -1330,7 +1332,7 @@ pub(crate) fn pulse_strip(
     key: String,
     pulse: Option<&str>,
     attention: Attention,
-    live_session: Option<(String, String, AgentState)>,
+    live_session: Option<(attn_protocol::SessionID, String, AgentState)>,
     close_garden: bool,
     t: &Tokens,
 ) -> Option<El> {

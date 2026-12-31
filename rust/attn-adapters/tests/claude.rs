@@ -64,7 +64,7 @@ fn launch_request(world: &World, bits: u32) -> LaunchRequest {
         lifecycle: "run-1".into(),
         picker: on(1),
         trusted_folder: on(15),
-        ..LaunchRequest::new(Reason::Start, "s-1")
+        ..LaunchRequest::new(Reason::Start, attn_harness::harness::SessionID::new("s-1"))
     };
     if on(0) {
         req.conversation = CONVERSATION.into();
@@ -694,7 +694,7 @@ async fn conversations_are_found_and_kept_as_go_does() {
                     terminal: attn_harness::harness::TerminalID::new("t-1"),
                     dir: dir.into(),
                     conversation: id.into(),
-                    ..LaunchRequest::new(Reason::Start, "")
+                    ..LaunchRequest::new(Reason::Start, attn_harness::harness::SessionID::default())
                 },
             );
             let err = world.shown(&shown_error(&launched.await));

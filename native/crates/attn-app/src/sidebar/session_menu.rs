@@ -1,7 +1,7 @@
 use attn_client::Facts;
 use attn_protocol::{
-    PhonesGetMessage, ReloadSessionMessage, Session, SessionPushBell, SessionPushBellClearMessage,
-    SessionPushBellSetMessage, UnregisterMessage,
+    PhonesGetMessage, ReloadSessionMessage, Session, SessionID, SessionPushBell,
+    SessionPushBellClearMessage, SessionPushBellSetMessage, UnregisterMessage,
 };
 use attn_ui::Tokens;
 use attn_ui::system;
@@ -17,7 +17,7 @@ pub const MENU: &str = "session.menu";
 const HOUR_MS: i64 = 60 * 60 * 1_000;
 
 pub struct Menu {
-    pub session: String,
+    pub session: SessionID,
     pub name: String,
     pub under: String,
     pub tile: Option<(String, String)>,
@@ -27,7 +27,7 @@ pub struct Menu {
 
 pub(crate) fn open(
     state: &mut State,
-    session: &str,
+    session: &SessionID,
     name: String,
     under: String,
     tile: Option<(String, String)>,
@@ -46,7 +46,7 @@ pub(crate) fn open(
         let _ = state.daemon.send(&PhonesGetMessage::new());
     }
     if state.facts.sessions.iter().any(|s| {
-        s.id == session
+        &s.id == session
             && s.push_bell
                 .as_ref()
                 .and_then(|b| b.until.as_ref())
@@ -63,7 +63,7 @@ pub(crate) fn open(
         tx,
     );
     state.window.session_menu = Some(Menu {
-        session: session.to_owned(),
+        session: session.clone(),
         name,
         under,
         tile,
@@ -86,18 +86,18 @@ pub(crate) fn follow(state: &mut State) {
     }
 }
 
-fn chief_session(state: &State, session: &str) -> Option<crate::chief::View> {
+fn chief_session(state: &State, session: &SessionID) -> Option<crate::chief::View> {
     crate::chief::view(state).filter(|c| {
-        c.session.as_deref() == Some(session) || member_of(state, session) == Some(c.key.clone())
+        c.session.as_ref() == Some(session) || member_of(state, session) == Some(c.key.clone())
     })
 }
 
-fn member_of(state: &State, session: &str) -> Option<String> {
+fn member_of(state: &State, session: &SessionID) -> Option<String> {
     state
         .facts
         .sessions
         .iter()
-        .find(|s| s.id == session)?
+        .find(|s| &s.id == session)?
         .crew_member
         .clone()
         .filter(|m| !m.is_empty())
@@ -142,8 +142,8 @@ fn reload(state: &mut State, tx: &mut Tx) {
     }
 }
 
-pub(crate) fn reload_session(state: &mut State, session: &str, tx: &mut Tx) {
-    if crate::outpost::refuse_unless_recoverable(state, session, tx) {
+pub(crate) fn reload_session(state: &mut State, session: &SessionID, tx: &mut Tx) {
+    if crate::outpost::refuse_unless_recoverable(state, session.as_str(), tx) {
         return;
     }
     let reload = match reload_message(state, session) {
@@ -156,7 +156,7 @@ pub(crate) fn reload_session(state: &mut State, session: &str, tx: &mut Tx) {
         }
     };
     state.act_as(
-        session.into(),
+        session.as_str().to_owned(),
         &reload,
         Refused::Prefixed("Failed to reload session"),
         |_, _, _| {},
@@ -189,18 +189,18 @@ pub(crate) fn protected(facts: &Facts, session: &Session) -> Option<String> {
 /// A reload of `session` at its tile's size, answered by `reload_session_result` naming it.
 pub(crate) fn reload_message(
     state: &mut State,
-    session: &str,
+    session: &SessionID,
 ) -> Result<ReloadSessionMessage, String> {
-    if let Some(why) = crate::outpost::unreachable(state, session) {
+    if let Some(why) = crate::outpost::unreachable(state, session.as_str()) {
         return Err(why);
     }
     let (cols, rows) = state
         .terminals
-        .size(session)
+        .size(session.as_str())
         .filter(|&(cols, rows)| cols >= MIN_COLS && rows >= MIN_ROWS)
         .unwrap_or(FALLBACK_SIZE);
     Ok(ReloadSessionMessage {
-        id: session.into(),
+        id: session.clone(),
         cols: i64::from(cols),
         rows: i64::from(rows),
         ..ReloadSessionMessage::new()
@@ -213,12 +213,12 @@ fn close(state: &mut State, tx: &mut Tx) {
     }
 }
 
-pub(crate) fn close_session(state: &mut State, session: &str, tx: &mut Tx) {
-    let Some(session) = state.facts.sessions.iter().find(|s| s.id == session) else {
+pub(crate) fn close_session(state: &mut State, session: &SessionID, tx: &mut Tx) {
+    let Some(session) = state.facts.sessions.iter().find(|s| &s.id == session) else {
         return;
     };
     let session = session.clone();
-    if crate::outpost::refuse_unless_recoverable(state, &session.id, tx) {
+    if crate::outpost::refuse_unless_recoverable(state, session.id.as_str(), tx) {
         return;
     }
     if let Some(why) = protected(&state.facts, &session) {
@@ -279,7 +279,7 @@ fn bell_summary(bell: &SessionPushBell) -> String {
 
 fn set_bell(
     state: &mut State,
-    session_id: String,
+    session_id: SessionID,
     level: attn_protocol::PhonePushLevel,
     until_ms: Option<i64>,
     tx: &mut Tx,
@@ -308,7 +308,7 @@ fn set_bell(
     );
 }
 
-fn clear_bell(state: &mut State, session_id: String, tx: &mut Tx) {
+fn clear_bell(state: &mut State, session_id: SessionID, tx: &mut Tx) {
     state.window.session_menu = None;
     state
         .window

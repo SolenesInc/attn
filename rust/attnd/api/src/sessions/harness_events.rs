@@ -119,7 +119,10 @@ impl Events for HarnessEvents {
             let d = self.d();
             let moved = match from {
                 Reporter::Terminal(terminal) => d.conversation_moved(terminal.as_str(), to).await,
-                Reporter::Session(session) => d.resume_id_reported(session, &to.conversation).await,
+                Reporter::Session(session) => {
+                    d.resume_id_reported(session.as_str(), &to.conversation)
+                        .await
+                }
             };
             moved.unwrap_or_else(|err| Some(refused(err)))
         })
@@ -185,7 +188,7 @@ impl Events for HarnessEvents {
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             let returned = ChatUnreadReturnMessage {
-                session_id: session.into(),
+                session_id: attn_protocol::SessionID::new(session),
                 messages,
                 ..ChatUnreadReturnMessage::default()
             };
@@ -203,7 +206,7 @@ impl Events for HarnessEvents {
             let d = self.d();
             let missed_poll = !reach.up && !reach.reason.is_empty();
             let mut report = ClaudeModReachReportMessage {
-                session_id: session.into(),
+                session_id: attn_protocol::SessionID::new(session),
                 change: ClaudeModReachChange::Changed,
                 ..ClaudeModReachReportMessage::default()
             };

@@ -18,15 +18,20 @@ fn automation_desktop() -> World {
     delegate.automations_queue = Some(true);
     let mut shell = session("debug-shell", "idle");
     shell.agent = "shell".into();
-    shell.parent_session_id = Some("delegate".into());
-    let mut shell_pane = pane("review", "p-debug-shell", &shell.id);
+    shell.parent_session_id = Some(attn_protocol::SessionID::new("delegate"));
+    let mut shell_pane = pane("review", "p-debug-shell", shell.id.as_str());
     shell_pane.kind = attn_protocol::LayoutPaneKind::from_wire("shell");
     let review_panes = vec![
-        pane("review", "p-run", &run.id),
-        pane("review", "p-delegate", &delegate.id),
+        pane("review", "p-run", run.id.as_str()),
+        pane("review", "p-delegate", delegate.id.as_str()),
         shell_pane,
     ];
-    let work_desktop = desktop("work", "a", "Work", vec![pane("work", "p-work", &work.id)]);
+    let work_desktop = desktop(
+        "work",
+        "a",
+        "Work",
+        vec![pane("work", "p-work", work.id.as_str())],
+    );
     let initial = state(
         vec![work, run, delegate, shell],
         vec![work_desktop, desktop("review", "b", "Review", review_panes)],

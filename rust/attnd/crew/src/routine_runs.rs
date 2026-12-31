@@ -317,7 +317,7 @@ impl Daemon {
         let bot = bot.ok_or("the bot was removed")?;
         let log = self.open_chat_log().await?;
         let (session, open) = self.routine_chat_for(run).await?;
-        let record = log.chat(&session);
+        let record = log.chat(session.as_str());
         let placed = record.inputs_with_prefix(&routine_prompt(&run.id)).await?;
         if !placed.is_empty() {
             return self.routine_run_delivered(run).await;
@@ -346,7 +346,7 @@ impl Daemon {
             return joined(failures);
         }
         let (talk, instructions) = self
-            .talk_since_last_run(&log, &session, definition.id)
+            .talk_since_last_run(&log, session.as_str(), definition.id)
             .await?;
         let due = self.routine_run_due(run).await;
         let text = render_text(
@@ -363,7 +363,7 @@ impl Daemon {
             Delivery::maintenance(ROUTINE_RUN, &run.id, &text, Placement::AtTurnBoundary);
         prompt.from = Some(routine_source(definition.id, &definition.name));
         prompt.bot_instructions = Some(instructions);
-        let attempt = self.place_delivery(ctx, &session, &prompt).await;
+        let attempt = self.place_delivery(ctx, session.as_str(), &prompt).await;
         if attempt.stage == Stage::Placed {
             pausepoint::at(pausepoints::ROUTINE_PROMPT_PLACED).await;
             return self.routine_run_delivered(run).await;
@@ -380,11 +380,11 @@ impl Daemon {
 
     /// Whether the newest run of the chat goes on: a turn is under way there, or an open worker has a seed to finish.
     async fn routine_run_goes_on(&self, chat: &SessionID) -> bool {
-        if self.chat_works(chat).await {
+        if self.chat_works(chat.as_str()).await {
             return true;
         }
         let dispatches = self.dispatches().await;
-        for worker in self.open_workers_below(chat).await {
+        for worker in self.open_workers_below(chat.as_str()).await {
             let Some(seed) = dispatches.crowns.get(&worker) else {
                 continue;
             };
@@ -451,15 +451,15 @@ impl Daemon {
     ) -> Result<(SessionID, bool), HandlerError> {
         let store = self.store.for_profile(&run.profile_id);
         if !run.session_id.is_empty() {
-            let open = store.session(&run.session_id).await.is_some();
+            let open = store.session(run.session_id.as_str()).await.is_some();
             return Ok((run.session_id.clone(), open));
         }
         if let Some(chat) = self.store.routine_chat_of(run.definition_id).await?
-            && store.session(&chat.session).await.is_some()
+            && store.session(chat.session.as_str()).await.is_some()
         {
             return Ok((chat.session, true));
         }
-        Ok((Uuid::new_v4().to_string(), false))
+        Ok((SessionID::new(Uuid::new_v4().to_string()), false))
     }
 
     async fn start_routine_chat(
@@ -508,9 +508,10 @@ impl Daemon {
         session: &SessionID,
         bot_chat: &str,
     ) -> Result<(), HandlerError> {
-        self.sync_chat_desired(session, Refused::StartsAgain).await;
+        self.sync_chat_desired(session.as_str(), Refused::StartsAgain)
+            .await;
         let mut chosen = Vec::new();
-        for chat in [bot_chat, session] {
+        for chat in [bot_chat, session.as_str()] {
             let desired = log.chat(chat).head().await?.desired;
             chosen.push(Choice {
                 harness: desired.harness,
@@ -532,8 +533,9 @@ impl Daemon {
         if wanted == current {
             return Ok(());
         }
-        self.match_chat_model(ctx, session, wanted.clone()).await?;
-        self.switch_chat(ctx, session, &wanted).await
+        self.match_chat_model(ctx, session.as_str(), wanted.clone())
+            .await?;
+        self.switch_chat(ctx, session.as_str(), &wanted).await
     }
 
     /// The newest part of the bot chat, with what others changed in the routine and in the bot's instructions, and the
@@ -566,14 +568,14 @@ impl Daemon {
     }
 
     async fn settle_changed_chat(self: &Arc<Self>, event: &Event) {
-        let session: SessionID = event.subject.clone();
-        let policy = self.policy_of(&session);
+        let session = SessionID::new(&event.subject);
+        let policy = self.policy_of(session.as_str());
         if policy.routine {
             let core = self.session_event_core(event).await;
             if core.is_some_and(|core| core.state == SessionState::Working) {
                 let (starting, started) = (self.clone(), session.clone());
                 self.life.go("routineAgentStarted", async move {
-                    starting.routine_agent_started(&started).await;
+                    starting.routine_agent_started(started.as_str()).await;
                 });
             }
             let settling = self.clone().settle_routines(Settled::InChat(session));
@@ -581,7 +583,7 @@ impl Daemon {
         } else if policy.bot {
             let settling = self.clone();
             self.life.go("settleBotRoutines", async move {
-                if let Some(bot) = settling.bot_of_session(&session).await {
+                if let Some(bot) = settling.bot_of_session(session.as_str()).await {
                     settling.settle_routines(Settled::OfBot(bot.id)).await;
                 }
             });
@@ -619,7 +621,7 @@ impl Daemon {
     ) -> Result<(), HandlerError> {
         let ctx = self.life.ctx();
         let log = self.open_chat_log().await?;
-        let record = log.chat(&chat.session);
+        let record = log.chat(chat.session.as_str());
         let mut settled = handoffs
             .settled
             .get(&chat.session)
@@ -772,7 +774,7 @@ impl Daemon {
             &[
                 ("definition", &chat.name),
                 ("at", &home_zone().await.clock(due)),
-                ("session", &chat.session),
+                ("session", chat.session.as_str()),
                 ("report", &ended.report),
             ],
         );

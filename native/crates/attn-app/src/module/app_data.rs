@@ -188,7 +188,7 @@ pub(super) fn chains(facts: &Facts, sessions: &[&Session]) -> BTreeMap<String, D
                 ("label".to_owned(), Data::from(trigger.label())),
                 ("mark".to_owned(), Data::Map(mark)),
             ]);
-            (session.id.clone(), Data::Map(fields))
+            (session.id.as_str().to_owned(), Data::Map(fields))
         })
         .collect()
 }
@@ -226,8 +226,8 @@ pub(super) fn waiter_name(facts: &Facts, seed: &Seed, wait: &SeedWaitView) -> St
     let Some(tender) = &seed.tender else {
         return seed.id.clone();
     };
-    (tender.session_id.as_deref())
-        .and_then(|id| facts.sessions.iter().find(|s| s.id == id))
+    (tender.session_id.as_ref())
+        .and_then(|id| facts.sessions.iter().find(|s| &s.id == id))
         .map(|s| crate::sidebar::display_name(s, &facts.harnesses))
         .unwrap_or_else(|| tender.name.clone())
 }
@@ -324,7 +324,12 @@ pub(super) fn crew(facts: &Facts, chief: Option<&crate::chief::View>) -> BTreeMa
             if let Some(desktop) = (m.launch_desktop.as_ref()).and_then(|d| d.label.as_deref()) {
                 fields.insert("launch_desktop".to_owned(), Data::from(desktop));
             }
-            if let Some(session) = m.binding_session.as_deref().filter(|s| !s.is_empty()) {
+            if let Some(session) = m
+                .binding_session
+                .as_ref()
+                .map(attn_protocol::SessionID::as_str)
+                .filter(|s| !s.is_empty())
+            {
                 fields.insert("session".to_owned(), Data::from(session));
             }
             if let Some(chief) = chief.filter(|chief| chief.key == m.id) {
@@ -476,15 +481,16 @@ pub(super) fn chat_inputs(facts: &Facts) -> BTreeMap<String, ChatInput> {
     (facts.sessions.iter())
         .filter(|s| {
             super::in_profile(facts, &s.profile_id)
-                && (s.kind == attn_protocol::SessionKind::Chat || facts.chats.contains_key(&s.id))
+                && (s.kind == attn_protocol::SessionKind::Chat
+                    || facts.chats.contains_key(s.id.as_str()))
         })
         .map(|s| {
             let state_revision = facts
                 .chats
-                .get(&s.id)
+                .get(s.id.as_str())
                 .map_or(0, |chat| chat.state_revision());
             (
-                s.id.clone(),
+                s.id.as_str().to_owned(),
                 ChatInput {
                     agent: s.agent.clone(),
                     host: s.host.clone().unwrap_or_default(),
@@ -497,7 +503,11 @@ pub(super) fn chat_inputs(facts: &Facts) -> BTreeMap<String, ChatInput> {
 }
 
 pub(super) fn chat_entry(state: &State, s: &Session) -> Data {
-    let chat_state = state.facts.chats.get(&s.id).and_then(|chat| chat.state());
+    let chat_state = state
+        .facts
+        .chats
+        .get(s.id.as_str())
+        .and_then(|chat| chat.state());
     let model = chat_state.and_then(|st| st.get("model"));
     let harness = model
         .and_then(|m| m.get("harness"))
@@ -518,7 +528,8 @@ pub(super) fn chat_entry(state: &State, s: &Session) -> Data {
     {
         fields.insert("effort".to_owned(), Data::from(effort));
     }
-    let chip = crate::settings::route::chip_words_of(state, &crate::chat::model_target(&s.id));
+    let chip =
+        crate::settings::route::chip_words_of(state, &crate::chat::model_target(s.id.as_str()));
     let label = chip
         .and_then(|c| c.said().model_and_effort())
         .or_else(|| chat_state.and_then(crate::chat::model_id));
@@ -535,9 +546,10 @@ pub(super) fn chats(state: &State) -> BTreeMap<String, Data> {
     (facts.sessions.iter())
         .filter(|s| {
             super::in_profile(facts, &s.profile_id)
-                && (s.kind == attn_protocol::SessionKind::Chat || facts.chats.contains_key(&s.id))
+                && (s.kind == attn_protocol::SessionKind::Chat
+                    || facts.chats.contains_key(s.id.as_str()))
         })
-        .map(|s| (s.id.clone(), chat_entry(state, s)))
+        .map(|s| (s.id.as_str().to_owned(), chat_entry(state, s)))
         .collect()
 }
 
@@ -585,7 +597,7 @@ pub(super) fn runs(facts: &Facts, mine: &[&Session]) -> BTreeMap<String, Data> {
         .filter_map(|s| {
             let automation = crate::automations::runs::started_by(s, &by_id)?;
             Some((
-                s.id.clone(),
+                s.id.as_str().to_owned(),
                 map([
                     (
                         "automation",

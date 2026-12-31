@@ -43,13 +43,13 @@ impl Daemon {
             .sessions("")
             .await
         {
-            for terminal in self.terminals.of(&session.id) {
+            for terminal in self.terminals.of(session.id.as_str()) {
                 if !self.runs_on_another_build(&terminal) {
                     continue;
                 }
                 if !in_place {
                     outdated.push(EphemeralFact::TerminalBuildChanged {
-                        session: session.id.clone(),
+                        session: session.id.as_str().to_owned(),
                     });
                     continue;
                 }
@@ -59,7 +59,7 @@ impl Daemon {
                     session.id
                 ));
                 let (d, session) = (self.clone(), session.id.clone());
-                upgrades.push(async move { d.upgrade_terminal(&session, &terminal).await });
+                upgrades.push(async move { d.upgrade_terminal(session.as_str(), &terminal).await });
             }
         }
         self.publish_ephemerals(outdated).await;

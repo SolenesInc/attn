@@ -38,7 +38,7 @@ fn machines() -> Vec<OutpostInfo> {
 
 fn agent(id: &str, label: &str) -> Session {
     Session {
-        id: format!("s-{id}"),
+        id: attn_protocol::SessionID::new(format!("s-{id}")),
         label: label.into(),
         agent: "claude".into(),
         directory: format!("/work/{id}").into(),
@@ -49,7 +49,7 @@ fn agent(id: &str, label: &str) -> Session {
 
 fn delegate(id: &str, label: &str, dispatcher: &str) -> Session {
     Session {
-        dispatcher_session_id: Some(format!("s-{dispatcher}")),
+        dispatcher_session_id: Some(attn_protocol::SessionID::new(format!("s-{dispatcher}"))),
         ..agent(id, label)
     }
 }
@@ -58,7 +58,7 @@ fn routed(session: Session, routing: &str, set_on: &str) -> Session {
     Session {
         delegates_to: Some(SessionDelegatesTo {
             routing: routing.into(),
-            set_on: format!("s-{set_on}"),
+            set_on: attn_protocol::SessionID::new(format!("s-{set_on}")),
         }),
         ..session
     }
@@ -69,7 +69,7 @@ fn agent_pane(id: &str) -> DesktopPane {
         desktop_id: DESKTOP.into(),
         pane_id: id.into(),
         runtime_id: attn_protocol::TerminalID::new(format!("r-{id}")),
-        session_id: format!("s-{id}"),
+        session_id: attn_protocol::SessionID::new(format!("s-{id}")),
         kind: attn_protocol::LayoutPaneKind::Agent,
         ..DesktopPane::default()
     }

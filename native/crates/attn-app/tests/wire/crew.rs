@@ -49,12 +49,14 @@ fn with(mut m: CrewMember, f: impl FnOnce(&mut CrewMember)) -> CrewMember {
 }
 
 fn in_session(m: CrewMember, session: &str) -> CrewMember {
-    with(m, |m| m.binding_session = Some(session.into()))
+    with(m, |m| {
+        m.binding_session = Some(attn_protocol::SessionID::new(session))
+    })
 }
 
 fn session(id: &str, agent: &str) -> Session {
     Session {
-        id: id.into(),
+        id: attn_protocol::SessionID::new(id),
         label: id.into(),
         agent: agent.into(),
         state: attn_protocol::SessionState::Idle,
@@ -459,7 +461,7 @@ fn start_launches_the_member_and_shows_its_session_and_a_refusal_shows_the_daemo
             })),
             Answer::Reply(message(CrewStartResultMessage {
                 success: true,
-                session_id: Some("s1".into()),
+                session_id: Some(attn_protocol::SessionID::new("s1")),
                 show_error: Some("no desktop".into()),
                 ..CrewStartResultMessage::new()
             })),
@@ -1202,7 +1204,7 @@ fn desktop(tiles: Vec<Value>) -> Desktop {
             desktop_id: DESKTOP.into(),
             pane_id: "a".into(),
             runtime_id: attn_protocol::TerminalID::new("r-a"),
-            session_id: "s1".into(),
+            session_id: attn_protocol::SessionID::new("s1"),
             kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()
         }],
@@ -2051,7 +2053,7 @@ fn the_launch_settings_follow_what_the_daemon_derives_at_one_revision_and_drop_a
         vec![with(
             routed(member("alder", 3), "", "gpt-6-astra", ""),
             |m| {
-                m.binding_session = Some("session-new".into());
+                m.binding_session = Some(attn_protocol::SessionID::new("session-new"));
                 m.resolved_effort = Some("medium".into());
             },
         )],

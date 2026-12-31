@@ -95,7 +95,7 @@ impl Daemon {
 
     pub async fn decorate_ledger_entry_hidden(&self, entry: &mut SessionLedgerEntry) {
         if entry.closed_at.as_deref().unwrap_or_default().is_empty()
-            && self.shows_nowhere(&entry.id).await
+            && self.shows_nowhere(entry.id.as_str()).await
         {
             entry.hidden = Some(true);
         }
@@ -151,15 +151,20 @@ impl Daemon {
         action: &str,
     ) -> Result<(), HandlerError> {
         let (id, profile) = (&target.id, &target.profile_id);
-        if caller.is_empty() || *id == *caller {
+        if caller.is_empty() || id.as_str() == caller {
             return Ok(());
         }
         let known = self.store.for_profile(profile).session(caller).await;
         if known.is_none() {
             return Err(format!("unknown live session {id}").into());
         }
-        if self.chief_of_profile(profile).await.as_deref() == Some(caller)
-            || self.in_delegation_chain(caller, profile, id).await
+        if self
+            .chief_of_profile(profile)
+            .await
+            .as_ref()
+            .map(attn_protocol::SessionID::as_str)
+            == Some(caller)
+            || self.in_delegation_chain(caller, profile, id.as_str()).await
         {
             return Ok(());
         }
@@ -182,7 +187,7 @@ impl Daemon {
     /// Gives a linked harness the session's new name.
     pub async fn link_renamed(self: &Arc<Self>, session: &str, label: &str) {
         let renamed = LinkRenameMessage {
-            session_id: session.into(),
+            session_id: attn_protocol::SessionID::new(session),
             label: label.into(),
             ..LinkRenameMessage::new()
         };

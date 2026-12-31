@@ -50,7 +50,7 @@ impl Store {
             let commands = files.home().all(query, [], |row| {
                 Ok(TerminalOpenCommand {
                     terminal: row.scalar(0)?,
-                    opener: row.get(1)?,
+                    opener: row.scalar(1)?,
                     command: row.get(2)?,
                     submitting: row.get(3)?,
                 })

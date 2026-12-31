@@ -6,7 +6,7 @@ use attn_git::git::read_repo_traits;
 use attn_machine::analytics::{
     Derived, Launch, Record, RepoTraits, SessionTraits, Stream, bus_fields, hash_subject, props,
 };
-use attn_protocol::Session;
+use attn_protocol::{Session, SessionID};
 use attn_rt::bus::{Event, Filter, Handled};
 use attn_rt::files;
 use attn_store::LaunchIntent;
@@ -89,7 +89,7 @@ impl Daemon {
                 return Derived::default();
             };
             let mut traits = self.session_traits_of(&session).await;
-            if let Some(state) = self.state_at_event(&session.id, event).await {
+            if let Some(state) = self.state_at_event(session.id.as_str(), event).await {
                 traits.state = state;
             }
             let repo = match self.local_directory(&session).await {
@@ -131,7 +131,7 @@ impl Daemon {
     }
 
     async fn session_traits_of(&self, session: &Session) -> SessionTraits {
-        let intent = self.store.launch_intent(&session.id).await;
+        let intent = self.store.launch_intent(session.id.as_str()).await;
         let models = self
             .session_models(session, &intent.unwrap_or_default())
             .await;
@@ -144,8 +144,8 @@ impl Daemon {
         }
     }
 
-    async fn session_launch_kind(&self, session: &String) -> Launch {
-        let member = self.crew_member_bound_to_session(session).await;
+    async fn session_launch_kind(&self, session: &SessionID) -> Launch {
+        let member = self.crew_member_bound_to_session(session.as_str()).await;
         if let Some(member) = member {
             return match member.chief {
                 true => Launch::Chief,
@@ -184,7 +184,10 @@ impl Daemon {
         struct Spawn {
             model: Option<String>,
         }
-        let reported = self.store.session_main_loop_model(&session.id).await;
+        let reported = self
+            .store
+            .session_main_loop_model(session.id.as_str())
+            .await;
         let reported = reported.unwrap_or_else(|err| {
             self.logf(&format!(
                 "session {}: reading the main loop's model: {err}",
@@ -194,7 +197,7 @@ impl Daemon {
         });
         let mut requested: String = intent.launched_model().into();
         if requested.is_empty()
-            && let Some(launch) = self.store.session_launch(&session.id).await
+            && let Some(launch) = self.store.session_launch(session.id.as_str()).await
         {
             let launched: Launched = serde_json::from_str(&launch.request).unwrap_or_default();
             requested = launched.spawn.model.unwrap_or_default();

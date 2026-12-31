@@ -646,7 +646,7 @@ impl Runtime {
             return true;
         }
         for session in self.host.sessions().list().await {
-            if session.id != user && self.runs_here(&session, &server.profile).await {
+            if session.id.as_str() != user && self.runs_here(&session, &server.profile).await {
                 return true;
             }
         }
@@ -911,8 +911,8 @@ impl Runtime {
     /// Whether the session's conversation lives in this machine's server of the profile.
     pub async fn runs_here(&self, session: &Session, profile: &str) -> bool {
         session.profile_id == profile
-            && self.launched(&session.id).await
-            && !self.host.sessions().remote(&session.id).await
+            && self.launched(session.id.as_str()).await
+            && !self.host.sessions().remote(session.id.as_str()).await
     }
 
     pub async fn launched(&self, session: &str) -> bool {

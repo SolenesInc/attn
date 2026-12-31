@@ -385,10 +385,10 @@ impl HostSessions for AdapterHost {
                 .across_profiles("adapter host resolves a session by id across profiles")
                 .session(id)
                 .await?;
-            if let Some(bot) = d.bot_of_session(&session.id).await {
+            if let Some(bot) = d.bot_of_session(session.id.as_str()).await {
                 session.bot = Some(bot.id);
             }
-            if let Some(routine) = d.routine_of_session(&session.id).await {
+            if let Some(routine) = d.routine_of_session(session.id.as_str()).await {
                 session.routine = Some(routine);
             }
             Some(session)
@@ -448,7 +448,7 @@ impl HostSessions for AdapterHost {
     ) -> BoxFuture<'a, Result<SessionID, Error>> {
         Box::pin(async move {
             match self.d().resolve_target_session(reference, profile).await {
-                Ok(found) => Ok(found.id),
+                Ok(found) => Ok(SessionID::new(found.id)),
                 Err(err) => {
                     let unknown = Refusal {
                         code: "session_not_found".into(),
@@ -603,7 +603,7 @@ impl HostSessions for AdapterHost {
     }
 
     fn showing(&self, terminal: &str) -> Option<SessionID> {
-        self.d().terminals.showing(terminal)
+        self.d().terminals.showing(terminal).map(SessionID::new)
     }
 
     fn channel_up<'a>(&'a self, id: &'a str) -> BoxFuture<'a, bool> {
@@ -911,7 +911,7 @@ impl HostApprovalRules for AdapterHost {
         Box::pin(async move {
             let d = self.d();
             let keep = ApprovalRulesKeepMessage {
-                session_id: session.into(),
+                session_id: SessionID::new(session),
                 scope: attn_protocol::ApprovalRuleScope::from_wire(scope),
                 tool: tool.into(),
                 patterns: patterns.to_vec(),

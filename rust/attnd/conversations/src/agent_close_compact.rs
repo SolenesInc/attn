@@ -244,7 +244,7 @@ impl Daemon {
     ) -> Result<(), PartError> {
         let session = m.session_id;
         let monitor = self
-            .session_monitor(&session)
+            .session_monitor(session.as_str())
             .ok_or_else(|| format!("session {session}: no monitor runs it"))?;
         let asked = Asked {
             key: format!("{session}-{}", Uuid::new_v4()),
@@ -298,11 +298,11 @@ impl Daemon {
                     return;
                 };
                 let placed = d
-                    .place_delivery(&CancelCtx::background(), session, &compact)
+                    .place_delivery(&CancelCtx::background(), session.as_str(), &compact)
                     .await;
                 let stage = placed.stage;
                 let why = placed.err.map(|err| err.to_string()).unwrap_or_default();
-                let turn_ended = d.turn_has_ended(session).await;
+                let turn_ended = d.turn_has_ended(session.as_str()).await;
                 let next = compactions.placed(&asked, stage, &why, turn_ended, || {
                     d.compact_outcome_tripwire(&asked)
                 });
@@ -321,7 +321,7 @@ impl Daemon {
                         }
                         d.reopen_compacting_close_input(&asked);
                         if kick {
-                            d.kick_compacting_close(session);
+                            d.kick_compacting_close(session.as_str());
                         }
                     }
                     Next::Close(outcome) => d.close_after_compact(&asked, outcome).await,
@@ -441,7 +441,7 @@ impl Daemon {
     }
 
     fn compacting_close_holds_here(&self, asked: &Asked) -> Result<(), String> {
-        let current = self.session_monitor(&asked.session);
+        let current = self.session_monitor(asked.session.as_str());
         match current.is_some_and(|current| Arc::ptr_eq(&current, &asked.monitor)) {
             true => Ok(()),
             false => Err(SESSION_GONE.into()),
@@ -534,9 +534,10 @@ impl Daemon {
         ctx: &CancelCtx,
         m: CompactingCloseCheckMessage,
     ) -> Result<CompactingCloseVerdict, PartError> {
-        self.require_running_machine(ctx, &m.session_id).await?;
+        self.require_running_machine(ctx, m.session_id.as_str())
+            .await?;
         let waiting = m.waiting.unwrap_or_default();
-        let holds = self.compacting_close_holds_at_home(&m.session_id, &waiting);
+        let holds = self.compacting_close_holds_at_home(m.session_id.as_str(), &waiting);
         Ok(verdict(holds.await))
     }
 
@@ -545,7 +546,8 @@ impl Daemon {
         ctx: &CancelCtx,
         m: CompactingCloseFinishMessage,
     ) -> Result<CompactingCloseVerdict, PartError> {
-        self.require_running_machine(ctx, &m.session_id).await?;
+        self.require_running_machine(ctx, m.session_id.as_str())
+            .await?;
         Ok(verdict(self.close_compacted(m).await))
     }
 
@@ -554,12 +556,12 @@ impl Daemon {
         m: CompactingCloseFinishMessage,
     ) -> Result<(), String> {
         let waiting = m.waiting.unwrap_or_default();
-        self.compacting_close_holds_at_home(&m.session_id, &waiting)
+        self.compacting_close_holds_at_home(m.session_id.as_str(), &waiting)
             .await?;
         let target = self
             .store
             .across_profiles("load session to finish compacting close")
-            .session(&m.session_id)
+            .session(m.session_id.as_str())
             .await;
         let target = target.ok_or(SESSION_GONE)?;
         pausepoint::at(COMPACTING_CLOSE_FINISHING).await;
@@ -568,23 +570,23 @@ impl Daemon {
                 let unread = self.refuse_unread_wakes(&target, None).await;
                 unread.map_err(|err| err.to_string())?;
             }
-            let stranding = self.refuse_stranding_self_close(&target.id).await;
+            let stranding = self.refuse_stranding_self_close(target.id.as_str()).await;
             stranding.map_err(|err| err.to_string())?;
             let growing = self.refuse_growing_seeds_self_close(&target, "").await;
             growing.map_err(|err| err.to_string())
         };
         if let Err(refused) = refused.await {
-            self.tell_deferred_close_stays_open(&target.id, &refused)
+            self.tell_deferred_close_stays_open(target.id.as_str(), &refused)
                 .await;
             return Err(refused);
         }
         let closed = SessionClose {
-            by: Some(Party::session(&target.id).actor()),
+            by: Some(Party::session(target.id.as_str()).actor()),
             reason: m.reason.clone(),
             ..SessionClose::default()
         };
         let running = |err| format!("it is still running: {err}");
-        let teardown = self.prepare_session_teardown(&target.id).await;
+        let teardown = self.prepare_session_teardown(target.id.as_str()).await;
         let teardown = teardown.map_err(running)?;
         let teardown = self.commit_session_close(teardown, closed, None).await;
         let teardown = teardown.map_err(running)?;

@@ -25,7 +25,7 @@ fn profile(row: &Row) -> rusqlite::Result<Profile> {
         last_used_at: row.get(3)?,
         revision: row.get(4)?,
         deleted_at: row.get(5)?,
-        chief_session_id: row.get(6)?,
+        chief_session_id: row.scalar(6)?,
     })
 }
 
@@ -133,7 +133,7 @@ fn desktop_panes(conn: &Connection, desktop_id: &str) -> Result<Vec<Pane>> {
             pane_id: row.get(0)?,
             desktop_id: row.get(1)?,
             kind: row.get(2)?,
-            session_id: row.get(3)?,
+            session_id: row.scalar(3)?,
             runtime_id: row.get(4)?,
             title: row.get(5)?,
             status: row.get(6)?,

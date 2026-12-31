@@ -56,7 +56,7 @@ pub(super) fn crowded() -> InitialStateMessage {
         .map(|n| {
             let id = format!("d{n}");
             let panes = (sessions.get(n - 1))
-                .map(|s| pane(&id, &format!("p{n}"), &s.id))
+                .map(|s| pane(&id, &format!("p{n}"), s.id.as_str()))
                 .into_iter()
                 .collect();
             let desktop = desktop(&id, &n.to_string(), &format!("Desk {n}"), panes);

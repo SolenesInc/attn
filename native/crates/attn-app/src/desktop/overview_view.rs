@@ -126,7 +126,10 @@ fn asking(state: &State, desktop: &Desktop) -> Vec<Asking> {
                 leaf,
             );
             let pane = super::view::pane_of(desktop, leaf).filter(|_| member.needs_user())?;
-            let session = facts.sessions.iter().find(|s| s.id == pane.session_id)?;
+            let session = facts
+                .sessions
+                .iter()
+                .find(|s| s.id.as_str() == pane.session_id)?;
             let ask = crate::asks::chip_of(facts, session)?;
             let asks = match ask.more {
                 0 => ask.subject,

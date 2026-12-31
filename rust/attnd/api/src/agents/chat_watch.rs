@@ -94,7 +94,10 @@ impl Daemon {
             let reason = format!("a courier id is at most {MAX_FRAME_ID} bytes");
             return self.send_courier_ended(client, &m.courier, &reason, "");
         }
-        if let Err(err) = self.chat_profile_for(&at.profile, &m.session_id).await {
+        if let Err(err) = self
+            .chat_profile_for(&at.profile, m.session_id.as_str())
+            .await
+        {
             return self.send_courier_ended(client, &m.courier, &err.to_string(), "");
         }
         let (d, viewer, order) = (self.clone(), client.clone(), order(&m.courier));
@@ -159,7 +162,7 @@ impl Daemon {
         m: ChatWatchMessage,
     ) {
         let id = &m.courier;
-        let place = self.session_place(&m.session_id).await;
+        let place = self.session_place(m.session_id.as_str()).await;
         let outpost = place.outpost();
         let ended = Arc::<AtomicBool>::default();
         let screen = self.courier_screen(client, &at.ctx, id, outpost, &ended);

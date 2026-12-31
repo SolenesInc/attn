@@ -75,7 +75,7 @@ pub(super) fn read_files(
     let (place, restored) = of.named();
     let message = ChatPointFilesMessage {
         request_id: request.clone(),
-        session_id: session.to_owned(),
+        session_id: attn_protocol::SessionID::new(session),
         place,
         restored,
         ..ChatPointFilesMessage::new()
@@ -98,7 +98,7 @@ pub(super) fn read_change(
     let (place, restored) = of.named();
     let message = ChatFileDiffMessage {
         request_id: request.clone(),
-        session_id: session.to_owned(),
+        session_id: attn_protocol::SessionID::new(session),
         place,
         restored,
         path,
@@ -204,8 +204,8 @@ pub(super) fn line(
     match away.files.as_ref()? {
         Files::Coming(_) => None,
         Files::Stay(why) => {
-            let in_git =
-                (facts.sessions.iter()).any(|held| held.id == session && held.branch.is_some());
+            let in_git = (facts.sessions.iter())
+                .any(|held| held.id.as_str() == session && held.branch.is_some());
             in_git.then(|| {
                 let said = chat_place_words(None, format!("Files stay: {why}"), t);
                 chat_place_line(key, &icon::FILE, said, Vec::new(), t)

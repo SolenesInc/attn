@@ -35,7 +35,7 @@ impl Daemon {
             .filter(|session| caller.sees(&session.profile_id))
             .map(|session| AgentListRow {
                 tended_seeds: tended.remove(&session.id).unwrap_or_default(),
-                id: session.id,
+                id: session.id.into_inner(),
                 label: session.label,
                 agent: session.agent,
                 profile: names.get(&session.profile_id).cloned().unwrap_or_default(),

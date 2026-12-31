@@ -145,13 +145,17 @@ impl Daemon {
                     "--compact compacts the conversation of the session that closes itself, so it only goes with --self",
                 ));
             }
-            let can = self.conversation(&target.id).await.can_compact().await;
+            let can = self
+                .conversation(target.id.as_str())
+                .await
+                .can_compact()
+                .await;
             can.map_err(|why| refused("compact_unavailable", why))?;
         }
         if itself {
             self.refuse_closing_itself(&target).await?;
         }
-        let may = self.session_close_error(&target.id).await;
+        let may = self.session_close_error(target.id.as_str()).await;
         may.map_err(|why| refused("session_close_protected", why))?;
 
         let mut result = AgentCloseResult {
@@ -172,13 +176,15 @@ impl Daemon {
             caller.id, target.id
         ));
         let closed = SessionClose {
-            by: Some(Party::session(&caller.id).actor()),
+            by: Some(Party::session(caller.id.as_str()).actor()),
             reason: reason.into(),
             ..SessionClose::default()
         };
-        let teardown = self.begin_session_close(&target.id, closed, None).await;
+        let teardown = self
+            .begin_session_close(target.id.as_str(), closed, None)
+            .await;
         let teardown = teardown.map_err(|err| {
-            let id = session_id::short(&target.id);
+            let id = session_id::short(target.id.as_str());
             refused(
                 "close_failed",
                 format!("session {id} is still running: {err}"),
@@ -201,14 +207,14 @@ impl Daemon {
         if caller.id == target.id {
             return Ok(AgentCloseRule::Itself);
         }
-        let dispatch = self.garden_dispatch(&target.id).await;
+        let dispatch = self.garden_dispatch(target.id.as_str()).await;
         let crown = dispatch.map(|dispatch| dispatch.crown).unwrap_or_default();
         if !crown.trim().is_empty() {
             self.require_seed_in_profile(&crown, &caller.profile_id, false)
                 .await
                 .map_err(|err| refused(CODE_CROSS_PROFILE, err))?;
         }
-        self.require_act_on_session(&caller.id, target, "close")
+        self.require_act_on_session(caller.id.as_str(), target, "close")
             .await
             .map_err(|err| refused("close_not_authorized", err))?;
         let chief = self.chief_of_profile(&target.profile_id).await;
@@ -222,7 +228,7 @@ impl Daemon {
         self.refuse_unread_wakes(session, None)
             .await
             .map_err(|err| refused("wake_mail_unread", err))?;
-        self.refuse_stranding_self_close(&session.id)
+        self.refuse_stranding_self_close(session.id.as_str())
             .await
             .map_err(|err| refused("asks_stranded", err))?;
         self.refuse_growing_seeds_self_close(session, "")
@@ -235,7 +241,7 @@ impl Daemon {
         target: &Session,
         reason: &str,
     ) -> Result<(), CloseRefusal> {
-        let tender = self.party_of_session(&target.id).await;
+        let tender = self.party_of_session(target.id.as_str()).await;
         let waiting = self
             .store
             .for_profile(&target.profile_id)
@@ -316,7 +322,7 @@ impl Daemon {
     async fn tender_to_close(&self, seed: &str, caller: &Session) -> Result<String, CloseRefusal> {
         let elsewhere = |err| refused(CODE_CROSS_PROFILE, err);
         let (seed, _) = self.read_seed(seed).await.map_err(elsewhere)?;
-        if seed.tender != Some(self.party_of_session(&caller.id).await) {
+        if seed.tender != Some(self.party_of_session(caller.id.as_str()).await) {
             self.require_seed_in_profile(&seed.id, &caller.profile_id, false)
                 .await
                 .map_err(elsewhere)?;
@@ -359,7 +365,7 @@ impl Daemon {
                 return Err(format!("reading the seeds {} tends: {err}", session.id).into());
             }
         };
-        let tender = Some(Party::session(&session.id));
+        let tender = Some(Party::session(session.id.as_str()));
         let mut held = Vec::new();
         for seed in &all.seeds {
             if seed.profile_id != session.profile_id
@@ -417,7 +423,7 @@ impl Daemon {
                 return noted;
             }
         };
-        let tender = Some(Party::session(&target.id));
+        let tender = Some(Party::session(target.id.as_str()));
         let parks = *rule != AgentCloseRule::Itself;
         for seed in &all.seeds {
             if seed.profile_id != target.profile_id || seed.tender != tender {
@@ -431,7 +437,7 @@ impl Daemon {
                     false
                 }
             };
-            let by = Some(self.party_of_session(&caller.id).await.actor());
+            let by = Some(self.party_of_session(caller.id.as_str()).await.actor());
             if parks && seed.status == STATUS_GROWING && !waiting {
                 let asked = MoveAsked {
                     id,
@@ -491,7 +497,7 @@ fn close_reason(reason: &str) -> Result<&str, CloseRefusal> {
 }
 
 fn session_ref(session: &Session) -> String {
-    let id = session_id::short(&session.id);
+    let id = session_id::short(session.id.as_str());
     match session.label.trim() {
         "" => id.into_owned(),
         label => format!("{label} ({id})"),
@@ -518,7 +524,7 @@ fn auto_park_note(
         "Session {} was closed by {} while tending this seed. Reason: {reason}\n\nThe seed was parked automatically so whoever comes next can pick it up. `attn session show {}` reads the closed row back.",
         session_ref(target),
         closer(caller, rule),
-        session_id::short(&target.id)
+        session_id::short(target.id.as_str())
     )
 }
 
@@ -537,6 +543,6 @@ fn seed_note(
         "Session {} was closed by {} while tending this seed. Reason: {reason}\n\nThe seed did not move. It still names that session as its tender, {next}. `attn session show {}` reads the closed row back.",
         session_ref(target),
         closer(caller, rule),
-        session_id::short(&target.id)
+        session_id::short(target.id.as_str())
     )
 }

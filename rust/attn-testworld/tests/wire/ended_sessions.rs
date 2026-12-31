@@ -27,13 +27,13 @@ fn a_crew_members_session_that_ended_normally_is_closed_by_the_next_start() {
     w.app();
     let start = json!({"member": "chief", "agent": CLAUDE});
     let started: CrewStartResult = w.client().run("crew start", start);
-    w.launched(&started.session_id).exit(0);
+    w.launched(started.session_id.as_str()).exit(0);
     w.await_crash();
 
     w.start();
     w.app();
     w.settle();
-    assert_closed(&w, &started.session_id);
+    assert_closed(&w, started.session_id.as_str());
 }
 
 #[test]
@@ -85,14 +85,14 @@ fn a_session_closed_while_its_terminal_exit_is_committing_still_runs_exit_reacti
     assert!(
         exited
             .iter()
-            .any(|event| event.session_id == session && event.exit_code == 1),
+            .any(|event| event.session_id.as_str() == session && event.exit_code == 1),
         "expected session_exited for closed session whose exit commit raced close, got {exited:?}"
     );
 }
 
 fn spawn_shell(w: &World, app: &App) -> String {
     let spawn = SpawnSessionMessage {
-        id: Uuid::new_v4().to_string(),
+        id: attn_protocol::SessionID::new(Uuid::new_v4().to_string()),
         agent: SHELL.into(),
         cwd: git_repository(w, "shop").to_str().unwrap().into(),
         profile_id: app.selected_profile(),
@@ -102,13 +102,13 @@ fn spawn_shell(w: &World, app: &App) -> String {
         ..SpawnSessionMessage::new()
     };
     app.send(&spawn);
-    spawn.id
+    spawn.id.into_inner()
 }
 
 fn assert_closed(w: &World, session: &str) {
     let open = w.client().query();
     assert!(
-        open.iter().all(|listed| listed.id != session),
+        open.iter().all(|listed| listed.id.as_str() != session),
         "the session whose program ended is still open"
     );
 }

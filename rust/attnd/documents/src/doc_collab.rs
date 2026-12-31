@@ -6,7 +6,7 @@ use attn_documents::livedoc::{Author, AuthorKind, Collab, Thread, ThreadKind, Th
 use attn_foundation::who::{MemberKey, Party};
 use attn_protocol::{
     DocCollabChangedMessage, DocCollabGetMessage, DocCollabResultMessage, DocCollabSetMessage,
-    DocThreadActMessage, DocThreadActResultMessage,
+    DocThreadActMessage, DocThreadActResultMessage, SessionID,
 };
 use attn_rt::golang::text::to_lower;
 use attn_rt::golang::{filepath, quote};
@@ -195,7 +195,7 @@ impl Daemon {
         let mut seen = HashSet::new();
         let mut collaborators = Vec::new();
         for session in msg.collaborators.iter().flatten() {
-            let session = session.trim();
+            let session = session.as_str().trim();
             if session.is_empty() || seen.contains(session) {
                 continue;
             }
@@ -590,7 +590,9 @@ impl Daemon {
                 Ok(member) => self.live_session_of(&Party::member(member)).await,
                 Err(_) => None,
             };
-            let session = now_in.as_deref().unwrap_or(&author.session_id);
+            let session = now_in
+                .as_ref()
+                .map_or(author.session_id.as_str(), SessionID::as_str);
             let Ok(owner) = self.store.session_profile_id(session).await else {
                 continue;
             };

@@ -953,7 +953,7 @@ fn dismiss_failure_target(
     target: Option<&'static str>,
     tx: &mut Tx,
 ) {
-    let of = session.to_owned();
+    let of = attn_protocol::SessionID::new(session);
     act_or_refuse(
         state,
         session,
@@ -1354,7 +1354,7 @@ fn flush_sends(state: &mut State, session: &str, tx: &mut Tx) {
         .collect();
     let message = ChatSendMessage {
         request_id: request.clone(),
-        session_id: session.to_owned(),
+        session_id: attn_protocol::SessionID::new(session),
         text: message.text,
         pictures: (!pictures.is_empty()).then_some(pictures),
         after_turn: message.after_turn.then_some(true),
@@ -1428,7 +1428,7 @@ fn answered(
         return;
     };
     let open = state.facts.sessions.iter().any(|s| {
-        s.id == session
+        s.id.as_str() == session
             && (s.profile_id.is_empty() || s.profile_id == state.facts.profiles.selected)
     });
     let same_profile = state
@@ -1581,7 +1581,7 @@ pub(super) fn stop(state: &mut State, session: &str, tx: &mut Tx) {
     restore::ask(state, session, tx);
     let message = ChatStopMessage {
         request_id: request.clone(),
-        session_id: session.to_owned(),
+        session_id: attn_protocol::SessionID::new(session),
         ..ChatStopMessage::new()
     };
     let owner = session.to_owned();
@@ -1784,7 +1784,7 @@ pub(super) fn compact(state: &mut State, session: &str, tx: &mut Tx) {
     if set_up(state, session, tx) {
         return;
     }
-    let of = session.to_owned();
+    let of = attn_protocol::SessionID::new(session);
     act_or_refuse(
         state,
         session,
@@ -1807,7 +1807,7 @@ fn continue_run(state: &mut State, session: &str, tx: &mut Tx) {
 }
 
 fn go_on(state: &mut State, session: &str, tx: &mut Tx) {
-    let of = session.to_owned();
+    let of = attn_protocol::SessionID::new(session);
     act_or_refuse(
         state,
         session,
@@ -3440,7 +3440,7 @@ pub(crate) fn model_target(session: &str) -> RouteTarget {
                 && running_model(state, &session).as_deref() == Some(&route.model);
             let switches =
                 machine_and_agent(state, &session).is_some_and(|(_, agent)| agent != route.harness);
-            let of = session.clone();
+            let of = attn_protocol::SessionID::new(&session);
             act_or_refuse(
                 state,
                 &session,
@@ -3482,7 +3482,11 @@ fn machine_and_picked_harness(state: &State, session: &str) -> Option<(String, S
 }
 
 fn machine_and_agent(state: &State, session: &str) -> Option<(String, String)> {
-    let session = state.facts.sessions.iter().find(|s| s.id == session)?;
+    let session = state
+        .facts
+        .sessions
+        .iter()
+        .find(|s| s.id.as_str() == session)?;
     Some((
         session.host.clone().unwrap_or_default(),
         session.agent.clone(),

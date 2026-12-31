@@ -54,7 +54,7 @@ impl Daemon {
         match named.as_slice() {
             [] => Err(NotOneSession::NotFound),
             [only] => Ok(SessionMatch {
-                id: only.id.clone(),
+                id: only.id.as_str().to_owned(),
                 profile: only.profile_id.clone(),
             }),
             _ => Err(NotOneSession::SeveralNamed(named)),
@@ -82,7 +82,7 @@ impl Daemon {
         };
         if let Some(open) = open {
             return Ok(SessionMatch {
-                id: open.id,
+                id: open.id.into_inner(),
                 profile: open.profile_id,
             });
         }
@@ -102,7 +102,7 @@ impl Daemon {
         };
         if let Some(closed) = closed {
             return Ok(SessionMatch {
-                id: closed.id,
+                id: closed.id.into_inner(),
                 profile: closed.profile_id,
             });
         }
@@ -127,7 +127,7 @@ impl Daemon {
         match (closed.pop(), closed.is_empty()) {
             (None, _) => Err(NotOneSession::NotFound),
             (Some(only), true) => Ok(SessionMatch {
-                id: only.id,
+                id: only.id.into_inner(),
                 profile: only.profile_id,
             }),
             (Some(_), false) => Err(NotOneSession::Ambiguous),
@@ -152,15 +152,15 @@ impl Daemon {
             }
             profile => self.store.for_profile(profile).sessions("").await,
         };
-        if !open.iter().any(|session| session.id == named) {
-            open.retain(|session| session_id::names(named, &session.id));
+        if !open.iter().any(|session| session.id.as_str() == named) {
+            open.retain(|session| session_id::names(named, session.id.as_str()));
         } else {
-            open.retain(|session| session.id == named);
+            open.retain(|session| session.id.as_str() == named);
         }
         match (open.pop(), open.is_empty()) {
             (None, _) => Err(NotOneSession::NotFound),
             (Some(only), true) => Ok(SessionMatch {
-                id: only.id,
+                id: only.id.into_inner(),
                 profile: only.profile_id,
             }),
             (Some(_), false) => Err(NotOneSession::Ambiguous),

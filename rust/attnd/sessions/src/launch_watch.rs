@@ -44,7 +44,7 @@ impl Daemon {
             .session_exit_screen(session)
             .await;
         let bare = || SessionExitScreen {
-            session_id: session.into(),
+            session_id: attn_protocol::SessionID::new(session),
             exit_code: exit.code,
             exit_signal: exit.signal.clone(),
             ..SessionExitScreen::default()
@@ -55,7 +55,7 @@ impl Daemon {
     pub fn note_relaunch_failed(&self, session: &str, cause: &str) {
         let failed = LaunchOutcome::RelaunchFailed {
             exit: SessionExitScreen {
-                session_id: session.into(),
+                session_id: attn_protocol::SessionID::new(session),
                 exit_code: 1,
                 ..SessionExitScreen::default()
             },
@@ -80,8 +80,10 @@ impl Daemon {
             .across_profiles("watch recovered pending delegation launches");
         for record in pending {
             let session = record.operation.session_id;
-            if store.session(&session).await.is_some() {
-                self.sessions.launch_watches().keep_recovered(&session);
+            if store.session(session.as_str()).await.is_some() {
+                self.sessions
+                    .launch_watches()
+                    .keep_recovered(session.as_str());
             }
         }
     }

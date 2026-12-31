@@ -309,7 +309,7 @@ impl Files<'_> {
             .filter(|until| *until > self.store.clock.wall() && closed_at.is_none());
         Ok(SessionLedgerEntry {
             label: labels.shown(&id, &directory, &agent),
-            id,
+            id: SessionID::new(id),
             agent,
             directory: directory.into(),
             member_name: match member_key {
@@ -415,7 +415,9 @@ impl Files<'_> {
         let omitted = matching - i64::try_from(entries.len()).unwrap_or(i64::MAX);
         let last = entries.last().filter(|_| omitted > 0);
         Ok(SessionLedgerPage {
-            next_before: last.map(|last| last.id.clone()).unwrap_or_default(),
+            next_before: last
+                .map(|last| last.id.as_str().to_owned())
+                .unwrap_or_default(),
             omitted,
             facets: match query.facets {
                 true => Some(self.ledger_facets(query)?),
@@ -616,7 +618,7 @@ impl Store {
         let read = move |files: &Files| {
             files
                 .home()
-                .column(
+                .scalar_column(
                     "SELECT k.session_id FROM kept_chat_logs k JOIN sessions s ON s.id = k.session_id
 		WHERE s.closed_at <> '' AND (s.closed_at < ? OR NOT EXISTS (SELECT 1 FROM bots b WHERE b.id = k.bot_id))",
                     [&before],
@@ -692,7 +694,7 @@ impl Store {
                 && let Some(row) = rows.next().doing(matching)?
             {
                 let entry = files.ledger_entry(&Row::of(row)).doing(matching)?;
-                if sessionref::names(&reference, &entry.id) {
+                if sessionref::names(&reference, entry.id.as_str()) {
                     named.push(entry);
                 }
             }

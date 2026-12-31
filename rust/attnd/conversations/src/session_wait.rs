@@ -87,7 +87,7 @@ impl Daemon {
                 ASK_OPENED,
             ]);
             self.bus.subscribe(facts, move |event| {
-                if event.name == ASK_OPENED || ids.contains(&event.subject) {
+                if event.name == ASK_OPENED || ids.contains(event.subject.as_str()) {
                     news.notify_one();
                 }
                 async {}
@@ -130,7 +130,7 @@ impl Daemon {
         let store = self.store.for_profile(&found.profile);
         let entry = store.session_ledger_entry(&found.id).await;
         Ok(Awaited {
-            id: found.id,
+            id: SessionID::new(found.id),
             profile: found.profile,
             label: entry.map(|entry| entry.label).unwrap_or_default(),
             began: None,
@@ -147,7 +147,7 @@ impl Daemon {
         let mut ready = false;
         for session in awaited {
             let store = self.store.for_profile(&session.profile);
-            let (state, open_ask) = match store.session(&session.id).await {
+            let (state, open_ask) = match store.session(session.id.as_str()).await {
                 None => (CLOSED.to_string(), false),
                 Some(live) => {
                     if !live.label.is_empty() {

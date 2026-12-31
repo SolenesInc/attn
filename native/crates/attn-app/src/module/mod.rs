@@ -958,7 +958,7 @@ pub(crate) struct Feed {
     asks_at: usize,
     garden_at: (usize, usize),
     plots_fed: BTreeSet<String>,
-    sessions: HashMap<String, u64>,
+    sessions: HashMap<attn_protocol::SessionID, u64>,
     slices: HashMap<&'static str, BTreeMap<String, Data>>,
     module_data_at: usize,
     module_data: BTreeMap<String, Arc<ModuleData>>,
@@ -1052,7 +1052,7 @@ impl Feed {
         let profile = facts.profiles.selected.clone();
         if self.profile.as_ref() != Some(&profile) {
             for id in self.sessions.keys() {
-                changes.push(Change::remove(path(&["attn", "sessions", id])));
+                changes.push(Change::remove(path(&["attn", "sessions", id.as_str()])));
             }
             for (name, slice) in &self.slices {
                 for key in slice.keys() {
@@ -1084,7 +1084,7 @@ impl Feed {
                     self.sessions.insert(session.id.clone(), revision);
                     let value = serde_json::to_value(session).unwrap_or_default();
                     changes.push(Change::put(
-                        path(&["attn", "sessions", &session.id]),
+                        path(&["attn", "sessions", session.id.as_str()]),
                         crate::scripts::data_of(&value),
                     ));
                 }
@@ -1092,7 +1092,7 @@ impl Feed {
             self.sessions.retain(|id, _| {
                 let kept = seen.contains(id.as_str());
                 if !kept {
-                    changes.push(Change::remove(path(&["attn", "sessions", id])));
+                    changes.push(Change::remove(path(&["attn", "sessions", id.as_str()])));
                 }
                 kept
             });
@@ -1140,7 +1140,7 @@ impl Feed {
                 .filter(|(_, open)| *open > 0)
                 .map(|(id, open)| {
                     (
-                        id,
+                        id.into_inner(),
                         Data::Map(BTreeMap::from([(
                             "open".to_owned(),
                             Data::Integer(open as i64),
@@ -1403,7 +1403,7 @@ fn desktops_and_placements(
                 ("desktop".to_owned(), Data::from(desktop)),
                 ("order".to_owned(), Data::Integer(*at)),
             ]);
-            Some((s.id.clone(), Data::Map(fields)))
+            Some((s.id.as_str().to_owned(), Data::Map(fields)))
         })
         .collect();
     (desktops, placements)
@@ -1449,7 +1449,10 @@ fn seeds_and_beds(
             .flatten();
         let result = results.find(|result| result.seed_id == seed)?;
         let fields = [
-            ("reader", result.reader.as_deref()),
+            (
+                "reader",
+                result.reader.as_ref().map(attn_protocol::SessionID::as_str),
+            ),
             ("told_at", result.told_at.as_deref()),
         ];
         let fields = (fields.into_iter())
@@ -1557,7 +1560,11 @@ pub(crate) fn feed(
         next.retain(|id, _| next_inputs.contains_key(id));
         for (id, input) in &next_inputs {
             if state.modules.chats_inputs.get(id) != Some(input)
-                && let Some(session) = state.facts.sessions.iter().find(|s| s.id == *id)
+                && let Some(session) = state
+                    .facts
+                    .sessions
+                    .iter()
+                    .find(|s| s.id.as_str() == id.as_str())
             {
                 next.insert(id.clone(), app_data::chat_entry(state, session));
             }
@@ -1568,7 +1575,10 @@ pub(crate) fn feed(
     };
     ask_plots(state, vis);
     let seen = Seen {
-        on_screen: state.window.on_screen(&state.facts),
+        on_screen: state
+            .window
+            .on_screen(&state.facts)
+            .map(attn_protocol::SessionID::into_inner),
         tiles: vis
             .bodies(&state.facts)
             .map(|(desktop, leaves)| {
@@ -1768,7 +1778,7 @@ fn ask_plots(state: &mut State, vis: &crate::visibility::SurfaceVisibility) {
         .map(|session| (session.id.as_str(), session))
         .collect();
     let at_work = |seed: &Seed| {
-        let agent = sessions.get(seed.last_execution_id.as_deref()?)?;
+        let agent = sessions.get(seed.last_execution_id.as_ref()?.as_str())?;
         Some(agent.state.as_str()).filter(|state| *state != "idle")
     };
     let plots =
@@ -1781,7 +1791,9 @@ fn ask_plots(state: &mut State, vis: &crate::visibility::SurfaceVisibility) {
         if let Some(read) = state.facts.plots_read.get(id) {
             let readers = read.results.iter().flatten();
             let untold = readers.filter(|result| result.told_at.is_none());
-            for reader in untold.filter_map(|result| result.reader.as_deref()) {
+            for reader in untold
+                .filter_map(|result| result.reader.as_ref().map(attn_protocol::SessionID::as_str))
+            {
                 (sessions.get(reader))
                     .map(|reader| (&reader.state, &reader.turn_settled_at))
                     .hash(&mut hasher);
@@ -2220,7 +2232,7 @@ pub(crate) fn step(state: &mut State, action: &crate::Action, tx: &mut Tx) -> Op
         .map(String::as_str)
         .filter(|id| {
             (state.facts.sessions.iter())
-                .find(|s| s.id == *id)
+                .find(|s| s.id.as_str() == *id)
                 .is_some_and(|s| !crate::outpost::offline(s, &state.facts))
         })
         .collect();
@@ -2231,13 +2243,13 @@ pub(crate) fn step(state: &mut State, action: &crate::Action, tx: &mut Tx) -> Op
     let on_screen = state.window.on_screen(&state.facts);
     let next = match reachable
         .iter()
-        .position(|id| Some(*id) == on_screen.as_deref())
+        .position(|id| Some(*id) == on_screen.as_ref().map(attn_protocol::SessionID::as_str))
     {
         None if by > 0 => 0,
         None => n - 1,
         Some(at) => (at as isize + by).rem_euclid(n),
     };
-    let id = reachable[next as usize].to_owned();
+    let id = attn_protocol::SessionID::new(reachable[next as usize]);
     crate::sidebar::open_agent(state, &id, tx);
     Some(true)
 }

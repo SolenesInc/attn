@@ -175,7 +175,7 @@ fn picking_a_model_of_a_chat_that_can_be_written_again_succeeds() {
     let pick: ChatResultMessage = app.request(
         &ChatModelMessage {
             request_id: pick_id.into(),
-            session_id: chat.clone(),
+            session_id: attn_protocol::SessionID::new(&chat),
             model: "gpt-6.1-terra".into(),
             ..ChatModelMessage::new()
         },
@@ -187,7 +187,7 @@ fn picking_a_model_of_a_chat_that_can_be_written_again_succeeds() {
 
 fn try_reopen(app: &App, session: &str, request_id: &str) -> SessionReopenResultMessage {
     let ask = SessionReopenMessage {
-        session_id: session.into(),
+        session_id: attn_protocol::SessionID::new(session),
         request_id: Some(request_id.into()),
         ..SessionReopenMessage::new()
     };
@@ -212,11 +212,11 @@ fn a_closed_chat_reopens_once_its_log_can_be_read_again() {
     let worker = cli.delegate(&bot, CODEX, "chat", &w.path("shop"), "Check the log");
     let chat = worker.session_id;
     w.await_chat_prompt(&worker.seed_id);
-    let idle = app.await_session(&chat, rests_well);
-    app.say_to_chat(&chat, "hello");
+    let idle = app.await_session(chat.as_str(), rests_well);
+    app.say_to_chat(chat.as_str(), "hello");
     let working = app.await_state_after(&idle, works);
     app.await_state_after(&working, rests_well);
-    let before = app.chat_shows(&chat);
+    let before = app.chat_shows(chat.as_str());
     assert!(before.iter().any(|row| row == "user: hello"), "{before:?}");
 
     app.send(&UnregisterMessage {
@@ -230,8 +230,8 @@ fn a_closed_chat_reopens_once_its_log_can_be_read_again() {
     let app = w.app();
     w.settle();
 
-    let hidden = w.hide_chat_log(&chat);
-    let refused = try_reopen(&app, &chat, "reopen-while-unreadable");
+    let hidden = w.hide_chat_log(chat.as_str());
+    let refused = try_reopen(&app, chat.as_str(), "reopen-while-unreadable");
     assert!(
         !refused.success,
         "reopen succeeded while log was unreadable"
@@ -243,12 +243,12 @@ fn a_closed_chat_reopens_once_its_log_can_be_read_again() {
     );
 
     hidden.restore();
-    let reopened = try_reopen(&app, &chat, "reopen-after-restore");
+    let reopened = try_reopen(&app, chat.as_str(), "reopen-after-restore");
     assert!(
         reopened.success,
         "reopen after log restored failed: {:?}",
         reopened.error
     );
-    app.await_session(&chat, rests_well);
-    assert_eq!(app.chat_shows(&chat), before);
+    app.await_session(chat.as_str(), rests_well);
+    assert_eq!(app.chat_shows(chat.as_str()), before);
 }

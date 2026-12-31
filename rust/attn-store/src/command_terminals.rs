@@ -10,7 +10,7 @@ impl Store {
         let outpost = outpost.to_string();
         self.0
             .read(move |files| {
-                Ok(files.home().column(
+                Ok(files.home().scalar_column(
                     "SELECT s.id
  FROM sessions s LEFT JOIN session_exit_screens e ON e.session_id = s.id
  WHERE s.closed_at = '' AND s.command_terminal = 1 AND e.session_id IS NULL

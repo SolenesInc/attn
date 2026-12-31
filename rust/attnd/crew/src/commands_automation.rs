@@ -12,6 +12,7 @@ use attn_protocol::go_values::LAUNCH_DESKTOP_KIND_AUTOMATION;
 use attn_protocol::{
     AutomationCleanupResult, AutomationDeleteResult, AutomationListResult, AutomationOutputResult,
     AutomationRevertResult, AutomationRunsResult, AutomationShowResult, AutomationValidateResult,
+    SessionID,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
@@ -90,7 +91,7 @@ impl Daemon {
                 name: filled(&args.desktop_name),
                 setting: None,
             }),
-            by: caller.session,
+            by: SessionID::new(caller.session),
             ..AutomationEdit::default()
         };
         let applied = self.automation_apply(self.life.ctx(), edit).await;
@@ -172,7 +173,7 @@ impl Daemon {
             return Err(format!("automation {} does not exist", quote(&item)).into());
         }
         if !paths.is_empty() {
-            self.set_automation_paths(&ctx, id, &scope, &paths, caller.session)
+            self.set_automation_paths(&ctx, id, &scope, &paths, SessionID::new(caller.session))
                 .await?;
         }
         let kind = LAUNCH_DESKTOP_KIND_AUTOMATION;
@@ -252,7 +253,8 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let id = automation_id(args.id)?;
         let scope = self.automation_scope(&caller).await?;
-        let deleted = self.automation_delete(self.life.ctx(), &scope, id, caller.session);
+        let deleted =
+            self.automation_delete(self.life.ctx(), &scope, id, SessionID::new(caller.session));
         deleted.await.map_err(told)?;
         Then::answer(&AutomationDeleteResult { deleted: id })
     }
@@ -336,7 +338,8 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let id = automation_id(args.id)?;
         let scope = self.automation_scope(&caller).await?;
-        let reverted = self.automation_revert(self.life.ctx(), &scope, id, caller.session);
+        let reverted =
+            self.automation_revert(self.life.ctx(), &scope, id, SessionID::new(caller.session));
         let definition = reverted.await.map_err(command_refusal)?;
         let removed = definition.deleted_at.is_some();
         Then::answer(&AutomationRevertResult {

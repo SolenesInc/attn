@@ -50,7 +50,9 @@ impl Shown {
         let daemon = Daemon::scripted();
         daemon.on("rename_session", |renamed| {
             message(RenameResultMessage {
-                id: renamed["session_id"].as_str().expect("an agent").into(),
+                id: attn_protocol::SessionID::new(
+                    renamed["session_id"].as_str().expect("an agent"),
+                ),
                 success: true,
                 ..RenameResultMessage::new()
             })
@@ -58,7 +60,7 @@ impl Shown {
         let mut world = start_with(daemon, chat, |state| {
             let mut state = with_bots(state, true);
             (state.sessions.as_mut().expect("the chat")).push(Session {
-                id: HOME_SESSION.into(),
+                id: attn_protocol::SessionID::new(HOME_SESSION),
                 profile_id: "home".into(),
                 kind: attn_protocol::SessionKind::Chat,
                 ..chat_session(None)
@@ -524,7 +526,7 @@ impl Next {
                         panes: vec![DesktopPane {
                             desktop_id: desktop.into(),
                             pane_id: tile.into(),
-                            session_id: HOME_SESSION.into(),
+                            session_id: attn_protocol::SessionID::new(HOME_SESSION),
                             kind: attn_protocol::LayoutPaneKind::Chat,
                             ..DesktopPane::default()
                         }],

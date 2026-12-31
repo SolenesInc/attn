@@ -41,7 +41,7 @@ impl Daemon {
         };
         let now = rfc3339_nano(self.clock.wall());
         let session = Session {
-            id: id.into(),
+            id: attn_protocol::SessionID::new(id),
             agent,
             directory: directory.into(),
             profile_id: profile.id,

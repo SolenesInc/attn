@@ -261,7 +261,7 @@ impl Daemon {
         else {
             return Place::default();
         };
-        let Some(machine) = self.session_machine(&session.id).await else {
+        let Some(machine) = self.session_machine(session.id.as_str()).await else {
             return Place::default();
         };
         let said = |repo: &Option<String>| repo.clone().filter(|repo| !repo.is_empty());
@@ -629,7 +629,7 @@ impl Daemon {
     ) -> Result<Option<attn_protocol::Seed>> {
         let change = SeedChange {
             author: author.cloned(),
-            cause: SessionID::from(cause),
+            cause: SessionID::new(cause),
             ..SeedChange::default()
         };
         match self.write_seed_change(next, stamp.rev, &change).await {

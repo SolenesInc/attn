@@ -115,11 +115,12 @@ impl Daemon {
         ctx: CancelCtx,
         m: ApprovalRulesKeepMessage,
     ) -> Result<ApprovalRulesKeepResult, PartError> {
-        self.require_origin_runs(&ctx, &m.session_id).await?;
+        self.require_origin_runs(&ctx, m.session_id.as_str())
+            .await?;
         let Some(session) = self
             .store
             .across_profiles("reads the session to learn its profile for keeping approval rules")
-            .session(&m.session_id)
+            .session(m.session_id.as_str())
             .await
         else {
             return Err(format!("session {} is not open", m.session_id).into());
