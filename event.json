@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: working-chat wire test accepted an idle between runs",
+  "at": "2026-12-31T10:18:21.658Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52941546372",
+  "repairs": "37e2447e27"
+}
