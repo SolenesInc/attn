@@ -12,6 +12,9 @@
 //   anything else   answers "you said: <words>", then "[<n> images: <media type> <bytes> bytes, …]" when the
 //                   message came with images
 //
+// Once a turn has run, set_model is answered after the replayed line that says so, as Claude Code 2.1.358 does
+// (permissions/allow-bash-then-set-model in internal/sdkparity/corpus/recordings).
+//
 // Words sent while a turn holds wait for it, as the CLI's wait for a running tool, and attn's interrupt drops them
 // (interrupt/cancel-queued-message in internal/sdkparity/corpus/scenarios).
 
@@ -148,6 +151,13 @@ export function serve(args = process.argv.slice(2)) {
         break;
       case 'set_model':
         config.model = versionOf(request.model);
+        if (turns > 0) {
+          send({
+            type: 'user', session_id: session, parent_tool_use_id: null, isReplay: true,
+            message: { role: 'user', content: `<local-command-stdout>Set model to \`${request.model}\`</local-command-stdout>` },
+            local_command_run: { command: 'model', args: request.model },
+          });
+        }
         answer(message.request_id);
         break;
       case 'apply_flag_settings':
