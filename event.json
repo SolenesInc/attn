@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "The first message sent to an agent from a new phone board is refused",
+  "at": "2026-12-31T05:08:16.921Z",
+  "detail": "Commit a1a60f2919 (Open an empty board with one New button on the phone, s-pcsp3p). P1, checked at 9390e40a96.\n\nTrigger: tap + New in the phone Notebook, pick an agent, type a message and press Send or Return (also when Send is pressed while a first stroke's save is in flight). send() runs scratch.keep(board) before attn.run(\"agent.message\", ...). scratch.keep yields (store.put at board.luau:549 or task.wait at :543), and a resumed coroutine no longer carries the person's press tag (native/crates/rune-luau/src/input_tag.rs, task.rs), so the phone refuses with MESSAGE_NEEDS_A_PRESS (native/crates/attn-tile-mobile/src/lib.rs:280-283).\n\nEffect: the message is not sent, the developer refusal text is shown, and the blank board is saved anyway. Reproduced by a verifier in attn-tile-mobile.\n\nA fix needs: call attn.run(\"agent.message\", ...) before anything yields, for example by starting scratch.keep with task.spawn first so the save is queued, and a regression test in native/crates/attn-tile-mobile/src/board_tests.rs.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/modules/builtin/draw/board.luau",
+    "line": 2167
+  },
+  "culprit": "a1a60f29193b9b9b602451f7b93d88eab496bc5d"
+}
