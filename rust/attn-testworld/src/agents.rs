@@ -59,6 +59,8 @@ struct State {
     claude_caches: Option<i64>,
     model_answers: Vec<(String, String)>,
     headless_answers: Vec<(String, VecDeque<Value>)>,
+    hold_chat_turns: bool,
+    held_chat_turns: VecDeque<HeldChatTurn>,
     finished: bool,
     failures: Vec<String>,
 }
@@ -89,7 +91,7 @@ pub struct ChatRead {
 
 const PROMPTS: [&str; 3] = ["session/prompt", "attnx submit", "attnx submit steer"];
 
-/// A turn that a Claude in a chat took, or a model call that the daemon made. The kit answers each at once.
+/// A turn that a Claude in a chat took, or a model call that the daemon made. The kit answers each at once, unless the test holds them.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct ChatTurn {
@@ -98,8 +100,39 @@ pub struct ChatTurn {
     pub images: Vec<String>,
     /// What attn added to the system prompt of a Claude in a chat.
     pub instructions: String,
+    /// The MCP servers given to a stand-in Claude chat on initialize.
+    pub mcp_servers: Value,
     argv: Vec<String>,
     env: Vec<String>,
+}
+
+/// A Claude chat turn held at the stand-in agent until the test answers it.
+pub struct HeldChatTurn {
+    pub turn: ChatTurn,
+    reply: Arc<Watched<TurnReply>>,
+}
+
+#[derive(Default)]
+struct TurnReply {
+    answer: Option<Value>,
+    aborted: bool,
+}
+
+impl HeldChatTurn {
+    pub fn answer(self, text: &str) {
+        self.reply
+            .change(|reply| reply.answer = Some(json!({"text": text})));
+    }
+}
+
+impl Drop for HeldChatTurn {
+    fn drop(&mut self) {
+        self.reply.change(|reply| {
+            if reply.answer.is_none() {
+                reply.aborted = true;
+            }
+        });
+    }
 }
 
 impl ChatTurn {
@@ -421,9 +454,36 @@ impl Agents {
         self.state.change(last).expect("a prompt")
     }
 
+    /// Holds every Claude chat turn until the test takes it with [`Agents::next_chat_turn`] and answers it.
+    pub fn hold_chat_turns(&self) {
+        self.state.change(|state| state.hold_chat_turns = true);
+    }
+
+    pub fn next_chat_turn(&self) -> HeldChatTurn {
+        self.state.wait(
+            |state| {
+                let prompts: Vec<_> = state.chat_turns.iter().map(|t| &t.prompt).collect();
+                format!("a held chat turn; taken so far: {prompts:?}")
+            },
+            |state| state.held_chat_turns.pop_front(),
+        )
+    }
+
+    /// Ends the held turns that the test never took, so that their agents can exit. Each is a failure of the test.
+    pub fn abort_held_turns(&self) {
+        self.state.change(|state| {
+            state.finished = true;
+            for held in state.held_chat_turns.drain(..) {
+                let prompt = &held.turn.prompt;
+                let failure = format!("the test never took the chat turn {prompt:?}");
+                state.failures.push(failure);
+            }
+        });
+    }
+
     /// Waits until each agent that boots has reported its launch. No other boots after the call.
     pub fn finish_launches(&self) {
-        self.state.change(|state| state.finished = true);
+        self.abort_held_turns();
         self.state.wait(
             |state| format!("{} agents to end their launch", state.launching.len()),
             |state| state.launching.is_empty().then_some(()),
@@ -636,6 +696,35 @@ fn answer(
         }
         "headless" => {
             let turn: ChatTurn = serde_json::from_value(params).map_err(|err| err.to_string())?;
+            let held = state.change(|state| {
+                if !state.hold_chat_turns {
+                    return Ok(None);
+                }
+                if state.finished {
+                    return Err("the test has ended".to_string());
+                }
+                let reply = Arc::new(Watched::<TurnReply>::default());
+                state.chat_turns.push(turn.clone());
+                state.held_chat_turns.push_back(HeldChatTurn {
+                    turn: turn.clone(),
+                    reply: reply.clone(),
+                });
+                Ok(Some(reply))
+            })?;
+            if let Some(reply) = held {
+                return reply.wait(
+                    |_| format!("the test to answer a held chat turn: {:?}", turn.prompt),
+                    |reply| {
+                        if let Some(answer) = reply.answer.take() {
+                            Some(Ok(answer))
+                        } else if reply.aborted {
+                            Some(Err("the test ended before answering the turn".to_string()))
+                        } else {
+                            None
+                        }
+                    },
+                );
+            }
             let prompt = turn.prompt.clone();
             let reply = state.change(|state| {
                 let queued = state

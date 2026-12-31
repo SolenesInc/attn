@@ -131,44 +131,6 @@ func TestAMessageThatWantsNoAnswerWakesTheOtherBotAndSaysSo(t *testing.T) {
 	p.requireLines(p.bot, "Iris wrote")
 }
 
-func TestABotThatCannotStartReadsTheMessageOnceItDoesAndTheWriterIsToldWhy(t *testing.T) {
-	p := newRoutineWorld(t).withIris()
-	p.say(p.iris.SessionID, "What can we pay?")
-	writing := p.HeadlessTask()
-	(&botsWorker{routineWorld: p.routineWorld}).breakBot()
-	asked := p.writes(p.iris, p.bot, costQuestion, nil)
-	p.awaitRow(p.bot.SessionID, func(row chatRow) bool { return row.Tag == "end" && row.NotStarted })
-	p.settle()
-	setSetting(t, p.app, "claude_chat_executable", "")
-	writing.Answer("I asked Ledger.")
-	told := p.HeadlessTask()
-	opens := "<attn-note kind=\"bot-not-started\" bot=\"Ledger\" message=\"" + asked + "\">\nLedger could not start, so it has not read your message yet. It will read the message when it starts. Reason: "
-	if !strings.Contains(told.Prompt, opens) {
-		t.Fatalf("the writer was handed %q, want it to hold %q", told.Prompt, opens)
-	}
-	if why := p.exchange(asked).Messages[0].Error; protocol.Deref(why) == "" {
-		t.Error("the unread message has no error, want why its reader could not start")
-	}
-	told.Answer("I can't say yet.")
-	p.settle()
-	var shown []string
-	for _, row := range p.rows(p.iris.SessionID) {
-		if row.Text != "" {
-			shown = append(shown, row.Text)
-		}
-	}
-	if want := []string{"What can we pay?", "I asked Ledger.", "Asked Ledger", "I can't say yet."}; !slices.Equal(shown, want) {
-		t.Errorf("Iris's chat shows %q, want %q", shown, want)
-	}
-	p.say(p.bot.SessionID, "Are you there?")
-	p.HeadlessTask().Answer("I am.")
-	p.reads(p.iris, asked, "wanted", costQuestion).Answer(noWords)
-	p.settle()
-	if why := p.exchange(asked).Messages[0].Error; why != nil {
-		t.Errorf("the message has the error %q after its reader read it", *why)
-	}
-}
-
 // ledgerOn is the pair with Ledger on another harness than Iris, which stays on Claude.
 func ledgerOn(t *testing.T, w *world, h fakeagent.Harness) *botPair {
 	t.Helper()
@@ -297,35 +259,6 @@ func TestABotThatWasSignedOutReadsTheNextMessageOnceTheUserSignsIn(t *testing.T)
 	}
 	writing.Answer(noWords)
 	p.HeadlessTask().Answer(noWords)
-}
-
-func TestARetryOfTheBotThatDidNotStartHasItReadTheMessageOnce(t *testing.T) {
-	p := newRoutineWorld(t).withIris()
-	p.say(p.iris.SessionID, "What can we pay?")
-	writing := p.HeadlessTask()
-	(&botsWorker{routineWorld: p.routineWorld}).breakBot()
-	asked := p.writes(p.iris, p.bot, costQuestion, nil)
-	p.awaitRow(p.bot.SessionID, func(row chatRow) bool { return row.Tag == "end" && row.NotStarted })
-	p.settle()
-	setSetting(t, p.app, "claude_chat_executable", "")
-	writing.Answer("I asked Ledger.")
-	p.HeadlessTask().Answer(noWords)
-	requireTalked(t, "a retry of the bot that did not start", p.retry(p.bot.SessionID))
-	reading := p.reads(p.iris, asked, "wanted", costQuestion)
-	if copies := strings.Count(reading.Prompt, costQuestion); copies != 1 {
-		t.Errorf("the prompt has the message %d times, want once: %q", copies, reading.Prompt)
-	}
-	reading.Answer(noWords)
-	p.settle()
-	if why := p.exchange(asked).Messages[0].Error; why != nil {
-		t.Errorf("the message has the error %q after its reader read it", *why)
-	}
-	p.say(p.bot.SessionID, "Are you there?")
-	task := p.HeadlessTask()
-	if task.Prompt != "Are you there?" {
-		t.Errorf("after it read the message the bot was handed %q, want the user's words alone", task.Prompt)
-	}
-	task.Answer("I am.")
 }
 
 func TestABotWritesToAnotherOnlyWithItsOwnCommandAndOtherAgentsAsBefore(t *testing.T) {

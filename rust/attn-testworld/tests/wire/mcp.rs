@@ -32,11 +32,12 @@ pub(crate) fn mcp_endpoint(run: &attn_testworld::Run) -> (String, String) {
     (addr, auth)
 }
 
-pub(crate) fn mcp_script_response(
+pub(crate) fn mcp_tool_response(
     addr: &str,
+    path: &str,
     authorization: &str,
     tool: &str,
-    script: &str,
+    arguments: Value,
 ) -> Value {
     let body = json!({
         "jsonrpc": "2.0",
@@ -44,13 +45,13 @@ pub(crate) fn mcp_script_response(
         "method": "tools/call",
         "params": {
             "name": tool,
-            "arguments": {"script": script}
+            "arguments": arguments
         }
     })
     .to_string();
     let mut stream = TcpStream::connect(addr).unwrap();
     let req = format!(
-        "POST /mcp HTTP/1.1\r\nHost: {addr}\r\nAuthorization: {authorization}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        "POST {path} HTTP/1.1\r\nHost: {addr}\r\nAuthorization: {authorization}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
     stream.write_all(req.as_bytes()).unwrap();
@@ -65,14 +66,33 @@ pub(crate) fn mcp_script_response(
     serde_json::from_str(payload).unwrap()
 }
 
-pub(crate) fn mcp_script_call(addr: &str, authorization: &str, tool: &str, script: &str) -> String {
-    let parsed = mcp_script_response(addr, authorization, tool, script);
+pub(crate) fn mcp_tool_call(
+    addr: &str,
+    path: &str,
+    authorization: &str,
+    tool: &str,
+    arguments: Value,
+) -> String {
+    let parsed = mcp_tool_response(addr, path, authorization, tool, arguments);
     assert!(
         parsed["error"].is_null() && !parsed["result"]["isError"].as_bool().unwrap_or(false),
-        "{tool} ({script}) failed: {parsed}"
+        "{tool} failed: {parsed}"
     );
     parsed["result"]["content"][0]["text"]
         .as_str()
         .unwrap()
         .to_owned()
+}
+
+pub(crate) fn mcp_script_response(
+    addr: &str,
+    authorization: &str,
+    tool: &str,
+    script: &str,
+) -> Value {
+    mcp_tool_response(addr, "/mcp", authorization, tool, json!({"script": script}))
+}
+
+pub(crate) fn mcp_script_call(addr: &str, authorization: &str, tool: &str, script: &str) -> String {
+    mcp_tool_call(addr, "/mcp", authorization, tool, json!({"script": script}))
 }
