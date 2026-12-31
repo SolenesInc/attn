@@ -14,6 +14,7 @@ import {
   type RevisedPlan,
 } from 'attn-phone-core/plans'
 import { Effect, Schema } from 'effect'
+import { passageWords } from './CommentBar'
 import { ParsedMarkdown, plainContext, pressLink, type Block, type MarkdownContext } from './Markdown'
 import { mentionedIn, mentionsShown } from './mentions'
 import {
@@ -354,8 +355,6 @@ const Summary = (h: H, palette: ChatPalette, page: PlanRead, hidesChanges: boole
     )
 }
 
-const plainQuote = (quote: string) => quote.replace(/\s+/g, ' ').trim()
-
 const Editor = (h: H, palette: ChatPalette, plan: Planned, edit: MarkEdit) => {
   const { id } = edit
   const Kind = (kind: MarkKind) => {
@@ -390,7 +389,7 @@ const Editor = (h: H, palette: ChatPalette, plan: Planned, edit: MarkEdit) => {
       .prop('testID', 'review-quote')
       .prop('numberOfLines', 2)
       .style({ fontSize: 14, lineHeight: 19, color: palette.muted })
-      .children(plainQuote(edit.quote)),
+      .children(passageWords(edit.quote)),
     h.view
       .key('kinds')
       .style({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 })

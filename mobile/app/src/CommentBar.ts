@@ -25,7 +25,8 @@ const wordsIn = (node: Nodes): string => {
   }
 }
 
-const passageWords = (markdown: string) => wordsIn(parsedMarkdown(markdown).root).replace(/\s+/g, ' ').trim()
+export const passageWords = (markdown: string) =>
+  wordsIn(parsedMarkdown(markdown).root).replace(/\s+/g, ' ').trim()
 
 const shortText = (text: string) => {
   const line = text.replace(/\s+/g, ' ').trim()

@@ -106,7 +106,7 @@ describe('the review of a plan', () => {
         yield* w.press(nth(part, 0))
         yield* w.type(words, 'Which')
         yield* w.press(nth(mark, 0))
-        yield* w.expect(testId('review-quote')).toHaveText('# Booking the club boats')
+        yield* w.expect(testId('review-quote')).toHaveText('Booking the club boats')
         yield* w.press(role('button', 'Cancel'))
 
         yield* w.press(nth(mark, 0))
