@@ -18,7 +18,7 @@ const STATE_SOURCE_STOP_HOOK: &str = "hook_stop";
 #[methods]
 impl Daemon {
     pub async fn stop_hook_reported(self: &Arc<Self>, stop: StopMessage) {
-        let terminal = &stop.id;
+        let terminal = stop.id.as_str();
         let session = self.session_in_terminal(terminal).await;
         let monitor = self.monitor_in_terminal(terminal, &session).await;
         let own = self.session_monitor(&session);
@@ -76,7 +76,7 @@ impl Daemon {
             }),
             ..TurnEvent::default()
         };
-        let from = Reporter::Terminal(terminal.clone());
+        let from = Reporter::Terminal(stop.id.clone());
         self.turn_reported(&from, self.clock.wall(), ended).await;
         if yielded {
             let named = work.join(", ");

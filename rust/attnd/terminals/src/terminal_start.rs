@@ -70,7 +70,7 @@ impl Daemon {
             host_name: m.host_name,
             copy: m.copy,
         };
-        self.start_on_machine(&ctx, m.session, &m.terminal_id, start)
+        self.start_on_machine(&ctx, m.session, m.terminal_id.as_str(), start)
             .await?;
         Ok(Nothing {})
     }

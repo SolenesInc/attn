@@ -10,7 +10,7 @@ pub fn current_session(client: &Client) -> Result<String, String> {
         return Ok(String::new());
     }
     let session = client
-        .caller_session(&terminal)
+        .caller_session(terminal.as_str())
         .map_err(|err| err.to_string())?;
     if session.is_empty() {
         return Err(format!("terminal {terminal} is not showing a session"));

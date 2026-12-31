@@ -197,7 +197,7 @@ impl Daemon {
             None => None,
         };
         let terminal = self.primary_terminal(&session).await;
-        let monitor = self.monitor_in_terminal(&terminal, &session).await;
+        let monitor = self.monitor_in_terminal(terminal.as_str(), &session).await;
         let monitor = monitor.ok_or_else(|| format!("session {session}: no monitor runs it"))?;
         if _switching.is_some() {
             self.relearn_monitor_adapter_locked(&session).await;

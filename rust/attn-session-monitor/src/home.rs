@@ -156,7 +156,7 @@ impl Locked<'_> {
         };
         let host = &self.monitor.registry.host;
         let shown = terminals.iter();
-        let shown = shown.filter(|terminal| host.view_owner(terminal) == views.owner);
+        let shown = shown.filter(|terminal| host.view_owner(terminal.as_str()) == views.owner);
         let mut shown: Vec<TerminalID> = shown.cloned().collect();
         match shown.len() {
             0 | 1 => Shown::One(shown.pop().unwrap_or_default()),

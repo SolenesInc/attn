@@ -488,7 +488,7 @@ impl Daemon {
         let (d, on, terminal) = (self.clone(), conn.clone(), id.to_string());
         let write = |unanswered: Unanswered| async move {
             let write = TerminalWriteMessage {
-                terminal_id: terminal.clone(),
+                terminal_id: attn_protocol::TerminalID::new(&terminal),
                 data,
                 ..TerminalWriteMessage::new()
             };
@@ -689,7 +689,7 @@ impl Daemon {
     ) -> Result<(), Unsent> {
         let asked = terminal.held.lock().screens_asked;
         let ask = GetScreenSnapshotMessage {
-            id: terminal.id.clone(),
+            id: attn_protocol::TerminalID::new(&terminal.id),
             ..GetScreenSnapshotMessage::new()
         };
         let shot = self.call(&CancelCtx::background(), ask).await;

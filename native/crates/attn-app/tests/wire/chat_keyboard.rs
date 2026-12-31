@@ -43,7 +43,7 @@ fn vim_chats() -> World {
             pane_id: "e".into(),
             session_id: "sess-term".into(),
             kind: attn_protocol::LayoutPaneKind::Agent,
-            runtime_id: "rt-term".into(),
+            runtime_id: attn_protocol::TerminalID::new("rt-term"),
             ..DesktopPane::default()
         });
         state

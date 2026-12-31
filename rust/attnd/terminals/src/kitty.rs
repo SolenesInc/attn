@@ -69,7 +69,7 @@ pub fn register(f: &mut Features) {
         Daemon::get_kitty_image,
         Holds,
         within_profile(|d: &Daemon, profile, m: &GetKittyImageMessage| {
-            Box::pin(d.require_terminal_in_profile(profile, &m.id))
+            Box::pin(d.require_terminal_in_profile(profile, m.id.as_str()))
         }),
         Recovery::Served,
         Rules {
@@ -112,14 +112,15 @@ impl Daemon {
             pausepoint::at(pausepoints::KITTY_IMAGE_REQUESTED).await;
             let (terminal, asked) = (m.id.clone(), m.image_id);
             let shown = match d.call(&CancelCtx::background(), m).await {
-                Ok(image) => d.show_kitty_image(&client, &terminal, image).await,
+                Ok(image) => d.show_kitty_image(&client, terminal.as_str(), image).await,
                 Err(err) => Err(err.to_string()),
             };
             if let Err(why) = shown {
-                d.send_kitty_image_failure(&client, &terminal, asked, &why);
+                d.send_kitty_image_failure(&client, terminal.as_str(), asked, &why);
             }
         };
-        self.in_terminal_order(&from.client, &terminal, show).await;
+        self.in_terminal_order(&from.client, terminal.as_str(), show)
+            .await;
     }
 
     fn refuse_kitty_image(
@@ -128,7 +129,7 @@ impl Daemon {
         m: &GetKittyImageMessage,
         refusal: &Refusal,
     ) {
-        self.send_kitty_image_failure(client, &m.id, m.image_id, refusal.reason());
+        self.send_kitty_image_failure(client, m.id.as_str(), m.image_id, refusal.reason());
     }
 
     fn send_kitty_image_failure(
@@ -140,7 +141,7 @@ impl Daemon {
     ) {
         let failure = KittyImageResultMessage {
             event: "kitty_image_result".into(),
-            id: terminal.into(),
+            id: attn_protocol::TerminalID::new(terminal),
             image_id: image,
             error: Some(format!("kitty image {image}: {why}")),
             ..KittyImageResultMessage::default()
@@ -175,7 +176,7 @@ impl Daemon {
         }
         let result = KittyImageResultMessage {
             event: "kitty_image_result".into(),
-            id: terminal.into(),
+            id: attn_protocol::TerminalID::new(terminal),
             image_id: image.id.into(),
             success: true,
             generation: Some(image.generation as i64),

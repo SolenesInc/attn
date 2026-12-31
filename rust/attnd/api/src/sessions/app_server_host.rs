@@ -576,7 +576,7 @@ impl HostSessions for AdapterHost {
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             let stop = StopMessage {
-                id: terminal.into(),
+                id: TerminalID::new(terminal),
                 transcript_path: transcript_path.into(),
                 background_tasks: Some(running),
                 scheduled_work: Some(scheduled),
@@ -693,7 +693,7 @@ impl HostTerminals for AdapterHost {
             let d = self.d();
             let login_shell_env = d.launch_env(ctx).await?;
             let agent = match spec.agent.is_empty() {
-                true => spec.id.clone(),
+                true => spec.id.as_str().to_owned(),
                 false => spec.agent,
             };
             static CALLERS: OnceLock<Vec<CallerEnv>> = OnceLock::new();
@@ -703,7 +703,7 @@ impl HostTerminals for AdapterHost {
             let mut agent_env: Vec<String> = unset.map(|key| format!("{key}=")).collect();
             agent_env.extend(spec.env);
             let options = SpawnOptions {
-                id: spec.id,
+                id: spec.id.into_inner(),
                 agent,
                 label: spec.label,
                 cols: 80,

@@ -1,7 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
 use attn_protocol::{
-    ChatSignInPlace, SessionPlacement, SpawnSessionMessage, TerminalBinding, UnregisterMessage,
+    ChatSignInPlace, SessionPlacement, SpawnSessionMessage, TerminalBinding, TerminalID,
+    UnregisterMessage,
 };
 use attn_ui::Tokens;
 use rune::{El, Tx, col};
@@ -68,8 +69,8 @@ pub(crate) struct Shells {
     starting: HashMap<Owner, Spawn>,
     closed: HashSet<String>,
     closed_starting: HashSet<String>,
-    heard: HashMap<String, u64>,
-    drawing: Vec<String>,
+    heard: HashMap<TerminalID, u64>,
+    drawing: Vec<TerminalID>,
 }
 
 enum Spawn {
@@ -147,13 +148,11 @@ pub(crate) fn drawn_terminals<'f>(
     if state.window.tile.is_some() {
         return Vec::new();
     }
-    let shown: Vec<String> = (attached(state).iter())
-        .map(|b| b.terminal_id.clone())
-        .collect();
+    let shown: Vec<&TerminalID> = (attached(state).iter()).map(|b| &b.terminal_id).collect();
     (facts.held_terminals.iter())
-        .filter(|b| shown.contains(&b.terminal_id))
+        .filter(|b| shown.contains(&&b.terminal_id))
         .map(|b| crate::terminal::Drawn {
-            runtime: &b.terminal_id,
+            runtime: b.terminal_id.as_str(),
             session: &b.session_id,
             kind: "shell",
         })
@@ -164,7 +163,7 @@ pub(crate) fn keys_terminal(state: &State) -> Option<String> {
     let keys = state.window.ephemeral.focus.held_shell()?;
     (on_screen(state).into_iter())
         .find(|b| Owner::of(&state.facts, b).as_ref() == Some(keys))
-        .map(|b| b.terminal_id.clone())
+        .map(|b| b.terminal_id.as_str().to_owned())
 }
 
 pub(crate) fn holds_keys(state: &State, owner: &Owner) -> bool {
@@ -330,7 +329,7 @@ pub(crate) fn close(state: &mut State, which: impl Fn(&Owner) -> bool, tx: &mut 
 }
 
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
-    let bound: Vec<(String, String)> = (state.facts.held_terminals.iter())
+    let bound: Vec<(String, TerminalID)> = (state.facts.held_terminals.iter())
         .filter(|b| Owner::holds(b))
         .map(|b| (b.session_id.clone(), b.terminal_id.clone()))
         .collect();
@@ -361,10 +360,10 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
             shells(state).closed.remove(&session);
         }
     }
-    let drawing: Vec<(String, Option<Owner>)> = (attached(state).iter())
+    let drawing: Vec<(TerminalID, Option<Owner>)> = (attached(state).iter())
         .map(|b| (b.terminal_id.clone(), Owner::of(&state.facts, b)))
         .collect();
-    let terminals: Vec<String> = drawing.iter().map(|(t, _)| t.clone()).collect();
+    let terminals: Vec<TerminalID> = drawing.iter().map(|(t, _)| t.clone()).collect();
     if shells(state).drawing != terminals {
         shells(state).drawing = terminals;
         crate::follow_terminals(state, tx);
@@ -372,7 +371,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
     }
     let mut finished = Vec::new();
     for (terminal, owner) in drawing {
-        let Some((block, exit)) = state.terminals.last_exit(&terminal) else {
+        let Some((block, exit)) = state.terminals.last_exit(terminal.as_str()) else {
             continue;
         };
         if shells(state).heard.insert(terminal, block) != Some(block) {
@@ -413,7 +412,7 @@ pub(crate) fn hand_back(state: &mut State, tx: &mut Tx) -> bool {
 }
 
 pub(crate) fn last_exit(state: &State, binding: &TerminalBinding) -> Option<Option<i32>> {
-    (state.terminals.last_exit(&binding.terminal_id)).map(|(_, exit)| exit)
+    (state.terminals.last_exit(binding.terminal_id.as_str())).map(|(_, exit)| exit)
 }
 
 pub(crate) fn terminal(
@@ -425,7 +424,7 @@ pub(crate) fn terminal(
 ) -> El {
     crate::desktop::ask_terminal(
         state,
-        (&binding.terminal_id, &binding.session_id),
+        (binding.terminal_id.as_str(), &binding.session_id),
         holds_keys(state, owner),
         scale,
         t,

@@ -316,7 +316,7 @@ impl Daemon {
         let mut started = None;
         if options.agent != SHELL {
             let asked = LaunchRequest {
-                terminal: options.id.clone(),
+                terminal: attn_protocol::TerminalID::new(&options.id),
                 lifetime: Some(previous),
                 conversation: options.resume_session_id.clone(),
                 picker: options.resume_picker,
@@ -334,7 +334,7 @@ impl Daemon {
         let restart = TerminalRestartMessage {
             host_name,
             session_id: id.into(),
-            terminal_id: options.id.clone(),
+            terminal_id: attn_protocol::TerminalID::new(&options.id),
             launch: serde_json::to_string(&options)?,
             agent: agent.map(serde_json::to_string).transpose()?,
             ..TerminalRestartMessage::default()
@@ -375,7 +375,7 @@ impl Daemon {
         terminal: &str,
     ) -> Result<TerminalLaunchResult, Error> {
         let asked = TerminalLaunchMessage {
-            terminal_id: terminal.into(),
+            terminal_id: attn_protocol::TerminalID::new(terminal),
             ..TerminalLaunchMessage::default()
         };
         self.call(&CancelCtx::background(), asked).await
@@ -419,7 +419,7 @@ impl Daemon {
     async fn reload_options(self: &Arc<Self>, session: &Session) -> Result<SpawnOptions, Error> {
         let id = &*session.id;
         let terminal = self.primary_terminal(id).await;
-        let recorded = self.terminal_launch(&terminal).await?;
+        let recorded = self.terminal_launch(terminal.as_str()).await?;
         let unrecorded = if recorded.unrecordable.unwrap_or_default() {
             "backend does not record launch params".to_string()
         } else if !self.terminal_carries_launch(id).await {
@@ -431,7 +431,7 @@ impl Daemon {
                 .map_err(|err| format!("decode launch params: {err}"))?;
             let params = self.with_intended_route(id, params).await?;
             return self
-                .reload_options_from(session, terminal, &recorded, params)
+                .reload_options_from(session, terminal.into_inner(), &recorded, params)
                 .await;
         } else {
             deref(&recorded.unrecorded).to_string()
@@ -451,7 +451,7 @@ impl Daemon {
             unattended_launch: intent.unattended_launch,
             ..SessionLaunchParams::default()
         };
-        self.reload_options_from(session, terminal, &recorded, params)
+        self.reload_options_from(session, terminal.into_inner(), &recorded, params)
             .await
     }
 

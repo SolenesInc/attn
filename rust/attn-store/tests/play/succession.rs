@@ -42,7 +42,9 @@ fn given_succession(of: Fields) -> Succession {
         },
         keep_from: of.flag("keep_from"),
         keep_to: of.flag("keep_to"),
-        live: live.map(|(terminal, _)| terminal).collect(),
+        live: live
+            .map(|(terminal, _)| attn_protocol::TerminalID::new(terminal))
+            .collect(),
         member: of.text("member"),
         agent_tools: of.0["agent_tools"].as_bool(),
     }
@@ -69,7 +71,7 @@ fn outcome(of: SuccessionOutcome) -> Value {
 
 fn given_view(of: Fields) -> TerminalView {
     TerminalView {
-        terminal_id: of.text("terminal_id"),
+        terminal_id: attn_protocol::TerminalID::new(of.text("terminal_id")),
         link: of.text("link"),
         profile_id: of.text("profile_id"),
     }
@@ -81,7 +83,7 @@ fn view(of: TerminalView) -> Value {
 
 fn given_command(of: Fields) -> TerminalOpenCommand {
     TerminalOpenCommand {
-        terminal: of.text("terminal"),
+        terminal: attn_protocol::TerminalID::new(of.text("terminal")),
         opener: of.text("opener"),
         command: of.text("command"),
         submitting: false,

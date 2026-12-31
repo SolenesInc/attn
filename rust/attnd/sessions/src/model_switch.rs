@@ -19,7 +19,7 @@ pub fn register(f: &mut Features) {
     f.commands.socket(
         Daemon::hook_model_switched,
         within_profile(|d: &Daemon, profile, m: &HookModelSwitchedMessage| {
-            Box::pin(d.require_terminal_in_profile(profile, &m.id))
+            Box::pin(d.require_terminal_in_profile(profile, m.id.as_str()))
         }),
         Recovery::Served,
     );
@@ -46,7 +46,7 @@ impl Daemon {
         if model.is_empty() {
             return Err("missing model".into());
         }
-        let id = self.session_in_terminal(&m.id).await;
+        let id = self.session_in_terminal(m.id.as_str()).await;
         let facts = vec![Event::new(SESSION_LAUNCH_CHANGED, &id)];
         let model = LaunchModel::recorded(model);
         if self.store.set_terminal_model(&id, model, facts).await? {

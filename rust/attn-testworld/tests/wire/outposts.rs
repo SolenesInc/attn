@@ -357,13 +357,13 @@ fn an_outpost_agent_keeps_waiting_input_and_turn_dismissal_after_outpost_reboot(
         let shop = outpost.path("shop");
         outpost.set_codex_folder_trust(&shop, "trusted");
 
-        let mut before: Vec<(String, String, Session, bool)> = Vec::new();
+        let mut before: Vec<(String, attn_protocol::TerminalID, Session, bool)> = Vec::new();
         for dismissed in [false, true] {
             let id = home.spawn(&app, harness, &shop, |spawn| {
                 spawn.host = Some(paired.id.clone());
             });
             let terminal = app.terminal(&id);
-            let run = outpost.launched_in(&terminal);
+            let run = outpost.launched_in(terminal.as_str());
             app.type_line(&id, "should we deploy now?");
             run.prompted();
             run.reply("Deploy to staging or prod? <!-- attn:state=waiting_input -->");
@@ -395,7 +395,7 @@ fn an_outpost_agent_keeps_waiting_input_and_turn_dismissal_after_outpost_reboot(
         for (id, terminal, want, dismissed) in &before {
             let recoverable =
                 after.await_session(id, |s| s.state == attn_protocol::SessionState::Recoverable);
-            let run = outpost.launched_in(terminal);
+            let run = outpost.launched_in(terminal.as_str());
             let settled = after.await_session(id, |s| {
                 (s.state == attn_protocol::SessionState::WaitingInput
                     || s.state == attn_protocol::SessionState::Idle)

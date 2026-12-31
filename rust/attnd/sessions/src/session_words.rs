@@ -69,6 +69,6 @@ impl Daemon {
     /// The terminal that shows the conversation of a caller in a harness's server.
     pub async fn view_of_caller(&self, caller: &str) -> Option<String> {
         let resolved = self.resolve_caller(caller).await?;
-        (!resolved.view.is_empty()).then_some(resolved.view)
+        (!resolved.view.is_empty()).then(|| resolved.view.into_inner())
     }
 }

@@ -462,7 +462,7 @@ pub(super) fn desktop_on(tree: Value, revision: i64, active: &str) -> Desktop {
         panes: vec![DesktopPane {
             desktop_id: DESKTOP.into(),
             pane_id: "a".into(),
-            runtime_id: "r-a".into(),
+            runtime_id: attn_protocol::TerminalID::new("r-a"),
             session_id: "s-a".into(),
             kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()
@@ -1611,7 +1611,7 @@ fn each_desktops_browser_tile_shows_its_own_page_and_goes_where_its_own_address_
                 panes: vec![DesktopPane {
                     desktop_id: OTHER.into(),
                     pane_id: "b".into(),
-                    runtime_id: "r-b".into(),
+                    runtime_id: attn_protocol::TerminalID::new("r-b"),
                     session_id: "s-a".into(),
                     kind: attn_protocol::LayoutPaneKind::Agent,
                     ..DesktopPane::default()
@@ -2568,7 +2568,7 @@ fn two_desktops(first: Value, second: Vec<Value>) -> Vec<Desktop> {
         panes: vec![DesktopPane {
             desktop_id: SECOND_DESKTOP.into(),
             pane_id: "a".into(),
-            runtime_id: "r-b".into(),
+            runtime_id: attn_protocol::TerminalID::new("r-b"),
             session_id: "s-b".into(),
             kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()

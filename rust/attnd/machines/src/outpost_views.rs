@@ -70,7 +70,7 @@ impl Daemon {
             return Err("monitor view was not applied".into());
         }
         if !proposed.terminal.is_empty() {
-            let shown = self.terminals.showing(&proposed.terminal);
+            let shown = self.terminals.showing(proposed.terminal.as_str());
             let shown = shown.unwrap_or_default();
             let held = self
                 .store
@@ -202,7 +202,7 @@ impl Daemon {
             let shown = self.terminals.of(&id);
             let running = match shown.is_empty() {
                 true => live.contains(terminal),
-                false => shown.iter().any(|shown| live.contains(shown)),
+                false => shown.iter().any(|shown| live.contains(shown.as_str())),
             };
             if !running && *terminal != chat_anchor(&id) && view.record.exit.is_none() {
                 continue;

@@ -158,7 +158,7 @@ fn a_restored_snapshot_keeps_its_history_and_keys_follow_the_modes_set_after_it(
         .into_bytes();
     daemon.on("attach_session", move |request| {
         message(AttachResultMessage {
-            id: request["id"].as_str().unwrap().into(),
+            id: attn_protocol::TerminalID::new(request["id"].as_str().unwrap()),
             last_seq: Some(10),
             snapshot: Some(snapshot_of(&history, SNAPSHOT_FORMAT)),
             ..attached()

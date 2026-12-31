@@ -381,7 +381,7 @@ fn an_agents_press_leaves_the_person_the_keyboard_and_its_next_key_reaches_the_r
     let mut state = drawing_state(None);
     let desktop = &mut state.desktops.as_mut().unwrap()[0];
     desktop.active_pane_id = "p0".into();
-    desktop.panes[0].runtime_id = "r-p0".into();
+    desktop.panes[0].runtime_id = attn_protocol::TerminalID::new("r-p0");
     let mut world = drawn_by(ASKS_FOR_THE_KEYBOARD, state);
     let typed = |world: &mut World, when: &str| {
         let before = world.daemon.sent_of("pty_input").len();

@@ -114,7 +114,11 @@ pub trait MachinesInterface {
         rows: Vec<CopyRow>,
     ) -> Result<(), String>;
     async fn copied_session(&self, session: &str) -> bool;
-    async fn running_session_terminals(&self, session: &str, removed: &[String]) -> Vec<String>;
+    async fn running_session_terminals(
+        &self,
+        session: &str,
+        removed: &[String],
+    ) -> Vec<attn_protocol::TerminalID>;
     async fn reconnect_outpost_on_home_build(
         self: &Arc<Self>,
         ctx: &CancelCtx,

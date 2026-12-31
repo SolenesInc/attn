@@ -455,7 +455,7 @@ fn beside_an_active_terminal() -> World {
     let other = DesktopPane {
         desktop_id: "work/desktop_1".into(),
         pane_id: "a".into(),
-        runtime_id: "r1".into(),
+        runtime_id: attn_protocol::TerminalID::new("r1"),
         session_id: OTHER.into(),
         kind: attn_protocol::LayoutPaneKind::Agent,
         ..DesktopPane::default()

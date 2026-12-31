@@ -37,7 +37,12 @@ impl ClaudeMod {
         host.logf(&format!("claude mod: terminal {terminal} reported its turn's end: running_tasks={} session_crons={crons}", running.len()));
         let sessions = host.sessions();
         sessions
-            .stop_hook_reported(terminal, &end.transcript_path, running, crons as i64)
+            .stop_hook_reported(
+                terminal.as_str(),
+                &end.transcript_path,
+                running,
+                crons as i64,
+            )
             .await;
         Ok(status(StatusCode::NO_CONTENT))
     }

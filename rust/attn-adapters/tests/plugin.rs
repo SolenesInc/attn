@@ -142,7 +142,7 @@ fn request(case: &Case) -> LaunchRequest {
         _ => Reason::Start,
     };
     LaunchRequest {
-        terminal: "t-1".into(),
+        terminal: attn_harness::harness::TerminalID::new("t-1"),
         lifecycle: "run-1".into(),
         owner: case.owner.clone(),
         conversation: text(0, " c-1 "),
@@ -177,7 +177,7 @@ fn request(case: &Case) -> LaunchRequest {
 fn session(case: &Case) -> SessionFacts {
     let on = |bit: u32| case.on & (1 << bit) != 0;
     SessionFacts {
-        terminal: "t-1".into(),
+        terminal: attn_harness::harness::TerminalID::new("t-1"),
         run: if on(7) && on(0) { "" } else { "run-1" }.into(),
         run_owner: case.owner.clone(),
         route: match on(1) {
@@ -217,7 +217,7 @@ fn run_end(case: &Case) -> RunEnd {
     ];
     RunEnd {
         session: "s-1".into(),
-        terminal: "t-1".into(),
+        terminal: attn_harness::harness::TerminalID::new("t-1"),
         owner: case.owner.clone(),
         run: "run-1".into(),
         reason: reasons[case.on as usize >> 3],

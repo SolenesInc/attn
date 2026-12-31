@@ -37,7 +37,7 @@ pub struct Succession {
     /// Leaves a successor that is there as it is.
     pub keep_to: bool,
     /// The terminals that run. The successor lets go of its others.
-    pub live: HashSet<String>,
+    pub live: HashSet<attn_protocol::TerminalID>,
     /// The crew member whose day goes on in the successor, or empty for none.
     pub member: String,
     /// Whether the successor started with attn's tools, where that is known.
@@ -205,10 +205,17 @@ fn take_over(tx: &Connection, succession: &Succession, at: &str) -> Result<()> {
     Ok(())
 }
 
-fn unbind_dead_terminals(tx: &Connection, session: &str, live: &HashSet<String>) -> Result<()> {
+fn unbind_dead_terminals(
+    tx: &Connection,
+    session: &str,
+    live: &HashSet<attn_protocol::TerminalID>,
+) -> Result<()> {
     let query = "SELECT terminal_id FROM terminal_bindings WHERE session_id = ?";
     let bound: Vec<String> = tx.column(query, [session])?;
-    for terminal in bound.iter().filter(|terminal| !live.contains(*terminal)) {
+    for terminal in bound
+        .iter()
+        .filter(|terminal| !live.contains(terminal.as_str()))
+    {
         tx.exec(
             "DELETE FROM terminal_bindings WHERE terminal_id = ?",
             [terminal],

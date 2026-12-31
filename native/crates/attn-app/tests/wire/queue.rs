@@ -474,7 +474,7 @@ fn four_roles() -> InitialStateMessage {
     ]));
     for desktop in message.desktops.as_mut().unwrap() {
         for pane in &mut desktop.panes {
-            pane.runtime_id = format!("rt-{}", pane.session_id);
+            pane.runtime_id = attn_protocol::TerminalID::new(format!("rt-{}", pane.session_id));
         }
     }
     message
@@ -674,7 +674,7 @@ fn the_focus_terminal_key_takes_the_keys_from_the_agent_filter_back_to_the_agent
     ]));
     for desktop in message.desktops.as_mut().unwrap() {
         for pane in &mut desktop.panes {
-            pane.runtime_id = format!("rt-{}", pane.session_id);
+            pane.runtime_id = attn_protocol::TerminalID::new(format!("rt-{}", pane.session_id));
         }
     }
     let mut world = World::start(Daemon::scripted().state(message));
@@ -1436,7 +1436,7 @@ fn the_close_key_on_the_agent_on_screen_opens_the_next_turn_and_gives_it_the_key
     let mut arrangement = one_desktop(vec![c, b]);
     let desktop = &mut arrangement.desktops.as_mut().expect("the desktop")[0];
     for pane in &mut desktop.panes {
-        pane.runtime_id = format!("r-{}", pane.session_id);
+        pane.runtime_id = attn_protocol::TerminalID::new(format!("r-{}", pane.session_id));
     }
     desktop.active_pane_id = "p1".into();
     world.daemon.emit(ProfileArrangementChangedMessage {
@@ -1588,7 +1588,7 @@ fn opening_an_agent_from_its_row_hands_the_keyboard_to_its_terminal() {
         let mut message = queue(one_desktop(vec![turn("a", 60), turn("b", 30)]));
         let desktops = message.desktops.as_mut().expect("one desktop");
         for pane in desktops.iter_mut().flat_map(|d| &mut d.panes) {
-            pane.runtime_id = format!("r-{}", pane.session_id);
+            pane.runtime_id = attn_protocol::TerminalID::new(format!("r-{}", pane.session_id));
         }
         desktops[0].active_pane_id = active.into();
         message
@@ -1628,7 +1628,7 @@ fn a_show_the_daemon_refuses_says_why_and_leaves_the_window_where_it_was() {
         let mut message = queue(one_desktop(vec![turn("a", 60), turn("b", 30)]));
         let desktops = message.desktops.as_mut().expect("one desktop");
         for pane in desktops.iter_mut().flat_map(|d| &mut d.panes) {
-            pane.runtime_id = format!("r-{}", pane.session_id);
+            pane.runtime_id = attn_protocol::TerminalID::new(format!("r-{}", pane.session_id));
         }
         desktops[0].active_pane_id = active.into();
         message
@@ -1822,7 +1822,7 @@ fn a_hidden_agent_chosen_from_the_queue_takes_the_keyboard_once_its_tile_lands()
         .iter()
         .enumerate()
         .map(|(i, s)| DesktopPane {
-            runtime_id: format!("rt-{}", s.id),
+            runtime_id: attn_protocol::TerminalID::new(format!("rt-{}", s.id)),
             ..pane("d1", &format!("p{i}"), &s.id)
         })
         .collect();

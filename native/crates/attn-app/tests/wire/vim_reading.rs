@@ -43,7 +43,7 @@ fn desktop(id: &str, slot: i64, active: &str) -> Desktop {
         panes: vec![DesktopPane {
             desktop_id: id.into(),
             pane_id: "a".into(),
-            runtime_id: "r-a".into(),
+            runtime_id: attn_protocol::TerminalID::new("r-a"),
             session_id: "s-a".into(),
             kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()
@@ -317,7 +317,7 @@ fn slash_finds_in_the_document_and_n_and_shift_n_step_through_the_matches_wrappi
 fn a_desktop_whose_active_tile_is_a_document_takes_vim_keys_as_soon_as_it_shows() {
     let mut world = start(true, "a");
     let mut away = desktop(AWAY, 2, "m");
-    away.panes[0].runtime_id = "r-b".into();
+    away.panes[0].runtime_id = attn_protocol::TerminalID::new("r-b");
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: profile(AWAY),
         desktops: vec![desktop(DESKTOP, 1, "a"), away],

@@ -188,7 +188,7 @@ fn a_block_stays_on_its_text_when_the_daemon_makes_the_screen_shorter() {
     let (cols, _) = world.terminal_size("r1");
 
     world.daemon.emit(PtyResizedMessage {
-        id: "r1".into(),
+        id: attn_protocol::TerminalID::new("r1"),
         cols: i64::from(cols) + 20,
         rows: 12,
         ..PtyResizedMessage::new()

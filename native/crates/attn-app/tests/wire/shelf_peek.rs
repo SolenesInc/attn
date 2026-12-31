@@ -21,7 +21,7 @@ fn agent(desktop: &str, id: &str) -> DesktopPane {
     DesktopPane {
         desktop_id: desktop.into(),
         pane_id: id.into(),
-        runtime_id: format!("r-{id}"),
+        runtime_id: attn_protocol::TerminalID::new(format!("r-{id}")),
         session_id: format!("s-{id}"),
         title: format!("Agent {id}"),
         kind: attn_protocol::LayoutPaneKind::Agent,
@@ -137,7 +137,7 @@ fn confirm_input(daemon: &Daemon, confirm: impl Fn(&str) -> Result<(), String> +
         let probe = request["probe_id"].as_str()?;
         let answer = confirm(request["data"].as_str().unwrap());
         Some(attn_testkit::message(PtyInputProbeResultMessage {
-            id: request["id"].as_str().unwrap().into(),
+            id: attn_protocol::TerminalID::new(request["id"].as_str().unwrap()),
             probe_id: probe.into(),
             success: answer.is_ok(),
             error: answer.err(),
@@ -151,7 +151,7 @@ fn answer(world: &mut World, input: &Request, error: Option<&str>) {
     world.daemon.reply_to(
         input,
         PtyInputProbeResultMessage {
-            id: input["id"].as_str().unwrap().into(),
+            id: attn_protocol::TerminalID::new(input["id"].as_str().unwrap()),
             probe_id: input["probe_id"].as_str().unwrap().into(),
             success: error.is_none(),
             error: error.map(str::to_owned),
@@ -415,7 +415,7 @@ fn reply_whose_return_fails(world: &mut World, reason: &str, stop_first: bool) {
         let probe = request["probe_id"].as_str()?;
         (request["data"] != "\r").then(|| {
             attn_testkit::message(PtyInputProbeResultMessage {
-                id: request["id"].as_str().unwrap().into(),
+                id: attn_protocol::TerminalID::new(request["id"].as_str().unwrap()),
                 probe_id: probe.into(),
                 success: true,
                 ..PtyInputProbeResultMessage::new()

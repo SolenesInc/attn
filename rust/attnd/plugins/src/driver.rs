@@ -238,7 +238,7 @@ impl Daemon {
         for run in self.store.agent_driver_runs(plugin).await {
             let is_json = gojson::parse::<serde::de::IgnoredAny>(run.metadata.as_bytes()).is_ok();
             runs.push(ActiveRun {
-                session_id: self.primary_terminal(&run.session_id).await,
+                session_id: self.primary_terminal(&run.session_id).await.into_inner(),
                 run_id: run.run_id,
                 metadata: RawJson::new(if is_json { run.metadata } else { String::new() }),
                 seq: run.seq,

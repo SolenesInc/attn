@@ -91,7 +91,7 @@ pub fn current_session(run: &Run<'_>) -> Result<SessionLookup, SendError> {
         return Ok(SessionLookup::Found(String::new()));
     }
     let mut message = CallerSessionMessage::new();
-    message.caller_id = Some(run.terminal.clone());
+    message.caller_id = Some(attn_protocol::TerminalID::new(&run.terminal));
     let session = client(run)
         .call(&message)?
         .optional_string("caller_session_id");

@@ -300,7 +300,7 @@ fn agent_pane(desktop: &str, pane: &str, session: &str) -> DesktopPane {
     DesktopPane {
         desktop_id: desktop.into(),
         pane_id: pane.into(),
-        runtime_id: format!("r-{pane}"),
+        runtime_id: attn_protocol::TerminalID::new(format!("r-{pane}")),
         session_id: session.into(),
         title: format!("Agent {pane}"),
         kind: attn_protocol::LayoutPaneKind::Agent,
@@ -3532,7 +3532,7 @@ fn home_refused_build(dark: bool) {
         move_check: None,
         chat_sign_in: None,
         session_id: "here".into(),
-        terminal_id: "rl".into(),
+        terminal_id: attn_protocol::TerminalID::new("rl"),
     }]);
     let machine = Daemon::of_this_machine(&home).state(initial);
     let dir = tempfile::tempdir().expect("a folder for the app's data");
@@ -8619,7 +8619,7 @@ fn asks_panel_tabs(dark: bool, many: bool) {
         move_check: None,
         chat_sign_in: None,
         session_id: "shell-shop".into(),
-        terminal_id: "rt-shop".into(),
+        terminal_id: attn_protocol::TerminalID::new("rt-shop"),
     }]);
     let mut world = start(scripted().state(state));
     press(&mut world, Action::DockAsks);
@@ -8726,14 +8726,14 @@ fn asks_panel_column(dark: bool) {
             move_check: None,
             chat_sign_in: None,
             session_id: "shell-shop".into(),
-            terminal_id: "rt-shop".into(),
+            terminal_id: attn_protocol::TerminalID::new("rt-shop"),
         },
         TerminalBinding {
             ask_id: Some("a-shop".into()),
             move_check: None,
             chat_sign_in: None,
             session_id: "shell-sandbox".into(),
-            terminal_id: "rt-sandbox".into(),
+            terminal_id: attn_protocol::TerminalID::new("rt-sandbox"),
         },
     ]);
     let daemon = scripted().state(state);
@@ -13570,7 +13570,7 @@ fn setup_answers(daemon: &Daemon, step: &'static str) {
     daemon.answer_in_turn("chat_install", [attn_testkit::Answer::Hold]);
     daemon.on("attach_session", |r: &Request| {
         message(attn_protocol::AttachResultMessage {
-            id: r["id"].as_str().unwrap_or_default().into(),
+            id: attn_protocol::TerminalID::new(r["id"].as_str().unwrap_or_default()),
             success: true,
             running: Some(true),
             ..attn_protocol::AttachResultMessage::new()
@@ -13601,7 +13601,7 @@ fn sign_in_shell(world: &mut World, after: &str) {
                     agent: "opencode".into(),
                 }),
                 session_id: "sess-sign-in".into(),
-                terminal_id: "rt-sign".into(),
+                terminal_id: attn_protocol::TerminalID::new("rt-sign"),
             }],
             ..attn_protocol::TerminalBindingsUpdatedMessage::new()
         });

@@ -52,11 +52,11 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
         })
         .cloned()
         .collect();
-    let runtime_ids: BTreeSet<String> = capture
+    let runtime_ids: BTreeSet<attn_protocol::TerminalID> = capture
         .panes
         .iter()
-        .map(|p| p.runtime_id.clone())
-        .filter(|id| !id.is_empty())
+        .filter(|p| !p.runtime_id.is_empty())
+        .map(|p| attn_protocol::TerminalID::new(&p.runtime_id))
         .collect();
     state.window.diagnostic_report = Some(Draft {
         capture,

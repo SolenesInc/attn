@@ -8,7 +8,7 @@ use attn_client::{
 };
 use attn_protocol::{
     AttachPolicy, AttachResultMessage, AttachSessionMessage, DetachSessionMessage, PtyInputMessage,
-    PtyResizeMessage, SetTerminalThemeMessage, TerminalFocusMessage,
+    PtyResizeMessage, SetTerminalThemeMessage, TerminalFocusMessage, TerminalID,
     TerminalPointerActivityMessage,
 };
 use attn_term::attach::{self, Attached, Chunk, Output, Policy, Snapshot, Stream};
@@ -185,14 +185,14 @@ fn terminal_of(event: &TerminalEvent) -> Option<&str> {
     match event {
         TerminalEvent::Frame(Frame::PtyOutput { terminal, .. })
         | TerminalEvent::Frame(Frame::KittyImage { terminal, .. }) => Some(terminal),
-        TerminalEvent::Attached(result) => Some(&result.id),
-        TerminalEvent::Resized(resized) => Some(&resized.id),
-        TerminalEvent::Placements(described) => Some(&described.id),
-        TerminalEvent::ImageResult(result) => Some(&result.id),
-        TerminalEvent::Snapshot(result) => Some(&result.id),
-        TerminalEvent::Desync(desync) => Some(&desync.id),
-        TerminalEvent::Respawned(respawned) => Some(&respawned.id),
-        TerminalEvent::Exited(exited) => Some(&exited.id),
+        TerminalEvent::Attached(result) => Some(result.id.as_str()),
+        TerminalEvent::Resized(resized) => Some(resized.id.as_str()),
+        TerminalEvent::Placements(described) => Some(described.id.as_str()),
+        TerminalEvent::ImageResult(result) => Some(result.id.as_str()),
+        TerminalEvent::Snapshot(result) => Some(result.id.as_str()),
+        TerminalEvent::Desync(desync) => Some(desync.id.as_str()),
+        TerminalEvent::Respawned(respawned) => Some(respawned.id.as_str()),
+        TerminalEvent::Exited(exited) => Some(exited.id.as_str()),
         TerminalEvent::MessagesChanged(_) => None,
     }
 }
@@ -245,13 +245,13 @@ impl HeldInput {
 #[derive(Default)]
 pub struct Terminals {
     pub(crate) inbox: TerminalInbox,
-    panes: HashMap<String, Term>,
-    hidden: HashMap<String, Hidden>,
-    snapshots: HashMap<String, snapshots::Snapshot>,
+    panes: HashMap<TerminalID, Term>,
+    hidden: HashMap<TerminalID, Hidden>,
+    snapshots: HashMap<TerminalID, snapshots::Snapshot>,
     pub(crate) links: Links,
     daemon_instance: String,
     machine_instance: String,
-    focused: Option<String>,
+    focused: Option<TerminalID>,
     metrics: Option<Metrics>,
     theme: TerminalColors,
     undrawn: bool,
@@ -518,7 +518,7 @@ impl Terminals {
         self.follow_connection(facts);
         self.undrawn = true;
         let machines = crate::machine::Machines::of(facts);
-        let drawn: Vec<(String, Option<String>, bool, links::Place, Reach, bool)> = drawn
+        let drawn: Vec<(TerminalID, Option<String>, bool, links::Place, Reach, bool)> = drawn
             .iter()
             .filter(|terminal| !terminal.runtime.is_empty())
             .map(|terminal| {
@@ -543,7 +543,7 @@ impl Terminals {
                     }
                 };
                 (
-                    terminal.runtime.to_owned(),
+                    TerminalID::new(terminal.runtime),
                     agent,
                     recoverable,
                     place,
@@ -552,7 +552,7 @@ impl Terminals {
                 )
             })
             .collect();
-        let gone: Vec<String> = self
+        let gone: Vec<TerminalID> = self
             .panes
             .keys()
             .filter(|id| !drawn.iter().any(|(drawn, ..)| drawn == *id))
@@ -560,14 +560,14 @@ impl Terminals {
             .collect();
         for id in gone {
             let mut term = self.panes.remove(&id).expect("listed above");
-            self.finds.remove(&id);
-            self.filters.remove(&id);
-            self.images.forget(&id);
-            self.latency.forget(&id);
-            self.trace.lock().unwrap().forget(&id);
+            self.finds.remove(id.as_str());
+            self.filters.remove(id.as_str());
+            self.images.forget(id.as_str());
+            self.latency.forget(id.as_str());
+            self.trace.lock().unwrap().forget(id.as_str());
             annotating::part(&mut self.parted, term.marking.take());
             let rides = &self.links.to(term.via);
-            release(&id, &mut term, None, 0, rides);
+            release(id.as_str(), &mut term, None, 0, rides);
             let mut screen = std::mem::take(&mut term.grid);
             screen.set_images(Vec::new(), 0);
             let has_text = screen
@@ -579,7 +579,7 @@ impl Terminals {
                 layout: term.layout,
             };
             self.hidden.insert(id.clone(), hidden);
-            if self.inbox.release(&id)
+            if self.inbox.release(id.as_str())
                 && self.links.up(term.via)
                 && matches!(
                     term.phase,
@@ -592,8 +592,9 @@ impl Terminals {
                 });
             }
         }
-        self.hidden
-            .retain(|id, _| crate::desktop::held_terminals(facts).any(|held| held.runtime == id));
+        self.hidden.retain(|id, _| {
+            crate::desktop::held_terminals(facts).any(|held| held.runtime == id.as_str())
+        });
         self.held.follow(facts);
         let metrics = self.metrics();
         for (id, agent, recoverable, place, via, streams) in drawn {
@@ -636,14 +637,14 @@ impl Terminals {
             match (streams && window_visible, term.phase) {
                 (true, Phase::Away | Phase::Paused) => term.phase = Phase::Waiting,
                 (false, Phase::Attaching(_) | Phase::Retrying { .. } | Phase::Live) => {
-                    if self.inbox.release(&id) && self.links.up(term.via) {
+                    if self.inbox.release(id.as_str()) && self.links.up(term.via) {
                         let _ = &self.links.to(term.via).send(&DetachSessionMessage {
                             id: id.clone(),
                             ..DetachSessionMessage::new()
                         });
                     }
                     if !streams {
-                        Terminals::go_away(&self.held, &id, term);
+                        Terminals::go_away(&self.held, id.as_str(), term);
                     } else {
                         term.phase = Phase::Paused;
                         term.sent_size = None;
@@ -652,12 +653,14 @@ impl Terminals {
                 }
                 (false, Phase::Waiting) => {
                     if !streams {
-                        Terminals::go_away(&self.held, &id, term);
+                        Terminals::go_away(&self.held, id.as_str(), term);
                     } else {
                         term.phase = Phase::Paused;
                     }
                 }
-                (false, Phase::Paused) if !streams => Terminals::go_away(&self.held, &id, term),
+                (false, Phase::Paused) if !streams => {
+                    Terminals::go_away(&self.held, id.as_str(), term)
+                }
                 _ => {}
             }
             term.place = place;
@@ -724,17 +727,18 @@ impl Terminals {
     }
 
     pub(crate) fn focus(&mut self, keyboard: Option<String>) {
-        if keyboard == self.focused {
+        if keyboard.as_deref() == self.focused.as_ref().map(TerminalID::as_str) {
             return;
         }
         let Some(id) = keyboard else {
             self.focused = None;
             return;
         };
-        let Some(via) = self.panes.get(&id).map(|t| t.via) else {
+        let Some(via) = self.panes.get(id.as_str()).map(|t| t.via) else {
             self.focused = None;
             return;
         };
+        let id = TerminalID::new(id);
         self.focused = Some(id.clone());
         if !self.links.up(via) {
             return;
@@ -749,12 +753,12 @@ impl Terminals {
         {
             term.sent_size = None;
             let at = term.sent_at;
-            send_resize(&id, term, at, Pixels::Sent, daemon);
+            send_resize(id.as_str(), term, at, Pixels::Sent, daemon);
         }
     }
 
     pub(crate) fn window_activated(&mut self) {
-        let keyboard = self.focused.take();
+        let keyboard = self.focused.take().map(TerminalID::into_inner);
         self.focus(keyboard);
     }
 
@@ -768,7 +772,7 @@ impl Terminals {
             return;
         }
         let Some(term) = self.panes.get_mut(id) else {
-            self.hidden.entry(id.to_owned()).or_default().layout = Layout {
+            self.hidden.entry(TerminalID::new(id)).or_default().layout = Layout {
                 slot: Some(((w, h), scale)),
                 tile: Some(Tile::fitting((w, h), scale, &metrics)),
             };
@@ -820,7 +824,7 @@ impl Terminals {
         }
         let metrics = self.metrics();
         for id in ids {
-            let Some(term) = self.panes.get_mut(id) else {
+            let Some(term) = self.panes.get_mut(id.as_str()) else {
                 continue;
             };
             let Some(((w, h), previous)) = term.layout.slot else {
@@ -869,11 +873,11 @@ impl Terminals {
                 Policy::SameAppRemount
             };
             let requested = policy.resizes_first().then_some(tile.size);
-            self.inbox.claim(id);
+            self.inbox.claim(id.as_str());
             if requested.is_some() {
                 term.sent_size = None;
                 let at = term.sent_at;
-                send_resize(id, term, at, Pixels::Sent, daemon);
+                send_resize(id.as_str(), term, at, Pixels::Sent, daemon);
             }
             term.stream = Stream::Attaching(Default::default());
             let attaching = Attaching {
@@ -882,7 +886,7 @@ impl Terminals {
                 started: now,
                 relaid: false,
             };
-            send_attach(id, term, attaching, daemon);
+            send_attach(id.as_str(), term, attaching, daemon);
         }
     }
 
@@ -954,10 +958,10 @@ impl Terminals {
             let daemon = &self.links.to(term.via);
             match term.phase {
                 Phase::Live if term.resize_due.is_some_and(|due| now >= due) => {
-                    send_resize(id, term, now, Pixels::Sent, daemon);
+                    send_resize(id.as_str(), term, now, Pixels::Sent, daemon);
                 }
                 Phase::Retrying { at, attaching } if now >= at => {
-                    send_attach(id, term, attaching, daemon);
+                    send_attach(id.as_str(), term, attaching, daemon);
                 }
                 _ => {}
             }
@@ -996,7 +1000,7 @@ impl Terminals {
             }) => {
                 let Some(term) = self
                     .panes
-                    .get_mut(&terminal)
+                    .get_mut(terminal.as_str())
                     .filter(|t| !matches!(t.phase, Phase::Away | Phase::Paused))
                 else {
                     return;
@@ -1029,9 +1033,11 @@ impl Terminals {
                 format,
                 &pixels,
             ),
-            TerminalEvent::Placements(described) => {
-                self.placements_described(&described.id, described.seq, &described.placements)
-            }
+            TerminalEvent::Placements(described) => self.placements_described(
+                described.id.as_str(),
+                described.seq,
+                &described.placements,
+            ),
             TerminalEvent::ImageResult(result) => self.image_refused(&result),
             TerminalEvent::Snapshot(result) => self.snapshot_arrived(&result),
             TerminalEvent::Attached(result) => {
@@ -1039,9 +1045,9 @@ impl Terminals {
                 let resumes = result.snapshot.is_some()
                     || self.panes.get(&id).is_some_and(|t| t.watermark.is_some());
                 self.attached(*result, tx, daemon);
-                self.restored(&id, resumes, tx);
-                self.images.unanswered(&id);
-                self.ask_images(&id);
+                self.restored(id.as_str(), resumes, tx);
+                self.images.unanswered(id.as_str());
+                self.ask_images(id.as_str());
             }
             TerminalEvent::Resized(resized) => {
                 let metrics = self.metrics();
@@ -1054,9 +1060,11 @@ impl Terminals {
                     Terminals::hover_moved(term);
                 }
             }
-            TerminalEvent::Desync(desync) => self.restart(&desync.id, None, tx.clock(), daemon),
+            TerminalEvent::Desync(desync) => {
+                self.restart(desync.id.as_str(), None, tx.clock(), daemon)
+            }
             TerminalEvent::Respawned(respawned) => self.restart(
-                &respawned.id,
+                respawned.id.as_str(),
                 Some(Policy::RelaunchRestore),
                 tx.clock(),
                 daemon,
@@ -1112,7 +1120,7 @@ impl Terminals {
         });
         self.inbox.claim(id);
         let _ = daemon.send(&AttachSessionMessage {
-            id: id.into(),
+            id: TerminalID::new(id),
             attach_policy: policy.map(attach_policy),
             ..AttachSessionMessage::new()
         });
@@ -1141,7 +1149,7 @@ impl Terminals {
             term.watermark = None;
             term.vt
                 .write(format!("\r\n[Failed to attach PTY: {error}]\r\n").as_bytes());
-            self.held.take(&id);
+            self.held.take(id.as_str());
             return;
         }
         term.holding_hidden_screen = false;
@@ -1159,7 +1167,7 @@ impl Terminals {
             term.vt.write(text.as_bytes());
             Terminals::wrote(term);
             term.vt.take_responses();
-            self.held.take(&id);
+            self.held.take(id.as_str());
             return;
         }
         let snapshot_bytes = result
@@ -1228,20 +1236,20 @@ impl Terminals {
         term.stream = Stream::Live {
             last_seq: restore.baseline,
         };
-        answer(&id, term, daemon);
+        answer(id.as_str(), term, daemon);
         if result.running == Some(false) {
             term.phase = Phase::Stopped;
-            self.held.take(&id);
+            self.held.take(id.as_str());
             return;
         }
         term.phase = Phase::Live;
-        for (input, trace) in self.held.take(&id) {
+        for (input, trace) in self.held.take(id.as_str()) {
             let data = match input {
                 Held::Bytes(data) => data,
                 Held::Paste(text) => term.vt.encode_paste(&text),
             };
             let left = input_trace::hop_time();
-            let socket_open = send_input(&id, &data, "user", Some(&trace), daemon);
+            let socket_open = send_input(id.as_str(), &data, "user", Some(&trace), daemon);
             let write = Write {
                 left,
                 socket_open,
@@ -1251,17 +1259,17 @@ impl Terminals {
             self.trace
                 .lock()
                 .unwrap()
-                .sent(&trace, &id, write, tx.clock());
+                .sent(&trace, id.as_str(), write, tx.clock());
         }
         let at = term.sent_at;
         if attaching.relaid && attaching.policy != Policy::RelaunchRestore {
             term.sent_size = None;
-            send_resize(&id, term, at, Pixels::Sent, daemon);
+            send_resize(id.as_str(), term, at, Pixels::Sent, daemon);
         } else if let Some(requested) = attaching.requested
             && attach::resize_after(requested, &attached, attaching.policy)
         {
             term.sent_size = None;
-            send_resize(&id, term, at, Pixels::Left, daemon);
+            send_resize(id.as_str(), term, at, Pixels::Left, daemon);
         }
     }
 
@@ -1358,7 +1366,7 @@ impl Terminals {
                 .links
                 .to(term.via)
                 .send(&TerminalPointerActivityMessage {
-                    id: id.into(),
+                    id: TerminalID::new(id),
                     ..TerminalPointerActivityMessage::new()
                 });
         }
@@ -1598,8 +1606,8 @@ impl Terminals {
         let images = &mut self.images;
         let ids = &mut self.ids;
         self.panes.iter_mut().map(move |(id, term)| {
-            Terminals::bring_up_to_date(images, finds, ids, &theme, metrics, id, term);
-            (mark(id), &term.grid)
+            Terminals::bring_up_to_date(images, finds, ids, &theme, metrics, id.as_str(), term);
+            (mark(id.as_str()), &term.grid)
         })
     }
 
@@ -1746,7 +1754,7 @@ fn send_input(
 ) -> bool {
     daemon
         .send(&PtyInputMessage {
-            id: id.into(),
+            id: TerminalID::new(id),
             data: String::from_utf8_lossy(data).into_owned(),
             source: Some(source.into()),
             trace_id: trace.cloned(),
@@ -1791,7 +1799,7 @@ fn send_attach(id: &str, term: &mut Term, attaching: Attaching, daemon: &Route) 
     let revive = attaching.policy == Policy::Revive;
     let size = term.layout.tile.map(|t| t.size).filter(|_| revive);
     let _ = daemon.send(&AttachSessionMessage {
-        id: id.into(),
+        id: TerminalID::new(id),
         attach_policy: Some(attach_policy(attaching.policy)),
         cols: size.map(|s| i64::from(s.0)),
         rows: size.map(|s| i64::from(s.1)),
@@ -1818,7 +1826,7 @@ fn send_resize(id: &str, term: &mut Term, now: f64, pixels: Pixels, daemon: &Rou
     term.sent_at = now;
     let px = |n: u32| (pixels == Pixels::Sent).then_some(i64::from(n));
     let _ = daemon.send(&PtyResizeMessage {
-        id: id.into(),
+        id: TerminalID::new(id),
         cols: i64::from(tile.size.0),
         rows: i64::from(tile.size.1),
         xpixel: px(tile.pixels.0),

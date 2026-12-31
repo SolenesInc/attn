@@ -68,7 +68,7 @@ impl Daemon {
         command: &str,
     ) -> Result<(), Error> {
         let terminal = self.primary_terminal(session).await;
-        let last = self.type_first_command(ctx, &terminal, session, command, false);
+        let last = self.type_first_command(ctx, terminal.as_str(), session, command, false);
         let wait = TerminalWaitBlockMessage {
             after_block_id: Some(last.await?),
             terminal_id: terminal,

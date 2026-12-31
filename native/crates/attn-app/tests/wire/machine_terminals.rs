@@ -32,7 +32,7 @@ fn pane(id: &str, runtime: &str, session: &str) -> DesktopPane {
     DesktopPane {
         desktop_id: "d1".into(),
         pane_id: id.into(),
-        runtime_id: runtime.into(),
+        runtime_id: attn_protocol::TerminalID::new(runtime),
         session_id: session.into(),
         kind: attn_protocol::LayoutPaneKind::from_wire("shell"),
         ..DesktopPane::default()
@@ -78,7 +78,7 @@ fn this_machine(home: &Daemon) -> Daemon {
             move_check: None,
             chat_sign_in: None,
             session_id: "here".into(),
-            terminal_id: "rl".into(),
+            terminal_id: attn_protocol::TerminalID::new("rl"),
         }]),
         ..InitialStateMessage::new()
     })
@@ -157,7 +157,7 @@ fn laptop_state(sessions: Vec<Session>, terminals: &[(&str, &str)]) -> InitialSt
                     move_check: None,
                     chat_sign_in: None,
                     session_id: (*session).into(),
-                    terminal_id: (*terminal).into(),
+                    terminal_id: attn_protocol::TerminalID::new(*terminal),
                 })
                 .collect(),
         ),
@@ -341,14 +341,14 @@ fn before_the_home_answers_the_cold_row_leaves_out_a_shell_an_ask_or_a_move_chec
             move_check: None,
             chat_sign_in: None,
             session_id: "asked".into(),
-            terminal_id: "ra".into(),
+            terminal_id: attn_protocol::TerminalID::new("ra"),
         },
         TerminalBinding {
             ask_id: None,
             move_check: Some("gh".into()),
             chat_sign_in: None,
             session_id: "fixing".into(),
-            terminal_id: "rf".into(),
+            terminal_id: attn_protocol::TerminalID::new("rf"),
         },
     ]);
     let (world, _answering, _dir) = start_cold(home_state(), here);
@@ -529,7 +529,7 @@ fn one_hidden() -> (InitialStateMessage, InitialStateMessage) {
                     move_check: None,
                     chat_sign_in: None,
                     session_id: session.into(),
-                    terminal_id: terminal.into(),
+                    terminal_id: attn_protocol::TerminalID::new(terminal),
                 })
                 .into(),
         ),
@@ -606,7 +606,7 @@ fn three_here() -> (InitialStateMessage, InitialStateMessage) {
                 move_check: None,
                 chat_sign_in: None,
                 session_id: id.into(),
-                terminal_id: format!("r{id}"),
+                terminal_id: attn_protocol::TerminalID::new(format!("r{id}")),
             })
             .into(),
         ),
@@ -874,7 +874,7 @@ fn a_peek_at_this_machines_shelved_agent_reads_and_replies_on_its_own_daemon() {
                     move_check: None,
                     chat_sign_in: None,
                     session_id: (*id).into(),
-                    terminal_id: format!("r-{id}"),
+                    terminal_id: attn_protocol::TerminalID::new(format!("r-{id}")),
                 })
                 .collect(),
         ),
@@ -896,7 +896,7 @@ fn a_peek_at_this_machines_shelved_agent_reads_and_replies_on_its_own_daemon() {
             return None;
         }
         Some(message(attn_protocol::PtyInputProbeResultMessage {
-            id: request["id"].as_str().unwrap().into(),
+            id: attn_protocol::TerminalID::new(request["id"].as_str().unwrap()),
             probe_id: probe.into(),
             success: true,
             ..attn_protocol::PtyInputProbeResultMessage::new()

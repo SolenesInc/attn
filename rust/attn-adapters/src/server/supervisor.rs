@@ -152,7 +152,8 @@ impl<S> Supervisor<S> {
     pub fn by_terminal(&self, terminal: &str) -> Option<Arc<Instance<S>>> {
         let instances = self.instances.lock();
         let mut all = instances.values();
-        all.find(|server| server.terminal == terminal).cloned()
+        all.find(|server| server.terminal.as_str() == terminal)
+            .cloned()
     }
 
     pub fn profiles(&self) -> Vec<String> {
@@ -176,7 +177,7 @@ pub fn instance<T: Server>(harness: &T, profile: &str) -> Arc<Instance<T::State>
         return server.clone();
     }
     let terminal = terminal_id(supervisor.config.terminal_prefix, profile);
-    let state = harness.state(profile, &terminal);
+    let state = harness.state(profile, terminal.as_str());
     let server = Arc::new(Instance::new(profile, terminal, state));
     instances.insert(profile.into(), server.clone());
     server
@@ -320,7 +321,7 @@ async fn bring_up<T: Server>(
 ) -> Result<(), Error> {
     let supervisor = harness.supervisor();
     let config = &supervisor.config;
-    let is_running = running(&**harness, ctx, &server.terminal).await;
+    let is_running = running(&**harness, ctx, server.terminal.as_str()).await;
     let adopted = ops.adopt(ctx, is_running).await?;
     if adopted == Adopted::Ready {
         return Ok(());
@@ -331,11 +332,18 @@ async fn bring_up<T: Server>(
         }
         ops.start(ctx).await?;
     }
-    let answered = poll_ready(&**harness, ctx, &server.terminal, config.start_timeout, ops).await;
+    let answered = poll_ready(
+        &**harness,
+        ctx,
+        server.terminal.as_str(),
+        config.start_timeout,
+        ops,
+    )
+    .await;
     let Err(err) = answered else {
         return Ok(());
     };
-    let still_running = running(&**harness, ctx, &server.terminal).await;
+    let still_running = running(&**harness, ctx, server.terminal.as_str()).await;
     if !still_running && !config.start_cooldown.is_zero() {
         supervisor.record_start_failure(server, &err.to_string());
     }
@@ -456,7 +464,7 @@ async fn stop_if_idle<T: Server>(harness: &Arc<T>, server: &Arc<Instance<T::Stat
         grace => grace,
     };
     let (ctx, _limit) = CancelCtx::background().with_timeout(grace);
-    if !running(&**harness, &ctx, &server.terminal).await {
+    if !running(&**harness, &ctx, server.terminal.as_str()).await {
         return;
     }
     if let Err(err) = harness.stop_idle(&ctx, server).await {
@@ -483,7 +491,7 @@ pub async fn stop_process<T: Server>(
     let exited = server.exit_signal();
     let ctx = CancelCtx::background();
     let profile = &server.profile;
-    let pid = match host.terminals().info(&ctx, &server.terminal).await {
+    let pid = match host.terminals().info(&ctx, server.terminal.as_str()).await {
         Ok(None) => {
             supervisor.logf(&format!(
                 "the PTY backend reports no process ids; killing the server of profile {profile}"
@@ -530,7 +538,9 @@ pub async fn kill_process<T: Server>(
 ) {
     let supervisor = harness.supervisor();
     let terminals = supervisor.host().terminals();
-    let killed = terminals.kill(ctx, &server.terminal, libc::SIGKILL).await;
+    let killed = terminals
+        .kill(ctx, server.terminal.as_str(), libc::SIGKILL)
+        .await;
     if let Err(err) = killed
         && !not_found(&err)
     {

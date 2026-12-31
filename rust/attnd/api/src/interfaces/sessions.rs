@@ -340,7 +340,7 @@ pub trait SessionsInterface {
     async fn lifetime(&self, id: &str) -> Lifetime;
     fn effective_lifetime(&self, agent: &str, kind: &str, lifetime: Lifetime) -> Lifetime;
     async fn server_owns(&self, id: &str) -> bool;
-    async fn monitor_anchor(&self, id: &str) -> Option<String>;
+    async fn monitor_anchor(&self, id: &str) -> Option<attn_protocol::TerminalID>;
     async fn harness_released(&self, agent: &str, profile: &str);
     async fn server_conversation(&self, id: &str) -> String;
     async fn hidden(&self, id: &str) -> bool;

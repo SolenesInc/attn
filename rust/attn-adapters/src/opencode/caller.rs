@@ -176,7 +176,7 @@ impl Runtime {
         let sessions = self.host.sessions();
         let view = self.showing(profile, root);
         if !view.is_empty()
-            && let Some(session) = sessions.showing(&view)
+            && let Some(session) = sessions.showing(view.as_str())
             && self.launched(&session).await
         {
             return (session, view);

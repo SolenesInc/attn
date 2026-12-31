@@ -413,7 +413,7 @@ impl HostSessions for World {
 
     fn primary_terminal<'a>(&'a self, id: &'a str) -> BoxFuture<'a, TerminalID> {
         let terminal = id.strip_prefix("session-of-").unwrap_or(id);
-        Box::pin(ready(terminal.into()))
+        Box::pin(ready(TerminalID::new(terminal)))
     }
 
     fn stop_hook_reported<'a>(
@@ -537,7 +537,7 @@ impl HostSessions for World {
 
 impl HostTerminals for World {
     fn live<'a>(&'a self, _: &'a CancelCtx) -> BoxFuture<'a, HashSet<TerminalID>> {
-        let live = ["t3", "t4", "unwatched", "codex", "far"].map(String::from);
+        let live = ["t3", "t4", "unwatched", "codex", "far"].map(TerminalID::new);
         Box::pin(ready(HashSet::from(live)))
     }
 

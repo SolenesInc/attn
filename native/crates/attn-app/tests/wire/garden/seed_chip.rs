@@ -53,7 +53,7 @@ fn desktop() -> Desktop {
         panes: vec![DesktopPane {
             desktop_id: DESKTOP.into(),
             pane_id: "a".into(),
-            runtime_id: "r-a".into(),
+            runtime_id: attn_protocol::TerminalID::new("r-a"),
             session_id: "s1".into(),
             kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()

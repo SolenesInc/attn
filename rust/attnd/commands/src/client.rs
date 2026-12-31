@@ -91,6 +91,7 @@ impl Client {
         Client {
             socket_path: config::socket_path(),
             caller_terminal: terminal_from_env(&builtinfacts::caller_envs())
+                .as_str()
                 .trim()
                 .to_string(),
         }
@@ -181,7 +182,7 @@ impl Client {
     /// Empty when the terminal shows no session.
     pub fn caller_session(&self, terminal: &str) -> Result<String> {
         let reply = self.send(&CallerSessionMessage {
-            caller_id: Some(terminal.into()),
+            caller_id: Some(attn_protocol::TerminalID::new(terminal)),
             ..Default::default()
         })?;
         Ok(reply

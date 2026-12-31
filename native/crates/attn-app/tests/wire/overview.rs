@@ -56,7 +56,7 @@ fn desktop(slot: u32, active: &str, tree: Option<Value>) -> Desktop {
             .into_iter()
             .map(|pane| DesktopPane {
                 desktop_id: id.clone(),
-                runtime_id: format!("r-{pane}"),
+                runtime_id: attn_protocol::TerminalID::new(format!("r-{pane}")),
                 session_id: format!("s-{pane}"),
                 title: format!("Agent {pane}"),
                 kind: attn_protocol::LayoutPaneKind::Agent,

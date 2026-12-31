@@ -556,7 +556,7 @@ fn a_launching_tile_on_another_desktop_does_not_tick_while_hidden() {
         panes: vec![DesktopPane {
             desktop_id: "d2".into(),
             pane_id: "t2".into(),
-            runtime_id: "r2".into(),
+            runtime_id: attn_protocol::TerminalID::new("r2"),
             session_id: "s2".into(),
             kind: attn_protocol::LayoutPaneKind::Agent,
             title: "idle".into(),

@@ -72,7 +72,10 @@ impl Daemon {
             Err(err) => return self.logf(&format!("sweep adapter terminals: {err}")),
         };
         let live = self.local_live_terminals();
-        for terminal in owned.keys().filter(|terminal| !live.contains(*terminal)) {
+        for terminal in owned
+            .keys()
+            .filter(|terminal| !live.contains(terminal.as_str()))
+        {
             self.forget_adapter_terminal(terminal).await;
         }
     }

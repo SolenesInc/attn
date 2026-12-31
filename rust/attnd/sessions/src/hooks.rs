@@ -29,7 +29,7 @@ const DOCUMENTS: [&str; 3] = [".md", ".markdown", ".attndoc"];
 macro_rules! of_terminal {
     ($message:ty) => {
         within_profile(|d: &Daemon, profile, m: &$message| {
-            Box::pin(d.require_terminal_in_profile(profile, &m.id))
+            Box::pin(d.require_terminal_in_profile(profile, m.id.as_str()))
         })
     };
 }
@@ -91,7 +91,7 @@ fn hook_turn(state: &str) -> Turn {
 #[methods]
 impl Daemon {
     async fn state_reported(self: Arc<Self>, _: SocketCaller, m: StateMessage) -> Value {
-        let session = self.session_in_terminal(&m.id).await;
+        let session = self.session_in_terminal(m.id.as_str()).await;
         self.logf(&format!("hook evidence: id={session} state={}", m.state));
         self.trace_permission_mode(&session, m.permission_mode.as_deref().unwrap_or_default());
         let origin = Origin {
@@ -123,7 +123,7 @@ impl Daemon {
     }
 
     async fn files_edited(self: Arc<Self>, _: SocketCaller, m: FilesEditedMessage) -> Value {
-        let session = self.session_in_terminal(&m.id).await;
+        let session = self.session_in_terminal(m.id.as_str()).await;
         let paths = m.paths.iter().map(|path| path.trim());
         let documents = paths.filter(|path| {
             path.starts_with('/') && DOCUMENTS.contains(&&*to_lower(filepath::ext(path)))
@@ -144,10 +144,10 @@ impl Daemon {
         _: SocketCaller,
         m: BackgroundTaskStartedMessage,
     ) -> Value {
-        let session = self.session_in_terminal(&m.id).await;
+        let session = self.session_in_terminal(m.id.as_str()).await;
         let task = m.task_id.trim();
         if !task.is_empty()
-            && let Some(monitor) = self.monitor_in_terminal(&m.id, &session).await
+            && let Some(monitor) = self.monitor_in_terminal(m.id.as_str(), &session).await
         {
             monitor.record_background_launch(task, self.clock.wall());
         }
@@ -186,7 +186,7 @@ impl Daemon {
         ctx: &CancelCtx,
         m: SetSessionResumeIDMessage,
     ) -> Result<(), Error> {
-        let terminal = m.id.trim();
+        let terminal = m.id.as_str().trim();
         let said = |text: Option<String>| text.unwrap_or_default().trim().to_string();
         let moved = Move {
             conversation: m.resume_session_id.trim().into(),

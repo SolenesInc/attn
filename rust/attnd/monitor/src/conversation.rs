@@ -21,7 +21,7 @@ impl Daemon {
         proposed: &Conversation,
         source: Option<&Arc<Monitor>>,
     ) -> ConversationOutcome {
-        let (terminal, observed) = (&*proposed.terminal, &proposed.observation);
+        let (terminal, observed) = (proposed.terminal.as_str(), &proposed.observation);
         let native = &observed.native_id;
         if native.is_empty() {
             return ConversationOutcome::default();
@@ -109,7 +109,7 @@ impl Daemon {
         let Some(proposed) = source.pending_conversation() else {
             return;
         };
-        let (terminal, native) = (&*proposed.terminal, &outcome.conversation);
+        let (terminal, native) = (proposed.terminal.as_str(), &outcome.conversation);
         let showing = || self.terminals.showing(terminal).unwrap_or_default();
         let shown = match terminal {
             "" => outcome.session.clone(),
@@ -160,7 +160,7 @@ impl Daemon {
                 session: monitor.session(),
                 prompted: false,
             };
-            d.terminal_event(&terminal, started).await;
+            d.terminal_event(terminal.as_str(), started).await;
         });
     }
 
@@ -222,7 +222,7 @@ impl Daemon {
         let Some(candidate) = source.candidate(&native) else {
             return;
         };
-        let shown = match &*proposed.terminal {
+        let shown = match proposed.terminal.as_str() {
             "" => source.session(),
             terminal => self.terminals.showing(terminal).unwrap_or_default(),
         };

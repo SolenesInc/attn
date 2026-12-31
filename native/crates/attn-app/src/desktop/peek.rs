@@ -306,7 +306,7 @@ fn start_read(state: &mut State, runtime: String, tx: &mut Tx) {
     let id = state.next_request_id();
     let read = TerminalReadTextMessage {
         request_id: Some(id.clone()),
-        terminal_id: runtime.clone(),
+        terminal_id: attn_protocol::TerminalID::new(&runtime),
         mode: attn_protocol::TerminalReadMode::Screen,
         lines: 0,
         ..TerminalReadTextMessage::new()
@@ -572,7 +572,7 @@ fn write(
 ) {
     let probe = state.next_request_id();
     let input = PtyInputMessage {
-        id: runtime.to_owned(),
+        id: attn_protocol::TerminalID::new(runtime),
         data,
         source: Some("user".to_owned()),
         probe_id: Some(probe.clone()),

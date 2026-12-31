@@ -14,7 +14,7 @@ pub(crate) fn pane(id: &str, runtime: &str) -> DesktopPane {
     DesktopPane {
         desktop_id: "d1".into(),
         pane_id: id.into(),
-        runtime_id: runtime.into(),
+        runtime_id: attn_protocol::TerminalID::new(runtime),
         title: format!("Agent {id}"),
         kind: attn_protocol::LayoutPaneKind::Agent,
         ..DesktopPane::default()
@@ -83,7 +83,7 @@ pub(crate) fn output_frame_to(runtime: &str, seq: u32, data: &[u8]) -> Vec<u8> {
 
 pub(crate) fn attached() -> AttachResultMessage {
     AttachResultMessage {
-        id: "r1".into(),
+        id: attn_protocol::TerminalID::new("r1"),
         success: true,
         running: Some(true),
         ..AttachResultMessage::new()
@@ -202,7 +202,7 @@ fn a_snapshot_in_this_builds_format_restores_the_screen_and_the_stream_continues
     let daemon = one_terminal();
     daemon.on("attach_session", |request| {
         message(AttachResultMessage {
-            id: request["id"].as_str().unwrap().into(),
+            id: attn_protocol::TerminalID::new(request["id"].as_str().unwrap()),
             last_seq: Some(5),
             snapshot: Some(snapshot_of(b"restored", SNAPSHOT_FORMAT)),
             ..attached()
@@ -226,7 +226,7 @@ fn a_snapshot_in_another_format_is_refused_and_output_draws_from_the_start() {
     let daemon = one_terminal();
     daemon.on("attach_session", |request| {
         message(AttachResultMessage {
-            id: request["id"].as_str().unwrap().into(),
+            id: attn_protocol::TerminalID::new(request["id"].as_str().unwrap()),
             last_seq: Some(5),
             snapshot: Some(snapshot_of(b"restored", "a-format-from-another-build")),
             ..attached()
@@ -496,7 +496,7 @@ fn the_screen_takes_the_size_the_daemon_gives_the_pty_without_answering_it() {
     let asked = sizes(&world);
 
     world.daemon.emit(PtyResizedMessage {
-        id: "r1".into(),
+        id: attn_protocol::TerminalID::new("r1"),
         cols: 50,
         rows: 12,
         ..PtyResizedMessage::new()
@@ -615,7 +615,7 @@ fn a_failed_revive_says_why_on_the_screen_and_is_not_asked_again() {
     let daemon = recoverable();
     daemon.on("attach_session", |request| {
         message(AttachResultMessage {
-            id: request["id"].as_str().unwrap().into(),
+            id: attn_protocol::TerminalID::new(request["id"].as_str().unwrap()),
             success: false,
             error: Some("runtime not found".into()),
             ..AttachResultMessage::new()
@@ -640,7 +640,7 @@ fn a_replaced_stream_starts_the_screen_over_from_a_new_attach() {
     world.settle();
 
     world.daemon.emit(RuntimeRespawnedMessage {
-        id: "r1".into(),
+        id: attn_protocol::TerminalID::new("r1"),
         ..RuntimeRespawnedMessage::new()
     });
     world.settle();
@@ -648,7 +648,7 @@ fn a_replaced_stream_starts_the_screen_over_from_a_new_attach() {
     output(&world, 1, b"new");
     world.settle();
     world.daemon.emit(PtyDesyncMessage {
-        id: "r1".into(),
+        id: attn_protocol::TerminalID::new("r1"),
         reason: "gap".into(),
         ..PtyDesyncMessage::new()
     });
@@ -738,7 +738,7 @@ fn a_daemon_attaching_at_another_size_is_told_the_tiles_size_again_without_pixel
     let daemon = one_terminal();
     daemon.on("attach_session", |request| {
         message(AttachResultMessage {
-            id: request["id"].as_str().unwrap().into(),
+            id: attn_protocol::TerminalID::new(request["id"].as_str().unwrap()),
             cols: Some(120),
             rows: Some(40),
             ..attached()
@@ -807,7 +807,7 @@ fn taking_the_keyboard_or_coming_back_to_the_window_claims_the_ptys_size_for_thi
     );
     world.open_desktop();
     world.daemon.emit(PtyResizedMessage {
-        id: "r2".into(),
+        id: attn_protocol::TerminalID::new("r2"),
         cols: 200,
         rows: 50,
         ..PtyResizedMessage::new()
@@ -828,7 +828,7 @@ fn taking_the_keyboard_or_coming_back_to_the_window_claims_the_ptys_size_for_thi
 
     world.gesture(|app| app.runtime.window_focus(false));
     world.daemon.emit(PtyResizedMessage {
-        id: "r2".into(),
+        id: attn_protocol::TerminalID::new("r2"),
         cols: 200,
         rows: 50,
         ..PtyResizedMessage::new()
@@ -860,7 +860,7 @@ fn taking_the_keyboard_or_coming_back_to_the_window_claims_the_ptys_size_for_thi
 fn an_attach_refused_while_the_worker_restarts_is_asked_again() {
     let daemon = one_terminal();
     let refused = AttachResultMessage {
-        id: "r1".into(),
+        id: attn_protocol::TerminalID::new("r1"),
         success: false,
         error: Some("completely rewritten temporary error".into()),
         retryable: Some(true),
@@ -888,7 +888,7 @@ fn an_attach_refused_while_the_worker_restarts_is_asked_again() {
     permanent.answer_in_turn(
         "attach_session",
         [Answer::Reply(message(AttachResultMessage {
-            id: "r1".into(),
+            id: attn_protocol::TerminalID::new("r1"),
             success: false,
             error: Some("connection refused".into()),
             retryable: None,
@@ -932,7 +932,7 @@ fn policies(world: &World) -> Vec<String> {
 
 fn respawn(world: &mut World) {
     world.daemon.emit(RuntimeRespawnedMessage {
-        id: "r1".into(),
+        id: attn_protocol::TerminalID::new("r1"),
         ..RuntimeRespawnedMessage::new()
     });
     world.settle();
@@ -942,7 +942,7 @@ fn respawn(world: &mut World) {
 fn a_terminal_whose_attach_failed_comes_back_when_its_runtime_is_replaced() {
     let daemon = one_terminal();
     let failed = AttachResultMessage {
-        id: "r1".into(),
+        id: attn_protocol::TerminalID::new("r1"),
         success: false,
         error: Some("runtime not found".into()),
         ..AttachResultMessage::new()
@@ -970,7 +970,7 @@ fn a_reconnect_attaches_a_terminal_whose_process_ended() {
     let mut world = World::start(one_terminal());
     world.open_desktop();
     world.daemon.emit(SessionExitedMessage {
-        id: "r1".into(),
+        id: attn_protocol::TerminalID::new("r1"),
         session_id: "s1".into(),
         exit_code: 0,
         ..SessionExitedMessage::new()

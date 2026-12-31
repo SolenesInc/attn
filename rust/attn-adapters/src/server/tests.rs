@@ -157,7 +157,7 @@ impl Server for Harness {
         _ctx: &CancelCtx,
         server: &Arc<Instance<String>>,
     ) -> Result<(), Error> {
-        self.host.terminals.drop_terminal(&server.terminal);
+        self.host.terminals.drop_terminal(server.terminal.as_str());
         server.clear(CtxError::Canceled);
         self.idle.send(server.profile.clone()).unwrap();
         Ok(())
@@ -173,7 +173,7 @@ impl Server for Harness {
         Some(Box::pin(async move {
             let free = server.ensuring.try_lock().is_ok();
             harness.after_exit.send(free).unwrap();
-            let views = ["view-1".to_string()];
+            let views = [attn_harness::harness::TerminalID::new("view-1")];
             reload_terminals(&*harness.host, "test-server", &views, "server exited").await;
         }))
     }
@@ -252,9 +252,9 @@ async fn a_drifted_server_is_replaced_once_its_last_lease_ends_and_nobody_would_
     let (h, mut seen) = harness();
     let server = instance(&*h, "p1");
     assert_eq!(server.state, "state of p1");
-    assert!(h.supervisor.runs_terminal(&server.terminal));
+    assert!(h.supervisor.runs_terminal(server.terminal.as_str()));
     assert!(Arc::ptr_eq(
-        &h.supervisor.by_terminal(&server.terminal).unwrap(),
+        &h.supervisor.by_terminal(server.terminal.as_str()).unwrap(),
         &server
     ));
     let life = h.host.life.ctx();
@@ -489,7 +489,9 @@ impl EnsureOps<Harness> for Starts {
 
     async fn start(&mut self, _ctx: &CancelCtx) -> Result<(), Error> {
         self.starts.fetch_add(1, SeqCst);
-        self.host.terminals.put(&self.server.terminal, self.runs, 0);
+        self.host
+            .terminals
+            .put(self.server.terminal.as_str(), self.runs, 0);
         Ok(())
     }
 
@@ -547,17 +549,20 @@ async fn an_exited_server_is_removed_before_its_views_start_again() {
     let (h, mut seen) = harness();
     let server = connected(&h);
     h.host.terminals.put("view-1", true, 0);
-    let showing = ("view-1".into(), "s-1".into());
+    let showing = (
+        attn_harness::harness::TerminalID::new("view-1"),
+        "s-1".into(),
+    );
     h.host.sessions.showing.lock().extend([showing]);
     *h.host.sessions.reload_fails.lock() = Some("no".into());
     let exit = server.exit_signal();
 
-    h.host.terminals.put(&server.terminal, true, 0);
-    terminal_exited(&h, &server.terminal, Exited::default()).await;
+    h.host.terminals.put(server.terminal.as_str(), true, 0);
+    terminal_exited(&h, server.terminal.as_str(), Exited::default()).await;
     assert!(exit.is_cancelled() && server.connected());
 
-    h.host.terminals.drop_terminal(&server.terminal);
-    terminal_exited(&h, &server.terminal, Exited::default()).await;
+    h.host.terminals.drop_terminal(server.terminal.as_str());
+    terminal_exited(&h, server.terminal.as_str(), Exited::default()).await;
     assert!(seen.after_exit.try_recv().unwrap());
     assert!(!server.connected());
     let removed = format!("remove exited {}", server.terminal);
@@ -746,7 +751,7 @@ async fn a_server_that_ignores_its_signal_is_killed_after_the_grace() {
     command.kill_on_drop(true);
     let mut child = process::spawn(HANG_GUARD, command).await.unwrap();
     let pid = i32::try_from(child.id().unwrap()).unwrap();
-    h.host.terminals.put(&server.terminal, true, pid);
+    h.host.terminals.put(server.terminal.as_str(), true, pid);
     stop_process(&*h, &server, Duration::from_millis(1)).await;
     let killed = format!("kill {} 9", server.terminal);
     assert_eq!(h.host.terminals.asked(), [killed]);
@@ -762,7 +767,7 @@ async fn a_server_that_ignores_its_signal_is_killed_after_the_grace() {
 struct Processes(Mutex<Vec<String>>);
 
 impl ServerProcesses for Processes {
-    fn terminal(&self, profile: &str) -> String {
+    fn terminal(&self, profile: &str) -> attn_harness::harness::TerminalID {
         terminal_id("test-", profile)
     }
 
@@ -790,10 +795,14 @@ async fn servers_and_views_of_an_earlier_daemon_are_taken_up_or_removed() {
         ..attn_protocol::Session::default()
     };
     *host.sessions.all.lock() = vec![session("mine", "gone"), session("other", "else")];
-    for terminal in [&terminal_id("test-", "a"), "stray", "not-ours"] {
+    let server_terminal = terminal_id("test-", "a");
+    for terminal in [server_terminal.as_str(), "stray", "not-ours"] {
         host.terminals.put(terminal, true, 0);
     }
-    host.terminals.not_owned.lock().insert("not-ours".into());
+    host.terminals
+        .not_owned
+        .lock()
+        .insert(attn_harness::harness::TerminalID::new("not-ours"));
     let servers = Processes(Mutex::default());
     let ctx = CancelCtx::background();
     recover_processes(&ctx, &*host, "test", &servers).await;
@@ -804,7 +813,7 @@ async fn servers_and_views_of_an_earlier_daemon_are_taken_up_or_removed() {
     assert_eq!(host.log(), [logged]);
 
     let view = |terminal: &str, kind: &str| TerminalView {
-        terminal: terminal.into(),
+        terminal: attn_harness::harness::TerminalID::new(terminal),
         kind: kind.into(),
         profile: "a".into(),
     };
@@ -819,7 +828,7 @@ async fn servers_and_views_of_an_earlier_daemon_are_taken_up_or_removed() {
         async { Ok(()) }
     })
     .await;
-    assert_eq!(opened, ["not-ours"]);
+    assert_eq!(opened, [attn_harness::harness::TerminalID::new("not-ours")]);
     let left = [view("not-ours", "link"), view("ended-too", "other")];
     assert_eq!(*host.records.views.lock(), left);
 }

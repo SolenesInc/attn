@@ -224,7 +224,7 @@ impl Stage {
     async fn attach(&self, profile: &str, to: &StandIn, binary: &str) -> ProfileServer {
         let r = &self.opencode.0;
         let server = r.server(profile);
-        self.host.terminals.put(&server.terminal, true, 0);
+        self.host.terminals.put(server.terminal.as_str(), true, 0);
         let at = Endpoint {
             binary: binary.into(),
             config: digest(&r.server_env(profile).await),
@@ -775,7 +775,10 @@ async fn a_server_that_went_with_the_daemon_ends_the_turns_that_no_terminal_show
     let r = &stage.opencode.0;
     r.open_view("term_1", "prof1", "", "launch1").await.unwrap();
     stage.host.terminals.put("term_1", true, 0);
-    let showing = ("term_1".into(), "sess_shown".into());
+    let showing = (
+        attn_harness::harness::TerminalID::new("term_1"),
+        "sess_shown".into(),
+    );
     sessions.showing.lock().extend([showing]);
     r.server_missing(&stage.ctx, "prof1").await;
     let told = stage.host.told();
@@ -866,7 +869,10 @@ async fn a_tool_call_is_of_the_session_that_holds_the_conversation_or_its_parent
             scope: "work".into(),
             conversation: conversation.into(),
         };
-        let resolved = stage.opencode.resolve_caller(&caller.terminal()).await;
+        let resolved = stage
+            .opencode
+            .resolve_caller(caller.terminal().as_str())
+            .await;
         assert_eq!(resolved.unwrap().session, want);
     };
     holds("session");
@@ -947,16 +953,16 @@ async fn a_server_of_another_configuration_stops_once_nothing_uses_it() {
     changed().await;
     assert!(drift_pending(&**r, "prof1").await);
     let live = |terminal: &str| stage.host.terminals.live.lock().contains_key(terminal);
-    assert!(live(&first.terminal));
+    assert!(live(first.terminal.as_str()));
     drop(lease);
     permit("the removal", &stage.host.terminals.removed.0).await;
-    assert!(!live(&first.terminal));
+    assert!(!live(first.terminal.as_str()));
 
     let second = stage.attach("prof2", &server, "/bin/opencode").await;
     stage.host.mcp_servers.lock().clear();
     changed().await;
     permit("the removal", &stage.host.terminals.removed.0).await;
-    assert!(!live(&second.terminal));
+    assert!(!live(second.terminal.as_str()));
 }
 
 #[tokio::test]
@@ -968,11 +974,20 @@ async fn a_server_that_exits_takes_its_terminals_to_a_new_one() {
     let opened = r.open_view("term_1", "prof1", "ses_root", "launch1").await;
     opened.unwrap();
     stage.host.terminals.put("term_1", true, 0);
-    let shown = ("term_1".into(), "sess_1".into());
+    let shown = (
+        attn_harness::harness::TerminalID::new("term_1"),
+        "sess_1".into(),
+    );
     stage.host.sessions.showing.lock().extend([shown]);
-    stage.host.terminals.drop_terminal(&attached.terminal);
+    stage
+        .host
+        .terminals
+        .drop_terminal(attached.terminal.as_str());
     let exited = TerminalEvent::Exited(Exited::default());
-    stage.opencode.terminal(&attached.terminal, exited).await;
+    stage
+        .opencode
+        .terminal(attached.terminal.as_str(), exited)
+        .await;
     assert!(attached.state.endpoint().is_none());
     stage.opencode.stop().await;
     let life = &stage.host.life;
@@ -993,7 +1008,10 @@ async fn a_daemon_that_comes_back_takes_up_the_views_of_the_one_before() {
     stage.has_database("prof1");
     let server = StandIn::says(&[("GET /api/session/ses_2", r#"{"data":{"id":"ses_2"}}"#)]).await;
     stage.host.terminals.put("term_1", true, 0);
-    let shown = ("term_1".into(), "sess_1".into());
+    let shown = (
+        attn_harness::harness::TerminalID::new("term_1"),
+        "sess_1".into(),
+    );
     stage.host.sessions.showing.lock().extend([shown]);
     let before = &stage.opencode;
     let launch = before.0.new_launch("term_1").await.unwrap();
@@ -1011,7 +1029,10 @@ async fn a_daemon_that_comes_back_takes_up_the_views_of_the_one_before() {
         .opencode
         .recover(&after.ctx, RecoverPoint::Views)
         .await;
-    assert_eq!(after.opencode.0.showing("prof1", "ses_root"), "term_1");
+    assert_eq!(
+        after.opencode.0.showing("prof1", "ses_root").as_str(),
+        "term_1"
+    );
     after.host.told();
     let (status, _) = report(&socket, "POST /route", &launch, SHOWS_2).await;
     assert_eq!(status, 204);

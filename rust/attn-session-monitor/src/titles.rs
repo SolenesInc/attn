@@ -137,7 +137,7 @@ impl Monitor {
         }
         let locked = self.lock();
         let key = golang::json(&Named {
-            terminal: &locked.watch.terminal_id,
+            terminal: locked.watch.terminal_id.as_str(),
             conversation: &locked.conversation,
         });
         key.unwrap_or_default()

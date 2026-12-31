@@ -52,7 +52,7 @@ pub fn register(f: &mut Features) {
         Daemon::attach_session,
         Holds,
         within_profile(|d: &Daemon, profile, m: &AttachSessionMessage| {
-            Box::pin(d.require_terminal_in_profile(profile, &m.id))
+            Box::pin(d.require_terminal_in_profile(profile, m.id.as_str()))
         }),
         Recovery::Refused,
         Rules {
@@ -64,7 +64,7 @@ pub fn register(f: &mut Features) {
         Daemon::detach,
         Holds,
         within_profile(|d: &Daemon, profile, m: &DetachSessionMessage| {
-            Box::pin(d.require_terminal_in_profile(profile, &m.id))
+            Box::pin(d.require_terminal_in_profile(profile, m.id.as_str()))
         }),
         Recovery::Refused,
         Rules::default(),
@@ -73,7 +73,7 @@ pub fn register(f: &mut Features) {
         Daemon::get_screen_snapshot,
         Holds,
         within_profile(|d: &Daemon, profile, m: &GetScreenSnapshotMessage| {
-            Box::pin(d.require_terminal_in_profile(profile, &m.id))
+            Box::pin(d.require_terminal_in_profile(profile, m.id.as_str()))
         }),
         Recovery::Served,
         Rules {
@@ -85,13 +85,13 @@ pub fn register(f: &mut Features) {
         Daemon::pty_input,
         Holds,
         within_profile(|d: &Daemon, profile, m: &PtyInputMessage| {
-            Box::pin(d.require_terminal_in_profile(profile, &m.id))
+            Box::pin(d.require_terminal_in_profile(profile, m.id.as_str()))
         }),
         Recovery::Refused,
         Rules {
             unlogged: true,
             refuses: Some(|d, client, m, refusal| {
-                d.refuse_terminal(client, "pty_input", &m.id, refusal)
+                d.refuse_terminal(client, "pty_input", m.id.as_str(), refusal)
             }),
             ..Rules::default()
         },
@@ -100,12 +100,12 @@ pub fn register(f: &mut Features) {
         Daemon::pty_resize,
         Holds,
         within_profile(|d: &Daemon, profile, m: &PtyResizeMessage| {
-            Box::pin(d.require_terminal_in_profile(profile, &m.id))
+            Box::pin(d.require_terminal_in_profile(profile, m.id.as_str()))
         }),
         Recovery::Refused,
         Rules {
             refuses: Some(|d, client, m, refusal| {
-                d.refuse_terminal(client, "pty_resize", &m.id, refusal)
+                d.refuse_terminal(client, "pty_resize", m.id.as_str(), refusal)
             }),
             ..Rules::default()
         },
@@ -114,7 +114,7 @@ pub fn register(f: &mut Features) {
         Daemon::terminal_focus,
         Holds,
         within_profile(|d: &Daemon, profile, m: &TerminalFocusMessage| {
-            Box::pin(d.require_terminal_in_profile(profile, &m.id))
+            Box::pin(d.require_terminal_in_profile(profile, m.id.as_str()))
         }),
         Recovery::Served,
         Rules {
@@ -126,7 +126,7 @@ pub fn register(f: &mut Features) {
         Daemon::terminal_pointer_activity,
         Holds,
         within_profile(|d: &Daemon, profile, m: &TerminalPointerActivityMessage| {
-            Box::pin(d.require_terminal_in_profile(profile, &m.id))
+            Box::pin(d.require_terminal_in_profile(profile, m.id.as_str()))
         }),
         Recovery::Served,
         Rules {
@@ -235,8 +235,9 @@ fn encode_pty_output(client: &WsClient, terminal: &str, seq: u32, data: Vec<u8>)
 impl Daemon {
     pub async fn detach(self: Arc<Self>, from: From<Self>, m: DetachSessionMessage) {
         let (d, client, terminal) = (self.clone(), from.client.clone(), m.id.clone());
-        let detach = async move { d.detach_session(&client, &terminal).await };
-        self.in_terminal_order(&from.client, &m.id, detach).await;
+        let detach = async move { d.detach_session(&client, terminal.as_str()).await };
+        self.in_terminal_order(&from.client, m.id.as_str(), detach)
+            .await;
     }
 
     async fn get_screen_snapshot(self: Arc<Self>, from: From<Self>, m: GetScreenSnapshotMessage) {
@@ -252,12 +253,13 @@ impl Daemon {
             });
             d.send_to_client(&client, &result);
         };
-        self.in_terminal_order(&from.client, &terminal, show).await;
+        self.in_terminal_order(&from.client, terminal.as_str(), show)
+            .await;
     }
 
     pub async fn terminal_focus(self: Arc<Self>, from: From<Self>, m: TerminalFocusMessage) {
-        self.claim_pty_size(from.client.id, &m.id).await;
-        self.note_terminal_focus(&m.id).await;
+        self.claim_pty_size(from.client.id, m.id.as_str()).await;
+        self.note_terminal_focus(m.id.as_str()).await;
     }
 
     pub async fn note_terminal_focus(&self, terminal: &str) {
@@ -280,11 +282,11 @@ impl Daemon {
         m: TerminalPointerActivityMessage,
     ) {
         let (d, terminal) = (self.clone(), m.id.clone());
-        self.claim_pty_size(from.client.id, &terminal).await;
+        self.claim_pty_size(from.client.id, terminal.as_str()).await;
         let note = |unanswered: Unanswered| async move {
             d.send(m, |_| async move { drop(unanswered) }).await;
         };
-        self.send_in_terminal_order(&from.client, &terminal, note)
+        self.send_in_terminal_order(&from.client, terminal.as_str(), note)
             .await;
     }
 
@@ -328,7 +330,7 @@ impl Daemon {
         let mut failed: Option<PartError> = None;
         for terminal in terminals {
             let kill = TerminalKillMessage {
-                terminal_id: terminal.clone(),
+                terminal_id: attn_protocol::TerminalID::new(terminal),
                 signal: signal_name(signal).into(),
                 stop: Some(true),
                 ..TerminalKillMessage::default()
@@ -395,9 +397,10 @@ impl Daemon {
         let revives = m.attach_policy == Some(attn_protocol::AttachPolicy::Revive);
         let attach = self.clone().attach_client(from, m);
         if revives {
-            in_order_beside(&self.life, &client, &terminal, attach).await;
+            in_order_beside(&self.life, &client, terminal.as_str(), attach).await;
         } else {
-            self.in_terminal_order(&client, &terminal, attach).await;
+            self.in_terminal_order(&client, terminal.as_str(), attach)
+                .await;
         }
     }
 
@@ -625,7 +628,7 @@ impl Daemon {
     pub async fn pty_input(self: Arc<Self>, from: From<Self>, m: PtyInputMessage) {
         let (client, terminal) = (from.client, m.id.clone());
         if is_user_keystroke_source(trimmed(&m.source)) {
-            self.claim_pty_size(client.id, &terminal).await;
+            self.claim_pty_size(client.id, terminal.as_str()).await;
         }
         let written = self.clock.hold();
         let (d, owner) = (self.clone(), client.clone());
@@ -655,7 +658,8 @@ impl Daemon {
             })
             .await;
         };
-        self.send_in_terminal_order(&client, &terminal, write).await;
+        self.send_in_terminal_order(&client, terminal.as_str(), write)
+            .await;
     }
 
     async fn pty_input_answered(
@@ -720,7 +724,7 @@ impl Daemon {
             xpixel: m.xpixel.unwrap_or(0),
             ypixel: m.ypixel.unwrap_or(0),
         };
-        self.request_pty_size(client.id, &m.id, size).await;
+        self.request_pty_size(client.id, m.id.as_str(), size).await;
     }
 
     async fn on_outpost(&self, terminal: &str) -> bool {
@@ -767,7 +771,7 @@ impl Daemon {
         unanswered: Unanswered,
     ) {
         let resize = PtyResizeMessage {
-            id: terminal.into(),
+            id: attn_protocol::TerminalID::new(terminal),
             cols: size.cols.into(),
             rows: size.rows.into(),
             xpixel: Some(size.xpixel),
@@ -805,7 +809,7 @@ impl Daemon {
         ctx: CancelCtx,
         m: PtyResizeMessage,
     ) -> Result<Nothing, PartError> {
-        let (terminal, cols, rows) = (&*m.id, m.cols, m.rows);
+        let (terminal, cols, rows) = (m.id.as_str(), m.cols, m.rows);
         let (mut xpixel, mut ypixel) = (m.xpixel.unwrap_or(0), m.ypixel.unwrap_or(0));
         let valid = 0..=MAX_PTY_PIXEL_VALUE;
         if !valid.contains(&xpixel) || !valid.contains(&ypixel) {

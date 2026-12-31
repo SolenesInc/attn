@@ -18,14 +18,14 @@ impl ClaudeHarness {
             executable.clone_from(&configured);
         }
         self.settle_folder_trust(&req).await?;
-        let served = self.host.terminal_tools(&req.terminal).await;
+        let served = self.host.terminal_tools(req.terminal.as_str()).await;
         let tools = served.map(|served| {
             let (served, map) = served.map_at_launch();
             req.guidance.intent_map = map;
             served
         });
         let plugin_mcp = self.host.plugin_mcp_servers();
-        let launching = self.link.for_launch(&req.terminal).await;
+        let launching = self.link.for_launch(req.terminal.as_str()).await;
         let link = launching.map_err(|err| format!("launch {CLAUDE_ID}: {err}"))?;
         let command = self
             .direct_command(req, &executable, tools.as_ref(), &plugin_mcp, &link)

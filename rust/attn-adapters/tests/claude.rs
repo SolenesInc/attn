@@ -58,7 +58,7 @@ fn launch_request(world: &World, bits: u32) -> LaunchRequest {
     (answers.tools, answers.servers) = (None, Vec::new());
     answers.configured = String::new();
     let mut req = LaunchRequest {
-        terminal: "t-1".into(),
+        terminal: attn_harness::harness::TerminalID::new("t-1"),
         profile: "p-1".into(),
         dir: "/work.d/shop".into(),
         lifecycle: "run-1".into(),
@@ -691,7 +691,7 @@ async fn conversations_are_found_and_kept_as_go_does() {
             let launched = adapter.launch(
                 &ctx,
                 LaunchRequest {
-                    terminal: "t-1".into(),
+                    terminal: attn_harness::harness::TerminalID::new("t-1"),
                     dir: dir.into(),
                     conversation: id.into(),
                     ..LaunchRequest::new(Reason::Start, "")

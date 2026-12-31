@@ -1,8 +1,19 @@
 use std::ops::ControlFlow;
 
+use attn_protocol::TerminalID;
 use attn_rt::db::scan;
 use rusqlite::types::{FromSql, ValueRef};
 use rusqlite::{Connection, Params, Result};
+
+pub trait WireScalar: Sized {
+    fn from_sql_text(value: String) -> Self;
+}
+
+impl WireScalar for TerminalID {
+    fn from_sql_text(value: String) -> Self {
+        Self::new(value)
+    }
+}
 
 /// Statements that a connection keeps prepared, as Go's driver does.
 pub const KEPT_STATEMENTS: usize = 64;
@@ -17,6 +28,10 @@ impl<'a> Row<'a> {
 
     pub fn get<T: FromSql>(&self, column: usize) -> Result<T> {
         scan(self.0, column)
+    }
+
+    pub fn scalar<T: WireScalar>(&self, column: usize) -> Result<T> {
+        self.get::<String>(column).map(T::from_sql_text)
     }
 
     /// For a text that is written back whole. One that is not UTF-8 is an error, so no save puts U+FFFD in its place.

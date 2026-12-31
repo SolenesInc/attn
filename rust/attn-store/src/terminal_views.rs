@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use attn_harness::Named;
 use attn_harness::harness::Lifetime;
-use attn_protocol::{SessionID, SessionKind};
+use attn_protocol::{SessionID, SessionKind, TerminalID};
 use attn_rt::golang;
 use rusqlite::{Connection, ToSql, params};
 
@@ -14,7 +14,7 @@ use crate::store::Store;
 /// A terminal that shows what a linked attn runs.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TerminalView {
-    pub terminal_id: String,
+    pub terminal_id: TerminalID,
     pub link: String,
     pub profile_id: String,
 }
@@ -75,7 +75,7 @@ impl Store {
                 .exec(
                     "INSERT INTO terminal_views (terminal_id, link, profile_id, created_at) VALUES (?, ?, ?, ?)
 		ON CONFLICT(terminal_id) DO UPDATE SET link = excluded.link, profile_id = excluded.profile_id",
-                    [&view.terminal_id, &view.link, &view.profile_id, &now],
+                    [view.terminal_id.as_str(), &view.link, &view.profile_id, &now],
                 )
                 .doing(|| format!("save the {} view of terminal {}", view.link, view.terminal_id))?;
             Ok(())
@@ -101,7 +101,7 @@ impl Store {
         let list = move |files: &Files| {
             let views = files.home().all(query, [&link], |row| {
                 Ok(TerminalView {
-                    terminal_id: row.get(0)?,
+                    terminal_id: row.scalar(0)?,
                     link: row.get(1)?,
                     profile_id: row.get(2)?,
                 })

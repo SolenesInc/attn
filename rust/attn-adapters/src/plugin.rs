@@ -193,7 +193,7 @@ impl PluginHarness {
             params.executable = host.setting(&setting).await.trim().into();
         }
         if declares(&driver, "agent_tools") {
-            let offered = host.terminal_tools(&req.terminal).await;
+            let offered = host.terminal_tools(req.terminal.as_str()).await;
             params.agent_tools = offered.map(|tools| OfferedTools {
                 url: tools.url,
                 credential: tools.credential,

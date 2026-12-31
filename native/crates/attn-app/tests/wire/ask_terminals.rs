@@ -102,7 +102,7 @@ fn start_with(state: InitialStateMessage, asks: Vec<Ask>) -> World {
 pub(super) fn attaching(world: World) -> World {
     world.daemon.on("attach_session", |r| {
         message(AttachResultMessage {
-            id: r["id"].as_str().unwrap().into(),
+            id: attn_protocol::TerminalID::new(r["id"].as_str().unwrap()),
             success: true,
             running: Some(true),
             ..AttachResultMessage::new()
@@ -130,7 +130,7 @@ fn held(session: &str, terminal: &str) -> TerminalBinding {
         move_check: None,
         chat_sign_in: None,
         session_id: session.into(),
-        terminal_id: terminal.into(),
+        terminal_id: attn_protocol::TerminalID::new(terminal),
     }
 }
 
@@ -370,7 +370,7 @@ fn send_says_it_stops_a_command_that_ran_before_its_terminal_attached() {
     world.daemon.reply_to(
         &request,
         AttachResultMessage {
-            id: "rt-a".into(),
+            id: attn_protocol::TerminalID::new("rt-a"),
             success: true,
             running: Some(true),
             cols: Some(80),
@@ -808,7 +808,7 @@ fn cmd_clicking_a_markdown_link_in_an_ask_shell_shows_the_shells_file_in_a_tab()
     });
     machine.on("attach_session", |r| {
         message(AttachResultMessage {
-            id: r["id"].as_str().unwrap().into(),
+            id: attn_protocol::TerminalID::new(r["id"].as_str().unwrap()),
             success: true,
             running: Some(true),
             ..AttachResultMessage::new()

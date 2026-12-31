@@ -33,7 +33,8 @@ pub fn register(f: &mut Features) {
         within_profile(|d: &Daemon, profile, m: &SupportSnapshotMessage| {
             Box::pin(async move {
                 for terminal in m.runtime_ids.iter().flatten() {
-                    d.require_terminal_in_profile(profile, terminal).await?;
+                    d.require_terminal_in_profile(profile, terminal.as_str())
+                        .await?;
                 }
                 Ok(())
             })
@@ -122,7 +123,7 @@ impl Daemon {
             error_class: failed.map(str::to_string),
             sequence: 0,
         };
-        let session = self.terminals.owner(&m.id).unwrap_or_default();
+        let session = self.terminals.owner(m.id.as_str()).unwrap_or_default();
         let profile = self.store.session_profile_id(&session).await;
         let mut traces = self.terminals.traces.lock();
         traces.append(profile.unwrap_or_default(), entry);
@@ -146,20 +147,24 @@ impl Daemon {
         let mut input_traces = Vec::new();
         for Traced { profile: of, entry } in newest {
             if profile == Some(&*of)
-                || (of.is_empty() || everywhere) && shown(&entry.runtime_id).await
+                || (of.is_empty() || everywhere) && shown(entry.runtime_id.as_str()).await
             {
                 input_traces.push(entry);
             }
         }
         let mut terminals = BTreeSet::new();
         if let Some(asked) = &m.runtime_ids {
-            for terminal in asked.iter().map(|terminal| terminal.trim()) {
+            for terminal in asked.iter().map(|terminal| terminal.as_str().trim()) {
                 if !terminal.is_empty() && shown(terminal).await {
                     terminals.insert(terminal.to_string());
                 }
             }
         } else {
-            terminals.extend(input_traces.iter().map(|trace| trace.runtime_id.clone()));
+            terminals.extend(
+                input_traces
+                    .iter()
+                    .map(|trace| trace.runtime_id.as_str().to_owned()),
+            );
             for terminal in self.backend.terminal_ids() {
                 if !shown(&terminal).await {
                     continue;
@@ -206,7 +211,7 @@ impl Daemon {
         let build = self.backend.session_terminal_build(&terminal);
         let info = self.backend.session_info(ctx, &terminal).await;
         let evidence = SupportRuntimeEvidence {
-            runtime_id: terminal,
+            runtime_id: attn_protocol::TerminalID::new(terminal),
             backend: BACKEND.into(),
             attached,
             terminal_build_known: build.is_some(),

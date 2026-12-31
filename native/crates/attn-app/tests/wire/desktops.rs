@@ -18,7 +18,7 @@ fn agent(desktop: &str, id: &str) -> DesktopPane {
     DesktopPane {
         desktop_id: desktop.into(),
         pane_id: id.into(),
-        runtime_id: format!("r-{id}"),
+        runtime_id: attn_protocol::TerminalID::new(format!("r-{id}")),
         session_id: format!("s-{id}"),
         title: format!("Agent {id}"),
         kind: attn_protocol::LayoutPaneKind::Agent,
@@ -1879,7 +1879,7 @@ fn peeking(confirm: impl Fn(&str) -> Result<(), String> + Send + 'static) -> Wor
         let answer = confirm(request["data"].as_str().unwrap());
         Some(attn_testkit::message(
             attn_protocol::PtyInputProbeResultMessage {
-                id: request["id"].as_str().unwrap().into(),
+                id: attn_protocol::TerminalID::new(request["id"].as_str().unwrap()),
                 probe_id: probe.into(),
                 success: answer.is_ok(),
                 error: answer.err(),
@@ -2032,7 +2032,7 @@ fn confirm(world: &World, input: &attn_testkit::Request) {
     world.daemon.reply_to(
         input,
         attn_protocol::PtyInputProbeResultMessage {
-            id: input["id"].as_str().unwrap().into(),
+            id: attn_protocol::TerminalID::new(input["id"].as_str().unwrap()),
             probe_id: input["probe_id"].as_str().unwrap().into(),
             success: true,
             ..attn_protocol::PtyInputProbeResultMessage::new()

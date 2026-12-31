@@ -131,7 +131,7 @@ fn start(setup: Setup) -> World {
             panes: vec![DesktopPane {
                 desktop_id: DESKTOP.into(),
                 pane_id: "p1".into(),
-                runtime_id: "r1".into(),
+                runtime_id: attn_protocol::TerminalID::new("r1"),
                 session_id: "s1".into(),
                 kind: attn_protocol::LayoutPaneKind::Agent,
                 ..DesktopPane::default()

@@ -853,7 +853,7 @@ impl Daemon {
                 title,
                 agent: session.agent.clone(),
                 state: state.into(),
-                terminal_id: some_text(&terminal).filter(|_| launch.is_none()),
+                terminal_id: some_text(terminal.as_str()).filter(|_| launch.is_none()),
                 waiting_since: since.map(Into::into),
                 chief: (chief.as_deref() == Some(id)).then_some(true),
                 delegation_role: roles.remove(id).map(role_of),

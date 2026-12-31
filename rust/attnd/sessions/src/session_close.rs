@@ -308,7 +308,7 @@ impl Daemon {
         let terminal = self.primary_terminal(id).await;
         let run = self
             .store
-            .prepare_session_teardown(id, &terminal, retired, self.clock.wall())
+            .prepare_session_teardown(id, terminal.as_str(), retired, self.clock.wall())
             .await;
         let run = match run {
             Ok(run) => run,
@@ -695,7 +695,7 @@ impl Daemon {
             .await;
         let mut terminals = self.terminals.of(id);
         if terminals.is_empty() && !run.terminal_id.is_empty() {
-            terminals.push(run.terminal_id.clone());
+            terminals.push(run.terminal_id.as_str().to_owned());
         }
         let closed = SessionClose {
             by: Some(Actor::ATTN),
@@ -861,7 +861,7 @@ impl Daemon {
         let ctx = CancelCtx::background();
         for terminal in terminals {
             let kill = TerminalKillMessage {
-                terminal_id: terminal.clone(),
+                terminal_id: attn_protocol::TerminalID::new(terminal),
                 signal: signal_name(signal).into(),
                 ending_session_id: Some(id.into()),
                 ..TerminalKillMessage::default()

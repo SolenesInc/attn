@@ -251,7 +251,8 @@ fn number(turn: Turn) -> u8 {
 
 fn by(from: &Reporter) -> &str {
     match from {
-        Reporter::Session(id) | Reporter::Terminal(id) => id,
+        Reporter::Session(id) => id,
+        Reporter::Terminal(id) => id.as_str(),
     }
 }
 
@@ -1160,7 +1161,9 @@ impl ServerRecords for SharedHost {
 
     fn delete_terminal_view<'a>(&'a self, terminal: &'a str) -> BoxFuture<'a, Result<(), Error>> {
         self.world.say("views", format!("delete {terminal}").into());
-        self.views.lock().retain(|view| view.terminal != terminal);
+        self.views
+            .lock()
+            .retain(|view| view.terminal.as_str() != terminal);
         Box::pin(async { Ok(()) })
     }
 }
@@ -1332,7 +1335,7 @@ impl Player {
         };
         let req = LaunchRequest {
             session: own("session"),
-            terminal: own("terminal"),
+            terminal: TerminalID::new(own("terminal")),
             profile: own("profile"),
             dir: own("dir"),
             conversation: own("conversation"),
@@ -1356,7 +1359,7 @@ impl Player {
             kind: Kind::Terminal,
             profile: own("profile"),
             lifetime: Some(Lifetime::InServer),
-            terminal: own("terminal"),
+            terminal: TerminalID::new(own("terminal")),
             conversation: own("conversation"),
             path: own("path"),
             run: String::new(),
@@ -1512,9 +1515,11 @@ impl Player {
                     .insert(codex_server_terminal(profile), executable);
             }
             "viewed" => {
-                host.live.lock().insert(terminal.into(), "/bin/true".into());
+                host.live
+                    .lock()
+                    .insert(TerminalID::new(terminal), "/bin/true".into());
                 host.views.lock().push(TerminalView {
-                    terminal: terminal.into(),
+                    terminal: TerminalID::new(terminal),
                     kind: CODEX_LINK_KIND.into(),
                     profile: profile.into(),
                 });

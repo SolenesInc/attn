@@ -30,7 +30,7 @@ fn agent_pane(pane: &str, session: &str) -> DesktopPane {
     DesktopPane {
         desktop_id: DESKTOP.into(),
         pane_id: pane.into(),
-        runtime_id: format!("r-{pane}"),
+        runtime_id: attn_protocol::TerminalID::new(format!("r-{pane}")),
         session_id: session.into(),
         kind: attn_protocol::LayoutPaneKind::Agent,
         ..DesktopPane::default()

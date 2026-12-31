@@ -148,7 +148,7 @@ impl View {
 
     async fn connection(&self, r: &Arc<Runtime>, conn: UnixStream) {
         let service = hyper::service::service_fn(|request| async move {
-            Ok::<_, Infallible>(r.answer(&self.terminal, request).await)
+            Ok::<_, Infallible>(r.answer(self.terminal.as_str(), request).await)
         });
         let connection = hyper::server::conn::http1::Builder::new()
             .serve_connection(TokioIo::new(conn), service);
@@ -204,7 +204,7 @@ impl Runtime {
         let _changing = self.view_changes.lock().await;
         let records = self.host.records();
         let record = TerminalView {
-            terminal: terminal.into(),
+            terminal: TerminalID::new(terminal),
             kind: LINK_KIND.into(),
             profile: profile.into(),
         };
@@ -240,7 +240,7 @@ impl Runtime {
             ))(err.into())
         })?;
         let view = Arc::new(View {
-            terminal: terminal.into(),
+            terminal: TerminalID::new(terminal),
             socket: socket.clone(),
             closed: CancellationToken::new(),
             reports: tokio::sync::Mutex::default(),
@@ -264,7 +264,7 @@ impl Runtime {
             launch: launch.into(),
             shows: conversation.into(),
         };
-        self.views.lock().insert(terminal.into(), open);
+        self.views.lock().insert(TerminalID::new(terminal), open);
         Ok(socket)
     }
 
@@ -301,7 +301,7 @@ impl Runtime {
         let views = self.views.lock();
         let mut views = views.iter();
         let shown = views.find(|(_, open)| open.profile == profile && open.shows == root);
-        shown.map_or(TerminalID::new(), |(terminal, _)| terminal.clone())
+        shown.map_or_else(TerminalID::default, |(terminal, _)| terminal.clone())
     }
 
     async fn answer(

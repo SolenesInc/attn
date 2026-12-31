@@ -1,7 +1,7 @@
 use std::collections::hash_map::Entry;
 
 use attn_client::Facts;
-use attn_protocol::{GetScreenSnapshotMessage, GetScreenSnapshotResultMessage};
+use attn_protocol::{GetScreenSnapshotMessage, GetScreenSnapshotResultMessage, TerminalID};
 use attn_term::{Grid, Vt};
 use attn_ui::colors::TerminalColors;
 
@@ -27,8 +27,9 @@ impl Terminals {
         if self.snapshots.is_empty() {
             return;
         }
-        self.snapshots
-            .retain(|id, _| crate::desktop::held_terminals(facts).any(|held| held.runtime == id));
+        self.snapshots.retain(|id, _| {
+            crate::desktop::held_terminals(facts).any(|held| held.runtime == id.as_str())
+        });
     }
 
     pub(crate) fn ask_snapshots<'a>(&mut self, ids: impl Iterator<Item = &'a str>, facts: &Facts) {
@@ -37,11 +38,11 @@ impl Terminals {
             if self.live_grid(id).is_some() {
                 continue;
             }
-            let Entry::Vacant(unasked) = self.snapshots.entry(id.to_owned()) else {
+            let Entry::Vacant(unasked) = self.snapshots.entry(TerminalID::new(id)) else {
                 continue;
             };
             let asked = route.send(&GetScreenSnapshotMessage {
-                id: id.to_owned(),
+                id: TerminalID::new(id),
                 ..GetScreenSnapshotMessage::new()
             });
             if asked.is_ok() {

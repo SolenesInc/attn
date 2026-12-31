@@ -242,7 +242,7 @@ fn a_codex_turn_waits_for_its_own_verdict_when_an_earlier_turns_verdict_finishes
     w.set_codex_folder_trust(&shop, "trusted");
     let session = w.spawn(&app, CODEX, &shop, |_| {});
     let terminal = app.terminal(&session);
-    let run = w.launched_in(&terminal);
+    let run = w.launched_in(terminal.as_str());
 
     app.type_line(&session, "warmup");
     run.prompted();
@@ -299,7 +299,7 @@ fn an_agent_waiting_on_a_harness_question_keeps_waiting_and_its_turn_dismissal_w
         w.elapse(Duration::from_secs(2));
         app.type_line(&id, "ask which target to deploy");
         run.prompted();
-        cli.update_state(&terminal, STATE_WAITING_INPUT);
+        cli.update_state(terminal.as_str(), STATE_WAITING_INPUT);
         let mut waiting = app.await_session(&id, |s| {
             s.state == attn_protocol::SessionState::WaitingInput
                 && s.state_reason.as_deref() == Some("question_open")
@@ -725,7 +725,7 @@ fn a_codex_resume_into_a_closed_session_settles_session_start_arriving_before_bi
     let cwd = w.path("shop");
     w.set_codex_folder_trust(&cwd, "trusted");
     let first = w.spawn(&app, CODEX, &cwd, |_| {});
-    let codex = w.launched_in(&app.terminal(&first));
+    let codex = w.launched_in(app.terminal(&first).as_str());
     app.type_line(&first, "find the flaky test");
     codex.prompted();
     codex.reply("It races the tax lookup. <!-- attn:state=idle -->");
@@ -737,7 +737,7 @@ fn a_codex_resume_into_a_closed_session_settles_session_start_arriving_before_bi
     });
 
     let fresh = w.spawn(&app, CODEX, &cwd, |_| {});
-    let resumed = w.launched_in(&app.terminal(&fresh));
+    let resumed = w.launched_in(app.terminal(&fresh).as_str());
     let move_saved = w.pause_at(CONVERSATION_MOVE_SAVED);
     app.type_line(&fresh, &format!("/resume {flaky}"));
     resumed.prompted();
@@ -791,7 +791,7 @@ fn assert_unbound_reply_judged_after_restart(
     }
     let first = w.spawn(&app, harness, &shop, |_| {});
     let terminal = app.terminal(&first);
-    let run = w.launched_in(&terminal);
+    let run = w.launched_in(terminal.as_str());
     let codex_server = (harness == CODEX).then(|| w.codex_server());
 
     app.type_line(&first, "add a discount field");
@@ -1005,7 +1005,7 @@ fn assert_unbound_reply_before_restart_counts_tokens_once(harness: &str, move_co
     }
     let first = w.spawn(&app, harness, &shop, |_| {});
     let terminal = app.terminal(&first);
-    let run = w.launched_in(&terminal);
+    let run = w.launched_in(terminal.as_str());
 
     app.type_line(&first, "add a discount field");
     run.prompted();

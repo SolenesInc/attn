@@ -304,7 +304,7 @@ impl LaunchRequest {
         LaunchRequest {
             reason,
             session: session.into(),
-            terminal: TerminalID::new(),
+            terminal: TerminalID::default(),
             lifetime: None,
             profile: String::new(),
             dir: String::new(),

@@ -1368,7 +1368,7 @@ fn fix_bound(world: &mut World, session: &str, terminal: &str) {
             move_check: Some("linger".into()),
             chat_sign_in: None,
             session_id: session.into(),
-            terminal_id: terminal.into(),
+            terminal_id: attn_protocol::TerminalID::new(terminal),
         }],
         ..TerminalBindingsUpdatedMessage::new()
     });
@@ -1380,7 +1380,7 @@ fn fixing_world() -> World {
     daemon.on("home_move", |_| refused_linger());
     daemon.on("attach_session", |r| {
         message(AttachResultMessage {
-            id: r["id"].as_str().unwrap().into(),
+            id: attn_protocol::TerminalID::new(r["id"].as_str().unwrap()),
             success: true,
             running: Some(true),
             ..AttachResultMessage::new()
@@ -1695,7 +1695,7 @@ fn a_fix_shell_cancelled_while_it_starts_ends_once_the_home_shows_it_bound_after
         move_check: Some("linger".into()),
         chat_sign_in: None,
         session_id: session.clone(),
-        terminal_id: "rt-fix".into(),
+        terminal_id: attn_protocol::TerminalID::new("rt-fix"),
     }]);
     world.daemon.answer_hello_with(state);
     redial(&mut world);
@@ -1814,7 +1814,7 @@ fn a_fix_shell_opened_while_disconnected_leaves_the_keys_to_the_shell_tab_reache
     daemon.on("home_move", |_| two_fixes());
     daemon.on("attach_session", |r| {
         message(AttachResultMessage {
-            id: r["id"].as_str().unwrap().into(),
+            id: attn_protocol::TerminalID::new(r["id"].as_str().unwrap()),
             success: true,
             running: Some(true),
             ..AttachResultMessage::new()
@@ -1844,7 +1844,7 @@ fn a_fix_shell_opened_while_disconnected_leaves_the_keys_to_the_shell_tab_reache
         move_check: Some("linger".into()),
         chat_sign_in: None,
         session_id: session.clone(),
-        terminal_id: "rt-fix".into(),
+        terminal_id: attn_protocol::TerminalID::new("rt-fix"),
     }]);
     world.daemon.answer_hello_with(state);
     world.daemon.refuse_connections(false);

@@ -306,7 +306,7 @@ impl EnsureOps<CodexShared> for Bringing {
             return Ok(Adopted::Restart);
         }
         let terminals = self.shared.host.terminals();
-        terminals.adopt(ctx, &self.link.terminal).await;
+        terminals.adopt(ctx, self.link.terminal.as_str()).await;
         self.shared.recall_binary(ctx, &self.link).await;
         Ok(Adopted::NeedsProbe)
     }
@@ -411,7 +411,7 @@ impl CodexShared {
         executable: &str,
     ) -> Result<(), Error> {
         let terminals = self.host.terminals();
-        let cleared = terminals.remove(ctx, &link.terminal).await;
+        let cleared = terminals.remove(ctx, link.terminal.as_str()).await;
         cleared.map_err(|err| format!("clear the exited Codex app-server: {err}"))?;
         self.ensure_dir().await?;
         remove_socket(&link.state.socket).await?;
@@ -481,7 +481,7 @@ impl CodexShared {
             ctx: ctx.clone(),
             executable: String::new(),
         };
-        let terminal = &link.terminal;
+        let terminal = link.terminal.as_str();
         server::poll_ready(&**self, ctx, terminal, SERVER_START_LIMIT, &mut bringing).await
     }
 
@@ -593,7 +593,7 @@ impl CodexShared {
         let _ensuring = link.ensuring.lock().await;
         if ctx.err().is_some()
             || link.state.client().is_some()
-            || !server::running(&**self, ctx, &link.terminal).await
+            || !server::running(&**self, ctx, link.terminal.as_str()).await
         {
             return;
         }
@@ -712,7 +712,7 @@ impl CodexShared {
         let view = shown.unwrap_or_default();
         for _ in 0..8 {
             if let Some(shown) = self.terminal_showing(profile, &conversation)
-                && let Some(session) = self.host.sessions().showing(&shown)
+                && let Some(session) = self.host.sessions().showing(shown.as_str())
             {
                 return (session, view);
             }
@@ -748,8 +748,10 @@ impl CodexShared {
         let reopen = |view: TerminalView| {
             let shared = self.clone();
             async move {
-                shared.open_view(&view.terminal, &view.profile).await?;
-                if let Some(view) = shared.view(&view.terminal) {
+                shared
+                    .open_view(view.terminal.as_str(), &view.profile)
+                    .await?;
+                if let Some(view) = shared.view(view.terminal.as_str()) {
                     view.seen.lock().started = true;
                 }
                 Ok(())

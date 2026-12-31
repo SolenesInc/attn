@@ -24,14 +24,16 @@ impl ServerCaller {
             scope => format!("@{scope}"),
         };
         let (variable, conversation) = (&self.variable, &self.conversation);
-        format!("{SERVER_CALLER_PREFIX}{variable}{scope}:{conversation}")
+        TerminalID::new(format!(
+            "{SERVER_CALLER_PREFIX}{variable}{scope}:{conversation}"
+        ))
     }
 }
 
 const CHAT_ANCHOR_PREFIX: &str = "chat/";
 
 pub fn chat_anchor(session: &str) -> TerminalID {
-    format!("{CHAT_ANCHOR_PREFIX}{session}")
+    TerminalID::new(format!("{CHAT_ANCHOR_PREFIX}{session}"))
 }
 
 pub fn chat_of_anchor(terminal: &str) -> Option<SessionID> {
@@ -64,18 +66,18 @@ pub fn caller_env_keys(callers: &[CallerEnv]) -> Vec<String> {
 pub fn terminal_from_env(callers: &[CallerEnv]) -> TerminalID {
     let terminal = config::env("ATTN_TERMINAL_ID");
     if !terminal.is_empty() {
-        return terminal;
+        return TerminalID::new(terminal);
     }
     let mut named = callers
         .iter()
         .filter(|caller| !caller.scope.is_empty() && !caller.conversation.is_empty())
         .map(|caller| (caller, config::env(&caller.scope)));
     let Some((caller, scope)) = named.find(|(_, scope)| !scope.is_empty()) else {
-        return config::env("ATTN_SESSION_ID");
+        return TerminalID::new(config::env("ATTN_SESSION_ID"));
     };
     let conversation = config::env(&caller.conversation).trim().to_string();
     if conversation.is_empty() {
-        return TerminalID::new();
+        return TerminalID::default();
     }
     ServerCaller {
         variable: caller.conversation.clone(),

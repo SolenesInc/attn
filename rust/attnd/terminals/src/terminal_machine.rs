@@ -71,12 +71,12 @@ impl Daemon {
     ) -> Result<Nothing, PartError> {
         let data = m.data.as_bytes();
         if is_composer_keystroke(&m.source, data)
-            && let Some(session) = self.terminals.showing(&m.terminal_id)
+            && let Some(session) = self.terminals.showing(m.terminal_id.as_str())
             && let Some(monitor) = self.session_monitor(&session)
         {
             monitor.hold_auto_settle().await;
         }
-        let written = self.write_terminal_pty(&ctx, &m.terminal_id, data, &m.source);
+        let written = self.write_terminal_pty(&ctx, m.terminal_id.as_str(), data, &m.source);
         written.await?;
         Ok(Nothing {})
     }
@@ -88,7 +88,7 @@ impl Daemon {
     ) -> Result<TerminalText, PartError> {
         let read = self
             .backend
-            .read_text(&ctx, &m.terminal_id, m.mode.as_str(), m.lines);
+            .read_text(&ctx, m.terminal_id.as_str(), m.mode.as_str(), m.lines);
         let read = read.await?;
         Ok(TerminalText {
             text: read.text,
@@ -119,7 +119,9 @@ impl Daemon {
                 m.past_prompt_block_id.as_deref(),
             )?,
         };
-        let waited = self.backend.wait_block(&ctx, &m.terminal_id, &params);
+        let waited = self
+            .backend
+            .wait_block(&ctx, m.terminal_id.as_str(), &params);
         let result = waited.await?;
         Ok(TerminalWaitResult {
             block: result.block.map(terminal_block),
@@ -160,7 +162,7 @@ impl Daemon {
         ctx: CancelCtx,
         m: GetScreenSnapshotMessage,
     ) -> Result<GetScreenSnapshotResultMessage, PartError> {
-        let info = self.backend.screen_snapshot(&ctx, &m.id).await?;
+        let info = self.backend.screen_snapshot(&ctx, m.id.as_str()).await?;
         let mut result = GetScreenSnapshotResultMessage {
             event: "get_screen_snapshot_result".into(),
             success: true,
@@ -190,7 +192,9 @@ impl Daemon {
         ctx: CancelCtx,
         m: GetKittyImageMessage,
     ) -> Result<KittyImagePart, PartError> {
-        let image = self.backend.kitty_image(&ctx, &m.id, m.image_id as u32);
+        let image = self
+            .backend
+            .kitty_image(&ctx, m.id.as_str(), m.image_id as u32);
         Ok(image.await?.into())
     }
 
@@ -199,7 +203,7 @@ impl Daemon {
         _: CancelCtx,
         m: TerminalPointerActivityMessage,
     ) -> Result<Nothing, PartError> {
-        let shown = self.terminals.showing(&m.id);
+        let shown = self.terminals.showing(m.id.as_str());
         if let Some(monitor) = shown.and_then(|session| self.session_monitor(&session)) {
             monitor.note_activity();
             monitor.hold_auto_settle().await;
@@ -212,7 +216,7 @@ impl Daemon {
         ctx: CancelCtx,
         m: TerminalKillMessage,
     ) -> Result<Nothing, PartError> {
-        let (terminal, stop) = (&*m.terminal_id, m.stop.unwrap_or_default());
+        let (terminal, stop) = (m.terminal_id.as_str(), m.stop.unwrap_or_default());
         let ending = m.ending_session_id.as_deref().unwrap_or_default();
         let shown = self.terminals.showing(terminal).unwrap_or_default();
         let monitor = self.session_monitor(&shown);
@@ -245,7 +249,7 @@ impl Daemon {
             let adapter = self.session_adapter(&shown).await;
             let end = RunEnd {
                 session: shown,
-                terminal: terminal.into(),
+                terminal: attn_protocol::TerminalID::new(terminal),
                 owner: driver.owner,
                 run: driver.id,
                 reason: RunEndReason::Killed,
@@ -263,8 +267,10 @@ impl Daemon {
         m: TerminalRemoveMessage,
     ) -> Result<Nothing, PartError> {
         let registry = self.monitor_registry();
-        registry.drop_pending_conversations(&m.terminal_id).await;
-        match self.backend.remove(&ctx, &m.terminal_id).await {
+        registry
+            .drop_pending_conversations(m.terminal_id.as_str())
+            .await;
+        match self.backend.remove(&ctx, m.terminal_id.as_str()).await {
             Err(err) if !err.gone() => Err(err.into()),
             _ => Ok(Nothing {}),
         }

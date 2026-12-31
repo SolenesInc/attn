@@ -124,12 +124,14 @@ impl Daemon {
         self: &Arc<Self>,
         ctx: &CancelCtx,
         session: &str,
-        running: &[String],
+        running: &[attn_protocol::TerminalID],
     ) -> Result<(), PartError> {
         let _lifecycle = self.lock_session_lifecycle(session).await;
         let _ends = self.lock_terminal_ends(session).await;
         for terminal in self.terminals.of(session) {
-            if running.contains(&terminal) || self.terminals.of(session).len() <= 1 {
+            if running.iter().any(|id| id.as_str() == terminal)
+                || self.terminals.of(session).len() <= 1
+            {
                 continue;
             }
             if !self.outpost_terminal_running(ctx, &terminal).await? {
@@ -158,7 +160,7 @@ impl Daemon {
     ) -> Result<bool, PartError> {
         let (ctx, _limit) = ctx.with_timeout(ANSWER_WITHIN);
         let asked = GetScreenSnapshotMessage {
-            id: terminal.into(),
+            id: attn_protocol::TerminalID::new(terminal),
             ..GetScreenSnapshotMessage::default()
         };
         let seen: Result<GetScreenSnapshotResultMessage, _> = self.call(&ctx, asked).await;
@@ -175,7 +177,7 @@ impl Daemon {
         signal: i32,
     ) -> Result<(), PartError> {
         let kill = TerminalKillMessage {
-            terminal_id: terminal.into(),
+            terminal_id: attn_protocol::TerminalID::new(terminal),
             signal: signal_name(signal).into(),
             ..TerminalKillMessage::default()
         };
@@ -190,7 +192,7 @@ impl Daemon {
         terminal: &str,
     ) -> Result<(), PartError> {
         let remove = TerminalRemoveMessage {
-            terminal_id: terminal.into(),
+            terminal_id: attn_protocol::TerminalID::new(terminal),
             ..TerminalRemoveMessage::default()
         };
         let owner = self.terminals.owner(terminal).unwrap_or_default();

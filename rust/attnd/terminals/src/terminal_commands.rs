@@ -83,11 +83,11 @@ fn cut_by_restart_notice(command: &TerminalOpenCommand) -> Item {
     } = command;
     if !submitting {
         let failure = format!("the daemon restarted before attn typed {line}");
-        return not_typed_notice(opener, terminal, &failure);
+        return not_typed_notice(opener, terminal.as_str(), &failure);
     }
-    let values = [("terminal", &**terminal), ("command", line)];
+    let values = [("terminal", terminal.as_str()), ("command", line)];
     let text = render_text("terminal", "command-may-have-run", &values);
-    command_notice(opener, terminal, text)
+    command_notice(opener, terminal.as_str(), text)
 }
 
 pub fn register(f: &mut Features) {
@@ -105,7 +105,7 @@ impl Daemon {
         terminal: &str,
     ) -> Result<(), HandlerError> {
         let wait = TerminalWaitBlockMessage {
-            terminal_id: terminal.into(),
+            terminal_id: attn_protocol::TerminalID::new(terminal),
             until: attn_protocol::TerminalWaitUntil::Prompt,
             first_prompt: Some(true),
             ..TerminalWaitBlockMessage::new()
@@ -126,7 +126,7 @@ impl Daemon {
     pub async fn shell_reads_pastes(self: &Arc<Self>, ctx: &CancelCtx, terminal: &str) -> bool {
         let grace = self.answering_within(ctx, BRACKETED_PASTE_GRACE_TIMER, BRACKETED_PASTE_GRACE);
         let wait = TerminalWaitBlockMessage {
-            terminal_id: terminal.into(),
+            terminal_id: attn_protocol::TerminalID::new(terminal),
             until: attn_protocol::TerminalWaitUntil::BracketedPaste,
             ..TerminalWaitBlockMessage::new()
         };
@@ -140,7 +140,7 @@ impl Daemon {
         terminal: &str,
     ) -> Result<TerminalText, PartError> {
         let read = TerminalReadTextMessage {
-            terminal_id: terminal.into(),
+            terminal_id: attn_protocol::TerminalID::new(terminal),
             mode: attn_protocol::TerminalReadMode::Screen,
             ..TerminalReadTextMessage::new()
         };
@@ -154,7 +154,7 @@ impl Daemon {
         data: String,
     ) -> Result<(), PartError> {
         let write = TerminalWriteMessage {
-            terminal_id: terminal.into(),
+            terminal_id: attn_protocol::TerminalID::new(terminal),
             data,
             source: "agent".into(),
             ..TerminalWriteMessage::new()
@@ -260,9 +260,11 @@ impl Daemon {
         };
         for command in pending {
             let (notice, at) = (cut_by_restart_notice(&command), self.clock.wall());
-            let told =
-                self.store
-                    .notice_terminal_open_command_not_typed(&command.terminal, notice, at);
+            let told = self.store.notice_terminal_open_command_not_typed(
+                command.terminal.as_str(),
+                notice,
+                at,
+            );
             if let Err(err) = told.await {
                 self.logf(&format!(
                     "terminal open: command for {} cut by a restart; telling {}: {err}",
@@ -290,7 +292,8 @@ impl Daemon {
             self.life
                 .go("type the command of a started shell", async move {
                     let ctx = d.life.ctx();
-                    let typed = d.type_first_command(ctx, &terminal, &session, &command, false);
+                    let typed =
+                        d.type_first_command(ctx, terminal.as_str(), &session, &command, false);
                     if let Err(err) = typed.await {
                         d.logf(&format!(
                             "spawned shell: command for {terminal} not typed: {err}"
@@ -301,12 +304,12 @@ impl Daemon {
             self.life.go("type the text of a typed shell", async move {
                 let typed = d.at_first_prompt(
                     d.life.ctx(),
-                    &terminal,
+                    terminal.as_str(),
                     &session,
                     async |ctx: &CancelCtx| {
-                        let pastes = d.shell_reads_pastes(ctx, &terminal).await;
+                        let pastes = d.shell_reads_pastes(ctx, terminal.as_str()).await;
                         let input = typed_shell_input(&text, pastes);
-                        d.write_terminal(ctx, &terminal, input).await
+                        d.write_terminal(ctx, terminal.as_str(), input).await
                     },
                 );
                 if let Err(err) = typed.await {
@@ -343,7 +346,7 @@ impl Daemon {
         let left = TYPED_COMMAND_FINISH_TRIPWIRE.saturating_sub(typed.typed_at.elapsed());
         let (finishing, _limit) = ctx.with_timeout(left);
         let mut wait = typed.finished_when();
-        wait.terminal_id = terminal.into();
+        wait.terminal_id = attn_protocol::TerminalID::new(terminal);
         let waited: Result<TerminalWaitResult, _> = self.call(&finishing, wait).await;
         match waited {
             Ok(_) => self.forget_typed_command(terminal, typed),

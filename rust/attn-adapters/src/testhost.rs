@@ -117,7 +117,7 @@ impl TestTerminals {
             rows: 40,
             ..TerminalInfo::default()
         };
-        self.live.lock().insert(terminal.into(), info);
+        self.live.lock().insert(TerminalID::new(terminal), info);
     }
 
     pub fn drop_terminal(&self, terminal: &str) {
@@ -373,7 +373,8 @@ impl Host for TestHost {
 
 fn named(from: &Reporter) -> &str {
     match from {
-        Reporter::Session(id) | Reporter::Terminal(id) => id,
+        Reporter::Session(id) => id,
+        Reporter::Terminal(id) => id.as_str(),
     }
 }
 
@@ -821,7 +822,7 @@ impl HostTerminals for TestTerminals {
         spec: TerminalSpec,
     ) -> BoxFuture<'a, Result<(), Error>> {
         Box::pin(async move {
-            self.put(&spec.id, true, 0);
+            self.put(spec.id.as_str(), true, 0);
             if let Some(also) = &*self.on_start.lock() {
                 also(&spec);
             }
@@ -865,7 +866,9 @@ impl ServerRecords for TestRecords {
 
     fn delete_terminal_view<'a>(&'a self, terminal: &'a str) -> BoxFuture<'a, Result<(), Error>> {
         Box::pin(async move {
-            self.views.lock().retain(|kept| kept.terminal != terminal);
+            self.views
+                .lock()
+                .retain(|kept| kept.terminal.as_str() != terminal);
             Ok(())
         })
     }

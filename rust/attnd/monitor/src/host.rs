@@ -103,7 +103,10 @@ impl Host for MonitorHost {
                 pausepoint::at(pausepoints::CONVERSATION_REPORT_READY).await;
             }
             if !native.is_empty() && !pending.terminal.is_empty() {
-                let shown = d.terminals.showing(&pending.terminal).unwrap_or_default();
+                let shown = d
+                    .terminals
+                    .showing(pending.terminal.as_str())
+                    .unwrap_or_default();
                 let held = d
                     .store
                     .across_profiles(
@@ -181,7 +184,7 @@ impl Host for MonitorHost {
         Box::pin(async move {
             let daemon = self.daemon.upgrade();
             let live = daemon.map(|d| d.backend.terminal_ids()).unwrap_or_default();
-            live.into_iter().collect()
+            live.into_iter().map(TerminalID::new).collect()
         })
     }
 

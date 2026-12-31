@@ -4,7 +4,7 @@ use attn_protocol::{
     ActorRef, ActorView, AgentCloseRule, ApprovalRuleScope, ApprovalRulesKeepMessage, AttachPolicy,
     AttachSessionMessage, GitFailure, GitOperation, GitOperationKind, GitOperationStatus,
     HarnessAdapter, HarnessInstallation, PartyRef, PartyView, ProfileActionResultMessage,
-    ProfileErrorCode, SessionReopen, SessionReopenAction, SessionReopenMessage,
+    ProfileErrorCode, SessionReopen, SessionReopenAction, SessionReopenMessage, TerminalID,
 };
 
 #[test]
@@ -188,6 +188,7 @@ fn pilot_structs_and_vec_enum_preserve_wire_json() {
     let attach_json = r#"{"attach_policy":"revive","cmd":"attach_session","id":"t1"}"#;
     let attach: AttachSessionMessage =
         serde_json::from_str(attach_json).expect("decode AttachSessionMessage");
+    assert_eq!(attach.id, TerminalID::new("t1"));
     assert_eq!(attach.attach_policy, Some(AttachPolicy::Revive));
     assert_eq!(
         serde_json::to_string(&attach).expect("encode AttachSessionMessage"),
@@ -238,6 +239,17 @@ fn wire_scalars_preserve_wire_json_and_borrow_as_str() {
         serde_json::to_string(&actor_view).expect("encode ActorView"),
         actor_json
     );
+
+    let terminal = TerminalID::new("term-42");
+    assert_eq!(terminal.as_str(), "term-42");
+    assert_eq!(terminal.to_string(), "term-42");
+    assert_eq!(terminal.as_ref(), "term-42");
+    assert!(!terminal.is_empty());
+    assert!(TerminalID::default().is_empty());
+    let mut by_terminal = BTreeMap::new();
+    by_terminal.insert(terminal.clone(), 1);
+    assert_eq!(by_terminal.get("term-42"), Some(&1));
+    assert_eq!(terminal.into_inner(), "term-42");
 }
 
 #[test]

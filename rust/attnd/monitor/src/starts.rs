@@ -206,7 +206,14 @@ impl Daemon {
         monitor: &Arc<Monitor>,
     ) {
         let session = starting.session;
-        monitor.set_terminals(session, self.terminals.of(session));
+        monitor.set_terminals(
+            session,
+            self.terminals
+                .of(session)
+                .into_iter()
+                .map(attn_protocol::TerminalID::new)
+                .collect(),
+        );
         self.report_terminal_title(session).await;
         let driver = monitor.run_record();
         if !driver.id.is_empty() && driver.route.is_empty() {
@@ -317,7 +324,14 @@ impl Daemon {
                     }
                     continue;
                 }
-                monitor.set_terminals(&session, d.terminals.of(&session));
+                monitor.set_terminals(
+                    &session,
+                    d.terminals
+                        .of(&session)
+                        .into_iter()
+                        .map(attn_protocol::TerminalID::new)
+                        .collect(),
+                );
             }
         });
     }
@@ -345,7 +359,7 @@ struct Starting<'a> {
     before: Option<Arc<Monitor>>,
     candidate: Option<&'a Arc<Monitor>>,
     seed: Option<&'a Launch>,
-    terminal: String,
+    terminal: attn_protocol::TerminalID,
     conversation: String,
     linked: bool,
 }

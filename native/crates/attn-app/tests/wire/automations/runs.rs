@@ -403,9 +403,9 @@ fn closing_one_of_two_tiles_of_a_waiting_run_stays_on_its_desktop() {
         ..run("shared", "r1", Some(30))
     };
     let mut first = pane("d1", "first", "shared");
-    first.runtime_id = "term-one".into();
+    first.runtime_id = attn_protocol::TerminalID::new("term-one");
     let mut second = pane("d1", "second", "shared");
-    second.runtime_id = "term-two".into();
+    second.runtime_id = attn_protocol::TerminalID::new("term-two");
     let review = desktop("d1", "a", "Review", vec![first, second.clone()]);
     let mut world =
         World::start(Daemon::scripted().state(queue(state(vec![shared.clone()], vec![review]))));

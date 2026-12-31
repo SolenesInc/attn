@@ -365,7 +365,7 @@ impl Daemon {
 
     async fn decorate_session_with_terminal_build(&self, session: &mut Session) {
         let terminal = self.primary_terminal(&session.id).await;
-        let stale = self.terminals_ready() && self.runs_on_another_build(&terminal);
+        let stale = self.terminals_ready() && self.runs_on_another_build(terminal.as_str());
         session.terminal_build_stale = stale.then_some(true);
     }
 

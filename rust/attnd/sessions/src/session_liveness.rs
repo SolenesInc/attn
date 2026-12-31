@@ -87,7 +87,9 @@ impl Daemon {
         if !facts.elsewhere() {
             let live = self.live_terminals().await;
             let shown = self.terminals.of(&session.id);
-            facts.has_live_pty = shown.iter().any(|terminal| live.contains(terminal));
+            facts.has_live_pty = shown
+                .iter()
+                .any(|terminal| live.contains(terminal.as_str()));
         }
         facts
     }

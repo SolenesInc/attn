@@ -69,7 +69,7 @@ impl Daemon {
 
     /// What stands for the terminal of a session that its harness's server runs. None for one that runs in a terminal, and
     /// empty for one that is gone.
-    pub async fn monitor_anchor(&self, id: &str) -> Option<String> {
+    pub async fn monitor_anchor(&self, id: &str) -> Option<attn_protocol::TerminalID> {
         let (agent, kind, lifetime) = self.store.session_lifetime(id).await;
         if lifetime != Lifetime::InServer {
             return None;

@@ -27,7 +27,7 @@ fn placement(placement_id: i64, image_id: i64, generation: i64, row: i64) -> Kit
 fn describe(world: &World, seq: i64, placements: Vec<KittyPlacement>) {
     world.daemon.emit(KittyPlacementsMessage {
         event: "kitty_placements".into(),
-        id: "r1".into(),
+        id: attn_protocol::TerminalID::new("r1"),
         seq,
         placements,
     });
@@ -128,7 +128,7 @@ fn an_image_the_daemon_cannot_give_is_asked_for_again_only_once_it_is_sent_anew(
     describe(&world, 2, vec![placement(1, 7, 1, 0)]);
     world.settle();
     world.daemon.emit(KittyImageResultMessage {
-        id: "r1".into(),
+        id: attn_protocol::TerminalID::new("r1"),
         image_id: 7,
         success: false,
         error: Some("kitty image 7: not found".into()),

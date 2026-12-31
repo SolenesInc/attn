@@ -11,7 +11,7 @@ async fn restarting_an_exited_monitor_never_resolves_the_previous_runs_exit() {
     let session = session(Policy::default()).await;
     let now = clock::process().wall();
     let exit = Exit {
-        terminal: "terminal".into(),
+        terminal: attn_harness::harness::TerminalID::new("terminal"),
         code: 42,
         at: Some(now),
         ..Exit::default()
