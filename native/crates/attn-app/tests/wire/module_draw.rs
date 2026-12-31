@@ -60,7 +60,7 @@ pub(super) fn draw() -> ModuleSourceEvent {
         files: BTreeMap::from(FILES.map(|(name, text)| (name.to_owned(), text.to_owned()))),
         screens: vec![ModuleScreen {
             name: "board".into(),
-            place: "tile".into(),
+            place: attn_protocol::ModulePlace::Tile,
             script: Some("board.luau".into()),
             ..ModuleScreen::default()
         }],

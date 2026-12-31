@@ -45,7 +45,7 @@ fn desktop(id: &str, slot: i64, active: &str) -> Desktop {
             pane_id: "a".into(),
             runtime_id: "r-a".into(),
             session_id: "s-a".into(),
-            kind: "agent".into(),
+            kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()
         }],
         revision: 1,

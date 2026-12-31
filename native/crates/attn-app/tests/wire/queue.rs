@@ -886,9 +886,9 @@ fn retrying_a_failed_launch_stays_on_its_tile_while_another_turn_waits() {
     let launching = |step: &str| Session {
         launch: Some(SessionLaunch {
             steps: vec![LaunchStep {
-                kind: "terminal".into(),
+                kind: attn_protocol::LaunchStepKind::Terminal,
                 label: "Start Claude Code".into(),
-                state: step.into(),
+                state: attn_protocol::LaunchStepState::from_wire(step),
                 ..LaunchStep::default()
             }],
             ..SessionLaunch::default()

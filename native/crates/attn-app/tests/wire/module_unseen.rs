@@ -89,7 +89,7 @@ fn beside_the_view(part: &str) -> World {
 fn beside_the_view_of(far: String) -> World {
     let screen = |name: &str| ModuleScreen {
         name: name.into(),
-        place: "tile".into(),
+        place: attn_protocol::ModulePlace::Tile,
         script: Some(format!("{name}.luau")),
         ..ModuleScreen::default()
     };
@@ -152,7 +152,7 @@ fn over_the_window(world: &World) -> bool {
 
 fn a_press() -> TileRequestMessage {
     TileRequestMessage {
-        action: "press".into(),
+        action: attn_protocol::TileAction::Press,
         desktop_id: "d1".into(),
         at: Some(TilePoint { x: 100.0, y: 100.0 }),
         ..TileRequestMessage::new()
@@ -161,7 +161,7 @@ fn a_press() -> TileRequestMessage {
 
 fn a_shot() -> TileRequestMessage {
     TileRequestMessage {
-        action: "shot".into(),
+        action: attn_protocol::TileAction::Shot,
         desktop_id: "d1".into(),
         ..TileRequestMessage::new()
     }
@@ -582,7 +582,7 @@ fn over_a_chat(command: &str) -> World {
         files: BTreeMap::from([("far.luau".to_owned(), ASKS_ATTN.replace("COMMAND", command))]),
         screens: vec![ModuleScreen {
             name: "far".into(),
-            place: "tile".into(),
+            place: attn_protocol::ModulePlace::Tile,
             script: Some("far.luau".into()),
             ..ModuleScreen::default()
         }],
@@ -890,7 +890,7 @@ fn a_menu_of_a_card_goes_with_its_chat_out_of_view_and_stays_out_of_an_agents_pi
         )]),
         screens: vec![ModuleScreen {
             name: "card".into(),
-            place: "chat".into(),
+            place: attn_protocol::ModulePlace::Chat,
             script: Some("card.luau".into()),
             ..ModuleScreen::default()
         }],

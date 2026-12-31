@@ -27,7 +27,7 @@ pub(super) fn pull_requests_module() -> ModuleSourceEvent {
         )]),
         screens: vec![ModuleScreen {
             name: "pull-requests".into(),
-            place: "tile".into(),
+            place: attn_protocol::ModulePlace::Tile,
             script: Some("pull-requests.luau".into()),
             ..ModuleScreen::default()
         }],
@@ -291,7 +291,7 @@ fn home_keeps_its_own_tiles_in_the_window_and_lets_a_docked_sessions_module_pop_
     let home = Desktop {
         id: "work/home".into(),
         profile_id: "work".into(),
-        kind: "home".into(),
+        kind: attn_protocol::DesktopKind::Home,
         order_key: "a".into(),
         tree_json: row([
             below(
@@ -673,7 +673,7 @@ return {
         files: BTreeMap::from([("main.luau".to_owned(), plugin_script.to_owned())]),
         screens: vec![ModuleScreen {
             name: "main".into(),
-            place: "tile".into(),
+            place: attn_protocol::ModulePlace::Tile,
             script: Some("main.luau".into()),
             ..ModuleScreen::default()
         }],
@@ -727,7 +727,7 @@ return {
 
 fn agent_presses(world: &mut World, id: &str, request: TileRequestMessage) {
     let answer = world.agent_asks(TileRequestMessage {
-        action: "press".into(),
+        action: attn_protocol::TileAction::Press,
         request_id: id.into(),
         desktop_id: "d1".into(),
         tile_id: "tile-prs".into(),

@@ -443,7 +443,7 @@ impl Daemon {
             let first_day = member.first_day.as_ref();
             let previous = first_day.map(|day| day.previous_chief.to_string());
             priming.previous_chief = previous.unwrap_or_default();
-            priming.onboarding = member.pending_onboarding().unwrap_or_default().into();
+            priming.onboarding = member.pending_onboarding().unwrap_or_default();
         }
         self.prime_crew_garden(&mut priming, member).await;
         priming.charter = self.crew_charter_text(member).await;

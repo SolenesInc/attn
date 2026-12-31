@@ -973,7 +973,7 @@ fn waiting_on(daemon: Daemon, state: Value) -> World {
                     desktop_id: "work/desktop_1".into(),
                     pane_id: (*pane).into(),
                     session_id: session.into(),
-                    kind: "chat".into(),
+                    kind: attn_protocol::LayoutPaneKind::Chat,
                     ..attn_protocol::DesktopPane::default()
                 })
                 .collect(),

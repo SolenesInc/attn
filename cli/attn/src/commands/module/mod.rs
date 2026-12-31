@@ -9,10 +9,11 @@ use crate::command::{self, Command, Family, Parsed};
 use std::fmt::Write as _;
 
 use attn_protocol::{
-    ModuleCommandRunResult, ModuleDataChangeResult, ModuleDataResult, ModuleFilesResult,
-    ModuleForkResult, ModuleInstallResult, ModuleListResult, ModuleListing, ModuleNewResult,
-    ModuleOpenResult, ModuleOrigin, ModuleProblem, ModuleProgramListing, ModuleProgramsResult,
-    ModuleRemoveResult, ModuleShowResult, ModuleUndoResult,
+    ModuleCommandOutcome, ModuleCommandRunResult, ModuleDataChangeResult, ModuleDataResult,
+    ModuleFilesResult, ModuleForkResult, ModuleInstallResult, ModuleListResult, ModuleListing,
+    ModuleNewResult, ModuleOpenResult, ModuleOrigin, ModuleOriginKind, ModuleProblem,
+    ModuleProgramListing, ModuleProgramWhen, ModuleProgramsResult, ModuleRemoveResult,
+    ModuleShowResult, ModuleUndoResult,
 };
 
 struct Module;
@@ -119,10 +120,12 @@ impl Family for Module {
             "run" => {
                 let ran: ModuleCommandRunResult = command::decode(run, self, cmd, &result)?;
                 let reason = ran.reason.as_deref().unwrap_or("no reason given");
-                let outcome = match ran.outcome.as_str() {
-                    "ok" => "ok".to_string(),
-                    "refused" => format!("refused: {reason}"),
-                    _ => format!("unknown: {reason}; it may or may not have happened"),
+                let outcome = match ran.outcome {
+                    ModuleCommandOutcome::Ok => "ok".to_string(),
+                    ModuleCommandOutcome::Refused => format!("refused: {reason}"),
+                    ModuleCommandOutcome::Unknown | ModuleCommandOutcome::Unrecognized(_) => {
+                        format!("unknown: {reason}; it may or may not have happened")
+                    }
                 };
                 let result = ran.result.as_ref().map_or_default(|result| {
                     format!(
@@ -174,16 +177,18 @@ pub(super) fn format_source_compact(origin: Option<&ModuleOrigin>, none: &str) -
     let Some(origin) = origin else {
         return none.to_owned();
     };
-    match origin.kind.as_str() {
-        "built_in" => "built-in".to_owned(),
-        "plugin" => format!("plugin {}", origin.plugin.as_deref().unwrap_or_default()),
-        "git" => origin.url.clone().unwrap_or_default(),
-        "folder" => format!(
+    match origin.kind {
+        ModuleOriginKind::BuiltIn => "built-in".to_owned(),
+        ModuleOriginKind::Plugin => {
+            format!("plugin {}", origin.plugin.as_deref().unwrap_or_default())
+        }
+        ModuleOriginKind::Git => origin.url.clone().unwrap_or_default(),
+        ModuleOriginKind::Folder => format!(
             "{}:{}",
             origin.machine.as_deref().unwrap_or_default(),
             collapse_home(origin.path.as_deref().unwrap_or_default())
         ),
-        _ => none.to_owned(),
+        ModuleOriginKind::Unrecognized(_) => none.to_owned(),
     }
 }
 
@@ -191,10 +196,12 @@ pub(super) fn format_source_full(origin: Option<&ModuleOrigin>) -> String {
     let Some(origin) = origin else {
         return "none".to_owned();
     };
-    match origin.kind.as_str() {
-        "built_in" => "built-in".to_owned(),
-        "plugin" => format!("plugin {}", origin.plugin.as_deref().unwrap_or_default()),
-        "git" => {
+    match origin.kind {
+        ModuleOriginKind::BuiltIn => "built-in".to_owned(),
+        ModuleOriginKind::Plugin => {
+            format!("plugin {}", origin.plugin.as_deref().unwrap_or_default())
+        }
+        ModuleOriginKind::Git => {
             let url = origin.url.as_deref().unwrap_or_default();
             let git_ref = origin.r#ref.as_deref().filter(|s| !s.is_empty());
             let commit = origin
@@ -209,12 +216,12 @@ pub(super) fn format_source_full(origin: Option<&ModuleOrigin>) -> String {
                 (None, None) => url.to_owned(),
             }
         }
-        "folder" => format!(
+        ModuleOriginKind::Folder => format!(
             "{}:{}",
             origin.machine.as_deref().unwrap_or_default(),
             collapse_home(origin.path.as_deref().unwrap_or_default())
         ),
-        _ => "none".to_owned(),
+        ModuleOriginKind::Unrecognized(_) => "none".to_owned(),
     }
 }
 
@@ -222,12 +229,12 @@ fn same_source_target(a: &ModuleOrigin, b: &ModuleOrigin) -> bool {
     if a.kind != b.kind {
         return false;
     }
-    match a.kind.as_str() {
-        "built_in" => true,
-        "plugin" => a.plugin == b.plugin,
-        "folder" => a.machine == b.machine && a.path == b.path,
-        "git" => a.url == b.url && a.r#ref == b.r#ref,
-        _ => false,
+    match a.kind {
+        ModuleOriginKind::BuiltIn => true,
+        ModuleOriginKind::Plugin => a.plugin == b.plugin,
+        ModuleOriginKind::Folder => a.machine == b.machine && a.path == b.path,
+        ModuleOriginKind::Git => a.url == b.url && a.r#ref == b.r#ref,
+        ModuleOriginKind::Unrecognized(_) => false,
     }
 }
 
@@ -257,15 +264,15 @@ fn changed_data(verb: &str, changed: &ModuleDataChangeResult) -> String {
     }
 }
 
-pub(super) fn schedule_words(every: Option<&str>, when: Option<&str>) -> String {
+pub(super) fn schedule_words(every: Option<&str>, when: Option<&ModuleProgramWhen>) -> String {
     match (every, when) {
-        (Some(every), Some("shown")) => {
+        (Some(every), Some(ModuleProgramWhen::Shown)) => {
             format!("every {} while a screen is shown", short_duration(every))
         }
         (Some(every), _) => format!("every {}", short_duration(every)),
-        (None, Some("always")) => "stays running".to_owned(),
-        (None, Some("on-call")) => "when a command runs".to_owned(),
-        (None, when) => when.unwrap_or_default().to_owned(),
+        (None, Some(ModuleProgramWhen::Always)) => "stays running".to_owned(),
+        (None, Some(ModuleProgramWhen::OnCall)) => "when a command runs".to_owned(),
+        (None, when) => when.map_or_default(ModuleProgramWhen::as_str).to_owned(),
     }
 }
 
@@ -299,8 +306,8 @@ fn programs(listed: &[ModuleProgramListing]) -> String {
                 program.module.clone(),
                 program.program.clone(),
                 program.machine.clone().unwrap_or("home".into()),
-                schedule_words(program.every.as_deref(), program.when.as_deref()),
-                program.state.clone(),
+                schedule_words(program.every.as_deref(), program.when.as_ref()),
+                program.state.to_string(),
                 program.pid.map_or_default(|pid| pid.to_string()),
                 program.restarts.to_string(),
                 program.last_exit.clone().unwrap_or_default(),
@@ -379,7 +386,7 @@ fn installed_module(installed: &ModuleInstallResult) -> String {
         && installed.made
         && installed.has_tile_screen == Some(true)
     {
-        if installed.source.kind == "folder" {
+        if installed.source.kind == ModuleOriginKind::Folder {
             let _ = writeln!(
                 out,
                 "next: run attn module open {module} to show it, and attn module reload {module} after edits"
@@ -474,7 +481,7 @@ fn restored_module(restored: &ModuleUndoResult) -> String {
 fn removed_module(removed: &ModuleRemoveResult) -> String {
     let mut out = format!("{}: removed\n", removed.module);
     if let Some(source) = &removed.source
-        && source.kind == "folder"
+        && source.kind == ModuleOriginKind::Folder
     {
         let _ = writeln!(
             out,

@@ -23,7 +23,7 @@ fn pane(n: u8) -> DesktopPane {
         runtime_id: format!("r{n}"),
         session_id: format!("s{n}"),
         title: format!("Agent {n}"),
-        kind: "agent".into(),
+        kind: attn_protocol::LayoutPaneKind::Agent,
     }
 }
 

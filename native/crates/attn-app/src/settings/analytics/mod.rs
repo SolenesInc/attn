@@ -9,6 +9,7 @@ use attn_protocol::{
     GetAnalyticsStatusResultMessage, ListAnalyticsRecordsMessage,
     ListAnalyticsRecordsResultMessage, PlantVentSeedMessage, PlantVentSeedResultMessage,
     SetVentDismissedMessage, SetVentKindMessage, SetVentSendMessage, UnplantVentSeedMessage, Vent,
+    VentKind, VentSend,
 };
 use rune::{Key, KeyEvent, Tx};
 
@@ -17,7 +18,7 @@ use super::autosave;
 use crate::State;
 use crate::requests::Answer;
 pub(crate) use items::long_ago;
-use items::{ALL, Item, SEND_QUEUED, SEND_SENT, Stored, VENT_ATTN, VENT_TOOLS, VENTS, VIEWS};
+use items::{ALL, Item, Stored, VENTS, VIEWS};
 pub(super) use view::{page, toast};
 
 /// Records per read.
@@ -71,7 +72,7 @@ enum Undo {
     },
     Kind {
         vent: String,
-        was: String,
+        was: VentKind,
         requeue: bool,
     },
 }
@@ -346,7 +347,7 @@ fn set_send(vent: String, send: bool) -> impl FnOnce(String) -> SetVentSendMessa
     }
 }
 
-fn set_kind(vent: String, kind: String) -> impl FnOnce(String) -> SetVentKindMessage {
+fn set_kind(vent: String, kind: VentKind) -> impl FnOnce(String) -> SetVentKindMessage {
     move |request_id| SetVentKindMessage {
         request_id,
         vent_id: vent,
@@ -445,17 +446,21 @@ fn send(state: &mut State, vent: &Vent, tx: &mut Tx) {
 }
 
 fn file(state: &mut State, vent: &Vent, tx: &mut Tx) {
-    let to_tools = vent.kind != VENT_TOOLS;
-    let kind = if to_tools { VENT_TOOLS } else { VENT_ATTN };
+    let to_tools = vent.kind != VentKind::Tools;
+    let kind = if to_tools {
+        VentKind::Tools
+    } else {
+        VentKind::Attn
+    };
     let (id, name) = (vent.id.clone(), quoted(vent));
     let undo = Undo::Kind {
         vent: id.clone(),
         was: vent.kind.clone(),
-        requeue: vent.send.as_deref() == Some(SEND_QUEUED),
+        requeue: vent.send.as_ref() == Some(&VentSend::Queued),
     };
     command(
         state,
-        set_kind(id, kind.to_owned()),
+        set_kind(id, kind),
         move |state, _, _| {
             let (title, detail) = if to_tools {
                 (
@@ -545,7 +550,7 @@ fn act(state: &mut State, key: &str, vent: &Vent, tx: &mut Tx) -> bool {
         "p" if !withdrawn && vent.planted_seed_id.is_none() => plant(state, vent, tx),
         "d" if !withdrawn => dismiss(state, vent, tx),
         "x" if items::destination(vent, sharing(state)).movable => send(state, vent, tx),
-        "s" if vent.send.as_deref() != Some(SEND_SENT) => file(state, vent, tx),
+        "s" if vent.send.as_ref() != Some(&VentSend::Sent) => file(state, vent, tx),
         _ => return false,
     }
     true

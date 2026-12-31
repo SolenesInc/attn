@@ -483,7 +483,7 @@ fn desktop(tree: Value, revision: i64) -> Desktop {
             pane_id: "a".into(),
             runtime_id: "r-a".into(),
             session_id: "s-a".into(),
-            kind: "agent".into(),
+            kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()
         }],
         revision,

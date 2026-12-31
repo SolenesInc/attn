@@ -30,12 +30,12 @@ impl Daemon {
         let family = key.contains('<');
         let away = || !self.enrollment_status().is_home();
         let scope = match spec.scope {
-            Scope::PerProfile => "profile",
-            Scope::AllProfiles => "daemon",
+            Scope::PerProfile => attn_protocol::SettingScope::Profile,
+            Scope::AllProfiles => attn_protocol::SettingScope::Daemon,
         };
         SettingEntry {
             key: key.into(),
-            scope: scope.into(),
+            scope,
             description: spec.description.into(),
             value: (!family).then_some(value),
             family: family.then_some(true),

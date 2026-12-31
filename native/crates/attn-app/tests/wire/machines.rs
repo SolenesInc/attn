@@ -142,7 +142,7 @@ fn desktop(tree: Value) -> Desktop {
             pane_id: "a".into(),
             runtime_id: "r-a".into(),
             session_id: "s-a".into(),
-            kind: "agent".into(),
+            kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()
         }],
         revision: 1,
@@ -177,7 +177,7 @@ fn other_desktop() -> Desktop {
             pane_id: "b".into(),
             runtime_id: "r-b".into(),
             session_id: "s-b".into(),
-            kind: "agent".into(),
+            kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()
         }],
         ..desktop(pane("a"))

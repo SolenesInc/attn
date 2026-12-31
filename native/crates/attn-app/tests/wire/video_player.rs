@@ -67,7 +67,7 @@ pub(super) fn video_module() -> ModuleSourceEvent {
         files: BTreeMap::from([("player.luau".to_owned(), PLAYER_LUAU.to_owned())]),
         screens: vec![ModuleScreen {
             name: "player".into(),
-            place: "tile".into(),
+            place: attn_protocol::ModulePlace::Tile,
             script: Some("player.luau".into()),
             opens: Some(vec!["mp4".into(), "mov".into(), "m4v".into()]),
             ..ModuleScreen::default()
@@ -238,7 +238,7 @@ pub(super) mod on_the_mac {
         let answer = unnoticed(world, |world| {
             world.daemon.emit(TileRequestMessage {
                 request_id: "shot".into(),
-                action: "shot".into(),
+                action: attn_protocol::TileAction::Shot,
                 desktop_id: desktop.into(),
                 tile_id: tile.into(),
                 ..TileRequestMessage::new()

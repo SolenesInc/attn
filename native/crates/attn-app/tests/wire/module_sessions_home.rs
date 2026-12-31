@@ -34,7 +34,7 @@ pub(super) fn the_home_screen() -> ModuleSourceEvent {
         ]),
         screens: vec![ModuleScreen {
             name: "home".into(),
-            place: "tile".into(),
+            place: attn_protocol::ModulePlace::Tile,
             script: Some("home.luau".into()),
             ..ModuleScreen::default()
         }],

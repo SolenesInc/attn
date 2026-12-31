@@ -58,7 +58,7 @@ fn a_shot_of_a_terminal_and_of_a_tile_attn_draws_is_the_whole_tile() {
     let mut world = a_terminal_beside_the_machines();
     for tile in ["p0", "m1"] {
         world.agent_asks(TileRequestMessage {
-            action: "shot".into(),
+            action: attn_protocol::TileAction::Shot,
             request_id: tile.into(),
             desktop_id: "d1".into(),
             tile_id: tile.into(),
@@ -114,7 +114,7 @@ fn a_press_in_a_tile_attn_draws_is_refused_and_presses_nothing() {
             &mut world,
             "m1",
             TileRequestMessage {
-                action: "press".into(),
+                action: attn_protocol::TileAction::Press,
                 ..request
             },
         );
@@ -155,7 +155,7 @@ fn shot(world: &mut World, desktop: &str, tile: &str) -> Value {
         world,
         tile,
         TileRequestMessage {
-            action: "shot".into(),
+            action: attn_protocol::TileAction::Shot,
             desktop_id: desktop.into(),
             ..TileRequestMessage::new()
         },

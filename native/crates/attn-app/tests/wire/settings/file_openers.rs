@@ -9,7 +9,7 @@ fn tables() -> ModuleSourceEvent {
     let screen = |name: &str, title: &str| ModuleScreen {
         name: name.into(),
         title: Some(title.into()),
-        place: "tile".into(),
+        place: attn_protocol::ModulePlace::Tile,
         script: Some("tables.luau".into()),
         ..ModuleScreen::default()
     };

@@ -175,7 +175,7 @@ fn loaded(app: &App) -> Vec<ModuleLoaded> {
 fn docking(desktop: &Desktop, id: &str, kind: &str, params: &str) -> DesktopDockTileMessage {
     DesktopDockTileMessage {
         desktop_id: desktop.id.clone(),
-        edge: "right".into(),
+        edge: attn_protocol::LayoutDockEdge::Right,
         request_id: id.into(),
         tile_id: id.into(),
         tile_kind: kind.into(),

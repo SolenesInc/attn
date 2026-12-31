@@ -34,7 +34,7 @@ fn pane(id: &str, runtime: &str) -> DesktopPane {
         pane_id: id.into(),
         runtime_id: runtime.into(),
         title: format!("Agent {id}"),
-        kind: "agent".into(),
+        kind: attn_protocol::LayoutPaneKind::Agent,
         ..DesktopPane::default()
     }
 }
@@ -269,7 +269,7 @@ fn chat_naming_things(paragraphs: usize) -> World {
     };
     let chat = DesktopPane {
         session_id: "chat".into(),
-        kind: "chat".into(),
+        kind: attn_protocol::LayoutPaneKind::Chat,
         ..pane("p1", "")
     };
     let settings = [("modules_enabled", "true"), ("chat_agents_enabled", "true")];

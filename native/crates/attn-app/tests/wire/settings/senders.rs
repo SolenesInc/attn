@@ -23,7 +23,7 @@ fn claude_mcp(last_used: Option<&str>) -> PairedSender {
     PairedSender {
         id: "mcp-1".into(),
         name: "claude-code".into(),
-        kind: Some("mcp".into()),
+        kind: Some(attn_protocol::ClientKind::Mcp),
         created_at: "2026-11-01T09:00:00Z".into(),
         last_used_at: last_used.map(str::to_owned),
     }

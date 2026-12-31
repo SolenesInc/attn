@@ -59,7 +59,7 @@ fn pane(desktop: &str, id: &str, runtime: &str, session: &str) -> DesktopPane {
         pane_id: id.into(),
         runtime_id: runtime.into(),
         session_id: session.into(),
-        kind: "agent".into(),
+        kind: attn_protocol::LayoutPaneKind::Agent,
         ..DesktopPane::default()
     }
 }

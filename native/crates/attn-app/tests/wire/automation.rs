@@ -11,7 +11,7 @@ fn pane(id: &str) -> DesktopPane {
         pane_id: id.into(),
         runtime_id: format!("r-{id}"),
         title: format!("Agent {id}"),
-        kind: "agent".into(),
+        kind: attn_protocol::LayoutPaneKind::Agent,
         ..DesktopPane::default()
     }
 }

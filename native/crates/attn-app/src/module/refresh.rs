@@ -37,8 +37,8 @@ pub(crate) fn update(state: &mut State, module: &str, tx: &mut Tx) {
 }
 
 pub(crate) fn description(facts: &Facts, origin: &ModuleOrigin) -> Option<String> {
-    match origin.kind.as_str() {
-        "folder" => {
+    match origin.kind {
+        attn_protocol::ModuleOriginKind::Folder => {
             let machine = origin.machine.as_deref().unwrap_or_default();
             let raw_path = origin.path.as_deref().unwrap_or_default();
             let path = if is_local_machine(facts, machine) {
@@ -53,7 +53,7 @@ pub(crate) fn description(facts: &Facts, origin: &ModuleOrigin) -> Option<String
             };
             Some(format!("Re-read from {target}"))
         }
-        "git" => {
+        attn_protocol::ModuleOriginKind::Git => {
             let url = origin.url.as_deref().unwrap_or_default();
             let git_ref = origin.r#ref.as_deref().filter(|r| !r.is_empty());
             Some(match git_ref {

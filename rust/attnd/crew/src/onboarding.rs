@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use attn_foundation::command::{Caller, HandlerError, Then};
-use attn_garden::crew::{CHIEF_ALIAS, FirstDay, Member, ONBOARDING_FULL};
-use attn_protocol::OnboardingResult;
+use attn_garden::crew::{CHIEF_ALIAS, FirstDay, Member};
+use attn_protocol::{OnboardingPath, OnboardingResult};
 use attn_rt::CancelCtx;
 use serde::Deserialize;
 
@@ -37,7 +37,7 @@ impl Action {
             (Action::Show, day) => day,
             (Action::Done, _) => None,
             (Action::Again, day) => Some(FirstDay {
-                onboarding: ONBOARDING_FULL.into(),
+                onboarding: OnboardingPath::Full,
                 ..day.unwrap_or_default()
             }),
         };
@@ -110,7 +110,7 @@ impl Daemon {
         }
         Ok(OnboardingResult {
             configured: !chief.agent.is_empty(),
-            pending: chief.pending_onboarding().map(Into::into),
+            pending: chief.pending_onboarding(),
             chief: chief.name,
         })
     }

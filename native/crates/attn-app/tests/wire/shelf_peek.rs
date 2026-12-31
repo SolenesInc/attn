@@ -24,7 +24,7 @@ fn agent(desktop: &str, id: &str) -> DesktopPane {
         runtime_id: format!("r-{id}"),
         session_id: format!("s-{id}"),
         title: format!("Agent {id}"),
-        kind: "agent".into(),
+        kind: attn_protocol::LayoutPaneKind::Agent,
     }
 }
 

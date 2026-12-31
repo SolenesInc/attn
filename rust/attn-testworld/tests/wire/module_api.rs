@@ -168,7 +168,10 @@ fn unsupported_api_is_refused_on_install_and_plugin_while_keeping_prior_version_
     let programs: ModuleProgramsResult =
         cli.run("module programs", json!({"module": "future-mod"}));
     assert_eq!(programs.programs.len(), 1);
-    assert_eq!(programs.programs[0].state, "stopped");
+    assert_eq!(
+        programs.programs[0].state,
+        attn_protocol::ModuleProgramState::Stopped
+    );
 
     let app2 = w.app();
     let sources = app2.await_event("module_sources", |event: &ModuleSourcesEvent| {

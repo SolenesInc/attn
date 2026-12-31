@@ -39,7 +39,7 @@ const BRACKETED_PASTE_GRACE_TIMER: &str = "bracketed-paste-grace";
 impl TypedCommand {
     pub fn finished_when(&self) -> TerminalWaitBlockMessage {
         let mut wait = TerminalWaitBlockMessage {
-            until: "prompt".into(),
+            until: attn_protocol::TerminalWaitUntil::Prompt,
             ..TerminalWaitBlockMessage::new()
         };
         if self.prompt_block_id == BLOCK_UNREPORTED {
@@ -106,7 +106,7 @@ impl Daemon {
     ) -> Result<(), HandlerError> {
         let wait = TerminalWaitBlockMessage {
             terminal_id: terminal.into(),
-            until: "prompt".into(),
+            until: attn_protocol::TerminalWaitUntil::Prompt,
             first_prompt: Some(true),
             ..TerminalWaitBlockMessage::new()
         };
@@ -127,7 +127,7 @@ impl Daemon {
         let grace = self.answering_within(ctx, BRACKETED_PASTE_GRACE_TIMER, BRACKETED_PASTE_GRACE);
         let wait = TerminalWaitBlockMessage {
             terminal_id: terminal.into(),
-            until: "bracketed_paste".into(),
+            until: attn_protocol::TerminalWaitUntil::BracketedPaste,
             ..TerminalWaitBlockMessage::new()
         };
         let waited: Result<TerminalWaitResult, _> = self.call(&grace.ctx, wait).await;
@@ -141,7 +141,7 @@ impl Daemon {
     ) -> Result<TerminalText, PartError> {
         let read = TerminalReadTextMessage {
             terminal_id: terminal.into(),
-            mode: "screen".into(),
+            mode: attn_protocol::TerminalReadMode::Screen,
             ..TerminalReadTextMessage::new()
         };
         self.call(ctx, read).await

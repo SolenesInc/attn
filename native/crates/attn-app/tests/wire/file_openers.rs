@@ -48,7 +48,7 @@ fn module(name: &str, screens: &[(&str, &str)]) -> ModuleSourceEvent {
             .map(|(screen, _)| ModuleScreen {
                 name: (*screen).into(),
                 title: Some((*screen).into()),
-                place: "tile".into(),
+                place: attn_protocol::ModulePlace::Tile,
                 script: Some(format!("{screen}.luau")),
                 ..ModuleScreen::default()
             })
@@ -282,7 +282,7 @@ fn a_csv_a_chat_card_opens_shows_in_its_tile_on_the_desktop() {
     world.open_desktop();
     let script = (FILES.replace("FILES", "\"cities.csv\"")).replace("FOLDER", &folder);
     let mut card = module("files", &[("files", &script)]);
-    card.screens[0].place = "chat".into();
+    card.screens[0].place = attn_protocol::ModulePlace::Chat;
     world.daemon.emit(card);
     world.daemon.emit(module("tables", &[("grid", BLANK)]));
     let rows = json!([{"_tag": "card", "id": "card/k1", "entry": 1, "module": "files",

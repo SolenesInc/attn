@@ -143,10 +143,10 @@ fn drawn(script: &str, mode: &str) -> World {
             opens: None,
             title: None,
             name: "top".into(),
-            place: "title-bar".into(),
+            place: attn_protocol::ModulePlace::TitleBar,
             script: Some("top.luau".into()),
             surface: None,
-            at: Some("start".into()),
+            at: Some(attn_protocol::ModuleAt::Start),
             ..ModuleScreen::default()
         }],
         ..ModuleSourceEvent::new()

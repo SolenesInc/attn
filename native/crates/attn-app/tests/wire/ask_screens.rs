@@ -68,7 +68,7 @@ fn grid() -> ModuleSourceEvent {
         files: BTreeMap::from([("grid.luau".to_owned(), GRID.to_owned())]),
         screens: vec![ModuleScreen {
             name: "grid".into(),
-            place: "tile".into(),
+            place: attn_protocol::ModulePlace::Tile,
             script: Some("grid.luau".into()),
             ..ModuleScreen::default()
         }],
@@ -305,7 +305,7 @@ fn an_agent_cannot_press_in_a_table_beside_an_ask() {
         request_id: "press".into(),
         desktop_id: place["desktop_id"].as_str().unwrap().into(),
         tile_id: place["tile_id"].as_str().unwrap().into(),
-        action: "press".into(),
+        action: attn_protocol::TileAction::Press,
         at: Some(TilePoint { x: 10.0, y: 10.0 }),
         ..TileRequestMessage::new()
     });

@@ -709,7 +709,7 @@ fn a_switch_from_a_module_tile_that_has_the_keyboard_shows_a_profile_with_more_i
         files: BTreeMap::from([("main.luau".to_owned(), KEYS.to_owned())]),
         screens: vec![ModuleScreen {
             name: "main".into(),
-            place: "tile".into(),
+            place: attn_protocol::ModulePlace::Tile,
             script: Some("main.luau".into()),
             ..ModuleScreen::default()
         }],

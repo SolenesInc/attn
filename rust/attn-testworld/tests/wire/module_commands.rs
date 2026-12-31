@@ -77,7 +77,7 @@ fn a_module_command_answers_ok_refused_or_unknown_and_never_runs_a_run_twice() {
 
     let args = json!({"module": "desk", "command": "reply", "args": r#"{"text": "hi"}"#});
     let ran: ModuleCommandRunResult = cli.run("module run", args);
-    assert_eq!(ran.outcome, "ok");
+    assert_eq!(ran.outcome, attn_protocol::ModuleCommandOutcome::Ok);
     assert!(!ran.run_id.is_empty(), "a run without an id of its own");
 
     let died = ended("unknown", "the program ended before it answered");
@@ -110,7 +110,11 @@ fn an_agent_and_the_person_each_run_every_command() {
         assert_eq!(shown, ended("ok", ""), "the person's {command}");
         let id = format!("agent-{command}");
         let ran = run_as_agent(&cli, command, &id);
-        assert_eq!(ran.outcome, "ok", "the agent's {command}: {ran:?}");
+        assert_eq!(
+            ran.outcome,
+            attn_protocol::ModuleCommandOutcome::Ok,
+            "the agent's {command}: {ran:?}"
+        );
         assert_eq!(calls_of(&w, &id), 1, "calls of the agent's {command}");
     }
 }
@@ -129,7 +133,11 @@ fn a_version_that_changes_only_commands_restarts_no_program() {
     push_desk(&w, &[&read_only_reply, LOOK]);
     for command in ["reply", "look"] {
         let ran = run_as_agent(&cli, command, &format!("new-{command}"));
-        assert_eq!(ran.outcome, "ok", "{command} of the new version: {ran:?}");
+        assert_eq!(
+            ran.outcome,
+            attn_protocol::ModuleCommandOutcome::Ok,
+            "{command} of the new version: {ran:?}"
+        );
     }
     assert_eq!(adapter_pid(&cli), started, "the adapter's process");
 }
@@ -198,7 +206,10 @@ fn run(app: &App, command: &str, run_id: &str, text: &str) -> (String, String) {
     );
     assert!(answer.success, "{command} {run_id}: {:?}", answer.error);
     let ran = answer.result.unwrap();
-    (ran.outcome, ran.reason.unwrap_or_default())
+    (
+        ran.outcome.as_str().to_owned(),
+        ran.reason.unwrap_or_default(),
+    )
 }
 
 fn reply(app: &App, run_id: &str, text: &str) -> (String, String) {

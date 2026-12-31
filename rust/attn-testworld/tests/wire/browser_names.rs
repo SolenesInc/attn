@@ -17,7 +17,7 @@ fn names_of_a_pinned_tab_and_a_favorite_outlive_a_restart() {
     let desktop = only_desktop(&w.app()).id;
     let dock = DesktopDockTileMessage {
         desktop_id: desktop.clone(),
-        edge: "right".into(),
+        edge: attn_protocol::LayoutDockEdge::Right,
         request_id: "dock".into(),
         tile_id: TILE.into(),
         tile_kind: "browser".into(),

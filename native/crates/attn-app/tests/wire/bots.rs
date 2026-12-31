@@ -60,38 +60,38 @@ pub(super) fn the_bots_module() -> ModuleSourceEvent {
         screens: vec![
             ModuleScreen {
                 name: "page".into(),
-                place: "tile".into(),
+                place: attn_protocol::ModulePlace::Tile,
                 title: Some("Bot".into()),
                 script: Some("page.luau".into()),
                 ..ModuleScreen::default()
             },
             ModuleScreen {
                 name: "change".into(),
-                place: "chat".into(),
+                place: attn_protocol::ModulePlace::Chat,
                 script: Some("change.luau".into()),
                 ..ModuleScreen::default()
             },
             ModuleScreen {
                 name: "run".into(),
-                place: "chat".into(),
+                place: attn_protocol::ModulePlace::Chat,
                 script: Some("run.luau".into()),
                 ..ModuleScreen::default()
             },
             ModuleScreen {
                 name: "question".into(),
-                place: "chat".into(),
+                place: attn_protocol::ModulePlace::Chat,
                 script: Some("question.luau".into()),
                 ..ModuleScreen::default()
             },
             ModuleScreen {
                 name: "workers".into(),
-                place: "chat".into(),
+                place: attn_protocol::ModulePlace::Chat,
                 script: Some("workers.luau".into()),
                 ..ModuleScreen::default()
             },
             ModuleScreen {
                 name: "exchange".into(),
-                place: "chat".into(),
+                place: attn_protocol::ModulePlace::Chat,
                 script: Some("exchange.luau".into()),
                 ..ModuleScreen::default()
             },
@@ -182,7 +182,7 @@ pub(super) fn bot_desktop(
             pane_id: "p-bot".into(),
             session_id: session_id.into(),
             title: name.into(),
-            kind: "chat".into(),
+            kind: attn_protocol::LayoutPaneKind::Chat,
             ..DesktopPane::default()
         }],
         revision,
@@ -601,7 +601,7 @@ fn bot_rows_say_busy_and_unread_and_block_normal_session_close() {
         pane_id: "p-ledger".into(),
         session_id: "s-ledger".into(),
         title: "Ledger".into(),
-        kind: "chat".into(),
+        kind: attn_protocol::LayoutPaneKind::Chat,
         ..DesktopPane::default()
     });
     desktop.panes.push(DesktopPane {
@@ -1401,7 +1401,7 @@ return {
     );
     module.screens.push(ModuleScreen {
         name: "plain".into(),
-        place: "tile".into(),
+        place: attn_protocol::ModulePlace::Tile,
         title: Some("Plain".into()),
         script: Some("plain.luau".into()),
         ..ModuleScreen::default()
@@ -1525,7 +1525,7 @@ fn a_routine_chat_and_a_bots_worker_are_in_no_list_and_the_bots_row_opens_the_bo
             desktop_id: "work/desktop_1".into(),
             pane_id: pane_id.into(),
             session_id: session_id.into(),
-            kind: "chat".into(),
+            kind: attn_protocol::LayoutPaneKind::Chat,
             ..DesktopPane::default()
         });
     }

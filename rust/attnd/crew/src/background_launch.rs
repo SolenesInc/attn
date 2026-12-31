@@ -76,7 +76,7 @@ impl Daemon {
         self.publish_ephemeral(EphemeralFact::SessionBackgroundLaunch {
             desktop_id,
             desktop_label,
-            kind: kind.into(),
+            kind: attn_protocol::LaunchDesktopKind::from_wire(kind),
             name: item.name,
             profile_id: placement.profile_id,
             requested_by: requested_by.into(),

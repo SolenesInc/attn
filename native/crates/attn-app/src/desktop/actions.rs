@@ -579,7 +579,7 @@ pub(crate) fn show_or_dock(state: &mut State, shown: Option<String>, docked: Doc
             tile_id: tile,
             tile_kind: kind.into(),
             tile_params: Some(params),
-            edge: "right".into(),
+            edge: attn_protocol::LayoutDockEdge::Right,
             ..attn_protocol::DesktopDockTileMessage::new()
         },
         Refused::Prefixed(refused),
@@ -911,13 +911,10 @@ pub(super) fn split_at(
         host: base.host.clone().filter(|h| !h.is_empty()),
         placement: Some(SessionPlacement {
             desktop_id: Some(desktop.id.clone()),
-            direction: Some(
-                match direction {
-                    Direction::Vertical => "vertical",
-                    Direction::Horizontal => "horizontal",
-                }
-                .into(),
-            ),
+            direction: Some(match direction {
+                Direction::Vertical => attn_protocol::LayoutSplitDirection::Vertical,
+                Direction::Horizontal => attn_protocol::LayoutSplitDirection::Horizontal,
+            }),
             anchor_pane_id: Some(pane.pane_id.clone()),
             ask_id: None,
             ask_command: None,

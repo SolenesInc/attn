@@ -170,11 +170,13 @@ pub fn filled(text: &str) -> Option<String> {
 pub fn module_screen(screen: &modules::Screen) -> ModuleScreen {
     ModuleScreen {
         name: screen.name.clone(),
-        place: screen.place.text().into(),
+        place: attn_protocol::ModulePlace::from_wire(screen.place.text()),
         script: filled(&screen.script),
         surface: filled(&screen.surface),
         title: filled(&screen.title),
-        at: screen.at.map(|at| at.text().into()),
+        at: screen
+            .at
+            .map(|at| attn_protocol::ModuleAt::from_wire(at.text())),
         opens: (!screen.opens.is_empty()).then(|| screen.opens.clone()),
         subject: screen
             .subject
@@ -254,11 +256,11 @@ fn module_listing(store: &Store, fs: &Fs, profile: &str, module: Module) -> Modu
     let versions = module.versions.into_iter().map(|version| {
         let made_by = match version.made_by.kind {
             MakerKind::Person => Some(ModuleVersionMaker {
-                kind: "person".into(),
+                kind: attn_protocol::ModuleMakerKind::Person,
                 session_id: None,
             }),
             MakerKind::Agent => Some(ModuleVersionMaker {
-                kind: "agent".into(),
+                kind: attn_protocol::ModuleMakerKind::Agent,
                 session_id: filled(&version.made_by.session),
             }),
             MakerKind::Other(_) => None,
@@ -591,14 +593,14 @@ impl Daemon {
                 git_ref,
                 commit,
             } => ModuleOrigin {
-                kind: "git".into(),
+                kind: attn_protocol::ModuleOriginKind::Git,
                 url: Some(url.clone()),
                 r#ref: filled(git_ref),
                 commit: filled(commit),
                 ..Default::default()
             },
             Origin::Folder { machine, path } => ModuleOrigin {
-                kind: "folder".into(),
+                kind: attn_protocol::ModuleOriginKind::Folder,
                 machine: Some(self.module_machine_name(machine).await),
                 path: Some(path.clone()),
                 ..Default::default()
@@ -616,13 +618,13 @@ impl Daemon {
         if version == 0 {
             if built_in {
                 return Some(ModuleOrigin {
-                    kind: "built_in".into(),
+                    kind: attn_protocol::ModuleOriginKind::BuiltIn,
                     ..Default::default()
                 });
             }
             if !plugin.is_empty() {
                 return Some(ModuleOrigin {
-                    kind: "plugin".into(),
+                    kind: attn_protocol::ModuleOriginKind::Plugin,
                     plugin: Some(plugin.to_owned()),
                     ..Default::default()
                 });
@@ -773,7 +775,9 @@ impl Daemon {
             run: program.run.clone(),
             always: program.when == Some(When::Always),
             on_call: program.when == Some(When::OnCall),
-            when: program.when.map(|when| when.text().into()),
+            when: program
+                .when
+                .map(|when| attn_protocol::ModuleProgramWhen::from_wire(when.text())),
             every: (!program.every.is_zero()).then(|| golang::duration_string(program.every)),
         });
         shown.programs = programs.collect();

@@ -23,7 +23,7 @@ fn pane(desktop: &str, id: &str) -> DesktopPane {
         runtime_id: format!("rt-{id}"),
         session_id: format!("s-{id}"),
         title: format!("Agent {id}"),
-        kind: "agent".into(),
+        kind: attn_protocol::LayoutPaneKind::Agent,
     }
 }
 
@@ -1125,9 +1125,9 @@ fn an_agent_started_from_home_comes_forward_when_its_tile_is_placed_and_a_failed
         profile_id: "work".into(),
         launch: Some(SessionLaunch {
             steps: vec![LaunchStep {
-                kind: "harness".into(),
+                kind: attn_protocol::LaunchStepKind::Harness,
                 label: "Check Claude Code".into(),
-                state: state.into(),
+                state: attn_protocol::LaunchStepState::from_wire(state),
                 error: (state == "failed").then(|| "claude: command not found".into()),
                 ..LaunchStep::default()
             }],

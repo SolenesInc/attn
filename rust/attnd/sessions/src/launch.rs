@@ -9,8 +9,9 @@ use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_harness::Error;
 use attn_harness::harness::{Kind, Lifetime};
 use attn_protocol::{
-    AttachSessionMessage, LaunchChoices, LaunchStep, LaunchWorktree, RetryLaunchMessage,
-    RetryLaunchResultMessage, SpawnResultMessage, SpawnSessionMessage,
+    AttachSessionMessage, LaunchChoices, LaunchStep, LaunchStepKind, LaunchStepState,
+    LaunchWorktree, RetryLaunchMessage, RetryLaunchResultMessage, SpawnResultMessage,
+    SpawnSessionMessage,
 };
 use attn_rt::bus::Event;
 use attn_rt::files::Fs;
@@ -40,26 +41,6 @@ use attnd_state::daemon::steps::Step as StartStep;
 use attnd_state::daemon::websocket::WsClient;
 
 const CRASH_LAUNCH_STEP_RUNNING: &str = "launch-step-running-crash";
-
-const STEP_MACHINE: &str = "machine";
-
-const STEP_HARNESS: &str = "harness";
-
-const STEP_NOTEBOOK: &str = "notebook";
-
-const STEP_REPOSITORY: &str = "repository";
-
-const STEP_TERMINAL: &str = "terminal";
-
-const STEP_CONVERSATION: &str = "conversation";
-
-const PENDING: &str = "pending";
-
-const RUNNING: &str = "running";
-
-const DONE: &str = "done";
-
-const FAILED: &str = "failed";
 
 pub fn register(f: &mut Features) {
     f.commands.app(
@@ -109,10 +90,10 @@ fn run_env(fs: &Fs, data_dir: &str, lifecycle: &str) -> Vec<String> {
 
 #[methods]
 impl Step {
-    fn new(kind: &str, label: String, run: StepRun) -> Step {
+    fn new(kind: LaunchStepKind, label: String, run: StepRun) -> Step {
         Step {
             step: LaunchStep {
-                kind: kind.into(),
+                kind,
                 label,
                 ..LaunchStep::default()
             },
@@ -130,9 +111,9 @@ fn adopt(steps: &mut [Step], stored: &[LaunchStep]) {
     for step in steps {
         let step = &mut step.step;
         let done = stored.iter().find(|stored| {
-            stored.state == DONE
+            stored.state == LaunchStepState::Done
                 && stored.kind == step.kind
-                && (stored.kind == STEP_REPOSITORY || stored.label == step.label)
+                && (stored.kind == LaunchStepKind::Repository || stored.label == step.label)
         });
         if let Some(done) = done {
             *step = done.clone();
@@ -141,7 +122,9 @@ fn adopt(steps: &mut [Step], stored: &[LaunchStep]) {
 }
 
 fn has_failed(steps: &[LaunchStep]) -> bool {
-    steps.iter().any(|step| step.state == FAILED)
+    steps
+        .iter()
+        .any(|step| step.state == LaunchStepState::Failed)
 }
 
 /// What a stored start came to: something placed, or a command that runs once no lock of the session is held.
@@ -199,7 +182,7 @@ impl Daemon {
         let mut steps = Vec::new();
         if !host.is_empty() {
             let label = format!("Reach {on}");
-            steps.push(Step::new(STEP_MACHINE, label, StepRun::Machine));
+            steps.push(Step::new(LaunchStepKind::Machine, label, StepRun::Machine));
         }
         let checks = !req.is_shell && (!host.is_empty() || !req.from_plugin);
         if checks && !self.makes_bot(req).await {
@@ -207,15 +190,23 @@ impl Daemon {
                 "" => format!("Check {name}"),
                 _ => format!("Check {name} on {on}"),
             };
-            steps.push(Step::new(STEP_HARNESS, label, StepRun::Harness));
+            steps.push(Step::new(LaunchStepKind::Harness, label, StepRun::Harness));
         }
         if !host.is_empty() && !req.is_shell {
             let label = format!("Sync the Notebook to {on}");
-            steps.push(Step::new(STEP_NOTEBOOK, label, StepRun::Notebook));
+            steps.push(Step::new(
+                LaunchStepKind::Notebook,
+                label,
+                StepRun::Notebook,
+            ));
         }
         if let Some(found) = &req.repository {
             let label = self.repository_step_label(found, host).await;
-            steps.push(Step::new(STEP_REPOSITORY, label, StepRun::Repository));
+            steps.push(Step::new(
+                LaunchStepKind::Repository,
+                label,
+                StepRun::Repository,
+            ));
         }
         if let Some(asked) = &req.msg.worktree {
             let unrecorded = self.record_of(req, false).await;
@@ -230,12 +221,16 @@ impl Daemon {
         steps.push(match req.chat() {
             true => {
                 let label = format!("Start the {name} conversation");
-                Step::new(STEP_CONVERSATION, label, StepRun::Start)
+                Step::new(LaunchStepKind::Conversation, label, StepRun::Start)
             }
-            false => Step::new(STEP_TERMINAL, format!("Start {name}"), StepRun::Start),
+            false => Step::new(
+                LaunchStepKind::Terminal,
+                format!("Start {name}"),
+                StepRun::Start,
+            ),
         });
         for step in &mut steps {
-            step.step.state = PENDING.into();
+            step.step.state = LaunchStepState::Pending;
         }
         steps
     }
@@ -405,7 +400,9 @@ impl Daemon {
         req.recorded = true;
         req.steps = self.launch_steps(req).await;
         adopt(&mut req.steps, &stored.steps);
-        let known = |step: &Step| step.step.kind == STEP_REPOSITORY && step.step.state == DONE;
+        let known = |step: &Step| {
+            step.step.kind == LaunchStepKind::Repository && step.step.state == LaunchStepState::Done
+        };
         if let Some(made) = &req.worktree
             && !made.path.is_empty()
             && req.steps.iter().any(known)
@@ -458,20 +455,22 @@ impl Daemon {
         let protection = protection.during(ctx);
         let last = req.steps.len() - 1;
         for index in 0..last {
-            if req.steps[index].step.state == DONE {
+            if req.steps[index].step.state == LaunchStepState::Done {
                 continue;
             }
             if let Err(err) = self.take_launch_step(ctx, &protection, req, index).await {
                 return Err(Box::pin(self.fail_launch(req, index, err)).await);
             }
-            self.mark_launch_step(req, index, DONE, None).await;
+            self.mark_launch_step(req, index, LaunchStepState::Done, None)
+                .await;
         }
         if let Some(lease) = &req.lease {
             lease.set_kind(LeaseKind::Shared);
         }
         let started = async {
             going(ctx)?;
-            self.mark_launch_step(req, last, RUNNING, None).await;
+            self.mark_launch_step(req, last, LaunchStepState::Running, None)
+                .await;
             going(ctx)?;
             Box::pin(self.start_launch_terminal(ctx, req)).await
         };
@@ -489,7 +488,8 @@ impl Daemon {
         index: usize,
     ) -> Result<(), Error> {
         going(ctx)?;
-        self.mark_launch_step(req, index, RUNNING, None).await;
+        self.mark_launch_step(req, index, LaunchStepState::Running, None)
+            .await;
         going(ctx)?;
         match req.steps[index].run.clone() {
             StepRun::Machine => self.reach_launch_machine(ctx, req).await,
@@ -515,22 +515,24 @@ impl Daemon {
         &self,
         req: &mut SpawnRequest,
         index: usize,
-        state: &str,
+        state: LaunchStepState,
         failure: Option<&Error>,
     ) {
         let step = &mut req.steps[index].step;
         let now = rfc3339_nano(self.clock.wall());
-        step.state = state.into();
+        let is_running = state == LaunchStepState::Running;
+        step.state = state;
         step.error = failure.map(ToString::to_string);
-        match state {
-            RUNNING => (step.started_at, step.finished_at) = (Some(now), None),
-            _ => step.finished_at = Some(now),
+        if is_running {
+            (step.started_at, step.finished_at) = (Some(now), None);
+        } else {
+            step.finished_at = Some(now);
         }
         if req.recorded {
             self.store_launch_step(&req.msg.id, index, step.clone())
                 .await;
         }
-        if state == RUNNING {
+        if is_running {
             pausepoint::at(pausepoints::LAUNCH_STEP_RUNNING).await;
             crashpoint::at(CRASH_LAUNCH_STEP_RUNNING).await;
         }
@@ -571,7 +573,7 @@ impl Daemon {
         if self.sessions.lifecycles().launch_closing(&id) {
             return failure;
         }
-        self.mark_launch_step(req, index, FAILED, Some(&failure))
+        self.mark_launch_step(req, index, LaunchStepState::Failed, Some(&failure))
             .await;
         self.keep_or_drop_failed_launch(&id, req.policy.user_started)
             .await;
@@ -589,11 +591,12 @@ impl Daemon {
             return;
         };
         let mut steps = stored.steps.into_iter().enumerate();
-        let Some((index, step)) = steps.find(|(_, step)| step.state != DONE) else {
+        let Some((index, step)) = steps.find(|(_, step)| step.state != LaunchStepState::Done)
+        else {
             return;
         };
         let step = LaunchStep {
-            state: FAILED.into(),
+            state: LaunchStepState::Failed,
             error: Some(failure.to_string()),
             finished_at: Some(rfc3339_nano(self.clock.wall())),
             ..step

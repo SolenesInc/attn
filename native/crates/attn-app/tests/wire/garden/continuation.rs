@@ -149,7 +149,7 @@ fn agent_pane(pane: &str, session: &str) -> DesktopPane {
         pane_id: pane.into(),
         runtime_id: format!("r-{pane}"),
         session_id: session.into(),
-        kind: "agent".into(),
+        kind: attn_protocol::LayoutPaneKind::Agent,
         ..DesktopPane::default()
     }
 }

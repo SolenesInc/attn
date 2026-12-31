@@ -4143,7 +4143,10 @@ pub struct BroutDocument {
 }
 
 read_object!(BroutDocument requires [0, 2] reads [0 "document" document required, 1 "ignored" ignored many_or_none, 2 "toml" toml required]);
-pub type BroutFormat = String;
+wire_enum!(BroutFormat {
+    Json => "json",
+    Toml => "toml",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct BroutResultMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -4648,7 +4651,19 @@ impl CallerSessionMessage {
 impl Command for CallerSessionMessage {
     const CMD: &'static str = "caller_session";
 }
-pub type CalloutAnchor = String;
+wire_enum!(CalloutAnchor {
+    Sidebar => "sidebar",
+    Home => "home",
+    Commands => "commands",
+    Garden => "garden",
+    Asks => "asks",
+    Desktops => "desktops",
+    Queue => "queue",
+    Crew => "crew",
+    SettingsButton => "settings-button",
+    Agent => "agent",
+    Desktop => "desktop",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct CalloutAnchorInfo {
     pub description: String,
@@ -7254,7 +7269,10 @@ impl ClientHelloMessage {
 impl Command for ClientHelloMessage {
     const CMD: &'static str = "client_hello";
 }
-pub type ClientKind = String;
+wire_enum!(ClientKind {
+    Sender => "sender",
+    Mcp => "mcp",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ClosedDispatcher {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -7707,7 +7725,10 @@ impl CommandErrorMessage {
         Self::default()
     }
 }
-pub type CommandOutcome = String;
+wire_enum!(CommandOutcome {
+    Ok => "ok",
+    Refused => "refused",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct CommandOutcomeEvent {
     pub event: String,
@@ -7967,7 +7988,12 @@ pub struct CopyRow {
 }
 
 read_object!(CopyRow requires [1, 2, 3] reads [0 "columns" columns plain, 1 "key" key required, 2 "seq" seq required, 3 "table" table required]);
-pub type CopyTable = String;
+wire_enum!(CopyTable {
+    Sessions => "sessions",
+    TerminalBindings => "terminal_bindings",
+    Settings => "settings",
+    ApprovalRules => "approval_rules",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct CourierAckMessage {
     pub applied: i64,
@@ -10029,7 +10055,10 @@ impl DesktopDockTileMessage {
 impl Command for DesktopDockTileMessage {
     const CMD: &'static str = "desktop_dock_tile";
 }
-pub type DesktopKind = String;
+wire_enum!(DesktopKind {
+    Desktop => "desktop",
+    Home => "home",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct DesktopMoveInStackMessage {
     pub cmd: String,
@@ -16448,7 +16477,10 @@ pub struct LaunchDesktopItem {
 }
 
 read_object!(LaunchDesktopItem requires [0, 1, 2, 3, 4, 5] reads [0 "confirmed" confirmed required, 1 "item_id" item_id required, 2 "kind" kind required, 3 "name" name required, 4 "profile_id" profile_id required, 5 "setting" setting required]);
-pub type LaunchDesktopKind = String;
+wire_enum!(LaunchDesktopKind {
+    Automation => "automation",
+    Crew => "crew",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct LaunchDesktopResultMessage {
     pub action: String,
@@ -16559,8 +16591,22 @@ pub struct LaunchStep {
 }
 
 read_object!(LaunchStep requires [2, 3, 5] reads [0 "error" error plain, 1 "finished_at" finished_at plain, 2 "kind" kind required, 3 "label" label required, 4 "started_at" started_at plain, 5 "state" state required]);
-pub type LaunchStepKind = String;
-pub type LaunchStepState = String;
+wire_enum!(LaunchStepKind {
+    Machine => "machine",
+    Harness => "harness",
+    Notebook => "notebook",
+    Repository => "repository",
+    WorktreeHook => "worktree_hook",
+    Worktree => "worktree",
+    Terminal => "terminal",
+    Conversation => "conversation",
+});
+wire_enum!(LaunchStepState {
+    Pending => "pending",
+    Running => "running",
+    Done => "done",
+    Failed => "failed",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct LaunchWorktree {
     pub branch: String,
@@ -16571,9 +16617,20 @@ pub struct LaunchWorktree {
 }
 
 read_object!(LaunchWorktree requires [0] reads [0 "branch" branch required, 1 "existing" existing plain, 2 "starting_from" starting_from plain]);
-pub type LayoutDockEdge = String;
-pub type LayoutPaneKind = String;
-pub type LayoutSplitDirection = String;
+wire_enum!(LayoutDockEdge {
+    Left => "left",
+    Right => "right",
+    Top => "top",
+    Bottom => "bottom",
+});
+wire_enum!(LayoutPaneKind {
+    Agent => "agent",
+    Chat => "chat",
+});
+wire_enum!(LayoutSplitDirection {
+    Vertical => "vertical",
+    Horizontal => "horizontal",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct LeafMoved {
     pub from_desktop_id: String,
@@ -18380,7 +18437,11 @@ wire_enum!(ModelTierSource {
     Override => "override",
     None => "none",
 });
-pub type ModuleAt = String;
+wire_enum!(ModuleAt {
+    Start => "start",
+    Middle => "middle",
+    End => "end",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleCommand {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -18398,7 +18459,11 @@ pub struct ModuleCommand {
 }
 
 read_object!(ModuleCommand requires [1, 3] reads [0 "args" args plain, 1 "name" name required, 2 "program" program plain, 3 "read_only" read_only required, 4 "result" result plain, 5 "title" title plain, 6 "where" r#where plain]);
-pub type ModuleCommandOutcome = String;
+wire_enum!(ModuleCommandOutcome {
+    Ok => "ok",
+    Refused => "refused",
+    Unknown => "unknown",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleCommandRunResult {
     pub command: String,
@@ -18642,7 +18707,10 @@ pub struct ModuleLoaded {
 }
 
 read_object!(ModuleLoaded requires [1, 2, 3, 4, 6, 7, 8, 9] reads [0 "built_in" built_in plain, 1 "commands" commands many, 2 "data" data null_as_default, 3 "files" files many, 4 "module" module required, 5 "origin" origin plain, 6 "programs" programs many, 7 "screens" screens many, 8 "title" title required, 9 "version" version required]);
-pub type ModuleMakerKind = String;
+wire_enum!(ModuleMakerKind {
+    Person => "person",
+    Agent => "agent",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleNewResult {
     pub files: i64,
@@ -18678,7 +18746,12 @@ pub struct ModuleOrigin {
 }
 
 read_object!(ModuleOrigin requires [1] reads [0 "commit" commit plain, 1 "kind" kind required, 2 "machine" machine plain, 3 "path" path plain, 4 "plugin" plugin plain, 5 "ref" r#ref plain, 6 "url" url plain]);
-pub type ModuleOriginKind = String;
+wire_enum!(ModuleOriginKind {
+    BuiltIn => "built_in",
+    Plugin => "plugin",
+    Git => "git",
+    Folder => "folder",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModulePersonCommand {
     pub name: String,
@@ -18686,7 +18759,13 @@ pub struct ModulePersonCommand {
 }
 
 read_object!(ModulePersonCommand requires [0, 1] reads [0 "name" name required, 1 "title" title required]);
-pub type ModulePlace = String;
+wire_enum!(ModulePlace {
+    Tile => "tile",
+    Sidebar => "sidebar",
+    TitleBar => "title-bar",
+    Shelf => "shelf",
+    Chat => "chat",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleProblem {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -18829,9 +18908,26 @@ impl ModuleProgramSetResultEvent {
         Self::default()
     }
 }
-pub type ModuleProgramState = String;
-pub type ModuleProgramStatus = String;
-pub type ModuleProgramWhen = String;
+wire_enum!(ModuleProgramState {
+    Stopped => "stopped",
+    Changed => "changed",
+    Starting => "starting",
+    Running => "running",
+    Backoff => "backoff",
+    Crashed => "crashed",
+    Waiting => "waiting",
+});
+wire_enum!(ModuleProgramStatus {
+    Stopped => "stopped",
+    Changed => "changed",
+    Crashed => "crashed",
+    Started => "started",
+});
+wire_enum!(ModuleProgramWhen {
+    Always => "always",
+    OnCall => "on-call",
+    Shown => "shown",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct ModuleProgramsEvent {
     pub event: String,
@@ -19886,8 +19982,15 @@ impl NotificationsUpdatedMessage {
         Self::default()
     }
 }
-pub type OnboardingAction = String;
-pub type OnboardingPath = String;
+wire_enum!(OnboardingAction {
+    Show => "show",
+    Done => "done",
+    Again => "again",
+});
+wire_enum!(OnboardingPath {
+    Full => "full",
+    Tour => "tour",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct OnboardingResult {
     pub chief: String,
@@ -28264,7 +28367,10 @@ pub struct SettingEntry {
 }
 
 read_object!(SettingEntry requires [0, 2, 5] reads [0 "description" description required, 1 "family" family plain, 2 "key" key required, 3 "notice" notice plain, 4 "read_only" read_only plain, 5 "scope" scope required, 6 "set_at_home" set_at_home plain, 7 "value" value plain]);
-pub type SettingScope = String;
+wire_enum!(SettingScope {
+    Daemon => "daemon",
+    Profile => "profile",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct SettingsListResult {
     pub entries: Vec<SettingEntry>,
@@ -29468,7 +29574,10 @@ pub struct TerminalCloseResult {
 }
 
 read_object!(TerminalCloseResult requires [0] reads [0 "terminal_id" terminal_id required]);
-pub type TerminalDirection = String;
+wire_enum!(TerminalDirection {
+    Right => "right",
+    Down => "down",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct TerminalEntry {
     pub agent: String,
@@ -29709,7 +29818,11 @@ impl TerminalPointerActivityMessage {
 impl Command for TerminalPointerActivityMessage {
     const CMD: &'static str = "terminal_pointer_activity";
 }
-pub type TerminalReadMode = String;
+wire_enum!(TerminalReadMode {
+    Screen => "screen",
+    Scrollback => "scrollback",
+    Last => "last",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct TerminalReadResult {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -30052,7 +30165,12 @@ pub struct TerminalWaitResult {
 }
 
 read_object!(TerminalWaitResult requires [] reads [0 "block" block plain, 1 "exit_code" exit_code plain, 2 "exited" exited plain, 3 "line" line plain, 4 "refused" refused plain]);
-pub type TerminalWaitUntil = String;
+wire_enum!(TerminalWaitUntil {
+    Prompt => "prompt",
+    Exit => "exit",
+    BracketedPaste => "bracketed_paste",
+    Line => "line",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct TerminalWriteMessage {
     pub cmd: String,
@@ -30095,7 +30213,10 @@ pub struct TierDefaults {
 }
 
 read_object!(TierDefaults requires [] reads [0 "deep" deep plain, 1 "light" light plain, 2 "standard" standard plain]);
-pub type TileAction = String;
+wire_enum!(TileAction {
+    Shot => "shot",
+    Press => "press",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct TileCallResult {
 }
@@ -30400,7 +30521,11 @@ pub struct TileMethod {
 }
 
 read_object!(TileMethod requires [2, 3] reads [0 "args" args plain, 1 "command" command plain, 2 "effect" effect required, 3 "name" name required, 4 "result" result plain, 5 "summary" summary plain]);
-pub type TileMethodEffect = String;
+wire_enum!(TileMethodEffect {
+    Read => "read",
+    Record => "record",
+    Act => "act",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct TilePoint {
     pub x: f64,
@@ -30415,7 +30540,13 @@ pub struct TilePressResult {
 }
 
 read_object!(TilePressResult requires [] reads [0 "missed" missed many_or_none]);
-pub type TileRefusal = String;
+wire_enum!(TileRefusal {
+    NotShown => "not_shown",
+    OtherDesktop => "other_desktop",
+    WindowHidden => "window_hidden",
+    Covered => "covered",
+    Terminal => "terminal",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct TileRequestMessage {
     pub action: TileAction,
@@ -31019,8 +31150,14 @@ pub struct VentContext {
 }
 
 read_object!(VentContext requires [0, 1, 2, 7] reads [0 "build" build required, 1 "experimental" experimental many, 2 "harness" harness required, 3 "harness_version" harness_version plain, 4 "model" model plain, 5 "model_requested" model_requested plain, 6 "seed_id" seed_id plain, 7 "session_label" session_label required, 8 "transcript" transcript plain]);
-pub type VentKind = String;
-pub type VentSend = String;
+wire_enum!(VentKind {
+    Attn => "attn",
+    Tools => "tools",
+});
+wire_enum!(VentSend {
+    Queued => "queued",
+    Sent => "sent",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct VentTranscript {
     pub bytes: i64,

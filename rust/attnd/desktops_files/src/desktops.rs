@@ -516,7 +516,11 @@ impl Daemon {
     async fn desktop_move_leaf(self: Arc<Self>, from: From<Self>, m: DesktopMoveLeafMessage) {
         let client = &from.client;
         self.run_profile_action(client, &m.cmd, &m.request_id, async {
-            let (direction, before) = layout_dock_edge(m.edge.as_deref().unwrap_or_default());
+            let (direction, before) = layout_dock_edge(
+                m.edge
+                    .as_ref()
+                    .map_or("", attn_protocol::LayoutDockEdge::as_str),
+            );
             let dispatchers = match m.with_delegates {
                 Some(true) => self.live_delegate_dispatchers().await,
                 _ => HashMap::new(),

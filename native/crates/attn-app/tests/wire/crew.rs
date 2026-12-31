@@ -1203,7 +1203,7 @@ fn desktop(tiles: Vec<Value>) -> Desktop {
             pane_id: "a".into(),
             runtime_id: "r-a".into(),
             session_id: "s1".into(),
-            kind: "agent".into(),
+            kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()
         }],
         revision: 1,

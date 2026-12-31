@@ -307,7 +307,7 @@ fn start_read(state: &mut State, runtime: String, tx: &mut Tx) {
     let read = TerminalReadTextMessage {
         request_id: Some(id.clone()),
         terminal_id: runtime.clone(),
-        mode: "screen".to_owned(),
+        mode: attn_protocol::TerminalReadMode::Screen,
         lines: 0,
         ..TerminalReadTextMessage::new()
     };

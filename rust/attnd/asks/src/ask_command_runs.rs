@@ -330,7 +330,7 @@ impl Daemon {
         let after = before.last_line_id.unwrap_or_default();
         let wait = TerminalWaitBlockMessage {
             terminal_id: terminal.into(),
-            until: "line".into(),
+            until: attn_protocol::TerminalWaitUntil::Line,
             after_line_id: Some(after),
             past_prompts: before.prompts,
             tail_lines: Some(if open.command.tail { TAIL_LINES } else { 0 }),

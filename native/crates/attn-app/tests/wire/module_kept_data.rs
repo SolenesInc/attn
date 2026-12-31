@@ -118,7 +118,7 @@ fn pressed_module(name: &str, version: i64) -> ModuleSourceEvent {
         )]),
         screens: vec![ModuleScreen {
             name: "panel".into(),
-            place: "tile".into(),
+            place: attn_protocol::ModulePlace::Tile,
             script: Some("panel.luau".into()),
             ..ModuleScreen::default()
         }],

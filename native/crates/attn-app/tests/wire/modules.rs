@@ -48,7 +48,7 @@ pub(super) fn the_sessions_module() -> ModuleSourceEvent {
         screens: vec![
             ModuleScreen {
                 name: "sessions".into(),
-                place: "sidebar".into(),
+                place: attn_protocol::ModulePlace::Sidebar,
                 script: Some("sessions.luau".into()),
                 surface: None,
                 ..ModuleScreen::default()
@@ -57,10 +57,10 @@ pub(super) fn the_sessions_module() -> ModuleSourceEvent {
                 opens: None,
                 title: None,
                 name: "bar".into(),
-                place: "title-bar".into(),
+                place: attn_protocol::ModulePlace::TitleBar,
                 script: Some("bar.luau".into()),
                 surface: None,
-                at: Some("middle".into()),
+                at: Some(attn_protocol::ModuleAt::Middle),
                 ..ModuleScreen::default()
             },
         ],
@@ -645,7 +645,7 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
     if let Some(first) = state.desktops.as_mut().and_then(|d| d.first_mut()) {
         for p in &mut first.panes {
             if p.session_id == "c" {
-                p.kind = "chat".into();
+                p.kind = attn_protocol::LayoutPaneKind::Chat;
             }
         }
     }

@@ -149,7 +149,7 @@ impl Daemon {
         let (ctx, _done) = CancelCtx::background().with_timeout(SCREEN_TIMEOUT);
         let asked = TerminalReadTextMessage {
             terminal_id: self.primary_terminal(session).await,
-            mode: "screen".into(),
+            mode: attn_protocol::TerminalReadMode::Screen,
             ..TerminalReadTextMessage::new()
         };
         let read: Result<TerminalText, _> = self.call(&ctx, asked).await;

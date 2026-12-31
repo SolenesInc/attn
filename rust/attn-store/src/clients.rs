@@ -46,7 +46,7 @@ impl Client {
             name: self.name,
             created_at: self.created_at,
             last_used_at: Some(self.last_used_at).filter(|used| !used.is_empty()),
-            kind: Some(self.kind),
+            kind: Some(attn_protocol::ClientKind::from_wire(self.kind)),
         }
     }
 }

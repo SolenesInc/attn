@@ -509,7 +509,7 @@ fn launch(state: &State, f: &Form, t: &Tokens) -> Vec<Block> {
             Some(id) => format!("{KEY}.{id}"),
             None => format!("{KEY}.new"),
         },
-        kind: "automation".into(),
+        kind: attn_protocol::LaunchDesktopKind::Automation,
         item_id: f.id.map(|id| id.to_string()).unwrap_or_default(),
         profile_id: f.profile.clone(),
         default_name: f.name.text.clone(),

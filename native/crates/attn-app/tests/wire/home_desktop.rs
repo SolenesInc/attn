@@ -25,7 +25,7 @@ fn desktops() -> Vec<Desktop> {
         Desktop {
             id: HOME.into(),
             profile_id: "work".into(),
-            kind: "home".into(),
+            kind: attn_protocol::DesktopKind::Home,
             order_key: "a".into(),
             tree_json: row([
                 below(
@@ -42,7 +42,7 @@ fn desktops() -> Vec<Desktop> {
         Desktop {
             id: "one".into(),
             profile_id: "work".into(),
-            kind: "desktop".into(),
+            kind: attn_protocol::DesktopKind::Desktop,
             shortcut_slot: Some(1),
             order_key: "b".into(),
             tree_json: row([pane("a"), pane("b")]).to_string(),

@@ -129,7 +129,7 @@ fn desktop_of(app: &App) -> Desktop {
         .as_ref()
         .expect("desktops")
         .iter()
-        .find(|d| d.kind != "home")
+        .find(|d| d.kind != attn_protocol::DesktopKind::Home)
         .expect("one desktop")
         .clone()
 }
@@ -155,7 +155,7 @@ fn dock_tile(app: &App, desktop: &Desktop, tile_id: &str, params: &str) {
     let msg = DesktopDockTileMessage {
         anchor_id: Some(anchor),
         desktop_id: desktop.id.clone(),
-        edge: "right".into(),
+        edge: attn_protocol::LayoutDockEdge::Right,
         request_id: req_id.clone(),
         tile_id: tile_id.into(),
         tile_kind: "module".into(),
@@ -327,7 +327,7 @@ fn commands_resolve_files_and_folders_enforce_where_and_stamp_program_outputs() 
             }).to_string(),
         }),
     );
-    assert_eq!(home_ran.outcome, "ok");
+    assert_eq!(home_ran.outcome, attn_protocol::ModuleCommandOutcome::Ok);
     assert_eq!(
         home_ran.result,
         Some(json!({
@@ -350,7 +350,7 @@ fn commands_resolve_files_and_folders_enforce_where_and_stamp_program_outputs() 
             }).to_string(),
         }),
     );
-    assert_eq!(outpost_ran.outcome, "ok");
+    assert_eq!(outpost_ran.outcome, attn_protocol::ModuleCommandOutcome::Ok);
     assert_eq!(
         outpost_ran.result,
         Some(json!({
@@ -387,7 +387,10 @@ fn commands_resolve_files_and_folders_enforce_where_and_stamp_program_outputs() 
             }).to_string(),
         }),
     );
-    assert_eq!(home_tilde_ran.outcome, "ok");
+    assert_eq!(
+        home_tilde_ran.outcome,
+        attn_protocol::ModuleCommandOutcome::Ok
+    );
     assert_eq!(
         home_tilde_ran.result,
         Some(json!({
@@ -409,7 +412,10 @@ fn commands_resolve_files_and_folders_enforce_where_and_stamp_program_outputs() 
             }).to_string(),
         }),
     );
-    assert_eq!(outpost_tilde_ran.outcome, "ok");
+    assert_eq!(
+        outpost_tilde_ran.outcome,
+        attn_protocol::ModuleCommandOutcome::Ok
+    );
     assert_eq!(
         outpost_tilde_ran.result,
         Some(json!({
@@ -432,7 +438,10 @@ fn commands_resolve_files_and_folders_enforce_where_and_stamp_program_outputs() 
             }).to_string(),
         }),
     );
-    assert_eq!(outpost_notebook_ran.outcome, "ok");
+    assert_eq!(
+        outpost_notebook_ran.outcome,
+        attn_protocol::ModuleCommandOutcome::Ok
+    );
     assert_eq!(
         outpost_notebook_ran.result,
         Some(json!({
@@ -490,7 +499,7 @@ fn commands_resolve_files_and_folders_enforce_where_and_stamp_program_outputs() 
             }).to_string(),
         }),
     );
-    assert_eq!(where_home.outcome, "ok");
+    assert_eq!(where_home.outcome, attn_protocol::ModuleCommandOutcome::Ok);
     assert_eq!(
         where_home.result,
         Some(json!({
@@ -668,7 +677,10 @@ fn commands_resolve_files_and_folders_enforce_where_and_stamp_program_outputs() 
     );
     assert!(offline_run.success);
     let offline_res = offline_run.result.unwrap();
-    assert_eq!(offline_res.outcome, "refused");
+    assert_eq!(
+        offline_res.outcome,
+        attn_protocol::ModuleCommandOutcome::Refused
+    );
     assert!(
         offline_res
             .reason
@@ -689,7 +701,7 @@ fn commands_resolve_files_and_folders_enforce_where_and_stamp_program_outputs() 
             "args": r#"{"clip":"b.mp4"}"#,
         }),
     );
-    assert_eq!(acted.outcome, "ok");
+    assert_eq!(acted.outcome, attn_protocol::ModuleCommandOutcome::Ok);
 
     fs::remove_file(&home_clip_b).unwrap();
 
@@ -722,7 +734,8 @@ fn commands_resolve_files_and_folders_enforce_where_and_stamp_program_outputs() 
         }),
     );
     assert_eq!(
-        tagged_deleted_and_offline.outcome, "ok",
+        tagged_deleted_and_offline.outcome,
+        attn_protocol::ModuleCommandOutcome::Ok,
         "already-tagged values skip re-stat and reach where = home even when deleted or offline"
     );
 
@@ -866,7 +879,10 @@ fn examples_files_and_table_browse_home_and_outpost_folders() {
         "module run",
         json!({"module": "files", "command": "selected"}),
     );
-    assert_eq!(no_tile.outcome, "refused");
+    assert_eq!(
+        no_tile.outcome,
+        attn_protocol::ModuleCommandOutcome::Refused
+    );
 
     let before_select = cli.refusal_as(
         &session,

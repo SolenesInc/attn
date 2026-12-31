@@ -68,10 +68,14 @@ pub fn register(f: &mut Features) {
     f.catalog_legacy("callout show", Daemon::run_callout_show);
 }
 
-fn anchor_names(anchors: &[String]) -> String {
+fn anchor_names(anchors: &[attn_protocol::CalloutAnchor]) -> String {
     match anchors {
         [] => "none".into(),
-        anchors => anchors.join(", "),
+        anchors => anchors
+            .iter()
+            .map(attn_protocol::CalloutAnchor::as_str)
+            .collect::<Vec<_>>()
+            .join(", "),
     }
 }
 
@@ -143,7 +147,7 @@ impl Daemon {
                 unknown_anchor(format!("{anchor} is not an agent in your profile"))
             })?;
             return Ok(CalloutStep {
-                anchor: "agent".into(),
+                anchor: attn_protocol::CalloutAnchor::Agent,
                 label: Some(session_display_name(&target)),
                 session_id: Some(target.id),
                 ..CalloutStep::default()
@@ -155,7 +159,7 @@ impl Daemon {
                 unknown_anchor(format!("{anchor} is not a desktop in your profile"))
             })?;
             return Ok(CalloutStep {
-                anchor: "desktop".into(),
+                anchor: attn_protocol::CalloutAnchor::Desktop,
                 desktop_id: Some(desktop.id.clone()),
                 label: Some(desktop_label(desktop, &desktops)),
                 ..CalloutStep::default()
@@ -169,7 +173,7 @@ impl Daemon {
             )));
         }
         Ok(CalloutStep {
-            anchor: anchor.into(),
+            anchor: attn_protocol::CalloutAnchor::from_wire(anchor),
             ..CalloutStep::default()
         })
     }
@@ -276,7 +280,7 @@ impl Daemon {
             on_screen: shown
                 .as_ref()
                 .filter(|_| !name.contains(':'))
-                .map(|shown| shown.iter().any(|shown| shown == name)),
+                .map(|shown| shown.iter().any(|shown| shown.as_str() == *name)),
         });
         Then::answer(&CalloutAnchorsResult {
             anchors: anchors.collect(),

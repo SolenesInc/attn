@@ -146,7 +146,7 @@ pub(crate) fn open_beside(
                 tile_kind: KIND.into(),
                 tile_params: Some(link),
                 anchor_id: leaf,
-                edge: "right".into(),
+                edge: attn_protocol::LayoutDockEdge::Right,
                 ..DesktopDockTileMessage::new()
             },
             refused,

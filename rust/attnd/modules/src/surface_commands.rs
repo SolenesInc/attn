@@ -329,7 +329,7 @@ impl Daemon {
         let to = caller_destination("to", or(&a.to, &beside));
         let (file, _) = self.caller_path(&ctx, &caller, to).await?;
         let request = TileRequestMessage {
-            action: "shot".into(),
+            action: attn_protocol::TileAction::Shot,
             ..TileRequestMessage::default()
         };
         let shown = self.ask_surface_tile(&profile, &a.surface, request).await?;

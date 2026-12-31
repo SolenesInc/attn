@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use attn_client::{Facts, TileKey};
-use attn_protocol::{ModuleProgramSetMessage, ModuleProgramSetResultEvent};
+use attn_protocol::{ModuleProgramSetMessage, ModuleProgramSetResultEvent, ModuleProgramStatus};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Notice, machine_status};
 use attn_ui::system::{Button, Part, Said, Size};
@@ -29,7 +29,10 @@ impl Refusals {
     }
 
     /// Drops each refusal whose module's programs changed state since, so it never shows again.
-    pub(crate) fn forget_moved(&mut self, programs: &BTreeMap<String, BTreeMap<String, String>>) {
+    pub(crate) fn forget_moved(
+        &mut self,
+        programs: &BTreeMap<String, BTreeMap<String, ModuleProgramStatus>>,
+    ) {
         let before = self.by_module.len();
         (self.by_module).retain(|module, refused| programs.get(module) == Some(&refused.states));
         if self.by_module.len() != before {
@@ -49,20 +52,25 @@ pub(crate) fn notices_read(state: &State) -> (usize, usize, u64) {
 
 struct Refused {
     why: String,
-    states: BTreeMap<String, String>,
+    states: BTreeMap<String, ModuleProgramStatus>,
 }
 
-/// The states that wait for the person, strongest first.
-const WAITING: [&str; 3] = ["crashed", "changed", "stopped"];
+const WAITING: [ModuleProgramStatus; 3] = [
+    ModuleProgramStatus::Crashed,
+    ModuleProgramStatus::Changed,
+    ModuleProgramStatus::Stopped,
+];
 
-fn waiting(states: &BTreeMap<String, String>) -> Vec<(&'static str, Vec<&str>)> {
+fn waiting(
+    states: &BTreeMap<String, ModuleProgramStatus>,
+) -> Vec<(ModuleProgramStatus, Vec<&str>)> {
     (WAITING.into_iter())
-        .filter_map(|word| {
+        .filter_map(|status| {
             let names: Vec<&str> = (states.iter())
-                .filter(|(_, state)| state.as_str() == word)
+                .filter(|(_, state)| **state == status)
                 .map(|(name, _)| name.as_str())
                 .collect();
-            (!names.is_empty()).then_some((word, names))
+            (!names.is_empty()).then_some((status, names))
         })
         .collect()
 }
@@ -97,9 +105,9 @@ pub(super) fn notice(state: &State, module: &str, tile: &str, t: &Tokens) -> Opt
                 parts.push(Part::Text(format!(" {word}")));
             }
             let said = Said::parts(parts);
-            match *strongest {
-                "crashed" => Notice::error(key.clone(), said),
-                "changed" => Notice::warn(key.clone(), said),
+            match strongest {
+                ModuleProgramStatus::Crashed => Notice::error(key.clone(), said),
+                ModuleProgramStatus::Changed => Notice::warn(key.clone(), said),
                 _ => Notice::info(key.clone(), said),
             }
         }

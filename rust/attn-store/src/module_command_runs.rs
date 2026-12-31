@@ -41,7 +41,7 @@ fn run(row: &Row) -> rusqlite::Result<ModuleCommandRun> {
         command: row.get(3)?,
         program: row.get(4)?,
         caller: row.get(5)?,
-        outcome: row.get(6)?,
+        outcome: ModuleCommandOutcome::from_wire(row.get::<String>(6)?),
         reason: row.get(7)?,
         result: Some(row.get::<String>(8)?).filter(|result| !result.is_empty()),
         started_at: started_at(&row.get::<String>(9)?),
@@ -114,7 +114,7 @@ impl Store {
                 let at = golang::sortable(started_before);
                 files.home().exec(
                     "UPDATE module_command_runs SET outcome = ?, reason = ?, ended_at = ? WHERE outcome = '' AND started_at < ?",
-                    params!["unknown", reason, at, at],
+                    params![ModuleCommandOutcome::Unknown.as_str(), reason, at, at],
                 )?;
                 Ok(())
             })

@@ -317,7 +317,7 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let asked = BroutApplyMessage {
             document: args.document,
-            format: "toml".into(),
+            format: attn_protocol::BroutFormat::Toml,
             ..BroutApplyMessage::new()
         };
         let applied = self.brout_apply(ctx, asked).await?;
@@ -361,12 +361,14 @@ fn parse_apply(asked: &BroutApplyMessage) -> Result<(Config, Vec<&'static str>),
     if asked.document.trim().is_empty() {
         return refused("the document is empty; to remove every provider and routing entry, apply a file that says routing = []".into());
     }
-    match asked.format.as_str() {
-        "toml" => gateway::parse_toml(asked.document.as_bytes()),
-        "json" => match decode_strictly(asked.document.as_bytes()) {
+    match &asked.format {
+        attn_protocol::BroutFormat::Toml => gateway::parse_toml(asked.document.as_bytes()),
+        attn_protocol::BroutFormat::Json => match decode_strictly(asked.document.as_bytes()) {
             Ok(doc) => Ok((doc, Vec::new())),
             Err(why) => refused(format!("the document is not brout's JSON: {why}")),
         },
-        format => refused(format!("format {} is not json or toml", quote(format))),
+        attn_protocol::BroutFormat::Unrecognized(format) => {
+            refused(format!("format {} is not json or toml", quote(format)))
+        }
     }
 }

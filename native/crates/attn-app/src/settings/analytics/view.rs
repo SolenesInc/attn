@@ -12,7 +12,7 @@ use attn_ui::system::{
 use rune::{El, Tx, el};
 use rune_kit::{Toast, ToastRegion};
 
-use super::items::{self, Item, SEND_SENT, VENT_TOOLS, VENTS, VIEWS};
+use super::items::{self, Item, VENTS, VIEWS};
 use super::{Analytics, Confirm, Records, SEND_VENTS, TOOL_VENTS};
 use crate::State;
 
@@ -114,7 +114,7 @@ fn stats(
     let vents = &state.facts.vents;
     let sent = vents
         .iter()
-        .filter(|v| v.send.as_deref() == Some(SEND_SENT))
+        .filter(|v| v.send.as_ref() == Some(&attn_protocol::VentSend::Sent))
         .count();
     let refused = sharing && status.is_some_and(|s| s.last_refusal.is_some());
     let vents_value = if sharing {
@@ -195,7 +195,7 @@ fn row_label(state: &State, item: &Item) -> String {
     match item {
         Item::Vent { vent, done } => {
             let mut parts = vec![vent.context.session_label.clone()];
-            if vent.kind == VENT_TOOLS {
+            if vent.kind == attn_protocol::VentKind::Tools {
                 parts.push("tools".into());
             }
             parts.push(vent.text.clone());
@@ -281,7 +281,7 @@ fn rows(state: &State, page: &Analytics, items: &[Item], index: usize, t: &Token
         let (title, line) = match item {
             Item::Vent { vent, done } => {
                 let mut line = vec![vent.context.session_label.clone()];
-                if vent.kind == VENT_TOOLS {
+                if vent.kind == attn_protocol::VentKind::Tools {
                     line.push("tools".into());
                 }
                 if *done {
@@ -520,10 +520,10 @@ fn vent_detail(
         t.text_primary,
     )
     .wrap();
-    let tagged = vent.kind == VENT_TOOLS || outcome.is_some();
+    let tagged = vent.kind == attn_protocol::VentKind::Tools || outcome.is_some();
     let tags =
         Inline::tight()
-            .children((vent.kind == VENT_TOOLS).then(|| {
+            .children((vent.kind == attn_protocol::VentKind::Tools).then(|| {
                 El::from(tag(
                     "settings.analytics.vent.tools",
                     "Tools",
@@ -654,7 +654,7 @@ fn action(label: &'static str, key: &'static str, t: &Tokens) -> El {
 }
 
 fn vent_actions(state: &State, vent: &Vent, t: &Tokens) -> Block {
-    let file = if vent.kind == VENT_TOOLS {
+    let file = if vent.kind == attn_protocol::VentKind::Tools {
         "File under attn"
     } else {
         "File under tools"
@@ -681,7 +681,7 @@ fn vent_actions(state: &State, vent: &Vent, t: &Tokens) -> Block {
             "d",
             t,
         )),
-        (vent.send.as_deref() != Some(SEND_SENT)).then(|| action(file, "s", t)),
+        (vent.send.as_ref() != Some(&attn_protocol::VentSend::Sent)).then(|| action(file, "s", t)),
     ];
     actions
         .into_iter()

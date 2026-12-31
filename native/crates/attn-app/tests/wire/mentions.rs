@@ -57,7 +57,7 @@ const KNOWN_MARKS: [&str; 6] = [
 fn start(tile: Value, asks: Vec<attn_protocol::Ask>) -> World {
     let chat = |id: &str, session: &str| DesktopPane {
         session_id: session.into(),
-        kind: "chat".into(),
+        kind: attn_protocol::LayoutPaneKind::Chat,
         ..pane(id, "")
     };
     let assistant = Session {

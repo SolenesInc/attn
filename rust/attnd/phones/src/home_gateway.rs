@@ -384,7 +384,9 @@ fn state_of(state: &attn_protocol::SessionState) -> &'static str {
 }
 
 fn launch_of(steps: &[LaunchStep]) -> Option<HomeGatewayLaunch> {
-    let step = steps.iter().find(|step| step.state != "done")?;
+    let step = steps
+        .iter()
+        .find(|step| step.state != attn_protocol::LaunchStepState::Done)?;
     Some(HomeGatewayLaunch {
         step: step.label.clone(),
         error: step.error.clone(),

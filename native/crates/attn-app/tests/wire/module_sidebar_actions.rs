@@ -2118,7 +2118,7 @@ fn with_screens_and_tile_in(window: Option<Value>, sidebar: &str, tile: &str) ->
     let mut world = World::start_sized(Daemon::scripted().state(initial), (1600.0, 900.0));
     let screen = |name: &str, place: &str| ModuleScreen {
         name: name.into(),
-        place: place.into(),
+        place: attn_protocol::ModulePlace::from_wire(place),
         script: Some(format!("{name}.luau")),
         ..ModuleScreen::default()
     };
@@ -2225,7 +2225,7 @@ fn an_agents_press_settles(window: Option<Value>) {
     let [x, y, w, h] = bounds("tile.tile-mine:mine.run");
     let answer = world.agent_asks(TileRequestMessage {
         request_id: "agent".into(),
-        action: "press".into(),
+        action: attn_protocol::TileAction::Press,
         desktop_id: "d1".into(),
         tile_id: "tile-mine".into(),
         at: Some(TilePoint {

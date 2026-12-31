@@ -61,7 +61,7 @@ fn clips(version: i64) -> ModuleSourceEvent {
         files: BTreeMap::from([("player.luau".to_owned(), format!("{CLIP}-- {version}\n"))]),
         screens: vec![ModuleScreen {
             name: "player".into(),
-            place: "tile".into(),
+            place: attn_protocol::ModulePlace::Tile,
             script: Some("player.luau".into()),
             ..ModuleScreen::default()
         }],
@@ -113,7 +113,7 @@ fn only_a_video_of_a_screen_reaches_the_systems_app_whoever_presses() {
         }
         let at = middle_in(&world.screen(), "module.module-tile.body", button());
         let answer = world.agent_asks(TileRequestMessage {
-            action: "press".into(),
+            action: attn_protocol::TileAction::Press,
             request_id: "p1".into(),
             desktop_id: "d1".into(),
             tile_id: "module-tile".into(),
@@ -287,7 +287,7 @@ mod on_the_mac {
                 Target::key(button),
             );
             let answer = world.agent_asks(TileRequestMessage {
-                action: "press".into(),
+                action: attn_protocol::TileAction::Press,
                 request_id: button.into(),
                 desktop_id: "d1".into(),
                 tile_id: "module-tile".into(),

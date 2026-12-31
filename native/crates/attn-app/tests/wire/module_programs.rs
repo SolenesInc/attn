@@ -52,7 +52,7 @@ fn the_watch_module(place: &str) -> ModuleSourceEvent {
         files: BTreeMap::from([("watch.luau".to_owned(), WATCH.to_owned())]),
         screens: vec![ModuleScreen {
             name: "watch".into(),
-            place: place.into(),
+            place: attn_protocol::ModulePlace::from_wire(place),
             script: Some("watch.luau".into()),
             ..ModuleScreen::default()
         }],
@@ -71,7 +71,7 @@ fn programs_of(module: &str, states: &[(&str, &str)]) -> ModuleProgramsEvent {
         programs: (states.iter())
             .map(|(program, state)| ModuleScreenProgram {
                 program: (*program).into(),
-                state: (*state).into(),
+                state: attn_protocol::ModuleProgramStatus::from_wire(*state),
             })
             .collect(),
         ..ModuleProgramsEvent::new()
@@ -198,7 +198,7 @@ fn a_module_s_sidebar_and_title_bar_screens_show_no_notice() {
     let mut module = the_watch_module("sidebar");
     module.screens.push(ModuleScreen {
         name: "bar".into(),
-        place: "title-bar".into(),
+        place: attn_protocol::ModulePlace::TitleBar,
         script: Some("bar.luau".into()),
         ..ModuleScreen::default()
     });
@@ -555,7 +555,7 @@ fn the_note_module() -> ModuleSourceEvent {
         files: BTreeMap::from([("note.luau".to_owned(), NOTE.to_owned())]),
         screens: vec![ModuleScreen {
             name: "note".into(),
-            place: "tile".into(),
+            place: attn_protocol::ModulePlace::Tile,
             script: Some("note.luau".into()),
             ..ModuleScreen::default()
         }],

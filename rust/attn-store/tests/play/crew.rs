@@ -88,7 +88,7 @@ fn given_vent(given: &mut Given<'_>) -> Vent {
         id: text(&given, "ID"),
         profile_id: text(&given, "ProfileID"),
         session_id: text(&given, "SessionID"),
-        kind: text(&given, "Kind"),
+        kind: attn_protocol::VentKind::from_wire(text(&given, "Kind")),
         turn: text(&given, "Turn"),
         text: text(&given, "Text"),
         context: serde_json::from_value(given["Context"].clone()).unwrap_or_default(),

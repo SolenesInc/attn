@@ -162,13 +162,17 @@ fn screens(screens: &[ModuleScreenShown]) -> Vec<String> {
 }
 
 fn place(screen: &ModuleScreenShown) -> String {
-    match (screen.place.as_str(), screen.at.as_deref()) {
-        ("title-bar", Some("start")) => "title bar (left)",
-        ("title-bar", Some("middle")) => "title bar (middle)",
-        ("title-bar", _) => "title bar (right)",
-        ("shelf", _) => "title bar shelf",
-        ("chat", _) => "chat card",
-        (place, _) => place,
+    match (&screen.place, screen.at.as_ref()) {
+        (attn_protocol::ModulePlace::TitleBar, Some(attn_protocol::ModuleAt::Start)) => {
+            "title bar (left)"
+        }
+        (attn_protocol::ModulePlace::TitleBar, Some(attn_protocol::ModuleAt::Middle)) => {
+            "title bar (middle)"
+        }
+        (attn_protocol::ModulePlace::TitleBar, _) => "title bar (right)",
+        (attn_protocol::ModulePlace::Shelf, _) => "title bar shelf",
+        (attn_protocol::ModulePlace::Chat, _) => "chat card",
+        (place, _) => place.as_str(),
     }
     .to_owned()
 }
@@ -213,7 +217,7 @@ fn programs(programs: &[ModuleProgram]) -> Vec<String> {
 }
 
 fn schedule(program: &ModuleProgram) -> String {
-    schedule_words(program.every.as_deref(), program.when.as_deref())
+    schedule_words(program.every.as_deref(), program.when.as_ref())
 }
 
 fn run_word(word: &str) -> String {
@@ -394,8 +398,10 @@ fn maker(version: &ModuleVersion) -> String {
     let Some(maker) = &version.made_by else {
         return NOTHING.to_owned();
     };
-    match (maker.kind.as_str(), maker.session_id.as_deref()) {
-        ("agent", Some(session)) => format!("agent {}", short(session)),
-        (kind, _) => kind.to_owned(),
+    match (&maker.kind, maker.session_id.as_deref()) {
+        (attn_protocol::ModuleMakerKind::Agent, Some(session)) => {
+            format!("agent {}", short(session))
+        }
+        (kind, _) => kind.as_str().to_owned(),
     }
 }

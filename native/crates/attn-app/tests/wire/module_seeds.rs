@@ -76,7 +76,7 @@ fn finds_module() -> ModuleSourceEvent {
         files: BTreeMap::from([("panel.luau".to_owned(), FINDS.to_owned())]),
         screens: vec![ModuleScreen {
             name: "panel".into(),
-            place: "tile".into(),
+            place: attn_protocol::ModulePlace::Tile,
             script: Some("panel.luau".into()),
             ..ModuleScreen::default()
         }],

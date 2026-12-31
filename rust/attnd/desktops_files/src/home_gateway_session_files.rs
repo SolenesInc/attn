@@ -174,7 +174,7 @@ impl Daemon {
         }
         let read = TerminalReadTextMessage {
             terminal_id: terminal,
-            mode: "scrollback".into(),
+            mode: attn_protocol::TerminalReadMode::Scrollback,
             lines: READ_ROWS,
             ..TerminalReadTextMessage::new()
         };

@@ -10,7 +10,7 @@ use attn_links::bridge::{Conn, Error, MAX_CALL_REQUEST, Route};
 use attn_machine::jobs::{BACKOFF_BASE, BACKOFF_CAP};
 use attn_network::enrollment;
 use attn_network::enrollment::Status;
-use attn_protocol::{CopyRow, DropOutpostCopyMessage, Response};
+use attn_protocol::{CopyRow, CopyTable, DropOutpostCopyMessage, Response};
 use attn_rt::receive::{Recovery, SocketCaller, everyone};
 use attn_rt::{CancelCtx, files, gojson, golang, pausepoint};
 
@@ -27,12 +27,6 @@ use attnd_state::daemon::{Daemon, STOPPING};
 const COPY: &str = "copy";
 
 const RETRY_TIMER: &str = "outpost-copy-retry";
-
-const SESSIONS: &str = "sessions";
-
-const SETTINGS: &str = "settings";
-
-const APPROVAL_RULES: &str = "approval_rules";
 
 /// A harness, by the profile whose sessions this machine no longer keeps in its server.
 type Released = BTreeMap<String, String>;
@@ -74,7 +68,7 @@ pub fn register(f: &mut Features) {
     });
 }
 
-fn carries(rows: &[CopyRow], table: &str) -> bool {
+fn carries(rows: &[CopyRow], table: CopyTable) -> bool {
     rows.iter().any(|row| row.table == table)
 }
 
@@ -148,7 +142,7 @@ impl Daemon {
         if batch.ids.is_empty() {
             return Ok(false);
         }
-        if carries(&batch.rows, SESSIONS) {
+        if carries(&batch.rows, CopyTable::Sessions) {
             pausepoint::at(OUTBOX_SESSION_READ).await;
         }
         let route = Route::new();
@@ -175,8 +169,8 @@ impl Daemon {
     ) -> Result<(), String> {
         let rows: Vec<CopyRow> =
             gojson::parse(rows).map_err(|err| format!("decode copy batch: {err}"))?;
-        let sessions = carries(&rows, SESSIONS);
-        let approval_rules = carries(&rows, APPROVAL_RULES);
+        let sessions = carries(&rows, CopyTable::Sessions);
+        let approval_rules = carries(&rows, CopyTable::ApprovalRules);
         self.apply_outpost_copy(ctx, home, rows, "").await?;
         self.stop_terminals_without_session().await;
         if sessions {
@@ -199,11 +193,11 @@ impl Daemon {
     ) -> Result<(), String> {
         let mut released = Released::new();
         for row in &rows {
-            if row.table == SESSIONS && row.columns.is_none() {
+            if row.table == CopyTable::Sessions && row.columns.is_none() {
                 self.note_released(&row.key, &mut released).await;
             }
         }
-        let settings = rows.iter().filter(|row| row.table == SETTINGS);
+        let settings = rows.iter().filter(|row| row.table == CopyTable::Settings);
         let settings: Vec<String> = settings.map(|row| row.key.clone()).collect();
         let before = (!settings.is_empty()).then(|| self.setting_values());
         let applied = self.store.mirror().apply_copy(ctx, home, rows).await;

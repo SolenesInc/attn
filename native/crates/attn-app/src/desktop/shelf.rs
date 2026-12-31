@@ -783,7 +783,7 @@ pub(crate) fn send_move_then(
             target_desktop_id: Some(target.to_owned()),
             leaf_id: leaf.to_owned(),
             anchor_id: Some(anchor.to_owned()),
-            edge: Some(edge.to_owned()),
+            edge: Some(attn_protocol::LayoutDockEdge::from_wire(edge)),
             leaf_share: share.map(f64::from),
             whole_column: whole_column.then_some(true),
             activate: (!activate).then_some(false),

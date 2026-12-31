@@ -107,7 +107,10 @@ fn local_module_new_writes_starter_files_without_registering_until_install() {
     let installed: ModuleInstallResult = cli.run("module install", json!({"source": target}));
     assert!(installed.made && installed.ran);
     assert_eq!(installed.version, 1);
-    assert_eq!(installed.source.kind, "folder");
+    assert_eq!(
+        installed.source.kind,
+        attn_protocol::ModuleOriginKind::Folder
+    );
     assert!(installed.previous_source.is_none());
     assert_eq!(installed.has_tile_screen, Some(true));
     assert_eq!(listed(&cli, "demo").unwrap().running, 1);
@@ -417,7 +420,7 @@ fn modules_run_a_whole_installed_folder_or_change_nothing() {
     assert_eq!(board.versions.len(), 3);
     for v in &board.versions {
         let maker = v.made_by.as_ref().expect("made_by");
-        assert_eq!(maker.kind, "agent");
+        assert_eq!(maker.kind, attn_protocol::ModuleMakerKind::Agent);
         assert_eq!(maker.session_id.as_deref(), Some("s1"));
     }
 

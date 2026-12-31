@@ -98,7 +98,7 @@ fn the_menus_module() -> ModuleSourceEvent {
         files: BTreeMap::from([("menus.luau".to_owned(), MENUS.to_owned())]),
         screens: vec![ModuleScreen {
             name: "menus".into(),
-            place: "sidebar".into(),
+            place: attn_protocol::ModulePlace::Sidebar,
             script: Some("menus.luau".into()),
             surface: None,
             ..ModuleScreen::default()
@@ -277,7 +277,7 @@ fn answer_run(world: &World, n: usize) {
         result: Some(ModuleCommandRunResult {
             command: "send".into(),
             module: "texts".into(),
-            outcome: "ok".into(),
+            outcome: attn_protocol::ModuleCommandOutcome::Ok,
             run_id: run["run_id"].as_str().unwrap_or_default().into(),
             ..ModuleCommandRunResult::default()
         }),
@@ -298,7 +298,7 @@ fn a_handler_sets_a_field_at_once_and_after_its_command_only_if_the_person_typed
         files: BTreeMap::from([("texts.luau".to_owned(), TEXTS.to_owned())]),
         screens: vec![ModuleScreen {
             name: "texts".into(),
-            place: "sidebar".into(),
+            place: attn_protocol::ModulePlace::Sidebar,
             script: Some("texts.luau".into()),
             surface: None,
             ..ModuleScreen::default()
@@ -382,7 +382,7 @@ fn after_a_command_and_two_writes_a_handler_still_sets_a_field_only_if_the_perso
         files: BTreeMap::from([("texts.luau".to_owned(), TEXTS.to_owned())]),
         screens: vec![ModuleScreen {
             name: "texts".into(),
-            place: "sidebar".into(),
+            place: attn_protocol::ModulePlace::Sidebar,
             script: Some("texts.luau".into()),
             ..ModuleScreen::default()
         }],
@@ -484,7 +484,7 @@ fn a_fields_onfocus_after_attn_focus_and_a_popovers_onhover_run_their_command() 
         files: BTreeMap::from([("unpressed.luau".to_owned(), RUNS_UNPRESSED.to_owned())]),
         screens: vec![ModuleScreen {
             name: "unpressed".into(),
-            place: "sidebar".into(),
+            place: attn_protocol::ModulePlace::Sidebar,
             script: Some("unpressed.luau".into()),
             ..ModuleScreen::default()
         }],
@@ -561,7 +561,7 @@ fn with_a_hovers_sidebar(agents: &[&str], source: &str) -> World {
         files: BTreeMap::from([("hovers.luau".to_owned(), source.to_owned())]),
         screens: vec![ModuleScreen {
             name: "hovers".into(),
-            place: "sidebar".into(),
+            place: attn_protocol::ModulePlace::Sidebar,
             script: Some("hovers.luau".into()),
             ..ModuleScreen::default()
         }],

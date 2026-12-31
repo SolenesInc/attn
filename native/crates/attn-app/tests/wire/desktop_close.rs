@@ -43,7 +43,7 @@ pub(super) fn desktop(
                 runtime_id: format!("r-{s}"),
                 session_id: (*s).into(),
                 title: format!("Agent {s}"),
-                kind: "agent".into(),
+                kind: attn_protocol::LayoutPaneKind::Agent,
             })
             .collect(),
         revision: 1,

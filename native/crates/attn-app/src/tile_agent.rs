@@ -146,7 +146,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         let seen = if holds(state, &place) {
             sight(state, &place, tx)
         } else {
-            Err("not_shown")
+            Err(attn_protocol::TileRefusal::NotShown)
         };
         let target = match seen {
             Ok(target) => target,
@@ -211,7 +211,7 @@ fn still_loading(
 }
 
 fn points(request: &TileRequestMessage) -> bool {
-    request.action == "press" && request.keys.is_none()
+    request.action == attn_protocol::TileAction::Press && request.keys.is_none()
 }
 
 pub(crate) fn unseen_key(tile: &str) -> String {
@@ -236,10 +236,12 @@ fn act(
     tx: &mut Tx,
 ) {
     let id = request.request_id.clone();
-    match request.action.as_str() {
-        "shot" => shoot(&mut state.window.tile_requests, id, target, place, tx),
-        "press" => press(state, id, target, place, request, tx),
-        other => answer(
+    match &request.action {
+        attn_protocol::TileAction::Shot => {
+            shoot(&mut state.window.tile_requests, id, target, place, tx)
+        }
+        attn_protocol::TileAction::Press => press(state, id, target, place, request, tx),
+        attn_protocol::TileAction::Unrecognized(other) => answer(
             state,
             &id,
             failed(format!("the app does not know the action {other}")),
@@ -261,26 +263,26 @@ enum TargetKind {
 }
 
 /// How this window can act on the tile at `place`, or the `TileRefusal` that says why it cannot.
-fn sight(state: &State, place: &TileKey, tx: &Tx) -> Result<Target, &'static str> {
+fn sight(state: &State, place: &TileKey, tx: &Tx) -> Result<Target, attn_protocol::TileRefusal> {
     let vis = SurfaceVisibility::of(state, tx);
     let shown = (vis.desktop(&state.facts)).filter(|desktop| desktop.id == place.desktop);
     let Some(desktop) = shown else {
         return Err(if behind_home(state, place) {
-            "covered"
+            attn_protocol::TileRefusal::Covered
         } else {
-            "other_desktop"
+            attn_protocol::TileRefusal::OtherDesktop
         });
     };
     if !vis.window_visible {
-        return Err("window_hidden");
+        return Err(attn_protocol::TileRefusal::WindowHidden);
     }
     if vis.tiles_obscured {
-        return Err("covered");
+        return Err(attn_protocol::TileRefusal::Covered);
     }
     let leaves = desktop.leaves();
     let leaf = (leaves.iter())
         .find(|leaf| leaf.id == place.tile)
-        .ok_or("not_shown")?;
+        .ok_or(attn_protocol::TileRefusal::NotShown)?;
     let unseen = !vis.body_leaves.contains(&place.tile) || vis.unseen_leaves.contains(&place.tile);
     let kind = leaf.tile().and_then(|(kind, _)| TileKind::parse(kind));
     let target = match kind {
@@ -290,12 +292,14 @@ fn sight(state: &State, place: &TileKey, tx: &Tx) -> Result<Target, &'static str
     };
     if unseen {
         match kind {
-            _ if !vis.has_area => return Err("not_shown"),
-            None if !is_chat(desktop, &place.tile) => return Err("terminal"),
+            _ if !vis.has_area => return Err(attn_protocol::TileRefusal::NotShown),
+            None if !is_chat(desktop, &place.tile) => {
+                return Err(attn_protocol::TileRefusal::Terminal);
+            }
             _ => {}
         }
     } else if target == TargetKind::Drawn && crate::visibility::pages_covered(state, tx).tiles {
-        return Err("covered");
+        return Err(attn_protocol::TileRefusal::Covered);
     }
     Ok(Target {
         kind: target,
@@ -390,7 +394,7 @@ fn shoot(requests: &mut Requests, id: String, target: Target, place: &TileKey, t
     if target.kind == TargetKind::Drawn && !target.unseen {
         return tx.layout_of(key, move |state: &mut State, rect, tx: &mut Tx| {
             let Some(rect) = rect else {
-                return answer(state, &id, refused("not_shown"));
+                return answer(state, &id, refused(attn_protocol::TileRefusal::NotShown));
             };
             tx.capture_frame_rect(rect, move |state: &mut State, taken, _| {
                 let reply = (taken.map_err(|why| why.to_string()))
@@ -541,7 +545,7 @@ fn press(
     let tile = picture_key(target, &place.tile);
     tx.layout_of(tile.clone(), move |state: &mut State, rect, tx: &mut Tx| {
         let Some([x, y, ..]) = rect else {
-            return answer(state, &id, refused("not_shown"));
+            return answer(state, &id, refused(attn_protocol::TileRefusal::NotShown));
         };
         let at = |p: &TilePoint| [x + p.x as f32, y + p.y as f32];
         tx.set_input_tag(Some(agent));
@@ -615,9 +619,9 @@ fn key_event(name: &str) -> Option<KeyEvent> {
     })
 }
 
-fn refused(why: &str) -> TileResultMessage {
+fn refused(why: attn_protocol::TileRefusal) -> TileResultMessage {
     TileResultMessage {
-        refused: Some(why.to_owned()),
+        refused: Some(why),
         ..TileResultMessage::new()
     }
 }

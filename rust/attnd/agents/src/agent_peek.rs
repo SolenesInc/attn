@@ -238,7 +238,7 @@ impl Daemon {
         };
         let asked = TerminalReadTextMessage {
             terminal_id: terminal,
-            mode: "screen".into(),
+            mode: attn_protocol::TerminalReadMode::Screen,
             ..TerminalReadTextMessage::default()
         };
         let read: TerminalText = self.call(&ctx, asked).await.ok()?;

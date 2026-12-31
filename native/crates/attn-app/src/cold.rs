@@ -88,11 +88,10 @@ pub(crate) fn view(mut facts: Facts, last: &LastProfile) -> Facts {
             Some(DesktopPane {
                 desktop_id: ROW.to_owned(),
                 kind: if session.agent == "shell" {
-                    "shell"
+                    attn_protocol::LayoutPaneKind::from_wire("shell")
                 } else {
-                    "agent"
-                }
-                .into(),
+                    attn_protocol::LayoutPaneKind::Agent
+                },
                 pane_id: binding.terminal_id.clone(),
                 runtime_id: binding.terminal_id.clone(),
                 session_id: session.id.clone(),

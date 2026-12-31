@@ -330,7 +330,7 @@ pub(crate) fn dock_tile(
             tile_params: (params.root.is_some() || params.path.is_some()).then(|| params.wire()),
             tile_session_id: None,
             anchor_id: None,
-            edge: "right".into(),
+            edge: attn_protocol::LayoutDockEdge::Right,
             tile_share: Some(TILE_SHARE),
             ..DesktopDockTileMessage::new()
         },

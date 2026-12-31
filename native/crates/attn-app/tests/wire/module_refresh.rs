@@ -30,7 +30,7 @@ fn module_event(name: &str, title: &str, origin: Option<ModuleOrigin>) -> Module
         screens: vec![ModuleScreen {
             name: "main".into(),
             title: Some(title.into()),
-            place: "tile".into(),
+            place: attn_protocol::ModulePlace::Tile,
             script: Some("screen.luau".into()),
             ..ModuleScreen::default()
         }],
@@ -40,7 +40,7 @@ fn module_event(name: &str, title: &str, origin: Option<ModuleOrigin>) -> Module
 
 fn folder_origin(machine: &str, path: &str) -> ModuleOrigin {
     ModuleOrigin {
-        kind: "folder".into(),
+        kind: attn_protocol::ModuleOriginKind::Folder,
         machine: Some(machine.into()),
         path: Some(path.into()),
         ..ModuleOrigin::default()
@@ -49,7 +49,7 @@ fn folder_origin(machine: &str, path: &str) -> ModuleOrigin {
 
 fn git_origin(url: &str, git_ref: Option<&str>) -> ModuleOrigin {
     ModuleOrigin {
-        kind: "git".into(),
+        kind: attn_protocol::ModuleOriginKind::Git,
         url: Some(url.into()),
         r#ref: git_ref.map(str::to_owned),
         commit: Some("1234567890abcdef".into()),
@@ -143,7 +143,7 @@ fn palette_offers_reload_for_folder_and_update_for_git_and_pins_on_active_tile()
             "sessions",
             "Sessions",
             Some(ModuleOrigin {
-                kind: "built_in".into(),
+                kind: attn_protocol::ModuleOriginKind::BuiltIn,
                 ..ModuleOrigin::default()
             }),
         ));
@@ -151,7 +151,7 @@ fn palette_offers_reload_for_folder_and_update_for_git_and_pins_on_active_tile()
             "plugmod",
             "Plugmod",
             Some(ModuleOrigin {
-                kind: "plugin".into(),
+                kind: attn_protocol::ModuleOriginKind::Plugin,
                 plugin: Some("acme".into()),
                 ..ModuleOrigin::default()
             }),

@@ -59,7 +59,7 @@ fn desktop(slot: u32, active: &str, tree: Option<Value>) -> Desktop {
                 runtime_id: format!("r-{pane}"),
                 session_id: format!("s-{pane}"),
                 title: format!("Agent {pane}"),
-                kind: "agent".into(),
+                kind: attn_protocol::LayoutPaneKind::Agent,
                 pane_id: pane,
             })
             .collect(),

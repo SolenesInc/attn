@@ -114,7 +114,7 @@ fn started(cycle: HourCycle) -> World {
         files: BTreeMap::from([("parts.luau".to_owned(), PARTS.to_owned())]),
         screens: vec![ModuleScreen {
             name: "parts".into(),
-            place: "sidebar".into(),
+            place: attn_protocol::ModulePlace::Sidebar,
             script: Some("parts.luau".into()),
             surface: None,
             ..ModuleScreen::default()
@@ -262,7 +262,7 @@ fn a_small_form_marks_a_refused_field_waits_for_its_answer_and_gives_the_keyboar
         result: Some(ModuleCommandRunResult {
             command: "save".into(),
             module: "parts".into(),
-            outcome: "failed".into(),
+            outcome: attn_protocol::ModuleCommandOutcome::from_wire("failed"),
             reason: Some("That name is taken".into()),
             run_id: run["run_id"].as_str().unwrap_or_default().into(),
             ..ModuleCommandRunResult::default()

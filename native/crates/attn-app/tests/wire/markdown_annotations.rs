@@ -263,7 +263,7 @@ fn desktop(tree: Value, revision: i64) -> Desktop {
                 pane_id: p.into(),
                 runtime_id: format!("r-{p}"),
                 session_id: format!("s-{p}"),
-                kind: "agent".into(),
+                kind: attn_protocol::LayoutPaneKind::Agent,
                 ..DesktopPane::default()
             })
             .to_vec(),
@@ -1377,7 +1377,7 @@ fn a_comment_box_stays_with_its_document_when_the_desktop_changes() {
             pane_id: "c".into(),
             runtime_id: "r-c".into(),
             session_id: "s-b".into(),
-            kind: "agent".into(),
+            kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()
         }];
         let mut here = desktop(

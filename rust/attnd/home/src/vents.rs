@@ -17,7 +17,8 @@ use attn_protocol::{
     PlantVentSeedMessage, PlantVentSeedResultMessage, Seed, Session, SetVentDismissedMessage,
     SetVentDismissedResultMessage, SetVentKindMessage, SetVentKindResultMessage,
     SetVentSendMessage, SetVentSendResultMessage, UnplantVentSeedMessage,
-    UnplantVentSeedResultMessage, Vent as ShownVent, VentContext, VentWithdrawResult,
+    UnplantVentSeedResultMessage, Vent as ShownVent, VentContext, VentKind, VentSend,
+    VentWithdrawResult,
 };
 use attn_rt::bus::Event;
 use attn_rt::golang::{parse_rfc3339, quote, rfc3339, rfc3339_nano};
@@ -36,10 +37,6 @@ use attnd_base::home::vents::{VENTS_UPDATED, VentLaunch};
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::{Features, Runs};
-
-const KIND_ATTN: &str = "attn";
-
-const KIND_TOOLS: &str = "tools";
 
 const PRUNE: &str = "vents_prune";
 
@@ -212,7 +209,7 @@ impl Daemon {
         let id = shortid::new("v-");
         let vent = Vent {
             profile_id: profile.into(),
-            kind: KIND_ATTN.into(),
+            kind: VentKind::Attn,
             text: text.into(),
             turn: id.clone(),
             context: VentContext {
@@ -233,7 +230,7 @@ impl Daemon {
     }
 
     async fn share_vent(&self, mut vent: Vent) -> Vent {
-        if vent.kind == KIND_ATTN
+        if vent.kind == VentKind::Attn
             && self.analytics_sharing()
             && self.on(&setting::ANALYTICS_SHARE_VENTS)
         {
@@ -250,7 +247,7 @@ impl Daemon {
 
     async fn queue_vent_record(&self, vent: &Vent, facts: Vec<Event>) -> Result<(), String> {
         let id = &vent.id;
-        if vent.kind != KIND_ATTN {
+        if vent.kind != VentKind::Attn {
             return Err(format!(
                 "vent {id} is about the agent's other tools, so it stays on this machine. File it under attn first if it is about attn"
             ));
@@ -315,7 +312,7 @@ impl Daemon {
 
     async fn handle_set_vent_kind(self: Arc<Self>, from: From<Self>, m: SetVentKindMessage) {
         let done = self
-            .set_vent_kind(m.vent_id.trim(), &m.kind, &from.profile)
+            .set_vent_kind(m.vent_id.trim(), m.kind.as_str(), &from.profile)
             .await;
         let result = SetVentKindResultMessage {
             request_id: m.request_id,
@@ -328,7 +325,7 @@ impl Daemon {
     }
 
     async fn set_vent_kind(&self, id: &str, kind: &str, profile: &str) -> Result<(), HandlerError> {
-        if ![KIND_ATTN, KIND_TOOLS].contains(&kind) {
+        if VentKind::parse_known(kind).is_none() {
             return Err(format!("{} is not a vent kind: use attn or tools", quote(kind)).into());
         }
         self.profile_vent(id, profile).await?;
@@ -378,10 +375,14 @@ impl Daemon {
         if !launch.vent {
             return Err("this session launched while usage analytics was off, so it cannot vent. Keep working".into());
         }
-        match kind {
-            KIND_ATTN => {}
-            KIND_TOOLS if self.on(&setting::ANALYTICS_TOOL_VENTS) && launch.tool_vents => {}
-            KIND_TOOLS => {
+        let kind = match VentKind::parse_known(kind) {
+            Some(VentKind::Attn) => VentKind::Attn,
+            Some(VentKind::Tools)
+                if self.on(&setting::ANALYTICS_TOOL_VENTS) && launch.tool_vents =>
+            {
+                VentKind::Tools
+            }
+            Some(VentKind::Tools) => {
                 return Err(format!(
                     "tool vents are off for this session ({}), so it vents only about attn itself. Keep working",
                     setting::ANALYTICS_TOOL_VENTS.key
@@ -395,7 +396,7 @@ impl Daemon {
                 )
                 .into());
             }
-        }
+        };
         let text = text.trim();
         if text.is_empty() {
             return Err(
@@ -414,7 +415,7 @@ impl Daemon {
             id: shortid::new("v-"),
             profile_id: session.profile_id.clone(),
             session_id: session_id.into(),
-            kind: kind.into(),
+            kind,
             text: text.into(),
             turn: self.vent_turn(session_id).await,
             context: self.vent_context(&session, launch.experimental).await,
@@ -768,8 +769,8 @@ fn model_label(reported: &str, requested: &str) -> String {
 
 fn shown(vent: Vent) -> ShownVent {
     let send = match (vent.sent_at, vent.queued) {
-        (Some(_), _) => Some("sent".into()),
-        (None, true) => Some("queued".into()),
+        (Some(_), _) => Some(VentSend::Sent),
+        (None, true) => Some(VentSend::Queued),
         (None, false) => None,
     };
     ShownVent {

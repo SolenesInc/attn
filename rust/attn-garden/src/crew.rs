@@ -35,9 +35,6 @@ pub const CHARTER_FILE_NAME: &str = "CHARTER.md";
 pub const CHIEF_NAME: &str = "Chief";
 pub const CHIEF_ALIAS: &str = "chief";
 
-pub const ONBOARDING_FULL: &str = "full";
-pub const ONBOARDING_TOUR: &str = "tour";
-
 /// A picture's bytes, in JSON as Go writes bytes.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Bytes(pub Vec<u8>);
@@ -107,13 +104,11 @@ from_json! {
 to_json!(Member, FirstDay);
 
 impl Member {
-    pub fn pending_onboarding(&self) -> Option<&'static str> {
-        self.first_day
-            .as_ref()
-            .map(|day| match &day.onboarding[..] {
-                ONBOARDING_TOUR => ONBOARDING_TOUR,
-                _ => ONBOARDING_FULL,
-            })
+    pub fn pending_onboarding(&self) -> Option<OnboardingPath> {
+        self.first_day.as_ref().map(|day| match day.onboarding {
+            OnboardingPath::Tour => OnboardingPath::Tour,
+            _ => OnboardingPath::Full,
+        })
     }
 
     pub fn home_dir(&self, data_root: &str) -> String {

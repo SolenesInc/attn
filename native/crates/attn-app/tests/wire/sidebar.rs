@@ -31,7 +31,7 @@ pub(super) fn pane(desktop: &str, pane: &str, session: &str) -> DesktopPane {
         desktop_id: desktop.into(),
         pane_id: pane.into(),
         session_id: session.into(),
-        kind: "agent".into(),
+        kind: attn_protocol::LayoutPaneKind::Agent,
         ..DesktopPane::default()
     }
 }
@@ -1486,7 +1486,7 @@ fn desktop_sidebar_unifies_automation_desktops_folds_finished_runs_and_cleans_ra
         profile_id: "work".into(),
         from: "Chief".into(),
         steps: vec![CalloutStep {
-            anchor: "agent".into(),
+            anchor: attn_protocol::CalloutAnchor::Agent,
             session_id: Some("run-fin-old".into()),
             text: "Check the finished run".into(),
             ..CalloutStep::default()

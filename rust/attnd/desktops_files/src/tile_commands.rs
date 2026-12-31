@@ -129,7 +129,7 @@ fn module_method(declared: &modules::Command) -> TileMethod {
     };
     TileMethod {
         name: declared.name.clone(),
-        effect: effect.as_str().into(),
+        effect: attn_protocol::TileMethodEffect::from_wire(effect.as_str()),
         args,
         result: declared.result.as_ref().map(declared_type),
         ..TileMethod::default()
@@ -482,7 +482,7 @@ impl Daemon {
     async fn picture_of(&self, tile: &PlacedTile) -> Result<String, Refusal> {
         if !tile.rules().browser_page {
             let request = TileRequestMessage {
-                action: "shot".into(),
+                action: attn_protocol::TileAction::Shot,
                 ..TileRequestMessage::default()
             };
             let tiles = std::slice::from_ref(tile);

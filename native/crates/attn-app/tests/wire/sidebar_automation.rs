@@ -20,7 +20,7 @@ fn automation_desktop() -> World {
     shell.agent = "shell".into();
     shell.parent_session_id = Some("delegate".into());
     let mut shell_pane = pane("review", "p-debug-shell", &shell.id);
-    shell_pane.kind = "shell".into();
+    shell_pane.kind = attn_protocol::LayoutPaneKind::from_wire("shell");
     let review_panes = vec![
         pane("review", "p-run", &run.id),
         pane("review", "p-delegate", &delegate.id),

@@ -2,15 +2,11 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use attn_protocol::{
-    AnalyticsBuild, AnalyticsOutboxRow, GetAnalyticsStatusResultMessage, Seed, Vent,
+    AnalyticsBuild, AnalyticsOutboxRow, GetAnalyticsStatusResultMessage, Seed, Vent, VentKind,
+    VentSend,
 };
 
 use crate::sidebar::queue::epoch_ms;
-
-pub(super) const VENT_TOOLS: &str = "tools";
-pub(super) const VENT_ATTN: &str = "attn";
-pub(super) const SEND_QUEUED: &str = "queued";
-pub(super) const SEND_SENT: &str = "sent";
 
 /// The lists the page switches between: the vents, every record, then each record stream.
 pub(super) const VIEWS: [(&str, &str); 7] = [
@@ -134,14 +130,14 @@ pub(super) struct Destination {
 
 pub(super) fn destination(vent: &Vent, sharing: bool) -> Destination {
     let withdrawn = vent.withdrawn_at.is_some();
-    let send = vent.send.as_deref();
+    let send = vent.send.as_ref();
     let kept = |note, movable| Destination {
         label: "Kept on this machine",
         note,
         leaving: false,
         movable,
     };
-    if send == Some(SEND_SENT) {
+    if send == Some(&VentSend::Sent) {
         return Destination {
             label: "Sent to attn's maintainers",
             note: "",
@@ -149,10 +145,10 @@ pub(super) fn destination(vent: &Vent, sharing: bool) -> Destination {
             movable: false,
         };
     }
-    if vent.kind == VENT_TOOLS {
+    if vent.kind == VentKind::Tools {
         return kept("tool vents never leave it", false);
     }
-    if !withdrawn && send == Some(SEND_QUEUED) {
+    if !withdrawn && send == Some(&VentSend::Queued) {
         return Destination {
             label: if sharing {
                 "Sending with the next batch"

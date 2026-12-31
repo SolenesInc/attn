@@ -70,13 +70,13 @@ fn the_pages_module() -> ModuleSourceEvent {
         screens: vec![
             ModuleScreen {
                 name: "index".into(),
-                place: "tile".into(),
+                place: attn_protocol::ModulePlace::Tile,
                 script: Some("index.luau".into()),
                 ..ModuleScreen::default()
             },
             ModuleScreen {
                 name: "page".into(),
-                place: "tile".into(),
+                place: attn_protocol::ModulePlace::Tile,
                 script: Some("page.luau".into()),
                 ..ModuleScreen::default()
             },

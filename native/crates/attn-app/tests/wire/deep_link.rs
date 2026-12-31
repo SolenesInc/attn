@@ -30,7 +30,7 @@ fn desktop() -> Desktop {
             desktop_id: "d1".into(),
             pane_id: "p1".into(),
             session_id: "s1".into(),
-            kind: "agent".into(),
+            kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()
         }],
         profile_id: "work".into(),

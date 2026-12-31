@@ -75,11 +75,17 @@ pub(crate) fn launch_of<'f>(facts: &'f Facts, session: &str) -> Option<&'f Sessi
 }
 
 pub(crate) fn failed(launch: &SessionLaunch) -> Option<&LaunchStep> {
-    launch.steps.iter().find(|s| s.state == "failed")
+    launch
+        .steps
+        .iter()
+        .find(|s| s.state == attn_protocol::LaunchStepState::Failed)
 }
 
 fn running(launch: &SessionLaunch) -> bool {
-    launch.steps.iter().any(|s| s.state == "running")
+    launch
+        .steps
+        .iter()
+        .any(|s| s.state == attn_protocol::LaunchStepState::Running)
 }
 
 pub(crate) fn poll(
@@ -194,7 +200,7 @@ fn harness_name(session: &Session, launch: &SessionLaunch, facts: &Facts) -> Str
             launch
                 .steps
                 .iter()
-                .find(|s| s.kind == "terminal")
+                .find(|s| s.kind == attn_protocol::LaunchStepKind::Terminal)
                 .and_then(|s| s.label.strip_prefix("Start "))
                 .map(str::to_owned)
         })
@@ -236,11 +242,14 @@ fn steps(session: &Session, launch: &SessionLaunch, facts: &Facts, now_ms: i64) 
     let mut list = Checklist::new(format!("launch.{}.steps", session.id), "Steps");
     for (i, step) in launch.steps.iter().enumerate() {
         let key = format!("launch.{}.step.{i}", session.id);
-        let (mark, time) = match step.state.as_str() {
-            "done" => (StepMark::Done, took(step)),
-            "running" => (StepMark::Running, running_for(step, now_ms)),
-            "failed" => (StepMark::Failed, None),
-            _ => (StepMark::Pending, None),
+        let (mark, time) = match step.state {
+            attn_protocol::LaunchStepState::Done => (StepMark::Done, took(step)),
+            attn_protocol::LaunchStepState::Running => {
+                (StepMark::Running, running_for(step, now_ms))
+            }
+            attn_protocol::LaunchStepState::Failed => (StepMark::Failed, None),
+            attn_protocol::LaunchStepState::Pending
+            | attn_protocol::LaunchStepState::Unrecognized(_) => (StepMark::Pending, None),
         };
         list = list.step(key, step.label.clone(), mark, time);
         if mark == StepMark::Running

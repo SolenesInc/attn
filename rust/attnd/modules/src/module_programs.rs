@@ -1508,12 +1508,12 @@ impl Daemon {
         let mut listed = Vec::new();
         for p in running {
             let now = match p.is_stopped() {
-                true => "stopped",
-                false => "running",
+                true => attn_protocol::ModuleProgramState::Stopped,
+                false => attn_protocol::ModuleProgramState::Running,
             };
             listed.push(ModuleProgramListing {
                 machine: Some(self.outpost_name(&p.key.machine).await),
-                state: now.into(),
+                state: now,
                 pid: Some(p.process.pid().into()),
                 started_at: Some(golang::rfc3339(p.started)),
                 log: program_log_path(&self.modules.store, &p.key),
@@ -1546,10 +1546,12 @@ impl Daemon {
             program: key.program.clone(),
             run: program.run.clone(),
             on_call: is_on_call,
-            state: "stopped".into(),
+            state: attn_protocol::ModuleProgramState::Stopped,
             log: program_log_path(&self.modules.store, &key),
             every: (!program.every.is_zero()).then(|| duration_string(program.every)),
-            when: program.when.map(|when| when.text().into()),
+            when: program
+                .when
+                .map(|when| attn_protocol::ModuleProgramWhen::from_wire(when.text())),
             ..ModuleProgramListing::default()
         };
         let state = programs.state.lock();
@@ -1561,16 +1563,20 @@ impl Daemon {
         let (mut last_exit, mut next) = (None, None);
         let started = started.filter(|start| !start.hash.is_empty());
         let now = match started {
-            None => "stopped",
-            Some(start) if !source.keeps(program, start) => "changed",
+            None => attn_protocol::ModuleProgramState::Stopped,
+            Some(start) if !source.keeps(program, start) => {
+                attn_protocol::ModuleProgramState::Changed
+            }
             Some(_) if is_on_call => {
                 let own = state
                     .on_call
                     .get(&key)
                     .and_then(|o| o.lock().process.clone());
                 match own.zip(running) {
-                    Some((own, running)) if Arc::ptr_eq(&own, running) => "running",
-                    _ => "waiting",
+                    Some((own, running)) if Arc::ptr_eq(&own, running) => {
+                        attn_protocol::ModuleProgramState::Running
+                    }
+                    _ => attn_protocol::ModuleProgramState::Waiting,
                 }
             }
             Some(_) if !program.every.is_zero() => {
@@ -1579,18 +1585,24 @@ impl Daemon {
                 if let Some(e) = e {
                     (last_exit, next) = (e.last_exit.clone(), e.next);
                 }
-                if is_running { "running" } else { "waiting" }
+                if is_running {
+                    attn_protocol::ModuleProgramState::Running
+                } else {
+                    attn_protocol::ModuleProgramState::Waiting
+                }
             }
-            Some(_) if running.is_some_and(|p| p.is_stopped()) => "starting",
+            Some(_) if running.is_some_and(|p| p.is_stopped()) => {
+                attn_protocol::ModuleProgramState::Starting
+            }
             Some(_) => snapshot
                 .filter(|snapshot| snapshot.phase != Phase::Stopped)
-                .map_or("starting", |snapshot| {
+                .map_or(attn_protocol::ModuleProgramState::Starting, |snapshot| {
                     listing.restarts = snapshot.restart_attempt as i64;
                     (last_exit, next) = (snapshot.last_exit, snapshot.next_restart_at);
                     state_of_phase(snapshot.phase)
                 }),
         };
-        listing.state = now.into();
+        listing.state = now;
         listing.last_exit = last_exit.map(|exit| exit.to_string());
         listing.next_start_at = next.map(golang::rfc3339);
         listing
@@ -1600,7 +1612,7 @@ impl Daemon {
     pub async fn runs_a_module_program(&self, profile: &str, source: &Source) -> bool {
         let listed = self.module_programs_event(profile, source).await;
         let mut programs = listed.programs.iter();
-        programs.any(|program| program.state == STARTED)
+        programs.any(|program| program.state == attn_protocol::ModuleProgramStatus::Started)
     }
 
     pub async fn module_programs_event(
@@ -1616,7 +1628,7 @@ impl Daemon {
                 let listing = self.program_listing(profile, source, program, start);
                 programs.push(ModuleScreenProgram {
                     program: program.name.clone(),
-                    state: screen_status(&listing.await.state).into(),
+                    state: screen_status(&listing.await.state),
                 });
             }
         }
@@ -1798,25 +1810,24 @@ pub fn is_person(caller: &command::Caller) -> bool {
     caller.session.is_empty()
 }
 
-fn state_of_phase(phase: Phase) -> &'static str {
+fn state_of_phase(phase: Phase) -> attn_protocol::ModuleProgramState {
     match phase {
-        Phase::Starting => "starting",
-        Phase::Connected => "running",
-        Phase::Backoff => "backoff",
-        Phase::Parked => "crashed",
-        Phase::Stopped => "stopped",
+        Phase::Starting => attn_protocol::ModuleProgramState::Starting,
+        Phase::Connected => attn_protocol::ModuleProgramState::Running,
+        Phase::Backoff => attn_protocol::ModuleProgramState::Backoff,
+        Phase::Parked => attn_protocol::ModuleProgramState::Crashed,
+        Phase::Stopped => attn_protocol::ModuleProgramState::Stopped,
     }
 }
 
-/// What a screen is told of the state of a program.
-fn screen_status(state: &str) -> &str {
+fn screen_status(state: &attn_protocol::ModuleProgramState) -> attn_protocol::ModuleProgramStatus {
     match state {
-        "stopped" | "changed" | "crashed" => state,
-        _ => STARTED,
+        attn_protocol::ModuleProgramState::Stopped => attn_protocol::ModuleProgramStatus::Stopped,
+        attn_protocol::ModuleProgramState::Changed => attn_protocol::ModuleProgramStatus::Changed,
+        attn_protocol::ModuleProgramState::Crashed => attn_protocol::ModuleProgramStatus::Crashed,
+        _ => attn_protocol::ModuleProgramStatus::Started,
     }
 }
-
-pub const STARTED: &str = "started";
 
 /// The programs that a caller named, of the version of the module that runs.
 pub struct NamedPrograms {

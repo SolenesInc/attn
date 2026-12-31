@@ -7,8 +7,8 @@ use attn_protocol::{
     AskGetMessage, AutomationStatesGetMessage, AutomationVersionsGetMessage,
     BotExchangesGetMessage, BotMemoryGetMessage, BotSkillChangeGetMessage, BotSkillsGetMessage,
     BotVersionsGetMessage, ChangeModuleDataMessage, ChangeModuleDataResultEvent,
-    GardenPlotGetMessage, ModuleRunTile, RunModuleCommandMessage, RunModuleCommandResultEvent,
-    Seed, SeedAnswer, Session,
+    GardenPlotGetMessage, ModuleAt, ModulePlace, ModuleRunTile, RunModuleCommandMessage,
+    RunModuleCommandResultEvent, Seed, SeedAnswer, Session,
 };
 use attn_tile::give_way;
 use attn_tile::store::Change;
@@ -66,11 +66,6 @@ pub(crate) const SHELF_SETTING: &str = "shelf.screen";
 const TITLE_BAR: &str = "module.title-bar";
 const SHELF: &str = "module.shelf";
 const CHAT: &str = "module.chat";
-const SIDEBAR_PLACE: &str = "sidebar";
-const TILE_PLACE: &str = "tile";
-const TITLE_BAR_PLACE: &str = "title-bar";
-const SHELF_PLACE: &str = "shelf";
-const CHAT_PLACE: &str = "chat";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum At {
@@ -80,10 +75,10 @@ pub(crate) enum At {
 }
 
 impl At {
-    fn of(at: Option<&str>) -> At {
+    fn of(at: Option<&ModuleAt>) -> At {
         match at {
-            Some("start") => At::Start,
-            Some("middle") => At::Middle,
+            Some(ModuleAt::Start) => At::Start,
+            Some(ModuleAt::Middle) => At::Middle,
             _ => At::End,
         }
     }
@@ -98,7 +93,7 @@ pub(crate) struct Screen {
     pub(crate) module: String,
     pub(crate) name: String,
     pub(crate) title: String,
-    pub(crate) place: String,
+    pub(crate) place: ModulePlace,
     at: At,
     opens_files: bool,
     draws: Draws,
@@ -118,7 +113,7 @@ impl Screen {
     }
 
     pub(crate) fn opens_in_a_tile(&self) -> bool {
-        self.place == TILE_PLACE || self.place == SIDEBAR_PLACE
+        matches!(self.place, ModulePlace::Tile | ModulePlace::Sidebar)
     }
 
     /// Whether it shows something without a file, so the palette offers it.
@@ -178,7 +173,7 @@ pub(crate) fn screens(facts: &Facts) -> Vec<Screen> {
                     name: screen.name.clone(),
                     title: titled(source, screen),
                     place: screen.place.clone(),
-                    at: At::of(screen.at.as_deref()),
+                    at: At::of(screen.at.as_ref()),
                     opens_files: screen.opens.is_some(),
                     draws,
                     files: source.files.clone(),
@@ -197,13 +192,13 @@ fn screen(facts: &Facts, named: &str) -> Option<Screen> {
 
 pub(crate) fn sidebar_screen(facts: &Facts) -> Option<Screen> {
     let named = facts.settings.get(SIDEBAR_SETTING)?;
-    screen(facts, named.trim()).filter(|s| s.place == SIDEBAR_PLACE)
+    screen(facts, named.trim()).filter(|s| s.place == ModulePlace::Sidebar)
 }
 
 /// The module screen the person picked for the title bar's shelf, while a running module has it.
 pub(crate) fn shelf_screen(facts: &Facts) -> Option<Screen> {
     let named = facts.settings.get(SHELF_SETTING)?;
-    screen(facts, named.trim()).filter(|s| s.place == SHELF_PLACE)
+    screen(facts, named.trim()).filter(|s| s.place == ModulePlace::Shelf)
 }
 
 fn shelf_key(screen: &Screen) -> TileKey {
@@ -236,7 +231,7 @@ fn title_bar_screens(state: &State, at: At) -> Vec<Screen> {
         At::Start | At::End => None,
     };
     (screens(&state.facts).into_iter())
-        .filter(|s| s.place == TITLE_BAR_PLACE && s.at == at)
+        .filter(|s| s.place == ModulePlace::TitleBar && s.at == at)
         .filter(|s| module.as_ref().is_none_or(|m| *m == s.module))
         .collect()
 }
@@ -311,7 +306,7 @@ pub(crate) fn placed(
     state: &State,
     part: &PlacePart<TileKey>,
 ) -> Result<attn_tile::Placed, String> {
-    if part.place != SHELF_PLACE {
+    if part.place != ModulePlace::Shelf.as_str() {
         return Err(format!(
             "the place it draws is \"shelf\", not {:?}",
             part.place
@@ -646,7 +641,7 @@ pub(crate) type Modules = BTreeMap<String, Arc<attn_client::ModuleSource>>;
 /// `<module title>: <screen title>` otherwise, where a screen's title is the one module.toml gives it, or its name.
 fn titled(source: &attn_client::ModuleSource, screen: &attn_protocol::ModuleScreen) -> String {
     let in_tiles = (source.screens.iter())
-        .filter(|s| s.place == TILE_PLACE || s.place == SIDEBAR_PLACE)
+        .filter(|s| matches!(s.place, ModulePlace::Tile | ModulePlace::Sidebar))
         .count();
     if in_tiles == 1 {
         return source.title.clone();
@@ -870,7 +865,7 @@ pub(crate) fn card(
     subject: Data,
     t: &Tokens,
 ) -> Option<El> {
-    let screen = screen(&state.facts, named).filter(|s| s.place == CHAT_PLACE)?;
+    let screen = screen(&state.facts, named).filter(|s| s.place == ModulePlace::Chat)?;
     let drawn = screen.draw(state, key, &key.tile, subject, t);
     if state.scripts.returned_nil(key) {
         return None;
@@ -884,7 +879,7 @@ pub(crate) fn card(
 
 /// Whether a running module has the screen `named` for cards in a chat.
 pub(crate) fn has_card(facts: &Facts, named: &str) -> bool {
-    screen(facts, named).is_some_and(|s| s.place == CHAT_PLACE)
+    screen(facts, named).is_some_and(|s| s.place == ModulePlace::Chat)
 }
 
 /// The module screen drawn at `key` and the module version it runs, while its module runs.
@@ -893,7 +888,7 @@ pub(crate) fn running_at(state: &State, key: &TileKey) -> Option<(Screen, i64)> 
     let screen = match key.desktop.as_str() {
         SIDEBAR | TITLE_BAR | SHELF => screen(facts, &key.tile)?,
         CHAT => screen(facts, &crate::chat::card_screen_at(state, key)?)
-            .filter(|s| s.place == CHAT_PLACE)?,
+            .filter(|s| s.place == ModulePlace::Chat)?,
         _ => opened_at(state, key)?,
     };
     let version = facts.modules.get(&screen.module)?.version;
@@ -2187,10 +2182,15 @@ fn ask_home(
             let ended = match answer.parse::<RunModuleCommandResultEvent>() {
                 Some(RunModuleCommandResultEvent {
                     result: Some(run), ..
-                }) => match run.outcome.as_str() {
-                    "ok" => Ended::Ok(run.result),
-                    "refused" => Ended::Refused(run.reason.unwrap_or_default()),
-                    _ => Ended::Unknown(run.reason),
+                }) => match run.outcome {
+                    attn_protocol::ModuleCommandOutcome::Ok => Ended::Ok(run.result),
+                    attn_protocol::ModuleCommandOutcome::Refused => {
+                        Ended::Refused(run.reason.unwrap_or_default())
+                    }
+                    attn_protocol::ModuleCommandOutcome::Unknown
+                    | attn_protocol::ModuleCommandOutcome::Unrecognized(_) => {
+                        Ended::Unknown(run.reason)
+                    }
                 },
                 Some(RunModuleCommandResultEvent {
                     success: false,

@@ -10,7 +10,7 @@ use attn::go::quote::quote;
 use attn::go::tabwriter;
 use attn_protocol::session_id::short;
 use attn_protocol::{
-    AttachmentDiscardMessage, AttachmentOwner, AttachmentPutMessage, AttachmentResult,
+    AttachmentDiscardMessage, AttachmentOwner, AttachmentPutMessage, AttachmentResult, ClientKind,
     PairedSender, PairedSenderToken, QuickCaptureMailbox, QuickCaptureMailboxKind,
     QuickCaptureResult, QuickCaptureSendMessage, SenderListMessage, SenderPairMessage,
     SenderPairingRequest, SenderSession, SenderSessionsMessage, SenderUnpairMessage,
@@ -21,8 +21,6 @@ use std::fs::File;
 use std::io::{self, BufRead, Read};
 
 const CHUNK_BYTES: usize = 524_288;
-pub(super) const CLIENT_KIND_SENDER: &str = "sender";
-pub(super) const CLIENT_KIND_MCP: &str = "mcp";
 const CAPTURE_FIELD: &str = "quick_capture_result";
 const ATTACHMENT_FIELD: &str = "attachment_result";
 const CAPTURE_RECEIPT: (&str, &str) = (CAPTURE_FIELD, "daemon returned no quick capture receipt");
@@ -384,7 +382,7 @@ fn pair(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
         run,
         "send pair",
         &name,
-        CLIENT_KIND_SENDER,
+        ClientKind::Sender,
         flags.bool("json"),
     )
 }
@@ -393,12 +391,12 @@ pub(super) fn pair_client(
     run: &mut Run<'_>,
     label: &str,
     name: &str,
-    kind: &str,
+    kind: ClientKind,
     json: bool,
 ) -> Result<(), Stop> {
     let mut message = SenderPairMessage::new();
     message.name = name.to_string();
-    message.kind = Some(kind.to_string());
+    message.kind = Some(kind);
     let mut stream = client(run)
         .open_stream(&message)
         .map_err(|error| failed(run, label, &error))?;
@@ -463,7 +461,7 @@ fn senders(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     }
     let mut message = SenderListMessage::new();
     message.profile_id = Some(flags.string("profile").trim().to_string());
-    message.kind = Some(CLIENT_KIND_SENDER.to_string());
+    message.kind = Some(ClientKind::Sender);
     let reply = client(run)
         .call(&message)
         .map_err(|error| failed(run, "send senders", &error))?;
@@ -507,7 +505,7 @@ fn unpair(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     let mut message = SenderUnpairMessage::new();
     message.sender.clone_from(&positionals[0]);
     message.profile_id = Some(flags.string("profile").trim().to_string());
-    message.kind = Some(CLIENT_KIND_SENDER.to_string());
+    message.kind = Some(ClientKind::Sender);
     client(run)
         .send(&message)
         .map_err(|error| failed(run, "send unpair", &error))?;

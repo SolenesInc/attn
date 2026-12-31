@@ -30,7 +30,6 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use uuid::Uuid;
 
-use crate::module_programs::STARTED;
 use crate::module_source::{filled, maker_of};
 use crate::prelude::*;
 use attnd_base::desktops_files::caller_paths::{caller_destination, caller_file, explain};
@@ -671,7 +670,8 @@ impl Daemon {
         let source = source?;
         let listed = self.module_programs_event(&key.profile, &source).await;
         let waiting = listed.programs.into_iter();
-        let waiting = waiting.filter(|program| program.state != STARTED);
+        let waiting =
+            waiting.filter(|program| program.state != attn_protocol::ModuleProgramStatus::Started);
         Ok(waiting.map(|program| program.program).collect())
     }
 

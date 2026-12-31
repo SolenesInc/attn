@@ -180,7 +180,7 @@ fn priming(asked: PrimingAsked) -> Priming {
         chief: asked.chief,
         notebook_root: asked.notebook_root,
         previous_chief: asked.previous_chief,
-        onboarding: asked.onboarding,
+        onboarding: attn_protocol::OnboardingPath::from_wire(asked.onboarding),
         agent_tools: asked.agent_tools,
         charter: asked.charter,
         handoff: match &asked.handoff[..] {
@@ -290,7 +290,11 @@ fn the_crew_answers_as_gos() {
                 told(member.encode()),
                 format!(
                     "{} {} {} {} {} {}",
-                    quote(pending.unwrap_or_default()),
+                    quote(
+                        pending
+                            .as_ref()
+                            .map_or("", attn_protocol::OnboardingPath::as_str)
+                    ),
                     pending.is_some(),
                     quote(letter.unwrap_or_default()),
                     letter.is_some(),

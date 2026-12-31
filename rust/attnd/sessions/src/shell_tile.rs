@@ -72,7 +72,7 @@ impl Daemon {
         let wait = TerminalWaitBlockMessage {
             after_block_id: Some(last.await?),
             terminal_id: terminal,
-            until: "prompt".into(),
+            until: attn_protocol::TerminalWaitUntil::Prompt,
             ..TerminalWaitBlockMessage::new()
         };
         let finished: Result<TerminalWaitResult, _> = self.call(ctx, wait).await;

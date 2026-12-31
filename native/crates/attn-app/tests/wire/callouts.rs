@@ -41,7 +41,7 @@ fn typing_in_first() -> World {
 
 fn step(anchor: &str, text: &str) -> CalloutStep {
     CalloutStep {
-        anchor: anchor.into(),
+        anchor: attn_protocol::CalloutAnchor::from_wire(anchor),
         text: text.into(),
         ..CalloutStep::default()
     }

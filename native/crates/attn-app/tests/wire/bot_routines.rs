@@ -1148,7 +1148,7 @@ fn a_module_that_is_not_built_in_reads_every_automation_and_the_versions_its_sub
         files: BTreeMap::from([("panel.luau".to_owned(), READER.to_owned())]),
         screens: vec![ModuleScreen {
             name: "panel".into(),
-            place: "tile".into(),
+            place: attn_protocol::ModulePlace::Tile,
             script: Some("panel.luau".into()),
             ..ModuleScreen::default()
         }],

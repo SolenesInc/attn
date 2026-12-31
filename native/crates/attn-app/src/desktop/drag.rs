@@ -741,7 +741,7 @@ fn to_desktop(
             source_desktop_id: source.to_owned(),
             target_desktop_id: target,
             leaf_id: leaf.to_owned(),
-            edge: Some(Edge::Left.as_str().to_owned()),
+            edge: Some(attn_protocol::LayoutDockEdge::Left),
             leaf_share: Some(SIDEBAR_SHARE),
             whole_column: whole_column.then_some(true),
             with_delegates: with_delegates.then_some(true),

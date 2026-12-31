@@ -47,7 +47,7 @@ impl BuiltInMethod {
             .collect();
         TileMethod {
             name: self.name().into(),
-            effect: self.tool.effect.as_str().into(),
+            effect: attn_protocol::TileMethodEffect::from_wire(self.tool.effect.as_str()),
             summary: Some(def.title.clone()),
             command: Some(def.command.clone()),
             args: (!args.is_empty()).then_some(args),
