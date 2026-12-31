@@ -696,6 +696,11 @@ impl Locked<'_> {
             self.deadline_timer = None;
             return out;
         }
+        if self.monitor.registry.recompute_held() {
+            self.recompute_pending = true;
+            out.view = force_view.then(|| self.view());
+            return out;
+        }
         let terminal = self.watch.terminal.lock().clone();
         let policy = sessionstate::policy_for(&self.policy.signals);
         let current = self.state.state.clone();

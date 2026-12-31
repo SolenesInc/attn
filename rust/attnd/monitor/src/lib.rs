@@ -94,6 +94,7 @@ impl Daemon {
 
 pub fn register(f: &mut Features) {
     f.step(Step::StartSessionMonitors, |d, _| async move {
+        d.monitor_registry().hold_recompute();
         let database = d.store.database();
         database
             .near(async move {
@@ -108,6 +109,10 @@ pub fn register(f: &mut Features) {
                 Ok(())
             })
             .await
+    });
+    f.step(Step::ResolveDueMonitors, |d, _| async move {
+        d.monitor_registry().release_recompute().await;
+        Ok(())
     });
     model_calls::register(f);
     policy::register(f);

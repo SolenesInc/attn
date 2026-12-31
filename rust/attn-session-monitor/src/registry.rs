@@ -205,6 +205,7 @@ pub(crate) struct State {
     pub evidence: ConversationEvidence,
     pub fast_run_pending: Option<Resolution>,
     pub fast_run_flushing: bool,
+    pub recompute_pending: bool,
     pub dwell: Option<(&'static str, SystemTime)>,
     pub deadline_timer: Option<DeadlineTimer>,
     pub reason: String,
@@ -296,6 +297,7 @@ impl State {
             evidence: ConversationEvidence::default(),
             fast_run_pending: None,
             fast_run_flushing: false,
+            recompute_pending: false,
             dwell: None,
             deadline_timer: None,
             reason: String::new(),
@@ -390,6 +392,7 @@ pub struct Registry {
     /// Held from a read of the pending conversations to the end of their save, and by all that changes them. Go holds the
     /// registry's lock and the monitor's there.
     pub(crate) pending_order: tokio::sync::Mutex<()>,
+    pub(crate) recompute_held: AtomicBool,
     pub(crate) closed: AtomicBool,
 }
 
@@ -434,8 +437,35 @@ impl Registry {
             saver,
             known: Mutex::default(),
             pending_order: tokio::sync::Mutex::default(),
+            recompute_held: AtomicBool::new(false),
             closed: AtomicBool::new(false),
         })
+    }
+
+    pub fn hold_recompute(&self) {
+        self.recompute_held.store(true, Ordering::SeqCst);
+    }
+
+    pub(crate) fn recompute_held(&self) -> bool {
+        self.recompute_held.load(Ordering::SeqCst)
+    }
+
+    pub async fn release_recompute(&self) {
+        self.recompute_held.store(false, Ordering::SeqCst);
+        for monitor in self.each() {
+            let recomputed = {
+                let mut locked = monitor.lock();
+                if locked.stopped || !std::mem::take(&mut locked.recompute_pending) {
+                    None
+                } else {
+                    let now = locked.wall();
+                    Some(locked.recompute(now, false))
+                }
+            };
+            if let Some(recomputed) = recomputed {
+                monitor.finish_recompute(recomputed).await;
+            }
+        }
     }
 
     pub(crate) fn new_monitor(
@@ -685,6 +715,7 @@ impl Monitor {
             locked.deadline_timer = None;
             locked.fast_run_pending = None;
             locked.fast_run_flushing = false;
+            locked.recompute_pending = false;
             locked.wake_timer = None;
             locked.folder_trust_read = None;
             locked.end_overtime();

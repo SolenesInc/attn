@@ -47,6 +47,7 @@ cargo attn-testworld --test wire late_terminal_state::an_agent_goes_on_working_w
 cargo attn-testworld --test wire late_terminal_state::an_agent_works_when_its_title_says_so_as_its_program_clears_its_status
 cargo attn-testworld --test wire late_terminal_state::a_question_that_the_daemon_recovers_gives_way_to_what_its_agent_reported_meanwhile
 cargo attn-testworld --test wire late_terminal_state::an_agent_that_starts_working_while_the_daemon_recovers_its_terminal_goes_on_working
+cargo attn-testworld --test wire late_terminal_state::an_approval_or_question_survives_an_earlier_working_signal_replayed_during_recovery
 
 group attnd-linked ^rust/attnd-linked/
 cargo rust/attnd-linked

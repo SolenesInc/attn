@@ -117,3 +117,37 @@ fn an_agent_works_when_its_title_says_so_as_its_program_clears_its_status() {
 
     assert_eq!(queried_session(&w.client(), &session).state, STATE_WORKING);
 }
+
+#[test]
+fn an_approval_or_question_survives_an_earlier_working_signal_replayed_during_recovery() {
+    let mut w = World::with_fake_terminals();
+    let app = w.app();
+    let sessions = [
+        ("asking", STATE_PENDING_APPROVAL),
+        ("waiting", STATE_WAITING_INPUT),
+    ]
+    .map(|(name, waiting)| {
+        let session = w.spawn(&app, CLAUDE, &w.path(name), |_| {});
+        let terminal = w.fake_terminal(&session);
+        let working_at = Timestamp::now();
+        w.tell_program_status(&terminal, STATE_WORKING, working_at);
+        app.await_session(&session, |s| s.state == STATE_WORKING);
+        w.advance(Duration::from_secs(1));
+        w.client().update_state(&terminal, waiting);
+        app.await_session(&session, |s| s.state == waiting);
+        (session, terminal, working_at, waiting)
+    });
+    let read = w.pause_at(RECOVERED_TERMINAL_READ);
+    w.restart();
+    let first = read.held();
+
+    for (_, terminal, working_at, _) in &sessions {
+        w.tell_program_status(terminal, STATE_WORKING, *working_at);
+    }
+    first.release();
+    w.settle();
+
+    for (session, _, _, waiting) in &sessions {
+        assert_eq!(queried_session(&w.client(), session).state, *waiting);
+    }
+}

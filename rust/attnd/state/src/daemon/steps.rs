@@ -65,6 +65,7 @@ pub enum Step {
     RememberPreviousRun,
     RemoveEmptyDesktops,
     RemoveLegacyStateFile,
+    ResolveDueMonitors,
     ResumeHomeMove,
     ResumeLaunches,
     ResumePendingDelegations,
