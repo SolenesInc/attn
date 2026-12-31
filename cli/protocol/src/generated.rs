@@ -7,7 +7,7 @@ use crate::wire_types::{wire_enum, wire_scalar};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "8f77cd68559d";
+pub const PROTOCOL_VERSION: &str = "e58468c4fdea";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 2;
 
@@ -6499,7 +6499,7 @@ pub struct ChatState {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tokens: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub weeklyLimit: Option<ChatWeeklyLimit>,
+    pub weeklyLimit: Option<ChatLimit>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub writesNotes: Option<bool>,
 }
@@ -6808,13 +6808,6 @@ impl ChatWatchMessage {
 impl Command for ChatWatchMessage {
     const CMD: &'static str = "chat_watch";
 }
-#[derive(Debug, Clone, Default, Serialize)]
-pub struct ChatWeeklyLimit {
-    pub percent: i64,
-    pub resetsAt: i64,
-}
-
-read_object!(ChatWeeklyLimit requires [0, 1] reads [0 "percent" percent required, 1 "resetsAt" resetsAt required]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ChatWithdrawnInput {
     pub author: ChatAuthor,

@@ -705,7 +705,7 @@ const Header = (
                 props: {
                   besideContext: Boolean(state?.context && state.contextWindow),
                   percent: week.percent,
-                  resetsAt: week.resetsAt,
+                  resetsAt: week.resets_at * 1000,
                   muted: palette.muted,
                   low: palette.approval,
                   nearlyUsed: palette.error,

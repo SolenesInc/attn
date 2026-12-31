@@ -1,6 +1,5 @@
 use attn_claude_sdk::claudesdk::{Assistant, Message};
 use attn_harness::chatlog::{End, FailureKind};
-use attn_protocol::ChatWeeklyLimit;
 use attn_rt::gojson::{from_json, is_default};
 use serde::{Deserialize, Serialize};
 
@@ -46,18 +45,6 @@ from_json! {
         is_using_overage: bool,
         #[serde(rename = "overageInUse")]
         overage_in_use: bool,
-        #[serde(rename = "unifiedWindows")]
-        windows: Windows,
-    }
-
-    struct Windows {
-        seven_day: Option<Window>,
-    }
-
-    struct Window {
-        utilization: Option<f64>,
-        #[serde(rename = "resetsAt")]
-        resets_at: Option<f64>,
     }
 
     struct LimitEvent {
@@ -73,36 +60,15 @@ from_json! {
     }
 }
 
-impl Window {
-    fn used(&self) -> Option<ChatWeeklyLimit> {
-        Some(ChatWeeklyLimit {
-            percent: (self.utilization? * 100.0).round() as i64,
-            resetsAt: (self.resets_at? * 1000.0) as i64,
-        })
-    }
-}
-
 impl Fx<'_> {
-    pub(super) async fn rate_limit(&mut self, message: &Message) -> bool {
+    pub(super) fn rate_limit(&mut self, message: &Message) -> bool {
         if message.kind() != "rate_limit_event" {
             return false;
         }
         if let Some(event) = read::<LimitEvent>(message.raw.get()) {
-            self.weekly(&event.rate_limit_info.windows).await;
             self.limited(event.rate_limit_info);
         }
         true
-    }
-
-    async fn weekly(&self, windows: &Windows) {
-        let Some(week) = windows.seven_day.as_ref().and_then(Window::used) else {
-            return;
-        };
-        let harness = self.m.chat.harness();
-        let limits = harness.weekly_limits();
-        limits
-            .heard(harness.host(), harness.id(), Some(week), self.at())
-            .await;
     }
 
     pub(super) fn limited_reply(&mut self, reply: &Assistant) {

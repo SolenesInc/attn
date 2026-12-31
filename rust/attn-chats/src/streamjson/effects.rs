@@ -24,6 +24,7 @@ use super::limits::give_reason;
 use super::mapper::{Config, MODE_REF, Mapper, SWITCH_REF, config_of};
 use super::notices::WireSlashCommand;
 use super::state::{Model, Saved};
+use super::usage::USAGE_REF;
 use crate::approval::{self, Decision, Port};
 use crate::chat::{
     Exit, Received, Step, call_id, end_id, has_work, not_started, passed_to, unsent,
@@ -378,7 +379,7 @@ impl<'a> Fx<'a> {
         if let Some(lifecycle) = message.command_lifecycle() {
             return self.steered(&lifecycle).await;
         }
-        if self.task(message).await || self.notice(message) || self.rate_limit(message).await {
+        if self.task(message).await || self.notice(message) || self.rate_limit(message) {
             return;
         }
         if let Some(partial) = message.partial_assistant() {
@@ -526,6 +527,7 @@ impl<'a> Fx<'a> {
                 self.s.switching = None;
                 self.dirty = true;
             }
+            result if reference == USAGE_REF => self.used(result).await,
             Err(err) if err.unanswered() => {}
             result if let Some(question) = reference.strip_prefix(BESIDE_REF) => {
                 let answer = result.map_err(|err| err.to_string()).and_then(side_answer);

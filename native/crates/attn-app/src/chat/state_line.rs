@@ -261,7 +261,7 @@ const DAY_MS: i64 = 24 * HOUR_MS;
 fn week(chat: &Chat, now_ms: i64) -> Option<(i64, i64)> {
     let limit = chat.state()?.get("weeklyLimit")?;
     let number = |field: &str| limit.get(field).and_then(Value::as_i64);
-    let (percent, resets_at) = (number("percent")?, number("resetsAt")?);
+    let (percent, resets_at) = (number("percent")?, number("resets_at")? * 1000);
     (resets_at > now_ms).then_some((percent, resets_at))
 }
 

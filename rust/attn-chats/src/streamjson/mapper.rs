@@ -216,6 +216,7 @@ impl Mapper {
         if fx.exit.is_none() {
             fx.pump(&ctx).await?;
             fx.ask_beside().await;
+            fx.ask_usage().await;
             if fx.m.turn.can_open(fx.st) {
                 fx.st.hold_inputs(fx.s.steering_inputs());
             }

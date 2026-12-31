@@ -132,6 +132,19 @@ func claudeAccount(cfg config) json.RawMessage {
 	return RecordedClaudeAccounts().Accounts[SignedInThroughClaudeAI]
 }
 
+// claudeUsedWeek holds the seven_day window of the stand-in's account, once a test wrote it.
+const claudeUsedWeek = "claude-used-week.json"
+
+// claudeUsage is what Claude Code 2.1.358 answers get_usage on a subscription, and on an account without plan limits
+// while no test wrote a week.
+func claudeUsage(cfg config) map[string]any {
+	week, err := os.ReadFile(filepath.Join(cfg.Bin, claudeUsedWeek))
+	if err != nil {
+		return map[string]any{"rate_limits_available": false, "rate_limits": nil}
+	}
+	return map[string]any{"rate_limits_available": true, "rate_limits": map[string]any{"five_hour": nil, "seven_day": json.RawMessage(week)}}
+}
+
 // claudeAuth is claude auth login and logout: each flips whether the stand-in is signed in.
 func claudeAuth(cfg config, args []string) int {
 	marker := filepath.Join(cfg.Bin, claudeSignedOut)

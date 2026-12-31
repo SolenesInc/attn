@@ -286,7 +286,7 @@ export interface ChatState {
     readonly stoppingSince?:    number;
     readonly stopTarget?:       StopTarget;
     readonly tokens?:           number;
-    readonly weeklyLimit?:      WeeklyLimit;
+    readonly weeklyLimit?:      Limit;
     readonly writesNotes?:      boolean;
     [property: string]: unknown;
 }
@@ -347,9 +347,11 @@ export interface StopTarget {
     [property: string]: unknown;
 }
 
-export interface WeeklyLimit {
-    readonly percent:  number;
-    readonly resetsAt: number;
+export interface Limit {
+    readonly name:      string;
+    readonly percent:   number;
+    readonly resets_at: number;
+    readonly serves:    string[];
     [property: string]: unknown;
 }
 

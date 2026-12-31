@@ -13,6 +13,7 @@ mod spawn;
 mod state;
 mod tasks;
 mod text;
+mod usage;
 
 use std::sync::Arc;
 

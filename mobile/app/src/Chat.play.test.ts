@@ -102,7 +102,12 @@ const copies = role('button', 'Copy message')
 describe('the weekly limit in the header of a chat', () => {
   const week = testId('chat-week')
   const used = (percent: number, minutes: number): ChatView =>
-    chatOf([], { state: { status: 'idle', weeklyLimit: { percent, resetsAt: now + minutes * 60_000 } } })
+    chatOf([], {
+      state: {
+        status: 'idle',
+        weeklyLimit: { name: 'weekly', serves: [], percent, resets_at: now / 1000 + minutes * 60 },
+      },
+    })
 
   it.effect('shows nothing while no number is known', () =>
     opened((w) =>

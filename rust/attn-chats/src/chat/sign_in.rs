@@ -64,7 +64,7 @@ impl Harness {
     async fn forget_weekly_limit(&self) {
         let host = self.host();
         let now = millis_of(host.clock().wall());
-        self.weekly_limits().heard(host, self.id(), None, now).await;
+        self.weekly_limits().forget(host, self.id(), now).await;
     }
 
     /// How a sign-in or a sign-out in a terminal ended, by its command and by what the program now says of the account.

@@ -5,21 +5,26 @@ use std::sync::Arc;
 use attn_harness::harness::Host;
 use attn_harness::timeline;
 use attn_machine::daemonctl::write_file_atomically;
-use attn_protocol::ChatWeeklyLimit;
+use attn_protocol::ChatLimit;
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::filepath::join;
+use parking_lot::Mutex as ShortMutex;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{Mutex, OnceCell, watch};
 
 const FILE: &str = "chat-weekly-limits.json";
 
-/// How much of its weekly limit each harness's account has used. A harness says it to one chat, and says it again only once
-/// it changes, so all chats share it and a file keeps it for the next daemon.
+const ASK_EVERY_MS: i64 = 5 * 60 * 1000;
+
+/// How much of its weekly limit each harness's account has used. One chat asks for all of them, and a file keeps
+/// the answer for the next daemon.
 pub(crate) struct WeeklyLimits {
     read: OnceCell<()>,
+    /// When a chat last asked each harness, in ms since the epoch.
+    asked: ShortMutex<HashMap<String, i64>>,
     /// Held until the file has what was heard.
     heard: Mutex<HashMap<String, Heard>>,
-    shown: watch::Sender<HashMap<String, ChatWeeklyLimit>>,
+    shown: watch::Sender<HashMap<String, ChatLimit>>,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -27,13 +32,14 @@ struct Heard {
     /// When the harness said it, in ms since the epoch.
     at: i64,
     /// None once the account may be another one.
-    limit: Option<ChatWeeklyLimit>,
+    limit: Option<ChatLimit>,
 }
 
 impl Default for WeeklyLimits {
     fn default() -> WeeklyLimits {
         WeeklyLimits {
             read: OnceCell::new(),
+            asked: ShortMutex::default(),
             heard: Mutex::default(),
             shown: watch::Sender::new(HashMap::new()),
         }
@@ -48,8 +54,8 @@ fn load(fs: &Fs, path: &str) -> Result<HashMap<String, Heard>, String> {
     }
 }
 
-fn same(a: Option<&ChatWeeklyLimit>, b: Option<&ChatWeeklyLimit>) -> bool {
-    let of = |limit: &ChatWeeklyLimit| (limit.percent, limit.resetsAt);
+fn same(a: Option<&ChatLimit>, b: Option<&ChatLimit>) -> bool {
+    let of = |limit: &ChatLimit| (limit.percent, limit.resets_at);
     a.map(of) == b.map(of)
 }
 
@@ -80,12 +86,28 @@ impl WeeklyLimits {
         self.shown.send_replace(known.collect());
     }
 
+    /// Whether a chat is to ask the harness now, which counts as asked.
+    pub fn due(&self, harness: &str, now: i64) -> bool {
+        let mut asked = self.asked.lock();
+        let due = (asked.get(harness)).is_none_or(|last| now - last >= ASK_EVERY_MS);
+        if due {
+            asked.insert(harness.into(), now);
+        }
+        due
+    }
+
+    /// The account may be another one from now on.
+    pub async fn forget(&self, host: &Arc<dyn Host>, harness: &str, now: i64) {
+        self.asked.lock().remove(harness);
+        self.heard(host, harness, None, now).await;
+    }
+
     /// Takes what a harness said at that time, unless a chat brought something newer first.
     pub async fn heard(
         &self,
         host: &Arc<dyn Host>,
         harness: &str,
-        limit: Option<ChatWeeklyLimit>,
+        limit: Option<ChatLimit>,
         at: i64,
     ) {
         self.read(host).await;

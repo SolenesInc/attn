@@ -9,8 +9,8 @@
 //   hold <name>     says "holding <name>", then holds the turn until attn interrupts it
 //   model           answers "on <model> at <effort>", the model and effort it runs the turn on
 //   noted <s> <words>  answers "noted", and from then on each ring of attn's inbox with <words>, <s> seconds after it came
-//   week <percent> <hours>  says that the account used <percent> of its weekly limit, which resets in <hours>, as Claude
-//                   Code 2.1.358 does in unifiedWindows, then answers "week told"
+//   week <percent> <hours>  from now on answers get_usage, in every chat of this folder, as an account that used
+//                   <percent> of its weekly limit, which resets in <hours>; attn asks at most every five minutes
 //   anything else   answers "you said: <words>", then "[<n> images: <media type> <bytes> bytes, …]" when the
 //                   message came with images
 //
@@ -24,6 +24,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
+
+const USED_WEEK = '.mock-claude-week.json';
 
 export const MOCK_CLAUDE_CHAT_EXECUTABLE = fileURLToPath(import.meta.url);
 export const MOCK_CLAUDE_VERSION = '2.1.353';
@@ -112,15 +114,8 @@ export function serve(args = process.argv.slice(2)) {
     }
     if (command === 'week') {
       const [, percent, hours] = words.split(' ').map(Number);
-      const resetsAt = Math.floor(Date.now() / 1000 + hours * 3600);
-      const window = (utilization) => ({ utilization, resetsAt, status: 'allowed' });
-      send({
-        type: 'rate_limit_event', session_id: session,
-        rate_limit_info: {
-          status: 'allowed', resetsAt, rateLimitType: 'five_hour', isUsingOverage: false,
-          unifiedWindows: { five_hour: window(0.02), seven_day: window(percent / 100) },
-        },
-      });
+      const resetsAt = new Date(Date.now() + hours * 3_600_000).toISOString();
+      fs.writeFileSync(USED_WEEK, JSON.stringify({ utilization: percent, resets_at: resetsAt }));
       finish(n, 'week told');
       return;
     }
@@ -165,6 +160,11 @@ export function serve(args = process.argv.slice(2)) {
       case 'get_settings':
         answer(message.request_id, { applied: { model: MOCK_CLAUDE_MODELS[0].resolvedModel } });
         break;
+      case 'get_usage': {
+        const seven_day = fs.existsSync(USED_WEEK) ? JSON.parse(fs.readFileSync(USED_WEEK, 'utf8')) : null;
+        answer(message.request_id, { rate_limits_available: seven_day !== null, rate_limits: seven_day && { five_hour: null, seven_day } });
+        break;
+      }
       case 'set_model':
         config.model = versionOf(request.model);
         if (turns > 0) {

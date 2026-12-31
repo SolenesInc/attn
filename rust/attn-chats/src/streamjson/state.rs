@@ -41,6 +41,8 @@ pub(super) struct Saved {
     #[serde(skip_serializing_if = "is_default")]
     pub(super) mode_switching: String,
     #[serde(skip_serializing_if = "is_default")]
+    pub(super) asking_usage: bool,
+    #[serde(skip_serializing_if = "is_default")]
     pub(super) stream: Stream,
     #[serde(skip_serializing_if = "is_default")]
     pub(super) tokens: Tokens,

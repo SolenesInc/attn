@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use attn_machine::courier::{self, Load};
 use attn_protocol::{
-    ChatBackgroundTask, ChatModelSelection, ChatPermission, ChatQueuedInput, ChatSlashCommand,
-    ChatState, ChatStopTarget, ChatWeeklyLimit,
+    ChatBackgroundTask, ChatLimit, ChatModelSelection, ChatPermission, ChatQueuedInput,
+    ChatSlashCommand, ChatState, ChatStopTarget,
 };
 use attn_rt::CancelCtx;
 use tokio::sync::{Mutex, watch};
@@ -51,7 +51,7 @@ pub struct Harnesses {
 pub type WritesNotes = Arc<dyn Fn(&str) -> Option<bool> + Send + Sync>;
 
 /// The weekly limit of each harness that said how much of it is used.
-pub type WeeklyLimits = watch::Receiver<HashMap<String, ChatWeeklyLimit>>;
+pub type WeeklyLimits = watch::Receiver<HashMap<String, ChatLimit>>;
 
 /// The chat's timeline as a stream of loads. The context ends the wait for more of the log. A read that has begun runs to
 /// its end.

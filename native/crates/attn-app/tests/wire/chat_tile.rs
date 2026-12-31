@@ -3261,7 +3261,7 @@ fn the_composer_says_how_much_of_the_week_is_used_and_counts_down_to_its_reset()
     let mut world = start(Daemon::scripted());
     let week = |world: &World, percent: i64, left: i64| {
         let now_ms = attn_testkit::WALL_START_MS + world.now().as_millis() as i64;
-        json!({"percent": percent, "resetsAt": now_ms + left})
+        json!({"name": "weekly", "serves": [], "percent": percent, "resets_at": (now_ms + left) / 1000})
     };
     emit(&mut world, 1, true, timeline(rows(), idle()));
     let shows = |world: &World| {

@@ -705,6 +705,19 @@ impl World {
         self.agents.claude_caches(tokens);
     }
 
+    /// What the stand-in Claude Code says from then on of its account's week: the percentage used and when it ends, or that
+    /// the account has no plan limits.
+    pub fn claude_used_week(&self, week: Option<(i64, &str)>) {
+        let path = self.data().join("bin/claude-used-week.json");
+        match week {
+            Some((percent, resets_at)) => {
+                let week = json!({"utilization": percent, "resets_at": resets_at});
+                fs::write(path, week.to_string()).unwrap();
+            }
+            None => fs::remove_file(path).unwrap(),
+        }
+    }
+
     pub fn claude_goes_over_to(&self, model: &str) {
         self.agents.claude_goes_over_to(model);
     }
