@@ -488,7 +488,7 @@ pub struct Batch {
     pub desired_expected_gen: Option<i64>,
     pub applied: Option<Applied>,
     pub settle_model: Option<SettleModel>,
-    pub pick: Option<PickChange>,
+    pub picks: Vec<PickChange>,
     pub stopped_at: Option<i64>,
     pub background: Option<Vec<BackgroundTask>>,
     /// Commits the batch only while this entry begins the open run, or is the open compaction outside a run.

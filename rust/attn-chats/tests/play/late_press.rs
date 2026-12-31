@@ -2779,3 +2779,155 @@ pub async fn claude_mode_pick_conflict_retries_on_confirm_and_before_change(stag
         "Conflict retry after Rule 1 updated before must revert to accept_edits: {tl}"
     );
 }
+
+pub async fn acp_older_confirm_then_unoffered_newer_mode_in_same_step(stage: &mut Stage) {
+    start(stage).await;
+    stage
+        .tell(json!({"do": "launch", "harness": "opencode", "reason": "start"}))
+        .await;
+    stage
+        .tell(json!({"do": "deliver", "harness": "opencode", "input": "in-0", "text": "hello"}))
+        .await;
+    while stage.running().is_none() {
+        next(stage, "opencode never started").await;
+    }
+    let mut seen = 0;
+    let config_options = |mode: &str, offer_build: bool| {
+        let mut opts = vec![json!({"value": "accept-edits", "name": "Accept edits"})];
+        if offer_build {
+            opts.push(json!({"value": "build", "name": "Build"}));
+        }
+        json!([
+            {
+                "category": "mode",
+                "id": "mode",
+                "name": "Mode",
+                "currentValue": mode,
+                "options": opts
+            },
+            {
+                "category": "model",
+                "id": "model",
+                "name": "Model",
+                "currentValue": "m1",
+                "options": [{"value": "m1", "name": "M1"}]
+            }
+        ])
+    };
+    let mut prompt_done = false;
+    while !prompt_done {
+        let reads: Vec<String> = stage.running().unwrap().reads[seen..].to_vec();
+        seen += reads.len();
+        for raw in reads {
+            let Ok(msg) = serde_json::from_str::<Value>(&raw) else {
+                continue;
+            };
+            let Some(method) = msg["method"].as_str() else {
+                continue;
+            };
+            let id = msg["id"].clone();
+            match method {
+                "initialize" => {
+                    say(
+                        stage,
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": {
+                                "protocolVersion": 1,
+                                "agentCapabilities": {"loadSession": true},
+                                "agentInfo": {"name": "opencode", "version": "1"}
+                            }
+                        }),
+                    )
+                    .await;
+                }
+                "session/new" => {
+                    say(
+                        stage,
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": {
+                                "sessionId": "oc-same-step-1",
+                                "configOptions": config_options("build", true)
+                            }
+                        }),
+                    )
+                    .await;
+                }
+                "session/prompt" => {
+                    say(
+                        stage,
+                        json!({
+                            "jsonrpc": "2.0",
+                            "method": "session/update",
+                            "params": {
+                                "sessionId": "oc-same-step-1",
+                                "update": {
+                                    "sessionUpdate": "agent_message_chunk",
+                                    "content": {"type": "text", "text": "ok"}
+                                }
+                            }
+                        }),
+                    )
+                    .await;
+                    say_step(
+                        stage,
+                        json!({"jsonrpc": "2.0", "id": id, "result": {"stopReason": "end_turn"}}),
+                    )
+                    .await;
+                    prompt_done = true;
+                }
+                _ => {}
+            }
+        }
+        if !prompt_done {
+            next(stage, "opencode initial prompt never arrived").await;
+        }
+    }
+
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "opencode", "mode": "accept_edits"}),
+    )
+    .await;
+    let first_mode_rpc = loop {
+        let reads: Vec<String> = stage.running().unwrap().reads[seen..].to_vec();
+        seen += reads.len();
+        if let Some(msg) = reads
+            .iter()
+            .filter_map(|r| serde_json::from_str::<Value>(r).ok())
+            .find(|m| {
+                m["method"] == "session/set_config_option" && m["params"]["configId"] == "mode"
+            })
+        {
+            assert_eq!(msg["params"]["value"], "accept-edits");
+            break msg["id"].clone();
+        }
+        next(stage, "never saw accept-edits mode RPC").await;
+    };
+
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "opencode", "mode": "yolo"}),
+    )
+    .await;
+
+    say_step(
+        stage,
+        json!({
+            "jsonrpc": "2.0",
+            "id": first_mode_rpc,
+            "result": {"configOptions": config_options("accept-edits", false)}
+        }),
+    )
+    .await;
+
+    let tl = timeline(stage).await;
+    assert_eq!(tl["state"]["pick_failure"]["kind"], "mode_failed", "{tl}");
+    assert_eq!(
+        tl["state"]["permission"]["mode"], "accept_edits",
+        "older accept_edits confirm + same-step unoffered yolo refusal must revert to accept_edits, not stale yolo: {tl}"
+    );
+}

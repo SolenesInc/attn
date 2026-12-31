@@ -1478,6 +1478,13 @@ async fn late_press_claude_mode_pick_conflict_retries_on_confirm_and_before_chan
     stage.end().await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn late_press_acp_older_confirm_then_unoffered_newer_mode_in_same_step() {
+    let mut stage = Stage::new("opencode", None);
+    play::late_press::acp_older_confirm_then_unoffered_newer_mode_in_same_step(&mut stage).await;
+    stage.end().await;
+}
+
 /// With ATTN_HARNESS_TABLE_WRITE set, it writes the table instead of comparing.
 #[tokio::test]
 async fn the_guide_shows_what_each_harness_can_do() {

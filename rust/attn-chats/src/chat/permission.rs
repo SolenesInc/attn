@@ -100,7 +100,7 @@ impl Harness {
                 entries: entry.into_iter().collect(),
                 desired: Some(next),
                 desired_expected_gen: Some(head.desired_gen),
-                pick: Some(pick),
+                picks: vec![pick],
                 request: (!request.is_empty())
                     .then(|| AdmitRequest::done(request, RequestCommand::PermissionMode)),
                 ..Batch::default()
@@ -135,7 +135,12 @@ impl Step {
     }
 
     pub fn pending_permission_mode(&mut self) -> Option<&'static str> {
-        if matches!(self.batch.pick, Some(PickChange::RefuseMode { .. })) {
+        if self
+            .batch
+            .picks
+            .iter()
+            .any(|pick| matches!(pick, PickChange::RefuseMode { .. }))
+        {
             return None;
         }
         let mode = self.desired_agent_mode();
@@ -166,11 +171,18 @@ impl Step {
         applied.agent_mode = agent_mode.into();
         applied.mode_tried_gen = None;
         if self.head.mode_pick.open {
-            self.batch.pick = Some(PickChange::ConfirmMode {
+            self.batch.picks.push(PickChange::ConfirmMode {
                 pick_gen,
                 mode: chat_mode.into(),
                 final_step,
             });
+            if self.head.mode_pick.generation == pick_gen {
+                if final_step {
+                    self.head.mode_pick.close();
+                }
+            } else if pick_gen < self.head.mode_pick.generation && !chat_mode.is_empty() {
+                self.head.mode_pick.before = chat_mode.into();
+            }
         }
         self.set_applied(applied);
     }
@@ -202,7 +214,8 @@ impl Step {
             if attempted == self.desired_agent_mode() {
                 self.permission_mode_tried();
             }
-            self.batch.pick = Some(PickChange::RefuseMode {
+            self.head.mode_pick.close();
+            self.batch.picks.push(PickChange::RefuseMode {
                 pick_gen,
                 reason: reason.into(),
                 text,

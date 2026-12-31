@@ -193,7 +193,8 @@ impl Kept {
                 changed = true;
             }
         }
-        if let Some(pick) = batch.pick {
+        for pick in batch.picks {
+            let head = &mut self.small.head;
             match pick {
                 PickChange::OpenModel(notice) => {
                     head.pick_failure = None;

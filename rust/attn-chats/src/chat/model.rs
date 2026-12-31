@@ -312,7 +312,7 @@ impl Harness {
             entries: entry.into_iter().collect(),
             desired: Some(next),
             stays,
-            pick: Some(pick),
+            picks: vec![pick],
             request: (!request.is_empty())
                 .then(|| AdmitRequest::done(request, RequestCommand::Model)),
             ..Batch::default()

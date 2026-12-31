@@ -2113,7 +2113,7 @@ impl Chat {
         }
         if target == "pick" {
             let batch = Batch {
-                pick: Some(PickChange::ClearFailure),
+                picks: vec![PickChange::ClearFailure],
                 request: (!request.is_empty())
                     .then(|| AdmitRequest::done(request, RequestCommand::DismissFailure)),
                 ..Batch::default()

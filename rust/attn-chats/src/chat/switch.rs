@@ -238,7 +238,7 @@ impl Chat {
             entries: vec![entry],
             leaving: Some(to),
             desired: Some(next),
-            pick: Some(PickChange::OpenModel(Some(notice_id))),
+            picks: vec![PickChange::OpenModel(Some(notice_id))],
             request: (!request.is_empty())
                 .then(|| AdmitRequest::done(request, RequestCommand::Model)),
             ..Batch::default()
