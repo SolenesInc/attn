@@ -2164,12 +2164,36 @@ local function send()
 	if by_hand then
 		attn.focus("board.keys")
 	end
+	local on = board :: string
 	sending = true
-	local out = scratch.keep(board :: string) or attn.run("agent.message", { id = to.id, text = message(text), picture = true })
+	local first: any = nil
+	task.spawn(function()
+		first = scratch.keep(on)
+	end)
+	local out = attn.run("agent.message", { id = to.id, text = message(text), picture = true })
 	sending = false
 	if out.outcome == "ok" then
 		attn.setText("say", "")
 		say(`Sent to {to.label or to.id}`)
+		if scratch.record and scratch.id == on then
+			task.spawn(function()
+				local again = 1
+				local unkept = first
+				while scratch.record and scratch.id == on do
+					if not unkept or unkept.outcome == "unknown" then
+						unkept = scratch.keep(on)
+					end
+					if not unkept then
+						break
+					elseif unkept.outcome ~= "unknown" then
+						say(`Board not saved: {unkept.reason or unkept.outcome}`)
+						break
+					end
+					task.wait(again)
+					again = math.min(again * 2, 15)
+				end
+			end)
+		end
 	else
 		say(if out.outcome == "unknown" and out.reason then out.reason else `Not sent: {out.reason or out.outcome}`)
 	end

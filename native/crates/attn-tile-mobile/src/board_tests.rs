@@ -792,3 +792,237 @@ fn a_message_from_the_page_waits_until_the_keyboard_is_gone_and_carries_all_of_t
     let shown = board.view.host.runtime().accessibility_json().to_string();
     assert!(shown.contains("it is closed"), "{shown}");
 }
+
+#[test]
+fn a_message_from_a_new_unsaved_board_saves_it_and_reaches_the_agent() {
+    let open_with_agent = || {
+        let mut board = Board::opened_about(json!({}), r#"{"hand":true,"new":true}"#);
+        board.view.act("new:Wed 30 Dec, 21:45");
+        let sessions = json!({"module": "attn", "reset": true, "changes": [
+            {"path": ["attn", "sessions", "s1"], "value": {"id": "s1", "label": "Planner", "state": "idle"}},
+        ]});
+        board.view.feed(&sessions.to_string()).unwrap();
+        board.see(two_boards());
+        let id = board.wanted[0][1].as_str().unwrap().to_owned();
+        board.pick("to");
+        board.pick("agents.menu.s1");
+        assert!(
+            board.wrote.is_empty(),
+            "picking an agent does not save a blank board"
+        );
+        (board, id)
+    };
+
+    let (mut blank, blank_id) = open_with_agent();
+    blank.pick("say");
+    blank.view.typed("Draw a box", 10, 10);
+    blank.rest();
+    let send = attn_tile::part_key("phone", "send.go");
+    let (x, y) = blank.view.host.runtime().find(&send).expect("no Send");
+    let mut asks = Vec::new();
+    for phase in [0, 2] {
+        blank
+            .view
+            .touch(1, phase, x, y, 1.0 + f64::from(phase) / 40.0);
+        blank.frame();
+        if let Some(got) = blank.view.take_asks() {
+            asks.extend(serde_json::from_str::<Vec<Value>>(&got).unwrap());
+        }
+    }
+    for _ in 0..120 {
+        blank.frame();
+        if let Some(got) = blank.view.take_asks() {
+            asks.extend(serde_json::from_str::<Vec<Value>>(&got).unwrap());
+        }
+        if asks.iter().any(|ask| ask.get("taken").is_some()) {
+            break;
+        }
+    }
+    let write_at = asks
+        .iter()
+        .position(|ask| ask["path"] == json!(["boards", &blank_id]))
+        .unwrap_or_else(|| panic!("no board write in {asks:?}"));
+    let message_at = asks
+        .iter()
+        .position(|ask| ask["command"] == "agent.message")
+        .unwrap_or_else(|| panic!("no agent.message in {asks:?}"));
+    assert!(
+        write_at < message_at,
+        "board write must precede agent.message: {asks:?}"
+    );
+    let message = &asks[message_at];
+    assert_eq!(message["args"]["id"], "s1");
+    assert_eq!(message["awaits_picture"], true);
+    let text = message["args"]["text"].as_str().unwrap();
+    assert!(text.contains("Draw a box"), "{text}");
+    assert!(text.contains(&blank_id), "{text}");
+    assert_eq!(asks[write_at]["value"]["agent"], "s1");
+    let taken = asks
+        .iter()
+        .find(|ask| ask.get("taken").is_some())
+        .expect("no picture");
+    assert_eq!(taken["id"], message["id"]);
+
+    let feed = json!({"module": "draw", "changes": [
+        {"path": ["draw", "boards", &blank_id], "value": asks[write_at]["value"]},
+    ]});
+    blank.view.feed(&feed.to_string()).unwrap();
+    blank
+        .view
+        .answer(&json!({"id": asks[write_at]["id"], "outcome": "ok"}).to_string())
+        .unwrap();
+    blank
+        .view
+        .answer(&json!({"id": message["id"], "outcome": "ok"}).to_string())
+        .unwrap();
+    blank.rest();
+    let shown = blank.view.host.runtime().accessibility_json().to_string();
+    assert!(shown.contains("Sent to Planner"), "{shown}");
+    assert!(!shown.contains(attn_tile::MESSAGE_NEEDS_A_PRESS), "{shown}");
+
+    let (mut saving, saving_id) = open_with_agent();
+    let mut held = Vec::new();
+    for (phase, x) in [(0, 300.0), (1, 360.0), (1, 420.0), (2, 460.0)] {
+        saving.view.contact(crate::Contact {
+            id: 1,
+            phase,
+            x,
+            y: 500.0,
+            time: 1.0 + f64::from(x) / 1000.0,
+            pen: true,
+            size: 1.0,
+        });
+        saving.frame();
+        if let Some(got) = saving.view.take_asks() {
+            held.extend(serde_json::from_str::<Vec<Value>>(&got).unwrap());
+        }
+    }
+    let board_write = held
+        .iter()
+        .find(|ask| ask["path"] == json!(["boards", &saving_id]))
+        .unwrap_or_else(|| panic!("stroke did not start board write: {held:?}"))
+        .clone();
+
+    let say = attn_tile::part_key("phone", "say");
+    let (x, y) = saving.view.host.runtime().find(&say).expect("no say");
+    for phase in [0, 2] {
+        saving
+            .view
+            .touch(1, phase, x, y, 2.0 + f64::from(phase) / 40.0);
+        saving.frame();
+    }
+    saving.view.typed("Look at this", 12, 12);
+    saving.frame();
+    saving.view.key("Enter", true, false);
+    for _ in 0..120 {
+        saving.frame();
+        if let Some(got) = saving.view.take_asks() {
+            held.extend(serde_json::from_str::<Vec<Value>>(&got).unwrap());
+        }
+        if held.iter().any(|ask| ask.get("taken").is_some()) {
+            break;
+        }
+    }
+    let message = held
+        .iter()
+        .find(|ask| ask["command"] == "agent.message")
+        .unwrap_or_else(|| panic!("no agent.message while board write in flight: {held:?}"))
+        .clone();
+    assert_eq!(message["args"]["id"], "s1");
+    assert!(
+        message["args"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Look at this")
+    );
+
+    let feed = json!({"module": "draw", "changes": [
+        {"path": ["draw", "boards", &saving_id], "value": board_write["value"]},
+    ]});
+    saving.view.feed(&feed.to_string()).unwrap();
+    saving
+        .view
+        .answer(&json!({"id": board_write["id"], "outcome": "ok"}).to_string())
+        .unwrap();
+    saving
+        .view
+        .answer(&json!({"id": message["id"], "outcome": "ok"}).to_string())
+        .unwrap();
+    for _ in 0..10 {
+        saving.view.host.runtime_mut().frame(0.05);
+        saving.frame();
+        saving.home();
+    }
+    saving.rest();
+    let board_writes = held
+        .iter()
+        .chain(saving.wrote.iter())
+        .filter(|ask| ask["path"] == json!(["boards", &saving_id]))
+        .count();
+    assert_eq!(board_writes, 1, "board should be written once");
+    assert_eq!(saving.strokes(), 1);
+    let shown = saving.view.host.runtime().accessibility_json().to_string();
+    assert!(shown.contains("Sent to Planner"), "{shown}");
+    assert!(!shown.contains(attn_tile::MESSAGE_NEEDS_A_PRESS), "{shown}");
+
+    let (mut dropped, dropped_id) = open_with_agent();
+    dropped.pick("say");
+    dropped.view.typed("Draw a tree", 11, 11);
+    dropped.rest();
+    let send = attn_tile::part_key("phone", "send.go");
+    let (x, y) = dropped.view.host.runtime().find(&send).expect("no Send");
+    let mut dropped_asks = Vec::new();
+    for phase in [0, 2] {
+        dropped
+            .view
+            .touch(1, phase, x, y, 1.0 + f64::from(phase) / 40.0);
+        dropped.frame();
+        if let Some(got) = dropped.view.take_asks() {
+            dropped_asks.extend(serde_json::from_str::<Vec<Value>>(&got).unwrap());
+        }
+    }
+    for _ in 0..120 {
+        dropped.frame();
+        if let Some(got) = dropped.view.take_asks() {
+            dropped_asks.extend(serde_json::from_str::<Vec<Value>>(&got).unwrap());
+        }
+        if dropped_asks.iter().any(|ask| ask.get("taken").is_some()) {
+            break;
+        }
+    }
+    let first_write = dropped_asks
+        .iter()
+        .find(|ask| ask["path"] == json!(["boards", &dropped_id]))
+        .unwrap_or_else(|| panic!("no initial board write in {dropped_asks:?}"));
+    let dropped_message = dropped_asks
+        .iter()
+        .find(|ask| ask["command"] == "agent.message")
+        .unwrap_or_else(|| panic!("no agent.message in {dropped_asks:?}"));
+    dropped
+        .view
+        .answer(
+            &json!({"id": first_write["id"], "outcome": "unknown", "reason": "The connection dropped."})
+                .to_string(),
+        )
+        .unwrap();
+    dropped.frame();
+    dropped
+        .view
+        .answer(&json!({"id": dropped_message["id"], "outcome": "ok"}).to_string())
+        .unwrap();
+    dropped.rest();
+    assert_eq!(dropped.made.len(), 1, "dropped board write must be retried");
+    assert_eq!(dropped.made[0]["agent"], "s1");
+    assert!(
+        dropped
+            .wrote
+            .iter()
+            .any(|ask| ask["path"] == json!(["boards", &dropped_id]))
+    );
+    assert!(
+        dropped
+            .wrote
+            .iter()
+            .any(|ask| ask["path"] == json!(["last", "opened", &dropped_id]))
+    );
+}
