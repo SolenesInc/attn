@@ -27,7 +27,7 @@ use attn_terminals::ptybackend::SpawnOptions;
 
 use crate::prelude::*;
 use attnd_base::daemon::route::Nothing;
-use attnd_base::monitor::starts::with_seed;
+use attnd_base::monitor::starts::{merge_launch, with_seed};
 use attnd_base::pausepoints;
 use attnd_base::sessions::agent_machine::reviewer_in_loop;
 use attnd_macros::methods;
@@ -226,12 +226,19 @@ impl Daemon {
         fresh.conversation.initial_prompt_owed = launch.prompted()
             && (signals.turn_starts == TurnStarts::Reported
                 || signals.state_authority == StateAuthority::ByHarness);
-        let known = match self.store.has_session_runtime(&session.id).await {
-            true => self.monitor_launch(&session.id).await,
-            false => launch.monitor.clone(),
+        let local = match self.store.has_session_runtime(&session.id).await {
+            true => Some(self.monitor_launch(&session.id).await),
+            false => None,
         };
-        let seed = with_seed(known, session);
-        let Some(monitor) = self.start_session_monitor(&session.id).await else {
+        let mut merged = merge_launch(launch.monitor.clone(), local);
+        if options.resume_session_id.is_empty() {
+            merged.record.standing_verdict = None;
+        }
+        let seed = with_seed(merged, session);
+        let Some(monitor) = self
+            .start_session_monitor_with_record(&session.id, seed.clone())
+            .await
+        else {
             return;
         };
         let lifetime = launch.lifetime.unwrap_or(Lifetime::InTerminal);
@@ -245,9 +252,6 @@ impl Daemon {
             monitor.record_reviewer(reviewer_in_loop(options)).await;
             monitor.remember_initial_prompt(&launch.initial_prompt);
             return;
-        }
-        if !options.resume_session_id.is_empty() {
-            fresh.conversation.last_classifier = monitor.standing_verdict();
         }
         monitor.restart(seed, fresh).await;
         monitor.launched(launch.started_at.unwrap_or_else(|| self.clock.wall()));

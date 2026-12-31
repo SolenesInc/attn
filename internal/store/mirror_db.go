@@ -312,6 +312,10 @@ func rebuildMirrorDB(previous *sql.DB, dbPath string, migs []auxMigration) error
 }
 
 func carryMirrorRows(previous, rebuilt *sql.DB) error {
+	hadStandingVerdict, err := dbColumnExists(previous, "session_runtime", "standing_verdict")
+	if err != nil {
+		return fmt.Errorf("inspect previous session_runtime standing_verdict: %w", err)
+	}
 	tx, err := rebuilt.Begin()
 	if err != nil {
 		return err
@@ -323,6 +327,11 @@ func carryMirrorRows(previous, rebuilt *sql.DB) error {
 	for _, spec := range slices.Backward(mirrorTableSpecs) {
 		if err := copyTableRows(previous, tx, spec.name, spec.name, ""); err != nil {
 			return fmt.Errorf("carry %s: %w", spec.name, err)
+		}
+	}
+	if !hadStandingVerdict {
+		if err := backfillStandingVerdicts(tx); err != nil {
+			return fmt.Errorf("backfill mirror standing_verdict: %w", err)
 		}
 	}
 	return tx.Commit()
@@ -404,9 +413,18 @@ func exportMirrorDataFromLegacy(homeDB, mirrorDB *sql.DB) error {
 			return fmt.Errorf("export mirror meta: %w", err)
 		}
 	}
+	hadStandingVerdict, err := dbColumnExists(homeDB, "session_runtime", "standing_verdict")
+	if err != nil {
+		return fmt.Errorf("inspect legacy session_runtime standing_verdict: %w", err)
+	}
 	for _, spec := range slices.Backward(mirrorTableSpecs) {
 		if err := copyTableRows(homeDB, tx, spec.name, spec.name, spec.legacyWhere); err != nil {
 			return fmt.Errorf("export mirror %s: %w", spec.name, err)
+		}
+	}
+	if !hadStandingVerdict {
+		if err := backfillStandingVerdicts(tx); err != nil {
+			return fmt.Errorf("backfill exported mirror standing_verdict: %w", err)
 		}
 	}
 	return tx.Commit()

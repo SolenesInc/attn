@@ -15,7 +15,7 @@ use std::time::{Duration, SystemTime};
 use attn_git::git::BranchInfo;
 use attn_harness::harness::*;
 use attn_harness::harness::{Command, Conversation};
-use attn_harness::sessionstate::{self, ConversationEvidence, TerminalEvidence};
+use attn_harness::sessionstate::{self, Claim, ConversationEvidence, TerminalEvidence};
 use attn_harness::{Error, Named};
 use attn_rt::{CancelCtx, Clock, Lifetime as Life, clock, golang};
 use attn_session_monitor as monitor;
@@ -575,13 +575,15 @@ impl Replayer {
         let signals = policy.signals.clone();
         self.told.lock().signals.insert(session.clone(), signals);
         let launch = self.launch(&value["Launch"]);
+        let candidate = self.named(&value["Candidate"]);
+        let saved = candidate.is_some().then(|| self.view(&value["Saved"]));
         Start {
             session,
             terminal: text(&value["Terminal"]),
             conversation: text(&value["Conversation"]),
             linked: yes(&value["Linked"]),
-            candidate: self.named(&value["Candidate"]),
-            saved: self.view(&value["Saved"]),
+            candidate,
+            saved,
             fresh_cost: yes(&value["FreshCost"]),
             launch: Box::pin(async move { launch }),
             policy,
@@ -632,8 +634,21 @@ impl Replayer {
                         turn: self.turn(&progress["Turn"]),
                         last_model_request_at: self.at(&progress["LastModelRequestAt"]),
                         judged_through: self.at(&progress["JudgedThrough"]),
-                        judgement_waits: yes(&progress["JudgementWaits"]),
-                        verdict: self.seen(&progress["Verdict"]),
+                        standing_verdict: self.seen(&progress["Verdict"]).and_then(|seen| {
+                            let claim = match seen.claim {
+                                Claim::NeedsInput => attn_session_monitor::VerdictClaim::Waiting,
+                                Claim::Idle => attn_session_monitor::VerdictClaim::Idle,
+                                Claim::Parked => attn_session_monitor::VerdictClaim::Parked,
+                                _ => return None,
+                            };
+                            Some(attn_session_monitor::StandingVerdict {
+                                claim,
+                                observed_at: seen.observed_at,
+                                reply_at: self.at(&progress["JudgedThrough"]),
+                                turn_applied: !yes(&progress["JudgementWaits"]),
+                                applied_at: None,
+                            })
+                        }),
                         harness_event: self.seen(&progress["HarnessEvent"]),
                     }),
                 }
@@ -775,7 +790,22 @@ impl Replayer {
             },
             conversation: ConversationEvidence {
                 last_harness_event: self.seen(&conversation["LastHarnessEvent"]),
-                last_classifier: self.seen(&conversation["LastClassifier"]),
+                standing_verdict: self.seen(&conversation["LastClassifier"]).and_then(|seen| {
+                    let claim = match seen.claim {
+                        Claim::NeedsInput => attn_session_monitor::VerdictClaim::Waiting,
+                        Claim::Idle => attn_session_monitor::VerdictClaim::Idle,
+                        Claim::Parked => attn_session_monitor::VerdictClaim::Parked,
+                        _ => return None,
+                    };
+                    Some(attn_session_monitor::StandingVerdict {
+                        claim,
+                        observed_at: seen.observed_at,
+                        reply_at: None,
+                        turn_applied: false,
+                        applied_at: None,
+                    })
+                }),
+                link_parked_at: None,
                 turn_open: yes(&conversation["TurnOpen"]),
                 turn_ever_opened: yes(&conversation["TurnEverOpened"]),
                 turn_since: self.at(&conversation["TurnSince"]),
@@ -1477,6 +1507,13 @@ impl Saver for Replayer {
         cost: Option<CostSave>,
     ) -> BoxFuture<'a, Result<(), Error>> {
         Box::pin(async move {
+            if cost.is_none() && saved.record.standing_verdict != view.record.standing_verdict {
+                let mut without_verdict = saved.record.clone();
+                without_verdict.standing_verdict = view.record.standing_verdict.clone();
+                if without_verdict.same_persisted(&view.record) {
+                    return Ok(());
+                }
+            }
             let core = &view.record.core;
             let key = (session.to_string(), core.epoch.clone());
             let mut told = self.told.lock();

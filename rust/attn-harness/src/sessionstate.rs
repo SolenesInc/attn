@@ -8,6 +8,7 @@ use attn_protocol::go_values::{
 
 use crate::harness::Signals;
 use crate::names::names;
+use crate::runtime::{StandingVerdict, VerdictClaim};
 
 /// A session that attn can bring back, which the protocol names and Go's daemon alone sets.
 pub const STATE_RECOVERABLE: &str = "recoverable";
@@ -62,7 +63,8 @@ pub struct TerminalEvidence {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ConversationEvidence {
     pub last_harness_event: Option<Observation>,
-    pub last_classifier: Option<Observation>,
+    pub standing_verdict: Option<StandingVerdict>,
+    pub link_parked_at: Option<SystemTime>,
     pub turn_open: bool,
     pub turn_ever_opened: bool,
     pub turn_since: Option<SystemTime>,
@@ -265,7 +267,7 @@ pub fn classifier_verdict_pending(
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Standing<'a> {
-    pub verdict: Option<&'a Observation>,
+    pub verdict: Option<&'a StandingVerdict>,
     pub harness_event: Option<&'a Observation>,
 }
 
@@ -278,13 +280,15 @@ pub fn standing_observations<'a>(
         terminal,
         conversation,
     };
-    let standing = |seen: &'a Option<Observation>| {
-        let seen = seen.as_ref();
-        seen.filter(|seen| !evidence.superseded_by_busy(seen))
-    };
     Standing {
-        verdict: standing(&conversation.last_classifier),
-        harness_event: standing(&conversation.last_harness_event),
+        verdict: conversation
+            .standing_verdict
+            .as_ref()
+            .filter(|verdict| !evidence.superseded_by_busy_at(verdict.observed_at)),
+        harness_event: conversation
+            .last_harness_event
+            .as_ref()
+            .filter(|seen| !evidence.superseded_by_busy(seen)),
     }
 }
 
@@ -307,7 +311,8 @@ pub fn took_a_turn(conversation: &ConversationEvidence) -> bool {
     conversation.turn_open
         || conversation.tool_open
         || conversation.turn_ever_opened
-        || conversation.last_classifier.is_some()
+        || conversation.standing_verdict.is_some()
+        || conversation.link_parked_at.is_some()
         || conversation.classifying_since.is_some()
 }
 
@@ -435,7 +440,7 @@ impl<'a> Evidence<'a> {
         if let Some(verdict) = self.classifier_verdict() {
             return verdict;
         }
-        if self.parked_verdict().is_some() {
+        if self.parked_at().is_some() {
             if self.parked_window_open(policy, now) {
                 return answer(STATE_WORKING, Reason::BackgroundParked);
             }
@@ -486,7 +491,7 @@ impl<'a> Evidence<'a> {
             (terminal.last_movement, policy.stuck_after),
             (conversation.classifying_since, policy.classifier_timeout),
             (conversation.background_ended_at, policy.settle_grace),
-            (seen_at(&conversation.last_classifier), policy.parked_after),
+            (self.parked_at(), policy.parked_after),
         ];
         let instants = lifetimes
             .into_iter()
@@ -545,28 +550,33 @@ impl<'a> Evidence<'a> {
         reviewer_answers && status.is_some_and(|status| status.source == Source::ProgramStatus)
     }
 
-    fn parked_verdict(self) -> Option<&'a Observation> {
-        let verdict = self.conversation.last_classifier.as_ref()?;
-        let stands = verdict.claim == Claim::Parked && !self.superseded_by_busy(verdict);
-        stands.then_some(verdict)
+    fn parked_at(self) -> Option<SystemTime> {
+        let from_verdict = self
+            .conversation
+            .standing_verdict
+            .as_ref()
+            .filter(|verdict| verdict.claim == VerdictClaim::Parked)
+            .map(|verdict| verdict.observed_at);
+        let at = from_verdict.or(self.conversation.link_parked_at)?;
+        (!self.superseded_by_busy_at(at)).then_some(at)
     }
 
     fn parked_window_open(self, policy: &Policy, now: SystemTime) -> bool {
-        self.parked_verdict()
-            .is_some_and(|verdict| passed(verdict.observed_at, now) <= policy.parked_after)
+        self.parked_at()
+            .is_some_and(|at| passed(at, now) <= policy.parked_after)
     }
 
     fn classifier_verdict(self) -> Option<Resolution> {
-        let verdict = self.conversation.last_classifier.as_ref()?;
-        if self.superseded_by_busy(verdict) {
+        let verdict = self.conversation.standing_verdict.as_ref()?;
+        if self.superseded_by_busy_at(verdict.observed_at) {
             return None;
         }
         let state = match verdict.claim {
-            Claim::NeedsInput => STATE_WAITING_INPUT,
-            Claim::Idle => STATE_IDLE,
-            _ => return None,
+            VerdictClaim::Waiting => STATE_WAITING_INPUT,
+            VerdictClaim::Idle => STATE_IDLE,
+            VerdictClaim::Parked => return None,
         };
-        Some(answer_from(state, Reason::ClassifierVerdict, verdict))
+        Some(answer(state, Reason::ClassifierVerdict))
     }
 
     fn shows_background_work(self) -> bool {
@@ -584,8 +594,12 @@ impl<'a> Evidence<'a> {
     }
 
     fn superseded_by_busy(self, seen: &Observation) -> bool {
+        self.superseded_by_busy_at(seen.observed_at)
+    }
+
+    fn superseded_by_busy_at(self, observed_at: SystemTime) -> bool {
         let busy_at = self.terminal.last_busy_at;
-        busy_at.is_some_and(|busy_at| busy_at > seen.observed_at)
+        busy_at.is_some_and(|busy_at| busy_at > observed_at)
     }
 
     fn superseded_by_program_status(self, event: &Observation) -> bool {

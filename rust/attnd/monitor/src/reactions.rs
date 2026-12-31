@@ -257,6 +257,7 @@ impl Changes {
                             last_seen: _,
                             driver_run_id: _,
                         },
+                    standing_verdict: _,
                     judged_through: _,
                     conversation: _,
                     run_record_extra: _,

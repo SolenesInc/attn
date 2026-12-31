@@ -7,9 +7,12 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::time::Duration;
 
-use attn_protocol::go_values::{STATE_IDLE, STATE_WAITING_INPUT, STATE_WORKING};
+use attn_protocol::go_values::{
+    STATE_IDLE, STATE_PENDING_APPROVAL, STATE_WAITING_INPUT, STATE_WORKING,
+};
 use attn_testworld::{
-    CLAUDE, Client, OPENCODE, World, await_successor, queried_session, register_sessions,
+    CLAUDE, CODEX, Client, OPENCODE, World, await_successor, queried_session, register_sessions,
+    settle_turn,
 };
 use jiff::Timestamp;
 use serde_json::json;
@@ -66,13 +69,13 @@ fn a_late_verdict_from_an_earlier_turn_does_not_answer_the_next_turns_stop() {
     let transcript = w.claude_transcript(&cwd, &terminal);
     cli.observe_agent_conversation(&terminal, &transcript);
 
-    let first_asked = w.now();
+    let first_asked = w.wall();
     w.tell_program_status(&terminal, STATE_WORKING, Timestamp::now());
     cli.update_state(&terminal, STATE_WORKING);
     app.await_session(&session, |s| s.state == STATE_WORKING);
 
     w.elapse(Duration::from_secs(1));
-    let first_replied = w.now();
+    let first_replied = w.wall();
     append_turn(
         &transcript.path,
         first_asked,
@@ -92,7 +95,7 @@ fn a_late_verdict_from_an_earlier_turn_does_not_answer_the_next_turns_stop() {
     let first_verdict = verdicts.held();
 
     w.elapse(Duration::from_secs(1));
-    let second_asked = w.now();
+    let second_asked = w.wall();
     cli.update_state(&terminal, STATE_WORKING);
 
     w.elapse(Duration::from_secs(1));
@@ -100,7 +103,7 @@ fn a_late_verdict_from_an_earlier_turn_does_not_answer_the_next_turns_stop() {
     applied.held().release();
 
     w.elapse(Duration::from_secs(1));
-    let second_replied = w.now();
+    let second_replied = w.wall();
     append_turn(
         &transcript.path,
         second_asked,
@@ -136,13 +139,13 @@ fn a_late_verdict_finishing_after_the_next_stop_keeps_that_stops_classification_
     let transcript = w.claude_transcript(&cwd, &terminal);
     cli.observe_agent_conversation(&terminal, &transcript);
 
-    let first_asked = w.now();
+    let first_asked = w.wall();
     w.tell_program_status(&terminal, STATE_WORKING, Timestamp::now());
     cli.update_state(&terminal, STATE_WORKING);
     app.await_session(&session, |s| s.state == STATE_WORKING);
 
     w.elapse(Duration::from_secs(1));
-    let first_replied = w.now();
+    let first_replied = w.wall();
     append_turn(
         &transcript.path,
         first_asked,
@@ -162,11 +165,11 @@ fn a_late_verdict_finishing_after_the_next_stop_keeps_that_stops_classification_
     let first_verdict = verdicts.held();
 
     w.elapse(Duration::from_secs(1));
-    let second_asked = w.now();
+    let second_asked = w.wall();
     cli.update_state(&terminal, STATE_WORKING);
 
     w.elapse(Duration::from_secs(1));
-    let second_replied = w.now();
+    let second_replied = w.wall();
     append_turn(
         &transcript.path,
         second_asked,
@@ -234,6 +237,190 @@ fn an_opencode_turn_waits_for_its_own_verdict_when_an_earlier_turns_verdict_fini
     second_verdict.release();
     verdicts.disarm();
     app.await_session(&session, |s| s.state == STATE_IDLE);
+}
+
+#[test]
+fn a_codex_turn_waits_for_its_own_verdict_when_an_earlier_turns_verdict_finishes_late() {
+    let mut w = World::new(&[CODEX]);
+    let (app, cli) = (w.app(), w.client());
+    register_sessions(&w, &cli, &["probe"]);
+    let probe = w.terminal("probe");
+    let shop = w.path("shop");
+    w.set_codex_folder_trust(&shop, "trusted");
+    let session = w.spawn(&app, CODEX, &shop, |_| {});
+    let terminal = app.terminal(&session);
+    let run = w.launched_in(&terminal);
+
+    app.type_line(&session, "warmup");
+    run.prompted();
+    run.reply("Warmup? <!-- attn:state=waiting_input -->");
+    app.await_session(&session, |s| s.state == STATE_WAITING_INPUT);
+
+    let verdicts = w.pause_every(CLASSIFIER_VERDICT_REACHED);
+    let applied = w.pause_at(CLASSIFIER_VERDICT_APPLIED);
+    app.type_line(&session, "ask first");
+    run.prompted();
+    run.reply("Ask? <!-- attn:state=waiting_input -->");
+    let first_verdict = verdicts.held();
+
+    w.elapse(Duration::from_secs(1));
+    app.type_line(&session, "finish second");
+    run.prompted();
+    run.reply("Done. <!-- attn:state=idle -->");
+    let second_verdict = verdicts.held();
+
+    first_verdict.release();
+    applied.held().release();
+
+    flush_resolver(&w, &cli, &probe);
+    assert_eq!(
+        queried_session(&cli, &session).state,
+        STATE_WORKING,
+        "Codex settled early after an earlier turn's late verdict concluded"
+    );
+
+    second_verdict.release();
+    verdicts.disarm();
+    app.await_session(&session, |s| s.state == STATE_IDLE);
+}
+
+#[test]
+fn an_agent_waiting_on_a_harness_question_keeps_waiting_and_its_turn_dismissal_when_its_terminal_is_lost()
+ {
+    let mut w = World::new(&[CLAUDE]);
+    let (app, cli) = (w.app(), w.client());
+    let shop = w.path("shop");
+
+    let mut before = Vec::new();
+    for dismissed in [false, true] {
+        let id = w.spawn(&app, CLAUDE, &shop, |_| {});
+        let terminal = app.terminal(&id);
+        let run = w.launched(&id);
+        app.type_line(&id, "warmup");
+        run.prompted();
+        run.reply("Ready. <!-- attn:state=idle -->");
+        app.await_session(&id, |s| s.state == STATE_IDLE);
+        settle_turn(&app, &id);
+
+        w.elapse(Duration::from_secs(2));
+        app.type_line(&id, "ask which target to deploy");
+        run.prompted();
+        cli.update_state(&terminal, STATE_WAITING_INPUT);
+        let mut waiting = app.await_session(&id, |s| {
+            s.state == STATE_WAITING_INPUT
+                && s.state_reason.as_deref() == Some("question_open")
+                && s.turn_owed == Some(true)
+        });
+        if dismissed {
+            settle_turn(&app, &id);
+            waiting = app.await_session(&id, |s| {
+                s.state == STATE_WAITING_INPUT
+                    && s.state_since == waiting.state_since
+                    && !s.turn_owed.unwrap_or(false)
+            });
+        }
+        before.push((id, terminal, waiting, dismissed));
+    }
+
+    w.kill();
+    w.end_hosts();
+    w.elapse(Duration::from_secs(5));
+    w.start();
+    let after = w.app();
+    let after_cli = w.client();
+
+    let mut failures = Vec::new();
+    for (id, _terminal, want, dismissed) in &before {
+        let _run = w.launched(id);
+        let settled = after.await_session(id, |s| {
+            (s.state == STATE_WAITING_INPUT || s.state == STATE_IDLE)
+                && s.state_updated_at > want.state_updated_at
+        });
+        let shown = queried_session(&after_cli, id);
+        let want_owed = !*dismissed;
+        let settled_owed = settled.turn_owed.unwrap_or(false);
+        let shown_owed = shown.turn_owed.unwrap_or(false);
+        if settled.state != STATE_WAITING_INPUT
+            || settled.state_since != want.state_since
+            || settled_owed != want_owed
+            || shown.state != STATE_WAITING_INPUT
+            || shown.state_since != want.state_since
+            || shown_owed != want_owed
+        {
+            failures.push(format!(
+                "dismissed={dismissed}: settled=(state={}, reason={:?}, since={}, owed={settled_owed}) shown=(state={}, since={}, owed={shown_owed}), want=(state=waiting_input, since={}, owed={want_owed})",
+                settled.state,
+                settled.state_reason,
+                settled.state_since,
+                shown.state,
+                shown.state_since,
+                want.state_since,
+            ));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "lost terminal did not preserve non-verdict waiting_input:\n{}",
+        failures.join("\n")
+    );
+}
+
+#[test]
+fn a_background_approval_after_a_verdict_settles_with_a_new_turn_and_timestamp() {
+    let mut w = World::with_fake_terminals();
+    let (app, cli) = (w.app(), w.client());
+    let cwd = w.path("shop");
+    let session = w.spawn(&app, CLAUDE, &cwd, |_| {});
+    let terminal = w.fake_terminal(&session);
+    let transcript = w.claude_transcript(&cwd, &terminal);
+    cli.observe_agent_conversation(&terminal, &transcript);
+
+    let asked = w.wall();
+    w.tell_program_status(&terminal, STATE_WORKING, Timestamp::now());
+    cli.update_state(&terminal, STATE_WORKING);
+    app.await_session(&session, |s| s.state == STATE_WORKING);
+
+    w.elapse(Duration::from_secs(1));
+    let replied = w.wall();
+    append_turn(
+        &transcript.path,
+        asked,
+        replied,
+        "turn-1",
+        "Done while background checks run. <!-- attn:state=idle -->",
+    );
+    w.tell_program_status(&terminal, "done", Timestamp::now());
+    cli.end_turn(&terminal);
+    let first = app.await_session(&session, |s| {
+        s.state == STATE_IDLE && s.state_reason.as_deref() == Some("classifier_verdict")
+    });
+    settle_turn(&app, &session);
+    app.await_session(&session, |s| {
+        s.state == STATE_IDLE && !s.turn_owed.unwrap_or(false)
+    });
+
+    w.elapse(Duration::from_secs(5));
+    cli.update_state(&terminal, STATE_PENDING_APPROVAL);
+    app.await_session(&session, |s| s.state == STATE_PENDING_APPROVAL);
+
+    w.elapse(Duration::from_secs(5));
+    w.tell_program_status(&terminal, "done", Timestamp::now());
+    let second = app.await_session(&session, |s| {
+        s.state == STATE_IDLE
+            && s.state_reason.as_deref() == Some("classifier_verdict")
+            && s.state_updated_at > first.state_updated_at
+    });
+    assert!(
+        second.state_since > first.state_since,
+        "settling after a background approval inside a living run must stamp a new state_since: first={}, second={}",
+        first.state_since,
+        second.state_since
+    );
+    assert_eq!(
+        second.turn_owed,
+        Some(true),
+        "settling after a background approval inside a living run must open a new turn: {second:?}"
+    );
 }
 
 fn append_turn(path: &str, asked: Timestamp, replied: Timestamp, id: &str, text: &str) {

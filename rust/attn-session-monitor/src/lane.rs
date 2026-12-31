@@ -743,7 +743,7 @@ impl Monitor {
     /// Whether the user typed the prompt that the harness reports.
     pub async fn observe_prompt_submitted(self: &Arc<Self>, at: Option<SystemTime>) -> bool {
         self.harness_started().await;
-        let (typed, credited) = {
+        let (typed, credited, cleared) = {
             let mut locked = self.lock();
             let typed = std::mem::take(&mut locked.input.user_submit);
             locked.ensure_run();
@@ -754,11 +754,18 @@ impl Monitor {
             if let Some(run) = &mut locked.input.run {
                 run.prompted = true;
             }
+            let cleared = locked.evidence.standing_verdict.take().is_some();
+            if cleared {
+                locked.resolve_soon();
+            }
             locked.run_prompted();
             locked.held_capture_answered_by_next_prompt();
-            (typed, locked.input.current_user_run())
+            (typed, locked.input.current_user_run(), cleared)
         };
-        self.mark_model_request_started(at).await;
+        if !self.mark_model_request_started(at).await && cleared {
+            let view = self.lock().view();
+            self.publish(view).await;
+        }
         if let Some(run) = credited {
             self.lock().arm_auto_settle_for_user_input(run);
         }

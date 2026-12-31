@@ -23,11 +23,7 @@ impl Daemon {
         false
     }
 
-    /// Marks a session of this machine whose terminal is gone as one that can start again.
     pub async fn lose_runtime(self: &Arc<Self>, session: &str, cause: Cause) {
-        if let Some(monitor) = self.session_monitor(session) {
-            monitor.keep_open_question().await;
-        }
         self.apply_state(session, Change::new(STATE_RECOVERABLE, cause))
             .await;
         self.mark_session_recoverable(session).await;

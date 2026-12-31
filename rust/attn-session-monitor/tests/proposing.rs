@@ -39,7 +39,7 @@ fn start(session: &str, conversation: &str, candidate: Arc<Monitor>) -> Start {
         conversation: conversation.into(),
         linked: false,
         candidate: Some(candidate),
-        saved: View::default(),
+        saved: Some(View::default()),
         fresh_cost: false,
         launch: Box::pin(async { Launch::default() }),
         policy: Policy::default(),

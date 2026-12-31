@@ -342,10 +342,80 @@ pub struct RuntimeCore {
     pub driver_path: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VerdictClaim {
+    Waiting,
+    Idle,
+    Parked,
+}
+
+impl VerdictClaim {
+    pub fn from_state(state: &str) -> Option<VerdictClaim> {
+        match state {
+            "waiting_input" => Some(VerdictClaim::Waiting),
+            "idle" => Some(VerdictClaim::Idle),
+            "parked" => Some(VerdictClaim::Parked),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StandingVerdict {
+    pub claim: VerdictClaim,
+    #[serde(with = "moment::required")]
+    pub observed_at: SystemTime,
+    #[serde(default, with = "moment", skip_serializing_if = "Option::is_none")]
+    pub reply_at: Moment,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub turn_applied: bool,
+    #[serde(default, with = "moment", skip_serializing_if = "Option::is_none")]
+    pub applied_at: Moment,
+}
+
+impl StandingVerdict {
+    pub fn record_applied(&mut self, at: Moment, overwrite: bool) {
+        self.turn_applied = true;
+        if overwrite || self.applied_at.is_none() {
+            self.applied_at = at;
+        }
+    }
+
+    pub fn preserve_waiting(
+        standing: &mut Option<StandingVerdict>,
+        state: &str,
+        state_since: Moment,
+        failure: &str,
+    ) -> bool {
+        if state != attn_protocol::go_values::STATE_WAITING_INPUT
+            || !failure.is_empty()
+            || standing
+                .as_ref()
+                .is_some_and(|v| v.claim == VerdictClaim::Waiting)
+        {
+            return false;
+        }
+        let Some(since) = state_since else {
+            return false;
+        };
+        *standing = Some(StandingVerdict {
+            claim: VerdictClaim::Waiting,
+            observed_at: since,
+            reply_at: None,
+            turn_applied: true,
+            applied_at: Some(since),
+        });
+        true
+    }
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RuntimeRecord {
     pub core: RuntimeCore,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub standing_verdict: Option<StandingVerdict>,
     #[serde(with = "moment", skip_serializing_if = "Option::is_none")]
     pub judged_through: Moment,
     #[serde(skip_serializing_if = "is_default")]
@@ -421,6 +491,13 @@ impl RuntimeRecord {
         golang::json(&reports).unwrap_or_default()
     }
 
+    pub fn encode_standing_verdict(&self) -> String {
+        match &self.standing_verdict {
+            Some(verdict) => serde_json::to_string(verdict).unwrap_or_default(),
+            None => String::new(),
+        }
+    }
+
     pub fn same_persisted(&self, other: &RuntimeRecord) -> bool {
         let (a, b) = (&self.core, &other.core);
         a.live == b.live
@@ -439,11 +516,59 @@ impl RuntimeRecord {
             && self.conversation.transcript_path == other.conversation.transcript_path
             && a.notification_stop == b.notification_stop
             && self.judged_through == other.judged_through
+            && self.standing_verdict == other.standing_verdict
             && a.failure == b.failure
             && a.pick_failure == b.pick_failure
             && self.encode_pull_requests() == other.encode_pull_requests()
             && self.encode_background() == other.encode_background()
     }
+}
+
+pub fn decode_standing_verdict(raw: &str) -> Option<StandingVerdict> {
+    if raw.is_empty() {
+        return None;
+    }
+    serde_json::from_str(raw).ok()
+}
+
+fn causal_mark(record: &RuntimeRecord) -> Option<SystemTime> {
+    let state_updated = (record.core.state != crate::sessionstate::STATE_RECOVERABLE)
+        .then_some(record.core.state_updated)
+        .flatten();
+    let verdict_at = record
+        .standing_verdict
+        .as_ref()
+        .map(|verdict| verdict.applied_at.unwrap_or(verdict.observed_at));
+    record
+        .core
+        .last_model_request_at
+        .max(record.judged_through)
+        .max(state_updated)
+        .max(verdict_at)
+}
+
+pub fn merge_revival_record(home: RuntimeRecord, local: RuntimeRecord) -> RuntimeRecord {
+    let local_newer = causal_mark(&local) > causal_mark(&home);
+    let (mut winner, other) = match local_newer {
+        true => (local, home),
+        false => (home, local),
+    };
+    if winner.conversation.native_id.is_empty() {
+        winner.conversation.native_id = other.conversation.native_id;
+    }
+    if winner.conversation.transcript_path.is_empty() {
+        winner.conversation.transcript_path = other.conversation.transcript_path;
+    }
+    if local_newer && winner.core.turn.opened_at == other.core.turn.opened_at {
+        if other.core.turn.settled_at > winner.core.turn.settled_at {
+            winner.core.turn.settled_at = other.core.turn.settled_at;
+            winner.core.turn.settled_by = other.core.turn.settled_by;
+        }
+        if other.core.turn.snoozed_until > winner.core.turn.snoozed_until {
+            winner.core.turn.snoozed_until = other.core.turn.snoozed_until;
+        }
+    }
+    winner
 }
 
 pub fn decode_stored_json<T: serde::de::DeserializeOwned + Default>(raw: &str) -> T {
@@ -507,5 +632,122 @@ mod tests {
         let old: RuntimeFactPayload = pre_upgrade.decode().unwrap();
         assert_eq!(old.settled_by, "agent");
         assert!(old.core.is_none());
+    }
+
+    fn t(secs: u64) -> SystemTime {
+        SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs)
+    }
+
+    fn waiting_verdict(observed: u64, reply: Option<u64>, applied: Option<u64>) -> StandingVerdict {
+        StandingVerdict {
+            claim: VerdictClaim::Waiting,
+            observed_at: t(observed),
+            reply_at: reply.map(t),
+            turn_applied: applied.is_some(),
+            applied_at: applied.map(t),
+        }
+    }
+
+    #[test]
+    fn standing_verdict_round_trips_and_affects_same_persisted() {
+        let verdict = waiting_verdict(100, Some(99), Some(101));
+        let a = RuntimeRecord {
+            standing_verdict: Some(verdict.clone()),
+            ..RuntimeRecord::default()
+        };
+        let encoded = a.encode_standing_verdict();
+        assert_eq!(decode_standing_verdict(&encoded), Some(verdict));
+        assert_eq!(decode_standing_verdict(""), None);
+        assert_eq!(decode_standing_verdict("not-json"), None);
+
+        let b = RuntimeRecord::default();
+        assert!(!a.same_persisted(&b));
+        assert!(a.same_persisted(&a.clone()));
+    }
+
+    #[test]
+    fn merge_revival_record_follows_causal_order_without_resurrecting_stale_verdicts() {
+        let home_waiting = RuntimeRecord {
+            core: RuntimeCore {
+                state: "recoverable".into(),
+                state_updated: Some(t(500)),
+                last_model_request_at: Some(t(100)),
+                turn: TurnStamps {
+                    opened_at: Some(t(101)),
+                    settled_at: Some(t(120)),
+                    settled_by: Some(Settler::User),
+                    ..TurnStamps::default()
+                },
+                ..RuntimeCore::default()
+            },
+            standing_verdict: Some(waiting_verdict(100, Some(99), Some(101))),
+            judged_through: Some(t(99)),
+            ..RuntimeRecord::default()
+        };
+
+        let merged_empty_local =
+            merge_revival_record(home_waiting.clone(), RuntimeRecord::default());
+        assert_eq!(
+            merged_empty_local.standing_verdict,
+            home_waiting.standing_verdict
+        );
+        assert_eq!(merged_empty_local.core.turn, home_waiting.core.turn);
+
+        let local_older = RuntimeRecord {
+            core: RuntimeCore {
+                state: "working".into(),
+                state_updated: Some(t(90)),
+                last_model_request_at: Some(t(80)),
+                ..RuntimeCore::default()
+            },
+            standing_verdict: None,
+            judged_through: Some(t(70)),
+            ..RuntimeRecord::default()
+        };
+        let home_wins = merge_revival_record(home_waiting.clone(), local_older);
+        assert_eq!(home_wins.standing_verdict, home_waiting.standing_verdict);
+        assert_eq!(home_wins.core.turn.settled_at, Some(t(120)));
+
+        let local_newer_offline_turn = RuntimeRecord {
+            core: RuntimeCore {
+                state: "working".into(),
+                state_updated: Some(t(200)),
+                last_model_request_at: Some(t(190)),
+                ..RuntimeCore::default()
+            },
+            standing_verdict: None,
+            judged_through: Some(t(99)),
+            ..RuntimeRecord::default()
+        };
+        let local_wins = merge_revival_record(home_waiting.clone(), local_newer_offline_turn);
+        assert_eq!(
+            local_wins.standing_verdict, None,
+            "recoverable home state_updated (500) must not beat newer local offline work (200), and stale home verdict must not be resurrected"
+        );
+        assert_eq!(local_wins.core.last_model_request_at, Some(t(190)));
+
+        let local_same_turn_unsettled = RuntimeRecord {
+            core: RuntimeCore {
+                state: "waiting_input".into(),
+                state_updated: Some(t(101)),
+                last_model_request_at: Some(t(100)),
+                turn: TurnStamps {
+                    opened_at: Some(t(101)),
+                    settled_at: None,
+                    ..TurnStamps::default()
+                },
+                ..RuntimeCore::default()
+            },
+            standing_verdict: Some(waiting_verdict(100, Some(99), Some(101))),
+            judged_through: Some(t(99)),
+            ..RuntimeRecord::default()
+        };
+        let tie_keeps_home_settle =
+            merge_revival_record(home_waiting.clone(), local_same_turn_unsettled);
+        assert_eq!(tie_keeps_home_settle.core.turn.settled_at, Some(t(120)));
+        assert_eq!(
+            tie_keeps_home_settle.core.turn.settled_by,
+            Some(Settler::User)
+        );
     }
 }

@@ -37,7 +37,17 @@ impl Daemon {
         self: &Arc<Self>,
         session: &str,
     ) -> Option<Arc<Monitor>> {
-        self.start_session_monitor_from(session, "", None).await
+        self.start_session_monitor_from(session, "", None, None)
+            .await
+    }
+
+    pub(crate) async fn start_session_monitor_with_record(
+        self: &Arc<Self>,
+        session: &str,
+        launch: Launch,
+    ) -> Option<Arc<Monitor>> {
+        self.start_session_monitor_from(session, "", None, Some(&launch))
+            .await
     }
 
     pub(crate) async fn start_session_monitor_seeded(
@@ -57,6 +67,7 @@ impl Daemon {
         session: &str,
         previous: &str,
         candidate: Option<&Arc<Monitor>>,
+        seed: Option<&Launch>,
     ) -> Option<Arc<Monitor>> {
         loop {
             if !self.session_host(session).await.is_empty() {
@@ -82,6 +93,7 @@ impl Daemon {
                 session,
                 previous,
                 candidate,
+                seed,
                 terminal,
                 linked,
             };
@@ -95,7 +107,10 @@ impl Daemon {
     /// None when the session got another monitor meanwhile.
     async fn start_monitor(self: &Arc<Self>, starting: &Starting<'_>) -> Option<Arc<Monitor>> {
         let Starting {
-            session, candidate, ..
+            session,
+            candidate,
+            seed,
+            ..
         } = *starting;
         let index = &self.monitors.index;
         let registry = self.monitor_registry();
@@ -111,9 +126,9 @@ impl Daemon {
         if let Some(bound) = &bound {
             bound.stop().await;
         }
-        let stored = match candidate {
-            Some(_) => self.stored_runtime_view(session).await,
-            None => None,
+        let stored = match candidate.is_some() || seed.is_some() {
+            true => self.stored_runtime_view(session).await,
+            false => None,
         };
         pausepoint::at(pausepoints::MONITOR_START_BINDING).await;
         let released = Arc::new(Mutex::new(Vec::new()));
@@ -131,8 +146,10 @@ impl Daemon {
             let links = Arc::new(self.recorded_links(session).await);
             let copied = self.copied_session(session).await;
             let mut start = self.monitor_start(starting).await;
-            start.saved = stored.clone().unwrap_or_default();
-            let applied = candidate.map(|_| start.saved.clone());
+            start.saved = stored
+                .clone()
+                .or_else(|| candidate.map(|_| View::default()));
+            let applied = candidate.map(|_| stored.unwrap_or_default());
             let (index, released) = (index.clone(), released.clone());
             let (id, previous) = (session.to_string(), starting.previous.to_string());
             start.on_start = Some(Box::new(move |monitor: &Arc<Monitor>, initial: View| {
@@ -155,7 +172,10 @@ impl Daemon {
 
     async fn monitor_start(self: &Arc<Self>, starting: &Starting<'_>) -> Start {
         let Starting {
-            session, candidate, ..
+            session,
+            candidate,
+            seed,
+            ..
         } = *starting;
         let goes_on = match (candidate, &starting.before) {
             (Some(candidate), Some(before)) => Arc::ptr_eq(candidate, before),
@@ -163,15 +183,19 @@ impl Daemon {
         };
         let sources = self.monitor_policy_sources().await;
         let (d, id) = (self.clone(), session.to_string());
+        let launch: attn_rt::BoxFuture<Launch> = match seed.cloned() {
+            Some(seed) => Box::pin(async move { seed }),
+            None => Box::pin(async move { d.monitor_launch(&id).await }),
+        };
         Start {
             session: session.into(),
             terminal: starting.terminal.clone(),
             conversation: starting.conversation.clone(),
             linked: starting.linked,
             candidate: candidate.cloned(),
-            saved: View::default(),
+            saved: None,
             fresh_cost: candidate.is_some() && !goes_on,
-            launch: Box::pin(async move { d.monitor_launch(&id).await }),
+            launch,
             policy: self.monitor_policy_from(&sources, session).await,
             on_start: None,
         }
@@ -322,6 +346,7 @@ struct Starting<'a> {
     previous: &'a str,
     before: Option<Arc<Monitor>>,
     candidate: Option<&'a Arc<Monitor>>,
+    seed: Option<&'a Launch>,
     terminal: String,
     conversation: String,
     linked: bool,

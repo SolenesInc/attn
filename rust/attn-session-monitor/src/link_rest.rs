@@ -1,7 +1,5 @@
 use std::sync::Arc;
 
-use attn_harness::sessionstate::{Claim, Observation, Source};
-
 use crate::evidence::record_agent_stopped;
 use crate::registry::{Locked, Monitor};
 use crate::state::LinkTurn;
@@ -29,12 +27,8 @@ impl Monitor {
                     record_agent_stopped(e);
                     e.conversation.turn_ever_opened = true;
                     e.conversation.last_harness_event = None;
-                    e.conversation.last_classifier = Some(Observation {
-                        source: Source::HarnessEvent,
-                        claim: Claim::Parked,
-                        detail: String::new(),
-                        observed_at: at,
-                    });
+                    e.conversation.standing_verdict = None;
+                    e.conversation.link_parked_at = Some(at);
                     e.terminal.last_busy_at = locked.state.since;
                     e.conversation.prompt_idle_at = Some(at);
                     e.conversation.background_work = true;
@@ -45,6 +39,7 @@ impl Monitor {
                 } else if locked.link_rests {
                     e.conversation.background_work = false;
                     e.conversation.background_ended_at = Some(at);
+                    e.conversation.link_parked_at = None;
                 }
             },
         );

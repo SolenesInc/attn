@@ -114,7 +114,7 @@ pub async fn session_in(
         conversation: conversation.into(),
         linked: false,
         candidate: None,
-        saved: View::default(),
+        saved: None,
         fresh_cost: false,
         launch: Box::pin(async move { launch }),
         policy,

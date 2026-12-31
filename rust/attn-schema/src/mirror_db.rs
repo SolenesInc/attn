@@ -10,7 +10,7 @@ use rusqlite::Connection;
 use crate::Log;
 use crate::error::{Context, Error, Result, rename_error};
 use crate::machine_db::{self, AuxMigration, connect_aux, copy_table_rows, run_migrations};
-use crate::migrations::Body;
+use crate::migrations::{Body, backfill_standing_verdicts};
 use crate::sqlite::{self, begin, in_memory};
 use crate::{scan, schema_image, storage_split};
 
@@ -330,12 +330,18 @@ fn build_and_move(
 }
 
 fn carry_rows(previous: &Connection, rebuilt: &Connection) -> Result<()> {
+    let had_standing_verdict =
+        sqlite::column_exists(previous, "session_runtime", "standing_verdict")?;
     let tx = begin(rebuilt)?;
     copy_table_rows(previous, &tx, "mirror_meta", "mirror_meta", "")
         .context(|| "carry mirror_meta".to_string())?;
     for spec in TABLES.iter().rev() {
         copy_table_rows(previous, &tx, spec.name, spec.name, "")
             .context(|| format!("carry {}", spec.name))?;
+    }
+    if !had_standing_verdict {
+        backfill_standing_verdicts(&tx)
+            .context(|| "backfill mirror standing_verdict".to_string())?;
     }
     Ok(tx.commit()?)
 }
@@ -384,9 +390,14 @@ pub(crate) fn export_from_legacy(home: &Connection, mirror: &Connection) -> Resu
         )
         .context(|| "export mirror meta".to_string())?;
     }
+    let had_standing_verdict = sqlite::column_exists(home, "session_runtime", "standing_verdict")?;
     for spec in TABLES.iter().rev() {
         copy_table_rows(home, &tx, spec.name, spec.name, spec.legacy_filter)
             .context(|| format!("export mirror {}", spec.name))?;
+    }
+    if !had_standing_verdict {
+        backfill_standing_verdicts(&tx)
+            .context(|| "backfill exported mirror standing_verdict".to_string())?;
     }
     Ok(tx.commit()?)
 }

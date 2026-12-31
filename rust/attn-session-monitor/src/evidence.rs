@@ -21,7 +21,7 @@ use crate::state::{Cause, Change};
 use crate::trace::STATE_SOURCE_RESOLVER;
 use crate::unseen_run::resolver_change;
 use crate::view::StateView;
-use attn_harness::runtime::Exit;
+use attn_harness::runtime::{Exit, StandingVerdict, VerdictClaim};
 
 const COMPACTION_TRIGGER_AUTO: &str = "auto";
 
@@ -176,15 +176,26 @@ impl Monitor {
 
     pub async fn restart(self: &Arc<Self>, launch: Launch, fresh: Evidence) {
         self.begin(launch).await;
-        self.update_evidence(|_| false, |e| *e = fresh).await;
+        self.update_evidence(
+            |_| false,
+            |e| {
+                let standing = e.conversation.standing_verdict.clone();
+                *e = fresh;
+                if e.conversation.standing_verdict.is_none() {
+                    e.conversation.standing_verdict = standing;
+                }
+            },
+        )
+        .await;
     }
 
     pub async fn begin(self: &Arc<Self>, launch: Launch) {
         let view = {
             let mut locked = self.lock();
-            locked.directory = launch.directory;
             let run_record = launch.record.run_record();
-            let core = launch.record.core;
+            let record = launch.record;
+            let core = record.core;
+            locked.directory = launch.directory;
             locked.branch = core.branch;
             locked.started_at = launch.started_at;
             locked.state = StateView {
@@ -210,9 +221,12 @@ impl Monitor {
             if launch.cost.initialized {
                 locked.load_cost(launch.cost);
             }
+            locked.evidence.standing_verdict = record.standing_verdict;
+            locked.evidence.link_parked_at = None;
             locked.first_report_at = None;
             locked.reason.clear();
             locked.dwell = None;
+            locked.resolve_soon();
             locked.view()
         };
         self.publish(view).await;
@@ -402,24 +416,6 @@ impl Monitor {
         .await;
     }
 
-    /// Keeps the question that the session waits on for the agent that resumes its conversation.
-    pub async fn keep_open_question(self: &Arc<Self>) {
-        self.change_evidence(
-            |_, locked| locked.state.state != STATE_WAITING_INPUT,
-            |e, locked| {
-                let since = locked.state.since;
-                e.conversation.last_classifier =
-                    since.and_then(|since| classifier_verdict(STATE_WAITING_INPUT, since));
-            },
-        )
-        .await;
-    }
-
-    /// The verdict on the last reply of the conversation, which an agent that resumes it comes back to.
-    pub fn standing_verdict(self: &Arc<Self>) -> Option<Observation> {
-        self.lock().evidence.last_classifier.clone()
-    }
-
     pub async fn record_exit_published(self: &Arc<Self>, exit: &Exit) {
         let at = self.registry.host.clock().wall();
         self.change_evidence(
@@ -451,7 +447,7 @@ impl Monitor {
     pub(crate) async fn conclude_classification(
         self: &Arc<Self>,
         started: SystemTime,
-        verdict: Option<Observation>,
+        verdict: Option<StandingVerdict>,
         judged_through: Option<SystemTime>,
     ) {
         if self.current() {
@@ -461,12 +457,13 @@ impl Monitor {
         self.move_evidence(at, |e, locked| {
             let conversation = &mut e.conversation;
             let later = |at: Option<SystemTime>| at.is_some_and(|at| at > started);
-            let standing = conversation.last_classifier.as_ref();
+            let standing = conversation.standing_verdict.as_ref();
             if verdict.is_some()
                 && !later(standing.map(|standing| standing.observed_at))
                 && !later(conversation.turn_since)
+                && !later(e.terminal.last_busy_at)
             {
-                conversation.last_classifier = verdict;
+                conversation.standing_verdict = verdict;
             }
             locked.judged.observe(judged_through);
             if !later(conversation.classifying_since) {
@@ -493,6 +490,14 @@ impl Monitor {
         let resolver_owns = owned && !link_owns;
         let Some(state) = resolution.state else {
             self.trace_resolution_skip(&resolution, resolution.reason.as_str());
+            let view = {
+                let mut locked = self.lock();
+                (locked.saved.view.record.standing_verdict != locked.evidence.standing_verdict)
+                    .then(|| locked.view())
+            };
+            if let Some(view) = view {
+                self.publish(view).await;
+            }
             return resolver_owns;
         };
         if resolution.reason == Reason::NoEvidence {
@@ -516,8 +521,18 @@ impl Monitor {
                 locked.dwell = None;
                 let reasoned = locked.reason != resolution.reason.as_str() && owned;
                 locked.reason = resolution.reason.as_str().into();
+                let state_since = locked.state.since;
+                if owned
+                    && resolution.reason == Reason::ClassifierVerdict
+                    && let Some(verdict) = locked.evidence.standing_verdict.as_mut()
+                    && !verdict.turn_applied
+                {
+                    verdict.record_applied(state_since, false);
+                }
                 let judged = locked.judged.apply(judged_through);
-                (reasoned || judged).then(|| locked.view())
+                let verdict_dirty =
+                    locked.saved.view.record.standing_verdict != locked.evidence.standing_verdict;
+                (reasoned || judged || verdict_dirty).then(|| locked.view())
             };
             if let Some(view) = view {
                 self.publish(view).await;
@@ -558,7 +573,8 @@ impl Locked<'_> {
         e.turn_ever_opened = true;
         let owed = std::mem::take(&mut e.initial_prompt_owed);
         self.initial_prompt_taken(owed);
-        e.last_classifier = None;
+        e.standing_verdict = None;
+        e.link_parked_at = None;
         e.last_harness_event.take_if(|event| {
             let ended = [
                 Claim::ApprovalPending,
@@ -583,12 +599,22 @@ impl Locked<'_> {
         if runs || self.background_tasks.is_empty() || self.policy.chief_of_staff {
             return;
         }
+        if self.evidence.standing_verdict.is_some() {
+            self.evidence.background_work = true;
+            return;
+        }
         let verdict = match self.state.state.as_str() {
             STATE_WORKING => VERDICT_PARKED,
             settled => settled,
         };
-        self.evidence.last_classifier = judged.and_then(|at| classifier_verdict(verdict, at));
-        self.evidence.background_work = self.evidence.last_classifier.is_some();
+        self.evidence.standing_verdict = judged.and_then(|at| {
+            standing_verdict(verdict, at, Some(at)).map(|mut v| {
+                v.turn_applied = true;
+                v.applied_at = self.state.since;
+                v
+            })
+        });
+        self.evidence.background_work = self.evidence.standing_verdict.is_some();
     }
 
     /// The harness has read the prompt that the session was launched with, if it was owed one.
@@ -677,7 +703,7 @@ fn holds_pty_evidence(e: &Evidence, obs: &pty::Observation) -> bool {
 }
 
 fn read_before_verdict(e: &Evidence, at: SystemTime) -> bool {
-    let verdict = e.conversation.last_classifier.as_ref();
+    let verdict = e.conversation.standing_verdict.as_ref();
     verdict.is_some_and(|verdict| at <= verdict.observed_at)
 }
 
@@ -725,6 +751,7 @@ fn record_program_status(e: &mut Evidence, obs: &pty::Observation, source: Sourc
         if read_before_verdict(e, obs.at) {
             return;
         }
+        e.conversation.standing_verdict = None;
     }
     e.terminal.heartbeat = None;
     match status {
@@ -791,15 +818,19 @@ fn stopped_at_its_prompt(e: &Evidence) -> bool {
         || conversation.pending_cron
 }
 
-/// None for a state that no verdict names.
-pub fn classifier_verdict(state: &str, at: SystemTime) -> Option<Observation> {
-    let claim = match state {
-        STATE_WAITING_INPUT => Claim::NeedsInput,
-        STATE_IDLE => Claim::Idle,
-        VERDICT_PARKED => Claim::Parked,
-        _ => return None,
-    };
-    observed(Source::Classifier, claim, "", at)
+pub(crate) fn standing_verdict(
+    state: &str,
+    started: SystemTime,
+    reply_at: Option<SystemTime>,
+) -> Option<StandingVerdict> {
+    let claim = VerdictClaim::from_state(state)?;
+    Some(StandingVerdict {
+        claim,
+        observed_at: started,
+        reply_at,
+        turn_applied: false,
+        applied_at: None,
+    })
 }
 
 pub(crate) fn resolution_detail(resolution: &Resolution) -> String {

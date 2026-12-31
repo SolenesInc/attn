@@ -2,6 +2,7 @@
 
 use std::time::{Duration, SystemTime};
 
+use attn_harness::runtime::{StandingVerdict, VerdictClaim};
 use attn_harness::sessionstate::{
     Claim, ConversationEvidence, Observation, Policy, Reason, Resolution, Source, TerminalEvidence,
     resolve,
@@ -45,6 +46,16 @@ fn seen(source: Source, claim: Claim, age: Duration) -> Option<Observation> {
         claim,
         detail: String::new(),
         observed_at: now() - age,
+    })
+}
+
+fn verdict(claim: VerdictClaim, age: Duration) -> Option<StandingVerdict> {
+    Some(StandingVerdict {
+        claim,
+        observed_at: now() - age,
+        reply_at: None,
+        turn_applied: false,
+        applied_at: None,
     })
 }
 
@@ -107,7 +118,7 @@ fn evidence_resolves_as_gos_table_says() {
             },
             conversation: ConversationEvidence {
                 turn_open: true,
-                last_classifier: seen(Source::Classifier, Claim::NeedsInput, s(2)),
+                standing_verdict: verdict(VerdictClaim::Waiting, s(2)),
                 ..ConversationEvidence::default()
             },
             state: Some(STATE_WAITING_INPUT),
@@ -180,7 +191,7 @@ fn evidence_resolves_as_gos_table_says() {
             conversation: ConversationEvidence {
                 turn_open: true,
                 prompt_idle_at: ago(s(30)),
-                last_classifier: seen(Source::Classifier, Claim::NeedsInput, s(25)),
+                standing_verdict: verdict(VerdictClaim::Waiting, s(25)),
                 ..ConversationEvidence::default()
             },
             state: Some(STATE_WAITING_INPUT),
@@ -305,7 +316,7 @@ fn evidence_resolves_as_gos_table_says() {
             },
             conversation: ConversationEvidence {
                 turn_ever_opened: true,
-                last_classifier: seen(Source::Classifier, Claim::NeedsInput, s(20)),
+                standing_verdict: verdict(VerdictClaim::Waiting, s(20)),
                 classifying_since: ago(s(2)),
                 ..ConversationEvidence::default()
             },
@@ -344,7 +355,7 @@ fn evidence_resolves_as_gos_table_says() {
             conversation: ConversationEvidence {
                 turn_ever_opened: true,
                 last_harness_event: seen(Source::HarnessEvent, Claim::ApprovalPending, s(30)),
-                last_classifier: seen(Source::Classifier, Claim::Idle, s(2)),
+                standing_verdict: verdict(VerdictClaim::Idle, s(2)),
                 ..ConversationEvidence::default()
             },
             state: Some(STATE_IDLE),
@@ -423,7 +434,7 @@ fn evidence_resolves_as_gos_table_says() {
             terminal: TerminalEvidence::default(),
             conversation: ConversationEvidence {
                 pending_cron: true,
-                last_classifier: seen(Source::Classifier, Claim::Idle, s(1)),
+                standing_verdict: verdict(VerdictClaim::Idle, s(1)),
                 ..ConversationEvidence::default()
             },
             state: Some(STATE_IDLE),
@@ -462,7 +473,7 @@ fn evidence_resolves_as_gos_table_says() {
             terminal: TerminalEvidence::default(),
             conversation: ConversationEvidence {
                 background_work: true,
-                last_classifier: seen(Source::Classifier, Claim::Idle, s(1)),
+                standing_verdict: verdict(VerdictClaim::Idle, s(1)),
                 ..ConversationEvidence::default()
             },
             state: Some(STATE_IDLE),
@@ -477,7 +488,7 @@ fn evidence_resolves_as_gos_table_says() {
             conversation: ConversationEvidence {
                 background_work: true,
                 turn_ever_opened: true,
-                last_classifier: seen(Source::Classifier, Claim::Parked, mins(2)),
+                standing_verdict: verdict(VerdictClaim::Parked, mins(2)),
                 ..ConversationEvidence::default()
             },
             state: Some(STATE_WORKING),
@@ -493,7 +504,7 @@ fn evidence_resolves_as_gos_table_says() {
             conversation: ConversationEvidence {
                 background_work: true,
                 turn_ever_opened: true,
-                last_classifier: seen(Source::Classifier, Claim::Parked, mins(31)),
+                standing_verdict: verdict(VerdictClaim::Parked, mins(31)),
                 prompt_idle_at: ago(mins(30)),
                 ..ConversationEvidence::default()
             },
@@ -509,7 +520,7 @@ fn evidence_resolves_as_gos_table_says() {
             conversation: ConversationEvidence {
                 background_work: true,
                 turn_ever_opened: true,
-                last_classifier: seen(Source::Classifier, Claim::Parked, mins(31)),
+                standing_verdict: verdict(VerdictClaim::Parked, mins(31)),
                 ..ConversationEvidence::default()
             },
             state: Some(STATE_UNKNOWN),
@@ -526,7 +537,7 @@ fn evidence_resolves_as_gos_table_says() {
             conversation: ConversationEvidence {
                 background_work: true,
                 turn_ever_opened: true,
-                last_classifier: seen(Source::Classifier, Claim::Parked, mins(2)),
+                standing_verdict: verdict(VerdictClaim::Parked, mins(2)),
                 ..ConversationEvidence::default()
             },
             state: Some(STATE_WORKING),
@@ -542,7 +553,7 @@ fn evidence_resolves_as_gos_table_says() {
             conversation: ConversationEvidence {
                 background_work: true,
                 turn_ever_opened: true,
-                last_classifier: seen(Source::Classifier, Claim::Idle, mins(2)),
+                standing_verdict: verdict(VerdictClaim::Idle, mins(2)),
                 ..ConversationEvidence::default()
             },
             state: Some(STATE_IDLE),
@@ -559,7 +570,7 @@ fn evidence_resolves_as_gos_table_says() {
             conversation: ConversationEvidence {
                 background_work: true,
                 turn_ever_opened: true,
-                last_classifier: seen(Source::Classifier, Claim::Parked, mins(31)),
+                standing_verdict: verdict(VerdictClaim::Parked, mins(31)),
                 ..ConversationEvidence::default()
             },
             state: Some(STATE_IDLE),
@@ -575,7 +586,7 @@ fn evidence_resolves_as_gos_table_says() {
             conversation: ConversationEvidence {
                 background_work: true,
                 turn_ever_opened: true,
-                last_classifier: seen(Source::Classifier, Claim::Parked, mins(2)),
+                standing_verdict: verdict(VerdictClaim::Parked, mins(2)),
                 ..ConversationEvidence::default()
             },
             state: Some(STATE_WORKING),
@@ -606,7 +617,7 @@ fn evidence_resolves_as_gos_table_says() {
             conversation: ConversationEvidence {
                 background_work: true,
                 turn_ever_opened: true,
-                last_classifier: seen(Source::Classifier, Claim::Parked, s(30)),
+                standing_verdict: verdict(VerdictClaim::Parked, s(30)),
                 ..ConversationEvidence::default()
             },
             state: Some(STATE_WORKING),
@@ -617,7 +628,7 @@ fn evidence_resolves_as_gos_table_says() {
             terminal: TerminalEvidence::default(),
             conversation: ConversationEvidence {
                 background_work: true,
-                last_classifier: seen(Source::Classifier, Claim::NeedsInput, s(1)),
+                standing_verdict: verdict(VerdictClaim::Waiting, s(1)),
                 ..ConversationEvidence::default()
             },
             state: Some(STATE_WAITING_INPUT),
@@ -659,7 +670,7 @@ fn evidence_resolves_as_gos_table_says() {
                 ..TerminalEvidence::default()
             },
             conversation: ConversationEvidence {
-                last_classifier: seen(Source::Classifier, Claim::NeedsInput, s(1)),
+                standing_verdict: verdict(VerdictClaim::Waiting, s(1)),
                 ..ConversationEvidence::default()
             },
             state: Some(STATE_WAITING_INPUT),
@@ -704,7 +715,7 @@ fn evidence_resolves_as_gos_table_says() {
             conversation: ConversationEvidence {
                 turn_ever_opened: true,
                 last_harness_event: seen(Source::HarnessEvent, Claim::NeedsInput, s(10)),
-                last_classifier: seen(Source::Classifier, Claim::Idle, s(1)),
+                standing_verdict: verdict(VerdictClaim::Idle, s(1)),
                 ..ConversationEvidence::default()
             },
             state: Some(STATE_IDLE),
@@ -714,7 +725,7 @@ fn evidence_resolves_as_gos_table_says() {
             name: "the classifier settles a finished turn to idle",
             terminal: TerminalEvidence::default(),
             conversation: ConversationEvidence {
-                last_classifier: seen(Source::Classifier, Claim::Idle, s(1)),
+                standing_verdict: verdict(VerdictClaim::Idle, s(1)),
                 ..ConversationEvidence::default()
             },
             state: Some(STATE_IDLE),
@@ -724,7 +735,7 @@ fn evidence_resolves_as_gos_table_says() {
             name: "the classifier settles a question to waiting_input",
             terminal: TerminalEvidence::default(),
             conversation: ConversationEvidence {
-                last_classifier: seen(Source::Classifier, Claim::NeedsInput, s(1)),
+                standing_verdict: verdict(VerdictClaim::Waiting, s(1)),
                 ..ConversationEvidence::default()
             },
             state: Some(STATE_WAITING_INPUT),
@@ -952,7 +963,7 @@ fn a_stronger_clause_wins_over_a_weaker_one() {
                 ..TerminalEvidence::default()
             },
             conversation: ConversationEvidence {
-                last_classifier: seen(Source::Classifier, Claim::NeedsInput, s(1)),
+                standing_verdict: verdict(VerdictClaim::Waiting, s(1)),
                 pending_cron: true,
                 turn_ever_opened: true,
                 ..ConversationEvidence::default()
@@ -968,7 +979,7 @@ fn a_stronger_clause_wins_over_a_weaker_one() {
             },
             conversation: ConversationEvidence {
                 last_harness_event: seen(Source::HarnessEvent, Claim::NeedsInput, s(1)),
-                last_classifier: seen(Source::Classifier, Claim::Idle, s(1)),
+                standing_verdict: verdict(VerdictClaim::Idle, s(1)),
                 turn_ever_opened: true,
                 ..ConversationEvidence::default()
             },
@@ -984,7 +995,7 @@ fn a_stronger_clause_wins_over_a_weaker_one() {
             },
             conversation: ConversationEvidence {
                 background_work: true,
-                last_classifier: seen(Source::Classifier, Claim::Parked, s(55)),
+                standing_verdict: verdict(VerdictClaim::Parked, s(55)),
                 prompt_idle_at: ago(s(1)),
                 ..ConversationEvidence::default()
             },

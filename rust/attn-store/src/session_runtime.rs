@@ -4,7 +4,8 @@ use std::time::SystemTime;
 
 use attn_harness::runtime::{
     Background, BranchInfo, ConversationObservation, Exit, PullRequest, RunRecordExtra,
-    RuntimeCore, RuntimeRecord, SavedFileReports, TurnStamps, decode_stored_json,
+    RuntimeCore, RuntimeRecord, SavedFileReports, TurnStamps, decode_standing_verdict,
+    decode_stored_json,
 };
 use attn_machine::jobs::NewJob;
 use attn_protocol::SessionID;
@@ -70,8 +71,8 @@ pub struct LoadedRuntime {
 const UPSERT_SESSION_RUNTIME: &str = "INSERT INTO session_runtime (session_id, state, state_since, state_updated_at,
 	turn_opened_at, turn_settled_at, turn_snoozed_until, turn_agent_at, turn_requested_at, turn_capture_at, last_model_request_at,
 	agent_driver_plugin_name, agent_driver_run_id, agent_driver_report_seq, agent_metadata, agent_driver_transcript_path, agent_driver_route,
-	branch, is_worktree, main_repo, repository, repository_origin, harness_title, last_seen, pull_requests, conversation_native_id, conversation_transcript_path, agent, live, background, notification_stop, judged_through, failure, pick_failure)
-	SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, agent, ?, ?, ?, ?, ?, ?
+	branch, is_worktree, main_repo, repository, repository_origin, harness_title, last_seen, pull_requests, conversation_native_id, conversation_transcript_path, agent, live, background, notification_stop, judged_through, standing_verdict, failure, pick_failure)
+	SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, agent, ?, ?, ?, ?, ?, ?, ?
 	FROM sessions
 	WHERE id = ? AND closed_at = ''
 	ON CONFLICT (session_id) DO UPDATE SET state = excluded.state, state_since = excluded.state_since, state_updated_at = excluded.state_updated_at,
@@ -85,7 +86,8 @@ const UPSERT_SESSION_RUNTIME: &str = "INSERT INTO session_runtime (session_id, s
 	pull_requests = excluded.pull_requests, agent = excluded.agent, live = excluded.live,
 	conversation_native_id = excluded.conversation_native_id, conversation_transcript_path = excluded.conversation_transcript_path,
 	background = excluded.background, notification_stop = excluded.notification_stop,
-	judged_through = excluded.judged_through, failure = excluded.failure, pick_failure = excluded.pick_failure";
+	judged_through = excluded.judged_through, standing_verdict = excluded.standing_verdict,
+	failure = excluded.failure, pick_failure = excluded.pick_failure";
 
 const LOAD_RUNTIME: &str = "SELECT
 	(s.id IS NOT NULL), (r.session_id IS NOT NULL),
@@ -104,7 +106,7 @@ const LOAD_RUNTIME: &str = "SELECT
 	COALESCE(r.pending_conversations, ''), COALESCE(r.pull_requests, ''), COALESCE(r.file_reports, ''),
 	COALESCE(r.conversation_native_id, ''), COALESCE(r.conversation_transcript_path, ''),
 	COALESCE(r.background, ''), COALESCE(r.notification_stop, 0), COALESCE(r.judged_through, ''),
-	COALESCE(r.failure, ''), COALESCE(r.pick_failure, '')
+	COALESCE(r.failure, ''), COALESCE(r.pick_failure, ''), COALESCE(r.standing_verdict, '')
 	FROM (SELECT ?1 AS id) q
 	LEFT JOIN sessions s ON s.id = q.id AND s.closed_at = ''
 	LEFT JOIN session_runtime r ON r.session_id = q.id
@@ -119,6 +121,7 @@ fn upsert_runtime(tx: &Connection, id: &str, record: &RuntimeRecord) -> Result<u
     let (turn, branch) = (&core.turn, &core.branch);
     let pull_requests = record.encode_pull_requests();
     let background = record.encode_background();
+    let standing_verdict = record.encode_standing_verdict();
     Ok(tx.exec(
         UPSERT_SESSION_RUNTIME,
         params![
@@ -153,6 +156,7 @@ fn upsert_runtime(tx: &Connection, id: &str, record: &RuntimeRecord) -> Result<u
             background,
             core.notification_stop,
             turn_stamp(record.judged_through),
+            standing_verdict,
             core.failure,
             core.pick_failure,
             id,
@@ -251,6 +255,7 @@ fn read_loaded_runtime(
     };
     let record = RuntimeRecord {
         core,
+        standing_verdict: decode_standing_verdict(&text(46)?),
         judged_through: time(43)?,
         conversation: ConversationObservation {
             native_id: text(39)?,

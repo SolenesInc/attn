@@ -605,6 +605,21 @@ impl World {
         self.agents.launched(&self.terminal(session))
     }
 
+    pub fn launched_in(&self, terminal: &str) -> Run {
+        self.agents.launched(terminal)
+    }
+
+    pub fn set_codex_folder_trust(&self, dir: &Path, level: &str) {
+        let codex_home = self.data().join("toolhome/.codex");
+        fs::create_dir_all(&codex_home).unwrap();
+        let entry = format!(
+            "[projects.{}]\ntrust_level = {}\n",
+            serde_json::to_string(&dir.to_string_lossy()).unwrap(),
+            serde_json::to_string(level).unwrap(),
+        );
+        fs::write(codex_home.join("config.toml"), entry).unwrap();
+    }
+
     /// The next start of a stand-in agent in any terminal, for a session that no tile shows.
     pub fn next_launched(&self) -> Run {
         self.agents.next_launched()
@@ -727,6 +742,10 @@ impl World {
     /// The daemon's clock reading.
     pub fn now(&self) -> Timestamp {
         self.clock.now(self.pid())
+    }
+
+    pub fn wall(&self) -> Timestamp {
+        self.clock.wall()
     }
 
     /// Moves the daemon's clock once the daemon has settled, and returns once it has again.

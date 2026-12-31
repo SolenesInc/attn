@@ -422,7 +422,7 @@ pub struct Start {
     pub conversation: String,
     pub linked: bool,
     pub candidate: Option<Arc<Monitor>>,
-    pub saved: View,
+    pub saved: Option<View>,
     pub fresh_cost: bool,
     /// Awaited only for a monitor that has not read its launch.
     pub launch: attn_rt::BoxFuture<Launch>,
@@ -568,12 +568,9 @@ impl Registry {
             }
         }
         let initial = locked.snapshot();
-        if start.candidate.is_none() {
-            locked.saved.view = initial.clone();
-            locked.saved.force = false;
-        } else {
-            locked.saved.view = start.saved;
-            locked.saved.force = true;
+        locked.saved.view = start.saved.unwrap_or_else(|| initial.clone());
+        locked.saved.force = start.candidate.is_some();
+        if start.candidate.is_some() {
             locked.applied_revision = 0;
         }
         if let Some(on_start) = start.on_start {
@@ -757,6 +754,8 @@ impl Locked<'_> {
             .extend(pending.map(PendingConversation::stored));
         let now = self.wall();
         self.judged = JudgedReplies::through(record.judged_through, Some(now));
+        self.evidence.standing_verdict = record.standing_verdict;
+        self.evidence.link_parked_at = None;
         self.pull_requests = record.pull_requests;
         self.sent_files = record.sent_files;
         self.edited_files = record.edited_files;

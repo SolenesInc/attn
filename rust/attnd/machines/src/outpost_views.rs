@@ -8,6 +8,7 @@ use std::time::Duration;
 use attn_foundation::crashpoint;
 use attn_harness::attention;
 use attn_harness::harness::chat_anchor;
+use attn_harness::runtime::StandingVerdict;
 use attn_harness::sessionstate::STATE_RECOVERABLE;
 use attn_links::bridge::Conn;
 use attn_machine::jobs::{BACKOFF_BASE, BACKOFF_CAP};
@@ -194,10 +195,12 @@ impl Daemon {
                 continue;
             };
             let terminal = &view.key.terminal;
-            if !live.contains(terminal)
-                && *terminal != chat_anchor(&id)
-                && view.record.exit.is_none()
-            {
+            let shown = self.terminals.of(&id);
+            let running = match shown.is_empty() {
+                true => live.contains(terminal),
+                false => shown.iter().any(|shown| live.contains(shown)),
+            };
+            if !running && *terminal != chat_anchor(&id) && view.record.exit.is_none() {
                 continue;
             }
             let previous = acknowledged.get(&id).unwrap_or(&nothing_sent);
@@ -247,6 +250,12 @@ impl Daemon {
         }
         let mut view = self.runtime_view(id).await;
         let now = Some(self.clock.wall());
+        StandingVerdict::preserve_waiting(
+            &mut view.record.standing_verdict,
+            &view.record.core.state,
+            view.record.core.state_since,
+            &view.record.core.failure,
+        );
         let core = &mut view.record.core;
         core.state = STATE_RECOVERABLE.into();
         core.state_since = now;

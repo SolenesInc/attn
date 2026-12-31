@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use attn_harness::harness::{Kind, Signals, StateAuthority};
+use attn_harness::runtime::VerdictClaim;
 use attn_harness::sessionstate::{Claim, Observation, Source};
 use attn_protocol::Session;
 use attn_protocol::go_values::{
@@ -11,8 +12,7 @@ use attn_protocol::go_values::{
 };
 use attn_rt::golang;
 use attn_session_monitor::{
-    Cause, Change, Evidence, RESOLVER_OWNED_STATES, classifier_verdict, program_status_claim,
-    pty_evidence,
+    Cause, Change, Evidence, RESOLVER_OWNED_STATES, program_status_claim, pty_evidence,
 };
 use attn_terminals::pty;
 use attn_terminals::ptybackend::SessionInfo;
@@ -67,8 +67,6 @@ fn record_claims(signal: &pty::Observation, wait: Claim) -> bool {
         )
 }
 
-/// The question that the session was left with, unless its terminal says something newer. A question in the agent's last
-/// reply is still open once the terminal is at rest, so it stands as the verdict on that reply too.
 fn recovered_harness_edge(session: &Session, info: &SessionInfo) -> Option<(Seed, SystemTime)> {
     let claim = match &*session.state {
         STATE_PENDING_APPROVAL => Claim::ApprovalPending,
@@ -81,9 +79,15 @@ fn recovered_harness_edge(session: &Session, info: &SessionInfo) -> Option<(Seed
     {
         return None;
     }
-    let replied = session.conversation_started.unwrap_or_default();
-    let verdict = classifier_verdict(&session.state, concluded_at).filter(|_| replied);
     let edge = move |e: &mut Evidence| {
+        if claim == Claim::NeedsInput
+            && e.conversation
+                .standing_verdict
+                .as_ref()
+                .is_some_and(|verdict| verdict.claim == VerdictClaim::Waiting)
+        {
+            return;
+        }
         let event = e.conversation.last_harness_event.as_ref();
         let newest = e
             .conversation
@@ -98,7 +102,6 @@ fn recovered_harness_edge(session: &Session, info: &SessionInfo) -> Option<(Seed
             detail: "recovered from persisted state".into(),
             observed_at: concluded_at,
         });
-        e.conversation.last_classifier = verdict;
         e.conversation.turn_ever_opened = true;
     };
     Some((Box::new(edge), concluded_at))

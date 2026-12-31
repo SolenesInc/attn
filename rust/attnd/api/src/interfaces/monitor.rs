@@ -152,6 +152,11 @@ pub trait MonitorInterface {
     fn presence_idle_limit(&self) -> Duration;
     fn monitor_registry(self: &Arc<Self>) -> &Arc<Registry>;
     async fn start_session_monitor(self: &Arc<Self>, session: &str) -> Option<Arc<Monitor>>;
+    async fn start_session_monitor_with_record(
+        self: &Arc<Self>,
+        session: &str,
+        launch: Launch,
+    ) -> Option<Arc<Monitor>>;
     async fn start_session_monitor_seeded(
         self: &Arc<Self>,
         seed: &Session,

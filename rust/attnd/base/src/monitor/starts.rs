@@ -1,6 +1,7 @@
 use std::time::SystemTime;
 
 use attn_git::git::BranchInfo;
+use attn_harness::runtime::merge_revival_record;
 use attn_protocol::Session;
 use attn_rt::golang;
 use attn_session_monitor::Launch;
@@ -20,7 +21,14 @@ pub fn branch_from_session(session: &Session) -> BranchInfo {
     }
 }
 
-/// What is known of a session, with the state that the seed gives it.
+pub fn merge_launch(home: Launch, local: Option<Launch>) -> Launch {
+    let Some(mut local) = local else {
+        return home;
+    };
+    local.record = merge_revival_record(home.record, local.record);
+    local
+}
+
 pub fn with_seed(mut launch: Launch, seed: &Session) -> Launch {
     let updated = time_of(&seed.state_updated_at);
     let requested = seed.last_model_request_at.as_deref().and_then(time_of);
@@ -29,7 +37,7 @@ pub fn with_seed(mut launch: Launch, seed: &Session) -> Launch {
     core.state.clone_from(&seed.state);
     core.state_since = time_of(&seed.state_since);
     core.state_updated = updated;
-    core.last_model_request_at = requested.or(updated);
+    core.last_model_request_at = requested.or(core.last_model_request_at).or(updated);
     core.last_seen = time_of(&seed.last_seen);
     launch
 }

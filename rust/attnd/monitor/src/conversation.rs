@@ -134,7 +134,7 @@ impl Daemon {
             return;
         }
         let started = self
-            .start_session_monitor_from(&shown, &source.session(), Some(candidate))
+            .start_session_monitor_from(&shown, &source.session(), Some(candidate), None)
             .await;
         let Some(monitor) = started else { return };
         self.bind_monitor_title(&monitor).await;

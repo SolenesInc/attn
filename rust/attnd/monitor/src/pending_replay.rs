@@ -66,7 +66,7 @@ impl Daemon {
             conversation: launch.record.conversation.native_id.clone(),
             linked: launch.lifetime == Some(Lifetime::InServer),
             candidate: None,
-            saved: View::default(),
+            saved: None,
             fresh_cost: false,
             policy: self.monitor_policy_from(&sources, shown).await,
             launch: Box::pin(async move { launch }),

@@ -5,7 +5,7 @@ use attn_foundation::crashpoint;
 use attn_harness::Error;
 use attn_harness::harness::{Kind, SessionFacts, TerminalID};
 use attn_harness::moment;
-use attn_harness::runtime::{ConversationObservation, TurnStamps};
+use attn_harness::runtime::{ConversationObservation, StandingVerdict, TurnStamps};
 use attn_harness::sessionstate::{Claim, Observation, Source, standing_observations};
 use attn_protocol::go_values::STATE_IDLE;
 use attn_rt::{CancelCtx, pausepoint};
@@ -137,10 +137,8 @@ pub struct ConversationProgress {
     pub last_model_request_at: Option<SystemTime>,
     #[serde(with = "moment")]
     pub judged_through: Option<SystemTime>,
-    #[serde(skip_serializing_if = "attn_rt::gojson::is_default")]
-    pub judgement_waits: bool,
-    #[serde(skip_serializing_if = "Option::is_none", with = "observation")]
-    pub verdict: Option<Observation>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub standing_verdict: Option<StandingVerdict>,
     #[serde(skip_serializing_if = "Option::is_none", with = "observation")]
     pub harness_event: Option<Observation>,
 }
@@ -247,8 +245,7 @@ impl Monitor {
             turn: locked.turn,
             last_model_request_at: locked.last_model_request_at,
             judged_through: locked.judged.observed,
-            judgement_waits: locked.judged.waits_to_apply(),
-            verdict: standing.verdict.cloned(),
+            standing_verdict: standing.verdict.cloned(),
             harness_event: standing.harness_event.cloned(),
         }
     }
@@ -515,12 +512,9 @@ impl Monitor {
                 updated: progress.updated,
                 ..StateView::default()
             };
-            if progress.judgement_waits {
-                locked.judged.applied = None;
-            }
             locked.turn = progress.turn;
             locked.last_model_request_at = progress.last_model_request_at;
-            locked.evidence.last_classifier = progress.verdict;
+            locked.evidence.standing_verdict = progress.standing_verdict;
             locked.evidence.last_harness_event = progress.harness_event;
             locked.resolve_soon();
         }

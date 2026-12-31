@@ -183,4 +183,11 @@ pub(super) const WRITTEN_IN_CODE: &[Migration] = &[
         desc: "exact model names",
         body: Body::Code(super::migration_1798473130733771_exact_model_names::apply),
     },
+    Migration {
+        version: 1798680000262946,
+        desc: "session runtime standing verdict and proposal",
+        body: Body::Code(
+            super::migration_1798680000262946_session_runtime_standing_verdict_and_proposal::apply,
+        ),
+    },
 ];

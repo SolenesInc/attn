@@ -296,6 +296,9 @@ impl Daemon {
             return Err(err);
         }
         self.agent_started(id, agent).await;
+        if !terminal.is_empty() {
+            self.monitors.index.views_changed.send_replace(());
+        }
         if terminal.is_empty()
             && let Some(monitor) = &monitor
         {

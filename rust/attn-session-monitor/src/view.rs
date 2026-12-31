@@ -10,6 +10,7 @@ use attn_harness::runtime::{
 };
 use attn_harness::sessionstate::Claim;
 use attn_protocol::SessionState;
+use attn_protocol::go_values::STATE_WORKING;
 use attn_rt::gojson::is_default;
 use attn_transcript::sessioncost::SourceTotals;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -168,6 +169,7 @@ impl Locked<'_> {
                     driver_run_id: self.run_record.id.clone(),
                     driver_path: self.run_record.path.clone(),
                 },
+                standing_verdict: self.evidence.standing_verdict.clone(),
                 judged_through: self.judged.applied,
                 conversation: self.conversation_input.observation.clone(),
                 run_record_extra: RunRecordExtra {
@@ -232,7 +234,12 @@ impl Locked<'_> {
             }
             if self.link_rests {
                 self.link_rests = false;
+                self.evidence.link_parked_at = None;
                 self.reason.clear();
+            }
+            if state == STATE_WORKING {
+                self.evidence.standing_verdict = None;
+                self.evidence.link_parked_at = None;
             }
             self.last_model_request_at = self.last_model_request_at.max(request);
             silent = driver.silent;

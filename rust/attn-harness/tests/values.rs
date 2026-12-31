@@ -15,8 +15,9 @@ use attn_harness::harness::{
     self, AdapterFacts, AgentTools, CallerEnv, Executable, Harness, Kind, Logo, Options, Request,
     ServerCaller, Signals, TitleKind, TurnStarts, UnjudgedReplies, VerdictAsk,
 };
+use attn_harness::runtime::{StandingVerdict, VerdictClaim};
 use attn_harness::sessionstate::{
-    self, ConversationEvidence, Observation, Policy, Resolution, TerminalEvidence,
+    self, Claim, ConversationEvidence, Observation, Policy, Resolution, TerminalEvidence,
 };
 use attn_harness::{Named, headless, timeline};
 use attn_protocol::go_values::{STATE_IDLE, STATE_PENDING_APPROVAL};
@@ -112,7 +113,7 @@ fn instant(nanos: i64) -> SystemTime {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct Seen {
     source: String,
@@ -168,12 +169,22 @@ fn policy(name: &str) -> Policy {
 }
 
 fn session_states(go: &mut Go) {
-    let shown = |to: Resolution| {
+    let shown = |to: Resolution, verdict_detail: &str| {
         let (state, hold) = (to.state.unwrap_or_default(), to.state.is_none());
-        format!("{state} {} {} {hold}", to.reason, quote(&to.detail))
+        let detail =
+            match to.reason == sessionstate::Reason::ClassifierVerdict && to.detail.is_empty() {
+                true => verdict_detail,
+                false => &to.detail,
+            };
+        format!("{state} {} {} {hold}", to.reason, quote(detail))
     };
     go.agrees("sessionstate.resolve", |question| {
         let asked: StateAsked = serde_json::from_str(question).unwrap();
+        let verdict_detail = asked
+            .verdict
+            .as_ref()
+            .map(|seen| seen.detail.clone())
+            .unwrap_or_default();
         let seen = |seen: Option<Seen>| seen.map(Seen::observation);
         let mut terminal = TerminalEvidence {
             heartbeat: seen(asked.heartbeat),
@@ -184,9 +195,25 @@ fn session_states(go: &mut Go) {
             last_movement: asked.moved.map(instant),
             ..TerminalEvidence::default()
         };
+        let verdict = seen(asked.verdict.clone()).and_then(|obs| {
+            let claim = match obs.claim {
+                Claim::NeedsInput => VerdictClaim::Waiting,
+                Claim::Idle => VerdictClaim::Idle,
+                Claim::Parked => VerdictClaim::Parked,
+                _ => return None,
+            };
+            Some(StandingVerdict {
+                claim,
+                observed_at: obs.observed_at,
+                reply_at: None,
+                turn_applied: false,
+                applied_at: None,
+            })
+        });
         let mut conversation = ConversationEvidence {
             last_harness_event: seen(asked.event),
-            last_classifier: seen(asked.verdict),
+            standing_verdict: verdict,
+            link_parked_at: None,
             turn_open: asked.turn,
             turn_ever_opened: asked.ever_turn,
             tool_open: asked.tool,
@@ -200,7 +227,12 @@ fn session_states(go: &mut Go) {
             ..ConversationEvidence::default()
         };
         let policy = policy(&asked.policy);
-        let resolve = |at| shown(sessionstate::resolve(&terminal, &conversation, &policy, at));
+        let resolve = |at| {
+            shown(
+                sessionstate::resolve(&terminal, &conversation, &policy, at),
+                &verdict_detail,
+            )
+        };
         let mut said = vec![resolve(state_base())];
         let mut at = state_base();
         for _ in 0..3 {
@@ -226,12 +258,10 @@ fn session_states(go: &mut Go) {
             sessionstate::took_a_turn(&conversation),
         ));
         sessionstate::clear_program_status(&mut terminal, &mut conversation);
-        said.push(shown(sessionstate::resolve(
-            &terminal,
-            &conversation,
-            &policy,
-            state_base(),
-        )));
+        said.push(shown(
+            sessionstate::resolve(&terminal, &conversation, &policy, state_base()),
+            &verdict_detail,
+        ));
         said.join("; ")
     });
     go.agrees("sessionstate.recoverable", |_| {

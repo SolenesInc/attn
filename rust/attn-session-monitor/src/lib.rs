@@ -44,7 +44,7 @@ pub use attn_harness::moment;
 pub use attn_harness::runtime::{
     AutoSettleView, Background, BackgroundTask, ConversationObservation, Exit, FileReport,
     PullRequest, RunRecord, RunRecordExtra, RuntimeCore, RuntimeRecord, SavedFileReports, Settler,
-    TurnStamps,
+    StandingVerdict, TurnStamps, VerdictClaim,
 };
 pub use autosettle::*;
 pub use classify::*;

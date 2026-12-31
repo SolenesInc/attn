@@ -11,7 +11,7 @@ use attn_rt::{CancelCtx, files, pausepoint};
 use attn_transcript::classifier::{VERDICT_PARKED, compose_yield_input};
 use attn_transcript::transcript::extract_last_assistant_message;
 
-use crate::evidence::classifier_verdict;
+use crate::evidence::standing_verdict;
 use crate::pausepoints;
 use crate::registry::{ClassifyRequest, Monitor};
 use crate::stops::ClassifyingTurn;
@@ -276,7 +276,7 @@ impl Monitor {
         self.log(format!(
             "classifySessionState: session={label} state={state} reason={reason}"
         ));
-        let verdict = classifier_verdict(&state, started);
+        let verdict = standing_verdict(&state, started, Some(judged_through));
         self.trace(Observation {
             source: STATE_SOURCE_CLASSIFIER.into(),
             detail: reason.into(),

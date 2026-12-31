@@ -2,9 +2,10 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use attn_harness::moment;
-use attn_harness::sessionstate::Reason;
+use attn_harness::runtime::StandingVerdict;
+use attn_harness::sessionstate::{Reason, STATE_RECOVERABLE};
 use attn_machine::statetrace::Outcome;
-use attn_protocol::go_values::{STATE_IDLE, STATE_WAITING_INPUT, STATE_WORKING};
+use attn_protocol::go_values::{STATE_IDLE, STATE_LAUNCHING, STATE_WAITING_INPUT, STATE_WORKING};
 use serde::{Deserialize, Serialize};
 
 use crate::registry::{Locked, Monitor};
@@ -199,13 +200,6 @@ impl Monitor {
 }
 
 impl Locked<'_> {
-    /// When an agent that resumed its conversation began to rest there: when the verdict was reached, before its start.
-    fn resumed_since(&self, cause: &Cause) -> Option<SystemTime> {
-        let judged = *cause == Cause::ResolverObservation(Reason::ClassifierVerdict);
-        let verdict = self.evidence.last_classifier.as_ref().filter(|_| judged)?;
-        Some(verdict.observed_at).filter(|at| Some(*at) < self.started_at)
-    }
-
     fn takes_routine_start(&self, state: &str) -> bool {
         let rests = [
             (STATE_IDLE, STATE_WAITING_INPUT),
@@ -222,17 +216,43 @@ impl Locked<'_> {
             Cause::RoutineStart if !self.takes_routine_start(&change.state) => return false,
             _ => {}
         }
+        let prior_since = self.state.since;
+        let prior_failure = self.state.failure.clone();
         let now = self.wall();
         if !self.change_state(&change.state, &change.cause, change.request_started_at, now) {
             return false;
+        }
+        if change.state == STATE_RECOVERABLE {
+            StandingVerdict::preserve_waiting(
+                &mut self.evidence.standing_verdict,
+                &previous,
+                prior_since,
+                &prior_failure,
+            );
         }
         let linked = matches!(change.cause, Cause::LinkTurn(_));
         if linked && self.state.state == STATE_WORKING {
             let owed = std::mem::take(&mut self.evidence.initial_prompt_owed);
             self.initial_prompt_taken(owed);
         }
-        let resumed_since = self.resumed_since(&change.cause);
-        self.state.since = resumed_since.or(self.state.since);
+        let mut already_applied = false;
+        let state_since = self.state.since;
+        let mut restored_since = None;
+        if change.cause == Cause::ResolverObservation(Reason::ClassifierVerdict)
+            && let Some(verdict) = self.evidence.standing_verdict.as_mut()
+        {
+            if verdict.turn_applied
+                && matches!(previous.as_str(), STATE_LAUNCHING | STATE_RECOVERABLE)
+            {
+                already_applied = true;
+                restored_since = verdict.applied_at.or(Some(verdict.observed_at));
+            } else {
+                verdict.record_applied(state_since, true);
+            }
+        }
+        if let Some(since) = restored_since {
+            self.state.since = Some(since);
+        }
         self.state.origin = change.origin.clone();
         self.state.cause = change.cause.name();
         if change.cause.effects().touch {
@@ -243,8 +263,7 @@ impl Locked<'_> {
             self.state.silent || self.policy.quiet_notifications && self.notification_stop();
         let quiet_stop = self.evidence.idle_compaction || quiet;
         let now = self.wall();
-        let rested_there = resumed_since.is_some() && !self.judged.waits_to_apply();
-        let rests_as_before = rested_there || self.bot_rests_without_run(&previous);
+        let rests_as_before = already_applied || self.bot_rests_without_run(&previous);
         let opened_turn = !rests_as_before && self.open_turn(now, quiet_stop);
         if deadline.is_some() && self.turn.snoozed_until.is_none() {
             ended.snooze = deadline;

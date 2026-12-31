@@ -15,13 +15,14 @@ use attn_links::bridge::{
     Handlers, Identity, NewChannel, Raw, RejectReason, Requests, Route, ServerConfig, dial,
     serve_conn,
 };
-use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
+use attn_protocol::go_values::{STATE_IDLE, STATE_WAITING_INPUT, STATE_WORKING};
 use attn_protocol::{
     AttachResultMessage, AttachSessionMessage, GetScreenSnapshotMessage, OutpostsUpdatedMessage,
-    RoutingResultMessage, SessionExitedMessage, SetMachineGroupsMessage,
+    RoutingResultMessage, Session, SessionExitedMessage, SetMachineGroupsMessage,
 };
 use attn_rt::{Clock, Lifetime};
-use attn_testworld::{App, CLAUDE, World};
+use attn_testworld::{App, CLAUDE, CODEX, World, queried_session, settle_turn};
+use jiff::Timestamp;
 use parking_lot::Mutex;
 use serde_json::{Value, json};
 use tokio::net::{UnixListener, UnixStream};
@@ -274,7 +275,12 @@ fn idle_revived_outpost_session_revives_across_repeated_outpost_restarts() {
         Some(original_conversation.as_str()),
         "first automatic revival should resume the original conversation"
     );
-    let idle = app.await_state_after(&idle, |s| s.state == STATE_IDLE);
+    let recoverable = app.await_session(&session_id, |s| {
+        s.state == STATE_RECOVERABLE && updated_after(s, &idle)
+    });
+    let idle = app.await_session(&session_id, |s| {
+        s.state == STATE_IDLE && updated_after(s, &recoverable)
+    });
 
     paired.disconnect(&app, &mut outpost);
     outpost.end_hosts();
@@ -285,14 +291,21 @@ fn idle_revived_outpost_session_revives_across_repeated_outpost_restarts() {
         Some(original_conversation.as_str()),
         "second automatic revival should resume the original conversation"
     );
-    let idle = app.await_state_after(&idle, |s| s.state == STATE_IDLE);
+    let recoverable = app.await_session(&session_id, |s| {
+        s.state == STATE_RECOVERABLE && updated_after(s, &idle)
+    });
+    let idle = app.await_session(&session_id, |s| {
+        s.state == STATE_IDLE && updated_after(s, &recoverable)
+    });
 
     paired.disconnect(&app, &mut outpost);
     outpost.end_hosts();
     let hold_revives = home.pause_at("recoverable-agents-reviving");
     paired.reconnect(&app, &mut outpost);
     let revives_held = hold_revives.held();
-    let recoverable = app.await_state_after(&idle, |s| s.state == STATE_RECOVERABLE);
+    let recoverable = app.await_session(&session_id, |s| {
+        s.state == STATE_RECOVERABLE && updated_after(s, &idle)
+    });
 
     let attached: AttachResultMessage = app.request(
         &AttachSessionMessage {
@@ -316,7 +329,108 @@ fn idle_revived_outpost_session_revives_across_repeated_outpost_restarts() {
         "third revival should resume the original conversation"
     );
     revives_held.release();
-    app.await_state_after(&recoverable, |s| s.state == STATE_IDLE);
+    app.await_session(&session_id, |s| {
+        s.state == STATE_IDLE && updated_after(s, &recoverable)
+    });
+}
+
+fn updated_after(session: &Session, previous: &Session) -> bool {
+    let at = |s: &Session| s.state_updated_at.parse::<Timestamp>().unwrap();
+    at(session) > at(previous)
+}
+
+#[test]
+fn an_outpost_agent_keeps_waiting_input_and_turn_dismissal_after_outpost_reboot() {
+    for harness in [CLAUDE, CODEX] {
+        let mut home = World::new(&[]);
+        let mut outpost = World::new(&[harness]);
+        let app = home.app();
+        let cli = home.client();
+        let paired = home.pair_outpost(&app, "studio", &outpost);
+        let shop = outpost.path("shop");
+        outpost.set_codex_folder_trust(&shop, "trusted");
+
+        let mut before: Vec<(String, String, Session, bool)> = Vec::new();
+        for dismissed in [false, true] {
+            let id = home.spawn(&app, harness, &shop, |spawn| {
+                spawn.host = Some(paired.id.clone());
+            });
+            let terminal = app.terminal(&id);
+            let run = outpost.launched_in(&terminal);
+            app.type_line(&id, "should we deploy now?");
+            run.prompted();
+            run.reply("Deploy to staging or prod? <!-- attn:state=waiting_input -->");
+            let mut waiting = app.await_session(&id, |s| {
+                s.state == STATE_WAITING_INPUT
+                    && s.state_reason.as_deref() == Some("classifier_verdict")
+                    && s.turn_owed == Some(true)
+            });
+            if dismissed {
+                settle_turn(&app, &id);
+                waiting = app.await_session(&id, |s| {
+                    s.state == STATE_WAITING_INPUT
+                        && s.state_since == waiting.state_since
+                        && !s.turn_owed.unwrap_or(false)
+                });
+            }
+            before.push((id, terminal, waiting, dismissed));
+        }
+
+        paired.disconnect(&app, &mut outpost);
+        outpost.end_hosts();
+        home.elapse(std::time::Duration::from_secs(5));
+        outpost.elapse(std::time::Duration::from_secs(5));
+        let after = home.app();
+        paired.reconnect(&app, &mut outpost);
+
+        let mut revived = Vec::new();
+        let mut failures = Vec::new();
+        for (id, terminal, want, dismissed) in &before {
+            let recoverable = after.await_session(id, |s| s.state == STATE_RECOVERABLE);
+            let run = outpost.launched_in(terminal);
+            let settled = after.await_session(id, |s| {
+                (s.state == STATE_WAITING_INPUT || s.state == STATE_IDLE)
+                    && updated_after(s, &recoverable)
+            });
+            let shown = queried_session(&cli, id);
+            let want_owed = !*dismissed;
+            let settled_owed = settled.turn_owed.unwrap_or(false);
+            let shown_owed = shown.turn_owed.unwrap_or(false);
+            if settled.state != STATE_WAITING_INPUT
+                || settled.state_since != want.state_since
+                || settled_owed != want_owed
+                || shown.state != STATE_WAITING_INPUT
+                || shown.state_since != want.state_since
+                || shown_owed != want_owed
+            {
+                failures.push(format!(
+                    "{harness} dismissed={dismissed}: settled=(state={}, reason={:?}, since={}, owed={settled_owed}) shown=(state={}, since={}, owed={shown_owed}), want=(state=waiting_input, since={}, owed={want_owed})",
+                    settled.state,
+                    settled.state_reason,
+                    settled.state_since,
+                    shown.state,
+                    shown.state_since,
+                    want.state_since,
+                ));
+            }
+            revived.push((id.clone(), run));
+        }
+        assert!(
+            failures.is_empty(),
+            "outpost reboot did not preserve waiting_input:\n{}",
+            failures.join("\n")
+        );
+
+        for (id, run) in revived {
+            after.type_line(&id, "deploy to staging");
+            run.prompted();
+            after.await_session(&id, |s| s.state == STATE_WORKING);
+            run.reply("Deployed to staging. <!-- attn:state=idle -->");
+            after.await_session(&id, |s| {
+                s.state == STATE_IDLE && s.state_reason.as_deref() == Some("classifier_verdict")
+            });
+        }
+    }
 }
 
 struct ProxyState {
