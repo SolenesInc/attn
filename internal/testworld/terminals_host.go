@@ -277,6 +277,9 @@ func (c *hostConn) handle(req ptyworker.RequestEnvelope) bool {
 		c.server.end(c.host)
 		return false
 	case ptyworker.MethodInfo:
+		if c.server.terms.stalled(id) {
+			return false
+		}
 		info, err := c.server.info(ctx, id)
 		if err != nil {
 			return c.failWith(req.ID, err)
@@ -648,9 +651,6 @@ func (s *terminalsHost) info(ctx context.Context, id harness.TerminalID) (ptywor
 	}
 	if probe := hosted.probe; probe != nil {
 		return ptyworker.InfoResult{Running: true, Agent: hosted.params.Agent, Cols: probe.cols, Rows: probe.rows, WorkerPID: hosted.host.PID}, nil
-	}
-	if s.terms.stalled(id) {
-		return ptyworker.InfoResult{}, fmt.Errorf("terminal %s is temporarily unavailable", id)
 	}
 	info, err := s.terms.SessionInfo(ctx, id)
 	if err != nil {

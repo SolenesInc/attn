@@ -176,7 +176,7 @@ impl From<ConnError> for Error {
         let text = err.to_string();
         let mut failed = match err {
             ConnError::Unreadable(_) => return Error::new(text),
-            ConnError::Ended => Error::new(text),
+            ConnError::Ended => Error::of(Kind::BrokenConnection).reworded(text),
             ConnError::Dial(kind, _) | ConnError::Send(kind, _) | ConnError::Receive(kind, _) => {
                 Error::from_io(text, kind)
             }
@@ -228,6 +228,13 @@ mod tests {
         assert!(is_retiring_shared_host(&broken));
         assert!(is_transient_recovery_error(&broken));
         assert!(broken.is_attach_retryable());
+
+        let ended = Error::from(ConnError::Ended);
+        assert!(is_connection_lost(&ended));
+        assert!(is_retiring_shared_host(&ended));
+        assert!(is_transient_recovery_error(&ended));
+        assert!(ended.is_attach_retryable());
+        assert_eq!(ended.to_string(), "EOF");
 
         let would_block = Error::from(ConnError::Receive(
             ErrorKind::WouldBlock,
