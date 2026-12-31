@@ -3260,7 +3260,7 @@ fn the_composer_says_how_much_of_the_week_is_used_and_counts_down_to_its_reset()
     emit(&mut world, 1, true, timeline(rows(), idle()));
     let shows = |world: &World| {
         let week = world.screen().find(Target::key("tile.c.chat.week"));
-        week.map(|week| week.name.clone())
+        week.and_then(|week| week.name.clone())
     };
     assert_eq!(shows(&world), None, "an unknown week shows nothing");
 

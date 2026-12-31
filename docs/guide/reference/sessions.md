@@ -232,9 +232,9 @@ message instead.
 Beside its context meter, a Claude Code chat says how much of your plan's weekly
 limit is used and when it resets, such as `7d 4%, resets in 6d 17h`. The number
 turns yellow from 70% and red from 90%. A narrow chat leaves out the reset. All
-Claude Code chats show the number that Claude Code last gave any of them. You see
-none before the first one, once the week is over, with an API key, or in chats
-of other harnesses.
+Claude Code chats on one machine show the number that Claude Code last gave any
+of them there. You see none before the first one, once the week is over, or in
+chats of other harnesses. Claude Code gives none when you use an API key.
 
 ### Chat settings
 

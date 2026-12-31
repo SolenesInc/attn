@@ -10,7 +10,8 @@ pub const CHAT_TREE_BESIDE: f32 = 720.0;
 /// How high a row of the tree stands, from the prototype on s-t0xqm1, as are the sizes below.
 pub const CHAT_TREE_ROW: f32 = 34.0;
 
-const TREE_WIDTH: f32 = 330.0;
+/// How wide the tree stands beside the chat.
+pub const CHAT_TREE_WIDTH: f32 = 330.0;
 const FIRST_LINE: f32 = 22.0;
 const STEP: f32 = 20.0;
 const DEEPEST: f32 = 110.0;
@@ -203,7 +204,7 @@ pub fn chat_tree(key: impl Into<String>, rows: El, covers: bool, t: &Tokens) -> 
             .h_full()
             .transition(Transition::offset(0.0, 10.0).springs(springs)),
         false => tree
-            .w(TREE_WIDTH)
+            .w(CHAT_TREE_WIDTH)
             .h_full()
             .border_sides([0.0, 1.0, 0.0, 0.0], t.border)
             .transition(

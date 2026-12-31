@@ -30,6 +30,9 @@ fn what_one_claude_chat_hears_of_the_weekly_limit_shows_in_all_of_them_and_after
     app.say_to_chat(&told, "how much is used now?");
     watching.await_state(|state| state.weeklyLimit.as_ref().is_some_and(|l| l.percent == 57));
 
+    let both_told = |shown: &[String]| shown.iter().filter(|row| row.contains("told")).count() == 2;
+    app.watch_chat(&told).await_shown(both_told);
+
     let known = Some((57, WEEK_ENDS * 1000));
     assert_eq!(used(&app, &told), known);
     assert_eq!(

@@ -116,10 +116,10 @@ pub use chat::{
     within_work, work_line, work_rail,
 };
 pub use chat_tree::{
-    CHAT_TREE_BESIDE, CHAT_TREE_ROW, ChatTreeLines, TreePlace, chat_changed_line, chat_line_counts,
-    chat_place_line, chat_place_panel, chat_place_words, chat_sheet_list, chat_sheet_top,
-    chat_side_sheet, chat_summary_words, chat_tree, chat_tree_row, chat_under_said, chat_unread,
-    chat_version, chat_went_on,
+    CHAT_TREE_BESIDE, CHAT_TREE_ROW, CHAT_TREE_WIDTH, ChatTreeLines, TreePlace, chat_changed_line,
+    chat_line_counts, chat_place_line, chat_place_panel, chat_place_words, chat_sheet_list,
+    chat_sheet_top, chat_side_sheet, chat_summary_words, chat_tree, chat_tree_row, chat_under_said,
+    chat_unread, chat_version, chat_went_on,
 };
 pub use checklist::{Checklist, StepMark, error_box};
 pub use choices::{Choices, swatches};

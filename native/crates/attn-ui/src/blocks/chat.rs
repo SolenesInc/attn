@@ -368,7 +368,7 @@ pub fn chat_week(
 ) -> El {
     let (used, ink) = used;
     row()
-        .key(key)
+        .key(key.into())
         .label(label)
         .items_center()
         .shrink_by(crate::system::FIRST_TO_SHRINK)

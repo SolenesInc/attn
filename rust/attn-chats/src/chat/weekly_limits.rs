@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use attn_harness::harness::Host;
 use attn_harness::timeline;
+use attn_machine::daemonctl::write_file_atomically;
 use attn_protocol::ChatWeeklyLimit;
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::filepath::join;
@@ -45,16 +46,6 @@ fn load(fs: &Fs, path: &str) -> Result<HashMap<String, Heard>, String> {
         Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(HashMap::new()),
         Err(err) => Err(err.to_string()),
     }
-}
-
-fn save(fs: &Fs, dir: &str, kept: &[u8]) -> io::Result<()> {
-    let (file, unfinished) = fs.create_temp(dir, ".chat-weekly-limits-")?;
-    let written = files::write_and_close(file, kept).map_err(|(_, err)| err);
-    let saved = written.and_then(|()| fs.rename(&unfinished, join(&[dir, FILE])));
-    if saved.is_err() {
-        let _ = fs.remove_file(&unfinished);
-    }
-    saved
 }
 
 fn same(a: Option<&ChatWeeklyLimit>, b: Option<&ChatWeeklyLimit>) -> bool {
@@ -110,8 +101,8 @@ impl WeeklyLimits {
         }
         self.show(&heard);
         let kept = serde_json::to_vec(&*heard).expect("the weekly limits are JSON");
-        let dir = host.data_dir().to_string();
-        if let Err(err) = files::run(move |fs| save(fs, &dir, &kept)).await {
+        let path = join(&[host.data_dir(), FILE]);
+        if let Err(err) = files::run(move |fs| write_file_atomically(fs, &path, &kept)).await {
             host.logf(&format!("keep the weekly limits of the chats: {err}"));
         }
     }
