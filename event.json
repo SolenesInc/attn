@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Transcript poll timer keeps its mpsc sender across passed.await and hangs the stepped clock when a watcher stops",
+  "at": "2026-12-31T07:18:12.689Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52916538708",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "rust/attn-session-monitor/src/poll.rs",
+    "line": 57
+  },
+  "culprit": "8d8263ab6090d4964c1217fdc7efbfce91758078"
+}
