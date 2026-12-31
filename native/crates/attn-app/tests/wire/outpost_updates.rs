@@ -30,7 +30,7 @@ fn old() -> OutpostInfo {
 fn at(phase: &str, row: OutpostInfo) -> OutpostInfo {
     OutpostInfo {
         update: Some(OutpostUpdate {
-            phase: phase.into(),
+            phase: attn_protocol::OutpostUpdatePhase::from_wire(phase),
             outcome: None,
             cause: None,
         }),
@@ -249,14 +249,14 @@ fn a_dismissal_lasts_through_relaunches_until_the_home_build_changes() {
 fn updating_studio(phase: &str, state: &str) -> UpdateRun {
     UpdateRun {
         id: "run".into(),
-        phase: phase.into(),
+        phase: attn_protocol::UpdatePhase::from_wire(phase),
         install_kind: "source_app".into(),
         target_build: HOME_BUILD.into(),
         outposts: vec![UpdateOutpostProgress {
             id: "studio".into(),
             name: "Studio".into(),
-            role: Some("outpost".into()),
-            state: state.into(),
+            role: Some(attn_protocol::UpdateMachineRole::Outpost),
+            state: attn_protocol::UpdateOutpostState::from_wire(state),
             ..UpdateOutpostProgress::default()
         }],
         ..UpdateRun::default()

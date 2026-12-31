@@ -1,11 +1,11 @@
 //! What each machine recorded of its own load, and what it says of it now: the river's water.
 
 use attn_client::Reply;
-use attn_protocol::{MachineLoad, MachineLoadMessage, MachineLoadResultMessage};
+use attn_protocol::{MachineHealth, MachineLoad, MachineLoadMessage, MachineLoadResultMessage};
 use rune::Tx;
 
+use super::Card;
 use super::processes::{Listing, Owner, Sort};
-use super::{Card, Health};
 use crate::State;
 
 /// A machine records itself this often, so asking more often answers nothing new.
@@ -247,7 +247,7 @@ pub(super) fn poll(state: &mut State, now: f64, shows: bool) {
         return;
     }
     let hosts: Vec<String> = (state.window.machines.cards.iter())
-        .filter(|card| card.health != Health::Unreachable)
+        .filter(|card| card.health != MachineHealth::Unreachable)
         .map(|card| card.id.clone())
         .collect();
     for host in hosts {

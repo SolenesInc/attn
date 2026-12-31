@@ -20,7 +20,6 @@ use crate::home_update::{
     with_steps,
 };
 use crate::prelude::*;
-use crate::update_run::APPLYING;
 use crate::update_status::status_response;
 use attnd_base::pausepoints;
 use attnd_macros::methods;
@@ -275,7 +274,7 @@ impl Daemon {
             ShownRun {
                 id: notice.run.clone(),
                 target_build: target.clone(),
-                phase: APPLYING.into(),
+                phase: attn_protocol::UpdatePhase::Applying,
                 requesters: Vec::new(),
                 outposts: Vec::new(),
                 created_at: None,

@@ -807,7 +807,10 @@ pub fn wait_line(wait: &SeedWaitView) -> String {
 }
 
 fn wake_risk(wait: &SeedWaitView) -> Option<&str> {
-    let check = wait.check.as_ref().filter(|c| c.state == "at_risk")?;
+    let check = wait
+        .check
+        .as_ref()
+        .filter(|c| c.state == attn_protocol::WakeCheckState::AtRisk)?;
     Some(
         check
             .reason

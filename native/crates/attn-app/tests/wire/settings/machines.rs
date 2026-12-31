@@ -433,7 +433,7 @@ fn update_without_it_leaves_out_only_that_failed_outpost() {
     let failed = |id: &str, name: &str| UpdateOutpostProgress {
         id: id.into(),
         name: name.into(),
-        state: "failed".into(),
+        state: attn_protocol::UpdateOutpostState::Failed,
         detail: Some("denied".into()),
         ..UpdateOutpostProgress::default()
     };
@@ -442,7 +442,7 @@ fn update_without_it_leaves_out_only_that_failed_outpost() {
             id: "run-1".into(),
             target_build: "v2".into(),
             install_kind: "source".into(),
-            phase: "failed".into(),
+            phase: attn_protocol::UpdatePhase::Failed,
             log_path: "/tmp/run.log".into(),
             outposts: vec![failed("outpost-1", "studio"), failed("outpost-2", "laptop")],
             ..UpdateRun::default()
@@ -558,7 +558,7 @@ fn a_row_updates_to_the_home_build_and_is_disabled_while_it_pushes() {
 
     let phase = |phase: &str, outcome: Option<&str>| OutpostInfo {
         update: Some(OutpostUpdate {
-            phase: phase.into(),
+            phase: attn_protocol::OutpostUpdatePhase::from_wire(phase),
             outcome: outcome.map(str::to_owned),
             cause: None,
         }),
@@ -602,11 +602,11 @@ fn a_row_offers_no_update_while_one_under_way_brings_it() {
                 id: "run-1".into(),
                 target_build: HOME_BUILD.into(),
                 install_kind: "source_app".into(),
-                phase: phase.into(),
+                phase: attn_protocol::UpdatePhase::from_wire(phase),
                 outposts: vec![UpdateOutpostProgress {
                     id: "outpost-1".into(),
                     name: "studio".into(),
-                    state: state.into(),
+                    state: attn_protocol::UpdateOutpostState::from_wire(state),
                     ..UpdateOutpostProgress::default()
                 }],
                 ..UpdateRun::default()
@@ -2428,7 +2428,7 @@ fn notebook_sync_shows_its_state_what_is_left_its_conflicts_and_the_saved_folder
     list(
         &mut world,
         vec![with(OutpostNotebook {
-            state: "first_sync".into(),
+            state: attn_protocol::OutpostNotebookState::FirstSync,
             need_items: Some(1),
             conflicts: Some(1),
             previous_root: Some("/home/me/notebook.previous".into()),
@@ -2451,7 +2451,7 @@ fn notebook_sync_shows_its_state_what_is_left_its_conflicts_and_the_saved_folder
     list(
         &mut world,
         vec![with(OutpostNotebook {
-            state: "in_sync".into(),
+            state: attn_protocol::OutpostNotebookState::InSync,
             ..OutpostNotebook::default()
         })],
     );
@@ -2464,7 +2464,7 @@ fn notebook_sync_shows_its_state_what_is_left_its_conflicts_and_the_saved_folder
     list(
         &mut world,
         vec![with(OutpostNotebook {
-            state: "error".into(),
+            state: attn_protocol::OutpostNotebookState::Error,
             error: Some("permission denied".into()),
             ..OutpostNotebook::default()
         })],
@@ -2488,8 +2488,8 @@ fn scanned(id: &str, name: &str, reach: &str, clones: MachineClones) -> MachineR
     MachineReading {
         id: id.into(),
         name: name.into(),
-        health: "ok".into(),
-        reach: reach.into(),
+        health: attn_protocol::MachineHealth::Ok,
+        reach: attn_protocol::MachineReach::from_wire(reach),
         clones: Some(clones),
         ..MachineReading::default()
     }

@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use attn_foundation::command::HandlerError;
-use attn_protocol::OutpostNotebook;
+use attn_protocol::{OutpostNotebook, OutpostNotebookState};
 use attn_rt::pausepoint;
 
 use crate::prelude::*;
@@ -16,22 +16,19 @@ use attnd_state::documents::notebook_sync::state::{FolderReport, NotebookState};
 use attnd_state::documents::notebook_sync::{Known, Run};
 use attnd_state::documents::sync_engine::Stands;
 
-pub const IN_SYNC: &str = "in_sync";
-
-pub const SYNCING: &str = "syncing";
-
-const FIRST_SYNC: &str = "first_sync";
-
-const ERROR: &str = "error";
-
-fn rank(state: &str) -> usize {
-    let order = [IN_SYNC, SYNCING, FIRST_SYNC, ERROR];
-    order.iter().position(|of| *of == state).unwrap_or_default()
+fn rank(state: &OutpostNotebookState) -> u8 {
+    match state {
+        OutpostNotebookState::InSync => 0,
+        OutpostNotebookState::Syncing => 1,
+        OutpostNotebookState::FirstSync => 2,
+        OutpostNotebookState::Error => 3,
+        OutpostNotebookState::Unrecognized(_) => 0,
+    }
 }
 
 fn failed(error: String) -> OutpostNotebook {
     OutpostNotebook {
-        state: ERROR.into(),
+        state: OutpostNotebookState::Error,
         error: Some(error),
         ..OutpostNotebook::default()
     }
@@ -39,7 +36,7 @@ fn failed(error: String) -> OutpostNotebook {
 
 fn first_sync() -> OutpostNotebook {
     OutpostNotebook {
-        state: FIRST_SYNC.into(),
+        state: OutpostNotebookState::FirstSync,
         ..OutpostNotebook::default()
     }
 }
@@ -98,7 +95,8 @@ impl Known {
             ..first_sync()
         };
         if let Some(reason) = run.failed.get(id) {
-            (info.state, info.error) = (ERROR.into(), Some(format!("home: {reason}")));
+            (info.state, info.error) =
+                (OutpostNotebookState::Error, Some(format!("home: {reason}")));
             return info;
         }
         let local = run.status(id, peer);
@@ -109,13 +107,19 @@ impl Known {
             info.need_items = Some(left);
         }
         if !local.error.is_empty() {
-            (info.state, info.error) = (ERROR.into(), Some(format!("home: {}", local.error)));
+            (info.state, info.error) = (
+                OutpostNotebookState::Error,
+                Some(format!("home: {}", local.error)),
+            );
         } else if !remote.error.is_empty() {
-            (info.state, info.error) = (ERROR.into(), Some(format!("{name}: {}", remote.error)));
+            (info.state, info.error) = (
+                OutpostNotebookState::Error,
+                Some(format!("{name}: {}", remote.error)),
+            );
         } else if is_in_sync {
-            info.state = IN_SYNC.into();
+            info.state = OutpostNotebookState::InSync;
         } else if self.has_completed(id, peer) {
-            info.state = SYNCING.into();
+            info.state = OutpostNotebookState::Syncing;
         }
         info
     }
@@ -131,7 +135,7 @@ impl Known {
         else {
             return first_sync();
         };
-        let (mut state, mut conflicts) = (IN_SYNC.to_owned(), 0);
+        let (mut state, mut conflicts) = (OutpostNotebookState::InSync, 0);
         let mut items = Some(0);
         let (mut errors, mut previous) = (Vec::new(), Vec::new());
         for id in run.folders.keys().chain(run.failed.keys()) {
@@ -169,30 +173,37 @@ impl Known {
             return Vec::new();
         };
         let ids = run.folders.keys().filter(|id| {
-            !self.has_completed(id, peer) && self.folder_state(run, id, peer, name).state == IN_SYNC
+            !self.has_completed(id, peer)
+                && self.folder_state(run, id, peer, name).state == OutpostNotebookState::InSync
         });
         ids.cloned().collect()
     }
 
     fn settings(&self) -> (String, String) {
         if !self.error.is_empty() {
-            return (ERROR.into(), self.error.clone());
+            return (
+                OutpostNotebookState::Error.as_str().into(),
+                self.error.clone(),
+            );
         }
         let Some(run) = &self.run else {
             return ("off".into(), String::new());
         };
         if run.is_home {
-            let mut shown = IN_SYNC.to_owned();
+            let mut shown = OutpostNotebookState::InSync;
             for peer in &run.peers {
                 let of_peer = self.peer_state(peer, peer);
-                if of_peer.state == ERROR {
-                    return (ERROR.into(), of_peer.error.unwrap_or_default());
+                if of_peer.state == OutpostNotebookState::Error {
+                    return (
+                        OutpostNotebookState::Error.as_str().into(),
+                        of_peer.error.unwrap_or_default(),
+                    );
                 }
                 if rank(&of_peer.state) > rank(&shown) {
                     shown = of_peer.state;
                 }
             }
-            return (shown, String::new());
+            return (shown.as_str().into(), String::new());
         }
         let home = &run.peers[0];
         if let Some(stream) = run
@@ -200,23 +211,35 @@ impl Known {
             .get(home)
             .filter(|stream| !stream.error.is_empty())
         {
-            return (ERROR.into(), stream.error.clone());
+            return (
+                OutpostNotebookState::Error.as_str().into(),
+                stream.error.clone(),
+            );
         }
         if let Some((id, reason)) = run.failed.first_key_value() {
             let root = self.folder(id).map_or("", |entry| &entry.root);
-            return (ERROR.into(), format!("{root}: {reason}"));
+            return (
+                OutpostNotebookState::Error.as_str().into(),
+                format!("{root}: {reason}"),
+            );
         }
         for (id, root) in &run.folders {
             let error = run.status(id, home).error;
             if !error.is_empty() {
-                return (ERROR.into(), format!("{root}: {error}"));
+                return (
+                    OutpostNotebookState::Error.as_str().into(),
+                    format!("{root}: {error}"),
+                );
             }
         }
         let verdict = &self.home_verdict;
         match verdict.state.is_empty() {
-            true => (FIRST_SYNC.into(), String::new()),
+            true => (
+                OutpostNotebookState::FirstSync.as_str().into(),
+                String::new(),
+            ),
             false => (
-                verdict.state.clone(),
+                verdict.state.as_str().into(),
                 verdict.error.clone().unwrap_or_default(),
             ),
         }
@@ -251,9 +274,9 @@ impl Daemon {
             let mut info = self.notebook_peer_state(&row.daemon_id, &row.name);
             if let Err(err) = saved {
                 let error = format!("save first sync completion: {err}");
-                (info.state, info.error) = (ERROR.into(), Some(error));
+                (info.state, info.error) = (OutpostNotebookState::Error, Some(error));
             }
-            let is_error = info.state == ERROR;
+            let is_error = info.state == OutpostNotebookState::Error;
             match self.machines.outposts.set_notebook(&row.id, info) {
                 Shown::Changed => {
                     failed |= is_error;

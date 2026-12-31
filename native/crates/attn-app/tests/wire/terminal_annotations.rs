@@ -34,7 +34,7 @@ fn messages_result(messages: &[(&str, &str)], status: &str) -> SessionMessagesGe
     SessionMessagesGetResultMessage {
         session_id: "s1".into(),
         success: true,
-        status: status.into(),
+        status: attn_protocol::SessionMessageWindowStatus::from_wire(status),
         messages: messages
             .iter()
             .map(|(key, markdown)| SessionMessage {

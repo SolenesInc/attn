@@ -97,12 +97,15 @@ const MAX_TURNS: i64 = 2;
 
 const START_CURSOR: &str = "start";
 
-const RESEEDS: [&str; 4] = [
-    "invalid_cursor",
-    "cursor_mismatch",
-    "cursor_past_end",
-    "delta_too_large",
-];
+fn should_reseed(kind: &attn_protocol::MonitorReadErrorKind) -> bool {
+    matches!(
+        kind,
+        attn_protocol::MonitorReadErrorKind::InvalidCursor
+            | attn_protocol::MonitorReadErrorKind::CursorMismatch
+            | attn_protocol::MonitorReadErrorKind::CursorPastEnd
+            | attn_protocol::MonitorReadErrorKind::DeltaTooLarge
+    )
+}
 
 #[methods]
 impl ActivityRuns {
@@ -286,7 +289,12 @@ impl Daemon {
         let Some(since) = since else { return true };
         let ctx = CancelCtx::background();
         let read = self
-            .transcript_activity(&ctx, session, "modified", "")
+            .transcript_activity(
+                &ctx,
+                session,
+                attn_protocol::TranscriptActivityKind::Modified,
+                "",
+            )
             .await;
         let read = read.ok().filter(|read| read.available);
         let modified = read.and_then(|read| golang::parse_rfc3339(&read.modified_at?));
@@ -311,7 +319,14 @@ impl Daemon {
         }
         let resume_id = self.store.resume_session_id(id).await.trim().to_string();
         let ctx = CancelCtx::background();
-        let read = self.transcript_activity(&ctx, id, "modified", "").await;
+        let read = self
+            .transcript_activity(
+                &ctx,
+                id,
+                attn_protocol::TranscriptActivityKind::Modified,
+                "",
+            )
+            .await;
         if !read.is_ok_and(|read| read.available) {
             return;
         }
@@ -364,7 +379,12 @@ impl Daemon {
         }
         let cursor = Some(&*stored.cursor).filter(|cursor| *cursor != START_CURSOR);
         let read = self
-            .transcript_activity(&ctx, id, "events", cursor.unwrap_or_default())
+            .transcript_activity(
+                &ctx,
+                id,
+                attn_protocol::TranscriptActivityKind::Events,
+                cursor.unwrap_or_default(),
+            )
             .await;
         let failed = |err: &dyn std::fmt::Display| -> Failure {
             format!("session_activity: read {id}: {err}").into()
@@ -373,11 +393,7 @@ impl Daemon {
         if !read.available {
             return NOTHING();
         }
-        if read
-            .error_kind
-            .as_deref()
-            .is_some_and(|kind| RESEEDS.contains(&kind))
-        {
+        if read.error_kind.as_ref().is_some_and(should_reseed) {
             return self.reseed_session_activity(&ctx, id, resume_id).await;
         }
         if let Some(err) = &read.error {
@@ -482,7 +498,14 @@ impl Daemon {
         session: &str,
         resume_id: &str,
     ) -> Handled {
-        let read = self.transcript_activity(ctx, session, "head", "").await;
+        let read = self
+            .transcript_activity(
+                ctx,
+                session,
+                attn_protocol::TranscriptActivityKind::Head,
+                "",
+            )
+            .await;
         let read =
             read.map_err(|err| format!("session_activity: seed cursor for {session}: {err}"))?;
         if read.available {
@@ -498,13 +521,13 @@ impl Daemon {
         self: &Arc<Self>,
         ctx: &CancelCtx,
         session: &str,
-        kind: &str,
+        kind: attn_protocol::TranscriptActivityKind,
         cursor: &str,
     ) -> Result<TranscriptActivityResult, attn_harness::Error> {
         let asked = TranscriptActivityMessage {
             cmd: "transcript_activity".into(),
             session_id: session.into(),
-            kind: kind.into(),
+            kind,
             cursor: Some(cursor.into()),
         };
         self.call(ctx, asked).await

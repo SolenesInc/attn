@@ -16,7 +16,7 @@ fn run(phase: &str) -> UpdateRun {
         id: "run-1".into(),
         install_kind: "release_app".into(),
         log_path: "/tmp/run-1.log".into(),
-        phase: phase.into(),
+        phase: attn_protocol::UpdatePhase::from_wire(phase),
         ..UpdateRun::default()
     }
 }
@@ -111,10 +111,14 @@ fn an_app_machine_lists_its_home_and_itself_with_why_and_the_one_action() {
                action: Option<&str>| UpdateOutpostProgress {
         id: role.into(),
         name: "oma".into(),
-        role: Some(role.into()),
-        state: if reason.is_some() { "failed" } else { "done" }.into(),
+        role: Some(attn_protocol::UpdateMachineRole::from_wire(role)),
+        state: if reason.is_some() {
+            attn_protocol::UpdateOutpostState::Failed
+        } else {
+            attn_protocol::UpdateOutpostState::Done
+        },
         build: Some(format!("{build} (source git:{build}, protocol p)")),
-        reason: reason.map(Into::into),
+        reason: reason.map(attn_protocol::UpdateFailureReason::from_wire),
         detail: detail.map(Into::into),
         action: action.map(Into::into),
     };
@@ -141,18 +145,18 @@ fn an_app_machine_lists_its_home_and_itself_with_why_and_the_one_action() {
                 UpdateOutpostProgress {
                     id: "lost".into(),
                     name: "lost".into(),
-                    role: Some("outpost".into()),
-                    state: "failed".into(),
+                    role: Some(attn_protocol::UpdateMachineRole::Outpost),
+                    state: attn_protocol::UpdateOutpostState::Failed,
                     build: Some("0.16.1 (source git:0.16.1, protocol p)".into()),
-                    reason: Some("not_back".into()),
+                    reason: Some(attn_protocol::UpdateFailureReason::NotBack),
                     detail: Some("did not connect on it".into()),
                     action: Some("Update outpost".into()),
                 },
                 UpdateOutpostProgress {
                     id: "box".into(),
                     name: "box".into(),
-                    role: Some("outpost".into()),
-                    state: "skipped".into(),
+                    role: Some(attn_protocol::UpdateMachineRole::Outpost),
+                    state: attn_protocol::UpdateOutpostState::Skipped,
                     detail: Some("Left out of this update.".into()),
                     action: Some("Update outpost".into()),
                     ..UpdateOutpostProgress::default()

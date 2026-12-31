@@ -10,9 +10,10 @@ use attn_harness::harness::{
 use attn_harness::{Error, RawJson};
 use attn_protocol::go_values::REFUSAL_WRONG_STATE;
 use attn_protocol::{
-    CodexMachineMessage, CodexMachineResult, CodexMachinesMessage, CodexStatusMessage,
-    CodexStatusResult, InstallCodexUpdateMessage, InstallCodexUpdateResultMessage, Response,
-    RestartSharedCodexMessage, RestartSharedCodexResultMessage,
+    CodexMachineAction, CodexMachineMessage, CodexMachineResult, CodexMachinesMessage,
+    CodexStatusMessage, CodexStatusResult, InstallCodexUpdateMessage,
+    InstallCodexUpdateResultMessage, Response, RestartSharedCodexMessage,
+    RestartSharedCodexResultMessage,
 };
 use attn_rt::golang::{self, quote, tolerant_text};
 use attn_rt::{CancelCtx, gojson};
@@ -25,7 +26,6 @@ use crate::release::{older, released};
 
 const UPDATE_AVAILABLE: &str = "codex_update_available";
 const INSTALL_UPDATE: &str = "install_codex_update";
-const STATUS: &str = "status";
 
 fn failed(err: impl ToString) -> Response {
     Response {
@@ -69,11 +69,11 @@ async fn on_machine(
     ctx: &CancelCtx,
     target: &Machine,
     (profile_id, profile_name): (&str, &str),
-    action: &str,
+    action: CodexMachineAction,
 ) -> CodexMachineResult {
     let message = CodexMachineMessage {
         host: target.id.clone(),
-        action: action.into(),
+        action,
         profile_id: profile_id.into(),
         profile_name: profile_name.into(),
         ..CodexMachineMessage::default()
@@ -107,7 +107,7 @@ impl CodexShared {
             let mut results = Vec::with_capacity(targets.len());
             for target in &targets {
                 let profile = (&profile.id[..], &profile.name[..]);
-                let result = on_machine(&*self.host, ctx, target, profile, &message.action);
+                let result = on_machine(&*self.host, ctx, target, profile, message.action.clone());
                 results.push(result.await);
             }
             Ok(Response {
@@ -133,22 +133,24 @@ impl CodexShared {
             Err(err) => return failed(err),
         };
         let mut data = None;
-        let done = match &message.action[..] {
-            "update" => {
+        let done = match message.action {
+            CodexMachineAction::Update => {
                 let ran = self.host.run_binary(ctx, &binary, &["update"], &[]).await;
                 data = Some(tolerant_text(&ran.output).into_owned());
                 self.refresh_installed().await;
                 ran.ended
             }
-            STATUS => {
+            CodexMachineAction::Status => {
                 self.refresh_installed().await;
                 Ok(())
             }
-            action @ ("restart" | "restart_now") => {
-                let now = action == "restart_now";
+            CodexMachineAction::Restart | CodexMachineAction::RestartNow => {
+                let now = message.action == CodexMachineAction::RestartNow;
                 self.request_restart(&message.profile_id, now).await
             }
-            action => Err(format!("unknown Codex action {}", quote(action)).into()),
+            CodexMachineAction::Unrecognized(action) => {
+                Err(format!("unknown Codex action {}", quote(&action)).into())
+            }
         };
         let status = CodexStatusResult {
             shared_codex: self.wire_state(&message.profile_id).await,
@@ -258,7 +260,7 @@ impl CodexShared {
         desktop: &str,
     ) -> Result<(), Error> {
         let (host, ctx) = (&*self.host, self.host.life().ctx());
-        let status = on_machine(host, ctx, target, (profile, ""), STATUS).await;
+        let status = on_machine(host, ctx, target, (profile, ""), CodexMachineAction::Status).await;
         if let Some(err) = status.error {
             return Err(err.into());
         }
@@ -276,7 +278,8 @@ impl CodexShared {
         };
         let run = host.run_in_shell_tile(ctx, tile, &command).await;
         if run.ran {
-            let after = on_machine(host, ctx, target, (profile, ""), STATUS).await;
+            let after =
+                on_machine(host, ctx, target, (profile, ""), CodexMachineAction::Status).await;
             if let Some(err) = after.error {
                 let errors = run.ended.err().into_iter().chain([err.into()]);
                 return joined(errors).map_or(Ok(()), Err);

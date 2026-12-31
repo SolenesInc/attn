@@ -5,6 +5,7 @@ use attn_foundation::crashpoint;
 use attn_harness::{Error, attention};
 use attn_machine::statetrace::{Observation, Outcome};
 use attn_protocol::SessionState;
+pub use attn_protocol::{AgentTurnAction, AgentTurnOutcome};
 use attn_rt::golang::{rfc3339_nano, zero_time};
 
 use crate::commands::{Command, CommandKind};
@@ -15,36 +16,6 @@ use attn_harness::runtime::Settler;
 pub const SNOOZE_WAKE_TIMER: &str = "monitorSnoozeWake";
 
 const ROUTINE_HAS_NO_TURN: &str = "a routine chat opens no turn; its result goes to the bot's chat";
-
-/// What an agent asks of its own turn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AgentTurnAction {
-    Open,
-    Settle,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AgentTurnOutcome {
-    NotOpen,
-    Opened,
-    OpensAtStop,
-    Settled,
-    Snoozed,
-    Withdrawn,
-}
-
-impl AgentTurnOutcome {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            AgentTurnOutcome::NotOpen => "not_open",
-            AgentTurnOutcome::Opened => "opened",
-            AgentTurnOutcome::OpensAtStop => "opens_at_stop",
-            AgentTurnOutcome::Settled => "settled",
-            AgentTurnOutcome::Snoozed => "snoozed",
-            AgentTurnOutcome::Withdrawn => "withdrawn",
-        }
-    }
-}
 
 pub(crate) fn stamp(at: Option<SystemTime>) -> String {
     rfc3339_nano(at.unwrap_or_else(zero_time))

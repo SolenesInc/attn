@@ -7,12 +7,13 @@ use attn_harness::Error;
 use attn_harness::chatlog::{Failure, FailureKind, RequestStatus, StoredRequest};
 use attn_harness::harness::{AssistantWindow, ConversationRef, Kind};
 use attn_protocol::{
-    LinkRenameMessage, MonitorAssistantWindowMessage, MonitorAssistantWindowResult,
-    MonitorCommandMessage, MonitorCommandResult, MonitorLastAssistantMessage,
-    MonitorLastAssistantResult, MonitorStateTraceMessage, MonitorStateTraceResult,
-    MonitorTranscriptPageMessage, MonitorTranscriptPageResult, PullRequestLinkMessage,
-    PullRequestLinkResult, Session, SessionLedgerEntry, SessionPlaceMessage, SessionPlaceResult,
-    SessionPullRequestSaveMessage, TranscriptActivityMessage, TranscriptActivityResult,
+    AgentTurnOutcome, LinkRenameMessage, MonitorAssistantWindowMessage,
+    MonitorAssistantWindowResult, MonitorCommandKind, MonitorCommandMessage, MonitorCommandResult,
+    MonitorLastAssistantMessage, MonitorLastAssistantResult, MonitorReadErrorKind,
+    MonitorStateTraceMessage, MonitorStateTraceResult, MonitorTranscriptPageMessage,
+    MonitorTranscriptPageResult, PullRequestLinkMessage, PullRequestLinkResult, Session,
+    SessionLedgerEntry, SessionPlaceMessage, SessionPlaceResult, SessionPullRequestSaveMessage,
+    TranscriptActivityMessage, TranscriptActivityResult,
 };
 use attn_rt::{CancelCtx, golang, pausepoint};
 use attn_session_monitor::{
@@ -76,11 +77,15 @@ pub(super) fn register(f: &mut Features) {
     });
 }
 
-fn turn_action(action: Option<&str>) -> Result<AgentTurnAction, Error> {
-    match action.unwrap_or_default() {
-        "open" => Ok(AgentTurnAction::Open),
-        "settle" => Ok(AgentTurnAction::Settle),
-        action => Err(format!("unknown agent turn action {}", golang::quote(action)).into()),
+fn turn_action(action: Option<AgentTurnAction>) -> Result<AgentTurnAction, Error> {
+    match action {
+        Some(AgentTurnAction::Open) => Ok(AgentTurnAction::Open),
+        Some(AgentTurnAction::Settle) => Ok(AgentTurnAction::Settle),
+        other => Err(format!(
+            "unknown agent turn action {}",
+            golang::quote(other.as_ref().map_or("", AgentTurnAction::as_str))
+        )
+        .into()),
     }
 }
 
@@ -110,34 +115,34 @@ impl Daemon {
             applied: true,
             ..MonitorCommandResult::default()
         };
-        let kind = match &*m.kind {
-            "agent_turn" => {
-                let action = turn_action(m.action.as_deref())?;
-                let outcome = monitor.agent_turn(action, now).await?;
+        let kind = match m.kind {
+            MonitorCommandKind::AgentTurn => {
+                let action = turn_action(m.action)?;
+                let outcome: AgentTurnOutcome = monitor.agent_turn(action, now).await?;
                 return Ok(MonitorCommandResult {
-                    outcome: Some(outcome.as_str().into()),
+                    outcome: Some(outcome),
                     ..applied
                 });
             }
-            "surface" => {
+            MonitorCommandKind::Surface => {
                 let opened = monitor.surface(now).await.map_err(of_session)?;
                 return Ok(MonitorCommandResult {
                     opened_at: Some(golang::rfc3339_nano(opened)),
                     ..applied
                 });
             }
-            "cancel_countdown" => {
+            MonitorCommandKind::CancelCountdown => {
                 return Ok(MonitorCommandResult {
                     applied: monitor.answer_countdown().await.answered,
                     ..applied
                 });
             }
-            "settle" => CommandKind::Settle,
-            "hand_back" => CommandKind::HandBack,
-            "snooze" => CommandKind::Snooze,
-            "wake" => CommandKind::Wake,
-            kind => {
-                return Err(format!("unknown monitor command {}", golang::quote(kind)).into());
+            MonitorCommandKind::Settle => CommandKind::Settle,
+            MonitorCommandKind::HandBack => CommandKind::HandBack,
+            MonitorCommandKind::Snooze => CommandKind::Snooze,
+            MonitorCommandKind::Wake => CommandKind::Wake,
+            MonitorCommandKind::Unrecognized(kind) => {
+                return Err(format!("unknown monitor command {}", golang::quote(&kind)).into());
             }
         };
         let turn = parse_time(m.turn.as_deref().unwrap_or_default())?;
@@ -160,10 +165,10 @@ impl Daemon {
         let command = MonitorCommandMessage {
             cmd: "monitor_command".into(),
             session_id: session.into(),
-            kind: kind.into(),
+            kind: MonitorCommandKind::from_wire(kind),
             turn: Some(golang::rfc3339_nano(turn.unwrap_or_else(golang::zero_time))),
             until: until.map(golang::rfc3339_nano),
-            action: Some(action.to_string()).filter(|action| !action.is_empty()),
+            action: (!action.is_empty()).then(|| AgentTurnAction::from_wire(action)),
         };
         self.call(&CancelCtx::background(), command).await
     }
@@ -316,7 +321,7 @@ impl Daemon {
         let conversations = self.conversations_of(&conversation).await;
         let cursor = m.cursor.unwrap_or_default();
         conversations
-            .activity(ctx, &conversation, &m.kind, &cursor)
+            .activity(ctx, &conversation, m.kind.as_str(), &cursor)
             .await
     }
 
@@ -369,9 +374,11 @@ impl Daemon {
             Ok(page) => page,
             Err(err) => {
                 let kind = err.downcast_ref::<transcript::Error>();
-                let kind = kind.map_or("transcript_unavailable", transcript::Error::kind);
+                let kind = kind.map_or(MonitorReadErrorKind::TranscriptUnavailable, |err| {
+                    MonitorReadErrorKind::from_wire(err.kind())
+                });
                 return Ok(MonitorTranscriptPageResult {
-                    error_kind: Some(kind.into()),
+                    error_kind: Some(kind),
                     page: None,
                 });
             }

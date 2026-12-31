@@ -20,8 +20,9 @@ use attn_links::selfupdate::{
 use attn_machine::supervise::{START_DEADLINE, exit_of};
 use attn_protocol::{
     DeclineUpdateMessage, DeclineUpdateResultMessage, NotificationSeverity, Response,
-    StartUpdateMessage, StartUpdateResultMessage, UpdateChangedMessage, UpdateFromSourceMessage,
-    UpdateOutpostProgress, UpdateRequestMessage, UpdateRequestResult, UpdateRun as ShownRun,
+    StartUpdateMessage, StartUpdateResultMessage, UpdateChangedMessage, UpdateFailureReason,
+    UpdateFromSourceMessage, UpdateMachineRole, UpdateOutpostProgress, UpdateOutpostState,
+    UpdatePhase, UpdateRequestMessage, UpdateRequestResult, UpdateRun as ShownRun,
     UpdateStatusMessage,
 };
 use attn_rt::bus::Event;
@@ -207,11 +208,11 @@ pub(super) fn shown_run(run: UpdateRun) -> ShownRun {
     let shown = |row: UpdateRunOutpost| UpdateOutpostProgress {
         id: row.id,
         name: row.name,
-        state: row.state,
-        role: filled(row.role),
+        state: UpdateOutpostState::from_wire(&row.state),
+        role: filled(row.role).map(|role| UpdateMachineRole::from_wire(&role)),
         detail: filled(row.detail),
         build: filled(row.build),
-        reason: filled(row.reason),
+        reason: filled(row.reason).map(|reason| UpdateFailureReason::from_wire(&reason)),
         action: filled(row.action),
     };
     ShownRun {
@@ -219,7 +220,7 @@ pub(super) fn shown_run(run: UpdateRun) -> ShownRun {
         created_at: Some(format!("{to_the_millisecond}Z")),
         target_build: run.target_build,
         install_kind: run.install_kind,
-        phase: run.phase,
+        phase: UpdatePhase::from_wire(&run.phase),
         log_path: run.log_path,
         requesters: run.requesters,
         outposts: run.outposts.into_iter().map(shown).collect(),

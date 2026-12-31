@@ -75,10 +75,9 @@ location: {{type: directory, path: '{}'}}
     });
     app.await_event("home_move_progress", |m: &HomeMoveProgressMessage| {
         m.request_id == move_req
-            && m.waiting
-                .iter()
-                .flatten()
-                .any(|a| a.session_id == worker_id && a.state == "running")
+            && m.waiting.iter().flatten().any(|a| {
+                a.session_id == worker_id && a.state == attn_protocol::HomeMoveAgentState::Running
+            })
     });
 
     paired.disconnect(&app, &mut outpost);
@@ -110,5 +109,9 @@ location: {{type: directory, path: '{}'}}
         .flatten()
         .find(|a| a.session_id == worker_id)
         .expect("automation agent in move result");
-    assert_eq!(worker_agent.state, "finished", "{moved:?}");
+    assert_eq!(
+        worker_agent.state,
+        attn_protocol::HomeMoveAgentState::Finished,
+        "{moved:?}"
+    );
 }

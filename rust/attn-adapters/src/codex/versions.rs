@@ -8,7 +8,7 @@ use attn_foundation::setting::CODEX_TERMINAL_EXECUTABLE;
 use attn_harness::harness::{Kind, PLUGIN_CONFIG_CHANGED_KEY, ProfileSnapshot, TerminalID};
 use attn_harness::{Error, RawJson};
 use attn_network::json::Raw;
-use attn_protocol::{SharedCodexChangedMessage, SharedCodexState};
+use attn_protocol::{SharedCodexChangedMessage, SharedCodexRestart, SharedCodexState};
 use attn_rt::golang::filepath::eval_symlinks;
 use attn_rt::golang::{self, quote, rfc3339_nano, tolerant_text};
 use attn_rt::{CancelCtx, files, gojson, pausepoint};
@@ -305,16 +305,21 @@ impl CodexShared {
         let refused = !restart.refusal.is_empty()
             && restart.refused_on == Server::refusal_key(self, &desired);
         let standing = if restart.swapping {
-            "restarting"
+            SharedCodexRestart::Restarting
         } else if refused {
-            "failed"
+            SharedCodexRestart::Failed
         } else if !running.is_empty() && restart_owed(&applied, &desired, &restart) {
-            "pending"
+            SharedCodexRestart::Pending
         } else {
-            "none"
+            SharedCodexRestart::None
         };
         let blockers = match &link {
-            Some(link) if matches!(standing, "pending" | "restarting") => {
+            Some(link)
+                if matches!(
+                    standing,
+                    SharedCodexRestart::Pending | SharedCodexRestart::Restarting
+                ) =>
+            {
                 self.waiting_on(link).await.0
             }
             _ => Vec::new(),
@@ -329,11 +334,11 @@ impl CodexShared {
         stale.dedup();
         Some(SharedCodexState {
             blockers: (!blockers.is_empty()).then_some(blockers),
-            error: (standing == "failed").then_some(restart.refusal),
+            error: (standing == SharedCodexRestart::Failed).then_some(restart.refusal),
             force_at: restart.force_at.map(rfc3339_nano),
             installed_version: known(&installed),
             latest_version: known(&latest),
-            restart: standing.into(),
+            restart: standing,
             running_version: known(running),
             stale_sessions: (!stale.is_empty()).then_some(stale),
         })

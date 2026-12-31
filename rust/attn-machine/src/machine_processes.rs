@@ -6,19 +6,12 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use attn_protocol::{
-    MachineProcess, MachineProcessGroup, MachineProcessOwner, MachineProcesses,
-    MachineProcessesMessage,
+    MachineProcess, MachineProcessGroup, MachineProcessOwner, MachineProcessOwnerKind,
+    MachineProcessSort, MachineProcesses, MachineProcessesMessage,
 };
 use attn_rt::golang::{self, text::to_lower};
 
 use crate::machinevitals::{Process, ProcessTable};
-
-pub const OWNER_ATTN: &str = "attn";
-pub const OWNER_SESSION: &str = "session";
-pub const OWNER_TERMINAL: &str = "terminal";
-pub const OWNER_PROGRAM: &str = "program";
-pub const SORT_CPU: &str = "cpu";
-pub const SORT_MEMORY: &str = "memory";
 
 // One page, where Linux cut /proc/<pid>/cmdline before 4.2. A cargo build on oma listed commands of up to 46 KB, which made
 // 20 rows 280 KB (s-zgpzmf, 2026-12-05).
@@ -30,7 +23,7 @@ pub type Owner = Arc<MachineProcessOwner>;
 pub fn attn_owner() -> Owner {
     Arc::new(MachineProcessOwner {
         id: None,
-        kind: OWNER_ATTN.into(),
+        kind: MachineProcessOwnerKind::Attn,
         name: "attn".into(),
     })
 }
@@ -47,9 +40,9 @@ pub fn arrange(
     msg: &MachineProcessesMessage,
 ) -> MachineProcesses {
     let owners = owners(&table.processes, roots);
-    let rank = |p: &Process| match (p.unreadable, msg.sort.as_str()) {
+    let rank = |p: &Process| match (p.unreadable, &msg.sort) {
         (true, _) => -1.0,
-        (false, SORT_MEMORY) => p.memory as f64,
+        (false, MachineProcessSort::Memory) => p.memory as f64,
         (false, _) => p.cpu_cores + p.ended_cores,
     };
     let filter = filter_of(msg);
@@ -181,8 +174,8 @@ pub fn redact(
             g.processes.retain(|_| room.takes(g.owner.as_ref()));
         }
     }
-    let rank = |g: &MachineProcessGroup| match msg.sort.as_str() {
-        SORT_MEMORY => g.memory as f64,
+    let rank = |g: &MachineProcessGroup| match msg.sort {
+        MachineProcessSort::Memory => g.memory as f64,
         _ => g.cpu_cores,
     };
     groups.sort_by(|a, b| descending(rank(a), rank(b)).then(first_pid(a).cmp(&first_pid(b))));
@@ -234,7 +227,7 @@ fn filter_redacted(
         }
         if let Some(at) = into.filter(|_| owner_matches) {
             add_ended(&mut groups[at].group, ended);
-            if msg.sort != SORT_MEMORY {
+            if msg.sort != MachineProcessSort::Memory {
                 groups[at].rank += ended;
             }
         }
@@ -279,7 +272,7 @@ fn in_order(mut groups: Vec<Group>) -> Vec<MachineProcessGroup> {
 }
 
 pub fn is_attn(owner: Option<&MachineProcessOwner>) -> bool {
-    owner.is_some_and(|owner| owner.kind == OWNER_ATTN)
+    owner.is_some_and(|owner| owner.kind == MachineProcessOwnerKind::Attn)
 }
 
 pub fn filter_of(msg: &MachineProcessesMessage) -> String {
@@ -322,7 +315,7 @@ impl Room<'_> {
 fn group_id(owner: Option<&MachineProcessOwner>) -> &str {
     match owner {
         None => "outside",
-        Some(owner) if owner.kind == OWNER_ATTN => "attn",
+        Some(owner) if owner.kind == MachineProcessOwnerKind::Attn => "attn",
         Some(owner) => owner.id.as_deref().unwrap_or_default(),
     }
 }
@@ -338,7 +331,7 @@ fn by_rank(a: &MachineProcess, b: &MachineProcess, msg: &MachineProcessesMessage
 fn wire_rank(p: &MachineProcess, msg: &MachineProcessesMessage) -> f64 {
     match (p.cpu_cores, p.memory) {
         (None, None) => -1.0,
-        (_, memory) if msg.sort == SORT_MEMORY => memory.unwrap_or_default() as f64,
+        (_, memory) if msg.sort == MachineProcessSort::Memory => memory.unwrap_or_default() as f64,
         (cpu_cores, _) => cpu_cores.unwrap_or_default(),
     }
 }

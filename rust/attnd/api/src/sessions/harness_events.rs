@@ -7,8 +7,8 @@ use attn_harness::harness::{
     StartedConversation, ToolUse, TurnEvent, TurnUse,
 };
 use attn_protocol::{
-    ChatUnreadMessage, ChatUnreadReturnMessage, ClaudeModReachReportMessage, InboxRingRecord,
-    InboxRingSettleMessage, PeerTurn,
+    ChatUnreadMessage, ChatUnreadReturnMessage, ClaudeModReachChange, ClaudeModReachReportMessage,
+    InboxRingRecord, InboxRingSettleMessage, PeerTurn,
 };
 use attn_rt::CancelCtx;
 use attn_transcript::sessioncost::Observation;
@@ -17,8 +17,7 @@ use futures_util::future::BoxFuture;
 use crate::prelude::*;
 use attnd_base::agents::inbox_delivery::PLACED;
 use attnd_base::daemon::ephemeral_fact::EphemeralFact;
-use attnd_base::sessions::harness_events::{CHANGED, RETURNED, refused};
-use attnd_base::sessions::hooks::FIRST_POLL_MISSED;
+use attnd_base::sessions::harness_events::{RETURNED, refused};
 use attnd_state::daemon::Daemon;
 
 pub struct HarnessEvents {
@@ -202,11 +201,11 @@ impl Events for HarnessEvents {
             let missed_poll = !reach.up && !reach.reason.is_empty();
             let mut report = ClaudeModReachReportMessage {
                 session_id: session.into(),
-                change: CHANGED.into(),
+                change: ClaudeModReachChange::Changed,
                 ..ClaudeModReachReportMessage::default()
             };
             if missed_poll {
-                report.change = FIRST_POLL_MISSED.into();
+                report.change = ClaudeModReachChange::FirstPollMissed;
                 report.reason = Some(reach.reason);
             }
             d.enqueue_home_report(report, None);

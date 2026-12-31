@@ -191,7 +191,7 @@ fn gateway_wait(view: SeedWaitView) -> HomeGatewaySeedWait {
         resume_blocked: view.resume_blocked,
         tender_session: view.tender.map(|tender| tender.label),
         check: view.check.map(|check| HomeGatewayWakeCheck {
-            state: check.state,
+            state: check.state.as_str().to_owned(),
             reason: check.reason,
         }),
         ended: view.ended.map(|end| HomeGatewayWaitEnd {

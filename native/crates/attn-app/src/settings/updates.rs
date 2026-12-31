@@ -1,6 +1,9 @@
 use std::collections::BTreeMap;
 
-use attn_protocol::{StartUpdateMessage, UpdateRun};
+use attn_protocol::{
+    StartUpdateMessage, UpdateFailureReason, UpdateMachineRole, UpdateOutpostState, UpdatePhase,
+    UpdateRun,
+};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Actions, Block, Notice, SettingGroup, SettingItem};
 use attn_ui::system::{Button, Look, Said};
@@ -90,14 +93,14 @@ fn start(state: &mut State, tx: &mut Tx) {
 fn machines(run: &UpdateRun, state: &State, t: &Tokens) -> Option<Block> {
     let viewer = state.facts.machine.id.as_str();
     update_run::home_says(run)?;
-    let ended = matches!(run.phase.as_str(), "done" | "failed");
+    let ended = matches!(run.phase, UpdatePhase::Done | UpdatePhase::Failed);
     let mut group = SettingGroup::new("settings.updates.machines", "Machines");
     let mut actions = Actions::new("settings.updates.machine-actions");
     let mut any_action = false;
     let home_name = run
         .outposts
         .iter()
-        .find(|row| row.role.as_deref() == Some("home"))
+        .find(|row| row.role == Some(UpdateMachineRole::Home))
         .map_or("the home", |row| row.name.as_str());
     for row in &run.outposts {
         let name = if !viewer.is_empty() && row.id == viewer {
@@ -105,21 +108,25 @@ fn machines(run: &UpdateRun, state: &State, t: &Tokens) -> Option<Block> {
         } else {
             row.name.as_str()
         };
-        let label = match row.role.as_deref() {
-            Some("home") => format!("{name} · home"),
+        let label = match row.role {
+            Some(UpdateMachineRole::Home) => format!("{name} · home"),
             _ => name.to_owned(),
         };
         let build = row.build.as_deref().unwrap_or_default();
         let version = build.split(" (").next().unwrap_or(build);
         let why = match (&row.reason, row.detail.as_deref().filter(|d| !d.is_empty())) {
-            (Some(reason), Some(detail)) => Some(format!("{}: {detail}", reason.replace('_', " "))),
-            (Some(reason), None) => Some(reason.replace('_', " ")),
-            (None, Some(detail)) if row.state != "done" => Some(detail.to_owned()),
+            (Some(reason), Some(detail)) => {
+                Some(format!("{}: {detail}", reason.as_str().replace('_', " ")))
+            }
+            (Some(reason), None) => Some(reason.as_str().replace('_', " ")),
+            (None, Some(detail)) if row.state != UpdateOutpostState::Done => {
+                Some(detail.to_owned())
+            }
             _ => None,
         };
         let status = match why {
             Some(why) if version.is_empty() => why,
-            Some(why) if row.reason.as_deref() == Some("not_back") => {
+            Some(why) if row.reason == Some(UpdateFailureReason::NotBack) => {
                 format!("{why} · switched to {version}, not confirmed")
             }
             Some(why) => format!("{why} · on {version}"),

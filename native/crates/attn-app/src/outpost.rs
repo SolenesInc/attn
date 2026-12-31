@@ -1,5 +1,5 @@
 use attn_client::{Connection, Facts};
-use attn_protocol::{OutpostInfo, Session};
+use attn_protocol::{OutpostInfo, OutpostUpdatePhase, Session};
 use rune::Tx;
 
 use crate::State;
@@ -152,9 +152,12 @@ pub(crate) fn offers_update(row: &OutpostInfo, facts: &Facts) -> bool {
 }
 
 pub(crate) fn updating(row: &OutpostInfo) -> bool {
-    row.update
-        .as_ref()
-        .is_some_and(|u| u.phase != "done" && u.phase != "failed")
+    row.update.as_ref().is_some_and(|u| {
+        !matches!(
+            u.phase,
+            OutpostUpdatePhase::Done | OutpostUpdatePhase::Failed
+        )
+    })
 }
 
 pub(crate) fn update_text(row: &OutpostInfo) -> Option<String> {
@@ -163,23 +166,28 @@ pub(crate) fn update_text(row: &OutpostInfo) -> Option<String> {
         return Some(outcome.clone());
     }
     Some(
-        match update.phase.as_str() {
-            "connecting" => "Connecting.",
-            "building" => "Building attn for Linux. The first build takes about a minute.",
-            "downloading" => "Downloading attn for Linux.",
-            "sending" => "Copying it over.",
-            "verifying" => "Checking it runs.",
-            "restarting" => "Restarting.",
-            "done" => "Up to date.",
-            "failed" => "Update failed.",
-            other => other,
+        match &update.phase {
+            OutpostUpdatePhase::Connecting => "Connecting.",
+            OutpostUpdatePhase::Building => {
+                "Building attn for Linux. The first build takes about a minute."
+            }
+            OutpostUpdatePhase::Downloading => "Downloading attn for Linux.",
+            OutpostUpdatePhase::Sending => "Copying it over.",
+            OutpostUpdatePhase::Verifying => "Checking it runs.",
+            OutpostUpdatePhase::Restarting => "Restarting.",
+            OutpostUpdatePhase::Done => "Up to date.",
+            OutpostUpdatePhase::Failed => "Update failed.",
+            OutpostUpdatePhase::Unrecognized(other) => other.as_str(),
         }
         .to_owned(),
     )
 }
 
 pub(crate) fn update_cause(row: &OutpostInfo) -> Option<&str> {
-    let update = row.update.as_ref().filter(|u| u.phase == "failed")?;
+    let update = row
+        .update
+        .as_ref()
+        .filter(|u| u.phase == OutpostUpdatePhase::Failed)?;
     update.cause.as_deref().filter(|c| !c.is_empty())
 }
 

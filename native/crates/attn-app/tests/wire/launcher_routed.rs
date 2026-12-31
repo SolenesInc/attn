@@ -76,7 +76,7 @@ fn place(
     RepositoryPlace {
         machine: machine.into(),
         name: name.into(),
-        reach: reach.into(),
+        reach: attn_protocol::MachineReach::from_wire(reach),
         checkouts,
         default_clone: None,
         opens: None,

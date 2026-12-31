@@ -1,5 +1,5 @@
 use attn_client::Facts;
-use attn_protocol::Session;
+use attn_protocol::{MachineHealth, Session};
 use attn_ui::Tokens;
 use attn_ui::blocks::{
     Block, Heading, Inline, List, Monitor, MonitorLay, Notice, Popover, River, Stack, TIMES_HIGH,
@@ -14,33 +14,33 @@ use rune::{Align, Color, El, Side, Tx, col, el, row};
 use rune_kit::{MenuItem, Placement};
 
 use super::processes::{self, Mark, Owner, Pick, Process, Shown, Signal, Sort};
-use super::{Card, Health, Machines, ProfileState, Scope, Vitals, river};
+use super::{Card, Machines, ProfileState, Scope, Vitals, river};
 use crate::State;
 use crate::action::Action;
 use crate::keymap::Keymap;
 
-pub(crate) fn ink(health: &Health, t: &Tokens) -> Color {
+pub(crate) fn ink(health: &MachineHealth, t: &Tokens) -> Color {
     match health {
-        Health::Ok => t.success,
-        Health::Busy | Health::Other(_) => t.accent,
-        Health::Strained => t.warning,
-        Health::Unreachable => t.error,
+        MachineHealth::Ok => t.success,
+        MachineHealth::Busy | MachineHealth::Unrecognized(_) => t.accent,
+        MachineHealth::Strained => t.warning,
+        MachineHealth::Unreachable => t.error,
     }
 }
 
-fn tone(health: &Health) -> Tone {
+fn tone(health: &MachineHealth) -> Tone {
     match health {
-        Health::Ok => Tone::Good,
-        Health::Busy | Health::Other(_) => Tone::Neutral,
-        Health::Strained => Tone::Warn,
-        Health::Unreachable => Tone::Bad,
+        MachineHealth::Ok => Tone::Good,
+        MachineHealth::Busy | MachineHealth::Unrecognized(_) => Tone::Neutral,
+        MachineHealth::Strained => Tone::Warn,
+        MachineHealth::Unreachable => Tone::Bad,
     }
 }
 
 pub(crate) fn health_tag(key: String, card: &Card, t: &Tokens) -> El {
     El::from(tag(
         key,
-        card.health.word().to_owned(),
+        card.health.as_str().to_owned(),
         tone(&card.health),
         t,
     ))
@@ -55,7 +55,7 @@ pub(crate) fn button(state: &State, t: &Tokens) -> El {
     let cards = &state.window.machines.cards;
     let mut bars: Vec<Option<Color>> = super::bars(cards)
         .into_iter()
-        .map(|health| (*health != Health::Ok).then(|| ink(health, t)))
+        .map(|health| (*health != MachineHealth::Ok).then(|| ink(health, t)))
         .collect();
     if bars.is_empty() {
         bars.push(None);
@@ -99,7 +99,7 @@ fn said(cards: &[Card]) -> String {
     }
     let named: Vec<String> = troubled
         .iter()
-        .map(|c| format!("{} {}", c.name, c.health.word()))
+        .map(|c| format!("{} {}", c.name, c.health.as_str()))
         .collect();
     format!("Machines: {}", named.join(", "))
 }
@@ -130,7 +130,7 @@ pub(crate) fn card(state: &State, t: &Tokens) -> Option<El> {
                     Inline::joined()
                         .child(dot_on_line(health, Type::Name))
                         .child(words(card.name.clone(), Type::Name, t.text_primary))
-                        .child(words(card.health.word().to_owned(), Type::Small, health)),
+                        .child(words(card.health.as_str().to_owned(), Type::Small, health)),
                 )
             })
             .collect()
@@ -397,7 +397,7 @@ fn heading(
         key: format!("machines.card.{}", card.id),
         name: card.name.clone(),
         ink: ink(&card.health, t),
-        state: (card.health != Health::Ok).then(|| card.health.word().to_owned()),
+        state: (card.health != MachineHealth::Ok).then(|| card.health.as_str().to_owned()),
         used: vitals.map(|v| match sort {
             Sort::Cpu => (
                 format!("{used:.1}"),
@@ -411,7 +411,7 @@ fn heading(
         left: match (vitals, sort) {
             (Some(v), Sort::Cpu) => Some((
                 format!("{} free", bytes(free(v.memory_available as f64) as i64)),
-                if earlier.is_none() && card.health == Health::Strained {
+                if earlier.is_none() && card.health == MachineHealth::Strained {
                     ink(&card.health, t)
                 } else {
                     t.text_tertiary
@@ -497,7 +497,7 @@ fn machine_card(machines: &Machines, card: &Card, facts: &Facts, t: &Tokens) -> 
         let (_, share) = shares(vitals);
         let share = share as f32;
         let used = (vitals.memory - vitals.memory_available).max(0);
-        let bar = if card.health == Health::Strained {
+        let bar = if card.health == MachineHealth::Strained {
             health
         } else {
             t.text_tertiary
@@ -516,7 +516,7 @@ fn machine_card(machines: &Machines, card: &Card, facts: &Facts, t: &Tokens) -> 
             facts_of = facts_of.child(fact("Disk", disk));
         }
     }
-    let agents = if card.health == Health::Unreachable {
+    let agents = if card.health == MachineHealth::Unreachable {
         card.live.to_string()
     } else {
         format!("{} of {} working", card.working, card.live)
@@ -530,7 +530,7 @@ fn machine_card(machines: &Machines, card: &Card, facts: &Facts, t: &Tokens) -> 
         ));
     }
     lines.push(facts_of);
-    if card.health != Health::Unreachable
+    if card.health != MachineHealth::Unreachable
         && machines.cards.len() > 1
         && crate::routing::shown(facts)
     {

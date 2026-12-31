@@ -6,8 +6,8 @@ use attn_harness::Error;
 use attn_harness::harness::{Kind, Move, Prompt, Reporter, ToolUse, Turn, TurnEvent};
 use attn_protocol::SessionState;
 use attn_protocol::{
-    BackgroundTaskStartedMessage, ClaudeModReachReportMessage, FilesEditedMessage,
-    SetSessionResumeIDMessage, StateMessage, StopMessage,
+    BackgroundTaskStartedMessage, ClaudeModReachChange, ClaudeModReachReportMessage,
+    FilesEditedMessage, SetSessionResumeIDMessage, StateMessage, StopMessage,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::filepath;
@@ -20,7 +20,6 @@ use serde_json::{Value, json};
 use crate::prelude::*;
 use attnd_api::repositories::worktree_recovery::while_connected;
 use attnd_base::daemon::route::Nothing;
-use attnd_base::sessions::hooks::FIRST_POLL_MISSED;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
@@ -216,7 +215,7 @@ impl Daemon {
         ctx: CancelCtx,
         m: ClaudeModReachReportMessage,
     ) -> Result<Nothing, PartError> {
-        if m.change == FIRST_POLL_MISSED {
+        if m.change == ClaudeModReachChange::FirstPollMissed {
             let reason = m.reason.unwrap_or_default();
             self.tender_resume_mod_missed(&ctx, &m.session_id, &reason)
                 .await;

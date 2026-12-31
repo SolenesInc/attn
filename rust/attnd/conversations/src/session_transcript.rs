@@ -9,8 +9,8 @@ use attn_git::checkout::LocalPath;
 use attn_harness::Error;
 use attn_harness::harness::ConversationRef;
 use attn_protocol::{
-    MonitorTranscriptPageMessage, MonitorTranscriptPageResult, Session, SessionTranscriptEvent,
-    SessionTranscriptResult, TranscriptActivityResult, VentTranscript,
+    MonitorReadErrorKind, MonitorTranscriptPageMessage, MonitorTranscriptPageResult, Session,
+    SessionTranscriptEvent, SessionTranscriptResult, TranscriptActivityResult, VentTranscript,
 };
 use attn_rt::golang::text::PathError;
 use attn_rt::golang::{quote, rfc3339_nano_local};
@@ -106,7 +106,7 @@ impl Daemon {
             refusal(UNAVAILABLE)
         })?;
         if let Some(kind) = answer.error_kind {
-            return Err(refusal(&kind).into());
+            return Err(refusal(kind.as_str()).into());
         }
         let page: EventPage = serde_json::from_str(&answer.page.unwrap_or_default())
             .map_err(|_| refusal(UNAVAILABLE))?;
@@ -206,7 +206,7 @@ impl Daemon {
             "events" => match monitor.transcript_events(cursor).await {
                 Ok(window) => result.window = Some(golang::json(&window)?),
                 Err(err) => {
-                    result.error_kind = Some(read_error_kind(&err).into());
+                    result.error_kind = Some(read_error_kind(&err));
                     result.error = Some(err.to_string());
                 }
             },
@@ -230,12 +230,14 @@ async fn open_first(paths: Vec<String>) -> Option<OpenTranscript> {
     .await
 }
 
-fn read_error_kind(err: &Error) -> &'static str {
+fn read_error_kind(err: &Error) -> MonitorReadErrorKind {
     match err.downcast_ref::<ReadError<transcript::Error>>() {
-        Some(ReadError::DeltaTooLarge) => "delta_too_large",
-        Some(ReadError::Page(err)) => err.kind(),
+        Some(ReadError::DeltaTooLarge) => MonitorReadErrorKind::DeltaTooLarge,
+        Some(ReadError::Page(err)) => MonitorReadErrorKind::from_wire(err.kind()),
         None => err
             .downcast_ref::<transcript::Error>()
-            .map_or(UNAVAILABLE, transcript::Error::kind),
+            .map_or(MonitorReadErrorKind::TranscriptUnavailable, |err| {
+                MonitorReadErrorKind::from_wire(err.kind())
+            }),
     }
 }

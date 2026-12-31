@@ -120,8 +120,8 @@ fn processes(result: &MachineProcesses) -> String {
 fn group_row(group: &MachineProcessGroup) -> [String; 5] {
     let owner = group.owner.as_ref().map_or_else(
         || "not started by attn".to_string(),
-        |owner| match owner.kind.as_str() {
-            "attn" => "attn".to_string(),
+        |owner| match &owner.kind {
+            attn_protocol::MachineProcessOwnerKind::Attn => "attn".to_string(),
             kind => format!("{} ({kind})", owner.name),
         },
     );
@@ -208,13 +208,13 @@ fn row(machine: &MachineReading) -> [String; 8] {
     );
     [
         machine.name.clone(),
-        machine.health.clone(),
+        machine.health.to_string(),
         machine.reason.clone().unwrap_or_default(),
         cpu,
         memory,
         disk,
         agents,
-        machine.reach.clone(),
+        machine.reach.to_string(),
     ]
 }
 

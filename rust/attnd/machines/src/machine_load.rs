@@ -196,7 +196,7 @@ impl Kept {
             return None;
         }
         Some(MachineProcessOwner {
-            kind: owner.kind.clone(),
+            kind: attn_protocol::MachineProcessOwnerKind::from_wire(&owner.kind),
             id: Some(owner.id.clone()).filter(|id| !id.is_empty()),
             name: self
                 .names
@@ -211,7 +211,7 @@ impl Kept {
 impl LoadOwner {
     fn of(owner: &MachineProcessOwner) -> LoadOwner {
         LoadOwner {
-            kind: owner.kind.clone(),
+            kind: owner.kind.as_str().to_owned(),
             id: owner.id.clone().unwrap_or_default(),
         }
     }

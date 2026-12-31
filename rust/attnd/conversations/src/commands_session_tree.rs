@@ -267,7 +267,7 @@ fn waits_for(wait: &SeedWaitView, zone: &Zone, now: SystemTime) -> String {
     if wait
         .check
         .as_ref()
-        .is_some_and(|check| check.state == "at_risk")
+        .is_some_and(|check| check.state == attn_protocol::WakeCheckState::AtRisk)
     {
         return "wake at risk".into();
     }

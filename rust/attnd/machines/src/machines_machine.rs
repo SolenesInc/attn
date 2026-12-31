@@ -59,7 +59,10 @@ pub fn on_wire(v: Vitals) -> MachineVitals {
             cpu: v.pressure.cpu,
             io: v.pressure.io,
             memory: v.pressure.memory,
-            memory_level: v.pressure.memory_level.map(|level| level.as_str().into()),
+            memory_level: v
+                .pressure
+                .memory_level
+                .map(|level| attn_protocol::MachineMemoryLevel::from_wire(level.as_str())),
         },
     }
 }

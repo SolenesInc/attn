@@ -8,7 +8,7 @@ use attn_harness::chatlog::{
 use attn_harness::harness::{AssistantWindow, ConversationRef, TranscriptUnavailable};
 use attn_harness::timeline::compaction_line;
 use attn_harness::{Error, cause};
-use attn_protocol::TranscriptActivityResult;
+use attn_protocol::{MonitorReadErrorKind, SessionMessageWindowStatus, TranscriptActivityResult};
 use attn_rt::golang::text::to_lower;
 use attn_rt::golang::{json, quote, rfc3339_nano};
 use attn_transcript::activity::{MAX_EVENTS, MAX_PAGES, ReadError, Report, Window, read_pages};
@@ -420,12 +420,12 @@ async fn read_window(log: &Log, cursor: &str) -> Result<Window, ReadError<Error>
     })
 }
 
-fn read_error_kind(err: &ReadError<Error>) -> &'static str {
+fn read_error_kind(err: &ReadError<Error>) -> MonitorReadErrorKind {
     match err {
-        ReadError::DeltaTooLarge => "delta_too_large",
+        ReadError::DeltaTooLarge => MonitorReadErrorKind::DeltaTooLarge,
         ReadError::Page(err) => match cause::<transcript::Error>(&**err) {
-            Some(err) => err.kind(),
-            None => "transcript_unavailable",
+            Some(err) => MonitorReadErrorKind::from_wire(err.kind()),
+            None => MonitorReadErrorKind::TranscriptUnavailable,
         },
     }
 }
@@ -487,7 +487,7 @@ impl Harness {
         }
         let (messages, report) = window.snapshot();
         Some(AssistantWindow {
-            status: "ready".into(),
+            status: SessionMessageWindowStatus::Ready,
             messages,
             report,
             ..AssistantWindow::default()
@@ -535,7 +535,7 @@ impl Harness {
                 match read_window(&log, cursor).await {
                     Ok(window) => result.window = Some(json(&WireWindow::from(window))?),
                     Err(err) => {
-                        result.error_kind = Some(read_error_kind(&err).into());
+                        result.error_kind = Some(read_error_kind(&err));
                         result.error = Some(err.to_string());
                     }
                 }

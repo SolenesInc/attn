@@ -7,7 +7,6 @@ pub mod app_server_host;
 pub mod harness_events;
 pub mod harness_executable;
 pub mod harnesses;
-pub mod hooks;
 pub mod launch;
 pub mod launch_context;
 pub mod launch_model;

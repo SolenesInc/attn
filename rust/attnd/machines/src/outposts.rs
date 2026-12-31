@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use attn_links::bridge::{Conn, Error, NotDialed, Pin, RECONNECT_INTERVAL, Refusal};
 use attn_links::{bridge, outpostssh};
-use attn_protocol::{OutpostState, OutpostUpdate, SessionID};
+use attn_protocol::{OutpostState, OutpostUpdate, OutpostUpdatePhase, SessionID};
 use attn_rt::CancelCtx;
 use attn_store::Machine;
 use parking_lot::Mutex;
@@ -21,14 +21,6 @@ use attnd_state::machines::bridge_session::BridgeSession;
 use attnd_state::machines::outposts::{
     Arrival, Arrivals, Cancels, Dial, Known, Outposts, Push, PushView,
 };
-
-pub const PHASE_CONNECTING: &str = "connecting";
-
-pub const PHASE_DONE: &str = "done";
-
-pub const PHASE_FAILED: &str = "failed";
-
-pub const PHASE_RESTARTING: &str = "restarting";
 
 // Go's own receipt: six doublings of the reconnect interval, 2 s to 128 s, keep the retries of an unreachable outpost
 // rare. A repair resets the delay at once.
@@ -392,11 +384,14 @@ impl Outposts {
         if !view.running {
             return None;
         }
-        let shown = view.state.phase.as_str();
-        let joined = matches!(shown, "" | PHASE_DONE | PHASE_FAILED);
+        let joined = view.state.phase.is_empty()
+            || matches!(
+                view.state.phase,
+                OutpostUpdatePhase::Done | OutpostUpdatePhase::Failed
+            );
         if joined {
             view.state = OutpostUpdate {
-                phase: PHASE_CONNECTING.into(),
+                phase: OutpostUpdatePhase::Connecting,
                 ..Default::default()
             };
         }
@@ -485,11 +480,11 @@ impl Known {
             return false;
         };
         let mut view = push.view.lock();
-        if view.running || view.install_failed || view.state.phase != PHASE_FAILED {
+        if view.running || view.install_failed || view.state.phase != OutpostUpdatePhase::Failed {
             return false;
         }
         view.state = OutpostUpdate {
-            phase: PHASE_DONE.into(),
+            phase: OutpostUpdatePhase::Done,
             ..Default::default()
         };
         true

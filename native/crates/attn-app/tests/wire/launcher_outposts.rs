@@ -76,11 +76,10 @@ fn repositories() -> Value {
         machine: machine.into(),
         name: name.into(),
         reach: if unanswered.is_some() {
-            "unreachable"
+            attn_protocol::MachineReach::Unreachable
         } else {
-            "reachable"
-        }
-        .into(),
+            attn_protocol::MachineReach::Reachable
+        },
         checkouts: unanswered
             .is_none()
             .then(|| RepositoryCheckout {

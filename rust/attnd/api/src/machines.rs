@@ -3,12 +3,12 @@ pub mod forward;
 
 use std::collections::HashMap;
 
-use attn_protocol::{MachineAgents, MachineReading, SessionState};
+use attn_protocol::{MachineAgents, MachineReach, MachineReading, SessionState};
 use attn_rt::golang::text::to_lower;
 use attn_rt::receive::PartError;
 
 use crate::prelude::*;
-use attnd_base::machines::{HERE, outposts};
+use attnd_base::machines::outposts;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 
@@ -38,11 +38,11 @@ impl Daemon {
             count.working += i64::from(session.state == SessionState::Working);
         }
         let home = self.enrollment_status().is_home();
-        let here = std::iter::once((own, HERE.to_owned()));
+        let here = std::iter::once((own, MachineReach::Here));
         let reached = rows.into_iter().map(|row| {
             let dial = self.machines.outposts.dial(&row.id).map(|dial| dial.view());
             let (_, reach) = outposts::reach(home, dial.as_ref());
-            (row, reach.as_str().to_owned())
+            (row, MachineReach::from_wire(reach.as_str()))
         });
         let read = here.chain(reached).map(|(row, reach)| MachineReading {
             reach,

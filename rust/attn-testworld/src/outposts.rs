@@ -3,7 +3,8 @@ use std::os::unix::fs::symlink;
 use std::path::PathBuf;
 
 use attn_protocol::{
-    AddOutpostMessage, OutpostInfo, OutpostState, OutpostsUpdatedMessage, RepairOutpostMessage,
+    AddOutpostMessage, OutpostInfo, OutpostNotebookState, OutpostState, OutpostsUpdatedMessage,
+    RepairOutpostMessage,
 };
 use attn_test_programs::write_program;
 
@@ -26,7 +27,7 @@ pub struct Road {
 fn is_in_sync(outpost: &OutpostInfo) -> bool {
     let notebook = outpost.notebook.as_ref();
     outpost.state == OutpostState::Connected
-        && notebook.is_some_and(|notebook| notebook.state == "in_sync")
+        && notebook.is_some_and(|notebook| notebook.state == OutpostNotebookState::InSync)
 }
 
 fn shell_quote(value: &str) -> String {

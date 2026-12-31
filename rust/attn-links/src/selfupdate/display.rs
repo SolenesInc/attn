@@ -2,7 +2,10 @@ use std::collections::HashMap;
 use std::io::{self, Write};
 use std::mem;
 
-use attn_protocol::{UpdateOutpostProgress, UpdateRun, UpdateStatus};
+use attn_protocol::{
+    UpdateFailureReason, UpdateMachineRole, UpdateOutpostProgress, UpdateOutpostState, UpdatePhase,
+    UpdateRun, UpdateStatus,
+};
 
 use crate::bridge::version_of;
 
@@ -129,66 +132,39 @@ pub fn detect_follow_mode() -> (Style, bool, bool) {
     (style, live_tty, verbose)
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Phase {
-    Preparing,
-    Staging,
-    Applying,
-    HomeRestarted,
-    Outposts,
-    Done,
-    Failed,
-    Other(String),
+fn phase_label(phase: &UpdatePhase) -> String {
+    match phase {
+        UpdatePhase::Preparing => "preparing".into(),
+        UpdatePhase::Staging => "staging outposts".into(),
+        UpdatePhase::Applying => "restarting home".into(),
+        UpdatePhase::HomeRestarted => "home restarted".into(),
+        UpdatePhase::Outposts => "switching outposts".into(),
+        UpdatePhase::Done => "done".into(),
+        UpdatePhase::Failed => "failed".into(),
+        UpdatePhase::Unrecognized(raw) => raw.replace('_', " "),
+    }
 }
 
-impl Phase {
-    fn parse(raw: &str) -> Self {
-        match raw {
-            "preparing" => Self::Preparing,
-            "staging" => Self::Staging,
-            "applying" => Self::Applying,
-            "home_restarted" => Self::HomeRestarted,
-            "outposts" => Self::Outposts,
-            "done" => Self::Done,
-            "failed" => Self::Failed,
-            other => Self::Other(other.to_string()),
-        }
+fn phase_tty_subtitle(phase: &UpdatePhase, has_home_row: bool) -> Option<String> {
+    match phase {
+        UpdatePhase::Preparing => Some("preparing".into()),
+        UpdatePhase::Staging => Some(match has_home_row {
+            true => "staging".into(),
+            false => "staging outposts".into(),
+        }),
+        UpdatePhase::Applying => Some(match has_home_row {
+            true => "applying update".into(),
+            false => "restarting home".into(),
+        }),
+        UpdatePhase::HomeRestarted => Some("home restarted".into()),
+        UpdatePhase::Outposts => Some("switching outposts".into()),
+        UpdatePhase::Done | UpdatePhase::Failed => None,
+        UpdatePhase::Unrecognized(raw) => Some(raw.replace('_', " ")),
     }
+}
 
-    fn label(&self) -> String {
-        match self {
-            Self::Preparing => "preparing".into(),
-            Self::Staging => "staging outposts".into(),
-            Self::Applying => "restarting home".into(),
-            Self::HomeRestarted => "home restarted".into(),
-            Self::Outposts => "switching outposts".into(),
-            Self::Done => "done".into(),
-            Self::Failed => "failed".into(),
-            Self::Other(raw) => raw.replace('_', " "),
-        }
-    }
-
-    fn tty_subtitle(&self, has_home_row: bool) -> Option<String> {
-        match self {
-            Self::Preparing => Some("preparing".into()),
-            Self::Staging => Some(match has_home_row {
-                true => "staging".into(),
-                false => "staging outposts".into(),
-            }),
-            Self::Applying => Some(match has_home_row {
-                true => "applying update".into(),
-                false => "restarting home".into(),
-            }),
-            Self::HomeRestarted => Some("home restarted".into()),
-            Self::Outposts => Some("switching outposts".into()),
-            Self::Done | Self::Failed => None,
-            Self::Other(raw) => Some(raw.replace('_', " ")),
-        }
-    }
-
-    fn is_terminal(&self) -> bool {
-        matches!(self, Self::Done | Self::Failed)
-    }
+fn phase_is_terminal(phase: &UpdatePhase) -> bool {
+    matches!(phase, UpdatePhase::Done | UpdatePhase::Failed)
 }
 
 pub fn status_text(status: &UpdateStatus, style: Style) -> String {
@@ -229,12 +205,12 @@ fn run_summary(run: Option<&UpdateRun>, style: Style) -> String {
     let Some(run) = run else {
         return style.dim("none");
     };
-    let phase = Phase::parse(&run.phase);
-    let phase_label = phase.label();
+    let phase = &run.phase;
+    let label = phase_label(phase);
     let styled_phase = match phase {
-        Phase::Done => style.ok(&phase_label),
-        Phase::Failed => style.err(&phase_label),
-        _ => style.active(&phase_label),
+        UpdatePhase::Done => style.ok(&label),
+        UpdatePhase::Failed => style.err(&label),
+        _ => style.active(&label),
     };
     match given(&run.outcome) {
         Some(outcome) => format!("{styled_phase}: {outcome}"),
@@ -259,25 +235,29 @@ fn availability(status: &UpdateStatus) -> String {
     }
 }
 
-fn row_role(row: &UpdateOutpostProgress) -> &str {
-    row.role.as_deref().unwrap_or("outpost")
+fn row_role(row: &UpdateOutpostProgress) -> &UpdateMachineRole {
+    row.role.as_ref().unwrap_or(&UpdateMachineRole::Outpost)
 }
 
 fn has_home_row(run: &UpdateRun) -> bool {
-    run.outposts.iter().any(|row| row_role(row) == "home")
+    run.outposts
+        .iter()
+        .any(|row| *row_role(row) == UpdateMachineRole::Home)
 }
 
 fn row_label(row: &UpdateOutpostProgress) -> String {
     match row_role(row) {
-        "home" => match row.name.is_empty() || row.name.eq_ignore_ascii_case("home") {
-            true => "home".into(),
-            false => format!("{} (home)", row.name),
-        },
-        "app_machine" => match row.name.is_empty() {
+        UpdateMachineRole::Home => {
+            match row.name.is_empty() || row.name.eq_ignore_ascii_case("home") {
+                true => "home".into(),
+                false => format!("{} (home)", row.name),
+            }
+        }
+        UpdateMachineRole::AppMachine => match row.name.is_empty() {
             true => "app machine".into(),
             false => format!("{} (app)", row.name),
         },
-        _ => row.name.clone(),
+        UpdateMachineRole::Outpost | UpdateMachineRole::Unrecognized(_) => row.name.clone(),
     }
 }
 
@@ -294,7 +274,10 @@ fn with_ellipsis(step: &str) -> String {
 }
 
 fn format_row_state(row: &UpdateOutpostProgress, style: Style, include_metadata: bool) -> String {
-    let reason = row.reason.as_deref().filter(|text| !text.is_empty());
+    let reason = row
+        .reason
+        .as_ref()
+        .filter(|reason| !reason.as_str().is_empty());
     let detail = given(&row.detail).map(single_line);
     let detail = detail.as_deref().filter(|text| !text.is_empty());
     let build = given(&row.build)
@@ -302,26 +285,26 @@ fn format_row_state(row: &UpdateOutpostProgress, style: Style, include_metadata:
         .filter(|text| !text.is_empty());
     let action = given(&row.action);
 
-    let mut out = match row.state.as_str() {
-        "staging" => match detail {
+    let mut out = match &row.state {
+        UpdateOutpostState::Staging => match detail {
             Some(step) => style.active(&with_ellipsis(step)),
             None => style.active("staging…"),
         },
-        "switching" => {
+        UpdateOutpostState::Switching => {
             let mut s = style.active("switching…");
             if let Some(detail) = detail {
                 s += &format!(" {}", style.dim(&format!("({detail})")));
             }
             s
         }
-        "staged" => {
+        UpdateOutpostState::Staged => {
             let mut s = style.ok("staged");
             if let Some(detail) = detail {
                 s += &format!(": {detail}");
             }
             s
         }
-        "done" => {
+        UpdateOutpostState::Done => {
             let mut s = style.ok("done");
             if let Some(detail) = detail {
                 s += &format!(": {detail}");
@@ -331,9 +314,9 @@ fn format_row_state(row: &UpdateOutpostProgress, style: Style, include_metadata:
             }
             s
         }
-        "skipped" => {
+        UpdateOutpostState::Skipped => {
             let head = match reason {
-                Some(reason) => format!("skipped ({})", reason.replace('_', " ")),
+                Some(reason) => format!("skipped ({})", reason.as_str().replace('_', " ")),
                 None => "skipped".into(),
             };
             let mut s = style.warn(&head);
@@ -345,9 +328,9 @@ fn format_row_state(row: &UpdateOutpostProgress, style: Style, include_metadata:
             }
             s
         }
-        "failed" => {
+        UpdateOutpostState::Failed => {
             let head = match reason {
-                Some(reason) => format!("failed ({})", reason.replace('_', " ")),
+                Some(reason) => format!("failed ({})", reason.as_str().replace('_', " ")),
                 None => "failed".into(),
             };
             let mut s = style.err(&head);
@@ -355,7 +338,7 @@ fn format_row_state(row: &UpdateOutpostProgress, style: Style, include_metadata:
                 s += &format!(": {detail}");
             }
             if let Some(build) = build {
-                s += &match reason == Some("not_back") {
+                s += &match reason == Some(&UpdateFailureReason::NotBack) {
                     true => format!("; switched to {build}, unconfirmed"),
                     false => format!("; build {build}"),
                 };
@@ -365,7 +348,7 @@ fn format_row_state(row: &UpdateOutpostProgress, style: Style, include_metadata:
             }
             s
         }
-        other => {
+        UpdateOutpostState::Unrecognized(other) => {
             let mut s = other.replace('_', " ");
             if let Some(detail) = detail {
                 s += &format!(": {detail}");
@@ -376,8 +359,11 @@ fn format_row_state(row: &UpdateOutpostProgress, style: Style, include_metadata:
 
     if include_metadata
         && matches!(
-            row.state.as_str(),
-            "staged" | "done" | "staging" | "switching"
+            row.state,
+            UpdateOutpostState::Staged
+                | UpdateOutpostState::Done
+                | UpdateOutpostState::Staging
+                | UpdateOutpostState::Switching
         )
         && let Some(action) = action
     {
@@ -476,11 +462,11 @@ impl FollowView {
     }
 
     pub fn render<W: Write>(&mut self, run: &UpdateRun, out: &mut W) -> io::Result<()> {
-        let phase = Phase::parse(&run.phase);
-        self.note_home_progress(run, &phase);
+        let phase = &run.phase;
+        self.note_home_progress(run, phase);
         match self.live_tty {
-            true => self.render_tty(run, &phase, out),
-            false => self.render_append(run, &phase, out),
+            true => self.render_tty(run, phase, out),
+            false => self.render_append(run, phase, out),
         }
     }
 
@@ -494,10 +480,12 @@ impl FollowView {
                     false => format!("attn is now running {ver}."),
                 }
             });
-            let had_issue = run
-                .outposts
-                .iter()
-                .any(|row| matches!(row.state.as_str(), "failed" | "skipped"));
+            let had_issue = run.outposts.iter().any(|row| {
+                matches!(
+                    row.state,
+                    UpdateOutpostState::Failed | UpdateOutpostState::Skipped
+                )
+            });
             let line = match had_issue {
                 true => self.style.warn(&outcome),
                 false => self.style.ok_bold(&outcome),
@@ -518,8 +506,13 @@ impl FollowView {
             let failed_outposts: Vec<&str> = run
                 .outposts
                 .iter()
-                .filter(|row| row_role(row) != "home" && row_role(row) != "app_machine")
-                .filter(|row| row.state == "failed")
+                .filter(|row| {
+                    !matches!(
+                        row_role(row),
+                        UpdateMachineRole::Home | UpdateMachineRole::AppMachine
+                    )
+                })
+                .filter(|row| row.state == UpdateOutpostState::Failed)
                 .map(|row| row.name.as_str())
                 .collect();
             if !failed_outposts.is_empty() {
@@ -544,17 +537,21 @@ impl FollowView {
         writeln!(out, "{}", self.style.err(message))
     }
 
-    fn note_home_progress(&mut self, run: &UpdateRun, phase: &Phase) {
-        if matches!(phase, Phase::Applying) {
+    fn note_home_progress(&mut self, run: &UpdateRun, phase: &UpdatePhase) {
+        if matches!(phase, UpdatePhase::Applying) {
             self.saw_applying = true;
         }
         let any_post_restart_row = run.outposts.iter().any(|row| {
-            row_role(row) != "home" && matches!(row.state.as_str(), "switching" | "done")
+            *row_role(row) != UpdateMachineRole::Home
+                && matches!(
+                    row.state,
+                    UpdateOutpostState::Switching | UpdateOutpostState::Done
+                )
         });
         let outcome_says_running =
             given(&run.outcome).is_some_and(|text| text.starts_with("attn is now running"));
-        if matches!(phase, Phase::HomeRestarted | Phase::Outposts)
-            || (matches!(phase, Phase::Done)
+        if matches!(phase, UpdatePhase::HomeRestarted | UpdatePhase::Outposts)
+            || (matches!(phase, UpdatePhase::Done)
                 && (self.saw_applying || any_post_restart_row || outcome_says_running))
         {
             self.home_restarted = true;
@@ -564,13 +561,13 @@ impl FollowView {
     fn render_tty<W: Write>(
         &mut self,
         run: &UpdateRun,
-        phase: &Phase,
+        phase: &UpdatePhase,
         out: &mut W,
     ) -> io::Result<()> {
         let explicit_home = has_home_row(run);
         let mut lines = Vec::with_capacity(run.outposts.len() + 2);
         let title = self.style.header(&fleet_header(run));
-        let header = match phase.tty_subtitle(explicit_home) {
+        let header = match phase_tty_subtitle(phase, explicit_home) {
             Some(sub) => format!("{title} {}", self.style.dim(&format!("· {sub}"))),
             None => title,
         };
@@ -584,7 +581,7 @@ impl FollowView {
                     "home",
                     &self.style.ok("restarted"),
                 ));
-            } else if matches!(phase, Phase::Applying) {
+            } else if matches!(phase, UpdatePhase::Applying) {
                 lines.push(aligned_row(
                     2,
                     ROW_COL_WIDTH,
@@ -620,11 +617,11 @@ impl FollowView {
     fn render_append<W: Write>(
         &mut self,
         run: &UpdateRun,
-        phase: &Phase,
+        phase: &UpdatePhase,
         out: &mut W,
     ) -> io::Result<()> {
         if !self.header_printed {
-            if matches!(phase, Phase::Preparing)
+            if matches!(phase, UpdatePhase::Preparing)
                 && version_of(&run.target_build).is_empty()
                 && run.outposts.is_empty()
             {
@@ -635,7 +632,7 @@ impl FollowView {
         }
 
         let explicit_home = has_home_row(run);
-        let in_post_restart = self.home_restarted || matches!(phase, Phase::Outposts);
+        let in_post_restart = self.home_restarted || matches!(phase, UpdatePhase::Outposts);
 
         let mut pre_rows: Vec<&UpdateOutpostProgress> = Vec::new();
         let mut post_rows: Vec<&UpdateOutpostProgress> = Vec::new();
@@ -650,7 +647,7 @@ impl FollowView {
             }
         }
 
-        if matches!(phase, Phase::Staging) && !run.outposts.is_empty() {
+        if matches!(phase, UpdatePhase::Staging) && !run.outposts.is_empty() {
             self.announce_staging(run, explicit_home, out)?;
         }
         if !pre_rows.is_empty() {
@@ -663,7 +660,7 @@ impl FollowView {
         let should_announce_home = !explicit_home
             && (matches!(
                 phase,
-                Phase::Applying | Phase::HomeRestarted | Phase::Outposts
+                UpdatePhase::Applying | UpdatePhase::HomeRestarted | UpdatePhase::Outposts
             ) || self.home_restarted);
         if should_announce_home && !self.home_announced {
             writeln!(out, "  Restarting home")?;
@@ -680,7 +677,7 @@ impl FollowView {
         }
 
         let switching_targets = switching_names(run);
-        let entering_switching = matches!(phase, Phase::Outposts)
+        let entering_switching = matches!(phase, UpdatePhase::Outposts)
             || (!post_rows.is_empty() && (self.home_restarted || !explicit_home));
         if entering_switching && !switching_targets.is_empty() && !self.switching_announced {
             self.announce_switching(&switching_targets, out)?;
@@ -691,7 +688,7 @@ impl FollowView {
                 if !names.is_empty() {
                     self.announce_switching(&names, out)?;
                 }
-            } else if explicit_home && !self.staging_announced && !phase.is_terminal() {
+            } else if explicit_home && !self.staging_announced && !phase_is_terminal(phase) {
                 self.announce_staging(run, true, out)?;
             }
             self.emit_append_row(row, out)?;
@@ -739,13 +736,15 @@ impl FollowView {
     }
 
     fn should_emit_append_row(&self, row: &UpdateOutpostProgress) -> bool {
-        let eligible = match row.state.as_str() {
-            "staged" | "done" | "skipped" | "failed" => true,
-            "staging" => {
+        let eligible = match row.state {
+            UpdateOutpostState::Staged
+            | UpdateOutpostState::Done
+            | UpdateOutpostState::Skipped
+            | UpdateOutpostState::Failed => true,
+            UpdateOutpostState::Staging => {
                 self.verbose || matches!(given(&row.detail), Some("building" | "downloading"))
             }
-            "switching" => self.verbose,
-            _ => self.verbose,
+            UpdateOutpostState::Switching | UpdateOutpostState::Unrecognized(_) => self.verbose,
         };
         if !eligible {
             return false;
@@ -795,22 +794,31 @@ fn strip_log_suffix<'a>(outcome: &'a str, log_path: &str) -> &'a str {
 }
 
 fn is_staging_row(row: &UpdateOutpostProgress, in_post_restart: bool) -> bool {
-    match row.state.as_str() {
-        "staging" | "staged" | "skipped" => true,
-        "failed" => !in_post_restart,
-        "switching" | "done" => false,
-        _ => !in_post_restart,
+    match row.state {
+        UpdateOutpostState::Staging | UpdateOutpostState::Staged | UpdateOutpostState::Skipped => {
+            true
+        }
+        UpdateOutpostState::Failed | UpdateOutpostState::Unrecognized(_) => !in_post_restart,
+        UpdateOutpostState::Switching | UpdateOutpostState::Done => false,
     }
 }
 
 fn switching_names(run: &UpdateRun) -> Vec<&str> {
     run.outposts
         .iter()
-        .filter(|row| row_role(row) != "home" && row_role(row) != "app_machine")
+        .filter(|row| {
+            !matches!(
+                row_role(row),
+                UpdateMachineRole::Home | UpdateMachineRole::AppMachine
+            )
+        })
         .filter(|row| {
             matches!(
-                row.state.as_str(),
-                "staged" | "switching" | "done" | "failed"
+                row.state,
+                UpdateOutpostState::Staged
+                    | UpdateOutpostState::Switching
+                    | UpdateOutpostState::Done
+                    | UpdateOutpostState::Failed
             )
         })
         .map(|row| row.name.as_str())
@@ -834,8 +842,8 @@ mod tests {
         UpdateOutpostProgress {
             id: id.into(),
             name: name.into(),
-            role: Some("outpost".into()),
-            state: state.into(),
+            role: Some(UpdateMachineRole::Outpost),
+            state: UpdateOutpostState::from_wire(state),
             ..Default::default()
         }
     }
@@ -846,7 +854,7 @@ mod tests {
             target_build: "0.20.0 (source deadbeef)".into(),
             install_kind: "source".into(),
             log_path: "/tmp/update.log".into(),
-            phase: phase.into(),
+            phase: UpdatePhase::from_wire(phase),
             outposts,
             ..Default::default()
         }
@@ -966,11 +974,11 @@ mod tests {
         )
         .unwrap();
 
-        lynx.state = "staged".into();
+        lynx.state = UpdateOutpostState::Staged;
         lynx.detail = None;
-        oma.state = "staged".into();
+        oma.state = UpdateOutpostState::Staged;
         oma.detail = None;
-        sand.state = "staged".into();
+        sand.state = UpdateOutpostState::Staged;
         sand.detail = None;
         view.render(
             &run("applying", vec![sand.clone(), lynx.clone(), oma.clone()]),
@@ -978,17 +986,17 @@ mod tests {
         )
         .unwrap();
 
-        lynx.state = "done".into();
-        oma.state = "switching".into();
-        sand.state = "switching".into();
+        lynx.state = UpdateOutpostState::Done;
+        oma.state = UpdateOutpostState::Switching;
+        sand.state = UpdateOutpostState::Switching;
         view.render(
             &run("outposts", vec![sand.clone(), lynx.clone(), oma.clone()]),
             &mut out,
         )
         .unwrap();
 
-        oma.state = "done".into();
-        sand.state = "done".into();
+        oma.state = UpdateOutpostState::Done;
+        sand.state = UpdateOutpostState::Done;
         let mut done = run("done", vec![sand, lynx, oma]);
         done.outcome = Some("attn is now running 0.20.0.".into());
         view.finish(&done, 0, &mut out).unwrap();
@@ -1044,16 +1052,16 @@ mod tests {
             view.render(&run("staging", vec![box_row.clone()]), &mut out)
                 .unwrap();
         }
-        box_row.state = "staged".into();
+        box_row.state = UpdateOutpostState::Staged;
         box_row.detail = None;
         view.render(&run("applying", vec![box_row.clone()]), &mut out)
             .unwrap();
 
-        box_row.state = "switching".into();
+        box_row.state = UpdateOutpostState::Switching;
         view.render(&run("outposts", vec![box_row.clone()]), &mut out)
             .unwrap();
 
-        box_row.state = "done".into();
+        box_row.state = UpdateOutpostState::Done;
         let mut done = run("done", vec![box_row]);
         done.outcome = Some("attn is now running 0.20.0.".into());
         view.finish(&done, 0, &mut out).unwrap();
@@ -1081,7 +1089,7 @@ mod tests {
         let mut fail_out = Vec::new();
         let sand = outpost("1", "ai-sandbox", "staged");
         let mut lynx = outpost("2", "lynx", "failed");
-        lynx.reason = Some("refused".into());
+        lynx.reason = Some(UpdateFailureReason::Refused);
         lynx.detail = Some("build signature mismatch".into());
         lynx.action = Some("Update outpost".into());
         let mut failed = run("failed", vec![sand, lynx]);
@@ -1135,9 +1143,9 @@ mod tests {
         let home = UpdateOutpostProgress {
             id: "m-home".into(),
             name: "home".into(),
-            role: Some("home".into()),
-            state: "skipped".into(),
-            reason: Some("unreachable".into()),
+            role: Some(UpdateMachineRole::Home),
+            state: UpdateOutpostState::Skipped,
+            reason: Some(UpdateFailureReason::Unreachable),
             detail: Some("Unreachable: ssh refused".into()),
             ..Default::default()
         };
@@ -1173,9 +1181,9 @@ mod tests {
                 "unchanged poll must not redraw"
             );
 
-            lynx.state = "switching".into();
+            lynx.state = UpdateOutpostState::Switching;
             lynx.detail = None;
-            oma.state = "done".into();
+            oma.state = UpdateOutpostState::Done;
             oma.detail = None;
             let before_frame2 = out.len();
             view.render(&run("outposts", vec![lynx.clone(), oma.clone()]), &mut out)
@@ -1190,7 +1198,7 @@ mod tests {
             let frame2_lines: Vec<String> = frame2_body.lines().map(str::to_string).collect();
             let rows_after_second = visual_rows_for_frame(&frame2_lines, term_width);
 
-            lynx.state = "done".into();
+            lynx.state = UpdateOutpostState::Done;
             let mut done = run("done", vec![lynx, oma]);
             done.outcome = Some("attn is now running 0.20.0.".into());
             let before_final = out.len();
@@ -1213,7 +1221,7 @@ mod tests {
         let mut lynx = outpost("1", "lynx", "staging");
         lynx.detail = Some("sending binaries to outpost".into());
         let mut oma = outpost("2", "oma", "skipped");
-        oma.reason = Some("unreachable".into());
+        oma.reason = Some(UpdateFailureReason::Unreachable);
         oma.detail = Some("ssh refused".into());
         oma.action = Some("Update outpost".into());
         resize_view
@@ -1233,8 +1241,8 @@ mod tests {
         );
 
         resize_view.set_term_width(30);
-        lynx.state = "failed".into();
-        lynx.reason = Some("refused".into());
+        lynx.state = UpdateOutpostState::Failed;
+        lynx.reason = Some(UpdateFailureReason::Refused);
         lynx.detail = Some("build signature mismatch".into());
         lynx.action = Some("Update outpost".into());
         let before_redraw = resize_out.len();
@@ -1262,9 +1270,9 @@ mod tests {
         let mut home = UpdateOutpostProgress {
             id: "m-home".into(),
             name: "savannah".into(),
-            role: Some("home".into()),
-            state: "failed".into(),
-            reason: Some("refused".into()),
+            role: Some(UpdateMachineRole::Home),
+            state: UpdateOutpostState::Failed,
+            reason: Some(UpdateFailureReason::Refused),
             detail: Some("database is newer".into()),
             build: Some("0.21.0 (source cafe1234)".into()),
             action: Some("Update".into()),
@@ -1282,7 +1290,7 @@ mod tests {
                 target_build: "0.20.0 (source abc1234)".into(),
                 install_kind: "home".into(),
                 log_path: "/tmp/run.log".into(),
-                phase: "home_restarted".into(),
+                phase: UpdatePhase::HomeRestarted,
                 outposts: vec![home.clone(), box_row],
                 ..Default::default()
             }),
@@ -1308,7 +1316,7 @@ mod tests {
         assert!(plain.contains("failed (refused): database is newer; build 0.21.0; Update"));
         assert!(plain.contains("connecting…"));
 
-        home.reason = Some("not_back".into());
+        home.reason = Some(UpdateFailureReason::NotBack);
         home.detail = Some("did not reconnect".into());
         home.action = Some("Update outpost".into());
         let mut status2 = status;

@@ -14,7 +14,7 @@ impl Daemon {
         session: &str,
         action: AgentTurnAction,
     ) -> Result<AgentTurnOutcome, PartError> {
-        let asked = self.monitor_command(session, "agent_turn", None, &action);
+        let asked = self.monitor_command(session, "agent_turn", None, action.as_str());
         Ok(asked.await?.outcome.unwrap_or_default())
     }
 

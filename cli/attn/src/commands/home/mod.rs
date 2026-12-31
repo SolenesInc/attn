@@ -185,7 +185,7 @@ struct Steps<'a> {
     to: &'a str,
     live: bool,
     copied: Option<String>,
-    agents: HashMap<String, String>,
+    agents: HashMap<String, attn_protocol::HomeMoveAgentState>,
 }
 
 impl Steps<'_> {
@@ -353,25 +353,33 @@ fn fix_row(out: &mut String, indent: &str, path: &HomePath) {
 
 /// An agent's state as the wrap-up follows it.
 fn waiting_state(agent: &HomeMoveAgent) -> String {
-    match agent.state.as_str() {
-        "in_session" => "in session; ask it to close with `attn crew close`".to_string(),
-        "writing_letter" => "writing its letter".to_string(),
-        "closed" => "wrote its letter and closed".to_string(),
-        "running" => format!(
+    match &agent.state {
+        attn_protocol::HomeMoveAgentState::InSession => {
+            "in session; ask it to close with `attn crew close`".to_string()
+        }
+        attn_protocol::HomeMoveAgentState::WritingLetter => "writing its letter".to_string(),
+        attn_protocol::HomeMoveAgentState::Closed => "wrote its letter and closed".to_string(),
+        attn_protocol::HomeMoveAgentState::Running => format!(
             "running; the move waits for it to finish, or stop the run with `attn agent close {} -m <why>`",
             agent.session_id
         ),
-        "finished" => "finished".to_string(),
-        "stopped" => "stopped; the Chief checks whether it needs resuming".to_string(),
-        other => other.to_string(),
+        attn_protocol::HomeMoveAgentState::Finished => "finished".to_string(),
+        attn_protocol::HomeMoveAgentState::Stopped => {
+            "stopped; the Chief checks whether it needs resuming".to_string()
+        }
+        attn_protocol::HomeMoveAgentState::Unrecognized(other) => other.clone(),
     }
 }
 
 /// An agent's state as a move's answer names it: what the move does with it, or did.
 fn checked_state(agent: &HomeMoveAgent) -> String {
-    match agent.state.as_str() {
-        "in_session" => "in session; it writes its letter and closes before the move".to_string(),
-        "running" => "running; the move waits for it to finish".to_string(),
+    match &agent.state {
+        attn_protocol::HomeMoveAgentState::InSession => {
+            "in session; it writes its letter and closes before the move".to_string()
+        }
+        attn_protocol::HomeMoveAgentState::Running => {
+            "running; the move waits for it to finish".to_string()
+        }
         _ => waiting_state(agent),
     }
 }

@@ -18,7 +18,7 @@ fn outpost(id: &str, name: &str, state: &str, detail: Option<&str>) -> UpdateOut
     UpdateOutpostProgress {
         id: id.into(),
         name: name.into(),
-        state: state.into(),
+        state: attn_protocol::UpdateOutpostState::from_wire(state),
         detail: detail.map(Into::into),
         ..UpdateOutpostProgress::default()
     }
@@ -36,10 +36,10 @@ fn machine(
     UpdateOutpostProgress {
         id: role.into(),
         name: "oma".into(),
-        role: Some(role.into()),
-        state: state.into(),
+        role: Some(attn_protocol::UpdateMachineRole::from_wire(role)),
+        state: attn_protocol::UpdateOutpostState::from_wire(state),
         build: Some(format!("{build} (source git:{build}, protocol p)")),
-        reason: reason.map(Into::into),
+        reason: reason.map(attn_protocol::UpdateFailureReason::from_wire),
         detail: detail.map(Into::into),
         action: action.map(Into::into),
     }
@@ -58,7 +58,7 @@ fn run(id: &str, phase: &str, outposts: Vec<UpdateOutpostProgress>) -> UpdateRun
         id: id.into(),
         install_kind: "release_app".into(),
         log_path: format!("/tmp/{id}.log"),
-        phase: phase.into(),
+        phase: attn_protocol::UpdatePhase::from_wire(phase),
         outcome: match phase {
             "done" => Some("attn is up to date.".into()),
             "failed" => Some("The update failed.".into()),
@@ -420,8 +420,8 @@ fn an_outpost_the_home_could_not_update_keeps_the_app_machines_banner_open_and_n
         "skipped",
         Some("Unreachable: ssh: Connection timed out"),
     );
-    box_row.role = Some("outpost".into());
-    box_row.reason = Some("unreachable".into());
+    box_row.role = Some(attn_protocol::UpdateMachineRole::Outpost);
+    box_row.reason = Some(attn_protocol::UpdateFailureReason::Unreachable);
     box_row.action = Some("Update outpost".into());
     let left_behind = |box_row: UpdateOutpostProgress| {
         home_run(
@@ -430,7 +430,7 @@ fn an_outpost_the_home_could_not_update_keeps_the_app_machines_banner_open_and_n
                 machine("home", "done", "0.16.1", None, None, None),
                 machine("app_machine", "done", "0.16.1", None, None, None),
                 UpdateOutpostProgress {
-                    role: Some("outpost".into()),
+                    role: Some(attn_protocol::UpdateMachineRole::Outpost),
                     ..outpost(
                         "dialer",
                         "dialer",
@@ -462,8 +462,8 @@ fn an_outpost_the_home_could_not_update_keeps_the_app_machines_banner_open_and_n
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0]["id"], "o1");
 
-    box_row.state = "failed".into();
-    box_row.reason = Some("not_back".into());
+    box_row.state = attn_protocol::UpdateOutpostState::Failed;
+    box_row.reason = Some(attn_protocol::UpdateFailureReason::NotBack);
     box_row.detail = Some("switched to 0.16.1 and did not connect on it within 1m0s".into());
     box_row.build = Some("0.16.1 (source git:0.16.1, protocol p)".into());
     change(&mut world, left_behind(box_row));
@@ -499,7 +499,7 @@ fn a_home_update_cut_after_its_rows_finished_says_it_failed_and_why() {
 #[test]
 fn an_outpost_that_did_not_come_back_can_be_updated_from_the_banner_unless_it_already_is() {
     let mut row = outpost("o1", "box", "failed", Some("did not connect again"));
-    row.reason = Some("not_back".into());
+    row.reason = Some(attn_protocol::UpdateFailureReason::NotBack);
     row.action = Some("Update outpost".into());
     let mut world = showing(run("r1", "done", vec![row]));
     assert_eq!(
@@ -514,7 +514,7 @@ fn an_outpost_that_did_not_come_back_can_be_updated_from_the_banner_unless_it_al
                 state: attn_protocol::OutpostState::Lost,
                 build: Some("0.0.1 (source git:old, protocol p)".into()),
                 update: update.map(|phase| OutpostUpdate {
-                    phase: phase.into(),
+                    phase: attn_protocol::OutpostUpdatePhase::from_wire(phase),
                     ..OutpostUpdate::default()
                 }),
                 ..OutpostInfo::default()

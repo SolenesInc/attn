@@ -30,8 +30,8 @@ fn reading(
     MachineReading {
         id: id.into(),
         name: name.into(),
-        health: health.into(),
-        reach: reach.into(),
+        health: attn_protocol::MachineHealth::from_wire(health),
+        reach: attn_protocol::MachineReach::from_wire(reach),
         agents: MachineAgents {
             live: 4,
             working: 1,

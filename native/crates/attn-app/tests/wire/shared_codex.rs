@@ -23,7 +23,7 @@ fn codex() -> SharedCodexState {
         running_version: Some("0.162.1".into()),
         installed_version: Some("0.162.1".into()),
         latest_version: Some("0.162.1".into()),
-        restart: "none".into(),
+        restart: attn_protocol::SharedCodexRestart::None,
         ..SharedCodexState::default()
     }
 }
@@ -31,7 +31,7 @@ fn codex() -> SharedCodexState {
 fn installed(version: &str, restart: &str) -> SharedCodexState {
     SharedCodexState {
         installed_version: Some(version.into()),
-        restart: restart.into(),
+        restart: attn_protocol::SharedCodexRestart::from_wire(restart),
         ..codex()
     }
 }
@@ -60,7 +60,7 @@ fn blocked(state: SharedCodexState, blockers: &[(&str, &str)]) -> SharedCodexSta
                 .iter()
                 .map(|(session, reason)| SharedCodexBlocker {
                     session_id: (*session).into(),
-                    reason: (*reason).into(),
+                    reason: attn_protocol::SharedCodexBlockerReason::from_wire(*reason),
                 })
                 .collect(),
         ),

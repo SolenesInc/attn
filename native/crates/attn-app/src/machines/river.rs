@@ -1,13 +1,14 @@
 //! The river over the Machines tile's list: where in time it stands, what the reader points at,
 //! and each machine's channel.
 
+use attn_protocol::MachineHealth;
 use attn_ui::Tokens;
 use attn_ui::blocks::{Channel, Monitor, River, Spot, Stream};
 use rune::{Color, Tx};
 
 use super::processes::{FILTER, Listing, Owner, Sort};
 use super::recording::{self, GAP, REST};
-use super::{Card, Health, ProfileState, Scope};
+use super::{Card, ProfileState, Scope};
 use crate::State;
 
 /// How far apart two readings are drawn: far enough that a curve between them shows its shape.
@@ -156,7 +157,7 @@ fn seen(listing: Option<&Listing>, holds: impl Fn(&Owner) -> bool) -> bool {
 pub(super) fn channel(machines: &ProfileState, size: [f32; 2], card: &Card, t: &Tokens) -> Channel {
     let sort = machines.table.sort;
     let (from, to) = (machines.starts(size), machines.ends());
-    let lost = card.health == Health::Unreachable;
+    let lost = card.health == MachineHealth::Unreachable;
     let live = (!lost).then_some(card);
     let empty = recording::Recording::default();
     let recording = machines.recordings.get(&card.id).unwrap_or(&empty);
@@ -246,7 +247,7 @@ pub(super) fn channel(machines: &ProfileState, size: [f32; 2], card: &Card, t: &
         gap: GAP as f32,
         streams,
         bank: match card.health {
-            Health::Strained | Health::Unreachable => super::ink(&card.health, t),
+            MachineHealth::Strained | MachineHealth::Unreachable => super::ink(&card.health, t),
             _ => t.border,
         },
         cursor: pointed.map(|pointed| pointed.ago),

@@ -11,7 +11,7 @@ use attn_harness::Error;
 use attn_harness::harness::{Reporter, Turn, TurnEvent};
 use attn_machine::statetrace::{DEFAULT_CAPACITY, Observation, Outcome};
 use attn_protocol::{
-    HookCompactionMessage, HookNotificationMessage, HookStopFailureMessage,
+    HookCompactionMessage, HookNotificationMessage, HookStopFailureMessage, HookTurn,
     MonitorStateTraceMessage, MonitorStateTraceResult, Session, StateExplainEntry,
     StateExplainResult,
 };
@@ -122,11 +122,11 @@ impl From<Traced> for StateExplainEntry {
     }
 }
 
-fn notification_turn(turn: &str, detail: &str) -> TurnEvent {
+fn notification_turn(turn: &HookTurn, detail: &str) -> TurnEvent {
     let (turn, detail) = match turn {
-        "approval" => (Turn::Approval, detail),
-        "prompt_idle" => (Turn::PromptIdle, ""),
-        _ => (Turn::Unknown, ""),
+        HookTurn::Approval => (Turn::Approval, detail),
+        HookTurn::PromptIdle => (Turn::PromptIdle, ""),
+        HookTurn::Unknown | HookTurn::Unrecognized(_) => (Turn::Unknown, ""),
     };
     TurnEvent {
         turn,
@@ -286,7 +286,11 @@ impl Daemon {
             return Err("missing turn".into());
         }
         let detail = m.detail.as_deref().unwrap_or_default().trim();
-        self.trace_state_evidence(&session, origin(STATE_SOURCE_HOOK_NOTIFY, detail), &m.turn);
+        self.trace_state_evidence(
+            &session,
+            origin(STATE_SOURCE_HOOK_NOTIFY, detail),
+            m.turn.as_str(),
+        );
         let turn = notification_turn(&m.turn, detail);
         self.turn_reported(&Reporter::Terminal(m.id), self.clock.wall(), turn)
             .await;

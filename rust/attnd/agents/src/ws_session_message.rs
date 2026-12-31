@@ -23,8 +23,6 @@ const WINDOW_MESSAGES: usize = 32;
 
 const WINDOW_MAX_CHARS: usize = 256 * 1024;
 
-const UNAVAILABLE: &str = "unavailable";
-
 const NOT_WATCHED: &str = "live transcript watching is unavailable for this session";
 
 pub fn register(f: &mut Features) {
@@ -85,7 +83,7 @@ fn unread_messages(request: &str, session: &str) -> SessionMessagesGetResultMess
     SessionMessagesGetResultMessage {
         request_id: request.into(),
         session_id: session.trim().into(),
-        status: UNAVAILABLE.into(),
+        status: attn_protocol::SessionMessageWindowStatus::Unavailable,
         ..SessionMessagesGetResultMessage::default()
     }
 }

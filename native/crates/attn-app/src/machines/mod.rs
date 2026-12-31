@@ -8,8 +8,8 @@ use std::collections::HashMap;
 
 use attn_client::{Connection, Facts, Reply};
 use attn_protocol::{
-    DesktopDockTileMessage, MachineReading, MachinesReadMessage, MachinesReadResultMessage,
-    SetSettingMessage,
+    DesktopDockTileMessage, MachineHealth, MachineReach, MachineReading, MachinesReadMessage,
+    MachinesReadResultMessage, SetSettingMessage,
 };
 use rune::Tx;
 
@@ -117,9 +117,9 @@ impl ProfileState {
 pub(crate) struct Card {
     pub(crate) id: String,
     pub(crate) name: String,
-    pub(crate) health: Health,
+    pub(crate) health: MachineHealth,
     pub(crate) reason: Option<String>,
-    pub(crate) reach: String,
+    pub(crate) reach: MachineReach,
     pub(crate) live: i64,
     pub(crate) working: i64,
     pub(crate) vitals: Option<Vitals>,
@@ -144,48 +144,17 @@ pub(crate) struct Vitals {
     pub(crate) arch: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Health {
-    Ok,
-    Busy,
-    Strained,
-    Unreachable,
-    Other(String),
-}
-
-impl Health {
-    fn of(word: &str) -> Health {
-        match word {
-            "ok" => Health::Ok,
-            "busy" => Health::Busy,
-            "strained" => Health::Strained,
-            "unreachable" => Health::Unreachable,
-            other => Health::Other(other.to_owned()),
-        }
-    }
-
-    pub(crate) fn word(&self) -> &str {
-        match self {
-            Health::Ok => "ok",
-            Health::Busy => "busy",
-            Health::Strained => "strained",
-            Health::Unreachable => "unreachable",
-            Health::Other(word) => word,
-        }
-    }
-
-    pub(crate) fn rank(&self) -> u8 {
-        match self {
-            Health::Ok => 0,
-            Health::Busy | Health::Other(_) => 1,
-            Health::Strained => 2,
-            Health::Unreachable => 3,
-        }
+pub(crate) fn health_rank(health: &MachineHealth) -> u8 {
+    match health {
+        MachineHealth::Ok => 0,
+        MachineHealth::Busy | MachineHealth::Unrecognized(_) => 1,
+        MachineHealth::Strained => 2,
+        MachineHealth::Unreachable => 3,
     }
 }
 
 impl Card {
-    fn face(&self) -> (&str, &str, &Health, Option<&str>, Option<&Clones>) {
+    fn face(&self) -> (&str, &str, &MachineHealth, Option<&str>, Option<&Clones>) {
         (
             &self.id,
             &self.name,
@@ -212,7 +181,7 @@ impl Card {
         Card {
             id: reading.id.clone(),
             name: reading.name.clone(),
-            health: Health::of(&reading.health),
+            health: reading.health.clone(),
             reason: reading.reason.clone().filter(|r| !r.is_empty()),
             reach: reading.reach.clone(),
             live: reading.agents.live,
@@ -228,20 +197,23 @@ impl Card {
 }
 
 pub(crate) fn troubled(cards: &[Card]) -> Vec<&Card> {
-    let mut troubled: Vec<&Card> = cards.iter().filter(|c| c.health != Health::Ok).collect();
-    troubled.sort_by_key(|c| std::cmp::Reverse(c.health.rank()));
+    let mut troubled: Vec<&Card> = cards
+        .iter()
+        .filter(|c| c.health != MachineHealth::Ok)
+        .collect();
+    troubled.sort_by_key(|c| std::cmp::Reverse(health_rank(&c.health)));
     troubled
 }
 
-pub(crate) fn bars(cards: &[Card]) -> Vec<&Health> {
+pub(crate) fn bars(cards: &[Card]) -> Vec<&MachineHealth> {
     let mut kept: Vec<usize> = (0..cards.len()).collect();
-    kept.sort_by_key(|&i| std::cmp::Reverse(cards[i].health.rank()));
+    kept.sort_by_key(|&i| std::cmp::Reverse(health_rank(&cards[i].health)));
     kept.truncate(BARS);
     kept.sort_unstable();
     kept.into_iter().map(|i| &cards[i].health).collect()
 }
 
-fn button_face(cards: &[Card]) -> Vec<(&str, &Health)> {
+fn button_face(cards: &[Card]) -> Vec<(&str, &MachineHealth)> {
     cards.iter().map(|c| (c.name.as_str(), &c.health)).collect()
 }
 
@@ -304,10 +276,13 @@ pub(crate) fn route(state: &mut State, routing: &str, tx: &mut Tx) {
 }
 
 pub(crate) fn card_of_row<'m>(machines: &'m Machines, row: &str, home: bool) -> Option<&'m Card> {
-    machines
-        .cards
-        .iter()
-        .find(|c| if home { c.reach == "here" } else { c.id == row })
+    machines.cards.iter().find(|c| {
+        if home {
+            c.reach == MachineReach::Here
+        } else {
+            c.id == row
+        }
+    })
 }
 
 pub(crate) fn open(state: &mut State, tx: &mut Tx) {
