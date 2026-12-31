@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Home tells outposts the new Notebook folder list while its old engine still runs, causing a false stream failure and 2 s retry",
+  "at": "2026-12-31T18:42:37.460Z",
+  "fixesBug": "1e75a29b3494680e4f0283c4d44d4d4209c9e6f7"
+}
