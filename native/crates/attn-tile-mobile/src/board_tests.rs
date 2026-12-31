@@ -10,10 +10,10 @@ use crate::{Phone, View, spec};
 const IPAD: (f32, f32) = (820.0, 1180.0);
 
 fn board_files() -> String {
-    let folder = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../internal/modules/builtin/draw"
-    );
+    let folder = std::path::PathBuf::from(
+        std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into()),
+    )
+    .join("../../../internal/modules/builtin/draw");
     let files: Map<String, Value> = [
         "board.luau",
         "hand.luau",
@@ -26,7 +26,7 @@ fn board_files() -> String {
     ]
     .into_iter()
     .map(|name| {
-        let source = std::fs::read_to_string(format!("{folder}/{name}")).unwrap();
+        let source = std::fs::read_to_string(folder.join(name)).unwrap();
         (name.to_owned(), json!(source))
     })
     .collect();
