@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: restart and terminal recovery tests red after typed ptybackend errors",
+  "at": "2026-12-31T10:34:06.608Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52942198989",
+  "repairs": "cb4c03e8f5"
+}
