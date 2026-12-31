@@ -4,27 +4,27 @@ use std::io;
 
 use attn_machine::output;
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the commands print through this module, which only they can name"
-)]
 pub fn write_stdout(text: &[u8]) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the commands print through this module, which only they can name"
+    )]
     output::write_stdout(text);
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the commands print through this module, which only they can name"
-)]
 pub fn write_stderr(text: &[u8]) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the commands print through this module, which only they can name"
+    )]
     output::write_stderr(text);
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the commands print through this module, which only they can name"
-)]
 pub fn try_write_stdout(text: &[u8]) -> io::Result<()> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the commands print through this module, which only they can name"
+    )]
     output::try_write_stdout(text)
 }
 

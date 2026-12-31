@@ -730,11 +730,11 @@ enum Job {
     End(Answer<()>),
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a session cannot leave its thread, and aborts what drives it as it closes"
-)]
 fn on_this_thread(work: impl Future<Output = ()> + 'static) -> JoinHandle<()> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a session cannot leave its thread, and aborts what drives it as it closes"
+    )]
     spawn_local(work)
 }
 
@@ -933,11 +933,11 @@ impl Kernel {
     }
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "it stays on the thread that asks for it"
-)]
 fn in_memory() -> rusqlite::Result<Connection> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it stays on the thread that asks for it"
+    )]
     Connection::open_in_memory()
 }
 

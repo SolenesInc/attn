@@ -34,11 +34,11 @@ fn version_row(row: &Row) -> rusqlite::Result<FactVersion> {
     })
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "it stays on the thread that asks for it"
-)]
 fn matching(mut facts: Vec<FactLine>, query: &str) -> rusqlite::Result<Vec<FactLine>> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it stays on the thread that asks for it"
+    )]
     let index = Connection::open_in_memory()?;
     index.execute_batch(
         "CREATE VIRTUAL TABLE facts USING fts5(line, tokenize = 'porter unicode61'); BEGIN",

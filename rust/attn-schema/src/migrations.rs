@@ -240,15 +240,13 @@ fn recovered_history(fs: &Fs, path: &Path) -> Result<History> {
     history
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "schema migration runs on the database worker thread"
-)]
 fn recover(_: &Fs, path: &Path) -> Result<Connection> {
-    Ok(Connection::open_with_flags(
-        path,
-        OpenFlags::SQLITE_OPEN_READ_WRITE,
-    )?)
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "schema migration runs on the database worker thread"
+    )]
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    Ok(conn)
 }
 
 /// A database that needs no migration.

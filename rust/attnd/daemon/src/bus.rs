@@ -68,14 +68,14 @@ impl Daemon {
             .map_err(|err: String| format!("start event bus: {err}"))
     }
 
-    #[expect(clippy::disallowed_methods, reason = "it is the disallowed method")]
     pub async fn publish_fact(&self, name: &str, subject: &str) {
+        #[expect(clippy::disallowed_methods, reason = "it is the disallowed method")]
         self.publish_facts(vec![Event::new(name, subject)]).await;
     }
 
-    #[expect(clippy::disallowed_methods, reason = "it is the disallowed method")]
     pub async fn publish_facts(&self, facts: Vec<Event>) {
         let count = facts.len();
+        #[expect(clippy::disallowed_methods, reason = "it is the disallowed method")]
         let published = self.snapshots.coalesce(self.bus.publish(facts)).await;
         if let Err(err) = published {
             self.logf(&format!("bus: publishing {count} facts: {err}"));
@@ -86,12 +86,12 @@ impl Daemon {
         self.publish_ephemerals(vec![fact]).await;
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "EphemeralFact represents non-store facts published without a store write"
-    )]
     pub async fn publish_ephemerals(&self, facts: Vec<EphemeralFact>) {
         let events = facts.into_iter().map(EphemeralFact::into_event).collect();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "EphemeralFact represents non-store facts published without a store write"
+        )]
         self.publish_facts(events).await;
     }
 }

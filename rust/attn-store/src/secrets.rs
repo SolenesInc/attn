@@ -75,11 +75,11 @@ async fn delete_each_secret(daemon_id: &str) -> Result<()> {
 
 /// A keychain can keep a call unanswered for good, so no Lifetime counts the task that makes it. The task runs to its end
 /// also when nobody waits for it any more.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "keychain secret transfer runs outside the daemon lifetime"
-)]
 fn outside_the_daemons_lifetime(work: impl Future<Output = ()> + Send + 'static) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "keychain secret transfer runs outside the daemon lifetime"
+    )]
     tokio::spawn(work);
 }
 
@@ -144,10 +144,6 @@ async fn set_moved_secret(ctx: &CancelCtx, daemon_id: &str, key: &str, value: &s
 /// In the transaction of a home's move: puts the secrets that came with the home into this
 /// machine's keychain, and leaves in the database what the keychain does not take. It blocks, so it is for a thread that
 /// may, inside the runtime.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "keychain secret transfer runs outside the daemon lifetime"
-)]
 pub fn keep_moved_secrets(
     ctx: &CancelCtx,
     tx: &Connection,
@@ -168,7 +164,12 @@ pub fn keep_moved_secrets(
                     "home move: keeping secret {key} in attn database because the keychain did not take it: {why}"
                 ));
             };
-            match Handle::current().block_on(set) {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "keychain secret transfer runs outside the daemon lifetime"
+            )]
+            let moved = Handle::current().block_on(set);
+            match moved {
                 MovedSecret::Stored => {
                     tx.exec("DELETE FROM main.secrets WHERE key = ?", [&key])?;
                     shown = SECRET_IN_KEYCHAIN;
@@ -308,10 +309,6 @@ impl Secrets {
         self.store.home().snapshot(to, carry).await
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "keychain secret transfer runs outside the daemon lifetime"
-    )]
     fn carry_keychain_secrets(&self, path: &Path) -> Result<()> {
         let in_keychain = |key: &&str| self.store.setting(key) == SECRET_IN_KEYCHAIN;
         let held: Vec<&str> = secret_keys().filter(in_keychain).collect();
@@ -319,8 +316,16 @@ impl Secrets {
             return Ok(());
         }
         let runtime = Handle::current();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "keychain secret transfer runs outside the daemon lifetime"
+        )]
         let value = |key| Ok((key, runtime.block_on(self.secret(key))?));
         let values: Vec<(&str, String)> = held.into_iter().map(value).collect::<Result<_>>()?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "keychain secret transfer runs on the database worker thread"
+        )]
         let copy = files::here(|fs| db::connect_as_it_is(fs, path))?;
         for (key, value) in values {
             copy.exec(

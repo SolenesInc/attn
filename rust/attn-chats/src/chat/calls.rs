@@ -74,11 +74,11 @@ const SUBJECT_KEYS: [&str; 9] = [
 ];
 const DESCRIPTION_KEYS: [&str; 2] = ["description", "toolSummary"];
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the one reader for the code of each protocol"
-)]
 pub(crate) fn passed_to(call: &Call) -> &str {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the one reader for the code of each protocol"
+    )]
     call.input.in_words_of_agent()
 }
 

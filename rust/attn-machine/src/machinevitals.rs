@@ -309,10 +309,6 @@ impl Sampler {
     }
 
     /// A volume that hangs keeps one thread and the slot. Requests after it wait for the slot until they are given up.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "statvfs runs on a bounded thread so a hung mount cannot stall the runtime"
-    )]
     async fn read_disks(&self, ctx: &CancelCtx, folders: &[String]) -> Result<Vec<Disk>, CtxError> {
         if folders.is_empty() {
             return Ok(Vec::new());
@@ -323,6 +319,10 @@ impl Sampler {
         }
         let (machine, folders) = (self.machine.clone(), folders.to_vec());
         let (answer, reading) = oneshot::channel();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "statvfs runs on a bounded thread so a hung mount cannot stall the runtime"
+        )]
         std::thread::Builder::new()
             .name("machine-disks".into())
             .spawn(move || {

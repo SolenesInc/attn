@@ -283,11 +283,11 @@ pub fn writing_copies<T, E: From<rusqlite::Error>>(
 }
 
 /// For a database that may belong to another build: it is read and never changed, as Go's CheckSchema reads one.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "db wrapper owns its dedicated database threads and connections"
-)]
 pub fn connect_read_only(fs: &Fs, path: &Path) -> rusqlite::Result<Connection> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "db wrapper owns its dedicated database threads and connections"
+    )]
     let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|err| naming_the_cause(fs, path, err))?;
     conn.busy_timeout(BUSY_TIMEOUT)?;
@@ -309,11 +309,11 @@ fn naming_the_cause(fs: &Fs, path: &Path, err: rusqlite::Error) -> rusqlite::Err
 }
 
 /// For a database that no one has open and that may be of any build: nothing about it is set or changed.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "db wrapper owns its dedicated database threads and connections"
-)]
 pub fn connect_as_it_is(_: &Fs, path: &Path) -> rusqlite::Result<Connection> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "db wrapper owns its dedicated database threads and connections"
+    )]
     let conn = Connection::open(path)?;
     conn.busy_timeout(BUSY_TIMEOUT)?;
     Ok(conn)
@@ -348,10 +348,6 @@ fn create_private(fs: &Fs, path: &Path) -> Result<(), PathError> {
     }
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "db wrapper owns its dedicated database threads and connections"
-)]
 fn open_connection(
     fs: &Fs,
     path: &Path,
@@ -366,6 +362,10 @@ fn open_connection(
             )
         })?;
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "db wrapper owns its dedicated database threads and connections"
+    )]
     let conn = Connection::open(path)?;
     conn.busy_timeout(BUSY_TIMEOUT)?;
     for (pragma, value) in PRAGMAS {
@@ -375,10 +375,6 @@ fn open_connection(
     Ok(conn)
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "db wrapper owns its dedicated database threads and connections"
-)]
 fn serve(
     name: String,
     files: Serves,
@@ -429,6 +425,10 @@ fn serve(
         drop(OPEN_HERE.take());
         drop(serving);
     };
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "db wrapper owns its dedicated database threads and connections"
+    )]
     std::thread::Builder::new()
         .name(name)
         .stack_size(STACK)

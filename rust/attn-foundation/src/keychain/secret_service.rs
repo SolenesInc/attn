@@ -37,10 +37,6 @@ fn told(err: zbus::Error) -> String {
 }
 
 /// Called on the call's own thread. Only a local unix socket, so the secrets are never sent over a network. It never starts a bus.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "secret service client runs on a dedicated blocking thread"
-)]
 fn bus_address() -> Result<String, String> {
     let mut address = config::env("DBUS_SESSION_BUS_ADDRESS");
     if address.is_empty() || address == "autolaunch:" {
@@ -49,7 +45,12 @@ fn bus_address() -> Result<String, String> {
             dir = format!("/run/user/{}", unsafe { libc::getuid() });
         }
         let bus = attn_rt::golang::filepath::join(&[&dir, "bus"]);
-        if !attn_rt::files::here(|fs| fs.metadata(&bus).is_ok()) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "secret service client runs on a dedicated blocking thread"
+        )]
+        let exists = attn_rt::files::here(|fs| fs.metadata(&bus).is_ok());
+        if !exists {
             return Err("no session bus: DBUS_SESSION_BUS_ADDRESS is unset and $XDG_RUNTIME_DIR/bus does not exist".into());
         }
         let escape = |b: u8| match b {

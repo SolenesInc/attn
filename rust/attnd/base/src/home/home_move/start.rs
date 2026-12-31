@@ -24,10 +24,6 @@ use attnd_state::documents::notebook_sync::state::NotebookState;
 
 /// Ends or undoes a move of the home that the daemon stopped in the middle of. For a thread that may block inside the
 /// runtime, before anything opens the store.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "home move settles synchronously at daemon startup before the store opens"
-)]
 pub fn settle_home_move_at_start(
     fs: &Fs,
     data_root: &Path,
@@ -72,12 +68,17 @@ pub fn settle_home_move_at_start(
         record = homemove::rollback(fs, &root, &db, &id)
             .map_err(|err| format!("roll back move {id}: {err}"))?;
         logf(format!("home move {id}: rolled back on this machine"));
-        if record.side == Side::To
-            && let Err(err) = Handle::current().block_on(forget_secrets_in_keychain(daemon_id))
-        {
-            logf(format!(
-                "home move {id}: the rolled-back target keeps the home's secrets in its keychain: {err}"
-            ));
+        if record.side == Side::To {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "home move settles synchronously at daemon startup before the store opens"
+            )]
+            let forgotten = Handle::current().block_on(forget_secrets_in_keychain(daemon_id));
+            if let Err(err) = forgotten {
+                logf(format!(
+                    "home move {id}: the rolled-back target keeps the home's secrets in its keychain: {err}"
+                ));
+            }
         }
     }
     if matches!(record.step, Step::Applied | Step::RolledBack) {
@@ -89,10 +90,6 @@ pub fn settle_home_move_at_start(
 
 /// Builds the new home's database again, now that nothing writes this machine's own any more, and puts the home's secrets
 /// into the keychain.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "home move settles synchronously at daemon startup before the store opens"
-)]
 fn rebuild_moved_home(
     fs: &Fs,
     root: &str,
@@ -128,6 +125,10 @@ fn rebuild_moved_home(
     let build = build_moved_home(&ctx, moved, files, schema, move |tx| {
         keep_moved_secrets(&keeps, tx, &daemon_id, |line| logf(line))
     });
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "home move settles synchronously at daemon startup before the store opens"
+    )]
     Handle::current()
         .block_on(build)
         .map_err(|err| format!("build the new home's database for move {id}: {err}"))?;

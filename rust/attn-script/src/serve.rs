@@ -10,10 +10,6 @@ use crate::script::{Job, Message, decode_line, encode_line};
 const STACK: usize = 8 << 20; // The 8 MB that Go's threads have for C. A script may use 512 KB of it.
 
 /// The child's side of [`crate::run`]. The caller ends the process when it returns: a script may still run.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "script child process runs outside the daemon runtime"
-)]
 pub fn serve(
     input: impl Read + Send + 'static,
     output: impl Write + Send + 'static,
@@ -25,6 +21,10 @@ pub fn serve(
     let (ended, end) = mpsc::channel();
 
     let closed = ended.clone();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "script child process runs outside the daemon runtime"
+    )]
     let reader = thread::Builder::new().spawn(move || {
         let why = loop {
             match read_message(&mut input).map(|message| message.answer) {
@@ -38,6 +38,10 @@ pub fn serve(
         let why = format!("the pipe closed before the script ended: {why}");
         let _ = closed.send(Err(why));
     });
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "script child process runs outside the daemon runtime"
+    )]
     let script = thread::Builder::new().stack_size(STACK).spawn(move || {
         let _ = ended.send(run_script(job, output, answered));
     });

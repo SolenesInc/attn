@@ -390,12 +390,12 @@ impl Daemon {
         shared
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the projections of this file send through it"
-    )]
     async fn publish_to_session_owner(&self, session: &str, message: &Value) {
         match self.store.session_profile_id(session).await {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the projections of this file send through it"
+            )]
             Ok(owner) => self.publish_session_message(&owner, session, message),
             Err(err) => self.logf(&format!("the profile of session {session}: {err}")),
         }

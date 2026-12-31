@@ -8,8 +8,8 @@ use attnd_state::daemon::Daemon;
 
 #[methods]
 impl Daemon {
-    #[expect(clippy::disallowed_methods, reason = "it is the disallowed method")]
     pub async fn publish_fact_with(&self, name: &str, subject: &str, payload: &impl Serialize) {
+        #[expect(clippy::disallowed_methods, reason = "it is the disallowed method")]
         self.publish_facts(vec![Event::with_payload(name, subject, payload)])
             .await;
     }

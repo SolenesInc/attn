@@ -63,17 +63,19 @@ pub fn is_abs(path: &str) -> bool {
 }
 
 /// Go's os.Getwd: the name that the shell gave the folder, while it still is that folder.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "working_dir matches Go os.Getwd via std::fs::metadata"
-)]
 pub fn working_dir() -> std::io::Result<String> {
     let place = |info: std::fs::Metadata| (info.dev(), info.ino());
-    if let Some(named) = std::env::var_os("PWD").filter(|named| Path::new(named).is_absolute())
-        && let (Ok(there), Ok(here)) = (std::fs::metadata(&named), std::fs::metadata("."))
-        && place(there) == place(here)
-    {
-        return Ok(named.to_string_lossy().into_owned());
+    if let Some(named) = std::env::var_os("PWD").filter(|named| Path::new(named).is_absolute()) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "working_dir matches Go os.Getwd via std::fs::metadata"
+        )]
+        let pair = (std::fs::metadata(&named), std::fs::metadata("."));
+        if let (Ok(there), Ok(here)) = pair
+            && place(there) == place(here)
+        {
+            return Ok(named.to_string_lossy().into_owned());
+        }
     }
     Ok(std::env::current_dir()?.to_string_lossy().into_owned())
 }

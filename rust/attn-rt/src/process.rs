@@ -33,28 +33,30 @@ struct Launcher {
 }
 
 impl Launcher {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "process wrapper owns process spawning and launcher checks"
-    )]
     fn this() -> std::io::Result<Launcher> {
         let path = match cfg!(target_os = "linux") {
             true => PathBuf::from("/proc/self/exe"),
             false => std::env::current_exe()?,
         };
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "process wrapper owns process spawning and launcher checks"
+        )]
         let found = std::fs::metadata(&path)?;
         let file = (found.dev(), found.ino());
         Ok(Launcher { path, file })
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "process wrapper owns process spawning and launcher checks"
-    )]
     fn is_there(&self) -> bool {
-        cfg!(target_os = "linux")
-            || std::fs::metadata(&self.path)
-                .is_ok_and(|found| (found.dev(), found.ino()) == self.file)
+        if cfg!(target_os = "linux") {
+            return true;
+        }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "process wrapper owns process spawning and launcher checks"
+        )]
+        let found = std::fs::metadata(&self.path);
+        found.is_ok_and(|found| (found.dev(), found.ino()) == self.file)
     }
 }
 
@@ -142,16 +144,17 @@ impl DerefMut for StdCommand {
 }
 
 impl StdCommand {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "process wrapper owns process spawning and launcher checks"
-    )]
     pub fn spawn(mut self) -> std::io::Result<std::process::Child> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "process wrapper owns process spawning and launcher checks"
+        )]
+        let spawn = std::process::Command::spawn;
         start(
             &mut self.inner,
             self.start,
             |command| command,
-            std::process::Command::spawn,
+            spawn,
             |child| {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -294,10 +297,6 @@ fn settle(soft: Option<libc::rlim_t>) {
 /// The launcher's side of [command]: when main runs as the launcher, it sets the soft limit it was given, enters the
 /// program's folder and becomes the program, or reports why it could not. From then on this program can be a launcher. Call it first in main, before
 /// anything opens a file or reads the environment.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "process wrapper owns process spawning and launcher checks"
-)]
 pub fn launch_if_asked() {
     let mut args = std::env::args_os();
     let arg0 = args.next().unwrap_or_default();
@@ -316,14 +315,19 @@ pub fn launch_if_asked() {
     if let Some(fd) = report {
         close_on_exec(fd);
     }
-    if !cfg!(target_os = "linux")
-        && let (Some(_), Ok(open)) = (report, std::fs::read_dir("/dev/fd"))
-    {
-        let names = open.filter_map(|fd| fd.ok()?.file_name().to_str()?.parse::<RawFd>().ok());
-        let strangers = names.filter(|fd| *fd >= ABOVE_STDIO && !passed.contains(fd));
-        let strangers: Vec<RawFd> = strangers.collect();
-        for fd in strangers {
-            unsafe { libc::close(fd) };
+    if !cfg!(target_os = "linux") && report.is_some() {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "process wrapper owns process spawning and launcher checks"
+        )]
+        let open = std::fs::read_dir("/dev/fd");
+        if let Ok(open) = open {
+            let names = open.filter_map(|fd| fd.ok()?.file_name().to_str()?.parse::<RawFd>().ok());
+            let strangers = names.filter(|fd| *fd >= ABOVE_STDIO && !passed.contains(fd));
+            let strangers: Vec<RawFd> = strangers.collect();
+            for fd in strangers {
+                unsafe { libc::close(fd) };
+            }
         }
     }
     if let Some(soft) = soft.to_str().and_then(|soft| soft.parse().ok()) {
@@ -331,12 +335,19 @@ pub fn launch_if_asked() {
     }
     let entered = std::env::var_os(LAUNCH_DIR).map_or(Ok(()), std::env::set_current_dir);
     let err = match entered {
-        Ok(()) => std::process::Command::new(&program)
-            .arg0(arg0)
-            .args(args)
-            .env_remove(LAUNCH_REPORT)
-            .env_remove(LAUNCH_DIR)
-            .exec(),
+        Ok(()) =>
+        {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "process wrapper owns process spawning and launcher checks"
+            )]
+            std::process::Command::new(&program)
+                .arg0(arg0)
+                .args(args)
+                .env_remove(LAUNCH_REPORT)
+                .env_remove(LAUNCH_DIR)
+                .exec()
+        }
         Err(err) => err,
     };
     if let Some(fd) = report {
@@ -355,13 +366,17 @@ pub fn hold_starts() -> impl Drop {
 
 /// Looks at the folder and the program of a process that no launcher starts, so that a disk which does not answer holds up
 /// this thread and not the start that follows under the lock.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "process wrapper owns process spawning and launcher checks"
-)]
 fn wait_for_the_disk(command: &std::process::Command) {
     let dir = command.get_current_dir().unwrap_or(Path::new(""));
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "process wrapper owns process spawning and launcher checks"
+    )]
     let _ = std::fs::metadata(dir);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "process wrapper owns process spawning and launcher checks"
+    )]
     let _ = std::fs::metadata(dir.join(command.get_program()));
 }
 
@@ -440,10 +455,6 @@ struct HandedOver {
 }
 
 impl Drop for HandedOver {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "process wrapper owns process spawning and launcher checks"
-    )]
     fn drop(&mut self) {
         let Some(mut child) = self.child.take() else {
             return;
@@ -453,6 +464,10 @@ impl Drop for HandedOver {
             return;
         }
         kill_group(&child);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "process wrapper owns process spawning and launcher checks"
+        )]
         self.runtime
             .spawn(async move { reap_group(&mut child).await });
     }
@@ -464,20 +479,21 @@ fn leads_a_group(process: u32) -> bool {
 
 /// Starts a process on a thread that nothing else needs: the program and its folder can lie on a disk that never answers. A
 /// process that starts after the limit is killed, because nobody holds it.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "it is where processes start, and it limits them"
-)]
 pub async fn spawn(limit: Duration, mut command: Command) -> std::io::Result<Child> {
     let (hand_over, started) = oneshot::channel::<std::io::Result<HandedOver>>();
     let runtime = Handle::current();
     let starting = crate::files::outside(move |_| {
         let _entered = runtime.enter();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "it is where processes start, and it limits them"
+        )]
+        let spawn = tokio::process::Command::spawn;
         let started = start(
             &mut command.inner,
             command.start,
             tokio::process::Command::as_std_mut,
-            tokio::process::Command::spawn,
+            spawn,
             |child| {
                 let _ = child.start_kill();
             },
@@ -491,7 +507,7 @@ pub async fn spawn(limit: Duration, mut command: Command) -> std::io::Result<Chi
         starting.await;
         started.await
     };
-    match tokio::time::timeout(limit, started).await {
+    match crate::realtime::io_timeout(limit, started).await {
         Ok(Ok(started)) => started.and_then(|mut handed| {
             let child = handed.child.take();
             child.ok_or_else(|| Error::other("the process was taken"))
@@ -546,21 +562,21 @@ pub async fn reap_group(leader: &mut Child) -> std::io::Result<ExitStatus> {
 }
 
 /// Kills a group until it has no member. Its leader may have ended, as long as a member still holds the group's number.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "it limits the end of processes, also after a stop"
-)]
 pub fn end_group(group: i32) {
     if !kill_members(group) {
         return;
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "it limits the end of processes, also after a stop"
+    )]
     Handle::current().spawn(async move {
         let emptied = async {
             while kill_members(group) {
-                tokio::time::sleep(GROUP_RETRY).await;
+                crate::realtime::io_sleep(GROUP_RETRY).await;
             }
         };
-        let _ = tokio::time::timeout(GROUP_LIMIT, emptied).await;
+        let _ = crate::realtime::io_timeout(GROUP_LIMIT, emptied).await;
     });
 }
 

@@ -102,17 +102,22 @@ struct WallClock {
 }
 
 impl WallClock {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the SDK follows the runtime's clock, which its tests pause"
-    )]
     fn new() -> WallClock {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the SDK follows the runtime's clock, which its tests pause"
+        )]
         let epoch = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the SDK follows the runtime's clock, which its tests pause"
+        )]
+        let base = Instant::now();
         WallClock {
             epoch: epoch.as_nanos() as i64,
-            base: Instant::now(),
+            base,
         }
     }
 
@@ -500,10 +505,6 @@ impl Query {
             .send_if_modified(|at| std::mem::replace(at, due) != due);
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the SDK follows the runtime's clock, which its tests pause"
-    )]
     async fn tick(self) {
         let mut due = self.inner.due.subscribe();
         loop {
@@ -514,6 +515,10 @@ impl Query {
                     at => {
                         let wait =
                             Duration::from_nanos(at.saturating_sub(self.now()).max(0) as u64);
+                        #[expect(
+                            clippy::disallowed_methods,
+                            reason = "the SDK follows the runtime's clock, which its tests pause"
+                        )]
                         tokio::time::sleep(wait).await;
                     }
                 }

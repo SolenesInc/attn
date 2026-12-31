@@ -16,27 +16,27 @@ impl Stopwatch {
     }
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "attn_rt::realtime owns monotonic timing for real I/O, processes, and logs"
-)]
 pub fn stopwatch() -> Stopwatch {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "attn_rt::realtime owns monotonic timing for real I/O, processes, and logs"
+    )]
     Stopwatch(Instant::now())
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "attn_rt::realtime owns real-clock monotonic instants for I/O and process deadlines"
-)]
 pub fn now() -> TokioInstant {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "attn_rt::realtime owns real-clock monotonic instants for I/O and process deadlines"
+    )]
     TokioInstant::now()
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "attn_rt::realtime owns real-clock wall time for CLI commands, files, logs, and external processes"
-)]
 pub fn wall_now() -> SystemTime {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "attn_rt::realtime owns real-clock wall time for CLI commands, files, logs, and external processes"
+    )]
     SystemTime::now()
 }
 
@@ -44,51 +44,51 @@ pub fn cli_now() -> SystemTime {
     wall_now()
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "attn_rt::realtime owns real-clock timeouts for sockets, processes, files, and locks"
-)]
 pub async fn io_timeout<F: Future>(limit: Duration, work: F) -> Result<F::Output, Elapsed> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "attn_rt::realtime owns real-clock timeouts for sockets, processes, files, and locks"
+    )]
     tokio::time::timeout(limit, work).await
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "attn_rt::realtime owns real-clock deadline timeouts for sockets, processes, files, and locks"
-)]
 pub async fn io_timeout_at<F: Future>(at: TokioInstant, work: F) -> Result<F::Output, Elapsed> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "attn_rt::realtime owns real-clock deadline timeouts for sockets, processes, files, and locks"
+    )]
     tokio::time::timeout_at(at, work).await
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "attn_rt::realtime owns real-clock sleeps for socket, process, file, and lock retries"
-)]
 pub async fn io_sleep(duration: Duration) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "attn_rt::realtime owns real-clock sleeps for socket, process, file, and lock retries"
+    )]
     tokio::time::sleep(duration).await;
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "attn_rt::realtime owns real-clock deadline waits for sockets, processes, files, and locks"
-)]
 pub async fn io_sleep_until(at: TokioInstant) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "attn_rt::realtime owns real-clock deadline waits for sockets, processes, files, and locks"
+    )]
     tokio::time::sleep_until(at).await;
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "attn_rt::realtime owns real-clock intervals for socket keepalives and standalone probes"
-)]
 pub fn io_interval(period: Duration) -> Interval {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "attn_rt::realtime owns real-clock intervals for socket keepalives and standalone probes"
+    )]
     tokio::time::interval(period)
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "attn_rt::realtime owns real-clock intervals for socket keepalives and standalone probes"
-)]
 pub fn io_interval_at(start: TokioInstant, period: Duration) -> Interval {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "attn_rt::realtime owns real-clock intervals for socket keepalives and standalone probes"
+    )]
     tokio::time::interval_at(start, period)
 }
 

@@ -130,15 +130,15 @@ pub async fn forget_instance_browser(instance: &str) -> Result<(), String> {
     Ok(())
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "keychain operations run on a dedicated OS thread"
-)]
 async fn on_a_thread<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, Fault> + Send + 'static,
 ) -> Result<T, Fault> {
     let (answer, answered) = oneshot::channel();
     let thread = std::thread::Builder::new().name("keychain".into());
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "keychain operations run on a dedicated OS thread"
+    )]
     let started = thread.spawn(move || {
         let _ = answer.send(work());
     });

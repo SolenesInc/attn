@@ -1,9 +1,8 @@
 //! Faults that a test turns on and off in a running daemon.
 
 #![expect(
-    clippy::disallowed_methods,
     clippy::disallowed_types,
-    reason = "test fault injection hook uses a dedicated blocking socket and thread"
+    reason = "test fault injection hook uses a dedicated blocking socket"
 )]
 
 use std::collections::HashSet;
@@ -43,6 +42,10 @@ pub unsafe fn connect() -> Result<(), String> {
     })?;
     let set = PROCESS.get_or_init(Mutex::default);
     let serving = std::thread::Builder::new().name("faultpoint".into());
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "test fault injection hook uses a dedicated thread"
+    )]
     let started = serving.spawn(move || serve(&conn, set));
     started.map(drop).map_err(|err| err.to_string())
 }

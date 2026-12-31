@@ -118,10 +118,6 @@ impl Lifetime {
     }
 
     /// Go's `if !life.Go(name, fn) { fn() }`: a refused future comes back unstarted, for the caller to await in place.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "Lifetime owns the underlying task tracker and spawn calls"
-    )]
     pub fn go_or_hand_back<F: Future<Output = ()> + Send + 'static>(
         &self,
         name: &str,
@@ -130,6 +126,10 @@ impl Lifetime {
         let Some(held) = self.hold(name) else {
             return Err(work);
         };
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "Lifetime owns the underlying task tracker and spawn calls"
+        )]
         match self.0.database.clone() {
             Some(database) => self.0.runtime.spawn(async move {
                 database.near(work).await;

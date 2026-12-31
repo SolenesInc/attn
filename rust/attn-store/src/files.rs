@@ -25,13 +25,13 @@ impl<'a> Files<'a> {
     }
 
     /// Opens on this thread the mirror that the writer made after the thread had started.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "mirror operations run on the dedicated database thread"
-    )]
     pub(crate) fn see_mirror(&mut self) -> Result<()> {
         if self.open.mirror.is_none() && self.store.mirror.read().exists {
             let path = self.store.beside_home(MIRROR_DB_FILE_NAME);
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "mirror operations run on the dedicated database thread"
+            )]
             let conn = files::here(|fs| db::connect_reader(fs, &path, home_setting))?;
             conn.set_prepared_statement_cache_capacity(KEPT_STATEMENTS);
             self.open.mirror = Some(conn);
@@ -40,13 +40,13 @@ impl<'a> Files<'a> {
     }
 
     /// For the writer's thread.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "mirror operations run on the dedicated database thread"
-    )]
     pub(crate) fn ensure_mirror(&mut self) -> Result<&Connection> {
         if self.open.mirror.is_none() {
             let path = self.store.beside_home(MIRROR_DB_FILE_NAME);
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "mirror operations run on the dedicated database thread"
+            )]
             let mut conn = files::here(|fs| (self.store.open_mirror)(fs, &path))?;
             self.store.writes.watch_mirror(&mut conn)?;
             conn.set_prepared_statement_cache_capacity(KEPT_STATEMENTS);

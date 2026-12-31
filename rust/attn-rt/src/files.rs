@@ -41,17 +41,19 @@ pub fn temp_dir() -> PathBuf {
 
 /// `run` that starts at once, also when nothing awaits it, as for what a `Drop` cleans up. A thread that is none of the
 /// runtime's may block, so there it runs in place.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "files wrapper owns its dedicated filesystem threads and std::fs calls"
-)]
 pub fn start<T: Send + 'static>(
     work: impl FnOnce(&Fs) -> T + Send + 'static,
 ) -> impl Future<Output = T> + Send {
     let started = match tokio::runtime::Handle::try_current() {
         Ok(runtime) => {
             let running = crate::panics::running_job();
-            Ok(runtime.spawn_blocking(move || crate::panics::carrying(running, || work(&Fs(())))))
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "files wrapper owns its dedicated filesystem threads and std::fs calls"
+            )]
+            let handle =
+                runtime.spawn_blocking(move || crate::panics::carrying(running, || work(&Fs(()))));
+            Ok(handle)
         }
         Err(_) => Err(work(&Fs(()))),
     };
@@ -275,10 +277,6 @@ static HANDED: Condvar = Condvar::new();
 /// Starting a thread cost 0.37 ms of CPU, and a `seed show` started five (Linux, 12 threads, 2026-12-25).
 const REST: Duration = Duration::from_secs(10);
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "files wrapper owns its dedicated filesystem threads and std::fs calls"
-)]
 fn on_own_thread(work: impl FnOnce() + Send + 'static) {
     let mut work: Work = Box::new(work);
     {
@@ -289,6 +287,10 @@ fn on_own_thread(work: impl FnOnce() + Send + 'static) {
             return;
         }
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "files wrapper owns its dedicated filesystem threads and std::fs calls"
+    )]
     std::thread::Builder::new()
         .name("outside files".into())
         .spawn(move || {
@@ -320,20 +322,28 @@ pub fn here<T>(work: impl FnOnce(&Outside) -> T) -> T {
     work(&Outside(Fs(())))
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "files wrapper owns its dedicated filesystem threads and std::fs calls"
-)]
 impl Fs {
     pub fn open(&self, how: &OpenOptions, path: impl AsRef<Path>) -> Result<File> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "files wrapper owns its dedicated filesystem threads and std::fs calls"
+        )]
         how.open(path)
     }
 
     pub fn read(&self, path: impl AsRef<Path>) -> Result<Vec<u8>> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "files wrapper owns its dedicated filesystem threads and std::fs calls"
+        )]
         std::fs::read(path)
     }
 
     pub fn read_to_string(&self, path: impl AsRef<Path>) -> Result<String> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "files wrapper owns its dedicated filesystem threads and std::fs calls"
+        )]
         std::fs::read_to_string(path)
     }
 
@@ -345,6 +355,10 @@ impl Fs {
         mode: u32,
     ) -> Result<()> {
         use std::io::Write;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "files wrapper owns its dedicated filesystem threads and std::fs calls"
+        )]
         let mut file = OpenOptions::new()
             .write(true)
             .create(true)
@@ -357,14 +371,26 @@ impl Fs {
     }
 
     pub fn metadata(&self, path: impl AsRef<Path>) -> Result<Metadata> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "files wrapper owns its dedicated filesystem threads and std::fs calls"
+        )]
         std::fs::metadata(path)
     }
 
     pub fn symlink_metadata(&self, path: impl AsRef<Path>) -> Result<Metadata> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "files wrapper owns its dedicated filesystem threads and std::fs calls"
+        )]
         std::fs::symlink_metadata(path)
     }
 
     pub fn read_link(&self, path: impl AsRef<Path>) -> Result<PathBuf> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "files wrapper owns its dedicated filesystem threads and std::fs calls"
+        )]
         std::fs::read_link(path)
     }
 
@@ -374,7 +400,12 @@ impl Fs {
             let path = dir.as_ref().join(prefix.to_string() + &random_suffix());
             let mut how = OpenOptions::new();
             how.read(true).write(true).create_new(true).mode(0o600);
-            match how.open(&path) {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "files wrapper owns its dedicated filesystem threads and std::fs calls"
+            )]
+            let opened = how.open(&path);
+            match opened {
                 Err(err) if err.kind() == ErrorKind::AlreadyExists => {}
                 made => return Ok((made?, path)),
             }
@@ -382,10 +413,18 @@ impl Fs {
     }
 
     pub fn hard_link(&self, held: impl AsRef<Path>, link: impl AsRef<Path>) -> Result<()> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "files wrapper owns its dedicated filesystem threads and std::fs calls"
+        )]
         std::fs::hard_link(held, link)
     }
 
     pub fn symlink(&self, target: impl AsRef<Path>, link: impl AsRef<Path>) -> Result<()> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "files wrapper owns its dedicated filesystem threads and std::fs calls"
+        )]
         std::os::unix::fs::symlink(target, link)
     }
 
@@ -402,16 +441,28 @@ impl Fs {
 
     /// Go's os.ReadDir: sorted by name, and an entry that cannot be read fails the whole folder.
     pub fn read_dir(&self, dir: impl AsRef<Path>) -> Result<Vec<DirEntry>> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "files wrapper owns its dedicated filesystem threads and std::fs calls"
+        )]
         let mut entries = std::fs::read_dir(dir)?.collect::<Result<Vec<_>>>()?;
         entries.sort_by_key(DirEntry::file_name);
         Ok(entries)
     }
 
     pub fn canonicalize(&self, path: impl AsRef<Path>) -> Result<PathBuf> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "files wrapper owns its dedicated filesystem threads and std::fs calls"
+        )]
         std::fs::canonicalize(path)
     }
 
     pub fn set_permissions(&self, path: impl AsRef<Path>, permissions: Permissions) -> Result<()> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "files wrapper owns its dedicated filesystem threads and std::fs calls"
+        )]
         std::fs::set_permissions(path, permissions)
     }
 
@@ -427,32 +478,60 @@ impl Fs {
                 return Err(Error::from_raw_os_error(libc::EEXIST));
             }
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "files wrapper owns its dedicated filesystem threads and std::fs calls"
+        )]
         std::fs::rename(from, to)
     }
 
     /// As the system's rename, which puts a folder in the place of an empty one.
     pub fn replace_empty_dir(&self, from: impl AsRef<Path>, to: impl AsRef<Path>) -> Result<()> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "files wrapper owns its dedicated filesystem threads and std::fs calls"
+        )]
         std::fs::rename(from, to)
     }
 
     pub fn remove_file(&self, path: impl AsRef<Path>) -> Result<()> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "files wrapper owns its dedicated filesystem threads and std::fs calls"
+        )]
         std::fs::remove_file(path)
     }
 
     pub fn remove_dir_all(&self, path: impl AsRef<Path>) -> Result<()> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "files wrapper owns its dedicated filesystem threads and std::fs calls"
+        )]
         std::fs::remove_dir_all(path)
     }
 
     /// Refuses a folder that is not empty.
     pub fn remove_dir(&self, path: impl AsRef<Path>) -> Result<()> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "files wrapper owns its dedicated filesystem threads and std::fs calls"
+        )]
         std::fs::remove_dir(path)
     }
 
     pub fn create_dir(&self, path: impl AsRef<Path>, mode: u32) -> Result<()> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "files wrapper owns its dedicated filesystem threads and std::fs calls"
+        )]
         std::fs::DirBuilder::new().mode(mode).create(path)
     }
 
     pub fn create_dir_all(&self, path: impl AsRef<Path>, mode: u32) -> Result<()> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "files wrapper owns its dedicated filesystem threads and std::fs calls"
+        )]
         std::fs::DirBuilder::new()
             .recursive(true)
             .mode(mode)
@@ -460,10 +539,12 @@ impl Fs {
     }
 
     pub fn list(&self, dir: impl AsRef<Path>) -> Result<Vec<PathBuf>> {
-        Ok(std::fs::read_dir(dir)?
-            .flatten()
-            .map(|entry| entry.path())
-            .collect())
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "files wrapper owns its dedicated filesystem threads and std::fs calls"
+        )]
+        let entries = std::fs::read_dir(dir)?;
+        Ok(entries.flatten().map(|entry| entry.path()).collect())
     }
 }
 

@@ -1,6 +1,6 @@
 use std::os::unix::process::parent_id;
 use std::process::Stdio;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use attn_foundation::config;
 use attn_git::disk::{read_text, remove_file_if_any};
@@ -218,19 +218,19 @@ fn same_executable(a: &str, b: &str) -> bool {
 }
 
 /// Only for a command that runs nothing else meanwhile.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a command is a process of its own, without the daemon's clock"
-)]
 fn wait_until(limit: Duration, done: impl Fn() -> bool) -> bool {
-    let deadline = Instant::now() + limit;
+    let started = attn_rt::realtime::stopwatch();
     loop {
         if done() {
             return true;
         }
-        if Instant::now() > deadline {
+        if started.elapsed() > limit {
             return false;
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a command is a process of its own, without the daemon's clock"
+        )]
         std::thread::sleep(POLL_INTERVAL);
     }
 }

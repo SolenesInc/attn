@@ -57,15 +57,15 @@ fn config_file() -> &'static ConfigFile {
     LOADED.get_or_init(|| load_config().unwrap_or_default())
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "startup config is read once synchronously"
-)]
 fn load_config() -> Option<ConfigFile> {
     let path = match env("ATTN_CONFIG_PATH") {
         named if named.is_empty() => filepath::join(&[&data_dir(), "config.json"]),
         named => named,
     };
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "startup config is read once synchronously"
+    )]
     let raw = here(|fs| fs.read(&path)).ok()?;
     let mut loaded = ConfigFile::default();
     for (key, value) in fields_in_order(&raw)? {

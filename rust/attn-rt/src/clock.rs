@@ -1,8 +1,4 @@
-#![expect(
-    clippy::disallowed_methods,
-    clippy::disallowed_types,
-    reason = "it is the clock"
-)]
+#![expect(clippy::disallowed_types, reason = "it is the clock")]
 
 use std::collections::HashMap;
 use std::fmt::Display;
@@ -115,6 +111,7 @@ impl Due {
     fn on_real_time(self) -> Duration {
         match self {
             Due::After(after) => after,
+            #[expect(clippy::disallowed_methods, reason = "it is the clock")]
             Due::At(at) => at.duration_since(SystemTime::now()).unwrap_or_default(),
         }
     }
@@ -123,6 +120,7 @@ impl Due {
         match self {
             Due::After(after) => after,
             Due::At(at) => {
+                #[expect(clippy::disallowed_methods, reason = "it is the clock")]
                 let wall = state.wall_at(SystemTime::now());
                 at.duration_since(wall).unwrap_or_default()
             }
@@ -147,6 +145,7 @@ impl Drop for Hold {
 
 impl Clock {
     pub fn now(&self) -> SystemTime {
+        #[expect(clippy::disallowed_methods, reason = "it is the clock")]
         self.0
             .as_ref()
             .map_or_else(SystemTime::now, |clock| clock.state.lock().now)
@@ -156,6 +155,7 @@ impl Clock {
     pub fn monotonic(&self) -> Duration {
         static FIRST: OnceLock<Instant> = OnceLock::new();
         match &self.0 {
+            #[expect(clippy::disallowed_methods, reason = "it is the clock")]
             None => FIRST.get_or_init(Instant::now).elapsed(),
             Some(clock) => {
                 let state = clock.state.lock();
@@ -165,6 +165,7 @@ impl Clock {
     }
 
     pub fn wall(&self) -> SystemTime {
+        #[expect(clippy::disallowed_methods, reason = "it is the clock")]
         self.wall_at(SystemTime::now())
     }
 
@@ -192,6 +193,7 @@ impl Clock {
             let mut state = clock.state.lock();
             state.last_hold += 1;
             let id = state.last_hold;
+            #[expect(clippy::disallowed_methods, reason = "it is the clock")]
             let holder = Holder {
                 by: by.to_string(),
                 since: Instant::now(),
@@ -282,10 +284,12 @@ impl Clock {
             let (claimed, stopped) = (Arc::new(AtomicBool::new(false)), life.done().child_token());
             let (claim, stop) = (claimed.clone(), stopped.clone());
             life.go(name, async move {
+                #[expect(clippy::disallowed_methods, reason = "it is the clock")]
+                let waiting = tokio::time::sleep(after);
                 tokio::select! {
                     biased;
                     () = stop.cancelled() => return,
-                    () = tokio::time::sleep(after) => {}
+                    () = waiting => {}
                 }
                 if !claim.swap(true, Ordering::AcqRel) {
                     work().await;
@@ -447,6 +451,7 @@ impl Timer {
                     None => std::future::pending().await,
                 }
                 *sleep = None;
+                #[expect(clippy::disallowed_methods, reason = "it is the clock")]
                 SystemTime::now()
             }
             Kind::Stepped { fired, .. } => loop {
@@ -466,7 +471,9 @@ impl Timer {
         let active = self.stop();
         match &mut self.0 {
             Kind::Real { sleep } => {
-                *sleep = Some(Box::pin(tokio::time::sleep(due.on_real_time())));
+                #[expect(clippy::disallowed_methods, reason = "it is the clock")]
+                let timer = tokio::time::sleep(due.on_real_time());
+                *sleep = Some(Box::pin(timer));
             }
             Kind::Stepped {
                 clock,
@@ -666,6 +673,7 @@ impl Stepped {
                 let by = golang::parse_duration_nanos(text)
                     .unwrap_or_else(|err| panic!("stepclock invalid command {line:?}: {err}"));
                 let mut state = self.state.lock();
+                #[expect(clippy::disallowed_methods, reason = "it is the clock")]
                 state.steps.push((SystemTime::now(), by));
                 state.report(&format!("slept {text}"));
             }
@@ -675,6 +683,7 @@ impl Stepped {
                 let callbacks = {
                     let mut state = self.state.lock();
                     state.now = stepped(state.now, by);
+                    #[expect(clippy::disallowed_methods, reason = "it is the clock")]
                     state.steps.push((SystemTime::now(), by));
                     let now = state.now;
                     state.take_due(|armed| armed.deadline <= now)
@@ -730,6 +739,7 @@ fn connect(socket: &str) -> Arc<Stepped> {
     let (stands_from, steps) = greeted(greeting.trim())
         .unwrap_or_else(|| panic!("stepclock invalid greeting {greeting:?}"));
     let steps = steps_so_far(steps);
+    #[expect(clippy::disallowed_methods, reason = "it is the clock")]
     let from = stands_from.unwrap_or_else(SystemTime::now);
     let started = steps.iter().fold(from, |now, (_, by)| stepped(now, *by));
     let state = State {
@@ -747,6 +757,7 @@ fn connect(socket: &str) -> Arc<Stepped> {
         state: Mutex::new(state),
     });
     let serving = clock.clone();
+    #[expect(clippy::disallowed_methods, reason = "it is the clock")]
     std::thread::Builder::new()
         .name("stepclock".into())
         .spawn(move || {

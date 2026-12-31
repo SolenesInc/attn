@@ -16,10 +16,6 @@ use attnd_daemon::StartError;
 use attnd_state::daemon::Daemon;
 
 /// What the process exits with.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "daemon startup runs before the async runtime starts"
-)]
 pub fn run_daemon() -> i32 {
     let mut signal = match daemonctl::take_startup_signal() {
         Ok(signal) => signal,
@@ -35,6 +31,10 @@ pub fn run_daemon() -> i32 {
         errprintln!("{err}");
         return 1;
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "daemon startup runs before the async runtime starts"
+    )]
     let checked =
         daemonctl::exit_when_harness_goes().and_then(|()| attn_rt::files::here(|fs| preflight(fs)));
     if let Err(err) = checked {

@@ -70,12 +70,12 @@ impl Blocking {
     }
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "blocking Read/Write adapter bridges async stream on a worker thread"
-)]
 impl Read for Blocking {
     fn read(&mut self, to: &mut [u8]) -> io::Result<usize> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "blocking Read/Write adapter bridges async stream on a worker thread"
+        )]
         let read = self.runtime.block_on(self.stream.read(to));
         read.or_else(|err| match err.is_eof() {
             true => Ok(0),
@@ -84,12 +84,12 @@ impl Read for Blocking {
     }
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "blocking Read/Write adapter bridges async stream on a worker thread"
-)]
 impl Write for Blocking {
     fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "blocking Read/Write adapter bridges async stream on a worker thread"
+        )]
         let written = self.runtime.block_on(self.stream.write(data));
         written.map(|()| data.len()).map_err(io::Error::other)
     }

@@ -29,10 +29,6 @@ pub struct Logger {
 }
 
 impl Logger {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "Logger::open runs on a filesystem worker thread"
-    )]
     pub fn open(fs: &Fs, path: &str) -> Result<Logger, String> {
         filepath::mkdir_all(fs, &filepath::dir(path), 0o700).map_err(|err| err.to_string())?;
         let mut how = OpenOptions::new();
@@ -42,6 +38,10 @@ impl Logger {
             .map_err(|err| PathError::new("open", path, err).to_string())?;
         let kept = keep_tail(&mut file);
         let (entries, waiting) = mpsc::channel();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "Logger::open spawns a dedicated OS thread for daemon.log writes"
+        )]
         std::thread::Builder::new()
             .name("daemon-log".into())
             .spawn(move || serve(file, &waiting))
