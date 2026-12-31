@@ -6,8 +6,8 @@ use attn_foundation::who::{Address, Party};
 use attn_garden::inbox::Item;
 use attn_protocol::ProfileErrorCode;
 use attn_protocol::{
-    ApprovalRule, AskReply, AttachmentOwner, ModelCall, NoticeRunCost, QuickCaptureRecord,
-    QuickCaptureSendMessage, TaskCost,
+    ApprovalRule, AskReply, AttachmentOwner, ModelCall, NoticeRunCost, ProfileID,
+    QuickCaptureRecord, QuickCaptureSendMessage, TaskCost,
 };
 use attn_rt::bus::Event;
 use attn_rt::docstore::Written;
@@ -39,7 +39,7 @@ use crate::vents::Vent;
 
 /// The profile's asks and the waits that its people tend.
 impl ProfileStore {
-    async fn ask_owner_profile(&self, ask: &Ask) -> String {
+    async fn ask_owner_profile(&self, ask: &Ask) -> ProfileID {
         if !ask.session_id.is_empty()
             && let Some(owner) = self.session_owner(ask.session_id.as_str()).await
         {
@@ -53,12 +53,12 @@ impl ProfileStore {
         if let Some(member) = ask.to.as_member()
             && let Ok(owner) = self.store.crew_profile(&member.to_string()).await
         {
-            return owner;
+            return ProfileID::new(owner);
         }
-        String::new()
+        ProfileID::default()
     }
 
-    async fn session_owner(&self, id: &str) -> Option<String> {
+    async fn session_owner(&self, id: &str) -> Option<ProfileID> {
         if let Some(session) = self.store.session(id).await {
             return Some(session.profile_id);
         }
@@ -105,7 +105,7 @@ impl ProfileStore {
     ) -> Result<()> {
         self.get_open_ask(id).await?;
         self.store
-            .reply_to_ask(&self.profile_id, id, reply, answer, at, facts)
+            .reply_to_ask(self.profile_id.as_str(), id, reply, answer, at, facts)
             .await
     }
 
@@ -119,7 +119,7 @@ impl ProfileStore {
     ) -> Result<(Written, Vec<i64>)> {
         self.get_open_ask(id).await?;
         self.store
-            .reply_to_ask_with_note(&self.profile_id, id, reply, answer, note, extra)
+            .reply_to_ask_with_note(self.profile_id.as_str(), id, reply, answer, note, extra)
             .await
     }
 
@@ -169,7 +169,7 @@ impl ProfileStore {
     }
 
     fn require_automation(&self, id: i64, definition: &AutomationDefinition) -> Result<()> {
-        match definition.profile_id == self.profile_id {
+        match definition.profile_id == self.profile_id.as_str() {
             true => Ok(()),
             false => Err(another_profiles("automation", &id.to_string())),
         }
@@ -712,10 +712,10 @@ impl ProfileStore {
         let profile = self.required()?;
         let record = self.store.delegation_operation(id).await?;
         let owner = self.delegation_owner(&record).await;
-        Ok((owner.is_empty() || owner == profile).then_some(record))
+        Ok((owner.is_empty() || owner.as_str() == profile).then_some(record))
     }
 
-    async fn delegation_owner(&self, record: &DelegationOperationRecord) -> String {
+    async fn delegation_owner(&self, record: &DelegationOperationRecord) -> ProfileID {
         let request = gojson::parse::<Delegate>(record.request_json.as_bytes());
         let named = request.ok().and_then(|request| request.0.profile_id);
         let mut owner = named
@@ -726,10 +726,14 @@ impl ProfileStore {
             record.chief_session_id.as_str(),
         ] {
             if owner.is_empty() && !session.is_empty() {
-                owner = self.session_owner(session).await.unwrap_or_default();
+                owner = self
+                    .session_owner(session)
+                    .await
+                    .unwrap_or_default()
+                    .into_inner();
             }
         }
-        owner
+        ProfileID::new(owner)
     }
 
     pub async fn set_delegation_session_routing(

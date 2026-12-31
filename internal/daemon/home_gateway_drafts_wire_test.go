@@ -95,7 +95,7 @@ func TestAPhoneAndTheAppsShareAChatsUnsentMessage(t *testing.T) {
 		t.Fatalf("the first save of another chat = %+v", first)
 	}
 
-	stranger := connectPhone(t, w, "side-phone", side.ID)
+	stranger := connectPhone(t, w, "side-phone", string(side.ID))
 	stranger.welcomed()
 	if drafts := stranger.drafts(); len(drafts) != 0 {
 		t.Fatalf("another profile's phone reads the drafts %+v, want none", drafts)

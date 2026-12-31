@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 use attn_protocol::{
     Bot, BotSkillChange, BotSkillChangeMessage, BotSkillFile, BotSkillFileChange, BotSkillShown,
     BotSkillsMessage, BotVersionsMessage, BotsUpdatedMessage, InitialStateMessage, Profile,
+    ProfileID,
 };
 use attn_testkit::{Daemon, Target, World, message, push};
 use serde_json::{Value, json};
@@ -45,7 +46,7 @@ fn no_versions(_: &Value) -> Value {
 
 fn updated(skills_version: i64) -> Value {
     message(BotsUpdatedMessage {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         bots: vec![ledger(skills_version)],
         ..BotsUpdatedMessage::new()
     })
@@ -120,9 +121,9 @@ fn a_flat(version: i64, steps: &str) -> BotSkillShown {
 fn start(home: &Home, cards: Value) -> World {
     let initial = with_bots(
         InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: "work/desktop_1".into(),
                 ..Profile::default()

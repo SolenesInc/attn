@@ -70,7 +70,7 @@ fn default_desktop(app: &App) -> String {
         .as_ref()
         .unwrap()
         .iter()
-        .find(|p| p.id == selected)
+        .find(|p| p.id.as_str() == selected)
         .unwrap()
         .current_desktop_id
         .clone()
@@ -281,12 +281,15 @@ fn modules_refuse_a_screen_report_for_a_module_of_another_profile() {
             ("feed.luau", BROKEN_HANDLER),
         ],
     );
-    let _: ModuleInstallResult =
-        cli.run_in_profile(&other_id, "module install", json!({"source": folder}));
+    let _: ModuleInstallResult = cli.run_in_profile(
+        other_id.as_str(),
+        "module install",
+        json!({"source": folder}),
+    );
 
     let shown_in_other = || {
         let show: ModuleShowResult =
-            cli.run_in_profile(&other_id, "module show", json!({"module": "feed"}));
+            cli.run_in_profile(other_id.as_str(), "module show", json!({"module": "feed"}));
         feed_screen(show)
     };
 

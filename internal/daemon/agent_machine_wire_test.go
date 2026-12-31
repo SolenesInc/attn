@@ -104,7 +104,7 @@ func TestAFailedRespawnPlacementKeepsTheStoppedAgentsConversationAndUsage(t *tes
 	before := queriedSession(t, w.Client(), session)
 	failed := testworld.Request(app, protocol.SpawnSessionMessage{
 		Cmd: protocol.CmdSpawnSession, ID: protocol.SessionID(session), Agent: string(fakeagent.Claude), Cwd: cwd,
-		ProfileID: app.SelectedProfile(), Placement: &protocol.SessionPlacement{AskID: protocol.Ptr("missing-ask")}, Cols: 100, Rows: 30,
+		ProfileID: protocol.ProfileID(app.SelectedProfile()), Placement: &protocol.SessionPlacement{AskID: protocol.Ptr("missing-ask")}, Cols: 100, Rows: 30,
 	}, protocol.EventSpawnResult, func(r protocol.SpawnResultMessage) bool { return string(r.ID) == session })
 	if failed.Success || !strings.Contains(protocol.Deref(failed.Error), "placement rule") {
 		t.Fatalf("respawn = %+v, want the placement refusal", failed)

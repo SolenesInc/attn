@@ -256,7 +256,7 @@ impl Daemon {
             return caller.profile.clone();
         }
         let owner = self.store.session_profile_id(&caller.session).await;
-        owner.unwrap_or_default()
+        owner.unwrap_or_default().into_inner()
     }
 
     pub async fn active_doc_collab(&self, backing: &DocBacking) -> Option<Collab> {
@@ -314,7 +314,7 @@ impl Daemon {
         let member = self.crew_member_bound_to_session(session_id).await;
         let member = member.and_then(|member| member.key);
         let who = Participant {
-            profile_id: session.profile_id,
+            profile_id: session.profile_id.into_inner(),
             session_id: session_id.to_owned(),
             member: member.map_or_else(String::new, |key| key.as_str().to_owned()),
         };

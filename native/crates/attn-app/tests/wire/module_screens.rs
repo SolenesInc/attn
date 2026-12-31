@@ -5,7 +5,8 @@ use attn_protocol::{
     AttachmentPutResult, AttachmentResult, AttachmentResultMessage, Desktop, InitialStateMessage,
     ModuleCommandRunResult, ModuleDataChange, ModuleDataChangedEvent, ModuleProgramsEvent,
     ModuleRemovedEvent, ModuleScreen, ModuleScreenProgram, ModuleSourceEvent, Profile,
-    ProfileArrangementChangedMessage, RunModuleCommandResultEvent, SettingsUpdatedMessage,
+    ProfileArrangementChangedMessage, ProfileID, RunModuleCommandResultEvent,
+    SettingsUpdatedMessage,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Node, Target, World, message};
@@ -110,7 +111,7 @@ fn the_notes_module(version: i64, said: &str) -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "notes".into(),
         title: "Notes".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version,
         files: BTreeMap::from([
             ("notes.luau".to_owned(), NOTES.replace("VERSION", said)),
@@ -257,7 +258,7 @@ fn the_reply_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "reply".into(),
         title: "Reply".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         files: BTreeMap::from([("reply.luau".to_owned(), REPLY.to_owned())]),
         screens: vec![ModuleScreen {
             name: "reply".into(),
@@ -390,7 +391,7 @@ fn a_module_screen_draws_in_the_persons_colour_scheme_and_its_overrides_and_foll
     world.daemon.emit(ModuleSourceEvent {
         module: "inked".into(),
         title: "Inked".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         files: BTreeMap::from([("inked.luau".to_owned(), INKED.to_owned())]),
         screens: vec![ModuleScreen {
             name: "inked".into(),
@@ -555,7 +556,7 @@ fn a_list_whose_rows_ignore_the_cursor_shows_that_it_has_the_keyboard() {
     let mut world = in_a_tile_beside_an_agent(ModuleSourceEvent {
         module: "plain".into(),
         title: "Plain".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         files: BTreeMap::from([("plain.luau".to_owned(), PLAIN_ROWS.to_owned())]),
         screens: vec![ModuleScreen {
             name: "plain".into(),
@@ -617,7 +618,7 @@ fn a_screen_the_home_opens_draws_in_its_tile_and_leaves_the_keyboard_and_the_pal
     desktop.revision += 1;
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: attn_protocol::Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: desktop.id.clone(),
             ..attn_protocol::Profile::default()
@@ -1004,7 +1005,7 @@ fn answer_put(world: &World, put: &serde_json::Value, error: Option<&str>) {
         .decode(put["data_base64"].as_str().unwrap_or_default())
         .map_or(0, |bytes| bytes.len() as i64);
     world.daemon.emit(AttachmentResultMessage {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         request_id,
         success: error.is_none(),
         error: error.map(str::to_owned),
@@ -1024,7 +1025,7 @@ fn a_module_screens_keys_hear_typed_composed_and_pasted_text_and_a_pasted_pictur
     let mut world = in_a_tile_beside_an_agent(ModuleSourceEvent {
         module: "draft".into(),
         title: "Draft".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         files: BTreeMap::from([("draft.luau".to_owned(), HEARS_TEXT.to_owned())]),
         screens: vec![ModuleScreen {
             name: "draft".into(),
@@ -1067,7 +1068,7 @@ fn typing_after_a_picture_is_pasted_into_a_module_screens_field_goes_on_into_the
     let module = ModuleSourceEvent {
         module: "paste".into(),
         title: "Paste".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         files: BTreeMap::from([("paste.luau".to_owned(), PASTE_REPLY.to_owned())]),
         screens: vec![ModuleScreen {
             name: "paste".into(),
@@ -1315,7 +1316,7 @@ fn the_probe_module(version: i64, script: &str) -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "probe".into(),
         title: "Probe".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version,
         files: ["side", "top", "panel"]
             .into_iter()
@@ -1567,7 +1568,7 @@ fn the_chats_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "chats".into(),
         title: "Chats".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         files: BTreeMap::from([("chats.luau".to_owned(), CHATS.to_owned())]),
         screens: vec![ModuleScreen {
             name: "chats".into(),
@@ -1652,7 +1653,7 @@ fn the_watch_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "watch".into(),
         title: "Watch".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         files: ["panel", "top"]
             .into_iter()
             .map(|name| (format!("{name}.luau"), WATCH.replace("KEY", name)))
@@ -1668,7 +1669,7 @@ fn the_watch_module() -> ModuleSourceEvent {
 fn watch_data(path: &[&str], value: serde_json::Value) -> ModuleDataChangedEvent {
     ModuleDataChangedEvent {
         module: "watch".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         changes: vec![ModuleDataChange {
             path: path.iter().map(|part| (*part).to_owned()).collect(),
             value: Some(value),
@@ -1773,7 +1774,7 @@ fn the_runs_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "runs".into(),
         title: "Runs".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         files: BTreeMap::from([("runs.luau".to_owned(), RUNS.to_owned())]),
         screens: vec![ModuleScreen {
             opens: None,
@@ -1870,7 +1871,7 @@ fn the_programs_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "watch".into(),
         title: "Watch".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         files: BTreeMap::from([("panel.luau".to_owned(), PROGRAMS.to_owned())]),
         screens: vec![ModuleScreen {
             name: "panel".into(),
@@ -1885,7 +1886,7 @@ fn the_programs_module() -> ModuleSourceEvent {
 fn programs_of(profile: &str, module: &str, states: &[(&str, &str)]) -> ModuleProgramsEvent {
     ModuleProgramsEvent {
         module: module.into(),
-        profile_id: profile.into(),
+        profile_id: ProfileID::new(profile),
         programs: (states.iter())
             .map(|(program, state)| ModuleScreenProgram {
                 program: (*program).into(),
@@ -1949,7 +1950,7 @@ fn a_module_screen_reads_each_program_s_state_as_the_home_sends_it_until_its_mod
 
     world.daemon.emit(ModuleRemovedEvent {
         module: "other".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..ModuleRemovedEvent::new()
     });
     world.settle_until("a removed module's programs leave the list", |world| {
@@ -1975,7 +1976,7 @@ fn titled_module(module: &str, title: &str, screens: &[(&str, Option<&str>)]) ->
     ModuleSourceEvent {
         module: module.into(),
         title: title.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         files: BTreeMap::from([("still.luau".to_owned(), STILL.to_owned())]),
         screens: (screens.iter())
             .map(|(name, title)| ModuleScreen {
@@ -2063,7 +2064,7 @@ pub(super) fn in_a_profile(source: ModuleSourceEvent) -> World {
 pub(super) fn arrange(world: &mut World, profile: &str, desktop: Desktop) {
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: profile.into(),
+            id: ProfileID::new(profile),
             name: profile.into(),
             current_desktop_id: desktop.id.clone(),
             ..Profile::default()
@@ -2078,7 +2079,7 @@ pub(super) fn arrange(world: &mut World, profile: &str, desktop: Desktop) {
 pub(super) fn to_another_profile_and_back(world: &mut World, source: ModuleSourceEvent) {
     let other = Desktop {
         id: "other/desktop_1".into(),
-        profile_id: "other".into(),
+        profile_id: ProfileID::new("other"),
         ..super::markdown::desktop(serde_json::Value::Null, 1)
     };
     arrange(world, "other", other);

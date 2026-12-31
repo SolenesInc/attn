@@ -423,12 +423,17 @@ impl Daemon {
         };
         let profile = self.resolve_garden_profile(session, named, "");
         let profile = profile.await.map_err(|err| err.to_string())?.id;
-        let location = self.current_agent_in_profile(session, &profile).await;
+        let location = self
+            .current_agent_in_profile(session, profile.as_str())
+            .await;
         let location = location.map_err(|err| err.to_string())?;
         let host = self.origin_host(&caller.ctx);
         let (name, title) = (said(&msg.surface), said(&msg.title));
         if is_surface_id(&name) {
-            let key = SurfaceKey { profile, id: name };
+            let key = SurfaceKey {
+                profile: profile.into_inner(),
+                id: name,
+            };
             let held = self.with_surface(&key, |s| {
                 if !host.is_empty() {
                     s.host = host;
@@ -450,7 +455,7 @@ impl Daemon {
             &mut surfaces,
             SessionSurface {
                 name: name.clone(),
-                profile: profile.clone(),
+                profile: profile.to_string(),
                 session: session.into(),
                 host: host.clone(),
                 ..SessionSurface::default()
@@ -461,7 +466,10 @@ impl Daemon {
             s.title.clone_from(&title);
         }
         Ok(Opening {
-            key: SurfaceKey { profile, id },
+            key: SurfaceKey {
+                profile: profile.into_inner(),
+                id,
+            },
             created: true,
             title,
             host,

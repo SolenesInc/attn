@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use attn_protocol::{
     Ask, AskAnswerResultMessage, AskReadMessage, AsksUpdatedMessage, InitialStateMessage,
-    ModuleScreen, ModuleSourceEvent,
+    ModuleScreen, ModuleSourceEvent, ProfileID,
 };
 use attn_testkit::{Daemon, Target, World, message};
 use rune::Key;
@@ -37,7 +37,7 @@ const ANSWER: &str = "3 days before";
 fn helper(script: &str) -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "helper".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 1,
         files: BTreeMap::from([("choice.luau".to_owned(), script.to_owned())]),
         screens: vec![ModuleScreen {
@@ -342,7 +342,7 @@ fn a_chat_shows_the_answer_in_the_card_of_its_ask_and_as_a_message_where_no_card
 
     world.daemon.emit(attn_protocol::ModuleRemovedEvent {
         module: "helper".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..attn_protocol::ModuleRemovedEvent::new()
     });
     world.settle_until(
@@ -437,7 +437,7 @@ fn a_withdrawn_ask_takes_its_card_back_to_its_text_line_at_once_and_after_a_rest
     assert!(!says(&world, LINE));
 
     world.deliver_one_frame(AsksUpdatedMessage {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         asks: vec![],
         ..AsksUpdatedMessage::new()
     });

@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use attn_protocol::go_values::PROFILE_INSTRUCTIONS_MAX_BYTES;
 use attn_protocol::{
     FsExistsMessage, FsExistsResultMessage, FsReadMessage, FsReadResultMessage, FsWriteMessage,
-    FsWriteResultMessage,
+    FsWriteResultMessage, ProfileID,
 };
 use attn_ui::Tokens;
 use attn_ui::blocks::{Actions, Block, Inline, Notice, SettingGroup, SettingItem, Stack, Status};
@@ -281,7 +281,7 @@ fn pump(state: &mut State, file: &str, tx: &mut Tx) {
             path,
             content: write.draft,
             base_hash: Some(write.acknowledged.hash).filter(|hash| !hash.is_empty()),
-            profile_id: Some(profile),
+            profile_id: Some(ProfileID::new(profile)),
             request_id: Some(request_id),
             ..FsWriteMessage::new()
         },

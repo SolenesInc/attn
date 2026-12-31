@@ -2,9 +2,9 @@ use std::time::Duration;
 
 use attn_protocol::{
     Desktop, DesktopPane, GetRepoInfoResultMessage, InitialStateMessage, LaunchStep,
-    LaunchWorktree, Profile, ProfileArrangementChangedMessage, RecentLocationsResultMessage,
-    RepoInfo, RepositoriesReadResultMessage, Session, SessionLaunch, SessionStateChangedMessage,
-    SpawnResultMessage, Worktree,
+    LaunchWorktree, Profile, ProfileArrangementChangedMessage, ProfileID,
+    RecentLocationsResultMessage, RepoInfo, RepositoriesReadResultMessage, Session, SessionLaunch,
+    SessionStateChangedMessage, SpawnResultMessage, Worktree,
 };
 use attn_testkit::{Answer, Daemon, Target, World, message, tree};
 
@@ -55,7 +55,7 @@ fn session(launch: Option<SessionLaunch>) -> Session {
         agent: "claude".into(),
         directory: "/Users/me/src/shop".into(),
         state: attn_protocol::SessionState::Launching,
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         launch,
         ..Session::default()
     }
@@ -542,13 +542,13 @@ fn a_launching_tile_on_another_desktop_does_not_tick_while_hidden() {
         agent: "claude".into(),
         state: attn_protocol::SessionState::Idle,
         directory: SHOP.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..Session::default()
     });
     initial.desktops.as_mut().unwrap().push(Desktop {
         id: "d2".into(),
         name: "Two".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         shortcut_slot: Some(2),
         order_key: "2".into(),
         active_pane_id: "t2".into(),

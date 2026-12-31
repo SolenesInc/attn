@@ -33,7 +33,7 @@ func TestEachProfileReadsAndWritesItsOwnNotebookFolder(t *testing.T) {
 	setup := w.App()
 	defaultFolder := fsNotebookRoot(t, w)
 	work, home, plain := createProfile(setup, "Work"), createProfile(setup, "Home"), createProfile(setup, "Plain")
-	workApp, homeApp, plainApp := w.AppOn(work.ID), w.AppOn(home.ID), w.AppOn(plain.ID)
+	workApp, homeApp, plainApp := w.AppOn(string(work.ID)), w.AppOn(string(home.ID)), w.AppOn(string(plain.ID))
 	workRoot, homeRoot := filepath.Join(w.Dir, "work-notebook"), filepath.Join(w.Dir, "home-notebook")
 
 	if saved := notebookSetting(workApp, "notebook.root", workRoot); !protocol.Deref(saved.Success) {
@@ -79,7 +79,7 @@ func TestEachProfileReadsAndWritesItsOwnNotebookFolder(t *testing.T) {
 	}
 
 	cli := w.Client()
-	for _, tc := range []struct{ profile, want string }{{"Work", workRoot}, {home.ID, homeRoot}, {"Plain", defaultFolder}} {
+	for _, tc := range []struct{ profile, want string }{{"Work", workRoot}, {string(home.ID), homeRoot}, {"Plain", defaultFolder}} {
 		entry, err := cli.Settings(client.SettingsCaller{Profile: tc.profile}, "notebook.root.effective", false)
 		if err != nil || protocol.Deref(entry.Entries[0].Value) != tc.want || entry.Entries[0].Scope != protocol.SettingScopeProfile {
 			t.Fatalf("settings --profile %s notebook.root.effective = %+v (%v), want %s", tc.profile, entry, err, tc.want)
@@ -107,7 +107,7 @@ func TestEachProfileReadsAndWritesItsOwnNotebookFolder(t *testing.T) {
 		t.Fatalf("pointing a harness profile outside the harness = %v, want a refusal", err)
 	}
 
-	workGarden := cli.WithGardenProfile(work.ID, "")
+	workGarden := cli.WithGardenProfile(string(work.ID), "")
 	seed := plantSeedAs(t, workGarden, "", "Work evidence")
 	source := seedFilesWrite(t, t.TempDir(), "evidence.txt", []byte("proof"))
 	if copied := seedFilesTransfer(t, workGarden, seed, "copy", source, "", ""); copied.DestinationPath != filepath.Join(workRoot, "seeds", seed, "evidence.txt") {

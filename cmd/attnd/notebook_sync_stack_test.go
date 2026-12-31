@@ -597,7 +597,7 @@ func TestAnAgentIsRefusedOnAnOutpostWhileItsNotebookFolderCannotBePreparedAtTheH
 	requireStdout(t, home.Attn("settings", "set", "notebook.root", blocked, "--profile", "Side"))
 	pair.Connect()
 	row := awaitNotebookError(t, pair, blocked)
-	sideApp := home.AppOn(created.Profile.ID)
+	sideApp := home.AppOn(string(created.Profile.ID))
 	launch, _, _ := home.RequestSpawn(sideApp, fakeagent.Claude, outpost.Path("side"), func(m *protocol.SpawnSessionMessage) {
 		m.Host, m.ProfileID = protocol.Ptr(pair.Host), created.Profile.ID
 	})
@@ -850,7 +850,7 @@ func TestOneProfilesNotebookFolderFailsAloneAndOnlyItNamesItsConflictCopies(t *t
 		}
 		return conflicts
 	}
-	sideConflicts := conflictNotifications(home.AppOn(created.Profile.ID), "side-conflicts")
+	sideConflicts := conflictNotifications(home.AppOn(string(created.Profile.ID)), "side-conflicts")
 	if len(sideConflicts) != 1 || !strings.Contains(sideConflicts[0].Body, filepath.Join(side, "secret plan.md")) || !strings.Contains(sideConflicts[0].Body, conflictCopy) {
 		t.Fatalf("Side's notifications do not name its original and conflict copy: %+v", sideConflicts)
 	}
@@ -861,7 +861,7 @@ func TestOneProfilesNotebookFolderFailsAloneAndOnlyItNamesItsConflictCopies(t *t
 	if !marked.Success || marked.UnreadCount != 0 {
 		t.Fatalf("Default marking all read: %+v", marked)
 	}
-	if sideConflicts := conflictNotifications(home.AppOn(created.Profile.ID), "side-after-default-read"); len(sideConflicts) != 1 || sideConflicts[0].ReadAt != "" {
+	if sideConflicts := conflictNotifications(home.AppOn(string(created.Profile.ID)), "side-after-default-read"); len(sideConflicts) != 1 || sideConflicts[0].ReadAt != "" {
 		t.Fatalf("Default marking all read changed Side's conflict notification: %+v", sideConflicts)
 	}
 	t.Logf("Side's blocked copy failed alone (%s); Default's folder synced; Side's notification reads %q, Default lists none, and Default marking all read leaves it unread", protocol.Deref(state.Error), sideConflicts[0].Body)

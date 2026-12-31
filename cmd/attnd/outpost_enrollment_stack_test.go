@@ -82,7 +82,7 @@ func TestLeavingAnOutpostRoutesSocketCommandsLocally(t *testing.T) {
 				if desktopsIncludeHome(outpostApp.Initial.Desktops) {
 					t.Fatalf("outpost listed Home desktop before leaving enrollment: %+v", outpostApp.Initial.Desktops)
 				}
-				outpostProfileID = protocol.Deref(outpostApp.Initial.SelectedProfileID)
+				outpostProfileID = string(protocol.Deref(outpostApp.Initial.SelectedProfileID))
 				outpostMark = outpostApp.EventCount()
 			}
 			requireStdout(t, outpost.Attn("enrollment", "leave"), "no longer enrolled")
@@ -91,7 +91,7 @@ func TestLeavingAnOutpostRoutesSocketCommandsLocally(t *testing.T) {
 				ready()
 			} else {
 				testworld.AwaitSince(outpostApp, outpostMark, protocol.EventProfileArrangementChanged, func(m protocol.ProfileArrangementChangedMessage) bool {
-					return m.Profile.ID == outpostProfileID && desktopsIncludeHome(m.Desktops)
+					return string(m.Profile.ID) == outpostProfileID && desktopsIncludeHome(m.Desktops)
 				})
 				assertResetHomeDesktop(t, outpostApp, outpostProfileID, "reset-home-after-outpost-leave")
 			}

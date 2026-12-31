@@ -518,7 +518,7 @@ impl Daemon {
             for terminal in &terminals {
                 self.terminals.forget_title(terminal);
             }
-            let profile = closing.map_or("", |session| &session.profile_id);
+            let profile = closing.map_or("", |session| session.profile_id.as_str());
             self.queue_conversation_keep_for(profile).await;
             self.invalidate_garden_seed_parties("session close").await;
             if let Some(mut entry) = self
@@ -566,7 +566,7 @@ impl Daemon {
             .await
             .ok()
             .flatten()?;
-        Some(placement.profile_id)
+        Some(placement.profile_id.into_inner())
     }
 
     /// Tells of the profile whose desktop the session was on, once the session is on none.
@@ -613,7 +613,7 @@ impl Daemon {
         if let Some(session) = session.filter(|_| in_server) {
             let d = self.clone();
             self.life.go("linkReleasedAfterSpawnDiscard", async move {
-                d.harness_released(&session.agent, &session.profile_id)
+                d.harness_released(&session.agent, session.profile_id.as_str())
                     .await;
             });
         }
@@ -650,7 +650,7 @@ impl Daemon {
             .session(id)
             .await
         {
-            profile.clone_from(&session.profile_id);
+            session.profile_id.as_str().clone_into(&mut profile);
             unregistered = Some(self.session_for_broadcast(session).await);
         }
         let job = self.dropped_launch_job(id, &profile).await;
@@ -803,7 +803,7 @@ impl Daemon {
             let (d, done) = (self.clone(), done.clone());
             self.life.go("linkReleasedAfterClose", async move {
                 done.cancelled().await;
-                d.harness_released(&session.agent, &session.profile_id)
+                d.harness_released(&session.agent, session.profile_id.as_str())
                     .await;
             });
         }

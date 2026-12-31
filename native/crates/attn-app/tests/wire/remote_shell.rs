@@ -3,7 +3,7 @@ use std::time::Duration;
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     Desktop, DesktopPane, InitialStateMessage, OutpostInfo, OutpostsUpdatedMessage, Profile,
-    ProfileArrangementChangedMessage, Session,
+    ProfileArrangementChangedMessage, ProfileID, Session,
 };
 use attn_testkit::{Daemon, Target, World, key_event, message, tree};
 use serde_json::json;
@@ -48,7 +48,7 @@ fn shell(id: &str, host: Option<&str>) -> Session {
         state: attn_protocol::SessionState::Idle,
         directory: format!("/tmp/{id}").into(),
         host: host.map(str::to_owned),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..Session::default()
     }
 }
@@ -69,7 +69,7 @@ fn solo(desktop: &str, slot: i64, session: &str, runtime: &str) -> Desktop {
     Desktop {
         id: desktop.into(),
         name: desktop.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         shortcut_slot: Some(slot),
         order_key: slot.to_string(),
         active_pane_id: leaf.clone(),
@@ -94,7 +94,7 @@ fn start_as(outposts: Vec<OutpostInfo>, remote_state: &str) -> World {
     ];
     let arranged = desktops.clone();
     let daemon = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![profile("d1")]),
         sessions: Some(vec![
             Session {
@@ -120,7 +120,7 @@ fn start_as(outposts: Vec<OutpostInfo>, remote_state: &str) -> World {
 
 fn profile(current: &str) -> Profile {
     Profile {
-        id: "work".into(),
+        id: ProfileID::new("work"),
         name: "Work".into(),
         current_desktop_id: current.into(),
         ..Profile::default()

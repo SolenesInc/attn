@@ -27,8 +27,8 @@ func TestProfileDeletionAccountsForDelegationsStillPreparingTheirCheckout(t *tes
 			w := newWorld(t, fakeagent.Codex)
 			app, cli := w.App(), w.Client()
 			side := createProfile(app, "Side")
-			selectProfile(app, side.ID)
-			source := w.Spawn(w.AppOn(side.ID), fakeagent.Codex, repo)
+			selectProfile(app, string(side.ID))
+			source := w.Spawn(w.AppOn(string(side.ID)), fakeagent.Codex, repo)
 			if queriedSession(t, cli, source).ProfileID != side.ID {
 				t.Fatal("delegation source must belong to Side")
 			}
@@ -37,7 +37,7 @@ func TestProfileDeletionAccountsForDelegationsStillPreparingTheirCheckout(t *tes
 			request.RequestID = uuid.NewString()
 			request.SourceSessionID = protocol.Ptr(protocol.SessionID(source))
 			request.Checkout.Path = protocol.Ptr(path)
-			scoped := cli.WithGardenProfile(side.ID, protocol.SessionID(source))
+			scoped := cli.WithGardenProfile(string(side.ID), protocol.SessionID(source))
 			accepted, err := scoped.StartDelegation(request)
 			if err != nil {
 				t.Fatal(err)
@@ -58,7 +58,7 @@ func TestProfileDeletionAccountsForDelegationsStillPreparingTheirCheckout(t *tes
 				t.Fatalf("accepted operation remains inspectable: %+v %v", pending, err)
 			}
 			remove := func() protocol.ProfileActionResultMessage {
-				for _, current := range w.AppOn(side.ID).Initial.Profiles {
+				for _, current := range w.AppOn(string(side.ID)).Initial.Profiles {
 					if current.ID == side.ID {
 						side = current
 					}

@@ -213,17 +213,17 @@ func TestModuleKeysStayInTheirProfile(t *testing.T) {
 		mark := len(app.Log())
 		selectProfile(app, profile)
 		return testworld.AwaitSince(app, mark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
-			return protocol.Deref(m.ProfileID) == profile
+			return string(protocol.Deref(m.ProfileID)) == profile
 		}).Settings["module.keys"]
 	}
-	if got := keysAfterSelecting(other); got != "" {
+	if got := keysAfterSelecting(string(other)); got != "" {
 		t.Fatalf("a new profile starts with module.keys %v, want none", got)
 	}
 	setSetting(t, app, "module.keys", there)
-	if got := keysAfterSelecting(home); got != here {
+	if got := keysAfterSelecting(string(home)); got != here {
 		t.Fatalf("back in the first profile module.keys = %v, want %s", got, here)
 	}
-	if got := keysAfterSelecting(other); got != there {
+	if got := keysAfterSelecting(string(other)); got != there {
 		t.Fatalf("the other profile's module.keys = %v, want %s", got, there)
 	}
 }
@@ -319,7 +319,7 @@ func TestAModuleScreenOpensInATileAndTheSidebarOnlyWhileModulesAreOn(t *testing.
 
 		other := createProfile(app, "Other")
 		otherApp := w.App()
-		selectProfile(otherApp, other.ID)
+		selectProfile(otherApp, string(other.ID))
 		for _, key := range []string{"sidebar.screen", "shelf.screen"} {
 			if refused := trySetSetting(app, key, "sessions"); protocol.Deref(refused.Success) || !strings.Contains(protocol.Deref(refused.Error), "<module>/<screen>") {
 				t.Fatalf("%s = sessions: %+v, want a refusal naming <module>/<screen>", key, refused)

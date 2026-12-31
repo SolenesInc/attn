@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use attn_protocol::{
     BotsUpdatedMessage, Desktop, DesktopPane, HarnessCatalogMessage, InitialStateMessage,
-    ModuleScreen, ModuleSourceEvent, Profile, ProfileArrangementChangedMessage,
+    ModuleScreen, ModuleSourceEvent, Profile, ProfileArrangementChangedMessage, ProfileID,
     RenameResultMessage, Session, SettingsUpdatedMessage, TileRequestMessage,
 };
 use attn_testkit::tree::{pane, row};
@@ -61,12 +61,12 @@ impl Shown {
             let mut state = with_bots(state, true);
             (state.sessions.as_mut().expect("the chat")).push(Session {
                 id: attn_protocol::SessionID::new(HOME_SESSION),
-                profile_id: "home".into(),
+                profile_id: ProfileID::new("home"),
                 kind: attn_protocol::SessionKind::Chat,
                 ..chat_session(None)
             });
             (state.profiles.as_mut().expect("the profile")).push(Profile {
-                id: "home".into(),
+                id: ProfileID::new("home"),
                 name: "Home".into(),
                 ..Profile::default()
             });
@@ -89,7 +89,7 @@ impl Shown {
         world.daemon.emit(a_pull_request());
         world.daemon.emit(a_crew_member());
         world.daemon.emit(BotsUpdatedMessage {
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             bots: vec![bot("ledger", "Ledger", "chat-1")],
             ..BotsUpdatedMessage::new()
         });
@@ -122,7 +122,7 @@ impl Shown {
         };
         self.world.daemon.emit(ModuleSourceEvent {
             module: "board".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             files: BTreeMap::from([("far.luau".to_owned(), script)]),
             screens: vec![ModuleScreen {
                 name: "far".into(),
@@ -512,14 +512,14 @@ impl Next {
                 let (desktop, tile) = self.holds();
                 world.daemon.emit(ProfileArrangementChangedMessage {
                     profile: Profile {
-                        id: "home".into(),
+                        id: ProfileID::new("home"),
                         name: "Home".into(),
                         current_desktop_id: desktop.into(),
                         ..Profile::default()
                     },
                     desktops: vec![Desktop {
                         id: desktop.into(),
-                        profile_id: "home".into(),
+                        profile_id: ProfileID::new("home"),
                         order_key: "1".into(),
                         tree_json: row([pane("b"), popped(pane(tile))]).to_string(),
                         active_pane_id: tile.into(),

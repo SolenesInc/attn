@@ -298,7 +298,7 @@ pub(super) fn phones(facts: &Facts) -> BTreeMap<String, Data> {
         return BTreeMap::new();
     };
     (phones.pairings.iter())
-        .filter(|p| super::in_profile(facts, &p.profile_id))
+        .filter(|p| super::in_profile(facts, p.profile_id.as_str()))
         .map(|p| {
             let fields = map([
                 ("name", Data::from(p.name.as_str())),
@@ -311,7 +311,7 @@ pub(super) fn phones(facts: &Facts) -> BTreeMap<String, Data> {
 
 pub(super) fn crew(facts: &Facts, chief: Option<&crate::chief::View>) -> BTreeMap<String, Data> {
     (facts.crew.iter())
-        .filter(|m| super::in_profile(facts, &m.profile_id))
+        .filter(|m| super::in_profile(facts, m.profile_id.as_str()))
         .map(|m| {
             let mut fields = BTreeMap::from([
                 ("id".to_owned(), Data::from(m.id.as_str())),
@@ -361,7 +361,7 @@ pub(super) fn bots(facts: &Facts) -> BTreeMap<String, Data> {
         return BTreeMap::new();
     }
     (facts.bots.iter().enumerate())
-        .filter(|(_, b)| super::in_profile(facts, &b.profile_id))
+        .filter(|(_, b)| super::in_profile(facts, b.profile_id.as_str()))
         .map(|(index, b)| {
             let mut fields = BTreeMap::from([
                 ("id".to_owned(), Data::from(b.id.as_str())),
@@ -473,14 +473,14 @@ pub(super) struct ChatInput {
 
 pub(super) fn chat_inputs(facts: &Facts) -> BTreeMap<String, ChatInput> {
     let placed: std::collections::HashSet<&str> = (facts.desktops.iter())
-        .filter(|d| super::in_profile(facts, &d.profile_id))
+        .filter(|d| super::in_profile(facts, d.profile_id.as_str()))
         .flat_map(|d| d.panes.iter())
         .filter(|p| p.is_chat())
         .map(|p| p.session_id.as_str())
         .collect();
     (facts.sessions.iter())
         .filter(|s| {
-            super::in_profile(facts, &s.profile_id)
+            super::in_profile(facts, s.profile_id.as_str())
                 && (s.kind == attn_protocol::SessionKind::Chat
                     || facts.chats.contains_key(s.id.as_str()))
         })
@@ -545,7 +545,7 @@ pub(super) fn chats(state: &State) -> BTreeMap<String, Data> {
     let facts = &state.facts;
     (facts.sessions.iter())
         .filter(|s| {
-            super::in_profile(facts, &s.profile_id)
+            super::in_profile(facts, s.profile_id.as_str())
                 && (s.kind == attn_protocol::SessionKind::Chat
                     || facts.chats.contains_key(s.id.as_str()))
         })

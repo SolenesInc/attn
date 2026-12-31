@@ -23,7 +23,7 @@ const calcNow = "package calc\n\nfunc Add(a, b int) int {\n\tsum := a + b\n\tret
 func requestReviewEdit(app *testworld.Peer, document, path, baseHash string, from, to int, text string) protocol.ReviewEditResultMessage {
 	app.T.Helper()
 	id := uuid.NewString()
-	return testworld.Request(app, protocol.ReviewEditMessage{Cmd: protocol.CmdReviewEdit, ProfileID: app.SelectedProfile(), Document: document, Path: path, BaseHash: baseHash, From: from, To: to, Text: text, RequestID: protocol.Ptr(id)},
+	return testworld.Request(app, protocol.ReviewEditMessage{Cmd: protocol.CmdReviewEdit, ProfileID: protocol.ProfileID(app.SelectedProfile()), Document: document, Path: path, BaseHash: baseHash, From: from, To: to, Text: text, RequestID: protocol.Ptr(id)},
 		protocol.EventReviewEditResult, func(r protocol.ReviewEditResultMessage) bool { return protocol.Deref(r.RequestID) == id })
 }
 
@@ -165,8 +165,8 @@ func TestTwoEditsOfAFileAgainstTheSameHashWriteOneAndReportTheOtherAsAConflict(t
 			t.Fatal(err)
 		}
 		first, second := uuid.NewString(), uuid.NewString()
-		r.app.Send(protocol.ReviewEditMessage{Cmd: protocol.CmdReviewEdit, ProfileID: r.app.SelectedProfile(), Document: r.document, Path: "notes.txt", BaseHash: sha(base), From: 1, To: 1, Text: "FIRST EDIT", RequestID: protocol.Ptr(first)})
-		r.app.Send(protocol.ReviewEditMessage{Cmd: protocol.CmdReviewEdit, ProfileID: r.app.SelectedProfile(), Document: r.document, Path: "notes.txt", BaseHash: sha(base), From: 2, To: 2, Text: "SECOND EDIT", RequestID: protocol.Ptr(second)})
+		r.app.Send(protocol.ReviewEditMessage{Cmd: protocol.CmdReviewEdit, ProfileID: protocol.ProfileID(r.app.SelectedProfile()), Document: r.document, Path: "notes.txt", BaseHash: sha(base), From: 1, To: 1, Text: "FIRST EDIT", RequestID: protocol.Ptr(first)})
+		r.app.Send(protocol.ReviewEditMessage{Cmd: protocol.CmdReviewEdit, ProfileID: protocol.ProfileID(r.app.SelectedProfile()), Document: r.document, Path: "notes.txt", BaseHash: sha(base), From: 2, To: 2, Text: "SECOND EDIT", RequestID: protocol.Ptr(second)})
 		answers := map[string]protocol.ReviewEditResultMessage{}
 		for _, id := range []string{first, second} {
 			answers[id] = testworld.Await(r.app, protocol.EventReviewEditResult, func(e protocol.ReviewEditResultMessage) bool { return protocol.Deref(e.RequestID) == id })
@@ -197,15 +197,15 @@ func TestAReviewEditNamedForTheProfileItWasMadeInIsWrittenWhileTheAppShowsAnothe
 	madeIn, side := r.app.SelectedProfile(), createProfile(r.app, "Side")
 	edit := func(app *testworld.Peer, profileID string) protocol.ReviewEditResultMessage {
 		id := uuid.NewString()
-		return testworld.Request(app, protocol.ReviewEditMessage{Cmd: protocol.CmdReviewEdit, ProfileID: profileID, Document: r.document, Path: "calc.go", BaseHash: sha(calcNow), From: 5, To: 5, Text: "\treturn a + b", RequestID: &id},
+		return testworld.Request(app, protocol.ReviewEditMessage{Cmd: protocol.CmdReviewEdit, ProfileID: protocol.ProfileID(profileID), Document: r.document, Path: "calc.go", BaseHash: sha(calcNow), From: 5, To: 5, Text: "\treturn a + b", RequestID: &id},
 			protocol.EventReviewEditResult, func(m protocol.ReviewEditResultMessage) bool { return protocol.Deref(m.RequestID) == id })
 	}
 	calc := filepath.Join(r.repo, "calc.go")
 
-	if refused := edit(r.app, side.ID); refused.Success || readFile(t, calc) != calcNow {
+	if refused := edit(r.app, string(side.ID)); refused.Success || readFile(t, calc) != calcNow {
 		t.Errorf("an edit for another profile by a client that is not the app answered %+v, want it refused", refused)
 	}
-	if edited := edit(r.w.TrustedApp(side.ID), madeIn); !edited.Success || edited.Conflict || !strings.Contains(readFile(t, calc), "return a + b") {
+	if edited := edit(r.w.TrustedApp(string(side.ID)), madeIn); !edited.Success || edited.Conflict || !strings.Contains(readFile(t, calc), "return a + b") {
 		t.Errorf("the edit made before the switch answered %+v (%s), want it written", edited, protocol.Deref(edited.Error))
 	}
 }

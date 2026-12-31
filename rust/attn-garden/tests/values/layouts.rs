@@ -4,6 +4,7 @@ use std::fmt::Write;
 use attn_garden::layouttree::{self, *};
 use attn_garden::profilemigration::{self, GroupState, Manifest, Plan};
 use attn_garden::profiles::{self, Desktop, Error, Pane, Profile};
+use attn_protocol::ProfileID;
 use attn_rt::golang::quote;
 use serde::Deserialize;
 
@@ -310,7 +311,7 @@ impl From<AskedDesktop> for Desktop {
         let panes = asked.panes.unwrap_or_default().into_iter();
         Desktop {
             id: asked.id,
-            profile_id: asked.profile_id,
+            profile_id: ProfileID::new(asked.profile_id),
             name: asked.name,
             kind: asked.kind,
             shortcut_slot: asked.shortcut_slot,
@@ -441,7 +442,7 @@ fn profiles_settle_and_name_desktops_as_gos_do() {
     go.agrees("profiles.refs", |question| {
         let asked: RosterAsked = read(question);
         let profile = Profile {
-            id: asked.profile.id,
+            id: ProfileID::new(asked.profile.id),
             name: asked.profile.name,
             current_desktop_id: asked.profile.current_desktop_id,
             ..Profile::default()
@@ -523,7 +524,7 @@ fn planned(
             out,
             "{} {} {} {} {} {} {} {} {} {} {}",
             quote(&desktop.id),
-            quote(&desktop.profile_id),
+            quote(desktop.profile_id.as_str()),
             quote(&desktop.name),
             desktop.kind,
             desktop.shortcut_slot,

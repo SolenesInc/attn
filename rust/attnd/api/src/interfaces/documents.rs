@@ -5,7 +5,7 @@ use attn_documents::attndoc::{BlockOp, Doc};
 use attn_documents::livedoc::{Author, Thread};
 use attn_foundation::command::{Caller, HandlerError};
 use attn_links::bridge::Conn;
-use attn_protocol::{OutpostNotebook, SetSettingMessage};
+use attn_protocol::{OutpostNotebook, ProfileID, SetSettingMessage};
 use attn_rt::CancelCtx;
 use attn_rt::receive::PartError;
 use attn_transcript::prompts::LaunchProfileInstructions;
@@ -86,7 +86,7 @@ pub trait DocumentsInterface {
         self: &Arc<Self>,
         profile_id: &str,
     ) -> Result<(String, bool), String>;
-    async fn session_notebook_profile(&self, session: &str) -> Result<String, String>;
+    async fn session_notebook_profile(&self, session: &str) -> Result<ProfileID, String>;
     async fn notebook_folders(&self) -> Result<Vec<NotebookFolder>, String>;
     async fn refuse_nested_notebook_setting(
         &self,

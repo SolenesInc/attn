@@ -126,7 +126,7 @@ impl Daemon {
         let session = self.terminals.owner(m.id.as_str()).unwrap_or_default();
         let profile = self.store.session_profile_id(&session).await;
         let mut traces = self.terminals.traces.lock();
-        traces.append(profile.unwrap_or_default(), entry);
+        traces.append(profile.unwrap_or_default().into_inner(), entry);
     }
 
     async fn support_snapshot(self: Arc<Self>, from: From<Self>, m: SupportSnapshotMessage) {

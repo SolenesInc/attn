@@ -10,7 +10,8 @@ use attn_foundation::launchcontract::ApprovalRoute;
 use attn_foundation::machinename::Machine;
 use attn_foundation::setting::Setting;
 use attn_protocol::{
-    ApprovalRule, BackgroundTask, InitialStateMessage, Response, Session, TranscriptActivityResult,
+    ApprovalRule, BackgroundTask, InitialStateMessage, ProfileID, Response, Session,
+    TranscriptActivityResult,
 };
 use attn_rt::files::Fs;
 use attn_rt::{CancelCtx, Clock, Lifetime as Life};
@@ -547,7 +548,7 @@ pub trait HostProfiles: Send + Sync {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct NamedProfile {
-    pub id: String,
+    pub id: ProfileID,
     pub name: String,
 }
 

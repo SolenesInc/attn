@@ -510,7 +510,9 @@ impl Daemon {
         let (host, profile_id) = row.map_or_else(Default::default, |row| {
             (row.host.unwrap_or_default(), row.profile_id)
         });
-        let resolved = self.resolve_doc_backing(&profile_id, &host, path, "").await;
+        let resolved = self
+            .resolve_doc_backing(profile_id.as_str(), &host, path, "")
+            .await;
         let Ok(backing) = resolved else {
             return;
         };

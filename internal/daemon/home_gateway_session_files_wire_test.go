@@ -106,7 +106,7 @@ func TestAPhoneListsAndOpensTheFilesThatASessionShowedAndNoOthers(t *testing.T) 
 	}
 	theirs := w.Path("their-notebook/secret.md")
 	writeFileAt(t, theirs, []byte("theirs"))
-	setSetting(t, w.TrustedApp(elsewhere.ID), "notebook.root", filepath.Dir(theirs))
+	setSetting(t, w.TrustedApp(string(elsewhere.ID)), "notebook.root", filepath.Dir(theirs))
 
 	session := w.Spawn(app, fakeagent.Claude, shop)
 	agent := w.Launched(session)
@@ -175,7 +175,7 @@ func TestAPhoneListsAndOpensTheFilesThatASessionShowedAndNoOthers(t *testing.T) 
 	other := w.Spawn(app, fakeagent.Claude, shop)
 	w.Launched(other)
 	phone.refusedFile("another session's file", shownBySession(other), filepath.Join(shop, "shown.md"))
-	stranger, _ := welcomedPhone(t, w, elsewhere.ID)
+	stranger, _ := welcomedPhone(t, w, string(elsewhere.ID))
 	if listed := stranger.listsFilesOf(session); listed.Error == nil {
 		t.Errorf("a phone of another profile lists %+v", listed)
 	}

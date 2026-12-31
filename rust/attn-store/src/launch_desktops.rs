@@ -5,7 +5,7 @@ use attn_garden::crew;
 use attn_garden::layouttree::DIRECTION_VERTICAL;
 use attn_garden::profilemigration::PHASE_COMPLETE;
 use attn_garden::profiles::{self, Desktop, PANE_STATUS_READY, Profile};
-use attn_protocol::{ChatSignInPlace, ProfileErrorCode, SessionID};
+use attn_protocol::{ChatSignInPlace, ProfileErrorCode, ProfileID, SessionID};
 use attn_rt::bus::Event;
 use attn_rt::docstore::{self, Change, Write, Written};
 use attn_rt::golang::{self, quote};
@@ -154,7 +154,7 @@ fn launch_desktop_name(tx: &Connection, desktop: &Desktop) -> Result<String> {
     };
     let siblings = tx.all(
         "SELECT id, order_key FROM desktops WHERE profile_id = ?",
-        [&desktop.profile_id],
+        [desktop.profile_id.as_str()],
         sibling,
     )?;
     Ok(profiles::desktop_label(desktop, &siblings))
@@ -266,7 +266,7 @@ pub(crate) fn save_launch_setting(
         desktop_id = insert_desktop(tx, now, &item.profile_id, name, slot)?.id;
     } else if desktop_id.is_empty() || desktop_id != item.desktop_id {
         let profile = Profile {
-            id: item.profile_id,
+            id: ProfileID::new(item.profile_id),
             ..Profile::default()
         };
         load_launch_desktop(tx, &profile, &desktop_id)?;
@@ -353,7 +353,7 @@ pub(crate) fn place_migration_remainder(
 ) -> Result<()> {
     let ids: Vec<String> = tx.column(
         "SELECT id FROM sessions WHERE profile_id = ? AND closed_at = '' AND NOT EXISTS(SELECT 1 FROM desktop_panes WHERE session_id = sessions.id) ORDER BY id",
-        [&profile.id],
+        [profile.id.as_str()],
     )?;
     if ids.is_empty() {
         return Ok(());
@@ -400,14 +400,15 @@ fn launch_item_desktop(at: &Arranging, profile: &Profile, kind: &str, id: &str) 
     let Some(desktop_id) = desktop_id.filter(|id| !id.is_empty()) else {
         return load_launch_desktop(at.tx, profile, "");
     };
-    let desktop = match load_or_create_numbered_desktop(at.tx, at.now, &profile.id, &desktop_id) {
-        Err(err) if not_found(&err) => {
-            insert_named_launch_desktop(at, &profile.id, kind, id, &desktop_id)?
-        }
-        Err(err) => return Err(err),
-        Ok((_, false)) => return load_launch_desktop(at.tx, profile, &desktop_id),
-        Ok((desktop, true)) => desktop,
-    };
+    let desktop =
+        match load_or_create_numbered_desktop(at.tx, at.now, profile.id.as_str(), &desktop_id) {
+            Err(err) if not_found(&err) => {
+                insert_named_launch_desktop(at, profile.id.as_str(), kind, id, &desktop_id)?
+            }
+            Err(err) => return Err(err),
+            Ok((_, false)) => return load_launch_desktop(at.tx, profile, &desktop_id),
+            Ok((desktop, true)) => desktop,
+        };
     append_launch_desktop_facts(at, &desktop.id)?;
     Ok(desktop)
 }
@@ -515,7 +516,7 @@ fn background_desktop(
     if reopen {
         let query = "SELECT last_desktop_id FROM sessions WHERE id = ?";
         let last: String = at.tx.value(query, [session_id])?;
-        match load_or_create_numbered_desktop(at.tx, at.now, &profile.id, &last) {
+        match load_or_create_numbered_desktop(at.tx, at.now, profile.id.as_str(), &last) {
             Ok((desktop, _))
                 if desktop.profile_id == profile.id && !at.store.unlisted_home(&desktop) =>
             {

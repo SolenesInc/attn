@@ -546,7 +546,7 @@ func TestASavedWorktreeStaysWithTheProfileItWasSavedForAcrossARestart(t *testing
 	s.Start()
 	<-settled
 
-	app, other := s.App(), s.World.AppOn(side)
+	app, other := s.App(), s.World.AppOn(string(side))
 	mine, theirs := listWorktrees(app, repo), listWorktrees(other, repo)
 	if len(mine.Saved) != 2 || len(theirs.Saved) != 0 {
 		t.Fatalf("after the restart the profiles list %d and %d saved worktrees; want owner to see 2 and other to see 0", len(mine.Saved), len(theirs.Saved))

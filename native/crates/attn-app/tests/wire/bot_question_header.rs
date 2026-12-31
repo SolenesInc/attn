@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use attn_protocol::{
-    Ask, AutomationState, AutomationStatesMessage, Desktop, InitialStateMessage, Profile, Session,
-    SessionsUpdatedMessage,
+    Ask, AutomationState, AutomationStatesMessage, Desktop, InitialStateMessage, Profile,
+    ProfileID, Session, SessionsUpdatedMessage,
 };
 use attn_testkit::{Answer, Daemon, Target, World, message};
 use serde_json::{Value, json};
@@ -127,9 +127,9 @@ fn the_picture_in_the_header_shows_the_bot_and_what_runs_for_it_at_work() {
 fn at_home(daemon: Daemon, asks: Vec<Ask>, desktop: Desktop) -> World {
     let state = with_bots(
         InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: "work/desktop_1".into(),
                 ..Profile::default()
@@ -147,7 +147,7 @@ fn at_home(daemon: Daemon, asks: Vec<Ask>, desktop: Desktop) -> World {
     );
     daemon.on("automation_states_get", |_| {
         message(AutomationStatesMessage {
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             automations: vec![AutomationState {
                 id: 7,
                 name: "Rent check".into(),
@@ -306,9 +306,9 @@ fn a_press_on_the_question_of_an_agent_that_is_no_bot_opens_the_asks_panel() {
     };
     let state = with_bots(
         InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: "work/desktop_1".into(),
                 ..Profile::default()

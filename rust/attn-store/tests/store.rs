@@ -489,7 +489,7 @@ async fn a_home_desktop_that_cannot_be_put_first_keeps_its_tiles() {
         ),
     ];
     play::execute(&dir.path().join("home.db"), &statements);
-    let profile_store = store.for_profile(&profile.id);
+    let profile_store = store.for_profile(profile.id.as_str());
     let before = profile_store.home_desktop().await.unwrap();
     let refused = profile_store.reset_home_desktop().await.unwrap_err();
     assert_eq!(refused.to_string(), "stays");
@@ -722,9 +722,15 @@ async fn what_is_remembered_of_documents_forgets_those_of_a_deleted_profile() {
         docs.remember(&memo, &of, read, |kept, _| async move { Ok(kept) })
     };
     assert_eq!(seeds().await.unwrap(), 1);
-    let revision = store.live_profile(&profile.id).await.unwrap().revision;
+    let revision = store
+        .live_profile(profile.id.as_str())
+        .await
+        .unwrap()
+        .revision;
     let facts = DeleteProfileFacts::default();
-    let deleted = store.delete_profile(&profile.id, revision, 0, facts).await;
+    let deleted = store
+        .delete_profile(profile.id.as_str(), revision, 0, facts)
+        .await;
     deleted.unwrap();
     assert_eq!(seeds().await.unwrap(), 0);
 }
@@ -762,7 +768,7 @@ async fn a_modules_tile_keeps_its_file_when_its_outpost_is_pinned_under_a_new_id
 
     let after = world
         .store
-        .for_profile(&profile.id)
+        .for_profile(profile.id.as_str())
         .get_desktop(&desktop.id)
         .await
         .unwrap();

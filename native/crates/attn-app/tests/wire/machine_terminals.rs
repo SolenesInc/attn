@@ -7,7 +7,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use attn_protocol::{
-    Desktop, DesktopPane, InitialStateMessage, PROTOCOL_VERSION, Profile, Session, TerminalBinding,
+    Desktop, DesktopPane, InitialStateMessage, PROTOCOL_VERSION, Profile, ProfileID, Session,
+    TerminalBinding,
 };
 use attn_testkit::{Daemon, Target, World, message, tree};
 use serde_json::json;
@@ -23,7 +24,7 @@ fn shell(id: &str, host: Option<&str>) -> Session {
         state: attn_protocol::SessionState::Idle,
         directory: format!("/tmp/{id}").into(),
         host: host.map(str::to_owned),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..Session::default()
     }
 }
@@ -44,9 +45,9 @@ fn home_state() -> InitialStateMessage {
     InitialStateMessage {
         protocol_version: Some(PROTOCOL_VERSION.into()),
         daemon_instance_id: Some("home-daemon".into()),
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: "d1".into(),
             ..Profile::default()
@@ -55,7 +56,7 @@ fn home_state() -> InitialStateMessage {
         desktops: Some(vec![Desktop {
             id: "d1".into(),
             name: "d1".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             shortcut_slot: Some(1),
             order_key: "1".into(),
             active_pane_id: "t-here".into(),
@@ -475,7 +476,7 @@ fn one_hidden() -> (InitialStateMessage, InitialStateMessage) {
         Desktop {
             id: id.into(),
             name: id.into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             shortcut_slot: Some(slot),
             order_key: slot.to_string(),
             active_pane_id: if document {
@@ -584,7 +585,7 @@ fn three_here() -> (InitialStateMessage, InitialStateMessage) {
         desktops: Some(vec![Desktop {
             id: "d1".into(),
             name: "d1".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             shortcut_slot: Some(1),
             order_key: "1".into(),
             active_pane_id: "t-a".into(),
@@ -845,7 +846,7 @@ fn a_peek_at_this_machines_shelved_agent_reads_and_replies_on_its_own_daemon() {
         desktops: Some(vec![Desktop {
             id: "d1".into(),
             name: "d1".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             shortcut_slot: Some(1),
             order_key: "1".into(),
             active_pane_id: "a".into(),
@@ -968,7 +969,7 @@ fn a_peek_at_this_machines_shelved_agent_reads_and_replies_on_its_own_daemon() {
 fn before_the_home_answers_the_row_shows_only_the_terminals_of_the_profile_the_home_last_scoped_this_app_to()
  {
     let in_profile = |id: &str, profile: &str| Session {
-        profile_id: profile.into(),
+        profile_id: ProfileID::new(profile),
         ..shell(id, None)
     };
     let here = laptop_state(
@@ -1017,7 +1018,7 @@ fn while_the_home_is_away_each_desktop_keeps_the_tile_made_active_there_through_
     desktops.push(Desktop {
         id: "d2".into(),
         name: "d2".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         shortcut_slot: Some(2),
         order_key: "2".into(),
         active_pane_id: "doc".into(),

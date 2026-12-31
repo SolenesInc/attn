@@ -9,9 +9,9 @@ use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     AgentCatalogResult, AgentCatalogResultMessage, Desktop, DesktopPane, GetRepoInfoResultMessage,
     Harness, InitialStateMessage, InspectPathResultMessage, OutpostInfo, PathInspection, Profile,
-    RecentLocation, RecentLocationsResultMessage, RepoInfo, RepositoriesReadResultMessage,
-    Repository, RepositoryCheckout, RepositoryChoiceResultMessage, RepositoryPlace,
-    SpawnResultMessage,
+    ProfileID, RecentLocation, RecentLocationsResultMessage, RepoInfo,
+    RepositoriesReadResultMessage, Repository, RepositoryCheckout, RepositoryChoiceResultMessage,
+    RepositoryPlace, SpawnResultMessage,
 };
 use attn_testkit::{Answer, Daemon, Node, Request, Target, World, key_event, message};
 use rune::{Chord, Key, KeyEvent, Mods};
@@ -181,9 +181,9 @@ fn world_recently(
     recents: Vec<RecentLocation>,
 ) -> World {
     let state = InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: "d1".into(),
             ..Profile::default()
@@ -200,7 +200,7 @@ fn world_recently(
                 title: "Agent p1".into(),
                 kind: attn_protocol::LayoutPaneKind::Agent,
             }],
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             ..Desktop::default()
         }]),
         settings: Some(BTreeMap::from([(

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use attn_protocol::{
     DesktopPane, DesktopTileContentMessage, InitialStateMessage, ModuleScreen, ModuleSourceEvent,
-    Session, SettingsUpdatedMessage,
+    ProfileID, Session, SettingsUpdatedMessage,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, HOME_MACHINE_ID, Target, World};
@@ -39,7 +39,7 @@ fn module(name: &str, screens: &[(&str, &str)]) -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: name.into(),
         title: name.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 1,
         files: (screens.iter())
             .map(|(screen, script)| (format!("{screen}.luau"), (*script).to_owned()))
@@ -89,7 +89,7 @@ fn start(folder: &str, opener: &str, files: &[&str]) -> World {
     state.sessions = Some(vec![Session {
         id: attn_protocol::SessionID::new("s1"),
         directory: folder.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..Session::default()
     }]);
     state.settings = Some(opening("csv", opener));

@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use attn_app::Action;
 use attn_protocol::{
     ModuleDataChange, ModuleDataChangedEvent, ModuleProblem, ModuleProblemsEvent, ModuleScreen,
-    ModuleSourceEvent,
+    ModuleSourceEvent, ProfileID,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World};
@@ -70,7 +70,7 @@ fn the_probe_module(version: i64, script: &str) -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "probe".into(),
         title: "Probe".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version,
         files,
         screens: places
@@ -127,7 +127,7 @@ fn problem(file: Option<&str>, line: Option<i64>, text: &str) -> ModuleProblem {
 fn module_problems(problems: Vec<ModuleProblem>) -> ModuleProblemsEvent {
     ModuleProblemsEvent {
         module: "probe".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         problems,
         ..ModuleProblemsEvent::new()
     }
@@ -136,7 +136,7 @@ fn module_problems(problems: Vec<ModuleProblem>) -> ModuleProblemsEvent {
 fn data(path: &[&str], value: Value) -> ModuleDataChangedEvent {
     ModuleDataChangedEvent {
         module: "probe".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         changes: vec![ModuleDataChange {
             path: path.iter().map(|part| (*part).to_owned()).collect(),
             value: Some(value),

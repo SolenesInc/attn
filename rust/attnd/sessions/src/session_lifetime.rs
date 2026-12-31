@@ -86,7 +86,7 @@ impl Daemon {
             .await;
         Some(
             session
-                .map(|row| anchor(&row.profile_id))
+                .map(|row| anchor(row.profile_id.as_str()))
                 .unwrap_or_default(),
         )
     }
@@ -108,7 +108,7 @@ impl Daemon {
         let taken = ConversationRef {
             harness: session.agent.clone(),
             session: session.id.clone(),
-            profile: session.profile_id.clone(),
+            profile: session.profile_id.to_string(),
             host: session.host.clone().unwrap_or_default(),
             id: conversation.into(),
             lifetime: Some(Lifetime::InServer),

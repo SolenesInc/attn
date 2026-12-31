@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use attn_protocol::{
     Ask, AskAnswerResultMessage, AttachmentPutResult, AttachmentResult, AttachmentResultMessage,
-    CrewMember, CrewUpdatedMessage,
+    CrewMember, CrewUpdatedMessage, ProfileID,
 };
 use attn_testkit::{Request, Target, World, message};
 use base64::Engine;
@@ -22,7 +22,7 @@ type Held = Arc<Mutex<HashMap<String, Vec<u8>>>>;
 fn upload_answer(request: &Request, next_offset: usize) -> Value {
     message(AttachmentResultMessage {
         request_id: request["request_id"].as_str().unwrap().into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         success: true,
         result: Some(AttachmentResult {
             upload: Some(AttachmentPutResult {
@@ -49,7 +49,7 @@ fn hold(held: &Held, request: &Request) -> Value {
 fn discarded(request: &Request) -> Value {
     message(AttachmentResultMessage {
         request_id: request["request_id"].as_str().unwrap().into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         success: true,
         result: Some(AttachmentResult {
             discarded: Some(true),
@@ -616,7 +616,7 @@ fn answer_while_an_upload_changes_stranding(world: &mut World, started_stranded:
         members: vec![CrewMember {
             id: "chief".into(),
             name: "Chief".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             chief: Some(true),
             ..CrewMember::default()
         }],

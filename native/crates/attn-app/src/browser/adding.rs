@@ -108,7 +108,7 @@ fn fellows(state: &State, profile: &str) -> Vec<String> {
         return vec![profile.to_owned()];
     }
     (state.facts.profiles.all.iter())
-        .map(|known| known.id.clone())
+        .map(|known| known.id.as_str().to_owned())
         .filter(|id| !runs_own(&state.shared, id))
         .collect()
 }
@@ -117,7 +117,7 @@ fn fellows(state: &State, profile: &str) -> Vec<String> {
 pub(crate) fn reaches(state: &State, profile: &str) -> String {
     let fellows = fellows(state, profile);
     let names: Vec<&str> = (state.facts.profiles.all.iter())
-        .filter(|known| fellows.contains(&known.id))
+        .filter(|known| fellows.iter().any(|id| id == known.id.as_str()))
         .map(|known| known.name.as_str())
         .collect();
     match names.as_slice() {
@@ -166,7 +166,12 @@ pub(crate) fn list_again(state: &State, profile: &str) {
     let listed = host::extension_list(profile)
         .map(|list| extensions::listed(&list))
         .unwrap_or_default();
-    let known = state.facts.profiles.all.iter().map(|known| &*known.id);
+    let known = state
+        .facts
+        .profiles
+        .all
+        .iter()
+        .map(|known| known.id.as_str());
     let own: Vec<(&str, bool)> = (known.chain([profile]))
         .map(|id| {
             let at = host::chromium_profile(id);

@@ -242,9 +242,9 @@ impl Daemon {
 
     async fn open_module_file(self: &Arc<Self>, profile: &str, module: &str, path: &str) -> Opened {
         let profile = self.modules_profile_of(profile).await.map_err(other)?;
-        let running = self.running_module(&profile, module).await;
+        let running = self.running_module(profile.as_str(), module).await;
         let mut source = running.map_err(other)?;
-        let folder = self.module_files_folder(&profile, module);
+        let folder = self.module_files_folder(profile.as_str(), module);
         let folder = folder.to_string_lossy().into_owned();
         let refused = match open_inside(folder, path.into()).await {
             Ok(written) => return Ok(written),
@@ -259,7 +259,7 @@ impl Daemon {
         let info = bundled(&shipped, content)?.info().clone();
         Ok(opened(ShippedFile {
             d: Arc::downgrade(self),
-            profile,
+            profile: profile.into_inner(),
             module: module.into(),
             path: shipped,
             info,

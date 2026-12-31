@@ -21,16 +21,16 @@ func TestGardenBelongsToTheCallingProfile(t *testing.T) {
 			t.Fatal(err)
 		}
 		side := createProfile(app, "Side")
-		selectProfile(app, side.ID)
+		selectProfile(app, string(side.ID))
 		registerSessions(t, w, cli, "side-worker")
 		b, err := cli.SeedPlant("side-worker", "profile boundary beta", "", "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if a.ProfileID != original || b.ProfileID != side.ID {
+		if string(a.ProfileID) != original || b.ProfileID != side.ID {
 			t.Fatalf("seed ownership: alpha=%s beta=%s", a.ProfileID, b.ProfileID)
 		}
-		for _, row := range []struct{ session, seed, profile string }{{"default-worker", a.ID, original}, {"side-worker", b.ID, side.ID}} {
+		for _, row := range []struct{ session, seed, profile string }{{"default-worker", a.ID, original}, {"side-worker", b.ID, string(side.ID)}} {
 			listed, err := cli.SeedList(protocol.SessionID(row.session), false, 0)
 			if err != nil || listed.Total != 1 || len(listed.Seeds) != 1 || listed.Seeds[0].ID != row.seed {
 				t.Fatalf("%s list: %+v, %v", row.session, listed, err)
@@ -136,11 +136,13 @@ func TestGardenBelongsToTheCallingProfile(t *testing.T) {
 			}
 		}
 		selectProfile(app, original)
-		snapshot := testworld.Await(app, protocol.EventGardenSeedsUpdated, func(m protocol.GardenSeedsUpdatedMessage) bool { return m.ProfileID == original && len(m.Seeds) == 1 })
+		snapshot := testworld.Await(app, protocol.EventGardenSeedsUpdated, func(m protocol.GardenSeedsUpdatedMessage) bool {
+			return string(m.ProfileID) == original && len(m.Seeds) == 1
+		})
 		if snapshot.Seeds[0].ID != a.ID || snapshot.Total != 1 {
 			t.Fatalf("profile switch snapshot: %+v", snapshot)
 		}
-		other := w.AppOn(side.ID)
+		other := w.AppOn(string(side.ID))
 		if len(other.Initial.Seeds) != 1 || other.Initial.Seeds[0].ID != b.ID {
 			t.Fatalf("second profile initial garden: %+v", other.Initial.Seeds)
 		}
@@ -155,7 +157,7 @@ func TestProfileDeletionCleansClosedSeedsAndBlocksOpenSeeds(t *testing.T) {
 		homeSeed := plantSeedAs(t, cli, "home-worker", "surviving profile work")
 
 		side := createProfile(app, "Side")
-		selectProfile(app, side.ID)
+		selectProfile(app, string(side.ID))
 		registerSessions(t, w, cli, "side-worker")
 		seed := plantSeedAs(t, cli, "side-worker", "unfinished profile work")
 		request := func() protocol.ProfileActionResultMessage {

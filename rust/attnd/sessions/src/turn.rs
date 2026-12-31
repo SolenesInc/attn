@@ -275,7 +275,7 @@ impl Daemon {
         let owner = self.store.session_profile_id(id).await;
         let set = match owner {
             Ok(owner) => {
-                let store = self.store.for_profile(&owner);
+                let store = self.store.for_profile(owner.as_str());
                 store.set_session_priority(id, priority).await
             }
             Err(_) => false,

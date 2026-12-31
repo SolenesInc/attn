@@ -512,7 +512,7 @@ func TestARolledBackHomeShowsItsWaitAndASecondRollbackEndsIt(t *testing.T) {
 	testworld.AwaitSince(app, mark, protocol.EventProfileArrangementChanged, func(m protocol.ProfileArrangementChangedMessage) bool {
 		return m.Profile.ID == profileID && desktopsIncludeHome(m.Desktops)
 	})
-	assertResetHomeDesktop(t, app, profileID, "reset-home-after-yield-rollback")
+	assertResetHomeDesktop(t, app, string(profileID), "reset-home-after-yield-rollback")
 	awaitLinked(app)
 	awaitBroutServed(t, app, mark, false)
 	beforeResumePoll := len(gh.Requests())

@@ -2,8 +2,8 @@ use std::sync::{Arc, Mutex};
 
 use attn_app::Action;
 use attn_protocol::{
-    InitialStateMessage, OutpostInfo, PartyView, Profile, ProfilesChangedMessage, Seed, Session,
-    SessionClosedMessage, SessionLedgerEntry, SessionLedgerFacet, SessionLedgerFacets,
+    InitialStateMessage, OutpostInfo, PartyView, Profile, ProfileID, ProfilesChangedMessage, Seed,
+    Session, SessionClosedMessage, SessionLedgerEntry, SessionLedgerFacet, SessionLedgerFacets,
     SessionLedgerProfileFacet, SessionListResult, SessionListResultMessage, SessionReopen,
     SessionReopenResult, SessionReopenResultMessage, SettingsUpdatedMessage,
 };
@@ -23,7 +23,7 @@ pub(super) fn entry(id: &str, label: &str, minutes_ago: i64) -> SessionLedgerEnt
         label: label.into(),
         agent: "claude".into(),
         directory: format!("/Users/victor/projects/{id}").into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         profile_name: "Work".into(),
         repository: Some("/Users/victor/projects/attn".into()),
         state: attn_protocol::SessionState::WaitingInput,
@@ -58,7 +58,7 @@ fn facets() -> SessionLedgerFacets {
             count: 3,
         }],
         profiles: vec![SessionLedgerProfileFacet {
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             name: "Work".into(),
             count: 3,
             ..SessionLedgerProfileFacet::default()
@@ -506,7 +506,7 @@ fn a_refusal_offers_what_the_session_takes_instead_from_enter_the_menu_and_a_dig
                 attn_protocol::SessionReopenAction::FetchRecreateAndReopen,
             ],
             directory_state: "missing".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             ..SessionReopen::default()
         }),
         "the worktree is gone",
@@ -891,7 +891,7 @@ fn a_reconnect_drops_a_pending_older_page_and_offers_it_again() {
 fn rename_profile(world: &mut World, name: &str) {
     world.daemon.emit(ProfilesChangedMessage {
         profiles: vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: name.into(),
             ..Profile::default()
         }],
@@ -1066,7 +1066,7 @@ fn a_live_close_from_another_profile_stays_off_an_unfiltered_ledger() {
     let mut world = world();
     open(&mut world);
     let mut foreign = closed(entry("stranger", "Foreign work", 0), "user");
-    foreign.profile_id = "home".into();
+    foreign.profile_id = ProfileID::new("home");
     foreign.profile_name = "Home".into();
     world.daemon.emit(SessionClosedMessage {
         session_ledger_entry: foreign,

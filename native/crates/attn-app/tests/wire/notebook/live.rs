@@ -1,4 +1,5 @@
 use super::*;
+use attn_protocol::ProfileID;
 
 fn start(disk: &Disk) -> World {
     disk.enable_collab();
@@ -575,9 +576,9 @@ fn typing_the_daemon_refuses_once_goes_again_and_twice_in_a_row_stops_going_out_
 /// folder answers the app's next hello.
 fn notebook_moves_to(world: &mut World, root: &str) {
     world.daemon.answer_hello_with(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: DESKTOP.into(),
             ..Profile::default()

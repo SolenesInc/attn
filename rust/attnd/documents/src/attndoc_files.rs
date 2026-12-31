@@ -616,7 +616,7 @@ impl Daemon {
         let clean = filepath::clean(root);
         let profiles = self.store.list_profiles(false).await.unwrap_or_default();
         for profile in profiles {
-            let own = self.notebook_root(&profile.id).await;
+            let own = self.notebook_root(profile.id.as_str()).await;
             if own.map(|own| filepath::clean(&own)).as_ref() != Ok(&clean) {
                 continue;
             }
@@ -631,7 +631,7 @@ impl Daemon {
                 ),
                 source_kind: "notebook".to_owned(),
                 source_id: original.to_owned(),
-                profile_id: profile.id,
+                profile_id: profile.id.into_inner(),
                 ..NotificationRecord::default()
             };
             let now = self.clock.wall();

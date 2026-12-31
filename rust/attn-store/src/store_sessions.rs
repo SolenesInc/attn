@@ -6,7 +6,7 @@ use std::time::SystemTime;
 use attn_foundation::launchcontract::UnattendedLaunchSpec;
 use attn_foundation::launchmodel::{LaunchModel, ModelChoice};
 use attn_machine::jobs::NewJob;
-use attn_protocol::{SavedPath, Session, SessionID, TerminalID};
+use attn_protocol::{ProfileID, SavedPath, Session, SessionID, TerminalID};
 use attn_rt::bus::Event;
 use attn_rt::gojson::{from_json, is_default, to_json};
 use attn_rt::{clock, gojson, golang};
@@ -197,7 +197,7 @@ fn refuse_joining_deleted_profile(conn: &Connection, session: &Session) -> Resul
     if current.is_some_and(|current| !current.is_empty()) {
         return Ok(());
     }
-    profiles::load_live_profile(conn, &session.profile_id).map(drop)
+    profiles::load_live_profile(conn, session.profile_id.as_str()).map(drop)
 }
 
 impl Files<'_> {
@@ -217,7 +217,7 @@ impl Files<'_> {
             agent,
             directory: directory.into(),
             kind: attn_protocol::SessionKind::from_wire(text(4)?),
-            profile_id: text(6)?,
+            profile_id: ProfileID::new(text(6)?),
             branch: filled(7)?,
             is_worktree: (row.get::<i64>(8)? == 1).then_some(true),
             main_repo: filled(9)?,
@@ -332,7 +332,7 @@ impl Files<'_> {
                 session.agent,
                 session.kind.as_str(),
                 session.directory.as_unverified_str(),
-                session.profile_id,
+                session.profile_id.as_str(),
                 session
                     .parent_session_id
                     .as_ref()
@@ -588,7 +588,7 @@ impl Store {
             return Vec::new();
         }
         let mut sessions = self.sessions(state).await;
-        sessions.retain(|session| session.profile_id == profile_id);
+        sessions.retain(|session| session.profile_id.as_str() == profile_id);
         sessions
     }
 

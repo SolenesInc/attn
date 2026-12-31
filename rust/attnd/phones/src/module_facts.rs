@@ -116,7 +116,7 @@ impl ModuleFacts {
 
     pub fn has_chief(&self) -> bool {
         let mut crew = self.crew.iter();
-        crew.any(|member| member.chief == Some(true) && member.profile_id == self.profile)
+        crew.any(|member| member.chief == Some(true) && member.profile_id.as_str() == self.profile)
     }
 
     pub fn ask_from(&self, ask: &Ask, holder: Option<&Session>) -> String {

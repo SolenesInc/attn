@@ -1,4 +1,4 @@
-use attn_protocol::NotebookSyncFolder;
+use attn_protocol::{NotebookSyncFolder, ProfileID};
 
 use attnd_state::documents::notebook_folders::NotebookFolder;
 
@@ -10,8 +10,8 @@ pub fn wire(folders: &[NotebookFolder]) -> Vec<NotebookSyncFolder> {
         id: folder.id.clone(),
         key: folder.key.clone(),
         name: folder.name.clone(),
-        profiles: folder.profiles.clone(),
-        own_instructions: Some(folder.own_instructions.clone()),
+        profiles: folder.profiles.iter().map(ProfileID::new).collect(),
+        own_instructions: Some(folder.own_instructions.iter().map(ProfileID::new).collect()),
     });
     folders.collect()
 }

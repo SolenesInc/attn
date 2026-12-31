@@ -1,5 +1,5 @@
 use attn_client::{Facts, TileKey};
-use attn_protocol::{SurfaceActionMessage, SurfaceActionResultEvent};
+use attn_protocol::{ProfileID, SurfaceActionMessage, SurfaceActionResultEvent};
 use attn_tile::Data;
 use rune::{El, Tx, col};
 
@@ -190,7 +190,9 @@ pub(crate) fn tiles(facts: &Facts) -> impl Iterator<Item = (TileKey, &str)> + '_
         .desktops
         .iter()
         .filter(move |d| {
-            on && (selected.is_empty() || d.profile_id.is_empty() || d.profile_id == *selected)
+            on && (selected.is_empty()
+                || d.profile_id.is_empty()
+                || d.profile_id.as_str() == *selected)
         })
         .flat_map(|d| d.leaves().into_iter().map(move |leaf| (d, leaf)))
         .filter_map(|(d, leaf)| {
@@ -252,7 +254,7 @@ pub(crate) fn act(
             action: command,
             args: Some(map),
             node_id,
-            profile_id,
+            profile_id: ProfileID::new(profile_id),
             request_id: Some(request_id),
             run_id,
             surface,

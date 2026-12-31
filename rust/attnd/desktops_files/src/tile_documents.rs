@@ -461,7 +461,7 @@ impl Daemon {
             };
         }
         pausepoint::at(pausepoints::TILE_DOCUMENT_READ_STAT_DONE).await;
-        if let Err(err) = check_document_read(&self, &msg.profile_id, &path).await {
+        if let Err(err) = check_document_read(&self, msg.profile_id.as_str(), &path).await {
             return match err {
                 ReadFileError::NotFound(err) => Ok(not_found_document(0, err)),
                 ReadFileError::Other(err) => Err(err.into()),
@@ -490,7 +490,8 @@ impl Daemon {
             self.release_code_navigation(&path);
             return Ok(answer);
         }
-        let resolving = self.resolve_review_for(&ctx, &msg.profile_id, &path, &answer.content);
+        let resolving =
+            self.resolve_review_for(&ctx, msg.profile_id.as_str(), &path, &answer.content);
         let mut bundle = resolving.await?;
         if answer.version > 0 {
             self.need_code_navigation(&ctx, &path, &mut bundle).await;
@@ -558,7 +559,7 @@ impl Daemon {
         let in_checkouts = path_under(&checkouts, path)?;
         let (session, in_checkout) = in_checkouts.split_once('/').unwrap_or((&in_checkouts, ""));
         let owner = self.store.session_profile_id(session).await;
-        let is_own = owner.is_ok_and(|owner| owner == profile);
+        let is_own = owner.is_ok_and(|owner| owner.as_str() == profile);
         is_own.then(|| (filepath::join(&[&checkouts, session]), in_checkout.into()))
     }
 
@@ -652,7 +653,8 @@ impl Daemon {
         }
         let (asked, host) = (msg.profile_id.clone(), msg.host.clone());
         let host = host.as_deref().unwrap_or_default();
-        let read = self.call_for_shown_profile::<_, TileDocument>(&from.profile, &asked, msg);
+        let read =
+            self.call_for_shown_profile::<_, TileDocument>(&from.profile, asked.as_str(), msg);
         match read.await {
             Err(err) => result.error = Some(self.tile_document_error(host, &err).await),
             Ok(document) => match self.tile_document_read_error(host, &document).await {
@@ -703,7 +705,8 @@ impl Daemon {
             let bytes = msg.content.len();
             return Err(format!("file is too large to write ({bytes} bytes, max {limit})").into());
         }
-        self.allowed_document_write(&msg.profile_id, &clean).await?;
+        self.allowed_document_write(msg.profile_id.as_str(), &clean)
+            .await?;
         let (dir, base) = (filepath::dir(&clean), filepath::base(&clean).to_owned());
         let store = self.fs_store(&dir).with_dot_paths();
         let content: Arc<str> = msg.content.into();
@@ -783,7 +786,7 @@ impl Daemon {
         }
         let (profile, path) = (msg.profile_id.clone(), msg.path.clone());
         let (host, content) = (msg.host.clone().unwrap_or_default(), msg.content.clone());
-        let saved = self.call_for_save(&from, &profile, msg).await;
+        let saved = self.call_for_save(&from, profile.as_str(), msg).await;
         let mut result: TileDocumentWriteResultMessage = match saved {
             Ok(result) => result,
             Err(err) => TileDocumentWriteResultMessage {
@@ -797,7 +800,14 @@ impl Daemon {
         {
             let hash = result.hash.as_deref().unwrap_or_default();
             let path = filepath::clean(&path);
-            self.record_written_tile_document(&host, &path, &profile, &content, hash, version);
+            self.record_written_tile_document(
+                &host,
+                &path,
+                profile.as_str(),
+                &content,
+                hash,
+                version,
+            );
         }
         result.request_id = request_id;
         self.send_to_client(&from.client, &result);

@@ -2,7 +2,7 @@ use crate::wire::mac;
 use std::time::Duration;
 
 use attn_protocol::{
-    AnnotationsDraft, Draft, InitialStateMessage, Session, SessionAnnotation,
+    AnnotationsDraft, Draft, InitialStateMessage, ProfileID, Session, SessionAnnotation,
     SessionAnnotationsSubmitResultMessage, SessionMessage, SessionMessagesChangedMessage,
     SessionMessagesGetResultMessage,
 };
@@ -50,7 +50,7 @@ fn session(id: &str) -> Session {
     Session {
         id: attn_protocol::SessionID::new(id),
         agent: "claude".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..Session::default()
     }
 }

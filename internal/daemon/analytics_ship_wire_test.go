@@ -363,7 +363,7 @@ func TestAQueuedVentsRecordIsListedOnlyInItsProfile(t *testing.T) {
 	setSetting(t, app, "analytics.enabled", "true")
 	setSetting(t, app, "analytics.sharing_enabled", "true")
 	setSetting(t, app, "analytics.share_vents", "true")
-	side := w.AppOn(createProfile(app, "Side").ID)
+	side := w.AppOn(string(createProfile(app, "Side").ID))
 	session := w.Spawn(app, fakeagent.Claude, w.Path("home"))
 	w.Launched(session)
 	if _, err := w.Client().RecordVent(protocol.SessionID(session), protocol.VentKindAttn, "the home profile's private vent"); err != nil {

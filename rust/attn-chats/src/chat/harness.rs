@@ -495,7 +495,7 @@ impl Harness {
             {
                 efforts
             } else {
-                host.chat_model_efforts(&profile, id, model)
+                host.chat_model_efforts(profile.as_str(), id, model)
             };
             builtin_chat_commands(def.models, efforts.as_availability())
         };

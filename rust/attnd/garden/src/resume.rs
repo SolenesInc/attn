@@ -8,7 +8,7 @@ use attn_garden::garden::{Ask, Seed, Verb, closed};
 use attn_git::checkout::LocalPath;
 use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_protocol::go_values::{REFUSAL_INVALID_INPUT, REFUSAL_WRONG_STATE};
-use attn_protocol::{SeedResumeMessage, SeedResumeResultMessage, SessionID};
+use attn_protocol::{ProfileID, SeedResumeMessage, SeedResumeResultMessage, SessionID};
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
 use attn_rt::receive::From;
@@ -178,7 +178,7 @@ impl Daemon {
             Err(running) => {
                 return Ok(SeedResumed {
                     session,
-                    profile: running.profile_id,
+                    profile: running.profile_id.into_inner(),
                     already_running: true,
                 });
             }
@@ -252,7 +252,7 @@ impl Daemon {
             session: started.session_id,
             profile: match started.profile_id.is_empty() {
                 true => seed.profile_id.clone(),
-                false => started.profile_id,
+                false => started.profile_id.into_inner(),
             },
             already_running: started.already_in_session,
         })
@@ -299,11 +299,13 @@ impl Daemon {
             .across_profiles("seed resume detects when previous agent moved to another profile")
             .session(session)
             .await;
-        if let Some(existing) = existing.filter(|existing| existing.profile_id != seed.profile_id) {
+        if let Some(existing) =
+            existing.filter(|existing| existing.profile_id.as_str() != seed.profile_id)
+        {
             return Err(format!(
                 "seed {id} belongs to profile {}; its previous agent now belongs to profile {}: hand the seed to a new agent in its own profile",
                 self.profile_name(&seed.profile_id).await,
-                self.profile_name(&existing.profile_id).await
+                self.profile_name(existing.profile_id.as_str()).await
             ));
         }
         Ok(found)
@@ -329,26 +331,26 @@ impl Daemon {
             self.logf(&format!(
                 "reopen: reading the profile of session {session}: {err}"
             ));
-            String::new()
+            ProfileID::default()
         });
         let deleted = match profile.is_empty() {
             true => true,
             false => {
-                let read = self.store.get_profile(&profile).await;
+                let read = self.store.get_profile(profile.as_str()).await;
                 read.map_or(true, |read| read.deleted())
             }
         };
         if deleted {
             return Err(format!("{id} cannot resume: its profile was deleted"));
         }
-        if profile != seed.profile_id {
+        if profile.as_str() != seed.profile_id {
             return Err(format!(
                 "seed {id} belongs to profile {}; its conversation would reopen in profile {}: hand the seed to a new agent in its own profile",
                 self.profile_name(&seed.profile_id).await,
-                self.profile_name(&profile).await
+                self.profile_name(profile.as_str()).await
             ));
         }
-        Ok(profile)
+        Ok(profile.into_inner())
     }
 
     /// Why the closed tender of a seed could not come back when its wait ends.
@@ -379,7 +381,7 @@ impl Daemon {
         };
         if let Some(resumed) = resumed {
             reply.already_running = resumed.already_running.then_some(true);
-            reply.profile_id = Some(resumed.profile);
+            reply.profile_id = Some(ProfileID::new(resumed.profile));
             reply.session_id = Some(resumed.session);
         }
         self.send_to_client(&from.client, &reply);

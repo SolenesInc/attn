@@ -73,7 +73,7 @@ func TestTheAppReadsAProfilesAutomationsWithTheirRunsAndKeptVersions(t *testing.
 		t.Errorf("the versions read %+v, want the removal, the change and the making, newest first", versions)
 	}
 
-	elsewhere := r.AppOn(createProfile(r.app, "Elsewhere").ID)
+	elsewhere := r.AppOn(string(createProfile(r.app, "Elsewhere").ID))
 	if leaked := automationStates(elsewhere); len(leaked) != 0 {
 		t.Errorf("another profile reads the automations %+v", leaked)
 	}
@@ -99,7 +99,7 @@ func TestAnAgentOnNoDesktopOpensBesideTheAgentItIsAskedToOpenBeside(t *testing.T
 		t.Fatalf("show the agent in front: %s", protocol.Deref(shown.Error))
 	}
 	home, botPane := placedPane(t, r.world, string(r.bot.SessionID))
-	switchDesktop(r.app, home.ProfileID, createDesktop(r.app, home.ProfileID).ID)
+	switchDesktop(r.app, string(home.ProfileID), createDesktop(r.app, string(home.ProfileID)).ID)
 
 	chat := r.chatOf(rent.ID)
 	mustProfileRequest(r.app, protocol.DesktopShowSessionMessage{Cmd: protocol.CmdDesktopShowSession, RequestID: "open-run", SessionID: chat, BesideSessionID: protocol.Ptr(r.bot.SessionID)}, "open-run")

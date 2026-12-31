@@ -262,14 +262,19 @@ impl Daemon {
     ) -> Result<Seed, CommandError> {
         let profile = self.store.session_profile_id(session).await;
         let known = match profile {
-            Ok(profile) => self.store.for_profile(&profile).session(session).await,
+            Ok(profile) => {
+                self.store
+                    .for_profile(profile.as_str())
+                    .session(session)
+                    .await
+            }
             Err(_) => None,
         };
         let session = known.ok_or_else(|| {
             CommandError::internal("", io::Error::other(format!("unknown session {session}")))
         })?;
         let (seed, _) = self.read_seed(seed).await?;
-        if seed.profile_id != session.profile_id {
+        if seed.profile_id != session.profile_id.as_str() {
             let id = &seed.id;
             return Err(RefusedError::new(
                 RefusalCode::NotFound.as_str(),
@@ -553,7 +558,12 @@ impl Daemon {
 
     async fn session_is_live(&self, id: &str) -> bool {
         match self.store.session_profile_id(id).await {
-            Ok(profile) => self.store.for_profile(&profile).session(id).await.is_some(),
+            Ok(profile) => self
+                .store
+                .for_profile(profile.as_str())
+                .session(id)
+                .await
+                .is_some(),
             Err(_) => false,
         }
     }

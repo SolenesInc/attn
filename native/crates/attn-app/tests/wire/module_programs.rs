@@ -5,6 +5,7 @@ use attn_app::Action;
 use attn_protocol::{
     ModuleDataChange, ModuleDataChangedEvent, ModuleProgramSetResultEvent, ModuleProgramsEvent,
     ModuleScreen, ModuleScreenProgram, ModuleSourceEvent, OutpostInfo, OutpostsUpdatedMessage,
+    ProfileID,
 };
 use attn_testkit::{Daemon, Node, Target, World, message};
 
@@ -48,7 +49,7 @@ fn the_watch_module(place: &str) -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "watch".into(),
         title: "Watch".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         files: BTreeMap::from([("watch.luau".to_owned(), WATCH.to_owned())]),
         screens: vec![ModuleScreen {
             name: "watch".into(),
@@ -67,7 +68,7 @@ fn programs(states: &[(&str, &str)]) -> ModuleProgramsEvent {
 fn programs_of(module: &str, states: &[(&str, &str)]) -> ModuleProgramsEvent {
     ModuleProgramsEvent {
         module: module.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         programs: (states.iter())
             .map(|(program, state)| ModuleScreenProgram {
                 program: (*program).into(),
@@ -551,7 +552,7 @@ fn the_note_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "note".into(),
         title: "Note".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         files: BTreeMap::from([("note.luau".to_owned(), NOTE.to_owned())]),
         screens: vec![ModuleScreen {
             name: "note".into(),
@@ -566,7 +567,7 @@ fn the_note_module() -> ModuleSourceEvent {
 fn a_note_field() -> ModuleDataChangedEvent {
     ModuleDataChangedEvent {
         module: "note".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         changes: vec![ModuleDataChange {
             path: vec!["note".into()],
             value: Some(serde_json::json!({"nodes": {

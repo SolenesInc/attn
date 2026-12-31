@@ -48,7 +48,7 @@ func fullDiskReturn(t *testing.T, saved bool) {
 	session, seed := string(delegated.SessionID), delegated.SeedID
 	first := s.Launched(session)
 	first.Prompted()
-	set, err := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), delegated.SessionID).SeedWait(seed, client.SeedWaitOptions{Note: waitNote, In: "6h"})
+	set, err := cli.WithGardenProfile(string(protocol.Deref(delegated.ProfileID)), delegated.SessionID).SeedWait(seed, client.SeedWaitOptions{Note: waitNote, In: "6h"})
 	if err != nil || set.Close == nil {
 		t.Fatalf("seed wait = %+v, %v; want the tender closing", set, err)
 	}

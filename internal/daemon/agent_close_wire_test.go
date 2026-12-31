@@ -130,7 +130,7 @@ func TestAChiefCannotCloseAnAgentOfAnotherProfile(t *testing.T) {
 	startConfiguredChief(t, w, cli)
 	chief := string(chiefSession(t, cli))
 	profile := createProfile(app, "Work")
-	work := w.AppOn(profile.ID)
+	work := w.AppOn(string(profile.ID))
 	target := spawnPanes(w, work, w.Path("work-agent"))[0].session
 	_, err := cli.AgentClose(target, protocol.SessionID(chief), "Outside my profile")
 	agentCloseRefused(t, err, "close_not_authorized", "unknown live session")
@@ -144,7 +144,7 @@ func TestAPrefixThatAnotherProfilesSessionSharesNamesTheCallersOwnSession(t *tes
 	app, cli := w.App(), w.Client()
 	startConfiguredChief(t, w, cli)
 	chief := chiefSession(t, cli)
-	work := w.AppOn(createProfile(app, "Work").ID)
+	work := w.AppOn(string(createProfile(app, "Work").ID))
 	own := w.Spawn(app, fakeagent.Claude, w.Path("own"), withIDPrefix("shared-"))
 	foreign := w.Spawn(work, fakeagent.Claude, w.Path("foreign"), withIDPrefix("shared-"))
 	w.Launched(own)

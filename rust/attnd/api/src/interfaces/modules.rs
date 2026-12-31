@@ -8,7 +8,7 @@ use attn_garden::profiles::Desktop;
 use attn_markdown::json::Value;
 use attn_modules::modules::{Manifest, Source};
 use attn_network::answers::HttpBody;
-use attn_protocol::{LeafMoved, ModuleDataChangeResult, ModuleProgramsEvent};
+use attn_protocol::{LeafMoved, ModuleDataChangeResult, ModuleProgramsEvent, ProfileID};
 use attn_rt::CancelCtx;
 use attn_store::{Artifact, StoreError};
 use hyper::body::Incoming;
@@ -61,8 +61,8 @@ pub trait ModulesInterface {
     fn module_files_folder(&self, profile: &str, name: &str) -> PathBuf;
     async fn require_running_module(&self, profile: &str, name: &str) -> Result<(), HandlerError>;
     async fn running_modules(&self, profile: &str) -> Result<Vec<Source>, HandlerError>;
-    async fn modules_profile_of(&self, profile: &str) -> Result<String, HandlerError>;
-    async fn modules_profile(&self, caller: &Caller) -> Result<String, HandlerError>;
+    async fn modules_profile_of(&self, profile: &str) -> Result<ProfileID, HandlerError>;
+    async fn modules_profile(&self, caller: &Caller) -> Result<ProfileID, HandlerError>;
     async fn running_module(&self, profile: &str, name: &str) -> Result<Source, HandlerError>;
     async fn send_module_sources(self: &Arc<Self>, client: &Arc<WsClient>);
     async fn send_modules_of_plugins(

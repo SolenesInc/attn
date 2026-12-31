@@ -5,8 +5,8 @@ use std::sync::Arc;
 use attn_harness::Error;
 use attn_harness::harness::{NoShellMarksError, ShellExitError, ShellTile};
 use attn_protocol::{
-    SpawnSessionMessage, TerminalShellMessage, TerminalShellResult, TerminalWaitBlockMessage,
-    TerminalWaitResult,
+    ProfileID, SpawnSessionMessage, TerminalShellMessage, TerminalShellResult,
+    TerminalWaitBlockMessage, TerminalWaitResult,
 };
 use attn_rt::CancelCtx;
 use uuid::Uuid;
@@ -36,7 +36,7 @@ impl Daemon {
         let session = Uuid::new_v4().to_string();
         let spawn = SpawnSessionMessage {
             id: attn_protocol::SessionID::new(&session),
-            profile_id: tile.profile.into(),
+            profile_id: ProfileID::new(tile.profile),
             agent: "shell".into(),
             host: (!tile.host.is_empty()).then(|| tile.host.into()),
             cwd: shell.home,

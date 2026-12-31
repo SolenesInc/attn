@@ -148,7 +148,7 @@ func TestANotebooksFilesOpenOnlyInTheProfilesThatUseItAtTheHomeAndOnAnOutpost(t 
 	pair.Connect()
 	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
 
-	apps := map[string]*testworld.Peer{"Default": pair.Home.TrustedApp(), "Side": pair.Home.TrustedApp(created.Profile.ID)}
+	apps := map[string]*testworld.Peer{"Default": pair.Home.TrustedApp(), "Side": pair.Home.TrustedApp(string(created.Profile.ID))}
 	refused := func(asking string, named protocol.FileAddress) {
 		t.Helper()
 		if opened := testworld.OpenFile(apps[asking], named); opened.Success || !strings.Contains(protocol.Deref(opened.Error), "another profile's Notebook") {

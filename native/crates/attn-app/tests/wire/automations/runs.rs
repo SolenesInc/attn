@@ -1,6 +1,6 @@
 use attn_app::Action;
 use attn_protocol::{
-    AutomationProvenance, Profile, ProfileArrangementChangedMessage, Session,
+    AutomationProvenance, Profile, ProfileArrangementChangedMessage, ProfileID, Session,
     SessionUnregisteredMessage,
 };
 use attn_testkit::{Daemon, Target, World};
@@ -416,7 +416,7 @@ fn closing_one_of_two_tiles_of_a_waiting_run_stays_on_its_desktop() {
     assert_eq!(closes[0]["tile_id"], "first");
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: "d1".into(),
             ..Profile::default()
@@ -440,7 +440,7 @@ fn closing_one_of_two_tiles_of_a_waiting_run_stays_on_its_desktop() {
     assert_eq!(closes[1]["tile_id"], "second");
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: "d1".into(),
             ..Profile::default()

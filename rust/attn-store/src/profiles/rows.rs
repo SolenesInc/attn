@@ -5,7 +5,7 @@ use attn_garden::layouttree;
 use attn_garden::profiles::{
     self, DESKTOP_KIND_HOME, Desktop, FIRST_SHORTCUT_SLOT, LAST_SHORTCUT_SLOT, Pane, Profile,
 };
-use attn_protocol::ProfileErrorCode;
+use attn_protocol::{ProfileErrorCode, ProfileID};
 use attn_rt::gojson;
 use attn_rt::golang::{self, quote};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -19,7 +19,7 @@ const PROFILE_COLUMNS: &str =
 
 fn profile(row: &Row) -> rusqlite::Result<Profile> {
     Ok(Profile {
-        id: row.get(0)?,
+        id: row.scalar(0)?,
         name: row.get(1)?,
         current_desktop_id: row.get(2)?,
         last_used_at: row.get(3)?,
@@ -68,7 +68,7 @@ pub(crate) fn write_profile(tx: &Connection, profile: &mut Profile) -> Result<()
             profile.name,
             profile.current_desktop_id,
             profile.revision,
-            profile.id
+            profile.id.as_str()
         ],
     )?;
     Ok(())
@@ -88,7 +88,7 @@ fn desktop_row(row: &Row) -> rusqlite::Result<DesktopRow> {
         desktop: Desktop {
             shortcut_slot: profiles::desktop_slot(&id),
             id,
-            profile_id: row.get(1)?,
+            profile_id: row.scalar(1)?,
             name: row.get(2)?,
             order_key: row.get(3)?,
             active_pane_id: row.get(5)?,
@@ -206,7 +206,7 @@ pub(crate) fn insert_desktop(
     ensure_shortcut_slot_free(tx, profile_id, slot)?;
     let desktop = Desktop {
         id: new_desktop_id(profile_id, slot),
-        profile_id: profile_id.into(),
+        profile_id: ProfileID::new(profile_id),
         name: name.trim().into(),
         shortcut_slot: slot,
         order_key,

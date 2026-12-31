@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 
 use attn_protocol::{
     Bot, BotVersion, BotVersionsMessage, BotsUpdatedMessage, InitialStateMessage, Profile,
-    SettingsUpdatedMessage,
+    ProfileID, SettingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World, message};
 use serde_json::{Value, json};
@@ -44,9 +44,9 @@ fn change(id: &str, what: &str, version: i64, text: &str) -> Value {
 fn open_chat(shown: Bot, cards: Value) -> World {
     let initial = with_bots(
         InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: "work/desktop_1".into(),
                 ..Profile::default()
@@ -158,7 +158,7 @@ fn the_newest_change_card_reverts_with_its_changed_lines_an_older_one_offers_onl
     world.daemon.on("bot_revert", |request| {
         vec![
             message(BotsUpdatedMessage {
-                profile_id: "work".into(),
+                profile_id: ProfileID::new("work"),
                 bots: vec![ledger(5, 0)],
                 ..BotsUpdatedMessage::new()
             }),
@@ -272,7 +272,7 @@ fn a_change_card_draws_its_lines_again_after_bots_are_turned_off_and_on() {
             ..SettingsUpdatedMessage::new()
         });
         world.daemon.emit(BotsUpdatedMessage {
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             bots: on.then(|| ledger(1, 0)).into_iter().collect(),
             ..BotsUpdatedMessage::new()
         });

@@ -6,7 +6,7 @@ use attn_protocol::{
     Ask, AskAnswerResultMessage, AutomationDefinitionSummary, AutomationDefinitionsResultMessage,
     AutomationState, AutomationStateRun, AutomationStatesMessage, AutomationVersion,
     AutomationVersionsMessage, AutomationsChangedMessage, InitialStateMessage, ModuleScreen,
-    ModuleSourceEvent, Profile, Session, SessionStateChangedMessage,
+    ModuleSourceEvent, Profile, ProfileID, Session, SessionStateChangedMessage,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World, message};
@@ -33,7 +33,7 @@ impl Home {
                 serde_json::from_value(request["definition_ids"].clone()).unwrap();
             let held = home.0.lock().unwrap();
             message(AutomationStatesMessage {
-                profile_id: "work".into(),
+                profile_id: ProfileID::new("work"),
                 automations: (held.values())
                     .map(|(state, _)| state.clone())
                     .filter(|a| asked.as_ref().is_none_or(|ids| ids.contains(&a.id)))
@@ -137,9 +137,9 @@ fn start(home: &Home, cards: Value) -> World {
     ledger.instructions_version = 1;
     let initial = with_bots(
         InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: "work/desktop_1".into(),
                 ..Profile::default()
@@ -1143,7 +1143,7 @@ fn a_module_that_is_not_built_in_reads_every_automation_and_the_versions_its_sub
     world.daemon.emit(ModuleSourceEvent {
         module: "reader".into(),
         title: "Reader".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 1,
         files: BTreeMap::from([("panel.luau".to_owned(), READER.to_owned())]),
         screens: vec![ModuleScreen {

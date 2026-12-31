@@ -1,6 +1,6 @@
 use attn_protocol::{
-    DesktopPane, DesktopTileContentMessage, GardenSeedsChangedMessage, ReviewBundle, Seed, Session,
-    SessionStateChangedMessage,
+    DesktopPane, DesktopTileContentMessage, GardenSeedsChangedMessage, ProfileID, ReviewBundle,
+    Seed, Session, SessionStateChangedMessage,
 };
 use attn_testkit::{Target, World, tree};
 use serde_json::{Value, json};
@@ -348,7 +348,7 @@ fn turns(world: &mut World, id: &str, state: &str) {
 
 fn garden(world: &mut World, seeds: Vec<Seed>, order: &[&str]) {
     world.daemon.emit(GardenSeedsChangedMessage {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         order: order.iter().map(|id| (*id).to_owned()).collect(),
         seeds,
         total: 2,

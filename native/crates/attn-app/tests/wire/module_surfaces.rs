@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 
 use attn_protocol::{
     InitialStateMessage, ModuleCommandRunResult, ModuleDataChange, ModuleDataChangedEvent,
-    ModuleScreen, ModuleSourceEvent, RunModuleCommandResultEvent, TilePoint, TileRequestMessage,
+    ModuleScreen, ModuleSourceEvent, ProfileID, RunModuleCommandResultEvent, TilePoint,
+    TileRequestMessage,
 };
 use attn_testkit::{Answer, Daemon, Target, World, message};
 use serde_json::json;
@@ -19,7 +20,7 @@ fn the_board_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "board".into(),
         title: "Board".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 1,
         files: BTreeMap::from([("module.toml".to_owned(), MANIFEST.to_owned())]),
         screens: vec![ModuleScreen {
@@ -44,7 +45,7 @@ fn a_board() -> ModuleDataChangedEvent {
     let node = |k: &str, parent: &str, at: &str, p: serde_json::Value| json!({"k": k, "parent": parent, "at": at, "p": p});
     ModuleDataChangedEvent {
         module: "board".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         changes: vec![ModuleDataChange {
             path: vec!["board".into()],
             value: Some(json!({"nodes": {
@@ -120,7 +121,7 @@ fn a_node_that_names_a_file_drags_it_out() {
     world.daemon.emit(the_board_module());
     world.daemon.emit(ModuleDataChangedEvent {
         module: "board".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         changes: vec![ModuleDataChange {
             path: vec!["board".into()],
             value: Some(json!({"nodes": {
@@ -145,7 +146,7 @@ fn with_a_session_surface_tile(surface: &str, modules: bool) -> World {
     });
     let desktop = attn_protocol::Desktop {
         id: "d1".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: "Desktop 1".into(),
         shortcut_slot: Some(1),
         order_key: "a".into(),
@@ -184,7 +185,7 @@ fn a_session_surface_tile_draws_and_sends_surface_action_without_running_a_modul
     let node = |k: &str, parent: &str, at: &str, p: serde_json::Value| json!({"k": k, "parent": parent, "at": at, "p": p});
     world.daemon.emit(ModuleDataChangedEvent {
         module: "_surface".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         changes: vec![ModuleDataChange {
             path: vec!["sf-demo01".into()],
             value: Some(json!({"nodes": {
@@ -239,7 +240,7 @@ fn an_agents_clicks_work_in_a_sessions_surface_and_what_they_send_names_the_agen
     let node = |k: &str, parent: &str, at: &str, p: serde_json::Value| json!({"k": k, "parent": parent, "at": at, "p": p});
     world.daemon.emit(ModuleDataChangedEvent {
         module: "_surface".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         changes: vec![ModuleDataChange {
             path: vec!["sf-demo01".into()],
             value: Some(json!({"nodes": {
@@ -343,7 +344,7 @@ fn a_late_form(module: &str, data: &str) -> ModuleDataChangedEvent {
     let node = |k: &str, parent: &str, at: &str, p: serde_json::Value| json!({"k": k, "parent": parent, "at": at, "p": p});
     ModuleDataChangedEvent {
         module: module.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         changes: vec![ModuleDataChange {
             path: vec![data.into()],
             value: Some(json!({"nodes": {
@@ -432,7 +433,7 @@ fn a_session_surface_linked_from_an_ask_draws_beside_the_question() {
     let node = |k: &str, parent: &str, at: &str, p: serde_json::Value| json!({"k": k, "parent": parent, "at": at, "p": p});
     world.daemon.emit(ModuleDataChangedEvent {
         module: "_surface".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         changes: vec![ModuleDataChange {
             path: vec!["sf-ask001".into()],
             value: Some(json!({"nodes": {
@@ -518,7 +519,7 @@ fn an_outpost_session_surface_in_the_asks_panel_reads_pictures_from_its_host_and
     let node = |k: &str, parent: &str, at: &str, p: serde_json::Value| json!({"k": k, "parent": parent, "at": at, "p": p});
     world.daemon.emit(ModuleDataChangedEvent {
         module: "_surface".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         changes: vec![ModuleDataChange {
             path: vec!["sf-out001".into()],
             value: Some(json!({
@@ -583,7 +584,7 @@ fn a_press_on_a_link_in_a_surfaces_markdown_opens_the_agent_the_bot_the_seed_or_
     );
     world.daemon.emit(ModuleDataChangedEvent {
         module: "board".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         changes: vec![ModuleDataChange {
             path: vec!["board".into()],
             value: Some(json!({"nodes": {

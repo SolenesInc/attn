@@ -50,12 +50,12 @@ fn check_pane_session(
             format!("pane {pane_id} names session {session_id}, which closed at {closed_at}");
         return Err(refused(ProfileErrorCode::SessionClosed, reason));
     }
-    if profile_id != desktop.profile_id {
+    if profile_id != desktop.profile_id.as_str() {
         let reason = format!(
             "session {session_id} belongs to profile {}, desktop {} belongs to profile {}; a layout write cannot change membership",
             quote(&profile_id),
             desktop.id,
-            quote(&desktop.profile_id)
+            quote(desktop.profile_id.as_str())
         );
         return Err(refused(ProfileErrorCode::CrossProfile, reason));
     }
@@ -212,7 +212,7 @@ pub(crate) fn checked_edit(
     edit: impl FnOnce(Desktop) -> Result<Desktop>,
 ) -> Result<Desktop> {
     let current = load_desktop(at.tx, id)?;
-    load_live_profile(at.tx, &current.profile_id)?;
+    load_live_profile(at.tx, current.profile_id.as_str())?;
     let edited = edit(current.clone())?;
     let edited = Desktop {
         id: current.id,

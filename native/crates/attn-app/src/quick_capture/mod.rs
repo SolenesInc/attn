@@ -221,7 +221,7 @@ impl Panel {
             .facts
             .crew
             .iter()
-            .filter(|m| &m.profile_id == profile)
+            .filter(|m| m.profile_id.as_str() == profile)
             .collect();
         members.sort_by_key(|m| !m.chief.unwrap_or(false));
         members

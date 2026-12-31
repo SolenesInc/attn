@@ -76,7 +76,7 @@ func TestHomeGatewaySendsAnArtifactInChunksAndTellsOnlyThePhonesHoldingItOpenOfN
 	watcher.changed(id, 3, false)
 	holder.hearsNo("artifact_changed")
 
-	stranger := connectPhone(t, w, "stranger", createProfile(app, "Side").ID)
+	stranger := connectPhone(t, w, "stranger", string(createProfile(app, "Side").ID))
 	stranger.welcomed()
 	if _, _, failed := stranger.readArtifact(id, nil); failed == nil || failed.Message != "no artifact "+id {
 		t.Fatalf("a phone paired to another profile reading the artifact got %+v, want no artifact %s", failed, id)

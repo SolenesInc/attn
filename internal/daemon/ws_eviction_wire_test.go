@@ -40,7 +40,7 @@ func TestGardenUpdatesKeepFlowingWhileAClientThatFellBehindIsDropped(t *testing.
 		})
 		evictionAwaitDropped(t, stalled)
 		fresh := w.App()
-		if protocol.Deref(fresh.Initial.SelectedProfileID) != app.SelectedProfile() {
+		if string(protocol.Deref(fresh.Initial.SelectedProfileID)) != app.SelectedProfile() {
 			t.Fatal("a fresh client could not join the same profile after eviction")
 		}
 	})

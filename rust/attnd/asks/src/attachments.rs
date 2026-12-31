@@ -321,7 +321,7 @@ impl Daemon {
             },
             id: closed.id.to_string(),
         };
-        if let Err(err) = self.forget_pastes(&closed.profile_id, &owner).await {
+        if let Err(err) = self.forget_pastes(closed.profile_id.as_str(), &owner).await {
             self.logf(&format!(
                 "attachments: removing the pictures pasted into the closed session {}: {err}",
                 closed.id

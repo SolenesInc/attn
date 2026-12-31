@@ -1429,7 +1429,7 @@ fn answered(
     };
     let open = state.facts.sessions.iter().any(|s| {
         s.id.as_str() == session
-            && (s.profile_id.is_empty() || s.profile_id == state.facts.profiles.selected)
+            && (s.profile_id.is_empty() || s.profile_id.as_str() == state.facts.profiles.selected)
     });
     let same_profile = state
         .window

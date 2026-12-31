@@ -462,7 +462,7 @@ func TestAPhoneHearsTheAnswerOfAnExchangeWhoseLineItShows(t *testing.T) {
 	asked := p.writes(p.iris, p.bot, costQuestion, nil)
 	reading := p.reads(p.iris, asked, "wanted", costQuestion)
 	profile := testworld.AwaitSessionFromConnect(p.App(), string(p.iris.SessionID), func(protocol.Session) bool { return true }).ProfileID
-	phone := cardPhone{testPhone: connectPhone(t, p.world, "phone", profile), held: map[string]map[string]any{}}
+	phone := cardPhone{testPhone: connectPhone(t, p.world, "phone", string(profile)), held: map[string]map[string]any{}}
 	phone.welcomed()
 	phone.watches("bots", map[string]any{"exchange": asked, "session": string(p.iris.SessionID)})
 	says := func(want ...string) {

@@ -140,7 +140,12 @@ impl Daemon {
 
     pub(super) async fn ask_list(&self, session: &str) -> Result<AskListResult, CommandError> {
         let live = match self.store.session_profile_id(session).await {
-            Ok(profile) => self.store.for_profile(&profile).session(session).await,
+            Ok(profile) => {
+                self.store
+                    .for_profile(profile.as_str())
+                    .session(session)
+                    .await
+            }
             Err(_) => None,
         };
         if live.is_none() {
@@ -197,7 +202,7 @@ impl Daemon {
         let profile = self.store.session_profile_id(session).await;
         let store = self
             .store
-            .for_profile(&profile.map_err(|_| unreachable(id))?);
+            .for_profile(profile.map_err(|_| unreachable(id))?.as_str());
         let stored = store.get_ask(id.trim()).await;
         let shown = self.read_ask(stored.map_err(|_| unreachable(id))?).await?;
         let held = self.asks_held_by(session).await;

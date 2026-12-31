@@ -1,7 +1,7 @@
 use attn_app::Action;
 use attn_protocol::{
     InitialStateMessage, OutpostInfo, OutpostsUpdatedMessage, Profile,
-    ProfileArrangementChangedMessage, Session,
+    ProfileArrangementChangedMessage, ProfileID, Session,
 };
 use attn_testkit::{Target, World};
 use rune::{Key, KeyEvent, Mods};
@@ -87,7 +87,7 @@ fn daemon_with(
         };
         attn_testkit::message(ProfileArrangementChangedMessage {
             profile: Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: current.into(),
                 ..Profile::default()

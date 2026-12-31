@@ -204,7 +204,7 @@ impl Kept for Written {
 
     fn profile<'a>(facts: &'a Facts, session: &str) -> Option<&'a str> {
         let session = facts.sessions.iter().find(|s| s.id.as_str() == session)?;
-        Some(&session.profile_id)
+        Some(session.profile_id.as_str())
     }
 
     fn restorable(_: &Facts, _: &str) -> bool {

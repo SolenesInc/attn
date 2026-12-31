@@ -7,9 +7,9 @@ use attn_foundation::who::{Address, Party};
 use attn_protocol::go_values::ERROR_CODE_UNAUTHORIZED_CLIENT;
 use attn_protocol::{
     AttachmentDiscardMessage, AttachmentGetMessage, AttachmentPutMessage, AttachmentResult,
-    AttachmentResultMessage, ProfileRef, QuickCaptureGetMessage, QuickCaptureListMessage,
-    QuickCaptureListResult, QuickCaptureMailbox, QuickCaptureResult, QuickCaptureResultMessage,
-    QuickCaptureSendMessage,
+    AttachmentResultMessage, ProfileID, ProfileRef, QuickCaptureGetMessage,
+    QuickCaptureListMessage, QuickCaptureListResult, QuickCaptureMailbox, QuickCaptureResult,
+    QuickCaptureResultMessage, QuickCaptureSendMessage,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
@@ -226,7 +226,7 @@ fn refuse_quick_capture<M: Request>(
     d.send_to_client(
         client,
         &QuickCaptureResultMessage {
-            profile_id: client.selected_profile(),
+            profile_id: ProfileID::new(client.selected_profile()),
             request_id: m.request().into(),
             error: Some(refusal.reason().into()),
             ..QuickCaptureResultMessage::new()
@@ -243,7 +243,7 @@ fn refuse_attachment<M: Request>(
     d.send_to_client(
         client,
         &AttachmentResultMessage {
-            profile_id: client.selected_profile(),
+            profile_id: ProfileID::new(client.selected_profile()),
             request_id: m.request().into(),
             error: Some(refusal.reason().into()),
             ..AttachmentResultMessage::new()
@@ -285,7 +285,7 @@ impl Daemon {
             });
         }
         let profile = self.request_profile("", m.profile(), &from.profile).await?;
-        Ok(run(self, &profile, m).await?)
+        Ok(run(self, profile.as_str(), m).await?)
     }
 
     /// A request over the socket comes from a paired sender, which its token names.
@@ -303,7 +303,7 @@ impl Daemon {
             false => m.profile(),
         };
         let profile = self.sender_profile(&sender, requested).await?;
-        Ok(run(self, &profile, m).await?)
+        Ok(run(self, profile.as_str(), m).await?)
     }
 
     async fn request_profile(
@@ -311,7 +311,7 @@ impl Daemon {
         source: &str,
         requested: &ProfileRef,
         selected: &str,
-    ) -> Result<String, HandlerError> {
+    ) -> Result<ProfileID, HandlerError> {
         if !selected.is_empty() && !requested.is_empty() && requested.as_str() != selected {
             return Err(format!(
                 "the request names profile {requested}; app selected profile {selected}"
@@ -320,7 +320,7 @@ impl Daemon {
         }
         let found = self.resolve_garden_profile(source, requested, selected);
         let profile = found.await?.id;
-        if !selected.is_empty() && profile != selected {
+        if !selected.is_empty() && profile.as_str() != selected {
             return Err("the source session belongs to another profile".into());
         }
         Ok(profile)
@@ -334,7 +334,7 @@ impl Daemon {
     ) {
         let (result, error, error_code) = told(result);
         let answer = QuickCaptureResultMessage {
-            profile_id: from.profile.clone(),
+            profile_id: ProfileID::new(&from.profile),
             request_id,
             success: error.is_none(),
             result,
@@ -353,7 +353,7 @@ impl Daemon {
     ) {
         let (result, error, error_code) = told(result);
         let answer = AttachmentResultMessage {
-            profile_id: from.profile.clone(),
+            profile_id: ProfileID::new(&from.profile),
             request_id,
             success: error.is_none(),
             result,
@@ -535,7 +535,7 @@ impl Daemon {
         let source = m.source_session_id.as_ref().map_or("", |id| id.as_str());
         let requested = profile_asked(&m.profile_id);
         let profile = self.request_profile(source, requested, "").await?;
-        let download = self.attachment_download(&profile, m).await?;
+        let download = self.attachment_download(profile.as_str(), m).await?;
         Ok(AttachmentResult {
             download: Some(download),
             ..AttachmentResult::default()

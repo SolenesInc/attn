@@ -231,7 +231,7 @@ impl Daemon {
             .await
             && self.lifetime(session.id.as_str()).await == Lifetime::InServer
         {
-            released.insert(session.profile_id, session.agent);
+            released.insert(session.profile_id.into_inner(), session.agent);
         }
     }
 

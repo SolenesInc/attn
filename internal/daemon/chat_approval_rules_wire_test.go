@@ -138,7 +138,7 @@ func TestOnlySessionOrAlwaysOnACardMakesARuleAndRevokingItBringsTheCardBack(t *t
 			requireAllowedBy(t, askedAbout(t, w, app, fake, screen, session, "git status"), rules[0])
 			requireHeardAllowed(t, w, fake, "git status under the rule")
 
-			elsewhere := w.AppOn(createProfile(app, "Elsewhere").ID)
+			elsewhere := w.AppOn(string(createProfile(app, "Elsewhere").ID))
 			if listed := approvalRules(t, elsewhere); len(listed) != 0 {
 				t.Fatalf("another profile lists rules %+v, want none", listed)
 			}
@@ -170,7 +170,7 @@ func TestAnAlwaysRuleHoldsInEveryChatOfItsProfileAndInNoChatOfAnother(t *testing
 			requireAllowedBy(t, askedAbout(t, w, app, fake, secondScreen, second, "make test"), rules[0])
 			requireHeardAllowed(t, w, fake, "make test in another chat of the profile")
 
-			elsewhere := w.AppOn(createProfile(app, "Elsewhere").ID)
+			elsewhere := w.AppOn(string(createProfile(app, "Elsewhere").ID))
 			third, thirdScreen := approvingChat(t, w, elsewhere, fake)
 			awaitHeld(t, w, elsewhere, fake, thirdScreen, third, "make test")
 		})

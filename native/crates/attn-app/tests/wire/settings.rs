@@ -5,7 +5,7 @@ use std::time::Duration;
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::go_values::FEATURES;
 use attn_protocol::{
-    GitHubHostsUpdatedMessage, InitialStateMessage, Profile, SettingsUpdatedMessage,
+    GitHubHostsUpdatedMessage, InitialStateMessage, Profile, ProfileID, SettingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Node, Request, Target, World, key_event, message};
 use rune::{Key, KeyEvent, Mods};
@@ -49,9 +49,9 @@ fn keeping(
             .collect(),
     ));
     let daemon = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             ..Profile::default()
         }]),

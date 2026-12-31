@@ -1,5 +1,5 @@
 use attn_protocol::{
-    Profile, ProfileArrangementChangedMessage, SavedWorktree, Session, Worktree,
+    Profile, ProfileArrangementChangedMessage, ProfileID, SavedWorktree, Session, Worktree,
     WorktreeListResult, WorktreeListResultEvent, WorktreeRecovery, WorktreeRemovalDecision,
     WorktreeRemovalPreview, WorktreeRemovalPreviewProgress, WorktreeRemovalPreviewProgressEvent,
     WorktreeRemovalPreviewResultEvent, WorktreeRepository, WorktreeStateChangedEvent,
@@ -802,7 +802,7 @@ fn switching_profiles_clears_recovery_previews_and_filters_live_sessions_by_prof
         agent: "claude".into(),
         state: attn_protocol::SessionState::Working,
         directory: PATH.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..Session::default()
     };
     let personal_session = Session {
@@ -811,7 +811,7 @@ fn switching_profiles_clears_recovery_previews_and_filters_live_sessions_by_prof
         agent: "claude".into(),
         state: attn_protocol::SessionState::Working,
         directory: PATH.into(),
-        profile_id: "personal".into(),
+        profile_id: ProfileID::new("personal"),
         ..Session::default()
     };
     let remote_session = Session {
@@ -820,7 +820,7 @@ fn switching_profiles_clears_recovery_previews_and_filters_live_sessions_by_prof
         agent: "claude".into(),
         state: attn_protocol::SessionState::Working,
         directory: PATH.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         host: Some("outpost-1".into()),
         ..Session::default()
     };
@@ -829,7 +829,7 @@ fn switching_profiles_clears_recovery_previews_and_filters_live_sessions_by_prof
         vec![desktop("d0", "a0", "One", vec![pane("d0", "p0", work_id)])],
     );
     initial.profiles.as_mut().unwrap().push(Profile {
-        id: "personal".into(),
+        id: ProfileID::new("personal"),
         name: "Personal".into(),
         current_desktop_id: "d1".into(),
         ..Profile::default()
@@ -921,7 +921,7 @@ fn switching_profiles_clears_recovery_previews_and_filters_live_sessions_by_prof
     world.daemon.answer_in_turn("worktree_list", [Answer::Hold]);
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "personal".into(),
+            id: ProfileID::new("personal"),
             name: "Personal".into(),
             current_desktop_id: "d1".into(),
             ..Profile::default()
@@ -972,7 +972,7 @@ fn switching_profiles_clears_recovery_previews_and_filters_live_sessions_by_prof
     world.daemon.answer_in_turn("worktree_list", [Answer::Hold]);
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: "d0".into(),
             ..Profile::default()
@@ -1004,7 +1004,7 @@ fn background_delete_completing_in_another_profile_does_not_reread_or_cache_its_
         vec![desktop("d0", "a0", "One", vec![pane("d0", "p0", work_id)])],
     );
     initial.profiles.as_mut().unwrap().push(Profile {
-        id: "personal".into(),
+        id: ProfileID::new("personal"),
         name: "Personal".into(),
         current_desktop_id: "d1".into(),
         ..Profile::default()
@@ -1025,7 +1025,7 @@ fn background_delete_completing_in_another_profile_does_not_reread_or_cache_its_
 
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "personal".into(),
+            id: ProfileID::new("personal"),
             name: "Personal".into(),
             current_desktop_id: "d1".into(),
             ..Profile::default()
@@ -1068,7 +1068,7 @@ fn background_delete_completing_in_another_profile_does_not_reread_or_cache_its_
     world.daemon.answer_in_turn("worktree_list", [Answer::Hold]);
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: "d0".into(),
             ..Profile::default()

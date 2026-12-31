@@ -275,7 +275,7 @@ func TestAFolderAnEditorWatchesGoesQuietWhileItIsAnotherProfilesNotebook(t *test
 	w, folder := newFsWorldWithAFolderBesideIt(t)
 	setup := w.App()
 	owner, browsing := createProfile(setup, "Owner"), createProfile(setup, "Browsing")
-	ownerApp, browsingApp := w.AppOn(owner.ID), pickerAppOn(w, browsing.ID)
+	ownerApp, browsingApp := w.AppOn(string(owner.ID)), pickerAppOn(w, string(browsing.ID))
 	fsMustWatch(t, browsingApp, folder)
 	for _, name := range []string{"one.txt", "let-go.txt"} {
 		if watched := fsAskWatchFile(browsingApp, folder, name); !watched.Success {
@@ -316,7 +316,7 @@ func TestAFolderAnEditorWatchesGoesQuietWhileItIsAnotherProfilesNotebook(t *test
 		}
 	}
 
-	if _, err := w.Client().SetSetting(client.SettingsCaller{Profile: owner.ID}, "notebook.root", ""); err != nil {
+	if _, err := w.Client().SetSetting(client.SettingsCaller{Profile: string(owner.ID)}, "notebook.root", ""); err != nil {
 		t.Fatalf("clearing Owner's Notebook folder from outside attn: %v", err)
 	}
 	notebookEffectiveRoot(ownerApp, fsNotebookRoot(t, w))
@@ -328,7 +328,7 @@ func TestAFolderAnEditorWatchesGoesQuietWhileItIsAnotherProfilesNotebook(t *test
 
 func TestAFolderAnEditorWatchesStillTellsItsOwnSavesApartWhenItBecomesItsProfilesNotebook(t *testing.T) {
 	w, folder := newFsWorldWithAFolderBesideIt(t)
-	app := pickerAppOn(w, createProfile(w.App(), "Owner").ID)
+	app := pickerAppOn(w, string(createProfile(w.App(), "Owner").ID))
 	fsMustWatch(t, app, folder)
 
 	if saved := notebookSetting(app, "notebook.root", folder); !protocol.Deref(saved.Success) {

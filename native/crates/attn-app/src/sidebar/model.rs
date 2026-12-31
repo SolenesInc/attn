@@ -660,7 +660,7 @@ pub(crate) fn crew_launch_desktops(facts: &Facts) -> HashSet<&str> {
     facts
         .crew
         .iter()
-        .filter(|m| &m.profile_id == selected && !m.retired)
+        .filter(|m| m.profile_id.as_str() == selected && !m.retired)
         .filter_map(|m| {
             m.launch_desktop
                 .as_ref()?

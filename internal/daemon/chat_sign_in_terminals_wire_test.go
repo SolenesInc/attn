@@ -59,7 +59,7 @@ func TestAChatSignInHoldsAShellWithNoTileThatOnlyItsProfileSees(t *testing.T) {
 	}
 	id := uuid.NewString()
 	other := mustProfileRequest(app, protocol.ProfileCreateMessage{Cmd: protocol.CmdProfileCreate, RequestID: id, Name: "Other"}, id).Profile
-	if elsewhere := w.AppOn(other.ID); holding(elsewhere.Initial.TerminalBindings, shell.ID) {
+	if elsewhere := w.AppOn(string(other.ID)); holding(elsewhere.Initial.TerminalBindings, shell.ID) {
 		t.Errorf("an app on profile Other sees the sign-in holding shell %s, which belongs to another profile", shell.ID)
 	}
 

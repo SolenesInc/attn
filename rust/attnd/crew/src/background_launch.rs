@@ -34,13 +34,13 @@ impl Daemon {
         let (profile, _, _) = store
             .show_session(started.session_id.as_str(), None)
             .await?;
-        let changed = client.selected_profile() != profile.id;
-        self.select_profile(client, profile.id.clone()).await;
+        let changed = client.selected_profile() != profile.id.as_str();
+        self.select_profile(client, profile.id.to_string()).await;
         self.send_arrangement(client, request_id).await;
         if changed {
             self.send_profile_snapshots(client).await;
         }
-        self.publish_arrangement_changed(&profile.id).await;
+        self.publish_arrangement_changed(profile.id.as_str()).await;
         Ok(())
     }
 
@@ -63,7 +63,7 @@ impl Daemon {
         };
         let item = match self
             .store
-            .for_profile(&placement.profile_id)
+            .for_profile(placement.profile_id.as_str())
             .launch_desktop_item(kind, item)
             .await
         {
@@ -80,7 +80,7 @@ impl Daemon {
             desktop_label,
             kind: attn_protocol::LaunchDesktopKind::from_wire(kind),
             name: item.name,
-            profile_id: placement.profile_id,
+            profile_id: placement.profile_id.into_inner(),
             requested_by: requested_by.into(),
             session_id: session.clone(),
         })

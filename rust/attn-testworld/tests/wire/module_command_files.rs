@@ -259,7 +259,7 @@ fn commands_resolve_files_and_folders_enforce_where_and_stamp_program_outputs() 
     let started_marker = home
         .data()
         .join("modules")
-        .join(&profile_id)
+        .join(profile_id.as_str())
         .join("takes")
         .join("files")
         .join("started");
@@ -656,7 +656,7 @@ fn commands_resolve_files_and_folders_enforce_where_and_stamp_program_outputs() 
         &RunModuleCommandMessage {
             command: "compare".into(),
             module: "takes".into(),
-            profile_id: attn_protocol::ProfileRef::new(&profile_id),
+            profile_id: attn_protocol::ProfileRef::new(profile_id.as_str()),
             request_id: Some(offline_req.clone()),
             run_id: Uuid::new_v4().to_string(),
             args: Some(

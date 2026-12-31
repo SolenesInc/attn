@@ -191,11 +191,11 @@ func TestRetiredMembersDoNotBlockProfileDeletion(t *testing.T) {
 	remove := func(id string) protocol.ProfileActionResultMessage {
 		var revision int
 		for _, profile := range w.AppOn(original).Initial.Profiles {
-			if profile.ID == original {
+			if string(profile.ID) == original {
 				revision = profile.Revision
 			}
 		}
-		return profileRequest(app, protocol.ProfileDeleteMessage{Cmd: protocol.CmdProfileDelete, RequestID: id, ProfileID: original, ExpectedRevision: revision}, id)
+		return profileRequest(app, protocol.ProfileDeleteMessage{Cmd: protocol.CmdProfileDelete, RequestID: id, ProfileID: protocol.ProfileID(original), ExpectedRevision: revision}, id)
 	}
 	if refused := remove("delete-with-crew"); refused.Success || !strings.Contains(protocol.Deref(refused.Error), "1 crew members") {
 		t.Fatalf("profile with an active member: %+v", refused)

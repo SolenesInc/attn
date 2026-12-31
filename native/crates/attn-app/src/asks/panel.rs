@@ -3,9 +3,9 @@ use std::hash::{Hash, Hasher};
 
 use attn_client::{Facts, TileKey};
 use attn_protocol::{
-    AskAnswerArtifact, DesktopShowSessionMessage, SessionID, SessionPlacement, SpawnResultMessage,
-    SpawnSessionMessage, TerminalBinding, TileDocumentReadMessage, TileDocumentReadResultMessage,
-    UnregisterMessage,
+    AskAnswerArtifact, DesktopShowSessionMessage, ProfileID, SessionID, SessionPlacement,
+    SpawnResultMessage, SpawnSessionMessage, TerminalBinding, TileDocumentReadMessage,
+    TileDocumentReadResultMessage, UnregisterMessage,
 };
 use attn_ui::blocks::{
     Block, CountSide, Inline, MemberState, Place, Prose, Sheet, Shelf, ShelfEntry, ShelfMember,
@@ -840,7 +840,7 @@ fn start_sized(
         }),
         cols: cols.into(),
         rows: rows.into(),
-        profile_id: state.facts.profiles.selected.clone(),
+        profile_id: ProfileID::new(&state.facts.profiles.selected),
         ..SpawnSessionMessage::new()
     };
     state.ask_as(
@@ -1103,7 +1103,7 @@ fn read(state: &mut State, host: Option<String>, path: String, tx: &mut Tx) {
         |id| TileDocumentReadMessage {
             host,
             path,
-            profile_id,
+            profile_id: ProfileID::new(profile_id),
             request_id: Some(id),
             ..TileDocumentReadMessage::new()
         },

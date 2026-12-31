@@ -2,8 +2,9 @@ use std::collections::BTreeMap;
 
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
-    Desktop, DesktopPane, InitialStateMessage, Profile, Session, SessionRegisteredMessage,
-    SessionStateChangedMessage, SessionUnregisteredMessage, SessionsUpdatedMessage,
+    Desktop, DesktopPane, InitialStateMessage, Profile, ProfileID, Session,
+    SessionRegisteredMessage, SessionStateChangedMessage, SessionUnregisteredMessage,
+    SessionsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World, key_event};
 use rune::KeyEvent;
@@ -21,7 +22,7 @@ pub(super) fn session(id: &str, state: &str) -> Session {
         label: id.into(),
         agent: "claude".into(),
         state: attn_protocol::SessionState::from_wire(state),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..Session::default()
     }
 }
@@ -58,7 +59,7 @@ pub(super) fn desktop(id: &str, order: &str, name: &str, panes: Vec<DesktopPane>
         order_key: order.into(),
         active_pane_id: panes.first().map(|p| p.pane_id.clone()).unwrap_or_default(),
         panes,
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         tree_json,
         ..Desktop::default()
     }
@@ -66,9 +67,9 @@ pub(super) fn desktop(id: &str, order: &str, name: &str, panes: Vec<DesktopPane>
 
 pub(super) fn state(sessions: Vec<Session>, desktops: Vec<Desktop>) -> InitialStateMessage {
     InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: desktops.first().map(|d| d.id.clone()).unwrap_or_default(),
             ..Profile::default()
@@ -145,7 +146,7 @@ fn agents_registered_changed_and_removed_later_reach_the_sidebar_rebuilding_only
         .daemon
         .emit(attn_protocol::ProfileArrangementChangedMessage {
             profile: Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: "d1".into(),
                 ..Profile::default()
@@ -382,7 +383,7 @@ fn a_desktop_dragged_after_the_rows_above_it_changed_lands_where_the_pointer_sho
         .daemon
         .emit(attn_protocol::ProfileArrangementChangedMessage {
             profile: Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: "d1".into(),
                 ..Profile::default()
@@ -951,7 +952,7 @@ fn crew_pills_deduplicate_own_launch_desktops_while_keeping_companion_tiles() {
     let chief = CrewMember {
         id: "chief".into(),
         name: "Chief".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         chief: Some(true),
         agent: Some("claude".into()),
         resolved_agent: "claude".into(),
@@ -966,7 +967,7 @@ fn crew_pills_deduplicate_own_launch_desktops_while_keeping_companion_tiles() {
     let vesta = CrewMember {
         id: "vesta".into(),
         name: "Vesta".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         resolved_agent: "claude".into(),
         launch_desktop: Some(LaunchDesktopSetting {
             desktop_id: Some("d-vesta".into()),
@@ -1071,7 +1072,7 @@ fn crew_pills_deduplicate_own_launch_desktops_while_keeping_companion_tiles() {
     let retired_member = CrewMember {
         id: "old".into(),
         name: "Old".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         retired: true,
         resolved_agent: "claude".into(),
         launch_desktop: Some(LaunchDesktopSetting {
@@ -1197,7 +1198,7 @@ fn empty_non_current_desktops_fold_into_dashed_pills_that_open_and_accept_tile_d
         .daemon
         .emit(attn_protocol::ProfileArrangementChangedMessage {
             profile: Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: "d-asst".into(),
                 ..Profile::default()
@@ -1344,7 +1345,7 @@ fn desktop_sidebar_unifies_automation_desktops_folds_finished_runs_and_cleans_ra
     initial.crew = Some(vec![attn_protocol::CrewMember {
         id: "vesta".into(),
         name: "Vesta".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         resolved_agent: "claude".into(),
         launch_desktop: Some(attn_protocol::LaunchDesktopSetting {
             desktop_id: Some("crew-empty".into()),
@@ -1483,7 +1484,7 @@ fn desktop_sidebar_unifies_automation_desktops_folds_finished_runs_and_cleans_ra
     // A callout targeting a finished off-screen run expands finished runs and anchors to it.
     world.daemon.emit(CalloutShowRequestMessage {
         request_id: "callout-fin".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         from: "Chief".into(),
         steps: vec![CalloutStep {
             anchor: attn_protocol::CalloutAnchor::Agent,
@@ -1578,7 +1579,7 @@ fn desktop_sidebar_unifies_automation_desktops_folds_finished_runs_and_cleans_ra
         .daemon
         .emit(attn_protocol::ProfileArrangementChangedMessage {
             profile: Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: "auto-4".into(),
                 ..Profile::default()
@@ -1718,7 +1719,7 @@ fn automation_runs_fold_settled_and_snoozed_runs_wake_on_snooze_expiry_and_keep_
     );
     let d_pair = Desktop {
         id: "auto-pair".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: "Pair".into(),
         order_key: "d".into(),
         active_pane_id: "p-left".into(),
@@ -1839,7 +1840,7 @@ fn automation_runs_fold_settled_and_snoozed_runs_wake_on_snooze_expiry_and_keep_
         .daemon
         .emit(attn_protocol::ProfileArrangementChangedMessage {
             profile: Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: "auto-pair".into(),
                 ..Profile::default()
@@ -2100,7 +2101,7 @@ fn automation_delegates_on_launch_desktop_stay_unified_until_a_manual_agent_join
         .daemon
         .emit(attn_protocol::ProfileArrangementChangedMessage {
             profile: Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: "d1".into(),
                 ..Profile::default()
@@ -2132,7 +2133,7 @@ fn automation_delegates_on_launch_desktop_stay_unified_until_a_manual_agent_join
         .daemon
         .emit(attn_protocol::ProfileArrangementChangedMessage {
             profile: Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: "d1".into(),
                 ..Profile::default()

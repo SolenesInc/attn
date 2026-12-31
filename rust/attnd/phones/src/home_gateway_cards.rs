@@ -420,7 +420,7 @@ impl Daemon {
             args: argument_object(&golang::json(&Decoded(&args))?)?,
             tile: None,
         };
-        let ran = self.run_module_command(self.life.ctx(), &person, &profile, call);
+        let ran = self.run_module_command(self.life.ctx(), &person, profile.as_str(), call);
         let ran = ran.await?;
         let result = ran.result.map(|result| serde_json::from_str(result.get()));
         Ok(CardResult {

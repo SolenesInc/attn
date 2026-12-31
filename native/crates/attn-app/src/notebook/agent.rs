@@ -52,7 +52,7 @@ pub(crate) struct Comment {
 }
 
 pub(super) fn of_selected_profile<'a>(facts: &'a Facts, session: &'a Session) -> bool {
-    facts.profiles.selected.is_empty() || session.profile_id == facts.profiles.selected
+    facts.profiles.selected.is_empty() || session.profile_id.as_str() == facts.profiles.selected
 }
 
 pub(crate) fn restore_comment(state: &mut State, id: &SurfaceId, comment: Comment) {

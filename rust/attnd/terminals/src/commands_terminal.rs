@@ -207,7 +207,7 @@ impl Daemon {
 
     async fn terminal_target(&self, caller: &Session, named: &str) -> Result<Target, HandlerError> {
         let named = named.trim();
-        let store = self.store.for_profile(&caller.profile_id);
+        let store = self.store.for_profile(caller.profile_id.as_str());
         let mut matches = Vec::new();
         for binding in self.terminals.bindings() {
             let Some(session) = store.session(binding.session_id.as_str()).await else {
@@ -263,7 +263,7 @@ impl Daemon {
         caller: &Session,
         named: &str,
     ) -> Result<Option<Session>, HandlerError> {
-        let profile = &*caller.profile_id;
+        let profile = caller.profile_id.as_str();
         let store = self.store.for_profile(profile);
         let mut found = match self.resolve_live_session(named, profile).await {
             Err(NotOneSession::Ambiguous) => {
@@ -301,7 +301,7 @@ impl Daemon {
         caller: &Session,
         named: &str,
     ) -> Result<Desktop, HandlerError> {
-        let store = self.store.for_profile(&caller.profile_id);
+        let store = self.store.for_profile(caller.profile_id.as_str());
         let (profile, desktops) = store.arrangement().await?;
         if !named.is_empty() {
             return Ok(profiles::resolve_desktop_ref(&profile, &desktops, named)?.clone());
@@ -333,7 +333,7 @@ impl Daemon {
         action: &str,
     ) -> Result<(), HandlerError> {
         let terminal = &*target.terminal;
-        let store = self.store.for_profile(&caller.profile_id);
+        let store = self.store.for_profile(caller.profile_id.as_str());
         let (_, desktops) = store.arrangement().await?;
         let shows =
             |desktop: &&Desktop| desktop.panes.iter().any(|pane| pane.runtime_id == terminal);
@@ -373,7 +373,7 @@ impl Daemon {
         if a.all && !a.desktop.is_empty() {
             return Err(usage("choose {all} or {desktop}").into());
         }
-        let store = self.store.for_profile(&caller.profile_id);
+        let store = self.store.for_profile(caller.profile_id.as_str());
         let (_, desktops) = store.arrangement().await?;
         let only = match a.all {
             true => None,
@@ -427,11 +427,11 @@ impl Daemon {
         if !line.is_empty() {
             self.require_command_marks(&host).await?;
         }
-        let store = self.store.for_profile(&caller.profile_id);
+        let store = self.store.for_profile(caller.profile_id.as_str());
         let desktop = if a.desktop.is_empty() {
             self.terminal_desktop(&caller, "").await?
         } else {
-            let profile = self.live_launch_profile(&caller.profile_id).await?;
+            let profile = self.live_launch_profile(caller.profile_id.as_str()).await?;
             let id = self.resolve_desktop_target(&profile, &a.desktop).await?;
             match store.get_desktop(&id).await {
                 Ok(desktop) => desktop,
@@ -530,7 +530,7 @@ impl Daemon {
         desktop: &Desktop,
         anchor: &str,
     ) -> Option<String> {
-        let store = self.store.for_profile(&caller.profile_id);
+        let store = self.store.for_profile(caller.profile_id.as_str());
         let mut newest = None;
         for pane in &desktop.panes {
             if !same_column(&desktop.tree, anchor, &pane.pane_id) {
@@ -759,7 +759,7 @@ impl Daemon {
             && ctx.err().is_none()
             && self.terminals.of(session.id.as_str()) == [&*target.terminal]
         {
-            let store = self.store.for_profile(&session.profile_id);
+            let store = self.store.for_profile(session.profile_id.as_str());
             if let Some(exit) = store.session_exit(session.id.as_str()).await {
                 return Ok(TerminalWaitResult {
                     exited: Some(true),
@@ -784,7 +784,7 @@ impl Daemon {
         let target = self.terminal_target(&caller, named).await?;
         self.may_act_on_terminal(&caller, &target, "move").await?;
         let Target { session, terminal } = target;
-        let profile = self.live_launch_profile(&session.profile_id).await;
+        let profile = self.live_launch_profile(session.profile_id.as_str()).await;
         let profile = profile.map_err(|err| format!("session {}: {err}", session.id))?;
         let desktop = self.resolve_desktop_target(&profile, &a.desktop).await?;
         let moved = self
@@ -801,12 +801,12 @@ impl Daemon {
             ..TerminalMoveResult::default()
         };
         if moved.placed {
-            self.publish_arrangement_changed(&profile.id).await;
+            self.publish_arrangement_changed(profile.id.as_str()).await;
         } else if from.is_empty() {
             result.unchanged = Some(true);
         } else {
             result.from_desktop_id = Some(from);
-            self.publish_arrangement(&profile.id, &moved.leaf_move.moved)
+            self.publish_arrangement(profile.id.as_str(), &moved.leaf_move.moved)
                 .await;
         }
         Then::answer(&result)

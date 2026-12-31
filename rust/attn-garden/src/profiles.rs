@@ -4,7 +4,7 @@ mod home;
 use std::collections::HashSet;
 use std::fmt;
 
-use attn_protocol::{ProfileErrorCode, SessionID};
+use attn_protocol::{ProfileErrorCode, ProfileID, SessionID};
 use attn_rt::golang::quote;
 
 use crate::layouttree::{self, Node};
@@ -28,7 +28,7 @@ pub const PANE_STATUS_FAILED: &str = "failed";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Profile {
-    pub id: String,
+    pub id: ProfileID,
     pub name: String,
     pub current_desktop_id: String,
     pub last_used_at: String,
@@ -46,7 +46,7 @@ impl Profile {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Desktop {
     pub id: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub name: String,
     pub kind: String,
     /// 0 for a desktop without one.
@@ -84,7 +84,7 @@ pub struct MigrationState {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Placement {
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub desktop_id: String,
     pub pane_id: String,
 }

@@ -109,9 +109,9 @@ impl Daemon {
             let profile = match requested.as_str().trim() {
                 "" => String::new(),
                 _ if self.enrollment_status().is_outpost() => {
-                    profile_named_by_home(requested).trim().into()
+                    profile_named_by_home(requested).as_str().trim().into()
                 }
-                _ => self.requested_profile(requested).await?.id,
+                _ => self.requested_profile(requested).await?.id.into_inner(),
             };
             if !own.is_empty() && !profile.is_empty() && profile != own {
                 let (own, asked) = (quote(&own), quote(&profile));
@@ -147,13 +147,14 @@ impl Daemon {
 
     pub async fn known_session_profile(&self, id: &str) -> Option<String> {
         match self.store.session_profile_id(id).await {
-            Ok(profile) => Some(profile),
+            Ok(profile) => Some(profile.into_inner()),
             Err(_) => Some(
                 self.store
                     .across_profiles("resolves a closed session's profile from the ledger")
                     .session_ledger_entry(id)
                     .await?
-                    .profile_id,
+                    .profile_id
+                    .into_inner(),
             ),
         }
     }

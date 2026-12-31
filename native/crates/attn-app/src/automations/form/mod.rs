@@ -525,7 +525,7 @@ fn read(state: &mut State, id: i64, reload: bool, tx: &mut Tx) {
                         f.id = Some(d.id);
                         f.revision = d.revision;
                         f.launch_desktop = d.launch_desktop;
-                        f.profile = d.profile_id;
+                        f.profile = d.profile_id.into_inner();
                         f.enabled = Some(d.enabled);
                     }
                     f.load = Load::Ready;

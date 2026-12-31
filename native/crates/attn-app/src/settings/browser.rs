@@ -85,7 +85,7 @@ fn what_chromium_adds() -> String {
 pub(crate) fn profile_name(state: &State) -> &str {
     let profile = &state.facts.profiles.selected;
     (state.facts.profiles.all.iter())
-        .find(|shown| shown.id == *profile)
+        .find(|shown| shown.id.as_str() == *profile)
         .map_or("this profile", |shown| shown.name.as_str())
 }
 

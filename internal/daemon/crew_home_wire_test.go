@@ -112,14 +112,14 @@ func TestCreatedMembersLiveInTheirProfilesNotebook(t *testing.T) {
 	}
 
 	shared := createProfile(app, "Shared")
-	sharedKeel := createCrew(t, w.Client().WithGardenProfile(shared.ID, ""), "Keel")
+	sharedKeel := createCrew(t, w.Client().WithGardenProfile(string(shared.ID), ""), "Keel")
 	if sharedKeel.HomeDir != notebookCrewHome(w, "keel-2") {
 		t.Fatalf("a second Keel in the same Notebook: %+v", sharedKeel)
 	}
 	own := createProfile(app, "Own")
 	root := w.Path("own-notebook")
-	setSetting(t, w.AppOn(own.ID), "notebook.root", root)
-	ownKeel := createCrew(t, w.Client().WithGardenProfile(own.ID, ""), "Keel")
+	setSetting(t, w.AppOn(string(own.ID)), "notebook.root", root)
+	ownKeel := createCrew(t, w.Client().WithGardenProfile(string(own.ID), ""), "Keel")
 	if ownKeel.HomeDir != filepath.Join(root, crew.HomesDirName, "keel") {
 		t.Fatalf("a Keel in a profile with its own Notebook: %+v", ownKeel)
 	}
@@ -344,8 +344,8 @@ func TestARepointOverlappingAnotherProfilesMemberDoesNotNameIt(t *testing.T) {
 	cli := w.Client().WithGardenProfile(app.SelectedProfile(), "")
 	other := createProfile(app, "Other")
 	root := w.Path("other-notebook")
-	setSetting(t, w.AppOn(other.ID), "notebook.root", root)
-	hidden := createCrew(t, w.Client().WithGardenProfile(other.ID, ""), "Hidden")
+	setSetting(t, w.AppOn(string(other.ID)), "notebook.root", root)
+	hidden := createCrew(t, w.Client().WithGardenProfile(string(other.ID), ""), "Hidden")
 	if err := os.WriteFile(filepath.Join(root, crew.CharterFileName), []byte("# Not Keel\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -481,11 +481,11 @@ func TestAMemberWithANotebookHomeKeepsItsProfile(t *testing.T) {
 	remove := func() protocol.ProfileActionResultMessage {
 		var revision int
 		for _, profile := range w.AppOn(original).Initial.Profiles {
-			if profile.ID == original {
+			if string(profile.ID) == original {
 				revision = profile.Revision
 			}
 		}
-		return profileRequest(app, protocol.ProfileDeleteMessage{Cmd: protocol.CmdProfileDelete, RequestID: "delete-notebook-crew-profile", ProfileID: original, ExpectedRevision: revision}, "delete-notebook-crew-profile")
+		return profileRequest(app, protocol.ProfileDeleteMessage{Cmd: protocol.CmdProfileDelete, RequestID: "delete-notebook-crew-profile", ProfileID: protocol.ProfileID(original), ExpectedRevision: revision}, "delete-notebook-crew-profile")
 	}
 	if refused := remove(); refused.Success || !strings.Contains(protocol.Deref(refused.Error), "1 crew members") {
 		t.Fatalf("profile with a Notebook crew member: %+v", refused)

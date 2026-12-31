@@ -2,7 +2,8 @@ use super::terminal_blocks::pick;
 use super::terminal_view::copied;
 use attn_protocol::{
     Desktop, DesktopPane, DesktopTileContentMessage, InitialStateMessage,
-    OpenMarkdownResultMessage, OutpostInfo, Profile, ProfileArrangementChangedMessage, Session,
+    OpenMarkdownResultMessage, OutpostInfo, Profile, ProfileArrangementChangedMessage, ProfileID,
+    Session,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World};
@@ -35,9 +36,9 @@ pub(super) fn start_with_state(tree: serde_json::Value, extra: InitialStateMessa
 
 fn start_from(daemon: Daemon, tree: serde_json::Value, extra: InitialStateMessage) -> World {
     let daemon = daemon.state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: DESKTOP.into(),
             ..Profile::default()
@@ -46,7 +47,7 @@ fn start_from(daemon: Daemon, tree: serde_json::Value, extra: InitialStateMessag
             id: attn_protocol::SessionID::new("s-a"),
             label: "Agent a".into(),
             directory: "/work/a".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             ..Session::default()
         }]),
         desktops: Some(vec![desktop(tree, 1)]),
@@ -60,7 +61,7 @@ fn start_from(daemon: Daemon, tree: serde_json::Value, extra: InitialStateMessag
 pub(super) fn desktop(tree: serde_json::Value, revision: i64) -> Desktop {
     Desktop {
         id: DESKTOP.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: "Desktop 1".into(),
         shortcut_slot: Some(1),
         order_key: "1".into(),
@@ -82,7 +83,7 @@ pub(super) fn desktop(tree: serde_json::Value, revision: i64) -> Desktop {
 fn arrange(world: &mut World, tree: serde_json::Value, revision: i64) {
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: DESKTOP.into(),
             ..Profile::default()

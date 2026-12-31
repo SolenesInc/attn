@@ -79,7 +79,7 @@ impl Daemon {
     ) -> Result<(), StoreError> {
         let open = self
             .store
-            .for_profile(&from.profile_id)
+            .for_profile(from.profile_id.as_str())
             .session(owner)
             .await
             .is_some();
@@ -124,7 +124,10 @@ impl Daemon {
             member_bound: CREW_BOUND.into(),
             registered: SESSION_REGISTERED.into(),
             ask_closed: ASK_CLOSED.into(),
-            arranged: Some(Event::new(PROFILE_ARRANGEMENT_CHANGED, &from.profile_id)),
+            arranged: Some(Event::new(
+                PROFILE_ARRANGEMENT_CHANGED,
+                from.profile_id.as_str(),
+            )),
         };
         let outcome = {
             let _roles = match member.is_empty() {
@@ -151,7 +154,7 @@ impl Daemon {
         }
         self.announce_committed().await;
         let handed = TerminalEvent::Handed {
-            profile: from.profile_id.clone(),
+            profile: from.profile_id.to_string(),
         };
         self.terminal_event(terminal, handed).await;
         self.mirror_label(to.as_str()).await;

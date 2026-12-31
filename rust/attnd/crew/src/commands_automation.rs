@@ -12,7 +12,7 @@ use attn_protocol::go_values::LAUNCH_DESKTOP_KIND_AUTOMATION;
 use attn_protocol::{
     AutomationCleanupResult, AutomationDeleteResult, AutomationListResult, AutomationOutputResult,
     AutomationRevertResult, AutomationRunsResult, AutomationShowResult, AutomationValidateResult,
-    ProfileRef, SessionID,
+    ProfileID, ProfileRef, SessionID,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
@@ -63,7 +63,10 @@ fn command_refusal(err: HandlerError) -> HandlerError {
 
 #[methods]
 impl Daemon {
-    pub(super) async fn automation_scope(&self, caller: &Caller) -> Result<String, HandlerError> {
+    pub(super) async fn automation_scope(
+        &self,
+        caller: &Caller,
+    ) -> Result<ProfileID, HandlerError> {
         let (session, profile) = (&caller.session, ProfileRef::new(&caller.profile));
         Ok(self.resolve_garden_profile(session, &profile, "").await?.id)
     }
@@ -84,8 +87,8 @@ impl Daemon {
         let scope = self.automation_scope(&caller).await?;
         let edit = AutomationEdit {
             yaml: &args.definition,
-            profile: &scope,
-            scope: &scope,
+            profile: scope.as_str(),
+            scope: scope.as_str(),
             launch: Some(LaunchDesktopWrite {
                 reference: filled(&args.launch_desktop),
                 name: filled(&args.desktop_name),
@@ -109,7 +112,9 @@ impl Daemon {
             return Err(usage("{definition} is required").into());
         }
         let scope = self.automation_scope(&caller).await?;
-        let valid = self.automation_validate(&args.definition, &scope).await;
+        let valid = self
+            .automation_validate(&args.definition, scope.as_str())
+            .await;
         valid.map_err(told)?;
         Then::answer(&AutomationValidateResult { valid: true })
     }
@@ -121,7 +126,10 @@ impl Daemon {
         _: AutomationListArgs,
     ) -> Result<Then, HandlerError> {
         let scope = self.automation_scope(&caller).await?;
-        let definitions = self.automation_summaries(&scope).await.map_err(told)?;
+        let definitions = self
+            .automation_summaries(scope.as_str())
+            .await
+            .map_err(told)?;
         Then::answer(&AutomationListResult { definitions })
     }
 
@@ -133,7 +141,10 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let id = automation_id(args.id)?;
         let scope = self.automation_scope(&caller).await?;
-        let shown = self.automation_shown(&scope, id).await.map_err(told)?;
+        let shown = self
+            .automation_shown(scope.as_str(), id)
+            .await
+            .map_err(told)?;
         Then::answer(&AutomationShowResult {
             definition: shown.summary.unwrap_or_default(),
             spec_yaml: shown.spec_yaml,
@@ -164,7 +175,7 @@ impl Daemon {
         }
         let id = automation_id(args.id)?;
         let scope = self.automation_scope(&caller).await?;
-        let (store, item) = (self.store.for_profile(&scope), id.to_string());
+        let (store, item) = (self.store.for_profile(scope.as_str()), id.to_string());
         if store
             .automation_definition_including_deleted(id)
             .await?
@@ -173,8 +184,14 @@ impl Daemon {
             return Err(format!("automation {} does not exist", quote(&item)).into());
         }
         if !paths.is_empty() {
-            self.set_automation_paths(&ctx, id, &scope, &paths, SessionID::new(caller.session))
-                .await?;
+            self.set_automation_paths(
+                &ctx,
+                id,
+                scope.as_str(),
+                &paths,
+                SessionID::new(caller.session),
+            )
+            .await?;
         }
         let kind = LAUNCH_DESKTOP_KIND_AUTOMATION;
         if args.launch_desktop.is_empty() {
@@ -183,7 +200,7 @@ impl Daemon {
         }
         let name = filled(&args.desktop_name);
         let asked = LaunchDesktopAsk {
-            scope: &scope,
+            scope: scope.as_str(),
             kind,
             id: &item,
             setting: None,
@@ -223,7 +240,9 @@ impl Daemon {
         let id = automation_id(id)?;
         let scope = self.automation_scope(&caller).await?;
         let ctx = self.life.ctx();
-        let set = self.automation_set_enabled(ctx, &scope, id, enabled).await;
+        let set = self
+            .automation_set_enabled(ctx, scope.as_str(), id, enabled)
+            .await;
         let definition = set.map_err(told)?;
         Then::answer(&self.automation_summary(&definition, None).await)
     }
@@ -236,7 +255,7 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let id = automation_id(args.id)?;
         let scope = self.automation_scope(&caller).await?;
-        let runs = self.automation_run_summaries(&scope, id).await;
+        let runs = self.automation_run_summaries(scope.as_str(), id).await;
         let (runs, truncated) = runs.map_err(told)?;
         Then::answer(&AutomationRunsResult {
             definition_id: id,
@@ -253,8 +272,12 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let id = automation_id(args.id)?;
         let scope = self.automation_scope(&caller).await?;
-        let deleted =
-            self.automation_delete(self.life.ctx(), &scope, id, SessionID::new(caller.session));
+        let deleted = self.automation_delete(
+            self.life.ctx(),
+            scope.as_str(),
+            id,
+            SessionID::new(caller.session),
+        );
         deleted.await.map_err(told)?;
         Then::answer(&AutomationDeleteResult { deleted: id })
     }
@@ -273,7 +296,7 @@ impl Daemon {
         let scope = self.automation_scope(&caller).await?;
         let request = filled(&args.request_id).unwrap_or_else(new_run_id);
         let asked = RunAsked {
-            scope: &scope,
+            scope: scope.as_str(),
             id,
             request: &request,
             wait: args.wait,
@@ -294,7 +317,7 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let id = automation_id(args.id)?;
         let scope = self.automation_scope(&caller).await?;
-        let run = self.automation_stop(&scope, id).await?;
+        let run = self.automation_stop(scope.as_str(), id).await?;
         Then::answer(&self.asked_run_summary(run).await)
     }
 
@@ -306,7 +329,9 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let id = automation_id(args.id)?;
         let scope = self.automation_scope(&caller).await?;
-        let (run, output) = self.automation_output(&scope, id, args.run.trim()).await?;
+        let (run, output) = self
+            .automation_output(scope.as_str(), id, args.run.trim())
+            .await?;
         Then::answer(&AutomationOutputResult {
             run: self.asked_run_summary(run).await,
             output,
@@ -321,7 +346,9 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let id = automation_id(args.id)?;
         let scope = self.automation_scope(&caller).await?;
-        let done = self.clean_automation(self.life.ctx(), &scope, id).await;
+        let done = self
+            .clean_automation(self.life.ctx(), scope.as_str(), id)
+            .await;
         let done = done.map_err(told)?;
         Then::answer(&AutomationCleanupResult {
             cleaned: done.cleaned,
@@ -338,8 +365,12 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let id = automation_id(args.id)?;
         let scope = self.automation_scope(&caller).await?;
-        let reverted =
-            self.automation_revert(self.life.ctx(), &scope, id, SessionID::new(caller.session));
+        let reverted = self.automation_revert(
+            self.life.ctx(),
+            scope.as_str(),
+            id,
+            SessionID::new(caller.session),
+        );
         let definition = reverted.await.map_err(command_refusal)?;
         let removed = definition.deleted_at.is_some();
         Then::answer(&AutomationRevertResult {

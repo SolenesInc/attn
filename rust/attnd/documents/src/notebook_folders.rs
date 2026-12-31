@@ -86,12 +86,12 @@ impl Daemon {
         let mut notebooks = Vec::new();
         for profile in live.map_err(|err| err.to_string())? {
             let path = self
-                .notebook_root(&profile.id)
+                .notebook_root(profile.id.as_str())
                 .await
                 .map_err(|err| format!("the Notebook folder of profile {}: {err}", profile.name))?;
             notebooks.push(ProfileNotebook {
-                own_instructions: self.has_own_instructions(&profile.id).await,
-                profile_id: profile.id,
+                own_instructions: self.has_own_instructions(profile.id.as_str()).await,
+                profile_id: profile.id.into_inner(),
                 profile_name: profile.name,
                 path,
             });
@@ -153,11 +153,13 @@ impl Daemon {
                     format!("the Notebook folder of profile {}: {err}", profile.name)
                 })?
             } else {
-                self.notebook_root(&profile.id).await.unwrap_or_default()
+                self.notebook_root(profile.id.as_str())
+                    .await
+                    .unwrap_or_default()
             };
             if !path.is_empty() {
                 notebooks.push(ProfileNotebook {
-                    profile_id: profile.id,
+                    profile_id: profile.id.into_inner(),
                     profile_name: profile.name,
                     path,
                     ..ProfileNotebook::default()
@@ -169,7 +171,7 @@ impl Daemon {
             path: files::outside(move |fs| notebook::instance_root(fs)).await?,
             ..ProfileNotebook::default()
         });
-        let of_profile = |notebook: &ProfileNotebook| notebook.profile_id == *profile_id;
+        let of_profile = |notebook: &ProfileNotebook| notebook.profile_id == profile_id.as_str();
         let nested = nestings(&notebooks);
         match nested
             .iter()

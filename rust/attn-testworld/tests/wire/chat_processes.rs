@@ -15,7 +15,7 @@ use std::time::Duration;
 use attn_machine::machinevitals::PROCESS_WINDOW_TIMER;
 use attn_protocol::{
     MachineProcess, MachineProcessGroup, MachineProcesses, MachineProcessesMessage,
-    MachineProcessesResultMessage, ProfileActionResultMessage, ProfileCreateMessage,
+    MachineProcessesResultMessage, ProfileActionResultMessage, ProfileCreateMessage, ProfileID,
     ProfileSelectMessage, Session,
 };
 use attn_testworld::{App, CODEX, World};
@@ -113,7 +113,7 @@ fn group_matching(
 
 fn select_profile(app: &App, profile_id: &str, request: &str) {
     let select = ProfileSelectMessage {
-        profile_id: profile_id.into(),
+        profile_id: ProfileID::new(profile_id),
         request_id: request.into(),
         ..ProfileSelectMessage::default()
     };
@@ -127,7 +127,7 @@ fn move_to_a_new_profile(app: &App) {
         ..ProfileCreateMessage::default()
     };
     let created = acted(app, &create, "create-side").profile.unwrap().id;
-    select_profile(app, &created, "select-side");
+    select_profile(app, created.as_str(), "select-side");
 }
 
 fn acted(app: &App, command: &impl Serialize, request: &str) -> ProfileActionResultMessage {

@@ -1,4 +1,6 @@
-use attn_protocol::{SessionLedgerFacet, SessionLedgerFacets, SessionLedgerProfileFacet};
+use attn_protocol::{
+    ProfileID, SessionLedgerFacet, SessionLedgerFacets, SessionLedgerProfileFacet,
+};
 
 use super::*;
 
@@ -14,7 +16,7 @@ fn facets(repositories: &[&str], profiles: &[(&str, &str, bool)]) -> SessionLedg
         profiles: profiles
             .iter()
             .map(|(id, name, deleted)| SessionLedgerProfileFacet {
-                profile_id: (*id).into(),
+                profile_id: ProfileID::new(*id),
                 name: (*name).into(),
                 deleted: deleted.then_some(true),
                 count: 1,

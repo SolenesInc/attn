@@ -10,8 +10,8 @@ use attn_git::checkout_coordinator::path_at_or_below;
 use attn_git::git::WorktreeState;
 use attn_git::{Error, Result};
 use attn_protocol::{
-    SavedPath, WorktreeLiveSession, WorktreeSeedExecution, WorktreeSessionUse, WorktreeWork,
-    WorktreeWorkMessage,
+    ProfileID, SavedPath, WorktreeLiveSession, WorktreeSeedExecution, WorktreeSessionUse,
+    WorktreeWork, WorktreeWorkMessage,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::filepath::clean;
@@ -182,7 +182,7 @@ impl Daemon {
         for used in answer.session_uses {
             work.uses.push(SessionUse {
                 last_at: at(&used.last_at),
-                profile: used.profile_id,
+                profile: used.profile_id.into_inner(),
                 directory: used.directory,
             });
         }
@@ -226,7 +226,7 @@ impl Daemon {
         let session_uses = uses.map(|of| WorktreeSessionUse {
             directory: of.directory,
             last_at: of.last_at.map(rfc3339_nano),
-            profile_id: of.profile,
+            profile_id: ProfileID::new(of.profile),
         });
         let live = self
             .store

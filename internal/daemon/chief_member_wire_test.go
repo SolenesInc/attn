@@ -23,7 +23,7 @@ func chiefOfProfileRoster(t *testing.T, members []protocol.CrewMember, profileID
 	t.Helper()
 	var chiefs []protocol.CrewMember
 	for _, member := range members {
-		if protocol.Deref(member.Chief) && (profileID == "" || member.ProfileID == profileID) {
+		if protocol.Deref(member.Chief) && (profileID == "" || string(member.ProfileID) == profileID) {
 			chiefs = append(chiefs, member)
 		}
 	}
@@ -61,14 +61,14 @@ func TestEveryProfileHasItsOwnChiefMember(t *testing.T) {
 	w := newWorld(t)
 	chief := profileChief(t, w)
 	defaultProfile := w.App().SelectedProfile()
-	if chief.Name != "Chief" || chief.Agent != nil || chief.BindingSession != nil || chief.ProfileID != defaultProfile {
+	if chief.Name != "Chief" || chief.Agent != nil || chief.BindingSession != nil || string(chief.ProfileID) != defaultProfile {
 		t.Fatalf("a fresh Chief = %+v, want an asleep Chief without a harness", chief)
 	}
 	if _, err := os.Stat(chief.CharterPath); err != nil {
 		t.Fatalf("the Chief has no charter file to write on its first day: %v", err)
 	}
 	work := createProfile(w.App(), "Work")
-	workChief := chiefOfProfileRoster(t, w.AppOn(work.ID).Initial.Crew, work.ID)
+	workChief := chiefOfProfileRoster(t, w.AppOn(string(work.ID)).Initial.Crew, string(work.ID))
 	if workChief.ID == chief.ID || workChief.ProfileID != work.ID {
 		t.Fatalf("Work's Chief = %+v, want its own member", workChief)
 	}
@@ -76,7 +76,7 @@ func TestEveryProfileHasItsOwnChiefMember(t *testing.T) {
 	if again := chiefOfProfileRoster(t, w.AppOn(defaultProfile).Initial.Crew, defaultProfile); again.ID != chief.ID {
 		t.Fatalf("Default's Chief changed across a restart: %s, was %s", again.ID, chief.ID)
 	}
-	if again := chiefOfProfileRoster(t, w.AppOn(work.ID).Initial.Crew, work.ID); again.ID != workChief.ID {
+	if again := chiefOfProfileRoster(t, w.AppOn(string(work.ID)).Initial.Crew, string(work.ID)); again.ID != workChief.ID {
 		t.Fatalf("Work's Chief changed across a restart: %s, was %s", again.ID, workChief.ID)
 	}
 }
@@ -233,8 +233,8 @@ func TestDeletingAProfileRetiresItsChiefOnlyOnceItCloses(t *testing.T) {
 	app := w.App()
 	profileChief(t, w)
 	work := createProfile(app, "Work")
-	selectProfile(app, work.ID)
-	chief := chiefOfProfileRoster(t, w.AppOn(work.ID).Initial.Crew, work.ID)
+	selectProfile(app, string(work.ID))
+	chief := chiefOfProfileRoster(t, w.AppOn(string(work.ID)).Initial.Crew, string(work.ID))
 	requestID := uuid.NewString()
 	set := testworld.Request(app, protocol.CrewSetMessage{Cmd: protocol.CmdCrewSet, RequestID: protocol.Ptr(requestID), ProfileID: protocol.Ptr(protocol.ProfileRef(work.ID)), Member: "chief", Agent: protocol.Ptr("claude")}, protocol.EventCrewSetResult, func(m protocol.CrewSetResultMessage) bool { return m.RequestID == requestID })
 	if !set.Success {

@@ -1,4 +1,4 @@
-use attn_protocol::{CodeNavLocation, CodeNavMessage, CodeNavResultMessage};
+use attn_protocol::{CodeNavLocation, CodeNavMessage, CodeNavResultMessage, ProfileID};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Inline, Popover, raised_place};
 use attn_ui::system::{Type, keys_hint, words};
@@ -260,7 +260,7 @@ pub(crate) fn ask(
         |id| CodeNavMessage {
             host,
             document,
-            profile_id,
+            profile_id: ProfileID::new(profile_id),
             path,
             line: at,
             character,

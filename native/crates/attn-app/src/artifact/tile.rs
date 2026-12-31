@@ -73,7 +73,7 @@ pub(super) fn keep(state: &mut State) -> bool {
 
 fn tiles_of(facts: &Facts) -> impl Iterator<Item = (TileKey, String)> + '_ {
     (facts.desktops.iter())
-        .filter(|d| d.profile_id == facts.profiles.selected)
+        .filter(|d| d.profile_id.as_str() == facts.profiles.selected)
         .flat_map(|desktop| {
             (desktop.leaves().into_iter())
                 .filter_map(|leaf| match &leaf.kind {

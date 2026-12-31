@@ -22,7 +22,7 @@ use attn_protocol::{
     ChatDismissFailureMessage, ChatFileDiffMessage, ChatModelMessage, ChatModelSelection,
     ChatNoteMessage, ChatNoteResult, ChatPermissionModeMessage, ChatPointFilesMessage,
     ChatSendMessage, ChatStopMessage, ChatTreeMessage, ChatWatchMessage, Command, HarnessModel,
-    SessionID, SpawnSessionMessage,
+    ProfileID, SessionID, SpawnSessionMessage,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
@@ -893,7 +893,7 @@ async fn chat_host_catalog(
         host: host.into(),
         models_for: Some(harness.into()),
         models_kind: Some(attn_protocol::SessionKind::Chat),
-        profile_id: Some(profile.into()),
+        profile_id: Some(ProfileID::new(profile)),
         refresh_models: refresh.then_some(true),
         ..AgentCatalogMessage::default()
     };

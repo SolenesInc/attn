@@ -128,7 +128,7 @@ impl Daemon {
                     .adapter_of(&agent, kind.unwrap_or(Kind::Terminal));
                 let ending = Ending {
                     session: m.session_id,
-                    profile: m.profile.unwrap_or_default(),
+                    profile: m.profile.unwrap_or_default().into_inner(),
                     released: m.conversation.unwrap_or_default(),
                     keeps_log: m.keeps_log.unwrap_or_default(),
                 };

@@ -5,8 +5,8 @@ use attn_protocol::{
     AutomationProvenance, Bot, BotMemoryMessage, BotSkillChange, BotSkillChangeMessage,
     BotSkillsMessage, BotVersionsMessage, CrewMember, GardenBed, GardenPlotReadMessage,
     GardenSeedsUpdatedMessage, HarnessCatalogMessage, InitialStateMessage, ModuleScreen,
-    ModuleSourceEvent, NotificationsUpdatedMessage, PR, PhonePairing, PhonesUpdatedMessage, Seed,
-    SeedAnswer, SeedEdge, SeedResult, Session, SettingsUpdatedMessage,
+    ModuleSourceEvent, NotificationsUpdatedMessage, PR, PhonePairing, PhonesUpdatedMessage,
+    ProfileID, Seed, SeedAnswer, SeedEdge, SeedResult, Session, SettingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World};
 use serde_json::json;
@@ -35,7 +35,7 @@ pub(super) fn the_sessions_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "sessions".into(),
         title: "Sessions".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 0,
         files: BTreeMap::from([
             ("sessions.luau".to_owned(), SESSIONS.to_owned()),
@@ -453,7 +453,7 @@ fn in_bed(id: &str, bed: &str) -> Seed {
 fn bed(id: &str, name: &str) -> GardenBed {
     GardenBed {
         id: id.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: name.into(),
         slug: name.to_lowercase(),
         ..GardenBed::default()
@@ -462,7 +462,7 @@ fn bed(id: &str, name: &str) -> GardenBed {
 
 fn garden(seeds: Vec<Seed>) -> GardenSeedsUpdatedMessage {
     GardenSeedsUpdatedMessage {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         total: seeds.len() as i64,
         seeds,
         beds: vec![bed("b-attn", "attn"), bed("b-land", "land")],
@@ -656,7 +656,7 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
     }
     state.bots = Some(vec![Bot {
         id: "ledger".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: "Ledger".into(),
         description: Some("Tracks expenses".into()),
         instructions: "Keep it brief.".into(),
@@ -676,14 +676,14 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
         CrewMember {
             id: "scout".into(),
             name: "Scout".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             binding_session: Some(attn_protocol::SessionID::new("a")),
             ..CrewMember::default()
         },
         CrewMember {
             id: "chief".into(),
             name: "Chief".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             chief: Some(true),
             agent: Some("claude".into()),
             launch_desktop: Some(attn_protocol::LaunchDesktopSetting {
@@ -747,7 +747,7 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
         pairings: vec![PhonePairing {
             device_id: "phone-1".into(),
             name: "Pocket".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             connected: true,
             ..PhonePairing::default()
         }],

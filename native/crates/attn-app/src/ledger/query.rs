@@ -173,7 +173,7 @@ impl Filters {
             &self.profile_id
         };
         if self.scope == Scope::Live
-            || !profile.is_empty() && entry.profile_id != profile
+            || !profile.is_empty() && entry.profile_id.as_str() != profile
             || !self.repository.is_empty()
                 && entry.repository.as_deref().unwrap_or_default() != self.repository
         {
@@ -236,9 +236,9 @@ pub fn profile_choices(
         })
         .collect();
     for facet in facets.map(|f| f.profiles.as_slice()).unwrap_or_default() {
-        if !live.iter().any(|(id, _)| *id == facet.profile_id) {
+        if !live.iter().any(|(id, _)| *id == facet.profile_id.as_str()) {
             choices.push(ProfileChoice {
-                profile_id: facet.profile_id.clone(),
+                profile_id: facet.profile_id.to_string(),
                 name: facet.name.clone(),
                 deleted: facet.deleted.unwrap_or_default(),
             });

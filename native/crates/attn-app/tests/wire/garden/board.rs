@@ -1,5 +1,5 @@
 use attn_protocol::{
-    PartyView, SeedHarvestCondition, SeedNoteResultMessage, SeedTransitionResultMessage,
+    PartyView, ProfileID, SeedHarvestCondition, SeedNoteResultMessage, SeedTransitionResultMessage,
 };
 use attn_testkit::{Request, Target, World, message};
 use rune::Key;
@@ -497,7 +497,7 @@ fn keeps_the_keys_on_the_board_once_a_harvested_card_folds_into_closed() {
         vec![
             transition_reply(r),
             message(GardenSeedsUpdatedMessage {
-                profile_id: PROFILE.into(),
+                profile_id: ProfileID::new(PROFILE),
                 total: 2,
                 seeds: moved,
                 ..GardenSeedsUpdatedMessage::new()
@@ -680,7 +680,7 @@ fn shows_exact_folded_closed_counts_without_cap_banner_and_pages_expanded_closed
     key(&mut world, Key::Escape);
 
     world.daemon.emit(GardenSeedsChangedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         order: vec!["s-open01".into(), "s-ac0000".into()],
         seeds: vec![with(seed("s-ac0000", "archived card 00"), |s| {
             s.ready = true
@@ -767,7 +767,7 @@ fn refreshes_closed_history_when_an_old_child_changes_state_outside_the_window()
 
     *archived.lock().unwrap() = None;
     world.daemon.emit(GardenSeedsChangedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         order: replanted_order,
         seeds: vec![tallied(root.clone(), 0, 0, 1), child.clone()],
         total,
@@ -779,7 +779,7 @@ fn refreshes_closed_history_when_an_old_child_changes_state_outside_the_window()
 
     *archived.lock().unwrap() = Some(closed(child, "withered"));
     world.daemon.emit(GardenSeedsChangedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         order: live_order,
         seeds: vec![tallied(root, 0, 1, 0)],
         total,
@@ -886,7 +886,7 @@ fn refreshes_a_deep_archived_card_without_moving_the_reader() {
 
     phase.store(1, Ordering::SeqCst);
     world.daemon.emit(GardenSeedsChangedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         order: vec![newest.id.clone()],
         seeds: Vec::new(),
         total,
@@ -903,7 +903,7 @@ fn refreshes_a_deep_archived_card_without_moving_the_reader() {
         withered: 0,
     };
     world.daemon.emit(GardenSeedsChangedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         order: Vec::new(),
         seeds: Vec::new(),
         total,
@@ -968,7 +968,7 @@ fn replanting_with_a_note_finishes_its_transition_after_a_profile_switch_without
         .clone();
 
     let side_seed = with(seed("s-side01", "side work"), |s| {
-        s.profile_id = "side".into();
+        s.profile_id = ProfileID::new("side");
         s.ready = true;
     });
     switch_profile(world, "side", vec![side_seed]);

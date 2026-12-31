@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use attn_protocol::{
-    Ask, AskReference, DesktopPane, DesktopTileContentMessage, ReviewBundle, ReviewRow, ReviewStop,
-    Seed, Session, SessionLedgerEntry, SessionReopen, SessionShowResultMessage,
+    Ask, AskReference, DesktopPane, DesktopTileContentMessage, ProfileID, ReviewBundle, ReviewRow,
+    ReviewStop, Seed, Session, SessionLedgerEntry, SessionReopen, SessionShowResultMessage,
 };
 use attn_testkit::{Target, World, tree};
 use rune::Key;
@@ -512,7 +512,7 @@ fn the_card_key_gives_a_hovered_card_in_an_ask_the_keyboard_and_gives_it_back() 
 #[test]
 fn resolves_an_archived_seed_in_markdown_and_keeps_its_preview_current() {
     let archived = Seed {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         id: "s-arc777".into(),
         title: "Archived markdown seed".into(),
         body: "Body returned by garden_seeds_lookup.".into(),
@@ -571,7 +571,7 @@ fn resolves_an_archived_seed_in_markdown_and_keeps_its_preview_current() {
     );
     changed.store(true, std::sync::atomic::Ordering::SeqCst);
     world.daemon.emit(attn_protocol::GardenSeedsChangedMessage {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         order: vec![],
         seeds: vec![],
         total: 1,
@@ -593,7 +593,7 @@ fn resolves_an_archived_seed_in_markdown_and_keeps_its_preview_current() {
 #[test]
 fn disconnected_seed_lookup_does_not_stack_overflow_or_spin_idle_polls() {
     let archived = Seed {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         id: "s-arc777".into(),
         title: "Archived markdown seed".into(),
         body: "Body returned by garden_seeds_lookup.".into(),

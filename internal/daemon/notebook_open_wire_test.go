@@ -126,8 +126,8 @@ func TestRecentFilesIsolatesProfilesAfterSessionUnregistersAndPreservesSharedFil
 	setup := w.App()
 	profA := createProfile(setup, "Alpha")
 	profB := createProfile(setup, "Beta")
-	appA := w.AppOn(profA.ID)
-	appB := w.AppOn(profB.ID)
+	appA := w.AppOn(string(profA.ID))
+	appB := w.AppOn(string(profB.ID))
 
 	sessionA := w.Spawn(appA, fakeagent.Claude, w.Path("shop"))
 	shared := w.Path("shop", "shared.md")

@@ -168,7 +168,7 @@ func TestAPhoneCannotShareTooMuchOrOutsideItsProfileAndKeepsNothingItGaveUp(t *t
 	w := newWorld(t, fakeagent.Claude)
 	app := w.TrustedApp()
 	setSetting(t, app, "phone_access_enabled", "true")
-	elsewhere := w.TrustedApp(createProfile(app, "Elsewhere").ID)
+	elsewhere := w.TrustedApp(string(createProfile(app, "Elsewhere").ID))
 	theirs := w.Spawn(elsewhere, fakeagent.Claude, w.Path("theirs"))
 	shell := w.Spawn(app, shellHarness, w.Path("shell"))
 	phone, _ := welcomedPhone(t, w, app.SelectedProfile())

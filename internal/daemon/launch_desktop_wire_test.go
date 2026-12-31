@@ -36,7 +36,7 @@ func awaitDesktopRemoved(t *testing.T, w *world, profileID, desktopID string) {
 		return
 	}
 	testworld.Await(observer, protocol.EventProfileArrangementChanged, func(m protocol.ProfileArrangementChangedMessage) bool {
-		return m.Profile.ID == profileID && gone(m.Desktops)
+		return string(m.Profile.ID) == profileID && gone(m.Desktops)
 	})
 }
 
@@ -104,7 +104,7 @@ func TestSettingAMemberRefusesADesktopOfAnotherProfile(t *testing.T) {
 	app := w.App()
 	profile := app.SelectedProfile()
 	side := createProfile(app, "Side")
-	foreign := viewProfile(t, w, side.ID).profile.CurrentDesktopID
+	foreign := viewProfile(t, w, string(side.ID)).profile.CurrentDesktopID
 	before := viewProfile(t, w, profile)
 	set := testworld.Request(app, protocol.CrewSetMessage{
 		Cmd: protocol.CmdCrewSet, RequestID: protocol.Ptr("foreign-desktop"), Member: "keel",

@@ -1,3 +1,4 @@
+use attn_protocol::ProfileID;
 use std::time::Duration;
 
 use super::terminal::output_frame_to;
@@ -228,7 +229,7 @@ fn a_labels_key_held_down_runs_no_shortcut_once_its_card_is_open() {
 fn many(count: usize) -> (Vec<Seed>, String) {
     let seeds: Vec<Seed> = (0..count)
         .map(|i| Seed {
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             id: format!("s-{i:06}"),
             title: format!("Seed {i}"),
             status: "growing".into(),

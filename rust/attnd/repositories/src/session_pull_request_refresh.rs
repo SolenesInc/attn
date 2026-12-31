@@ -11,7 +11,7 @@ use attn_git::prreadiness::*;
 use attn_git::{Cause, Error};
 use attn_machine::jobs;
 use attn_machine::jobs::{EnqueueOptions, Failure, HandlerConfig, Job};
-use attn_protocol::{SessionID, SessionState};
+use attn_protocol::{ProfileID, SessionID, SessionState};
 use attn_rt::CancelCtx;
 use attn_rt::bus::Event;
 use attn_rt::docstore::DocError;
@@ -708,7 +708,9 @@ impl Daemon {
                     .store
                     .session_profile_id(watch.session_id.as_str())
                     .await;
-                profile.map_err(|err| err.to_string())
+                profile
+                    .map(ProfileID::into_inner)
+                    .map_err(|err| err.to_string())
             }
         }
     }

@@ -106,7 +106,7 @@ func TestHomeGatewayShowsThePairedProfilesGardenAndTendsItAsTheDesktopDoes(t *te
 	setSetting(t, app, "phone_access_enabled", "true")
 	personal := app.SelectedProfile()
 	work := createProfile(app, "Work")
-	for _, s := range []struct{ id, profile string }{{"mine", personal}, {"theirs", work.ID}} {
+	for _, s := range []struct{ id, profile string }{{"mine", personal}, {"theirs", string(work.ID)}} {
 		if err := w.InjectSession(s.id, s.id+" label", w.Path(s.id), "claude", s.profile); err != nil {
 			t.Fatal(err)
 		}
@@ -247,14 +247,14 @@ func TestThePhoneShowsASeedsWaitAndWakesOrCancelsItAsTheWaitingSectionDoes(t *te
 	session, seed := string(delegated.SessionID), delegated.SeedID
 	tender := w.Launched(session)
 	tender.Prompted()
-	asTender := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), delegated.SessionID)
+	asTender := cli.WithGardenProfile(string(protocol.Deref(delegated.ProfileID)), delegated.SessionID)
 	if _, err := asTender.SeedWait(seed, client.SeedWaitOptions{Note: waitNote, In: "6h", Stay: true}); err != nil {
 		t.Fatalf("seed wait --stay: %v", err)
 	}
 	closePane(app, sessionPane{session: session})
 	awaitClosed(app, session)
 
-	phone := connectPhone(t, w, "phone", protocol.Deref(delegated.ProfileID))
+	phone := connectPhone(t, w, "phone", string(protocol.Deref(delegated.ProfileID)))
 	phone.welcomed()
 	open := phone.showsWait(seed, func(wait *homegateway.HomeGatewaySeedWait) bool {
 		return wait.Ended == nil && wait.Wakes == homegateway.HomeGatewayWaitWakesClosedSession
@@ -410,7 +410,7 @@ func TestHomeGatewayStreamsOversizedSeedBodiesPinnedBySHA256(t *testing.T) {
 	setSetting(t, app, "phone_access_enabled", "true")
 	personal := app.SelectedProfile()
 	work := createProfile(app, "Work")
-	for _, s := range []struct{ id, profile string }{{"mine", personal}, {"theirs", work.ID}} {
+	for _, s := range []struct{ id, profile string }{{"mine", personal}, {"theirs", string(work.ID)}} {
 		if err := w.InjectSession(s.id, s.id, w.Path(s.id), "claude", s.profile); err != nil {
 			t.Fatal(err)
 		}
@@ -502,7 +502,7 @@ func TestHomeGatewayTellsThePhoneWhenASeedsNotesOrBodyChange(t *testing.T) {
 	setSetting(t, app, "phone_access_enabled", "true")
 	personal := app.SelectedProfile()
 	work := createProfile(app, "Work")
-	for _, s := range []struct{ id, profile string }{{"mine", personal}, {"theirs", work.ID}} {
+	for _, s := range []struct{ id, profile string }{{"mine", personal}, {"theirs", string(work.ID)}} {
 		if err := w.InjectSession(s.id, s.id+" label", w.Path(s.id), "claude", s.profile); err != nil {
 			t.Fatal(err)
 		}

@@ -376,7 +376,8 @@ impl Daemon {
             .await
             .map_err(|err| err.to_string())?;
         let reason = m.reason.unwrap_or_default();
-        self.request_update(profile.id, caller, reason).await
+        self.request_update(profile.id.into_inner(), caller, reason)
+            .await
     }
 
     async fn request_update(

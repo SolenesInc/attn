@@ -324,7 +324,7 @@ func TestHomeGatewaySeedBlockTogglePersistsChecksCASAndSyncsLiveDesktop(t *testi
 	setSetting(t, app, "attn_docs_enabled", "true")
 	personal := app.SelectedProfile()
 	work := createProfile(app, "Work")
-	for _, s := range []struct{ id, profile string }{{"mine", personal}, {"theirs", work.ID}} {
+	for _, s := range []struct{ id, profile string }{{"mine", personal}, {"theirs", string(work.ID)}} {
 		if err := w.InjectSession(s.id, s.id, w.Path(s.id), "claude", s.profile); err != nil {
 			t.Fatal(err)
 		}
@@ -441,7 +441,7 @@ func TestHomeGatewaySeedBlockTogglePersistsChecksCASAndSyncsLiveDesktop(t *testi
 		t.Fatalf("missing block toggle result = %+v, want not-found refusal", missingRes)
 	}
 
-	workPhone := connectPhone(t, w, "work-phone", work.ID)
+	workPhone := connectPhone(t, w, "work-phone", string(work.ID))
 	workPhone.welcomedAPI(homegateway.APIVersion)
 	workDetail, failure := workPhone.readSeed(elsewhere.ID)
 	if failure != "" || workDetail.BodyDocJson == nil || workDetail.BodyDocSha256 == nil {

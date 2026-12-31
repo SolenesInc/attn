@@ -237,7 +237,7 @@ func TestAnAsksPictureOpensOnlyInItsOwnProfile(t *testing.T) {
 	if got := w.ReadFile(app, testworld.PictureOf(asked.ID, path)); !bytes.Equal(got, shot) {
 		t.Fatalf("the ask's picture holds %q, want %q", got, shot)
 	}
-	outside := w.TrustedApp(createProfile(app, "Other").ID)
+	outside := w.TrustedApp(string(createProfile(app, "Other").ID))
 	if opened := testworld.OpenFile(outside, testworld.PictureOf(asked.ID, path)); opened.Success || !strings.Contains(protocol.Deref(opened.Error), "gone") {
 		t.Fatalf("another profile opening the ask's picture answered success=%v %q, want the ask gone", opened.Success, protocol.Deref(opened.Error))
 	}
@@ -265,7 +265,7 @@ func refusesToOpen(t *testing.T, app *testworld.Peer, address protocol.FileAddre
 func TestAnAttachmentOpensOnlyInItsOwnProfileOnceItIsWhole(t *testing.T) {
 	w := newWorld(t)
 	app := w.TrustedApp()
-	other := w.TrustedApp(createProfile(app, "Other").ID)
+	other := w.TrustedApp(string(createProfile(app, "Other").ID))
 	capture, id, picture := uuid.NewString(), uuid.NewString(), quickCapturePNG(t)
 	uploadQuickCapture(t, app, capture, id, picture, false)
 	refusesToOpen(t, app, testworld.AttachmentOf(id), "not finalized")
@@ -285,7 +285,7 @@ func TestAPicturePastedIntoATerminalOpensInItsOwnProfileUntilTheTerminalCloses(t
 	fake := acpChatFake(fakeagent.Codex)
 	w := newWorld(t, fake.harness)
 	app := w.TrustedApp()
-	other := w.TrustedApp(createProfile(app, "Other").ID)
+	other := w.TrustedApp(string(createProfile(app, "Other").ID))
 	shell := w.Spawn(app, shellHarness, w.Path("shell"))
 	chat := fake.idle(t, w, app)
 	picture := quickCapturePNG(t)
@@ -319,7 +319,7 @@ func TestAPicturePastedIntoATerminalOpensInItsOwnProfileUntilTheTerminalCloses(t
 func TestANotebookFileOpensFromItsOwnProfilesNotebookOrTheFolderTheAppNames(t *testing.T) {
 	w := newWorld(t)
 	app := w.TrustedApp()
-	other := w.TrustedApp(createProfile(app, "Other").ID)
+	other := w.TrustedApp(string(createProfile(app, "Other").ID))
 	theirs := filepath.Join(w.Dir, "other-notebook")
 	if saved := notebookSetting(other, "notebook.root", theirs); !protocol.Deref(saved.Success) {
 		t.Fatalf("setting Other's Notebook folder: %s", protocol.Deref(saved.Error))

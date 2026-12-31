@@ -4,9 +4,10 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use attn_protocol::{
-    ActorView, GardenSeedsChangedMessage, ModuleScreen, ModuleSourceEvent, Seed, SeedAuthorization,
-    SeedCheck, SeedCheckEvidence, SeedCheckReport, SeedCheckVerdict, SeedDocument,
-    SeedDocumentGetResultMessage, SeedEdge, SeedFile, SeedLinkedDocument, SeedNote, SeedRelation,
+    ActorView, GardenSeedsChangedMessage, ModuleScreen, ModuleSourceEvent, ProfileID, Seed,
+    SeedAuthorization, SeedCheck, SeedCheckEvidence, SeedCheckReport, SeedCheckVerdict,
+    SeedDocument, SeedDocumentGetResultMessage, SeedEdge, SeedFile, SeedLinkedDocument, SeedNote,
+    SeedRelation,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World};
@@ -81,7 +82,7 @@ fn page_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "page".into(),
         title: "page".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 1,
         files: BTreeMap::from([("panel.luau".to_owned(), PAGE.to_owned())]),
         screens: vec![ModuleScreen {
@@ -160,7 +161,7 @@ impl Reading {
 
     fn something_happens_to(&mut self, touched: &str) {
         self.world.daemon.emit(GardenSeedsChangedMessage {
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             order: vec!["s-far".into()],
             total: 1,
             touched: Some(vec![touched.into()]),
@@ -171,7 +172,7 @@ impl Reading {
 
     fn a_seed_changes(&mut self, seed: Seed) {
         self.world.daemon.emit(GardenSeedsChangedMessage {
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             order: vec![seed.id.clone()],
             total: 1,
             seeds: vec![seed],

@@ -192,7 +192,7 @@ fn on_screen(
 }
 
 fn answer_anchors(state: &mut State, request: CalloutAnchorsRequestMessage, tx: &mut Tx) {
-    if !showing(state, &request.profile_id) {
+    if !showing(state, request.profile_id.as_str()) {
         send(state, result(request.request_id, vec![], vec![]));
         return;
     }
@@ -208,7 +208,7 @@ fn answer_show(state: &mut State, request: CalloutShowRequestMessage, tx: &mut T
             anchors.push(step.anchor.clone());
         }
     }
-    if !showing(state, &request.profile_id)
+    if !showing(state, request.profile_id.as_str())
         || crate::visibility::callout_blocked(state)
         || request.steps.is_empty()
     {
@@ -242,7 +242,7 @@ fn keys_held_elsewhere(state: &State, tx: &Tx) -> bool {
 fn show(state: &mut State, request: CalloutShowRequestMessage, tx: &mut Tx) {
     let released = keys_held_elsewhere(state, tx);
     let callout = Callout {
-        profile: request.profile_id,
+        profile: request.profile_id.into_inner(),
         from: request.from,
         steps: request.steps,
         index: 0,

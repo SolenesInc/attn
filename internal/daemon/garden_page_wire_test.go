@@ -121,7 +121,7 @@ func TestGardenSeedsPageLookupAndClosedCounts(t *testing.T) {
 		}
 
 		other := createProfile(freshApp, "Other")
-		otherSeed, err := w.Client().WithGardenProfile(other.ID, "").SeedPlant("", "Other profile seed", "secret", "", "")
+		otherSeed, err := w.Client().WithGardenProfile(string(other.ID), "").SeedPlant("", "Other profile seed", "secret", "", "")
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -1,7 +1,7 @@
 use crate::wire::mac;
 use std::time::Duration;
 
-use attn_protocol::Session;
+use attn_protocol::{ProfileID, Session};
 use attn_testkit::{Daemon, Target, World};
 use rune::{Cursor, Mods, PhysicalInput};
 use serde_json::{Value, json};
@@ -88,7 +88,7 @@ fn state_in(directory: &str, host: Option<&str>) -> attn_protocol::InitialStateM
     state.sessions = Some(vec![Session {
         id: attn_protocol::SessionID::new("s1"),
         directory: directory.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         host: host.map(str::to_owned),
         ..Session::default()
     }]);

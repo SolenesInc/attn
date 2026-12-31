@@ -17,7 +17,7 @@ use attn_protocol::{
     KittyPlacementsMessage, ModuleDataChangedEvent, ModuleProblemsEvent, ModuleProgramsEvent,
     ModuleRemovedEvent, ModuleSourceEvent, ModuleSourcesEvent, NotificationListResultMessage,
     NotificationsUpdatedMessage, OutpostsUpdatedMessage, PROTOCOL_VERSION, PRsUpdatedMessage,
-    PluginsUpdatedMessage, ProfileArrangementChangedMessage, ProfilesChangedMessage,
+    PluginsUpdatedMessage, ProfileArrangementChangedMessage, ProfileID, ProfilesChangedMessage,
     PtyDesyncMessage, PtyResizedMessage, QuickCaptureReadMessage, QuickCaptureUnreadMessage,
     RateLimitedMessage, ReposUpdatedMessage, RuntimeRespawnedMessage, SessionClosedMessage,
     SessionExitedMessage, SessionMessagesChangedMessage, SessionRegisteredMessage,
@@ -857,9 +857,9 @@ impl Task {
             browser_host_token: self.config.host_token.clone(),
             client_id: Some(self.config.client_id.clone()),
             profile_id: if selected.is_empty() {
-                self.config.profile_id.clone()
+                self.config.profile_id.as_ref().map(ProfileID::new)
             } else {
-                Some(selected)
+                Some(ProfileID::new(selected))
             },
             app_pid: Some(i64::from(self.config.app_pid)),
             ..ClientHelloMessage::new()
@@ -1022,7 +1022,8 @@ impl Task {
                 let message: SettingsUpdatedMessage = parse(&header.event, text)?;
                 self.follow_analytics(message.settings.as_ref());
                 if let Some(settings) = message.settings {
-                    self.store.set_settings(message.profile_id, settings);
+                    self.store
+                        .set_settings(message.profile_id.map(ProfileID::into_inner), settings);
                 }
                 None
             }
@@ -1038,7 +1039,7 @@ impl Task {
             "garden_seeds_updated" => {
                 let message: GardenSeedsUpdatedMessage = parse(&header.event, text)?;
                 self.store.set_garden(
-                    message.profile_id,
+                    message.profile_id.into_inner(),
                     message.seeds,
                     message.total,
                     message.beds,
@@ -1048,13 +1049,14 @@ impl Task {
             }
             "garden_beds_updated" => {
                 let message: GardenBedsUpdatedMessage = parse(&header.event, text)?;
-                self.store.set_garden_beds(message.profile_id, message.beds);
+                self.store
+                    .set_garden_beds(message.profile_id.into_inner(), message.beds);
                 None
             }
             "garden_seeds_changed" => {
                 let message: GardenSeedsChangedMessage = parse(&header.event, text)?;
                 self.store.change_garden(
-                    message.profile_id,
+                    message.profile_id.into_inner(),
                     message.order,
                     message.seeds,
                     message.total,
@@ -1104,14 +1106,14 @@ impl Task {
             "shared_codex_changed" => {
                 let message: SharedCodexChangedMessage = parse(&header.event, text)?;
                 self.store
-                    .set_shared_codex(message.profile_id, message.shared_codex);
+                    .set_shared_codex(message.profile_id.into_inner(), message.shared_codex);
                 None
             }
             "install_codex_update_result" => {
                 let message: InstallCodexUpdateResultMessage = parse(&header.event, text)?;
-                if message.profile_id == self.store.facts().profiles.selected {
+                if message.profile_id.as_str() == self.store.facts().profiles.selected {
                     self.store
-                        .set_shared_codex(message.profile_id, message.shared_codex);
+                        .set_shared_codex(message.profile_id.into_inner(), message.shared_codex);
                 }
                 None
             }
@@ -1179,7 +1181,7 @@ impl Task {
             "module_removed" => {
                 let message: ModuleRemovedEvent = parse(&header.event, text)?;
                 self.store
-                    .remove_module(&message.profile_id, &message.module);
+                    .remove_module(message.profile_id.as_str(), &message.module);
                 None
             }
             "crew_updated" => {
@@ -1189,7 +1191,8 @@ impl Task {
             }
             "bots_updated" => {
                 let message: BotsUpdatedMessage = parse(&header.event, text)?;
-                self.store.set_bots(&message.profile_id, message.bots);
+                self.store
+                    .set_bots(message.profile_id.as_str(), message.bots);
                 None
             }
             "ask_read" => {
@@ -1257,17 +1260,20 @@ impl Task {
             }
             "asks_updated" => {
                 let message: AsksUpdatedMessage = parse(&header.event, text)?;
-                self.store.set_asks(&message.profile_id, message.asks);
+                self.store
+                    .set_asks(message.profile_id.as_str(), message.asks);
                 None
             }
             "draft_updated" => {
                 let message: DraftUpdatedMessage = parse(&header.event, text)?;
-                self.store.set_draft(&message.profile_id, message.draft);
+                self.store
+                    .set_draft(message.profile_id.as_str(), message.draft);
                 None
             }
             "drafts_updated" => {
                 let message: DraftsUpdatedMessage = parse(&header.event, text)?;
-                self.store.set_drafts(&message.profile_id, message.drafts);
+                self.store
+                    .set_drafts(message.profile_id.as_str(), message.drafts);
                 None
             }
             "profiles_changed" => {
@@ -1282,7 +1288,8 @@ impl Task {
             }
             "vents_updated" => {
                 let message: VentsUpdatedMessage = parse(&header.event, text)?;
-                self.store.set_vents(&message.profile_id, message.vents);
+                self.store
+                    .set_vents(message.profile_id.as_str(), message.vents);
                 None
             }
             "prs_updated" => {
@@ -1331,7 +1338,7 @@ impl Task {
             "automation_states" => {
                 let message: AutomationStatesMessage = parse(&header.event, text)?;
                 self.store.set_automations(
-                    &message.profile_id,
+                    message.profile_id.as_str(),
                     message.definition_ids,
                     message.automations,
                 );

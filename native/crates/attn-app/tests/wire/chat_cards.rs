@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use attn_protocol::{
     Bot, BotVersionsMessage, BotsUpdatedMessage, GardenSeedsUpdatedMessage, InitialStateMessage,
     ModuleDataChange, ModuleDataChangedEvent, ModuleRemovedEvent, ModuleScreen, ModuleSourceEvent,
+    ProfileID,
 };
 use attn_testkit::{Daemon, Node, Target, World};
 use rune::Key;
@@ -39,7 +40,7 @@ fn with_modules(mut message: InitialStateMessage) -> InitialStateMessage {
 fn notes() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "notes".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 1,
         files: BTreeMap::from([("pinned.luau".to_owned(), PINNED.to_owned())]),
         screens: vec![ModuleScreen {
@@ -90,7 +91,7 @@ fn note_focused(world: &World) -> bool {
 
 fn seed_arrives(world: &mut World) {
     world.daemon.emit(GardenSeedsUpdatedMessage {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         total: 1,
         seeds: vec![seed("s-1", "Clean up the flaky tests")],
         ..GardenSeedsUpdatedMessage::new()
@@ -140,7 +141,7 @@ fn a_card_shows_its_text_line_until_its_seed_arrives_then_draws_its_screen_witho
 
     world.daemon.emit(ModuleRemovedEvent {
         module: "notes".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..ModuleRemovedEvent::new()
     });
     world.settle_until(
@@ -198,7 +199,7 @@ fn a_home_that_restarted_hears_again_which_card_shows_and_that_its_module_is_gon
 
     world.daemon.emit(ModuleRemovedEvent {
         module: "notes".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..ModuleRemovedEvent::new()
     });
     world.settle_until(
@@ -224,10 +225,10 @@ fn a_card_for_a_bot_draws_its_screen_once_the_app_holds_the_bot() {
     assert_eq!(drawn(&world), None);
 
     world.daemon.emit(BotsUpdatedMessage {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         bots: vec![Bot {
             id: "b-1".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             name: "Ledger".into(),
             ..Bot::default()
         }],
@@ -332,7 +333,7 @@ return {
 fn says_next(world: &mut World, said: Option<&str>) {
     world.daemon.emit(ModuleDataChangedEvent {
         module: "notes".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         changes: vec![ModuleDataChange {
             path: vec!["said".into()],
             value: said.map(Value::from),

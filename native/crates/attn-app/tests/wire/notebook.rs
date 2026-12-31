@@ -6,7 +6,7 @@ use std::time::Duration;
 use attn_app::Action;
 use attn_protocol::{
     Desktop, DesktopPane, FsChangedMessage, InitialStateMessage, Profile,
-    ProfileArrangementChangedMessage, Session,
+    ProfileArrangementChangedMessage, ProfileID, Session,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Answer, Daemon, Target, World};
@@ -421,9 +421,9 @@ fn start_in(disk: &Disk, tree: Option<Value>, window: Window) -> World {
     settings.insert("notebook.root.effective".to_owned(), NOTEBOOK.to_owned());
     settings.insert("uiScale".to_owned(), window.text.to_string());
     let daemon = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: DESKTOP.into(),
             ..Profile::default()
@@ -433,7 +433,7 @@ fn start_in(disk: &Disk, tree: Option<Value>, window: Window) -> World {
             id: attn_protocol::SessionID::new("s-a"),
             label: "Agent a".into(),
             directory: "/work/a".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             ..Session::default()
         }]),
         desktops: Some(vec![desktop(
@@ -472,7 +472,7 @@ fn start_in(disk: &Disk, tree: Option<Value>, window: Window) -> World {
 fn desktop(tree: Value, revision: i64) -> Desktop {
     Desktop {
         id: DESKTOP.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: "Desktop 1".into(),
         shortcut_slot: Some(1),
         order_key: "1".into(),
@@ -493,7 +493,7 @@ fn desktop(tree: Value, revision: i64) -> Desktop {
 
 fn profile() -> Profile {
     Profile {
-        id: "work".into(),
+        id: ProfileID::new("work"),
         name: "Work".into(),
         current_desktop_id: DESKTOP.into(),
         ..Profile::default()
@@ -789,7 +789,7 @@ fn an_editor_tile_docks_beside_the_agent_on_its_folder_unless_that_is_the_notebo
                 id: attn_protocol::SessionID::new("s-a"),
                 label: "Agent a".into(),
                 directory: directory.into(),
-                profile_id: "work".into(),
+                profile_id: ProfileID::new("work"),
                 ..Session::default()
             }]),
             ..attn_protocol::SessionsUpdatedMessage::new()
@@ -1219,7 +1219,7 @@ fn an_editor_tile_is_named_by_its_open_file_and_its_root_picker_offers_the_noteb
         sessions: Some(vec![Session {
             id: attn_protocol::SessionID::new("s-a"),
             label: "Agent a".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             ..Session::default()
         }]),
         ..attn_protocol::SessionsUpdatedMessage::new()
@@ -1464,7 +1464,7 @@ fn find_in_the_active_editor_tile(world: &mut World, tiles: Value) {
     active.active_pane_id = "n".into();
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: DESKTOP.into(),
             ..Profile::default()
@@ -2317,7 +2317,7 @@ fn a_popped_out_editor_tile_opens_its_note_saves_while_the_window_shows_another_
     away.order_key = "2".into();
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: away.id.clone(),
             ..Profile::default()

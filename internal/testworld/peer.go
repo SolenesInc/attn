@@ -767,10 +767,10 @@ func (p *Peer) takeSince(mark int, awaiting string, accept func(frame) (bool, er
 
 func (p *Peer) SelectedProfile() string {
 	if selected := protocol.Deref(p.Initial.SelectedProfileID); selected != "" {
-		return selected
+		return string(selected)
 	}
 	if len(p.Initial.Profiles) > 0 {
-		return p.Initial.Profiles[0].ID
+		return string(p.Initial.Profiles[0].ID)
 	}
 	return ""
 }

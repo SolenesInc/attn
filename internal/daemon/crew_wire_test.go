@@ -204,7 +204,7 @@ func TestWakingAMemberStartsOneDayWhereItWorksAndBindsItOnTheRoster(t *testing.T
 	setCrew(t, cli, "trellis", protocol.CrewSetMessage{Cwd: protocol.Ptr(workDir)})
 
 	woken := startCrew(t, cli, "Trellis", "")
-	if woken.Member != "trellis" || woken.AlreadyInSession || woken.ProfileID != app.SelectedProfile() {
+	if woken.Member != "trellis" || woken.AlreadyInSession || string(woken.ProfileID) != app.SelectedProfile() {
 		t.Fatalf("wake = %+v, want a fresh trellis day in the member's profile %s", woken, app.SelectedProfile())
 	}
 	w.Launched(string(woken.SessionID))

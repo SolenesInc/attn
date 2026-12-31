@@ -19,7 +19,7 @@ const deadlineBeyondEveryResumeTest = "6h"
 
 func waitAs(t *testing.T, cli *client.Client, delegated *protocol.DelegateResult, closes bool) (*protocol.SeedWaitResult, error) {
 	t.Helper()
-	return cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), delegated.SessionID).
+	return cli.WithGardenProfile(string(protocol.Deref(delegated.ProfileID)), delegated.SessionID).
 		SeedWait(delegated.SeedID, client.SeedWaitOptions{Note: waitNote, In: deadlineBeyondEveryResumeTest, Stay: !closes})
 }
 
@@ -90,7 +90,7 @@ func pluginTenderDelegatedBy(t *testing.T, w *world, capabilities map[string]boo
 
 func waitAndClose(t *testing.T, w *world, cli *client.Client, delegated *protocol.DelegateResult, opts client.SeedWaitOptions) {
 	t.Helper()
-	set, err := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), delegated.SessionID).SeedWait(delegated.SeedID, opts)
+	set, err := cli.WithGardenProfile(string(protocol.Deref(delegated.ProfileID)), delegated.SessionID).SeedWait(delegated.SeedID, opts)
 	if err != nil {
 		t.Fatalf("seed wait %s: %v", delegated.SeedID, err)
 	}
@@ -117,7 +117,7 @@ func endedBy(t *testing.T, cli *client.Client, seed string, cause protocol.SeedW
 
 func plantChildOf(t *testing.T, cli *client.Client, delegated *protocol.DelegateResult, title string) string {
 	t.Helper()
-	planted, err := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), delegated.SessionID).
+	planted, err := cli.WithGardenProfile(string(protocol.Deref(delegated.ProfileID)), delegated.SessionID).
 		SeedPlant(delegated.SessionID, title, "", delegated.SeedID, "")
 	if err != nil {
 		t.Fatalf("plant %q under %s: %v", title, delegated.SeedID, err)
@@ -163,7 +163,7 @@ func TestAStayWaitWhoseTenderClosesResumesItAtTheDeadlineWithTheNote(t *testing.
 	tender := w.Launched(session)
 	tender.Prompted()
 
-	set, err := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), delegated.SessionID).
+	set, err := cli.WithGardenProfile(string(protocol.Deref(delegated.ProfileID)), delegated.SessionID).
 		SeedWait(seed, client.SeedWaitOptions{Note: waitNote, In: "20m", Stay: true})
 	if err != nil {
 		t.Fatalf("seed wait --in 20m --stay: %v", err)
@@ -423,7 +423,7 @@ func TestClearingAWaitEndsItWithoutAWake(t *testing.T) {
 	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
-		asTender := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), delegated.SessionID)
+		asTender := cli.WithGardenProfile(string(protocol.Deref(delegated.ProfileID)), delegated.SessionID)
 		if _, err := asTender.SeedWait(delegated.SeedID, client.SeedWaitOptions{Note: waitNote, In: "20m", Stay: true}); err != nil {
 			t.Fatalf("seed wait --stay: %v", err)
 		}
@@ -565,17 +565,17 @@ func TestWakeNowWakesAClosedTenderEarlyOnceAndCancelEndsAWaitWithoutWaking(t *te
 	waitingAndClosed(t, w, cli, delegated, first)
 
 	profile := protocol.Deref(delegated.ProfileID)
-	if _, err := cli.WithGardenProfile(profile, "").SeedWait(delegated.SeedID, client.SeedWaitOptions{WakeNow: true, In: "1h"}); err == nil {
+	if _, err := cli.WithGardenProfile(string(profile), "").SeedWait(delegated.SeedID, client.SeedWaitOptions{WakeNow: true, In: "1h"}); err == nil {
 		t.Fatal("seed wait --wake-now with --in succeeded; want usage refusal")
 	}
-	if _, err := cli.WithGardenProfile(profile, "").SeedWait(delegated.SeedID, client.SeedWaitOptions{WakeNow: true, Clear: true}); err == nil {
+	if _, err := cli.WithGardenProfile(string(profile), "").SeedWait(delegated.SeedID, client.SeedWaitOptions{WakeNow: true, Clear: true}); err == nil {
 		t.Fatal("seed wait --wake-now with --clear succeeded; want usage refusal")
 	}
-	if _, err := cli.WithGardenProfile(profile, "bystander").SeedWait(delegated.SeedID, client.SeedWaitOptions{WakeNow: true}); err == nil {
+	if _, err := cli.WithGardenProfile(string(profile), "bystander").SeedWait(delegated.SeedID, client.SeedWaitOptions{WakeNow: true}); err == nil {
 		t.Fatal("seed wait --wake-now by an unrelated session succeeded; want standing refusal")
 	}
 
-	woke, err := cli.WithGardenProfile(profile, "").SeedWait(delegated.SeedID, client.SeedWaitOptions{WakeNow: true})
+	woke, err := cli.WithGardenProfile(string(profile), "").SeedWait(delegated.SeedID, client.SeedWaitOptions{WakeNow: true})
 	if err != nil {
 		t.Fatalf("seed wait --wake-now: %v", err)
 	}
@@ -594,7 +594,7 @@ func TestWakeNowWakesAClosedTenderEarlyOnceAndCancelEndsAWaitWithoutWaking(t *te
 	}
 	endedBy(t, cli, delegated.SeedID, protocol.SeedWaitEndCauseWakeNow, true)
 
-	if _, err := cli.WithGardenProfile(profile, "").SeedWait(delegated.SeedID, client.SeedWaitOptions{WakeNow: true}); err == nil {
+	if _, err := cli.WithGardenProfile(string(profile), "").SeedWait(delegated.SeedID, client.SeedWaitOptions{WakeNow: true}); err == nil {
 		t.Fatal("seed wait --wake-now on an ended wait succeeded; want wrong_state refusal")
 	}
 	again := testworld.Request(app, protocol.SeedWaitEndMessage{
@@ -624,7 +624,7 @@ func TestADeadlineTickDoesNotClobberAPendingWakeNowNotice(t *testing.T) {
 		setSetting(t, app, "garden.tender_resume", "off")
 
 		seed := delegated.SeedID
-		asUser := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), "")
+		asUser := cli.WithGardenProfile(string(protocol.Deref(delegated.ProfileID)), "")
 		if woke, err := asUser.SeedWait(seed, client.SeedWaitOptions{WakeNow: true}); err != nil || !woke.Changed {
 			t.Fatalf("wake-now under tender_resume=off = %+v, %v; want changed", woke, err)
 		}
@@ -651,7 +651,7 @@ func TestReplacingAWaitWhoseWakeNoticeIsUnreadLetsTheReplacementDeadlineFire(t *
 		setSetting(t, app, "garden.tender_resume", "off")
 
 		seed := delegated.SeedID
-		asUser := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), "")
+		asUser := cli.WithGardenProfile(string(protocol.Deref(delegated.ProfileID)), "")
 		if woke, err := asUser.SeedWait(seed, client.SeedWaitOptions{WakeNow: true}); err != nil || !woke.Changed {
 			t.Fatalf("wake-now on first wait = %+v, %v", woke, err)
 		}

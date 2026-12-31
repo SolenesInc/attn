@@ -7,9 +7,9 @@ use attn_app::audio::{BuiltInPack, Channel, PlayRequest, SoundSource};
 use attn_protocol::{
     Ask, AsksUpdatedMessage, Desktop, InitialStateMessage, LaunchStep,
     NotificationListResultMessage, NotificationsUpdatedMessage, OutpostInfo, Profile,
-    ProfileActionResultMessage, ProfileArrangementChangedMessage, Session, SessionAttention,
-    SessionLaunch, SessionStateChangedMessage, SessionUnregisteredMessage, SessionsUpdatedMessage,
-    SettingsUpdatedMessage,
+    ProfileActionResultMessage, ProfileArrangementChangedMessage, ProfileID, Session,
+    SessionAttention, SessionLaunch, SessionStateChangedMessage, SessionUnregisteredMessage,
+    SessionsUpdatedMessage, SettingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World, message};
 use rune::{Key, KeyEvent, Mods};
@@ -34,7 +34,7 @@ fn settings_map(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
 
 fn work_profile(current: &str) -> Profile {
     Profile {
-        id: "work".into(),
+        id: ProfileID::new("work"),
         name: "Work".into(),
         current_desktop_id: current.into(),
         ..Profile::default()
@@ -43,7 +43,7 @@ fn work_profile(current: &str) -> Profile {
 
 fn side_profile(current: &str) -> Profile {
     Profile {
-        id: "side".into(),
+        id: ProfileID::new("side"),
         name: "Side".into(),
         current_desktop_id: current.into(),
         ..Profile::default()
@@ -68,12 +68,12 @@ fn initial_state(
 ) -> InitialStateMessage {
     let panes: Vec<_> = sessions
         .iter()
-        .filter(|s| s.profile_id == "work")
+        .filter(|s| s.profile_id.as_str() == "work")
         .enumerate()
         .map(|(i, s)| pane("d1", &format!("p{}", i + 1), s.id.as_str()))
         .collect();
     InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![work_profile("d1"), side_profile("d2")]),
         desktops: Some(vec![desktop("d1", "a", "Work", panes)]),
         sessions: Some(sessions),
@@ -112,7 +112,7 @@ fn emit_sessions(world: &mut World, sessions: Vec<Session>) {
 
 fn emit_asks(world: &mut World, profile_id: &str, asks: Vec<Ask>) {
     world.daemon.emit(AsksUpdatedMessage {
-        profile_id: profile_id.into(),
+        profile_id: ProfileID::new(profile_id),
         asks,
         ..AsksUpdatedMessage::new()
     });
@@ -161,7 +161,7 @@ fn off_by_default_and_startup_reconnect_and_profile_switch_never_play_sounds() {
     delegate.dispatcher_session_id = Some(attn_protocol::SessionID::new("s_owed"));
     delegate.seed_id = Some("s-del".into());
     let mut side_session = session("s_side", "pending_approval");
-    side_session.profile_id = "side".into();
+    side_session.profile_id = ProfileID::new("side");
 
     let daemon = Daemon::scripted().state(initial_state(
         vec![
@@ -222,7 +222,7 @@ fn off_by_default_and_startup_reconnect_and_profile_switch_never_play_sounds() {
     );
 
     let mut other_profile_session = session("s_side_2", "pending_approval");
-    other_profile_session.profile_id = "side".into();
+    other_profile_session.profile_id = ProfileID::new("side");
     emit_session(&mut world, other_profile_session);
     assert!(
         world.take_played_sounds().is_empty(),
@@ -235,7 +235,7 @@ fn off_by_default_and_startup_reconnect_and_profile_switch_never_play_sounds() {
         ..ProfileArrangementChangedMessage::new()
     });
     world.daemon.emit(AsksUpdatedMessage {
-        profile_id: "side".into(),
+        profile_id: ProfileID::new("side"),
         asks: vec![open_ask("a_side_existing", "s_side")],
         ..AsksUpdatedMessage::new()
     });
@@ -252,7 +252,7 @@ fn off_by_default_and_startup_reconnect_and_profile_switch_never_play_sounds() {
     );
 
     world.daemon.emit(AsksUpdatedMessage {
-        profile_id: "side".into(),
+        profile_id: ProfileID::new("side"),
         asks: vec![
             open_ask("a_side_existing", "s_side"),
             open_ask("a_side_new", "s_side"),
@@ -512,7 +512,7 @@ fn a_bots_worker_plays_no_sound() {
         ..session(id, state)
     };
     let mut world = World::start(Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         sessions: Some(vec![
             session("s1", "working"),
             delegate("s_worker", "working", Some("ledger")),
@@ -541,7 +541,7 @@ fn focus_gate_skips_unknown_tracks_popped_out_tiles_and_skips_when_locked() {
     let popped_tree = attn_testkit::tree::row([attn_testkit::tree::pane("p1"), popped]).to_string();
     let d1 = Desktop {
         id: "d1".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: "Work".into(),
         order_key: "a".into(),
         active_pane_id: "p1".into(),
@@ -553,7 +553,7 @@ fn focus_gate_skips_unknown_tracks_popped_out_tiles_and_skips_when_locked() {
     s_del.dispatcher_session_id = Some(attn_protocol::SessionID::new("s1"));
     s_del.seed_id = Some("s-del".into());
     let daemon = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![work_profile("d1")]),
         desktops: Some(vec![d1]),
         sessions: Some(vec![
@@ -863,7 +863,7 @@ fn settings_sounds_wait_for_their_switch_then_edit_controls_and_preview_channels
     )]);
     let current = Arc::new(Mutex::new(initial.clone()));
     let daemon = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![work_profile("d1")]),
         desktops: Some(vec![desktop("d1", "a", "Work", vec![])]),
         settings: Some(initial.clone()),

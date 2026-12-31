@@ -3,8 +3,8 @@ use attn_protocol::{
     ActorView, GardenBed, GardenBedClosedTally, GardenClosedCounts, GardenClosedTally,
     GardenSearchHit, GardenSearchRange, GardenSearchResultMessage, GardenSeedsChangedMessage,
     GardenSeedsPageResultMessage, GardenSeedsUpdatedMessage, InitialStateMessage, PartyView,
-    Profile, Seed, SeedDocument, SeedDocumentGetResultMessage, SeedEdge, SeedHarvestCondition,
-    SeedNote, SeedPlotProgress, Session, SessionStateChangedMessage,
+    Profile, ProfileID, Seed, SeedDocument, SeedDocumentGetResultMessage, SeedEdge,
+    SeedHarvestCondition, SeedNote, SeedPlotProgress, Session, SessionStateChangedMessage,
 };
 use attn_testkit::{Daemon, Node, Request, Target, World, message};
 use rune::{Key, KeyEvent, Mods};
@@ -33,7 +33,7 @@ const PROFILE: &str = "work";
 
 pub(super) fn seed(id: &str, title: &str) -> Seed {
     Seed {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         id: id.into(),
         title: title.into(),
         status: "planted".into(),
@@ -103,16 +103,16 @@ fn session(id: &str, label: &str) -> Session {
         label: label.into(),
         agent: "claude".into(),
         state: attn_protocol::SessionState::Idle,
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         ..Session::default()
     }
 }
 
 pub(super) fn initial(seeds: Vec<Seed>, sessions: Vec<Session>) -> InitialStateMessage {
     InitialStateMessage {
-        selected_profile_id: Some(PROFILE.into()),
+        selected_profile_id: Some(ProfileID::new(PROFILE)),
         profiles: Some(vec![Profile {
-            id: PROFILE.into(),
+            id: ProfileID::new(PROFILE),
             name: "Work".into(),
             ..Profile::default()
         }]),
@@ -487,7 +487,7 @@ pub(super) fn list_all(world: &mut World) {
 /// Sends only the seeds of `garden` that changed.
 fn push_change(world: &mut World, garden: &[Seed], changed: Vec<Seed>) {
     world.daemon.emit(GardenSeedsChangedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         order: garden.iter().map(|s| s.id.clone()).collect(),
         seeds: changed,
         total: garden.len() as i64,
@@ -498,7 +498,7 @@ fn push_change(world: &mut World, garden: &[Seed], changed: Vec<Seed>) {
 
 fn push(world: &mut World, seeds: Vec<Seed>) {
     world.daemon.emit(GardenSeedsUpdatedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         total: seeds.len() as i64,
         seeds,
         ..GardenSeedsUpdatedMessage::new()
@@ -511,7 +511,7 @@ pub(super) fn switch_profile(world: &mut World, id: &str, seeds: Vec<Seed>) {
         .daemon
         .emit(attn_protocol::ProfileArrangementChangedMessage {
             profile: Profile {
-                id: id.into(),
+                id: ProfileID::new(id),
                 name: id.into(),
                 current_desktop_id: format!("d-{id}"),
                 revision: 1,
@@ -520,7 +520,7 @@ pub(super) fn switch_profile(world: &mut World, id: &str, seeds: Vec<Seed>) {
             desktops: vec![attn_protocol::Desktop {
                 id: format!("d-{id}"),
                 name: id.into(),
-                profile_id: id.into(),
+                profile_id: ProfileID::new(id),
                 order_key: "k1".into(),
                 ..attn_protocol::Desktop::default()
             }],
@@ -528,7 +528,7 @@ pub(super) fn switch_profile(world: &mut World, id: &str, seeds: Vec<Seed>) {
         });
     let total = seeds.len() as i64;
     world.daemon.emit(GardenSeedsUpdatedMessage {
-        profile_id: id.into(),
+        profile_id: ProfileID::new(id),
         seeds,
         total,
         ..GardenSeedsUpdatedMessage::new()
@@ -739,9 +739,9 @@ fn deep() -> Vec<Seed> {
 fn replaces_the_garden_on_a_profile_change_and_ignores_late_pushes_from_the_old_profile() {
     let mut world = open_garden(vec![seed("s-alpha1", "Default work")]);
     let side = |seeds: Vec<Seed>| InitialStateMessage {
-        selected_profile_id: Some("side".into()),
+        selected_profile_id: Some(ProfileID::new("side")),
         profiles: Some(vec![Profile {
-            id: "side".into(),
+            id: ProfileID::new("side"),
             name: "Side".into(),
             ..Profile::default()
         }]),
@@ -750,7 +750,7 @@ fn replaces_the_garden_on_a_profile_change_and_ignores_late_pushes_from_the_old_
         ..initial(Vec::new(), Vec::new())
     };
     let beta = with(seed("s-beta11", "Side work"), |s| {
-        s.profile_id = "side".into()
+        s.profile_id = ProfileID::new("side")
     });
     world.daemon.answer_hello_with(side(vec![beta.clone()]));
 
@@ -758,13 +758,13 @@ fn replaces_the_garden_on_a_profile_change_and_ignores_late_pushes_from_the_old_
     assert_eq!(rows(&world), ["Side work"]);
 
     world.daemon.emit(GardenSeedsUpdatedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         seeds: vec![seed("s-alpha1", "Default work")],
         total: 1,
         ..GardenSeedsUpdatedMessage::new()
     });
     world.daemon.emit(GardenSeedsChangedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         order: vec!["s-alpha1".into()],
         seeds: vec![seed("s-alpha1", "Default work")],
         total: 1,
@@ -774,7 +774,7 @@ fn replaces_the_garden_on_a_profile_change_and_ignores_late_pushes_from_the_old_
     assert_eq!(rows(&world), ["Side work"]);
 
     world.daemon.emit(GardenSeedsUpdatedMessage {
-        profile_id: "side".into(),
+        profile_id: ProfileID::new("side"),
         seeds: Vec::new(),
         total: 0,
         ..GardenSeedsUpdatedMessage::new()
@@ -791,7 +791,7 @@ fn applies_a_change_onto_the_garden_it_holds_in_the_order_the_daemon_sends() {
     let mut world = open_garden(vec![newer.clone(), older.clone()]);
 
     world.daemon.emit(GardenSeedsChangedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         order: vec!["s-ccc333".into(), newer.id.clone(), older.id.clone()],
         seeds: vec![
             seed("s-ccc333", "just planted"),
@@ -807,7 +807,7 @@ fn applies_a_change_onto_the_garden_it_holds_in_the_order_the_daemon_sends() {
     );
 
     world.daemon.emit(GardenSeedsChangedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         order: vec!["s-ccc333".into(), older.id.clone()],
         seeds: vec![],
         total: 2,
@@ -828,7 +828,7 @@ fn one_changed_seed_rebuilds_only_its_row() {
     let before = attn_app::garden::rows_built();
 
     world.daemon.emit(GardenSeedsChangedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         order: seeds.iter().map(|s| s.id.clone()).collect(),
         seeds: vec![with(seeds[3].clone(), |s| s.status = "growing".into())],
         total: 20,
@@ -905,7 +905,7 @@ fn shows_exact_closed_counts_without_a_cap_banner_and_pages_older_closed_seeds()
     });
 
     world.daemon.emit(GardenSeedsUpdatedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         seeds: vec![seed("s-bbb222", "the newest one")],
         total: 1421,
         closed_counts: Some(GardenClosedCounts {

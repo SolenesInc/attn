@@ -11,8 +11,8 @@ use attn_garden::inbox::{ATTEMPT_DELAY, MAX_ATTEMPTS, QUICK_CAPTURE, Receipt, du
 use attn_harness::harness::Voice;
 use attn_protocol::go_values::CREW_KEY_REF_PREFIX;
 use attn_protocol::{
-    InboxRingOutcome, InboxRingRecord, InboxRingSettleMessage, QuickCaptureUnreadMessage, Session,
-    SessionID,
+    InboxRingOutcome, InboxRingRecord, InboxRingSettleMessage, ProfileID,
+    QuickCaptureUnreadMessage, Session, SessionID,
 };
 use attn_rt::bus::Event;
 use attn_rt::receive::PartError;
@@ -897,7 +897,9 @@ impl Daemon {
         };
         let addresses = rung.addresses.clone();
         let profile = &rung.holder.profile_id;
-        let mut paste = self.inbox_paste(addresses, profile, taking).await?;
+        let mut paste = self
+            .inbox_paste(addresses, profile.as_str(), taking)
+            .await?;
         if paste.text.is_empty() {
             if !paste.lapsed_turns.is_empty() {
                 self.store.drop_peer_turn(paste.lapsed_turns, "").await?;
@@ -1039,7 +1041,7 @@ impl Daemon {
         let seeds = record.authorized_seeds.unwrap_or_default();
         let facts = move |read_at: &str| {
             let payload = ReadPayload {
-                profile_id: &profile_id,
+                profile_id: profile_id.as_str(),
                 read_at,
             };
             let captures = captures
@@ -1246,7 +1248,7 @@ impl Daemon {
         }
         let subject = Address::session(session.as_str()).to_string();
         let fact = InboxRingReturned {
-            profile_id: ring.profile_id,
+            profile_id: ring.profile_id.into_inner(),
             captures: ring.captures.unwrap_or_default(),
             authorized_seeds: ring.authorized_seeds.unwrap_or_default(),
         };
@@ -1309,7 +1311,7 @@ impl Daemon {
                 Ok(record) if record.read_at.is_some() => {}
                 Ok(_) => {
                     let unread = QuickCaptureUnreadMessage {
-                        profile_id: returned.profile_id.clone(),
+                        profile_id: ProfileID::new(&returned.profile_id),
                         capture_id: id,
                         ..QuickCaptureUnreadMessage::default()
                     };

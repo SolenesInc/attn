@@ -80,7 +80,7 @@ func TestAgentReloadAllIncludesChiefAndCrewButOnlyInTheirProfile(t *testing.T) {
 		crew := string(startCrew(t, cli, "trellis", "").SessionID)
 		w.Spawn(app, shellHarness, w.Path("shell"))
 		profile := createProfile(app, "Other profile")
-		foreignApp := w.AppOn(profile.ID)
+		foreignApp := w.AppOn(string(profile.ID))
 		foreign := w.Spawn(foreignApp, fakeagent.Claude, w.Path("foreign"), withIDPrefix("shared-"))
 		refused, err := cli.AgentReload([]string{foreign}, protocol.SessionID(chief), false)
 		if err != nil || len(refused.Outcomes) != 1 || refused.Outcomes[0].Success {

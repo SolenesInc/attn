@@ -2,8 +2,8 @@ use std::time::Duration;
 
 use attn_app::Action;
 use attn_protocol::{
-    AsksUpdatedMessage, BotsUpdatedMessage, Desktop, InitialStateMessage, Profile, Session,
-    SessionDelegationRole, SessionStateChangedMessage,
+    AsksUpdatedMessage, BotsUpdatedMessage, Desktop, InitialStateMessage, Profile, ProfileID,
+    Session, SessionDelegationRole, SessionStateChangedMessage,
 };
 use attn_testkit::tree::{below, pane as leaf, row};
 use attn_testkit::{Daemon, Target, World};
@@ -45,7 +45,7 @@ fn bots_and_agents_in(tree: Value) -> World {
     sessions.push(session("scout", "working"));
     let desktop = Desktop {
         id: "work/desktop_1".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: "Work".into(),
         shortcut_slot: Some(1),
         order_key: "1".into(),
@@ -58,9 +58,9 @@ fn bots_and_agents_in(tree: Value) -> World {
         ..Desktop::default()
     };
     let initial = InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: "work/desktop_1".into(),
             ..Profile::default()
@@ -105,13 +105,13 @@ fn bring_messages_and_a_question(world: &mut World) {
     bots[1].unread = Some(2);
     bots[3].unread = Some(1);
     world.daemon.emit(BotsUpdatedMessage {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         bots,
         ..BotsUpdatedMessage::new()
     });
     let asks = vec![ask("a-1", "juno", "Friday?", 1, cache_store().parts)];
     world.daemon.emit(AsksUpdatedMessage {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         asks,
         ..AsksUpdatedMessage::new()
     });

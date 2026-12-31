@@ -91,7 +91,7 @@ func TestHomeGatewayListsAChiefBetweenSessionsAndKeepsTheOtherProfilesCrewOut(t 
 	chiefMember := profileChief(t, w)
 	work := createProfile(app, "Work")
 
-	workPhone := connectPhone(t, w, "work-phone", work.ID)
+	workPhone := connectPhone(t, w, "work-phone", string(work.ID))
 	workPhone.hello(homegateway.APIVersion)
 	workFrame := workPhone.sessionsFrameUntil(func(homegateway.HomeGatewaySessions) bool { return true })
 	for _, member := range workFrame.CrewBetweenSessions {

@@ -42,7 +42,7 @@ impl Daemon {
         }
         match self.store.session_profile_id(session).await {
             Ok(profile) => {
-                let chief = self.chief_of_profile(&profile).await;
+                let chief = self.chief_of_profile(profile.as_str()).await;
                 chief.is_some_and(|chief| chief.as_str() == session)
             }
             Err(_) => false,

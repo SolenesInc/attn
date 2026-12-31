@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use attn_protocol::go_values::CLIENT_KIND_NATIVE_APP;
 use attn_protocol::{
-    ClientHelloMessage, PROTOCOL_VERSION, Session, SessionPlacement, SpawnResultMessage,
+    ClientHelloMessage, PROTOCOL_VERSION, ProfileID, Session, SessionPlacement, SpawnResultMessage,
     SpawnSessionMessage,
 };
 use attn_test_programs::write_program;
@@ -490,7 +490,7 @@ impl World {
             app_version: Some("0.0.0-testworld".into()),
             app_channel: Some("source".into()),
             app_pid: Some(std::process::id().into()),
-            profile_id: profile,
+            profile_id: profile.map(ProfileID::new),
             ..ClientHelloMessage::new()
         }
     }
@@ -524,7 +524,7 @@ impl World {
             id: attn_protocol::SessionID::new(Uuid::new_v4().to_string()),
             agent: harness.into(),
             cwd: cwd.to_str().unwrap().into(),
-            profile_id: app.selected_profile(),
+            profile_id: ProfileID::new(app.selected_profile()),
             placement: Some(SessionPlacement::default()),
             cols: 100,
             rows: 30,
@@ -570,7 +570,12 @@ impl World {
         let mut sessions = self.client().query().into_iter();
         let profile = sessions.find(|listed| listed.id.as_str() == session);
         let profile = profile.map(|listed: Session| listed.profile_id);
-        let app = self.connect(profile.filter(|profile| !profile.is_empty()), None);
+        let app = self.connect(
+            profile
+                .filter(|profile| !profile.is_empty())
+                .map(ProfileID::into_inner),
+            None,
+        );
         let terminal = app.terminal(session);
         app.close();
         self.clock.hold_until_app_dropped(self.pid(), &app.address);

@@ -129,7 +129,7 @@ func (d *outpostDesk) push(module string, files map[string]string) {
 	mark := len(d.app.Log())
 	writeModuleFiles(d.t, d.folder, files)
 	d.attn("module", "install", d.folder)
-	d.profile = awaitModuleSource(d.app, mark, module, 1).ProfileID
+	d.profile = string(awaitModuleSource(d.app, mark, module, 1).ProfileID)
 }
 
 // newOutpostDesk pushes the module desk, whose program is deskWorker.
@@ -713,7 +713,7 @@ done
 	if err := json.Unmarshal([]byte(planted.Stdout), &seed); err != nil {
 		t.Fatalf("unmarshal planted seed %q: %v", planted.Stdout, err)
 	}
-	d.attn("seed", "plant", "Other profile lantern seed", "--profile", secondProfile, "--json")
+	d.attn("seed", "plant", "Other profile lantern seed", "--profile", string(secondProfile), "--json")
 	d.attn("module", "start", "reader", "worker", "--profile", d.profile)
 
 	ran := d.run("read-garden", nil)()

@@ -1,4 +1,5 @@
 use super::*;
+use attn_protocol::ProfileID;
 
 const PATH: &str = "writing-inbox/launch-post.md";
 const NOTE: &str = "# Launch post\n\nWe ship the new launcher next week.\n";
@@ -69,21 +70,21 @@ fn with_sessions(world: &mut World) {
                 id: attn_protocol::SessionID::new("s-a"),
                 label: "Agent a".into(),
                 directory: "/work/a".into(),
-                profile_id: "work".into(),
+                profile_id: ProfileID::new("work"),
                 ..Session::default()
             },
             Session {
                 id: attn_protocol::SessionID::new("s-b"),
                 label: "Agent b".into(),
                 directory: "/work/b".into(),
-                profile_id: "work".into(),
+                profile_id: ProfileID::new("work"),
                 ..Session::default()
             },
             Session {
                 id: attn_protocol::SessionID::new("s-other-profile"),
                 label: "Other profile".into(),
                 directory: "/work/other".into(),
-                profile_id: "personal".into(),
+                profile_id: ProfileID::new("personal"),
                 ..Session::default()
             },
         ]),

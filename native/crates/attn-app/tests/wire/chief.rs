@@ -10,7 +10,8 @@ use attn_app::Action;
 use attn_protocol::{
     CrewCloseResultMessage, CrewMember, CrewSetResultMessage, CrewStartResultMessage,
     CrewUpdatedMessage, HarnessModelsResultMessage, InitialStateMessage,
-    ProfileArrangementChangedMessage, Session, SessionsUpdatedMessage, SettingsUpdatedMessage,
+    ProfileArrangementChangedMessage, ProfileID, Session, SessionsUpdatedMessage,
+    SettingsUpdatedMessage,
 };
 use attn_testkit::{Answer, Daemon, Request, Target, World, message};
 use rune::{Key, KeyEvent, Mods};
@@ -30,7 +31,7 @@ fn chief(configured: bool) -> CrewMember {
         id: "chief-key".into(),
         name: "Captain".into(),
         chief: Some(true),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         revision: 1,
         resolved_agent: "claude".into(),
         agent: configured.then(|| "claude".into()),
@@ -846,7 +847,7 @@ fn held_since_taken(world: &mut World, key: &str) {
 
 fn profile(id: &str, desktop: &str) -> attn_protocol::Profile {
     attn_protocol::Profile {
-        id: id.into(),
+        id: ProfileID::new(id),
         name: id.into(),
         current_desktop_id: desktop.into(),
         ..attn_protocol::Profile::default()
@@ -855,7 +856,7 @@ fn profile(id: &str, desktop: &str) -> attn_protocol::Profile {
 
 fn arrange(world: &mut World, id: &str, desktop_id: &str) {
     let mut d = desktop(desktop_id, "a", "", Vec::new());
-    d.profile_id = id.into();
+    d.profile_id = ProfileID::new(id);
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: profile(id, desktop_id),
         desktops: vec![d],

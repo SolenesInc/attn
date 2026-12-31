@@ -126,7 +126,7 @@ result  = "string"
 func TestEveryTileCommandReadsATileOfAnotherProfileAsNotFound(t *testing.T) {
 	m, _ := newTilesWorld(t)
 	other := createProfile(m.app, "Other")
-	theirs := m.AppOn(other.ID)
+	theirs := m.AppOn(string(other.ID))
 	dockTile(t, theirs, theirs.Initial.Desktops[0], "tile-theirs", "machines", "")
 	for name, args := range map[string]any{
 		"tile show":        command.TileShowArgs{Tile: "tile-theirs"},
@@ -144,7 +144,7 @@ func TestEveryTileCommandReadsATileOfAnotherProfileAsNotFound(t *testing.T) {
 	if _, listed := listedTiles(t, m.cli)["tile-theirs"]; listed {
 		t.Error("tile ls lists a tile of another profile")
 	}
-	kept := m.AppOn(other.ID).Initial.Desktops[0]
+	kept := m.AppOn(string(other.ID)).Initial.Desktops[0]
 	if _, stays := desktopTree(t, kept).tiles()["tile-theirs"]; !stays {
 		t.Errorf("the other profile's desktop holds %v, want its tile still there", desktopTree(t, kept).tiles())
 	}

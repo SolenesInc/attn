@@ -24,7 +24,7 @@ pub(super) struct Suggestions {
 fn starred(state: &State) -> Vec<Starred> {
     let selected = &state.facts.profiles.selected;
     let pinned = (state.facts.desktops.iter())
-        .filter(|desktop| desktop.profile_id == *selected)
+        .filter(|desktop| desktop.profile_id.as_str() == *selected)
         .flat_map(|desktop| desktop.leaves())
         .flat_map(|leaf| match &leaf.kind {
             LeafKind::Tile { kind, tabs, .. } if kind == super::KIND => tabs.clone(),

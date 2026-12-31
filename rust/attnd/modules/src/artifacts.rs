@@ -19,7 +19,7 @@ use attn_network::answers::{HttpBody, answer};
 use attn_network::artifactsnap;
 use attn_protocol::{
     ArtifactListResult, ArtifactPublishResult, ArtifactShowResult, ArtifactSummary,
-    ArtifactVersionSummary, ArtifactWithdrawResult,
+    ArtifactVersionSummary, ArtifactWithdrawResult, ProfileID,
 };
 use attn_rt::bus::{Event, Filter};
 use attn_rt::files::Fs;
@@ -381,10 +381,10 @@ impl Daemon {
         })
     }
 
-    async fn artifact_profile(&self, caller: &Caller) -> Result<String, String> {
+    async fn artifact_profile(&self, caller: &Caller) -> Result<ProfileID, String> {
         match caller.profile.as_str() {
             "" => self.caller_profile(&caller.session).await,
-            profile => Ok(profile.into()),
+            profile => Ok(ProfileID::new(profile)),
         }
     }
 
@@ -400,7 +400,12 @@ impl Daemon {
         let Ok(profile) = self.artifact_profile(caller).await else {
             return Err(no_artifact_named(named));
         };
-        match self.store.for_profile(&profile).artifact(named).await {
+        match self
+            .store
+            .for_profile(profile.as_str())
+            .artifact(named)
+            .await
+        {
             Err(err) if err.is(Kind::ArtifactNotFound) => Err(no_artifact_named(named)),
             Ok(artifact) if artifact.withdrawn_at.is_some() => Err(no_artifact_named(named)),
             found => Ok(found?),
@@ -414,7 +419,11 @@ impl Daemon {
         _: ArtifactListArgs,
     ) -> Result<Then, HandlerError> {
         let profile = self.artifact_profile(&caller).await?;
-        let artifacts = self.store.for_profile(&profile).live_artifacts().await?;
+        let artifacts = self
+            .store
+            .for_profile(profile.as_str())
+            .live_artifacts()
+            .await?;
         Then::answer(&ArtifactListResult {
             artifacts: artifacts.iter().map(artifact_summary).collect(),
         })

@@ -338,7 +338,15 @@ impl Daemon {
             let kind = self.kind_of(id).await;
             let (agent, profile) = (&session.agent, &session.profile_id);
             let looked = self
-                .placed_conversation_readiness(id, host, agent, kind, profile, &resumed, false)
+                .placed_conversation_readiness(
+                    id,
+                    host,
+                    agent,
+                    kind,
+                    profile.as_str(),
+                    &resumed,
+                    false,
+                )
                 .await;
             match looked {
                 Ok(found) if found.known => return true,

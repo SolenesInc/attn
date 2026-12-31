@@ -417,7 +417,7 @@ impl Daemon {
         let all = self.store.list_profiles(true).await;
         let all = all.map_err(|err| err.to_string())?.into_iter();
         let deleted = all.filter(|profile| !profile.deleted_at.is_empty());
-        Ok(deleted.map(|profile| profile.id).collect())
+        Ok(deleted.map(|profile| profile.id.into_inner()).collect())
     }
 
     async fn serve_forget_files(&self, conn: &Conn, incoming: NewChannel) {

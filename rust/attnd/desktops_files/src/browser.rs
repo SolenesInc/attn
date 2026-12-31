@@ -193,7 +193,7 @@ impl Daemon {
             false => {
                 let named = ProfileRef::new(&caller.profile);
                 let asked = self.resolve_garden_profile(&caller.session, &named, "");
-                asked.await?.id
+                asked.await?.id.into_inner()
             }
         };
         let locating = self.current_agent_in_profile(&caller.session, &profile);
@@ -222,17 +222,17 @@ impl Daemon {
             return Ok(None);
         }
         let profile = self.tiles_profile(caller).await?;
-        let tile = self.named_tile(&profile.id, name).await?;
+        let tile = self.named_tile(profile.id.as_str(), name).await?;
         if tile.kind != TILE_KIND_BROWSER {
             let reason = format!("{} is a {} tile, not a browser", tile.name, tile.kind);
             return Err(refuse(CODE_NOT_A_BROWSER, reason).into());
         }
-        let store = self.store.for_profile(&profile.id);
+        let store = self.store.for_profile(profile.id.as_str());
         let desktop = store.get_desktop(&tile.desktop_id).await?;
         Ok(Some(BrowserTarget {
             tile_id: tile.tile_id,
             location: AgentLocation {
-                profile: profile.id,
+                profile: profile.id.into_inner(),
                 desktop: desktop.id.clone(),
                 ..AgentLocation::default()
             },

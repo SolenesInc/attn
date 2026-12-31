@@ -377,7 +377,7 @@ fn profile_names(state: &State) -> Vec<(String, String)> {
         .profiles
         .all
         .iter()
-        .map(|p| (p.id.clone(), p.name.clone()))
+        .map(|p| (p.id.as_str().to_owned(), p.name.clone()))
         .collect()
 }
 

@@ -4,7 +4,7 @@ use attn_client::{Connection, Slices};
 use attn_protocol::{
     PhoneLink, PhoneLinkState, PhonePairBeginMessage, PhonePairCancelMessage, PhonePairing,
     PhonePairingCode, PhonePairingPushPrefsSetMessage, PhonePairingRevokeMessage, PhonePushLevel,
-    PhonesGetMessage, Profile,
+    PhonesGetMessage, Profile, ProfileID,
 };
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Notice, SettingGroup, SettingItem, Stack, Status};
@@ -128,7 +128,11 @@ pub(super) fn poll(state: &mut State, tx: &mut Tx) {
         .phones
         .as_ref()
         .iter()
-        .flat_map(|p| p.pairing_codes.iter().map(|c| c.profile_id.clone()))
+        .flat_map(|p| {
+            p.pairing_codes
+                .iter()
+                .map(|c| c.profile_id.as_str().to_owned())
+        })
         .collect();
     for profile in profiles {
         cancel_quietly(state, profile, tx);
@@ -138,7 +142,7 @@ pub(super) fn poll(state: &mut State, tx: &mut Tx) {
 fn cancel_quietly(state: &mut State, profile_id: String, tx: &mut Tx) {
     state.ask(
         |request_id| PhonePairCancelMessage {
-            profile_id,
+            profile_id: ProfileID::new(profile_id),
             request_id,
             ..PhonePairCancelMessage::new()
         },
@@ -183,7 +187,7 @@ fn pair(state: &mut State, profile_id: &str, tx: &mut Tx) {
     let cause = Cause::here(tx);
     state.ask(
         |request_id| PhonePairBeginMessage {
-            profile_id: profile,
+            profile_id: ProfileID::new(profile),
             request_id,
             ..PhonePairBeginMessage::new()
         },
@@ -202,7 +206,7 @@ fn cancel(state: &mut State, profile_id: &str, tx: &mut Tx) {
     let cause = Cause::here(tx);
     state.ask(
         |request_id| PhonePairCancelMessage {
-            profile_id: profile,
+            profile_id: ProfileID::new(profile),
             request_id,
             ..PhonePairCancelMessage::new()
         },
@@ -229,7 +233,7 @@ fn revoke(state: &mut State, device_id: &str, profile_id: &str, tx: &mut Tx) {
     state.ask(
         |request_id| PhonePairingRevokeMessage {
             device_id: device,
-            profile_id: profile,
+            profile_id: ProfileID::new(profile),
             request_id,
             ..PhonePairingRevokeMessage::new()
         },
@@ -298,7 +302,7 @@ fn set_push_prefs(
     state.ask(
         |request_id| PhonePairingPushPrefsSetMessage {
             device_id: device,
-            profile_id: profile,
+            profile_id: ProfileID::new(profile),
             default_level,
             paused,
             request_id,
@@ -353,7 +357,14 @@ fn paired_phone(pairing: &PhonePairing, now_ms: i64, t: &Tokens) -> SettingItem 
             .chosen(is_chosen)
             .on_press(move |state: &mut State, tx: &mut Tx| {
                 if !is_chosen {
-                    set_push_prefs(state, &device, &profile, Some(value.clone()), None, tx);
+                    set_push_prefs(
+                        state,
+                        &device,
+                        profile.as_str(),
+                        Some(value.clone()),
+                        None,
+                        tx,
+                    );
                 }
             })
     }))
@@ -366,7 +377,7 @@ fn paired_phone(pairing: &PhonePairing, now_ms: i64, t: &Tokens) -> SettingItem 
             set_push_prefs(
                 state,
                 &pause_device,
-                &pause_profile,
+                pause_profile.as_str(),
                 None,
                 Some(!paused),
                 tx,
@@ -378,7 +389,9 @@ fn paired_phone(pairing: &PhonePairing, now_ms: i64, t: &Tokens) -> SettingItem 
     let (device, profile) = (pairing.device_id.clone(), pairing.profile_id.clone());
     let revoke_button: El = Button::new("Revoke")
         .size(Size::Compact)
-        .on_press(move |state: &mut State, tx: &mut Tx| revoke(state, &device, &profile, tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| {
+            revoke(state, &device, profile.as_str(), tx)
+        })
         .build(t)
         .key(format!("{key}.revoke"))
         .into();
@@ -428,7 +441,9 @@ fn pairing_code(state: &State, code: &PhonePairingCode, profile: &Profile, t: &T
             .child(
                 El::from(
                     Button::new("Cancel")
-                        .on_press(move |state: &mut State, tx: &mut Tx| cancel(state, &id, tx))
+                        .on_press(move |state: &mut State, tx: &mut Tx| {
+                            cancel(state, id.as_str(), tx)
+                        })
                         .build(t)
                         .key(format!("{key}.cancel")),
                 )
@@ -452,7 +467,7 @@ fn profile_block(
         .iter()
         .filter(|p| p.profile_id == profile.id)
         .collect();
-    let error = state.window.settings.phones.errors.get(&profile.id);
+    let error = state.window.settings.phones.errors.get(profile.id.as_str());
     let id = profile.id.clone();
     let pair_button = Button::new(if code.is_some() {
         "Show a new pairing code"
@@ -461,7 +476,7 @@ fn profile_block(
     })
     .size(Size::Compact)
     .disabled(phones.link.state == PhoneLinkState::Off)
-    .on_press(move |state: &mut State, tx: &mut Tx| pair(state, &id, tx))
+    .on_press(move |state: &mut State, tx: &mut Tx| pair(state, id.as_str(), tx))
     .build(t)
     .key(format!("settings.phones.{}.pair", profile.id));
     let mut group = SettingGroup::new(
@@ -523,9 +538,9 @@ fn notifications_block(state: &State, t: &Tokens) -> Block {
         .profiles
         .all
         .iter()
-        .find(|profile| profile.id == state.facts.profiles.selected)
+        .find(|profile| profile.id.as_str() == state.facts.profiles.selected)
     {
-        group = group.rows(super::phone_rules::rows(state, &profile.id, t));
+        group = group.rows(super::phone_rules::rows(state, profile.id.as_str(), t));
     }
     let title = "Hold notifications while I'm at the computer";
     group
@@ -564,7 +579,7 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
             .profiles
             .all
             .iter()
-            .filter(|profile| profile.id == state.facts.profiles.selected)
+            .filter(|profile| profile.id.as_str() == state.facts.profiles.selected)
             .map(|profile| profile_block(state, phones, profile, t)),
     );
     shown.push(notifications_block(state, t));

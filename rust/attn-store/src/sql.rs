@@ -1,6 +1,6 @@
 use std::ops::ControlFlow;
 
-use attn_protocol::{SessionID, TerminalID};
+use attn_protocol::{ProfileID, SessionID, TerminalID};
 use attn_rt::db::scan;
 use rusqlite::types::{FromSql, ValueRef};
 use rusqlite::{Connection, Params, Result};
@@ -16,6 +16,12 @@ impl WireScalar for TerminalID {
 }
 
 impl WireScalar for SessionID {
+    fn from_sql_text(value: String) -> Self {
+        Self::new(value)
+    }
+}
+
+impl WireScalar for ProfileID {
     fn from_sql_text(value: String) -> Self {
         Self::new(value)
     }

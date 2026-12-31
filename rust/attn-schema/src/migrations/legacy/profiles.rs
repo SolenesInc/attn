@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use attn_garden::layouttree;
 use attn_garden::profiles::{self, Desktop, Pane};
+use attn_protocol::ProfileID;
 use attn_rt::golang;
 use rusqlite::{Connection, Row, params};
 use uuid::Uuid;
@@ -58,7 +59,7 @@ fn scan_desktop_row(row: DesktopRow) -> Result<Desktop> {
         .unwrap_or_default();
     Ok(Desktop {
         shortcut_slot: profiles::desktop_slot(&id),
-        profile_id: profile_id.into_string(),
+        profile_id: ProfileID::new(profile_id.into_string()),
         name: name.into_string(),
         order_key: order_key.into_string(),
         active_pane_id: active.into_string(),
@@ -187,7 +188,7 @@ fn check_pane_session(
             "session {session_id} belongs to profile {}, desktop {} belongs to profile {}; a layout write cannot change membership",
             go_json::quote_bytes(&profile_id.0),
             desktop.id,
-            golang::quote(&desktop.profile_id)
+            golang::quote(desktop.profile_id.as_str())
         )));
     }
     Ok(true)

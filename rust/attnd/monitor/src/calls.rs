@@ -253,7 +253,7 @@ impl Daemon {
         }
         let request = ClassifyRequest {
             session: session.id,
-            profile: session.profile_id,
+            profile: session.profile_id.into_inner(),
             agent: session.agent,
             directory: session.directory,
             text: text.into(),

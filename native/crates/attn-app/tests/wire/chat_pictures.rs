@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use attn_protocol::{
     AttachmentPutResult, AttachmentResult, AttachmentResultMessage, Desktop, DesktopPane, Profile,
-    ProfileArrangementChangedMessage, Session, TileRequestMessage,
+    ProfileArrangementChangedMessage, ProfileID, Session, TileRequestMessage,
 };
 use attn_testkit::tree::{below, pane, tile};
 use attn_testkit::{Answer, Daemon, Request, Target, World, message};
@@ -33,7 +33,7 @@ pub(super) fn png(width: u32, height: u32) -> Vec<u8> {
 fn answered(request: &Request, result: AttachmentResult) -> Value {
     message(AttachmentResultMessage {
         request_id: request["request_id"].as_str().unwrap().into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         success: true,
         result: Some(result),
         ..AttachmentResultMessage::new()
@@ -308,14 +308,14 @@ fn switch_profile(world: &mut World, profile: &str, (pane_id, session): (&str, &
     let desktop = format!("{profile}/desktop_1");
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: profile.into(),
+            id: ProfileID::new(profile),
             name: profile.into(),
             current_desktop_id: desktop.clone(),
             ..Profile::default()
         },
         desktops: vec![Desktop {
             id: desktop.clone(),
-            profile_id: profile.into(),
+            profile_id: ProfileID::new(profile),
             order_key: "1".into(),
             tree_json: pane(pane_id).to_string(),
             active_pane_id: pane_id.into(),
@@ -344,11 +344,11 @@ fn a_stash_stays_in_the_profile_it_was_made_in() {
     let mut world = start_with(daemon, chat_session(None), |mut state| {
         state.sessions.as_mut().unwrap().push(Session {
             id: attn_protocol::SessionID::new(OTHER_SESSION),
-            profile_id: "home".into(),
+            profile_id: ProfileID::new("home"),
             ..chat_session(None)
         });
         state.profiles.as_mut().unwrap().push(Profile {
-            id: "home".into(),
+            id: ProfileID::new("home"),
             name: "home".into(),
             ..Profile::default()
         });
@@ -434,7 +434,7 @@ fn a_picture_a_stop_gave_back_stashes_once_it_is_read_from_the_home_and_stays_wh
     );
     emit(&mut world, 1, true, timeline(Value::Array(after), idle()));
     world.daemon.emit(attn_protocol::DraftUpdatedMessage {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         draft: attn_protocol::Draft {
             owner: attn_protocol::DraftOwner {
                 kind: attn_protocol::DraftKind::Chat,
@@ -608,7 +608,7 @@ fn a_picture_comes_back_to_the_composer_when_its_message_is_refused_or_a_stop_ta
     );
     emit(&mut world, 1, true, timeline(Value::Array(after), idle()));
     world.daemon.emit(attn_protocol::DraftUpdatedMessage {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         draft: attn_protocol::Draft {
             owner: attn_protocol::DraftOwner {
                 kind: attn_protocol::DraftKind::Chat,
@@ -754,7 +754,7 @@ fn a_failed_run_places_uploading_picture_behind_daemon_returned_words_when_draft
     assert!(attached(&world).is_empty());
 
     world.daemon.emit(attn_protocol::DraftUpdatedMessage {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         draft: attn_protocol::Draft {
             owner: attn_protocol::DraftOwner {
                 kind: attn_protocol::DraftKind::Chat,

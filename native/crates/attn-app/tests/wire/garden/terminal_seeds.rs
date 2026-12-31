@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use attn_protocol::{
     Desktop, DesktopPane, GardenSeedsUpdatedMessage, OutpostInfo, PartyView,
-    ProfileArrangementChangedMessage,
+    ProfileArrangementChangedMessage, ProfileID,
 };
 use attn_term::{FONT_SIZE, Metrics};
 use attn_testkit::{Request, Target, World, message, tree};
@@ -40,7 +40,7 @@ fn agent_pane(pane: &str, session: &str) -> DesktopPane {
 fn desktop(tree_json: String) -> Desktop {
     Desktop {
         id: DESKTOP.into(),
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         name: "Desktop 1".into(),
         shortcut_slot: Some(1),
         order_key: "1".into(),
@@ -59,7 +59,7 @@ fn start(seeds: Vec<Seed>, others: Vec<Session>, outposts: Vec<OutpostInfo>) -> 
     sessions.extend(others);
     let daemon = Daemon::scripted().state(InitialStateMessage {
         profiles: Some(vec![Profile {
-            id: PROFILE.into(),
+            id: ProfileID::new(PROFILE),
             name: "Work".into(),
             current_desktop_id: DESKTOP.into(),
             ..Profile::default()
@@ -184,7 +184,7 @@ fn marks_the_seed_ids_the_garden_knows_as_whole_words_on_every_row_a_wrapped_one
     );
 
     world.daemon.emit(message(GardenSeedsUpdatedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         seeds: vec![navigable(), seed(OTHER, "Another seed")],
         total: 2,
         ..GardenSeedsUpdatedMessage::new()
@@ -280,7 +280,7 @@ fn a_profile_switch_stops_marking_the_seed_ids_of_the_profile_left_behind() {
     assert!(card(&world).is_some());
 
     let side = Profile {
-        id: "side".into(),
+        id: ProfileID::new("side"),
         name: "Side".into(),
         current_desktop_id: "side/desktop_1".into(),
         ..Profile::default()
@@ -290,7 +290,7 @@ fn a_profile_switch_stops_marking_the_seed_ids_of_the_profile_left_behind() {
         .emit(message(attn_protocol::ProfilesChangedMessage {
             profiles: vec![
                 Profile {
-                    id: PROFILE.into(),
+                    id: ProfileID::new(PROFILE),
                     name: "Work".into(),
                     ..Profile::default()
                 },
@@ -302,7 +302,7 @@ fn a_profile_switch_stops_marking_the_seed_ids_of_the_profile_left_behind() {
         profile: side,
         desktops: vec![Desktop {
             id: "side/desktop_1".into(),
-            profile_id: "side".into(),
+            profile_id: ProfileID::new("side"),
             name: "Desktop 1".into(),
             order_key: "1".into(),
             tree_json: tree::pane("b").to_string(),
@@ -384,7 +384,7 @@ fn resolves_archived_closed_seeds_on_demand_for_terminal_marks_hover_card_and_pr
     );
 
     let side = Profile {
-        id: "side".into(),
+        id: ProfileID::new("side"),
         name: "Side".into(),
         current_desktop_id: "side/desktop_1".into(),
         ..Profile::default()
@@ -394,7 +394,7 @@ fn resolves_archived_closed_seeds_on_demand_for_terminal_marks_hover_card_and_pr
         .emit(message(attn_protocol::ProfilesChangedMessage {
             profiles: vec![
                 Profile {
-                    id: PROFILE.into(),
+                    id: ProfileID::new(PROFILE),
                     name: "Work".into(),
                     ..Profile::default()
                 },
@@ -406,7 +406,7 @@ fn resolves_archived_closed_seeds_on_demand_for_terminal_marks_hover_card_and_pr
         profile: side,
         desktops: vec![Desktop {
             id: "side/desktop_1".into(),
-            profile_id: "side".into(),
+            profile_id: ProfileID::new("side"),
             name: "Desktop 1".into(),
             order_key: "1".into(),
             tree_json: tree::pane("b").to_string(),

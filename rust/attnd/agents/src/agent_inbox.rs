@@ -119,7 +119,7 @@ impl Daemon {
     ) -> Result<InboxRead, HandlerError> {
         let addresses = self.inbox_addresses_of(recipient.id.as_str()).await;
         let mut addresses = addresses.map_err(|err| self.message_refusal(asked, err))?;
-        let capture = quick_capture_inbox_id(&recipient.profile_id, asked);
+        let capture = quick_capture_inbox_id(recipient.profile_id.as_str(), asked);
         let stored = self.store.inbox_item(&capture).await;
         let stored = stored.map_err(|err| self.message_refusal(asked, err.into()))?;
         let message = stored.as_ref().map_or(asked, |stored| &stored.item.id);
@@ -131,7 +131,7 @@ impl Daemon {
             let profile = recipient.profile_id.clone();
             let read_fact = move |read: &attn_store::InboxItem| {
                 vec![quick_capture_read(
-                    &profile,
+                    profile.as_str(),
                     &read.item.source,
                     &read.read_at,
                 )]
@@ -145,7 +145,7 @@ impl Daemon {
             );
             let (item, read_now) = read.await.map_err(|_| not_found(asked, "session"))?;
             let source = item.item.source;
-            let store = self.store.for_profile(&recipient.profile_id);
+            let store = self.store.for_profile(recipient.profile_id.as_str());
             let capture = store.quick_capture(&source).await;
             let capture = capture.map_err(|err| self.message_refusal(asked, err.into()))?;
             let after: Option<BoxFuture<()>> = read_now.then(|| {

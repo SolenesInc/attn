@@ -155,7 +155,7 @@ impl Daemon {
             sessions: Vec::new(),
         };
         for session in self.sessions_for_caller(&caller).await {
-            if !caller.sees(&session.profile_id) || !self.generates_activity(&session) {
+            if !caller.sees(session.profile_id.as_str()) || !self.generates_activity(&session) {
                 continue;
             }
             let failed = self.monitors.activity.of(session.id.as_str()).error;
@@ -232,7 +232,8 @@ impl Daemon {
             actions: Some(actions),
             profile_id: session
                 .map(|session| session.profile_id)
-                .unwrap_or_default(),
+                .unwrap_or_default()
+                .into_inner(),
             ..task_failure(job, title(&name), &trigger(&name), impact)
         }
     }
@@ -423,7 +424,13 @@ impl Daemon {
         };
         let (profile, agent) = (&session.profile_id, &config.agent);
         let model = self
-            .resolve_tier_model(&ctx, profile, agent, modeltiers::LIGHT, &config.model)
+            .resolve_tier_model(
+                &ctx,
+                profile.as_str(),
+                agent,
+                modeltiers::LIGHT,
+                &config.model,
+            )
             .await?;
         let prompt = activity::render(&activity::Input {
             state: session.state.as_str().to_owned(),

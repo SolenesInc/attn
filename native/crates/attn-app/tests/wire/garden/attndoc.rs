@@ -4,7 +4,7 @@ use attn_protocol::{
     Ask, DocBlockOpsMessage, DocBlockRefusedMessage, DocBlockSnapshotMessage, InitialStateMessage,
     MarkdownAnnotation, MarkdownAnnotationAnchor, MarkdownAnnotationsGetResultMessage,
     MarkdownAnnotationsSaveResultMessage, MarkdownAnnotationsSubmitResultMessage,
-    ProfileArrangementChangedMessage,
+    ProfileArrangementChangedMessage, ProfileID,
 };
 use attn_testkit::{Daemon, Request, Target, World, message};
 use rune::Key;
@@ -1380,10 +1380,10 @@ fn a_seed_tile_sends_the_plan_changes_still_unsent_at_a_profile_switch() {
         1,
     );
     side.id = "side/desktop_1".into();
-    side.profile_id = "side".into();
+    side.profile_id = ProfileID::new("side");
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "side".into(),
+            id: ProfileID::new("side"),
             name: "Side".into(),
             current_desktop_id: "side/desktop_1".into(),
             ..Profile::default()

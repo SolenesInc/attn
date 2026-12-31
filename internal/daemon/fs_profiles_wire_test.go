@@ -30,7 +30,7 @@ func newTwoNotebooks(t *testing.T) twoNotebooks {
 	w, beside := newFsWorldWithAFolderBesideIt(t)
 	setup := w.App()
 	owner, browsing := createProfile(setup, otherProfileName), createProfile(setup, "Browsing")
-	at := twoNotebooks{w: w, owner: pickerAppOn(w, owner.ID), browsing: pickerAppOn(w, browsing.ID), beside: beside, notebook: filepath.Join(beside, "kept")}
+	at := twoNotebooks{w: w, owner: pickerAppOn(w, string(owner.ID)), browsing: pickerAppOn(w, string(browsing.ID)), beside: beside, notebook: filepath.Join(beside, "kept")}
 	fsWriteFile(t, filepath.Join(at.notebook, "secret.md"), []byte("theirs"))
 	fsWriteFile(t, filepath.Join(at.notebook, "deep", "secret.md"), []byte("theirs"))
 	at.ownerTakes(t, at.notebook)
@@ -302,7 +302,7 @@ func TestAnotherProfilesNotebookIsRefusedInAnyLetterCaseItsDiskAccepts(t *testin
 func fsAskSaveMadeIn(p *testworld.Peer, profileID, root, path, content, over string) protocol.FsWriteResultMessage {
 	p.T.Helper()
 	return fsRequest[protocol.FsWriteResultMessage](p, protocol.EventFsWriteResult, func(id *string) any {
-		return protocol.FsWriteMessage{Cmd: protocol.CmdFsWrite, RequestID: id, Path: path, Content: content, Root: fsRoot(root), BaseHash: protocol.Ptr(notebook.Hash([]byte(over))), ProfileID: protocol.Ptr(profileID)}
+		return protocol.FsWriteMessage{Cmd: protocol.CmdFsWrite, RequestID: id, Path: path, Content: content, Root: fsRoot(root), BaseHash: protocol.Ptr(notebook.Hash([]byte(over))), ProfileID: protocol.Ptr(protocol.ProfileID(profileID))}
 	})
 }
 
@@ -311,7 +311,7 @@ func TestASaveNamedForTheProfileItWasMadeInIsWrittenWhileTheAppShowsAnother(t *t
 	madeIn, shown := at.owner.SelectedProfile(), at.browsing.SelectedProfile()
 	third := filepath.Join(at.beside, "third")
 	fsWriteFile(t, filepath.Join(third, "secret.md"), []byte("theirs"))
-	setSetting(t, pickerAppOn(at.w, createProfile(at.w.App(), "Third").ID), "notebook.root", third)
+	setSetting(t, pickerAppOn(at.w, string(createProfile(at.w.App(), "Third").ID)), "notebook.root", third)
 	app := at.owner
 	selectProfile(app, shown)
 

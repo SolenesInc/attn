@@ -413,7 +413,7 @@ impl Daemon {
         }
         let vent = Vent {
             id: shortid::new("v-"),
-            profile_id: session.profile_id.clone(),
+            profile_id: session.profile_id.to_string(),
             session_id: SessionID::new(session_id),
             kind,
             text: text.into(),

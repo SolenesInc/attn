@@ -103,7 +103,7 @@ func TestSessionSurfaceOpensFromFileSubmitsToInboxAndClosesWithSession(t *testin
 	actionMark := len(app.Log())
 	app.Send(protocol.SurfaceActionMessage{
 		Cmd:       protocol.CmdSurfaceAction,
-		ProfileID: app.SelectedProfile(),
+		ProfileID: protocol.ProfileID(app.SelectedProfile()),
 		Surface:   opened.Surface,
 		Action:    "submit",
 		NodeID:    "f",
@@ -223,7 +223,7 @@ func TestSessionSurfaceStreamHelloOpsRunAndClosedOnTileRemoval(t *testing.T) {
 	actMark := len(app.Log())
 	app.Send(protocol.SurfaceActionMessage{
 		Cmd:       protocol.CmdSurfaceAction,
-		ProfileID: app.SelectedProfile(),
+		ProfileID: protocol.ProfileID(app.SelectedProfile()),
 		Surface:   ack.Surface,
 		Action:    "ping",
 		NodeID:    "btn",
@@ -271,7 +271,7 @@ func submitAfterPress(t *testing.T, w *world, app *testworld.Peer, surface strin
 	t.Helper()
 	id := uuid.NewString()
 	submitted := protocol.SurfaceActionMessage{
-		Cmd: protocol.CmdSurfaceAction, ProfileID: app.SelectedProfile(), Surface: surface, Action: "submit", NodeID: "f",
+		Cmd: protocol.CmdSurfaceAction, ProfileID: protocol.ProfileID(app.SelectedProfile()), Surface: surface, Action: "submit", NodeID: "f",
 		RunID: id, RequestID: &id, Args: protocol.RecordUnknown{"surface": surface, "id": "f", "values": values},
 	}
 	if session != "" {
@@ -376,9 +376,9 @@ func TestSessionSurfacesStayIsolatedAcrossProfilesAndRefuseWhenDisabled(t *testi
 	})
 
 	other := createProfile(app, "other")
-	otherApp := w.AppOn(other.ID)
+	otherApp := w.AppOn(string(other.ID))
 	testworld.Await(otherApp, protocol.EventHarnessCatalog, func(protocol.HarnessCatalogMessage) bool { return true })
-	otherCli := cli.WithGardenProfile(other.ID, "")
+	otherCli := cli.WithGardenProfile(string(other.ID), "")
 	if err := otherCli.RunCommand("surface read", "", command.SurfaceReadArgs{Surface: opened.Surface}, &dummy); err == nil {
 		t.Fatalf("expected cross-profile surface read to fail")
 	}
@@ -387,7 +387,7 @@ func TestSessionSurfacesStayIsolatedAcrossProfilesAndRefuseWhenDisabled(t *testi
 		t.Fatalf("expected 0 surfaces in other profile, got %+v", listed.Surfaces)
 	}
 	runSurface[protocol.SurfaceOpenResult](t, cli, "s1", "surface open", command.SurfaceOpenArgs{Path: file, ID: opened.Surface})
-	selectProfile(otherApp, other.ID)
+	selectProfile(otherApp, string(other.ID))
 	for _, ev := range otherApp.Log() {
 		if strings.Contains(string(ev), opened.Surface) {
 			t.Fatalf("surface %s leaked to other profile's app: %s", opened.Surface, string(ev))
@@ -603,7 +603,7 @@ func TestOwnerlessSurfaceSubmitRefusesWhenNoStreamOrSessionListens(t *testing.T)
 	actMark := len(app.Log())
 	app.Send(protocol.SurfaceActionMessage{
 		Cmd:       protocol.CmdSurfaceAction,
-		ProfileID: app.SelectedProfile(),
+		ProfileID: protocol.ProfileID(app.SelectedProfile()),
 		Surface:   ack.Surface,
 		Action:    "submit",
 		NodeID:    "f",

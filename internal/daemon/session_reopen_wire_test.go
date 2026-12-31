@@ -276,11 +276,11 @@ func TestAReopenComesBackPlacedInItsOwnProfile(t *testing.T) {
 	awaitClosed(app, string(lone.ID))
 
 	for _, session := range []string{kept, string(lone.ID)} {
-		if verdict := reopenVerdict(t, cli, session); verdict.ProfileID != profile || verdict.ProfileDeleted {
+		if verdict := reopenVerdict(t, cli, session); string(verdict.ProfileID) != profile || verdict.ProfileDeleted {
 			t.Errorf("%s would reopen in profile %q (deleted=%v), want its own %s", session, verdict.ProfileID, verdict.ProfileDeleted, profile)
 		}
 		reopened := reopenOverTheWebSocket(app, session)
-		if !reopened.Success || reopened.Result == nil || reopened.Result.ProfileID != profile {
+		if !reopened.Success || reopened.Result == nil || string(reopened.Result.ProfileID) != profile {
 			t.Errorf("reopening %s = %+v, want it back in profile %s", session, reopened, profile)
 		}
 		w.Launched(session)
@@ -288,7 +288,7 @@ func TestAReopenComesBackPlacedInItsOwnProfile(t *testing.T) {
 	view := viewProfile(t, w, profile)
 	for _, session := range []string{kept, string(lone.ID)} {
 		desktop, _ := view.paneOf(t, session)
-		if desktop.ProfileID != profile {
+		if string(desktop.ProfileID) != profile {
 			t.Errorf("reopened %s placed in profile %s, want %s", session, desktop.ProfileID, profile)
 		}
 	}
@@ -383,12 +383,12 @@ func TestADeletedProfilesSessionCannotReopen(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
 	side := createProfile(app, "Archived")
-	app = w.AppOn(side.ID)
+	app = w.AppOn(string(side.ID))
 	session := w.Spawn(app, fakeagent.Codex, w.Path("archived"))
 	w.Launched(session)
 	closeSession(t, cli, session, "finished")
 	awaitClosed(app, session)
-	for _, current := range w.AppOn(side.ID).Initial.Profiles {
+	for _, current := range w.AppOn(string(side.ID)).Initial.Profiles {
 		if current.ID == side.ID {
 			side = current
 		}

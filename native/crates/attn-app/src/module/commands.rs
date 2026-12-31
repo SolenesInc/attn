@@ -1180,7 +1180,7 @@ fn on_member(
 
 fn agent(state: &State, id: &str) -> Result<Session, String> {
     (state.facts.sessions.iter())
-        .find(|s| s.id.as_str() == id && in_profile(&state.facts, &s.profile_id))
+        .find(|s| s.id.as_str() == id && in_profile(&state.facts, s.profile_id.as_str()))
         .cloned()
         .ok_or_else(|| format!("No agent {id} in this profile"))
 }

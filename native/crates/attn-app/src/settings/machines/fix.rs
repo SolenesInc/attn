@@ -1,4 +1,4 @@
-use attn_protocol::{HomeMoveCheck, SpawnSessionMessage, TerminalBinding};
+use attn_protocol::{HomeMoveCheck, ProfileID, SpawnSessionMessage, TerminalBinding};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Inline, Stack};
 use attn_ui::system::{Button, Look, Size, Type, words};
@@ -42,7 +42,7 @@ fn open(state: &mut State, machine: &str, check: &HomeMoveCheck, tx: &mut Tx) {
         typed: Some(command),
         cols: 80,
         rows: 24,
-        profile_id: state.facts.profiles.selected.clone(),
+        profile_id: ProfileID::new(&state.facts.profiles.selected),
         ..SpawnSessionMessage::new()
     };
     held_shell::open(state, owner(machine, &check.name), spawn, tx);

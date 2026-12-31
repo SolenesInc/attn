@@ -10,15 +10,15 @@ fn a_numbered_desktop_opens_between_two_that_were_sorted() {
     let mut w = World::with_fake_terminals();
     let app = w.app();
     let first = only_desktop(&app);
-    let third = opened(&app, &first.profile_id, 3);
+    let third = opened(&app, first.profile_id.as_str(), 3);
     let sort = DesktopSetOrderMessage {
         desktop_ids: vec![first.id.clone(), third.clone()],
-        profile_id: attn_protocol::ProfileRef::new(&first.profile_id),
+        profile_id: attn_protocol::ProfileRef::new(first.profile_id.as_str()),
         request_id: "sort".into(),
         ..DesktopSetOrderMessage::default()
     };
     acted(&app, &sort, "sort");
-    let second = opened(&app, &first.profile_id, 2);
+    let second = opened(&app, first.profile_id.as_str(), 2);
     assert_eq!(in_order(&mut w), [first.id, second, third]);
 }
 
@@ -27,13 +27,13 @@ fn a_numbered_desktop_opens_after_one_that_took_the_place_of_a_hidden_home() {
     let mut w = World::with_fake_terminals();
     let app = w.app();
     let first = only_desktop(&app);
-    let third = opened(&app, &first.profile_id, 3);
+    let third = opened(&app, first.profile_id.as_str(), 3);
     show_home(&app, true);
     let home = format!("{}/home", first.profile_id);
     acted(&app, &moved_after(&home, &third), &home);
     show_home(&app, false);
     acted(&app, &moved_after(&first.id, &third), &first.id);
-    let second = opened(&app, &first.profile_id, 2);
+    let second = opened(&app, first.profile_id.as_str(), 2);
     assert_eq!(in_order(&mut w), [third, first.id, second]);
 }
 

@@ -45,7 +45,8 @@ impl Daemon {
         let (tile_id, is_new) = shown.lock().clone();
         match edited {
             Ok(desktop) => {
-                self.publish_arrangement_changed(&desktop.profile_id).await;
+                self.publish_arrangement_changed(desktop.profile_id.as_str())
+                    .await;
                 Ok((tile_id, true))
             }
             Err(_) if !tile_id.is_empty() && !is_new => Ok((tile_id, false)),

@@ -1,4 +1,5 @@
 use attn_foundation::command::HandlerError;
+use attn_protocol::ProfileID;
 use attn_rt::golang::quote;
 use attn_store::PairedSender;
 
@@ -51,11 +52,11 @@ impl Daemon {
         &self,
         sender: &PairedSender,
         requested: &attn_protocol::ProfileRef,
-    ) -> Result<String, HandlerError> {
+    ) -> Result<ProfileID, HandlerError> {
         let requested = requested.as_str();
         let own = &sender.profile_id;
         if requested.is_empty() || requested == own {
-            return Ok(own.clone());
+            return Ok(ProfileID::new(own));
         }
         let name = quote(&sender.sender.name);
         let (own, asked) = (

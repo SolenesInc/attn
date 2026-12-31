@@ -11,7 +11,7 @@ use attn_foundation::who::Actor;
 use attn_protocol::go_values::ASK_MAX_IMAGE_BYTES;
 use attn_protocol::{
     AskAmendMessage, AskAnswer, AskAnswerCommandResult, AskAnswerMessage, AskImage, AskOpenMessage,
-    AskPart, Response, SessionID,
+    AskPart, ProfileID, Response, SessionID,
 };
 use attn_rt::files::Fs;
 use attn_rt::golang::text::os_error;
@@ -323,9 +323,9 @@ impl Daemon {
         if !caller.session.is_empty() {
             let profile = match &caller.profile[..] {
                 "" => self.store.session_profile_id(&caller.session).await,
-                profile => Ok(profile.into()),
+                profile => Ok(ProfileID::new(profile)),
             };
-            let store = self.store.for_profile(&profile.unwrap_or_default());
+            let store = self.store.for_profile(profile.unwrap_or_default().as_str());
             if let Some(session) = store.session(&caller.session).await
                 && let Some(local) = self.local_directory(&session).await
             {

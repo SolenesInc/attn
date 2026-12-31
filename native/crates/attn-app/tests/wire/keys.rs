@@ -4,7 +4,7 @@ use std::time::Duration;
 use attn_app::{Action, Binding, Category, Keymap};
 use attn_protocol::{
     Desktop, DesktopPane, InitialStateMessage, Profile, ProfileArrangementChangedMessage,
-    RefreshPRsResultMessage,
+    ProfileID, RefreshPRsResultMessage,
 };
 use attn_testkit::{Daemon, Target, World, key_event, message, tree};
 use rune::{Key, KeyEvent, Mods};
@@ -29,14 +29,14 @@ fn desktop(id: &str, active: &str, panes: Vec<DesktopPane>) -> Desktop {
             &panes.iter().map(|p| p.pane_id.as_str()).collect::<Vec<_>>(),
         ),
         panes,
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..Desktop::default()
     }
 }
 
 fn profile(current: &str) -> Profile {
     Profile {
-        id: "work".into(),
+        id: ProfileID::new("work"),
         name: "Work".into(),
         current_desktop_id: current.into(),
         ..Profile::default()
@@ -46,7 +46,7 @@ fn profile(current: &str) -> Profile {
 /// One profile whose current desktop shows `desktops[0]`, with these settings.
 pub(super) fn state(desktops: Vec<Desktop>, settings: &[(&str, &str)]) -> InitialStateMessage {
     InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![profile(
             &desktops.first().map(|d| d.id.clone()).unwrap_or_default(),
         )]),

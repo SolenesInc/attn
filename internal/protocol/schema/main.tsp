@@ -10,6 +10,7 @@ const MODULE_API_NEWEST = 3;
 
 scalar SessionID extends string;
 scalar TerminalID extends string;
+scalar ProfileID extends string;
 scalar ProfileRef extends string;
 scalar SavedPath extends string;
 // session:<id> or member:<key>.
@@ -243,7 +244,7 @@ model Session {
   `model`?: string;             // The exact model a terminal session launched with, by its HarnessModel id. Absent while the harness has not named one, and for a chat, which names its model in its own rows.
   kind: SessionKind;            // What draws the session, set by the launch that creates it and never changed
   directory: SavedPath;
-  profile_id: string;           // The profile this agent belongs to; set at creation for life
+  profile_id: ProfileID;           // The profile this agent belongs to; set at creation for life
   branch?: string;              // Optional: might not be in git repo
   is_worktree?: boolean;        // Optional: false if not worktree
   main_repo?: string;           // Optional: only set if worktree
@@ -594,8 +595,8 @@ model NotebookSyncFolder {
   key: string;
   name: string;
   epoch: string;
-  profiles: string[];
-  own_instructions?: string[];
+  profiles: ProfileID[];
+  own_instructions?: ProfileID[];
 }
 
 @extension("x-on", #{ here: true })
@@ -751,7 +752,7 @@ enum ProfileErrorCode {
 // client. revision counts changes to its name and to its set of desktops;
 // current_desktop_id and last_used_at are selection and never move it.
 model Profile {
-  id: string;
+  id: ProfileID;
   name: string;
   current_desktop_id: string;
   last_used_at?: string;
@@ -774,7 +775,7 @@ model DesktopPane {
 // this desktop, an agent pane or a tile, or is empty when the desktop has no leaves.
 model Desktop {
   id: string;
-  profile_id: string;
+  profile_id: ProfileID;
   name: string;
   kind: DesktopKind;
   shortcut_slot?: int32;        // 1-9; absent for an unnumbered desktop
@@ -814,7 +815,7 @@ model ClientHelloMessage {
   // daemon scopes arrangement broadcasts to it; absent, deleted or unknown, the
   // daemon scopes the client to the most recently used profile instead and says
   // which in initial_state.selected_profile_id.
-  profile_id?: string;
+  profile_id?: ProfileID;
   // The app's own version and install channel (source, release, homebrew,
   // cask, dmg). Analytics batches carry them in their build block.
   app_version?: string;
@@ -1356,7 +1357,7 @@ model AttachmentResult {
   discarded?: boolean;
 }
 model AttachmentResultMessage {
-  profile_id: string;
+  profile_id: ProfileID;
   event: "attachment_result";
   request_id: string;
   success: boolean;
@@ -1365,7 +1366,7 @@ model AttachmentResultMessage {
   result?: AttachmentResult;
 }
 model QuickCaptureResultMessage {
-  profile_id: string;
+  profile_id: ProfileID;
   event: "quick_capture_result";
   request_id: string;
   success: boolean;
@@ -1374,13 +1375,13 @@ model QuickCaptureResultMessage {
   result?: QuickCaptureResult;
 }
 model QuickCaptureReadMessage {
-  profile_id: string;
+  profile_id: ProfileID;
   event: "quick_capture_read";
   capture_id: string;
   read_at: string;
 }
 model QuickCaptureUnreadMessage {
-  profile_id: string;
+  profile_id: ProfileID;
   event: "quick_capture_unread";
   capture_id: string;
 }
@@ -2168,7 +2169,7 @@ model FsWriteMessage {
   root?: string; // Absolute directory to operate under; omitted/empty = the notebook root.
   // The profile the edit was made in; omitted = the one the client shows. Only the authenticated attn app
   // may name another, so that an edit made just before a profile switch is still saved.
-  profile_id?: string;
+  profile_id?: ProfileID;
   request_id?: string; // set by the WS frontend to correlate the result event
 }
 
@@ -2722,7 +2723,7 @@ model WorktreeSweepStart {
 }
 model WorktreeSessionUse {
   directory: SavedPath;
-  profile_id: string;
+  profile_id: ProfileID;
   last_at?: string; // ISO timestamp
 }
 model WorktreeLiveSession {
@@ -3292,13 +3293,13 @@ model CommandUsage {
 model GetCommandUsageMessage {
   cmd: "get_command_usage";
   request_id: string;
-  profile_id: string;
+  profile_id: ProfileID;
 }
 
 model RecordCommandUsageMessage {
   cmd: "record_command_usage";
   request_id: string;
-  profile_id: string;
+  profile_id: ProfileID;
   command_id: string;
 }
 
@@ -3323,7 +3324,7 @@ model RecentFilesMessage {
 model BrowseDirectoryMessage {
   cmd: "browse_directory";
   host?: string;
-  profile_id?: string; // The home sets it to the profile the asking client shows
+  profile_id?: ProfileID; // The home sets it to the profile the asking client shows
   input_path: string;
   extensions?: string[];
   request_id?: string;
@@ -3375,7 +3376,7 @@ model CallerPaths {
 model InspectFolderMessage {
   cmd: "inspect_folder";
   host?: string;
-  profile_id: string;
+  profile_id: ProfileID;
   path: string;
 }
 
@@ -3404,7 +3405,7 @@ model MissingFiles {
 model InspectPathMessage {
   cmd: "inspect_path";
   host?: string;
-  profile_id?: string; // The home sets it to the profile the asking client shows
+  profile_id?: ProfileID; // The home sets it to the profile the asking client shows
   path: string;
   request_id?: string;
 }
@@ -3581,7 +3582,7 @@ model SpawnSessionMessage {
   host?: string;
   id: SessionID;
   cwd: string;
-  profile_id: string;       // The profile the session belongs to; empty over WebSocket means the connection's selected profile. Refused before any side effect when it resolves to nothing or to a deleted profile
+  profile_id: ProfileID;       // The profile the session belongs to; empty over WebSocket means the connection's selected profile. Refused before any side effect when it resolves to nothing or to a deleted profile
   placement?: SessionPlacement; // Absent places a new session on its current desktop and keeps an existing placement
   agent: string;            // Built-in ID, "shell", or registered plugin driver ID
   kind?: SessionKind;       // The kind of session to launch; absent: the session's own, else terminal
@@ -4308,8 +4309,8 @@ model CalloutStep {
   desktop_id?: string;
   label?: string;
 }
-model CalloutShowRequestMessage { event: "callout_show_request"; request_id: string; profile_id: string; from: string; steps: CalloutStep[]; }
-model CalloutAnchorsRequestMessage { event: "callout_anchors_request"; request_id: string; profile_id: string; }
+model CalloutShowRequestMessage { event: "callout_show_request"; request_id: string; profile_id: ProfileID; from: string; steps: CalloutStep[]; }
+model CalloutAnchorsRequestMessage { event: "callout_anchors_request"; request_id: string; profile_id: ProfileID; }
 
 model CalloutResultMessage {
   cmd: "callout_result";
@@ -4374,7 +4375,7 @@ model ProfileCreateMessage {
 model ProfileRenameMessage {
   cmd: "profile_rename";
   request_id: string;
-  profile_id: string;
+  profile_id: ProfileID;
   name: string;
   expected_revision: safeint;
 }
@@ -4383,7 +4384,7 @@ model ProfileRenameMessage {
 model ProfileDeleteMessage {
   cmd: "profile_delete";
   request_id: string;
-  profile_id: string;
+  profile_id: ProfileID;
   expected_revision: safeint;
 }
 
@@ -4392,7 +4393,7 @@ model ProfileDeleteMessage {
 model ProfileSelectMessage {
   cmd: "profile_select";
   request_id: string;
-  profile_id: string;
+  profile_id: ProfileID;
 }
 
 model DesktopCreateMessage {
@@ -4621,7 +4622,7 @@ model LaunchCommittedMessage {
   cmd: "launch_committed";
   terminal_id: TerminalID;
   committed: boolean;
-  profile_id: string;
+  profile_id: ProfileID;
   run_id?: string;
 }
 
@@ -4633,7 +4634,7 @@ model ConversationReadinessMessage {
   kind: SessionKind;    // the kind of session the conversation runs in
   conversation: string;
   restore: boolean;
-  profile: string;
+  profile: ProfileID;
   lifetime: ConversationLifetime;
 }
 model ConversationReadinessResult {
@@ -4650,7 +4651,7 @@ model AgentCatalogMessage {
   refresh_models?: boolean;
   renew_models?: boolean;
   request_id?: string;
-  profile_id?: string;                 // the profile whose models to list, set by the home from its caller; absent: the machine's own
+  profile_id?: ProfileID;                 // the profile whose models to list, set by the home from its caller; absent: the machine's own
   machine_models?: boolean;            // the home leaves profile_id absent, for a setting every profile shares
 }
 model AgentCatalogResult {
@@ -5316,7 +5317,7 @@ model ModuleItemList {
 // Sent to a profile's apps whenever another version of one of its modules runs, while modules_enabled is on.
 model ModuleSourceEvent {
   event: "module_source";
-  profile_id: string;
+  profile_id: ProfileID;
   ...ModuleSource;
 }
 
@@ -5331,7 +5332,7 @@ model ModuleLoaded {
 // on or off. It replaces every module the app holds, with its data and its programs; none while modules_enabled is off.
 model ModuleSourcesEvent {
   event: "module_sources";
-  profile_id: string;
+  profile_id: ProfileID;
   modules: ModuleLoaded[];
 }
 
@@ -5351,7 +5352,7 @@ enum ModuleProgramStatus { stopped, changed, crashed, started }
 // Nothing is sent as a program that runs every so often starts and ends its runs.
 model ModuleProgramsEvent {
   event: "module_programs";
-  profile_id: string;
+  profile_id: ProfileID;
   module: string;
   programs: ModuleScreenProgram[];
 }
@@ -5360,7 +5361,7 @@ model ModuleProgramsEvent {
 // to the profile, and when a plugin reloads, while modules_enabled is on.
 model ModuleProblemsEvent {
   event: "module_problems";
-  profile_id: string;
+  profile_id: ProfileID;
   module: string;
   problems: ModuleProblem[];
 }
@@ -5368,7 +5369,7 @@ model ModuleProblemsEvent {
 // A profile's own module was removed.
 model ModuleRemovedEvent {
   event: "module_removed";
-  profile_id: string;
+  profile_id: ProfileID;
   module: string;
 }
 
@@ -5531,7 +5532,7 @@ model ModuleDataChange {
 // app switches to the profile, each module's data comes as one put for each top-level name that holds a value.
 model ModuleDataChangedEvent {
   event: "module_data_changed";
-  profile_id: string;
+  profile_id: ProfileID;
   module: string;
   changes: ModuleDataChange[];
 }
@@ -5660,7 +5661,7 @@ model TileCloseResult {
 @extension("x-on", #{ home: true })
 model SurfaceActionMessage {
   cmd: "surface_action";
-  profile_id: string;
+  profile_id: ProfileID;
   surface: string;
   action: string;
   node_id: string;
@@ -5718,7 +5719,7 @@ model AgentLaunchCloseMessage {
   driver?: string;
   terminal_id?: TerminalID;
   signal?: string;
-  profile?: string;
+  profile?: ProfileID;
   conversation?: string;
   keeps_log?: boolean;  // released: the log of a chat stays, because the chat may come back
   copy?: CopyRow[];
@@ -6057,7 +6058,7 @@ model TileDocumentReadMessage {
   path: string;
   // Whose document it is: the app sends the profile it shows. The machine reads only what it opens for
   // that profile, and nothing when it is empty.
-  profile_id: string;
+  profile_id: ProfileID;
   editor?: boolean; // for an editor tile, which takes any text file; absent for a markdown document
   request_id?: string;
 }
@@ -6092,7 +6093,7 @@ model TileDocumentWriteMessage {
   cmd: "tile_document_write";
   host?: string;
   path: string;
-  profile_id: string;
+  profile_id: ProfileID;
   editor?: boolean;
   content: string;
   base_hash?: string; // omitted = create-only; present = hash-CAS edit
@@ -6360,7 +6361,7 @@ model ReviewFileMessage {
   cmd: "review_file";
   host?: string;
   document: string;
-  profile_id: string;            // whose document it is, as on tile_document_read
+  profile_id: ProfileID;            // whose document it is, as on tile_document_read
   path: string;                  // relative to the review's repository
   request_id?: string;
 }
@@ -6383,7 +6384,7 @@ model ReviewEditMessage {
   cmd: "review_edit";
   host?: string;
   document: string;
-  profile_id: string;            // whose document it is, as on tile_document_read
+  profile_id: ProfileID;            // whose document it is, as on tile_document_read
   path: string;                  // relative to the review's repository
   base_hash: string;             // sha256 of the file the text was edited against
   from: int32;                   // the lines now that the text replaces
@@ -6409,7 +6410,7 @@ model ReviewSearchMessage {
   cmd: "review_search";
   host?: string;
   document: string;
-  profile_id: string;            // whose document it is, as on tile_document_read
+  profile_id: ProfileID;            // whose document it is, as on tile_document_read
   query: string;
   request_id?: string;
 }
@@ -6437,7 +6438,7 @@ model ReviewSentMessage {
   cmd: "review_sent";
   host?: string;
   document: string;
-  profile_id: string;            // whose document it is, as on tile_document_read
+  profile_id: ProfileID;            // whose document it is, as on tile_document_read
 }
 
 
@@ -6448,7 +6449,7 @@ model CodeNavMessage {
   cmd: "code_nav";
   host?: string;
   document: string;
-  profile_id: string;            // whose document it is, as on tile_document_read
+  profile_id: ProfileID;            // whose document it is, as on tile_document_read
   path: string;                  // relative to the review's repository, or absolute outside it
   line: int32;                   // 1-based
   character: int32;              // UTF-16 code units, 0-based
@@ -6605,7 +6606,7 @@ model LaunchDesktopItem {
   kind: LaunchDesktopKind;
   item_id: string;
   name: string;
-  profile_id: string;
+  profile_id: ProfileID;
   setting: LaunchDesktopSetting;
   confirmed: boolean;
 }
@@ -6950,7 +6951,7 @@ model InitialStateMessage {
   terminal_bindings?: TerminalBinding[];
   profiles?: Profile[];
   // The profile this connection is scoped to, and its desktops.
-  selected_profile_id?: string;
+  selected_profile_id?: ProfileID;
   desktops?: Desktop[];
   prs?: PR[];
   repos?: RepoState[];
@@ -7707,14 +7708,14 @@ model DraftSaveResultMessage {
 // it is saved and when a file it names arrives.
 model DraftUpdatedMessage {
   event: "draft_updated";
-  profile_id: string;
+  profile_id: ProfileID;
   draft: Draft;
 }
 
 // Every draft of the profile, sent when an app switches to it.
 model DraftsUpdatedMessage {
   event: "drafts_updated";
-  profile_id: string;
+  profile_id: ProfileID;
   drafts: Draft[];
 }
 
@@ -7723,7 +7724,7 @@ model DraftsUpdatedMessage {
 // session or seed closes.
 model AsksUpdatedMessage {
   event: "asks_updated";
-  profile_id: string;
+  profile_id: ProfileID;
   asks: Ask[];
 }
 
@@ -7892,7 +7893,7 @@ model SetVentSendResultMessage {
 // Every vent the profile keeps, newest first.
 model VentsUpdatedMessage {
   event: "vents_updated";
-  profile_id: string;
+  profile_id: ProfileID;
   vents: Vent[];
 }
 
@@ -7966,14 +7967,14 @@ model SharedCodexState {
 model RestartSharedCodexMessage {
   cmd: "restart_shared_codex";
   request_id?: string;
-  profile_id: string;
+  profile_id: ProfileID;
   now: boolean;
 }
 
 model RestartSharedCodexResultMessage {
   event: "restart_shared_codex_result";
   request_id?: string;
-  profile_id: string;
+  profile_id: ProfileID;
   success: boolean;
   error?: string;
 }
@@ -8000,7 +8001,7 @@ model InstallCodexUpdateResultMessage {
   error?: string;
   // The connection's profile and its shared Codex once attn read the installed
   // Codex again.
-  profile_id: string;
+  profile_id: ProfileID;
   shared_codex?: SharedCodexState;
 }
 
@@ -8038,7 +8039,7 @@ model CodexMachineMessage {
   cmd: "codex_machine";
   host: string;
   action: CodexMachineAction;
-  profile_id: string;
+  profile_id: ProfileID;
   profile_name: string;
 }
 
@@ -8050,7 +8051,7 @@ model CodexMachineResult {
 }
 
 model CodexStatusResult {
-  profile_id: string;
+  profile_id: ProfileID;
   profile_name: string;
   // The Codex executable shared terminals launch.
   executable: string;
@@ -8060,7 +8061,7 @@ model CodexStatusResult {
 // The profile's shared Codex versions.
 model SharedCodexChangedMessage {
   event: "shared_codex_changed";
-  profile_id: string;
+  profile_id: ProfileID;
   shared_codex?: SharedCodexState;
 }
 
@@ -8218,7 +8219,7 @@ model SettingsUpdatedMessage {
   success?: boolean;
   error?: string;
   notice?: string; // the set's SettingEntry notice
-  profile_id?: string; // The profile whose settings this snapshot holds
+  profile_id?: ProfileID; // The profile whose settings this snapshot holds
 }
 
 model GitHubHostsUpdatedMessage {
@@ -8306,7 +8307,7 @@ model GetRepoInfoResultMessage {
 // embedded so the panel's list badge never needs a per-definition runs fetch.
 model AutomationDefinitionSummary {
   profile_name?: string;
-  profile_id: string;
+  profile_id: ProfileID;
   launch_desktop?: LaunchDesktopSetting;
   id: safeint;
   name: string;
@@ -9188,7 +9189,7 @@ model DocSubscribeResult {
 // of it moves yet: `tender`, `edges`, `template`, `gate` and `vars` are written
 // and returned, and the slices that give them meaning add behavior, not fields.
 model Seed {
-  "profile_id": string;
+  "profile_id": ProfileID;
   "id": string;
   "title": string;
   // Markdown. On a crown this is the plan itself.
@@ -9270,7 +9271,7 @@ model Seed {
 // One seed as a garden listing prints it: no body, checks, variables or
 // authorization. `seed show` reads the whole seed.
 model SeedRow {
-  "profile_id": string;
+  "profile_id": ProfileID;
   "id": string;
   "title": string;
   // planted | growing | harvested | withered | parked.
@@ -10330,7 +10331,7 @@ model SeedResumeResultMessage {
   "success": boolean;
   "error"?: string;
   "session_id"?: SessionID;
-  "profile_id"?: string;
+  "profile_id"?: ProfileID;
   "already_running"?: boolean;
 }
 
@@ -10367,7 +10368,7 @@ model SeedSendToChiefResultMessage {
 // A user-curated project/initiative grouping for root seeds in one profile.
 model GardenBed {
   "id": string;
-  "profile_id": string;
+  "profile_id": ProfileID;
   "name": string;
   "slug": string;
   "note"?: string;
@@ -10626,7 +10627,7 @@ model GardenSeedsLookupResultMessage {
 // The selected profile's whole push window, sent when a client connects or
 // switches profile; later seed changes arrive as garden_seeds_changed.
 model GardenSeedsUpdatedMessage {
-  profile_id: string;
+  profile_id: ProfileID;
   event: "garden_seeds_updated";
   seeds: Seed[];
   // How many seeds the garden holds. Equal to `seeds`'s length until the
@@ -10638,7 +10639,7 @@ model GardenSeedsUpdatedMessage {
 
 // The selected profile's curated beds, sent whenever a bed is added, changed or removed.
 model GardenBedsUpdatedMessage {
-  profile_id: string;
+  profile_id: ProfileID;
   event: "garden_beds_updated";
   beds: GardenBed[];
 }
@@ -10647,7 +10648,7 @@ model GardenBedsUpdatedMessage {
 // the window's ids newest first, and only the seeds whose wire form differs.
 // A seed in `order` but not in `seeds` is unchanged.
 model GardenSeedsChangedMessage {
-  profile_id: string;
+  profile_id: ProfileID;
   event: "garden_seeds_changed";
   order: string[];
   seeds: Seed[];
@@ -10871,7 +10872,7 @@ model CrewMember {
   // The profile's Chief: `chief` reaches it under any name; it closes sessions but is
   // never closed or retired.
   chief?: boolean;
-  profile_id: string; // The profile the member belongs to; attn starts its sessions only there
+  profile_id: ProfileID; // The profile the member belongs to; attn starts its sessions only there
   revision: safeint;
   charter_path: string;
   home_dir: string;
@@ -10911,7 +10912,7 @@ model CrewListResult {
 // A permanent agent the user messages at any time, with its one bot chat.
 model Bot {
   id: string;                   // Permanent, never used again
-  profile_id: string;
+  profile_id: ProfileID;
   name: string;                 // Unique in the profile, compared without case; the bot chat's label is always the same
   description?: string;
   instructions: string;
@@ -11149,7 +11150,7 @@ model BotRemoveResult {
 // The automations automation_states_get asked for.
 model AutomationStatesMessage {
   event: "automation_states";
-  profile_id: string;
+  profile_id: ProfileID;
   definition_ids?: safeint[];   // The ids asked for; one with no state is gone. Absent: these are all of them
   automations: AutomationState[]; // By id
 }
@@ -11256,7 +11257,7 @@ model RoutineListResult {
 // The selected profile's bots, pushed whenever one is made, changed or removed.
 model BotsUpdatedMessage {
   event: "bots_updated";
-  profile_id: string;
+  profile_id: ProfileID;
   bots: Bot[];
 }
 
@@ -11421,7 +11422,7 @@ model CrewStartResultMessage {
   show_error?: string;
   member?: string;
   session_id?: SessionID;
-  profile_id?: string;
+  profile_id?: ProfileID;
   already_in_session?: boolean;
   // Present when the start found a stale binding, released it, and started this
   // fresh day. The caller names the repair instead of silently focusing a
@@ -11433,7 +11434,7 @@ model CrewStartResult {
   member: string;
   name: string;
   session_id: SessionID;
-  profile_id: string;
+  profile_id: ProfileID;
   // True when the member was already in session and session_id is the day that was
   // already running — nothing was launched.
   already_in_session: boolean;
@@ -11871,7 +11872,7 @@ model SessionLedgerEntry {
   directory: SavedPath;
   // The profile the session belongs to; a closed row keeps the profile it
   // closed in, even after that profile is deleted.
-  profile_id: string;
+  profile_id: ProfileID;
   profile_name: string;
   profile_deleted?: boolean;
   branch?: string;
@@ -11905,7 +11906,7 @@ model SessionLedgerFacet {
 }
 
 model SessionLedgerProfileFacet {
-  profile_id: string;
+  profile_id: ProfileID;
   name: string;
   deleted?: boolean;
   count: int32;
@@ -11934,7 +11935,7 @@ model SessionListResult {
 }
 
 model SessionTreeProfile {
-  profile_id: string;
+  profile_id: ProfileID;
   profile_name: string;
   rows: SessionTreeRow[];
 }
@@ -12011,7 +12012,7 @@ model SessionReopen {
   // local | remote_only | gone | merged | unknown
   branch_state?: string;
   // The recorded profile, on its last desktop or the current desktop.
-  profile_id: string;
+  profile_id: ProfileID;
   // True when the recorded profile was deleted, so reopening needs an
   // explicit destination profile.
   profile_deleted: boolean;
@@ -12019,7 +12020,7 @@ model SessionReopen {
 
 model SessionReopenResult {
   session_id: SessionID;
-  profile_id: string;
+  profile_id: ProfileID;
   directory: string;
   action: SessionReopenAction;
   // The session was already running; nothing was reopened.
@@ -12030,7 +12031,7 @@ model SessionReopenResult {
 model DelegateResult {
   seed_id: string;
   session_id: SessionID;
-  profile_id?: string;
+  profile_id?: ProfileID;
   directory: string;
   branch?: string;
   checkout: string; // reused | created
@@ -12431,7 +12432,7 @@ model FsUnwatchResultMessage {
 model GetCommandUsageResultMessage {
   event: "get_command_usage_result";
   request_id: string;
-  profile_id: string;
+  profile_id: ProfileID;
   success: boolean;
   error?: string;
   entries: CommandUsage[];
@@ -12600,7 +12601,7 @@ model LiveDocThread {
 
 model LiveDocCollab {
   active: boolean;
-  profile_id?: string;
+  profile_id?: ProfileID;
   collaborators?: LiveDocAuthor[];
   policy?: string; // "suggest_on_yours" | "suggest_all" | "apply_all"
 }
@@ -12890,7 +12891,7 @@ model PhoneLink {
 // until expires_at. old_phone_app: since the code was shown, the home refused a
 // pairing handshake from a phone app too old for its post-quantum handshake.
 model PhonePairingCode {
-  profile_id: string;
+  profile_id: ProfileID;
   expires_at: string;
   qr: string;
   old_phone_app?: boolean;
@@ -12902,7 +12903,7 @@ model PhonePairingCode {
 // and the home refused it.
 model PhonePairing {
   device_id: string;
-  profile_id: string;
+  profile_id: ProfileID;
   name: string;
   created_at: string;
   last_seen_at: string;
@@ -12930,7 +12931,7 @@ model PhonesUpdatedMessage {
 model PhonePairBeginMessage {
   cmd: "phone_pair_begin";
   request_id: string;
-  profile_id: string;
+  profile_id: ProfileID;
 }
 
 model PhonePairBeginResultMessage {
@@ -12946,7 +12947,7 @@ model PhonePairBeginResultMessage {
 model PhonePairCancelMessage {
   cmd: "phone_pair_cancel";
   request_id: string;
-  profile_id: string;
+  profile_id: ProfileID;
 }
 
 model PhonePairCancelResultMessage {
@@ -12961,7 +12962,7 @@ model PhonePairingRevokeMessage {
   cmd: "phone_pairing_revoke";
   request_id: string;
   device_id: string;
-  profile_id: string;
+  profile_id: ProfileID;
 }
 
 model PhonePairingRevokeResultMessage {
@@ -12977,7 +12978,7 @@ model PhonePairingPushPrefsSetMessage {
   cmd: "phone_pairing_push_prefs_set";
   request_id: string;
   device_id: string;
-  profile_id: string;
+  profile_id: ProfileID;
   default_level?: PhonePushLevel;
   paused?: boolean;
   paused_until?: string;
@@ -13181,7 +13182,7 @@ model ModelCall {
 model ModelCallReportMessage {
   cmd: "model_call_report";
   id: string;
-  profile_id: string;
+  profile_id: ProfileID;
   call: ModelCall;
 }
 
@@ -13217,7 +13218,7 @@ model NoticeRun {
 model NoticeRunReportMessage {
   cmd: "notice_run_report";
   id: string;
-  profile_id: string;
+  profile_id: ProfileID;
   run: NoticeRun;
 }
 
@@ -13317,7 +13318,7 @@ model SenderPairDecideMessage {
   request_id: string;
   pairing_id: string;
   allow: boolean;
-  expected_profile_id?: string;
+  expected_profile_id?: ProfileID;
 }
 
 model SenderPairDecideResultMessage {
@@ -13674,7 +13675,7 @@ model InboxRingRecord {
   address: string;
   addresses?: string[];
   session_id?: SessionID;
-  profile_id: string;
+  profile_id: ProfileID;
   stamp: string;
   typed?: string[];
   notified: boolean;

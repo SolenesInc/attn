@@ -43,7 +43,7 @@ func TestRoutedStartsSpreadOverTheMachinesCloneWhereTheyLandAndFollowAPin(t *tes
 		t.Helper()
 		id := protocol.SessionID(uuid.NewString())
 		msg := protocol.SpawnSessionMessage{
-			Cmd: protocol.CmdSpawnSession, ID: id, Agent: string(fakeagent.Claude), ProfileID: app.SelectedProfile(),
+			Cmd: protocol.CmdSpawnSession, ID: id, Agent: string(fakeagent.Claude), ProfileID: protocol.ProfileID(app.SelectedProfile()),
 			Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30, Repository: protocol.Ptr("example.test/acme/calc"),
 		}
 		for _, opt := range opts {

@@ -70,7 +70,7 @@ pub(crate) fn of(facts: &attn_client::Facts) -> Option<&CrewMember> {
     facts
         .crew
         .iter()
-        .find(|m| m.chief == Some(true) && &m.profile_id == profile)
+        .find(|m| m.chief == Some(true) && m.profile_id.as_str() == profile)
 }
 
 fn configured(member: &CrewMember) -> bool {
@@ -348,7 +348,7 @@ pub(crate) fn set_up(
             model: Some(route.model.clone()),
             effort: Some(route.effort.clone()),
             notebook_root,
-            profile_id: profile_id.map(attn_protocol::ProfileRef::new),
+            profile_id: profile_id.map(|id| attn_protocol::ProfileRef::new(id.into_inner())),
             request_id: Some(request_id),
             ..CrewSetMessage::new()
         },

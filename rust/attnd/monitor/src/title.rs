@@ -7,7 +7,7 @@ use attn_foundation::modeltiers;
 use attn_harness::harness::{Bound, OneShotRequest};
 use attn_harness::headless;
 use attn_machine::jobs::{EnqueueOptions, Failure, HandlerConfig, Job, encode};
-use attn_protocol::{Session, SessionID};
+use attn_protocol::{ProfileID, Session, SessionID};
 use attn_rt::{CancelCtx, golang};
 use attn_session_monitor::{Monitor, TitleError};
 use attn_store::SESSION_NAME_RUNES;
@@ -77,6 +77,7 @@ impl Daemon {
         about
             .map(|monitor| monitor.title_target().0.profile_id)
             .find(|profile| !profile.is_empty())
+            .map(ProfileID::into_inner)
     }
 
     pub(crate) async fn enqueue_session_title(
@@ -166,12 +167,12 @@ impl Daemon {
         let named = self.answers_for(&session.agent);
         let agent = &*named.map_err(|err| err.to_string())?;
         let model = self
-            .session_title_model(ctx, &session.profile_id, agent)
+            .session_title_model(ctx, session.profile_id.as_str(), agent)
             .await?;
         let task = headless::Task::SessionTitle;
         let call = match session.id.as_str() {
             "" => {
-                self.headless_for_profile(task, agent, &session.profile_id)
+                self.headless_for_profile(task, agent, session.profile_id.as_str())
                     .await
             }
             id => self.headless(task, agent, id).await,

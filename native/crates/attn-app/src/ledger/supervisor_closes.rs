@@ -14,7 +14,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
         .unwrap_or(&closes.recent)
         .iter()
         .rev()
-        .find(|e| e.closed_by.as_deref() == Some(SUPERVISOR) && &e.profile_id == profile)
+        .find(|e| e.closed_by.as_deref() == Some(SUPERVISOR) && e.profile_id.as_str() == profile)
     else {
         return;
     };

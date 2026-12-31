@@ -42,7 +42,7 @@ func addProfile(t *testing.T, app *testworld.Peer, name string) protocol.Profile
 
 func cancelPairing(t *testing.T, app *testworld.Peer, profileID, id string) {
 	t.Helper()
-	result := testworld.Request(app, protocol.PhonePairCancelMessage{Cmd: protocol.CmdPhonePairCancel, RequestID: id, ProfileID: profileID},
+	result := testworld.Request(app, protocol.PhonePairCancelMessage{Cmd: protocol.CmdPhonePairCancel, RequestID: id, ProfileID: protocol.ProfileID(profileID)},
 		protocol.EventPhonePairCancelResult, func(m protocol.PhonePairCancelResultMessage) bool { return m.RequestID == id })
 	if !result.Success {
 		t.Fatalf("phone_pair_cancel: %s", protocol.Deref(result.Error))
@@ -147,9 +147,9 @@ func TestEachProfileHasItsOwnPairingWindow(t *testing.T) {
 	cloud, s, app := startPairingStack(t)
 	home := app.SelectedProfile()
 	work := addProfile(t, app, "Work")
-	workApp := s.AppOn(work.ID)
+	workApp := s.AppOn(string(work.ID))
 	homeQR := openWindow(t, app, home, "pair-home")
-	workQR := openWindow(t, workApp, work.ID, "pair-work")
+	workQR := openWindow(t, workApp, string(work.ID), "pair-work")
 	homeHolder := holdSocket(t, cloud, homeQR)
 
 	phone := testworld.NewPhone(t, cloud, "Work phone")
@@ -160,7 +160,7 @@ func TestEachProfileHasItsOwnPairingWindow(t *testing.T) {
 	if err := workSocket.Pair(workQR); err != nil {
 		t.Fatal(err)
 	}
-	if welcome := workSocket.Hello(); welcome.Profile.ID != work.ID {
+	if welcome := workSocket.Hello(); welcome.Profile.ID != string(work.ID) {
 		t.Fatalf("welcome = %+v, want profile %s", welcome, work.ID)
 	}
 	if _, err := testworld.NewPhone(t, cloud, "Latecomer").DialToPair(workQR); !errors.Is(err, testworld.ErrNotAdmitted) {
@@ -168,9 +168,9 @@ func TestEachProfileHasItsOwnPairingWindow(t *testing.T) {
 	}
 
 	otherHolder := holdSocket(t, cloud, homeQR)
-	workQR2 := openWindow(t, workApp, work.ID, "pair-work-2")
+	workQR2 := openWindow(t, workApp, string(work.ID), "pair-work-2")
 	workHolder := holdSocket(t, cloud, workQR2)
-	cancelPairing(t, workApp, work.ID, "cancel-work")
+	cancelPairing(t, workApp, string(work.ID), "cancel-work")
 	expectLapsed(t, cloud, workHolder, workQR2)
 
 	workSocket.Send(map[string]any{"cmd": "ping"})
@@ -190,12 +190,12 @@ func TestAClientLeavingEndsOnlyThePairingCodesItStillHoldsAndKeepsPairedPhones(t
 	profile := leaving.SelectedProfile()
 	work := addProfile(t, leaving, "Work")
 	staying := s.App()
-	leavingWork := s.AppOn(work.ID)
-	stayingWork := s.AppOn(work.ID)
+	leavingWork := s.AppOn(string(work.ID))
+	stayingWork := s.AppOn(string(work.ID))
 
 	replaced := openWindow(t, leaving, profile, "pair-replaced")
 	replacedHolder := holdSocket(t, cloud, replaced)
-	workQR := openWindow(t, leavingWork, work.ID, "pair-work")
+	workQR := openWindow(t, leavingWork, string(work.ID), "pair-work")
 	workHolder := holdSocket(t, cloud, workQR)
 	kept := openWindow(t, staying, profile, "pair-kept")
 	if code := replacedHolder.AwaitClosed(); code != cloudRelayRefused {
@@ -216,7 +216,7 @@ func TestAClientLeavingEndsOnlyThePairingCodesItStillHoldsAndKeepsPairedPhones(t
 	}
 	socket.Hello()
 
-	third := openWindow(t, stayingWork, work.ID, "pair-third")
+	third := openWindow(t, stayingWork, string(work.ID), "pair-third")
 	thirdHolder := holdSocket(t, cloud, third)
 	staying.Close()
 	stayingWork.Close()

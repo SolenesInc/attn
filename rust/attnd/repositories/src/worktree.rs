@@ -1068,7 +1068,7 @@ impl Daemon {
             if !path_at_or_below(&directory, &root) {
                 continue;
             }
-            if session.profile_id != profile {
+            if session.profile_id.as_str() != profile {
                 others = true;
             } else if session.label.is_empty() {
                 own.push(session.id.into_inner());
@@ -1160,7 +1160,7 @@ impl Daemon {
     ) -> DeleteWorktreeResultMessage {
         let mut opts = DeleteOptions {
             save_changes: asked.save_changes.unwrap_or_default(),
-            requester: profile_named_by_home(profile_asked(&asked.profile)),
+            requester: profile_named_by_home(profile_asked(&asked.profile)).into_inner(),
             by: asked
                 .by
                 .map(attn_protocol::ActorRef::into_inner)

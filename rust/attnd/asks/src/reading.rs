@@ -96,7 +96,10 @@ impl Daemon {
                 .across_profiles("resolves the asking session's profile for an ask")
                 .session(stored.session_id.as_str())
                 .await;
-            asker.map(|asker| asker.profile_id).unwrap_or_default()
+            asker
+                .map(|asker| asker.profile_id)
+                .unwrap_or_default()
+                .into_inner()
         };
         if let Some(reply) = &stored.reply {
             let owner = AttachmentOwner {

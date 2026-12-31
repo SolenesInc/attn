@@ -765,9 +765,9 @@ func TestSeedBlockOTCrossProfileRefusalAndProfileSwitchDrop(t *testing.T) {
 	appA := w.TrustedApp()
 	profA := createProfile(appA, "Alpha")
 	profB := createProfile(appA, "Beta")
-	selectProfile(appA, profA.ID)
+	selectProfile(appA, string(profA.ID))
 	appB := w.TrustedApp()
-	selectProfile(appB, profB.ID)
+	selectProfile(appB, string(profB.ID))
 	cli := w.Client()
 
 	sessA := protocol.SessionID(w.Spawn(appA, fakeagent.Claude, w.Path("alpha"), func(m *protocol.SpawnSessionMessage) {
@@ -804,7 +804,7 @@ func TestSeedBlockOTCrossProfileRefusalAndProfileSwitchDrop(t *testing.T) {
 	if !snapA.Success {
 		t.Fatalf("profA open failed: %+v", snapA)
 	}
-	selectProfile(appA, profB.ID)
+	selectProfile(appA, string(profB.ID))
 
 	opsBytes, _ := json.Marshal([]attndoc.Op{{Op: attndoc.OpSplice, BlockID: "b_01", At: 0, Ins: "leak"}})
 	appA.Send(protocol.DocBlockOpMessage{

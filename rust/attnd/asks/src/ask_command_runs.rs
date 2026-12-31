@@ -138,7 +138,7 @@ impl Daemon {
             stored => stored?,
         };
         let shown = self.read_ask(stored).await?;
-        if !shown.shown_in(&m.profile_id) {
+        if !shown.shown_in(m.profile_id.as_str()) {
             return not_open();
         }
         let wire = shown.wire;

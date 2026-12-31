@@ -5,7 +5,7 @@ use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     Desktop, DesktopPane, InitialStateMessage, MachineAgents, MachineCapacity, MachineDisk,
     MachinePressure, MachineReading, MachineVitals, MachinesReadResultMessage, Profile,
-    ProfileArrangementChangedMessage, Session, SessionDelegationRole,
+    ProfileArrangementChangedMessage, ProfileID, Session, SessionDelegationRole,
 };
 use attn_testkit::tree::{below, pane, row, tile};
 use attn_testkit::{Answer, Daemon, Target, World, key_event, message};
@@ -131,7 +131,7 @@ fn typical() -> Vec<MachineReading> {
 fn desktop(tree: Value) -> Desktop {
     Desktop {
         id: DESKTOP.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: "Desktop 1".into(),
         shortcut_slot: Some(1),
         order_key: "1".into(),
@@ -206,9 +206,9 @@ fn start_at_home(
     current: &str,
 ) -> (World, Readings) {
     let daemon = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: current.into(),
             ..Profile::default()
@@ -218,7 +218,7 @@ fn start_at_home(
                 id: attn_protocol::SessionID::new("s-a"),
                 label: "Agent a".into(),
                 directory: "/work/a".into(),
-                profile_id: "work".into(),
+                profile_id: ProfileID::new("work"),
                 ..Session::default()
             },
             Session {
@@ -227,7 +227,7 @@ fn start_at_home(
                 agent: "claude".into(),
                 state: attn_protocol::SessionState::Working,
                 directory: "/work/b".into(),
-                profile_id: "work".into(),
+                profile_id: ProfileID::new("work"),
                 dispatcher_session_id: Some(attn_protocol::SessionID::new("s-a")),
                 delegation_role: Some(SessionDelegationRole {
                     name: "Builder".into(),
@@ -239,14 +239,14 @@ fn start_at_home(
                 id: attn_protocol::SessionID::new("s-c"),
                 label: "Agent c".into(),
                 directory: "/work/c".into(),
-                profile_id: "work".into(),
+                profile_id: ProfileID::new("work"),
                 ..Session::default()
             },
             Session {
                 id: attn_protocol::SessionID::new("s-d"),
                 label: "Agent d".into(),
                 directory: "/work/c".into(),
-                profile_id: "work".into(),
+                profile_id: ProfileID::new("work"),
                 dispatcher_session_id: Some(attn_protocol::SessionID::new("s-c")),
                 ..Session::default()
             },
@@ -1421,13 +1421,13 @@ fn a_river_outside_its_recorded_time_shows_no_future_reading_and_no_negative_age
     world.advance(Duration::from_secs(2));
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "short".into(),
+            id: ProfileID::new("short"),
             name: "Short".into(),
             current_desktop_id: DESKTOP.into(),
             ..Profile::default()
         },
         desktops: vec![Desktop {
-            profile_id: "short".into(),
+            profile_id: ProfileID::new("short"),
             ..desktop(with_tile())
         }],
         ..ProfileArrangementChangedMessage::new()
@@ -1506,13 +1506,13 @@ fn a_window_that_moves_to_another_profile_keeps_no_agent_of_the_one_it_left() {
     });
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "side".into(),
+            id: ProfileID::new("side"),
             name: "Side".into(),
             current_desktop_id: DESKTOP.into(),
             ..Profile::default()
         },
         desktops: vec![Desktop {
-            profile_id: "side".into(),
+            profile_id: ProfileID::new("side"),
             ..desktop(with_tile())
         }],
         ..ProfileArrangementChangedMessage::new()
@@ -1545,13 +1545,13 @@ fn a_popped_out_machines_tile_drops_stale_profile_replies_after_switching_profil
 
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "side".into(),
+            id: ProfileID::new("side"),
             name: "Side".into(),
             current_desktop_id: DESKTOP.into(),
             ..Profile::default()
         },
         desktops: vec![Desktop {
-            profile_id: "side".into(),
+            profile_id: ProfileID::new("side"),
             ..desktop(with_tile_popped_out())
         }],
         ..ProfileArrangementChangedMessage::new()

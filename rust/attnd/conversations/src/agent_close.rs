@@ -210,14 +210,14 @@ impl Daemon {
         let dispatch = self.garden_dispatch(target.id.as_str()).await;
         let crown = dispatch.map(|dispatch| dispatch.crown).unwrap_or_default();
         if !crown.trim().is_empty() {
-            self.require_seed_in_profile(&crown, &caller.profile_id, false)
+            self.require_seed_in_profile(&crown, caller.profile_id.as_str(), false)
                 .await
                 .map_err(|err| refused(CODE_CROSS_PROFILE, err))?;
         }
         self.require_act_on_session(caller.id.as_str(), target, "close")
             .await
             .map_err(|err| refused("close_not_authorized", err))?;
-        let chief = self.chief_of_profile(&target.profile_id).await;
+        let chief = self.chief_of_profile(target.profile_id.as_str()).await;
         Ok(match chief.is_some_and(|chief| chief == caller.id) {
             true => AgentCloseRule::ChiefOfStaff,
             false => AgentCloseRule::Dispatcher,
@@ -244,7 +244,7 @@ impl Daemon {
         let tender = self.party_of_session(target.id.as_str()).await;
         let waiting = self
             .store
-            .for_profile(&target.profile_id)
+            .for_profile(target.profile_id.as_str())
             .open_waits_tended_by(&tender)
             .await
             .map_err(|err| refused("close_failed", err))?;
@@ -283,16 +283,20 @@ impl Daemon {
         {
             return Ok(session);
         }
-        let found = match self.resolve_live_session(&named, &caller.profile_id).await {
+        let found = match self
+            .resolve_live_session(&named, caller.profile_id.as_str())
+            .await
+        {
             Err(NotOneSession::NotFound) => {
-                self.live_session_named(&named, &caller.profile_id).await
+                self.live_session_named(&named, caller.profile_id.as_str())
+                    .await
             }
             found => found,
         };
         let several = match found {
             Ok(found) => match self
                 .store
-                .for_profile(&caller.profile_id)
+                .for_profile(caller.profile_id.as_str())
                 .session(&found.id)
                 .await
             {
@@ -323,7 +327,7 @@ impl Daemon {
         let elsewhere = |err| refused(CODE_CROSS_PROFILE, err);
         let (seed, _) = self.read_seed(seed).await.map_err(elsewhere)?;
         if seed.tender != Some(self.party_of_session(caller.id.as_str()).await) {
-            self.require_seed_in_profile(&seed.id, &caller.profile_id, false)
+            self.require_seed_in_profile(&seed.id, caller.profile_id.as_str(), false)
                 .await
                 .map_err(elsewhere)?;
         }
@@ -368,7 +372,7 @@ impl Daemon {
         let tender = Some(Party::session(session.id.as_str()));
         let mut held = Vec::new();
         for seed in &all.seeds {
-            if seed.profile_id != session.profile_id
+            if seed.profile_id != session.profile_id.as_str()
                 || seed.status != STATUS_GROWING
                 || seed.tender != tender
                 || seed.id == starting_to_wait
@@ -426,7 +430,7 @@ impl Daemon {
         let tender = Some(Party::session(target.id.as_str()));
         let parks = *rule != AgentCloseRule::Itself;
         for seed in &all.seeds {
-            if seed.profile_id != target.profile_id || seed.tender != tender {
+            if seed.profile_id != target.profile_id.as_str() || seed.tender != tender {
                 continue;
             }
             let id = &seed.id;

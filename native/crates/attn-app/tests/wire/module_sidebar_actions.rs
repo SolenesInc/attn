@@ -6,9 +6,9 @@ use attn_app::Action;
 use attn_protocol::{
     AutomationProvenance, CrewMember, Desktop, InitialStateMessage, LaunchDesktopSetting,
     ModuleScreen, ModuleSourceEvent, NotificationsUpdatedMessage, OutpostInfo, PhonePairing,
-    PhonesUpdatedMessage, ProfileArrangementChangedMessage, Session, SessionDelegationRole,
-    SessionPullRequest, SessionPushBell, SessionStateChangedMessage, SessionUnregisteredMessage,
-    SettingsUpdatedMessage, TilePoint, TileRequestMessage,
+    PhonesUpdatedMessage, ProfileArrangementChangedMessage, ProfileID, Session,
+    SessionDelegationRole, SessionPullRequest, SessionPushBell, SessionStateChangedMessage,
+    SessionUnregisteredMessage, SettingsUpdatedMessage, TilePoint, TileRequestMessage,
 };
 use std::collections::BTreeMap;
 
@@ -150,7 +150,7 @@ fn member(id: &str, name: &str) -> CrewMember {
     CrewMember {
         id: id.into(),
         name: name.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         revision: 1,
         resolved_agent: "claude".into(),
         ..CrewMember::default()
@@ -384,7 +384,7 @@ fn a_phone(world: &mut World) {
         pairings: vec![PhonePairing {
             device_id: "phone-1".into(),
             name: "Pocket".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             connected: true,
             ..PhonePairing::default()
         }],
@@ -2125,7 +2125,7 @@ fn with_screens_and_tile_in(window: Option<Value>, sidebar: &str, tile: &str) ->
     world.daemon.emit(ModuleSourceEvent {
         module: "mine".into(),
         title: "Mine".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 1,
         files: BTreeMap::from([
             ("side.luau".to_owned(), sidebar.to_owned()),

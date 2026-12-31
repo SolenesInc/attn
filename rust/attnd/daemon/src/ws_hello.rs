@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use attn_foundation::config;
-use attn_protocol::ClientHelloMessage;
 use attn_protocol::go_values::CLIENT_KIND_NATIVE_APP;
+use attn_protocol::{ClientHelloMessage, ProfileID};
 use attn_rt::files;
 use attn_rt::receive::{From, Holds, Recovery, Rules, everyone};
 use serde_json::{Value, json};
@@ -56,7 +56,8 @@ impl Daemon {
             client.stages.finish("refuse_hello");
             return;
         }
-        let selected = self.hello_profile(given(&m.profile_id).trim()).await;
+        let asked = m.profile_id.as_ref().map_or("", ProfileID::as_str);
+        let selected = self.hello_profile(asked.trim()).await;
         let browser_token = match &client.relay {
             Some(relay) => relay.credentials.browser_host_token.clone(),
             None => files::run(config::browser_host_token).await,
@@ -82,7 +83,7 @@ impl Daemon {
             *self.home.analytics.app.lock() = AppIdentity { version, channel };
         }
         client.stages.finish("identify_client");
-        self.select_profile(client, selected).await;
+        self.select_profile(client, selected.into_inner()).await;
         client.stages.finish("select_profile");
         self.logf(&format!(
             "client hello: kind={:?} version={:?} client_id={:?} capabilities={:?} relayed_from={:?}",
@@ -130,7 +131,7 @@ impl Daemon {
     }
 
     /// The profile a client asks for, or the one used last when that one does not exist.
-    async fn hello_profile(&self, asked: &str) -> String {
+    async fn hello_profile(&self, asked: &str) -> ProfileID {
         if !asked.is_empty()
             && let Ok(profile) = self.store.get_profile(asked).await
             && !profile.deleted()

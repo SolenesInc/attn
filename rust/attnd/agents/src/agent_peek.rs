@@ -73,12 +73,14 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let target = args.target.trim();
         let seen = match self.agent_peek_target(&caller, target).await {
-            Ok(session) if !caller.sees(&session.profile_id) => Err(NotOneSession::NotFound.into()),
+            Ok(session) if !caller.sees(session.profile_id.as_str()) => {
+                Err(NotOneSession::NotFound.into())
+            }
             seen => seen,
         };
         let session = seen.map_err(|err| err.refusal(target))?;
         self.require_session_host(session.id.as_str()).await?;
-        let mut tended = self.tended_seeds(&session.profile_id).await?;
+        let mut tended = self.tended_seeds(session.profile_id.as_str()).await?;
         let tended = tended.remove(&session.id).unwrap_or_default();
         Then::answer(&self.peek_at(&ctx, session, tended).await)
     }
@@ -118,13 +120,15 @@ impl Daemon {
                 return self.open_session_found(named).await;
             }
         };
-        if let Some(member) = self.member_to_peek(&profile, target).await? {
-            let store = self.store.for_profile(&profile);
+        if let Some(member) = self.member_to_peek(profile.as_str(), target).await? {
+            let store = self.store.for_profile(profile.as_str());
             let session = store.session(member.binding_session.as_str()).await;
             return session.ok_or(NoPeek::Asleep);
         }
-        let found = match self.resolve_live_session(target, &profile).await {
-            Err(NotOneSession::NotFound) => self.live_session_named(target, &profile).await?,
+        let found = match self.resolve_live_session(target, profile.as_str()).await {
+            Err(NotOneSession::NotFound) => {
+                self.live_session_named(target, profile.as_str()).await?
+            }
             found => found?,
         };
         self.open_session_found(found).await
@@ -158,7 +162,11 @@ impl Daemon {
             NoPeek::Failed("internal_error".into())
         })?;
         for profile in live {
-            if self.member_to_peek(&profile.id, named).await?.is_some() {
+            if self
+                .member_to_peek(profile.id.as_str(), named)
+                .await?
+                .is_some()
+            {
                 return Ok(true);
             }
         }
@@ -172,7 +180,7 @@ impl Daemon {
         tended_seeds: Vec<TendedSeed>,
     ) -> AgentPeekResult {
         let shown = self.session_for_broadcast(session.clone()).await;
-        let profile = self.store.get_profile(&shown.profile_id).await;
+        let profile = self.store.get_profile(shown.profile_id.as_str()).await;
         let last = MonitorLastAssistantMessage {
             session_id: session.id.clone(),
             ..MonitorLastAssistantMessage::default()
@@ -180,7 +188,7 @@ impl Daemon {
         let last: Result<MonitorLastAssistantResult, _> = self.call(ctx, last).await;
         let last = last.map(|answer| answer.text).unwrap_or_default();
         let mut screen = self.peek_at_screen(ctx, &session).await;
-        let store = self.store.for_profile(&session.profile_id);
+        let store = self.store.for_profile(session.profile_id.as_str());
         let ended = store.session_exit_screen(session.id.as_str()).await;
         let exit = ended.map(|ended| {
             if screen.is_none() && !ended.text.trim().is_empty() {

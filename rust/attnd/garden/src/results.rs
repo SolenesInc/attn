@@ -49,7 +49,7 @@ impl Daemon {
         }
         let entry = self
             .store
-            .for_profile(&seed.profile_id)
+            .for_profile(seed.profile_id.as_str())
             .session_ledger_entry(agent.as_str())
             .await;
         let agent_closed = entry.and_then(|entry| parse_rfc3339(entry.closed_at.as_deref()?));

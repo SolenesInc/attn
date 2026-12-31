@@ -5,8 +5,9 @@ mod view;
 pub(crate) use view::{Place, row_face};
 
 use attn_protocol::{
-    CommandUsage, GetCommandUsageMessage, GetCommandUsageResultMessage, RecordCommandUsageMessage,
-    RecordCommandUsageResultMessage, Session, SessionDelegationRole, SetSessionRoutingMessage,
+    CommandUsage, GetCommandUsageMessage, GetCommandUsageResultMessage, ProfileID,
+    RecordCommandUsageMessage, RecordCommandUsageResultMessage, Session, SessionDelegationRole,
+    SetSessionRoutingMessage,
 };
 use rune::{Key, KeyEvent, TextEdit, Tx};
 
@@ -489,7 +490,7 @@ fn ask_history(state: &mut State, tx: &mut Tx) {
     state.ask(
         |id| GetCommandUsageMessage {
             request_id: id,
-            profile_id: profile,
+            profile_id: ProfileID::new(profile),
             ..GetCommandUsageMessage::new()
         },
         move |state, answer, tx| {
@@ -551,7 +552,7 @@ fn move_rows(state: &State, source_desktop: &str, query: &str) -> Vec<Row> {
         .facts
         .desktops
         .iter()
-        .filter(|d| &d.profile_id == profile)
+        .filter(|d| d.profile_id.as_str() == profile)
         .cloned()
         .collect();
     let terms: Vec<String> = query
@@ -948,7 +949,7 @@ fn record(state: &mut State, command: String, tx: &mut Tx) {
     state.ask(
         |id| RecordCommandUsageMessage {
             request_id: id,
-            profile_id: profile,
+            profile_id: ProfileID::new(profile),
             command_id: command,
             ..RecordCommandUsageMessage::new()
         },

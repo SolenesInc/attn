@@ -8,7 +8,7 @@ use attn_links::homegateway::*;
 use attn_protocol::{
     AgentCatalogMessage, AgentCatalogResult, ChatConnection, ChatLimit, ChatProviderStatus,
     ChatProvidersMessage, ChatProvidersResult, Harness, HarnessInstallation, HarnessModel,
-    ModelCapabilitySupport, ModelPrice, SessionID, SessionKind,
+    ModelCapabilitySupport, ModelPrice, ProfileID, SessionID, SessionKind,
 };
 use attn_rt::files;
 
@@ -125,7 +125,7 @@ impl Daemon {
             host: host.clone(),
             models_for: Some(target.clone()),
             models_kind: Some(SessionKind::Chat),
-            profile_id: Some(profile),
+            profile_id: Some(ProfileID::new(profile)),
             ..AgentCatalogMessage::default()
         };
         let provider_req = ChatProvidersMessage {

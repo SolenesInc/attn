@@ -1,7 +1,9 @@
 use std::collections::BTreeMap;
 
 use attn_app::Action;
-use attn_protocol::{ModuleRemovedEvent, ModuleScreen, ModuleSourceEvent, SettingsUpdatedMessage};
+use attn_protocol::{
+    ModuleRemovedEvent, ModuleScreen, ModuleSourceEvent, ProfileID, SettingsUpdatedMessage,
+};
 use attn_testkit::{Daemon, Target, World};
 use serde_json::{Value, json};
 
@@ -46,7 +48,7 @@ return {
 fn album(pages: &str) -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "album".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         files: BTreeMap::from([("album.luau".to_owned(), ALBUM.replace("PAGES", pages))]),
         screens: vec![ModuleScreen {
             name: "album".into(),
@@ -423,7 +425,7 @@ fn a_chat_shown_again_draws_its_kept_photos_at_once_and_the_least_recently_drawn
     assert!(held(&mut world)["bytes"].as_u64().unwrap_or(u64::MAX) <= budget);
 
     world.daemon.emit(ModuleRemovedEvent {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         module: "album".into(),
         ..ModuleRemovedEvent::new()
     });

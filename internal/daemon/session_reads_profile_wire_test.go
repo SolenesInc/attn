@@ -52,7 +52,7 @@ func TestSessionReadsAndActivityClearKeepToTheCallersProfile(t *testing.T) {
 	home := app.SelectedProfile()
 	mine := w.Spawn(app, fakeagent.Claude, w.Path("mine"))
 	private := createProfile(app, "Private")
-	otherApp := w.AppOn(private.ID)
+	otherApp := w.AppOn(string(private.ID))
 	theirs := w.Spawn(otherApp, fakeagent.Claude, w.Path("theirs"))
 
 	callers := map[string]sessionReads{
@@ -64,7 +64,7 @@ func TestSessionReadsAndActivityClearKeepToTheCallersProfile(t *testing.T) {
 		if refusal := reads.run(t, "list", map[string]any{}, &listed); refusal != "" {
 			t.Fatalf("list through %s refused: %s", surface, refusal)
 		}
-		if len(listed.Sessions) != 1 || string(listed.Sessions[0].ID) != mine || len(listed.Profiles) != 1 || listed.Profiles[0].ID != home {
+		if len(listed.Sessions) != 1 || string(listed.Sessions[0].ID) != mine || len(listed.Profiles) != 1 || string(listed.Profiles[0].ID) != home {
 			t.Errorf("list through %s shows sessions %v and profiles %v; want only %s and its profile %s", surface, sessionIDs(listed.Sessions), profileIDs(listed.Profiles), mine, home)
 		}
 
@@ -120,7 +120,7 @@ func sessionIDs(sessions []protocol.ListedSession) []protocol.SessionID {
 func profileIDs(profiles []protocol.Profile) []string {
 	ids := make([]string, 0, len(profiles))
 	for _, p := range profiles {
-		ids = append(ids, p.ID)
+		ids = append(ids, string(p.ID))
 	}
 	return ids
 }

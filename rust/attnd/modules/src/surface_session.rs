@@ -327,7 +327,7 @@ impl Daemon {
 
     async fn sweep_every_orphan_surface_tile(&self) {
         for profile in self.store.list_profiles(false).await.unwrap_or_default() {
-            self.sweep_orphan_surface_tiles(&profile.id).await;
+            self.sweep_orphan_surface_tiles(profile.id.as_str()).await;
         }
     }
 
@@ -371,7 +371,7 @@ impl Daemon {
         let shown = shown.map(|tile| tile.surface);
         let surfaces = &self.modules.surfaces;
         let named = surfaces
-            .keys(|id, s| Some(id) == shown.as_deref() && s.profile == desktop.profile_id)
+            .keys(|id, s| Some(id) == shown.as_deref() && s.profile == desktop.profile_id.as_str())
             .pop();
         let closed = named.or_else(|| {
             let of_tile = surfaces
@@ -426,7 +426,7 @@ impl Daemon {
                 .store
                 .session_profile_id(asked.session_id.as_str())
                 .await;
-            if owner.is_ok_and(|owner| owner == key.profile) {
+            if owner.is_ok_and(|owner| owner.as_str() == key.profile) {
                 return true;
             }
         }
@@ -471,7 +471,8 @@ impl Daemon {
             .collect();
         let owned = self.modules.surfaces.keys(|id, s| {
             s.desktop == desktop.id
-                || (s.profile == desktop.profile_id && shown.iter().any(|shown| shown == id))
+                || (s.profile == desktop.profile_id.as_str()
+                    && shown.iter().any(|shown| shown == id))
         });
         for key in owned {
             self.close_surface_unless_asked(&key).await;
@@ -491,7 +492,7 @@ impl Daemon {
     async fn handle_surface_action(self: Arc<Self>, from: From<Daemon>, msg: SurfaceActionMessage) {
         let args = msg.args.unwrap_or_default().into_iter();
         let ran = self.run_surface_action(SurfaceAction {
-            profile: msg.profile_id,
+            profile: msg.profile_id.into_inner(),
             surface: msg.surface,
             node: msg.node_id,
             action: msg.action,

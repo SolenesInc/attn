@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use attn_protocol::{
     Desktop, DesktopPane, DesktopTileContentMessage, InitialStateMessage, Profile,
-    ProfileArrangementChangedMessage, Session,
+    ProfileArrangementChangedMessage, ProfileID, Session,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World};
@@ -49,9 +49,9 @@ fn start() -> (World, Shared) {
 
 fn start_with(doc: &str, kept: Kept) -> (World, Shared) {
     let daemon = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: DESKTOP.into(),
             ..Profile::default()
@@ -70,7 +70,7 @@ fn start_with(doc: &str, kept: Kept) -> (World, Shared) {
                 label: label.into(),
                 state: attn_protocol::SessionState::from_wire(state),
                 directory: "/work/a".into(),
-                profile_id: "work".into(),
+                profile_id: ProfileID::new("work"),
                 ..Session::default()
             })
             .collect(),
@@ -225,7 +225,7 @@ fn start_with(doc: &str, kept: Kept) -> (World, Shared) {
 /// Seed `s-plan`, whose body is `body`, tended by session `tender` when there is one.
 fn plan_seed(body: &str, tender: Option<&str>) -> attn_protocol::Seed {
     attn_protocol::Seed {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         id: "s-plan".into(),
         title: "Plan".into(),
         body: body.into(),
@@ -251,7 +251,7 @@ fn with_blocks(seed: attn_protocol::Seed, blocks: Option<&str>) -> attn_protocol
 fn desktop(tree: Value, revision: i64) -> Desktop {
     Desktop {
         id: DESKTOP.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: "Desktop 1".into(),
         shortcut_slot: Some(1),
         order_key: "1".into(),
@@ -1084,7 +1084,7 @@ fn the_destination_menu_lists_the_desktops_sessions_and_retargets_the_tile_at_on
                 id: attn_protocol::SessionID::new("s-a"),
                 label: "Agent a".into(),
                 directory: "/work/a".into(),
-                profile_id: "work".into(),
+                profile_id: ProfileID::new("work"),
                 state: attn_protocol::SessionState::Idle,
                 ..attn_protocol::Session::default()
             },
@@ -1092,7 +1092,7 @@ fn the_destination_menu_lists_the_desktops_sessions_and_retargets_the_tile_at_on
                 id: attn_protocol::SessionID::new("s-b"),
                 label: "Agent b".into(),
                 directory: "/work/b".into(),
-                profile_id: "work".into(),
+                profile_id: ProfileID::new("work"),
                 state: attn_protocol::SessionState::PendingApproval,
                 ..attn_protocol::Session::default()
             },
@@ -1100,7 +1100,7 @@ fn the_destination_menu_lists_the_desktops_sessions_and_retargets_the_tile_at_on
                 id: attn_protocol::SessionID::new("s-c"),
                 label: "Agent c".into(),
                 directory: "/work/c".into(),
-                profile_id: "work".into(),
+                profile_id: ProfileID::new("work"),
                 state: attn_protocol::SessionState::Idle,
                 ..attn_protocol::Session::default()
             },
@@ -1108,7 +1108,7 @@ fn the_destination_menu_lists_the_desktops_sessions_and_retargets_the_tile_at_on
                 id: attn_protocol::SessionID::new("s-other-profile"),
                 label: "Other profile".into(),
                 directory: "/personal/a".into(),
-                profile_id: "personal".into(),
+                profile_id: ProfileID::new("personal"),
                 state: attn_protocol::SessionState::Idle,
                 ..attn_protocol::Session::default()
             },
@@ -1232,7 +1232,7 @@ fn a_mark_made_just_before_its_tile_closes_is_still_saved() {
     click_editor(&mut world, "delete-chip");
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: DESKTOP.into(),
             ..Profile::default()
@@ -1397,7 +1397,7 @@ fn a_comment_box_stays_with_its_document_when_the_desktop_changes() {
         here.active_pane_id = "m".into();
         world.daemon.emit(ProfileArrangementChangedMessage {
             profile: Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: current.into(),
                 ..Profile::default()
@@ -2063,7 +2063,7 @@ fn a_comment_being_written_on_a_diagram_follows_it_through_an_edit_of_the_seed_a
     let (mut world, kept) = diagram_seed(None);
     let edit = |world: &mut World, rev: i64, body: &str| {
         world.daemon.emit(attn_protocol::GardenSeedsUpdatedMessage {
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             total: 1,
             seeds: vec![attn_protocol::Seed {
                 rev,

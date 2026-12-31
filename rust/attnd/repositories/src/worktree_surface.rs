@@ -318,7 +318,7 @@ impl Daemon {
                 && let Some(directory) = self.local_directory(&session).await
                 && within(&directories.canonical(directory.as_str()).await)
             {
-                owners.add(&session.profile_id);
+                owners.add(session.profile_id.as_str());
             }
         }
     }
@@ -358,7 +358,7 @@ impl Daemon {
         if !everyone && profiles.is_empty() {
             let live = self.store.list_profiles(false).await.unwrap_or_default();
             if let [only] = &live[..] {
-                profiles.push(only.id.clone());
+                profiles.push(only.id.to_string());
             }
         }
         if everyone {
@@ -598,7 +598,7 @@ impl Daemon {
         let Some(profile) = profile.filter(|profile| !profile.is_empty()) else {
             return Err("a request for a machine's worktrees names the profile that asks".into());
         };
-        let access = WorktreeAccess::of(ctx, &profile_named_by_home(&profile));
+        let access = WorktreeAccess::of(ctx, profile_named_by_home(&profile).as_str());
         access.worked(self).await?;
         Ok(access)
     }

@@ -12,9 +12,10 @@ use attn_garden::inbox::Item;
 use attn_garden::profiles::Profile;
 use attn_git::worktree_maintenance::ForegroundProtection;
 use attn_protocol::{
-    GardenBed, GardenSearchMessage, GardenSearchResultMessage, ProfileRef, SeedListResult,
-    SeedNote, SeedNoteMessage, SeedNoteResult, SeedShowResult, SeedTransitionMessage,
-    SeedTransitionResult, SeedWaitResult, SeedWatchResult, Session, SessionID, TendedSeed,
+    GardenBed, GardenSearchMessage, GardenSearchResultMessage, ProfileID, ProfileRef,
+    SeedListResult, SeedNote, SeedNoteMessage, SeedNoteResult, SeedShowResult,
+    SeedTransitionMessage, SeedTransitionResult, SeedWaitResult, SeedWatchResult, Session,
+    SessionID, TendedSeed,
 };
 use attn_rt::docstore::Collection;
 use attn_rt::receive::Denied;
@@ -212,7 +213,7 @@ pub trait GardenInterface {
         archive: bool,
     ) -> std::result::Result<(), Denied>;
     async fn require_seed_in_profile(&self, id: &str, profile: &str, archive: bool) -> Result<()>;
-    async fn scope(&self, asked: Scope, selected: &str, archive: bool) -> Result<Scope<String>>;
+    async fn scope(&self, asked: Scope, selected: &str, archive: bool) -> Result<Scope<ProfileID>>;
     async fn resolve_seed_ref(&self, reference: &str, profile: &str) -> Result<String>;
     async fn seed_birth_profile(&self, seed: &Seed) -> Result<String>;
     async fn seed_notebook_root(&self, id: &str) -> Result<String>;

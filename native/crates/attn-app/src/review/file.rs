@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use attn_protocol::{ReviewFileMessage, ReviewFileResultMessage, ReviewNote, ReviewRow};
+use attn_protocol::{ProfileID, ReviewFileMessage, ReviewFileResultMessage, ReviewNote, ReviewRow};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Bar, Hints, Inline, Pane, Tray, key_hint};
 use attn_ui::system::{Type, words};
@@ -187,7 +187,7 @@ pub(super) fn read(
         |id| ReviewFileMessage {
             host,
             document,
-            profile_id,
+            profile_id: ProfileID::new(profile_id),
             path,
             request_id: Some(id),
             ..ReviewFileMessage::new()

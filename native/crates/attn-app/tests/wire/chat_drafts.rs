@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use attn_protocol::{
     ChatDraft, Desktop, Draft, InitialStateMessage, Profile, ProfileArrangementChangedMessage,
-    Session, SessionsUpdatedMessage,
+    ProfileID, Session, SessionsUpdatedMessage,
 };
 use attn_testkit::tree::{pane, row as split};
 use attn_testkit::{Answer, Daemon, Target, World, message};
@@ -493,7 +493,7 @@ fn a_message_in_flight_or_queued_survives_a_profile_switch() {
     let work_profile = base.profiles.as_ref().unwrap()[0].clone();
     let work_desktop = base.desktops.clone().unwrap();
     let side_profile = Profile {
-        id: "side".into(),
+        id: ProfileID::new("side"),
         name: "Side".into(),
         current_desktop_id: "side-d1".into(),
         revision: 1,
@@ -527,7 +527,7 @@ fn a_message_in_flight_or_queued_survives_a_profile_switch() {
         profile: side_profile.clone(),
         desktops: vec![Desktop {
             id: "side-d1".into(),
-            profile_id: "side".into(),
+            profile_id: ProfileID::new("side"),
             ..Desktop::default()
         }],
         ..ProfileArrangementChangedMessage::new()
@@ -582,7 +582,7 @@ fn a_message_in_flight_or_queued_survives_a_profile_switch() {
         profile: side_profile,
         desktops: vec![Desktop {
             id: "side-d1".into(),
-            profile_id: "side".into(),
+            profile_id: ProfileID::new("side"),
             ..Desktop::default()
         }],
         ..ProfileArrangementChangedMessage::new()
@@ -739,7 +739,7 @@ fn a_pop_out_send_retried_from_main_after_a_profile_switch_gets_its_reply_in_mai
     let work_profile = base.profiles.as_ref().unwrap()[0].clone();
     let work_desktop = base.desktops.clone().unwrap();
     let side_profile = Profile {
-        id: "side".into(),
+        id: ProfileID::new("side"),
         name: "Side".into(),
         current_desktop_id: "side-d1".into(),
         revision: 1,
@@ -783,7 +783,7 @@ fn a_pop_out_send_retried_from_main_after_a_profile_switch_gets_its_reply_in_mai
         profile: side_profile,
         desktops: vec![Desktop {
             id: "side-d1".into(),
-            profile_id: "side".into(),
+            profile_id: ProfileID::new("side"),
             ..Desktop::default()
         }],
         ..ProfileArrangementChangedMessage::new()

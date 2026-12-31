@@ -5,8 +5,9 @@ use std::time::Duration;
 use attn_app::{Action, Keymap};
 use attn_protocol::{
     AutomationProvenance, Desktop, DesktopPane, InitialStateMessage, LaunchStep, Profile,
-    ProfileActionResultMessage, ProfileArrangementChangedMessage, Session, SessionLaunch,
-    SessionRegisteredMessage, SessionStateChangedMessage, SessionUnregisteredMessage,
+    ProfileActionResultMessage, ProfileArrangementChangedMessage, ProfileID, Session,
+    SessionLaunch, SessionRegisteredMessage, SessionStateChangedMessage,
+    SessionUnregisteredMessage,
 };
 use attn_testkit::{Daemon, Target, WALL_START_MS, World};
 
@@ -704,7 +705,7 @@ fn a_hidden_agent_owing_a_turn_queues_by_default_and_a_crew_member_or_another_pr
         },
         Session {
             hidden: Some(true),
-            profile_id: "home".into(),
+            profile_id: ProfileID::new("home"),
             ..turn("elsewhere", 5)
         },
     ]);
@@ -753,7 +754,7 @@ fn showing(sessions: &[&Session], session: &str) -> ProfileArrangementChangedMes
     );
     ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: "d1".into(),
             ..Profile::default()
@@ -1833,7 +1834,7 @@ fn a_hidden_agent_chosen_from_the_queue_takes_the_keyboard_once_its_tile_lands()
     d1.active_pane_id = "p1".into();
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: "d1".into(),
             ..Profile::default()
@@ -1938,7 +1939,7 @@ fn an_agent_joins_its_root_runs_queue_and_the_automations_queue_s_desktops_stay_
         id: "chief".into(),
         name: "Chief".into(),
         chief: Some(true),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         revision: 1,
         resolved_agent: "claude".into(),
         launch_desktop: Some(attn_protocol::LaunchDesktopSetting {
@@ -2060,7 +2061,7 @@ fn a_vanished_role_filter_is_pruned_and_does_not_resurrect_when_that_role_return
     d1.active_pane_id = "p0".into();
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: "d1".into(),
             ..Profile::default()
@@ -2080,13 +2081,13 @@ fn a_vanished_role_filter_is_pruned_and_does_not_resurrect_when_that_role_return
 #[test]
 fn role_filters_do_not_leak_across_profiles() {
     let mut work_b = with_role_turn("wb", "builder", 10);
-    work_b.profile_id = "work".into();
+    work_b.profile_id = ProfileID::new("work");
     let mut work_p = with_role_turn("wp", "pathfinder", 20);
-    work_p.profile_id = "work".into();
+    work_p.profile_id = ProfileID::new("work");
     let mut personal_b = with_role_turn("pb", "builder", 10);
-    personal_b.profile_id = "personal".into();
+    personal_b.profile_id = ProfileID::new("personal");
     let mut personal_p = with_role_turn("pp", "pathfinder", 20);
-    personal_p.profile_id = "personal".into();
+    personal_p.profile_id = ProfileID::new("personal");
     let work_desktop = slotted(
         desktop(
             "d-work",
@@ -2108,13 +2109,13 @@ fn role_filters_do_not_leak_across_profiles() {
         ),
         1,
     );
-    personal_desktop.profile_id = "personal".into();
+    personal_desktop.profile_id = ProfileID::new("personal");
     let mut initial = queue(state(
         vec![work_b, work_p, personal_b, personal_p],
         vec![work_desktop.clone()],
     ));
     initial.profiles.as_mut().unwrap().push(Profile {
-        id: "personal".into(),
+        id: ProfileID::new("personal"),
         name: "Personal".into(),
         current_desktop_id: "d-personal".into(),
         ..Profile::default()
@@ -2127,7 +2128,7 @@ fn role_filters_do_not_leak_across_profiles() {
 
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "personal".into(),
+            id: ProfileID::new("personal"),
             name: "Personal".into(),
             current_desktop_id: "d-personal".into(),
             ..Profile::default()
@@ -2146,7 +2147,7 @@ fn role_filters_do_not_leak_across_profiles() {
 
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: "d-work".into(),
             ..Profile::default()

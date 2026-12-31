@@ -401,7 +401,7 @@ impl Daemon {
             let name = &waiting.request.name;
             if self
                 .store
-                .for_profile(&profile.id)
+                .for_profile(profile.id.as_str())
                 .client_name_taken(name)
                 .await?
             {
@@ -428,7 +428,7 @@ impl Daemon {
         let expected = m.expected_profile_id.unwrap_or_default();
         let outcome = if !from.client.is_trusted() {
             Err("only the authenticated attn app can allow or deny a sender".into())
-        } else if m.allow && !expected.is_empty() && expected != active {
+        } else if m.allow && !expected.is_empty() && expected.as_str() != active {
             Err(format!("active profile changed from {expected} to {active}; review the pairing request for the active profile and decide again").into())
         } else {
             let decision = match m.allow {
@@ -456,7 +456,7 @@ impl Daemon {
         kind: &str,
     ) -> Result<(), HandlerError> {
         let id = &profile.id;
-        let store = self.store.for_profile(id);
+        let store = self.store.for_profile(id.as_str());
         if m.all.unwrap_or_default() {
             let revoked = store.revoke_all_clients(kind, senders_changed());
             let count = revoked.await?;
@@ -540,7 +540,7 @@ impl Daemon {
             let kind = client_kind(&m.kind, "")?;
             let requested = profile_asked(&m.profile_id);
             let profile = self.resolve_garden_profile(&from.session, requested, &from.profile);
-            let store = self.store.for_profile(&profile.await?.id);
+            let store = self.store.for_profile(profile.await?.id.as_str());
             let clients = store.clients(kind).await?;
             Ok(clients.into_iter().map(Client::into_sender).collect())
         }
@@ -597,7 +597,7 @@ impl Daemon {
         let logged: Result<_, HandlerError> = async {
             let requested = profile_asked(&m.profile_id);
             let profile = self.resolve_garden_profile(&from.session, requested, &from.profile);
-            Ok(self.model_call_log(&profile.await?.id, &m).await?)
+            Ok(self.model_call_log(profile.await?.id.as_str(), &m).await?)
         }
         .await;
         logged.map_or_else(refused, |calls| Response {
@@ -615,7 +615,7 @@ impl Daemon {
         let read: Result<_, HandlerError> = async {
             let requested = profile_asked(&m.profile_id);
             let profile = self.resolve_garden_profile(&from.session, requested, &from.profile);
-            Ok(self.model_costs(&profile.await?.id, &m).await?)
+            Ok(self.model_costs(profile.await?.id.as_str(), &m).await?)
         }
         .await;
         read.map_or_else(refused, |costs| Response {

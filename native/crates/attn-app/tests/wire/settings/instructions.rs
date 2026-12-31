@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use attn_protocol::go_values::PROFILE_INSTRUCTIONS_MAX_BYTES;
 use attn_protocol::{
-    FsChangedMessage, Profile, ProfileArrangementChangedMessage, SettingsUpdatedMessage,
+    FsChangedMessage, Profile, ProfileArrangementChangedMessage, ProfileID, SettingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World};
 use serde_json::{Value, json};
@@ -181,7 +181,7 @@ fn an_edit_is_saved_for_the_profile_it_was_typed_in_after_a_switch_and_after_a_c
     type_at_end(&mut world, " hard");
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "side".into(),
+            id: ProfileID::new("side"),
             name: "Side".into(),
             ..Profile::default()
         },

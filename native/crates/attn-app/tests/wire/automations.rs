@@ -5,8 +5,8 @@ use attn_protocol::{
     AutomationDefinitionSummary, AutomationDefinitionsResultMessage, AutomationGuardCheck,
     AutomationProvenance, AutomationRunFix, AutomationRunResultMessage, AutomationRunSummary,
     AutomationRunsResultMessage, AutomationSetEnabledResultMessage, AutomationsChangedMessage,
-    Desktop, InitialStateMessage, Profile, ProfileArrangementChangedMessage, SessionReopenResult,
-    SessionReopenResultMessage,
+    Desktop, InitialStateMessage, Profile, ProfileArrangementChangedMessage, ProfileID,
+    SessionReopenResult, SessionReopenResultMessage,
 };
 use attn_testkit::{Daemon, Target, World, message};
 use serde_json::Value;
@@ -24,7 +24,7 @@ const TALL: (f32, f32) = (1280.0, 2400.0);
 pub(super) fn definition(id: i64, name: &str) -> AutomationDefinitionSummary {
     AutomationDefinitionSummary {
         id,
-        profile_id: "default".into(),
+        profile_id: ProfileID::new("default"),
         name: name.into(),
         enabled: true,
         revision: 1,
@@ -604,7 +604,7 @@ fn listing(definitions: Vec<AutomationDefinitionSummary>) -> attn_testkit::Answe
 pub(super) fn switch_profile(world: &mut World, profile: &str) {
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: profile.into(),
+            id: ProfileID::new(profile),
             name: profile.into(),
             current_desktop_id: format!("{profile}-d1"),
             revision: 1,
@@ -612,7 +612,7 @@ pub(super) fn switch_profile(world: &mut World, profile: &str) {
         },
         desktops: vec![Desktop {
             id: format!("{profile}-d1"),
-            profile_id: profile.into(),
+            profile_id: ProfileID::new(profile),
             order_key: "k1".into(),
             ..Desktop::default()
         }],
@@ -624,11 +624,11 @@ pub(super) fn switch_profile(world: &mut World, profile: &str) {
 #[test]
 fn a_profile_switch_shows_the_new_profile_s_automations_and_drops_what_the_old_one_asked_for() {
     let work = AutomationDefinitionSummary {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..definition(1, "Work reviewer")
     };
     let home = AutomationDefinitionSummary {
-        profile_id: "home".into(),
+        profile_id: ProfileID::new("home"),
         ..definition(2, "Home triage")
     };
     let mut world = opened_with(&Scene::default().with_runs(vec![run("r1")]), |daemon| {
@@ -673,15 +673,15 @@ fn a_profile_switch_shows_the_new_profile_s_automations_and_drops_what_the_old_o
 #[test]
 fn late_reply_after_profile_gen_advances_is_dropped_without_mutating_new_profile() {
     let work_stale = AutomationDefinitionSummary {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..definition(1, "Stale work reviewer")
     };
     let work_fresh = AutomationDefinitionSummary {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..definition(3, "Fresh work reviewer")
     };
     let home = AutomationDefinitionSummary {
-        profile_id: "home".into(),
+        profile_id: ProfileID::new("home"),
         ..definition(2, "Home triage")
     };
     let mut world = opened_with(&Scene::default(), |daemon| {

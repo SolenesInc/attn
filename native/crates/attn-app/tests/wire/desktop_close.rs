@@ -1,5 +1,5 @@
 use attn_app::{Action, Binding, Keymap};
-use attn_protocol::{Desktop, DesktopPane, InitialStateMessage, Profile, Session};
+use attn_protocol::{Desktop, DesktopPane, InitialStateMessage, Profile, ProfileID, Session};
 use attn_testkit::tree::{pane, row, tile};
 use attn_testkit::{Request, Target, World, key_event};
 use rune::{Key, KeyEvent, Mods};
@@ -11,7 +11,7 @@ pub(super) fn session(id: &str, agent: &str) -> Session {
         label: format!("Agent {id}"),
         agent: agent.into(),
         directory: format!("/work/{id}").into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         state: attn_protocol::SessionState::Working,
         ..Session::default()
     }
@@ -26,7 +26,7 @@ pub(super) fn desktop(
 ) -> Desktop {
     Desktop {
         id: id.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: name.into(),
         shortcut_slot: Some(slot),
         order_key: format!("{slot}"),
@@ -55,9 +55,9 @@ pub(super) fn start(queue: bool, sessions: Vec<Session>, work: Desktop) -> World
     let other = desktop("other", 2, "", None, &[]);
     let daemon = super::palette::daemon(
         InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: work.id.clone(),
                 ..Profile::default()

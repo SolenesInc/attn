@@ -1,4 +1,4 @@
-use attn_protocol::{SenderPairDecideMessage, SenderPairingRequest, SendersGetMessage};
+use attn_protocol::{ProfileID, SenderPairDecideMessage, SenderPairingRequest, SendersGetMessage};
 use attn_ui::blocks::{Actions, MatchCode, Notice};
 use attn_ui::system::{Button, Look};
 use attn_ui::{Dialog, Tokens};
@@ -94,7 +94,7 @@ fn decide(state: &mut State, allow: bool, tx: &mut Tx) {
             request_id,
             pairing_id: pairing,
             allow,
-            expected_profile_id,
+            expected_profile_id: expected_profile_id.map(ProfileID::new),
             ..SenderPairDecideMessage::new()
         },
         move |state, answer, tx| {
@@ -155,7 +155,7 @@ fn profile_name(state: &State) -> Option<&str> {
     profiles
         .all
         .iter()
-        .find(|p| p.id == id)
+        .find(|p| p.id.as_str() == id)
         .map(|p| p.name.as_str())
 }
 

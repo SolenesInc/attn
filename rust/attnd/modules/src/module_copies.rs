@@ -150,7 +150,7 @@ impl Daemon {
         let profile = self.modules_profile(&caller).await?;
         let (of, name) = (profile, a.module.clone());
         self.modules
-            .on_disk(move |store, fs| store.can_create(fs, &of, &name))
+            .on_disk(move |store, fs| store.can_create(fs, of.as_str(), &name))
             .await
             .map_err(refused_module)?;
         let to = if a.to.is_empty() { &a.module } else { &a.to };
@@ -766,7 +766,7 @@ impl Daemon {
         a: ModuleOpenArgs,
     ) -> Result<Then, HandlerError> {
         let id = self.modules_profile(&caller).await?;
-        let profile = self.store.get_profile(&id).await?;
+        let profile = self.store.get_profile(id.as_str()).await?;
         let mut desktop = profile.current_desktop_id.clone();
         if !a.desktop.is_empty() {
             desktop = match self.desktop_named(&profile, &a.desktop).await {
@@ -779,7 +779,7 @@ impl Daemon {
         }
         let has_subject = !a.subject.trim().is_empty();
         let screen = self
-            .tile_screen(&id, &a.module, &a.screen, has_subject)
+            .tile_screen(id.as_str(), &a.module, &a.screen, has_subject)
             .await?;
         let subject = if has_subject {
             let Some(declared) = &screen.subject else {
@@ -803,7 +803,7 @@ impl Daemon {
                 })?
             };
             let resolved = self
-                .resolve_handed_value(&ctx, &caller, &id, declared, "subject", parsed)
+                .resolve_handed_value(&ctx, &caller, id.as_str(), declared, "subject", parsed)
                 .await?;
             declared
                 .check("subject", &resolved)
@@ -812,8 +812,13 @@ impl Daemon {
         } else {
             None
         };
-        let opened =
-            self.open_module_screen(&id, &desktop, &a.module, &screen.name, subject.as_deref());
+        let opened = self.open_module_screen(
+            id.as_str(),
+            &desktop,
+            &a.module,
+            &screen.name,
+            subject.as_deref(),
+        );
         Then::answer(&opened.await?)
     }
 

@@ -428,7 +428,7 @@ func TestClosingAWorkerEndsTheQuestionThatItsBotHolds(t *testing.T) {
 func (b *botsWorker) cardPhoneOnItsBot() cardPhone {
 	b.t.Helper()
 	profile := testworld.AwaitSessionFromConnect(b.App(), string(b.bot.SessionID), func(protocol.Session) bool { return true }).ProfileID
-	phone := cardPhone{testPhone: connectPhone(b.t, b.world, "phone", profile), held: map[string]map[string]any{}}
+	phone := cardPhone{testPhone: connectPhone(b.t, b.world, "phone", string(profile)), held: map[string]map[string]any{}}
 	phone.welcomed()
 	phone.watches("bots", map[string]any{"bot": b.bot.ID})
 	phone.told("attn")

@@ -4,7 +4,7 @@ use std::time::Duration;
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     Desktop, DesktopPane, InitialStateMessage, LaunchStep, Profile,
-    ProfileArrangementChangedMessage, Session, SessionLaunch, SessionRegisteredMessage,
+    ProfileArrangementChangedMessage, ProfileID, Session, SessionLaunch, SessionRegisteredMessage,
     SessionStateChangedMessage, SettingsUpdatedMessage, SpawnResultMessage,
 };
 use attn_testkit::tree::{below, pane, row, tile};
@@ -30,7 +30,7 @@ fn session(id: &str) -> Session {
         id: attn_protocol::SessionID::new(format!("s-{id}")),
         label: format!("Agent {id}"),
         directory: format!("/work/{id}").into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         state: attn_protocol::SessionState::Idle,
         ..Session::default()
     }
@@ -45,7 +45,7 @@ fn desktop(slot: u32, active: &str, tree: Option<Value>) -> Desktop {
         .unwrap_or_default();
     Desktop {
         id: id.clone(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: format!("Desktop {slot}"),
         shortcut_slot: Some(slot as i64),
         order_key: format!("{slot}"),
@@ -72,7 +72,7 @@ fn pane_ids(tree: &Value) -> Vec<String> {
 
 fn profile(current: &str) -> Profile {
     Profile {
-        id: "work".into(),
+        id: ProfileID::new("work"),
         name: "Work".into(),
         current_desktop_id: current.into(),
         ..Profile::default()
@@ -90,7 +90,7 @@ pub(super) fn initial(desktops: Vec<Desktop>) -> InitialStateMessage {
         .map(|p| session(&p.pane_id))
         .collect();
     InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![profile(&desktops[0].id)]),
         desktops: Some(desktops),
         sessions: Some(sessions),
@@ -932,7 +932,7 @@ fn showing_an_agent_alone_from_the_open_agent_list_closes_it_and_gives_the_agent
     let desktops = vec![desktop(1, "a", Some(tree))];
     let mut world = World::start_sized(
         Daemon::scripted().state(super::queue::queue(InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![profile(&desktops[0].id)]),
             sessions: Some(vec![session("a"), session("b")]),
             desktops: Some(desktops),
@@ -1593,7 +1593,7 @@ fn in_queue_flow_desktop_chips_take_a_dragged_tile_in_the_sidebar_and_in_the_tit
         .map(|p| session(&p.pane_id))
         .collect();
     let daemon = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![profile("work/desktop_1")]),
         desktops: Some(desktops),
         sessions: Some(sessions),
@@ -2695,7 +2695,7 @@ fn palette_rows(world: &mut World, query: &str) -> Vec<String> {
 fn jump_to_dispatcher_gives_the_keyboard_to_the_agent_that_dispatched_the_one_on_screen() {
     let tiles = desktop(1, "delegate", Some(row([pane("root"), pane("delegate")])));
     let state = InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![profile(&tiles.id)]),
         desktops: Some(vec![tiles]),
         sessions: Some(vec![

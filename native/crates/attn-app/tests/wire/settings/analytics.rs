@@ -5,7 +5,7 @@ use attn_protocol::{
     AnalyticsBuild, AnalyticsOutboxRow, ClearAnalyticsRecordsResultMessage,
     ForgetAnalyticsInstallResultMessage, GardenSeedsUpdatedMessage,
     GetAnalyticsStatusResultMessage, InitialStateMessage, ListAnalyticsRecordsResultMessage,
-    PlantVentSeedResultMessage, Profile, Seed, SetVentDismissedResultMessage,
+    PlantVentSeedResultMessage, Profile, ProfileID, Seed, SetVentDismissedResultMessage,
     SetVentKindResultMessage, SetVentSendResultMessage, UnplantVentSeedResultMessage, Vent,
     VentContext, VentTranscript, VentsUpdatedMessage,
 };
@@ -121,7 +121,7 @@ type Vents = Arc<Mutex<Vec<Vent>>>;
 
 fn updated(vents: &Vents) -> Value {
     message(VentsUpdatedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         vents: vents.lock().unwrap().clone(),
         ..VentsUpdatedMessage::new()
     })
@@ -216,7 +216,7 @@ fn serve_vents(daemon: &Daemon, vents: Vents) {
                 ..PlantVentSeedResultMessage::new()
             }),
             message(GardenSeedsUpdatedMessage {
-                profile_id: PROFILE.into(),
+                profile_id: ProfileID::new(PROFILE),
                 seeds: vec![slugged("s-stake1", "garden-show-stale-bell"), planted],
                 total: 2,
                 ..GardenSeedsUpdatedMessage::new()
@@ -265,9 +265,9 @@ fn on_analytics(
     all.extend_from_slice(settings);
     let (daemon, _) = accepting(&all);
     let daemon = daemon.state(InitialStateMessage {
-        selected_profile_id: Some(PROFILE.into()),
+        selected_profile_id: Some(ProfileID::new(PROFILE)),
         profiles: Some(vec![Profile {
-            id: PROFILE.into(),
+            id: ProfileID::new(PROFILE),
             name: "Work".into(),
             ..Profile::default()
         }]),

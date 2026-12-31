@@ -13,8 +13,9 @@ use attn_protocol::{
     ModuleDataChangedEvent, ModuleOrigin, ModulePersonCommand, ModuleProblemsEvent,
     ModuleProgramsEvent, ModuleScreen, ModuleScreenProgram, ModuleSourceEvent, ModuleSourcesEvent,
     OutpostInfo, PR, PairedSender, PhonesUpdatedMessage, PluginInfo, PluginIssue, Profile,
-    RepoState, Seed, SenderPairingRequest, SendersUpdatedMessage, Session, SessionLedgerEntry,
-    SharedCodexState, TerminalBinding, UpdateRun, Vent, Worktree, WorktreeSweepEntry,
+    ProfileID, RepoState, Seed, SenderPairingRequest, SendersUpdatedMessage, Session,
+    SessionLedgerEntry, SharedCodexState, TerminalBinding, UpdateRun, Vent, Worktree,
+    WorktreeSweepEntry,
 };
 
 /// A desktop as the daemon sent it, with its layout tree and its panes read once on arrival.
@@ -644,7 +645,7 @@ impl Facts {
     pub fn home_desktop(&self) -> Option<&Desktop> {
         self.desktops
             .iter()
-            .find(|d| d.profile_id == self.profiles.selected && d.is_home())
+            .find(|d| d.profile_id.as_str() == self.profiles.selected && d.is_home())
     }
 
     /// The desktop the selected profile shows.
@@ -653,7 +654,7 @@ impl Facts {
             .profiles
             .all
             .iter()
-            .find(|p| p.id == self.profiles.selected)?;
+            .find(|p| p.id.as_str() == self.profiles.selected)?;
         self.desktops
             .iter()
             .find(|d| d.id == profile.current_desktop_id)
@@ -1217,7 +1218,9 @@ impl Store {
                 &facts.sessions,
                 facts.session_revisions.last,
             ));
-            if state.selected_profile_id.as_deref() != Some(facts.profiles.selected.as_str()) {
+            if state.selected_profile_id.as_ref().map(ProfileID::as_str)
+                != Some(facts.profiles.selected.as_str())
+            {
                 facts.modules = Arc::default();
                 facts.module_data = Arc::default();
                 facts.module_programs = Arc::default();
@@ -1226,12 +1229,16 @@ impl Store {
                 Arc::make_mut(&mut facts.module_data).remove(SURFACES);
             }
             facts.shared_codex = Arc::new(Some(SharedCodex {
-                profile_id: state.selected_profile_id.clone().unwrap_or_default(),
+                profile_id: state
+                    .selected_profile_id
+                    .clone()
+                    .unwrap_or_default()
+                    .into_inner(),
                 state: state.shared_codex,
             }));
             facts.profiles = Arc::new(Profiles {
                 all: state.profiles.unwrap_or_default(),
-                selected: state.selected_profile_id.unwrap_or_default(),
+                selected: state.selected_profile_id.unwrap_or_default().into_inner(),
             });
             facts.desktops = arrived(state.desktops.unwrap_or_default());
             if let Some(kept) = facts.tile_contents.held_by(&facts.desktops) {
@@ -1625,7 +1632,7 @@ impl Store {
     /// A module's files for a profile; only the selected profile's are kept.
     pub(crate) fn set_module(&self, event: ModuleSourceEvent) {
         self.change(|facts| {
-            if event.profile_id != facts.profiles.selected {
+            if event.profile_id.as_str() != facts.profiles.selected {
                 return Slices::NONE;
             }
             let source = ModuleSource {
@@ -1659,7 +1666,7 @@ impl Store {
     /// each module's folder after it.
     pub(crate) fn set_modules(&self, event: ModuleSourcesEvent) {
         self.change(|facts| {
-            if event.profile_id != facts.profiles.selected {
+            if event.profile_id.as_str() != facts.profiles.selected {
                 return Slices::NONE;
             }
             let mut modules = BTreeMap::new();
@@ -1732,7 +1739,7 @@ impl Store {
 
     pub(crate) fn set_module_problems(&self, event: ModuleProblemsEvent) {
         self.change(|facts| {
-            if event.profile_id != facts.profiles.selected {
+            if event.profile_id.as_str() != facts.profiles.selected {
                 return Slices::NONE;
             }
             let problems: Vec<ModuleLoadProblem> = (event.problems.into_iter())
@@ -1752,7 +1759,7 @@ impl Store {
 
     pub(crate) fn set_module_programs(&self, event: ModuleProgramsEvent) {
         self.change(|facts| {
-            if event.profile_id != facts.profiles.selected {
+            if event.profile_id.as_str() != facts.profiles.selected {
                 return Slices::NONE;
             }
             let programs = states(event.programs);
@@ -1766,7 +1773,7 @@ impl Store {
 
     pub(crate) fn change_module_data(&self, event: ModuleDataChangedEvent) {
         self.change(|facts| {
-            if event.profile_id != facts.profiles.selected || event.changes.is_empty() {
+            if event.profile_id.as_str() != facts.profiles.selected || event.changes.is_empty() {
                 return Slices::NONE;
             }
             let all = Arc::make_mut(&mut facts.module_data);
@@ -2074,8 +2081,8 @@ impl Store {
         self.change(|facts| {
             let mut changed = Slices::PROFILES | Slices::DESKTOPS;
             let mut profiles = (*facts.profiles).clone();
-            if profiles.selected != profile.id {
-                profiles.selected = profile.id.clone();
+            if profiles.selected != profile.id.as_str() {
+                profiles.selected = profile.id.to_string();
                 facts.profile_settings_ready = false;
                 if PROFILE_SETTINGS
                     .iter()

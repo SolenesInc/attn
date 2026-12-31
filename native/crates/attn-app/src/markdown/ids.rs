@@ -182,7 +182,8 @@ impl Sources {
 
     fn live(&self, id: &str) -> Option<MentionMark> {
         let mut sessions = self.facts.sessions.iter();
-        let session = sessions.find(|s| s.id.as_str() == id && s.profile_id == self.profile())?;
+        let session =
+            sessions.find(|s| s.id.as_str() == id && s.profile_id.as_str() == self.profile())?;
         let state = crate::sidebar::bots::shown_state(&self.facts, session);
         Some(match crate::outpost::offline(session, &self.facts) {
             true => MentionMark::Offline(state),

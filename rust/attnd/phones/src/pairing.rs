@@ -13,7 +13,7 @@ use attn_protocol::{
     PhoneLink, PhonePairBeginMessage, PhonePairBeginResultMessage, PhonePairCancelMessage,
     PhonePairCancelResultMessage, PhonePairing, PhonePairingCode, PhonePairingPushPrefsSetMessage,
     PhonePairingPushPrefsSetResultMessage, PhonePairingRevokeMessage,
-    PhonePairingRevokeResultMessage, PhonesGetMessage, PhonesUpdatedMessage, Session,
+    PhonePairingRevokeResultMessage, PhonesGetMessage, PhonesUpdatedMessage, ProfileID, Session,
     SessionPushBell, SessionPushBellClearMessage, SessionPushBellClearResultMessage,
     SessionPushBellSetMessage, SessionPushBellSetResultMessage,
 };
@@ -281,7 +281,7 @@ fn no_pairing(phone: &str, profile: &str) -> String {
 
 fn wire_pairing_code(code: cloudlink::PairingCode) -> PhonePairingCode {
     PhonePairingCode {
-        profile_id: code.profile_id,
+        profile_id: ProfileID::new(code.profile_id),
         expires_at: rfc3339(code.expires_at),
         qr: code.qr,
         old_phone_app: code.old_phone_app.then_some(true),
@@ -524,7 +524,7 @@ impl Daemon {
             let paused_until = pairing.push_paused_until.filter(|_| pairing.push_paused);
             PhonePairing {
                 device_id: pairing.phone_id,
-                profile_id: pairing.profile_id,
+                profile_id: ProfileID::new(pairing.profile_id),
                 name: pairing.name,
                 created_at: at(pairing.created_at),
                 last_seen_at: at(pairing.last_seen_at),
@@ -551,7 +551,10 @@ impl Daemon {
             request_id: m.request_id,
             ..PhonePairBeginResultMessage::new()
         };
-        match self.begin_phone_pairing(&from.client, &m.profile_id).await {
+        match self
+            .begin_phone_pairing(&from.client, m.profile_id.as_str())
+            .await
+        {
             Err(err) => result.error = Some(err),
             Ok(code) => (result.success, result.pairing_code) = (true, Some(code)),
         }
@@ -573,7 +576,7 @@ impl Daemon {
             return Err(format!("profile {} is not on this home", quote(profile)));
         };
         let code = link
-            .new_pairing_code(&profile.id, &profile.name, Some(client.id))
+            .new_pairing_code(profile.id.as_str(), &profile.name, Some(client.id))
             .await?;
         if client.gone.is_cancelled() {
             link.cancel_pairing_codes_held_by(client.id).await;
@@ -593,7 +596,7 @@ impl Daemon {
         m: PhonePairCancelMessage,
     ) {
         if let Some(link) = self.cloud_link() {
-            link.cancel_pairing_code(&m.profile_id).await;
+            link.cancel_pairing_code(m.profile_id.as_str()).await;
         }
         let result = PhonePairCancelResultMessage {
             request_id: m.request_id,
@@ -610,7 +613,7 @@ impl Daemon {
     ) {
         let phone = Phone {
             id: m.device_id,
-            profile_id: m.profile_id,
+            profile_id: m.profile_id.into_inner(),
         };
         let removed = self.remove_phone_pairing(&phone).await;
         if removed.is_ok() {
@@ -659,7 +662,7 @@ impl Daemon {
                 paused: m.paused,
                 paused_until: parse_optional_time(m.paused_until.as_deref(), "paused_until")?,
             };
-            self.set_phone_pairing_push_prefs(&m.device_id, &m.profile_id, change)
+            self.set_phone_pairing_push_prefs(&m.device_id, m.profile_id.as_str(), change)
                 .await
         };
         let set = set.await;
@@ -749,7 +752,7 @@ impl Daemon {
     }
 
     /// The profile of a live session, when it is the given one. An empty profile stands for any.
-    async fn profile_of_live_session(&self, profile: &str, id: &str) -> Result<String, String> {
+    async fn profile_of_live_session(&self, profile: &str, id: &str) -> Result<ProfileID, String> {
         let session = match profile {
             "" => {
                 self.store
@@ -779,7 +782,7 @@ impl Daemon {
             return Err("until must be in the future".into());
         }
         let on_every_phone = bell.device_id.is_empty();
-        let store = self.store.for_profile(&profile);
+        let store = self.store.for_profile(profile.as_str());
         let facts = push_bell_facts(&session, on_every_phone);
         let set = store.set_phone_push_bell(bell, facts).await;
         set.map_err(|err| err.to_string())?;
@@ -794,7 +797,7 @@ impl Daemon {
         session: &str,
     ) -> Result<bool, String> {
         let profile = self.profile_of_live_session(profile, session).await?;
-        let store = self.store.for_profile(&profile);
+        let store = self.store.for_profile(profile.as_str());
         let facts = push_bell_facts(session, phone.is_empty());
         let cleared = store.clear_phone_push_bell(phone, session, facts).await;
         let cleared = cleared.map_err(|err| err.to_string())?;

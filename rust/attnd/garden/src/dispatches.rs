@@ -75,7 +75,7 @@ impl Daemon {
         session.seed_id = None;
         if let Some(crown) = crown {
             let seed = self.read_seed(crown).await;
-            let owned = seed.is_ok_and(|(seed, _)| seed.profile_id == session.profile_id);
+            let owned = seed.is_ok_and(|(seed, _)| seed.profile_id == session.profile_id.as_str());
             session.seed_id = owned.then(|| crown.clone());
         }
         if crown.is_some() && session.seed_id.is_none() {

@@ -110,7 +110,7 @@ func (w *World) TrustedAppSaying(say func(*protocol.ClientHelloMessage), profile
 	}
 	hello := protocol.ClientHelloMessage{Cmd: protocol.CmdClientHello, ClientKind: protocol.ClientKindNativeApp, Version: "protocol-" + protocol.ProtocolVersion, Capabilities: []string{protocol.CapabilityBinaryPtyOutput, protocol.CapabilityKittyImages}, ClientToken: protocol.Ptr(strings.TrimSpace(string(clientToken))), BrowserHostToken: protocol.Ptr(strings.TrimSpace(string(token)))}
 	if len(profileID) != 0 {
-		hello.ProfileID = protocol.Ptr(profileID[0])
+		hello.ProfileID = protocol.Ptr(protocol.ProfileID(profileID[0]))
 	}
 	say(&hello)
 	p := w.Connect(hello, nil)

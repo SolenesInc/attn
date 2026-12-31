@@ -144,7 +144,7 @@ fn move_destination(
 
 fn load_move_ends(at: &Arranging, request: &LeafMoveRequest) -> Result<(Desktop, Desktop)> {
     let source = load_desktop(at.tx, &request.source_desktop_id)?;
-    let target = move_destination(at, &source.profile_id, request)?;
+    let target = move_destination(at, source.profile_id.as_str(), request)?;
     if source.profile_id != target.profile_id {
         let reason = format!(
             "desktop {} belongs to profile {} and desktop {} to profile {}; a move between desktops cannot change membership",
@@ -152,7 +152,7 @@ fn load_move_ends(at: &Arranging, request: &LeafMoveRequest) -> Result<(Desktop,
         );
         return Err(refused(ProfileErrorCode::CrossProfile, reason));
     }
-    load_live_profile(at.tx, &source.profile_id)?;
+    load_live_profile(at.tx, source.profile_id.as_str())?;
     Ok((source, target))
 }
 
@@ -378,7 +378,7 @@ fn move_terminal(
     let profile_id = open_session_profile_id(at.tx, &session_id)?;
     let (target, created) =
         load_or_create_numbered_desktop(at.tx, at.now, &profile_id, target_desktop_id)?;
-    if target.profile_id != profile_id {
+    if target.profile_id.as_str() != profile_id {
         let reason = format!(
             "desktop {} belongs to profile {}, and session {session_id} to profile {profile_id}; a move between desktops cannot change membership",
             target.id, target.profile_id

@@ -4,7 +4,7 @@ use attn_protocol::{
     ChatInstallMessage, ChatInstallPhase, ChatInstallResultMessage, ChatProvider,
     ChatProviderStatus, ChatProvidersMessage, ChatProvidersResultMessage, ChatRemoveMessage,
     ChatSignIn, ChatSignInAnswerMessage, ChatSignInMessage, ChatSignInPhase,
-    ChatSignInResultMessage, ChatSignOutMessage, SpawnSessionMessage,
+    ChatSignInResultMessage, ChatSignOutMessage, ProfileID, SpawnSessionMessage,
 };
 use rune::Tx;
 
@@ -733,7 +733,7 @@ fn open_shell(state: &mut State, harness: &Harness, command: String, tx: &mut Tx
         typed: Some(command),
         cols: 80,
         rows: 24,
-        profile_id: state.facts.profiles.selected.clone(),
+        profile_id: ProfileID::new(&state.facts.profiles.selected),
         ..SpawnSessionMessage::new()
     };
     held_shell::open_sized(state, harness.shell(), spawn, tx);

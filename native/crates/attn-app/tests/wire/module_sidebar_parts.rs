@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use attn_app::{Action, HourCycle};
 use attn_protocol::{
-    ModuleCommandRunResult, ModuleScreen, ModuleSourceEvent, RunModuleCommandResultEvent,
+    ModuleCommandRunResult, ModuleScreen, ModuleSourceEvent, ProfileID, RunModuleCommandResultEvent,
 };
 use attn_testkit::{Daemon, Node, Target, World};
 use serde_json::json;
@@ -109,7 +109,7 @@ fn started(cycle: HourCycle) -> World {
     world.daemon.emit(ModuleSourceEvent {
         module: "parts".into(),
         title: "Parts".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 1,
         files: BTreeMap::from([("parts.luau".to_owned(), PARTS.to_owned())]),
         screens: vec![ModuleScreen {

@@ -76,9 +76,12 @@ impl Daemon {
                 time.clone_from(&now);
             }
         }
-        let profile = match session.profile_id.trim() {
+        let profile = match session.profile_id.as_str().trim() {
             "" => self.store.most_recently_used_profile().await?,
-            _ => self.live_launch_profile(&session.profile_id).await?,
+            _ => {
+                self.live_launch_profile(session.profile_id.as_str())
+                    .await?
+            }
         };
         session.profile_id = profile.id;
         let member = session.crew_member.as_deref().unwrap_or_default().trim();

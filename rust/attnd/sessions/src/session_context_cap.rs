@@ -122,7 +122,7 @@ impl Daemon {
         if session.context_window_cap.unwrap_or_default() == cap {
             return Ok(());
         }
-        let store = self.store.for_profile(&session.profile_id);
+        let store = self.store.for_profile(session.profile_id.as_str());
         let facts = vec![Event::new(SESSION_CAP_CHANGED, id)];
         if !store.set_session_context_window_cap(id, cap, facts).await {
             return Err("persist context-window cap failed".into());

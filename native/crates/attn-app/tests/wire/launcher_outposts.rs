@@ -11,9 +11,9 @@ use attn_protocol::{
     DelegationPreferences, DelegationPreferencesResultMessage, DeleteWorktreeResultMessage,
     Desktop, DesktopPane, DirectoryEntry, GetRepoInfoResultMessage, Harness, InitialStateMessage,
     InspectPathResultMessage, OutpostInfo, OutpostsUpdatedMessage, PathInspection, Profile,
-    RecentLocation, RecentLocationsResultMessage, RepoInfo, RepositoriesReadResultMessage,
-    Repository, RepositoryCheckout, RepositoryPlace, SettingsUpdatedMessage, SpawnResultMessage,
-    Worktree,
+    ProfileID, RecentLocation, RecentLocationsResultMessage, RepoInfo,
+    RepositoriesReadResultMessage, Repository, RepositoryCheckout, RepositoryPlace,
+    SettingsUpdatedMessage, SpawnResultMessage, Worktree,
 };
 use attn_testkit::{Daemon, Node, Request, Target, World, key_event, message};
 use rune::{Chord, Key, KeyEvent, Mods};
@@ -255,13 +255,13 @@ fn desktops() -> Vec<Desktop> {
             name: "Desktop 1".into(),
             active_pane_id: "p1".into(),
             panes: vec![pane()],
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             ..Desktop::default()
         },
         Desktop {
             id: "d2".into(),
             name: "Desktop 2".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             ..Desktop::default()
         },
     ]
@@ -269,7 +269,7 @@ fn desktops() -> Vec<Desktop> {
 
 fn profile(current: &str) -> Profile {
     Profile {
-        id: "work".into(),
+        id: ProfileID::new("work"),
         name: "Work".into(),
         current_desktop_id: current.into(),
         ..Profile::default()
@@ -320,7 +320,7 @@ fn world(setup: Setup) -> World {
         BTreeMap::from([("new_session_agent".into(), "claude".into())]);
     settings.extend(setup.settings);
     let state = InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![profile(setup.current)]),
         desktops: Some(desktops()),
         settings: Some(settings.clone()),

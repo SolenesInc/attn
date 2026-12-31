@@ -7,9 +7,9 @@ use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     AttachResultMessage, ChatInstall, ChatInstallResultMessage, ChatProvider,
     ChatProvidersResultMessage, ChatSignIn, ChatSignInPlace, ChatSignInResultMessage, Desktop,
-    OutpostInfo, OutpostsUpdatedMessage, Profile, ProfileArrangementChangedMessage, Session,
-    SessionRegisteredMessage, SessionStateChangedMessage, SettingsUpdatedMessage, TerminalBinding,
-    TerminalBindingsUpdatedMessage,
+    OutpostInfo, OutpostsUpdatedMessage, Profile, ProfileArrangementChangedMessage, ProfileID,
+    Session, SessionRegisteredMessage, SessionStateChangedMessage, SettingsUpdatedMessage,
+    TerminalBinding, TerminalBindingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World, key_event, message};
 use rune::Key;
@@ -208,7 +208,7 @@ pub(crate) fn bind_shell(
             state: attn_protocol::SessionState::Idle,
             directory: "/home/me".into(),
             host: host.map(str::to_owned),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             ..Session::default()
         },
         ..SessionRegisteredMessage::new()
@@ -570,14 +570,14 @@ fn closing_the_chat_tile_cancels_its_sign_in_and_ends_the_shell() {
     shell_bound(&mut world, None);
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: "work/desktop_1".into(),
             ..Profile::default()
         },
         desktops: vec![Desktop {
             id: "work/desktop_1".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             name: "Desktop 1".into(),
             order_key: "1".into(),
             revision: 2,
@@ -949,14 +949,14 @@ fn waiting_on(daemon: Daemon, state: Value) -> World {
     });
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: "work/desktop_1".into(),
             ..Profile::default()
         },
         desktops: vec![Desktop {
             id: "work/desktop_1".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             name: "Desktop 1".into(),
             shortcut_slot: Some(1),
             order_key: "1".into(),
@@ -1463,14 +1463,14 @@ fn picker_reply_after_escape() -> World {
 fn remove_all_chat_panes(world: &mut World) {
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: "work/desktop_1".into(),
             ..Profile::default()
         },
         desktops: vec![Desktop {
             id: "work/desktop_1".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             name: "Desktop 1".into(),
             order_key: "1".into(),
             revision: 2,

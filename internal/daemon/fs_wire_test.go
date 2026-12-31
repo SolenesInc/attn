@@ -237,7 +237,7 @@ func TestTheDataFolderIsClosedInAnyLetterCaseItsDiskAccepts(t *testing.T) {
 		written := fsAskWrite(app, folder, "planted.md", "planted", "")
 		refused("writing in "+folder, written.Success, written.Error, closed)
 		saved := testworld.Request(app, protocol.TileDocumentWriteMessage{
-			Cmd: protocol.CmdTileDocumentWrite, ProfileID: app.SelectedProfile(), Path: filepath.Join(folder, "saved.md"), Content: "saved", RequestID: protocol.Ptr(folder),
+			Cmd: protocol.CmdTileDocumentWrite, ProfileID: protocol.ProfileID(app.SelectedProfile()), Path: filepath.Join(folder, "saved.md"), Content: "saved", RequestID: protocol.Ptr(folder),
 		}, protocol.EventTileDocumentWriteResult, func(r protocol.TileDocumentWriteResultMessage) bool { return protocol.Deref(r.RequestID) == folder })
 		refused("saving a document in "+folder, saved.Success, saved.Error, closed)
 	}

@@ -14,7 +14,11 @@ impl Daemon {
         if id.is_empty() {
             return String::new();
         }
-        self.store.session_profile_id(id).await.unwrap_or_default()
+        self.store
+            .session_profile_id(id)
+            .await
+            .unwrap_or_default()
+            .into_inner()
     }
 
     pub async fn require_session_in_profile(&self, selected: &str, id: &str) -> Result<(), Denied> {
@@ -70,7 +74,7 @@ impl Daemon {
             })
         };
         match self.store.tile_profile_id(tile).await {
-            Ok(owner) if owner.is_empty() || owner == selected => Ok(()),
+            Ok(owner) if owner.is_empty() || owner.as_str() == selected => Ok(()),
             Ok(_) => denied(format!("tile {tile} belongs to another profile")),
             Err(err) => denied(err.to_string()),
         }
@@ -91,11 +95,11 @@ impl Daemon {
             .get_desktop(desktop)
             .await
         {
-            Ok(found) if !found.profile_id.is_empty() && found.profile_id != selected => {
+            Ok(found) if !found.profile_id.is_empty() && found.profile_id.as_str() != selected => {
                 Err(Denied {
                     reason: format!(
                         "desktop {desktop} belongs to profile {}, not profile {}",
-                        quote(&found.profile_id),
+                        quote(found.profile_id.as_str()),
                         quote(selected)
                     ),
                     refusal: None,

@@ -176,7 +176,7 @@ fn members(state: &State) -> impl Iterator<Item = &CrewMember> {
         .facts
         .crew
         .iter()
-        .filter(move |m| &m.profile_id == profile && !m.retired)
+        .filter(move |m| m.profile_id.as_str() == profile && !m.retired)
 }
 
 fn cant_start(member: &CrewMember, paths: &[HomePath]) -> bool {

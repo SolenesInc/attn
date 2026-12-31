@@ -746,17 +746,17 @@ func TestAttnDocTwoProfileIsolation(t *testing.T) {
 	appA := w.TrustedApp()
 	profA := createProfile(appA, "Alpha")
 	profB := createProfile(appA, "Beta")
-	selectProfile(appA, profA.ID)
+	selectProfile(appA, string(profA.ID))
 	appB := w.TrustedApp()
-	selectProfile(appB, profB.ID)
+	selectProfile(appB, string(profB.ID))
 	cli := w.Client()
 
 	sharedDir := t.TempDir()
 	withProfile := func(id string) func(*protocol.SpawnSessionMessage) {
-		return func(m *protocol.SpawnSessionMessage) { m.ProfileID = id }
+		return func(m *protocol.SpawnSessionMessage) { m.ProfileID = protocol.ProfileID(id) }
 	}
-	sessA := protocol.SessionID(w.Spawn(appA, fakeagent.Claude, sharedDir, withProfile(profA.ID)))
-	sessB := protocol.SessionID(w.Spawn(appB, fakeagent.Claude, sharedDir, withProfile(profB.ID)))
+	sessA := protocol.SessionID(w.Spawn(appA, fakeagent.Claude, sharedDir, withProfile(string(profA.ID))))
+	sessB := protocol.SessionID(w.Spawn(appB, fakeagent.Claude, sharedDir, withProfile(string(profB.ID))))
 
 	planted, err := cli.SeedPlant(sessA, "Secret Alpha Roadmap", "Private Alpha body", "", "")
 	if err != nil {
@@ -1048,7 +1048,7 @@ func TestABlockChangeSentAfterAProfileSwitchIsWrittenOnlyForTheApp(t *testing.T)
 				t.Fatalf("open: %s", protocol.Deref(snap.Error))
 			}
 
-			selectProfile(tc.peer, side.ID)
+			selectProfile(tc.peer, string(side.ID))
 			op := protocol.DocBlockOpMessage{
 				Cmd: protocol.CmdDocBlockOp, Doc: protocol.Deref(snap.Doc), Client: protocol.Deref(snap.Client),
 				OpID: "late", BaseRev: protocol.Deref(snap.Rev), OpsJson: `[{"op":"splice","block_id":"b_01","at":5,"ins":" more"}]`,

@@ -1,6 +1,6 @@
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
-    CommandUsage, Desktop, DesktopPane, GetCommandUsageResultMessage, PartyView,
+    CommandUsage, Desktop, DesktopPane, GetCommandUsageResultMessage, PartyView, ProfileID,
     RecordCommandUsageResultMessage, SeedPlotProgress, SessionStateChangedMessage,
 };
 use attn_testkit::tree::pane;
@@ -44,7 +44,7 @@ fn agent(seed_id: Option<&str>) -> Session {
 fn desktop() -> Desktop {
     Desktop {
         id: DESKTOP.into(),
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         name: "Desktop 1".into(),
         shortcut_slot: Some(1),
         order_key: "1".into(),
@@ -68,7 +68,7 @@ fn desktop() -> Desktop {
 fn start(seeds: Vec<Seed>, session: Session) -> World {
     let daemon = Daemon::scripted().state(InitialStateMessage {
         profiles: Some(vec![Profile {
-            id: PROFILE.into(),
+            id: ProfileID::new(PROFILE),
             name: "Work".into(),
             current_desktop_id: DESKTOP.into(),
             ..Profile::default()
@@ -80,7 +80,7 @@ fn start(seeds: Vec<Seed>, session: Session) -> World {
         .on("get_command_usage", |r| {
             message(GetCommandUsageResultMessage {
                 request_id: r["request_id"].as_str().unwrap().into(),
-                profile_id: r["profile_id"].as_str().unwrap().into(),
+                profile_id: ProfileID::new(r["profile_id"].as_str().unwrap()),
                 success: true,
                 entries: Vec::<CommandUsage>::new(),
                 ..GetCommandUsageResultMessage::new()
@@ -427,7 +427,7 @@ fn an_open_context_reads_a_garden_push_heard_during_a_read_that_failed() {
 
     let revised = with(value.clone(), |s| s.rev = 2);
     world.daemon.emit(GardenSeedsChangedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         order: vec![value.id.clone()],
         seeds: Vec::new(),
         total: 1,
@@ -481,7 +481,7 @@ fn an_open_agents_closed_seed_shows_its_title_and_state_and_sends_no_read_at_eac
         s.rev = 2;
     });
     world.daemon.emit(GardenSeedsChangedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         order: vec![harvested.id.clone()],
         seeds: vec![harvested.clone()],
         total: 1,
@@ -496,7 +496,7 @@ fn an_open_agents_closed_seed_shows_its_title_and_state_and_sends_no_read_at_eac
 
     let other = seed("s-other1", "Unrelated task");
     world.daemon.emit(GardenSeedsChangedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         order: vec![other.id.clone(), harvested.id.clone()],
         seeds: vec![other.clone()],
         total: 2,
@@ -513,7 +513,7 @@ fn an_open_agents_closed_seed_shows_its_title_and_state_and_sends_no_read_at_eac
     );
 
     world.daemon.emit(GardenSeedsChangedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         order: vec![other.id.clone()],
         seeds: Vec::new(),
         total: 2,
@@ -528,7 +528,7 @@ fn an_open_agents_closed_seed_shows_its_title_and_state_and_sends_no_read_at_eac
         s.rev = 3;
     });
     world.daemon.emit(GardenSeedsChangedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         order: vec![other.id.clone(), withered.id.clone()],
         seeds: vec![withered.clone()],
         total: 2,
@@ -543,7 +543,7 @@ fn an_open_agents_closed_seed_shows_its_title_and_state_and_sends_no_read_at_eac
 
     let another = seed("s-other2", "Another task");
     world.daemon.emit(GardenSeedsChangedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         order: vec![another.id.clone(), other.id.clone(), withered.id.clone()],
         seeds: vec![another],
         total: 3,
@@ -564,7 +564,7 @@ fn an_open_agents_closed_seed_shows_its_title_and_state_and_sends_no_read_at_eac
         s.rev = 4;
     });
     world.daemon.emit(GardenSeedsChangedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         order: vec![other.id.clone(), replanted.id.clone()],
         seeds: vec![replanted],
         total: 3,

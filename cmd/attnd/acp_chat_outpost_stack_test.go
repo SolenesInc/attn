@@ -342,7 +342,7 @@ func TestAChatOnAnOutpostGoesIdleWithItsAnswerWhenACopyOfItStartsItsMonitorDurin
 	}
 	session := protocol.SessionID(uuid.NewString())
 	app.Send(protocol.SpawnSessionMessage{
-		Cmd: protocol.CmdSpawnSession, ID: session, Agent: string(fakeagent.Codex), Cwd: dir, ProfileID: app.SelectedProfile(),
+		Cmd: protocol.CmdSpawnSession, ID: session, Agent: string(fakeagent.Codex), Cwd: dir, ProfileID: protocol.ProfileID(app.SelectedProfile()),
 		Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30, Host: protocol.Ptr(pair.Host),
 		Kind: protocol.Ptr(protocol.SessionKindChat), InitialPrompt: protocol.Ptr("find the flaky test"),
 	})

@@ -652,7 +652,7 @@ impl Daemon {
             api,
             home_name: files::outside(|_| home_display_name()).await,
             profile: HomeGatewayProfile {
-                id: profile.id,
+                id: profile.id.into_inner(),
                 name: profile.name,
             },
             push_key: Some(HomeGatewayPushKey {

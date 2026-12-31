@@ -7,7 +7,7 @@ use crate::wire_types::{wire_enum, wire_scalar};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "8e613db4087a";
+pub const PROTOCOL_VERSION: &str = "9411dcfc2e6a";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 3;
 
@@ -90,7 +90,7 @@ pub struct AgentCatalogMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub models_kind: Option<SessionKind>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileID>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refresh_models: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -245,7 +245,7 @@ pub struct AgentLaunchCloseMessage {
     pub kind: Option<SessionKind>,
     pub phase: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile: Option<String>,
+    pub profile: Option<ProfileID>,
     pub session_id: SessionID,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub signal: Option<String>,
@@ -1517,7 +1517,7 @@ wire_enum!(AskWhenOp {
 pub struct AsksUpdatedMessage {
     pub asks: Vec<Ask>,
     pub event: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
 }
 
 impl Default for AsksUpdatedMessage {
@@ -1854,7 +1854,7 @@ pub struct AttachmentResultMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error_code: Option<String>,
     pub event: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub request_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub result: Option<AttachmentResult>,
@@ -2204,7 +2204,7 @@ pub struct AutomationDefinitionSummary {
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_run_at: Option<String>,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub profile_name: Option<String>,
     pub revision: i64,
@@ -2959,7 +2959,7 @@ pub struct AutomationStatesMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub definition_ids: Option<Vec<i64>>,
     pub event: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
 }
 
 impl Default for AutomationStatesMessage {
@@ -3203,7 +3203,7 @@ pub struct Bot {
     pub last_line_at: Option<String>,
     pub memory_version: i64,
     pub name: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub session_id: SessionID,
     pub skills_version: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -4109,7 +4109,7 @@ impl BotVersionsMessage {
 pub struct BotsUpdatedMessage {
     pub bots: Vec<Bot>,
     pub event: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
 }
 
 impl Default for BotsUpdatedMessage {
@@ -4267,7 +4267,7 @@ pub struct BrowseDirectoryMessage {
     pub host: Option<String>,
     pub input_path: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileID>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
@@ -4710,7 +4710,7 @@ read_object!(CalloutAnchorInfo requires [0, 1] reads [0 "description" descriptio
 #[derive(Debug, Clone, Serialize)]
 pub struct CalloutAnchorsRequestMessage {
     pub event: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub request_id: String,
 }
 
@@ -4775,7 +4775,7 @@ impl Command for CalloutResultMessage {
 pub struct CalloutShowRequestMessage {
     pub event: String,
     pub from: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub request_id: String,
     pub steps: Vec<CalloutStep>,
 }
@@ -7270,7 +7270,7 @@ pub struct ClientHelloMessage {
     pub client_token: Option<String>,
     pub cmd: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileID>,
     pub version: String,
 }
 
@@ -7389,7 +7389,7 @@ pub struct CodeNavMessage {
     pub kind: String,
     pub line: i64,
     pub path: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
@@ -7579,7 +7579,7 @@ pub struct CodexMachineMessage {
     pub action: CodexMachineAction,
     pub cmd: String,
     pub host: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub profile_name: String,
 }
 
@@ -7695,7 +7695,7 @@ impl Command for CodexStatusMessage {
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct CodexStatusResult {
     pub executable: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub profile_name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shared_codex: Option<SharedCodexState>,
@@ -7989,7 +7989,7 @@ pub struct ConversationReadinessMessage {
     pub host: String,
     pub kind: SessionKind,
     pub lifetime: ConversationLifetime,
-    pub profile: String,
+    pub profile: ProfileID,
     pub restore: bool,
 }
 
@@ -8814,7 +8814,7 @@ pub struct CrewMember {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     pub name: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub profile_name: Option<String>,
     pub resolved_agent: String,
@@ -9116,7 +9116,7 @@ pub struct CrewStartResult {
     pub already_in_session: bool,
     pub member: String,
     pub name: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub released_session_id: Option<SessionID>,
     pub session_id: SessionID,
@@ -9133,7 +9133,7 @@ pub struct CrewStartResultMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub member: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileID>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub released_session_id: Option<SessionID>,
     pub request_id: String,
@@ -9405,7 +9405,7 @@ pub struct DelegateResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub predecessor_session_id: Option<SessionID>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileID>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub repository: Option<RepositoryPlacement>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -9947,7 +9947,7 @@ pub struct Desktop {
     pub narrowest_cols: Option<i64>,
     pub order_key: String,
     pub panes: Vec<DesktopPane>,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub revision: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shortcut_slot: Option<i64>,
@@ -12270,7 +12270,7 @@ impl DraftSaveResultMessage {
 pub struct DraftUpdatedMessage {
     pub draft: Draft,
     pub event: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
 }
 
 impl Default for DraftUpdatedMessage {
@@ -12295,7 +12295,7 @@ impl DraftUpdatedMessage {
 pub struct DraftsUpdatedMessage {
     pub drafts: Vec<Draft>,
     pub event: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
 }
 
 impl Default for DraftsUpdatedMessage {
@@ -13360,7 +13360,7 @@ pub struct FsWriteMessage {
     pub content: String,
     pub path: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileID>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -13442,7 +13442,7 @@ pub struct GardenBed {
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub repos: Vec<String>,
     pub slug: String,
     pub updated_at: String,
@@ -13589,7 +13589,7 @@ impl GardenBedSaveResultMessage {
 pub struct GardenBedsUpdatedMessage {
     pub beds: Vec<GardenBed>,
     pub event: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
 }
 
 impl Default for GardenBedsUpdatedMessage {
@@ -13832,7 +13832,7 @@ pub struct GardenSeedsChangedMessage {
     pub closed_counts: Option<GardenClosedCounts>,
     pub event: String,
     pub order: Vec<String>,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub seeds: Vec<Seed>,
     pub total: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -14019,7 +14019,7 @@ pub struct GardenSeedsUpdatedMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub closed_counts: Option<GardenClosedCounts>,
     pub event: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub seeds: Vec<Seed>,
     pub total: i64,
 }
@@ -14120,7 +14120,7 @@ impl GetAnalyticsStatusResultMessage {
 #[derive(Debug, Clone, Serialize)]
 pub struct GetCommandUsageMessage {
     pub cmd: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub request_id: String,
 }
 
@@ -14152,7 +14152,7 @@ pub struct GetCommandUsageResultMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     pub event: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub request_id: String,
     pub success: bool,
 }
@@ -15552,7 +15552,7 @@ pub struct InboxRingRecord {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notice: Option<SupervisorNotice>,
     pub notified: bool,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session_id: Option<SessionID>,
     pub stamp: String,
@@ -15645,7 +15645,7 @@ pub struct InitialStateMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub seeds_total: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub selected_profile_id: Option<String>,
+    pub selected_profile_id: Option<ProfileID>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sessions: Option<Vec<Session>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -15854,7 +15854,7 @@ pub struct InspectFolderMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
     pub path: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
 }
 
 impl Default for InspectFolderMessage {
@@ -15896,7 +15896,7 @@ pub struct InspectPathMessage {
     pub host: Option<String>,
     pub path: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileID>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
@@ -16001,7 +16001,7 @@ pub struct InstallCodexUpdateResultMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     pub event: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -16514,7 +16514,7 @@ read_object!(LaunchChoices requires [0] reads [0 "agent" agent required, 1 "yolo
 pub struct LaunchCommittedMessage {
     pub cmd: String,
     pub committed: bool,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub run_id: Option<String>,
     pub terminal_id: TerminalID,
@@ -16581,7 +16581,7 @@ pub struct LaunchDesktopItem {
     pub item_id: String,
     pub kind: LaunchDesktopKind,
     pub name: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub setting: LaunchDesktopSetting,
 }
 
@@ -16957,7 +16957,7 @@ pub struct ListedSession {
     pub pick_failure: Option<ChatFailureKind>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub priority: Option<bool>,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pull_requests: Option<Vec<SessionPullRequest>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -17058,7 +17058,7 @@ pub struct LiveDocCollab {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub policy: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileID>,
 }
 
 read_object!(LiveDocCollab requires [0] reads [0 "active" active required, 1 "collaborators" collaborators many_or_none, 2 "policy" policy plain, 3 "profile_id" profile_id plain]);
@@ -18479,7 +18479,7 @@ pub struct ModelCallReportMessage {
     pub call: ModelCall,
     pub cmd: String,
     pub id: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
 }
 
 impl Default for ModelCallReportMessage {
@@ -18688,7 +18688,7 @@ pub struct ModuleDataChangedEvent {
     pub changes: Vec<ModuleDataChange>,
     pub event: String,
     pub module: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
 }
 
 impl Default for ModuleDataChangedEvent {
@@ -18987,7 +18987,7 @@ pub struct ModuleProblemsEvent {
     pub event: String,
     pub module: String,
     pub problems: Vec<ModuleProblem>,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
 }
 
 impl Default for ModuleProblemsEvent {
@@ -19138,7 +19138,7 @@ wire_enum!(ModuleProgramWhen {
 pub struct ModuleProgramsEvent {
     pub event: String,
     pub module: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub programs: Vec<ModuleScreenProgram>,
 }
 
@@ -19246,7 +19246,7 @@ read_object!(ModuleRemoveResult requires [0] reads [0 "module" module required, 
 pub struct ModuleRemovedEvent {
     pub event: String,
     pub module: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
 }
 
 impl Default for ModuleRemovedEvent {
@@ -19405,7 +19405,7 @@ pub struct ModuleSourceEvent {
     pub module: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub origin: Option<ModuleOrigin>,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub screens: Vec<ModuleScreen>,
     pub title: String,
     pub version: i64,
@@ -19440,7 +19440,7 @@ impl ModuleSourceEvent {
 pub struct ModuleSourcesEvent {
     pub event: String,
     pub modules: Vec<ModuleLoaded>,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
 }
 
 impl Default for ModuleSourcesEvent {
@@ -19897,8 +19897,8 @@ pub struct NotebookSyncFolder {
     pub key: String,
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub own_instructions: Option<Vec<String>>,
-    pub profiles: Vec<String>,
+    pub own_instructions: Option<Vec<ProfileID>>,
+    pub profiles: Vec<ProfileID>,
 }
 
 read_object!(NotebookSyncFolder requires [0, 1, 2, 3, 5] reads [0 "epoch" epoch required, 1 "id" id required, 2 "key" key required, 3 "name" name required, 4 "own_instructions" own_instructions many_or_none, 5 "profiles" profiles many]);
@@ -19984,7 +19984,7 @@ read_object!(NoticeRunCost requires [0, 1, 2, 3, 4, 5] reads [0 "agents" agents 
 pub struct NoticeRunReportMessage {
     pub cmd: String,
     pub id: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub run: NoticeRun,
 }
 
@@ -20755,7 +20755,7 @@ wire_enum!(PhoneLinkState {
 #[derive(Debug, Clone, Serialize)]
 pub struct PhonePairBeginMessage {
     pub cmd: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub request_id: String,
 }
 
@@ -20815,7 +20815,7 @@ impl PhonePairBeginResultMessage {
 #[derive(Debug, Clone, Serialize)]
 pub struct PhonePairCancelMessage {
     pub cmd: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub request_id: String,
 }
 
@@ -20878,7 +20878,7 @@ pub struct PhonePairing {
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub old_phone_app: Option<bool>,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub push_default: Option<PhonePushLevel>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -20893,7 +20893,7 @@ pub struct PhonePairingCode {
     pub expires_at: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub old_phone_app: Option<bool>,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub qr: String,
 }
 
@@ -20908,7 +20908,7 @@ pub struct PhonePairingPushPrefsSetMessage {
     pub paused: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub paused_until: Option<String>,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub request_id: String,
 }
 
@@ -20970,7 +20970,7 @@ impl PhonePairingPushPrefsSetResultMessage {
 pub struct PhonePairingRevokeMessage {
     pub cmd: String,
     pub device_id: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub request_id: String,
 }
 
@@ -21257,7 +21257,7 @@ read_object!(PresenceResult requires [0, 1] reads [0 "seed_ids" seed_ids many, 1
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Profile {
     pub current_desktop_id: String,
-    pub id: String,
+    pub id: ProfileID,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_used_at: Option<String>,
     pub name: String,
@@ -21374,7 +21374,7 @@ impl Command for ProfileCreateMessage {
 pub struct ProfileDeleteMessage {
     pub cmd: String,
     pub expected_revision: i64,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub request_id: String,
 }
 
@@ -21416,13 +21416,14 @@ wire_enum!(ProfileErrorCode {
     Unavailable => "unavailable",
     Internal => "internal",
 });
+wire_scalar!(ProfileID);
 wire_scalar!(ProfileRef);
 #[derive(Debug, Clone, Serialize)]
 pub struct ProfileRenameMessage {
     pub cmd: String,
     pub expected_revision: i64,
     pub name: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub request_id: String,
 }
 
@@ -21453,7 +21454,7 @@ impl Command for ProfileRenameMessage {
 #[derive(Debug, Clone, Serialize)]
 pub struct ProfileSelectMessage {
     pub cmd: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub request_id: String,
 }
 
@@ -22037,7 +22038,7 @@ wire_enum!(QuickCaptureMailboxKind {
 pub struct QuickCaptureReadMessage {
     pub capture_id: String,
     pub event: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub read_at: String,
 }
 
@@ -22090,7 +22091,7 @@ pub struct QuickCaptureResultMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error_code: Option<String>,
     pub event: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub request_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub result: Option<QuickCaptureResult>,
@@ -22168,7 +22169,7 @@ impl Command for QuickCaptureSendMessage {
 pub struct QuickCaptureUnreadMessage {
     pub capture_id: String,
     pub event: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
 }
 
 impl Default for QuickCaptureUnreadMessage {
@@ -22396,7 +22397,7 @@ impl Command for RecordAnalyticsMessage {
 pub struct RecordCommandUsageMessage {
     pub cmd: String,
     pub command_id: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub request_id: String,
 }
 
@@ -23472,7 +23473,7 @@ read_object!(Response requires [37] reads [0 "ask_amend_result" ask_amend_result
 pub struct RestartSharedCodexMessage {
     pub cmd: String,
     pub now: bool,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
@@ -23505,7 +23506,7 @@ pub struct RestartSharedCodexResultMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     pub event: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     pub success: bool,
@@ -23654,7 +23655,7 @@ pub struct ReviewEditMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
     pub path: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     pub text: String,
@@ -23746,7 +23747,7 @@ pub struct ReviewFileMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
     pub path: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
@@ -23947,7 +23948,7 @@ pub struct ReviewSearchMessage {
     pub document: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub query: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
@@ -24022,7 +24023,7 @@ pub struct ReviewSentMessage {
     pub document: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
 }
 
 impl Default for ReviewSentMessage {
@@ -24570,7 +24571,7 @@ pub struct Seed {
     pub planter: ActorView,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plot_progress: Option<SeedPlotProgress>,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pulse: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -24839,7 +24840,7 @@ pub struct SeedBedSummary {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
     pub open_count: i64,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub repos: Vec<String>,
     pub slug: String,
     pub updated_at: String,
@@ -25633,7 +25634,7 @@ pub struct SeedPlantResult {
     pub planter: ActorView,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plot_progress: Option<SeedPlotProgress>,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pulse: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -25766,7 +25767,7 @@ pub struct SeedResumeResultMessage {
     pub error: Option<String>,
     pub event: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileID>,
     pub request_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session_id: Option<SessionID>,
@@ -25831,7 +25832,7 @@ pub struct SeedRow {
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plot_progress: Option<SeedPlotProgress>,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pulse: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -26383,7 +26384,7 @@ pub struct SenderPairDecideMessage {
     pub allow: bool,
     pub cmd: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub expected_profile_id: Option<String>,
+    pub expected_profile_id: Option<ProfileID>,
     pub pairing_id: String,
     pub request_id: String,
 }
@@ -26722,7 +26723,7 @@ pub struct Session {
     pub pick_failure: Option<ChatFailureKind>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub priority: Option<bool>,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pull_requests: Option<Vec<SessionPullRequest>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -27120,7 +27121,7 @@ pub struct SessionLedgerEntry {
     pub priority: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub profile_deleted: Option<bool>,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub profile_name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub repository: Option<String>,
@@ -27154,7 +27155,7 @@ pub struct SessionLedgerProfileFacet {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deleted: Option<bool>,
     pub name: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
 }
 
 read_object!(SessionLedgerProfileFacet requires [0, 2, 3] reads [0 "count" count required, 1 "deleted" deleted plain, 2 "name" name required, 3 "profile_id" profile_id required]);
@@ -27763,7 +27764,7 @@ pub struct SessionReopen {
     pub conversation_gone: Option<bool>,
     pub directory_state: String,
     pub profile_deleted: bool,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     pub reopenable: bool,
@@ -27823,7 +27824,7 @@ pub struct SessionReopenResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub already_running: Option<bool>,
     pub directory: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub session_id: SessionID,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub worktree_created: Option<String>,
@@ -28019,7 +28020,7 @@ pub struct SessionTranscriptResult {
 read_object!(SessionTranscriptResult requires [0, 3, 4, 5] reads [0 "at_end" at_end required, 1 "at_start" at_start plain, 2 "before_cursor" before_cursor plain, 3 "events" events many, 4 "next_cursor" next_cursor required, 5 "session_id" session_id required]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct SessionTreeProfile {
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub profile_name: String,
     pub rows: Vec<SessionTreeRow>,
 }
@@ -28725,7 +28726,7 @@ pub struct SettingsUpdatedMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notice: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileID>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -28803,7 +28804,7 @@ wire_enum!(SharedCodexBlockerReason {
 #[derive(Debug, Clone, Serialize)]
 pub struct SharedCodexChangedMessage {
     pub event: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shared_codex: Option<SharedCodexState>,
 }
@@ -28958,7 +28959,7 @@ pub struct SpawnSessionMessage {
     pub placement: Option<SessionPlacement>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub priority: Option<bool>,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub repository: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -29459,7 +29460,7 @@ pub struct SurfaceActionMessage {
     pub args: Option<BTreeMap<String, serde_json::Value>>,
     pub cmd: String,
     pub node_id: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     pub run_id: String,
@@ -30596,7 +30597,7 @@ pub struct TileDocumentReadMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
     pub path: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
@@ -30685,7 +30686,7 @@ pub struct TileDocumentWriteMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
     pub path: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
@@ -31519,7 +31520,7 @@ read_object!(VentWithdrawResult requires [0] reads [0 "id" id required]);
 #[derive(Debug, Clone, Serialize)]
 pub struct VentsUpdatedMessage {
     pub event: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub vents: Vec<Vent>,
 }
 
@@ -32471,7 +32472,7 @@ pub struct WorktreeSessionUse {
     pub directory: SavedPath,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_at: Option<String>,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
 }
 
 read_object!(WorktreeSessionUse requires [0, 2] reads [0 "directory" directory required, 1 "last_at" last_at plain, 2 "profile_id" profile_id required]);

@@ -7,7 +7,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 
 use attn_protocol::go_values::ASK_MAX_IMAGE_BYTES;
-use attn_protocol::{Refusal, Session, SessionID, SessionState};
+use attn_protocol::{ProfileID, Refusal, Session, SessionID, SessionState};
 use attn_testworld::{CLAUDE, World};
 use serde_json::{Value, json};
 
@@ -57,7 +57,7 @@ fn pilot_command_refusals_preserve_wire_cli_and_mcp_contracts() {
         directory: "".into(),
         agent: "claude".into(),
         state: SessionState::Idle,
-        profile_id: profile,
+        profile_id: ProfileID::new(profile),
         ..Session::default()
     });
 

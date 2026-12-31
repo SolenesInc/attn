@@ -136,15 +136,15 @@ impl Daemon {
         if !session_id.is_empty() {
             let session = self
                 .store
-                .for_profile(&profile_id)
+                .for_profile(profile_id.as_str())
                 .session(session_id)
                 .await;
             let session_host = session.and_then(|session| session.host);
             host = self.outpost(&session_host.unwrap_or_default());
         }
         let directory = self.caller_directory(caller).await;
-        let backing = self.resolve_doc_backing(&profile_id, &host, path, &directory);
-        Ok((backing.await?, profile_id))
+        let backing = self.resolve_doc_backing(profile_id.as_str(), &host, path, &directory);
+        Ok((backing.await?, profile_id.into_inner()))
     }
 
     pub async fn doc_read(

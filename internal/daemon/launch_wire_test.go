@@ -22,7 +22,7 @@ func sendSpawn(t *testing.T, app *testworld.Peer, h fakeagent.Harness, cwd strin
 	id := uuid.NewString()
 	msg := protocol.SpawnSessionMessage{
 		Cmd: protocol.CmdSpawnSession, ID: protocol.SessionID(id), Agent: string(h), Cwd: cwd,
-		ProfileID: app.SelectedProfile(), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
+		ProfileID: protocol.ProfileID(app.SelectedProfile()), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
 	}
 	for _, opt := range opts {
 		opt(&msg)
@@ -191,7 +191,7 @@ func TestAFailedServerLifetimeLaunchKeepsItsSessionAndIsNotRevivedOrReloadedWith
 	id := uuid.NewString()
 	app.Send(protocol.SpawnSessionMessage{
 		Cmd: protocol.CmdSpawnSession, ID: protocol.SessionID(id), Agent: string(fakeagent.Codex), Cwd: missing,
-		ProfileID: app.SelectedProfile(), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
+		ProfileID: protocol.ProfileID(app.SelectedProfile()), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
 	})
 	if result := awaitSpawnResult(app, id); result.Success {
 		t.Fatalf("spawn_result = %+v, want the missing-directory failure", result)

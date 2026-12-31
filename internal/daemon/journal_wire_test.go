@@ -70,7 +70,7 @@ func TestAJournalEntryFromAnotherProfilesSessionLandsInThatProfilesNotebook(t *t
 	w := newWorld(t, fakeagent.Claude)
 	defaultNotebook := fsNotebookRoot(t, w)
 	app := w.App()
-	sideApp := w.AppOn(createProfile(app, "Side").ID)
+	sideApp := w.AppOn(string(createProfile(app, "Side").ID))
 	sideNotebook := w.Path("side-notebook")
 	if err := os.MkdirAll(sideNotebook, 0o755); err != nil {
 		t.Fatal(err)

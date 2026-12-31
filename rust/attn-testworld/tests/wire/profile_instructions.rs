@@ -8,7 +8,8 @@ use std::path::Path;
 
 use attn_protocol::go_values::PROFILE_INSTRUCTIONS_MAX_BYTES;
 use attn_protocol::{
-    ProfileActionResultMessage, ProfileCreateMessage, ProfileSelectMessage, SettingsUpdatedMessage,
+    ProfileActionResultMessage, ProfileCreateMessage, ProfileID, ProfileSelectMessage,
+    SettingsUpdatedMessage,
 };
 use attn_testworld::{App, CLAUDE, CODEX, World};
 use serde_json::{Value, json};
@@ -64,10 +65,10 @@ fn in_another_profile(w: &mut World) -> (App, String, String) {
     app.send(&select);
     let shown: SettingsUpdatedMessage = app
         .await_event("settings_updated", |shown: &SettingsUpdatedMessage| {
-            shown.profile_id.as_deref() == Some(&id)
+            shown.profile_id.as_ref() == Some(&id)
         });
     let file = shown.settings.unwrap()[FILE].clone();
-    (app, id, file)
+    (app, id.into_inner(), file)
 }
 
 #[test]
@@ -136,7 +137,8 @@ location: {{type: directory, path: '{}'}}
     );
     let own = "Answer in Swedish.";
     write(&file, own);
-    let in_other = |spawn: &mut attn_protocol::SpawnSessionMessage| spawn.profile_id = id.clone();
+    let in_other =
+        |spawn: &mut attn_protocol::SpawnSessionMessage| spawn.profile_id = ProfileID::new(&id);
     let session = w.spawn(&other, CLAUDE, &w.path("shop"), in_other);
     let shared = w.launched(&session).instructions();
     assert!(!shared.contains(RULE) && !shared.contains(own), "{shared}");

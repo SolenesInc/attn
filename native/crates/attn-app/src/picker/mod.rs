@@ -6,8 +6,8 @@ pub(crate) mod pull_request;
 mod view;
 
 use attn_protocol::{
-    LaunchWorktree, RecentLocation, SessionPlacement, SetSettingMessage, SpawnResultMessage,
-    SpawnSessionMessage,
+    LaunchWorktree, ProfileID, RecentLocation, SessionPlacement, SetSettingMessage,
+    SpawnResultMessage, SpawnSessionMessage,
 };
 use rune::{Chord, KeyEvent, LiveRegion, Tx};
 
@@ -619,7 +619,7 @@ pub(crate) fn spawn_then(
         worktree: spawn.worktree,
         repository: spawn.repository,
         command: spawn.command,
-        profile_id: state.facts.profiles.selected.clone(),
+        profile_id: ProfileID::new(&state.facts.profiles.selected),
         ..SpawnSessionMessage::new()
     };
     let asked = id.clone();

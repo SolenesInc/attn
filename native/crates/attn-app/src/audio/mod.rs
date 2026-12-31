@@ -505,7 +505,7 @@ fn heard<'a>(facts: &'a Facts, profile: &'a str) -> impl Iterator<Item = &'a Ses
     let of_profile = facts
         .sessions
         .iter()
-        .filter(move |s| s.profile_id == profile);
+        .filter(move |s| s.profile_id.as_str() == profile);
     of_profile.filter(|s| !crate::sidebar::bots::is_worker(facts, s))
 }
 

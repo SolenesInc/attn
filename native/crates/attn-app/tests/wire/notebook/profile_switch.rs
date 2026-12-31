@@ -1,5 +1,5 @@
 use super::*;
-use attn_protocol::SettingsUpdatedMessage;
+use attn_protocol::{ProfileID, SettingsUpdatedMessage};
 
 const SIDE_NOTEBOOK: &str = "/home/me/attn-notebook-side";
 const FAR_COPY: &str = "/far/notebook-copy/work";
@@ -98,21 +98,21 @@ impl TwoProfiles {
         self.side.serve(&world.daemon);
         self.serve_saves(world);
         let side = Profile {
-            id: "side".into(),
+            id: ProfileID::new("side"),
             name: "Side".into(),
             current_desktop_id: "side/desktop_1".into(),
             ..Profile::default()
         };
         let mut shown = desktop(row(vec![pane("a")]), 1);
         shown.id = "side/desktop_1".into();
-        shown.profile_id = "side".into();
+        shown.profile_id = ProfileID::new("side");
         world.daemon.emit(ProfileArrangementChangedMessage {
             profile: side,
             desktops: vec![shown],
             ..ProfileArrangementChangedMessage::new()
         });
         world.daemon.emit(SettingsUpdatedMessage {
-            profile_id: Some("side".into()),
+            profile_id: Some(ProfileID::new("side")),
             settings: Some(BTreeMap::from([(
                 "notebook.root.effective".to_owned(),
                 notebook.to_owned(),
@@ -516,7 +516,7 @@ fn a_block_change_refused_after_a_profile_switch_is_said_and_the_document_closed
     );
     world.settle();
     world.daemon.emit(SettingsUpdatedMessage {
-        profile_id: Some("side".into()),
+        profile_id: Some(ProfileID::new("side")),
         settings: Some(BTreeMap::from([
             (
                 "notebook.root.effective".to_owned(),
@@ -676,7 +676,7 @@ impl TwoProfiles {
             world.settle();
         }
         world.daemon.emit(SettingsUpdatedMessage {
-            profile_id: Some("work".into()),
+            profile_id: Some(ProfileID::new("work")),
             settings: Some(BTreeMap::from([(
                 "notebook.root.effective".to_owned(),
                 NOTEBOOK.to_owned(),
@@ -736,7 +736,7 @@ fn a_half_written_comment_outlasts_a_visit_too_short_to_read_its_note() {
         ..ProfileArrangementChangedMessage::new()
     });
     world.daemon.emit(SettingsUpdatedMessage {
-        profile_id: Some("work".into()),
+        profile_id: Some(ProfileID::new("work")),
         settings: Some(BTreeMap::from([(
             "notebook.root.effective".to_owned(),
             NOTEBOOK.to_owned(),

@@ -3,8 +3,8 @@ use attn_client::Facts;
 use attn_protocol::{
     DesktopCloseTileMessage, DesktopCreateMessage, DesktopMoveLeafMessage,
     DesktopRemoveLeafMessage, DesktopResetHomeMessage, DesktopSetCurrentMessage,
-    DesktopSetOrderMessage, DesktopShowLeafMessage, ProfileActionResultMessage, SessionPlacement,
-    SpawnSessionMessage,
+    DesktopSetOrderMessage, DesktopShowLeafMessage, ProfileActionResultMessage, ProfileID,
+    SessionPlacement, SpawnSessionMessage,
 };
 use rune::Tx;
 
@@ -150,7 +150,7 @@ fn sort(state: &mut State, profile: &str, tx: &mut Tx) {
         .facts
         .desktops
         .iter()
-        .filter(|d| d.profile_id == profile)
+        .filter(|d| d.profile_id.as_str() == profile)
         .cloned()
         .collect();
     let previous: Vec<String> = model::ordered_desktops(&desktops)
@@ -753,10 +753,14 @@ pub(crate) fn keep_away_active(state: &mut State) {
         .profiles
         .all
         .iter()
-        .any(|p| p.id == selected && p.current_desktop_id != desktop)
+        .any(|p| p.id.as_str() == selected && p.current_desktop_id != desktop)
     {
         let mut profiles = (*facts.profiles).clone();
-        for profile in profiles.all.iter_mut().filter(|p| p.id == selected) {
+        for profile in profiles
+            .all
+            .iter_mut()
+            .filter(|p| p.id.as_str() == selected)
+        {
             profile.current_desktop_id.clone_from(&desktop);
         }
         facts.profiles = std::sync::Arc::new(profiles);
@@ -925,7 +929,7 @@ pub(super) fn split_at(
         cols: 80,
         rows: 24,
         spawned_from: Some(base.id.clone()),
-        profile_id,
+        profile_id: ProfileID::new(profile_id),
         ..SpawnSessionMessage::new()
     };
     let started = arrival::Shown::Session(id.clone());

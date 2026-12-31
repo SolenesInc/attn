@@ -851,7 +851,7 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
                 profile == selected
                     && desktops.iter().any(|d| {
                         d.id == *desktop_id
-                            && (d.profile_id.is_empty() || d.profile_id == *profile)
+                            && (d.profile_id.is_empty() || d.profile_id.as_str() == *profile)
                             && d.leaves().iter().any(|l| l.id == *tile)
                     })
             }),
@@ -964,7 +964,9 @@ fn tile_exists_same_file(
         .facts
         .desktops
         .iter()
-        .find(|d| d.id == *desktop_id && (d.profile_id.is_empty() || d.profile_id == *profile_id))
+        .find(|d| {
+            d.id == *desktop_id && (d.profile_id.is_empty() || d.profile_id.as_str() == *profile_id)
+        })
         .into_iter()
         .flat_map(|d| d.leaves())
         .find(|l| l.id == tile)

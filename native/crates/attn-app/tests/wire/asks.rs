@@ -5,8 +5,8 @@ use attn_app::Action;
 use attn_protocol::{
     Ask, AskAnswer, AskAnswerResultMessage, AskChoice, AskDismissResultMessage,
     AskFollowUpResultMessage, AskNumberSpec, AskPart, AskQuestion, AskReference, AskReply,
-    AskThread, AskWhen, AsksUpdatedMessage, CrewMember, InitialStateMessage, OutpostInfo, Session,
-    SessionStateChangedMessage, TileDocumentReadResultMessage,
+    AskThread, AskWhen, AsksUpdatedMessage, CrewMember, InitialStateMessage, OutpostInfo,
+    ProfileID, Session, SessionStateChangedMessage, TileDocumentReadResultMessage,
 };
 use attn_protocol::{
     PartyView, Seed, SeedDocument, SeedDocumentGetResultMessage, SeedWaitView, WaitTender,
@@ -351,7 +351,7 @@ fn drawn_text(world: &World, key: &str) -> String {
 
 pub(super) fn update_asks(world: &mut World, asks: Vec<Ask>) {
     world.daemon.emit(AsksUpdatedMessage {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         asks,
         ..AsksUpdatedMessage::new()
     });
@@ -1409,7 +1409,7 @@ fn the_asks_follow_the_selected_profile_and_close_when_the_daemon_closes_them() 
     let mut world = start(vec![cache_store()], vec![api_working()]);
     world.open_desktop();
     world.daemon.emit(AsksUpdatedMessage {
-        profile_id: "another-profile".into(),
+        profile_id: ProfileID::new("another-profile"),
         asks: vec![],
         ..AsksUpdatedMessage::new()
     });
@@ -2994,7 +2994,7 @@ fn chief_of(profile: &str) -> CrewMember {
     CrewMember {
         id: "chief".into(),
         name: "Chief".into(),
-        profile_id: profile.into(),
+        profile_id: ProfileID::new(profile),
         chief: Some(true),
         ..CrewMember::default()
     }

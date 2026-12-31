@@ -1,4 +1,6 @@
-use attn_protocol::{ReviewBundle, ReviewFile, ReviewSearchMessage, ReviewSearchResultMessage};
+use attn_protocol::{
+    ProfileID, ReviewBundle, ReviewFile, ReviewSearchMessage, ReviewSearchResultMessage,
+};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Inline, Notice, Status};
 use attn_ui::finder;
@@ -171,7 +173,7 @@ fn ask(state: &mut State, tx: &mut Tx) {
         |id| ReviewSearchMessage {
             host,
             document,
-            profile_id,
+            profile_id: ProfileID::new(profile_id),
             query: asked_text,
             request_id: Some(id),
             ..ReviewSearchMessage::new()

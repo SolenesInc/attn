@@ -27,7 +27,7 @@ func TestAPromptNotSentOutlivesARestartInItsOwnProfileAndGoesWithItsChat(t *test
 	session := fake.idle(t, w, app)
 	otherWindow := w.App()
 	side := createProfile(app, "Side")
-	stranger := w.AppOn(side.ID)
+	stranger := w.AppOn(string(side.ID))
 
 	owner := protocol.DraftOwner{Kind: protocol.DraftKindChat, ID: session}
 	written := protocol.Draft{Owner: owner, Generation: 2, Chat: &protocol.ChatDraft{
@@ -54,7 +54,7 @@ func TestAPromptNotSentOutlivesARestartInItsOwnProfileAndGoesWithItsChat(t *test
 	if !reflect.DeepEqual(app.Initial.Drafts, []protocol.Draft{written}) {
 		t.Fatalf("after a restart the app reads the drafts %+v, want %+v", app.Initial.Drafts, written)
 	}
-	if elsewhere := w.AppOn(side.ID).Initial.Drafts; len(elsewhere) != 0 {
+	if elsewhere := w.AppOn(string(side.ID)).Initial.Drafts; len(elsewhere) != 0 {
 		t.Fatalf("the other profile's app reads the drafts %+v, want none", elsewhere)
 	}
 

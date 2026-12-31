@@ -171,7 +171,7 @@ func TestASharedCodexLaunchWhoseTerminalCannotStartLetsItsAppServerStop(t *testi
 	mark := len(app.Log())
 	app.Send(protocol.SpawnSessionMessage{
 		Cmd: protocol.CmdSpawnSession, ID: id, Agent: string(fakeagent.Codex), Cwd: cwd,
-		ProfileID: app.SelectedProfile(), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
+		ProfileID: protocol.ProfileID(app.SelectedProfile()), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
 	})
 	boot.Await()
 	if err := os.RemoveAll(cwd); err != nil {
@@ -199,7 +199,7 @@ func TestClosingASharedCodexLaunchWhileItsAppServerBootsLetsTheAppServerStop(t *
 	boot := w.HoldNextCodexServerBoot()
 	app.Send(protocol.SpawnSessionMessage{
 		Cmd: protocol.CmdSpawnSession, ID: id, Agent: string(fakeagent.Codex), Cwd: cwd,
-		ProfileID: app.SelectedProfile(), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
+		ProfileID: protocol.ProfileID(app.SelectedProfile()), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
 	})
 	boot.Await()
 	app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: id})

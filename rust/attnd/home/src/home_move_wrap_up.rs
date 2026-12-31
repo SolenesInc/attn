@@ -176,7 +176,7 @@ impl Daemon {
                     chief: None,
                 },
                 member: String::new(),
-                profile: session.profile_id,
+                profile: session.profile_id.into_inner(),
                 run: run.run_id.clone(),
                 automation: run.definition_id,
             });

@@ -591,7 +591,7 @@ impl Daemon {
         next: Option<(&str, &Wait, &[SessionPullRequestRecord])>,
     ) -> Result<()> {
         let tender = self.party_of_session(session.id.as_str()).await;
-        let store = self.store.for_profile(&session.profile_id);
+        let store = self.store.for_profile(session.profile_id.as_str());
         let waiting = store.open_waits_tended_by(&tender);
         let waiting = waiting.await?;
         let next_seed = next.map(|(seed, ..)| seed);

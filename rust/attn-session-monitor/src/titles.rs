@@ -2,7 +2,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use attn_harness::Error;
-use attn_protocol::Session;
+use attn_protocol::{ProfileID, Session};
 use attn_rt::{files, golang};
 use attn_transcript::transcript::{ConversationSlice, SliceOptions, extract_conversation_slice};
 use serde::Serialize;
@@ -121,7 +121,7 @@ impl Monitor {
             id: locked.session.clone(),
             agent: locked.agent.clone(),
             directory: locked.directory.clone(),
-            profile_id: locked.profile.clone(),
+            profile_id: ProfileID::new(&locked.profile),
             ..Session::default()
         };
         let wanted = !locked.stopped && locked.policy.titles_allowed && locked.policy.headless;

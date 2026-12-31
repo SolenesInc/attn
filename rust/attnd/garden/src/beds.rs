@@ -1,3 +1,4 @@
+use attn_protocol::ProfileID;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -69,7 +70,7 @@ impl Daemon {
             id: bed.id.clone(),
             name: bed.name.clone(),
             note: Some(bed.note.clone()).filter(|note| !note.is_empty()),
-            profile_id: bed.profile_id.clone(),
+            profile_id: ProfileID::new(&bed.profile_id),
             repos: self.bed_repo_addresses(&bed.repositories),
             slug: bed.slug.clone(),
             updated_at: golang::rfc3339(stamp.updated_at),

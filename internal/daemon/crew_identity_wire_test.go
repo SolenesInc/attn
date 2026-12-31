@@ -20,10 +20,10 @@ func TestACrewNameResolvesOnlyInItsProfile(t *testing.T) {
 	app := w.App()
 	home := crewRosterMember(t, w.Client(), "keel").ProfileID
 	side := createProfile(app, "Side")
-	selectProfile(app, side.ID)
+	selectProfile(app, string(side.ID))
 	writeCrewHomeFile(t, w, "bob", crew.CharterFileName, "# Bob\n")
 	w.restart()
-	app = w.AppOn(side.ID)
+	app = w.AppOn(string(side.ID))
 	plain := w.Spawn(app, fakeagent.Claude, w.Path("side"))
 	scoped := w.Client().WithGardenProfile("", protocol.SessionID(plain))
 	sideSeed := plantSeedAs(t, w.Client(), plain, "Work for Side")
@@ -81,7 +81,7 @@ func TestACrewNameResolvesOnlyInItsProfile(t *testing.T) {
 	if tended, err := scoped.SeedTransition(protocol.SessionID(plain), renamedSeed, "tend", "", false, client.SeedTransitionOptions{Assignee: "robert"}); err != nil || tenderMemberOf(tended.Seed) != "bob" {
 		t.Fatalf("tend for Robert: %+v %v", tended, err)
 	}
-	if got, err := w.Client().WithGardenProfile(home, "").CrewList(); err != nil || len(got.Members) != 4 || !slices.ContainsFunc(got.Members, func(m protocol.CrewMember) bool { return protocol.Deref(m.Chief) }) {
+	if got, err := w.Client().WithGardenProfile(string(home), "").CrewList(); err != nil || len(got.Members) != 4 || !slices.ContainsFunc(got.Members, func(m protocol.CrewMember) bool { return protocol.Deref(m.Chief) }) {
 		t.Fatalf("home roster: %+v %v", got, err)
 	}
 }
@@ -247,7 +247,7 @@ func TestACrewRequesterRefusesAConflictingProfile(t *testing.T) {
 	day := startCrew(t, cli, "Keel", "")
 	w.Launched(string(day.SessionID))
 	side := createProfile(app, "Side")
-	_, err := cli.WithGardenProfile(side.ID, day.SessionID).CrewList()
+	_, err := cli.WithGardenProfile(string(side.ID), day.SessionID).CrewList()
 	crewErrorContains(t, err, "belongs to profile", `"Default"`, `"Side"`)
 	roster, err := cli.WithGardenProfile("Default", day.SessionID).CrewList()
 	if err != nil || !slices.Equal(rosterIDs(roster.Members), []string{"alder", "chief", "keel", "trellis"}) {

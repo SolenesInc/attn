@@ -502,7 +502,7 @@ pub(crate) fn desktop_at(state: &State, path: &str) -> Option<String> {
         .chain(title_bar_keys(state))
         .find_map(|key| state.scripts.drop_at(&key, path))?;
     (state.facts.desktops.iter())
-        .any(|d| d.id == desktop && in_profile(&state.facts, &d.profile_id))
+        .any(|d| d.id == desktop && in_profile(&state.facts, d.profile_id.as_str()))
         .then_some(desktop)
 }
 
@@ -782,7 +782,7 @@ fn in_profile(facts: &Facts, profile_id: &str) -> bool {
 fn module_tiles(facts: &Facts) -> impl Iterator<Item = (TileKey, &str)> + '_ {
     let on = enabled(facts);
     (facts.desktops.iter())
-        .filter(move |d| on && in_profile(facts, &d.profile_id))
+        .filter(move |d| on && in_profile(facts, d.profile_id.as_str()))
         .flat_map(|d| d.leaves().into_iter().map(move |leaf| (d, leaf)))
         .filter_map(|(d, leaf)| {
             let (kind, params) = leaf.tile()?;
@@ -1066,7 +1066,7 @@ impl Feed {
             };
         }
         let mine: Vec<&Session> = (facts.sessions.iter())
-            .filter(|s| in_profile(facts, &s.profile_id))
+            .filter(|s| in_profile(facts, s.profile_id.as_str()))
             .collect();
         let sessions_moved = at(&facts.sessions) != self.sessions_at;
         if sessions_moved || at(&facts.session_revisions) != self.revisions_at {
@@ -1352,7 +1352,7 @@ fn desktops_and_placements(
     mine: &[&Session],
 ) -> (BTreeMap<String, Data>, BTreeMap<String, Data>) {
     let ours: Vec<&attn_client::Desktop> = (facts.desktops.iter())
-        .filter(|d| in_profile(facts, &d.profile_id))
+        .filter(|d| in_profile(facts, d.profile_id.as_str()))
         .collect();
     let current = facts.current_desktop().map(|d| d.id.as_str());
     let listing = crate::sidebar::model::Listing::of(facts);
@@ -2044,7 +2044,7 @@ fn run_tile(state: &State, place: &TileKey) -> Option<ModuleRunTile> {
 
 fn show_desktop(state: &mut State, id: &str, tx: &mut Tx) -> Result<(), String> {
     let facts = &state.facts;
-    if !(facts.desktops.iter()).any(|d| d.id == id && in_profile(facts, &d.profile_id)) {
+    if !(facts.desktops.iter()).any(|d| d.id == id && in_profile(facts, d.profile_id.as_str())) {
         return Err(format!("No desktop {id} in this profile"));
     }
     crate::sidebar::open_desktop(state, id, tx);

@@ -164,7 +164,7 @@ func TestANotebookFolderInsideOrAroundAnotherIsRefusedWithNoOutpostPaired(t *tes
 	setup := w.App()
 	defaultFolder := fsNotebookRoot(t, w)
 	sideID, otherID := createProfile(setup, "Side").ID, createProfile(setup, "Other").ID
-	sideApp, otherApp := w.AppOn(sideID), w.AppOn(otherID)
+	sideApp, otherApp := w.AppOn(string(sideID)), w.AppOn(string(otherID))
 	outer, sideFolder := filepath.Join(beside, "work"), filepath.Join(beside, "work", "side")
 	setSetting(t, sideApp, "notebook.root", sideFolder)
 

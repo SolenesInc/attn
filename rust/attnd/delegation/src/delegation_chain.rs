@@ -64,7 +64,9 @@ impl Daemon {
             .await?
             .profile_id;
         let bots = self.bot_chats().await;
-        dispatches.bot_of_worker(session, &profile, &bots).cloned()
+        dispatches
+            .bot_of_worker(session, profile.as_str(), &bots)
+            .cloned()
     }
 
     /// The seed that a bot started the worker for. None for a session that is no worker.
@@ -106,7 +108,8 @@ impl Daemon {
         let bots = self.bot_chats().await;
         let open = self.store.for_profile(&bot.profile_id).sessions("").await;
         let of_bot = open.into_iter().filter(|session| {
-            let of = dispatches.bot_of_worker(session.id.as_str(), &session.profile_id, &bots);
+            let of =
+                dispatches.bot_of_worker(session.id.as_str(), session.profile_id.as_str(), &bots);
             of.is_some_and(|of| of.id == bot.id)
         });
         of_bot.map(|session| session.id).collect()
@@ -123,7 +126,11 @@ impl Daemon {
             return Vec::new();
         };
         let dispatches = self.dispatches().await;
-        let open = self.store.for_profile(&above.profile_id).sessions("").await;
+        let open = self
+            .store
+            .for_profile(above.profile_id.as_str())
+            .sessions("")
+            .await;
         let sessions = open.into_iter().map(|session| session.id);
         sessions
             .filter(|session| {
@@ -156,12 +163,13 @@ impl Daemon {
             false => BotChats::default(),
         };
         for session in sessions {
-            let bot = dispatches.bot_of_worker(session.id.as_str(), &session.profile_id, &bots);
+            let bot =
+                dispatches.bot_of_worker(session.id.as_str(), session.profile_id.as_str(), &bots);
             session.worker_of = bot.map(|bot| bot.id.clone());
             if session.worker_of.is_some()
                 && matches!(
                     self.store
-                        .for_profile(&session.profile_id)
+                        .for_profile(session.profile_id.as_str())
                         .session_placement(session.id.as_str())
                         .await,
                     Ok(None)

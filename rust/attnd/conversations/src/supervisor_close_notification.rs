@@ -46,7 +46,7 @@ impl Daemon {
             }]),
             source_kind: "session".into(),
             source_id: session.into(),
-            profile_id: entry.profile_id,
+            profile_id: entry.profile_id.into_inner(),
             ..NotificationRecord::default()
         };
         let raised = self

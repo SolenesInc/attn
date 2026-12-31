@@ -90,7 +90,7 @@ func TestAnAskHoldsAShellWithNoTileUntilItIsAnsweredOrATileTakesIt(t *testing.T)
 	refused(inAsk(app, fakeagent.Claude, asked.ID), "holds only a shell")
 	id := uuid.NewString()
 	other := mustProfileRequest(app, protocol.ProfileCreateMessage{Cmd: protocol.CmdProfileCreate, RequestID: id, Name: "Other"}, id).Profile
-	refused(inAsk(w.AppOn(other.ID), shellHarness, asked.ID), "not found")
+	refused(inAsk(w.AppOn(string(other.ID)), shellHarness, asked.ID), "not found")
 
 	moved := terminalDo[protocol.TerminalMoveResult](t, cli, "terminal move", protocol.SessionID(asker), map[string]any{"terminal": string(terminalOf[kept.ID]), "desktop": "1"})
 	if moved.PaneID == "" {
@@ -152,7 +152,7 @@ func TestOnlyClientsOfTheAsksProfileSeeWhichAskHoldsAShellAndAClientSwitchingToI
 	}
 	id := uuid.NewString()
 	other := mustProfileRequest(app, protocol.ProfileCreateMessage{Cmd: protocol.CmdProfileCreate, RequestID: id, Name: "Other"}, id).Profile
-	otherApp := w.AppOn(other.ID)
+	otherApp := w.AppOn(string(other.ID))
 	bindingOf := func(bindings []protocol.TerminalBinding, session protocol.SessionID) (protocol.TerminalBinding, bool) {
 		i := slices.IndexFunc(bindings, func(b protocol.TerminalBinding) bool { return b.SessionID == session })
 		if i < 0 {
@@ -184,10 +184,10 @@ func TestOnlyClientsOfTheAsksProfileSeeWhichAskHoldsAShellAndAClientSwitchingToI
 	if !askHolds(w.AppOn(home).Initial.TerminalBindings, asked.ID, shell) {
 		t.Errorf("initial_state: a client of the ask's profile does not see ask %s holding shell %s", asked.ID, shell)
 	}
-	withheld("initial_state", w.AppOn(other.ID).Initial.TerminalBindings, shell)
+	withheld("initial_state", w.AppOn(string(other.ID)).Initial.TerminalBindings, shell)
 
 	mark, id = len(otherApp.Log()), uuid.NewString()
-	mustProfileRequest(otherApp, protocol.ProfileSelectMessage{Cmd: protocol.CmdProfileSelect, RequestID: id, ProfileID: home}, id)
+	mustProfileRequest(otherApp, protocol.ProfileSelectMessage{Cmd: protocol.CmdProfileSelect, RequestID: id, ProfileID: protocol.ProfileID(home)}, id)
 	answer := slices.IndexFunc(logSince(t, otherApp, mark), func(e loggedEvent) bool {
 		return e.Event == protocol.EventProfileArrangementChanged && protocol.Deref(e.RequestID) == id
 	})
@@ -234,7 +234,7 @@ func TestAnAppHearsAnAskHoldAShellOnlyOnceItCanAttachTheShellsTerminal(t *testin
 	shell := protocol.SessionID(uuid.NewString())
 	app.Send(protocol.SpawnSessionMessage{
 		Cmd: protocol.CmdSpawnSession, ID: shell, Agent: protocol.AgentShellValue, Cwd: cwd,
-		ProfileID: app.SelectedProfile(), Placement: &protocol.SessionPlacement{AskID: protocol.Ptr(asked.ID)}, Cols: 80, Rows: 24,
+		ProfileID: protocol.ProfileID(app.SelectedProfile()), Placement: &protocol.SessionPlacement{AskID: protocol.Ptr(asked.ID)}, Cols: 80, Rows: 24,
 	})
 	starting.Await()
 	connecting := w.App()

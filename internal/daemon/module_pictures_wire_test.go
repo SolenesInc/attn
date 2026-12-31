@@ -79,7 +79,7 @@ func TestAScreenReadsAPictureBundledInItsModuleFolder(t *testing.T) {
 	if got := w.ReadFile(trusted, logo); !bytes.Equal(got, png) {
 		t.Fatalf("the bundled picture opens as %d bytes, want the %d the module ships", len(got), len(png))
 	}
-	refusesToOpen(t, w.TrustedApp(createProfile(app, "Other").ID), logo, "no module poster")
+	refusesToOpen(t, w.TrustedApp(string(createProfile(app, "Other").ID)), logo, "no module poster")
 	if err := os.WriteFile(filepath.Join(folder, "logo.png"), quickCapturePNG(t), 0o644); err != nil {
 		t.Fatal(err)
 	}

@@ -23,7 +23,7 @@ use attn_git::git::Operation;
 use attn_git::git_executor::{GitTask, GitTaskKind};
 use attn_protocol::go_values::{NOTE_KIND_ATTACH, NOTE_KIND_DETACH};
 use attn_protocol::{
-    ProfileRef, SeedFile, SeedFileTransferHereMessage, SeedFileTransferMessage,
+    ProfileID, ProfileRef, SeedFile, SeedFileTransferHereMessage, SeedFileTransferMessage,
     SeedFileTransferResult, SeedLinkedDocument, SeedNoteMessage, SessionID,
 };
 use attn_rt::files::Fs;
@@ -366,9 +366,9 @@ impl Daemon {
                     .await?
                     .id
             }
-            profile => profile.into(),
+            profile => ProfileID::new(profile),
         };
-        let root = self.notebook_root(&profile).await?;
+        let root = self.notebook_root(profile.as_str()).await?;
         match root.trim() {
             "" => Err(Error::Other("notebook is not configured".into())),
             _ => Ok(root),
@@ -824,7 +824,7 @@ impl Daemon {
         let scope = self.command_scope(caller, asked).await?;
         let mut msg = SeedFileTransferMessage {
             seed_id: scope.seed,
-            profile_id: Some(ProfileRef::new(scope.profile)),
+            profile_id: Some(ProfileRef::new(scope.profile.as_str())),
             source_session_id: some_text(&scope.session).map(SessionID::new),
             ..SeedFileTransferMessage::default()
         };

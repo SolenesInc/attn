@@ -93,7 +93,7 @@ pub(crate) fn desktop_entries(state: &State) -> Vec<DesktopEntry> {
         facts
             .sessions
             .iter()
-            .find(|s| &s.id == id && &s.profile_id == profile)
+            .find(|s| &s.id == id && s.profile_id.as_str() == profile)
     };
     let open_asks = crate::asks::OpenAsks::of(facts);
     let active_pill = |key: String,
@@ -160,7 +160,8 @@ pub(crate) fn desktop_entries(state: &State) -> Vec<DesktopEntry> {
             .and_then(session_by_id)
             .or_else(|| {
                 facts.sessions.iter().find(|s| {
-                    &s.profile_id == profile && s.crew_member.as_deref() == Some(member.id.as_str())
+                    s.profile_id.as_str() == profile
+                        && s.crew_member.as_deref() == Some(member.id.as_str())
                 })
             });
         match live {
@@ -180,7 +181,8 @@ pub(crate) fn desktop_entries(state: &State) -> Vec<DesktopEntry> {
     }
 
     for session in facts.sessions.iter() {
-        if &session.profile_id != profile || covered_sessions.contains(session.id.as_str()) {
+        if session.profile_id.as_str() != profile || covered_sessions.contains(session.id.as_str())
+        {
             continue;
         }
         if session.chief_of_staff == Some(true) && chief_covered {

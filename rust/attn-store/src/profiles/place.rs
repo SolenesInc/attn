@@ -5,7 +5,7 @@ use attn_garden::layouttree::{self, DEFAULT_SPLIT_RATIO, DIRECTION_HORIZONTAL};
 use attn_garden::profiles::{
     Desktop, PANE_KIND_AGENT, PANE_STATUS_READY, Pane, Placement, Profile,
 };
-use attn_protocol::ProfileErrorCode;
+use attn_protocol::{ProfileErrorCode, ProfileID};
 use attn_rt::golang::{self, quote};
 use rusqlite::{Connection, OptionalExtension};
 
@@ -189,8 +189,13 @@ fn place_launched(
     let missing = |found: &Result<Desktop>| matches!(found, Err(err) if err.is(Kind::Profile(ProfileErrorCode::NotFound)));
     if !request.desktop_id.is_empty() && missing(&found) {
         elsewhere(request);
-        found = load_or_create_numbered_desktop(at.tx, at.now, &profile.id, &request.desktop_id)
-            .map(|(desktop, _)| desktop);
+        found = load_or_create_numbered_desktop(
+            at.tx,
+            at.now,
+            profile.id.as_str(),
+            &request.desktop_id,
+        )
+        .map(|(desktop, _)| desktop);
         if missing(&found) {
             found = load_launch_desktop(at.tx, &profile, "");
         }
@@ -444,7 +449,7 @@ impl Store {
                 return Ok(None);
             };
             let desktop = remove_tile(at.tx, at.now, &desktop, &tile)?;
-            let profile = [desktop.profile_id.clone()];
+            let profile = [desktop.profile_id.to_string()];
             append_facts_for_ids(at.tx, arranged, &profile, at.store.clock.wall())?;
             Ok(Some(desktop))
         };
@@ -452,26 +457,26 @@ impl Store {
     }
 
     /// Empty for a tile that is no session's, or of no desktop.
-    pub async fn tile_profile_id(&self, tile_id: &str) -> Result<String> {
+    pub async fn tile_profile_id(&self, tile_id: &str) -> Result<ProfileID> {
         let tile_id = tile_id.trim().to_string();
         if tile_id.is_empty() {
-            return Ok(String::new());
+            return Ok(ProfileID::default());
         }
         let query = "SELECT d.profile_id FROM desktop_panes p JOIN desktops d ON d.id = p.desktop_id WHERE p.pane_id = ? LIMIT 1";
         let find = move |files: &Files| {
-            let found = files.home().value(query, [&tile_id]).optional()?;
+            let found = files.home().scalar_value(query, [&tile_id]).optional()?;
             Ok(found.unwrap_or_default())
         };
         self.0.read(find).await
     }
 
-    pub async fn session_profile_id(&self, session_id: &str) -> Result<String> {
+    pub async fn session_profile_id(&self, session_id: &str) -> Result<ProfileID> {
         let id = session_id.to_string();
         let find = move |files: &Files| {
             let found = files
                 .of_session(&id)
                 .0
-                .value("SELECT profile_id FROM sessions WHERE id = ?", [&id])
+                .scalar_value("SELECT profile_id FROM sessions WHERE id = ?", [&id])
                 .optional()?;
             found.ok_or_else(|| no_session(&id))
         };
@@ -487,7 +492,7 @@ impl Store {
         let find = move |at: &Arranging| {
             let placement = at.tx.one(query, [&session_id], |row| {
                 Ok(Placement {
-                    profile_id: row.get(0)?,
+                    profile_id: row.scalar(0)?,
                     desktop_id: row.get(1)?,
                     pane_id: row.get(2)?,
                 })

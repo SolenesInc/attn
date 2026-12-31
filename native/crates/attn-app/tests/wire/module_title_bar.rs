@@ -7,7 +7,7 @@ use std::time::Duration;
 use attn_app::Action;
 use attn_protocol::{
     AutomationProvenance, HarnessCatalogMessage, ModuleScreen, ModuleSourceEvent,
-    NotificationsUpdatedMessage, Session, SettingsUpdatedMessage,
+    NotificationsUpdatedMessage, ProfileID, Session, SettingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Node, Target, World, built_in_harnesses};
 use rune::Key;
@@ -136,7 +136,7 @@ fn drawn(script: &str, mode: &str) -> World {
     world.daemon.emit(ModuleSourceEvent {
         module: "top".into(),
         title: "Top".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 1,
         files: BTreeMap::from([("top.luau".to_owned(), script.to_owned())]),
         screens: vec![ModuleScreen {

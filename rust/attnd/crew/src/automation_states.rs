@@ -4,7 +4,8 @@ use attn_asks::automation::DefinitionSpec;
 use attn_documents::bot::first_line;
 use attn_protocol::{
     AutomationState, AutomationStateRun, AutomationStatesGetMessage, AutomationStatesMessage,
-    AutomationVersion, AutomationVersionsGetMessage, AutomationVersionsMessage, SessionID,
+    AutomationVersion, AutomationVersionsGetMessage, AutomationVersionsMessage, ProfileID,
+    SessionID,
 };
 use attn_rt::golang::rfc3339;
 use attn_rt::receive::{Beside, From, Recovery, Rules, within_profile};
@@ -81,7 +82,7 @@ impl Daemon {
                 }
             }
         }
-        answer.profile_id = profile;
+        answer.profile_id = ProfileID::new(profile);
         answer.definition_ids = m.definition_ids.filter(|ids| !ids.is_empty());
         self.send_to_client(&from.client, &answer);
     }

@@ -92,9 +92,9 @@ func TestDocCollabRequiresInviteAndIsolatesProfiles(t *testing.T) {
 	setup := w.TrustedApp()
 	profA := createProfile(setup, "Alpha")
 	profB := createProfile(setup, "Beta")
-	selectProfile(setup, profA.ID)
+	selectProfile(setup, string(profA.ID))
 	appB := w.TrustedApp()
-	selectProfile(appB, profB.ID)
+	selectProfile(appB, string(profB.ID))
 	cli := w.Client()
 
 	repo := t.TempDir()
@@ -102,11 +102,11 @@ func TestDocCollabRequiresInviteAndIsolatesProfiles(t *testing.T) {
 	fsWriteFile(t, docPath, []byte("Alpha draft line.\n"))
 
 	withProfile := func(id string) func(*protocol.SpawnSessionMessage) {
-		return func(m *protocol.SpawnSessionMessage) { m.ProfileID = id }
+		return func(m *protocol.SpawnSessionMessage) { m.ProfileID = protocol.ProfileID(id) }
 	}
-	sessA := protocol.SessionID(w.Spawn(setup, fakeagent.Claude, repo, withProfile(profA.ID)))
-	sessOtherA := protocol.SessionID(w.Spawn(setup, fakeagent.Claude, repo, withProfile(profA.ID)))
-	sessB := protocol.SessionID(w.Spawn(appB, fakeagent.Claude, repo, withProfile(profB.ID)))
+	sessA := protocol.SessionID(w.Spawn(setup, fakeagent.Claude, repo, withProfile(string(profA.ID))))
+	sessOtherA := protocol.SessionID(w.Spawn(setup, fakeagent.Claude, repo, withProfile(string(profA.ID))))
+	sessB := protocol.SessionID(w.Spawn(appB, fakeagent.Claude, repo, withProfile(string(profB.ID))))
 
 	var dummy map[string]any
 	if err := cli.RunCommand("notebook edit", sessA, map[string]any{"path": docPath, "old": "Alpha", "new": "Beta"}, &dummy); err == nil {

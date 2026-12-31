@@ -234,7 +234,7 @@ func requestUpdatesFromTwoProfiles(t *testing.T, install *sourceInstall, app *te
 	if !created.Success {
 		t.Fatalf("create Side: %+v", created)
 	}
-	side := install.stack.AppOn(created.Profile.ID)
+	side := install.stack.AppOn(string(created.Profile.ID))
 	shell := fakeagent.Harness(protocol.SessionAgentShell)
 	requests := twoProfileRequests{
 		home: app, side: side,

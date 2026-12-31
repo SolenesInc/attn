@@ -17,7 +17,7 @@ func TestAReloadOrRetryRefusedForAnotherProfilesSessionAnswersTheRequestThatAske
 	first := w.App()
 	session := w.Spawn(first, fakeagent.Claude, w.Path("shop"))
 	w.Launched(session)
-	second := w.AppOn(createProfile(first, "Second").ID)
+	second := w.AppOn(string(createProfile(first, "Second").ID))
 
 	reload := uuid.NewString()
 	outcome := testworld.Request(second, protocol.ReloadSessionMessage{Cmd: protocol.CmdReloadSession, ID: protocol.SessionID(session), Cols: 80, Rows: 24, RequestID: &reload},

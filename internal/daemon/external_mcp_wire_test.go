@@ -81,7 +81,7 @@ func requestClientPairing(t *testing.T, w *world, name string, kind protocol.Cli
 	return protocol.SenderPairingRequest{}, nil
 }
 
-func decideClientPairing(t *testing.T, app *testworld.Peer, pairingID string, allow bool, expectedProfileID *string) protocol.SenderPairDecideResultMessage {
+func decideClientPairing(t *testing.T, app *testworld.Peer, pairingID string, allow bool, expectedProfileID *protocol.ProfileID) protocol.SenderPairDecideResultMessage {
 	t.Helper()
 	id := uuid.NewString()
 	return testworld.Request(app, protocol.SenderPairDecideMessage{
@@ -99,7 +99,7 @@ func pairMCPClientInApp(t *testing.T, w *world, app *testworld.Peer, profileID, 
 	if protocol.Deref(req.Kind) != protocol.ClientKindMcp {
 		t.Fatalf("pairing request kind = %v, want %q", req.Kind, protocol.ClientKindMcp)
 	}
-	res := decideClientPairing(t, app, req.ID, true, &profileID)
+	res := decideClientPairing(t, app, req.ID, true, protocol.Ptr(protocol.ProfileID(profileID)))
 	if !res.Success {
 		t.Fatalf("allowing MCP client %s: %+v", name, res)
 	}
@@ -469,10 +469,10 @@ func TestExternalMCPTwoProfileIsolationAndCatalogSweep(t *testing.T) {
 
 	homeSession := w.Spawn(app, fakeagent.Claude, homeDir, func(m *protocol.SpawnSessionMessage) {
 		m.Label = protocol.Ptr("HOME_SENTINEL_SESSION")
-		m.ProfileID = home
+		m.ProfileID = protocol.ProfileID(home)
 	})
 	w.Launched(homeSession)
-	selectProfile(app, private.ID)
+	selectProfile(app, string(private.ID))
 	privateSession := w.Spawn(app, fakeagent.Claude, privateDir, func(m *protocol.SpawnSessionMessage) {
 		m.Label = protocol.Ptr("PRIVATE_SENTINEL_SESSION")
 		m.ProfileID = private.ID
@@ -538,7 +538,7 @@ func TestExternalMCPTwoProfileIsolationAndCatalogSweep(t *testing.T) {
 	failing := brief(privateDir, "PRIVATE_SENTINEL_BRIEF")
 	failing.RequestID = uuid.NewString()
 	failing.Agent = protocol.Ptr("missing-agent")
-	inPrivate := cli.WithGardenProfile(private.ID, protocol.SessionID(privateSession))
+	inPrivate := cli.WithGardenProfile(string(private.ID), protocol.SessionID(privateSession))
 	if _, err := inPrivate.Delegate(failing); err == nil {
 		t.Fatal("delegating to an agent that does not exist worked")
 	}
@@ -752,7 +752,7 @@ func TestExternalMCPTwoProfileIsolationAndCatalogSweep(t *testing.T) {
 			if strings.Contains(combined, "PRIVATE_SENTINEL") {
 				t.Errorf("command %q leaked PRIVATE_SENTINEL: %s", entry.Command, combined)
 			}
-			if strings.Contains(combined, private.ID) || strings.Contains(combined, `"Private"`) {
+			if strings.Contains(combined, string(private.ID)) || strings.Contains(combined, `"Private"`) {
 				t.Errorf("command %q named the other profile: %s", entry.Command, combined)
 			}
 			if absent := outcomes["missing "+entry.Command]; missing.Replace(p.expr) != p.expr {
@@ -832,15 +832,15 @@ func TestExternalMCPTwoProfileIsolationAndCatalogSweep(t *testing.T) {
 		listed := profileRequest(app, protocol.ProfileRenameMessage{
 			Cmd:              protocol.CmdProfileRename,
 			RequestID:        "rename-home-to-private-id",
-			ProfileID:        home,
-			Name:             private.ID,
+			ProfileID:        protocol.ProfileID(home),
+			Name:             string(private.ID),
 			ExpectedRevision: 1,
 		}, "rename-home-to-private-id")
 		if !listed.Success {
 			t.Fatalf("rename home profile: %+v", listed)
 		}
-		selectProfile(app, private.ID)
-		privateClient := pairMCPClientInApp(t, w, app, private.ID, "Private MCP")
+		selectProfile(app, string(private.ID))
+		privateClient := pairMCPClientInApp(t, w, app, string(private.ID), "Private MCP")
 		selectProfile(app, home)
 		privExt := externalCaller(w, privateClient.Token)
 		text, failed := privExt.script(t, "attn_read", `return seed_ls({})`)
@@ -850,7 +850,7 @@ func TestExternalMCPTwoProfileIsolationAndCatalogSweep(t *testing.T) {
 		restore := profileRequest(app, protocol.ProfileRenameMessage{
 			Cmd:              protocol.CmdProfileRename,
 			RequestID:        "restore-home-name",
-			ProfileID:        home,
+			ProfileID:        protocol.ProfileID(home),
 			Name:             "Home",
 			ExpectedRevision: listed.Profile.Revision,
 		}, "restore-home-name")
@@ -1008,7 +1008,7 @@ func TestSessionWaitAndAskAnswer(t *testing.T) {
 	testworld.AwaitSession(app, target, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 
 	otherTarget := "wait-other"
-	if err := w.InjectSession(otherTarget, "OtherWaiter", dir, "claude", other.ID); err != nil {
+	if err := w.InjectSession(otherTarget, "OtherWaiter", dir, "claude", string(other.ID)); err != nil {
 		t.Fatal(err)
 	}
 	otherAsk, err := cli.AskOpen(protocol.SessionID(otherTarget), "", "Other?\n\n:::question\nSecret?\n- [ ] Yes\n- [ ] No\n:::\n", "", dir)
@@ -1239,8 +1239,8 @@ func TestClientPairingGuardsAndRevokeAll(t *testing.T) {
 	// Pair one sender + one MCP client in Home, and one MCP client in Side.
 	pairSenderInApp(t, cli, app, "Home Sender")
 	pairMCPClientInApp(t, w, app, home, "Home MCP")
-	selectProfile(app, side.ID)
-	sideMCP := pairMCPClientInApp(t, w, app, side.ID, "Side MCP")
+	selectProfile(app, string(side.ID))
+	sideMCP := pairMCPClientInApp(t, w, app, string(side.ID), "Side MCP")
 
 	// Filter by kind.
 	if got := listClients(t, w, home, protocol.Ptr(protocol.ClientKindMcp)); len(got) != 1 || got[0].Name != "Home MCP" {
@@ -1266,7 +1266,7 @@ func TestClientPairingGuardsAndRevokeAll(t *testing.T) {
 	if got := listClients(t, w, home, nil); len(got) != 2 {
 		t.Fatalf("home clients mutated by refused WS revoke: %+v", got)
 	}
-	if got := listClients(t, w, side.ID, nil); len(got) != 1 {
+	if got := listClients(t, w, string(side.ID), nil); len(got) != 1 {
 		t.Fatalf("side clients mutated by refused WS revoke: %+v", got)
 	}
 
@@ -1278,7 +1278,7 @@ func TestClientPairingGuardsAndRevokeAll(t *testing.T) {
 	if got := listClients(t, w, home, nil); len(got) != 0 {
 		t.Fatalf("home clients after revoke all = %+v, want 0", got)
 	}
-	if got := listClients(t, w, side.ID, nil); len(got) != 1 || got[0].ID != sideMCP.Sender.ID {
+	if got := listClients(t, w, string(side.ID), nil); len(got) != 1 || got[0].ID != sideMCP.Sender.ID {
 		t.Fatalf("side clients after home revoke all = %+v, want %s", got, sideMCP.Sender.ID)
 	}
 }
@@ -1500,7 +1500,7 @@ func TestADelegationNamesNoSessionOfAnotherProfileInItsCheckout(t *testing.T) {
 	w.SetCodexFolderTrust(repo, "trusted")
 	home := app.SelectedProfile()
 	private := createProfile(app, "Private")
-	selectProfile(app, private.ID)
+	selectProfile(app, string(private.ID))
 	hidden := w.Spawn(app, fakeagent.Codex, repo, func(m *protocol.SpawnSessionMessage) { m.ProfileID = private.ID })
 	w.Launched(hidden)
 	selectProfile(app, home)

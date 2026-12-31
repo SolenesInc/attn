@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use attn_protocol::{ModuleScreen, ModuleSourceEvent};
+use attn_protocol::{ModuleScreen, ModuleSourceEvent, ProfileID};
 use attn_testkit::{Target, World};
 use serde_json::{Value, json};
 
@@ -55,7 +55,7 @@ pub(super) fn draw() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "draw".into(),
         title: "Board".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         built_in: Some(true),
         files: BTreeMap::from(FILES.map(|(name, text)| (name.to_owned(), text.to_owned()))),
         screens: vec![ModuleScreen {

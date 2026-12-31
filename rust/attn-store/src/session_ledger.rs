@@ -6,7 +6,7 @@ use std::time::SystemTime;
 use attn_foundation::who::{Actor, or_nobody};
 use attn_foundation::{faultpoint, sessionref};
 use attn_protocol::{
-    SavedPath, SessionID, SessionLedgerEntry, SessionLedgerFacet, SessionLedgerFacets,
+    ProfileID, SavedPath, SessionID, SessionLedgerEntry, SessionLedgerFacet, SessionLedgerFacets,
     SessionLedgerProfileFacet,
 };
 use attn_rt::golang;
@@ -109,7 +109,7 @@ pub struct SessionLedgerQuery {
     /// The last id of the page before, or empty.
     pub before: String,
     /// Empty for every profile.
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     /// Empty for every repository.
     pub repository: String,
     pub since: Option<SystemTime>,
@@ -185,7 +185,7 @@ impl SessionLedgerQuery {
             let until = golang::rfc3339_nano(until);
             window.and(format!("{LEDGER_AT} < ?"), [until]);
         }
-        window.and_equal("profile_id", &self.profile_id);
+        window.and_equal("profile_id", self.profile_id.as_str());
         window
     }
 
@@ -235,7 +235,7 @@ fn count_profiles(conn: &Connection, window: &Selection) -> Result<Vec<SessionLe
     );
     conn.all(&query, params_from_iter(&window.args), |row| {
         Ok(SessionLedgerProfileFacet {
-            profile_id: row.get(0)?,
+            profile_id: row.scalar(0)?,
             name: row.get(1)?,
             deleted: row.filled(2)?.map(|_| true),
             count: row.get(3)?,
@@ -320,7 +320,7 @@ impl Files<'_> {
             },
             member_key,
             kind: attn_protocol::SessionKind::from_wire(row.get::<String>(6)?),
-            profile_id: row.get(8)?,
+            profile_id: row.scalar(8)?,
             priority: (row.get::<i64>(9)? != 0).then_some(true),
             profile_name: row.get(10)?,
             profile_deleted: row.filled(11)?.map(|_| true),
@@ -396,7 +396,7 @@ impl Files<'_> {
         let (mut own, mut copied) = (query.selection(false), query.selection(true));
         let cursor = query.before.trim();
         if !cursor.is_empty() {
-            let at = self.ledger_cursor(cursor, &query.profile_id)?;
+            let at = self.ledger_cursor(cursor, query.profile_id.as_str())?;
             for selection in [&mut own, &mut copied] {
                 selection.and(
                     format!("({LEDGER_AT} < ? OR ({LEDGER_AT} = ? AND id < ?))"),
@@ -439,10 +439,13 @@ impl Files<'_> {
                 *repositories.entry(repository).or_default() += count;
             }
             for (profile_id, count) in count_by(mirror, "profile_id", &window)? {
-                match profiles.iter_mut().find(|own| own.profile_id == profile_id) {
+                match profiles
+                    .iter_mut()
+                    .find(|own| own.profile_id.as_str() == profile_id)
+                {
                     Some(own) => own.count += count,
                     None => profiles.push(SessionLedgerProfileFacet {
-                        profile_id,
+                        profile_id: ProfileID::new(profile_id),
                         count,
                         ..SessionLedgerProfileFacet::default()
                     }),

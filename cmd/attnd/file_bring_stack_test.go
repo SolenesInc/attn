@@ -258,13 +258,13 @@ func TestADeletedProfilesFilesLeaveEveryMachineAndNoOthersDo(t *testing.T) {
 	create := func(name string) side {
 		created := testworld.Request(kept, protocol.ProfileCreateMessage{Cmd: protocol.CmdProfileCreate, RequestID: name, Name: name},
 			protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool { return r.RequestID == name })
-		app := pair.Home.TrustedApp(created.Profile.ID)
+		app := pair.Home.TrustedApp(string(created.Profile.ID))
 		return side{*created.Profile, broughtTo(t, app, testworld.PathOn(pair.Host, recording), nil), broughtTo(t, app, testworld.PathOn("", recording), &pair.Host)}
 	}
 	remove := func(gone side) {
 		id := "delete " + gone.profile.ID
-		deleted := testworld.Request(kept, protocol.ProfileDeleteMessage{Cmd: protocol.CmdProfileDelete, RequestID: id, ProfileID: gone.profile.ID, ExpectedRevision: gone.profile.Revision},
-			protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool { return r.RequestID == id })
+		deleted := testworld.Request(kept, protocol.ProfileDeleteMessage{Cmd: protocol.CmdProfileDelete, RequestID: string(id), ProfileID: gone.profile.ID, ExpectedRevision: gone.profile.Revision},
+			protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool { return r.RequestID == string(id) })
 		if !deleted.Success {
 			t.Fatal(protocol.Deref(deleted.Error))
 		}

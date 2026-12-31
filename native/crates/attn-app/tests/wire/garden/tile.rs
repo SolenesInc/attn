@@ -1,4 +1,4 @@
-use attn_protocol::{Desktop, DesktopPane, ProfileArrangementChangedMessage};
+use attn_protocol::{Desktop, DesktopPane, ProfileArrangementChangedMessage, ProfileID};
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Request, Target, World, message};
 use serde_json::{Value, json};
@@ -19,7 +19,7 @@ pub(super) fn seed_tile(id: &str) -> Value {
 pub(super) fn desktop(tree: Value, revision: i64) -> Desktop {
     Desktop {
         id: DESKTOP.into(),
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         name: "Desktop 1".into(),
         shortcut_slot: Some(1),
         order_key: "1".into(),
@@ -40,7 +40,7 @@ pub(super) fn desktop(tree: Value, revision: i64) -> Desktop {
 
 pub(super) fn profile() -> Profile {
     Profile {
-        id: PROFILE.into(),
+        id: ProfileID::new(PROFILE),
         name: "Work".into(),
         current_desktop_id: DESKTOP.into(),
         ..Profile::default()
@@ -213,7 +213,7 @@ fn a_seed_the_garden_does_not_hold_shows_once_the_daemon_reads_it_and_a_failed_r
     assert!(world.runtime_is_at_rest());
 
     let other_profile = with(seed("s-other1", "Other profile seed"), |s| {
-        s.profile_id = "personal".into();
+        s.profile_id = ProfileID::new("personal");
     });
     let world = start("s-other1", Vec::new(), move |r| {
         document(r, other_profile.clone(), Vec::new(), &[])
@@ -377,7 +377,7 @@ fn press_a_shared_checks_seed(update_tile: impl Fn(&Request) -> Value + Send + '
         }
     });
     world.daemon.emit(attn_protocol::GardenSeedsChangedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         order: vec!["s-plot11".into(), "s-leaf11".into()],
         seeds: vec![leaf],
         total: 2,
@@ -452,7 +452,7 @@ fn refreshes_a_seed_tile_on_garden_changes_that_carry_no_seed_with_one_read_at_a
     });
     let changed = |world: &mut World| {
         world.daemon.emit(attn_protocol::GardenSeedsChangedMessage {
-            profile_id: PROFILE.into(),
+            profile_id: ProfileID::new(PROFILE),
             order: vec!["s-plan11".into()],
             seeds: Vec::new(),
             total: 1,
@@ -738,7 +738,7 @@ fn a_seed_is_where_it_was_left_in_the_first_frame_that_shows_it_again() {
         let longer = with(planned("Added above.\n\nAnd this too.\n\n"), |s| s.rev = 2);
         *seen.lock().unwrap() = longer.clone();
         world.daemon.emit(attn_protocol::GardenSeedsChangedMessage {
-            profile_id: PROFILE.into(),
+            profile_id: ProfileID::new(PROFILE),
             seeds: vec![longer],
             ..attn_protocol::GardenSeedsChangedMessage::new()
         });

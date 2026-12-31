@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use attn_app::Action;
 use attn_protocol::{
     Desktop, DesktopPane, FileBringProgressMessage, FileBringResultMessage, InitialStateMessage,
-    Profile, ProfileArrangementChangedMessage, Session, SessionRegisteredMessage,
+    Profile, ProfileArrangementChangedMessage, ProfileID, Session, SessionRegisteredMessage,
 };
 use attn_testkit::tree::{pane, row as split};
 use attn_testkit::{Answer, Daemon, Request, Target, World};
@@ -408,14 +408,14 @@ fn beside_an_active(other: DesktopPane, agent: &str) -> World {
     };
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: "work/desktop_1".into(),
             ..Profile::default()
         },
         desktops: vec![Desktop {
             id: "work/desktop_1".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             name: "Desktop 1".into(),
             shortcut_slot: Some(1),
             order_key: "1".into(),

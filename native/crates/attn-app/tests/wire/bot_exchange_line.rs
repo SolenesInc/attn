@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use attn_protocol::{
     Ask, AsksUpdatedMessage, BotExchange, BotExchangeMessage, BotExchangesMessage,
-    BotsUpdatedMessage, InitialStateMessage, Profile, SessionsUpdatedMessage,
+    BotsUpdatedMessage, InitialStateMessage, Profile, ProfileID, SessionsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World};
 use serde_json::{Value, json};
@@ -64,9 +64,9 @@ fn line(exchange: &str) -> Value {
 fn iris_chat() -> World {
     let state = with_bots(
         InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: "work/desktop_1".into(),
                 ..Profile::default()
@@ -213,7 +213,7 @@ fn a_changed_bot_has_the_line_read_again_and_the_keyboard_opens_and_closes_its_m
     shows(&mut world, "Asked Ledger, What can a home cost?");
     let before = times_asked(&world);
     world.daemon.emit(BotsUpdatedMessage {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         bots: vec![bot("iris", "Iris", IRIS), bot("ledger", "Ledger", LEDGER)],
         ..BotsUpdatedMessage::new()
     });
@@ -258,7 +258,7 @@ fn an_ask_of_the_other_bot_shows_on_the_line_until_it_is_answered_and_its_mark_o
     };
     let asks_are = |world: &mut World, asks: Vec<Ask>| {
         world.daemon.emit(AsksUpdatedMessage {
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             asks,
             ..AsksUpdatedMessage::new()
         });

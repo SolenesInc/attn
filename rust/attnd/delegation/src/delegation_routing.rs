@@ -229,7 +229,7 @@ impl Daemon {
     ) -> Result<String, HandlerError> {
         let profile = self.store.session_profile_id(session).await;
         let profile = profile.map_err(|_| no_live_session(session))?;
-        let store = self.store.for_profile(&profile);
+        let store = self.store.for_profile(profile.as_str());
         if store.session(session).await.is_none() {
             return Err(no_live_session(session));
         }

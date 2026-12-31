@@ -41,7 +41,7 @@ impl Daemon {
         entry: &str,
     ) -> Result<JournalAppendResult, String> {
         let profile_id = self.session_notebook_profile(session).await?;
-        let store = self.notebook_store_for(&profile_id).await?;
+        let store = self.notebook_store_for(profile_id.as_str()).await?;
         let rel = notebook::journal_path(date)?;
         let root = store.root().to_owned();
         let by = self.session_author(session).await;
@@ -61,14 +61,14 @@ impl Daemon {
             }
         };
         let activity = FileActivity {
-            profile_id: profile_id.clone(),
+            profile_id: profile_id.to_string(),
             host: self.store.machine_id().to_owned(),
             path: filepath::join(&[&root, &rel]),
             source: FILE_ACTIVITY_EDITED.to_owned(),
             session_id: SessionID::new(session),
             at: self.clock.wall(),
         };
-        let store = self.store.for_profile(&profile_id);
+        let store = self.store.for_profile(profile_id.as_str());
         store.record_file_activity(activity).await;
         if live.is_none() {
             let changed = std::slice::from_ref(&rel);

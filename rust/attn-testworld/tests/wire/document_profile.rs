@@ -9,7 +9,7 @@ use std::thread;
 
 use attn_protocol::{
     OpenMarkdownMessage, OpenMarkdownResultMessage, ProfileActionResultMessage,
-    ProfileCreateMessage, ProfileSelectMessage, Session, TileDocumentReadMessage,
+    ProfileCreateMessage, ProfileID, ProfileSelectMessage, Session, TileDocumentReadMessage,
     TileDocumentReadResultMessage,
 };
 use attn_testworld::{App, World};
@@ -18,7 +18,7 @@ use uuid::Uuid;
 
 fn read_doc(app: &App, profile_id: &str, path: &str) -> TileDocumentReadResultMessage {
     let req = TileDocumentReadMessage {
-        profile_id: profile_id.into(),
+        profile_id: ProfileID::new(profile_id),
         path: path.into(),
         request_id: Some(Uuid::new_v4().to_string()),
         ..TileDocumentReadMessage::new()
@@ -90,7 +90,7 @@ fn the_documents_a_profile_keeps_in_attns_data_folder_open_in_that_profile_alone
     );
     assert!(opened.success, "{opened:?}");
 
-    let denied = read_doc(&other_app, &other_id, charter);
+    let denied = read_doc(&other_app, other_id.as_str(), charter);
     assert!(!denied.success, "{denied:?}");
     assert!(
         denied
@@ -145,7 +145,7 @@ fn remote_tile_document_missing_errors_classify_by_not_found_alone() {
         agent: "claude".into(),
         state: attn_protocol::SessionState::Idle,
         host: Some(paired.id.clone()),
-        profile_id,
+        profile_id: ProfileID::new(profile_id),
         ..Session::default()
     });
 
@@ -225,7 +225,7 @@ fn remote_tile_document_missing_errors_classify_by_not_found_alone() {
 
     let read_req = TileDocumentReadMessage {
         host: Some(paired.id),
-        profile_id: app.selected_profile(),
+        profile_id: ProfileID::new(app.selected_profile()),
         path: absent.to_str().unwrap().into(),
         request_id: Some(Uuid::new_v4().to_string()),
         ..TileDocumentReadMessage::new()

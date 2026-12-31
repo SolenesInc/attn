@@ -80,7 +80,7 @@ pub fn register(f: &mut Features) {
         let named = ProfileRef::new(&caller.profile);
         let profile = d.resolve_garden_profile(&caller.session, &named, "");
         let fix_seed = match profile.await {
-            Ok(profile) => d.fix_seed_id(&profile.id).await,
+            Ok(profile) => d.fix_seed_id(profile.id.as_str()).await,
             Err(_) => None,
         };
         Then::answer(&HomePathsResult { fix_seed, paths })
@@ -295,8 +295,8 @@ impl Daemon {
         let named = live
             .into_iter()
             .map(|profile| match profile.name.is_empty() {
-                true => (profile.id.clone(), profile.id),
-                false => (profile.id, profile.name),
+                true => (profile.id.as_str().to_owned(), profile.id.into_inner()),
+                false => (profile.id.into_inner(), profile.name),
             });
         named.collect()
     }

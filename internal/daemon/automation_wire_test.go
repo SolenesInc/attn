@@ -637,7 +637,7 @@ func TestAutomationIDsAreAssignedAcrossProfilesAndNeverReused(t *testing.T) {
 		t.Fatalf("assigned ID: %+v", first)
 	}
 	side := createProfile(app, "Side")
-	selectProfile(app, side.ID)
+	selectProfile(app, string(side.ID))
 	secondResult := testworld.Request(app, protocol.AutomationApplyMessage{Cmd: protocol.CmdAutomationApply, RequestID: protocol.Ptr("second"), ProfileID: protocol.Ptr(protocol.ProfileRef(side.ID)), DefinitionYaml: manualAutomation(w, "Second.")}, protocol.EventAutomationApplyResult, automationAnswer[protocol.AutomationApplyResultMessage]("second"))
 	if !secondResult.Success {
 		t.Fatalf("create: %+v", secondResult)
@@ -649,10 +649,10 @@ func TestAutomationIDsAreAssignedAcrossProfilesAndNeverReused(t *testing.T) {
 	if _, err := cli.AutomationApply(automationEditSpec(999, manualAutomation(w, "Caller chosen ID."))); err == nil {
 		t.Fatal("caller chose a new identity")
 	}
-	if _, err := cli.WithGardenProfile(side.ID, "").AutomationApply(automationEditSpec(first.ID, manualAutomation(w, "Edited from Side."))); err == nil {
+	if _, err := cli.WithGardenProfile(string(side.ID), "").AutomationApply(automationEditSpec(first.ID, manualAutomation(w, "Edited from Side."))); err == nil {
 		t.Fatal("Side edited Default's automation")
 	}
-	cli = cli.WithGardenProfile(side.ID, "")
+	cli = cli.WithGardenProfile(string(side.ID), "")
 	if err := cli.AutomationDelete(second.ID); err != nil {
 		t.Fatal(err)
 	}

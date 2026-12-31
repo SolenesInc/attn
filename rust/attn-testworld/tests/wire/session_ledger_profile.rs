@@ -1,6 +1,6 @@
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_protocol::{
-    Profile, ProfileActionResultMessage, ProfileCreateMessage, ProfileDeleteMessage,
+    Profile, ProfileActionResultMessage, ProfileCreateMessage, ProfileDeleteMessage, ProfileID,
     ProfileSelectMessage, Session, SessionListMessage, SessionListResult, SessionListResultMessage,
 };
 use attn_testworld::{App, World};
@@ -24,7 +24,7 @@ fn create_profile(app: &App, name: &str) -> Profile {
 
 fn select_profile(app: &App, profile_id: &str) {
     let req = ProfileSelectMessage {
-        profile_id: profile_id.into(),
+        profile_id: ProfileID::new(profile_id),
         request_id: Uuid::new_v4().to_string(),
         ..ProfileSelectMessage::new()
     };
@@ -96,7 +96,7 @@ fn inject(w: &World, id: &str, profile_id: &str) {
         label: id.into(),
         directory: w.path(id).to_str().unwrap().into(),
         agent: "claude".into(),
-        profile_id: profile_id.into(),
+        profile_id: ProfileID::new(profile_id),
         ..Session::default()
     });
 }
@@ -114,24 +114,24 @@ fn session_ledger_resolves_profile_by_name_or_id_across_all_paths() {
         .as_deref()
         .unwrap_or_default()
         .iter()
-        .find(|p| p.id == home_id)
+        .find(|p| p.id.as_str() == home_id)
         .expect("selected profile in initial state")
         .name
         .clone();
 
     let work = create_profile(&app, "Work");
     let work_app = w.trusted_app();
-    select_profile(&work_app, &work.id);
+    select_profile(&work_app, work.id.as_str());
 
     let archived = create_profile(&app, "Archived");
 
     inject(&w, "home-session", &home_id);
-    inject(&w, "work-session", &work.id);
-    inject(&w, "archived-session", &archived.id);
+    inject(&w, "work-session", work.id.as_str());
+    inject(&w, "archived-session", archived.id.as_str());
     cli.unregister("archived-session");
 
     let archived_app = w.trusted_app();
-    select_profile(&archived_app, &archived.id);
+    select_profile(&archived_app, archived.id.as_str());
     let archived_current = w
         .trusted_app()
         .initial
@@ -210,7 +210,7 @@ fn session_ledger_resolves_profile_by_name_or_id_across_all_paths() {
 
     let deleted_sock = cli.session_list(&SessionListMessage {
         all: Some(true),
-        profile_id: Some(attn_protocol::ProfileRef::new(&archived.id)),
+        profile_id: Some(attn_protocol::ProfileRef::new(archived.id.as_str())),
         ..SessionListMessage::new()
     });
     assert_eq!(sorted_ids(&deleted_sock), vec!["archived-session"]);
@@ -225,7 +225,7 @@ fn session_ledger_resolves_profile_by_name_or_id_across_all_paths() {
     );
 
     let reused_live = create_profile(&app, "Archived");
-    inject(&w, "reused-live-session", &reused_live.id);
+    inject(&w, "reused-live-session", reused_live.id.as_str());
     let by_reused_name: SessionListResult = cli.run(
         "session list",
         json!({ "all": true, "profile": "Archived" }),

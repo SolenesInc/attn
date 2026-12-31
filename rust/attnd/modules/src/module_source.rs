@@ -25,7 +25,7 @@ use attn_protocol::{
     AttachmentOwner, ModuleAsk, ModuleData, ModuleItemList, ModuleListResult, ModuleListing,
     ModuleOrigin, ModulePersonCommand, ModuleProblem, ModuleProblemsEvent, ModuleProgram,
     ModuleRemoveResult, ModuleRemovedEvent, ModuleScreen, ModuleScreenProgram, ModuleScreenShown,
-    ModuleSource, ModuleUndoResult, ModuleVersion, ModuleVersionMaker, ProfileErrorCode,
+    ModuleSource, ModuleUndoResult, ModuleVersion, ModuleVersionMaker, ProfileErrorCode, ProfileID,
     ProfileRef,
 };
 use attn_rt::files::Fs;
@@ -213,7 +213,7 @@ pub fn module_screen(screen: &modules::Screen) -> ModuleScreen {
 
 fn module_removed(profile: &str, module: &str) -> ModuleRemovedEvent {
     ModuleRemovedEvent {
-        profile_id: profile.into(),
+        profile_id: ProfileID::new(profile),
         module: module.into(),
         ..Default::default()
     }
@@ -479,7 +479,9 @@ impl Daemon {
         };
         for profile in profiles {
             let of = profile.id.clone();
-            let listed = self.modules.on_disk(move |store, fs| store.list(fs, &of));
+            let listed = self
+                .modules
+                .on_disk(move |store, fs| store.list(fs, of.as_str()));
             let listed = match listed.await {
                 Ok(listed) => listed,
                 Err(err) => {
@@ -488,7 +490,10 @@ impl Daemon {
                 }
             };
             for module in listed {
-                let (d, key) = (self.clone(), ModuleKey::new(&profile.id, &module.name));
+                let (d, key) = (
+                    self.clone(),
+                    ModuleKey::new(profile.id.as_str(), &module.name),
+                );
                 self.life.go("startModulePrograms", async move {
                     let _turn = d.modules.turns.queue(&key).turn().await;
                     d.start_module_programs(&key).await;
@@ -518,7 +523,7 @@ impl Daemon {
     ) -> Result<ModuleKey, HandlerError> {
         self.require_active_home_module()?;
         let profile = self.modules_profile(caller).await?;
-        Ok(ModuleKey::new(&profile, module))
+        Ok(ModuleKey::new(profile.as_str(), module))
     }
 
     /// Where the module's programs keep their own files, across versions and restarts.
@@ -546,7 +551,7 @@ impl Daemon {
     }
 
     /// The profile whose modules a caller works with, when it named only the profile.
-    pub async fn modules_profile_of(&self, profile: &str) -> Result<String, HandlerError> {
+    pub async fn modules_profile_of(&self, profile: &str) -> Result<ProfileID, HandlerError> {
         let caller = Caller {
             profile: profile.into(),
             ..Caller::default()
@@ -554,7 +559,7 @@ impl Daemon {
         self.modules_profile(&caller).await
     }
 
-    pub async fn modules_profile(&self, caller: &Caller) -> Result<String, HandlerError> {
+    pub async fn modules_profile(&self, caller: &Caller) -> Result<ProfileID, HandlerError> {
         let own = ProfileRef::new(&caller.profile);
         self.modules_profile_named(&caller.session, &own).await
     }
@@ -563,7 +568,7 @@ impl Daemon {
         &self,
         session: &str,
         named: &ProfileRef,
-    ) -> Result<String, HandlerError> {
+    ) -> Result<ProfileID, HandlerError> {
         if !self.on(&MODULES_ENABLED) {
             return Err(MODULES_ENABLED.refusal().into());
         }
@@ -721,11 +726,11 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let profile = self.modules_profile(&caller).await?;
         let listed = self.modules.on_disk(move |store, fs| {
-            let modules = store.list(fs, &profile)?;
+            let modules = store.list(fs, profile.as_str())?;
             Ok(modules
                 .into_iter()
                 .map(|module| {
-                    let listing = module_listing(store, fs, &profile, module.clone());
+                    let listing = module_listing(store, fs, profile.as_str(), module.clone());
                     (listing, module)
                 })
                 .collect::<Vec<_>>())
@@ -760,11 +765,11 @@ impl Daemon {
         let profile = self.modules_profile(&caller).await?;
         let of = profile.clone();
         let read = self.modules.on_disk(move |store, fs| {
-            let module = store.get(fs, &of, &a.module)?;
+            let module = store.get(fs, of.as_str(), &a.module)?;
             let runs = module.runs();
-            let listing = module_listing(store, fs, &of, module.clone());
+            let listing = module_listing(store, fs, of.as_str(), module.clone());
             let source = runs
-                .then(|| store.running(fs, &of, &a.module).ok())
+                .then(|| store.running(fs, of.as_str(), &a.module).ok())
                 .flatten();
             Ok::<_, Error>((listing, module, source))
         });
@@ -787,7 +792,7 @@ impl Daemon {
                 screen: screen.name.clone(),
                 version: source.version,
             };
-            let state = self.module_screen_state(&profile, &run);
+            let state = self.module_screen_state(profile.as_str(), &run);
             let declared = module_screen(screen);
             ModuleScreenShown {
                 name: declared.name,
@@ -993,7 +998,7 @@ impl Daemon {
                         client,
                         &profile,
                         &ModuleProblemsEvent {
-                            profile_id: profile.clone(),
+                            profile_id: ProfileID::new(&profile),
                             module: listing.name,
                             problems: listing.problems,
                             ..Default::default()
@@ -1109,7 +1114,7 @@ impl Daemon {
                             client,
                             &profile,
                             &ModuleProblemsEvent {
-                                profile_id: profile.clone(),
+                                profile_id: ProfileID::new(&profile),
                                 module: listing.name,
                                 problems: listing.problems,
                                 ..Default::default()

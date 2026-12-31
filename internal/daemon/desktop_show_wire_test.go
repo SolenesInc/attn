@@ -62,7 +62,7 @@ func createProfile(p *testworld.Peer, name string) protocol.Profile {
 func selectProfile(p *testworld.Peer, profileID string) {
 	p.T.Helper()
 	id := uuid.NewString()
-	mustProfileRequest(p, protocol.ProfileSelectMessage{Cmd: protocol.CmdProfileSelect, RequestID: id, ProfileID: profileID}, id)
+	mustProfileRequest(p, protocol.ProfileSelectMessage{Cmd: protocol.CmdProfileSelect, RequestID: id, ProfileID: protocol.ProfileID(profileID)}, id)
 }
 
 func writeNotes(t *testing.T, w *world) string {
@@ -96,14 +96,14 @@ func viewProfile(t *testing.T, w *world, profileID string) arrangementView {
 	defer p.Close()
 	view := arrangementView{desktops: map[string]protocol.Desktop{}}
 	for _, profile := range p.Initial.Profiles {
-		if profile.ID == profileID {
+		if string(profile.ID) == profileID {
 			view.profile = profile
 		}
 	}
 	for _, desktop := range p.Initial.Desktops {
 		view.desktops[desktop.ID] = desktop
 	}
-	if view.profile.ID == "" || protocol.Deref(p.Initial.SelectedProfileID) != profileID {
+	if view.profile.ID == "" || string(protocol.Deref(p.Initial.SelectedProfileID)) != profileID {
 		t.Fatalf("a client remembering profile %s was scoped to %v", profileID, p.Initial.SelectedProfileID)
 	}
 	return view
@@ -179,7 +179,7 @@ func awaitShown(p *testworld.Peer, profileID, desktopID, leafID string) protocol
 	p.T.Helper()
 	return testworld.Await(p, protocol.EventProfileArrangementChanged, func(e protocol.ProfileArrangementChangedMessage) bool {
 		desktop, ok := desktopIn(e.Desktops, desktopID)
-		return e.Profile.ID == profileID && e.Profile.CurrentDesktopID == desktopID && ok && desktop.ActivePaneID == leafID
+		return string(e.Profile.ID) == profileID && e.Profile.CurrentDesktopID == desktopID && ok && desktop.ActivePaneID == leafID
 	})
 }
 
@@ -200,7 +200,7 @@ func TestShowingAPlacedLeafSelectsItForEveryClientOfItsProfileAndSurvivesARestar
 		second := createDesktop(app, profileID)
 		switchDesktop(app, profileID, second.ID)
 		injectAgent(t, w, "b")
-		outsider := w.AppOn(createProfile(app, "elsewhere").ID)
+		outsider := w.AppOn(string(createProfile(app, "elsewhere").ID))
 		watcher := w.AppOn(profileID)
 		before := viewProfile(t, w, profileID)
 		first, paneA := before.paneOf(t, "a")
@@ -222,7 +222,7 @@ func TestShowingAPlacedLeafSelectsItForEveryClientOfItsProfileAndSurvivesARestar
 		counter.want(t, "showing the shown agent again answers only its requester", 0, 1, 0)
 		testworld.Await(app, protocol.EventProfilesChanged, func(m protocol.ProfilesChangedMessage) bool {
 			return slices.ContainsFunc(m.Profiles, func(p protocol.Profile) bool {
-				return p.ID == profileID && protocol.Deref(p.LastUsedAt) == protocol.Deref(repeated.Profile.LastUsedAt)
+				return string(p.ID) == profileID && protocol.Deref(p.LastUsedAt) == protocol.Deref(repeated.Profile.LastUsedAt)
 			})
 		})
 
@@ -336,11 +336,11 @@ func TestShowingAnAgentOrLeafOfAnotherProfileIsRefused(t *testing.T) {
 		home := app.SelectedProfile()
 		injectAgent(t, w, "a")
 		away := createProfile(app, "away")
-		selectProfile(app, away.ID)
+		selectProfile(app, string(away.ID))
 		injectAgent(t, w, "x")
 		selectProfile(app, home)
-		destination, stay := w.AppOn(away.ID), w.AppOn(home)
-		desktop, paneX := viewProfile(t, w, away.ID).paneOf(t, "x")
+		destination, stay := w.AppOn(string(away.ID)), w.AppOn(home)
+		desktop, paneX := viewProfile(t, w, string(away.ID)).paneOf(t, "x")
 		counter := countArrangements(w, app, destination, stay)
 
 		result := requestShowSession(app, "x")
@@ -372,13 +372,13 @@ func TestAShowThatFailsChangesNothing(t *testing.T) {
 		}
 		away := createProfile(app, "away")
 		w.advance(time.Second)
-		selectProfile(app, away.ID)
+		selectProfile(app, string(away.ID))
 		injectAgent(t, w, "away-agent")
 		selectProfile(app, home)
 		watcher := w.AppOn(home)
 		before := viewProfile(t, w, home)
 		desktop, paneA := before.paneOf(t, "a")
-		awayDesk, awayPane := viewProfile(t, w, away.ID).paneOf(t, "away-agent")
+		awayDesk, awayPane := viewProfile(t, w, string(away.ID)).paneOf(t, "away-agent")
 		counter := countArrangements(w, app, watcher)
 
 		for _, tc := range []struct {

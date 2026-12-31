@@ -12,7 +12,7 @@ use attn_protocol::go_values::REFUSAL_WRONG_STATE;
 use attn_protocol::{
     CodexMachineAction, CodexMachineMessage, CodexMachineResult, CodexMachinesMessage,
     CodexStatusMessage, CodexStatusResult, InstallCodexUpdateMessage,
-    InstallCodexUpdateResultMessage, Response, RestartSharedCodexMessage,
+    InstallCodexUpdateResultMessage, ProfileID, Response, RestartSharedCodexMessage,
     RestartSharedCodexResultMessage,
 };
 use attn_rt::golang::{self, quote, tolerant_text};
@@ -74,7 +74,7 @@ async fn on_machine(
     let message = CodexMachineMessage {
         host: target.id.clone(),
         action,
-        profile_id: profile_id.into(),
+        profile_id: ProfileID::new(profile_id),
         profile_name: profile_name.into(),
         ..CodexMachineMessage::default()
     };
@@ -110,7 +110,7 @@ impl CodexShared {
             let targets = targets(&*self.host, message.machine.as_deref(), all).await?;
             let mut results = Vec::with_capacity(targets.len());
             for target in &targets {
-                let profile = (&profile.id[..], &profile.name[..]);
+                let profile = (profile.id.as_str(), &profile.name[..]);
                 let result = on_machine(&*self.host, ctx, target, profile, message.action.clone());
                 results.push(result.await);
             }
@@ -150,14 +150,14 @@ impl CodexShared {
             }
             CodexMachineAction::Restart | CodexMachineAction::RestartNow => {
                 let now = message.action == CodexMachineAction::RestartNow;
-                self.request_restart(&message.profile_id, now).await
+                self.request_restart(message.profile_id.as_str(), now).await
             }
             CodexMachineAction::Unrecognized(action) => {
                 Err(format!("unknown Codex action {}", quote(&action)).into())
             }
         };
         let status = CodexStatusResult {
-            shared_codex: self.wire_state(&message.profile_id).await,
+            shared_codex: self.wire_state(message.profile_id.as_str()).await,
             profile_id: message.profile_id,
             profile_name: message.profile_name,
             executable: binary,
@@ -186,7 +186,7 @@ impl CodexShared {
             }
             let status = CodexStatusResult {
                 executable: self.binary("").await.unwrap_or_default(),
-                shared_codex: self.wire_state(&profile.id).await,
+                shared_codex: self.wire_state(profile.id.as_str()).await,
                 profile_id: profile.id,
                 profile_name: profile.name,
             };
@@ -202,7 +202,8 @@ impl CodexShared {
     pub(super) async fn answer_restart(self: &Arc<Self>, message: &RawJson) -> Response {
         let restarted = async {
             let message: RestartSharedCodexMessage = read(message)?;
-            self.request_restart(&message.profile_id, message.now).await
+            self.request_restart(message.profile_id.as_str(), message.now)
+                .await
         };
         match restarted.await {
             Ok(()) => Response {
@@ -220,7 +221,7 @@ impl CodexShared {
             now,
             ..
         } = read(message).ok()?;
-        let restarted = self.request_restart(&profile_id, now).await;
+        let restarted = self.request_restart(profile_id.as_str(), now).await;
         written(&RestartSharedCodexResultMessage {
             request_id,
             profile_id,
@@ -256,7 +257,7 @@ impl CodexShared {
             success: failure.is_none(),
             error: failure.map(|err| err.to_string()),
             shared_codex: self.wire_state(&profile).await,
-            profile_id: profile,
+            profile_id: ProfileID::new(profile),
             ..InstallCodexUpdateResultMessage::default()
         })
     }

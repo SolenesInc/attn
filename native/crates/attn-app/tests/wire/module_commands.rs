@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use attn_protocol::{CrewMember, InitialStateMessage, ModuleScreen, ModuleSourceEvent};
+use attn_protocol::{CrewMember, InitialStateMessage, ModuleScreen, ModuleSourceEvent, ProfileID};
 use attn_testkit::{Daemon, Target, World};
 use serde_json::{Value, json};
 
@@ -48,7 +48,7 @@ fn runs_of(script: &str) -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "runs".into(),
         title: "Runs".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 0,
         files: BTreeMap::from([("runs.luau".to_owned(), script.to_owned())]),
         screens: vec![ModuleScreen {
@@ -187,7 +187,7 @@ fn a_screen_runs_the_commands_of_attns_row_menus_on_an_agent_and_on_a_crew_membe
     state.crew = Some(vec![CrewMember {
         id: "scout".into(),
         name: "Scout".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..CrewMember::default()
     }]);
     let world = World::start(Daemon::scripted().state(state));
@@ -431,7 +431,7 @@ return {
     let module = ModuleSourceEvent {
         module: "runs".into(),
         title: "Runs".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 1,
         files: BTreeMap::from([("tile.luau".to_owned(), FORWARD.to_owned())]),
         screens: vec![ModuleScreen {

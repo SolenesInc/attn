@@ -2,8 +2,8 @@ use std::time::Duration;
 
 use attn_protocol::{
     ChatRowsResultMessage, Desktop, DesktopPane, InitialStateMessage, LaunchStep, Profile,
-    ProfileArrangementChangedMessage, Session, SessionLaunch, SessionStateChangedMessage,
-    TileRequestMessage,
+    ProfileArrangementChangedMessage, ProfileID, Session, SessionLaunch,
+    SessionStateChangedMessage, TileRequestMessage,
 };
 use attn_testkit::tree::{pane, row as split};
 use attn_testkit::{Answer, Daemon, Target, World, built_in_harnesses, key_event, message};
@@ -38,7 +38,7 @@ fn row(item: &str) -> String {
 fn desktop(tree: Value, revision: i64) -> Desktop {
     Desktop {
         id: DESKTOP.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: "Desktop 1".into(),
         shortcut_slot: Some(1),
         order_key: "1".into(),
@@ -64,7 +64,7 @@ pub(super) fn arrange(world: &mut World, tree: Value, revision: i64) {
 pub(super) fn arranged(tree: Value, revision: i64) -> ProfileArrangementChangedMessage {
     ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: DESKTOP.into(),
             ..Profile::default()
@@ -79,7 +79,7 @@ pub(super) fn chat_session(launch: Option<SessionLaunch>) -> Session {
         id: attn_protocol::SessionID::new(SESSION),
         label: "Chat".into(),
         directory: "/work/a".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         agent: "opencode".into(),
         launch,
         ..Session::default()
@@ -114,9 +114,9 @@ pub(super) fn with_chat(
 
 pub(super) fn chat_state(session: Session) -> InitialStateMessage {
     InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: DESKTOP.into(),
             ..Profile::default()
@@ -1689,7 +1689,7 @@ fn a_stop_whose_answer_the_dropped_link_lost_gets_its_words_from_the_chats_draft
             ..attn_protocol::DraftSaveResultMessage::new()
         });
         let updated = attn_testkit::push(attn_protocol::DraftUpdatedMessage {
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             draft: attn_protocol::Draft {
                 owner: coming.owner,
                 generation: (1 << 20) + coming.generation,
@@ -1741,7 +1741,7 @@ fn a_stop_whose_answer_the_dropped_link_lost_gets_its_words_from_the_chats_draft
 pub(super) fn current(world: &mut World, desktop_id: &str, revision: i64) {
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: desktop_id.into(),
             ..Profile::default()
@@ -1750,7 +1750,7 @@ pub(super) fn current(world: &mut World, desktop_id: &str, revision: i64) {
             desktop(pane("c"), revision),
             Desktop {
                 id: "work/desktop_2".into(),
-                profile_id: "work".into(),
+                profile_id: ProfileID::new("work"),
                 name: "Desktop 2".into(),
                 shortcut_slot: Some(2),
                 order_key: "2".into(),
@@ -1784,7 +1784,7 @@ fn words_being_written_stay_in_the_composer_while_the_chat_leaves_the_desktop() 
 fn beside_a_second_chat(world: &mut World, shown: &str, revision: i64) {
     let second = Desktop {
         id: "work/desktop_2".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: "Desktop 2".into(),
         shortcut_slot: Some(2),
         order_key: "2".into(),
@@ -1793,7 +1793,7 @@ fn beside_a_second_chat(world: &mut World, shown: &str, revision: i64) {
     };
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: shown.into(),
             ..Profile::default()
@@ -2651,7 +2651,7 @@ fn desktop_switch_preserves_open_work_selection_and_user_fold() {
     let switch = |world: &mut World, desktop_id: &str, revision: i64| {
         world.daemon.emit(ProfileArrangementChangedMessage {
             profile: Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: desktop_id.into(),
                 ..Profile::default()
@@ -2660,7 +2660,7 @@ fn desktop_switch_preserves_open_work_selection_and_user_fold() {
                 desktop(pane("c"), revision),
                 Desktop {
                     id: "work/desktop_2".into(),
-                    profile_id: "work".into(),
+                    profile_id: ProfileID::new("work"),
                     name: "Desktop 2".into(),
                     shortcut_slot: Some(2),
                     order_key: "2".into(),
@@ -2688,7 +2688,7 @@ pub(super) const OTHER_SESSION: &str = "sess-chat-2";
 fn two_panes(active: &str, revision: i64) -> Desktop {
     Desktop {
         id: DESKTOP.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: "Desktop 1".into(),
         shortcut_slot: Some(1),
         order_key: "1".into(),
@@ -2725,9 +2725,9 @@ pub(super) fn two_chats_with(
     with: impl FnOnce(InitialStateMessage) -> InitialStateMessage,
 ) -> World {
     let daemon = daemon.state(with(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: DESKTOP.into(),
             ..Profile::default()
@@ -3409,7 +3409,7 @@ fn the_palette_shows_compact_this_chat_only_while_a_chat_tile_is_active_and_send
     daemon.on("get_command_usage", |r| {
         message(attn_protocol::GetCommandUsageResultMessage {
             request_id: r["request_id"].as_str().unwrap().into(),
-            profile_id: r["profile_id"].as_str().unwrap().into(),
+            profile_id: ProfileID::new(r["profile_id"].as_str().unwrap()),
             success: true,
             entries: Vec::new(),
             ..attn_protocol::GetCommandUsageResultMessage::new()
@@ -3433,13 +3433,13 @@ fn the_palette_shows_compact_this_chat_only_while_a_chat_tile_is_active_and_send
         id: attn_protocol::SessionID::new("sess-term"),
         label: "Terminal".into(),
         directory: "/work/a".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         agent: "claude".into(),
         ..Session::default()
     };
     let two_panes = Desktop {
         id: DESKTOP.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: "Desktop 1".into(),
         shortcut_slot: Some(1),
         order_key: "1".into(),
@@ -3498,7 +3498,7 @@ fn the_palette_shows_compact_this_chat_only_while_a_chat_tile_is_active_and_send
     terminal_active.revision = 2;
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: DESKTOP.into(),
             ..Profile::default()
@@ -4890,9 +4890,9 @@ fn assistant_markdown_tables_break_out_full_width_and_expanded_calls_clean_mcp_a
     let wide_table = "Intro paragraph stays at reading measure.\n\n| Column Alpha | Column Beta | Column Gamma | Column Delta | Column Epsilon | Column Zeta |\n| --- | --- | --- | --- | --- | --- |\n| value-one-alpha | value-two-beta | value-three-gamma | value-four-delta | value-five-epsilon | value-six-zeta |\n";
     let mut world = World::start_sized(
         daemon.state(InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: DESKTOP.into(),
                 ..Profile::default()

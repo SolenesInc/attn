@@ -248,7 +248,7 @@ func TestTheLedgerFiltersByWorkspaceAndRepositoryAndCountsEveryChoice(t *testing
 		t.Fatalf("faceted list = %+v, want a page with its facets", faceted)
 	}
 	facets := faceted.Result.Facets
-	if len(facets.Profiles) != 1 || facets.Profiles[0].ProfileID != profile || facets.Profiles[0].Count != 3 {
+	if len(facets.Profiles) != 1 || string(facets.Profiles[0].ProfileID) != profile || facets.Profiles[0].Count != 3 {
 		t.Errorf("profile facets = %+v, want the one profile counted with the sessions the repository filter hides too", facets.Profiles)
 	}
 	if got := facetCounts(facets.Repositories); !maps.Equal(got, map[string]int{attn: 2, other: 1}) {

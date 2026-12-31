@@ -42,7 +42,7 @@ impl Daemon {
             profile => self.store.get_profile(profile).await?,
         };
         let mut location = AgentLocation {
-            profile: profile.id,
+            profile: profile.id.into_inner(),
             desktop: profile.current_desktop_id,
             ..AgentLocation::default()
         };
@@ -72,7 +72,7 @@ impl Daemon {
         }
         let mut location = AgentLocation {
             session: session.into(),
-            profile,
+            profile: profile.into_inner(),
             ..AgentLocation::default()
         };
         if let Some(placed) = self
@@ -126,8 +126,14 @@ impl Daemon {
         let tile_id = self.open_tile_id(&desktop, tile);
         let updated = match tile_leaf_by_id(&desktop.tree, &tile_id) {
             Some(_) => {
-                self.show_agent_tile(&desktop.profile_id, &desktop.id, tile, &tile_id, focus)
-                    .await?
+                self.show_agent_tile(
+                    desktop.profile_id.as_str(),
+                    &desktop.id,
+                    tile,
+                    &tile_id,
+                    focus,
+                )
+                .await?
             }
             None => {
                 let asked = DesktopTileDock {
@@ -143,12 +149,13 @@ impl Daemon {
                 dock.keep_active = !focus;
                 let docking = move |desktop| dock_tile_on_desktop(desktop, &dock);
                 self.store
-                    .for_profile(&desktop.profile_id)
+                    .for_profile(desktop.profile_id.as_str())
                     .edit_desktop_arrangement(&desktop.id, docking)
                     .await?
             }
         };
-        self.publish_arrangement_changed(&updated.profile_id).await;
+        self.publish_arrangement_changed(updated.profile_id.as_str())
+            .await;
         Ok((updated, tile_id))
     }
 

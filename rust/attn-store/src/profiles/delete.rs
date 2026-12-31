@@ -95,18 +95,18 @@ fn ensure_empty(tx: &Connection, profile: &Profile, members: i64) -> Result<()> 
     let id = &profile.id;
     let sessions: i64 = tx.value(
         "SELECT count(*) FROM sessions WHERE profile_id = ? AND closed_at = ''",
-        [id],
+        [id.as_str()],
     )?;
     let automations: i64 = tx.value(
         "SELECT count(*) FROM automation_definitions WHERE profile_id = ? AND deleted_at = ''",
-        [id],
+        [id.as_str()],
     )?;
-    let desktops = ordinary_desktops(profile_desktops(tx, id)?).into_iter();
+    let desktops = ordinary_desktops(profile_desktops(tx, id.as_str())?).into_iter();
     let tiles: usize = desktops
         .map(|desktop| layouttree::tile_ids(&desktop.tree).len())
         .sum();
-    let seeds = count_open_profile_seeds(tx, id)?;
-    let pending = count_pending_profile_delegations(tx, id)?;
+    let seeds = count_open_profile_seeds(tx, id.as_str())?;
+    let pending = count_pending_profile_delegations(tx, id.as_str())?;
     if (sessions, members, automations, tiles, seeds, pending) != (0, 0, 0, 0, 0, 0) {
         return Err(StoreError::new(format!(
             "profile {} is not empty: {sessions} live agents, {members} crew members, {automations} automations, {tiles} tiles, {seeds} open seeds and {pending} pending delegations; clean up the profile yourself or ask your agent before deleting it",

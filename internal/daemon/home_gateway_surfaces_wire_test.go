@@ -336,7 +336,7 @@ func (s surfaceWorld) desktopActs(surface, node, action string, args map[string]
 	sent := protocol.RecordUnknown{"surface": surface, "id": node}
 	maps.Copy(sent, args)
 	return testworld.Request(s.app, protocol.SurfaceActionMessage{
-		Cmd: protocol.CmdSurfaceAction, ProfileID: s.app.SelectedProfile(), RequestID: protocol.Ptr(request), RunID: "run-" + request,
+		Cmd: protocol.CmdSurfaceAction, ProfileID: protocol.ProfileID(s.app.SelectedProfile()), RequestID: protocol.Ptr(request), RunID: "run-" + request,
 		Surface: surface, NodeID: node, Action: action, Args: sent,
 	}, protocol.EventSurfaceActionResult, func(m protocol.SurfaceActionResultEvent) bool { return protocol.Deref(m.RequestID) == request })
 }
@@ -513,7 +513,7 @@ func TestAPhoneReachesOnlyItsOwnProfilesSurfacesAndTheFilesTheyShow(t *testing.T
 		phone.refusedFile("a path the surface does not show", shown, target)
 	}
 
-	stranger := s.phone("stranger", createProfile(s.app, "Side").ID)
+	stranger := s.phone("stranger", string(createProfile(s.app, "Side").ID))
 	if seen := stranger.opensSurface(opened.Surface); !protocol.Deref(seen.Closed) || seen.Nodes != nil || seen.Title != nil {
 		t.Fatalf("a phone of another profile got %+v, want the surface closed", seen)
 	}

@@ -188,17 +188,23 @@ impl Daemon {
             Ok(profiles) => {
                 for profile in profiles {
                     for name in removed {
-                        if self.running_module(&profile.id, name).await.is_err() {
-                            self.forget_module_data(&profile.id, name).await;
+                        if self
+                            .running_module(profile.id.as_str(), name)
+                            .await
+                            .is_err()
+                        {
+                            self.forget_module_data(profile.id.as_str(), name).await;
                         }
-                        self.sync_module_programs_in_turn(&profile.id, name).await;
+                        self.sync_module_programs_in_turn(profile.id.as_str(), name)
+                            .await;
                     }
                     for name in active {
-                        if let Ok(source) = self.running_module(&profile.id, name).await {
-                            self.reconcile_module_data(&profile.id, &source.manifest)
+                        if let Ok(source) = self.running_module(profile.id.as_str(), name).await {
+                            self.reconcile_module_data(profile.id.as_str(), &source.manifest)
                                 .await;
                         }
-                        self.sync_module_programs_in_turn(&profile.id, name).await;
+                        self.sync_module_programs_in_turn(profile.id.as_str(), name)
+                            .await;
                     }
                 }
             }

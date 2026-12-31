@@ -179,7 +179,7 @@ impl Daemon {
             true => String::new(),
             false => {
                 let profile = self.session_notebook_profile(&caller.session).await;
-                profile.map_err(failed)?
+                profile.map_err(failed)?.into_inner()
             }
         };
         let content = match profile.is_empty() {
@@ -222,7 +222,7 @@ impl Daemon {
         ctx: CancelCtx,
         msg: ReviewFileMessage,
     ) -> Result<ReviewFileResultMessage, PartError> {
-        let reading = self.review_document_here(&msg.profile_id, &msg.document);
+        let reading = self.review_document_here(msg.profile_id.as_str(), &msg.document);
         let content = reading.await?;
         let path = filepath::clean(&msg.path);
         let outside = &self.desktops_files.code_nav.outside;
@@ -231,7 +231,7 @@ impl Daemon {
         {
             return Ok(review::outside_file(&path).await?);
         }
-        self.allowed_review_file(&msg.profile_id, &content, &msg.path)
+        self.allowed_review_file(msg.profile_id.as_str(), &content, &msg.path)
             .await?;
         let file = self.in_review(&ctx, |ctx, client| async move {
             review::file(&ctx, &client, &content, &msg.path).await
@@ -244,7 +244,7 @@ impl Daemon {
         ctx: CancelCtx,
         msg: ReviewSearchMessage,
     ) -> Result<ReviewSearchResultMessage, PartError> {
-        let reading = self.review_document_here(&msg.profile_id, &msg.document);
+        let reading = self.review_document_here(msg.profile_id.as_str(), &msg.document);
         let content = reading.await?;
         let hits = self.in_review(&ctx, |ctx, client| async move {
             review::search(&ctx, &client, &content, &msg.query).await
@@ -257,9 +257,9 @@ impl Daemon {
         _: CancelCtx,
         msg: ReviewEditMessage,
     ) -> Result<ReviewEditResultMessage, PartError> {
-        let reading = self.review_document_here(&msg.profile_id, &msg.document);
+        let reading = self.review_document_here(msg.profile_id.as_str(), &msg.document);
         let content = reading.await?;
-        self.allowed_review_file(&msg.profile_id, &content, &msg.path)
+        self.allowed_review_file(msg.profile_id.as_str(), &content, &msg.path)
             .await?;
         let d = self.clone();
         let edited =
@@ -272,7 +272,7 @@ impl Daemon {
         ctx: CancelCtx,
         msg: ReviewSentMessage,
     ) -> Result<Value, PartError> {
-        let reading = self.review_document_here(&msg.profile_id, &msg.document);
+        let reading = self.review_document_here(msg.profile_id.as_str(), &msg.document);
         let content = reading.await?;
         let document = filepath::clean(&msg.document);
         let marking = self.in_review(&ctx, |ctx, client| async move {
@@ -291,7 +291,7 @@ impl Daemon {
     async fn review_file(self: Arc<Self>, from: From<Self>, msg: ReviewFileMessage) {
         let (request_id, asked) = (msg.request_id.clone(), msg.profile_id.clone());
         let host = msg.host.clone().unwrap_or_default();
-        let read = self.call_for_shown_profile(&from.profile, &asked, msg);
+        let read = self.call_for_shown_profile(&from.profile, asked.as_str(), msg);
         let mut result: ReviewFileResultMessage = match read.await {
             Ok(result) => result,
             Err(err) => ReviewFileResultMessage {
@@ -306,7 +306,7 @@ impl Daemon {
     async fn review_search(self: Arc<Self>, from: From<Self>, msg: ReviewSearchMessage) {
         let (request_id, asked) = (msg.request_id.clone(), msg.profile_id.clone());
         let host = msg.host.clone().unwrap_or_default();
-        let searched = self.call_for_shown_profile(&from.profile, &asked, msg);
+        let searched = self.call_for_shown_profile(&from.profile, asked.as_str(), msg);
         let mut result: ReviewSearchResultMessage = match searched.await {
             Ok(result) => result,
             Err(err) => ReviewSearchResultMessage {
@@ -321,7 +321,7 @@ impl Daemon {
     async fn review_edit(self: Arc<Self>, from: From<Self>, msg: ReviewEditMessage) {
         let (request_id, made_in) = (msg.request_id.clone(), msg.profile_id.clone());
         let host = msg.host.clone().unwrap_or_default();
-        let saved = self.call_for_save(&from, &made_in, msg).await;
+        let saved = self.call_for_save(&from, made_in.as_str(), msg).await;
         let mut result: ReviewEditResultMessage = match saved {
             Ok(result) => result,
             Err(err) => ReviewEditResultMessage {

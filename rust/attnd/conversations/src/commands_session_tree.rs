@@ -8,8 +8,8 @@ use attn_asks::automation::zone;
 use attn_asks::automation::zone::Zone;
 use attn_foundation::command::{Caller, HandlerError};
 use attn_protocol::{
-    ClosedDispatcher, ProfileRef, SeedRow, SeedWaitConditionKind, SeedWaitView, Session, SessionID,
-    SessionListResult, SessionTreeProfile, SessionTreeRow, WaitTender, session_id,
+    ClosedDispatcher, ProfileID, ProfileRef, SeedRow, SeedWaitConditionKind, SeedWaitView, Session,
+    SessionID, SessionListResult, SessionTreeProfile, SessionTreeRow, WaitTender, session_id,
 };
 use attn_rt::golang::parse_rfc3339;
 
@@ -85,22 +85,25 @@ impl Daemon {
             .map_err(LedgerRefusal::into_handler_error)?
         {
             LedgerProfile::Only(id) => id,
-            LedgerProfile::All => String::new(),
+            LedgerProfile::All => ProfileID::default(),
             LedgerProfile::Empty => return Ok(SessionListResult::default()),
         };
-        let in_view = |of: &str| caller.sees(of) && (resolved.is_empty() || of == resolved);
+        let in_view =
+            |of: &str| caller.sees(of) && (resolved.is_empty() || of == resolved.as_str());
         let profiles = self.live_protocol_profiles().await?;
         let mut nodes = Vec::new();
         let mut slugs = HashMap::new();
-        let sessions = self.sessions_for_caller(&of_profile(&resolved)).await;
+        let sessions = self
+            .sessions_for_caller(&of_profile(resolved.as_str()))
+            .await;
         for session in self.sessions_for_broadcast(sessions).await {
-            if !in_view(&session.profile_id) {
+            if !in_view(session.profile_id.as_str()) {
                 continue;
             }
             let seed_slug = match text(&session.seed_id) {
                 "" => String::new(),
                 seed => {
-                    self.tree_seed_slug(&mut slugs, &session.profile_id, seed)
+                    self.tree_seed_slug(&mut slugs, session.profile_id.as_str(), seed)
                         .await?
                 }
             };
@@ -111,10 +114,13 @@ impl Daemon {
             });
         }
         let (zone, now) = (Zone::local(), self.clock.wall());
-        for profile in profiles.iter().filter(|profile| in_view(&profile.id)) {
+        for profile in profiles
+            .iter()
+            .filter(|profile| in_view(profile.id.as_str()))
+        {
             let id = &profile.id;
             let waiting = ListAsked {
-                profile: id.clone(),
+                profile: id.to_string(),
                 waiting: true,
                 ..ListAsked::default()
             };
@@ -126,7 +132,7 @@ impl Daemon {
                     && let Some(tender) = &wait.tender
                 {
                     let waits_for = waits_for(&wait, &zone, now);
-                    nodes.push(dormant_node(id, &seed, tender, &waits_for));
+                    nodes.push(dormant_node(id.as_str(), &seed, tender, &waits_for));
                 }
             }
         }
@@ -136,7 +142,7 @@ impl Daemon {
         for node in &nodes {
             for closed in node.session.closed_dispatchers.iter().flatten() {
                 let entry = &closed.entry;
-                if in_view(&entry.profile_id) && known.insert(entry.id.clone()) {
+                if in_view(entry.profile_id.as_str()) && known.insert(entry.id.clone()) {
                     closed_nodes.push(closed_node(closed));
                 }
             }
@@ -149,14 +155,14 @@ impl Daemon {
 
         let names: HashMap<&str, &str> = profiles
             .iter()
-            .map(|profile| (&*profile.id, &*profile.name))
+            .map(|profile| (profile.id.as_str(), &*profile.name))
             .collect();
         let name_of = |profile: &str| names.get(profile).copied().unwrap_or_default();
         nodes.sort_by(|a, b| {
             let key = |node: &Node| {
                 let session = &node.session;
                 let profile = session.profile_id.clone();
-                let name = name_of(&profile).to_string();
+                let name = name_of(profile.as_str()).to_string();
                 (name, profile, session.label.clone(), session.id.clone())
             };
             key(a).cmp(&key(b))
@@ -177,7 +183,7 @@ impl Daemon {
             if tree.last().is_none_or(|group| group.profile_id != *profile) {
                 tree.push(SessionTreeProfile {
                     profile_id: profile.clone(),
-                    profile_name: name_of(profile).into(),
+                    profile_name: name_of(profile.as_str()).into(),
                     rows: Vec::new(),
                 });
             }
@@ -230,7 +236,7 @@ fn dormant_node(profile: &str, seed: &SeedRow, tender: &WaitTender, waits_for: &
             id: tender.session_id.clone(),
             label: tender.label.clone(),
             agent: tender.agent.clone(),
-            profile_id: profile.into(),
+            profile_id: ProfileID::new(profile),
             state: attn_protocol::SessionState::from_wire("waiting"),
             seed_id: Some(seed.id.clone()),
             dispatcher_session_id: tender.dispatcher_session_id.clone(),

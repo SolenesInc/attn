@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use attn_protocol::go_values::{WHATS_NEW_BANNER, WHATS_NEW_RELEASE};
-use attn_protocol::{ModuleScreen, ModuleSourceEvent, SettingsUpdatedMessage};
+use attn_protocol::{ModuleScreen, ModuleSourceEvent, ProfileID, SettingsUpdatedMessage};
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World, message};
 use serde_json::json;
@@ -15,7 +15,7 @@ pub(super) fn about_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "about".into(),
         title: "attn".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 0,
         files: BTreeMap::from([("attn.luau".to_owned(), ABOUT_LUAU.to_owned())]),
         screens: vec![ModuleScreen {

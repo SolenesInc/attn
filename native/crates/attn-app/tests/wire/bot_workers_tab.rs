@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex};
 
 use attn_protocol::{
     Ask, AsksUpdatedMessage, AutomationState, AutomationStatesMessage, GardenSearchHit,
-    GardenSearchResultMessage, GardenSeedsChangedMessage, InitialStateMessage, Profile, Seed,
-    SeedEdge, Session, SessionStateChangedMessage,
+    GardenSearchResultMessage, GardenSeedsChangedMessage, InitialStateMessage, Profile, ProfileID,
+    Seed, SeedEdge, Session, SessionStateChangedMessage,
 };
 use attn_testkit::{Daemon, Target, World, message};
 use rune::Key;
@@ -39,7 +39,7 @@ fn worker(id: &str, title: &str, state: &str, says: &str, started: &str) -> Work
         label: title.into(),
         agent: "claude".into(),
         kind: attn_protocol::SessionKind::Terminal,
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         state: attn_protocol::SessionState::from_wire(state),
         seed_id: Some(format!("s-{id}")),
         worker_of: Some("iris".into()),
@@ -49,7 +49,7 @@ fn worker(id: &str, title: &str, state: &str, says: &str, started: &str) -> Work
     Worker {
         seed: Seed {
             id: format!("s-{id}"),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             title: title.into(),
             status: status.into(),
             pulse: (!is_over).then(|| says.into()),
@@ -167,7 +167,7 @@ fn routines(all: &[(i64, &str, &str)]) -> AutomationStatesMessage {
         ..AutomationState::default()
     };
     AutomationStatesMessage {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         automations: all.iter().map(state).collect(),
         ..AutomationStatesMessage::new()
     }
@@ -197,9 +197,9 @@ impl Iris {
         let seeds: Vec<Seed> = seeds.map(|worker| worker.seed.clone()).collect();
         let state = with_bots(
             InitialStateMessage {
-                selected_profile_id: Some("work".into()),
+                selected_profile_id: Some(ProfileID::new("work")),
                 profiles: Some(vec![Profile {
-                    id: "work".into(),
+                    id: ProfileID::new("work"),
                     name: "Work".into(),
                     current_desktop_id: "work/desktop_1".into(),
                     ..Profile::default()
@@ -264,7 +264,7 @@ impl Iris {
         workers.push(worker);
         drop(workers);
         self.world.daemon.emit(GardenSeedsChangedMessage {
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             order: vec![seed.id.clone()],
             total: 1,
             seeds: vec![seed],
@@ -335,7 +335,7 @@ fn at_work(mut worker: Worker) -> Worker {
         label: worker.seed.title.clone(),
         agent: "claude".into(),
         kind: attn_protocol::SessionKind::Terminal,
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         worker_of: Some("iris".into()),
         hidden: Some(true),
         ..Session::default()
@@ -757,7 +757,7 @@ fn a_finished_worker_from_an_older_page_moves_up_at_once_when_it_works_again_and
     assert!(working[1].starts_with("Working, Job 250"), "{working:?}");
 
     iris.world.daemon.emit(AsksUpdatedMessage {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         asks: vec![Ask {
             id: "a-job".into(),
             session_id: attn_protocol::SessionID::new("w-job250"),

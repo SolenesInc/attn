@@ -5,7 +5,7 @@ use attn_app::Action;
 use attn_app::whats_new::{RELEASE, SEEN_PREF};
 use attn_protocol::{
     Desktop, GetCommandUsageResultMessage, InitialStateMessage, InstallCodexUpdateResultMessage,
-    Profile, ProfileActionResultMessage, ProfileArrangementChangedMessage,
+    Profile, ProfileActionResultMessage, ProfileArrangementChangedMessage, ProfileID,
     RestartSharedCodexResultMessage, Session, SharedCodexBlocker, SharedCodexChangedMessage,
     SharedCodexState,
 };
@@ -91,7 +91,7 @@ fn session(id: &str, hidden: bool) -> Session {
         label: id.into(),
         agent: "codex".into(),
         state: attn_protocol::SessionState::Idle,
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         hidden: hidden.then_some(true),
         ..Session::default()
     }
@@ -99,7 +99,7 @@ fn session(id: &str, hidden: bool) -> Session {
 
 fn profile(id: &str, name: &str, desktop: &str) -> Profile {
     Profile {
-        id: id.into(),
+        id: ProfileID::new(id),
         name: name.into(),
         current_desktop_id: desktop.into(),
         ..Profile::default()
@@ -110,14 +110,14 @@ fn desktop(id: &str, profile: &str) -> Desktop {
     Desktop {
         id: id.into(),
         order_key: id.into(),
-        profile_id: profile.into(),
+        profile_id: ProfileID::new(profile),
         ..Desktop::default()
     }
 }
 
 fn initial(shared_codex: Option<SharedCodexState>) -> InitialStateMessage {
     InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![
             profile("work", "Work", "d1"),
             profile("side", "Side", "s1"),
@@ -143,7 +143,7 @@ fn scripted_from(state: InitialStateMessage) -> Daemon {
     daemon.on("restart_shared_codex", |r| {
         message(RestartSharedCodexResultMessage {
             request_id: r["request_id"].as_str().map(str::to_owned),
-            profile_id: r["profile_id"].as_str().unwrap().into(),
+            profile_id: ProfileID::new(r["profile_id"].as_str().unwrap()),
             success: true,
             ..RestartSharedCodexResultMessage::new()
         })
@@ -152,7 +152,7 @@ fn scripted_from(state: InitialStateMessage) -> Daemon {
     daemon.on("get_command_usage", |r| {
         message(GetCommandUsageResultMessage {
             request_id: r["request_id"].as_str().unwrap_or_default().into(),
-            profile_id: r["profile_id"].as_str().unwrap_or_default().into(),
+            profile_id: ProfileID::new(r["profile_id"].as_str().unwrap_or_default()),
             success: true,
             ..GetCommandUsageResultMessage::new()
         })
@@ -177,7 +177,7 @@ fn start(shared_codex: Option<SharedCodexState>) -> (World, tempfile::TempDir) {
 
 fn change(world: &mut World, profile: &str, shared_codex: Option<SharedCodexState>) {
     world.daemon.emit(SharedCodexChangedMessage {
-        profile_id: profile.into(),
+        profile_id: ProfileID::new(profile),
         shared_codex,
         ..SharedCodexChangedMessage::new()
     });
@@ -188,7 +188,7 @@ fn install_result(error: Option<&str>, shared_codex: SharedCodexState) -> Value 
     message(InstallCodexUpdateResultMessage {
         success: error.is_none(),
         error: error.map(str::to_owned),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         shared_codex: Some(shared_codex),
         ..InstallCodexUpdateResultMessage::new()
     })
@@ -468,7 +468,7 @@ fn go_to_from_details_the_keyboard_opened_gives_the_keyboard_to_the_blockers_ter
         "Work",
         vec![super::sidebar::pane("d1", "p0", "fix-auth")],
     );
-    work.profile_id = "work".into();
+    work.profile_id = ProfileID::new("work");
     work.panes[0].runtime_id = attn_protocol::TerminalID::new("r-fix-auth");
     work.active_pane_id = "p0".into();
     state.desktops = Some(vec![work, desktop("s1", "side")]);
