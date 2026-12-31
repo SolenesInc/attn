@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: a bot say after a failed run left the session idle",
+  "at": "2026-12-31T06:33:42.691Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52880986228",
+  "repairs": "9879462e02"
+}
