@@ -64,7 +64,11 @@ impl Daemon {
                     return Vec::new();
                 };
                 let dispatches = self.dispatches().await;
-                let at_seed = dispatches.crowns.iter().filter(|(_, crown)| *crown == seed);
+                let at_seed = dispatches
+                    .records
+                    .crowns
+                    .iter()
+                    .filter(|(_, crown)| *crown == seed);
                 at_seed
                     .filter_map(|(worker, _)| self.routine_chat_above(&dispatches, worker.as_str()))
                     .collect()

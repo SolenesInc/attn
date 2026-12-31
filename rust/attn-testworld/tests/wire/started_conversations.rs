@@ -4,16 +4,19 @@
 )]
 
 use std::fs;
+use std::path::Path;
+use std::time::Duration;
 
 use attn_protocol::{
-    DelegateAssignment, DelegateMessage, DesktopCloseTileMessage, DesktopShowSessionMessage,
-    ProfileActionResultMessage, Session, SessionCloseResultMessage, SessionClosedMessage,
-    SessionRegisteredMessage, UnregisterMessage,
+    DelegateAssignment, DelegateMessage, DelegateResult, DesktopCloseTileMessage,
+    DesktopShowSessionMessage, ProfileActionResultMessage, Session, SessionCloseResultMessage,
+    SessionClosedMessage, SessionRegisteredMessage, SessionReopen, SessionState, UnregisterMessage,
 };
-use attn_testworld::{App, CLAUDE, Client, OPENCODE, World};
+use attn_testworld::{App, CLAUDE, CODEX, Client, OPENCODE, World};
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::bot_branches::a_bot_and_its_routine;
 use crate::connections::{OPEN_AI, enable_attnx, idle_attnx_chat};
 
 fn acted(app: &App, command: &impl Serialize, request: &str) -> ProfileActionResultMessage {
@@ -187,6 +190,81 @@ fn started_chat_opens_hidden_hides_on_close_tile_closes_alone_and_handles_closed
     );
 }
 
+fn delegate_attnx_chat(cli: &Client, from: &str, cwd: &Path, brief: &str) -> DelegateResult {
+    fs::create_dir_all(cwd).unwrap();
+    cli.delegate_request(&DelegateMessage {
+        source_session_id: Some(attn_protocol::SessionID::new(from)),
+        agent: Some("attnx".into()),
+        kind: Some(attn_protocol::SessionKind::Chat),
+        model: Some("openai/gpt-6.1-terra".into()),
+        cwd: cwd.to_str().unwrap().into(),
+        request_id: format!("delegate {brief}"),
+        assignment: DelegateAssignment {
+            kind: attn_protocol::DelegateAssignmentKind::New,
+            brief: Some(brief.into()),
+            ..DelegateAssignment::default()
+        },
+        ..DelegateMessage::new()
+    })
+}
+
+fn reopen_verdict(cli: &Client, id: &str) -> SessionReopen {
+    let shown: Value = cli.run("session show", json!({"id": id}));
+    serde_json::from_value(shown["reopen"].clone()).unwrap()
+}
+
+#[test]
+fn a_closed_started_chat_can_come_back_for_thirty_days() {
+    let mut w = World::with_attnx_providers();
+    let app = enable_attnx(&mut w);
+    app.set(OPEN_AI, "sk-attnx");
+    let main = idle_attnx_chat(&w, &app);
+    let cli = w.client();
+    cli.try_start_server_conversation(main.id.as_str(), "conv-a", Some("Helper A"), true)
+        .unwrap();
+    let child = await_started_session(&app, main.id.as_str(), "Helper A");
+    app.say_to_chat(child.id.as_str(), "count the rows");
+    w.await_chat_prompt("count the rows");
+    let working = app.await_state_after(&child, |s| s.state == SessionState::Working);
+    app.await_state_after(&working, |s| s.state == SessionState::Idle);
+    close_session_via_app(&w, &app, child.id.as_str());
+
+    for (passed, comes_back) in [
+        (Duration::from_hours(2), true),
+        (Duration::from_hours(29 * 24), true),
+        (Duration::from_hours(25), false),
+    ] {
+        w.advance(passed);
+        let verdict = reopen_verdict(&cli, child.id.as_str());
+        assert_eq!(verdict.reopenable, comes_back, "{passed:?}: {verdict:?}");
+    }
+}
+
+#[test]
+fn an_agent_that_a_bots_worker_started_is_the_bots_worker_too() {
+    let mut w = World::with_attnx_providers_beside(&[CODEX]);
+    let app = enable_attnx(&mut w);
+    app.set(OPEN_AI, "sk-attnx");
+    let cli = w.client();
+    let [bot, _] = a_bot_and_its_routine(&w, &app, &cli);
+    let worker = delegate_attnx_chat(&cli, &bot, &w.path("shop"), "Count the rows");
+    let of_bot = app
+        .await_session(worker.session_id.as_str(), |s| s.worker_of.is_some())
+        .worker_of;
+
+    let worker = worker.session_id.as_str();
+    cli.try_start_server_conversation(worker, "conv-a", Some("Helper A"), true)
+        .unwrap();
+    let helper = await_started_session(&app, worker, "Helper A");
+    assert_eq!(helper.worker_of, of_bot);
+
+    let grandchild = helper.id.as_str();
+    cli.try_start_server_conversation(grandchild, "conv-b", Some("Helper B"), true)
+        .unwrap();
+    let below = await_started_session(&app, grandchild, "Helper B");
+    assert_eq!(below.worker_of, of_bot);
+}
+
 #[test]
 fn started_terminal_opens_tile_and_closes_on_close_tile() {
     let mut w = World::new(&[OPENCODE]);
@@ -260,20 +338,7 @@ fn mixed_delegation_and_started_chain_projects_together_and_governs_agent_close(
     orch_run.reply("Ready. <!-- attn:state=idle -->");
     app.await_session(&orch_id, |s| s.state == attn_protocol::SessionState::Idle);
 
-    let main_del = cli.delegate_request(&DelegateMessage {
-        source_session_id: Some(attn_protocol::SessionID::new(&orch_id)),
-        agent: Some("attnx".into()),
-        kind: Some(attn_protocol::SessionKind::Chat),
-        model: Some("openai/gpt-6.1-terra".into()),
-        cwd: shop.to_str().unwrap().into(),
-        request_id: "delegate-main-chat".into(),
-        assignment: DelegateAssignment {
-            kind: attn_protocol::DelegateAssignmentKind::New,
-            brief: Some("Main chat".into()),
-            ..DelegateAssignment::default()
-        },
-        ..DelegateMessage::new()
-    });
+    let main_del = delegate_attnx_chat(&cli, &orch_id, &shop, "Main chat");
     app.await_session(main_del.session_id.as_str(), |s| {
         s.state == attn_protocol::SessionState::Idle
     });

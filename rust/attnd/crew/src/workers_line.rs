@@ -43,8 +43,12 @@ impl Daemon {
         let started_by = format!("session:{}", bot.session_id);
         let dispatches = self.dispatches().await;
         let store = self.store.for_profile(&bot.profile_id);
-        for (worker, seed) in &dispatches.crowns {
-            let above = dispatches.dispatchers.get(worker).map(ToString::to_string);
+        for (worker, seed) in &dispatches.records.crowns {
+            let above = dispatches
+                .records
+                .dispatchers
+                .get(worker)
+                .map(ToString::to_string);
             if above.as_ref() != Some(&started_by) || store.session(worker.as_str()).await.is_none()
             {
                 continue;

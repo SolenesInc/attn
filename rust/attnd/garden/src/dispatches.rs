@@ -12,10 +12,10 @@ use attnd_base::garden::dispatches::active_crown;
 use attnd_base::garden::parties::{Parties, wait_of};
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
-use attnd_state::garden::dispatches::Dispatches;
+use attnd_state::garden::dispatches::{DispatchRecords, Dispatches};
 
 #[methods]
-impl Dispatches {
+impl DispatchRecords {
     fn hold(&mut self, doc: &Document) {
         let Ok(dispatch) = Execution::decode(doc.body.as_bytes()) else {
             return;
@@ -52,18 +52,13 @@ impl Daemon {
     /// Says on each session which seed it works at and who sent it.
     pub async fn show_dispatches(&self, sessions: &mut [Session]) {
         let dispatches = self.dispatches().await;
-        let ids: Vec<SessionID> = sessions.iter().map(|session| session.id.clone()).collect();
-        let started = self.store.sessions_started_by(&ids).await;
-        let sent = |session: &Session| {
-            dispatches.dispatchers.contains_key(&session.id) || started.contains_key(&session.id)
-        };
+        let sent = |session: &Session| dispatches.parent(session.id.as_str()).is_some();
         let parties = match sessions.iter().any(sent) {
             true => self.parties_now().await,
             false => Parties::default(),
         };
         for session in sessions {
-            self.show_dispatch(session, &dispatches, &started, &parties)
-                .await;
+            self.show_dispatch(session, &dispatches, &parties).await;
         }
     }
 
@@ -71,20 +66,12 @@ impl Daemon {
         &self,
         session: &mut Session,
         dispatches: &Dispatches,
-        started: &HashMap<SessionID, SessionID>,
         parties: &Parties,
     ) {
-        let dispatcher = dispatches
-            .dispatchers
-            .get(&session.id)
-            .cloned()
-            .or_else(|| {
-                started
-                    .get(&session.id)
-                    .map(|parent| Party::session(parent.as_str()).actor())
-            });
-        let crown = dispatches.crowns.get(&session.id);
-        session.delegated_from_chief = dispatches.from_chief.contains(&session.id).then_some(true);
+        let dispatcher = dispatches.parent(session.id.as_str());
+        let records = &dispatches.records;
+        let crown = records.crowns.get(&session.id);
+        session.delegated_from_chief = records.from_chief.contains(&session.id).then_some(true);
         session.seed_id = None;
         if let Some(crown) = crown {
             let seed = self.read_seed(crown).await;
@@ -108,14 +95,6 @@ impl Daemon {
         session.closed_dispatchers = above.closed;
     }
 
-    pub(crate) async fn parent_actor(&self, id: &str, dispatches: &Dispatches) -> Option<Actor> {
-        if let Some(dispatcher) = dispatches.dispatchers.get(id) {
-            return Some(dispatcher.clone());
-        }
-        let started_by = self.store.session_started_by(id).await;
-        (!started_by.is_empty()).then(|| Party::session(started_by.as_str()).actor())
-    }
-
     /// The live delegates and the live session that sent each.
     pub async fn live_delegate_dispatchers(&self) -> HashMap<SessionID, SessionID> {
         let open = self
@@ -126,17 +105,16 @@ impl Daemon {
         let open_ids: HashSet<SessionID> = open.iter().map(|s| s.id.clone()).collect();
         let dispatches = self.dispatches().await;
         let mut live = HashMap::new();
-        for (delegate, actor) in &dispatches.dispatchers {
+        for (delegate, actor) in &dispatches.records.dispatchers {
             if open_ids.contains(delegate)
                 && let Some(dispatcher) = self.session_of_actor(actor).await
             {
                 live.insert(delegate.clone(), dispatcher);
             }
         }
-        let ids: Vec<SessionID> = open.into_iter().map(|s| s.id).collect();
-        for (child, parent) in self.store.sessions_started_by(&ids).await {
-            if !live.contains_key(&child) && open_ids.contains(&parent) {
-                live.insert(child, parent);
+        for (child, parent) in dispatches.started_by.iter() {
+            if open_ids.contains(child) && open_ids.contains(parent) {
+                live.entry(child.clone()).or_insert_with(|| parent.clone());
             }
         }
         live
@@ -150,84 +128,39 @@ impl Daemon {
             .across_profiles("delegate tree lookup scans open sessions by dispatcher id")
             .sessions("")
             .await;
-        let ids: Vec<SessionID> = open.iter().map(|session| session.id.clone()).collect();
-        let open_started = self.store.sessions_started_by(&ids).await;
-        let open_ids: HashSet<SessionID> = ids.into_iter().collect();
-        let mut below = Vec::new();
-        for session in open {
-            if self
-                .has_ancestor(
-                    session.id.as_str(),
-                    dispatcher,
-                    &dispatches,
-                    &open_ids,
-                    &open_started,
-                )
-                .await
-            {
-                below.push(session.id);
-            }
-        }
-        below
+        let ids = open.into_iter().map(|session| session.id);
+        ids.filter(|id| {
+            let mut above = dispatches.chain(id.as_str()).into_iter();
+            above.any(|above| above.as_str() == dispatcher)
+        })
+        .collect()
     }
 
-    async fn has_ancestor(
-        &self,
-        session: &str,
-        ancestor: &str,
-        dispatches: &Dispatches,
-        open_ids: &HashSet<SessionID>,
-        open_started: &HashMap<SessionID, SessionID>,
-    ) -> bool {
-        let mut seen = HashSet::from([SessionID::new(session)]);
-        let mut current = SessionID::new(session);
-        loop {
-            let parent = if let Some(actor) = dispatches.dispatchers.get(&current) {
-                actor
-                    .party()
-                    .and_then(|party| party.as_session().map(SessionID::new))
-            } else if let Some(parent) = open_started.get(&current) {
-                Some(parent.clone())
-            } else if open_ids.contains(&current) {
-                None
-            } else {
-                let parent = self.store.session_started_by(current.as_str()).await;
-                (!parent.is_empty()).then_some(parent)
-            };
-            let Some(parent) = parent else {
-                return false;
-            };
-            if parent.as_str() == ancestor {
-                return true;
-            }
-            if !seen.insert(parent.clone()) {
-                return false;
-            }
-            current = parent;
-        }
-    }
-
-    pub async fn dispatches(&self) -> Arc<Dispatches> {
-        self.remembered_dispatches().await.unwrap_or_else(|err| {
+    pub async fn dispatches(&self) -> Dispatches {
+        let records = self.dispatch_records().await.unwrap_or_else(|err| {
             if !matches!(err, DocError::Undeclared { .. }) {
                 self.logf(&format!(
                     "garden: reading dispatch records for broadcast: {err}"
                 ));
             }
             Arc::default()
-        })
+        });
+        Dispatches {
+            records,
+            started_by: self.store.started_sessions().await,
+        }
     }
 
-    async fn remembered_dispatches(&self) -> docstore::Result<Arc<Dispatches>> {
+    async fn dispatch_records(&self) -> docstore::Result<Arc<DispatchRecords>> {
         let of = &self.garden_collection(COLLECTION_DISPATCHES).await?;
         let read = || async {
-            let mut out = Dispatches::default();
+            let mut out = DispatchRecords::default();
             for doc in self.documents.all(of).await? {
                 out.hold(&doc);
             }
             Ok(Arc::new(out))
         };
-        let refresh = |previous: Arc<Dispatches>, written: Vec<String>| async move {
+        let refresh = |previous: Arc<DispatchRecords>, written: Vec<String>| async move {
             let mut out = (*previous).clone();
             for id in written {
                 out.forget(&id);
@@ -312,7 +245,7 @@ impl Daemon {
                 ));
                 None
             });
-            let above = self.parent_actor(at.id.as_str(), dispatches).await;
+            let above = dispatches.parent(at.id.as_str());
             let next = self.dispatcher_session(above.as_ref(), parties).await;
             let (next, next_entry) = next.unzip();
             closed.push(ClosedDispatcher {

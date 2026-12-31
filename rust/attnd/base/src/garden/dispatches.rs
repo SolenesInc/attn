@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use attn_documents::bot::Bot;
+use attn_foundation::who::{Actor, Party};
 use attn_garden::garden::Execution;
 use attn_protocol::SessionID;
 use attn_store::RoutineChat;
@@ -46,17 +47,26 @@ impl BotChats {
 
 #[methods]
 impl Dispatches {
+    /// Who delegated to the session or started it.
+    pub fn parent(&self, session: &str) -> Option<Actor> {
+        let delegated = self.records.dispatchers.get(session).cloned();
+        delegated.or_else(|| {
+            let parent = self.started_by.get(session)?;
+            Some(Party::session(parent.as_str()).actor())
+        })
+    }
+
     fn above(&self, session: &str) -> Option<SessionID> {
-        let party = self.dispatchers.get(session)?.party()?;
+        let party = self.parent(session)?.party()?;
         party.as_session().map(SessionID::new)
     }
 
-    /// The sessions above a delegate, with its own dispatcher first.
-    pub fn chain(&self, delegate: &str) -> Vec<SessionID> {
+    /// The sessions above a session, with the one that sent or started it first.
+    pub fn chain(&self, session: &str) -> Vec<SessionID> {
         let mut chain: Vec<SessionID> = Vec::new();
-        let mut next = self.above(delegate);
+        let mut next = self.above(session);
         while let Some(above) = next {
-            if above.as_str() == delegate || chain.contains(&above) {
+            if above.as_str() == session || chain.contains(&above) {
                 break;
             }
             next = self.above(above.as_str());

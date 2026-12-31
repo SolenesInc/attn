@@ -91,7 +91,7 @@ pub trait GardenInterface {
     async fn show_dispatches(&self, sessions: &mut [Session]);
     async fn live_delegate_dispatchers(&self) -> HashMap<SessionID, SessionID>;
     async fn delegates_below(&self, dispatcher: &str) -> Vec<SessionID>;
-    async fn dispatches(&self) -> Arc<Dispatches>;
+    async fn dispatches(&self) -> Dispatches;
     async fn observe_dispatch(self: &Arc<Self>, id: &str, cwd: &str, agent: &str) -> Execution;
     async fn record_dispatch(
         &self,

@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use attn_protocol::SessionID;
 use attn_rt::{gojson, golang};
@@ -9,8 +10,19 @@ use crate::files::Files;
 use crate::profiles::load_live_profile;
 use crate::session_ledger::session_is_closed;
 use crate::sql::Sql;
-use crate::store::Store;
+use crate::store::{Shared, Store};
 use crate::store_sessions::LaunchIntent;
+
+/// The parents that were read at a count of the writes to the sessions (`Writes::session_rows`).
+#[derive(Default)]
+pub(crate) struct StartedSessions(Option<(u64, Arc<HashMap<SessionID, SessionID>>)>);
+
+impl StartedSessions {
+    fn at(&self, generation: u64) -> Option<Arc<HashMap<SessionID, SessionID>>> {
+        let (read_at, above) = self.0.as_ref()?;
+        (*read_at == generation).then(|| above.clone())
+    }
+}
 
 /// A conversation that a server started under a session, to be given a session of its own.
 #[derive(Default)]
@@ -345,39 +357,27 @@ impl Store {
         self.0.read(read).await.unwrap_or_default()
     }
 
-    pub async fn sessions_started_by(&self, ids: &[SessionID]) -> HashMap<SessionID, SessionID> {
-        if ids.is_empty() {
-            return HashMap::new();
+    /// The session above each one that a server started, also of those that closed.
+    pub async fn started_sessions(&self) -> Arc<HashMap<SessionID, SessionID>> {
+        let now = |shared: &Shared| shared.writes.session_rows();
+        if let Some(known) = self.0.started_sessions.lock().at(now(&self.0)) {
+            return known;
         }
-        if let [only] = ids {
-            let parent = self.session_started_by(only.as_str()).await;
-            let mut out = HashMap::new();
-            if !parent.is_empty() {
-                out.insert(only.clone(), parent);
-            }
-            return out;
-        }
-        let Ok(encoded) = golang::json(&ids) else {
-            return HashMap::new();
-        };
         let read = move |files: &Files| {
-            let query = "SELECT id, started_by FROM sessions WHERE started_by <> '' AND id IN (SELECT value FROM json_each(?))";
-            let mut out = HashMap::new();
-            for (id, parent) in files.home().all(query, [&encoded], |row| {
-                Ok((row.scalar::<SessionID>(0)?, row.scalar::<SessionID>(1)?))
-            })? {
-                out.insert(id, parent);
+            let query = "SELECT id, started_by FROM sessions WHERE started_by <> ''";
+            let generation = now(files.store);
+            let mut found = HashMap::new();
+            for conn in files.all() {
+                let pairs = conn.all(query, [], |row| Ok((row.scalar(0)?, row.scalar(1)?)))?;
+                found.extend(pairs);
             }
-            if let Some(mirror) = files.mirror() {
-                for (id, parent) in mirror.all(query, [&encoded], |row| {
-                    Ok((row.scalar::<SessionID>(0)?, row.scalar::<SessionID>(1)?))
-                })? {
-                    out.insert(id, parent);
-                }
-            }
-            Ok(out)
+            let above = Arc::new(found);
+            *files.store.started_sessions.lock() =
+                StartedSessions(Some((generation, above.clone())));
+            Ok(above)
         };
-        self.0.read(read).await.unwrap_or_default()
+        let doing = "read which session started which";
+        self.0.or_log(doing, self.0.read(read).await)
     }
 }
 

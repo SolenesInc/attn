@@ -18,7 +18,7 @@ pub struct Garden {
     pub bed_changes: tokio::sync::Mutex<()>,
     /// Locked from the check that a plot does not use a check id to the write that uses it.
     pub check_ids: tokio::sync::Mutex<()>,
-    pub dispatches: DocumentsMemo<Arc<dispatches::Dispatches>>,
+    pub dispatches: DocumentsMemo<Arc<dispatches::DispatchRecords>>,
     pub inline_edits: body::InlineEdits,
     /// The seeds that wait on a pull request of no session, each reported once.
     pub untracked_harvests: parking_lot::Mutex<std::collections::HashSet<String>>,

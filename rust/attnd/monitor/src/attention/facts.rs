@@ -544,7 +544,7 @@ impl Daemon {
             if automation.is_some_and(|automation| automation.next_run_in.is_some()) {
                 return true;
             }
-            for (delegate, actor) in &self.dispatches().await.dispatchers {
+            for (delegate, actor) in &self.dispatches().await.records.dispatchers {
                 if self
                     .session_of_actor(actor)
                     .await
@@ -619,7 +619,7 @@ impl Daemon {
         now: SystemTime,
     ) -> Vec<Delegate> {
         let mut delegates = Vec::new();
-        for (delegate, actor) in &self.dispatches().await.dispatchers {
+        for (delegate, actor) in &self.dispatches().await.records.dispatchers {
             if self
                 .session_of_actor(actor)
                 .await

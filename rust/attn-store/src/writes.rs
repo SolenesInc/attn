@@ -15,12 +15,9 @@ pub const WRITES_A_FENCE_ALLOWS: [&str; 4] =
 #[derive(Default)]
 pub struct Writes {
     sessions: AtomicU64,
+    session_rows: AtomicU64,
     fenced: AtomicBool,
     outbox: watch::Sender<()>,
-}
-
-fn holds_sessions(table: &str) -> bool {
-    table == "sessions" || table == "session_runtime"
 }
 
 impl Writes {
@@ -29,7 +26,25 @@ impl Writes {
     }
 
     pub fn count_sessions(&self) {
+        self.session_rows.fetch_add(1, Ordering::AcqRel);
+        self.count_runtime();
+    }
+
+    fn count_runtime(&self) {
         self.sessions.fetch_add(1, Ordering::AcqRel);
+    }
+
+    /// Leaves out the writes to what runs of the sessions, which are most of them.
+    pub fn session_rows(&self) -> u64 {
+        self.session_rows.load(Ordering::Acquire)
+    }
+
+    fn count(&self, table: &str) {
+        match table {
+            "sessions" => self.count_sessions(),
+            "session_runtime" => self.count_runtime(),
+            _ => {}
+        }
     }
 
     pub fn fence(&self, fenced: bool) {
@@ -84,9 +99,8 @@ impl Writes {
             if !WRITES_A_FENCE_ALLOWS.contains(&table) {
                 open.home_state.store(true, Ordering::Relaxed);
             }
-            if holds_sessions(table) {
-                writes.count_sessions();
-            } else if table == "outpost_outbox" && action == Action::SQLITE_INSERT {
+            writes.count(table);
+            if table == "outpost_outbox" && action == Action::SQLITE_INSERT {
                 writes.outbox.send_replace(());
             }
         }))
@@ -95,8 +109,8 @@ impl Writes {
     pub fn watch_mirror(self: &Arc<Self>, conn: &mut Connection) -> rusqlite::Result<()> {
         let writes = self.clone();
         conn.update_hook(Some(move |_, database: &str, table: &str, _| {
-            if database == "main" && holds_sessions(table) {
-                writes.count_sessions();
+            if database == "main" {
+                writes.count(table);
             }
         }))
     }

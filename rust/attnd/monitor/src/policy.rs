@@ -23,7 +23,7 @@ pub struct PolicySources {
     chiefs: HashMap<String, SessionID>,
     crew_bound: HashSet<SessionID>,
     bots: BotChats,
-    dispatches: Arc<Dispatches>,
+    dispatches: Dispatches,
     routines: HashSet<SessionID>,
     auto_settle: AutoSettleSettings,
     headless: bool,

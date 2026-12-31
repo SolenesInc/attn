@@ -63,6 +63,7 @@ impl Daemon {
         }
         let dispatches = self.dispatches().await;
         let sent = dispatches
+            .records
             .crowns
             .iter()
             .filter(|(_, crown)| **crown == seed.id);

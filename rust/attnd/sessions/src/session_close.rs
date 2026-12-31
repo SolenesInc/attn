@@ -436,6 +436,8 @@ impl Daemon {
             && is_chat(session)
         {
             let bot = self.bot_of_worker(id).await;
+            let was_started = !self.store.session_started_by(id).await.is_empty();
+            closed.keeps_log = bot.is_some() || was_started;
             closed.keeps_log_for = bot.map(|bot| bot.id).unwrap_or_default();
         }
         if let Some(session) = session.as_ref().filter(|row| row.agent == SHELL) {

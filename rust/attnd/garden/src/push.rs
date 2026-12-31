@@ -67,7 +67,7 @@ impl Daemon {
     /// The seeds that agents still work at, though they may be closed.
     pub async fn pinned_seeds(&self, read: &GardenRead) -> HashSet<String> {
         let dispatches = self.dispatches().await;
-        let crowns = dispatches.crowns.iter();
+        let crowns = dispatches.records.crowns.iter();
         crowns
             .filter(|(session, seed)| {
                 read.parties.is_open(session.as_str()) && read.plots().seed(seed).is_some()

@@ -28,6 +28,7 @@ use crate::profiles::ProfilesMemory;
 use crate::session_monitor_cost::CostEntry;
 use crate::session_rows::SessionRows;
 use crate::sql::KEPT_STATEMENTS;
+use crate::started::StartedSessions;
 use crate::writes::Writes;
 
 /// Go's pool holds 16 connections to each file for all its reads. Here 8 read under the lock and 8 without it.
@@ -78,6 +79,7 @@ pub struct Shared {
     pub(crate) copied_session_seq: Mutex<HashMap<SessionID, i64>>,
     pub(crate) live_costs: Mutex<HashMap<SessionID, CostEntry>>,
     pub(crate) session_rows: SessionRows,
+    pub(crate) started_sessions: Mutex<StartedSessions>,
     pub(crate) terminal_bindings: Mutex<Option<BindingsHook>>,
     pub(crate) profiles: ProfilesMemory,
 }
@@ -283,6 +285,7 @@ impl Store {
             copied_session_seq: Mutex::default(),
             live_costs: Mutex::default(),
             session_rows: SessionRows::default(),
+            started_sessions: Mutex::default(),
             terminal_bindings: Mutex::default(),
             profiles: ProfilesMemory::default(),
         })))

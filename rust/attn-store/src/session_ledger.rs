@@ -70,7 +70,9 @@ pub struct SessionClose {
     pub bot_removed: String,
     /// The delegation that started the session ends by itself, with a better reason than that the agent was closed.
     pub delegation_knows_why: bool,
-    /// The bot that may still write to the chat that closes, so that its log stays. Empty for none.
+    /// The log of the chat that closes stays, so that the chat can go on for a while.
+    pub keeps_log: bool,
+    /// The bot that may still write to that chat, and whose removal ends the log too. Empty for none.
     pub keeps_log_for: String,
     /// The bot of the worker that closes is on its way out, so nobody tells it.
     pub with_its_bot: bool,
@@ -515,7 +517,7 @@ impl Files<'_> {
         bus::append_facts_for_ids(tx, closed_ask_fact, &asks, clock.wall())
             .doing(part("ask facts"))?;
         remove_session_bot(tx, id, &closed.bot_removed, clock.wall()).doing(part("bot"))?;
-        if !closed.keeps_log_for.is_empty() {
+        if closed.keeps_log {
             tx.exec(
                 "INSERT OR REPLACE INTO kept_chat_logs (session_id, bot_id) VALUES (?, ?)",
                 [id, &closed.keeps_log_for],
@@ -572,7 +574,7 @@ impl Store {
             Ok(Some(SessionClosure {
                 asks,
                 released_conversation,
-                keeps_log: !closed.keeps_log_for.is_empty(),
+                keeps_log: closed.keeps_log,
             }))
         };
         self.0.locked(close).await
@@ -620,7 +622,8 @@ impl Store {
                 .home()
                 .scalar_column(
                     "SELECT k.session_id FROM kept_chat_logs k JOIN sessions s ON s.id = k.session_id
-		WHERE s.closed_at <> '' AND (s.closed_at < ? OR NOT EXISTS (SELECT 1 FROM bots b WHERE b.id = k.bot_id))",
+		WHERE s.closed_at <> '' AND (s.closed_at < ?
+			OR k.bot_id <> '' AND NOT EXISTS (SELECT 1 FROM bots b WHERE b.id = k.bot_id))",
                     [&before],
                 )
                 .doing(|| "read the kept chat logs")

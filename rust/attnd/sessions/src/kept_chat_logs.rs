@@ -1,4 +1,5 @@
-//! The logs of closed chats that a bot may still write to. Each goes with its bot, or some time after its chat closed.
+//! The logs of closed chats that can still go on: those of a bot's workers and of agents that a server started. Each goes
+//! some time after its chat closed, and a worker's also with its bot.
 
 use std::sync::Arc;
 use std::time::Duration;

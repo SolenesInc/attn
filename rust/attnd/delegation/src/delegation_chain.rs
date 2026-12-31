@@ -16,7 +16,7 @@ impl Daemon {
         let mut seen: HashSet<SessionID> = HashSet::new();
         let mut at = SessionID::new(target);
         while seen.insert(at.clone()) {
-            let above = if let Some(above) = dispatches.dispatchers.get(&at) {
+            let above = if let Some(above) = dispatches.records.dispatchers.get(&at) {
                 let Some(dispatcher) = self.session_of_actor(above).await else {
                     return false;
                 };
@@ -31,10 +31,9 @@ impl Daemon {
                 }
                 dispatcher
             } else {
-                let started_by = self.store.session_started_by(at.as_str()).await;
-                if started_by.is_empty() {
+                let Some(started_by) = dispatches.started_by.get(&at).cloned() else {
                     return false;
-                }
+                };
                 if self
                     .store
                     .for_profile(profile)
@@ -57,9 +56,7 @@ impl Daemon {
     /// The bot whose worker the session is: the nearest one with a chat above it in its delegation chain.
     pub async fn bot_of_worker(&self, session: &str) -> Option<Bot> {
         let dispatches = self.dispatches().await;
-        if !dispatches.dispatchers.contains_key(session) {
-            return None;
-        }
+        dispatches.parent(session)?;
         let profile = self
             .store
             .across_profiles("bot worker lookup resolves session profile from ledger")
@@ -73,7 +70,7 @@ impl Daemon {
     /// The seed that a bot started the worker for. None for a session that is no worker.
     pub async fn seed_of_worker(&self, session: &str) -> Option<String> {
         self.bot_of_worker(session).await?;
-        self.dispatches().await.crowns.get(session).cloned()
+        self.dispatches().await.records.crowns.get(session).cloned()
     }
 
     /// The chat that hears of a bot's worker: the one that started it, or the bot's own when that is closed.
@@ -153,7 +150,7 @@ impl Daemon {
     /// Names on each session the bot whose worker it is. A worker with no tile hides.
     pub async fn show_workers(&self, sessions: &mut [Session]) {
         let dispatches = self.dispatches().await;
-        let sent = |session: &Session| dispatches.dispatchers.contains_key(&session.id);
+        let sent = |session: &Session| dispatches.parent(session.id.as_str()).is_some();
         let bots = match sessions.iter().any(sent) {
             true => self.bot_chats().await,
             false => BotChats::default(),

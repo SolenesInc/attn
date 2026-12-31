@@ -385,7 +385,7 @@ impl Daemon {
         }
         let dispatches = self.dispatches().await;
         for worker in self.open_workers_below(chat.as_str()).await {
-            let Some(seed) = dispatches.crowns.get(&worker) else {
+            let Some(seed) = dispatches.records.crowns.get(&worker) else {
                 continue;
             };
             match self.read_seed(seed).await {
