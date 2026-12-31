@@ -351,7 +351,7 @@ pub(super) mod on_the_mac {
         let machine = |state: &str| OutpostInfo {
             id: "box".into(),
             name: "box".into(),
-            state: state.into(),
+            state: attn_protocol::OutpostState::from_wire(state),
             ..OutpostInfo::default()
         };
         let mut far = tile();
