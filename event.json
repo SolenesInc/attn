@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: outpost removal and staged update timeouts on a slow runner",
+  "at": "2026-12-31T09:13:35.180Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52924539197"
+}
