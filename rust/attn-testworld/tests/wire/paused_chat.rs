@@ -1,6 +1,10 @@
 use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
-use attn_protocol::{ChatModelMessage, ChatResultMessage, Session};
+use attn_protocol::{
+    ChatModelMessage, ChatResultMessage, Session, SessionClosedMessage, SessionReopenMessage,
+    SessionReopenResultMessage, UnregisterMessage,
+};
 use attn_testworld::{App, CODEX, Gate, World, queried_session};
+use serde_json::{Value, json};
 
 fn works(session: &Session) -> bool {
     session.state == STATE_WORKING
@@ -176,4 +180,72 @@ fn picking_a_model_of_a_chat_that_can_be_written_again_succeeds() {
         |result: &ChatResultMessage| result.request_id == pick_id,
     );
     assert!(pick.success, "model pick after disk mend: {pick:?}");
+}
+
+fn try_reopen(app: &App, session: &str, request_id: &str) -> SessionReopenResultMessage {
+    let ask = SessionReopenMessage {
+        session_id: session.into(),
+        request_id: Some(request_id.into()),
+        ..SessionReopenMessage::new()
+    };
+    app.request(
+        &ask,
+        "session_reopen_result",
+        |result: &SessionReopenResultMessage| result.request_id == request_id,
+    )
+}
+
+#[test]
+fn a_closed_chat_reopens_once_its_log_can_be_read_again() {
+    let mut w = World::new(&[CODEX]);
+    let (app, cli) = (w.app(), w.client());
+    for setting in ["chat_agents_enabled", "modules_enabled", "bots_enabled"] {
+        app.set(setting, "true");
+    }
+    app.set("new_chat_harness", CODEX);
+    let bot_made: Value = cli.run("bot new", json!({"name": "Ledger"}));
+    let bot = bot_made["session_id"].as_str().unwrap().to_owned();
+    app.await_session(&bot, rests);
+    let worker = cli.delegate(&bot, CODEX, "chat", &w.path("shop"), "Check the log");
+    let chat = worker.session_id;
+    w.await_chat_prompt(&worker.seed_id);
+    let idle = app.await_session(&chat, rests_well);
+    app.say_to_chat(&chat, "hello");
+    let working = app.await_state_after(&idle, works);
+    app.await_state_after(&working, rests_well);
+    let before = app.chat_shows(&chat);
+    assert!(before.iter().any(|row| row == "user: hello"), "{before:?}");
+
+    app.send(&UnregisterMessage {
+        id: chat.clone(),
+        ..UnregisterMessage::new()
+    });
+    app.await_event("session_closed", |closed: &SessionClosedMessage| {
+        closed.session_ledger_entry.id == chat
+    });
+    w.restart();
+    let app = w.app();
+    w.settle();
+
+    let hidden = w.hide_chat_log(&chat);
+    let refused = try_reopen(&app, &chat, "reopen-while-unreadable");
+    assert!(
+        !refused.success,
+        "reopen succeeded while log was unreadable"
+    );
+    let err = refused.error.as_deref().unwrap_or_default();
+    assert!(
+        err.contains("read the log of chat"),
+        "expected chat log storage error, got {err:?}"
+    );
+
+    hidden.restore();
+    let reopened = try_reopen(&app, &chat, "reopen-after-restore");
+    assert!(
+        reopened.success,
+        "reopen after log restored failed: {:?}",
+        reopened.error
+    );
+    app.await_session(&chat, rests_well);
+    assert_eq!(app.chat_shows(&chat), before);
 }

@@ -121,6 +121,22 @@ impl FailingChatLog {
     }
 }
 
+/// A chat's session file replaced on disk by an unreadable entry until restored.
+#[must_use = "the chat log stays unreadable until restored"]
+pub struct UnreadableChatLog {
+    path: PathBuf,
+    kept: Vec<(PathBuf, PathBuf)>,
+}
+
+impl UnreadableChatLog {
+    pub fn restore(self) {
+        fs::remove_dir(&self.path).unwrap();
+        for (original, kept) in self.kept {
+            fs::rename(&kept, &original).unwrap();
+        }
+    }
+}
+
 /// Stand-ins for the hosts of the agents of chats, which refuse all that the daemon asks.
 #[must_use = "the hosts refuse until they are let go"]
 pub struct RefusingHosts(Vec<PathBuf>);
@@ -256,6 +272,23 @@ impl World {
             let _ = fs::remove_file(format!("{}{suffix}", log.display()));
         }
         fs::write(log, "no database ".repeat(1000)).unwrap();
+    }
+
+    /// Replaces a closed session file with a directory so opening it fails until restored.
+    pub fn hide_chat_log(&self, chat: &str) -> UnreadableChatLog {
+        let path = self.chat_log(chat);
+        assert!(path.exists(), "no chat log {path:?}");
+        let mut kept = Vec::new();
+        for suffix in ["", "-wal", "-shm"] {
+            let original = PathBuf::from(format!("{}{suffix}", path.display()));
+            if original.exists() {
+                let saved = PathBuf::from(format!("{}{suffix}.kept", path.display()));
+                fs::rename(&original, &saved).unwrap();
+                kept.push((original, saved));
+            }
+        }
+        fs::create_dir(&path).unwrap();
+        UnreadableChatLog { path, kept }
     }
 
     /// How many sessions of the stand-in Codex and OpenCode have the words in them.

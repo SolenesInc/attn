@@ -33,7 +33,9 @@ mod world;
 pub use agents::{CLAUDE, ChatRead, ChatTurn, PLUG, Run, Transcript};
 pub use app::App;
 pub use chat_screen::ChatScreen;
-pub use chats::{AGY, CODEX, FailingChatLog, FileBeingRewritten, Gate, OPENCODE, PI};
+pub use chats::{
+    AGY, CODEX, FailingChatLog, FileBeingRewritten, Gate, OPENCODE, PI, UnreadableChatLog,
+};
 pub use client::Client;
 pub use faults::Fault;
 pub use modules::{FailingModuleData, can_be_run};

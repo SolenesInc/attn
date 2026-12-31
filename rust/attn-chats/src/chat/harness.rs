@@ -1058,7 +1058,11 @@ impl Conversation for ChatConversation {
 
 impl Harness {
     async fn has_log(&self, session: &str) -> Availability {
-        let read = async { (self.0.deps.log)().await?.chat(session).head().await };
+        let read = async {
+            let log = (self.0.deps.log)().await?;
+            log.asked(session);
+            log.chat(session).head().await
+        };
         match read.await {
             Ok(head) if head.position > 0 => Availability {
                 resumable: true,
