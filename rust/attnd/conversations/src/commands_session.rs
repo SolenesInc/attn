@@ -168,7 +168,7 @@ impl Daemon {
             until,
             ..SessionListMessage::new()
         };
-        match self.session_ledger_page(&profile, message, false).await {
+        match self.session_ledger_page(message, false).await {
             Ok(page) => Then::answer(&page),
             Err(err) => Err(err.into_handler_error()),
         }

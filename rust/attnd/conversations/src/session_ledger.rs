@@ -241,6 +241,9 @@ impl Daemon {
         let (found, choices) = self.match_ledger_profile(requested).await?;
         match found {
             Some(id) => Ok(LedgerProfile::Only(id)),
+            None if self.enrollment_status().is_outpost() => {
+                Ok(LedgerProfile::Only(requested.into()))
+            }
             None => {
                 let detail = if choices.is_empty() {
                     format!("unknown profile {}", quote(requested))
@@ -258,12 +261,11 @@ impl Daemon {
 
     pub(super) async fn session_ledger_page(
         self: &Arc<Self>,
-        caller_profile: &str,
         mut msg: SessionListMessage,
         want_facets: bool,
     ) -> Result<SessionListResult, LedgerRefusal> {
         let profile = match self
-            .resolve_ledger_profile(caller_profile, text(&msg.profile_id), false)
+            .resolve_ledger_profile("", text(&msg.profile_id), false)
             .await?
         {
             LedgerProfile::Only(id) => id,
@@ -360,9 +362,12 @@ impl Daemon {
     async fn serve_session_list(
         self: Arc<Self>,
         from: SocketCaller,
-        m: SessionListMessage,
+        mut m: SessionListMessage,
     ) -> Response {
-        match self.session_ledger_page(&from.profile, m, false).await {
+        if text(&m.profile_id).trim().is_empty() {
+            m.profile_id = Some(from.profile);
+        }
+        match self.session_ledger_page(m, false).await {
             Ok(result) => Response {
                 ok: true,
                 session_list_result: Some(result),
@@ -416,7 +421,10 @@ impl Daemon {
 
     async fn answer_session_list(self: Arc<Self>, from: From<Self>, mut m: SessionListMessage) {
         let request_id = m.request_id.take().unwrap_or_default();
-        let (result, error) = match self.session_ledger_page(&from.profile, m, true).await {
+        if text(&m.profile_id).trim().is_empty() {
+            m.profile_id = Some(from.profile.clone());
+        }
+        let (result, error) = match self.session_ledger_page(m, true).await {
             Ok(result) => (Some(result), None),
             Err(err) => (None, Some(err.text())),
         };
