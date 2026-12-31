@@ -55,6 +55,8 @@ export type ChatPalette = Palette & {
   readonly errorBorder: string
   readonly added: string
   readonly removed: string
+  readonly addedFill: string
+  readonly removedFill: string
   readonly shade: string
   /** The colour of the way to the place that the user looks at, the desktop's `focus`, and of its row in the tree. */
   readonly way: string
@@ -87,6 +89,8 @@ export const chatLight: ChatPalette = {
   errorBorder: 'rgba(184, 38, 58, 0.35)',
   added: '#1a7846',
   removed: '#b8263a',
+  addedFill: 'rgba(26, 120, 70, 0.1)',
+  removedFill: 'rgba(184, 38, 58, 0.09)',
   shade: 'rgba(20, 20, 18, 0.36)',
   way: '#7246d8',
   onWay: '#ffffff',
@@ -121,6 +125,8 @@ export const chatDark: ChatPalette = {
   errorBorder: 'rgba(255, 122, 98, 0.35)',
   added: '#3ee69a',
   removed: '#ff7a62',
+  addedFill: 'rgba(62, 230, 154, 0.12)',
+  removedFill: 'rgba(255, 122, 98, 0.12)',
   shade: 'rgba(0, 0, 0, 0.6)',
   way: '#b08cff',
   onWay: '#0d1420',

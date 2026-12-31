@@ -9,7 +9,8 @@ import { monospace } from '../monospace'
 import type { ChatPalette, H } from '../ui'
 import { Icon, Spinner, turning } from './Marks'
 import { filesMove, filesTitle, type Standing } from './Place'
-import { Retry, patchColor } from './Rows'
+import { patchColor } from './CallCard'
+import { Retry } from './Rows'
 import { Lines, linesSaid } from './Tree'
 
 const Failed = Schema.Struct({ failed: Schema.String })

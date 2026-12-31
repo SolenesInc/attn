@@ -810,6 +810,69 @@ describe('a live chat', () => {
       ),
   )
 
+  it.effect('opens a call to a card that says what it holds and what it leaves out', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const rows = [
+          asked('u', 'Check the shop'),
+          call('c-run', {
+            subject: 'pnpm build',
+            summary: 'Build the shop',
+            command: { text: 'pnpm build' },
+            output: { text: 'built in 9s', truncated: true },
+          }),
+          call('c-quiet', { subject: 'touch a.txt', summary: 'Make the file', status: 'running' }),
+          call('c-read', {
+            kind: 'read',
+            name: 'Read',
+            subject: 'src/retry.ts',
+            output: { text: 'const seen = 1\nreturn seen\n', first_line: 41, truncated: true },
+          }),
+          call('c-edit', {
+            kind: 'edit',
+            name: 'Edit',
+            subject: 'src/refund.ts',
+            diff: { added: 2, removed: 1, patch: '-old\n+new\n+more' },
+          }),
+          call('c-tool', {
+            kind: 'other',
+            name: 'attn_record',
+            server: 'attn',
+            summary: 'attn_record',
+            output: { text: '{"id":"s-1"}' },
+          }),
+          call('c-long-number', {
+            kind: 'other',
+            name: 'row',
+            server: 'shop',
+            summary: 'row',
+            output: { text: '{"id":1234567890123456789}' },
+          }),
+        ]
+        yield* shows(w, chatOf(rows))
+        yield* w.expect(testId('chat-call-card')).toBeAbsent()
+        const card = (index: number) => Effect.map(w.texts(testId('chat-call-card')), (all) => all[index]!)
+
+        yield* w.press(fold(/Build the shop/))
+        assert.strictEqual(yield* card(0), '$ pnpm buildOnly the end of the output is shown.built in 9s')
+        yield* w.expect(role('button', 'Copy command and output')).toExist()
+        yield* w.press(fold(/Make the file/))
+        assert.strictEqual(yield* card(1), '$ touch a.txtNo output yet')
+        yield* w.press(fold(/retry\.ts/))
+        assert.strictEqual(
+          yield* card(2),
+          'src/retry.ts41\n42const seen = 1\nreturn seenOnly the start of the file is shown.',
+        )
+        yield* w.press(fold(/refund\.ts/))
+        assert.strictEqual(yield* card(3), 'src/refund.ts+2 −1-old+new\n+more')
+        yield* w.press(fold(/attn_record/))
+        assert.strictEqual(yield* card(4), 'attn · attn_record{\n  "id": "s-1"\n}')
+        yield* w.press(fold(/^shop/))
+        assert.strictEqual(yield* card(5), 'shop · row{"id":1234567890123456789}')
+      }),
+    ),
+  )
+
   it.effect(
     'shows an execute call’s agent summary and opens to its command, while approval cards keep the raw command',
     () =>

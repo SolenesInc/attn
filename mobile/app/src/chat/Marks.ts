@@ -1,5 +1,6 @@
 import { Image } from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
+import type { ChatCallRow } from 'attn-phone-core/chat/rows.generated'
 import type { Pairing } from 'attn-phone-core/pairing'
 import type { QueueSession } from 'attn-phone-core/queue'
 import { chatIcons } from '../chatIcons.generated'
@@ -17,6 +18,8 @@ export const Icon = (h: H, icon: ChatIcon, size: number, color: string) =>
     tintColor: color,
     flexShrink: 0,
   })
+
+export const callIcon = ({ kind, server }: ChatCallRow): ChatIcon => (server ? 'other' : kind)
 
 export const turning = Native.defineView(
   () => new Native.ViewElement<any, never, Native.ViewEvents, 'attn-turn'>('attn-turn'),

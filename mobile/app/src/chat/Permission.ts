@@ -12,7 +12,7 @@ import type { ChatPalette, H } from '../ui'
 import { PressFailureBar } from './Failure'
 import { Icon, type ChatIcon } from './Marks'
 import { trayHeight } from './Pictures'
-import { patchColor } from './Rows'
+import { patchColor } from './CallCard'
 
 const Asking = { call: Schema.String }
 

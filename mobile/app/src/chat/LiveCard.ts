@@ -15,8 +15,8 @@ import { AppMessage } from '../model'
 import { monospace } from '../monospace'
 import type { ChatPalette, H } from '../ui'
 import { Elapsed } from './Clocks'
-import { Icon, Spinner } from './Marks'
-import { Chevron, callIcon } from './Rows'
+import { Icon, Spinner, callIcon } from './Marks'
+import { Chevron } from './Rows'
 
 type Live = {
   readonly chat: Pick<ChatView, 'state' | 'waiting'>

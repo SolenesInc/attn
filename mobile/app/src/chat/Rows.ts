@@ -22,6 +22,7 @@ import {
   clockTime,
   dayName,
   heldBack,
+  isHeadingOnlyThought,
   thoughtPreview,
   took,
   waitingFor,
@@ -41,8 +42,9 @@ import type { ShowMention } from '../mentions'
 import { AppMessage, type HeldRule, type OpenSession } from '../model'
 import { monospace } from '../monospace'
 import type { ChatPalette, H } from '../ui'
+import { CallCard, Counts } from './CallCard'
 import { FailureCard, FailureLine } from './Failure'
-import { Fade, Icon, Spinner, ToolApprovalMark, turning, type ChatIcon } from './Marks'
+import { Fade, Icon, Spinner, ToolApprovalMark, callIcon, turning } from './Marks'
 import { messageImageShown, type MessageImageStates } from './MessageImages'
 import { SaidWithChips, SentPictures, sentSize, type PictureStates } from './Pictures'
 import { Departure, EditButton, Versions } from './Place'
@@ -148,10 +150,10 @@ const pressedStyle = { opacity: 0.6 }
 export const Chevron = (h: H, palette: ChatPalette, open: boolean) =>
   turning.prop('angle', open ? 90 : 0).children(Icon(h, 'chevron', 14, palette.muted))
 
-const CopyButton = (h: H, shown: Shown, rowId: string, text: string) =>
+const CopyButton = (h: H, shown: Shown, rowId: string, text: string, label = 'Copy message') =>
   Pressable(h, { onPress: AppMessage.PressedCopyMessage({ rowId, text }), props: { pressedStyle } })
     .prop('accessibilityRole', 'button')
-    .prop('accessibilityLabel', 'Copy message')
+    .prop('accessibilityLabel', label)
     .style({ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' })
     .children(
       shown.copied === rowId
@@ -334,69 +336,6 @@ const Notice = (h: H, palette: ChatPalette, row: ChatNoticeRow) =>
     .style({ fontSize: 13, lineHeight: 19, color: palette.muted, paddingVertical: 6 })
     .children(row.text)
 
-export const callIcon = ({ kind, server }: ChatCallRow): ChatIcon => (server ? 'other' : kind)
-
-export const patchColor = (palette: ChatPalette, line: string) =>
-  line.startsWith('+') && !line.startsWith('+++')
-    ? palette.added
-    : line.startsWith('-') && !line.startsWith('---')
-      ? palette.removed
-      : line.startsWith('@@')
-        ? palette.muted
-        : palette.text
-
-const Box = (h: H, palette: ChatPalette, texts: ReadonlyArray<{ text: string; color: string }>) =>
-  h.scroll
-    .prop('testID', 'chat-output')
-    .prop('nestedScrollEnabled', true)
-    .style({
-      maxHeight: 190,
-      flexGrow: 0,
-      marginLeft: 24,
-      marginBottom: 10,
-      backgroundColor: palette.sunken,
-      borderRadius: 10,
-    })
-    .children(
-      h.scroll
-        .horizontal()
-        .prop('nestedScrollEnabled', true)
-        .prop('contentContainerStyle', { paddingHorizontal: 11, paddingVertical: 9 })
-        .children(
-          h.text
-            .prop('selectable', true)
-            .style({ ...monospace, fontSize: 13, lineHeight: 19, color: palette.text })
-            .children(
-              ...texts.map(({ text, color }, index) =>
-                h.text.key(String(index)).style({ color }).children(text),
-              ),
-            ),
-        ),
-    )
-
-const bodyOf = (palette: ChatPalette, call: ChatCallRow, said: string | undefined) => {
-  const subject = callSubject(call)
-  const command =
-    said !== undefined
-      ? call.command?.text || call.subject
-      : call.command && call.command.text !== subject
-        ? call.command.text
-        : undefined
-  const patch = call.diff?.patch.split('\n').map((line) => ({ text: line, color: patchColor(palette, line) }))
-  const output = call.output?.text
-  const parts = [
-    ...(command === undefined || command === '' ? [] : [[{ text: command, color: palette.text }]]),
-    ...(patch === undefined ? [] : [patch]),
-    ...(output === undefined || output === '' ? [] : [[{ text: output, color: palette.text }]]),
-  ]
-  const lines = parts.flatMap((part, index) =>
-    index === 0 ? part : [{ text: '', color: palette.text }, ...part],
-  )
-  const shown =
-    lines.length === 0 && heldBack(call) && subject !== '' ? [{ text: subject, color: palette.text }] : lines
-  return shown.map((line, index) => (index === 0 ? line : { ...line, text: `\n${line.text}` }))
-}
-
 const Answered = (h: H, { palette, held, revokes }: Shown, call: ChatCallRow) => {
   const said = answered(call)
   if (said === undefined) return null
@@ -499,15 +438,6 @@ const lineLook = { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight
 
 const leastTime = 1000
 
-const Change = (h: H, palette: ChatPalette, { added = 0, removed = 0 }: NonNullable<ChatCallRow['diff']>) =>
-  h.text
-    .key('change')
-    .style({ ...monospace, fontSize: 12 })
-    .children(
-      h.text.style({ color: palette.added }).children(`+${added}`),
-      h.text.style({ color: palette.removed }).children(` −${removed}`),
-    )
-
 const callEnds = (palette: ChatPalette, { status }: ChatCallRow) => {
   switch (status) {
     case 'failed':
@@ -518,6 +448,9 @@ const callEnds = (palette: ChatPalette, { status }: ChatCallRow) => {
       return undefined
   }
 }
+
+const showsMore = (call: ChatCallRow): boolean =>
+  callSaid(call) !== undefined || Boolean(call.output?.text || call.diff || call.command?.text)
 
 const Call = (
   h: H,
@@ -530,12 +463,7 @@ const Call = (
   const refused = heldBack(call)
   const running = call.status === 'running' && !refused
   const said = callSaid(call)
-  const body = open ? bodyOf(palette, call, said) : []
-  const opens =
-    call.calls !== undefined ||
-    refused ||
-    said !== undefined ||
-    Boolean(call.output?.text || call.diff || call.command?.text)
+  const opens = call.calls !== undefined || showsMore(call) || refused
   const ms = repeated?.ms ?? call.ms
   const ends = refused ? undefined : callEnds(palette, call)
   const actsOnFile = call.kind === 'read' || call.kind === 'edit'
@@ -557,7 +485,7 @@ const Call = (
           .prop('ellipsizeMode', actsOnFile ? 'head' : 'tail')
           .style({ ...monospace, flex: 1, fontSize: 13, color: palette.muted })
           .children(callSubject(call)),
-    call.diff && !refused ? Change(h, palette, call.diff) : null,
+    call.diff && !refused ? Counts(h, palette, call.diff) : null,
     repeated === undefined
       ? null
       : h.text
@@ -596,8 +524,28 @@ const Call = (
             paddingBottom: 6,
           })
           .children(did),
-    body.length > 0 ? Box(h, palette, body) : null,
+    open && (showsMore(call) || refused)
+      ? CallCard(h, palette, call, (text, label) => CopyButton(h, shown, `${call.id}/card`, text, label))
+      : null,
     Answered(h, shown, call),
+  )
+}
+
+const Thought = (h: H, shown: Shown, row: ChatReasoningRow, open: boolean) => {
+  const { palette } = shown
+  return h.view.prop('testID', 'chat-reasoning').children(
+    Pressable(h, { onPress: AppMessage.PressedChatFold({ key: row.id }), props: { pressedStyle } })
+      .prop('accessibilityRole', 'button')
+      .prop('accessibilityState', { expanded: open })
+      .style({ paddingTop: 4, paddingBottom: 10 })
+      .children(
+        open
+          ? ParsedMarkdown(h, contextOf(shown, row, 'work'), parsedRow(row))
+          : h.text
+              .prop('numberOfLines', 3)
+              .style({ fontSize: 15, lineHeight: 22, color: palette.muted })
+              .children(thoughtPreview(row.text)),
+      ),
   )
 }
 
@@ -615,6 +563,8 @@ const Step = (h: H, shown: Shown, item: Extract<ChatItem, { readonly kind: 'step
       return Call(h, shown, row, item)
     case 'reasoning': {
       const hasText = row.text.trim() !== ''
+      if (hasText && item.depth === 0 && !item.thinking && !isHeadingOnlyThought(row.text))
+        return Thought(h, shown, row, item.open)
       const preview = hasText ? thoughtPreview(row.text, 'first', item.thinking) : ''
       const said = h.text
         .prop('numberOfLines', 1)

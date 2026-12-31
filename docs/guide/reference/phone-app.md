@@ -141,8 +141,10 @@ logos.
 
 A finished turn shows the agent's words in the order it wrote them. The work
 between them folds into lines such as `Worked for 1m 19s`, with a count of what
-the agent did. Tap a line to read the steps, and tap a step to read what it did.
-A line that says the conversation was compacted stays where it happened.
+the agent did. Tap a line to read the steps. Tap a step to see the command with
+its output, the lines an edit changed, or the file the agent read, with a button
+that copies it. A long thought shows its first three lines until you tap it. A
+line that says the conversation was compacted stays where it happened.
 
 While the agent works, a card above the message box says for how long, how many
 calls it made since its last words, how many failed, and what it does now. Tap
