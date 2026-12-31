@@ -89,7 +89,7 @@ import { Phone, PhoneError, type HomeCommand } from '../Phone'
 import { launchText } from '../QueueScreen'
 import { navigationOf, openArtifact } from '../routes'
 import { Title, chatDark, chatLight, readable, type ChatPalette, type H } from '../ui'
-import { Elapsed, days } from './Clocks'
+import { Elapsed, Week, days } from './Clocks'
 import { Composer, StopDialog, draftNote, showCaret, showStart } from './Composer'
 import { PickFailureBar, PressFailureBar, StandingFailureBar } from './Failure'
 import { Icon, SessionMark, Spinner, chatWhere, logoUriOf, type ChatIcon } from './Marks'
@@ -657,6 +657,7 @@ const Header = (
   treeOpen: boolean | undefined,
 ) => {
   const bell = activePushBell(session.pushBell, owner.now)
+  const week = state?.weeklyLimit
   const button = (icon: ChatIcon, size: number, color: string, label: string, onPress: AppMessage) =>
     HeaderButton(h, label, onPress, Icon(h, icon, size, color))
   return h.view
@@ -694,8 +695,23 @@ const Header = (
             .prop('numberOfLines', 1)
             .style({ flex: 1, fontSize: 12, lineHeight: 17, color: palette.muted })
             .children(chatWhere(home.pairing, session, owner.homes.length)),
-          Meter(h, palette, state),
+          week ? null : Meter(h, palette, state),
         ),
+        week
+          ? h.view.style({ flexDirection: 'row', alignItems: 'center', gap: 10 }).children(
+              Meter(h, palette, state),
+              Week(h, {
+                key: 'week',
+                props: {
+                  percent: week.percent,
+                  resetsAt: week.resetsAt,
+                  muted: palette.muted,
+                  low: palette.approval,
+                  nearlyUsed: palette.error,
+                },
+              }),
+            )
+          : null,
       ),
       treeOpen === undefined ? null : TreeButton(h, palette, treeOpen),
       button(

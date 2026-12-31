@@ -6,6 +6,15 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ---
 
+## [2026-12-31]
+
+### Added
+
+- **See how much of your weekly Claude limit is used.** Beside its context meter,
+  a Claude Code chat now shows how much of your plan's weekly limit is used and
+  when it resets, such as `7d 4%, resets in 6d 17h`. It turns yellow from 70% and
+  red from 90%. The phone shows it under the chat's title.
+
 ## [2026-12-30]
 
 ### Added

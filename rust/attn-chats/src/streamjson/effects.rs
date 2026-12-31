@@ -378,7 +378,7 @@ impl<'a> Fx<'a> {
         if let Some(lifecycle) = message.command_lifecycle() {
             return self.steered(&lifecycle).await;
         }
-        if self.task(message).await || self.notice(message) || self.rate_limit(message) {
+        if self.task(message).await || self.notice(message) || self.rate_limit(message).await {
             return;
         }
         if let Some(partial) = message.partial_assistant() {

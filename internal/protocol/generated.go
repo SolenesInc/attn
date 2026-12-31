@@ -5224,6 +5224,9 @@ type ChatState struct {
 	// Tokens corresponds to the JSON schema field "tokens".
 	Tokens *int `json:"tokens,omitempty,omitzero"`
 
+	// WeeklyLimit corresponds to the JSON schema field "weeklyLimit".
+	WeeklyLimit *ChatWeeklyLimit `json:"weeklyLimit,omitempty,omitzero"`
+
 	// WritesNotes corresponds to the JSON schema field "writesNotes".
 	WritesNotes *bool `json:"writesNotes,omitempty,omitzero"`
 }
@@ -5431,6 +5434,14 @@ type ChatWatchMessage struct {
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`
+}
+
+type ChatWeeklyLimit struct {
+	// Percent corresponds to the JSON schema field "percent".
+	Percent int `json:"percent"`
+
+	// ResetsAt corresponds to the JSON schema field "resetsAt".
+	ResetsAt int `json:"resetsAt"`
 }
 
 type ChatWithdrawnInput struct {

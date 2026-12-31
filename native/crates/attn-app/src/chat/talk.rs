@@ -1949,7 +1949,12 @@ pub(super) fn dock(
     chat: &Chat,
     talk: &Talk,
     (tiles, stash, pictures): (&Tiles, &[StashEntry], &crate::markdown::images::Pictures),
-    (chip, bar, live, meter): (Option<&super::Chip>, Option<El>, Option<El>, Option<El>),
+    (chip, bar, live, meters): (
+        Option<&super::Chip>,
+        Option<El>,
+        Option<El>,
+        [Option<El>; 2],
+    ),
     (panel, pick_bar, bot_name, still): (Option<El>, Option<El>, Option<&str>, bool),
     t: &Tokens,
 ) -> El {
@@ -2063,7 +2068,7 @@ pub(super) fn dock(
         ),
         field((pane, session), chat, talk, pictures, waits, bot_name, t),
         model.into_iter().chain(permission).collect(),
-        meter,
+        meters.into_iter().flatten().collect(),
         acts,
         panel.map(ComposerTop::Away).or(offer),
         t,

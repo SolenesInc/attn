@@ -286,6 +286,7 @@ export interface ChatState {
     readonly stoppingSince?:    number;
     readonly stopTarget?:       StopTarget;
     readonly tokens?:           number;
+    readonly weeklyLimit?:      WeeklyLimit;
     readonly writesNotes?:      boolean;
     [property: string]: unknown;
 }
@@ -343,6 +344,12 @@ export type ChatStateStatus = "idle" | "working" | "compacting";
 export interface StopTarget {
     readonly conversation: string;
     readonly entry:        number;
+    [property: string]: unknown;
+}
+
+export interface WeeklyLimit {
+    readonly percent:  number;
+    readonly resetsAt: number;
     [property: string]: unknown;
 }
 

@@ -99,6 +99,35 @@ const sees = (w: World, text: string) => w.expect(Locator.text(text)).toExist()
 const lacks = (w: World, text: string) => w.expect(Locator.text(text)).toBeAbsent()
 const copies = role('button', 'Copy message')
 
+describe('the weekly limit in the header of a chat', () => {
+  const week = testId('chat-week')
+  const used = (percent: number, minutes: number): ChatView =>
+    chatOf([], { state: { status: 'idle', weeklyLimit: { percent, resetsAt: now + minutes * 60_000 } } })
+
+  it.effect('shows nothing while no number is known', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        yield* w.showChat(chatOf([]))
+        yield* w.expect(week).toBeAbsent()
+      }),
+    ),
+  )
+
+  it.effect('says how much is used, counts down to the reset, and goes once the week is over', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        yield* w.showChat(used(4, 61))
+        assert.deepStrictEqual(yield* w.texts(week), ['7d 4% · 1h 1m'])
+        assert.strictEqual(yield* w.prop(week, 'accessibilityLabel'), 'Weekly limit 4% used, resets in 1h 1m')
+        yield* TestClock.adjust('61 seconds')
+        assert.deepStrictEqual(yield* w.texts(week), ['7d 4% · 59m'])
+        yield* TestClock.adjust('1 hour')
+        yield* w.expect(week).toBeAbsent()
+      }),
+    ),
+  )
+})
+
 describe('a chat in Queue', () => {
   it.effect('keeps the role mark and crew icon that every other session row has', () =>
     phone({ pairings: [personal] }, (w) =>

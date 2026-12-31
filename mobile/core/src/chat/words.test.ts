@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatCallRow } from './rows.generated'
-import { callSaid, isHeadingOnlyThought, pictureNames, thoughtPreview, waitingFor } from './words'
+import {
+  callSaid,
+  isHeadingOnlyThought,
+  pictureNames,
+  thoughtPreview,
+  timeLeft,
+  timeLeftHolds,
+  waitingFor,
+} from './words'
 
 it.each([
   ['Match these', 2, ['Match these']],
@@ -173,4 +181,17 @@ describe('callSaid', () => {
   ] as const)('%s -> %j', (_, call, expected) => {
     expect(callSaid(call)).toBe(expected)
   })
+})
+
+const minutes = (count: number) => count * 60_000
+
+it.each([
+  [minutes(60 * (6 * 24 + 17)), '6d 17h', '6d 16h'],
+  [minutes(60 * 24), '1d 0h', '23h 59m'],
+  [minutes(60), '1h 0m', '59m'],
+  [minutes(41) + 30_000, '41m', '40m'],
+  [minutes(1) - 1, '1m', '1m'],
+])('%i ms are %s until they are %s', (ms, said, next) => {
+  const holds = timeLeftHolds(ms)
+  expect([timeLeft(ms), timeLeft(ms - holds + 1), timeLeft(ms - holds)]).toEqual([said, said, next])
 })

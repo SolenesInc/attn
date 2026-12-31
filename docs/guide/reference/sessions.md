@@ -227,6 +227,15 @@ While a turn is stopping, the status line counts up with **Stopping**. After you
 stop a turn, **Continue** lets the agent go on. After a failed run, send a
 message instead.
 
+### The weekly limit
+
+Beside its context meter, a Claude Code chat says how much of your plan's weekly
+limit is used and when it resets, such as `7d 4%, resets in 6d 17h`. The number
+turns yellow from 70% and red from 90%. A narrow chat leaves out the reset. All
+Claude Code chats show the number that Claude Code last gave any of them. You see
+none before the first one, once the week is over, with an API key, or in chats
+of other harnesses.
+
 ### Chat settings
 
 Configure chat defaults and compaction in **Settings → Chat** (shown while **Chat agents**, `chat_agents_enabled`, is on):

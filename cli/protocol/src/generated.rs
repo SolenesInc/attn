@@ -7,7 +7,7 @@ use crate::wire_types::{wire_enum, wire_scalar};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "f7654d33abd8";
+pub const PROTOCOL_VERSION: &str = "8f77cd68559d";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 2;
 
@@ -6499,10 +6499,12 @@ pub struct ChatState {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tokens: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub weeklyLimit: Option<ChatWeeklyLimit>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub writesNotes: Option<bool>,
 }
 
-read_object!(ChatState requires [15] reads [0 "background" background many_or_none, 1 "bot" bot plain, 2 "branches" branches plain, 3 "commands" commands many_or_none, 4 "compactThreshold" compactThreshold plain, 5 "compaction" compaction plain, 6 "context" context plain, 7 "contextWindow" contextWindow plain, 8 "inbox" inbox many_or_none, 9 "model" model plain, 10 "permission" permission plain, 11 "pick_failure" pick_failure plain, 12 "place" place plain, 13 "silent" silent plain, 14 "since" since plain, 15 "status" status required, 16 "stopTarget" stopTarget plain, 17 "stoppingSince" stoppingSince plain, 18 "tokens" tokens plain, 19 "writesNotes" writesNotes plain]);
+read_object!(ChatState requires [15] reads [0 "background" background many_or_none, 1 "bot" bot plain, 2 "branches" branches plain, 3 "commands" commands many_or_none, 4 "compactThreshold" compactThreshold plain, 5 "compaction" compaction plain, 6 "context" context plain, 7 "contextWindow" contextWindow plain, 8 "inbox" inbox many_or_none, 9 "model" model plain, 10 "permission" permission plain, 11 "pick_failure" pick_failure plain, 12 "place" place plain, 13 "silent" silent plain, 14 "since" since plain, 15 "status" status required, 16 "stopTarget" stopTarget plain, 17 "stoppingSince" stoppingSince plain, 18 "tokens" tokens plain, 19 "weeklyLimit" weeklyLimit plain, 20 "writesNotes" writesNotes plain]);
 pub type ChatStatus = String;
 #[derive(Debug, Clone, Serialize)]
 pub struct ChatStopMessage {
@@ -6806,6 +6808,13 @@ impl ChatWatchMessage {
 impl Command for ChatWatchMessage {
     const CMD: &'static str = "chat_watch";
 }
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ChatWeeklyLimit {
+    pub percent: i64,
+    pub resetsAt: i64,
+}
+
+read_object!(ChatWeeklyLimit requires [0, 1] reads [0 "percent" percent required, 1 "resetsAt" resetsAt required]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ChatWithdrawnInput {
     pub author: ChatAuthor,

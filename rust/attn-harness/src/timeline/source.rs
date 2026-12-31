@@ -4,10 +4,10 @@ use std::sync::Arc;
 use attn_machine::courier::{self, Load};
 use attn_protocol::{
     ChatBackgroundTask, ChatModelSelection, ChatPermission, ChatQueuedInput, ChatSlashCommand,
-    ChatState, ChatStopTarget,
+    ChatState, ChatStopTarget, ChatWeeklyLimit,
 };
 use attn_rt::CancelCtx;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, watch};
 
 use super::present::{optional, truthy};
 use super::project::{Hiding, RunStart, author};
@@ -42,12 +42,16 @@ pub struct Harnesses {
     pub permission: Option<Permission>,
     pub writes_notes: Option<WritesNotes>,
     pub builtin_commands: Option<BuiltinCommands>,
+    pub weekly_limits: Option<WeeklyLimits>,
     /// Whether the state leaves out all that an app goes back in the chat with.
     pub hides_branches: bool,
 }
 
 /// From a harness to whether its agent writes about the turns that a chat leaves. None for a harness that attn does not know.
 pub type WritesNotes = Arc<dyn Fn(&str) -> Option<bool> + Send + Sync>;
+
+/// The weekly limit of each harness that said how much of it is used.
+pub type WeeklyLimits = watch::Receiver<HashMap<String, ChatWeeklyLimit>>;
 
 /// The chat's timeline as a stream of loads. The context ends the wait for more of the log. A read that has begun runs to
 /// its end.
@@ -65,6 +69,16 @@ pub fn source(chat: Chat, session: &str, harnesses: Harnesses) -> courier::Sourc
             load.map_err(|err| err.to_string())
         })
     })
+}
+
+async fn changed(limits: Option<&mut WeeklyLimits>) {
+    let sent = match limits {
+        Some(limits) => limits.changed().await.is_ok(),
+        None => false,
+    };
+    if !sent {
+        std::future::pending::<()>().await;
+    }
 }
 
 struct Source {
@@ -90,7 +104,13 @@ impl Source {
             return self.open().await;
         };
         loop {
-            self.chat.wait(ctx, view.position).await?;
+            let position = view.position;
+            tokio::select! {
+                further = self.chat.wait(ctx, position) => {
+                    further?;
+                }
+                () = changed(view.harnesses.weekly_limits.as_mut()) => {}
+            }
             let read = self.chat.changed(view.position).await?;
             if read.turned_at != view.turned_at {
                 return self.open().await;
@@ -490,6 +510,9 @@ impl View {
         }
         if let Some(permission) = &self.harnesses.permission {
             state.permission = permission(self.active_harness(), &self.desired.permission_mode);
+        }
+        if let Some(limits) = &self.harnesses.weekly_limits {
+            state.weeklyLimit = limits.borrow().get(self.active_harness()).cloned();
         }
         if self.context_at >= self.compacted_at && self.context > 0 {
             state.context = Some(self.context);

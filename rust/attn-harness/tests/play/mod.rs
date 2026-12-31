@@ -341,6 +341,7 @@ fn screen(chat: &Chat) -> Source {
             })
         })),
         builtin_commands: None,
+        weekly_limits: None,
     };
     timeline::source(chat.clone(), "c", harnesses)
 }

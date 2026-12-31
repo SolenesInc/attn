@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use attn_client::{Chat, Live, Row, RowKind};
 use attn_ui::Tokens;
-use attn_ui::blocks::{RowGap, UserRun, chat_scroll_to_end, chat_unread};
+use attn_ui::blocks::{CHAT_WEEK_WHOLE, RowGap, UserRun, chat_scroll_to_end, chat_unread};
 use attn_ui::system::{Said, Type, words};
 use rune::{El, GrowthSpec, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, row};
 use rune_kit::ScrollBar;
@@ -117,7 +117,7 @@ type ChipRead = (
 pub(crate) type Reads<'a> = (
     u64,
     u64,
-    Option<i64>,
+    (Option<i64>, Option<i64>),
     bool,
     (u64, u64, Vec<ChipRead>),
     Option<(&'a str, Vec<rune::edit::Caret>)>,
@@ -130,7 +130,10 @@ pub(crate) fn reads(state: &State) -> Reads<'_> {
     (
         chats.revision,
         state.readings.revision,
-        ticking,
+        (
+            ticking,
+            state_line::week_changes(state, state.window.now_ms),
+        ),
         connected,
         (
             state.window.accounts.revision,
@@ -1241,7 +1244,12 @@ pub(crate) fn body(
     let pick_bar = chip
         .and_then(|chip| chip.pick_failure.as_ref())
         .map(|failure| failure.pick_bar((pane, session), failure.is_open(tile, session), t));
-    let meter = state_line::context_meter(pane, chat, t);
+    let tree = tree::view(tiles, chat, (pane, session), t);
+    let whole = tree.is_none() && tile.width.is_none_or(|width| width >= CHAT_WEEK_WHOLE);
+    let meters = [
+        state_line::context_meter(pane, chat, t),
+        state_line::week_meter(pane, chat, (now_ms, whole), t),
+    ];
     let bot_name = bot.map(|b| b.name.as_str());
     let chat_column = col()
         .key(format!("tile.{pane}.chat.body"))
@@ -1256,7 +1264,7 @@ pub(crate) fn body(
             chat,
             talk,
             (tiles, tiles.stash_of(&facts.profiles.selected), pictures),
-            (chip, bar, live_card, meter),
+            (chip, bar, live_card, meters),
             (
                 place::panel(facts, tiles, (pane, session), chat, talk, t),
                 pick_bar,
@@ -1274,7 +1282,6 @@ pub(crate) fn body(
         .on_layout_tx(move |state: &mut State, [_, _, w, _], tx: &mut Tx| {
             record_width(state, &measured, w, tx)
         });
-    let tree = tree::view(tiles, chat, (pane, session), t);
     let body = match tile.covered_by_its_tree() {
         true => body.child(chat_column).children(tree),
         false => body.children(tree).child(chat_column),

@@ -14410,6 +14410,13 @@ model ChatBackgroundTask {
   since?: safeint;
 }
 
+model ChatWeeklyLimit {
+  percent: int32;
+  // When the next week begins, in ms since the epoch. After it the percentage
+  // says nothing.
+  resetsAt: safeint;
+}
+
 // How the chat stands, beside its rows.
 model ChatState {
   status: ChatStatus;
@@ -14442,6 +14449,10 @@ model ChatState {
   contextWindow?: safeint;
   // The context size at which that run's harness compacts by itself.
   compactThreshold?: safeint;
+  // How much the account that the chat's harness runs on has used of its weekly
+  // limit, as the harness last said in any chat on this machine. Absent while
+  // nothing is known.
+  weeklyLimit?: ChatWeeklyLimit;
   // Slash commands offered by the running chat harness.
   commands?: ChatSlashCommand[];
   // What runs in the background, oldest first.

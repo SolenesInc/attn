@@ -60,6 +60,8 @@ type headlessAnswer struct {
 	Dies        bool  `json:"dies,omitempty"`
 	// GoesOverTo is the model that a stand-in claude chat runs from its next turn on, though nobody asked it to.
 	GoesOverTo string `json:"goes_over_to,omitempty"`
+	// WeeklyLimit is what a Claude chat says of its account's week before it answers.
+	WeeklyLimit *WeeklyLimit `json:"weekly_limit,omitempty"`
 }
 
 type claudeCompaction struct {

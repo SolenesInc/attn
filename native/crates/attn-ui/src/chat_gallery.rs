@@ -14,8 +14,9 @@ use crate::blocks::{
     chat_live_line, chat_measure, chat_meter, chat_notice, chat_place_line, chat_place_panel,
     chat_place_words, chat_queue_tray, chat_row, chat_rows, chat_stash_drawer, chat_stash_row,
     chat_stash_shoulder, chat_summary_words, chat_tree, chat_tree_row, chat_under_said,
-    chat_version, chat_went_on, chat_writing_area, folded_body, minimap_preview, minimap_tick,
-    person_said, spaced_row, thought_row, thought_said, within_work, work_line, work_rail,
+    chat_version, chat_week, chat_went_on, chat_writing_area, folded_body, minimap_preview,
+    minimap_tick, person_said, spaced_row, thought_row, thought_said, within_work, work_line,
+    work_rail,
 };
 use crate::colors::scheme_for;
 use crate::glyph;
@@ -790,12 +791,21 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
                         .shrink()
                         .min_w(0.0),
                 ],
-                Some(chat_meter(
-                    "chat.meter",
-                    (0.82, Some(0.95)),
-                    "212k / 258k".to_owned(),
-                    &t,
-                )),
+                vec![
+                    chat_meter(
+                        "chat.meter",
+                        (0.82, Some(0.95)),
+                        "212k / 258k".to_owned(),
+                        &t,
+                    ),
+                    chat_week(
+                        "chat.week",
+                        "Weekly limit 74% used, resets in 6d 17h".to_owned(),
+                        ("7d 74%".to_owned(), t.warning),
+                        (!s.long).then(|| ", resets in 6d 17h".to_owned()),
+                        &t,
+                    ),
+                ],
                 vec![
                     chat_icon_action(
                         "chat.send",
@@ -867,7 +877,7 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
             chat_summary_words(&rune::TextEdit::new(first), &t).key("chat.away.composer"),
         ),
         Vec::new(),
-        None,
+        Vec::new(),
         vec![chat_icon_action(
             "chat.away.send",
             &crate::icon::ARROW_UP,

@@ -141,6 +141,10 @@ work folds into one line above its answer. Tap the line to read the steps, and
 tap a step to read what it did. A bot's own chat shows its messages, its cards
 and the calls that wait for you, and no other work.
 
+Under its title, a Claude Code chat says how much of your plan's weekly limit is
+used and how long until it resets, such as `7d 4% · 6d 17h`, as
+[on the computer](sessions.md#the-weekly-limit).
+
 The button beside the message field changes with the chat:
 
 - **Send** starts a turn while the agent is idle.

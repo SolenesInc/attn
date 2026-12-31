@@ -3,7 +3,7 @@ use attn_harness::harness::SignInAnswer;
 use attn_protocol::{ChatProviderStatus, ChatSignIn};
 use attn_rt::random;
 
-use super::Harness;
+use super::{Harness, millis_of};
 
 const SIGN_IN_FLOW: &str = "sign-in/";
 const SIGN_OUT_FLOW: &str = "sign-out/";
@@ -61,6 +61,12 @@ impl Harness {
         }
     }
 
+    async fn forget_weekly_limit(&self) {
+        let host = self.host();
+        let now = millis_of(host.clock().wall());
+        self.weekly_limits().heard(host, self.id(), None, now).await;
+    }
+
     /// How a sign-in or a sign-out in a terminal ended, by its command and by what the program now says of the account.
     pub async fn terminal_ended(
         &self,
@@ -96,6 +102,7 @@ impl Harness {
             Some(true) => {}
         }
         let now = account.await?;
+        self.forget_weekly_limit().await;
         if signing_out {
             return match now.status == status::READY {
                 true => ended(

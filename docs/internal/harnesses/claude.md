@@ -632,6 +632,13 @@ recording or contract page it names.
   the limit, such as "Five-hour limit", and when it resets. No recording shows
   one: on the fake API a 429 only retries
   ([Model errors](../sdk-contract/attn-chat.md#model-errors)).
+- **The weekly limit:** signed in to a plan, Claude Code sends a
+  `rate_limit_event` after the first reply and again when a number changes,
+  however little is used. `rate_limit_info.unifiedWindows.seven_day` has
+  `utilization` (0 to 1) and `resetsAt` in seconds; `sdk.d.ts` does not
+  declare it. An API key gets no event. attn shows the last one heard in every
+  Claude chat, until the reset or a new sign-in. Seen on the fake API
+  `[2.1.358]`.
 
 ### Permissions
 

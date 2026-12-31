@@ -330,3 +330,18 @@ export const pictureNames = (
       const number = Number(/^\[Picture ([1-9]\d*)\]$/.exec(piece)?.[1] ?? 0)
       return number >= 1 && number <= count ? { at: number - 1, label: `Picture ${number}` } : piece
     })
+
+const minuteMs = 60_000
+const hourMs = 60 * minuteMs
+const dayMs = 24 * hourMs
+
+/** Counts days and hours down, in the last day hours and minutes, and in the last hour minutes. */
+export const timeLeft = (ms: number): string => {
+  const whole = (unit: number) => Math.floor(ms / unit)
+  if (ms >= dayMs) return `${whole(dayMs)}d ${whole(hourMs) % 24}h`
+  if (ms >= hourMs) return `${whole(hourMs)}h ${whole(minuteMs) % 60}m`
+  return `${Math.max(1, whole(minuteMs))}m`
+}
+
+/** How long until `timeLeft` says something else. */
+export const timeLeftHolds = (ms: number): number => (ms % (ms >= dayMs ? hourMs : minuteMs)) + 1

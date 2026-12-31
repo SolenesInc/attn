@@ -9,6 +9,8 @@
 //   hold <name>     says "holding <name>", then holds the turn until attn interrupts it
 //   model           answers "on <model> at <effort>", the model and effort it runs the turn on
 //   noted <s> <words>  answers "noted", and from then on each ring of attn's inbox with <words>, <s> seconds after it came
+//   week <percent> <hours>  says that the account used <percent> of its weekly limit, which resets in <hours>, as Claude
+//                   Code 2.1.358 does in unifiedWindows, then answers "week told"
 //   anything else   answers "you said: <words>", then "[<n> images: <media type> <bytes> bytes, …]" when the
 //                   message came with images
 //
@@ -106,6 +108,20 @@ export function serve(args = process.argv.slice(2)) {
       const [, seconds, said] = words.match(/^noted (\d+) (.+)$/s);
       noted = { seconds: Number(seconds), words: said };
       finish(n, 'noted');
+      return;
+    }
+    if (command === 'week') {
+      const [, percent, hours] = words.split(' ').map(Number);
+      const resetsAt = Math.floor(Date.now() / 1000 + hours * 3600);
+      const window = (utilization) => ({ utilization, resetsAt, status: 'allowed' });
+      send({
+        type: 'rate_limit_event', session_id: session,
+        rate_limit_info: {
+          status: 'allowed', resetsAt, rateLimitType: 'five_hour', isUsingOverage: false,
+          unifiedWindows: { five_hour: window(0.02), seven_day: window(percent / 100) },
+        },
+      });
+      finish(n, 'week told');
       return;
     }
     finish(n, command === 'model' ? `on ${config.model} at ${config.effort}` : `you said: ${words}${images}`);

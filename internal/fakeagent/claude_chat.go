@@ -537,8 +537,12 @@ func (c *chatClaude) said(turn *chatTurn, model string, answer headlessAnswer) [
 	assistant := map[string]any{"type": "assistant", "session_id": c.session, "parent_tool_use_id": nil,
 		"message": map[string]any{"id": id, "role": "assistant", "type": "message", "model": model, "content": []any{map[string]any{"type": "text", "text": answer.Text}}}}
 	result := c.result(false, answer.Text)
+	var limit []any
+	if answer.WeeklyLimit != nil {
+		limit = append(limit, c.weeklyLimit(*answer.WeeklyLimit))
+	}
 	if answer.Used == 0 {
-		lines := []any{assistant}
+		lines := append(limit, assistant)
 		if answer.BackgroundTasks != nil {
 			lines = append(lines, c.backgroundTasks(*answer.BackgroundTasks))
 		}
@@ -566,11 +570,30 @@ func (c *chatClaude) said(turn *chatTurn, model string, answer headlessAnswer) [
 	started := map[string]any{"type": "stream_event", "session_id": c.session, "parent_tool_use_id": nil,
 		"event": map[string]any{"type": "message_start", "message": map[string]any{"id": id, "usage": usage}}}
 	result["modelUsage"] = map[string]any{reportedByClaude(cmp.Or(model, c.unnamed)): map[string]any{"contextWindow": ClaudeContextWindow}}
-	lines := []any{started, assistant}
+	lines := append(limit, started, assistant)
 	if answer.BackgroundTasks != nil {
 		lines = append(lines, c.backgroundTasks(*answer.BackgroundTasks))
 	}
 	return append(lines, result)
+}
+
+// WeeklyLimit is how much of its week an account used, from 0 to 1, and when the week ends, in seconds since the epoch.
+type WeeklyLimit struct {
+	Utilization float64 `json:"utilization"`
+	ResetsAt    int64   `json:"resets_at"`
+}
+
+// weeklyLimit is the frame Claude Code 2.1.358 sends on a subscription far from its limits: the limit it names is the
+// five-hour one, and only unifiedWindows says how much is used.
+func (c *chatClaude) weeklyLimit(week WeeklyLimit) map[string]any {
+	fiveHours := map[string]any{"utilization": 0.02, "resetsAt": week.ResetsAt, "status": "allowed"}
+	return map[string]any{"type": "rate_limit_event", "session_id": c.session, "rate_limit_info": map[string]any{
+		"status": "allowed", "resetsAt": week.ResetsAt, "rateLimitType": "five_hour", "overageStatus": "rejected", "isUsingOverage": false,
+		"unifiedWindows": map[string]any{
+			"five_hour": fiveHours,
+			"seven_day": map[string]any{"utilization": week.Utilization, "resetsAt": week.ResetsAt, "status": "allowed"},
+		},
+	}}
 }
 
 // BackgroundStart is when a stand-in claude chat's first background command started, in ms since the epoch. Each

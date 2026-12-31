@@ -8,7 +8,7 @@ use crate::Tokens;
 use crate::colors::{READS, moved_until_it_reads};
 use crate::system::{
     BusyDots, IconSize, Radius, Said, Space, Type, door, focus, glyph, icon, layers, meter_of,
-    meter_ticked, shimmer_words, tonal_chip, words,
+    meter_ticked, shimmer_words, tonal_chip, width_of, words,
 };
 
 pub const CHAT_MEASURE: f32 = 736.0;
@@ -352,6 +352,35 @@ pub fn chat_meter(
             .shrink()
             .min_w(0.0),
     )
+}
+
+/// The width under which a chat says how much of the week is used without when it resets.
+pub const CHAT_WEEK_WHOLE: f32 = 640.0;
+
+/// How much of a week's limit is used, beside the context meter. The composer gives up when it `resets`
+/// before anything of what is `used`.
+pub fn chat_week(
+    key: impl Into<String>,
+    label: String,
+    used: (String, rune::Color),
+    resets: Option<String>,
+    t: &Tokens,
+) -> El {
+    let (used, ink) = used;
+    row()
+        .key(key)
+        .label(label)
+        .items_center()
+        .shrink_by(crate::system::FIRST_TO_SHRINK)
+        .min_w(width_of(used.clone(), Type::Mono))
+        .child(words(used, Type::Mono, ink).single_line())
+        .children(resets.map(|resets| {
+            words(resets, Type::Mono, t.text_tertiary)
+                .single_line()
+                .truncate()
+                .shrink()
+                .min_w(0.0)
+        }))
 }
 
 /// The card above the composer that says what a chat does now: its live line, what it runs in the
@@ -1870,7 +1899,7 @@ pub fn chat_composer_card(
     pictures: Option<El>,
     field: El,
     chips: Vec<El>,
-    meter: Option<El>,
+    meters: Vec<El>,
     acts: Vec<El>,
     top: Option<ComposerTop>,
     t: &Tokens,
@@ -1878,7 +1907,7 @@ pub fn chat_composer_card(
     let toolbar = door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
         .children(chips)
         .child(el_fill())
-        .children(meter)
+        .children(meters)
         .children(acts);
     let away = matches!(top, Some(ComposerTop::Away(_)));
     let edge = if away { t.focus } else { t.border };
