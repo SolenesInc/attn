@@ -149,9 +149,13 @@ describe('the review of a plan', () => {
           const kept = w.reviews()[0]?.[1]
           yield* w.home(personal).welcome(homePlansApi)
           yield* w.online(personal)
+          yield* w.home(personal).offline()
+          yield* w.refuse(w.home(personal).request('plan_review_send'), 'the link dropped')
+          yield* w.home(personal).welcome(homePlansApi)
+          yield* w.online(personal)
           assert.deepStrictEqual(
             sentReviews(w).map(({ id }) => id),
-            [kept?.sending?.id],
+            [kept?.sending?.id, kept?.sending?.id],
           )
           yield* w.replyTo(w.home(personal).request('plan_review_send'), {
             event: 'plan_review_send_result',

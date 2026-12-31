@@ -48,11 +48,11 @@ fn marks_reach_the_tender_once_and_its_answers_reach_the_phone() {
     assert_eq!(before["text"].as_str().unwrap().trim(), PLAN.trim());
     assert_eq!(before["review"], Value::Null);
 
-    let marks = json!([
+    let first = json!([
         {"id": "m1", "kind": "change", "quote": "Members book boats on paper.", "line": 1, "text": "Say why"},
         {"id": "m2", "kind": "question", "quote": "The list is copied on Mondays.", "line": 3, "text": "By whom?"},
     ]);
-    let sent = send(&phone, &plan, "r2", "review-1", &marks);
+    let sent = send(&phone, &plan, "r2", "review-1", &first);
     assert_eq!(sent["error"], Value::Null, "{sent}");
     let told = run.prompted();
     for words in [
@@ -64,9 +64,10 @@ fn marks_reach_the_tender_once_and_its_answers_reach_the_phone() {
     ] {
         assert!(told.contains(words), "{words} is not in: {told}");
     }
-    let again = send(&phone, &plan, "r3", "review-1", &marks);
+    let again = send(&phone, &plan, "r3", "review-1", &first);
     assert_eq!(again["error"], Value::Null, "{again}");
 
+    phone.await_event("plan_review_changed", |told| told["plan"] == plan);
     let answer = json!({"mark": "m1", "text": "It says why now."});
     let _: Value = cli.run_as(&worker, "review reply", answer);
     phone.await_event("plan_review_changed", |told| told["plan"] == plan);
@@ -87,8 +88,20 @@ fn marks_reach_the_tender_once_and_its_answers_reach_the_phone() {
     assert_eq!(refused.code, "no_mark");
 
     run.reply("I answered both marks.");
-    let next = json!([{"id": "m3", "kind": "remove", "quote": "The list is copied on Mondays.", "line": 3, "text": ""}]);
+    let next = json!([{"id": "m3", "kind": "remove", "quote": "Members book boats on paper.", "line": 1, "text": ""}]);
     send(&phone, &plan, "r5", "review-2", &next);
     let told = run.prompted();
     assert!(told.contains("m3") && !told.contains("m1"), "{told}");
+    let answer = json!({"mark": "m3", "text": "It is gone."});
+    let _: Value = cli.run_as(&worker, "review reply", answer);
+    let late = send(&phone, &plan, "r6", "review-1", &first);
+    assert_eq!(late["error"], Value::Null, "{late}");
+    let after = read(&phone, &plan, "r7");
+    let marks = after["review"]["marks"].as_array().unwrap();
+    let held: Vec<_> = marks.iter().map(|sent| &sent["mark"]["id"]).collect();
+    assert_eq!(
+        held,
+        ["m2", "m3"],
+        "what needs the user stays, and a late copy adds nothing"
+    );
 }

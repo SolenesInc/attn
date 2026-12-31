@@ -308,6 +308,11 @@ impl Daemon {
         if asked.id.is_empty() || asked.id.len() > MAX_ID {
             return Err(format!("a review needs an id of 1 to {MAX_ID} bytes"));
         }
+        let item_id = format!("plan-review:{}", asked.id);
+        let delivered = self.store.inbox_items_by_id(vec![item_id.clone()]).await;
+        if let Some(item) = delivered.map_err(|err| err.to_string())?.first() {
+            return Ok(self.addressee_name(&item.to).await.unwrap_or_default());
+        }
         let marks = marks_of(asked.marks)?;
         let plan = self.plan_named(profile, &asked.plan).await?;
         let receiver = self.plan_receiver(profile, &plan).await?;
@@ -319,7 +324,7 @@ impl Daemon {
             .send_plan_marks(profile, &key, asked.text, marks, now);
         kept.await.map_err(|err| err.to_string())?;
         let item = Item {
-            id: format!("plan-review:{}", asked.id),
+            id: item_id,
             to: receiver.to.clone(),
             kind: FILE_COMMENT.into(),
             source: match plan {

@@ -9,4 +9,4 @@ Revise the plan where a mark asks for it, in place and before you answer. Then a
 
 attn review reply <mark> -m "<what you changed, or your answer>"
 
-Add `--needs-user` when only the user can settle the mark. As a tool, the command is `review_reply`.
+Add `--needs-user` when only the user can settle the mark. As a tool, call `review_reply({mark, text, needs_user})` in an `attn_record` script.

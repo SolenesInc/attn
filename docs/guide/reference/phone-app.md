@@ -392,7 +392,7 @@ computer needs an update.
 
 On a seed, or on a note in the Notebook, tap **Review** to read it as a plan and mark it up. It works the same on an iPhone, an iPad and an Android phone.
 
-1. Tap a paragraph, heading, list item, table row or code block.
+1. Tap a paragraph, heading, list item, table or code block. For a diagram, tap **Mark this diagram**.
 2. Choose **Change**, **Remove** or **Question**, and add a few words. **Remove** needs none.
 3. Tap **Add mark**. The mark stands in red under the paragraph. Tap the mark to change or delete it.
 4. When you have read the plan, tap **Send**. The agent gets every mark in one message, each with its paragraph.
@@ -406,7 +406,7 @@ The agent then revises the plan and answers each mark. Open the review again to 
 - **What changed:** the words that the agent took out are struck, and the new ones are green. **Hide changes** shows the plan as it now reads.
 - **The answers:** each stands under its paragraph, settled with a ✓ or as "Needs you". **Go to it** takes you to the first one that needs you. To reply, mark the paragraph again and send.
 
-The changes compare the plan with the text that you first marked. When every mark has an answer, your next **Send** starts a new comparison from the plan you are reading.
+The changes compare the plan with the text that you first marked. Marks that you send while an answer is missing join the same review. Once every mark has an answer, your next **Send** starts a new review from the plan you are reading. The settled marks then go away, and those that need you stay until you mark their paragraph again.
 
 A review needs a recent attn on the computer too. The phone says when the computer's attn is too old.
 

@@ -719,7 +719,7 @@ export const FileScreen = Native.component({
                     .prop('accessibilityRole', 'header')
                     .style({ fontSize: 13, color: palette.muted })
                     .children(notePath(state) ?? lastPart(h.props.target)),
-              commented?.notebook === undefined
+              commented?.notebook === undefined || !/\.md$/i.test(commented.target)
                 ? null
                 : ReviewButton(h, owner, { pairingId: commented.pairingId, note: commented.target }),
               state.status === 'saved'

@@ -66,6 +66,7 @@ fn unanswered(mark: &PlanMark) -> SentPlanMark {
 }
 
 /// The review after more marks: the open one with them added, or a new one when every mark has its answer.
+/// The new one keeps each mark that still needs the user, unless they marked its paragraph again.
 fn with_marks(
     before: Option<PlanReview>,
     text: String,
@@ -84,11 +85,20 @@ fn with_marks(
             review.sent_at = sent_at;
             review
         }
-        _ => PlanReview {
-            text,
-            sent_at,
-            marks: new,
-        },
+        before => {
+            let is_marked_again =
+                |sent: &SentPlanMark| new.iter().any(|again| again.mark.quote == sent.mark.quote);
+            let known = before.into_iter().flat_map(|review| review.marks);
+            let mut kept: Vec<SentPlanMark> = known
+                .filter(|sent| sent.needs_user && !is_marked_again(sent))
+                .collect();
+            kept.extend(new);
+            PlanReview {
+                text,
+                sent_at,
+                marks: kept,
+            }
+        }
     }
 }
 

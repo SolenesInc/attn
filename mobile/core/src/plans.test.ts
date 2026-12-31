@@ -1,6 +1,6 @@
 import type { Nodes } from 'mdast'
 import { describe, expect, it } from 'vitest'
-import { parseMarkdown } from './asks/markdown'
+import { parseMarkdown, textOf } from './asks/markdown'
 import { partOfMark, revisedPlan, withoutChanges, type Change } from './plans'
 
 const plan = `# Booking the club boats
@@ -58,6 +58,13 @@ const flat = (text: string) =>
     .replace(/ (?=[.,:;])/g, '')
     .trim()
 
+const changedWords = (node: Nodes, change: Change): ReadonlyArray<string> =>
+  node.data?.change === change
+    ? [textOf(node).trim()]
+    : 'children' in node
+      ? node.children.flatMap((child) => changedWords(child, change))
+      : []
+
 describe('a revised plan', () => {
   for (const [name, edit] of edits)
     it(`reads as the old plan and as the new one after a change of ${name}`, () => {
@@ -74,9 +81,8 @@ describe('a revised plan', () => {
   it('changes no more words than the revision did', () => {
     const { shown, parts } = revisedPlan(plan, plan.replace('14 days', '30 days'))
     expect(parts.filter(({ isChanged }) => isChanged)).toHaveLength(1)
-    const json = JSON.stringify(shown.root)
-    expect(json).toContain('"change":"old"},"children":[{"type":"text","value":"14 "}]')
-    expect(json).toContain('"change":"new"},"children":[{"type":"text","value":"30 "}]')
+    expect(changedWords(shown.root, 'old')).toEqual(['14'])
+    expect(changedWords(shown.root, 'new')).toEqual(['30'])
   })
 })
 

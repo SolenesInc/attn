@@ -158,12 +158,6 @@ The user is still reading, so leave the files alone. When the question shows tha
 
 - `attn review answer <question-id> --doc <document> -m <answer> [--json]`: answer a question the user asked on the review
 
-## Answer marks on a plan
-
-The user can mark paragraphs of a plan on their phone, in a seed's body or a Markdown note, and send every mark as one message. That message says how to answer. The phone compares the plan with the text the user marked and shows what changed.
-
-- `attn review reply <mark-id> -m <answer> [--needs-user] [--json]`: answer a mark the user sent on a plan
-
 ## Act on the verdict
 
 The user sends the review as one message: their notes in reading order, then their edits, then a verdict. Their edits are already saved in the working tree. Build on them and do not undo them.
@@ -175,3 +169,9 @@ The user sends the review as one message: their notes in reading order, then the
 ## Code navigation
 
 In the review, the user can go from a name to its definition, its uses and its type. A language server on the machine that holds the files answers, and attn starts it when the review opens. A language with no working server still reads, and the tile's key line says `no server` for it. When the user presses `s` on that line, an agent sets up a server. `attn skill --reference code-navigation` is that agent's guide.
+
+## Answer marks on a plan
+
+The user can mark paragraphs of a plan on their phone, in a seed's body or a Markdown note. Every mark arrives in one message, which says how to answer.
+
+- `attn review reply <mark-id> -m <answer> [--needs-user] [--json]`: answer a mark the user sent on a plan

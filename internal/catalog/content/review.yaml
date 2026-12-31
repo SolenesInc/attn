@@ -163,10 +163,6 @@ groups:
 
           The user is still reading, so leave the files alone. When the question shows that something needs to change, say so in the answer and make the change after the user sends the review.
         commands: [review answer]
-      - title: Answer marks on a plan
-        text: |
-          The user can mark paragraphs of a plan on their phone, in a seed's body or a Markdown note, and send every mark as one message. That message says how to answer. The phone compares the plan with the text the user marked and shows what changed.
-        commands: [review reply]
       - title: Act on the verdict
         text: |
           The user sends the review as one message: their notes in reading order, then their edits, then a verdict. Their edits are already saved in the working tree. Build on them and do not undo them.
@@ -177,6 +173,10 @@ groups:
       - title: Code navigation
         text: |
           In the review, the user can go from a name to its definition, its uses and its type. A language server on the machine that holds the files answers, and attn starts it when the review opens. A language with no working server still reads, and the tile's key line says `no server` for it. When the user presses `s` on that line, an agent sets up a server. `attn skill --reference code-navigation` is that agent's guide.
+      - title: Answer marks on a plan
+        text: |
+          The user can mark paragraphs of a plan on their phone, in a seed's body or a Markdown note. Every mark arrives in one message, which says how to answer.
+        commands: [review reply]
 
 commands:
   - name: review start
