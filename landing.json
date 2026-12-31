@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "8cf7baad65534dc73d3abb46d30147fd294973ff",
+  "head": "143ce0fe574a0d52d6987cdec2e9f6da4f168555",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 216.017,
+    "ranOn": "143ce0fe574a0d52d6987cdec2e9f6da4f168555"
+  },
+  "acknowledgedFlake": {
+    "test": "cargo attn-ptyhost --test harness_hosts",
+    "owner": "s-8py4kf"
+  },
+  "recordings": []
+}
