@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: fake ACP agent discarded the chat stop",
+  "at": "2026-12-31T22:41:40.855Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/53043547875",
+  "repairs": "2bddff83da"
+}
