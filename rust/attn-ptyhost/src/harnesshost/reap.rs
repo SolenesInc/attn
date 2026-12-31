@@ -65,14 +65,17 @@ async fn shut_down(
         host.info(&ctx).await?;
         host.shutdown(&ctx).await
     };
-    if let Err(err) = asked.await {
-        return (ReapOutcome::Unidentified, Some(err));
+    let asked = asked.await;
+    let gone = || gone_within(entry.host_pid, CALL_TIMEOUT, EXIT_POLL);
+    match asked {
+        Ok(()) if gone().await => (ReapOutcome::Terminated, None),
+        Ok(()) => {
+            let why = "harness host accepted shutdown but did not exit";
+            (ReapOutcome::Survived, Some(why.to_string().into()))
+        }
+        Err(Error::Gone) if gone().await => (ReapOutcome::AlreadyGone, None),
+        Err(err) => (ReapOutcome::Unidentified, Some(err)),
     }
-    if gone_within(entry.host_pid, CALL_TIMEOUT, EXIT_POLL).await {
-        return (ReapOutcome::Terminated, None);
-    }
-    let why = "harness host accepted shutdown but did not exit";
-    (ReapOutcome::Survived, Some(why.to_string().into()))
 }
 
 pub async fn running_host_pids(data_dir: &str) -> Result<Vec<i32>, String> {

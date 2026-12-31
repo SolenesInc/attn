@@ -16,6 +16,7 @@ use std::os::unix::net::UnixListener;
 use std::process::{Child, Command, Stdio};
 
 use attn_machine::procreap;
+use attn_ptyhost::harnesshost;
 use attn_ptyhost::ptyhost::{self, HostRegistry};
 use attn_ptyhost::ptyworker::{
     HelloParams, ReapOutcome, ReapResult, RegistryEntry, reap_data_dir, write_registry_atomic,
@@ -279,4 +280,40 @@ async fn a_terminal_host_that_does_not_prove_itself_is_left_alone() {
         ]
     );
     assert!(alive(pid));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_that_ends_instead_of_answering_is_gone() {
+    let dir = temp();
+    let ends_when_asked = |kind: &str| {
+        let root = format!("{}/{kind}/d-1", text(&dir));
+        for folder in ["hosts", "sock"] {
+            fs::create_dir_all(format!("{root}/{folder}")).unwrap();
+        }
+        let host = Running::new("host");
+        let entry = HostRegistry {
+            daemon_instance_id: "d-1".into(),
+            host_pid: host.pid(),
+            control_token: "tok".into(),
+            socket_path: format!("{root}/sock/h.sock"),
+            ..HostRegistry::default()
+        };
+        let mut host = Some(host);
+        serve(&entry.socket_path, move |_, _| {
+            host.take();
+            None
+        });
+        fs::write(format!("{root}/hosts/h.json"), json_indent(&entry).unwrap()).unwrap();
+    };
+    ends_when_asked("pty-hosts");
+    ends_when_asked("harness-hosts");
+    let of_terminals = soon("the reaping", ptyhost::reap_data_dir(text(&dir))).await;
+    let of_agents = soon("the reaping", harnesshost::reap_data_dir(text(&dir))).await;
+    let seen = [of_terminals, of_agents].map(|results| {
+        let results = results.into_iter();
+        let seen = results.map(|result| (result.outcome, result.err));
+        seen.collect::<Vec<_>>()
+    });
+    let gone = vec![(procreap::ReapOutcome::AlreadyGone, None)];
+    assert_eq!(seen, [gone.clone(), gone]);
 }
