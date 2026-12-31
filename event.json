@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Mid-RPC disconnect no longer treated as transient in recovery",
+  "at": "2026-12-31T10:34:15.028Z",
+  "fixesBug": "c0911cf0ce5ec94ea0a65712d1efce36f19bf1e1"
+}
