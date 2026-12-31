@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "0df419895321348eaf6929ae71ef1576f0c27087",
+  "head": "f7f75de23aacd44708c55731da9bc37fb2c1dccb",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 236.432,
+    "ranOn": "f7f75de23aacd44708c55731da9bc37fb2c1dccb"
+  },
+  "noMediaReason": "the note shows the words in a code block; the seed's pictures are of the later phone landings",
+  "recordings": []
+}
