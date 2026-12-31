@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: gofmt failure in nightly Checks",
+  "at": "2026-12-31T10:21:22.499Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52943172013",
+  "repairs": "d5ece21224"
+}
