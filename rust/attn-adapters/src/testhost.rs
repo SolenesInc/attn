@@ -568,7 +568,7 @@ impl HostProfiles for TestHost {
     fn resolve<'a>(
         &'a self,
         caller: &'a str,
-        requested: &'a str,
+        requested: &'a attn_protocol::ProfileRef,
     ) -> BoxFuture<'a, Result<NamedProfile, Error>> {
         unimplemented!()
     }

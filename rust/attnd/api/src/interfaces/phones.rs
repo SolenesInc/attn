@@ -23,7 +23,7 @@ pub trait PhonesInterface {
     async fn sender_profile(
         &self,
         sender: &PairedSender,
-        requested: &str,
+        requested: &attn_protocol::ProfileRef,
     ) -> Result<String, HandlerError>;
     async fn any_open_seed_wait(&self) -> bool;
     fn card_module_changed(&self, module: &str);

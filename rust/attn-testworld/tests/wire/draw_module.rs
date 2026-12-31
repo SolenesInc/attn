@@ -31,7 +31,7 @@ fn await_board(app: &App) -> ModuleSourceEvent {
 
 fn person_draws(app: &App, id: &str, item: &Value) {
     let request = ChangeModuleDataMessage {
-        profile_id: app.selected_profile(),
+        profile_id: attn_protocol::ProfileRef::new(app.selected_profile()),
         module: "draw".into(),
         path: ["items", "plan", id].map(str::to_owned).to_vec(),
         value: Some(item.clone()),

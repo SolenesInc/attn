@@ -25,6 +25,7 @@ use serde_json::{Map, Value, json};
 
 use crate::prelude::*;
 use attnd_base::daemon::facts::DELEGATION_PREFERENCES_CHANGED;
+use attnd_base::delegation::delegation_operation::accepted_profile;
 use attnd_base::sessions::launch_model::LaunchTarget;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -415,7 +416,7 @@ impl Daemon {
     ) -> Result<(), HandlerError> {
         let mut offered = None;
         for refresh in [false, true] {
-            let profile = msg.profile_id.as_ref();
+            let profile = Some(accepted_profile(msg)).filter(|id| !id.is_empty());
             let models = self
                 .delegation_models(host, profile, of, Some(refresh))
                 .await;

@@ -424,7 +424,7 @@ place = "tile"
     let elsewhere = profile_act(
         &app,
         &DesktopCreateMessage {
-            profile_id: profile_id.clone(),
+            profile_id: attn_protocol::ProfileRef::new(&profile_id),
             request_id: "new-desk".into(),
             ..DesktopCreateMessage::default()
         },
@@ -437,7 +437,7 @@ place = "tile"
         &app,
         &DesktopSetCurrentMessage {
             desktop_id: here.id.clone(),
-            profile_id: profile_id.clone(),
+            profile_id: attn_protocol::ProfileRef::new(&profile_id),
             request_id: "back-here".into(),
             ..DesktopSetCurrentMessage::default()
         },
@@ -475,7 +475,7 @@ place = "tile"
     let theirs = profile_act(
         &app,
         &DesktopCreateMessage {
-            profile_id: other_id,
+            profile_id: attn_protocol::ProfileRef::new(other_id),
             request_id: "other-desk".into(),
             ..DesktopCreateMessage::default()
         },

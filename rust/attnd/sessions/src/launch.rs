@@ -985,7 +985,8 @@ impl Daemon {
     }
 
     async fn allow_spawn(&self, selected: &str, m: &SpawnSessionMessage) -> Result<(), Denied> {
-        self.require_client_profile(selected, &m.profile_id).await?;
+        self.require_client_profile_id(selected, &m.profile_id)
+            .await?;
         let owner = self.session_profile_owner(m.id.as_str()).await;
         if !owner.is_empty() && owner != selected {
             return Err(Denied {

@@ -100,7 +100,7 @@ func newMailWorld(t *testing.T, manifest string) *mailWorld {
 
 func (m *mailWorld) fromScreen(run protocol.RunModuleCommandMessage) protocol.RunModuleCommandResultEvent {
 	m.app.T.Helper()
-	run.Cmd, run.ProfileID, run.Module, run.RequestID = protocol.CmdRunModuleCommand, m.profile, "mail", protocol.Ptr(uuid.NewString())
+	run.Cmd, run.ProfileID, run.Module, run.RequestID = protocol.CmdRunModuleCommand, protocol.ProfileRef(m.profile), "mail", protocol.Ptr(uuid.NewString())
 	if run.RunID == "" {
 		run.RunID = uuid.NewString()
 	}

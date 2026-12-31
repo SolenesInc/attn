@@ -8,11 +8,12 @@ use attn_foundation::setting;
 use attn_foundation::setting::{Class, Kind, NOTEBOOK_ROOT_EFFECTIVE, Scope, Setting};
 use attn_garden::profiles::Profile;
 use attn_protocol::go_values::REFUSAL_WRONG_STATE;
-use attn_protocol::{GetSettingsMessage, SettingEntry, SettingsListResult};
+use attn_protocol::{GetSettingsMessage, ProfileRef, SettingEntry, SettingsListResult};
 use attn_rt::golang::quote;
 use attn_rt::receive::PartError;
 
 use crate::prelude::*;
+use attnd_base::daemon::command_scope::profile_asked;
 use attnd_base::daemon::settings_registry::lookup_setting;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -74,20 +75,19 @@ impl Daemon {
     pub async fn settings_profile(
         &self,
         session: Option<&str>,
-        requested: Option<&str>,
+        requested: &ProfileRef,
     ) -> Result<Profile, PartError> {
-        let requested = requested.unwrap_or_default();
         let session = session.unwrap_or_default();
         let resolved = self.resolve_garden_profile(session, requested, "").await;
         resolved.map_err(|err| {
             let err = PartError::from(err);
-            if requested.trim().is_empty() {
+            if requested.as_str().trim().is_empty() {
                 return err;
             }
             let refused = as_refusal(&*err);
             let message = format!(
                 "settings --profile {}: {}",
-                quote(requested),
+                quote(requested.as_str()),
                 refused.message
             );
             Refusal { message, ..refused }.into()
@@ -108,7 +108,7 @@ impl Daemon {
             .map(attn_protocol::SessionID::as_str);
         let (mut profile, mut unresolved) = (Profile::default(), None);
         if status.is_home() {
-            let requested = asked.profile_id.as_deref();
+            let requested = profile_asked(&asked.profile_id);
             match self.settings_profile(session, requested).await {
                 Ok(resolved) => profile = resolved,
                 Err(err) => unresolved = Some(err),

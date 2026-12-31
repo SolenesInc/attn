@@ -34,7 +34,7 @@ func TestACodexAutomationRefusesAFolderTheUserIsNotKnownToTrust(t *testing.T) {
 				w.Launched(w.Spawn(app, fakeagent.Claude, filepath.Join(repo, "pkg1")))
 				side := createProfile(app, "Side")
 				selectProfile(app, side.ID)
-				applied := testworld.Request(app, protocol.AutomationApplyMessage{Cmd: protocol.CmdAutomationApply, RequestID: protocol.Ptr("side"), ProfileID: protocol.Ptr(side.ID), DefinitionYaml: spec}, protocol.EventAutomationApplyResult, automationAnswer[protocol.AutomationApplyResultMessage]("side"))
+				applied := testworld.Request(app, protocol.AutomationApplyMessage{Cmd: protocol.CmdAutomationApply, RequestID: protocol.Ptr("side"), ProfileID: protocol.Ptr(protocol.ProfileRef(side.ID)), DefinitionYaml: spec}, protocol.EventAutomationApplyResult, automationAnswer[protocol.AutomationApplyResultMessage]("side"))
 				if !applied.Success {
 					t.Fatalf("apply in Side: %+v", applied)
 				}

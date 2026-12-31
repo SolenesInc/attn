@@ -6,7 +6,7 @@ use attn_documents::attndoc::{
     BlockOp, Doc, EditError, Guard, OpError, ParseOutcome, PatchOp, ProjectOpts,
 };
 use attn_foundation::command::{Caller, DocEditArgs, DocPatchArgs, DocReadArgs, RefusalCode};
-use attn_protocol::{DocEditResult, DocPatchResult, DocReadResult};
+use attn_protocol::{DocEditResult, DocPatchResult, DocReadResult, ProfileRef};
 use attn_rt::{CancelCtx, golang};
 
 use crate::block_docs::{AgentOps, BlockError};
@@ -129,7 +129,8 @@ impl Daemon {
         path: &str,
     ) -> Result<(DocBacking, String), DocError> {
         let session_id = caller.session.trim();
-        let resolved = self.resolve_garden_profile(session_id, &caller.profile, "");
+        let named = ProfileRef::new(&caller.profile);
+        let resolved = self.resolve_garden_profile(session_id, &named, "");
         let profile_id = resolved.await?.id;
         let mut host = String::new();
         if !session_id.is_empty() {

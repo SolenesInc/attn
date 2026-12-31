@@ -336,7 +336,7 @@ fn send(state: &mut State, key: &str, cause: Cause, tx: &mut Tx) {
         key: setting,
         value,
         machine,
-        profile_id,
+        profile_id: profile_id.map(attn_protocol::ProfileRef::new),
         request_id: Some(id.clone()),
         ..SetSettingMessage::new()
     };

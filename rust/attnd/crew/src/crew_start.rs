@@ -12,7 +12,8 @@ use attn_git::checkout::LocalPath;
 use attn_harness::harness::Kind;
 use attn_protocol::go_values::{REFUSAL_INVALID_INPUT, REFUSAL_WRONG_STATE};
 use attn_protocol::{
-    CrewStartMessage, CrewStartResult, CrewStartResultMessage, SessionID, SpawnSessionMessage,
+    CrewStartMessage, CrewStartResult, CrewStartResultMessage, ProfileRef, SessionID,
+    SpawnSessionMessage,
 };
 use attn_rt::files::Fs;
 use attn_rt::golang::text::{PathError, to_lower};
@@ -31,6 +32,7 @@ use attnd_base::crew::crew_paths::{
 };
 use attnd_base::crew::crew_start::{BeforeStart, CrewPriming, CrewStartRequest};
 use attnd_base::crew::members::{CrewAsker, undeclared};
+use attnd_base::daemon::command_scope::profile_asked;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
@@ -47,7 +49,7 @@ pub fn register(f: &mut Features) {
         within_profile(|d: &Daemon, profile, m: &CrewStartMessage| {
             Box::pin(d.require_crew_request(
                 profile,
-                m.profile_id.as_deref(),
+                profile_asked(&m.profile_id),
                 m.source_session_id.as_ref().map(SessionID::as_str),
                 &m.member,
             ))
@@ -160,7 +162,7 @@ impl Daemon {
                 .clone()
                 .map(SessionID::into_inner)
                 .unwrap_or_default(),
-            profile: from.profile.clone(),
+            profile: ProfileRef::new(&from.profile),
         };
         let request = CrewStartRequest {
             user_started: true,

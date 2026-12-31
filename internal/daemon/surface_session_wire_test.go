@@ -170,7 +170,7 @@ func TestSessionSurfaceStreamHelloOpsRunAndClosedOnTileRemoval(t *testing.T) {
 
 	start := protocol.SurfaceStreamMessage{
 		Cmd:       protocol.CmdSurfaceStream,
-		ProfileID: protocol.Ptr(app.SelectedProfile()),
+		ProfileID: protocol.Ptr(protocol.ProfileRef(app.SelectedProfile())),
 		SessionID: protocol.Ptr(protocol.SessionID("s1")),
 		Surface:   protocol.Ptr("demo"),
 		Title:     protocol.Ptr("Demo stream"),
@@ -409,7 +409,7 @@ func TestSurfaceStreamWithStalledReaderNeverBlocksAppTileClose(t *testing.T) {
 
 	start := protocol.SurfaceStreamMessage{
 		Cmd:       protocol.CmdSurfaceStream,
-		ProfileID: protocol.Ptr(app.SelectedProfile()),
+		ProfileID: protocol.Ptr(protocol.ProfileRef(app.SelectedProfile())),
 		SessionID: protocol.Ptr(protocol.SessionID("s1")),
 		Surface:   protocol.Ptr("stalled"),
 		Title:     protocol.Ptr("Stalled stream"),
@@ -560,7 +560,7 @@ func TestOwnerlessSurfaceSubmitRefusesWhenNoStreamOrSessionListens(t *testing.T)
 	}
 	start := protocol.SurfaceStreamMessage{
 		Cmd:       protocol.CmdSurfaceStream,
-		ProfileID: protocol.Ptr(app.SelectedProfile()),
+		ProfileID: protocol.Ptr(protocol.ProfileRef(app.SelectedProfile())),
 		Title:     protocol.Ptr("Ownerless form"),
 	}
 	rawStart, _ := json.Marshal(start)

@@ -8,7 +8,8 @@ use attn_foundation::who::Actor;
 use attn_network::codenav::State;
 use attn_protocol::{
     CodeNavSetupMessage, CodeNavSetupResultMessage, DelegateAssignment, DelegateAssignmentKind,
-    DelegateCheckout, DelegateCheckoutKind, DelegateMessage, DelegationOperationState, SessionID,
+    DelegateCheckout, DelegateCheckoutKind, DelegateMessage, DelegationOperationState, ProfileRef,
+    SessionID,
 };
 use attn_rt::golang::{filepath, quote};
 use attn_rt::receive::{Beside, From, Recovery, Rules, within_profile};
@@ -146,7 +147,7 @@ impl Daemon {
         );
         let mut delegate = DelegateMessage {
             request_id: msg.request_id.clone().unwrap_or_default(),
-            profile_id: Some(profile.into()),
+            profile_id: Some(ProfileRef::new(profile)),
             assignment: DelegateAssignment {
                 kind: DelegateAssignmentKind::New,
                 brief: Some(brief),

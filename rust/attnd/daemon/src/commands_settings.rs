@@ -24,7 +24,7 @@ fn given(text: String) -> Option<String> {
 fn query(caller: Caller) -> GetSettingsMessage {
     GetSettingsMessage {
         source_session_id: given(caller.session).map(attn_protocol::SessionID::new),
-        profile_id: given(caller.profile),
+        profile_id: given(caller.profile).map(attn_protocol::ProfileRef::new),
         ..GetSettingsMessage::new()
     }
 }
@@ -62,7 +62,7 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let asked = SetSettingMessage {
             source_session_id: given(caller.session).map(attn_protocol::SessionID::new),
-            profile_id: given(caller.profile),
+            profile_id: given(caller.profile).map(attn_protocol::ProfileRef::new),
             key: args.key,
             value: args.value.unwrap_or_default(),
             ..SetSettingMessage::new()

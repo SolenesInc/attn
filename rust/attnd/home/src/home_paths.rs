@@ -12,7 +12,7 @@ use attn_git::git_executor::{GitTask, GitTaskKind};
 use attn_protocol::go_values::CREW_KEY_REF_PREFIX;
 use attn_protocol::{
     CrewSetMessage, HomePath, HomePathSetMessage, HomePathSetResultMessage, HomePathsMessage,
-    HomePathsResult, HomePathsResultMessage, SessionID,
+    HomePathsResult, HomePathsResultMessage, ProfileRef, SessionID,
 };
 use attn_rt::golang::quote;
 use attn_rt::receive::{Beside, Denied, From, Recovery, Rules, own_view, within_profile};
@@ -77,7 +77,8 @@ pub fn register(f: &mut Features) {
     );
     f.catalog_legacy("home paths", |d, _, caller, _: HomePathsArgs| async move {
         let paths = d.home_fix_list(&caller.profile).await?;
-        let profile = d.resolve_garden_profile(&caller.session, &caller.profile, "");
+        let named = ProfileRef::new(&caller.profile);
+        let profile = d.resolve_garden_profile(&caller.session, &named, "");
         let fix_seed = match profile.await {
             Ok(profile) => d.fix_seed_id(&profile.id).await,
             Err(_) => None,
@@ -447,7 +448,7 @@ impl Daemon {
         let key = member.key.as_ref().map(MemberKey::as_str);
         let mut set = CrewSetMessage {
             member: format!("{CREW_KEY_REF_PREFIX}{}", key.unwrap_or_default()),
-            profile_id: Some(member.profile_id.clone()),
+            profile_id: Some(ProfileRef::new(&member.profile_id)),
             ..CrewSetMessage::new()
         };
         match m.field.as_str() {
@@ -461,7 +462,7 @@ impl Daemon {
             }
         }
         let asker = CrewAsker {
-            profile: member.profile_id,
+            profile: ProfileRef::new(member.profile_id),
             ..CrewAsker::default()
         };
         if self.crew_set(&asker, &set).await?.conflict {

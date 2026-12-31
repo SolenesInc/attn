@@ -43,14 +43,14 @@ func requestShowLeaf(p *testworld.Peer, desktopID, leafID string) protocol.Profi
 func createDesktop(p *testworld.Peer, profileID string) protocol.Desktop {
 	p.T.Helper()
 	id := uuid.NewString()
-	created := mustProfileRequest(p, protocol.DesktopCreateMessage{Cmd: protocol.CmdDesktopCreate, RequestID: id, ProfileID: profileID}, id)
+	created := mustProfileRequest(p, protocol.DesktopCreateMessage{Cmd: protocol.CmdDesktopCreate, RequestID: id, ProfileID: protocol.ProfileRef(profileID)}, id)
 	return created.Desktops[0]
 }
 
 func switchDesktop(p *testworld.Peer, profileID, desktopID string) {
 	p.T.Helper()
 	id := uuid.NewString()
-	mustProfileRequest(p, protocol.DesktopSetCurrentMessage{Cmd: protocol.CmdDesktopSetCurrent, RequestID: id, ProfileID: profileID, DesktopID: desktopID}, id)
+	mustProfileRequest(p, protocol.DesktopSetCurrentMessage{Cmd: protocol.CmdDesktopSetCurrent, RequestID: id, ProfileID: protocol.ProfileRef(profileID), DesktopID: desktopID}, id)
 }
 
 func createProfile(p *testworld.Peer, name string) protocol.Profile {

@@ -189,7 +189,7 @@ fn list(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
         .map_err(|message| usage(&format!("client ls: {message}")))?;
     let profile = flags.string("profile").trim();
     let mut message = SenderListMessage::new();
-    message.profile_id = (!profile.is_empty()).then(|| profile.to_string());
+    message.profile_id = (!profile.is_empty()).then(|| attn_protocol::ProfileRef::new(profile));
     message.kind = kind;
     let reply = client(run)
         .call(&message)
@@ -233,7 +233,7 @@ fn revoke(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     let mut message = SenderUnpairMessage::new();
     message.sender = target.clone().unwrap_or_default();
     message.all = all.then_some(true);
-    message.profile_id = (!profile.is_empty()).then(|| profile.to_string());
+    message.profile_id = (!profile.is_empty()).then(|| attn_protocol::ProfileRef::new(profile));
     message.kind.clone_from(&kind);
     client(run)
         .send(&message)

@@ -52,7 +52,7 @@ func outpostLedgerRows(t *testing.T, s *testworld.Stack, profile string, all, cl
 	t.Helper()
 	app := s.App()
 	defer app.Close()
-	result := testworld.Request(app, protocol.SessionListMessage{Cmd: protocol.CmdSessionList, RequestID: protocol.Ptr("ledger"), ProfileID: &profile, All: &all, Closed: &closed}, protocol.EventSessionListResult,
+	result := testworld.Request(app, protocol.SessionListMessage{Cmd: protocol.CmdSessionList, RequestID: protocol.Ptr("ledger"), ProfileID: protocol.Ptr(protocol.ProfileRef(profile)), All: &all, Closed: &closed}, protocol.EventSessionListResult,
 		func(r protocol.SessionListResultMessage) bool { return r.RequestID == "ledger" })
 	if !result.Success || result.Result == nil {
 		t.Fatalf("outpost ledger: %+v", result)

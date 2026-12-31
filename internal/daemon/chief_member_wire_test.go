@@ -236,12 +236,12 @@ func TestDeletingAProfileRetiresItsChiefOnlyOnceItCloses(t *testing.T) {
 	selectProfile(app, work.ID)
 	chief := chiefOfProfileRoster(t, w.AppOn(work.ID).Initial.Crew, work.ID)
 	requestID := uuid.NewString()
-	set := testworld.Request(app, protocol.CrewSetMessage{Cmd: protocol.CmdCrewSet, RequestID: protocol.Ptr(requestID), ProfileID: protocol.Ptr(work.ID), Member: "chief", Agent: protocol.Ptr("claude")}, protocol.EventCrewSetResult, func(m protocol.CrewSetResultMessage) bool { return m.RequestID == requestID })
+	set := testworld.Request(app, protocol.CrewSetMessage{Cmd: protocol.CmdCrewSet, RequestID: protocol.Ptr(requestID), ProfileID: protocol.Ptr(protocol.ProfileRef(work.ID)), Member: "chief", Agent: protocol.Ptr("claude")}, protocol.EventCrewSetResult, func(m protocol.CrewSetResultMessage) bool { return m.RequestID == requestID })
 	if !set.Success {
 		t.Fatalf("configuring Work's Chief = %+v", set)
 	}
 	requestID = uuid.NewString()
-	woken := testworld.Request(app, protocol.CrewStartMessage{Cmd: protocol.CmdCrewStart, RequestID: protocol.Ptr(requestID), ProfileID: protocol.Ptr(work.ID), Member: "chief"}, protocol.EventCrewStartResult, func(m protocol.CrewStartResultMessage) bool { return m.RequestID == requestID })
+	woken := testworld.Request(app, protocol.CrewStartMessage{Cmd: protocol.CmdCrewStart, RequestID: protocol.Ptr(requestID), ProfileID: protocol.Ptr(protocol.ProfileRef(work.ID)), Member: "chief"}, protocol.EventCrewStartResult, func(m protocol.CrewStartResultMessage) bool { return m.RequestID == requestID })
 	if !woken.Success {
 		t.Fatalf("waking Work's Chief = %+v", woken)
 	}

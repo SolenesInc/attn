@@ -6,7 +6,7 @@ use attn_foundation::command::HandlerError;
 use attn_harness::RawJson;
 use attn_protocol::{
     CodexMachineMessage, CodexMachinesMessage, CodexStatusMessage, Command, InitialStateMessage,
-    InstallCodexUpdateMessage, InstallCodexUpdateResultMessage, Response,
+    InstallCodexUpdateMessage, InstallCodexUpdateResultMessage, ProfileRef, Response,
     RestartSharedCodexMessage, RestartSharedCodexResultMessage,
 };
 use attn_rt::receive::{
@@ -17,6 +17,7 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use crate::prelude::*;
+use attnd_base::daemon::command_scope::profile_asked;
 use attnd_base::sessions::adapter_commands::SHARED_CODEX_SNAPSHOT;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -32,7 +33,7 @@ pub fn register(f: &mut Features) {
         Daemon::run_adapter_command::<RestartSharedCodexMessage>,
         Beside,
         within_profile(|d: &Daemon, profile, m: &RestartSharedCodexMessage| {
-            Box::pin(d.require_client_profile(profile, &m.profile_id))
+            Box::pin(d.require_client_profile_id(profile, &m.profile_id))
         }),
         Recovery::Refused,
         Rules {
@@ -90,7 +91,7 @@ pub fn register(f: &mut Features) {
             d.answer_for_adapter(d.life.ctx().clone(), &m).await
         },
         within_profile(|d: &Daemon, profile, m: &RestartSharedCodexMessage| {
-            Box::pin(d.require_client_profile(profile, &m.profile_id))
+            Box::pin(d.require_client_profile_id(profile, &m.profile_id))
         }),
         Recovery::Served,
     );
@@ -133,10 +134,10 @@ fn not_registered(name: &str) -> String {
     format!("no harness serves {name}")
 }
 
-fn in_caller_profile(named: &mut Option<String>, from: &SocketCaller) {
-    let names = named.as_deref().is_some_and(|name| !name.trim().is_empty());
+fn in_caller_profile(named: &mut Option<ProfileRef>, from: &SocketCaller) {
+    let names = !profile_asked(named).as_str().trim().is_empty();
     if !names && !from.profile.is_empty() {
-        *named = Some(from.profile.clone());
+        *named = Some(ProfileRef::new(&from.profile));
     }
 }
 
@@ -149,10 +150,10 @@ impl Daemon {
     async fn require_codex_caller(
         &self,
         profile: &str,
-        named: &Option<String>,
+        named: &Option<ProfileRef>,
         session: &Option<attn_protocol::SessionID>,
     ) -> Result<(), Denied> {
-        self.require_client_profile(profile, named.as_deref().unwrap_or_default())
+        self.require_client_profile(profile, profile_asked(named))
             .await?;
         self.require_session_in_profile(
             profile,

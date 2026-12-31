@@ -102,7 +102,7 @@ pub fn register(f: &mut Features) {
                 Daemon::$handler,
                 Beside,
                 within_profile(|d: &Daemon, profile, m: &$asked| {
-                    Box::pin(d.require_client_profile(profile, &m.profile_id))
+                    Box::pin(d.require_client_profile_id(profile, &m.profile_id))
                 }),
                 Recovery::Served,
                 refusing!($result),

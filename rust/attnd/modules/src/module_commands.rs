@@ -180,22 +180,21 @@ impl Daemon {
         from: From<Daemon>,
         msg: RunModuleCommandMessage,
     ) {
-        let person = Caller {
-            profile: msg.profile_id.clone(),
-            ..Caller::default()
-        };
         let request_id = msg.request_id.clone();
-        let ran = self.run_command_of_app(&person, msg).await;
+        let ran = self.run_command_of_app(msg).await;
         let ran = ran.map_err(|err| err.to_string());
         self.send_to_client(&from.client, &RunAnswer::new(request_id, ran));
     }
 
     async fn run_command_of_app(
         self: &Arc<Self>,
-        person: &Caller,
         msg: RunModuleCommandMessage,
     ) -> Result<RunResult, HandlerError> {
-        let profile = self.modules_profile(person).await?;
+        let profile = self.modules_profile_named("", &msg.profile_id).await?;
+        let person = Caller {
+            profile: profile.clone(),
+            ..Caller::default()
+        };
         let args = match msg.args {
             Some(args) => {
                 let args = serde_json::Value::Object(args.into_iter().collect());
@@ -211,7 +210,7 @@ impl Daemon {
             tile: msg.tile,
         };
         let ctx = self.life.ctx();
-        self.run_module_command(ctx, person, &profile, call).await
+        self.run_module_command(ctx, &person, &profile, call).await
     }
 
     /// Hands a call to the program that runs the command and waits for the program's answer. It records the run of a

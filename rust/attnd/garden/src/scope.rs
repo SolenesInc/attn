@@ -2,6 +2,7 @@ use attn_foundation::protocol::{RefusedError, refusal_of};
 use attn_foundation::setting::{Setting, parse_bool};
 use attn_garden::garden::{COLLECTION_SEEDS, NAMESPACE, Seed, closed, validate_id};
 use attn_garden::profiles::Profile;
+use attn_protocol::ProfileRef;
 use attn_protocol::go_values::{DOC_MAX_LIMIT, REFUSAL_INVALID_INPUT, REFUSAL_NOT_FOUND};
 use attn_rt::docstore::{Filter, Query, Sort};
 use attn_rt::golang::quote;
@@ -32,9 +33,9 @@ impl Daemon {
     }
 
     /// The profile that a caller without a session chooses, which is the only one when it names none.
-    pub async fn requested_profile(&self, requested: &str) -> Result<Profile> {
+    pub async fn requested_profile(&self, requested: &ProfileRef) -> Result<Profile> {
         let live = self.store.list_profiles(false).await?;
-        let requested = requested.trim();
+        let requested = requested.as_str().trim();
         let chosen = match requested {
             "" => live.first().filter(|_| live.len() == 1),
             _ => live
@@ -76,7 +77,7 @@ impl Daemon {
     pub async fn resolve_garden_profile(
         &self,
         session: &str,
-        requested: &str,
+        requested: &ProfileRef,
         selected: &str,
     ) -> Result<Profile> {
         let session = session.trim();
@@ -87,13 +88,13 @@ impl Daemon {
             };
         }
         let caller = self.session_profile(session).await?;
-        if !requested.trim().is_empty() {
+        if !requested.as_str().trim().is_empty() {
             self.require_same_profile(&caller, requested).await?;
         }
         Ok(caller)
     }
 
-    async fn require_same_profile(&self, own: &Profile, requested: &str) -> Result<()> {
+    async fn require_same_profile(&self, own: &Profile, requested: &ProfileRef) -> Result<()> {
         let chosen = self.requested_profile(requested).await?;
         if chosen.id == own.id {
             return Ok(());
@@ -109,8 +110,8 @@ impl Daemon {
     }
 
     /// Refuses a named profile that is not the session's own.
-    pub async fn require_own_profile(&self, own: &str, requested: &str) -> Result<()> {
-        let own = self.requested_profile(own).await?;
+    pub async fn require_own_profile(&self, own: &str, requested: &ProfileRef) -> Result<()> {
+        let own = self.requested_profile(&ProfileRef::new(own)).await?;
         self.require_same_profile(&own, requested).await
     }
 
@@ -160,8 +161,13 @@ impl Daemon {
     }
 
     /// Resolves what a request names within one profile. `selected` is the profile that an app shows, or the empty string.
-    pub async fn scope(&self, mut asked: Scope, selected: &str, archive: bool) -> Result<Scope> {
-        if !selected.is_empty() && !asked.profile.trim().is_empty() {
+    pub async fn scope(
+        &self,
+        mut asked: Scope,
+        selected: &str,
+        archive: bool,
+    ) -> Result<Scope<String>> {
+        if !selected.is_empty() && !asked.profile.as_str().trim().is_empty() {
             let chosen = self.requested_profile(&asked.profile).await?;
             if chosen.id != selected {
                 return self
@@ -202,8 +208,7 @@ impl Daemon {
                 asked.member = member.id;
             }
         }
-        asked.profile = profile.id;
-        Ok(asked)
+        Ok(asked.resolved_to(profile.id))
     }
 
     async fn refuse_other_app<T>(&self, what: &str, chosen: &Profile, selected: &str) -> Result<T> {
@@ -277,7 +282,7 @@ impl Daemon {
         let tender = || seed.tender.as_ref().and_then(|tender| tender.as_session());
         let session = session.or_else(tender).map(|id| id.to_string());
         let profile = self
-            .resolve_garden_profile(&session.unwrap_or_default(), "", "")
+            .resolve_garden_profile(&session.unwrap_or_default(), &ProfileRef::default(), "")
             .await?;
         Ok(profile.id)
     }

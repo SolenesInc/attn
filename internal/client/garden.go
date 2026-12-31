@@ -182,7 +182,7 @@ func (c *Client) RunCommand(name string, session protocol.SessionID, args any, o
 		msg.SessionID = protocol.Ptr(session)
 	}
 	if c.gardenProfile != "" {
-		msg.ProfileID = protocol.Ptr(c.gardenProfile)
+		msg.ProfileID = protocol.Ptr(protocol.ProfileRef(c.gardenProfile))
 	}
 	resp, err := c.send(msg)
 	if err != nil {

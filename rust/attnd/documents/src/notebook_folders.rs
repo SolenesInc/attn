@@ -11,6 +11,7 @@ use attn_store::NotebookFolderKey;
 
 use crate::notebook::{home_notebook_root, is_within};
 use crate::prelude::*;
+use attnd_base::daemon::command_scope::profile_asked;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::documents::notebook_folders::NotebookFolder;
@@ -140,7 +141,7 @@ impl Daemon {
             return Ok(());
         }
         let session = asked.source_session_id.as_ref().map(SessionID::as_str);
-        let target = self.settings_profile(session, asked.profile_id.as_deref());
+        let target = self.settings_profile(session, profile_asked(&asked.profile_id));
         let profile_id = &target.await?.id;
         let live = self.store.list_profiles(false).await;
         let mut notebooks = Vec::new();

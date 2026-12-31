@@ -5,8 +5,8 @@ use attn_foundation::who::Address;
 use attn_garden::crew::Member;
 use attn_garden::inbox::{Item, NOTICE, Receipt};
 use attn_protocol::{
-    AgentMsgStatus, CrewCloseMessage, CrewCloseResult, CrewCloseResultMessage, SessionID,
-    session_id,
+    AgentMsgStatus, CrewCloseMessage, CrewCloseResult, CrewCloseResultMessage, ProfileRef,
+    SessionID, session_id,
 };
 use attn_rt::receive::{Beside, From, Recovery, Refusal, Rules, within_profile};
 use attn_terminals::ptybackend;
@@ -14,6 +14,7 @@ use attn_transcript::prompts::render_text;
 
 use crate::prelude::*;
 use attnd_base::crew::members::CrewAsker;
+use attnd_base::daemon::command_scope::profile_asked;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
@@ -26,7 +27,7 @@ pub fn register(f: &mut Features) {
         within_profile(|d: &Daemon, profile, m: &CrewCloseMessage| {
             Box::pin(d.require_crew_request(
                 profile,
-                m.profile_id.as_deref(),
+                profile_asked(&m.profile_id),
                 m.source_session_id.as_ref().map(SessionID::as_str),
                 &m.member,
             ))
@@ -77,7 +78,7 @@ impl Daemon {
                 .source_session_id
                 .map(SessionID::into_inner)
                 .unwrap_or_default(),
-            profile: from.profile.clone(),
+            profile: ProfileRef::new(&from.profile),
         };
         match self.crew_close(&asker, &m.member).await {
             Ok(closed) => {

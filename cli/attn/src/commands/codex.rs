@@ -66,7 +66,7 @@ impl Codex<'_> {
         message.caller_session_id =
             (!self.caller.is_empty()).then(|| attn_protocol::SessionID::new(&self.caller));
         let profile = self.profile.trim();
-        message.profile = (!profile.is_empty()).then(|| profile.to_string());
+        message.profile = (!profile.is_empty()).then(|| attn_protocol::ProfileRef::new(profile));
         self.client
             .call_field(
                 &message,
@@ -213,7 +213,8 @@ fn machines(
         all: Some(all),
         caller_session_id: (!codex.caller.is_empty())
             .then(|| attn_protocol::SessionID::new(&codex.caller)),
-        profile: (!codex.profile.is_empty()).then(|| codex.profile.clone()),
+        profile: (!codex.profile.is_empty())
+            .then(|| attn_protocol::ProfileRef::new(&codex.profile)),
         ..CodexMachinesMessage::new()
     };
     let field = "codex_machines";

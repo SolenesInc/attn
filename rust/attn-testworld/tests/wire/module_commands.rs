@@ -353,7 +353,7 @@ fn calls_of(w: &World, run: &str) -> usize {
 
 fn run_of(app: &App, command: &str, run_id: &str, text: &str) -> RunModuleCommandMessage {
     RunModuleCommandMessage {
-        profile_id: app.selected_profile(),
+        profile_id: attn_protocol::ProfileRef::new(app.selected_profile()),
         module: "desk".into(),
         command: command.into(),
         run_id: run_id.into(),

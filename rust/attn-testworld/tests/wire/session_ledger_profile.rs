@@ -155,7 +155,7 @@ fn session_ledger_resolves_profile_by_name_or_id_across_all_paths() {
 
         let sock_page = cli.session_list(&SessionListMessage {
             all: Some(true),
-            profile_id: Some(selector.into()),
+            profile_id: Some(attn_protocol::ProfileRef::new(selector)),
             ..SessionListMessage::new()
         });
         assert_eq!(
@@ -187,7 +187,7 @@ fn session_ledger_resolves_profile_by_name_or_id_across_all_paths() {
 
     let refused_sock = cli.try_session_list(&SessionListMessage {
         all: Some(true),
-        profile_id: Some("NoSuchProfile".into()),
+        profile_id: Some(attn_protocol::ProfileRef::new("NoSuchProfile")),
         ..SessionListMessage::new()
     });
     assert!(!refused_sock.ok, "{refused_sock:?}");
@@ -210,7 +210,7 @@ fn session_ledger_resolves_profile_by_name_or_id_across_all_paths() {
 
     let deleted_sock = cli.session_list(&SessionListMessage {
         all: Some(true),
-        profile_id: Some(archived.id.clone()),
+        profile_id: Some(attn_protocol::ProfileRef::new(&archived.id)),
         ..SessionListMessage::new()
     });
     assert_eq!(sorted_ids(&deleted_sock), vec!["archived-session"]);
@@ -278,7 +278,7 @@ fn session_ledger_resolves_profile_by_name_or_id_across_all_paths() {
             &work_app,
             SessionListMessage {
                 all: Some(true),
-                profile_id: Some(selector.into()),
+                profile_id: Some(attn_protocol::ProfileRef::new(selector)),
                 ..SessionListMessage::new()
             },
         );

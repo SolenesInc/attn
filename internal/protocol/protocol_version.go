@@ -2,6 +2,6 @@
 
 package protocol
 
-const ProtocolVersion = "3360479ef2ae"
+const ProtocolVersion = "9e78a5c5a90d"
 const ModuleAPIOldest = 1
 const ModuleAPINewest = 3

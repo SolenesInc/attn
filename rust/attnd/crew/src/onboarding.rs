@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use attn_foundation::command::{Caller, HandlerError, Then};
 use attn_garden::crew::{CHIEF_ALIAS, FirstDay, Member};
-use attn_protocol::{OnboardingPath, OnboardingResult};
+use attn_protocol::{OnboardingPath, OnboardingResult, ProfileRef};
 use attn_rt::CancelCtx;
 use serde::Deserialize;
 
@@ -82,7 +82,7 @@ impl Daemon {
     async fn onboard(&self, caller: Caller, action: Action) -> Result<Then, HandlerError> {
         let asker = CrewAsker {
             session: caller.session,
-            profile: caller.profile,
+            profile: ProfileRef::new(caller.profile),
         };
         let shown = self.onboarding(&asker, action).await;
         Then::answer(&shown.map_err(|err| attnd_base::crew::failed("onboarding", err))?)

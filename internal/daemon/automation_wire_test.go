@@ -638,7 +638,7 @@ func TestAutomationIDsAreAssignedAcrossProfilesAndNeverReused(t *testing.T) {
 	}
 	side := createProfile(app, "Side")
 	selectProfile(app, side.ID)
-	secondResult := testworld.Request(app, protocol.AutomationApplyMessage{Cmd: protocol.CmdAutomationApply, RequestID: protocol.Ptr("second"), ProfileID: protocol.Ptr(side.ID), DefinitionYaml: manualAutomation(w, "Second.")}, protocol.EventAutomationApplyResult, automationAnswer[protocol.AutomationApplyResultMessage]("second"))
+	secondResult := testworld.Request(app, protocol.AutomationApplyMessage{Cmd: protocol.CmdAutomationApply, RequestID: protocol.Ptr("second"), ProfileID: protocol.Ptr(protocol.ProfileRef(side.ID)), DefinitionYaml: manualAutomation(w, "Second.")}, protocol.EventAutomationApplyResult, automationAnswer[protocol.AutomationApplyResultMessage]("second"))
 	if !secondResult.Success {
 		t.Fatalf("create: %+v", secondResult)
 	}

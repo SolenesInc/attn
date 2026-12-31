@@ -7,7 +7,7 @@ use attn_foundation::setting::MODULES_ENABLED;
 use attn_garden::layouttree::TILE_KIND_SURFACE;
 use attn_modules::surface;
 use attn_modules::surface::{Refusal, catalog};
-use attn_protocol::SurfaceStreamMessage;
+use attn_protocol::{ProfileRef, SurfaceStreamMessage};
 use attn_rt::gojson::{Decoded, Raw};
 use attn_rt::golang::{quote, tolerant_text};
 use attn_rt::receive::{Recovery, SocketCaller, within_profile};
@@ -28,6 +28,7 @@ use crate::surface_session::{
     OK, REFUSED, SurfaceKey, UNKNOWN, encode_surface_tile_params, or, surface_address,
     surface_meta_changes, title_change,
 };
+use attnd_base::daemon::command_scope::profile_asked;
 use attnd_base::daemon::websocket::ws_write_timeout;
 use attnd_base::desktops_files::agent_tiles::{AgentLocation, AgentTile};
 use attnd_base::modules::surface_session::is_surface_id;
@@ -414,8 +415,13 @@ impl Daemon {
             .map_or("", attn_protocol::SessionID::as_str)
             .trim();
         let session = or(session, &caller.session);
-        let asked = said(&msg.profile_id);
-        let profile = self.resolve_garden_profile(session, or(&asked, &caller.profile), "");
+        let own = ProfileRef::new(&caller.profile);
+        let named = profile_asked(&msg.profile_id);
+        let named = match named.as_str().trim().is_empty() {
+            true => &own,
+            false => named,
+        };
+        let profile = self.resolve_garden_profile(session, named, "");
         let profile = profile.await.map_err(|err| err.to_string())?.id;
         let location = self.current_agent_in_profile(session, &profile).await;
         let location = location.map_err(|err| err.to_string())?;
@@ -601,7 +607,7 @@ pub fn register(f: &mut Features) {
         Daemon::handle_surface_stream,
         within_profile(|d: &Daemon, profile, m: &SurfaceStreamMessage| {
             Box::pin(async move {
-                let asked = m.profile_id.as_deref().unwrap_or_default();
+                let asked = profile_asked(&m.profile_id);
                 d.require_client_profile(profile, asked).await?;
                 let session = m
                     .session_id

@@ -515,7 +515,7 @@ func TestQuickCapturesBelongToTheirProfileAcrossInboxReadsAndRestart(t *testing.
 			}
 		}
 		b = w.TrustedApp(profileB)
-		if _, err := b.QuickCapture(protocol.QuickCaptureSendMessage{Cmd: protocol.CmdQuickCaptureSend, ProfileID: &profileA, CaptureID: uuid.NewString(), Mailbox: msg.Mailbox, Content: "queued A request", AttachmentIds: []string{}}); err == nil {
+		if _, err := b.QuickCapture(protocol.QuickCaptureSendMessage{Cmd: protocol.CmdQuickCaptureSend, ProfileID: protocol.Ptr(protocol.ProfileRef(profileA)), CaptureID: uuid.NewString(), Mailbox: msg.Mailbox, Content: "queued A request", AttachmentIds: []string{}}); err == nil {
 			t.Fatal("profile switch redirected queued quick capture")
 		}
 	})

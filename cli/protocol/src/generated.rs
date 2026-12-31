@@ -7,7 +7,7 @@ use crate::wire_types::{wire_enum, wire_scalar};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "3360479ef2ae";
+pub const PROTOCOL_VERSION: &str = "9e78a5c5a90d";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 3;
 
@@ -1693,7 +1693,7 @@ pub struct AttachmentDiscardMessage {
     pub attachment_id: String,
     pub cmd: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1730,7 +1730,7 @@ pub struct AttachmentGetMessage {
     pub cmd: String,
     pub offset: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_session_id: Option<SessionID>,
 }
@@ -1792,7 +1792,7 @@ pub struct AttachmentPutMessage {
     pub offset: i64,
     pub owner: AttachmentOwner,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1929,7 +1929,7 @@ pub struct AutomationApplyMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub launch_desktop_setting: Option<LaunchDesktopSetting>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2008,7 +2008,7 @@ pub struct AutomationCleanupMessage {
     pub cmd: String,
     pub definition_id: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2110,7 +2110,7 @@ pub struct AutomationDefinitionGetMessage {
     pub cmd: String,
     pub definition_id: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2223,7 +2223,7 @@ read_object!(AutomationDefinitionSummary requires [4, 6, 11, 13, 15, 19, 20] rea
 pub struct AutomationDefinitionsGetMessage {
     pub cmd: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2290,7 +2290,7 @@ pub struct AutomationDeleteMessage {
     pub cmd: String,
     pub definition_id: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2377,7 +2377,7 @@ pub struct AutomationOutputGetMessage {
     pub cmd: String,
     pub definition_id: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     pub run_id: String,
@@ -2490,7 +2490,7 @@ pub struct AutomationRunMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pr_url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     pub request_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_session_id: Option<SessionID>,
@@ -2559,7 +2559,7 @@ pub struct AutomationRunStopMessage {
     pub cmd: String,
     pub definition_id: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2663,7 +2663,7 @@ pub struct AutomationRunsGetMessage {
     pub cmd: String,
     pub definition_id: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2813,7 +2813,7 @@ pub struct AutomationSetEnabledMessage {
     pub definition_id: i64,
     pub enabled: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -4861,7 +4861,7 @@ pub struct ChangeModuleDataMessage {
     pub cmd: String,
     pub module: String,
     pub path: Vec<String>,
-    pub profile_id: String,
+    pub profile_id: ProfileRef,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -7632,7 +7632,7 @@ pub struct CodexMachinesMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub machine: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile: Option<String>,
+    pub profile: Option<ProfileRef>,
 }
 
 impl Default for CodexMachinesMessage {
@@ -7666,7 +7666,7 @@ pub struct CodexStatusMessage {
     pub caller_session_id: Option<SessionID>,
     pub cmd: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile: Option<String>,
+    pub profile: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refresh: Option<bool>,
 }
@@ -8254,7 +8254,7 @@ pub struct CrewApplyMessage {
     pub cmd: String,
     pub member: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -8346,7 +8346,7 @@ pub struct CrewCharterGetMessage {
     pub cmd: String,
     pub member: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -8425,7 +8425,7 @@ pub struct CrewCharterSetMessage {
     pub expected_token: String,
     pub member: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -8507,7 +8507,7 @@ pub struct CrewCloseMessage {
     pub cmd: String,
     pub member: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -8613,7 +8613,7 @@ pub struct CrewHandoffGetMessage {
     pub filename: String,
     pub member: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -8712,7 +8712,7 @@ pub struct CrewHandoffsGetMessage {
     pub cmd: String,
     pub member: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -8857,7 +8857,7 @@ pub struct CrewRenameMessage {
     pub member: String,
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -8989,7 +8989,7 @@ pub struct CrewSetMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notebook_root: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -9079,7 +9079,7 @@ pub struct CrewStartMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub no_focus: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -9333,7 +9333,7 @@ pub struct DelegateMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub priority: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub repo: Option<String>,
     pub request_id: String,
@@ -9511,7 +9511,7 @@ pub struct DelegateStatusMessage {
     pub cmd: String,
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_session_id: Option<SessionID>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -9866,7 +9866,7 @@ pub struct DeleteWorktreeMessage {
     pub host: Option<String>,
     pub path: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile: Option<String>,
+    pub profile: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -10055,7 +10055,7 @@ pub struct DesktopCreateMessage {
     pub cmd: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    pub profile_id: String,
+    pub profile_id: ProfileRef,
     pub request_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shortcut_slot: Option<i64>,
@@ -10368,7 +10368,7 @@ impl Command for DesktopReorderMessage {
 #[derive(Debug, Clone, Serialize)]
 pub struct DesktopResetHomeMessage {
     pub cmd: String,
-    pub profile_id: String,
+    pub profile_id: ProfileRef,
     pub request_id: String,
 }
 
@@ -10462,7 +10462,7 @@ impl Command for DesktopSetActivePaneMessage {
 pub struct DesktopSetCurrentMessage {
     pub cmd: String,
     pub desktop_id: String,
-    pub profile_id: String,
+    pub profile_id: ProfileRef,
     pub request_id: String,
 }
 
@@ -10524,7 +10524,7 @@ impl Command for DesktopSetNarrowestColsMessage {
 pub struct DesktopSetOrderMessage {
     pub cmd: String,
     pub desktop_ids: Vec<String>,
-    pub profile_id: String,
+    pub profile_id: ProfileRef,
     pub request_id: String,
 }
 
@@ -14394,7 +14394,7 @@ pub struct GetSettingsMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub machine: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -16641,7 +16641,7 @@ pub struct LaunchDesktopSetMessage {
     pub item_id: String,
     pub kind: LaunchDesktopKind,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     pub request_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub setting: Option<LaunchDesktopSetting>,
@@ -18437,7 +18437,7 @@ read_object!(ModelCall requires [0, 2, 3, 5, 9, 10, 11, 12, 13] reads [0 "at" at
 pub struct ModelCallLogMessage {
     pub cmd: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sender: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -18531,7 +18531,7 @@ pub struct ModelCostsMessage {
     pub cmd: String,
     pub days: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
@@ -20307,7 +20307,7 @@ read_object!(OpenResult requires [0] reads [0 "opened" opened required, 1 "probl
 pub struct OpenSeedMessage {
     pub cmd: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     pub seed_id: String,
@@ -21418,6 +21418,7 @@ wire_enum!(ProfileErrorCode {
     Unavailable => "unavailable",
     Internal => "internal",
 });
+wire_scalar!(ProfileRef);
 #[derive(Debug, Clone, Serialize)]
 pub struct ProfileRenameMessage {
     pub cmd: String,
@@ -21948,7 +21949,7 @@ pub struct QuickCaptureGetMessage {
     pub capture_id: String,
     pub cmd: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
@@ -21983,7 +21984,7 @@ pub struct QuickCaptureListMessage {
     pub cursor: Option<String>,
     pub limit: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
@@ -22130,7 +22131,7 @@ pub struct QuickCaptureSendMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub module: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -24369,7 +24370,7 @@ pub struct RunCommandMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub only_reads: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session_id: Option<SessionID>,
 }
@@ -24409,7 +24410,7 @@ pub struct RunModuleCommandMessage {
     pub cmd: String,
     pub command: String,
     pub module: String,
-    pub profile_id: String,
+    pub profile_id: ProfileRef,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     pub run_id: String,
@@ -24649,7 +24650,7 @@ pub struct SeedAuthorizationMessage {
     pub clear: Option<bool>,
     pub cmd: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     pub seed_id: String,
@@ -24772,7 +24773,7 @@ pub struct SeedBedSetMessage {
     pub bed_id: Option<String>,
     pub cmd: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     pub request_id: String,
     pub seed_id: String,
 }
@@ -24915,7 +24916,7 @@ pub struct SeedCheckMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub evidence_files: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -25121,7 +25122,7 @@ pub struct SeedDocumentGetMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notes_limit: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     pub request_id: String,
     pub seed_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -25317,7 +25318,7 @@ pub struct SeedFileTransferMessage {
     pub legacy_reference: Option<SeedLinkedDocument>,
     pub operation: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     pub seed_id: String,
@@ -25489,7 +25490,7 @@ pub struct SeedNoteMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -25875,7 +25876,7 @@ pub struct SeedSendToChiefMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guidance: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     pub seed_id: String,
@@ -26023,7 +26024,7 @@ pub struct SeedTransitionMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub force: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -26295,7 +26296,7 @@ pub struct SenderListMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<ClientKind>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
 }
 
 impl Default for SenderListMessage {
@@ -26532,7 +26533,7 @@ pub struct SenderUnpairMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<ClientKind>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     pub sender: String,
@@ -27171,7 +27172,7 @@ pub struct SessionListMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reopen: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -28401,7 +28402,7 @@ pub struct SetSettingMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub machine: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -29624,7 +29625,7 @@ pub struct SurfaceStreamMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub no_focus: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session_id: Option<SessionID>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -31349,7 +31350,7 @@ pub struct UpdateRequestMessage {
     pub caller_session_id: Option<String>,
     pub cmd: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile_id: Option<String>,
+    pub profile_id: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
 }
@@ -31839,7 +31840,7 @@ pub struct WorktreeDiscardMessage {
     pub generation: Option<String>,
     pub path: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile: Option<String>,
+    pub profile: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
@@ -31916,7 +31917,7 @@ pub struct WorktreeKeepMessage {
     pub machine: Option<String>,
     pub path: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile: Option<String>,
+    pub profile: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
@@ -31994,7 +31995,7 @@ pub struct WorktreeListMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub main_repo: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile: Option<String>,
+    pub profile: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }
@@ -32379,7 +32380,7 @@ pub struct WorktreeRestoreMessage {
     pub generation: Option<String>,
     pub path: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile: Option<String>,
+    pub profile: Option<ProfileRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
 }

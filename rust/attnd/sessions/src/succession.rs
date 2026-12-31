@@ -199,7 +199,7 @@ impl Daemon {
         pausepoint::at(pausepoints::MEMBER_RETIRED_CLEAR_CLOSE).await;
         let asked = format!("{CREW_KEY_REF_PREFIX}{key}");
         let asker = CrewAsker {
-            profile: member.profile_id.clone(),
+            profile: attn_protocol::ProfileRef::new(&member.profile_id),
             ..CrewAsker::default()
         };
         if let Err(err) = self.crew_close(&asker, &asked).await {

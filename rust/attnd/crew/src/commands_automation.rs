@@ -12,7 +12,7 @@ use attn_protocol::go_values::LAUNCH_DESKTOP_KIND_AUTOMATION;
 use attn_protocol::{
     AutomationCleanupResult, AutomationDeleteResult, AutomationListResult, AutomationOutputResult,
     AutomationRevertResult, AutomationRunsResult, AutomationShowResult, AutomationValidateResult,
-    SessionID,
+    ProfileRef, SessionID,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
@@ -64,8 +64,8 @@ fn command_refusal(err: HandlerError) -> HandlerError {
 #[methods]
 impl Daemon {
     pub(super) async fn automation_scope(&self, caller: &Caller) -> Result<String, HandlerError> {
-        let (session, profile) = (&caller.session, &caller.profile);
-        Ok(self.resolve_garden_profile(session, profile, "").await?.id)
+        let (session, profile) = (&caller.session, ProfileRef::new(&caller.profile));
+        Ok(self.resolve_garden_profile(session, &profile, "").await?.id)
     }
 
     async fn run_automation_apply(

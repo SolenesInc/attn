@@ -155,7 +155,7 @@ impl Filters {
             all: (self.scope == Scope::All).then_some(true),
             since: window.since.clone(),
             until: window.until.clone(),
-            profile_id: text(&self.profile_id),
+            profile_id: text(&self.profile_id).map(attn_protocol::ProfileRef::new),
             repository: text(&self.repository),
             ..SessionListMessage::new()
         }

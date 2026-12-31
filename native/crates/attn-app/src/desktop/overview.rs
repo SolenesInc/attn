@@ -385,7 +385,7 @@ pub(crate) fn create(state: &mut State, tx: &mut Tx) {
     state.act(
         |id| DesktopCreateMessage {
             request_id: id,
-            profile_id: profile,
+            profile_id: attn_protocol::ProfileRef::new(profile),
             ..DesktopCreateMessage::new()
         },
         Refused::Prefixed("Could not create a desktop"),

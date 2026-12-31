@@ -934,7 +934,7 @@ impl HostProfiles for AdapterHost {
     fn resolve<'a>(
         &'a self,
         caller: &'a str,
-        requested: &'a str,
+        requested: &'a attn_protocol::ProfileRef,
     ) -> BoxFuture<'a, Result<NamedProfile, Error>> {
         Box::pin(async move {
             let profile = self

@@ -7,7 +7,7 @@ use attn_git::git::expand_path;
 use attn_git::{Error, Result};
 use attn_machine::jobs::{CRON_KEY, EnqueueOptions, State};
 use attn_protocol::{
-    Response, WebSocketEvent, Worktree, WorktreeKeepMessage, WorktreeKeepResult,
+    ProfileRef, Response, WebSocketEvent, Worktree, WorktreeKeepMessage, WorktreeKeepResult,
     WorktreeListMessage, WorktreeListResult, WorktreeRefreshMessage, WorktreeRefreshResult,
     WorktreeRepository, WorktreeSweepLogMessage, WorktreeSweepLogResult,
 };
@@ -30,6 +30,7 @@ use crate::worktree_removal_preview::{Decider, own_view};
 use crate::worktree_sweep::{SWEEP_KIND, interval, wire_sweep_entry};
 use crate::worktree_sweep_start::{SweepStart, merged};
 use attnd_api::repositories::worktree_recovery::{of_client_profile, while_connected};
+use attnd_base::daemon::command_scope::{profile_asked, profile_named_by_home};
 use attnd_base::repositories::worktree_recovery::WorktreeAccess;
 use attnd_base::repositories::worktree_surface::normalized;
 use attnd_macros::methods;
@@ -57,7 +58,7 @@ pub fn register(f: &mut Features) {
             None => Way::Holds,
             Some(_) => Way::Beside,
         },
-        of_client_profile(|m: &WorktreeListMessage| m.profile.as_deref()),
+        of_client_profile(|m: &WorktreeListMessage| &m.profile),
         SERVED,
         Rules {
             refuses: Some(|d, client, m, refusal| {
@@ -97,7 +98,7 @@ pub fn register(f: &mut Features) {
     );
     c.socket(
         Daemon::serve_worktree_list,
-        of_client_profile(|m: &WorktreeListMessage| m.profile.as_deref()),
+        of_client_profile(|m: &WorktreeListMessage| &m.profile),
         SERVED,
     );
     c.socket_conn(Daemon::serve_worktree_keep, of_kept_worktree(), SERVED);
@@ -409,8 +410,8 @@ impl Daemon {
         from: SocketCaller,
         m: WorktreeListMessage,
     ) -> Response {
-        let named = m.profile.as_deref().unwrap_or_default();
-        let profile = match self.socket_worktree_profile(&from, Some(named)).await {
+        let named = profile_asked(&m.profile);
+        let profile = match self.socket_worktree_profile(&from, named).await {
             Err(err) if !named.is_empty() => {
                 return Response {
                     error: Some(err.to_string()),
@@ -536,7 +537,7 @@ impl Daemon {
     ) -> std::result::Result<WorktreeListResult, PartError> {
         if named(&m.machine).is_some() {
             let asked = WorktreeListMessage {
-                profile: Some(profile.into()),
+                profile: Some(ProfileRef::new(profile)),
                 ..m
             };
             return self.call(self.life.ctx(), asked).await;
@@ -557,7 +558,7 @@ impl Daemon {
             return Ok(self.set_worktree_keep(ctx, &m.path, m.keep).await?);
         }
         let asked = WorktreeKeepMessage {
-            profile: Some(profile.into()),
+            profile: Some(ProfileRef::new(profile)),
             ..m
         };
         let kept: WorktreeKeepResult = self.call(ctx, asked).await?;
@@ -592,12 +593,12 @@ impl Daemon {
     async fn access_of_named(
         self: &Arc<Self>,
         ctx: &CancelCtx,
-        profile: Option<String>,
+        profile: Option<ProfileRef>,
     ) -> std::result::Result<WorktreeAccess, PartError> {
         let Some(profile) = profile.filter(|profile| !profile.is_empty()) else {
             return Err("a request for a machine's worktrees names the profile that asks".into());
         };
-        let access = WorktreeAccess::of(ctx, &profile);
+        let access = WorktreeAccess::of(ctx, &profile_named_by_home(&profile));
         access.worked(self).await?;
         Ok(access)
     }

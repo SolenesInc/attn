@@ -167,7 +167,7 @@ func (d *outpostDesk) runOn(tile *protocol.ModuleRunTile, name string, args prot
 	d.t.Helper()
 	request := uuid.NewString()
 	d.app.Send(protocol.RunModuleCommandMessage{
-		Cmd: protocol.CmdRunModuleCommand, ProfileID: d.profile, Module: d.module, Command: name, Args: args,
+		Cmd: protocol.CmdRunModuleCommand, ProfileID: protocol.ProfileRef(d.profile), Module: d.module, Command: name, Args: args,
 		RunID: uuid.NewString(), RequestID: protocol.Ptr(request), Tile: tile,
 	})
 	return func() protocol.RunModuleCommandResultEvent {

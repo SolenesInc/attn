@@ -14,6 +14,7 @@ use attn_store::SeedWatch;
 
 use crate::delegate_request::DelegationLaunch;
 use crate::prelude::*;
+use attnd_base::delegation::delegation_operation::accepted_profile;
 use attnd_base::garden::dispatches::active_crown;
 use attnd_base::garden::log::{SeedCause, SeedChange, SeedEvent, lifecycle_occurrence, put};
 use attnd_macros::methods;
@@ -73,7 +74,7 @@ impl Daemon {
         let brief = launch.brief.trim();
         validate_plant(title, brief)?;
         let mut seed = Seed {
-            profile_id: launch.request.profile_id.clone().unwrap_or_default(),
+            profile_id: accepted_profile(&launch.request).into(),
             id: id.into(),
             title: title.into(),
             status: STATUS_PLANTED.into(),

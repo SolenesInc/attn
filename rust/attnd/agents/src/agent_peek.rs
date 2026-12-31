@@ -12,7 +12,7 @@ use attn_harness::harness::Kind;
 use attn_protocol::{
     AgentPeekExit, AgentPeekResult, AgentPeekScreen, GetScreenSnapshotMessage,
     GetScreenSnapshotResultMessage, MonitorLastAssistantMessage, MonitorLastAssistantResult,
-    Session, TendedSeed, TerminalReadTextMessage, TerminalText,
+    ProfileRef, Session, TendedSeed, TerminalReadTextMessage, TerminalText,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
@@ -101,7 +101,8 @@ impl Daemon {
         {
             return Ok(open);
         }
-        let asked = self.resolve_garden_profile(&caller.session, &caller.profile, "");
+        let named = ProfileRef::new(&caller.profile);
+        let asked = self.resolve_garden_profile(&caller.session, &named, "");
         let profile = match asked.await {
             Ok(profile) => profile.id,
             Err(err) => {

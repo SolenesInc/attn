@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use attn_foundation::command::{AgentAttachmentArgs, Caller, HandlerError, Then};
-use attn_protocol::{AttachmentGetMessage, AttachmentResult, SessionID};
+use attn_protocol::{AttachmentGetMessage, AttachmentResult, ProfileRef, SessionID};
 use attn_rt::golang::decode_base64;
 use attn_rt::golang::filepath::dir;
 use attn_rt::golang::text::{PathError, os_error};
@@ -77,7 +77,7 @@ impl Daemon {
                 false => args.quoted_attachment,
             },
             source_session_id: (!caller.session.is_empty()).then(|| SessionID::new(caller.session)),
-            profile_id: Some(caller.profile).filter(|profile| !profile.is_empty()),
+            profile_id: (!caller.profile.is_empty()).then(|| ProfileRef::new(caller.profile)),
             ..AttachmentGetMessage::default()
         };
         let saved = self

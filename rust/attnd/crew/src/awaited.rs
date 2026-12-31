@@ -5,7 +5,7 @@ use std::sync::Arc;
 use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::cli_text;
 use attn_protocol::go_values::REFUSAL_NOT_FOUND;
-use attn_protocol::{SessionID, SessionState};
+use attn_protocol::{ProfileRef, SessionID, SessionState};
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
 use attn_rt::receive::Denied;
@@ -114,12 +114,11 @@ impl Daemon {
     pub async fn require_crew_request(
         &self,
         selected: &str,
-        profile: Option<&str>,
+        profile: &ProfileRef,
         session: Option<&str>,
         named: &str,
     ) -> Result<(), Denied> {
-        self.require_client_profile(selected, profile.unwrap_or_default())
-            .await?;
+        self.require_client_profile(selected, profile).await?;
         self.require_session_in_profile(selected, session.unwrap_or_default())
             .await?;
         self.require_crew_request_in_profile(selected, named).await

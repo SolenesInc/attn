@@ -26,6 +26,7 @@ use attn_protocol::{
     ModuleOrigin, ModulePersonCommand, ModuleProblem, ModuleProblemsEvent, ModuleProgram,
     ModuleRemoveResult, ModuleRemovedEvent, ModuleScreen, ModuleScreenProgram, ModuleScreenShown,
     ModuleSource, ModuleUndoResult, ModuleVersion, ModuleVersionMaker, ProfileErrorCode,
+    ProfileRef,
 };
 use attn_rt::files::Fs;
 use attn_rt::golang::filepath;
@@ -554,10 +555,19 @@ impl Daemon {
     }
 
     pub async fn modules_profile(&self, caller: &Caller) -> Result<String, HandlerError> {
+        let own = ProfileRef::new(&caller.profile);
+        self.modules_profile_named(&caller.session, &own).await
+    }
+
+    pub async fn modules_profile_named(
+        &self,
+        session: &str,
+        named: &ProfileRef,
+    ) -> Result<String, HandlerError> {
         if !self.on(&MODULES_ENABLED) {
             return Err(MODULES_ENABLED.refusal().into());
         }
-        let profile = self.resolve_garden_profile(&caller.session, &caller.profile, "");
+        let profile = self.resolve_garden_profile(session, named, "");
         Ok(profile.await?.id)
     }
 

@@ -40,7 +40,7 @@ func TestModulesKeepWhatAScreenWritesAfterTheHomeRestarts(t *testing.T) {
 	profile := awaitModuleSource(app, mark, "tasks", 1).ProfileID
 	kept := map[string]any{"title": "on my way", "refused": "program telegram of tasks, which runs command reply, is not running"}
 	id := "kept-reply"
-	written := testworld.Request(app, protocol.ChangeModuleDataMessage{Cmd: protocol.CmdChangeModuleData, ProfileID: profile, Module: "tasks", Path: []string{"todo", "reply"}, Value: kept, RequestID: &id},
+	written := testworld.Request(app, protocol.ChangeModuleDataMessage{Cmd: protocol.CmdChangeModuleData, ProfileID: protocol.ProfileRef(profile), Module: "tasks", Path: []string{"todo", "reply"}, Value: kept, RequestID: &id},
 		protocol.EventChangeModuleDataResult, func(m protocol.ChangeModuleDataResultEvent) bool { return protocol.Deref(m.RequestID) == id })
 	if !written.Success {
 		t.Fatalf("a screen keeping a refused reply in saved data = %+v (%s), want it written", written, protocol.Deref(written.Error))
@@ -137,7 +137,7 @@ func TestAModuleValueThatCannotBeSavedIsRefusedAndLeavesTheOneBefore(t *testing.
 	code, message = asPersonRefused("module data remove", command.ModuleDataRemoveArgs{Module: "journal", Path: path})
 	refused("a removal", "The previous value is unchanged.", code, message)
 	id := "press"
-	pressed := testworld.Request(app, protocol.ChangeModuleDataMessage{Cmd: protocol.CmdChangeModuleData, ProfileID: profile, Module: "journal", Path: []string{"permanent"}, Value: 8, RequestID: &id},
+	pressed := testworld.Request(app, protocol.ChangeModuleDataMessage{Cmd: protocol.CmdChangeModuleData, ProfileID: protocol.ProfileRef(profile), Module: "journal", Path: []string{"permanent"}, Value: 8, RequestID: &id},
 		protocol.EventChangeModuleDataResult, func(m protocol.ChangeModuleDataResultEvent) bool { return protocol.Deref(m.RequestID) == id })
 	if pressed.Success {
 		t.Fatalf("a screen's write that cannot be saved = %+v, want it refused", pressed)

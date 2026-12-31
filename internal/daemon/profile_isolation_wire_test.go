@@ -64,7 +64,7 @@ func TestWSProfileGateBlocksCrossProfileAccess(t *testing.T) {
 	t.Run("per-profile setting rejects another profile_id", func(t *testing.T) {
 		res := testworld.Request(appA, protocol.SetSettingMessage{
 			Cmd: protocol.CmdSetSetting, RequestID: protocol.Ptr("set-side"),
-			Key: "phone_push.roles", Value: "none", ProfileID: protocol.Ptr(side.ID),
+			Key: "phone_push.roles", Value: "none", ProfileID: protocol.Ptr(protocol.ProfileRef(side.ID)),
 		}, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
 			return protocol.Deref(m.RequestID) == "set-side"
 		})
@@ -157,7 +157,7 @@ func TestWSProfileGateBlocksCrossProfileAccess(t *testing.T) {
 
 	t.Run("desktop commands reject cross-profile profile_id and desktop_id", func(t *testing.T) {
 		if res := profileRequest(appA, protocol.DesktopCreateMessage{
-			Cmd: protocol.CmdDesktopCreate, RequestID: "d-create", ProfileID: side.ID,
+			Cmd: protocol.CmdDesktopCreate, RequestID: "d-create", ProfileID: protocol.ProfileRef(side.ID),
 		}, "d-create"); res.Success || protocol.Deref(res.ErrorCode) != protocol.ProfileErrorCodeCrossProfile {
 			t.Fatalf("desktop_create cross-profile: %+v", res)
 		}
@@ -301,7 +301,7 @@ func TestWSProfileGateBlocksCrossProfileAccess(t *testing.T) {
 	t.Run("crew, automation, module, surface, and worktree_keep reject cross-profile requests", func(t *testing.T) {
 		crewRes := testworld.Request(appA, protocol.CrewCharterGetMessage{
 			Cmd: protocol.CmdCrewCharterGet, RequestID: protocol.Ptr("crew-b"),
-			ProfileID: protocol.Ptr(side.ID), Member: "chief",
+			ProfileID: protocol.Ptr(protocol.ProfileRef(side.ID)), Member: "chief",
 		}, protocol.EventCrewCharterGetResult, func(m protocol.CrewCharterGetResultMessage) bool {
 			return m.RequestID == "crew-b"
 		})
@@ -320,7 +320,7 @@ func TestWSProfileGateBlocksCrossProfileAccess(t *testing.T) {
 
 		modRes := testworld.Request(appA, protocol.RunModuleCommandMessage{
 			Cmd: protocol.CmdRunModuleCommand, RequestID: protocol.Ptr("mod-b"),
-			ProfileID: side.ID, Module: "sessions", Command: "noop",
+			ProfileID: protocol.ProfileRef(side.ID), Module: "sessions", Command: "noop",
 		}, protocol.EventRunModuleCommandResult, func(m protocol.RunModuleCommandResultEvent) bool {
 			return protocol.Deref(m.RequestID) == "mod-b"
 		})
@@ -916,7 +916,7 @@ func TestFailClosedWSBypassesRefuseCrossProfileAccess(t *testing.T) {
 		}
 
 		listForeign := testworld.Request(appA, protocol.SessionListMessage{
-			Cmd: protocol.CmdSessionList, RequestID: protocol.Ptr("list-side"), ProfileID: protocol.Ptr(side.ID), All: protocol.Ptr(true),
+			Cmd: protocol.CmdSessionList, RequestID: protocol.Ptr("list-side"), ProfileID: protocol.Ptr(protocol.ProfileRef(side.ID)), All: protocol.Ptr(true),
 		}, protocol.EventSessionListResult, func(m protocol.SessionListResultMessage) bool {
 			return m.RequestID == "list-side"
 		})
@@ -1077,7 +1077,7 @@ func TestFailClosedUnixSocketCommandsRefuseCrossProfileAccess(t *testing.T) {
 		protocol.CrewCharterGetMessage
 		CallerID protocol.TerminalID `json:"caller_id"`
 	}{
-		CrewCharterGetMessage: protocol.CrewCharterGetMessage{Cmd: protocol.CmdCrewCharterGet, ProfileID: protocol.Ptr(side.ID), Member: "chief"},
+		CrewCharterGetMessage: protocol.CrewCharterGetMessage{Cmd: protocol.CmdCrewCharterGet, ProfileID: protocol.Ptr(protocol.ProfileRef(side.ID)), Member: "chief"},
 		CallerID:              termA,
 	})
 	if rawCrew.Ok {
@@ -1805,7 +1805,7 @@ func TestR2RegressionCallerProfileAndOutpostProcessRedaction(t *testing.T) {
 			protocol.SenderListMessage
 			CallerID protocol.TerminalID `json:"caller_id"`
 		}{
-			SenderListMessage: protocol.SenderListMessage{Cmd: protocol.CmdSenderList, ProfileID: protocol.Ptr(homeID)},
+			SenderListMessage: protocol.SenderListMessage{Cmd: protocol.CmdSenderList, ProfileID: protocol.Ptr(protocol.ProfileRef(homeID))},
 			CallerID:          serverCallerB,
 		})
 		if crossSenderList.Ok {
@@ -1816,7 +1816,7 @@ func TestR2RegressionCallerProfileAndOutpostProcessRedaction(t *testing.T) {
 			protocol.ModelCostsMessage
 			CallerID protocol.TerminalID `json:"caller_id"`
 		}{
-			ModelCostsMessage: protocol.ModelCostsMessage{Cmd: protocol.CmdModelCosts, Days: 7, ProfileID: protocol.Ptr(homeID)},
+			ModelCostsMessage: protocol.ModelCostsMessage{Cmd: protocol.CmdModelCosts, Days: 7, ProfileID: protocol.Ptr(protocol.ProfileRef(homeID))},
 			CallerID:          serverCallerB,
 		})
 		if crossModelCosts.Ok {
@@ -2114,7 +2114,7 @@ func TestARequestAboutAnotherProfilesVentOrUsageIsRefusedInItsOwnResult(t *testi
 	counted := testworld.Request(side, protocol.RecordCommandUsageMessage{Cmd: protocol.CmdRecordCommandUsage, RequestID: "count", CommandID: "a.b", ProfileID: home},
 		protocol.EventRecordCommandUsageResult, func(r protocol.RecordCommandUsageResultMessage) bool { return r.RequestID == "count" })
 	refused("counting a command", counted.Success, counted.Error)
-	costs := testworld.Request(side, protocol.ModelCostsMessage{Cmd: protocol.CmdModelCosts, RequestID: protocol.Ptr("costs"), Days: 7, ProfileID: protocol.Ptr(home)},
+	costs := testworld.Request(side, protocol.ModelCostsMessage{Cmd: protocol.CmdModelCosts, RequestID: protocol.Ptr("costs"), Days: 7, ProfileID: protocol.Ptr(protocol.ProfileRef(home))},
 		protocol.EventModelCostsResult, func(r protocol.WebSocketEvent) bool { return protocol.Deref(r.RequestID) == "costs" })
 	refused("reading model costs", protocol.Deref(costs.Success), costs.Error)
 }

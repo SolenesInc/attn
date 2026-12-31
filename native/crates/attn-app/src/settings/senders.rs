@@ -62,7 +62,7 @@ fn revoke(state: &mut State, id: &str, tx: &mut Tx) {
     state.ask(
         |request_id| SenderUnpairMessage {
             sender,
-            profile_id,
+            profile_id: profile_id.map(attn_protocol::ProfileRef::new),
             request_id: Some(request_id),
             ..SenderUnpairMessage::new()
         },
@@ -92,7 +92,7 @@ fn revoke_all(state: &mut State, tx: &mut Tx) {
         |request_id| SenderUnpairMessage {
             sender: String::new(),
             all: Some(true),
-            profile_id,
+            profile_id: profile_id.map(attn_protocol::ProfileRef::new),
             request_id: Some(request_id),
             ..SenderUnpairMessage::new()
         },

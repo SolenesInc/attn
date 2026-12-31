@@ -1,14 +1,18 @@
+use attn_protocol::ProfileRef;
 use attn_rt::CancelCtx;
 use attn_rt::receive::{Scope, within_profile};
 use attn_rt::socket::Conn;
 
 use crate::prelude::*;
+use attnd_base::daemon::command_scope::profile_asked;
 use attnd_state::daemon::Daemon;
 
 /// For a command that may name a profile: only the caller's own.
-pub fn of_client_profile<M: Sync + 'static>(named: fn(&M) -> Option<&str>) -> Scope<Daemon, M> {
+pub fn of_client_profile<M: Sync + 'static>(
+    named: fn(&M) -> &Option<ProfileRef>,
+) -> Scope<Daemon, M> {
     within_profile(move |d: &Daemon, profile, m: &M| {
-        Box::pin(d.require_client_profile(profile, named(m).unwrap_or_default()))
+        Box::pin(d.require_client_profile(profile, profile_asked(named(m))))
     })
 }
 

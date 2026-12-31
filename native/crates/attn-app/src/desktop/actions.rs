@@ -179,7 +179,7 @@ fn put_home_back(state: &mut State, profile: &str, tx: &mut Tx) {
     state.act(
         |request_id| DesktopResetHomeMessage {
             request_id,
-            profile_id,
+            profile_id: attn_protocol::ProfileRef::new(profile_id),
             ..DesktopResetHomeMessage::new()
         },
         Refused::Bare,
@@ -199,7 +199,7 @@ fn set_order(
     state.act(
         |request_id| DesktopSetOrderMessage {
             request_id,
-            profile_id,
+            profile_id: attn_protocol::ProfileRef::new(profile_id),
             desktop_ids,
             ..DesktopSetOrderMessage::new()
         },
@@ -308,7 +308,7 @@ fn set_current(state: &mut State, desktop: &str, refused: Refused, tx: &mut Tx) 
     state.ask(
         |request_id| DesktopSetCurrentMessage {
             request_id,
-            profile_id,
+            profile_id: attn_protocol::ProfileRef::new(profile_id),
             desktop_id,
             ..DesktopSetCurrentMessage::new()
         },
@@ -367,7 +367,7 @@ fn select_slot(state: &mut State, slot: u32, tx: &mut Tx) {
             state.act(
                 |request_id| DesktopCreateMessage {
                     request_id,
-                    profile_id,
+                    profile_id: attn_protocol::ProfileRef::new(profile_id),
                     shortcut_slot: Some(slot as i64),
                     ..DesktopCreateMessage::new()
                 },

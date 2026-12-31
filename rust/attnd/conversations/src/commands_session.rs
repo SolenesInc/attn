@@ -10,8 +10,8 @@ use attn_foundation::command::{
     SessionSnoozeArgs, SessionUnsnoozeArgs, Then, refuse, usage,
 };
 use attn_protocol::{
-    SessionID, SessionLedgerEntry, SessionListMessage, SessionListResult, SessionReopenAction,
-    SessionShowResult, SessionSnoozeOutcome, SessionSnoozeResult, session_id,
+    ProfileRef, SessionID, SessionLedgerEntry, SessionListMessage, SessionListResult,
+    SessionReopenAction, SessionShowResult, SessionSnoozeOutcome, SessionSnoozeResult, session_id,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::{quote, rfc3339, rfc3339_nano};
@@ -127,7 +127,9 @@ impl Daemon {
             if let Some((name, _)) = given.iter().find(|(_, on)| *on) {
                 return Err(usage(format!("{{tree}} supports only {{profile}}; omit {{{name}}} to see complete live delegation chains")).into());
             }
-            let tree = self.session_tree(&caller, args.profile.trim()).await;
+            let tree = self
+                .session_tree(&caller, &ProfileRef::new(args.profile))
+                .await;
             return Then::answer(&tree?);
         }
         if args.closed && args.all {
@@ -136,9 +138,9 @@ impl Daemon {
         if let Some(limit) = args.limit.filter(|limit| *limit < 0) {
             return Err(usage(format!("{{limit}} {limit} is not a number of rows")).into());
         }
-        let asked = args.profile.trim();
+        let asked = ProfileRef::new(&args.profile);
         let profile = match self
-            .resolve_ledger_profile(&caller.profile, asked, false)
+            .resolve_ledger_profile(&caller.profile, &asked, false)
             .await
             .map_err(LedgerRefusal::into_handler_error)?
         {
@@ -160,7 +162,7 @@ impl Daemon {
             all: args.all.then_some(true),
             limit: args.limit.filter(|limit| *limit > 0),
             before: wanted(&before),
-            profile_id: wanted(&profile),
+            profile_id: wanted(&profile).map(ProfileRef::new),
             repository: wanted(&args.repository),
             reopen: args.reopen.then_some(true),
             since,

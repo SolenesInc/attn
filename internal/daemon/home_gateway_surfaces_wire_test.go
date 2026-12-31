@@ -100,7 +100,7 @@ func (s surfaceWorld) script(session string) *surfaceScript {
 		s.t.Fatalf("dial socket: %v", err)
 	}
 	s.t.Cleanup(func() { _ = conn.Close() })
-	start := protocol.SurfaceStreamMessage{Cmd: protocol.CmdSurfaceStream, ProfileID: protocol.Ptr(s.app.SelectedProfile()), Title: protocol.Ptr("Live")}
+	start := protocol.SurfaceStreamMessage{Cmd: protocol.CmdSurfaceStream, ProfileID: protocol.Ptr(protocol.ProfileRef(s.app.SelectedProfile())), Title: protocol.Ptr("Live")}
 	if session != "" {
 		start.SessionID = protocol.Ptr(protocol.SessionID(session))
 	}

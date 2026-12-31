@@ -10,6 +10,7 @@ const MODULE_API_NEWEST = 3;
 
 scalar SessionID extends string;
 scalar TerminalID extends string;
+scalar ProfileRef extends string;
 scalar SavedPath extends string;
 // session:<id> or member:<key>.
 scalar PartyRef extends string;
@@ -960,7 +961,7 @@ model SessionListMessage {
   // Filters combine with AND and apply before paging, so a page is the newest
   // rows that match, not the newest rows filtered. profile_id matches the
   // profile a row belongs to, deleted profiles included.
-  profile_id?: string;
+  profile_id?: ProfileRef;
   repository?: string;
   // Half-open over the row's instant, the close for a closed row and the last
   // sighting for a live one: since inclusive, until exclusive, RFC3339.
@@ -1132,7 +1133,7 @@ model HomeUpdateNoticeMessage {
 model UpdateRequestMessage {
   cmd: "update_request";
   caller_session_id?: string;
-  profile_id?: string;
+  profile_id?: ProfileRef;
   reason?: string;
 }
 
@@ -1266,7 +1267,7 @@ model QuickCaptureListResult {
 }
 @extension("x-on", #{ home: true })
 model QuickCaptureSendMessage {
-  profile_id?: string;
+  profile_id?: ProfileRef;
   cmd: "quick_capture_send";
   // Required on the command socket: the token of a paired sender.
   sender_token?: string;
@@ -1280,14 +1281,14 @@ model QuickCaptureSendMessage {
 }
 @extension("x-on", #{ home: true })
 model QuickCaptureGetMessage {
-  profile_id?: string;
+  profile_id?: ProfileRef;
   cmd: "quick_capture_get";
   request_id?: string;
   capture_id: string;
 }
 @extension("x-on", #{ home: true })
 model QuickCaptureListMessage {
-  profile_id?: string;
+  profile_id?: ProfileRef;
   cmd: "quick_capture_list";
   request_id?: string;
   limit: safeint;
@@ -1309,7 +1310,7 @@ model AttachmentOwner {
 }
 @extension("x-on", #{ home: true })
 model AttachmentPutMessage {
-  profile_id?: string;
+  profile_id?: ProfileRef;
   cmd: "attachment_put";
   // Required on the command socket: the token of a paired sender.
   sender_token?: string;
@@ -1326,14 +1327,14 @@ model AttachmentPutMessage {
 @extension("x-on", #{ home: true })
 model AttachmentGetMessage {
   source_session_id?: SessionID;
-  profile_id?: string;
+  profile_id?: ProfileRef;
   cmd: "attachment_get";
   attachment_id: string;
   offset: safeint;
 }
 @extension("x-on", #{ home: true })
 model AttachmentDiscardMessage {
-  profile_id?: string;
+  profile_id?: ProfileRef;
   cmd: "attachment_discard";
   // Required on the command socket: the token of a paired sender.
   sender_token?: string;
@@ -1801,7 +1802,7 @@ model DelegateCheckout {
 
 @extension("x-on", #{ home: true })
 model DelegateMessage {
-  profile_id?: string;
+  profile_id?: ProfileRef;
   cmd: "delegate";
   request_id: string; // Stable caller-supplied idempotency key for one logical delegation
   source_session_id?: SessionID;
@@ -1838,7 +1839,7 @@ model SeedHandoverRequest {
 
 @extension("x-on", #{ home: true })
 model DelegateStatusMessage {
-  profile_id?: string;
+  profile_id?: ProfileRef;
   source_session_id?: SessionID;
   cmd: "delegate_status";
   id: string; // Request id or daemon-issued operation id
@@ -2675,7 +2676,7 @@ model DeleteWorktreeMessage {
   save_changes?: string;
   // Close the asking profile's sessions working in it first. Without it, a worktree they work in is refused as in_use. A session of another profile keeps it as kept either way.
   close_sessions?: boolean;
-  profile?: string; // The profile asking; the caller's session decides when it has one
+  profile?: ProfileRef; // The profile asking; the caller's session decides when it has one
   by?: ActorRef; // Who deletes it, on the way to its machine. The daemon sets it.
   request_id?: string;
 }
@@ -2758,7 +2759,7 @@ model WorktreeListMessage {
   cmd: "worktree_list";
   main_repo?: string;
   limit?: int32;
-  profile?: string; // The profile asking, which sees the recovery of the saved worktrees it worked in
+  profile?: ProfileRef; // The profile asking, which sees the recovery of the saved worktrees it worked in
   machine?: string; // The machine whose worktrees this lists, by id; absent lists those where the request arrives
   request_id?: string; // set by the WS frontend to correlate the result event
 }
@@ -2784,7 +2785,7 @@ model WorktreeKeepMessage {
   path: string;
   keep: boolean;
   machine?: string; // The machine that has the worktree, by id; absent is where the request arrives
-  profile?: string; // The profile asking, which the home names for the machine that has the worktree
+  profile?: ProfileRef; // The profile asking, which the home names for the machine that has the worktree
   request_id?: string; // set by the WS frontend to correlate the result event
 }
 
@@ -2862,7 +2863,7 @@ model WorktreeRestoreMessage {
   cmd: "worktree_restore";
   path: string;
   generation?: string; // The save to restore when several name the path
-  profile?: string; // The profile asking; the caller's session decides when it has one
+  profile?: ProfileRef; // The profile asking; the caller's session decides when it has one
   request_id?: string;
 }
 
@@ -2875,7 +2876,7 @@ model WorktreeDiscardMessage {
   path: string;
   generation?: string; // The save to discard when several name the path
   confirm?: string; // The token of the loss the person approved
-  profile?: string; // The profile asking; the caller's session decides when it has one
+  profile?: ProfileRef; // The profile asking; the caller's session decides when it has one
   request_id?: string;
 }
 
@@ -2913,7 +2914,7 @@ model GetSettingsMessage {
   cmd: "get_settings";
   request_id?: string;
   source_session_id?: SessionID;
-  profile_id?: string;
+  profile_id?: ProfileRef;
   key?: string;
   all?: boolean;
   machine?: string; // The machine whose own settings this reads, by id, answered with settings_read_result; absent reads where the request arrives
@@ -2923,7 +2924,7 @@ model GetSettingsMessage {
 model SetSettingMessage {
   cmd: "set_setting";
   source_session_id?: SessionID;
-  profile_id?: string;
+  profile_id?: ProfileRef;
   request_id?: string;
   key: string;
   value: string;
@@ -3455,7 +3456,7 @@ model AutomationApplyMessage {
   request_id?: string;
   // Socket requests use the caller session, an explicit profile, or the sole
   // live profile. WebSocket requests use the selected profile.
-  profile_id?: string;
+  profile_id?: ProfileRef;
   expected_id?: safeint;
   expected_revision?: int32;
   launch_desktop_name?: string;
@@ -3463,7 +3464,7 @@ model AutomationApplyMessage {
   source_session_id?: SessionID; // The calling agent; scopes the request to its profile.
 }
 @extension("x-on", #{ home: true })
-model AutomationRunMessage { cmd: "automation_run"; definition_id: safeint; request_id: string; input_json?: string; pr_url?: string; profile_id?: string; source_session_id?: SessionID; }
+model AutomationRunMessage { cmd: "automation_run"; definition_id: safeint; request_id: string; input_json?: string; pr_url?: string; profile_id?: ProfileRef; source_session_id?: SessionID; }
 
 // Dual-surface (unix-socket `attn automation validate` + WS "Validate"
 // button): runs exactly the checks automation_apply runs before persisting
@@ -3496,7 +3497,7 @@ model AutomationDeleteMessage {
   cmd: "automation_delete";
   definition_id: safeint;
   request_id?: string;
-  profile_id?: string;
+  profile_id?: ProfileRef;
   source_session_id?: SessionID; // The calling agent; scopes the request to its profile.
 }
 
@@ -3508,7 +3509,7 @@ model AutomationCleanupMessage {
   cmd: "automation_cleanup";
   definition_id: safeint;
   request_id?: string;
-  profile_id?: string;
+  profile_id?: ProfileRef;
   source_session_id?: SessionID; // The calling agent; scopes the request to its profile.
 }
 
@@ -3521,7 +3522,7 @@ model AutomationCleanupMessage {
 model AutomationDefinitionsGetMessage {
   cmd: "automation_definitions_get";
   request_id?: string;
-  profile_id?: string;
+  profile_id?: ProfileRef;
   source_session_id?: SessionID; // The calling agent; scopes the request to its profile.
 }
 
@@ -3536,7 +3537,7 @@ model AutomationDefinitionGetMessage {
   cmd: "automation_definition_get";
   definition_id: safeint;
   request_id?: string;
-  profile_id?: string;
+  profile_id?: ProfileRef;
   source_session_id?: SessionID; // The calling agent; scopes the request to its profile.
 }
 @extension("x-on", #{ home: true })
@@ -3544,7 +3545,7 @@ model AutomationRunsGetMessage {
   cmd: "automation_runs_get";
   definition_id: safeint;
   request_id?: string;
-  profile_id?: string;
+  profile_id?: ProfileRef;
   source_session_id?: SessionID; // The calling agent; scopes the request to its profile.
 }
 // Ends the command that the automation runs now.
@@ -3553,7 +3554,7 @@ model AutomationRunStopMessage {
   cmd: "automation_run_stop";
   definition_id: safeint;
   request_id?: string;
-  profile_id?: string;
+  profile_id?: ProfileRef;
   source_session_id?: SessionID; // The calling agent; scopes the request to its profile.
 }
 @extension("x-on", #{ home: true })
@@ -3562,7 +3563,7 @@ model AutomationOutputGetMessage {
   definition_id: safeint;
   run_id: string;
   request_id?: string;
-  profile_id?: string;
+  profile_id?: ProfileRef;
   source_session_id?: SessionID; // The calling agent; scopes the request to its profile.
 }
 @extension("x-on", #{ home: true })
@@ -3571,7 +3572,7 @@ model AutomationSetEnabledMessage {
   definition_id: safeint;
   enabled: boolean;
   request_id?: string;
-  profile_id?: string;
+  profile_id?: ProfileRef;
   source_session_id?: SessionID; // The calling agent; scopes the request to its profile.
 }
 
@@ -4005,7 +4006,7 @@ model OpenMarkdownResultMessage {
 
 @extension("x-on", #{ home: true })
 model OpenSeedMessage {
-  "profile_id"?: string;
+  "profile_id"?: ProfileRef;
   cmd: "open_seed";
   seed_id: string;
   session_id?: SessionID;
@@ -4397,7 +4398,7 @@ model ProfileSelectMessage {
 model DesktopCreateMessage {
   cmd: "desktop_create";
   request_id: string;
-  profile_id: string;
+  profile_id: ProfileRef;
   name?: string;
   // Absent, the desktop takes the lowest free slot of 1-9, or none when all are held.
   shortcut_slot?: int32;
@@ -4430,7 +4431,7 @@ model DesktopReorderMessage {
 model DesktopSetOrderMessage {
   cmd: "desktop_set_order";
   request_id: string;
-  profile_id: string;
+  profile_id: ProfileRef;
   desktop_ids: string[];
 }
 
@@ -4439,14 +4440,14 @@ model DesktopSetOrderMessage {
 model DesktopResetHomeMessage {
   cmd: "desktop_reset_home";
   request_id: string;
-  profile_id: string;
+  profile_id: ProfileRef;
 }
 
 // Selection: last writer wins, no revision.
 model DesktopSetCurrentMessage {
   cmd: "desktop_set_current";
   request_id: string;
-  profile_id: string;
+  profile_id: ProfileRef;
   desktop_id: string;
 }
 
@@ -5439,7 +5440,7 @@ model ModuleRunTile {
 @extension("x-on", #{ home: true })
 model RunModuleCommandMessage {
   cmd: "run_module_command";
-  profile_id: string;
+  profile_id: ProfileRef;
   module: string;
   command: string;
   args?: Record<unknown>;
@@ -5453,7 +5454,7 @@ model RunModuleCommandMessage {
 @extension("x-on", #{ home: true })
 model ChangeModuleDataMessage {
   cmd: "change_module_data";
-  profile_id: string;
+  profile_id: ProfileRef;
   module: string;
   path: string[];
   value?: unknown;
@@ -5682,7 +5683,7 @@ model SurfaceActionResultEvent {
 @extension("x-on", #{ home: true })
 model SurfaceStreamMessage {
   cmd: "surface_stream";
-  profile_id?: string;
+  profile_id?: ProfileRef;
   session_id?: SessionID;
   surface?: string;
   title?: string;
@@ -6617,7 +6618,7 @@ model LaunchDesktopGetMessage {
 }
 @extension("x-on", #{ home: true })
 model LaunchDesktopSetMessage {
-  profile_id?: string;
+  profile_id?: ProfileRef;
   source_session_id?: SessionID;
   desktop_ref?: string;
   cmd: "launch_desktop_set";
@@ -8011,7 +8012,7 @@ model CodexStatusMessage {
   caller_session_id?: SessionID;
   // A profile name or id, read only without caller_session_id: a caller's own
   // profile always wins. Without either, the only profile.
-  profile?: string;
+  profile?: ProfileRef;
   refresh?: boolean;
 }
 
@@ -8027,7 +8028,7 @@ model CodexMachinesMessage {
   cmd: "codex_machines";
   action: CodexMachineAction;
   caller_session_id?: SessionID;
-  profile?: string;
+  profile?: ProfileRef;
   machine?: string;
   all?: boolean;
 }
@@ -9662,7 +9663,7 @@ model SeedCheckDefinition {
 // seed, and never blocks a lifecycle move.
 @extension("x-on", #{ home: true })
 model SeedCheckMessage {
-  "profile_id"?: string;
+  "profile_id"?: ProfileRef;
 
   "cmd": "seed_check";
   "source_session_id"?: SessionID;
@@ -9878,7 +9879,7 @@ model SeedClosedCount {
 // other than a live tender is typed into the tender as user input.
 @extension("x-on", #{ home: true })
 model SeedAuthorizationMessage {
-  "profile_id"?: string;
+  "profile_id"?: ProfileRef;
   "source_session_id"?: SessionID;
   "cmd": "seed_authorization";
   // Set by a WebSocket caller, which correlates the answer by request_id.
@@ -9924,7 +9925,7 @@ model SeedRollbackResult extends SeedEditResult {
 // pushes carry the live seed for immediate body/tender updates; clients also
 // re-read this model for the ledger and bounded-snapshot fallback.
 model SeedDocumentGetMessage {
-  "profile_id"?: string;
+  "profile_id"?: ProfileRef;
   "source_session_id"?: SessionID;
 
   "cmd": "seed_document_get";
@@ -9976,7 +9977,7 @@ model SeedFile {
 // never a caller's cwd, decides which file is mutated.
 @extension("x-on", #{ home: true })
 model SeedFileTransferMessage {
-  "profile_id"?: string;
+  "profile_id"?: ProfileRef;
 
   "cmd": "seed_file_transfer";
   "request_id"?: string;
@@ -10096,7 +10097,7 @@ model SeedReadyResult {
 // actually in, and refuses by name — the seed, its state, and the way out.
 @extension("x-on", #{ home: true })
 model SeedTransitionMessage {
-  "profile_id"?: string;
+  "profile_id"?: ProfileRef;
 
   "cmd": "seed_transition";
   "source_session_id"?: SessionID;
@@ -10226,7 +10227,7 @@ model RunCommandMessage {
   @extension("goJSONSchema", #{ type: "json.RawMessage", imports: #["encoding/json"], nillable: true })
   args?: { ...Record<unknown> };
   session_id?: SessionID;
-  profile_id?: string;
+  profile_id?: ProfileRef;
   // The CLI's working directory, where the command's relative paths resolve.
   // Without it they resolve against the folder the caller's session started
   // in.
@@ -10250,7 +10251,7 @@ model CommandRefusal {
 
 @extension("x-on", #{ home: true })
 model SeedNoteMessage {
-  "profile_id"?: string;
+  "profile_id"?: ProfileRef;
 
   "cmd": "seed_note";
   "source_session_id"?: SessionID;
@@ -10338,7 +10339,7 @@ model SeedResumeResultMessage {
 // replacement for the seed body or log.
 @extension("x-on", #{ home: true })
 model SeedSendToChiefMessage {
-  "profile_id"?: string;
+  "profile_id"?: ProfileRef;
 
   "cmd": "seed_send_to_chief";
   "request_id"?: string;
@@ -10440,7 +10441,7 @@ model GardenBedDeleteResultMessage {
 
 // Assign a root seed or plot to a curated bed, or clear its bed (empty bed_id).
 model SeedBedSetMessage {
-  "profile_id"?: string;
+  "profile_id"?: ProfileRef;
   "cmd": "seed_bed_set";
   "request_id": string;
   "seed_id": string;
@@ -11270,7 +11271,7 @@ model CrewCharterGetMessage {
   // The profile the request is asked from: the calling session's profile,
   // else this profile, else the connection's selected profile over WebSocket.
   // Member names resolve only inside it.
-  profile_id?: string;
+  profile_id?: ProfileRef;
   source_session_id?: SessionID;
   member: string;
   request_id?: string;
@@ -11296,7 +11297,7 @@ model CrewCharterSetMessage {
   // The profile the request is asked from: the calling session's profile,
   // else this profile, else the connection's selected profile over WebSocket.
   // Member names resolve only inside it.
-  profile_id?: string;
+  profile_id?: ProfileRef;
   source_session_id?: SessionID;
   member: string;
   content: string;
@@ -11338,7 +11339,7 @@ model CrewHandoffsGetMessage {
   // The profile the request is asked from: the calling session's profile,
   // else this profile, else the connection's selected profile over WebSocket.
   // Member names resolve only inside it.
-  profile_id?: string;
+  profile_id?: ProfileRef;
   source_session_id?: SessionID;
   member: string;
   request_id?: string;
@@ -11364,7 +11365,7 @@ model CrewHandoffGetMessage {
   // The profile the request is asked from: the calling session's profile,
   // else this profile, else the connection's selected profile over WebSocket.
   // Member names resolve only inside it.
-  profile_id?: string;
+  profile_id?: ProfileRef;
   source_session_id?: SessionID;
   member: string;
   filename: string;
@@ -11399,7 +11400,7 @@ model CrewStartMessage {
   request_id?: string; // set by the WS frontend to correlate the result event
   // The profile the start is asked from. Absent over WebSocket means the
   // connection's selected profile. A member of another profile is refused.
-  profile_id?: string;
+  profile_id?: ProfileRef;
   // The calling session, for a start asked by an agent; its profile applies as
   // profile_id does.
   source_session_id?: SessionID;
@@ -11451,7 +11452,7 @@ model CrewRenameMessage {
   member: string;
   name: string;
   request_id?: string;
-  profile_id?: string;
+  profile_id?: ProfileRef;
   source_session_id?: SessionID;
 }
 
@@ -11513,7 +11514,7 @@ model CrewCloseMessage {
   // The profile the request is asked from: the calling session's profile,
   // else this profile, else the connection's selected profile over WebSocket.
   // Member names resolve only inside it.
-  profile_id?: string;
+  profile_id?: ProfileRef;
   source_session_id?: SessionID;
   member: string;
   request_id?: string; // set by the WS frontend to correlate the result event
@@ -11558,7 +11559,7 @@ model CrewApplyMessage {
   // The profile the request is asked from: the calling session's profile,
   // else this profile, else the connection's selected profile over WebSocket.
   // Member names resolve only inside it.
-  profile_id?: string;
+  profile_id?: ProfileRef;
   source_session_id?: SessionID;
   member: string;
   request_id?: string; // set by the WS frontend to correlate the result event
@@ -11613,7 +11614,7 @@ model CrewSetMessage {
   // The profile the request is asked from: the calling session's profile,
   // else this profile, else the connection's selected profile over WebSocket.
   // Member names resolve only inside it.
-  profile_id?: string;
+  profile_id?: ProfileRef;
   source_session_id?: SessionID;
   member: string;
   cwd?: string;
@@ -13068,7 +13069,7 @@ model SenderPairMessage {
 @extension("x-on", #{ home: true })
 model SenderListMessage {
   cmd: "sender_list";
-  profile_id?: string;
+  profile_id?: ProfileRef;
   kind?: ClientKind;
 }
 
@@ -13079,7 +13080,7 @@ model SenderUnpairMessage {
   cmd: "sender_unpair";
   request_id?: string;
   sender: string;
-  profile_id?: string;
+  profile_id?: ProfileRef;
   kind?: ClientKind;
   all?: boolean;
 }
@@ -13133,7 +13134,7 @@ model SenderModelCallResult {
 // ModelCallLogNewest calls.
 model ModelCallLogMessage {
   cmd: "model_call_log";
-  profile_id?: string;
+  profile_id?: ProfileRef;
   sender?: string;
   task?: string;
   window_ms?: safeint;
@@ -13226,7 +13227,7 @@ model NoticeRunReportMessage {
 @extension("x-on", #{ home: true })
 model ModelCostsMessage {
   cmd: "model_costs";
-  profile_id?: string;
+  profile_id?: ProfileRef;
   days: int32;
   request_id?: string;
 }

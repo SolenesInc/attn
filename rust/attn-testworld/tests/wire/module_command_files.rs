@@ -656,7 +656,7 @@ fn commands_resolve_files_and_folders_enforce_where_and_stamp_program_outputs() 
         &RunModuleCommandMessage {
             command: "compare".into(),
             module: "takes".into(),
-            profile_id: profile_id.clone(),
+            profile_id: attn_protocol::ProfileRef::new(&profile_id),
             request_id: Some(offline_req.clone()),
             run_id: Uuid::new_v4().to_string(),
             args: Some(

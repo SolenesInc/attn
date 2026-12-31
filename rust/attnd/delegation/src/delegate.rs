@@ -16,8 +16,8 @@ use attn_harness::harness::{Kind, Request};
 use attn_protocol::{
     AgentCatalogMessage, AgentCatalogResult, CreateWorktreeFromBranchMessage,
     CreateWorktreeMessage, DelegateAssignmentKind, DelegateResult, DelegateWorktreeRequest,
-    DelegationWorktreeOwner, HarnessModel, ProfileErrorCode, Session, SessionID, SessionPlacement,
-    SpawnSessionMessage, WorktreeCreation,
+    DelegationWorktreeOwner, HarnessModel, ProfileErrorCode, ProfileRef, Session, SessionID,
+    SessionPlacement, SpawnSessionMessage, WorktreeCreation,
 };
 use attn_rt::golang::text::{equal_fold, to_lower};
 use attn_rt::golang::{filepath, quote};
@@ -31,6 +31,7 @@ use crate::delegate_request::{DelegationLaunch, said};
 use crate::delegate_seed::Delegate;
 use crate::prelude::*;
 use crate::seed_handover::Handover;
+use attnd_base::delegation::delegation_operation::accepted_profile;
 use attnd_base::pausepoints;
 use attnd_base::sessions::launch_model::LaunchTarget;
 use attnd_base::sessions::session_profile::LaunchPlacement;
@@ -314,7 +315,7 @@ impl Daemon {
     pub async fn delegation_models(
         self: &Arc<Self>,
         host: &str,
-        profile: Option<&String>,
+        profile: Option<&str>,
         (agent, kind): (&str, Kind),
         refresh: Option<bool>,
     ) -> Result<Vec<HarnessModel>, HandlerError> {
@@ -322,7 +323,7 @@ impl Daemon {
             host: host.into(),
             models_for: Some(agent.into()),
             models_kind: Some(kind.to_wire()),
-            profile_id: profile.cloned(),
+            profile_id: profile.map(Into::into),
             refresh_models: refresh,
             ..AgentCatalogMessage::default()
         };
@@ -348,7 +349,7 @@ impl Daemon {
         if model.is_empty() {
             return "";
         }
-        let profile = launch.request.profile_id.as_ref();
+        let profile = Some(accepted_profile(&launch.request)).filter(|id| !id.is_empty());
         let models = self.delegation_models(launch.host(), profile, (agent, kind), None);
         let models = models.await.unwrap_or_default();
         let takes_it = models.iter().any(|offered| {
@@ -676,7 +677,7 @@ impl Daemon {
                 .into()),
             };
         };
-        let accepted = launch.request.profile_id.as_deref().unwrap_or_default();
+        let accepted = accepted_profile(&launch.request);
         if !accepted.is_empty() && source.profile_id != accepted {
             let owner = self.store.get_profile(accepted).await?.name;
             let actual = self.store.get_profile(&source.profile_id).await?.name;
@@ -727,12 +728,13 @@ impl Daemon {
         let model = match recorded.filter(|model| !model.is_unknown()) {
             Some(recorded) => recorded,
             None => {
-                let profile = request.profile_id.clone();
+                let accepted = accepted_profile(request);
                 let target = LaunchTarget {
                     host: launch.host().into(),
-                    profile: profile
-                        .or_else(|| caller.map(|caller| caller.profile_id.clone()))
-                        .unwrap_or_default(),
+                    profile: match caller {
+                        Some(caller) if accepted.is_empty() => caller.profile_id.clone(),
+                        _ => accepted.into(),
+                    },
                     harness: agent.clone(),
                     kind,
                 };
@@ -940,7 +942,7 @@ impl Daemon {
         let id = &*record.operation.operation_id;
         let session_id = &record.operation.session_id;
         let request = &launch.request;
-        let accepted = request.profile_id.as_deref().unwrap_or_default();
+        let accepted = accepted_profile(request);
         let (profile, placement) = self
             .delegation_destination(source, said(&request.desktop), accepted)
             .await?;
@@ -970,7 +972,7 @@ impl Daemon {
                 .await?;
             let inspection = admission.inspection();
             if !occupants.is_empty() && !request.allow_worktree_reuse.unwrap_or_default() {
-                let profile = request.profile_id.as_deref().unwrap_or_default();
+                let profile = accepted_profile(request);
                 let (root, by) = (
                     &inspection.repo_root,
                     occupants_as_seen_in(profile, &occupants),
@@ -1099,7 +1101,8 @@ impl Daemon {
         let requested = requested.trim();
         let (profile, beside) = match source {
             None => {
-                let profile = self.resolve_garden_profile("", requested, "").await;
+                let requested = ProfileRef::new(requested);
+                let profile = self.resolve_garden_profile("", &requested, "").await;
                 let profile = profile.map_err(|err| {
                     format!("resolve the profile for a delegation without a source session: {err}")
                 })?;

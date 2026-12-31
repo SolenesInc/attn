@@ -27,7 +27,7 @@ func TestCloseDesktopSelectsItsNeighbourAndRefusesTheLast(t *testing.T) {
 		second := createDesktop(app, profile)
 		third := createDesktop(app, profile)
 		id := uuid.NewString()
-		mustProfileRequest(app, protocol.DesktopSetCurrentMessage{Cmd: protocol.CmdDesktopSetCurrent, RequestID: id, ProfileID: profile, DesktopID: second.ID}, id)
+		mustProfileRequest(app, protocol.DesktopSetCurrentMessage{Cmd: protocol.CmdDesktopSetCurrent, RequestID: id, ProfileID: protocol.ProfileRef(profile), DesktopID: second.ID}, id)
 		result := requestCloseDesktop(app, second)
 		if !result.Success || result.Profile.CurrentDesktopID != first.ID {
 			t.Fatalf("close middle: %+v", result)

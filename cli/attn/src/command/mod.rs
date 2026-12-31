@@ -825,7 +825,8 @@ pub fn send(
     message.args = Some(parsed.args.clone().into_iter().collect());
     message.session_id =
         (!parsed.session.is_empty()).then(|| attn_protocol::SessionID::new(&parsed.session));
-    message.profile_id = (!parsed.profile.is_empty()).then(|| parsed.profile.clone());
+    message.profile_id =
+        (!parsed.profile.is_empty()).then(|| attn_protocol::ProfileRef::new(&parsed.profile));
     message.directory = crate::commands::working_directory().ok();
     let git_environment: BTreeMap<String, String> = GIT_REPOSITORY_ENV
         .iter()

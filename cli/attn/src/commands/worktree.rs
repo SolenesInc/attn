@@ -5,7 +5,7 @@ use crate::paths::base;
 use attn::go::flag::{Flag, FlagDefault, FlagSet};
 use attn::go::time::Time;
 use attn_protocol::{
-    DeleteWorktreeMessage, DeleteWorktreeResultMessage, SavedWorktree, Worktree,
+    DeleteWorktreeMessage, DeleteWorktreeResultMessage, ProfileRef, SavedWorktree, Worktree,
     WorktreeDiscardMessage, WorktreeDiscardResult, WorktreeKeepMessage, WorktreeKeepResult,
     WorktreeListMessage, WorktreeListResult, WorktreeRefreshMessage, WorktreeRefreshResult,
     WorktreeRemovalPreview, WorktreeRemovalPreviewMessage, WorktreeRemovalPreviewProgress,
@@ -188,7 +188,7 @@ fn list(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     let mut message = WorktreeListMessage::new();
     message.main_repo = query.repo;
     message.limit = query.limit;
-    message.profile = query.profile;
+    message.profile = query.profile.map(ProfileRef::new);
     super::warn_if_stale(run.paths);
     let reply = client(run)
         .call_field(
@@ -456,7 +456,7 @@ fn delete(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     let path = worktree_path(run, &mut flags, args, usage)?;
     let mut message = DeleteWorktreeMessage::new();
     message.path.clone_from(&path);
-    message.profile = profile_of(&flags);
+    message.profile = profile_of(&flags).map(ProfileRef::new);
     let token = flags.string("save-changes").trim().to_string();
     if !token.is_empty() {
         message.save_changes = Some(token);
@@ -486,7 +486,7 @@ fn delete(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
                 let profile = message
                     .profile
                     .as_ref()
-                    .map_or_default(|named| format!(" --profile {named:?}"));
+                    .map_or_default(|named| format!(" --profile {:?}", named.as_str()));
                 eprintln!(
                     "\nto close them and delete it: attn worktree delete --close-sessions{profile} {path}"
                 );
@@ -534,7 +534,7 @@ fn restore(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     let mut message = WorktreeRestoreMessage::new();
     message.path = worktree_path(run, &mut flags, args, usage)?;
     message.generation = generation_of(&flags);
-    message.profile = profile_of(&flags);
+    message.profile = profile_of(&flags).map(ProfileRef::new);
     super::warn_if_stale(run.paths);
     let reply = client(run)
         .call_command(&message, None)
@@ -573,7 +573,7 @@ fn discard(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     let mut message = WorktreeDiscardMessage::new();
     message.path.clone_from(&path);
     message.generation = generation_of(&flags);
-    message.profile = profile_of(&flags);
+    message.profile = profile_of(&flags).map(ProfileRef::new);
     let token = flags.string("confirm").trim().to_string();
     if !token.is_empty() {
         message.confirm = Some(token);

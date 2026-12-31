@@ -490,7 +490,7 @@ fn open_and_module_open_subject_write_tagged_subjects_and_route_home_and_outpost
         &RunModuleCommandMessage {
             command: "ping".into(),
             module: "browse".into(),
-            profile_id: profile_id.clone(),
+            profile_id: attn_protocol::ProfileRef::new(&profile_id),
             request_id: Some(req_id.clone()),
             run_id: Uuid::new_v4().to_string(),
             tile: Some(ModuleRunTile {
@@ -530,7 +530,7 @@ fn open_and_module_open_subject_write_tagged_subjects_and_route_home_and_outpost
         &RunModuleCommandMessage {
             command: "ping".into(),
             module: "browse".into(),
-            profile_id: profile_id.clone(),
+            profile_id: attn_protocol::ProfileRef::new(&profile_id),
             request_id: Some(offline_req.clone()),
             run_id: Uuid::new_v4().to_string(),
             tile: Some(ModuleRunTile {

@@ -718,7 +718,9 @@ impl ProfileStore {
     async fn delegation_owner(&self, record: &DelegationOperationRecord) -> String {
         let request = gojson::parse::<Delegate>(record.request_json.as_bytes());
         let named = request.ok().and_then(|request| request.0.profile_id);
-        let mut owner = named.map(|id| id.trim().to_string()).unwrap_or_default();
+        let mut owner = named
+            .map(|id| id.as_str().trim().to_string())
+            .unwrap_or_default();
         for session in [
             record.operation.session_id.as_str(),
             record.chief_session_id.as_str(),

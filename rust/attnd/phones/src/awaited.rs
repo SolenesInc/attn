@@ -50,8 +50,9 @@ impl Daemon {
     pub async fn sender_profile(
         &self,
         sender: &PairedSender,
-        requested: &str,
+        requested: &attn_protocol::ProfileRef,
     ) -> Result<String, HandlerError> {
+        let requested = requested.as_str();
         let own = &sender.profile_id;
         if requested.is_empty() || requested == own {
             return Ok(own.clone());

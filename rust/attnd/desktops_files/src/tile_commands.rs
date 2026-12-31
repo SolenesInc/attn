@@ -17,8 +17,8 @@ use attn_modules::modules;
 use attn_modules::modules::{Screen, Source};
 use attn_network::json::Raw;
 use attn_protocol::{
-    BrowserControlRequestMessage, ModuleRunTile, TileCloseResult, TileListResult, TileListing,
-    TileMethod, TilePressResult, TileRequestMessage, TileShotResult, TileShowResult,
+    BrowserControlRequestMessage, ModuleRunTile, ProfileRef, TileCloseResult, TileListResult,
+    TileListing, TileMethod, TilePressResult, TileRequestMessage, TileShotResult, TileShowResult,
 };
 use attn_rt::CancelCtx;
 use attn_store::StoreError;
@@ -161,7 +161,8 @@ impl Daemon {
         if !self.on(&MODULES_ENABLED) {
             return Err(MODULES_ENABLED.refusal().into());
         }
-        let resolved = self.resolve_garden_profile(&caller.session, &caller.profile, "");
+        let named = ProfileRef::new(&caller.profile);
+        let resolved = self.resolve_garden_profile(&caller.session, &named, "");
         Ok(resolved.await?)
     }
 

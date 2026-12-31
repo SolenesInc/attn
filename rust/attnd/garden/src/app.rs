@@ -8,7 +8,7 @@ use attn_protocol::{
     GardenBed, GardenBedDeleteMessage, GardenBedDeleteResultMessage, GardenBedSaveMessage,
     GardenBedSaveResultMessage, GardenPlotGetMessage, GardenPlotReadMessage, GardenSearchMessage,
     GardenSearchResultMessage, GardenSeedsLookupMessage, GardenSeedsLookupResultMessage,
-    GardenSeedsPageMessage, GardenSeedsPageResultMessage, SeedAuthorizationMessage,
+    GardenSeedsPageMessage, GardenSeedsPageResultMessage, ProfileRef, SeedAuthorizationMessage,
     SeedAuthorizationResult, SeedAuthorizationResultMessage, SeedBedSetMessage,
     SeedBedSetResultMessage, SeedCheckMessage, SeedCheckResult, SeedCheckResultMessage,
     SeedDocumentGetMessage, SeedDocumentGetResultMessage, SeedFileTransferMessage,
@@ -44,7 +44,7 @@ pub trait NamesSeed {
     fn session(&self) -> Option<&SessionID>;
     fn request_id(&self) -> &str;
     /// The profile that the message names. None for a message that cannot name one.
-    fn profile(&mut self) -> Option<&mut Option<String>>;
+    fn profile(&mut self) -> Option<&mut Option<ProfileRef>>;
     fn seed(&mut self) -> &mut String;
 }
 
@@ -63,8 +63,8 @@ macro_rules! names_seed {
                 request(self)
             }
 
-            fn profile(&mut self) -> Option<&mut Option<String>> {
-                let profile: fn(&mut $message) -> Option<&mut Option<String>> = $profile;
+            fn profile(&mut self) -> Option<&mut Option<ProfileRef>> {
+                let profile: fn(&mut $message) -> Option<&mut Option<ProfileRef>> = $profile;
                 profile(self)
             }
 
@@ -199,14 +199,14 @@ async fn until_hung_up<T>(
 
 #[methods]
 impl Daemon {
-    /// Puts the profile of the caller and the id of the seed in the message. `selected` is the profile that an app
-    /// shows, or the empty string.
+    /// Puts the profile of the caller and the id of the seed in the message, and answers with that profile. `selected`
+    /// is the profile that an app shows, or the empty string.
     async fn scope_message(
         &self,
         m: &mut impl NamesSeed,
         selected: &str,
         archive: bool,
-    ) -> Result<()> {
+    ) -> Result<String> {
         let asked = Scope {
             session: m.session().map(SessionID::to_string).unwrap_or_default(),
             profile: m
@@ -218,10 +218,10 @@ impl Daemon {
         };
         let scope = self.scope(asked, selected, archive).await?;
         if let Some(named) = m.profile() {
-            *named = Some(scope.profile);
+            *named = Some(ProfileRef::new(&scope.profile));
         }
         *m.seed() = scope.seed;
-        Ok(())
+        Ok(scope.profile)
     }
 
     /// Scopes the message of an app. When that fails, the app has its answer.
@@ -230,9 +230,9 @@ impl Daemon {
         from: &From<Self>,
         mut m: M,
         archive: bool,
-    ) -> Option<M> {
+    ) -> Option<(M, String)> {
         match self.scope_message(&mut m, &from.profile, archive).await {
-            Ok(()) => Some(m),
+            Ok(profile) => Some((m, profile)),
             Err(err) => {
                 self.send_to_client(&from.client, &json!({"event": M::RESULT, "profile_id": from.profile, "request_id": m.request_id(), "success": false, "error": err.to_string()}));
                 None
@@ -246,12 +246,12 @@ impl Daemon {
         self: &Arc<Self>,
         caller: &SocketCaller,
         m: &mut M,
-    ) -> Result<Option<Actor>> {
-        self.scope_message(m, &caller.profile, false).await?;
+    ) -> Result<(Option<Actor>, String)> {
+        let profile = self.scope_message(m, &caller.profile, false).await?;
         let named = m.session().map(|session| session.as_str().trim());
         let named = named.filter(|session| !session.is_empty());
         let session = named.unwrap_or(&caller.session);
-        Ok(self.session_or_owner(session).await)
+        Ok((self.session_or_owner(session).await, profile))
     }
 
     pub async fn seed_transition_from_app(
@@ -271,7 +271,7 @@ impl Daemon {
     }
 
     async fn answer_seed_transition(self: &Arc<Self>, from: From<Self>, m: SeedTransitionMessage) {
-        let Some(m) = self.scoped_for_app(&from, m, false).await else {
+        let Some((m, _)) = self.scoped_for_app(&from, m, false).await else {
             return;
         };
         let (seed, error) = outcome(self.move_for_app(&m, Actor::USER).await);
@@ -286,7 +286,7 @@ impl Daemon {
     }
 
     pub async fn seed_note_from_app(self: Arc<Self>, from: From<Self>, m: SeedNoteMessage) {
-        let Some(m) = self.scoped_for_app(&from, m, false).await else {
+        let Some((m, _)) = self.scoped_for_app(&from, m, false).await else {
             return;
         };
         let asked = NewNote {
@@ -316,11 +316,11 @@ impl Daemon {
     }
 
     pub async fn seed_check_from_app(self: Arc<Self>, from: From<Self>, m: SeedCheckMessage) {
-        let Some(m) = self.scoped_for_app(&from, m, false).await else {
+        let Some((m, profile)) = self.scoped_for_app(&from, m, false).await else {
             return;
         };
         let moved = self
-            .move_check(self.life.ctx(), &m, Some(Actor::USER))
+            .move_check(self.life.ctx(), &m, &profile, Some(Actor::USER))
             .await;
         let (moved, error) = outcome(moved);
         let (seed, check_id) = moved.map(|moved| (moved.seed, moved.check_id)).unzip();
@@ -340,7 +340,7 @@ impl Daemon {
         from: From<Self>,
         m: SeedAuthorizationMessage,
     ) {
-        let Some(m) = self.scoped_for_app(&from, m, false).await else {
+        let Some((m, _)) = self.scoped_for_app(&from, m, false).await else {
             return;
         };
         let (result, error) = outcome(self.seed_authorization(&m, Some(&Actor::USER)).await);
@@ -355,7 +355,7 @@ impl Daemon {
     }
 
     pub async fn seed_document_get(self: Arc<Self>, from: From<Self>, m: SeedDocumentGetMessage) {
-        let Some(m) = self.scoped_for_app(&from, m, true).await else {
+        let Some((m, _)) = self.scoped_for_app(&from, m, true).await else {
             return;
         };
         let (document, error) = outcome(self.seed_document(&m.seed_id, m.notes_limit).await);
@@ -374,7 +374,7 @@ impl Daemon {
         from: From<Self>,
         m: SeedFileTransferMessage,
     ) {
-        let Some(m) = self.scoped_for_app(&from, m, false).await else {
+        let Some((m, _)) = self.scoped_for_app(&from, m, false).await else {
             return;
         };
         let user = Some(&Actor::USER);
@@ -395,7 +395,7 @@ impl Daemon {
         from: From<Self>,
         m: SeedSendToChiefMessage,
     ) {
-        let Some(m) = self.scoped_for_app(&from, m, false).await else {
+        let Some((m, _)) = self.scoped_for_app(&from, m, false).await else {
             return;
         };
         let sent = self.send_seed_to_chief(&m, &from.profile, Some(&Actor::USER));
@@ -536,14 +536,13 @@ impl Daemon {
     }
 
     pub async fn seed_bed_set_from_app(self: Arc<Self>, from: From<Self>, m: SeedBedSetMessage) {
-        let Some(m) = self.scoped_for_app(&from, m, false).await else {
+        let Some((m, profile)) = self.scoped_for_app(&from, m, false).await else {
             return;
         };
-        let profile = m.profile_id.as_deref().unwrap_or_default();
         let bed = m.bed_id.as_deref().map(str::trim);
         let bed = bed.filter(|bed| !bed.is_empty());
         let assigned = self
-            .assign_bed(profile, &m.seed_id, bed, Some(&Actor::USER), "")
+            .assign_bed(&profile, &m.seed_id, bed, Some(&Actor::USER), "")
             .await;
         let (assigned, error) = outcome(assigned);
         let reply = SeedBedSetResultMessage {
@@ -583,8 +582,8 @@ impl Daemon {
         caller: SocketCaller,
         mut m: SeedTransitionMessage,
     ) -> Answer<SeedTransitionResult> {
-        let by = match self.scoped_for_socket(&caller, &mut m).await {
-            Ok(by) => by,
+        let (by, _) = match self.scoped_for_socket(&caller, &mut m).await {
+            Ok(scoped) => scoped,
             Err(err) => return answer(Err(err)),
         };
         answer(self.seed_transition(&m, by).await)
@@ -595,8 +594,8 @@ impl Daemon {
         caller: SocketCaller,
         mut m: SeedNoteMessage,
     ) -> Answer<SeedNoteResult> {
-        let by = match self.scoped_for_socket(&caller, &mut m).await {
-            Ok(by) => by,
+        let (by, _) = match self.scoped_for_socket(&caller, &mut m).await {
+            Ok(scoped) => scoped,
             Err(err) => return answer(Err(err)),
         };
         answer(self.seed_note(&m, by).await)
@@ -610,8 +609,8 @@ impl Daemon {
     ) {
         let (ctx, connected) = caller.ctx.with_cancel();
         let checking = async {
-            let by = self.scoped_for_socket(&caller, &mut m).await?;
-            let moved = self.move_check(&ctx, &m, by).await;
+            let (by, profile) = self.scoped_for_socket(&caller, &mut m).await?;
+            let moved = self.move_check(&ctx, &m, &profile, by).await;
             moved.map_err(failure("check"))
         };
         let checked: Answer<SeedCheckResult> =
@@ -627,7 +626,7 @@ impl Daemon {
     ) {
         let (ctx, connected) = caller.ctx.with_cancel();
         let transferring = async {
-            let by = self.scoped_for_socket(&caller, &mut m).await?;
+            let (by, _) = self.scoped_for_socket(&caller, &mut m).await?;
             let transferred = self.transfer_seed_file(&ctx, &m, by.as_ref()).await;
             transferred.map_err(failure("file"))
         };
@@ -647,12 +646,11 @@ impl Daemon {
         caller: SocketCaller,
         mut m: SeedSendToChiefMessage,
     ) -> Answer<SeedSendToChiefResult> {
-        let by = match self.scoped_for_socket(&caller, &mut m).await {
-            Ok(by) => by,
+        let (by, profile) = match self.scoped_for_socket(&caller, &mut m).await {
+            Ok(scoped) => scoped,
             Err(err) => return answer(Err(err)),
         };
-        let profile = m.profile_id.as_deref().unwrap_or_default();
-        let sent = self.send_seed_to_chief(&m, profile, by.as_ref()).await;
+        let sent = self.send_seed_to_chief(&m, &profile, by.as_ref()).await;
         answer(sent.map_err(failure("send-to-chief")))
     }
 
@@ -661,8 +659,8 @@ impl Daemon {
         caller: SocketCaller,
         mut m: SeedAuthorizationMessage,
     ) -> Answer<SeedAuthorizationResult> {
-        let by = match self.scoped_for_socket(&caller, &mut m).await {
-            Ok(by) => by,
+        let (by, _) = match self.scoped_for_socket(&caller, &mut m).await {
+            Ok(scoped) => scoped,
             Err(err) => return answer(Err(err)),
         };
         let result = self.seed_authorization(&m, by.as_ref()).await;

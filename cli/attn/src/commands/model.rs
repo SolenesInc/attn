@@ -226,7 +226,9 @@ fn log(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
         ));
     }
     let mut message = ModelCallLogMessage::new();
-    message.profile_id = Some(flags.string("profile").trim().to_string());
+    message.profile_id = Some(attn_protocol::ProfileRef::new(
+        flags.string("profile").trim(),
+    ));
     message.sender = Some(flags.string("sender").trim().to_string());
     message.task = Some(flags.string("task").trim().to_string());
     if since > 0 {
@@ -303,7 +305,9 @@ fn costs(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     }
     let mut message = ModelCostsMessage::new();
     message.days = flags.int("days");
-    message.profile_id = Some(flags.string("profile").trim().to_string());
+    message.profile_id = Some(attn_protocol::ProfileRef::new(
+        flags.string("profile").trim(),
+    ));
     let reply = client(run)
         .call(&message)
         .map_err(|error| failed(run, "model costs", &error))?;

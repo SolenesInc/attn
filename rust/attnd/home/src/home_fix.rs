@@ -12,7 +12,7 @@ use attn_garden::garden::{Seed, Verb, closed};
 use attn_protocol::go_values::{CREW_KEY_REF_PREFIX, REFUSAL_WRONG_STATE};
 use attn_protocol::{
     DelegateAssignment, DelegateAssignmentKind, DelegateMessage, HomeFixMessage, HomeFixResult,
-    HomeFixResultMessage, HomePath, SeedNoteMessage, SeedTransitionMessage, SessionID,
+    HomeFixResultMessage, HomePath, ProfileRef, SeedNoteMessage, SeedTransitionMessage, SessionID,
 };
 use attn_rt::CancelCtx;
 use attn_rt::receive::{Beside, From, Recovery, Rules, within_profile};
@@ -70,7 +70,8 @@ pub fn register(f: &mut Features) {
         },
     );
     f.catalog_legacy("home fix", |d, ctx, caller, args: HomeFixArgs| async move {
-        let profile = d.resolve_garden_profile(&caller.session, &caller.profile, "");
+        let named = ProfileRef::new(&caller.profile);
+        let profile = d.resolve_garden_profile(&caller.session, &named, "");
         let request = FixRequest {
             profile: profile.await?.id,
             member: args.crew.trim().into(),
@@ -207,7 +208,7 @@ impl Daemon {
             },
             cwd: home,
             host: Some("home".into()),
-            profile_id: Some(request.profile.clone()),
+            profile_id: Some(ProfileRef::new(&request.profile)),
             fallback: Some(true),
             label: Some("Fix paths".into()),
             source_session_id: request.source(),
@@ -299,7 +300,7 @@ impl Daemon {
             seed_id: seed.into(),
             verb: Verb::Tend.as_str().into(),
             assignee: Some(member.name.clone()),
-            profile_id: Some(request.profile.clone()),
+            profile_id: Some(ProfileRef::new(&request.profile)),
             source_session_id: request.source(),
             ..SeedTransitionMessage::new()
         };
@@ -308,7 +309,7 @@ impl Daemon {
             seed_id: seed.into(),
             body: render_text("home", "fix-assigned", &[("seed_id", seed)]),
             ring: Some(true),
-            profile_id: Some(request.profile.clone()),
+            profile_id: Some(ProfileRef::new(&request.profile)),
             source_session_id: request.source(),
             ..SeedNoteMessage::new()
         };

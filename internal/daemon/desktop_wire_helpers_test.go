@@ -65,7 +65,7 @@ func focusAgent(t *testing.T, w *world, app *testworld.Peer, sessionID string) {
 	t.Helper()
 	desktop, pane := placedPane(t, w, sessionID)
 	switched := testworld.Request(app, protocol.DesktopSetCurrentMessage{
-		Cmd: protocol.CmdDesktopSetCurrent, ProfileID: desktop.ProfileID, DesktopID: desktop.ID, RequestID: "switch-" + sessionID,
+		Cmd: protocol.CmdDesktopSetCurrent, ProfileID: protocol.ProfileRef(desktop.ProfileID), DesktopID: desktop.ID, RequestID: "switch-" + sessionID,
 	}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool { return r.RequestID == "switch-"+sessionID })
 	if !switched.Success {
 		t.Fatalf("switching to the desktop of %s: %s", sessionID, protocol.Deref(switched.Error))

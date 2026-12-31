@@ -117,7 +117,7 @@ impl Client {
         args: Value,
     ) -> T {
         let answer = self.send(&RunCommandMessage {
-            profile_id: Some(profile.into()),
+            profile_id: Some(attn_protocol::ProfileRef::new(profile)),
             command: command.into(),
             args: Some(serde_json::from_value(args).unwrap()),
             ..RunCommandMessage::new()

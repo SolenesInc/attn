@@ -8,7 +8,7 @@ use attn_asks::automation::zone;
 use attn_asks::automation::zone::Zone;
 use attn_foundation::command::{Caller, HandlerError};
 use attn_protocol::{
-    ClosedDispatcher, SeedRow, SeedWaitConditionKind, SeedWaitView, Session, SessionID,
+    ClosedDispatcher, ProfileRef, SeedRow, SeedWaitConditionKind, SeedWaitView, Session, SessionID,
     SessionListResult, SessionTreeProfile, SessionTreeRow, WaitTender, session_id,
 };
 use attn_rt::golang::parse_rfc3339;
@@ -77,7 +77,7 @@ impl Daemon {
     pub(super) async fn session_tree(
         self: &Arc<Self>,
         caller: &Caller,
-        profile: &str,
+        profile: &ProfileRef,
     ) -> Result<SessionListResult, HandlerError> {
         let resolved = match self
             .resolve_ledger_profile(&caller.profile, profile, true)

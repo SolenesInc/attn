@@ -46,6 +46,7 @@ use crate::home_update::{
 };
 use crate::prelude::*;
 use crate::update_outposts::{is_outpost_row, left_behind};
+use attnd_base::daemon::command_scope::profile_asked;
 use attnd_base::daemon::facts::{NOTIFICATION_CREATED, NOTIFICATION_READ, UPDATE_CHANGED};
 use attnd_base::pausepoints;
 use attnd_macros::methods;
@@ -134,7 +135,7 @@ pub fn register(f: &mut Features) {
         },
         within_profile(|d: &Daemon, profile, m: &UpdateRequestMessage| {
             Box::pin(async move {
-                let requested = m.profile_id.as_deref().unwrap_or_default();
+                let requested = profile_asked(&m.profile_id);
                 d.require_client_profile(profile, requested).await?;
                 let session = m.caller_session_id.as_deref().unwrap_or_default();
                 d.require_session_in_profile(profile, session).await

@@ -18,7 +18,7 @@ use attn_protocol::go_values::REFUSAL_NOT_FOUND;
 use attn_protocol::{
     DelegateAssignmentKind, DelegateCheckout, DelegateCheckoutKind, DelegateMessage,
     DelegateResult, DelegateStatusMessage, DelegationOperation, DelegationOperationMessage,
-    DelegationOperationState, DelegationRoute, RepositoryPlacement, SessionID,
+    DelegationOperationState, DelegationRoute, ProfileRef, RepositoryPlacement, SessionID,
 };
 use attn_rt::golang::{filepath, quote};
 use attn_rt::receive::{Denied, From};
@@ -37,8 +37,11 @@ use crate::delegate_request::{
     DelegationLaunch, LEGACY_REQUEST, Reserved, said, unavailable_base, validate_shape,
 };
 use crate::prelude::*;
+use attnd_base::daemon::command_scope::profile_asked;
 use attnd_base::delegation::delegation_failed::{FailedDelegation, KIND};
-use attnd_base::delegation::delegation_operation::{WORKER_CLOSED_SOURCE, WaitEnded, settled};
+use attnd_base::delegation::delegation_operation::{
+    WORKER_CLOSED_SOURCE, WaitEnded, accepted_profile, settled,
+};
 use attnd_base::garden::notes::NewNote;
 use attnd_base::pausepoints;
 use attnd_base::repositories::checkout_machine::checkout_commit;
@@ -238,11 +241,11 @@ impl Daemon {
         validate_shape(&msg)?;
         normalize(&mut msg);
         let source = SessionID::new(said(&msg.source_session_id));
-        let named = msg.profile_id.as_deref().unwrap_or_default();
+        let named = profile_asked(&msg.profile_id);
         let profile = self
             .resolve_garden_profile(source.as_str(), named, "")
             .await?;
-        msg.profile_id = Some(profile.id.clone());
+        msg.profile_id = Some(ProfileRef::new(&profile.id));
         let seed_ref = msg.assignment.seed_id.clone().unwrap_or_default();
         if !seed_ref.is_empty() {
             let seed = self.resolve_seed_ref(&seed_ref, &profile.id).await?;
@@ -836,7 +839,7 @@ impl Daemon {
             operation_id: id.clone(),
             profile_id: request
                 .ok()
-                .and_then(|request| request.profile_id)
+                .map(|request| accepted_profile(&request).into())
                 .unwrap_or_default(),
             exited: matches!(failure, LaunchFailure::Exited(_)),
             closed_by_user: self
@@ -1047,8 +1050,8 @@ impl Daemon {
             return Ok(());
         };
         let request = gojson::parse::<DelegateMessage>(record.request_json.as_bytes());
-        let named = request.ok().and_then(|request| request.profile_id);
-        let mut owner = named.unwrap_or_default().trim().to_string();
+        let named = request.map(|request| accepted_profile(&request).trim().to_string());
+        let mut owner = named.unwrap_or_default();
         if owner.is_empty() {
             let session = &record.operation.session_id;
             owner = self.session_profile_owner(session.as_str()).await;
@@ -1069,7 +1072,7 @@ impl Daemon {
     ) -> Result<DelegationOperation, HandlerError> {
         let id = &*m.id;
         let source = m.source_session_id.as_ref().map_or("", SessionID::as_str);
-        let requested = m.profile_id.as_deref().unwrap_or_default();
+        let requested = profile_asked(&m.profile_id);
         let profile = self
             .resolve_garden_profile(source, requested, selected)
             .await?;
@@ -1086,7 +1089,7 @@ impl Daemon {
             Err(err) => return Err(err.into()),
         };
         let request: DelegateMessage = gojson::parse(record.request_json.as_bytes())?;
-        let owner = request.profile_id.unwrap_or_default();
+        let owner = accepted_profile(&request);
         if !owner.is_empty() && owner != profile.id {
             return Err(no_such_delegation(id));
         }

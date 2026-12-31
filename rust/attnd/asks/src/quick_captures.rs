@@ -7,7 +7,7 @@ use attn_foundation::who::{Address, Party};
 use attn_protocol::go_values::ERROR_CODE_UNAUTHORIZED_CLIENT;
 use attn_protocol::{
     AttachmentDiscardMessage, AttachmentGetMessage, AttachmentPutMessage, AttachmentResult,
-    AttachmentResultMessage, QuickCaptureGetMessage, QuickCaptureListMessage,
+    AttachmentResultMessage, ProfileRef, QuickCaptureGetMessage, QuickCaptureListMessage,
     QuickCaptureListResult, QuickCaptureMailbox, QuickCaptureResult, QuickCaptureResultMessage,
     QuickCaptureSendMessage,
 };
@@ -22,6 +22,7 @@ use serde::Serialize;
 use crate::attachments::require_canonical_uuid;
 use crate::prelude::*;
 use attnd_base::agents::agent_msg::reads_inbox_doorbells;
+use attnd_base::daemon::command_scope::profile_asked;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
@@ -55,15 +56,15 @@ impl std::convert::From<HandlerError> for Refused {
 
 /// What the requests about captures and files have in common.
 pub trait Request {
-    fn profile(&self) -> &str;
+    fn profile(&self) -> &ProfileRef;
     fn request(&self) -> &str;
 }
 
 macro_rules! requests {
     ($($message:ty),*) => {$(
         impl Request for $message {
-            fn profile(&self) -> &str {
-                self.profile_id.as_deref().unwrap_or_default()
+            fn profile(&self) -> &ProfileRef {
+                profile_asked(&self.profile_id)
             }
 
             fn request(&self) -> &str {
@@ -296,9 +297,10 @@ impl Daemon {
         run: impl AsyncFnOnce(&Arc<Daemon>, &str, M) -> Result<R, HandlerError>,
     ) -> Result<R, Refused> {
         let sender = self.require_paired_sender(token).await?;
-        let requested = match m.profile() {
-            "" => &from.profile,
-            requested => requested,
+        let own = ProfileRef::new(from.profile);
+        let requested = match m.profile().is_empty() {
+            true => &own,
+            false => m.profile(),
         };
         let profile = self.sender_profile(&sender, requested).await?;
         Ok(run(self, &profile, m).await?)
@@ -307,10 +309,10 @@ impl Daemon {
     async fn request_profile(
         &self,
         source: &str,
-        requested: &str,
+        requested: &ProfileRef,
         selected: &str,
     ) -> Result<String, HandlerError> {
-        if !selected.is_empty() && !requested.is_empty() && requested != selected {
+        if !selected.is_empty() && !requested.is_empty() && requested.as_str() != selected {
             return Err(format!(
                 "the request names profile {requested}; app selected profile {selected}"
             )
@@ -531,7 +533,7 @@ impl Daemon {
         m: AttachmentGetMessage,
     ) -> Result<AttachmentResult, PartError> {
         let source = m.source_session_id.as_ref().map_or("", |id| id.as_str());
-        let requested = m.profile_id.as_deref().unwrap_or_default();
+        let requested = profile_asked(&m.profile_id);
         let profile = self.request_profile(source, requested, "").await?;
         let download = self.attachment_download(&profile, m).await?;
         Ok(AttachmentResult {

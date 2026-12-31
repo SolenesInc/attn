@@ -14,7 +14,7 @@ use attn_git::{Error, Result, disk};
 use attn_machine::jobs::{CRON_KEY, EnqueueOptions};
 use attn_protocol::{
     Command, CreateWorktreeFromBranchMessage, CreateWorktreeMessage, CreateWorktreeResultMessage,
-    DeleteWorktreeMessage, DeleteWorktreeResultMessage, GitOperationKind, Response,
+    DeleteWorktreeMessage, DeleteWorktreeResultMessage, GitOperationKind, ProfileRef, Response,
     Worktree as WireWorktree, WorktreeCreation, WorktreeRemovalPlan, WorktreeRemovalPrepareMessage,
     WorktreeRemovedMessage,
 };
@@ -35,6 +35,7 @@ use crate::worktree_recovery::unsaved_preview;
 use crate::worktree_registry::{WORKTREE_CREATED, WORKTREE_DELETED};
 use crate::worktree_removed::actor_of;
 use attnd_api::repositories::worktree_recovery::of_client_profile;
+use attnd_base::daemon::command_scope::{profile_asked, profile_named_by_home};
 use attnd_base::daemon::facts::WORKTREE_SESSIONS_REMOVED;
 use attnd_base::plugins::worktree::BeforeCreate;
 use attnd_base::repositories::error_of;
@@ -258,7 +259,7 @@ pub fn register(f: &mut Features) {
     c.app(
         Daemon::answer_delete_worktree,
         Beside,
-        of_client_profile(|m: &DeleteWorktreeMessage| m.profile.as_deref()),
+        of_client_profile(|m: &DeleteWorktreeMessage| &m.profile),
         Recovery::Served,
         Rules {
             refuses: Some(Daemon::refuse_delete_worktree),
@@ -272,7 +273,7 @@ pub fn register(f: &mut Features) {
     );
     c.socket(
         Daemon::serve_delete_worktree,
-        of_client_profile(|m: &DeleteWorktreeMessage| m.profile.as_deref()),
+        of_client_profile(|m: &DeleteWorktreeMessage| &m.profile),
         Recovery::Served,
     );
     c.machine(
@@ -455,8 +456,8 @@ impl Daemon {
         from: SocketCaller,
         m: DeleteWorktreeMessage,
     ) -> Response {
-        let named = text(&m.profile);
-        let profile = self.socket_worktree_profile(&from, Some(named)).await;
+        let named = profile_asked(&m.profile);
+        let profile = self.socket_worktree_profile(&from, named).await;
         let profile = match profile {
             Err(err) if m.save_changes.is_some() || !named.is_empty() => {
                 return Response {
@@ -1131,7 +1132,7 @@ impl Daemon {
             return refused(DeleteFailure::Kept, hidden().into());
         }
         let routed = DeleteWorktreeMessage {
-            profile: Some(access.profile.clone()),
+            profile: Some(ProfileRef::new(&access.profile)),
             by: Some(attn_protocol::ActorRef::new(by.to_string())),
             ..asked
         };
@@ -1159,7 +1160,7 @@ impl Daemon {
     ) -> DeleteWorktreeResultMessage {
         let mut opts = DeleteOptions {
             save_changes: asked.save_changes.unwrap_or_default(),
-            requester: asked.profile.unwrap_or_default(),
+            requester: profile_named_by_home(profile_asked(&asked.profile)),
             by: asked
                 .by
                 .map(attn_protocol::ActorRef::into_inner)

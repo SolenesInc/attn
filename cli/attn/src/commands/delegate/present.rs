@@ -200,7 +200,8 @@ fn await_delegation(run: &mut Run<'_>, parsed: &Parsed, accepted: &Reply) -> Res
         message.args = Some(args);
         message.session_id =
             (!parsed.session.is_empty()).then(|| attn_protocol::SessionID::new(&parsed.session));
-        message.profile_id = (!parsed.profile.is_empty()).then(|| parsed.profile.clone());
+        message.profile_id =
+            (!parsed.profile.is_empty()).then(|| attn_protocol::ProfileRef::new(&parsed.profile));
         let reply = Client::new(run.paths, "", &run.terminal)
             .call_command(&message, None)
             .map_err(|error| unknown(&error.to_string()))?;

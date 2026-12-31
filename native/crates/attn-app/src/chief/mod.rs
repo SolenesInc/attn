@@ -348,7 +348,7 @@ pub(crate) fn set_up(
             model: Some(route.model.clone()),
             effort: Some(route.effort.clone()),
             notebook_root,
-            profile_id,
+            profile_id: profile_id.map(attn_protocol::ProfileRef::new),
             request_id: Some(request_id),
             ..CrewSetMessage::new()
         },

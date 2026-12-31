@@ -13,7 +13,7 @@ fn a_numbered_desktop_opens_between_two_that_were_sorted() {
     let third = opened(&app, &first.profile_id, 3);
     let sort = DesktopSetOrderMessage {
         desktop_ids: vec![first.id.clone(), third.clone()],
-        profile_id: first.profile_id.clone(),
+        profile_id: attn_protocol::ProfileRef::new(&first.profile_id),
         request_id: "sort".into(),
         ..DesktopSetOrderMessage::default()
     };
@@ -53,7 +53,7 @@ fn moved_after(desktop: &str, previous: &str) -> DesktopReorderMessage {
 fn opened(app: &App, profile: &str, number: i64) -> String {
     let request = format!("open {number}");
     let open = DesktopCreateMessage {
-        profile_id: profile.into(),
+        profile_id: attn_protocol::ProfileRef::new(profile),
         request_id: request.clone(),
         shortcut_slot: Some(number),
         ..DesktopCreateMessage::default()

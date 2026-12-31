@@ -26,6 +26,7 @@ use uuid::Uuid;
 use crate::prelude::*;
 use attnd_base::agents::agent_msg::reads_inbox_doorbells;
 use attnd_base::agents::external_mcp::PATH as EXTERNAL_MCP_PATH;
+use attnd_base::daemon::command_scope::profile_asked;
 use attnd_base::daemon::ephemeral_fact::EphemeralFact;
 use attnd_base::daemon::facts::SENDERS_CHANGED;
 use attnd_base::daemon::features::RELAYED;
@@ -44,7 +45,7 @@ const TOKEN_LENGTH: usize = 52;
 macro_rules! of_own_profile {
     ($asked:ident) => {
         within_profile(|d: &Daemon, profile, m: &$asked| {
-            let named = m.profile_id.as_deref().unwrap_or_default();
+            let named = profile_asked(&m.profile_id);
             Box::pin(d.require_client_profile(profile, named))
         })
     };
@@ -501,7 +502,7 @@ impl Daemon {
         active: &str,
     ) -> Result<(), HandlerError> {
         let kind = client_kind(&m.kind, "")?;
-        let requested = m.profile_id.as_deref().unwrap_or_default().trim();
+        let requested = profile_asked(&m.profile_id).as_str().trim();
         if requested.is_empty() && m.all.unwrap_or_default() {
             return Err("revoking all clients requires profile_id".into());
         }
@@ -519,7 +520,7 @@ impl Daemon {
     ) -> Response {
         let outcome: Result<(), HandlerError> = async {
             let kind = client_kind(&m.kind, "")?;
-            let requested = m.profile_id.as_deref().unwrap_or_default();
+            let requested = profile_asked(&m.profile_id);
             let profile = self.resolve_garden_profile(&from.session, requested, &from.profile);
             self.unpair_client(&profile.await?, &m, kind).await
         }
@@ -537,7 +538,7 @@ impl Daemon {
     ) -> Response {
         let listed: Result<Vec<_>, HandlerError> = async {
             let kind = client_kind(&m.kind, "")?;
-            let requested = m.profile_id.as_deref().unwrap_or_default();
+            let requested = profile_asked(&m.profile_id);
             let profile = self.resolve_garden_profile(&from.session, requested, &from.profile);
             let store = self.store.for_profile(&profile.await?.id);
             let clients = store.clients(kind).await?;
@@ -594,7 +595,7 @@ impl Daemon {
         m: ModelCallLogMessage,
     ) -> Response {
         let logged: Result<_, HandlerError> = async {
-            let requested = m.profile_id.as_deref().unwrap_or_default();
+            let requested = profile_asked(&m.profile_id);
             let profile = self.resolve_garden_profile(&from.session, requested, &from.profile);
             Ok(self.model_call_log(&profile.await?.id, &m).await?)
         }
@@ -612,7 +613,7 @@ impl Daemon {
         m: ModelCostsMessage,
     ) -> Response {
         let read: Result<_, HandlerError> = async {
-            let requested = m.profile_id.as_deref().unwrap_or_default();
+            let requested = profile_asked(&m.profile_id);
             let profile = self.resolve_garden_profile(&from.session, requested, &from.profile);
             Ok(self.model_costs(&profile.await?.id, &m).await?)
         }

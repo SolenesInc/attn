@@ -489,7 +489,7 @@ fn write(state: &mut State, stored: Stored, value: String, tx: &mut Tx) {
         move |id| SetSettingMessage {
             key: key.into(),
             value: sent,
-            profile_id,
+            profile_id: profile_id.map(attn_protocol::ProfileRef::new),
             request_id: Some(id),
             ..SetSettingMessage::new()
         },

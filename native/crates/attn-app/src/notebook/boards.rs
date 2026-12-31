@@ -139,7 +139,7 @@ fn change(profile: &str, path: Vec<String>, request_id: String) -> ChangeModuleD
     ChangeModuleDataMessage {
         module: board::MODULE.into(),
         path,
-        profile_id: profile.to_owned(),
+        profile_id: attn_protocol::ProfileRef::new(profile),
         request_id: Some(request_id),
         ..ChangeModuleDataMessage::new()
     }

@@ -119,7 +119,7 @@ func listClients(t *testing.T, w *world, profile string, kind *protocol.ClientKi
 	defer conn.Close()
 	msg := protocol.SenderListMessage{Cmd: protocol.CmdSenderList, Kind: kind}
 	if profile != "" {
-		msg.ProfileID = protocol.Ptr(profile)
+		msg.ProfileID = protocol.Ptr(protocol.ProfileRef(profile))
 	}
 	frame, err := json.Marshal(msg)
 	if err != nil {
@@ -147,7 +147,7 @@ func revokeClients(t *testing.T, w *world, profile, target string, kind *protoco
 	defer conn.Close()
 	msg := protocol.SenderUnpairMessage{Cmd: protocol.CmdSenderUnpair, Sender: target, Kind: kind}
 	if profile != "" {
-		msg.ProfileID = protocol.Ptr(profile)
+		msg.ProfileID = protocol.Ptr(protocol.ProfileRef(profile))
 	}
 	if all {
 		msg.All = protocol.Ptr(true)
@@ -1254,13 +1254,13 @@ func TestClientPairingGuardsAndRevokeAll(t *testing.T) {
 	}
 
 	// WS sender_unpair enforces trusted app auth and profile guard (app is currently on Side).
-	if res := unpairClientsWS(t, w.App(), protocol.SenderUnpairMessage{All: protocol.Ptr(true), ProfileID: protocol.Ptr(side.ID)}); res.Success {
+	if res := unpairClientsWS(t, w.App(), protocol.SenderUnpairMessage{All: protocol.Ptr(true), ProfileID: protocol.Ptr(protocol.ProfileRef(side.ID))}); res.Success {
 		t.Fatalf("untrusted WS client revoked clients: %+v", res)
 	}
 	if res := unpairClientsWS(t, app, protocol.SenderUnpairMessage{All: protocol.Ptr(true)}); res.Success {
 		t.Fatalf("bulk WS revoke without profile_id succeeded: %+v", res)
 	}
-	if res := unpairClientsWS(t, app, protocol.SenderUnpairMessage{All: protocol.Ptr(true), ProfileID: protocol.Ptr(home)}); res.Success {
+	if res := unpairClientsWS(t, app, protocol.SenderUnpairMessage{All: protocol.Ptr(true), ProfileID: protocol.Ptr(protocol.ProfileRef(home))}); res.Success {
 		t.Fatalf("bulk WS revoke of another profile's clients succeeded: %+v", res)
 	}
 	if got := listClients(t, w, home, nil); len(got) != 2 {
@@ -1272,7 +1272,7 @@ func TestClientPairingGuardsAndRevokeAll(t *testing.T) {
 
 	// Matching WS revoke_all revokes only the active profile.
 	selectProfile(app, home)
-	if res := unpairClientsWS(t, app, protocol.SenderUnpairMessage{All: protocol.Ptr(true), ProfileID: protocol.Ptr(home)}); !res.Success {
+	if res := unpairClientsWS(t, app, protocol.SenderUnpairMessage{All: protocol.Ptr(true), ProfileID: protocol.Ptr(protocol.ProfileRef(home))}); !res.Success {
 		t.Fatalf("trusted WS revoke all on Home failed: %+v", res)
 	}
 	if got := listClients(t, w, home, nil); len(got) != 0 {

@@ -78,6 +78,7 @@ impl Daemon {
         self: &Arc<Self>,
         ctx: &CancelCtx,
         msg: &SeedCheckMessage,
+        profile: &str,
         actor: Option<Actor>,
     ) -> Result<SeedCheckResult> {
         let verb = CheckVerb::parse(&msg.verb)?;
@@ -108,13 +109,14 @@ impl Daemon {
             attached: Vec::new(),
         };
         if verb == CheckVerb::Report && !(asked.evidence.is_empty() && files.is_empty()) {
-            evidence = self.attach_report_evidence(ctx, msg, &mut asked).await?;
+            evidence = self
+                .attach_report_evidence(ctx, msg, profile, &mut asked)
+                .await?;
         }
         let mut _numbering = None;
         if verb == CheckVerb::Add {
             _numbering = Some(self.garden.check_ids.lock().await);
         }
-        let profile = msg.profile_id.as_deref().unwrap_or_default();
         let names_itself = !asked.check_id.is_empty();
         for _ in 0..ATTEMPTS {
             let read = self.read_garden(profile).await?;

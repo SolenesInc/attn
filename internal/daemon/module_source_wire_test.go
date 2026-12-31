@@ -475,7 +475,7 @@ func TestHomeIsADesktopOfModuleScreensOnlyWhileModulesAreOn(t *testing.T) {
 		}
 		const resetReq = "reset-home"
 		reset := testworld.Request(app, protocol.DesktopResetHomeMessage{
-			Cmd: protocol.CmdDesktopResetHome, ProfileID: profileID, RequestID: resetReq,
+			Cmd: protocol.CmdDesktopResetHome, ProfileID: protocol.ProfileRef(profileID), RequestID: resetReq,
 		}, protocol.EventProfileActionResult, func(m protocol.ProfileActionResultMessage) bool { return m.RequestID == resetReq })
 		if !reset.Success {
 			t.Fatalf("reset Home: %s", protocol.Deref(reset.Error))

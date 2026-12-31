@@ -132,7 +132,7 @@ fn submit(state: &mut State, message: Message, sent: Option<Sent>, outcome: Outc
         None => (uuid::Uuid::new_v4().to_string(), None),
     };
     let send = QuickCaptureSendMessage {
-        profile_id: Some(message.profile),
+        profile_id: Some(attn_protocol::ProfileRef::new(message.profile)),
         capture_id: capture,
         mailbox: QuickCaptureMailbox {
             kind: attn_protocol::QuickCaptureMailboxKind::Session,

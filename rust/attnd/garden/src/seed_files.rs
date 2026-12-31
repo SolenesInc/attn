@@ -23,8 +23,8 @@ use attn_git::git::Operation;
 use attn_git::git_executor::{GitTask, GitTaskKind};
 use attn_protocol::go_values::{NOTE_KIND_ATTACH, NOTE_KIND_DETACH};
 use attn_protocol::{
-    SeedFile, SeedFileTransferHereMessage, SeedFileTransferMessage, SeedFileTransferResult,
-    SeedLinkedDocument, SeedNoteMessage, SessionID,
+    ProfileRef, SeedFile, SeedFileTransferHereMessage, SeedFileTransferMessage,
+    SeedFileTransferResult, SeedLinkedDocument, SeedNoteMessage, SessionID,
 };
 use attn_rt::files::Fs;
 use attn_rt::golang::text::PathError;
@@ -362,7 +362,9 @@ impl Daemon {
                     .flatten()
                     .find_map(|party| party.as_session());
                 let session = session.unwrap_or_default();
-                self.resolve_garden_profile(session, "", "").await?.id
+                self.resolve_garden_profile(session, &ProfileRef::default(), "")
+                    .await?
+                    .id
             }
             profile => profile.into(),
         };
@@ -822,7 +824,7 @@ impl Daemon {
         let scope = self.command_scope(caller, asked).await?;
         let mut msg = SeedFileTransferMessage {
             seed_id: scope.seed,
-            profile_id: Some(scope.profile),
+            profile_id: Some(ProfileRef::new(scope.profile)),
             source_session_id: some_text(&scope.session).map(SessionID::new),
             ..SeedFileTransferMessage::default()
         };

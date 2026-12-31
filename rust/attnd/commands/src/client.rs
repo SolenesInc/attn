@@ -231,7 +231,7 @@ impl Client {
     ) -> Result<UpdateRequestResult> {
         let named = |value: &str| Some(value.to_string()).filter(|value| !value.is_empty());
         let reply = self.send(&UpdateRequestMessage {
-            profile_id: named(profile),
+            profile_id: named(profile).map(attn_protocol::ProfileRef::new),
             reason: named(reason),
             caller_session_id: named(caller),
             ..Default::default()

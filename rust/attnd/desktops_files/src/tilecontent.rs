@@ -12,7 +12,7 @@ use attn_garden::layouttree::{Node, TILE_KIND_MARKDOWN, TILE_KIND_NOTEBOOK, TILE
 use attn_garden::profiles::Desktop;
 use attn_protocol::{
     OpenMarkdownMessage, OpenMarkdownResultMessage, OpenResult, OpenSeedMessage,
-    OpenSeedResultMessage, OpenSentFilesMessage, Response, ReviewProblem, SessionID,
+    OpenSeedResultMessage, OpenSentFilesMessage, ProfileRef, Response, ReviewProblem, SessionID,
     TileDocument as Answered, TileDocumentReadMessage,
 };
 use attn_rt::files::outside;
@@ -24,6 +24,7 @@ use serde::Serialize;
 
 use crate::prelude::*;
 use crate::tile_subjects::notebook_file_of;
+use attnd_base::daemon::command_scope::profile_asked;
 use attnd_base::desktops_files::agent_tiles::{AgentLocation, AgentTile};
 use attnd_base::desktops_files::caller_paths::{caller_file, explain};
 use attnd_macros::methods;
@@ -48,7 +49,7 @@ macro_rules! may_open_seed {
     () => {
         within_profile(|d: &Daemon, profile, m: &OpenSeedMessage| {
             Box::pin(async move {
-                let asked = m.profile_id.as_deref().unwrap_or_default();
+                let asked = profile_asked(&m.profile_id);
                 d.require_client_profile(profile, asked).await?;
                 let session = m.session_id.as_ref().map_or("", SessionID::as_str);
                 d.require_session_in_profile(profile, session).await?;
@@ -408,7 +409,7 @@ impl Daemon {
         caller: &str,
         standalone: bool,
         focus: bool,
-        requested: &str,
+        requested: &ProfileRef,
         selected: &str,
     ) -> Result<OpenedTile, HandlerError> {
         let (seed, _) = self.read_seed(named).await?;
@@ -471,8 +472,8 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let seed = args.seed.trim();
         if !seed.is_empty() {
-            let (session, profile) = (&caller.session, &caller.profile);
-            let opening = self.open_seed_tile(seed, session, false, false, profile, "");
+            let (session, own) = (&caller.session, ProfileRef::new(&caller.profile));
+            let opening = self.open_seed_tile(seed, session, false, false, &own, "");
             opening.await.map_err(|err| format!("open_seed: {err}"))?;
             return Then::answer(&OpenResult {
                 opened: seed.into(),

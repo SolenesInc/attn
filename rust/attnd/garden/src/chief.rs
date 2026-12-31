@@ -12,7 +12,8 @@ use attn_protocol::go_values::{
     MAX_NOTE_BYTES, NOTE_KIND_NOTE, REFUSAL_CONFLICT, REFUSAL_LIMIT, REFUSAL_WRONG_STATE,
 };
 use attn_protocol::{
-    AgentMsgStatus, SeedContinuation, SeedSendToChiefMessage, SeedSendToChiefResult, SessionID,
+    AgentMsgStatus, ProfileRef, SeedContinuation, SeedSendToChiefMessage, SeedSendToChiefResult,
+    SessionID,
 };
 use attn_rt::{CancelCtx, golang};
 use attn_transcript::prompts::render_text;
@@ -232,7 +233,7 @@ impl Daemon {
             expected_rev: shown.seed.rev,
             guidance: some_text(args.guidance.trim()),
             source_session_id: some_text(&scope.session).map(SessionID::new),
-            profile_id: Some(scope.profile.clone()),
+            profile_id: Some(ProfileRef::new(&scope.profile)),
             ..SeedSendToChiefMessage::default()
         };
         let by = self.caller_actor(&caller).await;

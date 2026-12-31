@@ -46,9 +46,9 @@ func decideSenderPairing(t *testing.T, app *testworld.Peer, pairingID string, al
 func authoringAs(token *string, profileID string) []any {
 	captureID, attachmentID := uuid.NewString(), uuid.NewString()
 	return []any{
-		protocol.AttachmentPutMessage{Cmd: protocol.CmdAttachmentPut, ProfileID: &profileID, SenderToken: token, Owner: protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindQuickCapture, ID: captureID}, AttachmentID: attachmentID, Name: "notes.txt", DataBase64: base64.StdEncoding.EncodeToString([]byte("notes")), Final: true},
-		protocol.AttachmentDiscardMessage{Cmd: protocol.CmdAttachmentDiscard, ProfileID: &profileID, SenderToken: token, AttachmentID: attachmentID},
-		protocol.QuickCaptureSendMessage{Cmd: protocol.CmdQuickCaptureSend, ProfileID: &profileID, SenderToken: token, CaptureID: uuid.NewString(), Mailbox: protocol.QuickCaptureMailbox{Kind: protocol.QuickCaptureMailboxKindSession, SessionID: protocol.Ptr(protocol.SessionID("target"))}, Content: "As the user", AttachmentIds: []string{}},
+		protocol.AttachmentPutMessage{Cmd: protocol.CmdAttachmentPut, ProfileID: protocol.Ptr(protocol.ProfileRef(profileID)), SenderToken: token, Owner: protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindQuickCapture, ID: captureID}, AttachmentID: attachmentID, Name: "notes.txt", DataBase64: base64.StdEncoding.EncodeToString([]byte("notes")), Final: true},
+		protocol.AttachmentDiscardMessage{Cmd: protocol.CmdAttachmentDiscard, ProfileID: protocol.Ptr(protocol.ProfileRef(profileID)), SenderToken: token, AttachmentID: attachmentID},
+		protocol.QuickCaptureSendMessage{Cmd: protocol.CmdQuickCaptureSend, ProfileID: protocol.Ptr(protocol.ProfileRef(profileID)), SenderToken: token, CaptureID: uuid.NewString(), Mailbox: protocol.QuickCaptureMailbox{Kind: protocol.QuickCaptureMailboxKindSession, SessionID: protocol.Ptr(protocol.SessionID("target"))}, Content: "As the user", AttachmentIds: []string{}},
 	}
 }
 
@@ -222,7 +222,7 @@ func TestAPairedSenderTokenNeverReachesTheDatabase(t *testing.T) {
 	paired := pairSenderInApp(t, cli, app, "Capture")
 	profileID := app.SelectedProfile()
 
-	send := protocol.QuickCaptureSendMessage{Cmd: protocol.CmdQuickCaptureSend, ProfileID: &profileID, SenderToken: &paired.Token, CaptureID: uuid.NewString(), Mailbox: protocol.QuickCaptureMailbox{Kind: protocol.QuickCaptureMailboxKindSession, SessionID: protocol.Ptr(protocol.SessionID("target"))}, Content: "Sent once", AttachmentIds: []string{}}
+	send := protocol.QuickCaptureSendMessage{Cmd: protocol.CmdQuickCaptureSend, ProfileID: protocol.Ptr(protocol.ProfileRef(profileID)), SenderToken: &paired.Token, CaptureID: uuid.NewString(), Mailbox: protocol.QuickCaptureMailbox{Kind: protocol.QuickCaptureMailboxKindSession, SessionID: protocol.Ptr(protocol.SessionID("target"))}, Content: "Sent once", AttachmentIds: []string{}}
 	for range 2 {
 		if _, err := cli.QuickCapture(send); err != nil {
 			t.Fatalf("sending, then retrying, capture %s: %v", send.CaptureID, err)

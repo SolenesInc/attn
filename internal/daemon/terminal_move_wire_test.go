@@ -23,10 +23,10 @@ func TestTerminalMovePreservesPlacementAndDelegationAuthority(t *testing.T) {
 		m.Placement = &protocol.SessionPlacement{DesktopID: protocol.Ptr(home)}
 	})
 	id := uuid.NewString()
-	ops := mustProfileRequest(app, protocol.DesktopCreateMessage{Cmd: protocol.CmdDesktopCreate, RequestID: id, ProfileID: profile, Name: protocol.Ptr("Ops")}, id).Desktops[0]
+	ops := mustProfileRequest(app, protocol.DesktopCreateMessage{Cmd: protocol.CmdDesktopCreate, RequestID: id, ProfileID: protocol.ProfileRef(profile), Name: protocol.Ptr("Ops")}, id).Desktops[0]
 	w.Spawn(app, fakeagent.Codex, w.Path("ops-anchor"))
 	id = uuid.NewString()
-	web := mustProfileRequest(app, protocol.DesktopCreateMessage{Cmd: protocol.CmdDesktopCreate, RequestID: id, ProfileID: profile, Name: protocol.Ptr("Web")}, id).Desktops[0]
+	web := mustProfileRequest(app, protocol.DesktopCreateMessage{Cmd: protocol.CmdDesktopCreate, RequestID: id, ProfileID: protocol.ProfileRef(profile), Name: protocol.Ptr("Web")}, id).Desktops[0]
 	w.Spawn(app, fakeagent.Codex, w.Path("web-anchor"))
 	focusAgent(t, w, app, string(s.ID))
 

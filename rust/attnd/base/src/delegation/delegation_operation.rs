@@ -1,5 +1,7 @@
 use attn_foundation::command::HandlerError;
-use attn_protocol::{DelegationOperation, DelegationOperationState};
+use attn_protocol::{DelegateMessage, DelegationOperation, DelegationOperationState};
+
+use crate::daemon::command_scope::profile_asked;
 
 /// The source of the notice that tells a worker that the user closed one it created.
 pub const WORKER_CLOSED_SOURCE: &str = "worker-closed";
@@ -35,4 +37,8 @@ pub fn settled(operation: &DelegationOperation) -> bool {
         operation.state,
         DelegationOperationState::Accepted | DelegationOperationState::Preparing
     )
+}
+
+pub fn accepted_profile(request: &DelegateMessage) -> &str {
+    profile_asked(&request.profile_id).as_str()
 }

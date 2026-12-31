@@ -379,7 +379,7 @@ func (c *Client) SessionList(opts SessionListOptions) (*protocol.SessionListResu
 		msg.Before = protocol.Ptr(before)
 	}
 	if profileID := strings.TrimSpace(opts.ProfileID); profileID != "" {
-		msg.ProfileID = protocol.Ptr(profileID)
+		msg.ProfileID = protocol.Ptr(protocol.ProfileRef(profileID))
 	}
 	if repository := strings.TrimSpace(opts.Repository); repository != "" {
 		msg.Repository = protocol.Ptr(repository)
@@ -685,7 +685,7 @@ func (c *Client) delegationStatus(msg protocol.DelegateStatusMessage) (*protocol
 func (c *Client) Delegate(request protocol.DelegateMessage) (*protocol.DelegateResult, error) {
 	profileID, sessionID := c.gardenProfile, c.gardenSession
 	if request.ProfileID != nil {
-		profileID = *request.ProfileID
+		profileID = string(*request.ProfileID)
 	}
 	if request.SourceSessionID != nil {
 		sessionID = *request.SourceSessionID

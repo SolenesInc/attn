@@ -2123,7 +2123,7 @@ fn change_data(
         |request_id| ChangeModuleDataMessage {
             module,
             path: change.path,
-            profile_id,
+            profile_id: attn_protocol::ProfileRef::new(profile_id),
             value,
             request_id: Some(request_id),
             ..ChangeModuleDataMessage::new()
@@ -2186,7 +2186,7 @@ fn ask_home(
     let profile_id = state.facts.profiles.selected.clone();
     state.ask(
         |request_id| RunModuleCommandMessage {
-            profile_id,
+            profile_id: attn_protocol::ProfileRef::new(profile_id),
             request_id: Some(request_id),
             ..run
         },

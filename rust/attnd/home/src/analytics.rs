@@ -24,6 +24,7 @@ use attn_store::AnalyticsPage;
 use serde_json::json;
 
 use crate::prelude::*;
+use attnd_base::daemon::command_scope::profile_asked;
 use attnd_base::daemon::facts::VENT_CHANGED;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -119,7 +120,7 @@ pub fn register(f: &mut Features) {
         Beside,
         within_profile(|d: &Daemon, profile, m: &ModelCostsMessage| {
             Box::pin(async move {
-                let asked = m.profile_id.as_deref().unwrap_or_default();
+                let asked = profile_asked(&m.profile_id);
                 d.require_client_profile(profile, asked).await
             })
         }),
@@ -137,7 +138,7 @@ pub fn register(f: &mut Features) {
         Daemon::get_command_usage,
         Holds,
         within_profile(|d: &Daemon, profile, m: &GetCommandUsageMessage| {
-            Box::pin(d.require_client_profile(profile, &m.profile_id))
+            Box::pin(d.require_client_profile_id(profile, &m.profile_id))
         }),
         Recovery::Served,
         Rules {
@@ -157,7 +158,7 @@ pub fn register(f: &mut Features) {
         Daemon::record_command_usage,
         Holds,
         within_profile(|d: &Daemon, profile, m: &RecordCommandUsageMessage| {
-            Box::pin(d.require_client_profile(profile, &m.profile_id))
+            Box::pin(d.require_client_profile_id(profile, &m.profile_id))
         }),
         Recovery::Served,
         Rules {

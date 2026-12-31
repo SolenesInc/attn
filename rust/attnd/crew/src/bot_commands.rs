@@ -9,7 +9,7 @@ use attn_foundation::setting::{BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLE
 use attn_protocol::{
     BotExchangesGetMessage, BotExchangesMessage, BotListResult, BotNewMessage, BotRemoveMessage,
     BotRemoveResult, BotRevertMessage, BotSetMessage, BotVersionsGetMessage, BotVersionsMessage,
-    SessionID,
+    ProfileRef, SessionID,
 };
 use attn_rt::CancelCtx;
 use attn_rt::receive::{Beside, Denied, From, Recovery, Rules, within_profile};
@@ -133,8 +133,8 @@ impl Daemon {
     /// The profile that the caller acts in, unless bots are off.
     pub(super) async fn bots_profile(&self, caller: &Caller) -> Result<String, HandlerError> {
         self.bots_refusal()?;
-        let (session, profile) = (&caller.session, &caller.profile);
-        Ok(self.resolve_garden_profile(session, profile, "").await?.id)
+        let (session, profile) = (&caller.session, ProfileRef::new(&caller.profile));
+        Ok(self.resolve_garden_profile(session, &profile, "").await?.id)
     }
 
     /// A bot that no profile has is refused by the command itself. No bot can be named like the id of another.

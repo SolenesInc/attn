@@ -139,7 +139,7 @@ func TestAProgramThatStartsOnACallRunsOneProcessOnlyWhileACallIsOpen(t *testing.
 	second := pidOf(app, ending.Changes[0].Value)
 	awaits := w.PassesOf(pausepoint.ModuleCallAwaitsEnd)
 	requestID := uuid.NewString()
-	app.Send(protocol.RunModuleCommandMessage{Cmd: protocol.CmdRunModuleCommand, ProfileID: profile, Module: "desk", Command: "reply",
+	app.Send(protocol.RunModuleCommandMessage{Cmd: protocol.CmdRunModuleCommand, ProfileID: protocol.ProfileRef(profile), Module: "desk", Command: "reply",
 		Args: protocol.RecordUnknown{"text": "hello"}, RunID: "r-3", RequestID: protocol.Ptr(requestID)})
 	<-awaits
 	if pids := callPIDs(t, ctl); len(pids) != 2 || !procreap.ProcessAlive(second) {
@@ -181,7 +181,7 @@ func TestAProgramThatStartsOnACallRunsOneProcessOnlyWhileACallIsOpen(t *testing.
 	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "desk", Program: "adapter"})
 	awaits = w.PassesOf(pausepoint.ModuleCallAwaitsEnd)
 	requestID = uuid.NewString()
-	app.Send(protocol.RunModuleCommandMessage{Cmd: protocol.CmdRunModuleCommand, ProfileID: profile, Module: "desk", Command: "reply",
+	app.Send(protocol.RunModuleCommandMessage{Cmd: protocol.CmdRunModuleCommand, ProfileID: protocol.ProfileRef(profile), Module: "desk", Command: "reply",
 		Args: protocol.RecordUnknown{"text": "hello"}, RunID: "r-5", RequestID: protocol.Ptr(requestID)})
 	<-awaits
 	if err := os.Remove(filepath.Join(ctl, "linger")); err != nil {

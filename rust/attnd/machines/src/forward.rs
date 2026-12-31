@@ -245,7 +245,7 @@ impl Daemon {
             command: name.into(),
             args,
             session_id: given(&caller.session).map(attn_protocol::SessionID::new),
-            profile_id: given(&caller.profile),
+            profile_id: given(&caller.profile).map(attn_protocol::ProfileRef::new),
             caller_id: given(&caller.terminal).map(attn_protocol::TerminalID::new),
             directory: given(&caller.directory),
             git_environment: (!caller.git_environment.is_empty())

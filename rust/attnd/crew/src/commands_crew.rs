@@ -7,7 +7,8 @@ use attn_foundation::command::{
 };
 use attn_foundation::who::Party;
 use attn_protocol::{
-    CrewListResult, CrewMember, CrewPrimeResult, CrewRestoreResult, CrewSetMessage, SessionKind,
+    CrewListResult, CrewMember, CrewPrimeResult, CrewRestoreResult, CrewSetMessage, ProfileRef,
+    SessionKind,
 };
 use attn_rt::CancelCtx;
 use attn_rt::bus::Event;
@@ -55,7 +56,7 @@ fn asked_kind(chat: bool, names_harness: bool) -> Option<SessionKind> {
 pub(super) fn asker_of(caller: Caller) -> CrewAsker {
     CrewAsker {
         session: caller.session,
-        profile: caller.profile,
+        profile: ProfileRef::new(caller.profile),
     }
 }
 

@@ -12,7 +12,7 @@ use attn_garden::garden;
 use attn_garden::garden::{COLLECTION_DISPATCHES, Execution};
 use attn_machine::jobs::{Failure, Job, State, encode};
 use attn_protocol::go_values::{REFUSAL_CONFLICT, REFUSAL_WRONG_STATE};
-use attn_protocol::{CrewMoveHomeResult, SetSettingMessage};
+use attn_protocol::{CrewMoveHomeResult, ProfileRef, SetSettingMessage};
 use attn_rt::bus::Event;
 use attn_rt::docstore::{Change, DocError, Write};
 use attn_rt::files;
@@ -747,7 +747,7 @@ impl Daemon {
         let asked = SetSettingMessage {
             key: NOTEBOOK_ROOT.key.to_string(),
             value: root.into(),
-            profile_id: Some(profile.into()),
+            profile_id: Some(ProfileRef::new(profile)),
             ..SetSettingMessage::new()
         };
         self.set_setting(self.life.ctx(), asked).await?;

@@ -9,7 +9,7 @@ use attn_modules::modules;
 use attn_modules::modules::{
     Change, Manifest, Source, Tree, codes, decode_value, format_path, rekey_located, stamp_untyped,
 };
-use attn_protocol::{ChangeModuleDataMessage, ModuleDataChangeResult};
+use attn_protocol::{ChangeModuleDataMessage, ModuleDataChangeResult, ProfileRef};
 use attn_rt::files::Fs;
 use attn_rt::gojson::Decoded;
 use attn_rt::receive::{From, Holds, Recovery, Rules, within_profile};
@@ -421,23 +421,34 @@ impl Daemon {
         })
     }
 
+    async fn write_module_data_of_app(
+        self: &Arc<Self>,
+        named: &ProfileRef,
+        module: &str,
+        path: Vec<String>,
+        value: Option<Value>,
+    ) -> Result<ModuleDataChangeResult, HandlerError> {
+        self.require_active_home_module()?;
+        let person = Caller {
+            profile: self.modules_profile_named("", named).await?,
+            ..Caller::default()
+        };
+        self.write_module_data(&person, module, path, value).await
+    }
+
     /// Changes a module's data for the person pressing in an app, under the same check as the CLI's put and remove.
     async fn handle_change_module_data(
         self: Arc<Self>,
         from: From<Daemon>,
         msg: ChangeModuleDataMessage,
     ) {
-        let person = Caller {
-            profile: msg.profile_id,
-            ..Caller::default()
-        };
         let value = msg.value.as_ref().map(|value| {
             let written = attn_rt::golang::json(&Decoded(value)).map_err(HandlerError::from)?;
             decode_value(written.as_bytes()).map_err(HandlerError::from)
         });
         let written = match value.transpose() {
             Ok(value) => {
-                self.write_module_data(&person, &msg.module, msg.path, value)
+                self.write_module_data_of_app(&msg.profile_id, &msg.module, msg.path, value)
                     .await
             }
             Err(err) => Err(err),

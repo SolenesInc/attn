@@ -13,7 +13,7 @@ use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_git::{Error, Result};
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_protocol::{
-    Response, SavedPath, SavedWorktree, SavedWorktreePhase, WorktreeDiscardMessage,
+    ProfileRef, Response, SavedPath, SavedWorktree, SavedWorktreePhase, WorktreeDiscardMessage,
     WorktreeDiscardResult, WorktreeDiscardResultEvent, WorktreeLostCommit, WorktreeRecovery,
     WorktreeRecoveryAction, WorktreeRestoreMessage, WorktreeRestoreResult,
     WorktreeRestoreResultEvent, WorktreeSavedLoss, WorktreeUnsavedFile, WorktreeUnsavedPreview,
@@ -29,6 +29,7 @@ use crate::outcome;
 use crate::prelude::*;
 use crate::worktree_saved::in_git;
 use attnd_api::repositories::worktree_recovery::{of_client_profile, while_connected};
+use attnd_base::daemon::command_scope::profile_asked;
 use attnd_base::repositories::worktree_recovery::{WorkedDirectory, WorktreeAccess};
 use attnd_base::repositories::worktree_saved::{REOPEN, SavedReturn};
 use attnd_base::repositories::worktree_surface::normalized;
@@ -149,7 +150,7 @@ pub fn register(f: &mut Features) {
     c.app(
         Daemon::answer_worktree_restore,
         Beside,
-        of_client_profile(|m: &WorktreeRestoreMessage| m.profile.as_deref()),
+        of_client_profile(|m: &WorktreeRestoreMessage| &m.profile),
         Recovery::Served,
         Rules {
             refuses: Some(Daemon::refuse_worktree_restore),
@@ -159,7 +160,7 @@ pub fn register(f: &mut Features) {
     c.app(
         Daemon::answer_worktree_discard,
         Beside,
-        of_client_profile(|m: &WorktreeDiscardMessage| m.profile.as_deref()),
+        of_client_profile(|m: &WorktreeDiscardMessage| &m.profile),
         Recovery::Served,
         Rules {
             refuses: Some(Daemon::refuse_worktree_discard),
@@ -168,12 +169,12 @@ pub fn register(f: &mut Features) {
     );
     c.socket_conn(
         Daemon::serve_worktree_restore,
-        of_client_profile(|m: &WorktreeRestoreMessage| m.profile.as_deref()),
+        of_client_profile(|m: &WorktreeRestoreMessage| &m.profile),
         Recovery::Served,
     );
     c.socket_conn(
         Daemon::serve_worktree_discard,
-        of_client_profile(|m: &WorktreeDiscardMessage| m.profile.as_deref()),
+        of_client_profile(|m: &WorktreeDiscardMessage| &m.profile),
         Recovery::Served,
     );
 }
@@ -250,18 +251,21 @@ impl Daemon {
     pub async fn socket_worktree_profile(
         &self,
         from: &SocketCaller,
-        requested: Option<&str>,
+        requested: &ProfileRef,
     ) -> std::result::Result<String, HandlerError> {
-        let requested = requested.unwrap_or_default().trim();
+        let unnamed = requested.as_str().trim().is_empty();
         let own = self.profile_of_caller(from).await;
         if own.is_empty() {
-            if self.enrollment_status().is_outpost() && requested.is_empty() {
+            if self.enrollment_status().is_outpost() && unnamed {
                 return Ok(String::new());
             }
             return Ok(self.requested_profile(requested).await?.id);
         }
-        if !requested.is_empty() && self.requested_profile(requested).await?.id != own {
-            let message = format!("your session belongs to another profile than {requested}");
+        if !unnamed && self.requested_profile(requested).await?.id != own {
+            let message = format!(
+                "your session belongs to another profile than {}",
+                requested.as_str().trim()
+            );
             return Err(refuse(REFUSAL_INVALID_INPUT, message).into());
         }
         Ok(own)
@@ -315,7 +319,7 @@ impl Daemon {
         m: WorktreeRestoreMessage,
         mut conn: Conn,
     ) {
-        let profile = self.socket_worktree_profile(&from, m.profile.as_deref());
+        let profile = self.socket_worktree_profile(&from, profile_asked(&m.profile));
         let profile = match profile.await {
             Ok(profile) => profile,
             Err(err) => {
@@ -381,7 +385,7 @@ impl Daemon {
         m: WorktreeDiscardMessage,
         mut conn: Conn,
     ) {
-        let profile = self.socket_worktree_profile(&from, m.profile.as_deref());
+        let profile = self.socket_worktree_profile(&from, profile_asked(&m.profile));
         let profile = match profile.await {
             Ok(profile) => profile,
             Err(err) => {

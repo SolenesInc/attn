@@ -263,7 +263,7 @@ impl Capture<'_> {
             }
         }
         let mut message = QuickCaptureSendMessage::new();
-        message.profile_id = Some(profile_id.clone());
+        message.profile_id = Some(attn_protocol::ProfileRef::new(&profile_id));
         message.sender_token = Some(self.token.clone());
         message.capture_id.clone_from(&capture_id);
         message.mailbox = QuickCaptureMailbox {
@@ -282,7 +282,7 @@ impl Capture<'_> {
     fn discard(&self, profile_id: &str, attachment_ids: &[String]) {
         for id in attachment_ids {
             let mut message = AttachmentDiscardMessage::new();
-            message.profile_id = Some(profile_id.to_string());
+            message.profile_id = Some(attn_protocol::ProfileRef::new(profile_id));
             message.sender_token = Some(self.token.clone());
             message.attachment_id.clone_from(id);
             let _ = self.client.call(&message);
@@ -316,7 +316,7 @@ impl Capture<'_> {
             }
             let last = offset + read == size;
             let mut message = AttachmentPutMessage::new();
-            message.profile_id = Some(profile_id.to_string());
+            message.profile_id = Some(attn_protocol::ProfileRef::new(profile_id));
             message.sender_token = Some(self.token.clone());
             message.owner = AttachmentOwner {
                 kind: attn_protocol::AttachmentOwnerKind::QuickCapture,
@@ -469,7 +469,9 @@ fn senders(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
         ));
     }
     let mut message = SenderListMessage::new();
-    message.profile_id = Some(flags.string("profile").trim().to_string());
+    message.profile_id = Some(attn_protocol::ProfileRef::new(
+        flags.string("profile").trim(),
+    ));
     message.kind = Some(ClientKind::Sender);
     let reply = client(run)
         .call(&message)
@@ -513,7 +515,9 @@ fn unpair(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     }
     let mut message = SenderUnpairMessage::new();
     message.sender.clone_from(&positionals[0]);
-    message.profile_id = Some(flags.string("profile").trim().to_string());
+    message.profile_id = Some(attn_protocol::ProfileRef::new(
+        flags.string("profile").trim(),
+    ));
     message.kind = Some(ClientKind::Sender);
     client(run)
         .send(&message)

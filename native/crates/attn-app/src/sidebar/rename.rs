@@ -239,7 +239,7 @@ fn submit(state: &mut State, tx: &mut Tx) {
                 |request_id| ChangeModuleDataMessage {
                     module: crate::launcher::board::MODULE.into(),
                     path,
-                    profile_id,
+                    profile_id: attn_protocol::ProfileRef::new(profile_id),
                     request_id: Some(request_id),
                     value: Some(name.into()),
                     ..ChangeModuleDataMessage::new()

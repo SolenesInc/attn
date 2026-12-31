@@ -8,7 +8,8 @@ use attn_foundation::protocol::Delegate;
 use attn_protocol::{
     DelegateAssignment, DelegateAssignmentKind, DelegateCheckout, DelegateCheckoutKind,
     DelegateHandover, DelegateMessage, DelegateResultMessage, DelegateStatusMessage,
-    DelegationOperation, DelegationOperationMessage, DelegationOperationState, Response, SessionID,
+    DelegationOperation, DelegationOperationMessage, DelegationOperationState, ProfileRef,
+    Response, SessionID,
 };
 use attn_rt::receive::{Beside, From, Recovery, Refusal, Rules, SocketCaller, within_profile};
 use attn_rt::socket::Conn;
@@ -18,7 +19,8 @@ use crate::commands_delegate_roles::{asked_kind, harness_default};
 use crate::delegate_request::said;
 use crate::prelude::*;
 use attnd_base::agents::agent_script::call_limit;
-use attnd_base::delegation::delegation_operation::{WaitEnded, settled, started};
+use attnd_base::daemon::command_scope::profile_asked;
+use attnd_base::delegation::delegation_operation::{WaitEnded, accepted_profile, settled, started};
 use attnd_macros::methods;
 use attnd_state::daemon::features::Features;
 use attnd_state::daemon::websocket::WsClient;
@@ -71,7 +73,7 @@ fn of_delegate() -> attn_rt::receive::Scope<Daemon, Delegate> {
     within_profile(|d: &Daemon, profile, Delegate(m): &Delegate| {
         Box::pin(async move {
             let source = m.source_session_id.as_ref().map_or("", SessionID::as_str);
-            d.require_client_profile(profile, said(&m.profile_id))
+            d.require_client_profile(profile, profile_asked(&m.profile_id))
                 .await?;
             d.require_session_in_profile(profile, source).await
         })
@@ -99,7 +101,7 @@ fn of_status() -> attn_rt::receive::Scope<Daemon, DelegateStatusMessage> {
     within_profile(|d: &Daemon, profile, m: &DelegateStatusMessage| {
         Box::pin(async move {
             let source = m.source_session_id.as_ref().map_or("", SessionID::as_str);
-            d.require_client_profile(profile, said(&m.profile_id))
+            d.require_client_profile(profile, profile_asked(&m.profile_id))
                 .await?;
             d.require_session_in_profile(profile, source).await?;
             d.require_delegation_operation_in_profile(profile, &m.id)
@@ -260,7 +262,7 @@ impl Daemon {
             request.source_session_id = Some(SessionID::new(&c.session));
         }
         let mut profile = c.profile.clone();
-        request.profile_id = Some(profile.clone()).filter(|profile| !profile.is_empty());
+        request.profile_id = given(&profile).map(ProfileRef::new);
         if request.cwd_base.is_none() && !c.session.is_empty() {
             if profile.is_empty() {
                 let owner = self.store.session_profile_id(&c.session).await;
@@ -293,7 +295,7 @@ impl Daemon {
             .delegation_operation(id)
             .await?;
         let request: DelegateMessage = attn_rt::gojson::parse(record.request_json.as_bytes())?;
-        let profile = request.profile_id.unwrap_or_default();
+        let profile = accepted_profile(&request).to_string();
         let (bounded, _end) = self.clock.with_timeout(ctx, TOOL_BOUND_TIMER, TOOL_BOUND);
         let gone = async {
             bounded.done().await;
@@ -345,7 +347,7 @@ impl Daemon {
             id: a.id.trim().into(),
             wait_past: Some(a.wait_past).filter(|seen| !seen.is_empty()),
             source_session_id: given(&c.session).map(SessionID::new),
-            profile_id: given(&c.profile),
+            profile_id: given(&c.profile).map(ProfileRef::new),
             ..DelegateStatusMessage::new()
         };
         let gone = async {
@@ -364,8 +366,8 @@ impl Daemon {
         caller: SocketCaller,
         Delegate(mut m): Delegate,
     ) -> Response {
-        if !caller.profile.is_empty() && said(&m.profile_id).is_empty() {
-            m.profile_id = Some(caller.profile);
+        if !caller.profile.is_empty() && profile_asked(&m.profile_id).is_empty() {
+            m.profile_id = Some(ProfileRef::new(caller.profile));
         }
         let asks = match said(&m.source_session_id) {
             "" => caller.session,
@@ -424,7 +426,7 @@ impl Daemon {
         mut m: DelegateMessage,
     ) -> Result<DelegationOperation, WaitEnded> {
         let source = m.source_session_id.as_ref().map_or("", SessionID::as_str);
-        let requested = m.profile_id.as_deref().unwrap_or_default();
+        let requested = profile_asked(&m.profile_id);
         let profile = self
             .resolve_garden_profile(source, requested, &from.profile)
             .await?;
@@ -432,7 +434,7 @@ impl Daemon {
             let refused = self.source_of_another_profile(&profile.name, &from.profile);
             return Err(WaitEnded::Refused(refused.await));
         }
-        m.profile_id = Some(profile.id.clone());
+        m.profile_id = Some(ProfileRef::new(&profile.id));
         let by = Some(attn_foundation::who::Actor::USER);
         let ctx = CancelCtx::background();
         let operation = self

@@ -13,6 +13,7 @@ use attn_rt::receive::{Denied, From, Holds, Recovery, Rules, within_profile};
 use attn_store::{Kind, StoreError};
 
 use crate::prelude::*;
+use attnd_base::daemon::command_scope::profile_asked;
 use attnd_base::daemon::facts::{AUTOMATION_CHANGED, CREW_UPDATED};
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -46,7 +47,7 @@ pub fn register(f: &mut Features) {
         within_profile(|d: &Daemon, profile, m: &LaunchDesktopSetMessage| {
             Box::pin(async move {
                 let session = m.source_session_id.as_ref().map_or("", SessionID::as_str);
-                d.require_client_profile(profile, m.profile_id.as_deref().unwrap_or_default())
+                d.require_client_profile(profile, profile_asked(&m.profile_id))
                     .await?;
                 d.require_session_in_profile(profile, session).await?;
                 let setting = m.setting.as_ref();

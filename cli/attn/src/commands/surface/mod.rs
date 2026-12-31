@@ -137,7 +137,7 @@ fn run_open(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     let msg = SurfaceStreamMessage {
         directory: dir,
         no_focus: no_focus.then_some(true),
-        profile_id: profile,
+        profile_id: profile.map(attn_protocol::ProfileRef::new),
         session_id: session.map(attn_protocol::SessionID::new),
         surface: id,
         title,

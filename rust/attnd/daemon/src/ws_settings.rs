@@ -7,8 +7,9 @@ use attn_foundation::setting;
 use attn_foundation::setting::{Kind, Scope, Setting};
 use attn_harness::headless;
 use attn_protocol::{
-    Command, GetSettingsMessage, ReadSecretMessage, SecretValue, SessionID, SetSettingMessage,
-    SettingEntry, SettingsListResult, SettingsReadResultMessage, SettingsUpdatedMessage,
+    Command, GetSettingsMessage, ProfileRef, ReadSecretMessage, SecretValue, SessionID,
+    SetSettingMessage, SettingEntry, SettingsListResult, SettingsReadResultMessage,
+    SettingsUpdatedMessage,
 };
 use attn_rt::bus::Event;
 use attn_rt::receive::{Denied, From, PartError, Recovery, Refusal, Rules, Way, within_profile};
@@ -16,6 +17,7 @@ use attn_rt::{CancelCtx, golang, pausepoint};
 
 use crate::prelude::*;
 use crate::settings_registry::{narrowest_tile_cols, sidebar_width, writable_setting};
+use attnd_base::daemon::command_scope::profile_asked;
 use attnd_base::daemon::ephemeral_fact::EphemeralFact;
 use attnd_base::daemon::facts::{BACKUP_WRITTEN, OUTPOST_CHANGED, SETTING_CHANGED};
 use attnd_base::daemon::settings_registry::lookup_setting;
@@ -117,11 +119,11 @@ impl Daemon {
     async fn require_settings_caller(
         &self,
         selected: &str,
-        profile: &Option<String>,
+        profile: &Option<ProfileRef>,
         session: &Option<SessionID>,
     ) -> Result<(), Denied> {
-        let (profile, session) = (profile.as_deref(), session.as_ref().map(SessionID::as_str));
-        self.require_client_profile(selected, profile.unwrap_or_default())
+        let session = session.as_ref().map(SessionID::as_str);
+        self.require_client_profile(selected, profile_asked(profile))
             .await?;
         self.require_session_in_profile(selected, session.unwrap_or_default())
             .await
@@ -195,9 +197,9 @@ impl Daemon {
             None => format!("Setting unknown {key}"),
         });
         let selected = from.client.selected_profile();
-        let unnamed = asked.profile_id.as_deref().unwrap_or_default().is_empty();
+        let unnamed = profile_asked(&asked.profile_id).is_empty();
         if unnamed && spec.is_some_and(|spec| spec.scope == Scope::PerProfile) {
-            asked.profile_id = Some(selected.clone());
+            asked.profile_id = Some(ProfileRef::new(&selected));
         }
         let set = self.set_setting(self.life.ctx(), asked).await;
         let mut answer = SettingsUpdatedMessage {
@@ -368,7 +370,7 @@ impl Daemon {
     ) -> Result<SettingEntry, PartError> {
         let session = asked.source_session_id.as_ref().map(SessionID::as_str);
         let profile = self
-            .settings_profile(session, asked.profile_id.as_deref())
+            .settings_profile(session, profile_asked(&asked.profile_id))
             .await?;
         let fact = vec![Event::new(SETTING_CHANGED, &asked.key)];
         let settings = self.store.for_profile(&profile.id);

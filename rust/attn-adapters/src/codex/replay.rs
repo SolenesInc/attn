@@ -825,10 +825,10 @@ impl HostProfiles for SharedHost {
     fn resolve<'a>(
         &'a self,
         caller: &'a str,
-        requested: &'a str,
+        requested: &'a attn_protocol::ProfileRef,
     ) -> BoxFuture<'a, Result<NamedProfile, Error>> {
         Box::pin(async move {
-            match requested {
+            match requested.as_str() {
                 "nobody" => Err("no profile is called nobody".into()),
                 _ => Ok(NamedProfile {
                     id: "p".into(),

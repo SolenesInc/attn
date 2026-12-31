@@ -606,7 +606,7 @@ pub(crate) fn save(state: &mut State, tx: &mut Tx) {
             expected_id: Some(expected_id),
             expected_revision: Some(expected_revision),
             launch_desktop_setting: launch_desktop,
-            profile_id: profile,
+            profile_id: profile.map(attn_protocol::ProfileRef::new),
             ..AutomationApplyMessage::new()
         },
         move |state, answer, tx: &mut Tx| {

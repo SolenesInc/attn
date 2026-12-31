@@ -2,7 +2,9 @@ use std::sync::Arc;
 
 use attn_foundation::command::HandlerError;
 use attn_garden::crew;
-use attn_protocol::{CrewRenameMessage, CrewRenameResult, CrewRenameResultMessage, SessionID};
+use attn_protocol::{
+    CrewRenameMessage, CrewRenameResult, CrewRenameResultMessage, ProfileRef, SessionID,
+};
 use attn_rt::bus::Event;
 use attn_rt::golang::{filepath, quote};
 use attn_rt::receive::{Beside, From, Recovery, Refusal, Rules, within_profile};
@@ -10,6 +12,7 @@ use attn_rt::receive::{Beside, From, Recovery, Refusal, Rules, within_profile};
 use crate::crew_home::crew_home_named_for;
 use crate::prelude::*;
 use attnd_base::crew::members::CrewAsker;
+use attnd_base::daemon::command_scope::profile_asked;
 use attnd_base::daemon::facts::CREW_UPDATED;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -23,7 +26,7 @@ pub fn register(f: &mut Features) {
         within_profile(|d: &Daemon, profile, m: &CrewRenameMessage| {
             Box::pin(d.require_crew_request(
                 profile,
-                m.profile_id.as_deref(),
+                profile_asked(&m.profile_id),
                 m.source_session_id.as_ref().map(SessionID::as_str),
                 &m.member,
             ))
@@ -59,7 +62,7 @@ impl Daemon {
                 .source_session_id
                 .map(SessionID::into_inner)
                 .unwrap_or_default(),
-            profile: from.profile.clone(),
+            profile: ProfileRef::new(&from.profile),
         };
         let renamed = self.crew_rename(&asker, &m.member, &m.name).await;
         let mut answer = CrewRenameResultMessage {

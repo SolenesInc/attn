@@ -25,7 +25,7 @@ func TestProfileDeletionRefusesAnAutomationUntilItIsDeleted(t *testing.T) {
 			t.Fatal(err)
 		}
 		id := uuid.NewString()
-		applied := testworld.Request(app, protocol.AutomationApplyMessage{Cmd: protocol.CmdAutomationApply, RequestID: protocol.Ptr(id), ProfileID: protocol.Ptr(side.ID), DefinitionYaml: automationSingletonSpec(w, "Sweep", "latest", "sweep")}, protocol.EventAutomationApplyResult, automationAnswer[protocol.AutomationApplyResultMessage](id))
+		applied := testworld.Request(app, protocol.AutomationApplyMessage{Cmd: protocol.CmdAutomationApply, RequestID: protocol.Ptr(id), ProfileID: protocol.Ptr(protocol.ProfileRef(side.ID)), DefinitionYaml: automationSingletonSpec(w, "Sweep", "latest", "sweep")}, protocol.EventAutomationApplyResult, automationAnswer[protocol.AutomationApplyResultMessage](id))
 		if !applied.Success {
 			t.Fatalf("apply Side automation: %+v", applied)
 		}

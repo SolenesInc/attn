@@ -210,12 +210,12 @@ func TestRemoteDesktopClosesLeaveUnrelatedSnapshotsAndTypingFree(t *testing.T) {
 			if tile == "" {
 				t.Fatal("remote session has no tile")
 			}
-			created := testworld.Request(app, protocol.DesktopCreateMessage{Cmd: protocol.CmdDesktopCreate, RequestID: "keep", ProfileID: app.SelectedProfile()}, protocol.EventProfileActionResult,
+			created := testworld.Request(app, protocol.DesktopCreateMessage{Cmd: protocol.CmdDesktopCreate, RequestID: "keep", ProfileID: protocol.ProfileRef(app.SelectedProfile())}, protocol.EventProfileActionResult,
 				func(r protocol.ProfileActionResultMessage) bool { return r.RequestID == "keep" })
 			if !created.Success || len(created.Desktops) != 1 {
 				t.Fatalf("create local desktop: %+v", created)
 			}
-			switched := testworld.Request(app, protocol.DesktopSetCurrentMessage{Cmd: protocol.CmdDesktopSetCurrent, RequestID: "switch", ProfileID: app.SelectedProfile(), DesktopID: created.Desktops[0].ID}, protocol.EventProfileActionResult,
+			switched := testworld.Request(app, protocol.DesktopSetCurrentMessage{Cmd: protocol.CmdDesktopSetCurrent, RequestID: "switch", ProfileID: protocol.ProfileRef(app.SelectedProfile()), DesktopID: created.Desktops[0].ID}, protocol.EventProfileActionResult,
 				func(r protocol.ProfileActionResultMessage) bool { return r.RequestID == "switch" })
 			if !switched.Success {
 				t.Fatalf("switch to local desktop: %+v", switched)

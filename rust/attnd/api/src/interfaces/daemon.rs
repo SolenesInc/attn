@@ -178,7 +178,7 @@ pub trait DaemonInterface {
     async fn settings_profile(
         &self,
         session: Option<&str>,
-        requested: Option<&str>,
+        requested: &attn_protocol::ProfileRef,
     ) -> Result<ProfilesProfile, PartError>;
     fn setting_values(&self) -> BTreeMap<String, String>;
     fn stored_setting_values(&self) -> BTreeMap<String, String>;

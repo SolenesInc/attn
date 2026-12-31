@@ -68,7 +68,7 @@ func runReply(app *testworld.Peer, profile, runID, text string) protocol.RunModu
 	app.T.Helper()
 	requestID := uuid.NewString()
 	return testworld.Request(app, protocol.RunModuleCommandMessage{
-		Cmd: protocol.CmdRunModuleCommand, ProfileID: profile, Module: "desk", Command: "reply",
+		Cmd: protocol.CmdRunModuleCommand, ProfileID: protocol.ProfileRef(profile), Module: "desk", Command: "reply",
 		Args: protocol.RecordUnknown{"text": text}, RunID: runID, RequestID: protocol.Ptr(requestID),
 	}, protocol.EventRunModuleCommandResult, func(m protocol.RunModuleCommandResultEvent) bool { return protocol.Deref(m.RequestID) == requestID })
 }
@@ -151,7 +151,7 @@ func TestACommandThatComesWhileAChangedProgramStartsAgainIsAnsweredByItsNewProce
 		t.Helper()
 		mark, requestID := len(app.Log()), uuid.NewString()
 		awaits := w.PassesOf(pausepoint.ModuleCallAwaitsEnd)
-		app.Send(protocol.RunModuleCommandMessage{Cmd: protocol.CmdRunModuleCommand, ProfileID: profile, Module: "desk", Command: "reply",
+		app.Send(protocol.RunModuleCommandMessage{Cmd: protocol.CmdRunModuleCommand, ProfileID: protocol.ProfileRef(profile), Module: "desk", Command: "reply",
 			Args: protocol.RecordUnknown{"text": "hello"}, RunID: runID, RequestID: protocol.Ptr(requestID)})
 		<-awaits
 		opened, err := os.OpenFile(gate, os.O_WRONLY, 0)
@@ -204,7 +204,7 @@ func TestARunIDIsRefusedForAnotherCommandWhileItsRunIsHeldAndAfterItEnds(t *test
 	otherCalls, _ := newHeldModule(t, w, app, cli, "bystander")
 
 	run := func(module, name, runID string) protocol.RunModuleCommandMessage {
-		return protocol.RunModuleCommandMessage{Cmd: protocol.CmdRunModuleCommand, ProfileID: profile,
+		return protocol.RunModuleCommandMessage{Cmd: protocol.CmdRunModuleCommand, ProfileID: protocol.ProfileRef(profile),
 			Module: module, Command: name, RunID: runID, RequestID: protocol.Ptr(uuid.NewString())}
 	}
 	answered := func(asked protocol.RunModuleCommandMessage) func(protocol.RunModuleCommandResultEvent) bool {

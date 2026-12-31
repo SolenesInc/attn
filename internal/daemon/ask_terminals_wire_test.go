@@ -258,7 +258,7 @@ func TestShowingAShellAnAskHoldsGivesItATileBesideTheAskingAgent(t *testing.T) {
 	asker := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	askerDesktop, _ := placedPane(t, w, asker)
 	id := uuid.NewString()
-	elsewhere := mustProfileRequest(app, protocol.DesktopCreateMessage{Cmd: protocol.CmdDesktopCreate, RequestID: id, ProfileID: app.SelectedProfile(), Name: protocol.Ptr("Elsewhere")}, id).Desktops[0]
+	elsewhere := mustProfileRequest(app, protocol.DesktopCreateMessage{Cmd: protocol.CmdDesktopCreate, RequestID: id, ProfileID: protocol.ProfileRef(app.SelectedProfile()), Name: protocol.Ptr("Elsewhere")}, id).Desktops[0]
 	w.Spawn(app, fakeagent.Claude, w.Path("elsewhere"))
 	asked, err := cli.AskOpen(protocol.SessionID(asker), "", cacheAsk, "", w.Path("shop"))
 	if err != nil {

@@ -495,7 +495,7 @@ fn change(
     value: Option<Value>,
 ) -> ChangeModuleDataResultEvent {
     let request = ChangeModuleDataMessage {
-        profile_id: profile.into(),
+        profile_id: attn_protocol::ProfileRef::new(profile),
         module: "tasks".into(),
         path: path.iter().map(|part| (*part).to_owned()).collect(),
         value,

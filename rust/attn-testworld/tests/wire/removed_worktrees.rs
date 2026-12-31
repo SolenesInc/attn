@@ -51,6 +51,29 @@ fn a_delete_answers_once_the_sessions_are_closed_and_the_seeds_have_their_note()
     assert_followed(&w, &removed);
 }
 
+#[test]
+fn a_delete_refused_for_a_running_session_prints_the_command_that_deletes_it_in_the_named_profile()
+{
+    let mut w = World::new(&[CLAUDE]);
+    let app = w.app();
+    let removed = worktree_with_a_session(&w, &app);
+    let named = ["--profile", "default"];
+    let refused = w.attn(
+        &[&["worktree", "delete"][..], &named, &[&removed.path]].concat(),
+        "",
+    );
+    assert!(!refused.accepted, "{refused:?}");
+    let (_, printed) = refused
+        .stderr
+        .split_once("to close them and delete it: attn ")
+        .unwrap_or_else(|| panic!("{refused:?}"));
+    let printed = printed.lines().next().unwrap().replace('"', "");
+    assert!(printed.contains("--profile default"), "{refused:?}");
+    let deleted = w.attn(&printed.split(' ').collect::<Vec<_>>(), "");
+    assert!(deleted.accepted, "attn {printed}: {deleted:?}");
+    assert_followed(&w, &removed);
+}
+
 fn a_removal_stopped_at(point: &str) {
     let mut w = World::new(&[CLAUDE]);
     let app = w.app();

@@ -1044,7 +1044,7 @@ impl Daemon {
         asked: HomeGatewayCrewStart,
     ) {
         let asker = CrewAsker {
-            profile: conn.phone.profile_id.clone(),
+            profile: attn_protocol::ProfileRef::new(&conn.phone.profile_id),
             ..CrewAsker::default()
         };
         let request = CrewStartRequest {

@@ -24,7 +24,7 @@ func showHomeDesktop(t *testing.T, s *testworld.Stack) {
 func assertResetHomeDesktop(t *testing.T, app *testworld.Peer, profileID, requestID string) {
 	t.Helper()
 	reset := testworld.Request(app, protocol.DesktopResetHomeMessage{
-		Cmd: protocol.CmdDesktopResetHome, ProfileID: profileID, RequestID: requestID,
+		Cmd: protocol.CmdDesktopResetHome, ProfileID: protocol.ProfileRef(profileID), RequestID: requestID,
 	}, protocol.EventProfileActionResult, func(m protocol.ProfileActionResultMessage) bool {
 		return m.RequestID == requestID
 	})

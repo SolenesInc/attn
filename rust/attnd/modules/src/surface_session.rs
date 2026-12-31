@@ -13,7 +13,9 @@ use attn_garden::profiles::{Desktop, Profile};
 use attn_garden::{layouttree, profiles};
 use attn_markdown::json::Value;
 use attn_modules::modules::Change;
-use attn_protocol::{LeafMoved, ProfileErrorCode, SurfaceActionMessage, SurfaceActionResultEvent};
+use attn_protocol::{
+    LeafMoved, ProfileErrorCode, ProfileRef, SurfaceActionMessage, SurfaceActionResultEvent,
+};
 use attn_rt::gojson::Decoded;
 use attn_rt::golang;
 use attn_rt::golang::quote;
@@ -223,7 +225,8 @@ impl Daemon {
         if !self.on(&MODULES_ENABLED) {
             return Err(MODULES_ENABLED.refusal().into());
         }
-        let profile = self.resolve_garden_profile(&caller.session, &caller.profile, "");
+        let named = ProfileRef::new(&caller.profile);
+        let profile = self.resolve_garden_profile(&caller.session, &named, "");
         Ok(profile.await?)
     }
 
@@ -620,7 +623,7 @@ pub fn register(f: &mut Features) {
         Daemon::handle_surface_action,
         Beside,
         within_profile(|d: &Daemon, profile, m: &SurfaceActionMessage| {
-            Box::pin(d.require_client_profile(profile, &m.profile_id))
+            Box::pin(d.require_client_profile_id(profile, &m.profile_id))
         }),
         Recovery::Served,
         Rules {

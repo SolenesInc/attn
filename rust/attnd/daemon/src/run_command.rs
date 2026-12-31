@@ -14,6 +14,7 @@ use attn_rt::receive::{Recovery, SocketCaller, within_profile};
 use attn_rt::socket::Conn;
 
 use crate::prelude::*;
+use attnd_base::daemon::command_scope::{profile_asked, profile_named_by_home};
 use attnd_base::sessions::session_resolve::{NotOneSession, several_named};
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -23,7 +24,7 @@ pub fn register(f: &mut Features) {
     f.commands.socket_conn(
         Daemon::run_command,
         within_profile(|d: &Daemon, profile, m: &RunCommandMessage| {
-            Box::pin(d.require_client_profile(profile, m.profile_id.as_deref().unwrap_or_default()))
+            Box::pin(d.require_client_profile(profile, profile_asked(&m.profile_id)))
         }),
         Recovery::Served,
     );
@@ -87,7 +88,7 @@ impl Daemon {
         from: &SocketCaller,
         m: &RunCommandMessage,
     ) -> Result<Caller, HandlerError> {
-        let requested = m.profile_id.as_deref().unwrap_or_default().trim();
+        let requested = profile_asked(&m.profile_id);
         let named = m
             .session_id
             .as_ref()
@@ -105,10 +106,12 @@ impl Daemon {
         } else if !from.session.is_empty() {
             (from.session.clone(), own)
         } else {
-            let profile = match requested {
+            let profile = match requested.as_str().trim() {
                 "" => String::new(),
-                asked if self.enrollment_status().is_outpost() => asked.into(),
-                asked => self.requested_profile(asked).await?.id,
+                _ if self.enrollment_status().is_outpost() => {
+                    profile_named_by_home(requested).trim().into()
+                }
+                _ => self.requested_profile(requested).await?.id,
             };
             if !own.is_empty() && !profile.is_empty() && profile != own {
                 let (own, asked) = (quote(&own), quote(&profile));
@@ -132,7 +135,7 @@ impl Daemon {
                 ..Caller::default()
             });
         };
-        if !requested.is_empty() {
+        if !requested.as_str().trim().is_empty() {
             self.require_own_profile(&profile, requested).await?;
         }
         Ok(Caller {

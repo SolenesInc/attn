@@ -52,6 +52,7 @@ impl Daemon {
         self: &Arc<Self>,
         ctx: &CancelCtx,
         msg: &SeedCheckMessage,
+        profile: &str,
         asked: &mut CheckMove,
     ) -> Result<ReportEvidence> {
         let id = msg.seed_id.trim();
@@ -80,7 +81,6 @@ impl Daemon {
             file: name_of(path),
             ..CheckEvidence::default()
         }));
-        let profile = msg.profile_id.as_deref().unwrap_or_default();
         let read = self.read_garden(profile).await?;
         apply_check_move(read.plots(), id, asked, &landed, self.clock.wall())?;
         let home = self.seed_folder(id).await?;

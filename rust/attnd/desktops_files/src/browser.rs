@@ -6,7 +6,7 @@ use std::time::{Duration, UNIX_EPOCH};
 use attn_foundation::command::{Caller, HandlerError, refuse};
 use attn_garden::layouttree::{Node, TILE_KIND_BROWSER, tile_leaves};
 use attn_protocol::go_values::BROWSER_TILE_ID;
-use attn_protocol::{BrowserControlRequestMessage, BrowserControlResultMessage};
+use attn_protocol::{BrowserControlRequestMessage, BrowserControlResultMessage, ProfileRef};
 use attn_rt::golang;
 use attn_rt::golang::url::Url;
 use attn_rt::receive::{From, Holds, Recovery, Rules, everyone};
@@ -191,7 +191,8 @@ impl Daemon {
         let profile = match caller.profile.is_empty() {
             true => String::new(),
             false => {
-                let asked = self.resolve_garden_profile(&caller.session, &caller.profile, "");
+                let named = ProfileRef::new(&caller.profile);
+                let asked = self.resolve_garden_profile(&caller.session, &named, "");
                 asked.await?.id
             }
         };

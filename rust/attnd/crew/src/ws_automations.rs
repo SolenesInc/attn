@@ -12,7 +12,7 @@ use attn_protocol::{
     AutomationRunsGetMessage, AutomationRunsResultMessage, AutomationSchedulePreviewMessage,
     AutomationSchedulePreviewResultMessage, AutomationSetEnabledMessage,
     AutomationSetEnabledResultMessage, AutomationValidateMessage, AutomationValidateResultMessage,
-    SessionID,
+    ProfileRef, SessionID,
 };
 use attn_rt::CancelCtx;
 use attn_rt::receive::{Beside, Denied, From, Holds, Recovery, Rules, everyone, within_profile};
@@ -22,6 +22,7 @@ use crate::automations::RunAsked;
 use crate::automations_actions::definition_yaml;
 use crate::automations_definitions::{AutomationEdit, AutomationRefusal, LaunchDesktopWrite};
 use crate::prelude::*;
+use attnd_base::daemon::command_scope::profile_asked;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
@@ -48,7 +49,7 @@ pub fn register(f: &mut Features) {
         Daemon::automation_set_enabled_app,
         Beside,
         within_profile(|d: &Daemon, selected, m: &AutomationSetEnabledMessage| {
-            let (profile, session) = (m.profile_id.as_deref(), m.source_session_id.as_ref());
+            let (profile, session) = (profile_asked(&m.profile_id), m.source_session_id.as_ref());
             Box::pin(d.require_automation_asked(selected, profile, session, m.definition_id))
         }),
         Recovery::Served,
@@ -59,7 +60,8 @@ pub fn register(f: &mut Features) {
         Beside,
         within_profile(|d: &Daemon, selected, m: &AutomationApplyMessage| {
             Box::pin(async move {
-                let (profile, session) = (m.profile_id.as_deref(), m.source_session_id.as_ref());
+                let (profile, session) =
+                    (profile_asked(&m.profile_id), m.source_session_id.as_ref());
                 let id = m.expected_id.unwrap_or_default();
                 d.require_automation_asked(selected, profile, session, id)
                     .await?;
@@ -83,7 +85,7 @@ pub fn register(f: &mut Features) {
         Daemon::automation_delete_app,
         Beside,
         within_profile(|d: &Daemon, selected, m: &AutomationDeleteMessage| {
-            let (profile, session) = (m.profile_id.as_deref(), m.source_session_id.as_ref());
+            let (profile, session) = (profile_asked(&m.profile_id), m.source_session_id.as_ref());
             Box::pin(d.require_automation_asked(selected, profile, session, m.definition_id))
         }),
         Recovery::Served,
@@ -93,7 +95,7 @@ pub fn register(f: &mut Features) {
         Daemon::automation_cleanup_app,
         Beside,
         within_profile(|d: &Daemon, selected, m: &AutomationCleanupMessage| {
-            let (profile, session) = (m.profile_id.as_deref(), m.source_session_id.as_ref());
+            let (profile, session) = (profile_asked(&m.profile_id), m.source_session_id.as_ref());
             Box::pin(d.require_automation_asked(selected, profile, session, m.definition_id))
         }),
         Recovery::Served,
@@ -103,7 +105,7 @@ pub fn register(f: &mut Features) {
         Daemon::automation_run_app,
         Beside,
         within_profile(|d: &Daemon, selected, m: &AutomationRunMessage| {
-            let (profile, session) = (m.profile_id.as_deref(), m.source_session_id.as_ref());
+            let (profile, session) = (profile_asked(&m.profile_id), m.source_session_id.as_ref());
             Box::pin(d.require_automation_asked(selected, profile, session, m.definition_id))
         }),
         Recovery::Served,
@@ -121,7 +123,7 @@ pub fn register(f: &mut Features) {
         Daemon::automation_run_stop_app,
         Beside,
         within_profile(|d: &Daemon, selected, m: &AutomationRunStopMessage| {
-            let (profile, session) = (m.profile_id.as_deref(), m.source_session_id.as_ref());
+            let (profile, session) = (profile_asked(&m.profile_id), m.source_session_id.as_ref());
             Box::pin(d.require_automation_asked(selected, profile, session, m.definition_id))
         }),
         Recovery::Served,
@@ -131,7 +133,7 @@ pub fn register(f: &mut Features) {
         Daemon::automation_output_get,
         Beside,
         within_profile(|d: &Daemon, selected, m: &AutomationOutputGetMessage| {
-            let (profile, session) = (m.profile_id.as_deref(), m.source_session_id.as_ref());
+            let (profile, session) = (profile_asked(&m.profile_id), m.source_session_id.as_ref());
             Box::pin(d.require_automation_asked(selected, profile, session, m.definition_id))
         }),
         Recovery::Served,
@@ -142,7 +144,8 @@ pub fn register(f: &mut Features) {
         Holds,
         within_profile(
             |d: &Daemon, selected, m: &AutomationDefinitionsGetMessage| {
-                let (profile, session) = (m.profile_id.as_deref(), m.source_session_id.as_ref());
+                let (profile, session) =
+                    (profile_asked(&m.profile_id), m.source_session_id.as_ref());
                 Box::pin(d.require_automation_asked(selected, profile, session, 0))
             },
         ),
@@ -153,7 +156,7 @@ pub fn register(f: &mut Features) {
         Daemon::automation_definition_get,
         Holds,
         within_profile(|d: &Daemon, selected, m: &AutomationDefinitionGetMessage| {
-            let (profile, session) = (m.profile_id.as_deref(), m.source_session_id.as_ref());
+            let (profile, session) = (profile_asked(&m.profile_id), m.source_session_id.as_ref());
             Box::pin(d.require_automation_asked(selected, profile, session, m.definition_id))
         }),
         Recovery::Served,
@@ -163,7 +166,7 @@ pub fn register(f: &mut Features) {
         Daemon::automation_runs_get,
         Holds,
         within_profile(|d: &Daemon, selected, m: &AutomationRunsGetMessage| {
-            let (profile, session) = (m.profile_id.as_deref(), m.source_session_id.as_ref());
+            let (profile, session) = (profile_asked(&m.profile_id), m.source_session_id.as_ref());
             Box::pin(d.require_automation_asked(selected, profile, session, m.definition_id))
         }),
         Recovery::Served,
@@ -216,12 +219,11 @@ impl Daemon {
     pub(super) async fn require_automation_asked(
         &self,
         selected: &str,
-        profile: Option<&str>,
+        profile: &ProfileRef,
         session: Option<&SessionID>,
         id: i64,
     ) -> Result<(), Denied> {
-        self.require_client_profile(selected, profile.unwrap_or_default())
-            .await?;
+        self.require_client_profile(selected, profile).await?;
         let session = session.map(SessionID::as_str).unwrap_or_default();
         self.require_session_in_profile(selected, session).await?;
         self.require_automation_in_profile(selected, id).await

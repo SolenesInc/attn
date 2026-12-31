@@ -7,7 +7,7 @@ use attn_foundation::command::{
 };
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_protocol::{
-    ResolveSessionsMessage, ResolveSessionsResultMessage, ResolvedSession, Response,
+    ProfileRef, ResolveSessionsMessage, ResolveSessionsResultMessage, ResolvedSession, Response,
     SessionLedgerEntry, SessionListMessage, SessionListResult, SessionListResultMessage,
     SessionReopen, SessionReopenEntry, SessionShowMessage, SessionShowResult,
     SessionShowResultMessage,
@@ -25,6 +25,7 @@ use futures_util::stream::iter;
 
 use crate::prelude::*;
 use attnd_api::repositories::worktree_recovery::of_client_profile;
+use attnd_base::daemon::command_scope::{profile_asked, profile_named_by_home};
 use attnd_base::garden::scope::named;
 use attnd_base::sessions::session_resolve::NotOneSession;
 use attnd_macros::methods;
@@ -40,14 +41,14 @@ pub fn register(f: &mut Features) {
     let c = &mut f.commands;
     c.socket(
         Daemon::serve_session_list,
-        of_client_profile(|m: &SessionListMessage| m.profile_id.as_deref()),
+        of_client_profile(|m: &SessionListMessage| &m.profile_id),
         SERVED,
     );
     c.socket(Daemon::serve_session_show, of_shown_session(), SERVED);
     c.app(
         Daemon::answer_session_list,
         Beside,
-        of_client_profile(|m: &SessionListMessage| m.profile_id.as_deref()),
+        of_client_profile(|m: &SessionListMessage| &m.profile_id),
         SERVED,
         Rules {
             refuses: Some(|d, client, m, refusal| {
@@ -148,7 +149,11 @@ fn ledger_instant(name: &str, raw: &Option<String>) -> Result<Option<SystemTime>
     })
 }
 
-fn ledger_query(msg: &SessionListMessage, want_facets: bool) -> Result<SessionLedgerQuery, String> {
+fn ledger_query(
+    msg: &SessionListMessage,
+    profile: String,
+    want_facets: bool,
+) -> Result<SessionLedgerQuery, String> {
     let before = text(&msg.before).trim().to_string();
     let since = ledger_instant("since", &msg.since)?;
     let until = ledger_instant("until", &msg.until)?;
@@ -170,7 +175,7 @@ fn ledger_query(msg: &SessionListMessage, want_facets: bool) -> Result<SessionLe
         limit: msg.limit.unwrap_or_default(),
         facets: want_facets && before.is_empty(),
         before,
-        profile_id: text(&msg.profile_id).trim().into(),
+        profile_id: profile,
         repository: text(&msg.repository).trim().into(),
         since,
         until,
@@ -211,11 +216,11 @@ impl Daemon {
     pub(super) async fn resolve_ledger_profile(
         &self,
         caller_profile: &str,
-        requested: &str,
+        requested: &ProfileRef,
         default_all: bool,
     ) -> Result<LedgerProfile, LedgerRefusal> {
         let own = caller_profile.trim();
-        let requested = requested.trim();
+        let requested = requested.as_str().trim();
         if !own.is_empty() {
             if requested.is_empty() || requested == own {
                 return Ok(LedgerProfile::Only(own.into()));
@@ -241,9 +246,9 @@ impl Daemon {
         let (found, choices) = self.match_ledger_profile(requested).await?;
         match found {
             Some(id) => Ok(LedgerProfile::Only(id)),
-            None if self.enrollment_status().is_outpost() => {
-                Ok(LedgerProfile::Only(requested.into()))
-            }
+            None if self.enrollment_status().is_outpost() => Ok(LedgerProfile::Only(
+                profile_named_by_home(&ProfileRef::new(requested)),
+            )),
             None => {
                 let detail = if choices.is_empty() {
                     format!("unknown profile {}", quote(requested))
@@ -261,19 +266,18 @@ impl Daemon {
 
     pub(super) async fn session_ledger_page(
         self: &Arc<Self>,
-        mut msg: SessionListMessage,
+        msg: SessionListMessage,
         want_facets: bool,
     ) -> Result<SessionListResult, LedgerRefusal> {
         let profile = match self
-            .resolve_ledger_profile("", text(&msg.profile_id), false)
+            .resolve_ledger_profile("", profile_asked(&msg.profile_id), false)
             .await?
         {
             LedgerProfile::Only(id) => id,
             LedgerProfile::Empty => return Ok(SessionListResult::default()),
             LedgerProfile::All => unreachable!("default_all is false"),
         };
-        msg.profile_id = Some(profile.clone());
-        let query = ledger_query(&msg, want_facets)?;
+        let query = ledger_query(&msg, profile.clone(), want_facets)?;
         let page = self.store.for_profile(&profile).session_ledger(query).await;
         let mut page = page.map_err(|err| match err.kind() {
             Kind::UnknownLedgerCursor => LedgerRefusal::UnknownCursor(err.to_string()),
@@ -364,8 +368,8 @@ impl Daemon {
         from: SocketCaller,
         mut m: SessionListMessage,
     ) -> Response {
-        if text(&m.profile_id).trim().is_empty() {
-            m.profile_id = Some(from.profile);
+        if profile_asked(&m.profile_id).as_str().trim().is_empty() {
+            m.profile_id = Some(ProfileRef::new(from.profile));
         }
         match self.session_ledger_page(m, false).await {
             Ok(result) => Response {
@@ -421,8 +425,8 @@ impl Daemon {
 
     async fn answer_session_list(self: Arc<Self>, from: From<Self>, mut m: SessionListMessage) {
         let request_id = m.request_id.take().unwrap_or_default();
-        if text(&m.profile_id).trim().is_empty() {
-            m.profile_id = Some(from.profile.clone());
+        if profile_asked(&m.profile_id).as_str().trim().is_empty() {
+            m.profile_id = Some(ProfileRef::new(&from.profile));
         }
         let (result, error) = match self.session_ledger_page(m, true).await {
             Ok(result) => (Some(result), None),

@@ -365,7 +365,7 @@ impl Daemon {
     }
 
     pub async fn seed_resume_from_app(self: Arc<Self>, from: From<Self>, m: SeedResumeMessage) {
-        let Some(m) = self.scoped_for_app(&from, m, false).await else {
+        let Some((m, _)) = self.scoped_for_app(&from, m, false).await else {
             return;
         };
         let resumed = self.resume_seed(&m.seed_id, Some(Actor::USER)).await;

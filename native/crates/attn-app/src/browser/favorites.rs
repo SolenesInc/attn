@@ -103,7 +103,7 @@ fn store(state: &mut State, favorites: &[Favorite], tx: &mut Tx) {
         move |id| SetSettingMessage {
             key: SETTING.into(),
             value,
-            profile_id,
+            profile_id: profile_id.map(attn_protocol::ProfileRef::new),
             request_id: Some(id),
             ..SetSettingMessage::new()
         },
