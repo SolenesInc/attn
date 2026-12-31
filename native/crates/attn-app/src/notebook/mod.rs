@@ -139,7 +139,7 @@ fn start_fullscreen(state: &mut State, tx: &mut Tx) {
     let changes = changes_of(state, None);
     state.notebook.fullscreen = Some(Surface::new(None, notebook_root(state), changes));
     io::list(state, &id, "", tx);
-    let last_path = state.shared.notebook.lock().unwrap().last_path.clone();
+    let last_path = state.shared.notebook.lock().last_path.clone();
     match last_path {
         Some(path) => io::read(state, &id, path, tx),
         None => open_preferred(state, tx),
@@ -517,7 +517,7 @@ pub(crate) type FileOn = (Option<String>, String);
 
 pub(crate) fn land_caret(state: &mut State, at: FileOn, line: usize) {
     {
-        let mut shared = state.shared.notebook.lock().unwrap();
+        let mut shared = state.shared.notebook.lock();
         shared.landing.insert(at, line);
         shared.revision += 1;
     }
@@ -528,7 +528,7 @@ pub(crate) fn land_caret(state: &mut State, at: FileOn, line: usize) {
 
 fn land_carets(state: &mut State, tx: &mut Tx) -> bool {
     let pending: std::collections::BTreeMap<FileOn, usize> = {
-        let shared = state.shared.notebook.lock().unwrap();
+        let shared = state.shared.notebook.lock();
         if shared.landing.is_empty() {
             return false;
         }
@@ -559,7 +559,7 @@ fn land_carets(state: &mut State, tx: &mut Tx) -> bool {
         return false;
     }
     {
-        let mut shared = state.shared.notebook.lock().unwrap();
+        let mut shared = state.shared.notebook.lock();
         for (at, _, _) in &landed {
             shared.landing.remove(at);
         }
@@ -793,7 +793,7 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
             .iter()
             .any(|d| d.leaves().iter().any(|l| l.id == tile));
         let owner = {
-            let mut shared = state.shared.notebook.lock().unwrap();
+            let mut shared = state.shared.notebook.lock();
             if still_in_desktops {
                 shared.tile_owners.get(&tile).cloned()
             } else {
@@ -872,7 +872,6 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
                 .shared
                 .notebook
                 .lock()
-                .unwrap()
                 .tile_owners
                 .insert(tile.clone(), owner.clone());
         }
@@ -1113,7 +1112,7 @@ fn sync_shared(state: &mut State, tx: &mut Tx) -> bool {
         return false;
     }
     let (rereads, settled, stopped_live, unkept) = {
-        let mut shared = state.shared.notebook.lock().unwrap();
+        let mut shared = state.shared.notebook.lock();
         if shared.rereads.is_empty()
             && shared.settled.is_empty()
             && shared.stopped_live.is_empty()
@@ -1193,7 +1192,7 @@ fn hand_settled_to_shared(state: &mut State) -> bool {
         return false;
     }
     {
-        let mut shared = state.shared.notebook.lock().unwrap();
+        let mut shared = state.shared.notebook.lock();
         shared.settled.extend(moved);
         shared.revision += 1;
     }
@@ -2189,7 +2188,7 @@ fn tile_desktop(state: &State, id: &SurfaceId) -> Option<(String, String)> {
     let SurfaceId::Tile(tile) = id else {
         return None;
     };
-    let shared = state.shared.notebook.lock().unwrap();
+    let shared = state.shared.notebook.lock();
     let (_, desktop) = shared.tile_owners.get(tile)?;
     Some((desktop.clone(), tile.clone()))
 }

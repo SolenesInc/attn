@@ -11,9 +11,11 @@ unused_dependencies = "allow"
 bitflags = { version = "2", default-features = false, features = ["std"] }
 bytemuck = { version = "1", default-features = false, features = ["derive", "extern_crate_alloc"] }
 libc = "0.2"
+lock_api = { version = "0.4", features = ["arc_lock"] }
 memchr = "2"
 miniz_oxide = { version = "0.9", features = ["simd"] }
 once_cell = { version = "1", default-features = false, features = ["std"] }
+parking_lot = { workspace = true, features = ["arc_lock"] }
 rune = { workspace = true, features = ["native-file-dialog"] }
 rune-kit = { workspace = true, features = ["mermaid"] }
 serde = { version = "1", features = ["derive"] }

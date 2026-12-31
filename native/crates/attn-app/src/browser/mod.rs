@@ -335,7 +335,7 @@ impl Browsers {
         page: &TileKey,
         stored: &str,
     ) -> TextEdit {
-        let canonical = shared.browser.lock().unwrap().addresses.get(page).cloned();
+        let canonical = shared.browser.lock().addresses.get(page).cloned();
         match (self.addresses.get(page), canonical) {
             (Some((local_rev, edit)), Some((shared_rev, _))) if *local_rev == shared_rev => {
                 edit.clone()
@@ -352,7 +352,7 @@ impl Browsers {
     }
 
     pub(crate) fn edit_address(&mut self, shared: &AppStore, page: &TileKey) -> &mut TextEdit {
-        let canonical = shared.browser.lock().unwrap().addresses.get(page).cloned();
+        let canonical = shared.browser.lock().addresses.get(page).cloned();
         self.local_revision += 1;
         let entry = self.addresses.entry(page.clone()).or_default();
         if let Some((shared_rev, url)) = canonical
@@ -365,7 +365,7 @@ impl Browsers {
     }
 
     pub(crate) fn typed_address(&self, shared: &AppStore, page: &TileKey) -> String {
-        let canonical = shared.browser.lock().unwrap().addresses.get(page).cloned();
+        let canonical = shared.browser.lock().addresses.get(page).cloned();
         match (self.addresses.get(page), canonical) {
             (Some((local_rev, edit)), Some((shared_rev, _))) if *local_rev == shared_rev => {
                 edit.text.trim().to_owned()
@@ -382,13 +382,13 @@ impl Browsers {
 }
 
 pub(crate) fn tile_engine(shared: &AppStore) -> Option<TileEngine> {
-    shared.browser.lock().unwrap().engine.clone()
+    shared.browser.lock().engine.clone()
 }
 
 /// Changes what every window shows of the browser tiles.
 fn share(state: &State, change: impl FnOnce(&mut SharedBrowser)) {
     {
-        let mut shared = state.shared.browser.lock().unwrap();
+        let mut shared = state.shared.browser.lock();
         change(&mut shared);
         shared.revision += 1;
     }
@@ -405,7 +405,7 @@ fn wanted(state: &mut State) -> Vec<(TileKey, String, bool)> {
     let current = facts.current_desktop().map(|d| d.id.as_str());
     let previous = state.window.desk.previous_desktop.as_deref();
     let tiles = {
-        let mut shared = state.shared.browser.lock().unwrap();
+        let mut shared = state.shared.browser.lock();
         let memo = &mut shared.wanted;
         if !Arc::ptr_eq(&memo.of, &facts.desktops)
             || memo.profile != facts.profiles.selected
@@ -485,7 +485,7 @@ pub(crate) fn follow(
         return follow_out(state, vis, tx);
     }
     let mut changed = choose_tile_engine(state);
-    if state.shared.browser.lock().unwrap().engine.is_some() {
+    if state.shared.browser.lock().engine.is_some() {
         changed |= keep_pages(state, tx);
         mark_away(state, vis.window_visible);
     }
@@ -513,7 +513,7 @@ fn choose_tile_engine(state: &mut State) -> bool {
         return false;
     }
     let chromium_on = attn_client::setting::on(&state.facts.settings, CHROMIUM);
-    let existing = state.shared.browser.lock().unwrap().engine.clone();
+    let existing = state.shared.browser.lock().engine.clone();
     if let Some(engine) = existing {
         if !chromium_on && engine == TileEngine::Stopped {
             host::forgive_chromium();
@@ -525,7 +525,7 @@ fn choose_tile_engine(state: &mut State) -> bool {
         .collect();
     let chosen = host::choose_tile_engine(chromium_on, &profiles);
     {
-        let mut shared = state.shared.browser.lock().unwrap();
+        let mut shared = state.shared.browser.lock();
         shared.engine = chosen;
         shared.revision += 1;
     }
@@ -545,7 +545,7 @@ fn keep_pages(state: &mut State, tx: &mut Tx) -> bool {
     let mut beyond = Vec::new();
     let selected = &state.facts.profiles.selected;
     {
-        let mut shared = state.shared.browser.lock().unwrap();
+        let mut shared = state.shared.browser.lock();
         let shared = &mut *shared;
         for (key, page) in &mut shared.pages {
             let here = page.profile == *selected && wanted.iter().any(|(w, _, _)| w == key);
@@ -564,7 +564,7 @@ fn keep_pages(state: &mut State, tx: &mut Tx) -> bool {
         changed = true;
     }
     let (last_used, capturing): (HashMap<TileKey, f64>, HashSet<TileKey>) = {
-        let shared = state.shared.browser.lock().unwrap();
+        let shared = state.shared.browser.lock();
         (
             (kept.iter())
                 .filter_map(|key| Some((key.clone(), shared.pages.get(key)?.last_used)))
@@ -606,19 +606,13 @@ fn keep_pages(state: &mut State, tx: &mut Tx) -> bool {
             "attn unloaded the browser tile's page to free memory: {why}. What was typed or open in it is lost, so start over from a snapshot."
         );
         if !close_page(state, &key, &why) {
-            state
-                .shared
-                .browser
-                .lock()
-                .unwrap()
-                .unloaded
-                .insert(key, why);
+            state.shared.browser.lock().unloaded.insert(key, why);
         }
         changed = true;
     }
     for (key, url, artifact) in wanted {
         let action = {
-            let mut shared = state.shared.browser.lock().unwrap();
+            let mut shared = state.shared.browser.lock();
             let shared = &mut *shared;
             match shared.pages.get_mut(&key) {
                 None if shared.closes.lands_on(&key) => None,
@@ -666,7 +660,7 @@ fn keep_pages(state: &mut State, tx: &mut Tx) -> bool {
         show_address(state, &page, &url);
     }
     let unloaded_keys: Vec<TileKey> = {
-        let shared = state.shared.browser.lock().unwrap();
+        let shared = state.shared.browser.lock();
         if shared.unloaded.is_empty() {
             Vec::new()
         } else {
@@ -682,7 +676,7 @@ fn keep_pages(state: &mut State, tx: &mut Tx) -> bool {
             })
             .collect();
         if !drop_keys.is_empty() {
-            let mut shared = state.shared.browser.lock().unwrap();
+            let mut shared = state.shared.browser.lock();
             for key in drop_keys {
                 shared.unloaded.remove(&key);
             }
@@ -694,7 +688,7 @@ fn keep_pages(state: &mut State, tx: &mut Tx) -> bool {
 fn mark_away(state: &mut State, window_visible: bool) {
     let current = (state.facts.current_desktop().map(|d| d.id.clone())).filter(|_| window_visible);
     let turned: Vec<(TileKey, bool)> = {
-        let shared = state.shared.browser.lock().unwrap();
+        let shared = state.shared.browser.lock();
         shared
             .pages
             .iter()
@@ -707,7 +701,7 @@ fn mark_away(state: &mut State, window_visible: bool) {
     };
     for (key, away) in turned {
         host::set_away(&PageId::Tile(key.clone()), away);
-        if let Some(page) = state.shared.browser.lock().unwrap().pages.get_mut(&key) {
+        if let Some(page) = state.shared.browser.lock().pages.get_mut(&key) {
             page.away = away;
         }
     }
@@ -717,7 +711,7 @@ fn mark_away(state: &mut State, window_visible: bool) {
 /// app knows: it holds only the selected profile's desktops.
 fn outlives_its_desktop(state: &State, key: &TileKey) -> bool {
     let used = {
-        let shared = state.shared.browser.lock().unwrap();
+        let shared = state.shared.browser.lock();
         (shared.pages.get(key)).map(|page| {
             let used = page.agent_used || shared.permissions.capturing(key);
             (used, page.profile.clone())
@@ -770,7 +764,7 @@ fn open_page(state: &mut State, key: &TileKey, url: &str, now: f64) {
         )
     });
     {
-        let mut shared = state.shared.browser.lock().unwrap();
+        let mut shared = state.shared.browser.lock();
         let reported = shared.pending_reported.remove(key).flatten();
         let mut drivers = visits::Drivers::default();
         if shared.person_opens.remove(key).as_deref() == Some(url) {
@@ -820,7 +814,7 @@ fn close_page(state: &mut State, key: &TileKey, why: &str) -> bool {
     }
     host::with_host(|h| h.close(&page));
     {
-        let mut shared = state.shared.browser.lock().unwrap();
+        let mut shared = state.shared.browser.lock();
         shared.pages.remove(key);
         shared.addresses.remove(key);
         shared.tabs.remove(key);
@@ -841,7 +835,7 @@ fn close_page(state: &mut State, key: &TileKey, why: &str) -> bool {
 }
 
 fn take_waits(state: &mut State, page: &TileKey) -> Vec<String> {
-    let mut shared = state.shared.browser.lock().unwrap();
+    let mut shared = state.shared.browser.lock();
     let ids: Vec<String> = shared
         .waits
         .iter()
@@ -909,7 +903,7 @@ fn follow_asks_page(state: &mut State) {
 
 fn show_address(state: &mut State, page: &TileKey, url: &str) {
     let rev = {
-        let mut shared = state.shared.browser.lock().unwrap();
+        let mut shared = state.shared.browser.lock();
         let next = shared.addresses.get(page).map_or(1, |(rev, _)| rev + 1);
         shared
             .addresses
@@ -929,7 +923,7 @@ fn show_address(state: &mut State, page: &TileKey, url: &str) {
 
 /// Puts the page's address back in its field, selected.
 fn restore_address(state: &mut State, page: &TileKey) {
-    let shown = (state.shared.browser.lock().unwrap().addresses.get(page))
+    let shown = (state.shared.browser.lock().addresses.get(page))
         .map(|(_, url)| url.clone())
         .or_else(|| stored_url(state, page))
         .unwrap_or_default();
@@ -1082,13 +1076,7 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
             Heard::Answered { request_id, result } => answered(state, request_id, result, tx),
             Heard::Alerted { page, tab } => alerted(state, &page, tab),
             Heard::Abandoned { request_id, reason } => {
-                state
-                    .shared
-                    .browser
-                    .lock()
-                    .unwrap()
-                    .waits
-                    .remove(&request_id);
+                state.shared.browser.lock().waits.remove(&request_id);
                 answer(state, request_id, Err(reason));
             }
             Heard::OpenExternal { url }
@@ -1138,7 +1126,7 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
             } => {}
             Heard::TileEngineFailed { why } => {
                 {
-                    let mut shared = state.shared.browser.lock().unwrap();
+                    let mut shared = state.shared.browser.lock();
                     shared.engine = Some(TileEngine::Failed(why));
                     shared.revision += 1;
                 }
@@ -1197,7 +1185,7 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
 }
 
 fn with_drivers(state: &State, page: &TileKey, change: impl FnOnce(&mut visits::Drivers)) {
-    if let Some(known) = state.shared.browser.lock().unwrap().pages.get_mut(page) {
+    if let Some(known) = state.shared.browser.lock().pages.get_mut(page) {
         change(&mut known.drivers);
     }
 }
@@ -1210,7 +1198,7 @@ fn arrived(
     just_loaded: bool,
 ) {
     let (arrival, profile) = {
-        let mut shared = state.shared.browser.lock().unwrap();
+        let mut shared = state.shared.browser.lock();
         let Some(known) = shared.pages.get_mut(page) else {
             return;
         };
@@ -1233,7 +1221,7 @@ fn holds_artifact(state: &State, page: &TileKey) -> bool {
 fn follow_artifact_page(state: &mut State, page: &TileKey) {
     let shown = crate::artifact::with_shown(state, &PageId::Tile(page.clone()), |s| s.url());
     if let Some(url) = shown
-        && let Some(known) = state.shared.browser.lock().unwrap().pages.get_mut(page)
+        && let Some(known) = state.shared.browser.lock().pages.get_mut(page)
     {
         known.url.clone_from(&url);
         known.stored = url;
@@ -1250,7 +1238,7 @@ fn open_external(state: &mut State, url: &str, tx: &mut Tx) {
 
 fn tabs_heard(state: &mut State, page: TileKey, heard: Tabs, agents: usize, tx: &mut Tx) -> bool {
     let (became_empty, empty_changed) = {
-        let mut shared = state.shared.browser.lock().unwrap();
+        let mut shared = state.shared.browser.lock();
         if let Some(known) = shared.pages.get_mut(&page) {
             known
                 .drivers
@@ -1281,7 +1269,7 @@ fn tabs_heard(state: &mut State, page: TileKey, heard: Tabs, agents: usize, tx: 
     match heard.without_empty(agents) {
         Some(stored) => tell_tabs(state, &page, stored, tx),
         None => {
-            if let Some(known) = state.shared.browser.lock().unwrap().pages.get_mut(&page) {
+            if let Some(known) = state.shared.browser.lock().pages.get_mut(&page) {
                 known.told = Told::default();
             }
             store_address(state, page.clone(), String::new(), tx);
@@ -1301,7 +1289,7 @@ fn tabs_heard(state: &mut State, page: TileKey, heard: Tabs, agents: usize, tx: 
 
 fn history_heard(state: &mut State, page: &TileKey, history: History) -> bool {
     {
-        let mut shared = state.shared.browser.lock().unwrap();
+        let mut shared = state.shared.browser.lock();
         let Some(known) = shared.pages.get_mut(page) else {
             return false;
         };
@@ -1319,7 +1307,7 @@ fn history_heard(state: &mut State, page: &TileKey, history: History) -> bool {
 
 fn set_tabs(state: &mut State, page: TileKey, strip: Option<Tabs>) -> bool {
     {
-        let mut shared = state.shared.browser.lock().unwrap();
+        let mut shared = state.shared.browser.lock();
         if shared.tabs.get(&page) == strip.as_ref() {
             return false;
         }
@@ -1343,7 +1331,7 @@ enum TellTabs {
 fn tell_tabs(state: &mut State, page: &TileKey, heard: Tabs, tx: &mut Tx) {
     let now = tx.clock();
     let action = {
-        let mut shared = state.shared.browser.lock().unwrap();
+        let mut shared = state.shared.browser.lock();
         let Some(known) = shared.pages.get_mut(page) else {
             return;
         };
@@ -1395,7 +1383,7 @@ fn tell_due_tabs(state: &mut State, tx: &mut Tx) {
     let mut ready = Vec::new();
     let mut wakes = Vec::new();
     {
-        let mut shared = state.shared.browser.lock().unwrap();
+        let mut shared = state.shared.browser.lock();
         for (key, page) in &mut shared.pages {
             let Some((_, due)) = &page.told.due else {
                 continue;
@@ -1427,7 +1415,7 @@ fn web_page(url: &str) -> bool {
 fn store_tabs(state: &mut State, page: TileKey, tabs: Tabs, tx: &mut Tx) {
     let stored = stored_url(state, &page);
     let (echo, before) = {
-        let mut shared = state.shared.browser.lock().unwrap();
+        let mut shared = state.shared.browser.lock();
         let Some(known) = shared.pages.get_mut(&page) else {
             return;
         };
@@ -1456,7 +1444,7 @@ fn store_tabs(state: &mut State, page: TileKey, tabs: Tabs, tx: &mut Tx) {
                 return;
             };
             eprintln!("attn-app: the browser tile's tabs were not stored: {why}");
-            let mut shared = state.shared.browser.lock().unwrap();
+            let mut shared = state.shared.browser.lock();
             let Some(known) = shared.pages.get_mut(&page) else {
                 return;
             };
@@ -1514,7 +1502,7 @@ pub(crate) fn pages_in(state: &State, page: &TileKey) -> Vec<Tab> {
 
 /// Where the tab with this id stands in the tile's open page, or `None` while the page is not open.
 fn open_tab_at(state: &State, page: &TileKey, id: &str) -> Option<Option<usize>> {
-    let shared = state.shared.browser.lock().unwrap();
+    let shared = state.shared.browser.lock();
     shared.pages.contains_key(page).then(|| {
         (shared.tabs.get(page)).and_then(|strip| strip.tabs.iter().position(|tab| tab.id == id))
     })
@@ -1563,7 +1551,7 @@ pub(crate) fn show_stored_tab(
 
 pub(crate) fn show_tab(state: &mut State, page: &TileKey, index: usize) {
     let agents_stay = {
-        let shared = state.shared.browser.lock().unwrap();
+        let shared = state.shared.browser.lock();
         if shared
             .tabs
             .get(page)
@@ -1597,7 +1585,6 @@ fn open_empty_tab(state: &mut State, page: &TileKey) {
         .shared
         .browser
         .lock()
-        .unwrap()
         .pages
         .get(page)
         .is_some_and(|known| known.empty.is_none());
@@ -1617,7 +1604,7 @@ fn show_new_tab(h: &mut dyn BrowserHost, page: &PageId, tab: Tab) {
 
 /// Whether the tile shows a page without a strip, whose tabs carry the pins.
 pub(crate) fn shows_one_page(state: &State, page: &TileKey) -> bool {
-    let shared = state.shared.browser.lock().unwrap();
+    let shared = state.shared.browser.lock();
     shared.pages.contains_key(page) && !shared.tabs.contains_key(page)
 }
 
@@ -1693,7 +1680,7 @@ fn tile_of_control(state: &State, control: &str) -> Option<TileKey> {
 /// Closes the shown tab, or says why it stays when it is pinned; false when the tile lists no
 /// tabs.
 pub(crate) fn close_shown_tab(state: &mut State, page: &TileKey, tx: &mut Tx) -> bool {
-    let shown = (state.shared.browser.lock().unwrap().tabs.get(page))
+    let shown = (state.shared.browser.lock().tabs.get(page))
         .map(|strip| strip.tabs[strip.shown].id.clone());
     let Some(id) = shown else {
         return false;
@@ -1721,7 +1708,7 @@ pub(crate) fn close_tab(state: &mut State, page: &TileKey, id: &str, tx: &mut Tx
         return;
     }
     let is_agents = {
-        let shared = state.shared.browser.lock().unwrap();
+        let shared = state.shared.browser.lock();
         shared.pages[page].agents_tab.as_deref() == Some(id)
     };
     if is_agents {
@@ -1801,7 +1788,6 @@ pub(crate) fn step_tab(state: &mut State, by: isize) -> bool {
         .shared
         .browser
         .lock()
-        .unwrap()
         .tabs
         .get(&page)
         .map(|strip| (strip.shown, strip.tabs.len()))
@@ -1843,7 +1829,7 @@ fn stepped(from: usize, count: usize, by: isize) -> usize {
 
 fn located(state: &mut State, page: TileKey, url: String, tx: &mut Tx) -> bool {
     let has_tabs = {
-        let mut shared = state.shared.browser.lock().unwrap();
+        let mut shared = state.shared.browser.lock();
         let Some(known) = shared.pages.get_mut(&page) else {
             return false;
         };
@@ -1860,7 +1846,7 @@ fn located(state: &mut State, page: TileKey, url: String, tx: &mut Tx) -> bool {
 fn store_address(state: &mut State, page: TileKey, url: String, tx: &mut Tx) {
     let stored = stored_url(state, &page);
     let differs = {
-        let shared = state.shared.browser.lock().unwrap();
+        let shared = state.shared.browser.lock();
         let Some(known) = shared.pages.get(&page) else {
             return;
         };
@@ -1891,7 +1877,7 @@ fn popped_out(state: &State, page: &TileKey) -> bool {
 }
 
 fn store_location(state: &mut State, page: TileKey, url: String, tx: &mut Tx) {
-    if let Some(known) = state.shared.browser.lock().unwrap().pages.get_mut(&page) {
+    if let Some(known) = state.shared.browser.lock().pages.get_mut(&page) {
         known.sent.push(url.clone());
     }
     let (desktop_id, tile_id) = (page.desktop.clone(), page.tile.clone());
@@ -1909,7 +1895,7 @@ fn store_location(state: &mut State, page: TileKey, url: String, tx: &mut Tx) {
                 return;
             };
             eprintln!("attn-app: the browser tile's location was not stored: {why}");
-            if let Some(known) = state.shared.browser.lock().unwrap().pages.get_mut(&page) {
+            if let Some(known) = state.shared.browser.lock().pages.get_mut(&page) {
                 known.sent.retain(|sent| *sent != url);
             }
         },
@@ -1919,7 +1905,7 @@ fn store_location(state: &mut State, page: TileKey, url: String, tx: &mut Tx) {
 
 fn page_focused(state: &mut State, page: TileKey, tx: &mut Tx) -> bool {
     let in_window = {
-        let shared = state.shared.browser.lock().unwrap();
+        let shared = state.shared.browser.lock();
         let Some(known) = shared.pages.get(&page) else {
             return false;
         };
@@ -2007,15 +1993,7 @@ fn shows_here(state: &State, page: &PageId) -> bool {
 }
 
 fn place_pages(state: &mut State, vis: &crate::visibility::SurfaceVisibility, tx: &mut Tx) {
-    let page_keys: Vec<TileKey> = state
-        .shared
-        .browser
-        .lock()
-        .unwrap()
-        .pages
-        .keys()
-        .cloned()
-        .collect();
+    let page_keys: Vec<TileKey> = state.shared.browser.lock().pages.keys().cloned().collect();
     let (out, keys): (Vec<TileKey>, Vec<TileKey>) = page_keys
         .into_iter()
         .partition(|key| popped_out(state, key));
@@ -2029,7 +2007,7 @@ fn place_pages(state: &mut State, vis: &crate::visibility::SurfaceVisibility, tx
             state.window.ephemeral.focus.leave_webview(&id);
         }
         let at = {
-            let shared = state.shared.browser.lock().unwrap();
+            let shared = state.shared.browser.lock();
             shared
                 .pages
                 .get(&key)
@@ -2052,7 +2030,7 @@ fn place_pages(state: &mut State, vis: &crate::visibility::SurfaceVisibility, tx
         }
     }
     let brought_home: Vec<TileKey> = {
-        let mut shared = state.shared.browser.lock().unwrap();
+        let mut shared = state.shared.browser.lock();
         keys.iter()
             .filter(|key| {
                 shared.pages.get_mut(*key).is_some_and(|page| {
@@ -2181,7 +2159,7 @@ fn shown(state: &mut State, moved: bool, came_or_went: bool, tx: &mut Tx) {
 }
 
 fn takes_keys_here(state: &State, page: &TileKey) -> bool {
-    let shared = state.shared.browser.lock().unwrap();
+    let shared = state.shared.browser.lock();
     (shared.pages.get(page))
         .and_then(|known| known.shown.as_ref())
         .is_some_and(|at| at.window.is_none())
@@ -2221,7 +2199,7 @@ pub(crate) fn place_again(state: &mut State) {
 
 fn show(state: &mut State, key: &TileKey, at: Option<Placement>) -> bool {
     let same = {
-        let shared = state.shared.browser.lock().unwrap();
+        let shared = state.shared.browser.lock();
         let Some(page) = shared.pages.get(key) else {
             return false;
         };
@@ -2235,7 +2213,7 @@ fn show(state: &mut State, key: &TileKey, at: Option<Placement>) -> bool {
         state.window.ephemeral.focus.leave_webview(&id);
     }
     let ok = host::place(&id, at.clone());
-    let mut shared = state.shared.browser.lock().unwrap();
+    let mut shared = state.shared.browser.lock();
     let Some(page) = shared.pages.get_mut(key) else {
         return false;
     };
@@ -2271,7 +2249,7 @@ fn show_asks(state: &mut State, at: Option<Placement>) -> bool {
 
 fn apply_out_placement(state: &mut State, page: &TileKey, at: Option<Placement>, tx: &mut Tx) {
     let (exists, empty) = {
-        let mut shared = state.shared.browser.lock().unwrap();
+        let mut shared = state.shared.browser.lock();
         match shared.pages.get_mut(page) {
             Some(known) => {
                 known.reported = at.clone();
@@ -2411,18 +2389,12 @@ fn control(state: &mut State, request: BrowserControlRequestMessage, tx: &mut Tx
         Err(why) => return answer(state, id, Err(why)),
     };
     let needs_open = {
-        let shared = state.shared.browser.lock().unwrap();
+        let shared = state.shared.browser.lock();
         shared.engine.is_some() && !shared.pages.contains_key(&page)
     };
     if needs_open {
         keep_pages(state, tx);
-        let still_missing = !state
-            .shared
-            .browser
-            .lock()
-            .unwrap()
-            .pages
-            .contains_key(&page);
+        let still_missing = !state.shared.browser.lock().pages.contains_key(&page);
         if still_missing && holds_web_page(state, &page) {
             let url = stored_url(state, &page).unwrap_or_default();
             open_page(state, &page, &url, tx.clock());
@@ -2432,7 +2404,7 @@ fn control(state: &mut State, request: BrowserControlRequestMessage, tx: &mut Tx
     }
     let now = tx.clock();
     let (unloaded, page_info) = {
-        let mut shared = state.shared.browser.lock().unwrap();
+        let mut shared = state.shared.browser.lock();
         if !READS.contains(&request.action.as_str()) {
             shared.person_opens.remove(&page);
         }
@@ -2531,13 +2503,7 @@ fn control(state: &mut State, request: BrowserControlRequestMessage, tx: &mut Tx
             if !wait.asks_once() {
                 tx.wake_at(wait.next_look(now));
             }
-            state
-                .shared
-                .browser
-                .lock()
-                .unwrap()
-                .waits
-                .insert(id.clone(), wait);
+            state.shared.browser.lock().waits.insert(id.clone(), wait);
             probe(state, &id);
         }
         action => {
@@ -2662,7 +2628,7 @@ fn probe_waits(state: &mut State, tx: &mut Tx) -> bool {
     let mut overdue = Vec::new();
     let mut wakes = Vec::new();
     {
-        let shared = state.shared.browser.lock().unwrap();
+        let shared = state.shared.browser.lock();
         for (id, wait) in &shared.waits {
             match wait.next {
                 Some(next) if now < next => wakes.push(next),
@@ -2688,7 +2654,7 @@ fn probe_waits(state: &mut State, tx: &mut Tx) -> bool {
 
 fn probe(state: &mut State, wait_id: &str) {
     let (page, params) = {
-        let mut shared = state.shared.browser.lock().unwrap();
+        let mut shared = state.shared.browser.lock();
         let Some(wait) = shared.waits.get_mut(wait_id) else {
             return;
         };
@@ -2707,14 +2673,7 @@ fn answered(state: &mut State, request_id: String, result: Result<String, String
     if !host::settle(&request_id) {
         return;
     }
-    if !state
-        .shared
-        .browser
-        .lock()
-        .unwrap()
-        .waits
-        .contains_key(&request_id)
-    {
+    if !state.shared.browser.lock().waits.contains_key(&request_id) {
         return answer(state, request_id, result);
     }
     let ready = result.map(|raw| {
@@ -2733,7 +2692,7 @@ fn answered(state: &mut State, request_id: String, result: Result<String, String
     });
     let now = tx.clock();
     let outcome = {
-        let mut shared = state.shared.browser.lock().unwrap();
+        let mut shared = state.shared.browser.lock();
         let wait = shared.waits.get_mut(&request_id).expect("a probed wait");
         match ready {
             Ok(None) if now < wait.until => {
@@ -2756,14 +2715,7 @@ fn answered(state: &mut State, request_id: String, result: Result<String, String
 }
 
 fn time_out(state: &mut State, request_id: String) {
-    let Some(wait) = state
-        .shared
-        .browser
-        .lock()
-        .unwrap()
-        .waits
-        .remove(&request_id)
-    else {
+    let Some(wait) = state.shared.browser.lock().waits.remove(&request_id) else {
         return;
     };
     let state_name = wait
@@ -2784,13 +2736,7 @@ fn time_out(state: &mut State, request_id: String) {
 
 fn alerted(state: &mut State, page: &PageId, tab: u64) {
     for request_id in host::interrupt(page, tab) {
-        state
-            .shared
-            .browser
-            .lock()
-            .unwrap()
-            .waits
-            .remove(&request_id);
+        state.shared.browser.lock().waits.remove(&request_id);
         answer(state, request_id, Ok("null".into()));
     }
 }
@@ -2995,7 +2941,7 @@ fn open_link(state: &mut State, page: &TileKey, url: &str, by: By) -> bool {
     };
     let shown = open.shown_tab();
     let drove = |state: &State, tab: &str| {
-        let mut shared = state.shared.browser.lock().unwrap();
+        let mut shared = state.shared.browser.lock();
         let by = match shared.person_opens.remove(page) {
             Some(opens) if opens == url => By::Person,
             _ => by,
@@ -3005,7 +2951,7 @@ fn open_link(state: &mut State, page: &TileKey, url: &str, by: By) -> bool {
         }
     };
     let known_at = {
-        let mut shared = state.shared.browser.lock().unwrap();
+        let mut shared = state.shared.browser.lock();
         let Some(known) = shared.pages.get_mut(page) else {
             return false;
         };
@@ -3034,7 +2980,7 @@ fn open_link(state: &mut State, page: &TileKey, url: &str, by: By) -> bool {
             }
             drove(state, &links.id);
             host::with_host(|h| h.navigate_behind(&id, at, url));
-            if let Some(known) = state.shared.browser.lock().unwrap().pages.get_mut(page) {
+            if let Some(known) = state.shared.browser.lock().pages.get_mut(page) {
                 known.agents_tab = Some(links.id.clone());
             }
             return false;
@@ -3083,7 +3029,7 @@ fn navigate_to(state: &mut State, page: &TileKey, url: &str, tx: &mut Tx) {
         fail_waits(state, page, TAB_CHANGED);
     }
     let existed = {
-        let mut shared = state.shared.browser.lock().unwrap();
+        let mut shared = state.shared.browser.lock();
         match shared.pages.get_mut(page) {
             Some(known) => {
                 known.url = url.to_owned();
@@ -3110,7 +3056,7 @@ fn navigate_to(state: &mut State, page: &TileKey, url: &str, tx: &mut Tx) {
 /// The person opens `url` in a tile whose page takes it later, once the daemon has stored it.
 fn note_person_opens(state: &State, page: &TileKey, url: &str) {
     host::with_host(|h| h.note_person_navigation(&PageId::Tile(page.clone()), url));
-    let mut shared = state.shared.browser.lock().unwrap();
+    let mut shared = state.shared.browser.lock();
     shared.person_opens.insert(page.clone(), url.to_owned());
 }
 
@@ -3119,7 +3065,6 @@ fn on_empty_tab(state: &State, page: &TileKey) -> bool {
         .shared
         .browser
         .lock()
-        .unwrap()
         .pages
         .get(page)
         .is_some_and(|known| known.empty.is_some())
@@ -3257,14 +3202,7 @@ fn show_address_field(state: &mut State, page: &TileKey, tx: &mut Tx) {
 
 fn focus_address_field(state: &mut State, page: &TileKey, tx: &mut Tx) {
     let stored = stored_url(state, page).unwrap_or_default();
-    let canonical = state
-        .shared
-        .browser
-        .lock()
-        .unwrap()
-        .addresses
-        .get(page)
-        .cloned();
+    let canonical = state.shared.browser.lock().addresses.get(page).cloned();
     let edit = state.browser.edit_address(&state.shared, page);
     if canonical.is_none() && edit.text.is_empty() && !stored.is_empty() {
         *edit = TextEdit::new(&stored);
@@ -3297,7 +3235,7 @@ pub(crate) fn show_page(state: &mut State, page: &TileKey, tx: &mut Tx) {
 }
 
 pub(crate) fn history(state: &State, page: &TileKey) -> History {
-    let shared = state.shared.browser.lock().unwrap();
+    let shared = state.shared.browser.lock();
     (shared.pages.get(page)).map_or_else(History::default, |known| known.history)
 }
 

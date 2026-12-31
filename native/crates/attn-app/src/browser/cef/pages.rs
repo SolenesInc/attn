@@ -4,11 +4,12 @@ use std::os::raw::c_int;
 use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
 use std::rc::{Rc, Weak};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
 
 use attn_client::TileKey;
 use block2::RcBlock;
+use parking_lot::Mutex;
 
 use cef::rc::Rc as _;
 use cef::{
@@ -107,7 +108,7 @@ handler! { wrap_navigation_entry_visitor!
         ) -> c_int {
             if let Some(entry) = entry {
                 let url = CefString::from(&entry.url()).to_string();
-                self.seen.lock().unwrap().push((url, current == 1));
+                self.seen.lock().push((url, current == 1));
             }
             1
         }
@@ -169,7 +170,7 @@ impl Contexts {
         let Some(context) = self.of(profile) else {
             return;
         };
-        if self.loaded.lock().unwrap().contains(profile)
+        if self.loaded.lock().contains(profile)
             && let Some(folder) = profile_folder(&self.root, profile)
         {
             extensions::settle(&context, profile, &folder);
@@ -1770,7 +1771,7 @@ impl BrowserHost for ChromiumHost {
         let host = self.shown_browser(page)?.host()?;
         let seen = Arc::new(Mutex::new(Vec::new()));
         host.navigation_entries(Some(&mut Entries::new(seen.clone())), 0);
-        let entries = std::mem::take(&mut *seen.lock().unwrap());
+        let entries = std::mem::take(&mut *seen.lock());
         let current = entries.iter().position(|(_, current)| *current)?;
         let at = match step {
             Step::Back => current.checked_sub(1)?,

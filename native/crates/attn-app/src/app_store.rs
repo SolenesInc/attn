@@ -1,9 +1,10 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use std::sync::{Arc, OnceLock};
 
 use attn_client::{Commands, Facts, Reply, TileKey};
+use parking_lot::{Mutex, RwLock};
 use rune::OwnedIcon;
 
 use crate::keymap::Keymap;
@@ -158,31 +159,31 @@ impl AppStore {
     }
 
     pub(crate) fn set_runtime(&self, links: (Commands, Commands), wall: WallClock) {
-        *self.links.write().unwrap() = links;
-        *self.wall.write().unwrap() = wall;
+        *self.links.write() = links;
+        *self.wall.write() = wall;
     }
 
     pub(crate) fn links(&self) -> (Commands, Commands) {
-        self.links.read().unwrap().clone()
+        self.links.read().clone()
     }
 
     pub(crate) fn wall(&self) -> WallClock {
-        self.wall.read().unwrap().clone()
+        self.wall.read().clone()
     }
 
     pub(crate) fn publish_snapshot(&self, facts: Arc<Facts>, keymap: Option<Arc<Keymap>>) {
-        *self.facts.write().unwrap() = facts;
+        *self.facts.write() = facts;
         if let Some(keymap) = keymap {
-            *self.keymap.write().unwrap() = keymap;
+            *self.keymap.write() = keymap;
         }
     }
 
     pub(crate) fn facts(&self) -> Arc<Facts> {
-        self.facts.read().unwrap().clone()
+        self.facts.read().clone()
     }
 
     pub(crate) fn keymap(&self) -> Arc<Keymap> {
-        self.keymap.read().unwrap().clone()
+        self.keymap.read().clone()
     }
 
     pub(crate) fn notify_pop_outs_snapshot(&self) {
@@ -191,7 +192,7 @@ impl AppStore {
 
     pub(crate) fn notify_window(&self, desktop: &str, tile: &str, update: UpdateIf) -> bool {
         let deliver = {
-            let hub = self.hub.lock().unwrap();
+            let hub = self.hub.lock();
             hub.windows
                 .values()
                 .find(|entry| {
@@ -218,7 +219,7 @@ impl AppStore {
             self.wake_main();
         }
         let targets: Vec<DeliverIf> = {
-            let hub = self.hub.lock().unwrap();
+            let hub = self.hub.lock();
             hub.windows
                 .iter()
                 .filter(|(key, entry)| entry.assigned.is_some() && Some(key.as_str()) != sender)
@@ -241,7 +242,7 @@ impl AppStore {
     }
 
     pub fn register_main(&self, deliver: DeliverIf) {
-        self.hub.lock().unwrap().main = Some(deliver);
+        self.hub.lock().main = Some(deliver);
     }
 
     pub(crate) fn register_pop_out(
@@ -251,7 +252,7 @@ impl AppStore {
         tile: String,
         deliver: DeliverIf,
     ) {
-        self.hub.lock().unwrap().windows.insert(
+        self.hub.lock().windows.insert(
             key,
             WindowEntry {
                 deliver,
@@ -261,13 +262,13 @@ impl AppStore {
     }
 
     pub(crate) fn set_pop_out_target(&self, key: &str, target: Option<(String, String)>) {
-        if let Some(entry) = self.hub.lock().unwrap().windows.get_mut(key) {
+        if let Some(entry) = self.hub.lock().windows.get_mut(key) {
             entry.assigned = target;
         }
     }
 
     pub(crate) fn to_main(&self, update: Update) -> bool {
-        let deliver = self.hub.lock().unwrap().main.clone();
+        let deliver = self.hub.lock().main.clone();
         let Some(deliver) = deliver else {
             return false;
         };
@@ -285,7 +286,7 @@ impl AppStore {
         target: &(String, String),
         update: Update,
     ) -> Result<(), Update> {
-        let hub = self.hub.lock().unwrap();
+        let hub = self.hub.lock();
         let entry = (hub.windows.values()).find(|entry| entry.assigned.as_ref() == Some(target));
         let Some(deliver) = entry.map(|entry| entry.deliver.clone()) else {
             return Err(update);
@@ -299,7 +300,7 @@ impl AppStore {
     }
 
     pub(crate) fn wake_main_for(&self, update: UpdateIf) {
-        let deliver = self.hub.lock().unwrap().main.clone();
+        let deliver = self.hub.lock().main.clone();
         if let Some(deliver) = deliver {
             deliver(update);
         }
@@ -307,7 +308,7 @@ impl AppStore {
 
     pub(crate) fn wake_pop_outs_for(&self, make: impl Fn() -> UpdateIf) {
         let targets: Vec<DeliverIf> = {
-            let hub = self.hub.lock().unwrap();
+            let hub = self.hub.lock();
             hub.windows
                 .values()
                 .filter(|entry| entry.assigned.is_some())
@@ -326,7 +327,7 @@ impl AppStore {
         runs: bool,
         send: impl FnOnce(),
     ) {
-        let mut last_showing = self.last_window_showing.lock().unwrap();
+        let mut last_showing = self.last_window_showing.lock();
         if runs {
             last_showing.insert(tile.clone(), window.map(str::to_owned));
         } else if (last_showing.get(tile)).is_some_and(|other| other.as_deref() != window) {
@@ -343,18 +344,17 @@ impl AppStore {
         }
         self.hub
             .lock()
-            .unwrap()
             .request_owners
             .insert(request_id.to_owned(), window_key.to_owned());
     }
 
     pub(crate) fn release_request(&self, request_id: &str) {
-        self.hub.lock().unwrap().request_owners.remove(request_id);
+        self.hub.lock().request_owners.remove(request_id);
     }
 
     pub(crate) fn route_reply(&self, reply: Reply) {
         let owned = if !reply.request_id.is_empty() {
-            let mut hub = self.hub.lock().unwrap();
+            let mut hub = self.hub.lock();
             let owners = &mut hub.request_owners;
             let owner = if reply.event.ends_with("_progress") {
                 owners.get(&reply.request_id).cloned()
@@ -372,7 +372,7 @@ impl AppStore {
         let broadcast_live_doc =
             reply.request_id == attn_client::LIVE_DOC_ID && reply.event == "doc_collab_changed";
         let (main, pop_outs) = {
-            let hub = self.hub.lock().unwrap();
+            let hub = self.hub.lock();
             let pop_outs: Vec<DeliverIf> = if broadcast_live_doc {
                 hub.windows
                     .values()
@@ -400,7 +400,7 @@ impl AppStore {
             return;
         }
         let targets: Vec<DeliverIf> = {
-            let hub = self.hub.lock().unwrap();
+            let hub = self.hub.lock();
             hub.windows
                 .values()
                 .map(|entry| entry.deliver.clone())
@@ -426,19 +426,19 @@ impl AppStore {
     }
 
     pub(crate) fn set_logo_cache_dir(&self, dir: PathBuf) {
-        self.logos.lock().unwrap().cache_dir = Some(dir);
+        self.logos.lock().cache_dir = Some(dir);
     }
 
     pub(crate) fn logo_cache_dir(&self) -> Option<PathBuf> {
-        self.logos.lock().unwrap().cache_dir.clone()
+        self.logos.lock().cache_dir.clone()
     }
 
     pub(crate) fn cached_logo(&self, hash: &str) -> Option<OwnedIcon> {
-        self.logos.lock().unwrap().icons.get(hash).cloned()
+        self.logos.lock().icons.get(hash).cloned()
     }
 
     pub(crate) fn cache_logo(&self, hash: String, icon: OwnedIcon) {
-        self.logos.lock().unwrap().icons.insert(hash, icon);
+        self.logos.lock().icons.insert(hash, icon);
     }
 
     pub(crate) fn audio_focus(&self) -> Arc<Mutex<AudioFocus>> {
@@ -446,25 +446,25 @@ impl AppStore {
     }
 
     pub(crate) fn set_main_focus(&self, focused: bool) {
-        self.audio_focus.lock().unwrap().set_main(focused);
+        self.audio_focus.lock().set_main(focused);
     }
 
     pub(crate) fn set_tile_focus(&self, key: &str, focused: bool) {
-        self.audio_focus.lock().unwrap().set_tile(key, focused);
+        self.audio_focus.lock().set_tile(key, focused);
     }
 
     pub(crate) fn remove_tile_focus(&self, key: &str) {
-        self.audio_focus.lock().unwrap().remove_tile(key);
+        self.audio_focus.lock().remove_tile(key);
     }
 
     pub(crate) fn set_instance(&self, instance: &str) {
         if !instance.is_empty() {
-            *self.instance.lock().unwrap() = instance.to_owned();
+            *self.instance.lock() = instance.to_owned();
         }
     }
 
     pub(crate) fn instance(&self) -> String {
-        self.instance.lock().unwrap().clone()
+        self.instance.lock().clone()
     }
 
     pub(crate) fn set_draft_copies(&self, dir: PathBuf) {
@@ -476,49 +476,48 @@ impl AppStore {
     }
 
     pub(crate) fn set_debug_dir(&self, dir: PathBuf) {
-        *self.debug_dir.lock().unwrap() = Some(dir);
+        *self.debug_dir.lock() = Some(dir);
     }
 
     pub(crate) fn debug_dir(&self) -> Option<PathBuf> {
-        self.debug_dir.lock().unwrap().clone()
+        self.debug_dir.lock().clone()
     }
 
     pub(crate) fn set_frame_cost(&self, cost: crate::scripts::FrameCost) {
-        *self.frame_cost.lock().unwrap() = cost;
+        *self.frame_cost.lock() = cost;
     }
 
     pub(crate) fn frame_cost(&self) -> crate::scripts::FrameCost {
-        self.frame_cost.lock().unwrap().clone()
+        self.frame_cost.lock().clone()
     }
 
     pub(crate) fn start_artifact_feeds(self: &Arc<Self>) {
         let wake = self.waker();
-        self.artifacts.lock().unwrap().feeds.start_once(wake);
+        self.artifacts.lock().feeds.start_once(wake);
     }
 
     pub(crate) fn artifact_feeds_reconnected(&self) {
-        self.artifacts.lock().unwrap().feeds.reconnected();
+        self.artifacts.lock().feeds.reconnected();
     }
 
     pub(crate) fn mark_artifact_feeds_dirty(&self) {
-        self.artifacts.lock().unwrap().feeds.mark_dirty();
+        self.artifacts.lock().feeds.mark_dirty();
     }
 
     pub(crate) fn artifact_feed(&self, id: &str) -> Option<crate::artifact::feeds::FeedInfo> {
-        self.artifacts.lock().unwrap().feeds.info(id)
+        self.artifacts.lock().feeds.info(id)
     }
 
     pub(crate) fn artifact_name(&self, id: &str) -> Option<String> {
         self.artifacts
             .lock()
-            .unwrap()
             .feeds
             .of(id)
             .and_then(|feed| feed.name.clone())
     }
 
     pub(crate) fn artifact_revision(&self) -> u64 {
-        self.artifacts.lock().unwrap().revision
+        self.artifacts.lock().revision
     }
 
     pub(crate) fn artifacts_needs_poll(
@@ -528,18 +527,18 @@ impl AppStore {
         asks_has_artifacts: Option<bool>,
     ) -> bool {
         let enabled = crate::setting::on(&facts.settings, crate::artifact::SETTING);
-        let artifacts = self.artifacts.lock().unwrap();
+        let artifacts = self.artifacts.lock();
         artifacts.feeds.needs_poll(enabled, daemon)
             || !artifacts.kept.matches(facts)
             || asks_has_artifacts.is_some_and(|has| has != !artifacts.asks_wanted.is_empty())
     }
 
     pub(crate) fn browser_revision(&self) -> u64 {
-        self.browser.lock().unwrap().revision
+        self.browser.lock().revision
     }
 
     pub(crate) fn notebook_has_pending(&self) -> bool {
-        let notebook = self.notebook.lock().unwrap();
+        let notebook = self.notebook.lock();
         !notebook.rereads.is_empty()
             || !notebook.settled.is_empty()
             || !notebook.stopped_live.is_empty()
@@ -563,7 +562,7 @@ impl AppStore {
         sender: Option<&str>,
     ) -> u64 {
         let rev = {
-            let mut drafts = self.drafts.lock().unwrap();
+            let mut drafts = self.drafts.lock();
             if drafts.profile != profile {
                 drafts.profile = profile.to_owned();
                 drafts.by_uri.clear();
@@ -580,7 +579,7 @@ impl AppStore {
 
     pub(crate) fn sync_drafts_profile(&self, profile: &str) {
         let changed = {
-            let mut drafts = self.drafts.lock().unwrap();
+            let mut drafts = self.drafts.lock();
             if drafts.profile == profile {
                 false
             } else {
@@ -597,7 +596,7 @@ impl AppStore {
 
     pub(crate) fn retain_drafts(&self, profile: &str, keep: &HashSet<String>) {
         let changed = {
-            let mut drafts = self.drafts.lock().unwrap();
+            let mut drafts = self.drafts.lock();
             if drafts.profile != profile {
                 drafts.profile = profile.to_owned();
                 drafts.by_uri.clear();
@@ -627,7 +626,7 @@ impl AppStore {
         sender: Option<&str>,
     ) {
         {
-            let mut readings = self.readings.lock().unwrap();
+            let mut readings = self.readings.lock();
             readings.folds.entry(view).or_default().insert(at, open);
             readings.revision += 1;
         }
@@ -643,7 +642,7 @@ impl AppStore {
         sender: Option<&str>,
     ) {
         {
-            let mut garden = self.garden.lock().unwrap();
+            let mut garden = self.garden.lock();
             if garden.profile != profile {
                 garden.profile = profile.to_owned();
                 garden.readings.clear();
@@ -664,7 +663,7 @@ impl AppStore {
         sender: Option<&str>,
     ) {
         {
-            let mut garden = self.garden.lock().unwrap();
+            let mut garden = self.garden.lock();
             if garden.profile != profile {
                 garden.profile = profile.to_owned();
                 garden.readings.clear();
@@ -683,7 +682,7 @@ impl AppStore {
 
     pub(crate) fn sync_garden_profile(&self, profile: &str) {
         let changed = {
-            let mut garden = self.garden.lock().unwrap();
+            let mut garden = self.garden.lock();
             if garden.profile == profile {
                 false
             } else {
@@ -701,7 +700,7 @@ impl AppStore {
 
     pub(crate) fn retain_garden_readings(&self, profile: &str, shown: &HashSet<String>) {
         let changed = {
-            let mut garden = self.garden.lock().unwrap();
+            let mut garden = self.garden.lock();
             if garden.profile != profile {
                 garden.profile = profile.to_owned();
                 garden.readings.clear();
@@ -836,33 +835,19 @@ mod tests {
             None,
         );
 
-        assert!(
-            shared
-                .garden
-                .lock()
-                .unwrap()
-                .readings
-                .contains_key("seed-a")
-        );
-        assert!(
-            shared
-                .drafts
-                .lock()
-                .unwrap()
-                .by_uri
-                .contains_key("file:///a.md")
-        );
+        assert!(shared.garden.lock().readings.contains_key("seed-a"));
+        assert!(shared.drafts.lock().by_uri.contains_key("file:///a.md"));
 
         shared.sync_garden_profile("p2");
         shared.sync_drafts_profile("p2");
         {
-            let garden = shared.garden.lock().unwrap();
+            let garden = shared.garden.lock();
             assert_eq!(garden.profile, "p2");
             assert!(garden.readings.is_empty());
             assert!(garden.folds.is_empty());
         }
         {
-            let drafts = shared.drafts.lock().unwrap();
+            let drafts = shared.drafts.lock();
             assert_eq!(drafts.profile, "p2");
             assert!(drafts.by_uri.is_empty());
         }
@@ -882,7 +867,7 @@ mod tests {
         let kept_seeds: HashSet<String> = ["seed-b1".to_owned()].into_iter().collect();
         shared.retain_garden_readings("p2", &kept_seeds);
         {
-            let garden = shared.garden.lock().unwrap();
+            let garden = shared.garden.lock();
             assert!(garden.readings.contains_key("seed-b1"));
             assert!(!garden.readings.contains_key("seed-b2"));
         }

@@ -126,7 +126,7 @@ pub(super) fn give_back(state: &mut State, tx: &mut Tx) -> bool {
 }
 
 fn owner_of(state: &State, tile: &str) -> Option<Owner> {
-    let shared = state.shared.notebook.lock().unwrap();
+    let shared = state.shared.notebook.lock();
     shared.tile_owners.get(tile).cloned()
 }
 

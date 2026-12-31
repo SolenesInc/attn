@@ -141,7 +141,7 @@ impl Readings {
 
     pub(crate) fn sync_shared(&mut self) -> bool {
         let (rev, folds) = {
-            let shared = self.shared.readings.lock().unwrap();
+            let shared = self.shared.readings.lock();
             if shared.revision == self.shared_rev {
                 return false;
             }

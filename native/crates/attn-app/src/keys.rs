@@ -16,14 +16,14 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let terminal = keyboard_terminal(state, tx);
     let target = Target::of(tx.focused(), tx.text_focused(), terminal.is_some());
     let now = tx.clock();
-    let trace = state.terminals.trace.lock().unwrap().window_heard(
+    let trace = state.terminals.trace.lock().window_heard(
         Heard::Key(ev, tx.key_repeat()),
         target,
         tx.text_focused(),
         now,
     );
     let taken = heard_key(state, ev, &trace, tx);
-    let mut trace_log = state.terminals.trace.lock().unwrap();
+    let mut trace_log = state.terminals.trace.lock();
     trace_log.settle(&trace, terminal.as_deref(), taken, now);
     trace_log.write_due(&state.facts, now);
     taken
@@ -575,7 +575,6 @@ fn send_to_terminal(
             .terminals
             .trace
             .lock()
-            .unwrap()
             .decide(trace, &id, Decision::Empty, now);
         return true;
     }
@@ -638,12 +637,7 @@ pub(crate) fn on_modifiers(state: &mut State, mods: Mods, tx: &mut Tx) {
 pub(crate) fn on_ime(state: &mut State, ime: &Ime, tx: &mut Tx) -> bool {
     let taken = composed(state, ime, tx);
     let now = tx.clock();
-    state
-        .terminals
-        .trace
-        .lock()
-        .unwrap()
-        .write_due(&state.facts, now);
+    state.terminals.trace.lock().write_due(&state.facts, now);
     taken
 }
 
@@ -674,7 +668,7 @@ fn composed(state: &mut State, ime: &Ime, tx: &mut Tx) -> bool {
         Ime::Preedit(..) => {
             if let Some(text) = composing {
                 if state.terminals.preedit(&id).is_none() {
-                    let mut trace_log = state.terminals.trace.lock().unwrap();
+                    let mut trace_log = state.terminals.trace.lock();
                     let trace = trace_log.window_heard(
                         Heard::CompositionStart,
                         Target::Terminal,
@@ -688,7 +682,7 @@ fn composed(state: &mut State, ime: &Ime, tx: &mut Tx) -> bool {
             true
         }
         Ime::Commit(text) if !text.is_empty() => {
-            let trace = state.terminals.trace.lock().unwrap().window_heard(
+            let trace = state.terminals.trace.lock().window_heard(
                 Heard::CompositionEnd,
                 Target::Terminal,
                 false,
@@ -738,12 +732,12 @@ pub(crate) fn on_paste(state: &mut State, content: &ClipboardContent, tx: &mut T
         return;
     }
     let now = tx.clock();
-    let trace = state.terminals.trace.lock().unwrap().window_heard(
-        Heard::Paste,
-        Target::Terminal,
-        false,
-        now,
-    );
+    let trace =
+        state
+            .terminals
+            .trace
+            .lock()
+            .window_heard(Heard::Paste, Target::Terminal, false, now);
     let bytes = if content.image().is_some() {
         Some(b"\x16".to_vec())
     } else if content.text().is_empty() {
@@ -759,15 +753,9 @@ pub(crate) fn on_paste(state: &mut State, content: &ClipboardContent, tx: &mut T
             .terminals
             .trace
             .lock()
-            .unwrap()
             .decide(&trace, &id, Decision::Empty, now),
     }
-    state
-        .terminals
-        .trace
-        .lock()
-        .unwrap()
-        .write_due(&state.facts, now);
+    state.terminals.trace.lock().write_due(&state.facts, now);
 }
 
 pub(crate) fn on_field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
@@ -777,7 +765,6 @@ pub(crate) fn on_field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> boo
         .terminals
         .trace
         .lock()
-        .unwrap()
         .field_heard(Heard::Key(ev, tx.key_repeat()), target, now);
     if ev.key == Key::Tab && state.window.ephemeral.focus.asks_webview() {
         crate::browser::asks_page_lets_go(state, tx);

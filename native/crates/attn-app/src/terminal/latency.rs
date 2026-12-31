@@ -246,12 +246,7 @@ pub(crate) fn type_into(
             .terminals
             .latency
             .key_waited(terminal, arrived.elapsed(), &state.facts, at);
-        state
-            .terminals
-            .trace
-            .lock()
-            .unwrap()
-            .arrived(trace, arrived);
+        state.terminals.trace.lock().arrived(trace, arrived);
     }
     if !state.terminals.live(terminal)
         || !state
@@ -275,7 +270,6 @@ pub(crate) fn type_into(
         .terminals
         .trace
         .lock()
-        .unwrap()
         .decide(trace, terminal, Decision::Sent, at.clock);
     let runtime = terminal.to_owned();
     let answering = probe.clone();
@@ -304,7 +298,6 @@ pub(crate) fn type_into(
         .terminals
         .trace
         .lock()
-        .unwrap()
         .sent(trace, terminal, write, at.clock);
     Typed::Taken
 }

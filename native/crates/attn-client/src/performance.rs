@@ -1,7 +1,8 @@
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use attn_protocol::{AppPerformance, FrameTimes};
+use parking_lot::Mutex;
 
 /// Frame times fall into buckets each 2% wider than the last, from 0.01 ms up past 10 s, so a
 /// percentile reads within 1% of the frames' own times whatever their range.
@@ -30,7 +31,7 @@ impl Performance {
     /// Follows the daemon's `analytics.enabled`: turning it on starts a fresh measurement at
     /// `now`, the link's clock, and turning it off drops what was measured.
     pub fn record(&self, on: bool, now: Duration) {
-        let mut meter = self.0.lock().unwrap();
+        let mut meter = self.0.lock();
         match (on, meter.is_some()) {
             (true, false) => *meter = Some(Meter::starting(now, cpu_time())),
             (false, true) => *meter = None,
@@ -41,7 +42,7 @@ impl Performance {
     /// A frame the window drew, which took `ms` from its start until its commands were
     /// submitted.
     pub fn drawn(&self, ms: f64) {
-        if let Some(meter) = self.0.lock().unwrap().as_mut() {
+        if let Some(meter) = self.0.lock().as_mut() {
             meter.drawn += 1;
             meter.frame_ms[bucket(ms)] += 1;
             meter.slowest_ms = meter.slowest_ms.max(ms);
@@ -50,14 +51,14 @@ impl Performance {
 
     /// A frame a timer asked for that drew what was already on screen.
     pub fn unchanged(&self) {
-        if let Some(meter) = self.0.lock().unwrap().as_mut() {
+        if let Some(meter) = self.0.lock().as_mut() {
             meter.unchanged += 1;
         }
     }
 
     /// A frame that was due but not drawn, because the window was covered or no drawable came.
     pub fn skipped(&self) {
-        if let Some(meter) = self.0.lock().unwrap().as_mut() {
+        if let Some(meter) = self.0.lock().as_mut() {
             meter.skipped += 1;
         }
     }
@@ -65,7 +66,7 @@ impl Performance {
     /// What was measured since the last take, and starts measuring afresh. `now` is the link's
     /// clock, which starts with the link. `None` while recording is off.
     pub fn take(&self, now: Duration) -> Option<AppPerformance> {
-        let mut meter = self.0.lock().unwrap();
+        let mut meter = self.0.lock();
         let measuring = meter.as_mut()?;
         let cpu = cpu_time();
         let taken = std::mem::replace(measuring, Meter::starting(now, cpu));

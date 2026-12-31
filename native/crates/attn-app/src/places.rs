@@ -254,7 +254,7 @@ fn read_line(state: &State, drawn: &Drawn, key: &str, tx: &mut Tx) -> bool {
     let at_top = drawn.offset.is_some_and(|offset| offset <= 0.5);
     tx.top_rows(format!("{key}.rows"), ROWS_READ, move |anchors, tx| {
         tx.live_only();
-        let mut kept = shared.places.lock().unwrap();
+        let mut kept = shared.places.lock();
         let top = anchors.into_iter().find_map(|anchor| {
             let at = rows.iter().position(|row| *row == anchor.key)?;
             let mark = Mark::of(&paragraphs, at)?.within(first);
@@ -281,7 +281,7 @@ fn read_page(state: &State, drawn: &Drawn, tx: &mut Tx) {
     let shared = state.shared.clone();
     tx.elements_alone(move |elements, tx| {
         tx.live_only();
-        let mut kept = shared.places.lock().unwrap();
+        let mut kept = shared.places.lock();
         if at_top {
             kept.keep(&spot, &document, None);
         } else if let Some((part, into)) = top_part(elements, &view, offset) {
@@ -425,7 +425,7 @@ fn save(state: &State, tx: &mut Tx) {
     let shared = state.shared.clone();
     tx.scrolled_to("", move |_, tx| {
         tx.live_only();
-        shared.places.lock().unwrap().save();
+        shared.places.lock().save();
     });
 }
 
@@ -440,7 +440,7 @@ pub(crate) fn quit(state: &mut State, tx: &mut Tx) {
 }
 
 fn land(state: &State, drawn: &Drawn, again: bool, tx: &mut Tx) -> bool {
-    let kept = (state.shared.places.lock().unwrap()).of(&drawn.spot, &drawn.document);
+    let kept = (state.shared.places.lock()).of(&drawn.spot, &drawn.document);
     let Some(Place { top, into, .. }) = kept else {
         return false;
     };
@@ -595,7 +595,7 @@ fn note(state: &State, spot: Spot, id: &crate::notebook::SurfaceId) -> Option<Dr
 }
 
 pub(crate) fn moved(state: &State) {
-    let mut kept = state.shared.places.lock().unwrap();
+    let mut kept = state.shared.places.lock();
     for (from, to) in state.facts.moved_tiles.iter() {
         let spot = |tile: &TileKey| {
             Spot::of_tile(&state.facts.profiles.selected, &tile.desktop, &tile.tile)
@@ -617,7 +617,7 @@ fn forget_closed(state: &mut State) {
         return;
     }
     state.places.pruned = desktops;
-    let mut kept = state.shared.places.lock().unwrap();
+    let mut kept = state.shared.places.lock();
     let before = kept.places().len();
     kept.places().retain(|name, _| {
         let Some(spot) = spot(name) else {

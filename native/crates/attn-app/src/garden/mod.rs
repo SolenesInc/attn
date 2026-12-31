@@ -401,7 +401,7 @@ pub(crate) fn sync_shared(state: &mut State) -> bool {
     let selected = state.facts.profiles.selected.clone();
     let shown = shown_seeds(state);
     let (rev, readings, folds) = {
-        let shared = state.shared.garden.lock().unwrap();
+        let shared = state.shared.garden.lock();
         if shared.revision == state.window.garden.shared_rev {
             return false;
         }

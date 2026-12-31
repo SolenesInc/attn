@@ -1,8 +1,9 @@
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use attn_client::{Desktop, Facts};
 use attn_protocol::{DesktopPane, Profile};
+use parking_lot::Mutex;
 
 /// The id the row goes by, which no desktop of the home has.
 pub(crate) const ROW: &str = "";
@@ -28,7 +29,7 @@ impl LastProfile {
     }
 
     fn follow(&self, facts: &Facts) -> Option<String> {
-        let mut kept = self.0.as_ref()?.lock().unwrap();
+        let mut kept = self.0.as_ref()?.lock();
         let selected = &facts.profiles.selected;
         let scoped = facts.connection == attn_client::Connection::Connected && !selected.is_empty();
         if scoped && kept.id.as_ref() != Some(selected) {

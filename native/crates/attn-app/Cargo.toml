@@ -18,6 +18,7 @@ base64 = "0.22"
 gif = "0.14"
 icu_time = { version = "2.4", default-features = false, features = ["compiled_data"] }
 libc = "0.2"
+parking_lot.workspace = true
 percent-encoding = "2.3"
 procwatch.workspace = true
 psl = "2"

@@ -1166,7 +1166,7 @@ fn hold(state: &mut State, key: u64, tx: &mut Tx) {
     };
     let text = slot.client.text();
     {
-        let mut shared = state.shared.notebook.lock().unwrap();
+        let mut shared = state.shared.notebook.lock();
         shared.stopped_live.push(super::SharedStoppedLive {
             home: slot.home,
             path: slot.path,

@@ -163,7 +163,7 @@ pub(crate) fn with_shown<R>(
     match page {
         PageId::Asks => crate::asks::panel::shown_artifact(state).map(f),
         PageId::Tile(key) => {
-            let shared = state.shared.artifacts.lock().unwrap();
+            let shared = state.shared.artifacts.lock();
             shared.tiles.get(key).map(f)
         }
     }
@@ -178,7 +178,7 @@ pub(crate) fn with_shown_mut<R>(
         PageId::Asks => crate::asks::panel::shown_artifact_mut(state).map(f),
         PageId::Tile(key) => {
             let result = {
-                let mut shared = state.shared.artifacts.lock().unwrap();
+                let mut shared = state.shared.artifacts.lock();
                 let out = shared.tiles.get_mut(key).map(f);
                 if out.is_some() {
                     shared.revision += 1;
@@ -218,7 +218,7 @@ pub(crate) fn with_held_mut<R>(
         Holder::Ask(ask) => crate::asks::panel::artifact_of(state, ask, id).map(f),
         Holder::Tile(key) => {
             let result = {
-                let mut shared = state.shared.artifacts.lock().unwrap();
+                let mut shared = state.shared.artifacts.lock();
                 let out = shared.tiles.get_mut(key).filter(|s| s.id == id).map(f);
                 if out.is_some() {
                     shared.revision += 1;

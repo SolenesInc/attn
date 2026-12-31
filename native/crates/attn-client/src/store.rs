@@ -1,5 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::sync::{Arc, OnceLock, Weak};
+
+use parking_lot::Mutex;
 
 use crate::chat::Chat;
 use crate::layout::{Leaf, Node};
@@ -1043,18 +1045,14 @@ pub struct Subscription {
 impl Drop for Subscription {
     fn drop(&mut self) {
         if let Some(store) = self.store.upgrade() {
-            store
-                .lock()
-                .unwrap()
-                .subscribers
-                .retain(|s| s.id != self.id);
+            store.lock().subscribers.retain(|s| s.id != self.id);
         }
     }
 }
 
 impl Store {
     pub fn facts(&self) -> Facts {
-        self.0.lock().unwrap().facts.clone()
+        self.0.lock().facts.clone()
     }
 
     /// Calls `notify` now with every slice, then on the link's thread after each change to a
@@ -1065,7 +1063,7 @@ impl Store {
         reads: Slices,
         notify: impl Fn(&Facts, Slices) + Send + Sync + 'static,
     ) -> Subscription {
-        let mut inner = self.0.lock().unwrap();
+        let mut inner = self.0.lock();
         notify(&inner.facts, Slices::ALL);
         let id = inner.next_id;
         inner.next_id += 1;
@@ -2246,7 +2244,7 @@ impl Store {
     }
 
     fn change(&self, f: impl FnOnce(&mut Facts) -> Slices) {
-        let mut inner = self.0.lock().unwrap();
+        let mut inner = self.0.lock();
         let changed = f(&mut inner.facts);
         if changed.is_empty() {
             return;

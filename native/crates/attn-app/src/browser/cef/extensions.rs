@@ -1,12 +1,13 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use cef::rc::{ConvertParam, Rc as _};
 use cef::{
     CefString, ImplPreferenceManager, ImplRequestContextHandler, ImplValue, RequestContext,
     RequestContextHandler, WrapRequestContextHandler, wrap_request_context_handler,
 };
+use parking_lot::Mutex;
 use serde_json::Value;
 
 use super::super::Heard;
@@ -37,7 +38,7 @@ handler! { wrap_request_context_handler!
 
     impl RequestContextHandler {
         fn on_request_context_initialized(&self, request_context: Option<&mut RequestContext>) {
-            self.loaded.lock().unwrap().insert(self.profile.clone());
+            self.loaded.lock().insert(self.profile.clone());
             if let Some(context) = request_context
                 && settle(context, &self.profile, &self.folder)
             {

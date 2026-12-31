@@ -77,17 +77,11 @@ pub(super) struct Asks {
 }
 
 fn of<T>(shared: &AppStore, profile: &str, read: impl FnOnce(&List) -> T) -> Option<T> {
-    shared
-        .browser
-        .lock()
-        .unwrap()
-        .extensions
-        .of(profile)
-        .map(read)
+    shared.browser.lock().extensions.of(profile).map(read)
 }
 
 fn runs<T>(shared: &AppStore, profile: &str, read: impl FnOnce(&Runs) -> T) -> Option<T> {
-    let shared = shared.browser.lock().unwrap();
+    let shared = shared.browser.lock();
     shared.extensions.profiles.get(profile).map(read)
 }
 
@@ -105,7 +99,7 @@ fn change_runs(state: &State, profile: &str, change: impl FnOnce(&mut Runs)) {
 
 /// Whether `profile` has a list of its own in place of the one that profiles share.
 pub(crate) fn runs_own(shared: &AppStore, profile: &str) -> bool {
-    shared.browser.lock().unwrap().extensions.runs_own(profile)
+    shared.browser.lock().extensions.runs_own(profile)
 }
 
 /// The profiles that run the list `profile` runs, `profile` among them.
@@ -285,7 +279,7 @@ pub(super) fn follow(state: &State, page: &TileKey, tabs: &Tabs) -> bool {
     let on_chromium = super::tile_engine(&state.shared) == Some(TileEngine::Chromium);
     let offer = (on_chromium.then(|| extensions::on_store_page(tabs.shown_url()))).flatten();
     let profile = {
-        let shared = state.shared.browser.lock().unwrap();
+        let shared = state.shared.browser.lock();
         if shared.offers.get(page) == offer.as_ref() {
             return false;
         }
@@ -316,13 +310,13 @@ fn asks(shared: &SharedBrowser, page: &TileKey) -> Option<(String, Asks)> {
 }
 
 pub(super) fn follow_asks(state: &mut State, now: f64) {
-    let shared = state.shared.browser.lock().unwrap();
+    let shared = state.shared.browser.lock();
     let standing = (shared.offers.keys()).filter_map(|page| Some(asks(&shared, page)?.1));
     state.browser.offers.follow(standing, now);
 }
 
 fn agree(state: &mut State, asked: &Asks, now: f64) {
-    let stands = asks(&state.shared.browser.lock().unwrap(), &asked.page);
+    let stands = asks(&state.shared.browser.lock(), &asked.page);
     let Some((profile, _)) = stands.filter(|(_, stands)| stands == asked) else {
         return;
     };
@@ -342,7 +336,7 @@ fn agree(state: &mut State, asked: &Asks, now: f64) {
 
 /// The bar over an extension's store page that adds the extension, or says how adding it went.
 pub(super) fn bar(state: &State, page: &TileKey, t: &Tokens) -> Option<El> {
-    let (profile, asked) = asks(&state.shared.browser.lock().unwrap(), page)?;
+    let (profile, asked) = asks(&state.shared.browser.lock(), page)?;
     said(state, &asked, &profile, t).map(|block| attn_ui::finder::notices(vec![block]))
 }
 

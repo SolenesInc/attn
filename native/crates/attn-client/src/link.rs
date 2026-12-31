@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -26,6 +26,7 @@ use attn_protocol::{
     VentsUpdatedMessage, WorktreeStateChangedEvent, WorktreeSweptEvent, go_values,
 };
 use futures_util::{SinkExt, StreamExt};
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -231,7 +232,7 @@ struct Shared {
 
 impl Shared {
     fn count(&self, f: impl FnOnce(&mut Traffic)) {
-        f(&mut self.state.lock().unwrap().traffic);
+        f(&mut self.state.lock().traffic);
         self.pulse.beat();
     }
 
@@ -244,7 +245,7 @@ impl Shared {
     }
 
     fn send(&self, text: String) -> Result<(), NotConnected> {
-        let mut state = self.state.lock().unwrap();
+        let mut state = self.state.lock();
         let outbox = state.outbox.as_ref().ok_or(NotConnected)?;
         outbox.send(text).map_err(|_| NotConnected)?;
         state.traffic.sent += 1;
@@ -256,7 +257,7 @@ impl Shared {
     /// Reports presence on the open connection when `news` says what changed is worth it.
     fn report_presence(&self, news: impl FnOnce(&mut Presence, i64, Duration) -> bool) {
         let (now_ms, now) = (self.wall.now_ms(), self.clock.now());
-        let mut state = self.state.lock().unwrap();
+        let mut state = self.state.lock();
         if !news(&mut state.presence, now_ms, now) || state.outbox.is_none() {
             return;
         }
@@ -268,7 +269,7 @@ impl Shared {
     }
 
     fn presence_due(&self) -> Option<Duration> {
-        self.state.lock().unwrap().presence.due()
+        self.state.lock().presence.due()
     }
 
     /// Opens a connection whose first command is `hello`: the outbox is handed to senders
@@ -277,7 +278,7 @@ impl Shared {
         outbox
             .send(hello)
             .expect("the session holds the outbox's receiver");
-        let mut state = self.state.lock().unwrap();
+        let mut state = self.state.lock();
         let connection = state.traffic.connection + 1;
         state.traffic = Traffic {
             connection,
@@ -291,7 +292,7 @@ impl Shared {
     }
 
     fn close(&self) -> bool {
-        let mut state = self.state.lock().unwrap();
+        let mut state = self.state.lock();
         let was_open = state.outbox.take().is_some();
         state.presence.disconnected();
         was_open
@@ -465,7 +466,7 @@ impl Link {
     }
 
     pub fn traffic(&self) -> Traffic {
-        self.shared.state.lock().unwrap().traffic
+        self.shared.state.lock().traffic
     }
 }
 

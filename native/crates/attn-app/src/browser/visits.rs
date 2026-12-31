@@ -5,8 +5,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::io::Write as _;
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
+use parking_lot::Mutex;
 use percent_encoding::percent_decode_str;
 use serde::{Deserialize, Serialize};
 
@@ -93,11 +94,11 @@ fn write(path: &Path, pages: &[Visited]) -> std::io::Result<()> {
 }
 
 fn write_soon(folder: &Path, pages: Pages) {
-    let mut unwritten = UNWRITTEN.lock().unwrap();
+    let mut unwritten = UNWRITTEN.lock();
     unwritten.pages.insert(folder.join(PAGES), pages);
     if !std::mem::replace(&mut unwritten.writing, true) {
         std::thread::spawn(|| {
-            let mut unwritten = UNWRITTEN.lock().unwrap();
+            let mut unwritten = UNWRITTEN.lock();
             unwritten.writing = false;
             unwritten.write();
         });
@@ -119,12 +120,12 @@ impl Unwritten {
 
 /// Writes what waits as attn quits.
 pub(super) fn flush() {
-    UNWRITTEN.lock().unwrap().write();
+    UNWRITTEN.lock().write();
 }
 
 /// The pages of `profile`, read the first time they matter in this run.
 pub(crate) fn pages(state: &State, profile: &str) -> Pages {
-    let mut shared = state.shared.browser.lock().unwrap();
+    let mut shared = state.shared.browser.lock();
     if let Some(pages) = shared.visits.of.get(profile) {
         return pages.clone();
     }
@@ -140,7 +141,7 @@ fn keep(state: &State, profile: &str, pages: Pages) {
     if let Some(folder) = host::chromium_profile(profile) {
         write_soon(&folder, pages.clone());
     }
-    let mut shared = state.shared.browser.lock().unwrap();
+    let mut shared = state.shared.browser.lock();
     shared.visits.of.insert(profile.to_owned(), pages);
 }
 
@@ -190,7 +191,7 @@ pub(super) fn titled(state: &State, profile: &str, url: &str, title: &str) {
     let Some(folder) = host::chromium_profile(profile) else {
         return;
     };
-    let mut shared = state.shared.browser.lock().unwrap();
+    let mut shared = state.shared.browser.lock();
     let Some(pages) = shared.visits.of.get_mut(profile) else {
         return;
     };
@@ -200,7 +201,7 @@ pub(super) fn titled(state: &State, profile: &str, url: &str, title: &str) {
     }
     let all: &mut Vec<Visited> = Arc::make_mut(pages);
     name(all, url, title);
-    let mut unwritten = UNWRITTEN.lock().unwrap();
+    let mut unwritten = UNWRITTEN.lock();
     (unwritten.pages).insert(folder.join(PAGES), pages.clone());
 }
 
@@ -219,7 +220,7 @@ pub(crate) fn clear(state: &State, profile: &str) -> Result<(), String> {
         return Ok(());
     };
     let path = folder.join(PAGES);
-    let mut unwritten = UNWRITTEN.lock().unwrap();
+    let mut unwritten = UNWRITTEN.lock();
     unwritten.pages.remove(&path);
     if let Err(why) = std::fs::remove_file(&path)
         && why.kind() != std::io::ErrorKind::NotFound
@@ -230,7 +231,7 @@ pub(crate) fn clear(state: &State, profile: &str) -> Result<(), String> {
         ));
     }
     drop(unwritten);
-    let mut shared = state.shared.browser.lock().unwrap();
+    let mut shared = state.shared.browser.lock();
     shared
         .visits
         .of

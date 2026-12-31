@@ -108,7 +108,7 @@ pub(crate) fn remember(state: &State, closed: Option<Closed>) {
     let Some(closed) = closed else {
         return;
     };
-    let mut shared = state.shared.browser.lock().unwrap();
+    let mut shared = state.shared.browser.lock();
     let closes = shared.closes.of.entry(closed.profile.clone()).or_default();
     closes.push(closed);
     if closes.len() > KEPT_CLOSES {
@@ -117,7 +117,7 @@ pub(crate) fn remember(state: &State, closed: Option<Closed>) {
 }
 
 pub(crate) fn moved(state: &State) {
-    let mut shared = state.shared.browser.lock().unwrap();
+    let mut shared = state.shared.browser.lock();
     for closed in shared.closes.of.values_mut().flatten() {
         let to = (state.facts.moved_tiles.iter()).find(|(from, _)| *from == closed.page);
         if let Some((_, to)) = to {
@@ -133,7 +133,7 @@ pub(crate) fn reopen_last(state: &mut State, keys: Option<TileKey>, tx: &mut Tx)
         return false;
     }
     let left = {
-        let shared = state.shared.browser.lock().unwrap();
+        let shared = state.shared.browser.lock();
         (shared.closes.of.get(&state.facts.profiles.selected)).is_some_and(|of| !of.is_empty())
     };
     if !left {
@@ -154,7 +154,7 @@ fn reopen(state: &mut State, keys: Option<TileKey>, tx: &mut Tx) {
         return;
     };
     let closed = {
-        let mut shared = state.shared.browser.lock().unwrap();
+        let mut shared = state.shared.browser.lock();
         if let Some(landing) = &mut shared.closes.landing {
             return landing.pressed.push(keys);
         }
@@ -191,13 +191,7 @@ fn reopen(state: &mut State, keys: Option<TileKey>, tx: &mut Tx) {
 }
 
 fn is_loaded(state: &State, page: &TileKey) -> bool {
-    state
-        .shared
-        .browser
-        .lock()
-        .unwrap()
-        .pages
-        .contains_key(page)
+    state.shared.browser.lock().pages.contains_key(page)
 }
 
 fn open_in(state: &mut State, page: &TileKey, closed: &Closed) {
@@ -231,7 +225,7 @@ fn show(state: &mut State, page: &TileKey, tx: &mut Tx) {
 }
 
 fn land(state: &State, page: &TileKey) {
-    state.shared.browser.lock().unwrap().closes.landing = Some(Landing {
+    state.shared.browser.lock().closes.landing = Some(Landing {
         page: page.clone(),
         pressed: Vec::new(),
     });
@@ -284,7 +278,7 @@ fn dock(state: &mut State, page: TileKey, closed: Closed, tx: &mut Tx) {
 }
 
 fn end_landing(state: &State) -> Vec<Option<TileKey>> {
-    let landing = state.shared.browser.lock().unwrap().closes.landing.take();
+    let landing = state.shared.browser.lock().closes.landing.take();
     landing.map(|landing| landing.pressed).unwrap_or_default()
 }
 

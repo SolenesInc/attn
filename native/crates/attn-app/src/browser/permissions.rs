@@ -160,7 +160,7 @@ fn write(folder: &Path, choices: &Choices) -> Result<(), String> {
 
 /// Reads a profile's choices the first time they matter in this run.
 pub(crate) fn follow(state: &State, profile: &str) {
-    let mut shared = state.shared.browser.lock().unwrap();
+    let mut shared = state.shared.browser.lock();
     if !shared.permissions.choices.contains_key(profile)
         && let Some(folder) = host::chromium_profile(profile)
     {
@@ -170,7 +170,7 @@ pub(crate) fn follow(state: &State, profile: &str) {
 }
 
 pub(crate) fn choices(state: &State, profile: &str) -> Choices {
-    let shared = state.shared.browser.lock().unwrap();
+    let shared = state.shared.browser.lock();
     (shared.permissions.choices.get(profile).cloned()).unwrap_or_default()
 }
 
@@ -222,7 +222,7 @@ pub(super) fn asked(state: &State, question: Question) {
 }
 
 pub(super) fn follow_fronts(state: &mut State, now: f64) {
-    let shared = state.shared.browser.lock().unwrap();
+    let shared = state.shared.browser.lock();
     let questions = &shared.permissions.questions;
     let fronts = (questions.iter())
         .filter(|question| {
@@ -278,15 +278,8 @@ impl Permissions {
 }
 
 fn answer(state: &mut State, question: &Question, allowed: bool, tx: &mut Tx) {
-    let stands = (state
-        .shared
-        .browser
-        .lock()
-        .unwrap()
-        .permissions
-        .questions
-        .iter())
-    .any(|standing| standing.id == question.id);
+    let stands = (state.shared.browser.lock().permissions.questions.iter())
+        .any(|standing| standing.id == question.id);
     let settled = state.browser.fronts.settled(&question.id, tx.clock());
     if !stands || (allowed && !settled) {
         return;
@@ -312,7 +305,7 @@ fn button(label: &'static str, look: Look) -> Button {
 
 /// What stands over a tile's page: the question its page asks, and what macOS refused.
 pub(super) fn notices(state: &State, page: &TileKey, t: &Tokens) -> Option<El> {
-    let shared = state.shared.browser.lock().unwrap();
+    let shared = state.shared.browser.lock();
     let permissions = &shared.permissions;
     let mut blocks = Vec::new();
     if let Some(question) = permissions.front(page) {
@@ -377,7 +370,7 @@ fn refused(page: &TileKey, refusal: &MacRefusal, t: &Tokens) -> Block {
 
 /// The strip under a tile's page that says which sites have the camera or the microphone on.
 pub(super) fn in_use(state: &State, page: &TileKey, t: &Tokens) -> Option<El> {
-    let shared = state.shared.browser.lock().unwrap();
+    let shared = state.shared.browser.lock();
     let key = format!("tile.{}.capturing.{}", page.tile, page.desktop);
     let rows: Vec<El> = (shared.permissions.captures.iter())
         .filter(|capture| capture.tile == *page)

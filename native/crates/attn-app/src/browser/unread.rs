@@ -24,7 +24,7 @@ pub(crate) struct Mark {
 
 /// Follows the titles of the tabs `page` holds now, before they take the place of its last ones.
 pub(super) fn follow(state: &State, page: &TileKey, strip: Option<&Tabs>) {
-    let mut shared = state.shared.browser.lock().unwrap();
+    let mut shared = state.shared.browser.lock();
     let was = shared.unread.remove(page).unwrap_or_default();
     let Some(strip) = strip else {
         return;
@@ -54,7 +54,7 @@ pub(super) fn follow(state: &State, page: &TileKey, strip: Option<&Tabs>) {
 /// The person is on the shown tab of `page`; true when that took a mark away.
 pub(super) fn seen(state: &State, page: &TileKey) -> bool {
     {
-        let mut shared = state.shared.browser.lock().unwrap();
+        let mut shared = state.shared.browser.lock();
         let Some(strip) = shared.tabs.get(page) else {
             return false;
         };
@@ -78,12 +78,12 @@ pub(super) fn seen(state: &State, page: &TileKey) -> bool {
 }
 
 pub(super) fn in_tab(state: &State, page: &TileKey, id: &str) -> Option<Unread> {
-    let shared = state.shared.browser.lock().unwrap();
+    let shared = state.shared.browser.lock();
     Some(shared.unread.get(page)?.get(id)?.unread.clone())
 }
 
 pub(crate) fn marks(shared: &AppStore) -> Marks {
-    shared.browser.lock().unwrap().unread.clone()
+    shared.browser.lock().unread.clone()
 }
 
 /// What is unread in a tab the daemon stores: what its page says now while the tile is loaded,

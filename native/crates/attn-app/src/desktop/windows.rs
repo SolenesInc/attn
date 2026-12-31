@@ -1,6 +1,7 @@
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use attn_protocol::{DesktopBringBackLeafMessage, DesktopPopOutLeafMessage, TileWindowFrame};
+use parking_lot::Mutex;
 use rune::{El, Tx, col};
 
 use super::layout::{Direction, Frame, Node};
@@ -152,12 +153,7 @@ impl Setup {
             state.logos.start(wake);
             let (daemon, machine) = shared.links();
             let wall = shared.wall();
-            state
-                .terminals
-                .trace
-                .lock()
-                .unwrap()
-                .started_at(wall.clone());
+            state.terminals.trace.lock().started_at(wall.clone());
             state.wall = wall;
             state.terminals.links.home = daemon.clone();
             state.daemon = daemon;
@@ -165,7 +161,7 @@ impl Setup {
             state.terminals.inbox = terminals;
             if let Some(debug_dir) = shared.debug_dir() {
                 state.terminals.latency.log_to(&debug_dir);
-                state.terminals.trace.lock().unwrap().log_to(&debug_dir);
+                state.terminals.trace.lock().log_to(&debug_dir);
             }
             state.terminals.trace = trace;
             state.terminals.held = held;

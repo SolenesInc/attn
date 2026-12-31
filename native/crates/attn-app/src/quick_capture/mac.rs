@@ -1,5 +1,5 @@
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use attn_automation::{Host, Inspection, Server};
 use attn_client::{Commands, Pulse, Store, Subscription};
@@ -7,6 +7,7 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject};
 use objc2::{msg_send, sel};
 use objc2_foundation::{NSMouseInRect, NSPoint, NSRect};
+use parking_lot::Mutex;
 use rune::{AppHandle, DisplayTarget, OverlayPlacement, Shortcut, ShortcutId, WindowOptions};
 
 use super::{HandBack, Panel, SIZE, Update, Window};
@@ -95,11 +96,11 @@ pub fn open(
             move |update| handle.update(update)
         },
     );
-    *panel.bound.lock().unwrap() = Some(bound);
+    *panel.bound.lock() = Some(bound);
     if let Some(manifest) = automation {
         let host = Arc::new(PanelHost { handle, frames });
         match Server::start(host, Arc::new(super::automation::CaptureHooks), &manifest) {
-            Ok(server) => *panel.automation.lock().unwrap() = Some(server),
+            Ok(server) => *panel.automation.lock() = Some(server),
             Err(why) => eprintln!("attn-app: Quick Capture automation is off: {why}"),
         }
     }
@@ -115,7 +116,7 @@ fn shows_while_attn_stays_hidden(panel: &rune::WindowHandle) {
 impl Window for MacPanel {
     fn show(&self) {
         {
-            let mut front = self.front.lock().unwrap();
+            let mut front = self.front.lock();
             if front.is_none() {
                 *front = Some(Front {
                     pid: frontmost_pid().filter(|&pid| pid != std::process::id() as i32),
@@ -135,7 +136,7 @@ impl Window for MacPanel {
 
     fn hide(&self, holding_keys: bool) -> HandBack {
         self.handle.hide();
-        let Some(front) = self.front.lock().unwrap().take() else {
+        let Some(front) = self.front.lock().take() else {
             return HandBack::NoOrigin;
         };
         let attn_in_front = frontmost_pid() == Some(std::process::id() as i32);
@@ -160,7 +161,7 @@ impl Window for MacPanel {
     }
 
     fn bind(&self, shortcut: Option<&Shortcut>) -> Result<(), String> {
-        let mut held = self.shortcut.lock().unwrap();
+        let mut held = self.shortcut.lock();
         let next = match shortcut {
             Some(shortcut) => {
                 if let Some(owner) = self.handle.shortcut_owner(shortcut) {

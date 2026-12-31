@@ -1,9 +1,10 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
 
 use attn_protocol::{HarnessLogo, HarnessLogoMessage, HarnessLogoResultMessage};
+use parking_lot::Mutex;
 use rune::{Icon, IconSource, OwnedIcon, Tx, Waker};
 
 use super::catalog;
@@ -58,7 +59,7 @@ impl Logos {
         self.entries
             .values()
             .any(|e| matches!(e, Entry::LoadingDisk))
-            || !self.disk_inbox.lock().unwrap().is_empty()
+            || !self.disk_inbox.lock().is_empty()
             || self.pending_writes.load(Ordering::Acquire) > 0
     }
 
@@ -143,7 +144,7 @@ fn write_disk_logo(
 
 fn drain_disk(state: &mut State, tx: &mut Tx) -> bool {
     let arrived: Vec<(String, Option<OwnedIcon>)> = {
-        let mut inbox = state.logos.disk_inbox.lock().unwrap();
+        let mut inbox = state.logos.disk_inbox.lock();
         std::mem::take(&mut *inbox)
     };
     if arrived.is_empty() {
@@ -263,7 +264,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
             let wake = state.logos.wake.clone();
             std::thread::spawn(move || {
                 let logo = read_disk_logo(&dir, &hash);
-                inbox.lock().unwrap().push((hash, logo));
+                inbox.lock().push((hash, logo));
                 if let Some(wake) = wake {
                     wake();
                 }

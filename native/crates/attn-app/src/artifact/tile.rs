@@ -38,7 +38,7 @@ impl Kept {
 
 pub(super) fn keep(state: &mut State) -> bool {
     let facts = &state.facts;
-    let mut shared = state.shared.artifacts.lock().unwrap();
+    let mut shared = state.shared.artifacts.lock();
     if shared.kept.matches(facts) {
         return false;
     }
@@ -95,7 +95,7 @@ fn tiles_of(facts: &Facts) -> impl Iterator<Item = (TileKey, String)> + '_ {
 }
 
 pub(crate) fn page_url(state: &State, key: &TileKey, link: &str) -> Option<String> {
-    let shared = state.shared.artifacts.lock().unwrap();
+    let shared = state.shared.artifacts.lock();
     match shared.tiles.get(key) {
         Some(shown) => Some(shown.url()),
         None => super::link(link).map(|(id, at)| super::page_url(&id, None, at.as_deref())),
@@ -183,13 +183,7 @@ fn acting_page(state: &State) -> Option<PageId> {
         desktop: desktop.id.clone(),
         tile: leaf,
     };
-    let exists = state
-        .shared
-        .artifacts
-        .lock()
-        .unwrap()
-        .tiles
-        .contains_key(&key);
+    let exists = state.shared.artifacts.lock().tiles.contains_key(&key);
     exists.then_some(PageId::Tile(key))
 }
 

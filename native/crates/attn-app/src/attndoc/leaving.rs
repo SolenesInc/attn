@@ -105,7 +105,7 @@ fn stop(state: &mut State, at: usize, why: &str) {
 
 fn say_unkept(state: &State, left: &Leaving, why: &str) {
     let said = format!("Could not keep your edit of {}: {why}", left.label);
-    let mut shared = state.shared.notebook.lock().unwrap();
+    let mut shared = state.shared.notebook.lock();
     shared.unkept.push(said);
     shared.revision += 1;
     drop(shared);

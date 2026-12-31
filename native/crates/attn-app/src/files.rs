@@ -1,13 +1,14 @@
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use attn_protocol::go_values::BROUGHT_FILES_FOLDER;
 use attn_protocol::{
     AttachmentAddress, FileAddress, FileOpenMessage, FileOpenResultMessage, FileOwner, OpenedFile,
     PathAddress,
 };
+use parking_lot::Mutex;
 use rune::{Tx, Waker};
 
 use crate::State;
@@ -83,7 +84,7 @@ impl<S> Files<S> {
         let (arrived, wake) = (self.arrived.clone(), self.wake.clone());
         std::thread::spawn(move || {
             let contents = download(&daemon, &file);
-            arrived.lock().unwrap().push((id, contents));
+            arrived.lock().push((id, contents));
             if let Some(wake) = wake {
                 wake();
             }
@@ -91,7 +92,7 @@ impl<S> Files<S> {
     }
 
     pub(crate) fn arrived(&mut self) -> Vec<(Then<S>, Contents)> {
-        let arrived = std::mem::take(&mut *self.arrived.lock().unwrap());
+        let arrived = std::mem::take(&mut *self.arrived.lock());
         (arrived.into_iter())
             .filter_map(|(id, contents)| Some((self.reading.remove(&id)?, contents)))
             .collect()

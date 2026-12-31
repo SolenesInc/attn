@@ -153,7 +153,7 @@ pub(crate) fn read(state: &mut State, id: &SurfaceId, path: String, tx: &mut Tx)
 
 pub(crate) fn read_with(state: &mut State, id: &SurfaceId, path: String, nav: Nav, tx: &mut Tx) {
     if matches!(id, SurfaceId::Fullscreen) {
-        let mut shared = state.shared.notebook.lock().unwrap();
+        let mut shared = state.shared.notebook.lock();
         shared.last_path = Some(path.clone());
         shared.revision += 1;
     }
@@ -653,7 +653,7 @@ fn landed(state: &mut State, place: &Place, tx: &mut Tx) {
                 let (tile, host, root, open) = shelved.into_parts();
                 let (path, content, hash) = (open.path, open.disk, open.hash);
                 {
-                    let mut shared = state.shared.notebook.lock().unwrap();
+                    let mut shared = state.shared.notebook.lock();
                     shared.rereads.push(super::SharedReread {
                         tile,
                         host,

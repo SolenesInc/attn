@@ -107,13 +107,14 @@ mod warnings;
 pub mod whats_new;
 pub mod window_host;
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 pub use attn_client::WallClock;
 use attn_client::{
     Commands, Facts, Link, LinkConfig, Pulse, ReplySink, Slices, Store, Subscription, TerminalSink,
     setting,
 };
+use parking_lot::Mutex;
 use rune::{AppSpec, KeyPlatform, MenuItem, Shortcut, Titlebar, Tx};
 
 pub use action::{Action, Category, Resize};
@@ -227,7 +228,7 @@ impl State {
     pub fn log_input_to(&mut self, debug_dir: &std::path::Path) {
         self.shared.set_debug_dir(debug_dir.to_path_buf());
         self.terminals.latency.log_to(debug_dir);
-        self.terminals.trace.lock().unwrap().log_to(debug_dir);
+        self.terminals.trace.lock().log_to(debug_dir);
     }
 
     pub fn cache_logos_in(&mut self, dir: std::path::PathBuf) {
@@ -413,12 +414,7 @@ pub fn bind(
         state.shared.start_artifact_feeds();
         state.scripts.set_waker(wake.clone());
         state.logos.start(wake);
-        state
-            .terminals
-            .trace
-            .lock()
-            .unwrap()
-            .started_at(wall.clone());
+        state.terminals.trace.lock().started_at(wall.clone());
         state.wall = wall;
         state.instance = shared.instance();
         state.terminals.links.home = daemon.clone();
@@ -430,7 +426,7 @@ pub fn bind(
     let keyed_modules = Mutex::new(Arc::default());
     store.subscribe(READS, move |facts, changed| {
         let facts = Arc::new(cold::view(facts.clone(), &last_profile));
-        let modules = std::mem::replace(&mut *keyed_modules.lock().unwrap(), facts.modules.clone());
+        let modules = std::mem::replace(&mut *keyed_modules.lock(), facts.modules.clone());
         let rekeyed =
             changed.intersects(Slices::SETTINGS) || !Arc::ptr_eq(&modules, &facts.modules);
         let keymap = rekeyed.then(|| Arc::new(module::offered::stored_keymap(&facts)));

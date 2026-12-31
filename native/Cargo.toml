@@ -13,6 +13,7 @@ rune-luau = { path = "crates/rune-luau" }
 rune-kit = { git = "https://github.com/SolenesInc/rune", rev = "41ae8aeac9d8878b170c92f79b8d0d5fe17c45ca" }
 rune-mac = { git = "https://github.com/SolenesInc/rune", rev = "41ae8aeac9d8878b170c92f79b8d0d5fe17c45ca" }
 rune-perf = { git = "https://github.com/SolenesInc/rune", rev = "41ae8aeac9d8878b170c92f79b8d0d5fe17c45ca" }
+parking_lot = "0.12.5"
 procwatch = { git = "https://github.com/SolenesInc/rune", rev = "41ae8aeac9d8878b170c92f79b8d0d5fe17c45ca" }
 
 # rune-luau's C++, patched so that its watchdog can stop a long built-in.

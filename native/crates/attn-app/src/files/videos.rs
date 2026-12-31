@@ -1,9 +1,9 @@
 use std::collections::HashMap;
-use std::sync::MutexGuard;
 use std::time::Duration;
 
 use attn_client::{Connection, TileKey};
 use attn_protocol::{FileAddress, FileOpenMessage};
+use parking_lot::MutexGuard;
 use rune::{Player, PlayerState, Tx};
 
 use crate::State;
@@ -400,7 +400,7 @@ impl Videos {
 }
 
 pub(super) fn videos(state: &State) -> MutexGuard<'_, Videos> {
-    state.shared.videos.lock().unwrap()
+    state.shared.videos.lock()
 }
 
 /// Has the first `ui.video` of `recording` that `screen` draws start at `at` and play.

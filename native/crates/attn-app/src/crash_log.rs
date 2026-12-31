@@ -10,12 +10,13 @@ use std::io::Write as _;
 use std::os::unix::fs::OpenOptionsExt;
 use std::panic::PanicHookInfo;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use attn_client::WallClock;
+use parking_lot::Mutex;
 
 use crate::build;
 
@@ -77,7 +78,7 @@ pub fn install(dir: &Path) {
 /// app outlived the panic, so `on_main_loop` runs it only from a main loop that still turns.
 pub fn watch(after: Duration, on_main_loop: impl Fn(Box<dyn FnOnce() + Send>) + Send + 'static) {
     let Some(log) = LOG.get() else { return };
-    let Some(to_settle) = held(&log.to_settle).take() else {
+    let Some(to_settle) = log.to_settle.lock().take() else {
         return;
     };
     let _ = std::thread::Builder::new()
@@ -94,7 +95,9 @@ pub fn watch(after: Duration, on_main_loop: impl Fn(Box<dyn FnOnce() + Send>) + 
 
 pub fn quits_in_order() {
     if let Some(log) = LOG.get() {
-        let files: Vec<PathBuf> = held(&log.unsettled)
+        let files: Vec<PathBuf> = log
+            .unsettled
+            .lock()
             .iter()
             .map(|panic| panic.file.clone())
             .collect();
@@ -103,11 +106,7 @@ pub fn quits_in_order() {
 }
 
 pub(crate) fn acts(id: &'static str) {
-    *held(&LAST_ACTION) = id;
-}
-
-fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
-    lock.lock().unwrap_or_else(PoisonError::into_inner)
+    *LAST_ACTION.lock() = id;
 }
 
 impl Log {
@@ -139,7 +138,7 @@ impl Log {
             .map(|at| (at.file().to_owned(), at.line(), at.column()))
             .unwrap_or_default();
         let file = self.new_file();
-        if let Ok(mut unsettled) = self.unsettled.try_lock() {
+        if let Some(mut unsettled) = self.unsettled.try_lock() {
             let here = unsettled.iter().filter(|held| held.place == place).count();
             if unsettled.len() >= UNSETTLED || here >= UNSETTLED_AT_ONE_PLACE {
                 return None;
@@ -178,7 +177,7 @@ impl Log {
         if let Some(at) = panic.location() {
             let _ = writeln!(facts, "at: {at}");
         }
-        if let Ok(action) = LAST_ACTION.try_lock() {
+        if let Some(action) = LAST_ACTION.try_lock() {
             let _ = writeln!(facts, "last action: {action}");
         }
         let chromium = match CHROMIUM_RUNS.load(Ordering::Relaxed) {
@@ -191,7 +190,9 @@ impl Log {
     }
 
     fn settle(&self, files: &[PathBuf]) {
-        held(&self.unsettled).retain(|panic| !files.contains(&panic.file));
+        self.unsettled
+            .lock()
+            .retain(|panic| !files.contains(&panic.file));
         for file in files {
             let name = file.file_name().unwrap_or_default().to_string_lossy();
             let name = name.strip_prefix(CRASH).unwrap_or(&name);

@@ -96,7 +96,8 @@ mod imp {
     use std::io::ErrorKind;
     use std::path::{Path, PathBuf};
     use std::process::{Child, Command, Stdio};
-    use std::sync::Mutex;
+
+    use parking_lot::Mutex;
 
     use super::super::{PlayRequest, SoundPlayer, SoundSource, packs};
 
@@ -116,15 +117,14 @@ mod imp {
         }
 
         fn track(&self, child: Child) {
-            if let Ok(mut children) = self.children.lock() {
-                children.retain_mut(|existing| matches!(existing.try_wait(), Ok(None)));
-                while children.len() >= MAX_RETAINED {
-                    let mut oldest = children.remove(0);
-                    let _ = oldest.kill();
-                    let _ = oldest.wait();
-                }
-                children.push(child);
+            let mut children = self.children.lock();
+            children.retain_mut(|existing| matches!(existing.try_wait(), Ok(None)));
+            while children.len() >= MAX_RETAINED {
+                let mut oldest = children.remove(0);
+                let _ = oldest.kill();
+                let _ = oldest.wait();
             }
+            children.push(child);
         }
     }
 

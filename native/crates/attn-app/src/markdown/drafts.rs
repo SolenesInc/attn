@@ -283,7 +283,7 @@ pub(crate) fn publish_dirty(state: &mut State) {
 pub(crate) fn sync_shared(state: &mut State, now: f64) -> bool {
     let profile = state.facts.profiles.selected.clone();
     let (rev, entries) = {
-        let shared = state.shared.drafts.lock().unwrap();
+        let shared = state.shared.drafts.lock();
         if shared.revision == state.drafts.shared_rev {
             return false;
         }
@@ -350,7 +350,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
             changed = true;
             let mut created = Draft::new(source);
             let existing = {
-                let shared = shared.drafts.lock().unwrap();
+                let shared = shared.drafts.lock();
                 (shared.profile == profile)
                     .then(|| shared.by_uri.get(&uri).cloned())
                     .flatten()

@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use cef::rc::Rc as _;
 use cef::{
@@ -7,6 +7,7 @@ use cef::{
     WrapCompletionCallback, WrapSetCookieCallback, wrap_completion_callback,
     wrap_set_cookie_callback,
 };
+use parking_lot::Mutex;
 
 use super::super::Heard;
 use super::super::chrome::{ChromeCookie, Copied, Priority, SameSite, SiteCookies};
@@ -58,7 +59,7 @@ pub(super) fn add(store: Option<CookieManager>, profile: String, sites: Vec<Site
         fared: sites.iter().map(|site| site.fared.clone()).collect(),
         left: sites.iter().map(|site| site.cookies.len()).sum(),
     }));
-    if tally.lock().unwrap().left == 0 {
+    if tally.lock().left == 0 {
         return tell_fared(&tally);
     }
     for (site, cookies) in sites.into_iter().map(|site| site.cookies).enumerate() {
@@ -74,7 +75,7 @@ pub(super) fn add(store: Option<CookieManager>, profile: String, sites: Vec<Site
 
 fn fared(store: &CookieManager, tally: &Arc<Mutex<Tally>>, site: usize, set: bool) {
     let last = {
-        let mut tally = tally.lock().unwrap();
+        let mut tally = tally.lock();
         let copied = &mut tally.fared[site];
         if set {
             copied.copied += 1;
@@ -90,7 +91,7 @@ fn fared(store: &CookieManager, tally: &Arc<Mutex<Tally>>, site: usize, set: boo
 }
 
 fn tell_fared(tally: &Arc<Mutex<Tally>>) {
-    let tally = tally.lock().unwrap();
+    let tally = tally.lock();
     tell(Heard::ChromeImported {
         profile: tally.profile.clone(),
         result: Ok(tally.fared.clone()),

@@ -272,12 +272,12 @@ fn ended(state: &mut State, id: u64, index: usize, arrived: Result<String, Strin
 fn type_in(state: &mut State, terminal: &str, paths: &[String], tx: &mut Tx) {
     let words: String = paths.iter().map(|path| quoted(path) + " ").collect();
     let now = tx.clock();
-    let trace = state.terminals.trace.lock().unwrap().window_heard(
-        Heard::Paste,
-        Target::Terminal,
-        false,
-        now,
-    );
+    let trace =
+        state
+            .terminals
+            .trace
+            .lock()
+            .window_heard(Heard::Paste, Target::Terminal, false, now);
     let kept = super::kept_terminals(&state.facts).any(|kept| kept == terminal);
     let typed = match state.terminals.encode_paste(terminal, &words) {
         Some(_) if state.terminals.stopped(terminal) => Typed::Nowhere,

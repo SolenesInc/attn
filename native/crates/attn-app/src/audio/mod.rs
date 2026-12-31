@@ -3,10 +3,11 @@ mod packs;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use attn_client::{Connection, Facts, Slices, SystemProbe, setting};
 use attn_protocol::{Ask, Session};
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
 use crate::State;
@@ -659,7 +660,7 @@ pub(crate) fn follow(state: &mut State, changed: Slices, home_closed: bool) {
     }
 
     let overrides = parse_channel_overrides(&facts.settings);
-    let focus = state.audio.focus.lock().unwrap().state();
+    let focus = state.audio.focus.lock().state();
     let winner = Channel::ALL.into_iter().find(|&ch| {
         triggered[ch.index()]
             && channel_gate_from(&overrides, ch).allows(focus)

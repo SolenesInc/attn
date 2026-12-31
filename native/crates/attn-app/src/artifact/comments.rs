@@ -70,7 +70,7 @@ fn words_mut<'a>(state: &'a mut State, page: &PageId) -> &'a mut rune::TextEdit 
         }
         PageId::Tile(key) => {
             let shared_state = {
-                let mut shared = state.shared.artifacts.lock().unwrap();
+                let mut shared = state.shared.artifacts.lock();
                 let state_pair = shared
                     .tiles
                     .get(key)
@@ -125,7 +125,7 @@ fn publish_tile_words(state: &mut State, page: &PageId) {
     };
     edit.focused = false;
     let rev = {
-        let mut shared = state.shared.artifacts.lock().unwrap();
+        let mut shared = state.shared.artifacts.lock();
         let Some(shown) = shared.tiles.get_mut(key) else {
             return;
         };

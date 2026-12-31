@@ -1,11 +1,12 @@
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use attn_client::Facts;
 use attn_protocol::{
     ChatDraft, ChatDraftBlock, ChatDraftBlockKind, ChatDraftFile, ChatDraftMark, ChatDraftMarkKind,
     ChatDraftPicture, DraftKind,
 };
+use parking_lot::Mutex;
 use rune::{Block, Mark, MarkRange, TextEdit, Tx};
 use serde_json::Value;
 
@@ -419,7 +420,7 @@ fn pass_on(state: &mut State) {
         let held = Arc::new(Mutex::new(Some(talk)));
         let (to, given) = (session.clone(), held.clone());
         let take: crate::Update = Box::new(move |state, tx| {
-            if let Some(talk) = given.lock().unwrap().take() {
+            if let Some(talk) = given.lock().take() {
                 receive(state, &to, talk, tx);
             }
         });
@@ -427,7 +428,7 @@ fn pass_on(state: &mut State) {
             (None, Some(target)) => shared.to_pop_out(&target, take).is_ok(),
             _ => shared.to_main(take),
         };
-        if !sent && let Some(talk) = held.lock().unwrap().take() {
+        if !sent && let Some(talk) = held.lock().take() {
             state.window.desk.chats.talks.insert(session, talk);
         }
     }

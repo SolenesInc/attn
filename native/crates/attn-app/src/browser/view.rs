@@ -76,7 +76,7 @@ fn page_help(title: &str, url: &str) -> String {
 pub(crate) fn page_area(state: &State, page: &TileKey, t: &Tokens) -> El {
     let area = page_slot(page_key(page));
     if super::hosts_pages() {
-        let strip = (state.shared.browser.lock().unwrap().tabs.get(page)).cloned();
+        let strip = (state.shared.browser.lock().tabs.get(page)).cloned();
         return col()
             .w_full()
             .grow(1.0)

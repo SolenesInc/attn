@@ -34,7 +34,7 @@ pub(super) fn all(state: &State) -> Vec<Favorite> {
 /// Whether the page the tile shows is a favorite, or `None` while it shows no web page.
 pub(crate) fn shown_is_one(state: &State, page: &TileKey) -> Option<bool> {
     let known = {
-        let shared = state.shared.browser.lock().unwrap();
+        let shared = state.shared.browser.lock();
         let known = shared.pages.get(page);
         if known.is_some_and(|known| known.empty.is_some()) {
             return None;

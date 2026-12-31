@@ -1,6 +1,6 @@
 use std::path::Path;
-use std::sync::Mutex;
 
+use parking_lot::{Mutex, MutexGuard};
 use rune::{FrameEncoded, FrameOutcome};
 use rune_perf::{Config, Frame, Outcome, Recorder};
 
@@ -20,10 +20,8 @@ pub fn stop() {
     }
 }
 
-fn recording() -> std::sync::MutexGuard<'static, Option<Recorder>> {
-    RECORDER
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+fn recording() -> MutexGuard<'static, Option<Recorder>> {
+    RECORDER.lock()
 }
 
 pub fn record(encoded: &FrameEncoded) {

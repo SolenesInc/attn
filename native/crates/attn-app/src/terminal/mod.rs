@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Instant;
 
 use attn_client::{
@@ -15,6 +15,7 @@ use attn_term::attach::{self, Attached, Chunk, Output, Policy, Snapshot, Stream}
 use attn_term::mouse::{self, Action, WheelCells};
 use attn_term::{FONT_SIZE, Grid, KeyInput, Metrics, SNAPSHOT_FORMAT, Vt, responses};
 use attn_ui::colors::{TerminalColors, to_hex};
+use parking_lot::Mutex;
 use rune::{El, Live, Tx, WheelEvent};
 
 mod annotating;
@@ -93,9 +94,8 @@ impl Queue {
     fn push(&self, from: Reach, event: TerminalEvent) {
         self.events
             .lock()
-            .unwrap()
             .push((input_trace::hop_time(), from, event));
-        let wake = self.wake.lock().unwrap().clone();
+        let wake = self.wake.lock().clone();
         if let Some(wake) = wake {
             wake();
         }
@@ -111,7 +111,7 @@ impl TerminalInbox {
     }
 
     pub fn sink(&self, wake: impl Fn() + Send + Sync + 'static) -> TerminalSink {
-        *self.main.wake.lock().unwrap() = Some(Arc::new(wake));
+        *self.main.wake.lock() = Some(Arc::new(wake));
         self.sink_from(Reach::Home)
     }
 
@@ -123,12 +123,12 @@ impl TerminalInbox {
         let (main, owners) = (self.main.clone(), self.owners.clone());
         Box::new(move |event| match terminal_of(&event) {
             Some(id) => {
-                let owner = owners.lock().unwrap().get(id).cloned();
+                let owner = owners.lock().get(id).cloned();
                 owner.unwrap_or_else(|| main.clone()).push(from, event);
             }
             None => {
                 let mut queues: Vec<Arc<Queue>> = vec![main.clone()];
-                for queue in owners.lock().unwrap().values() {
+                for queue in owners.lock().values() {
                     if !queues.iter().any(|q| Arc::ptr_eq(q, queue)) {
                         queues.push(queue.clone());
                     }
@@ -153,7 +153,7 @@ impl TerminalInbox {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.own.events.lock().unwrap().is_empty()
+        self.own.events.lock().is_empty()
     }
 
     fn is_main(&self) -> bool {
@@ -161,16 +161,16 @@ impl TerminalInbox {
     }
 
     fn take(&self) -> Vec<(Instant, Reach, TerminalEvent)> {
-        std::mem::take(&mut *self.own.events.lock().unwrap())
+        std::mem::take(&mut *self.own.events.lock())
     }
 
     fn claim(&self, id: &str) {
         let own = self.own.clone();
-        self.owners.lock().unwrap().insert(id.to_owned(), own);
+        self.owners.lock().insert(id.to_owned(), own);
     }
 
     fn release(&self, id: &str) -> bool {
-        let mut owners = self.owners.lock().unwrap();
+        let mut owners = self.owners.lock();
         let owned = owners
             .get(id)
             .is_some_and(|owner| Arc::ptr_eq(owner, &self.own));
@@ -224,18 +224,18 @@ impl HeldInput {
     }
 
     fn keep(&self, id: &str, input: Held, trace: &TraceId) {
-        let mut held = self.0.lock().unwrap();
+        let mut held = self.0.lock();
         held.entry(id.to_owned())
             .or_default()
             .push((input, trace.clone()));
     }
 
     fn take(&self, id: &str) -> Keys {
-        self.0.lock().unwrap().remove(id).unwrap_or_default()
+        self.0.lock().remove(id).unwrap_or_default()
     }
 
     fn follow(&self, facts: &Facts) {
-        let mut held = self.0.lock().unwrap();
+        let mut held = self.0.lock();
         if !held.is_empty() && facts.connection == Connection::Connected {
             held.retain(|id, _| crate::desktop::kept_terminals(facts).any(|kept| kept == id));
         }
@@ -572,7 +572,7 @@ impl Terminals {
             self.filters.remove(id.as_str());
             self.images.forget(id.as_str());
             self.latency.forget(id.as_str());
-            self.trace.lock().unwrap().forget(id.as_str());
+            self.trace.lock().forget(id.as_str());
             annotating::part(&mut self.parted, term.marking.take());
             let rides = &self.links.to(term.via);
             release(id.as_str(), &mut term, None, 0, rides);
@@ -1016,10 +1016,7 @@ impl Terminals {
                 if let Output::Write(bytes) = term.stream.receive(Chunk { seq, data }) {
                     term.watermark = Some(seq);
                     term.vt.write(&bytes);
-                    self.trace
-                        .lock()
-                        .unwrap()
-                        .output(&terminal, received, tx.clock());
+                    self.trace.lock().output(&terminal, received, tx.clock());
                     copy_writes(term, tx);
                     Terminals::wrote(term);
                     answer(&terminal, term, daemon);
@@ -1268,7 +1265,6 @@ impl Terminals {
             };
             self.trace
                 .lock()
-                .unwrap()
                 .sent(&trace, id.as_str(), write, tx.clock());
         }
         let at = term.sent_at;
@@ -1289,10 +1285,7 @@ impl Terminals {
 
     pub(crate) fn input(&mut self, id: &str, data: &[u8], trace: &TraceId, now: f64) -> Typed {
         let Some(term) = self.panes.get_mut(id) else {
-            self.trace
-                .lock()
-                .unwrap()
-                .decide(trace, id, Decision::NoTarget, now);
+            self.trace.lock().decide(trace, id, Decision::NoTarget, now);
             return Typed::Nowhere;
         };
         let via = term.via;
@@ -1306,7 +1299,7 @@ impl Terminals {
             Phase::Away => Decision::Refused,
             Phase::Stopped => Decision::Stopped,
         };
-        self.trace.lock().unwrap().decide(trace, id, outcome, now);
+        self.trace.lock().decide(trace, id, outcome, now);
         match outcome {
             Decision::Sent => {
                 let left = input_trace::hop_time();
@@ -1317,7 +1310,7 @@ impl Terminals {
                     connected: self.links.up(via),
                     probe: None,
                 };
-                self.trace.lock().unwrap().sent(trace, id, write, now);
+                self.trace.lock().sent(trace, id, write, now);
             }
             Decision::Refused => return Typed::Refused,
             _ => {}
@@ -1651,7 +1644,7 @@ impl Terminals {
     }
 
     pub(crate) fn echoes_drawn(&self) {
-        self.trace.lock().unwrap().drawn(|id| {
+        self.trace.lock().drawn(|id| {
             self.panes
                 .get(id)
                 .is_some_and(Terminals::grid_follows_screen)

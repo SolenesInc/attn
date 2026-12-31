@@ -75,7 +75,7 @@ pub(crate) struct Listed {
 }
 
 pub(super) fn heard(state: &State, download: Download) {
-    let mut shared = state.shared.browser.lock().unwrap();
+    let mut shared = state.shared.browser.lock();
     let at = (shared.downloads.iter()).position(|listed| listed.download.same(&download));
     match (at, download.state == DownloadState::Cancelled) {
         (Some(at), true) => drop(shared.downloads.remove(at)),
@@ -101,7 +101,7 @@ fn wake_peers(state: &State) {
 /// Notes on this window's clock since when each unconfirmed download stands. Every window has a
 /// clock of its own.
 pub(super) fn follow_confirming(state: &mut State, now: f64) {
-    let shared = state.shared.browser.lock().unwrap();
+    let shared = state.shared.browser.lock();
     let confirming = (shared.downloads.iter())
         .filter(|listed| listed.download.confirming())
         .map(|listed| (listed.download.profile.clone(), listed.download.id));
@@ -119,7 +119,7 @@ pub(super) fn keep(state: &mut State, vis: &SurfaceVisibility, tx: &mut Tx) -> b
     let mut discard = Vec::new();
     let mut changed = false;
     {
-        let mut shared = state.shared.browser.lock().unwrap();
+        let mut shared = state.shared.browser.lock();
         if shared.downloads.is_empty() {
             return false;
         }
@@ -219,7 +219,7 @@ pub(super) fn keep(state: &mut State, vis: &SurfaceVisibility, tx: &mut Tx) -> b
 /// The strip under a tile's page with the files the page is saving, and with those of tiles that
 /// are gone. Nothing while there are none.
 pub(super) fn shelf(state: &State, page: &TileKey, t: &Tokens) -> Option<El> {
-    let shared = state.shared.browser.lock().unwrap();
+    let shared = state.shared.browser.lock();
     let mut here: Vec<&Download> = (shared.downloads.iter().rev())
         .map(|listed| &listed.download)
         .filter(|download| {
@@ -354,7 +354,7 @@ fn row(shelf: &str, download: &Download, t: &Tokens) -> El {
 }
 
 fn confirm(state: &mut State, download: &Download, save: bool, tx: &mut Tx) {
-    let stands = (state.shared.browser.lock().unwrap().downloads.iter())
+    let stands = (state.shared.browser.lock().downloads.iter())
         .any(|listed| listed.download.same(download) && listed.download.confirming());
     let key = (download.profile.clone(), download.id);
     let settled = state.browser.confirming.settled(&key, tx.clock());
@@ -365,7 +365,7 @@ fn confirm(state: &mut State, download: &Download, save: bool, tx: &mut Tx) {
 }
 
 fn forget(state: &State, download: &Download) {
-    let mut shared = state.shared.browser.lock().unwrap();
+    let mut shared = state.shared.browser.lock();
     (shared.downloads).retain(|listed| !listed.download.same(download));
     shared.revision += 1;
     drop(shared);

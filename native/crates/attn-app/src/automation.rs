@@ -47,7 +47,7 @@ impl Hooks<State> for AppHooks {
             return Ok(state.terminals.view_state(id));
         }
         if of == "input-trace" {
-            return Ok(Some(state.terminals.trace.lock().unwrap().events()));
+            return Ok(Some(state.terminals.trace.lock().events()));
         }
         Ok(Some(match of {
             "connection" => json!(format!("{:?}", facts.connection)),

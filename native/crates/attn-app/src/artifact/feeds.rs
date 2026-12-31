@@ -361,7 +361,7 @@ pub(crate) fn poll(state: &mut State) -> bool {
     let enabled = crate::setting::on(&state.facts.settings, super::SETTING);
     let daemon = state.daemon.daemon();
     let (changed, dropped, to_open) = {
-        let mut shared = state.shared.artifacts.lock().unwrap();
+        let mut shared = state.shared.artifacts.lock();
         if let Some(asks_wanted) = asks_wanted
             && shared.asks_wanted != asks_wanted
         {
@@ -396,13 +396,7 @@ pub(crate) fn poll(state: &mut State) -> bool {
     if !to_open.is_empty() {
         let opened: Vec<(String, Held)> = to_open.into_iter().filter_map(subscribe_io).collect();
         if !opened.is_empty() {
-            let discarded = state
-                .shared
-                .artifacts
-                .lock()
-                .unwrap()
-                .feeds
-                .install_held(opened);
+            let discarded = state.shared.artifacts.lock().feeds.install_held(opened);
             drop(discarded);
         }
     }
