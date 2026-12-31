@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "b915db998dd663e816feb4619840d80a41775cf5",
+  "head": "fd01b848b592df7b1aa20efd7b42e180499f3ee6",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 291.487,
+    "ranOn": "fd01b848b592df7b1aa20efd7b42e180499f3ee6"
+  },
+  "noMediaReason": "Type-only TerminalID wire scalar migration; no visual, focus, key, or behavior changes",
+  "recordings": []
+}
