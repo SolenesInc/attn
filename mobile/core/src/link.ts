@@ -70,6 +70,7 @@ export const homeAttachmentsApi = 54
 export const homeFailureApi = 58
 export const homeAgentLogoApi = 59
 export const homePlansApi = 60
+export const homeModelsApi = 61
 const firstRetryMs = 100
 const maxRetryMs = 10_000
 
@@ -557,6 +558,7 @@ const openSocket = (
       case 'push_bell_clear_result':
       case 'push_prefs_set_result':
       case 'harness_logo_result':
+      case 'chat_models_result':
         return settle(event)
       case 'unserved': {
         const request = pending.get(event.request_id)

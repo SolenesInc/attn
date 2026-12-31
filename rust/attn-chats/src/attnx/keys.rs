@@ -18,7 +18,7 @@ use super::wire::ModelRef;
 pub(super) const OPEN_AI: &str = "openai";
 pub(super) const OPEN_CODE: &str = "opencode";
 pub(super) const GO: &str = "opencode-go";
-const NO_GO: &str = "This OpenCode key has no Go subscription. Choose another model.";
+const NO_GO: &str = "This OpenCode key has no Go subscription.";
 
 #[derive(Clone, Copy)]
 pub(super) enum KeyState {

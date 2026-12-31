@@ -41,6 +41,7 @@ import {
   homeAttachmentsApi,
   homeFailureApi,
   homeFilesApi,
+  homeModelsApi,
   homePushBellApi,
   homeTreeApi,
 } from 'attn-phone-core/link'
@@ -94,6 +95,26 @@ import { Elapsed, Week, days } from './Clocks'
 import { Composer, StopDialog, draftNote, showCaret, showStart } from './Composer'
 import { PickFailureBar, PressFailureBar, StandingFailureBar } from './Failure'
 import { Icon, SessionMark, Spinner, chatWhere, logoUriOf, type ChatIcon } from './Marks'
+import {
+  ModelButton,
+  ModelReads,
+  ModelSheet,
+  ModelSheetOver,
+  PickModel,
+  ReadModels,
+  endedRead,
+  markedModel,
+  modelLogo,
+  modelSaid,
+  noModelReads,
+  openedSheet,
+  pickIn,
+  showModelTab,
+  startedRead,
+  turnedTo,
+  unreadAgents,
+  type ChatOn,
+} from './ModelSheet'
 import {
   Permission,
   PermissionPanel,
@@ -478,6 +499,8 @@ const ChatLocal = Schema.Struct({
   tree: Schema.Literals(['closed', 'open', 'closing']),
   reducesMotion: Schema.Boolean,
   sheet: Schema.NullOr(Sheet),
+  modelReads: ModelReads,
+  modelSheet: Schema.NullOr(ModelSheet),
   stop: Schema.NullOr(
     Schema.Struct({
       target: StopTarget,
@@ -510,6 +533,16 @@ const lookOf = ({ look, departed }: ChatDraft): Look | null => look ?? departed?
 
 /** Whether the user can look elsewhere, which waits while a message is on its way. */
 const looksAround = ({ sending, departed }: ChatDraft) => sending === null && departed === null
+
+const chatOn = (view: ChatView | null, session: QueueSession): ChatOn => {
+  const picked = view?.state?.model
+  return {
+    running: session.agent,
+    agent: picked?.harness || session.agent,
+    model: picked?.model ?? '',
+    effort: picked?.effort ?? '',
+  }
+}
 
 type Laid = {
   readonly opened: ReadonlySet<string>
@@ -1284,6 +1317,8 @@ export const ChatScreen = Native.component({
     tree: 'closed' as const,
     reducesMotion: false,
     sheet: null,
+    modelReads: noModelReads,
+    modelSheet: null,
     stop: null,
     refused: null,
     pressDetailsOpen: false,
@@ -1313,6 +1348,25 @@ export const ChatScreen = Native.component({
     const draft = $.reads.owner.chatDrafts[composerKey(props)] ?? emptyChatDraft
     const home = $.reads.owner.homes.find((candidate) => candidate.pairing.id === props.pairingId)
     const session = sessionOf(home, props.sessionId)
+    const on = session && chatOn(model.view, session)
+    const readModels = (from: ModelReads, agents: ReadonlyArray<string>, renew: boolean) => {
+      let reads = from
+      const run = agents.map((agent) => {
+        reads = startedRead(reads, agent)
+        return ReadModels.make({ ...props, agent, read: reads.asked, renew })
+      })
+      return { modelReads: reads, run }
+    }
+    const readsModels =
+      home !== undefined &&
+      home.api >= homeModelsApi &&
+      home.status === 'online' &&
+      session?.offline === false
+    const showModels = (modelSheet: ModelSheet) => {
+      if (!readsModels) return $.evolve({ modelSheet })
+      const { modelReads, run } = readModels(model.modelReads, [modelSheet.agent], true)
+      return $.evolve({ modelSheet, modelReads }).run(...run)
+    }
     const clearPress = { refused: null, pressDetailsOpen: false }
     const startPress = (changes: Partial<ChatLocal>) => {
       const next = $.evolve({ ...clearPress, ...changes })
@@ -1431,6 +1485,17 @@ export const ChatScreen = Native.component({
         const { permission, run } = faced(followed)
         const sought = soughtIn(view, opened, seeking)
         const soughtAsk = soughtCard(view, model.seekingAsk)
+        const models = readModels(
+          model.modelReads,
+          readsModels && session !== undefined && view.status._tag === 'Live' && view.state !== undefined
+            ? unreadAgents(
+                model.modelReads,
+                [chatOn(view, session).agent, ...(model.modelSheet ? [model.modelSheet.agent] : [])],
+                cameLive,
+              )
+            : [],
+          false,
+        )
         const failed = cameLive ? failedToLoad(model.pictures, Object.keys(model.pictures)) : []
         const loading = loadPictures(model.pictures, props, failed)
         const failedImages = cameLive ? failedMessageImages(model.messageImages) : []
@@ -1438,6 +1503,7 @@ export const ChatScreen = Native.component({
         const shown = $.evolve({
           view,
           permission,
+          modelReads: models.modelReads,
           tapped: unsettled ? tapped : null,
           ...(stopOver ? { stop: null } : {}),
           ...(view.state?.status !== 'idle' && model.dismissedFailure !== null
@@ -1455,6 +1521,7 @@ export const ChatScreen = Native.component({
           ...soughtAsk.run,
           ...(seeking === null ? readFolds(shownView, opened) : sought.run),
           ...readRules(unasked),
+          ...models.run,
           ...loading.run,
           ...loadingImages.run,
           ...run,
@@ -1707,6 +1774,61 @@ export const ChatScreen = Native.component({
         return $.evolve({
           ...(message.target === 'pick' ? { dismissingPickFailure: false } : { dismissingFailure: false }),
           refused: pressFailure('Could not close this card', message.message),
+          pressDetailsOpen: false,
+        })
+      case 'PressedModels':
+        return on === undefined ? model : showModels(openedSheet(on)).run(hideKeyboard)
+      case 'PressedCloseModels':
+        return $.evolve({ modelSheet: null })
+      case 'PressedModelAgent': {
+        const { modelSheet } = model
+        if (modelSheet === null || on === undefined || modelSheet.agent === message.agent) return model
+        return showModels(turnedTo(modelSheet, on, message.agent))
+      }
+      case 'PlacedModelAgent':
+        return model.modelSheet === null
+          ? model
+          : $.evolve({ modelSheet: { ...model.modelSheet, placed: true } }).run(showModelTab(message.x))
+      case 'PressedModel':
+        return model.modelSheet === null
+          ? model
+          : $.evolve({ modelSheet: markedModel(model.modelSheet, model.modelReads, message.model) })
+      case 'PressedMoreModels': {
+        const { modelSheet } = model
+        if (modelSheet === null) return model
+        return $.evolve({
+          modelSheet: { ...modelSheet, unfolded: new Set([...modelSheet.unfolded, message.group]) },
+        })
+      }
+      case 'PressedEffort':
+        return model.modelSheet === null
+          ? model
+          : $.evolve({ modelSheet: { ...model.modelSheet, effort: message.effort } })
+      case 'PressedReadModels':
+        return model.modelSheet === null ? model : showModels(model.modelSheet)
+      case 'SucceededReadModels': {
+        const { agent, read, models } = message
+        const modelReads = endedRead(model.modelReads, agent, read, { models })
+        if (modelReads === model.modelReads) return model
+        const hashes = models.agents.flatMap(({ logo }) => (logo === null ? [] : [logo]))
+        return $.evolve({ modelReads }).send(Owner, AppMessage.SawAgentLogos({ pairingId, hashes }))
+      }
+      case 'FailedReadModels':
+        return $.evolve({
+          modelReads: endedRead(model.modelReads, message.agent, message.read, { failed: message.message }),
+        })
+      case 'PressedUseModel': {
+        const pick = model.modelSheet && on ? pickIn(model.modelSheet, model.modelReads, on) : undefined
+        if (pick === undefined) return model
+        return startPress({ modelSheet: null }).run(
+          PickModel.make({ ...props, requestId: message.requestId, pick }),
+        )
+      }
+      case 'SucceededPickModel':
+        return model
+      case 'FailedPickModel':
+        return $.evolve({
+          refused: pressFailure('Could not switch the model', message.message),
           pressDetailsOpen: false,
         })
       case 'PressedCompactChat': {
@@ -2032,7 +2154,11 @@ export const ChatScreen = Native.component({
       words.pictures.length > 0 || activePendingPictures(draft).length > 0 || activeFiles.length > 0
     const hasDraftContent = words.text.trim() !== '' || pictured
     const returned = look?.edits ? 0 : draft.returned
+    const picksModels = home.api >= homeModelsApi
+    const on = chatOn(local.view, session)
+    const agentName = session.agentName ?? session.agent
     const fits = fieldFits(local.permission, {
+      controls: picksModels,
       continues,
       returned: returned > 0,
       pictures: pictured,
@@ -2119,7 +2245,10 @@ export const ChatScreen = Native.component({
                       atEnd: local.atEnd || !view?.state,
                     }),
                   ),
-                PermissionPanel(h, palette, local.permission, calls, sends, pictured && fits.tray),
+                PermissionPanel(h, palette, local.permission, calls, sends, {
+                  tray: pictured && fits.tray,
+                  controls: picksModels,
+                }),
                 Banner(h, palette, home, session, local.view),
                 stopping
                   ? h.view
@@ -2189,6 +2318,14 @@ export const ChatScreen = Native.component({
                   },
                   latest: state?.place ?? null,
                   live: sends,
+                  model: picksModels
+                    ? ModelButton(
+                        h,
+                        palette,
+                        modelSaid(local.modelReads, on, agentName),
+                        modelLogo(local.modelReads, on, owner.logos, session.agentLogo),
+                      )
+                    : null,
                   canAttach: home.api >= homeAttachmentsApi,
                   stops: !stopping && state?.stopTarget !== undefined,
                   stopping,
@@ -2222,6 +2359,21 @@ export const ChatScreen = Native.component({
                 : { failure: reviewPressFailure, detailsOpen: local.pressDetailsOpen },
             ),
             local.sheet ? SheetOver(h, palette, open, local.sheet, standing) : null,
+            local.modelSheet
+              ? ModelSheetOver(h, palette, local.modelSheet, {
+                  on,
+                  agentName,
+                  working: state !== undefined && state.status !== 'idle',
+                  reads: local.modelReads,
+                  logos: owner.logos,
+                  gone:
+                    home.status !== 'online'
+                      ? home.pairing.homeName
+                      : session.offline || local.view?.status._tag === 'Away'
+                        ? (session.host ?? home.pairing.homeName)
+                        : null,
+                })
+              : null,
             ZoomView(h, owner, local.zoom, local.zoomWidth),
           ),
     })

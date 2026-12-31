@@ -147,7 +147,6 @@ export interface Failure {
     readonly limit?:     string;
     readonly model?:     string;
     readonly no_model?:  boolean;
-    readonly not_sent?:  boolean;
     readonly resets_at?: number;
     readonly steps:      ChatFailureStep[];
     readonly text:       string;

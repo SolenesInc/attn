@@ -12,8 +12,6 @@ const knownFailureKinds = new Set<string>(failureKinds)
 const failureKind = (kind: string | undefined): ChatFailureKind =>
   kind !== undefined && knownFailureKinds.has(kind) ? (kind as ChatFailureKind) : 'unknown'
 
-export const CHOOSE_MODEL_DETAILS = 'Choose a model for this chat'
-
 export type FailureInfo = {
   readonly kind: ChatFailureKind
   readonly details?: string
@@ -48,18 +46,16 @@ export const failureSentence = (info: FailureInfo, now: number): string => {
     case 'key_refused':
       return 'Your API key was rejected. Replace it on your computer.'
     case 'no_credit':
-      return 'Account is out of credit. Choose another model on your computer.'
+      return 'Account is out of credit'
     case 'rate_limited': {
       const limit = clean(info.limit) ?? 'Usage limit'
       const until = info.resetsAt === undefined ? '' : ` until ${clockOrWeekday(info.resetsAt * 1000, now)}`
-      return `${limit} reached${until}. Choose another model on your computer.`
+      return `${limit} reached${until}`
     }
     case 'overloaded':
       return 'The provider is unavailable right now'
     case 'model_not_offered':
-      return clean(info.details) === CHOOSE_MODEL_DETAILS
-        ? 'Choose a model for this chat on your computer.'
-        : 'This model is not available. Choose another model on your computer.'
+      return 'This model is not available'
     case 'context_full':
       return 'This chat is too long for the model'
     case 'agent_exited':
@@ -81,14 +77,9 @@ export const failureSentence = (info: FailureInfo, now: number): string => {
   }
 }
 
-const failureDetails = (
-  kind: ChatFailureKind,
-  sentence: string,
-  raw: string | undefined,
-): string | undefined => {
+const failureDetails = (sentence: string, raw: string | undefined): string | undefined => {
   const details = clean(raw)
   if (details === undefined || details === sentence) return undefined
-  if (kind === 'model_not_offered' && details === CHOOSE_MODEL_DETAILS) return undefined
   return details
 }
 
@@ -187,7 +178,7 @@ export const failureOfRow = (row: ChatEndRow, ctx: StandingContext): ChatFailure
   const sentence = failureSentence(info, ctx.now)
   const compactionWhy =
     !isOver && info.kind === 'context_full' ? compactionFailureSinceEnd(ctx.rows, row.id) : undefined
-  const details = compactionWhy ?? failureDetails(info.kind, sentence, info.details)
+  const details = compactionWhy ?? failureDetails(sentence, info.details)
   return {
     row: row.id,
     kind: info.kind,
@@ -227,7 +218,7 @@ export const pickFailureOf = (raw: ChatState['pick_failure']): ChatFailureView |
       : kind === 'mode_failed'
         ? 'Could not change the mode'
         : 'Something went wrong'
-  const details = failureDetails(kind, sentence, raw.details)
+  const details = failureDetails(sentence, raw.details)
   return {
     row: `pick/${kind}`,
     kind,
@@ -252,7 +243,7 @@ export const refusedSendFailure = (
 ): PressFailure => {
   if (failure !== undefined && failure.kind !== 'unknown') {
     const sentence = failureSentence(failure, now)
-    const details = failureDetails(failure.kind, sentence, failure.details)
+    const details = failureDetails(sentence, failure.details)
     return details === undefined ? { sentence } : { sentence, details }
   }
   return pressFailure(fallback, failure?.details ?? message)

@@ -10,7 +10,7 @@ import type { ChatRow } from 'attn-phone-core/chat/rows'
 import type { ChatCallRow } from 'attn-phone-core/chat/rows.generated'
 import { treeOf, type TreePlace } from 'attn-phone-core/chat/tree'
 import { HomeGatewayChatFailureKind, HomeGatewayFileKind } from 'attn-phone-core/homeGateway/generated'
-import { homeAttachmentsApi, homeFailureApi, homeFilesApi } from 'attn-phone-core/link'
+import { homeAttachmentsApi, homeFailureApi, homeFilesApi, homeModelsApi } from 'attn-phone-core/link'
 import type { QueueSession } from 'attn-phone-core/queue'
 import { Effect } from 'effect'
 import { TestClock } from 'effect/testing'
@@ -446,7 +446,7 @@ describe('a live chat', () => {
             },
           ]),
         )
-        yield* sees(w, 'Account is out of credit. Choose another model on your computer.')
+        yield* sees(w, 'Account is out of credit')
         yield* lacks(w, 'Your credit balance is too low')
         yield* w.press(testId('chat-failure-details-toggle'))
         yield* sees(w, 'Your credit balance is too low')
@@ -4227,16 +4227,16 @@ describe('chat failure banner and waiting messages', () => {
           yield* w.replyTo(submitted(w), {
             event: 'submit_result',
             delivered: false,
-            message: 'Choose a model for this chat',
+            message: 'openai/o9 is no longer offered.',
             failure: {
               kind: HomeGatewayChatFailureKind.ModelNotOffered,
-              text: 'Choose a model for this chat',
-              details: 'Choose a model for this chat',
+              text: 'openai/o9 is no longer offered.',
+              details: 'openai/o9 is no longer offered.',
               steps: [],
             },
           })
-          yield* sees(w, 'Choose a model for this chat on your computer.')
-          yield* w.expect(testId('chat-press-bar-details-toggle')).toBeAbsent()
+          yield* sees(w, 'This model is not available')
+          yield* w.expect(testId('chat-press-bar-details-toggle')).toExist()
           assert.strictEqual(yield* written(w), 'Try again with Go')
 
           yield* w.press(button('Send'))
@@ -4623,5 +4623,140 @@ describe('chat failure banner and waiting messages', () => {
           yield* w.expect(testId('chat-failure-card')).toExist()
         }),
       ),
+  )
+})
+
+describe('changing the model of a chat', () => {
+  const claude = {
+    status: 'ready',
+    groups: [
+      {
+        models: [
+          { id: 'opus', name: 'Opus 5.6', efforts: ['low', 'high'], default_effort: 'high' },
+          { id: 'haiku', name: 'Haiku 5.5', efforts: [] },
+        ],
+      },
+    ],
+  }
+  const codex = {
+    status: 'ready',
+    groups: [
+      {
+        models: [{ id: 'sol', name: 'GPT-6.2 Sol', efforts: ['medium', 'xhigh'], default_effort: 'medium' }],
+      },
+    ],
+  }
+  const agents = [
+    { id: 'claude', name: 'Claude Code' },
+    { id: 'codex', name: 'Codex' },
+  ]
+  const onOpus = { status: 'idle' as const, model: { harness: 'claude', model: 'opus', effort: 'high' } }
+  const picker = testId('chat-model')
+  const use = testId('model-use')
+  const tab = (name: string) => role('tab', name)
+  const reading = (w: World, agent: string) =>
+    w.take('request', ({ command }) => command.cmd === 'chat_models' && command['agent'] === agent)
+  const answers = (w: World, read: ReturnType<typeof reading>, what: object) =>
+    w.replyTo(read, {
+      event: 'chat_models_result',
+      machine: 'studio',
+      agent: String(read.command['agent']),
+      agents,
+      ...what,
+    } as never)
+  const atApi = <E>(api: number, body: (w: World) => Effect.Effect<void, E, any>) =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        yield* w.home(personal).welcome(api)
+        yield* w.home(personal).sessions([ordinary])
+        yield* w.press(Locator.text(ordinary.title))
+        yield* shows(w, chatOf([asked('u', 'Fix it')], { state: onOpus }))
+        yield* body(w)
+      }),
+    )
+
+  it.effect('sends agent, model and effort in one pick and keeps the draft', () =>
+    atApi(homeModelsApi, (w) =>
+      Effect.gen(function* () {
+        const first = reading(w, 'claude')
+        assert.isUndefined(first.command['renew'])
+        yield* w.expect(role('button', 'Model, Claude Code')).toExist()
+        yield* answers(w, first, claude)
+        yield* w.expect(role('button', 'Model, Opus 5.6 · high')).toExist()
+
+        yield* w.type(textbox('Message'), 'Go on where you stopped.')
+        yield* w.press(picker)
+        assert.isTrue(reading(w, 'claude').command['renew'])
+        yield* w.press(tab('Codex'))
+        yield* answers(w, reading(w, 'codex'), codex)
+        yield* sees(w, 'Choose a model')
+        yield* w.press(role('button', 'GPT-6.2 Sol'))
+        yield* sees(w, 'Codex gets the messages and tool calls so far.')
+        yield* w.press(role('button', 'Effort, xhigh'))
+        yield* w.press(role('button', 'Use GPT-6.2 Sol · xhigh'))
+
+        yield* w.expect(testId('model-sheet')).toBeAbsent()
+        const pick = w.take('chat', ({ asked }) => asked === 'pickModel')
+        const { requestId, ...picked } = pick.picked!
+        assert.isString(requestId)
+        assert.deepStrictEqual(picked, { agent: 'codex', model: 'sol', effort: 'xhigh' })
+        yield* w.answer(pick, undefined)
+        const moved = { status: 'idle' as const, model: { harness: 'codex', model: 'sol', effort: 'xhigh' } }
+        yield* w.showChat(chatOf([asked('u', 'Fix it')], { state: moved }))
+        yield* w.expect(role('button', 'Model, GPT-6.2 Sol · xhigh')).toExist()
+        assert.strictEqual(yield* written(w), 'Go on where you stopped.')
+      }),
+    ),
+  )
+
+  it.effect('names no model when only the effort changes, and says why a pick was refused', () =>
+    atApi(homeModelsApi, (w) =>
+      Effect.gen(function* () {
+        yield* answers(w, reading(w, 'claude'), claude)
+        yield* w.press(picker)
+        assert.isTrue(yield* disabled(w, 'Use Opus 5.6 · high'))
+        yield* w.press(role('button', 'Effort, low'))
+        yield* w.press(use)
+        const pick = w.take('chat', ({ asked }) => asked === 'pickModel')
+        const { requestId: _, ...picked } = pick.picked!
+        assert.deepStrictEqual(picked, { model: '', effort: 'low' })
+        yield* w.refuse(pick, 'the home has no such chat')
+        yield* sees(w, 'Could not switch the model')
+      }),
+    ),
+  )
+
+  it.effect('offers no pick for an agent that is not signed in', () =>
+    atApi(homeModelsApi, (w) =>
+      Effect.gen(function* () {
+        yield* answers(w, reading(w, 'claude'), claude)
+        yield* w.press(picker)
+        yield* w.press(tab('Codex'))
+        yield* answers(w, reading(w, 'codex'), { status: 'signed_out', groups: [] })
+        yield* sees(w, 'Codex is not connected on studio')
+        yield* sees(w, 'Sign in on your computer.')
+        yield* w.expect(use).toBeAbsent()
+      }),
+    ),
+  )
+
+  it.effect('drops the answer of an agent whose tab was left', () =>
+    atApi(homeModelsApi, (w) =>
+      Effect.gen(function* () {
+        yield* answers(w, reading(w, 'claude'), claude)
+        yield* w.press(picker)
+        yield* w.press(tab('Codex'))
+        const late = reading(w, 'codex')
+        yield* w.press(tab('Claude Code'))
+        yield* answers(w, late, codex)
+        yield* w.expect(role('button', 'Opus 5.6')).toExist()
+        yield* w.expect(role('button', 'GPT-6.2 Sol')).toBeAbsent()
+        yield* sees(w, 'Use Opus 5.6 · high')
+      }),
+    ),
+  )
+
+  it.effect('hides the button against a home of api 60', () =>
+    atApi(homeModelsApi - 1, (w) => w.expect(picker).toBeAbsent()),
   )
 })

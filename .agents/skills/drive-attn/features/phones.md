@@ -1,6 +1,6 @@
 # Phones
 
-Phone access lets the user pair a phone with one profile to see its bots, crew, agents, asks, Garden, and Notebook, and get notified when an agent needs the user. On the phone, the user can answer asks, type to agents, approve calls, move seeds, comment on notes, and mark up a plan. Both the home and the phone connect to a Cloud Relay in Attn Cloud, so neither needs an open port, and the relay forwards only what they encrypt for each other. Phone access is experimental and off until the user turns it on. [The phone app](../../../../docs/guide/reference/phone-app.md) explains how each screen works, and this card does not repeat those details.
+Phone access lets the user pair a phone with one profile to see its bots, crew, agents, asks, Garden, and Notebook, and get notified when an agent needs the user. On the phone, the user can answer asks, type to agents, approve calls, change a chat's model, move seeds, comment on notes, and mark up a plan. Both the home and the phone connect to a Cloud Relay in Attn Cloud, so neither needs an open port, and the relay forwards only what they encrypt for each other. Phone access is experimental and off until the user turns it on. [The phone app](../../../../docs/guide/reference/phone-app.md) explains how each screen works, and this card does not repeat those details.
 
 - **People:**
   - "Phone access" (`phone_access_enabled`) is in **Settings → Experimental** and at the top of **Settings → Phones**. **Settings → Phones** also shows whether the home is connected to Attn Cloud, and shows the last error when the home is not connected.
@@ -33,10 +33,8 @@ Phone access lets the user pair a phone with one profile to see its bots, crew, 
 - When an ask has only one single-choice question, tapping a choice sends the answer at once, so the user adds a note or a file first.
 - The phone cannot add a condition to a choice, and shows only conditions sent from the computer.
 - An unfinished ask answer stays on the phone while the phone app runs and does not show on the computer.
-- Tapping "Run" on a command opens that command's terminal full screen.
 - An ask too large for one message shows its size and must be answered on the computer.
 - When an ask is stranded because no agent would get the answer, the ask says so, and the user can send the answer to the Chief if the profile has one.
-- An ask with more than one recommendation offers "Accept all recommended".
 
 ## Differs
 
@@ -46,11 +44,12 @@ Phone access lets the user pair a phone with one profile to see its bots, crew, 
 - **Modules:** the phone draws a module's chat cards and, with `modules_enabled`, surfaces that an ask or chat links to, with working buttons and fields. With `board_enabled` too, Notebook lists, adds, renames, deletes boards. iOS accessibility misses board buttons.
 - **Chats and terminals:** an unsent message to a chat is shared between the phone and the computer. An unsent message to a terminal stays on the phone and takes no photos or files.
 - **Files in a chat:** if the user attaches a file in a chat or an ask and does not send it within an hour, attn deletes the file. By contrast, a photo attached in a chat stays with the chat's unsent message.
-- **Going back in a chat:** the pen under a message, ‹ 1/2 › and the tree button show an earlier place in a chat. Nothing changes until the user sends a message from there. Files changed since then stay as they are unless the user taps "Restore files". The panel also says how many messages the agent forgets, and "Summarize" has the agent write a summary of them first. Only some harnesses can write one.
+- **Going back in a chat:** the pen under a message, ‹ 1/2 › and the tree button show an earlier place in a chat. Nothing changes until the user sends a message from there. Files changed since then stay as they are unless the user taps "Restore files". "Summarize" has the agent first write a summary of the messages it forgets. Only some harnesses can write one.
 - **Plans:** the computer shows neither marks on a plan nor their answers.
 - **Always:** a rule that "Always" makes holds in every chat of the profile until the user revokes it at the call, in **Pairings → Approvals**, or in Settings on the computer. A chat on YOLO does not ask even after that.
 - **Linked files:** a tap on a file link in an ask, a chat message, a seed or a note saves the file on the phone. An interrupted download resumes from the saved part. When the file of an ask or a chat message is gone, the phone opens the copy that the home made.
 - **Mentions:** in a chat or an ask, an agent's full session id is a link, as a seed's id and hyphenated slug are. A name that attn does not know stays plain text. A home below Home Gateway api 41 links ids only, and one below api 37 links neither. After following a mention in an ask and going back, the user returns to the unfinished answer.
+- **A chat's model:** the sheet behind the model button cannot sign in, add a key or choose the permission mode. A home below Home Gateway api 61 gets no button.
 - **Offline:** when the phone cannot reach the home, the phone keeps its lists, marks them offline, and disables buttons that need the home. Boards opened on it in the last week still open. Comments and Board changes wait on it until then. "Forget" asks the home to revoke the phone first. When the home is offline, refuses, or is too old to revoke a phone, the app warns that notifications go on until the user revokes the phone there.
 - **Outposts:** phones reach an outpost's agents through the home, and only the home connects to Attn Cloud. **Settings → Phones** on an outpost explains that phones connect through the home.
 - **Versions:** a home refuses a much older phone app and asks the user to update it. A newer phone app hides features an older home does not support.

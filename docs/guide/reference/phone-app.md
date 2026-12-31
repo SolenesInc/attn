@@ -80,7 +80,8 @@ number, on your computer too.
 Tap the **i** at the top of the chat for the bot's details: its profile, its
 instructions, what it remembers of what you told it, its skills, its routines and
 its workers. You can read them there, and search the workers.
-To change something, tell the bot, or open its details on your computer. Tap a
+To change the model, tap its name in the message box. To change anything else,
+tell the bot, or open its details on your computer. Tap a
 worker, in the details or in the chat, to see its terminal or its chat. Tap one
 that waits for you to go to its question. A worker whose agent is closed opens the
 seed with its result.
@@ -145,7 +146,15 @@ Under its title, a Claude Code chat says how much of your plan's weekly limit is
 used and how long until it resets, such as `7d 4% · 6d 17h`, as
 [on the computer](sessions.md#the-weekly-limit).
 
-The button beside the message field changes with the chat:
+The message box names the chat's model and effort, beside **Attach**. Tap the
+name to change them. The sheet has a tab for each agent on the chat's machine.
+Pick an agent, a model and an effort, then tap **Use …**. When the chat moves to
+another agent, that agent gets the messages and tool calls so far. If a reply is
+running, the current agent finishes it first. An agent that is not signed in has
+no models to pick until you sign in on your computer. Your unsent message stays.
+Against an older attn on your computer, the phone does not show the button.
+
+The button at the end of the message box changes with the chat:
 
 - **Send** starts a turn while the agent is idle.
 - **Steer** shows while the agent works and your message has words, pictures or
@@ -166,7 +175,7 @@ Messages show pictures attached from the computer or the phone. Tap one to see
 it full screen. The computer sends the phone a smaller copy of a very large
 picture, while the agent gets the full copy stored on your computer.
 
-Tap **Attach** beside the message field to add photos or files from **Photo
+Tap **Attach** in the message box to add photos or files from **Photo
 Library**, **Take photo**, **Choose file** or **Paste photo**. Photos upload to
 the chat and send inline (large chat photos are scaled down before upload).
 Other files upload to the agent's machine and send their path so the agent can
@@ -184,22 +193,21 @@ the message field. After you stop a turn, **Continue** lets the agent go on.
 
 - **Failed runs:** a card in the chat says what went wrong, with **Compact**
   when the conversation is too long for the model, **Details** to read the
-  error, and **×** to dismiss. Fix the issue or pick another model on your
-  computer if needed, then send a message when you are ready. When the card
+  error, and **×** to dismiss. When the card
   scrolls out of view, a bar above the message field shows the same failure.
   Dismissed or fixed, the card becomes a one-line row that opens to the error
   when details are available.
-- **Failed presses and computer picks:** a press that did not work (such as
+- **Failed presses and model choices:** a press that did not work (such as
   sending, stopping, continuing, compacting, going back, attaching, dismissing,
-  or answering an approval), or a model, effort, or mode choice made on your
-  computer that fails after it is accepted, shows a bar above the message field.
+  or answering an approval), or a model, effort, or mode choice that fails, also
+  one made on your computer, shows a bar above the message field.
 - **Failed mark:** a resting chat with a failed run shows a failed mark on its
   agent logo (or a red dot for a bot) and appears under **Your turn** until you
   dismiss it, send a message, or compact a full conversation. A failed model,
-  effort, or mode choice made on your computer keeps the failed mark until you
-  dismiss it or make a newer choice on your computer.
+  effort, or mode choice keeps the failed mark until you dismiss it or make a
+  newer choice.
 
-Failed marks in **Queue** and **Bots**, computer pick failures, synced
+Failed marks in **Queue** and **Bots**, failures of accepted choices, synced
 dismissal, and **Stopping** started from another device need an updated attn on
 your computer (against an older one, dismissing a failure card hides it only on
 the phone).

@@ -49,6 +49,32 @@ export const HeldRule = Schema.Struct({
 })
 export type HeldRule = typeof HeldRule.Type
 
+export const AgentModels = Schema.Struct({
+  machine: Schema.String,
+  agents: Schema.Array(
+    Schema.Struct({ id: Schema.String, name: Schema.String, logo: Schema.NullOr(Schema.String) }),
+  ),
+  status: Schema.Literals(['ready', 'signed_out', 'unavailable', 'unknown']),
+  groups: Schema.Array(
+    Schema.Struct({
+      name: Schema.NullOr(Schema.String),
+      detail: Schema.NullOr(Schema.String),
+      unusable: Schema.NullOr(Schema.String),
+      models: Schema.Array(
+        Schema.Struct({
+          id: Schema.String,
+          name: Schema.String,
+          efforts: Schema.Array(Schema.String),
+          defaultEffort: Schema.NullOr(Schema.String),
+          price: Schema.NullOr(Schema.String),
+          more: Schema.Boolean,
+        }),
+      ),
+    }),
+  ),
+})
+export type AgentModels = typeof AgentModels.Type
+
 const PairingFlow = Schema.Literals(['idle', 'scanning', 'pairing', 'failed'])
 
 export const Forget = Schema.Union([
@@ -730,6 +756,7 @@ const ownerCases = {
   FailedDismissAsk: { pairingId: Schema.String, askId: Schema.String, message: Schema.String },
   SucceededLoadImage: { key: Schema.String, url: Schema.String, still: Schema.String },
   FailedLoadImage: { key: Schema.String, message: Schema.String, retry: Schema.Boolean },
+  SawAgentLogos: { pairingId: Schema.String, hashes: Schema.Array(Schema.String) },
   LoadedLogo: { hash: Schema.String, uri: Schema.NullOr(Schema.String) },
   LoadedImageView: { key: Schema.String, width: Schema.Finite, height: Schema.Finite },
   RenderedDiagram: { code: Schema.String, svg: Schema.String, width: Schema.Finite, height: Schema.Finite },
@@ -1097,6 +1124,19 @@ const screenCases = {
     message: Schema.String,
     target: Schema.optionalKey(Schema.Literals(['run', 'pick'])),
   },
+  PressedModels: {},
+  PressedCloseModels: {},
+  PressedModelAgent: { agent: Schema.String },
+  PressedModel: { model: Schema.String },
+  PressedMoreModels: { group: Schema.Finite },
+  PressedEffort: { effort: Schema.String },
+  PressedReadModels: {},
+  SucceededReadModels: { agent: Schema.String, read: Schema.Finite, models: AgentModels },
+  FailedReadModels: { agent: Schema.String, read: Schema.Finite, message: Schema.String },
+  PlacedModelAgent: { x: Schema.Finite },
+  PressedUseModel: { requestId: Schema.String },
+  SucceededPickModel: {},
+  FailedPickModel: { message: Schema.String },
   PressedCompactChat: { requestId: Schema.String },
   SucceededCompactChat: {},
   FailedCompactChat: { message: Schema.String },

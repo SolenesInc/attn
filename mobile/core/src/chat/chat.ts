@@ -57,6 +57,13 @@ export type ChatAnswer = {
   readonly words?: string
 }
 
+/** Names the agent only when it changes, and leaves the model empty to change the effort of the one it has. */
+export type ModelPick = {
+  readonly agent?: string
+  readonly model: string
+  readonly effort?: string
+}
+
 export type ChatHome = {
   readonly send: (message: Command) => void
   readonly request: (command: Command, requestId?: string) => Promise<Reply>
@@ -85,6 +92,7 @@ export type Chat = {
   readonly stop: (target: HomeGatewayChatStopTarget, requestId: string) => Promise<void>
   readonly continue: () => Promise<void>
   readonly dismissFailure: (requestId: string, target?: 'run' | 'pick') => Promise<void>
+  readonly pickModel: (requestId: string, pick: ModelPick) => Promise<void>
   /** Reads the branch to a place, until the user looks elsewhere or, with null, at the latest place again. */
   readonly look: (place: number | null) => void
   readonly readTree: () => void
@@ -548,6 +556,7 @@ export const newChat = (sessionId: string, changed: () => void): Chat => {
     continue: () => ask({ cmd: 'chat_continue' }),
     dismissFailure: (requestId, target) =>
       ask({ cmd: 'chat_dismiss_failure', ...(target === undefined ? {} : { target }) }, requestId),
+    pickModel: (requestId, pick) => ask({ cmd: 'chat_model', ...pick }, requestId),
     look: (place) => {
       if ((look?.place ?? null) === place) return
       look = place === null ? undefined : { place, reading: undefined, failed: undefined }

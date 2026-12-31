@@ -112,8 +112,6 @@ pub struct Failure {
     pub resets_at: i64,
     #[serde(default, skip_serializing_if = "is_default")]
     pub no_model: bool,
-    #[serde(default, skip_serializing_if = "is_default")]
-    pub not_sent: bool,
 }
 
 #[derive(Deserialize)]
@@ -130,8 +128,6 @@ struct StoredFailure {
     resets_at: i64,
     #[serde(default)]
     no_model: Option<bool>,
-    #[serde(default)]
-    not_sent: bool,
 }
 
 fn infer_no_model(kind: FailureKind, details: &str, explicit: Option<bool>) -> bool {
@@ -148,7 +144,6 @@ impl From<StoredFailure> for Failure {
             limit: stored.limit,
             resets_at: stored.resets_at,
             no_model,
-            not_sent: stored.not_sent,
         }
     }
 }
@@ -166,7 +161,6 @@ impl Failure {
             limit: String::new(),
             resets_at: 0,
             no_model: false,
-            not_sent: false,
         }
     }
 
@@ -213,7 +207,6 @@ impl Failure {
             limit: sent.limit.unwrap_or_default(),
             resets_at: sent.resets_at.unwrap_or_default(),
             no_model,
-            not_sent: sent.not_sent.unwrap_or_default(),
         }
     }
 
@@ -228,7 +221,6 @@ impl Failure {
             limit: filled(&self.limit),
             resets_at: Some(self.resets_at).filter(|at| *at != 0),
             no_model: self.no_model.then_some(true),
-            not_sent: self.not_sent.then_some(true),
         }
     }
 }
@@ -276,7 +268,6 @@ mod tests {
             limit: None,
             resets_at: None,
             no_model: None,
-            not_sent: None,
         });
         assert!(wire_legacy.no_model);
 
@@ -289,7 +280,6 @@ mod tests {
             limit: None,
             resets_at: None,
             no_model: Some(true),
-            not_sent: None,
         });
         assert!(wire_reworded.no_model);
     }

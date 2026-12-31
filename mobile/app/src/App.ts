@@ -34,6 +34,7 @@ import {
   WantCardData,
 } from './chat/Card'
 import { LoadMessageImage, ReadMessageGallery } from './chat/MessageImages'
+import { PickModel, ReadModels } from './chat/ModelSheet'
 import { LoadPicture } from './chat/Pictures'
 import { KeepChatDraft, RestChatDraft, SaveChatDraft } from './chatDrafts'
 import { Ask, CopyText } from './AskScreen'
@@ -380,6 +381,8 @@ export const appLayers = Layer.mergeAll(
   ContinueChat.layer,
   DismissFailure.layer,
   CompactChat.layer,
+  ReadModels.layer,
+  PickModel.layer,
   ReadDiff.layer,
   ReadRestored.layer,
   StopChat.layer,

@@ -8,7 +8,7 @@ import { Locator, Play, TestHost } from '@effect/ui/testing'
 import { toBase64 } from 'attn-phone-core/bytes'
 import type { PhoneAsk } from 'attn-phone-core/asks/ask'
 import type { AttachmentOwner, UploadedAttachment } from 'attn-phone-core/uploads'
-import type { ChatAnswer, ChatView } from 'attn-phone-core/chat/chat'
+import type { ModelPick, ChatAnswer, ChatView } from 'attn-phone-core/chat/chat'
 import type { GardenSeed, SeedDetail } from 'attn-phone-core/garden/seed'
 import type { SeedWait } from 'attn-phone-core/garden/wait'
 import type {
@@ -473,7 +473,7 @@ type Pending<A> = {
   readonly fail: (error: PhoneError | ImageRefusedError) => void
 }
 
-type ChatAsked = 'answer' | 'stop' | 'continue' | 'dismissFailure'
+type ChatAsked = 'answer' | 'stop' | 'continue' | 'dismissFailure' | 'pickModel'
 
 export type Call =
   | ({
@@ -513,6 +513,7 @@ export type Call =
       readonly answered?: { readonly call: string } & ChatAnswer
       readonly stopped?: { readonly target: HomeGatewayChatStopTarget; readonly requestId: string }
       readonly dismissed?: { readonly requestId: string; readonly target?: 'run' | 'pick' }
+      readonly picked?: ModelPick & { readonly requestId: string }
     } & Pending<void>)
   | ({ readonly kind: 'timing'; readonly reps: number } & Pending<string>)
   | ({
@@ -983,7 +984,7 @@ const makeWorld = (options: Options) =>
           if (chat === undefined) return Effect.fail(new PhoneError({ message: 'this chat is not open' }))
           const ask = (
             asked: ChatAsked,
-            what: Pick<Extract<Call, { kind: 'chat' }>, 'answered' | 'stopped' | 'dismissed'> = {},
+            what: Pick<Extract<Call, { kind: 'chat' }>, 'answered' | 'stopped' | 'dismissed' | 'picked'> = {},
           ) =>
             new Promise<void>((succeed, fail) => {
               calls.push({ kind: 'chat', sessionId, asked, ...what, succeed, fail })
@@ -1002,6 +1003,7 @@ const makeWorld = (options: Options) =>
               ask('dismissFailure', {
                 dismissed: { requestId, ...(target === undefined ? {} : { target }) },
               }),
+            pickModel: (requestId, pick) => ask('pickModel', { picked: { requestId, ...pick } }),
             look: (place) => void chat.told.push(`look ${place ?? 'latest'}`),
             readTree: () => void chat.told.push('readTree'),
           })

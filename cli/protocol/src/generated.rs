@@ -7,7 +7,7 @@ use crate::wire_types::{wire_enum, wire_scalar};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "9e78a5c5a90d";
+pub const PROTOCOL_VERSION: &str = "8e613db4087a";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 3;
 
@@ -5465,14 +5465,12 @@ pub struct ChatFailure {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub no_model: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub not_sent: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub resets_at: Option<i64>,
     pub steps: Vec<ChatFailureStep>,
     pub text: String,
 }
 
-read_object!(ChatFailure requires [1, 7, 8] reads [0 "details" details plain, 1 "kind" kind required, 2 "limit" limit plain, 3 "model" model plain, 4 "no_model" no_model plain, 5 "not_sent" not_sent plain, 6 "resets_at" resets_at plain, 7 "steps" steps many, 8 "text" text required]);
+read_object!(ChatFailure requires [1, 6, 7] reads [0 "details" details plain, 1 "kind" kind required, 2 "limit" limit plain, 3 "model" model plain, 4 "no_model" no_model plain, 5 "resets_at" resets_at plain, 6 "steps" steps many, 7 "text" text required]);
 wire_enum!(ChatFailureKind {
     SignedOut => "signed_out",
     KeyRefused => "key_refused",

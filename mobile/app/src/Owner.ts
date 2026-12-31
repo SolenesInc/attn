@@ -3277,6 +3277,13 @@ export const Owner = Native.component({
       })
       return $.set(out.model).run(...(out.commands ?? []))
     },
+    SawAgentLogos: ($, { pairingId, hashes }) => {
+      const { homes, logos, logosAsked } = $.model
+      const fetched = askLogos(homes, logos, logosAsked, pairingId, hashes)
+      return fetched.commands.length === 0
+        ? $.model
+        : $.evolve({ logosAsked: fetched.logosAsked }).run(...fetched.commands)
+    },
     LoadedLogo: ($, { hash, uri }) =>
       uri === null ? $.model : $.evolve({ logos: (logos) => ({ ...logos, [hash]: uri }) }),
     SucceededLookUp: ($, { pairingId, answers }) => {

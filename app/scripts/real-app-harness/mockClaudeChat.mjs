@@ -11,6 +11,7 @@
 //   noted <s> <words>  answers "noted", and from then on each ring of attn's inbox with <words>, <s> seconds after it came
 //   week <percent> <hours>  from now on answers get_usage, in every chat of this folder, as an account that used
 //                   <percent> of its weekly limit, which resets in <hours>; attn asks at most every five minutes
+//   limit           ends the turn as an account that reached its weekly limit, which resets in 48 hours
 //   anything else   answers "you said: <words>", then "[<n> images: <media type> <bytes> bytes, …]" when the
 //                   message came with images
 //
@@ -117,6 +118,13 @@ export function serve(args = process.argv.slice(2)) {
       const resetsAt = new Date(Date.now() + hours * 3_600_000).toISOString();
       fs.writeFileSync(USED_WEEK, JSON.stringify({ utilization: percent, resets_at: resetsAt }));
       finish(n, 'week told');
+      return;
+    }
+    if (command === 'limit') {
+      const resetsAt = Math.floor(Date.now() / 1000) + 48 * 3600;
+      send({ type: 'rate_limit_event', session_id: session, rate_limit_info: { status: 'rejected', resetsAt, rateLimitType: 'seven_day', utilization: 1, isUsingOverage: false } });
+      send(result(true, "You've hit your weekly limit"));
+      idle();
       return;
     }
     finish(n, command === 'model' ? `on ${config.model} at ${config.effort}` : `you said: ${words}${images}`);

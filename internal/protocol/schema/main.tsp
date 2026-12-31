@@ -14357,8 +14357,6 @@ model ChatFailure {
   resets_at?: safeint;
   // True when model_not_offered means the chat has no model selected yet.
   no_model?: boolean;
-  // True when a user message was refused before being sent (e.g. rate limit).
-  not_sent?: boolean;
 }
 
 // The usage limit a run reached.

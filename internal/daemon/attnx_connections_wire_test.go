@@ -40,7 +40,7 @@ func TestAttnxRefusesBeforeTakingWordsFromTheAppThePhoneOrADelegation(t *testing
 	session := w.Spawn(app, fakeagent.Attnx, w.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) { m.Model = nil })
 	phone, _ := welcomedPhone(t, w, app.SelectedProfile())
 	requireAttnxRefusal(t, app, session, "empty", "Choose a model for this chat")
-	if sent := phone.submitToChat(session, "empty-phone", "stay here"); sent.Delivered || protocol.Deref(sent.Message) != "Choose a model for this chat on your computer. Your words stay here." {
+	if sent := phone.submitToChat(session, "empty-phone", "stay here"); sent.Delivered || protocol.Deref(sent.Message) != "This model is not available. Your words stay here." {
 		t.Fatalf("no model on phone: %+v, %q", sent, protocol.Deref(sent.Message))
 	}
 	requireTalked(t, "pick Claude", pickModel(t, app, session, "pick", claudeInAttnx, "high"))
@@ -339,7 +339,7 @@ func TestAnAttnxLimitFollowsOnlyGoUntilTheResetUnlessTheUserSendsAnyway(t *testi
 		t.Fatalf("end: %+v", end)
 	}
 	requireAttnxRefusal(t, app, session, "two", "OpenCode Go is at its limit.")
-	if reply := phone.submitToChat(session, "phone", "again"); reply.Delivered || !strings.HasSuffix(protocol.Deref(reply.Message), "To answer with another model, open this chat on your computer.") {
+	if reply := phone.submitToChat(session, "phone", "again"); reply.Delivered || !strings.Contains(protocol.Deref(reply.Message), "OpenCode Go is at its limit.") || strings.Contains(protocol.Deref(reply.Message), "another model") {
 		t.Fatalf("phone: %q", protocol.Deref(reply.Message))
 	}
 	if got := w.ACPReadCount(fakeagent.AttnxPrompt); got != 1 {

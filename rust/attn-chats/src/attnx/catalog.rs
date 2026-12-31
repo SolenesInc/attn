@@ -177,7 +177,7 @@ impl Attnx {
                 continue;
             };
             let detail = if facts.unavailable.contains(&id) {
-                format!("{} is no longer offered. Choose another model.", offer.name)
+                format!("{} is no longer offered.", offer.name)
             } else if on.state == "none" && on.sign_in.is_empty() {
                 let key = Provider::serving(&offer.provider).map_or(&*on.name, |p| p.name);
                 format!(

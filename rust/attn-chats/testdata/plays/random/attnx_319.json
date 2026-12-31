@@ -863,7 +863,7 @@
   },
   {
     "did": "{\"do\":\"deliver\",\"input\":\"input-12\",\"text\":\"go on\",\"turn\":\"steer\"}",
-    "gives": "[3,false,\"openai/gpt-6.2-codex is no longer offered. Choose another model.\",0,false]",
+    "gives": "[3,false,\"openai/gpt-6.2-codex is no longer offered.\",0,false]",
     "said": [
       "[\"run\",\"models --all\"]",
       "[\"run\",\"account\"]"
@@ -875,7 +875,7 @@
   },
   {
     "did": "{\"do\":\"compact\",\"input\":\"input-13\",\"text\":\"go on\",\"turn\":\"\"}",
-    "gives": "[3,false,\"openai/gpt-6.2-codex is no longer offered. Choose another model.\",0,false]",
+    "gives": "[3,false,\"openai/gpt-6.2-codex is no longer offered.\",0,false]",
     "at": [
       89,
       14835
@@ -894,7 +894,7 @@
   },
   {
     "did": "{\"do\":\"deliver\",\"input\":\"input-14\",\"text\":\"go on\",\"turn\":\"interrupt\"}",
-    "gives": "[3,false,\"openai/gpt-6.2-codex is no longer offered. Choose another model.\",0,false]",
+    "gives": "[3,false,\"openai/gpt-6.2-codex is no longer offered.\",0,false]",
     "at": [
       90,
       14835
@@ -917,7 +917,7 @@
   },
   {
     "did": "{\"do\":\"deliver\",\"input\":\"input-15\",\"text\":\"go on\",\"turn\":\"\"}",
-    "gives": "[3,false,\"openai/gpt-6.2-codex is no longer offered. Choose another model.\",0,false]",
+    "gives": "[3,false,\"openai/gpt-6.2-codex is no longer offered.\",0,false]",
     "at": [
       90,
       14835
@@ -956,7 +956,7 @@
   },
   {
     "did": "{\"do\":\"deliver\",\"input\":\"input-16\",\"text\":\"go on\",\"turn\":\"\"}",
-    "gives": "[3,false,\"openai/gpt-6.2-codex is no longer offered. Choose another model.\",0,false]",
+    "gives": "[3,false,\"openai/gpt-6.2-codex is no longer offered.\",0,false]",
     "at": [
       90,
       14835
@@ -964,7 +964,7 @@
   },
   {
     "did": "{\"do\":\"deliver\",\"input\":\"input-17\",\"text\":\"go on\",\"turn\":\"interrupt\"}",
-    "gives": "[3,false,\"openai/gpt-6.2-codex is no longer offered. Choose another model.\",0,false]",
+    "gives": "[3,false,\"openai/gpt-6.2-codex is no longer offered.\",0,false]",
     "at": [
       90,
       14835
@@ -1028,7 +1028,7 @@
   },
   {
     "did": "{\"do\":\"deliver\",\"input\":\"input-18\",\"text\":\"go on\",\"turn\":\"steer\"}",
-    "gives": "[3,false,\"openai/gpt-6.2-codex is no longer offered. Choose another model.\",0,false]",
+    "gives": "[3,false,\"openai/gpt-6.2-codex is no longer offered.\",0,false]",
     "at": [
       90,
       14835
@@ -1036,7 +1036,7 @@
   },
   {
     "did": "{\"do\":\"deliver\",\"input\":\"input-19\",\"text\":\"go on\",\"turn\":\"interrupt\"}",
-    "gives": "[3,false,\"openai/gpt-6.2-codex is no longer offered. Choose another model.\",0,false]",
+    "gives": "[3,false,\"openai/gpt-6.2-codex is no longer offered.\",0,false]",
     "at": [
       90,
       14835
@@ -1052,7 +1052,7 @@
   },
   {
     "did": "{\"do\":\"deliver\",\"input\":\"input-20\",\"text\":\"go on\",\"turn\":\"interrupt\"}",
-    "gives": "[3,false,\"openai/gpt-6.2-codex is no longer offered. Choose another model.\",0,false]",
+    "gives": "[3,false,\"openai/gpt-6.2-codex is no longer offered.\",0,false]",
     "at": [
       90,
       14835
@@ -1060,7 +1060,7 @@
   },
   {
     "did": "{\"do\":\"deliver\",\"input\":\"input-21\",\"text\":\"go on\",\"turn\":\"steer\"}",
-    "gives": "[3,false,\"openai/gpt-6.2-codex is no longer offered. Choose another model.\",0,false]",
+    "gives": "[3,false,\"openai/gpt-6.2-codex is no longer offered.\",0,false]",
     "at": [
       90,
       14835

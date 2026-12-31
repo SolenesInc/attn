@@ -9,7 +9,7 @@ use attn_protocol::{
     SessionUnregisteredMessage,
 };
 
-const NO_GO: &str = "This OpenCode key has no Go subscription. Choose another model.";
+const NO_GO: &str = "This OpenCode key has no Go subscription.";
 
 fn key_name(provider: &str) -> &str {
     provider.strip_suffix(" Go").unwrap_or(provider)
@@ -622,7 +622,7 @@ fn the_mark_follows_a_model_and_effort_under_more_and_leaves_an_unsupported_mode
     world.daemon.on("harness_models", |_| {
         let mut next = offering(&["c", "a", "b"]);
         next["models"][2]["access"] = json!("unsupported");
-        next["models"][2]["detail"] = json!("Model b is no longer offered. Choose another model.");
+        next["models"][2]["detail"] = json!("Model b is no longer offered.");
         next
     });
     changed(&mut world);
@@ -2196,7 +2196,7 @@ fn refuse_send(world: &mut World, kind: &str) {
     let (text, details, steps) = match kind {
         "model_not_offered" => (
             "This model is not available.",
-            "openai/a is no longer offered. Choose another model.",
+            "openai/a is no longer offered.",
             vec![attn_protocol::ChatFailureStep::ChooseModel],
         ),
         "key_refused" => (

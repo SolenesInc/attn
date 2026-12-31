@@ -5,6 +5,7 @@ import {
   HomeGatewayAskCommandRunState,
   HomeGatewayAskQuestionKind,
   HomeGatewayAskWhenOp,
+  HomeGatewayChatAgentStatus,
   HomeGatewayChatFailureKind,
   HomeGatewayChatFailureStep,
   HomeGatewayCheckState,
@@ -53,6 +54,7 @@ import {
   type HomeGatewayGarden,
   type HomeGatewayGardenSearchResult,
   type HomeGatewayGardenSeeds,
+  type HomeGatewayChatModelsResult,
   type HomeGatewayHarnessLogoResult,
   type HomeGatewayNotebookResult,
   type HomeGatewayPairingRevokeResult,
@@ -155,6 +157,7 @@ export type HomeGatewayEvent =
   | HomeGatewayPushBellClearResult
   | HomeGatewayPushPrefsSetResult
   | HomeGatewayHarnessLogoResult
+  | HomeGatewayChatModelsResult
   | HomeGatewayUnserved
 
 const sessionStates = new Set<string>(Object.values(HomeGatewaySessionState))
@@ -188,6 +191,8 @@ const sessionFileUses = new Set<string>(Object.values(HomeGatewaySessionFileUse)
 const approvalRuleScopes = new Set<string>(Object.values(HomeGatewayApprovalRuleScope))
 
 const chatFailureKinds = new Set<string>(Object.values(HomeGatewayChatFailureKind))
+
+const chatAgentStatuses = new Set<string>(Object.values(HomeGatewayChatAgentStatus))
 
 const chatFailureSteps = new Set<string>(Object.values(HomeGatewayChatFailureStep))
 
@@ -485,6 +490,10 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
         }),
       )
     }
+    case 'chat_models_result':
+      return Convert.toHomeGatewayChatModelsResult(
+        JSON.stringify(withKnown(message, 'status', chatAgentStatuses, HomeGatewayChatAgentStatus.Unknown)),
+      )
     case 'chat_drafts':
       return Convert.toHomeGatewayChatDrafts(frame)
     case 'chat_draft':

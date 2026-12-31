@@ -89,6 +89,8 @@ export const Composer = (
     /** What stands over the field while the user looks at another place, and whether a message can follow it. */
     readonly place: { readonly panel: any; readonly goesOn: boolean } | undefined
     readonly live: boolean
+    /** The button that names the chat's model, or null when its home cannot change it. */
+    readonly model: any
     readonly canAttach: boolean
     readonly stops: boolean
     readonly stopping?: boolean
@@ -188,15 +190,55 @@ export const Composer = (
     .prop('accessibilityLabel', 'Message')
     .prop('placeholderTextColor', palette.muted)
     .style({
-      minHeight: 44,
+      ...(options.model === null
+        ? { minHeight: 44, paddingVertical: 11 }
+        : { minHeight: 34, paddingTop: 10, paddingBottom: 2 }),
       maxHeight: options.fits.height,
-      paddingVertical: 11,
       paddingHorizontal: 0,
       fontSize: 16,
       lineHeight: 22,
       color: palette.text,
     })
     .on('input', ({ value }) => AppMessage.ChangedChatDraft({ ...open, value }))
+  const tile =
+    attached && place?.goesOn !== false && !options.fits.tray
+      ? DraftPicturesTile(h, palette, { pictures: pictureCount, files: fileCount })
+      : null
+  const wordsView = h.view
+    .key('words')
+    .style(options.model === null ? { flex: 1 } : { paddingHorizontal: 14 })
+    .children(
+      attached && place?.goesOn !== false && options.fits.tray
+        ? DraftPictures(
+            h,
+            palette,
+            open,
+            options.pictures,
+            words.pictures,
+            activePending,
+            activeFiles,
+            draft.phoneUploads,
+            activeOrder,
+          ).key('pictures')
+        : null,
+      place?.goesOn === false
+        ? null
+        : draft.putAhead === null || draft.look?.edits
+          ? messageField
+          : messageField.on('selectionChange', ({ selection }) =>
+              AppMessage.SelectedInChatDraft({
+                ...open,
+                start: selection.start,
+                end: selection.end,
+              }),
+            ),
+    )
+  const sendButton =
+    holds && enabled
+      ? button
+          .prop('accessibilityActions', [{ name: 'longpress', label: 'Queue' }])
+          .on('accessibilityAction', submit(true))
+      : button
   return h.view
     .key('composer')
     .style({
@@ -213,62 +255,45 @@ export const Composer = (
           ...readable,
           borderWidth: 1,
           borderColor: place ? palette.way : palette.line,
-          borderRadius: place ? 20 : 25,
+          borderRadius: place ? 20 : options.model === null ? 25 : 22,
           backgroundColor: palette.surface,
         })
         .children(
           (place?.panel ?? null) as any,
           place?.goesOn === false && action !== 'Stop'
             ? null
-            : h.view
-                .key('field')
-                .style({
-                  flexDirection: 'row',
-                  alignItems: 'flex-end',
-                  minHeight: 50,
-                  paddingVertical: 2,
-                  paddingLeft: showAttach ? 4 : 16,
-                  paddingRight: 2,
-                })
-                .children(
-                  attachButton,
-                  attached && place?.goesOn !== false && !options.fits.tray
-                    ? DraftPicturesTile(h, palette, { pictures: pictureCount, files: fileCount })
-                    : null,
+            : options.model === null
+              ? h.view
+                  .key('field')
+                  .style({
+                    flexDirection: 'row',
+                    alignItems: 'flex-end',
+                    minHeight: 50,
+                    paddingVertical: 2,
+                    paddingLeft: showAttach ? 4 : 16,
+                    paddingRight: 2,
+                  })
+                  .children(attachButton, tile, wordsView, sendButton)
+              : h.view.key('rows').children(
+                  wordsView,
                   h.view
-                    .key('words')
-                    .style({ flex: 1 })
+                    .key('controls')
+                    .style({
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      minHeight: 44,
+                      paddingLeft: showAttach ? 2 : 12,
+                      paddingRight: 1,
+                    })
                     .children(
-                      attached && place?.goesOn !== false && options.fits.tray
-                        ? DraftPictures(
-                            h,
-                            palette,
-                            open,
-                            options.pictures,
-                            words.pictures,
-                            activePending,
-                            activeFiles,
-                            draft.phoneUploads,
-                            activeOrder,
-                          ).key('pictures')
-                        : null,
-                      place?.goesOn === false
-                        ? null
-                        : draft.putAhead === null || draft.look?.edits
-                          ? messageField
-                          : messageField.on('selectionChange', ({ selection }) =>
-                              AppMessage.SelectedInChatDraft({
-                                ...open,
-                                start: selection.start,
-                                end: selection.end,
-                              }),
-                            ),
+                      attachButton,
+                      tile,
+                      h.view
+                        .key('between')
+                        .style({ flex: 1, flexDirection: 'row' })
+                        .children(place?.goesOn === false ? null : options.model),
+                      sendButton,
                     ),
-                  holds && enabled
-                    ? button
-                        .prop('accessibilityActions', [{ name: 'longpress', label: 'Queue' }])
-                        .on('accessibilityAction', submit(true))
-                    : button,
                 ),
         ),
     )

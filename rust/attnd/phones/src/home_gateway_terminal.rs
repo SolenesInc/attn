@@ -335,9 +335,7 @@ impl Daemon {
                 let message = if is_uncertain_bridge_error(&err) {
                     UNANSWERED_DETAILS.into()
                 } else if chat_failure.no_model {
-                    "Choose a model for this chat on your computer. Your words stay here.".into()
-                } else if chat_failure.not_sent {
-                    format!("{err} To answer with another model, open this chat on your computer.")
+                    "This model is not available. Your words stay here.".into()
                 } else {
                     err.to_string()
                 };

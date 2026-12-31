@@ -12995,8 +12995,7 @@ fn attnx_answers(daemon: &Daemon, dark: bool, signed_in: bool) {
             go.state = "unsubscribed".into();
             go.payer = None;
             go.payers = None;
-            go.message =
-                Some("This OpenCode key has no Go subscription. Choose another model.".into());
+            go.message = Some("This OpenCode key has no Go subscription.".into());
         }
         let openai = if signed_in {
             "ChatGPT"

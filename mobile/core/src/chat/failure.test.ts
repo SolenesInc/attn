@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isFailed } from '../queue'
 import {
-  CHOOSE_MODEL_DETAILS,
   failureOfRow,
   failureSentence,
   hiddenCompactionNotices,
@@ -47,9 +46,9 @@ describe('failureSentence', () => {
   it.each([
     ['signed_out', 'You are not signed in. Sign in on your computer.'],
     ['key_refused', 'Your API key was rejected. Replace it on your computer.'],
-    ['no_credit', 'Account is out of credit. Choose another model on your computer.'],
+    ['no_credit', 'Account is out of credit'],
     ['overloaded', 'The provider is unavailable right now'],
-    ['model_not_offered', 'This model is not available. Choose another model on your computer.'],
+    ['model_not_offered', 'This model is not available'],
     ['context_full', 'This chat is too long for the model'],
     ['agent_exited', 'Agent stopped unexpectedly'],
     ['agent_silent', 'Agent stopped responding'],
@@ -63,26 +62,14 @@ describe('failureSentence', () => {
     expect(failureSentence({ kind }, noon)).toBe(expected)
   })
 
-  it('uses the choose-a-model sentence when model_not_offered has the choose-model detail', () => {
-    expect(failureSentence({ kind: 'model_not_offered', details: CHOOSE_MODEL_DETAILS }, noon)).toBe(
-      'Choose a model for this chat on your computer.',
-    )
-  })
-
   it('formats rate_limited with same-day clock, other-day weekday, no reset time, and default limit name', () => {
     expect(
       failureSentence({ kind: 'rate_limited', limit: 'Five-hour limit', resetsAt: sameDayReset }, noon),
-    ).toBe(
-      `Five-hour limit reached until ${clockTime(sameDayReset * 1000)}. Choose another model on your computer.`,
-    )
+    ).toBe(`Five-hour limit reached until ${clockTime(sameDayReset * 1000)}`)
     expect(
       failureSentence({ kind: 'rate_limited', limit: 'Weekly limit', resetsAt: nextDayReset }, noon),
-    ).toBe(
-      `Weekly limit reached until ${clockOrWeekday(nextDayReset * 1000, noon)}. Choose another model on your computer.`,
-    )
-    expect(failureSentence({ kind: 'rate_limited' }, noon)).toBe(
-      'Usage limit reached. Choose another model on your computer.',
-    )
+    ).toBe(`Weekly limit reached until ${clockOrWeekday(nextDayReset * 1000, noon)}`)
+    expect(failureSentence({ kind: 'rate_limited' }, noon)).toBe('Usage limit reached')
   })
 })
 
@@ -158,7 +145,7 @@ describe('failureOfRow and standingFailure', () => {
     const standing = ctxOf([oldRateLimit], { hasSessionFailure: false })
     expect(failureOfRow(oldRateLimit, standing)).toMatchObject({
       kind: 'rate_limited',
-      sentence: `Five-hour limit reached until ${clockTime(sameDayReset * 1000)}. Choose another model on your computer.`,
+      sentence: `Five-hour limit reached until ${clockTime(sameDayReset * 1000)}`,
       isOver: false,
       marksChat: false,
     })
@@ -306,14 +293,6 @@ describe('failureOfRow and standingFailure', () => {
 
 describe('refusedSendFailure and pressFailure', () => {
   it('uses the failure sentence for structured api-58 send refusals and falls back to the given label', () => {
-    const chooseModel: FailureInfo = {
-      kind: 'model_not_offered',
-      details: CHOOSE_MODEL_DETAILS,
-    }
-    expect(refusedSendFailure(chooseModel, CHOOSE_MODEL_DETAILS, noon)).toEqual({
-      sentence: 'Choose a model for this chat on your computer.',
-    })
-
     const rateLimited: FailureInfo = {
       kind: 'rate_limited',
       details: 'OpenCode Go returned 429',
@@ -321,7 +300,7 @@ describe('refusedSendFailure and pressFailure', () => {
       resetsAt: sameDayReset,
     }
     expect(refusedSendFailure(rateLimited, 'Limit reached', noon)).toEqual({
-      sentence: `Five-hour limit reached until ${clockTime(sameDayReset * 1000)}. Choose another model on your computer.`,
+      sentence: `Five-hour limit reached until ${clockTime(sameDayReset * 1000)}`,
       details: 'OpenCode Go returned 429',
     })
 

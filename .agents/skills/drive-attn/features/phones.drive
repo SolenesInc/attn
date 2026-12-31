@@ -1325,6 +1325,23 @@ drive "In the phone app, the user can message a chat, stop a running turn, and a
   tap Now
   becomes "answered yes" answers
 
+drive "In the phone app, the user moves a chat to another agent after a limit, and the limit says only what happened"
+  chat picks "$W" claude
+  tab Queue
+  tap "picks$N"
+  enters "Message.*" limit
+  tap Send
+  app_shows "Weekly limit reached until [^.]*"
+  tap "Model, .*"
+  tap Codex
+  tap "GPT-6.2 Sol"
+  tap "Effort, high"
+  tap "Use GPT-6.2 Sol · high"
+  app_shows "Model, GPT-6.2 Sol · high"
+  enters "Message.*" model
+  tap Send
+  becomes "on gpt-6.2-sol at high" answers
+
 drive "In the phone app, a message whose agent cannot start goes back into the message field, before what was typed since"
   chat unread
   printf '#!/bin/sh\nwhile [ ! -e "%s" ]; do sleep 0.1; done\nexit 1\n' "$W/fails$N" > "$W/no-start"

@@ -141,6 +141,10 @@ const chatBesideRecovery = 66
 const returnedRow = 44
 const oneLineField = 66
 const fieldFrame = 22
+// With the model's button, the message stands over its own row of buttons: a line of 34 in a box of 96.
+const controlledLineField = 96
+const controlledFieldFrame = 62
+const controlledOneLine = 34
 const leastPanel = 182
 const leastPanelFrame = 130
 const lineHeight = 19
@@ -154,12 +158,15 @@ const oneLine = 44
 export const fieldFits = (
   { face, room }: Permission,
   beside: {
+    readonly controls: boolean
     readonly continues: boolean
     readonly returned: boolean
     readonly pictures: boolean
     readonly panel: number
   },
 ): { readonly height: number; readonly tray: boolean } => {
+  const least = beside.controls ? controlledOneLine : oneLine
+  const frame = beside.controls ? controlledFieldFrame : fieldFrame
   const asks = face.shows !== 'nothing'
   const recovers = beside.continues || beside.returned
   if (!asks && (room === 0 || (!recovers && !beside.pictures && beside.panel === 0)))
@@ -170,19 +177,23 @@ export const fieldFits = (
       ? chatBesideRecovery + (beside.returned ? returnedRow : 0)
       : 0
   const besidePanel = beside.panel === 0 || asks ? 0 : chatBesideLeast
-  const left = room - fieldFrame - others - beside.panel - besidePanel
-  const tray = left - trayHeight >= oneLine
+  const left = room - frame - others - beside.panel - besidePanel
+  const tray = left - trayHeight >= least
   const height = left - (beside.pictures && tray ? trayHeight : 0)
-  return { height: Math.max(oneLine, Math.min(tallestField, height)), tray }
+  return { height: Math.max(least, Math.min(tallestField, height)), tray }
 }
+
+/** What the message box holds under the panel: a tray of pictures, and the row with the model's button. */
+type BesidePanel = { readonly tray: boolean; readonly controls: boolean }
 
 type Form = 'measuring' | 'full' | 'compact' | 'least'
 
-const formOf = (permission: Permission, call: ChatCallRow, tray: boolean): Form => {
+const formOf = (permission: Permission, call: ChatCallRow, beside: BesidePanel): Form => {
   const { window, measured } = permission
   const size = measured[measureKey(permission, call.id)]
   if (permission.room === 0 || !size || size.height === 0 || size.lines === 0) return 'measuring'
-  const room = permission.room - oneLineField - (tray ? trayHeight : 0)
+  const room =
+    permission.room - (beside.controls ? controlledLineField : oneLineField) - (beside.tray ? trayHeight : 0)
   if (size.lines <= wholeLines && room - size.height >= chatBesideFull) return 'full'
   const least = leastPanelFrame + lineHeight * window.fontScale * Math.min(size.lines, previewLines)
   return room - chatBesideLeast < least ? 'least' : 'compact'
@@ -640,7 +651,7 @@ export const PermissionPanel = (
   permission: Permission,
   calls: ReadonlyArray<ChatCallRow>,
   live: boolean,
-  tray: boolean,
+  beside: BesidePanel,
 ) => {
   const { face } = permission
   const slot = h.view.key('permission').style({ flexShrink: 1, paddingHorizontal: 12, paddingBottom: 2 })
@@ -649,7 +660,7 @@ export const PermissionPanel = (
   const call = calls.find(({ id }) => id === face.call)
   if (!call) return null
   if (face.shows === 'words') return slot.children(Words(h, palette, permission, calls, call, live))
-  const form = formOf(permission, call, tray)
+  const form = formOf(permission, call, beside)
   return slot.children(
     form === 'measuring' || form === 'full'
       ? Full(h, palette, permission, calls, call, live, form === 'measuring')

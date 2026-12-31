@@ -14,6 +14,14 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   a Claude Code chat now shows how much of your plan's weekly limit is used and
   when it resets, such as `7d 4%, resets in 6d 17h`. It turns yellow from 70% and
   red from 90%. The phone shows it under the chat's title.
+- **Change a chat's model from your phone.** The message box in the phone app now
+  names the chat's model and effort. Tap the name to pick another model, another
+  effort or another agent installed on the chat's machine.
+
+### Changed
+
+- **A failure on the phone says only what went wrong.** A reached limit or an
+  empty account no longer tells you to pick another model on your computer.
 
 ## [2026-12-30]
 

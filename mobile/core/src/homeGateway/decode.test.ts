@@ -3,6 +3,7 @@ import {
   HomeGatewayAskCommandRunState,
   HomeGatewayAskQuestionKind,
   HomeGatewayAskWhenOp,
+  HomeGatewayChatAgentStatus,
   HomeGatewayChatFailureKind,
   HomeGatewayChatFailureStep,
   HomeGatewayCheckState,
@@ -506,6 +507,21 @@ describe('decodeHomeGatewayEvent', () => {
       hash: 'abcdef0123456789',
       png_base64: 'iVBORw0KGgo=',
     })
+  })
+
+  it('reads the models of a chat, with a state it does not know as unknown', () => {
+    const groups = [{ models: [{ id: 'opus', name: 'Opus 5.6', efforts: ['low', 'high'], more: true }] }]
+    const read = { event: 'chat_models_result', request_id: 'r-models', machine: 'studio', agent: 'claude' }
+    expect(decodeHomeGatewayEvent(JSON.stringify({ ...read, status: 'ready', groups }))).toMatchObject({
+      status: HomeGatewayChatAgentStatus.Ready,
+      groups,
+    })
+    expect(decodeHomeGatewayEvent(JSON.stringify({ ...read, status: 'asleep' }))).toMatchObject({
+      machine: 'studio',
+      status: HomeGatewayChatAgentStatus.Unknown,
+    })
+    const refused = { event: 'chat_models_result', request_id: 'r-models', error: 'no such chat' }
+    expect(decodeHomeGatewayEvent(JSON.stringify(refused))).toMatchObject({ error: 'no such chat' })
   })
 
   it('skips an event this build does not know', () => {

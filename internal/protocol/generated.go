@@ -4298,9 +4298,6 @@ type ChatFailure struct {
 	// NoModel corresponds to the JSON schema field "no_model".
 	NoModel *bool `json:"no_model,omitempty,omitzero"`
 
-	// NotSent corresponds to the JSON schema field "not_sent".
-	NotSent *bool `json:"not_sent,omitempty,omitzero"`
-
 	// ResetsAt corresponds to the JSON schema field "resets_at".
 	ResetsAt *int `json:"resets_at,omitempty,omitzero"`
 

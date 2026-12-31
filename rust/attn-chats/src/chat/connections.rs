@@ -129,7 +129,7 @@ impl Snapshot {
             return Some(no_model());
         }
         let not_offered = |why: String| Some(Failure::new(FailureKind::ModelNotOffered, why));
-        let gone = || not_offered(format!("{id} is no longer offered. Choose another model."));
+        let gone = || not_offered(format!("{id} is no longer offered."));
         let model = self.models.iter().find(|m| m.id == id);
         let provider =
             model.map_or_else(|| id.split('/').next().unwrap_or_default(), |m| &m.provider);
@@ -167,14 +167,13 @@ impl Snapshot {
                 .message
                 .clone()
                 .unwrap_or_else(|| format!("{} is at its limit.", connection.name));
-            let (why, not_sent) = match voice {
-                Voice::User => (format!("{fact} {NOT_SENT}"), true),
-                Voice::Attn => (fact, false),
+            let why = match voice {
+                Voice::User => format!("{fact} {NOT_SENT}"),
+                Voice::Attn => fact,
             };
             return Some(Failure {
                 limit: limit_in_words(&limit.name),
                 resets_at: limit.resets_at,
-                not_sent,
                 ..Failure::new(FailureKind::RateLimited, why)
             });
         }
