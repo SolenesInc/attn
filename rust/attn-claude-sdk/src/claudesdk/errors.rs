@@ -90,7 +90,7 @@ pub enum Error {
         mark: String,
         mark_age_ms: Option<i64>,
     },
-    Exit(ExitError),
+    Exit(Box<ExitError>),
     Type,
     StreamItem,
     McpServersNotApplied,

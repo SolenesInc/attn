@@ -6,7 +6,7 @@ use std::process::{ExitStatus, Stdio};
 use std::time::Duration;
 
 use attn_rt::{CancelCtx, Lifetime, files, golang, process};
-use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 use tokio::process::Child;
 use tokio::sync::{mpsc, oneshot};
@@ -285,11 +285,99 @@ impl Running {
     }
 }
 
-/// Steps every stdout line, then the exit once stdout and stderr ended. A final line with no newline is dropped, as
-/// the SDK drops it.
+#[derive(Default)]
+struct Utf8Stream {
+    pending: Vec<u8>,
+}
+
+impl Utf8Stream {
+    fn push(&mut self, bytes: &[u8]) -> String {
+        self.pending.extend_from_slice(bytes);
+        let mut out = String::new();
+        let mut start = 0;
+        while start < self.pending.len() {
+            match std::str::from_utf8(&self.pending[start..]) {
+                Ok(valid) => {
+                    out.push_str(valid);
+                    start = self.pending.len();
+                }
+                Err(err) => {
+                    let valid_len = err.valid_up_to();
+                    if valid_len > 0 {
+                        out.push_str(
+                            std::str::from_utf8(&self.pending[start..start + valid_len])
+                                .unwrap_or_default(),
+                        );
+                        start += valid_len;
+                    }
+                    match err.error_len() {
+                        Some(bad_len) => {
+                            out.push('\u{FFFD}');
+                            start += bad_len;
+                        }
+                        None => break,
+                    }
+                }
+            }
+        }
+        self.pending.drain(..start);
+        out
+    }
+
+    fn finish(&mut self) -> String {
+        if self.pending.is_empty() {
+            return String::new();
+        }
+        let rest = std::mem::take(&mut self.pending);
+        String::from_utf8_lossy(&rest).into_owned()
+    }
+}
+
+#[derive(Default)]
+struct StderrTail {
+    raw: String,
+}
+
+impl StderrTail {
+    fn push(&mut self, chunk: &str) {
+        self.raw.push_str(chunk);
+        if self.raw.len() > 2 * STDERR_TAIL_LIMIT {
+            let cut = tail_start(&self.raw, STDERR_TAIL_LIMIT);
+            self.raw.drain(..cut);
+        }
+    }
+
+    fn shown(&self) -> String {
+        let mut filtered = String::with_capacity(self.raw.len());
+        for segment in self.raw.split_inclusive('\n') {
+            if segment.starts_with("cli_exit_cause=") {
+                continue;
+            }
+            filtered.push_str(segment);
+        }
+        let start = tail_start(&filtered, STDERR_TAIL_LIMIT);
+        filtered[start..].trim().to_string()
+    }
+}
+
+fn tail_start(text: &str, max_bytes: usize) -> usize {
+    let mut start = text.len().saturating_sub(max_bytes);
+    while start < text.len() && !text.is_char_boundary(start) {
+        start += 1;
+    }
+    start
+}
+
+/// Steps every stdout line, then the exit once stdout ended and stderr drained or hit STDERR_DRAIN. A final stdout
+/// line with no newline is dropped, as the SDK drops it.
 pub(super) async fn read_process(q: Query, output: Output, parking: Option<ParkingFolder>) {
+    let Output {
+        stdout,
+        mut stderr,
+        exit,
+    } = output;
     let lines = async {
-        let mut stdout = BufReader::new(output.stdout);
+        let mut stdout = BufReader::new(stdout);
         let mut line = Vec::new();
         loop {
             line.clear();
@@ -305,26 +393,79 @@ pub(super) async fn read_process(q: Query, output: Output, parking: Option<Parki
             }
         }
     };
-    let (stderr_done, stderr_ended) = oneshot::channel::<()>();
-    let (pipe, callback) = (output.stderr, q.inner.options.stderr.clone());
-    spawn_task(&q.inner.life, "claude sdk stderr", async move {
-        let mut stderr = BufReader::new(pipe);
-        let mut line = Vec::new();
-        loop {
-            line.clear();
-            let read = stderr.read_until(b'\n', &mut line).await;
-            if !line.is_empty()
-                && let Some(callback) = &callback
-            {
-                callback(&String::from_utf8_lossy(&line));
+    let (cb_tx, cb_done) = match q.inner.options.stderr.clone() {
+        Some(callback) => {
+            let (tx, mut rx) = mpsc::unbounded_channel::<String>();
+            let (done_tx, done_rx) = oneshot::channel::<()>();
+            spawn_task(&q.inner.life, "claude sdk stderr", async move {
+                while let Some(chunk) = rx.recv().await {
+                    callback(&chunk);
+                }
+                let _ = done_tx.send(());
+            });
+            (Some(tx), Some(done_rx))
+        }
+        None => (None, None),
+    };
+    let mut tail = StderrTail::default();
+    let exit = {
+        let cb_tx = cb_tx;
+        let read_stderr = async {
+            let mut decoder = Utf8Stream::default();
+            let mut buf = [0u8; 4096];
+            loop {
+                match stderr.read(&mut buf).await {
+                    Ok(0) | Err(_) => {
+                        let rest = decoder.finish();
+                        if !rest.is_empty() {
+                            tail.push(&rest);
+                            if let Some(tx) = &cb_tx {
+                                let _ = tx.send(rest);
+                            }
+                        }
+                        break;
+                    }
+                    Ok(n) => {
+                        let chunk = decoder.push(&buf[..n]);
+                        if !chunk.is_empty() {
+                            tail.push(&chunk);
+                            if let Some(tx) = &cb_tx {
+                                let _ = tx.send(chunk);
+                            }
+                        }
+                    }
+                }
             }
-            if !matches!(read, Ok(1..)) {
-                break;
+        };
+        tokio::pin!(read_stderr);
+        let mut stderr_done = false;
+        let lines_and_exit = async { tokio::join!(lines, exit) };
+        tokio::pin!(lines_and_exit);
+        let ((), exit) = loop {
+            tokio::select! {
+                biased;
+                res = &mut lines_and_exit => break res,
+                () = &mut read_stderr, if !stderr_done => {
+                    stderr_done = true;
+                }
+            }
+        };
+        if !stderr_done {
+            tokio::select! {
+                biased;
+                () = &mut read_stderr => {}
+                () = attn_rt::realtime::io_sleep(STDERR_DRAIN) => {}
             }
         }
-        let _ = stderr_done.send(());
-    });
-    let ((), _, exit) = tokio::join!(lines, stderr_ended, output.exit);
+        exit
+    };
+    if let Some(done) = cb_done {
+        tokio::select! {
+            biased;
+            _ = done => {}
+            () = attn_rt::realtime::io_sleep(STDERR_DRAIN) => {}
+        }
+    }
     if let Some(process) = &q.inner.process {
         process.stdin.abandon();
     }
@@ -336,7 +477,7 @@ pub(super) async fn read_process(q: Query, output: Output, parking: Option<Parki
         at: q.now(),
         code: exit.code,
         signal: exit.signal,
-        stderr: String::new(),
+        stderr: tail.shown(),
     }));
 }
 

@@ -114,7 +114,7 @@ impl Request {
 /// A control request from the CLI that a caller's callback answers.
 #[derive(Debug, Clone)]
 pub enum InboundRequest {
-    CanUseTool(CanUseToolRequest),
+    CanUseTool(Box<CanUseToolRequest>),
     HookCallback(HookCallbackRequest),
     Elicitation(ElicitationControlRequest),
     McpMessage(McpMessageRequest),
@@ -290,13 +290,24 @@ impl State {
     }
 
     pub(super) fn yield_message(&mut self, m: &Message, to: &mut dyn Effects) {
-        if self.d.errors.result_error
-            && m.frame_type != "result"
-            && m.kind() != "system/session_state_changed"
-        {
+        if !preserves_error_result(m) {
+            let before = self.d.errors.clone();
+            let had_error =
+                self.d.errors.result_error || self.d.errors.error_before_model_less_turns;
             self.d.errors.result_error = false;
-            self.d.errors.startup_failure_reason = String::new();
-            self.touch();
+            self.d.errors.startup_failure_reason.clear();
+            if m.frame_type == "system" && m.subtype == "init" {
+                self.d.errors.model_less_turn_ended = false;
+                self.d.errors.error_before_model_less_turns = had_error;
+            } else if clears_error_before_model_less_turns(m) {
+                self.d.errors.error_before_model_less_turns = false;
+                self.d.errors.model_less_turn_ended = false;
+            } else {
+                self.d.errors.error_before_model_less_turns = had_error;
+            }
+            if self.d.errors != before {
+                self.touch();
+            }
         }
         if self.d.lifecycle.closing {
             return;
@@ -356,8 +367,13 @@ impl State {
             return;
         };
         let Some(frame_response) = frame.response else {
+            self.refuse(Some(Error::Type), false, Vec::new(), to);
             return;
         };
+        if frame_response.get().trim() == "null" {
+            self.refuse(Some(Error::Type), false, Vec::new(), to);
+            return;
+        }
         let Ok(response) = parse::<ControlResponse>(frame_response.get()) else {
             return;
         };
@@ -501,6 +517,40 @@ pub(super) fn control_request(id: &str, request: &Raw) -> String {
 
 fn subtype_of(request: &Raw) -> String {
     Obj::lossy(request.get()).text("subtype")
+}
+
+fn preserves_error_result(m: &Message) -> bool {
+    if matches!(
+        m.frame_type.as_str(),
+        "result" | "active_goal" | "autocompact_state"
+    ) {
+        return true;
+    }
+    if m.frame_type != "system" {
+        return false;
+    }
+    matches!(
+        m.subtype.as_str(),
+        "session_state_changed"
+            | "post_turn_summary"
+            | "task_summary"
+            | "session_metadata"
+            | "session_writes_lost"
+            | "plugin_install"
+    ) || (m.subtype.starts_with("ui_") && Obj::lossy(m.raw.get()).raw("op").is_some())
+}
+
+fn clears_error_before_model_less_turns(m: &Message) -> bool {
+    if m.frame_type == "system" {
+        return m.subtype == "compact_boundary";
+    }
+    if m.frame_type == "rate_limit_event" {
+        return false;
+    }
+    let has_parent = Obj::lossy(m.raw.get())
+        .raw("parent_tool_use_id")
+        .is_some_and(|raw| raw.get().trim() != "null");
+    !has_parent
 }
 
 fn control_error(id: &str, message: &str, code: &str) -> String {

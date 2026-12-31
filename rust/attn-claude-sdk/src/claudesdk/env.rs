@@ -21,6 +21,14 @@ impl Environ {
         self.vars.iter().any(|kv| is_of(kv, key))
     }
 
+    fn has_non_empty(&self, key: &str) -> bool {
+        self.vars.iter().any(|kv| {
+            kv.strip_prefix(key)
+                .and_then(|rest| rest.strip_prefix('='))
+                .is_some_and(|value| !value.is_empty())
+        })
+    }
+
     fn has_any_case(&self, key: &str) -> bool {
         self.vars.iter().any(|kv| {
             let name = kv.split_once('=').map_or(kv.as_str(), |(name, _)| name);
@@ -35,6 +43,12 @@ impl Environ {
 
     fn set_if_unset(&mut self, key: &str, value: &str) {
         if !self.has(key) {
+            self.set(key, value);
+        }
+    }
+
+    fn set_if_empty(&mut self, key: &str, value: &str) {
+        if !self.has_non_empty(key) {
             self.set(key, value);
         }
     }
@@ -77,11 +91,13 @@ pub const ENTRYPOINT_SDK: &str = "sdk-ts";
 pub(super) fn env_left_alone(_o: &Options, _e: &mut Environ) {}
 
 pub(super) fn env_bun_enable_crash_reporting(_o: &Options, e: &mut Environ) {
-    e.set_if_unset("BUN_ENABLE_CRASH_REPORTING", "0");
+    if !e.has_non_empty("BUN_ENABLE_CRASH_REPORTING") && !e.has_non_empty("BUN_CRASH_REPORT_URL") {
+        e.set("BUN_ENABLE_CRASH_REPORTING", "0");
+    }
 }
 
 pub(super) fn env_claude_agent_sdk_version(_o: &Options, e: &mut Environ) {
-    e.set_if_unset("CLAUDE_AGENT_SDK_VERSION", PINNED.sdk);
+    e.set_if_empty("CLAUDE_AGENT_SDK_VERSION", PINNED.sdk);
 }
 
 pub(super) fn env_claude_code_agent_progress_summaries(_o: &Options, e: &mut Environ) {
@@ -91,7 +107,7 @@ pub(super) fn env_claude_code_agent_progress_summaries(_o: &Options, e: &mut Env
 }
 
 pub(super) fn env_claude_code_entrypoint(_o: &Options, e: &mut Environ) {
-    e.set_if_unset("CLAUDE_CODE_ENTRYPOINT", ENTRYPOINT_SDK);
+    e.set_if_empty("CLAUDE_CODE_ENTRYPOINT", ENTRYPOINT_SDK);
 }
 
 pub(super) fn env_claude_code_question_extended(_o: &Options, e: &mut Environ) {

@@ -147,8 +147,41 @@ impl State {
     pub(super) fn resulted(&mut self, m: &Message, to: &mut dyn Effects) {
         self.yield_message(m, to);
         let result = Obj::lossy(m.raw.get());
-        self.d.errors.result_error = result.flag("is_error");
-        self.d.errors.startup_failure_reason = result.text("startup_failure_reason");
+        let is_error = result.flag("is_error");
+        let has_error_text = if is_error {
+            if m.subtype == "success" && result.raw("errors").is_none() {
+                !result.text("result").is_empty()
+            } else {
+                result
+                    .get::<Vec<String>>("errors")
+                    .unwrap_or_default()
+                    .iter()
+                    .any(|item| !item.trim().is_empty())
+            }
+        } else {
+            false
+        };
+        let model_less = m.subtype == "success"
+            && !is_error
+            && result.get::<f64>("num_turns") == Some(0.0)
+            && result.raw("result").is_some()
+            && result.text("result").is_empty();
+        let had_error = self.d.errors.result_error || self.d.errors.error_before_model_less_turns;
+        if model_less {
+            self.d.errors.result_error = false;
+            self.d.errors.startup_failure_reason.clear();
+            self.d.errors.model_less_turn_ended = had_error;
+            self.d.errors.error_before_model_less_turns = had_error;
+        } else {
+            self.d.errors.result_error = has_error_text;
+            self.d.errors.startup_failure_reason = if is_error {
+                result.text("startup_failure_reason")
+            } else {
+                String::new()
+            };
+            self.d.errors.model_less_turn_ended = false;
+            self.d.errors.error_before_model_less_turns = false;
+        }
         if !self.d.frames.open {
             self.open_run(false, to);
         }
