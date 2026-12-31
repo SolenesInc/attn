@@ -291,6 +291,51 @@ fn a_new_text_leaves_an_agents_text_of_the_same_name_and_undo_takes_all_of_it_ba
 }
 
 #[test]
+fn cancelling_or_undoing_a_new_text_leaves_an_empty_page_removable_and_clean() {
+    let mut board = Board::with(json!({"box-1": api(0, 0, "API")}));
+    board.clicks("Add a page");
+    assert!(board.shows("Page 2 of 2"));
+    let added = board.added_page();
+    let mid = board.middle();
+
+    board.press("t");
+    board.world.gesture(|app| app.click_at(mid));
+    board.world.advance(Duration::from_millis(50));
+    board.press("Escape");
+
+    board.world.gesture(|app| app.click_at(mid));
+    board.world.settle();
+    assert_eq!(board.page(&added), Value::Null);
+    assert!(!board.shows("Erase what is selected"));
+    board.opens_board("Plan", "Remove this empty page");
+    assert!(!board.shows("Page 2 of 2"));
+
+    board.clicks("Add a page");
+    assert!(board.shows("Page 2 of 2"));
+    let second = board.added_page();
+    board.press("t");
+    board.world.gesture(|app| app.click_at(mid));
+    board.world.advance(Duration::from_millis(50));
+    board.press("Escape");
+
+    board.press("t");
+    board.world.gesture(|app| app.click_at(mid));
+    board.world.advance(Duration::from_millis(50));
+    board.types("kept");
+    board.press("Enter");
+    let placed = &board.page(&second)["text-1"];
+    assert_eq!(placed["type"], "text");
+    assert_eq!(placed["text"], "kept");
+    assert!(placed["x"].is_number() && placed["y"].is_number());
+    assert!(!board.shows("Cannot draw"));
+
+    board.press("u");
+    assert_eq!(board.page(&second), json!({}));
+    board.opens_board("Plan", "Remove this empty page");
+    assert!(!board.shows("Page 2 of 2"));
+}
+
+#[test]
 fn a_box_that_the_person_is_drawing_leaves_an_agents_box_of_the_same_name() {
     let mut board = Board::with(json!({"box-1": api(0, 0, "API")}));
     board.click_beside_the_items();

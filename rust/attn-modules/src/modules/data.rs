@@ -8,7 +8,7 @@ use attn_rt::golang::text::{PathError, os_error};
 use attn_rt::golang::{compact_json, filepath, json, quote, tolerant_text};
 use sha2::{Digest, Sha256};
 
-use super::folder::{hex, read_file, remove};
+use super::folder::{hex, is_folder, read_file, remove, remove_all};
 use super::manifest::{DataName, Error, Manifest, Refusal, codes, is_missing, refused};
 use super::programs::{put_in_place, stage_file};
 use super::store::{Store, not_found};
@@ -201,16 +201,37 @@ impl Store {
             }
         }
         let mut changes = Vec::new();
+        let mut make_dirs = Vec::new();
+        let mut drop_dirs = Vec::new();
         for (name, keys) in names {
             let split = manifest.data_named(name).is_some_and(|data| data.split);
+            let value = tree.0.get(name);
             let files = self.saved_files(profile, module, name);
-            changes.extend(files.changes(fs, tree.0.get(name), &keys, split)?);
+            match (split, value) {
+                (true, Some(Value::Object(_))) => {
+                    if !is_folder(fs, &files.keys) {
+                        make_dirs.push((name.as_str(), files.keys.clone()));
+                    }
+                }
+                _ => drop_dirs.push((name.as_str(), files.keys.clone())),
+            }
+            changes.extend(files.changes(fs, value, &keys, split)?);
         }
+        let mut created = Vec::new();
         let mut saved = Ok(());
-        for change in &mut changes {
-            saved = change.stage(fs);
-            if saved.is_err() {
+        for (name, dir) in &make_dirs {
+            if let Err(err) = filepath::mkdir_all(fs, dir, 0o700) {
+                saved = Err(SaveError::from_path(name, &err));
                 break;
+            }
+            created.push(dir.as_str());
+        }
+        if saved.is_ok() {
+            for change in &mut changes {
+                saved = change.stage(fs);
+                if saved.is_err() {
+                    break;
+                }
             }
         }
         let saved = saved.and_then(|()| replace_all(fs, &mut changes));
@@ -218,6 +239,17 @@ impl Store {
         for left in changes.iter().flat_map(left).flatten() {
             let _ = fs.remove_file(&left);
         }
+        let saved = match saved {
+            Ok(()) => drop_dirs.iter().try_for_each(|(name, dir)| {
+                remove_all(fs, dir).map_err(|err| SaveError::from_path(name, &err))
+            }),
+            Err(err) => {
+                for dir in created {
+                    let _ = fs.remove_dir(dir);
+                }
+                Err(err)
+            }
+        };
         saved.map_err(Error::NotSaved)
     }
 
@@ -393,6 +425,14 @@ pub struct SaveError {
 }
 
 impl SaveError {
+    fn from_path(name: &str, err: &PathError) -> SaveError {
+        SaveError {
+            name: name.into(),
+            cause: err.to_string(),
+            reason: os_error(&err.err),
+        }
+    }
+
     /// Tells the caller that nothing was saved, why, and what holds instead.
     pub fn refusal(&self, title: &str, holds: &str) -> Refusal {
         let mut letters = self.reason.chars();
@@ -453,11 +493,7 @@ impl SavedChange<'_> {
     }
 
     fn failed(&self, err: &PathError) -> SaveError {
-        SaveError {
-            name: self.name.clone(),
-            cause: err.to_string(),
-            reason: os_error(&err.err),
-        }
+        SaveError::from_path(&self.name, err)
     }
 
     fn stage(&mut self, fs: &Fs) -> Result<(), SaveError> {

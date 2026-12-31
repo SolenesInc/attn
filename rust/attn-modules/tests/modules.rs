@@ -1481,6 +1481,41 @@ fn a_change_to_one_key_of_split_data_writes_only_that_keys_file() {
     assert_eq!(saved.read_again(SPLIT), kept(&saved.tree.0["pages"]));
     saved.change(SPLIT, &["pages"], None).unwrap();
     assert_eq!(saved.files(), BTreeMap::new());
+    assert_eq!(saved.read_again(SPLIT), Value::Null);
+}
+
+#[test]
+fn split_data_reloads_an_empty_object_a_removal_and_a_non_object_as_saved() {
+    let mut saved = Saved::new();
+    saved.change(SPLIT, &["pages"], Some(json!({}))).unwrap();
+    assert_eq!(saved.read_again(SPLIT), json!({}));
+    assert_eq!(saved.read_again(WHOLE), json!({}));
+
+    saved
+        .change(SPLIT, &["pages", "plan", "a"], Some(json!(1)))
+        .unwrap();
+    saved.change(SPLIT, &["pages", "plan"], None).unwrap();
+    assert_eq!(saved.read_again(SPLIT), json!({}));
+
+    saved.change(SPLIT, &["pages"], None).unwrap();
+    assert_eq!(saved.read_again(SPLIT), Value::Null);
+    assert_eq!(saved.read_again(WHOLE), Value::Null);
+
+    saved
+        .change(SPLIT, &["pages", "plan"], Some(json!(1)))
+        .unwrap();
+    saved
+        .change(SPLIT, &["pages"], Some(json!("note")))
+        .unwrap();
+    assert_eq!(saved.read_again(SPLIT), json!("note"));
+    saved.change(SPLIT, &["pages"], None).unwrap();
+    assert_eq!(saved.read_again(SPLIT), Value::Null);
+
+    saved
+        .change(WHOLE, &["pages"], Some(json!({"plan": 1})))
+        .unwrap();
+    saved.change(SPLIT, &["pages", "plan"], None).unwrap();
+    assert_eq!(saved.read_again(SPLIT), json!({}));
 }
 
 #[test]

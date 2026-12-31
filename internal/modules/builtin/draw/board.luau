@@ -1442,6 +1442,7 @@ local function close_text(text: string?, stays: boolean?)
 	if e and it and e.id == NEW_TEXT then
 		local unwritten = saved(NEW_TEXT)
 		mine[NEW_TEXT] = nil
+		freed[NEW_TEXT] = true
 		dirty = true
 		sync()
 		if text and text ~= "" then
