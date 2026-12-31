@@ -83,8 +83,11 @@ fn search(words: &str) -> Entered {
     if words.split_whitespace().any(holds_password) {
         return Entered::Refused("it holds a password, so attn does not search for it".into());
     }
-    let words = utf8_percent_encode(words.trim(), QUERY);
-    Entered::Search(format!("{SEARCH}{words}"))
+    Entered::Search(format!("{SEARCH}{}", encoded(words)))
+}
+
+pub(super) fn encoded(words: &str) -> impl std::fmt::Display + '_ {
+    utf8_percent_encode(words.trim(), QUERY)
 }
 
 /// Whether `word` holds a sign-in, such as `https://user:pass@host` or `https://token@host`,

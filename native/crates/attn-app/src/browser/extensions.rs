@@ -13,6 +13,7 @@ use sha2::{Digest, Sha256};
 #[cfg(target_os = "macos")]
 use super::mac::rsa_signed;
 
+pub const STORE: &str = "https://chromewebstore.google.com/";
 const FOLDER: &str = "attn-extensions";
 const REMOVED: &str = ".removed";
 const UNPACKING: &str = ".unpacking-";
@@ -69,6 +70,37 @@ impl fmt::Display for ExtensionId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
     }
+}
+
+/// What a person typed to find an extension by.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Wanted {
+    Nothing,
+    Extension(ExtensionId),
+    LinkWithoutId,
+    Words(String),
+}
+
+impl Wanted {
+    pub fn read(typed: &str) -> Wanted {
+        let typed = typed.trim();
+        if typed.is_empty() {
+            return Wanted::Nothing;
+        }
+        if let Some(id) = ExtensionId::find(typed) {
+            return Wanted::Extension(id);
+        }
+        let one_word = !typed.contains(char::is_whitespace);
+        if typed.contains("://") || (one_word && typed.contains('/')) {
+            return Wanted::LinkWithoutId;
+        }
+        Wanted::Words(typed.to_owned())
+    }
+}
+
+/// The Chrome Web Store's search for `words`.
+pub fn store_search(words: &str) -> String {
+    format!("{STORE}search/{}", super::address::encoded(words))
 }
 
 /// An extension in a profile's folder.
@@ -562,6 +594,27 @@ mod tests {
     use super::*;
 
     const OP: &str = "aeblfdkhhhdcdjpifhhbdiojplfjncoa";
+
+    #[test]
+    fn searches_the_store_for_a_name_but_never_for_a_pasted_link() {
+        let words = |name: &str| Wanted::Words(name.to_owned());
+        let cases = [
+            ("  ", Wanted::Nothing),
+            (OP, Wanted::Extension(ExtensionId(OP.to_owned()))),
+            (" 1password ", words("1password")),
+            ("Vue.js devtools", words("Vue.js devtools")),
+            ("https://chromewebstore.google.com/", Wanted::LinkWithoutId),
+            ("https://intranet.test/a b?token=1", Wanted::LinkWithoutId),
+            ("intranet.test/page?token=1", Wanted::LinkWithoutId),
+        ];
+        for (typed, wanted) in cases {
+            assert_eq!(Wanted::read(typed), wanted, "{typed:?}");
+        }
+        assert_eq!(
+            store_search("tabs / notes?"),
+            "https://chromewebstore.google.com/search/tabs%20%2F%20notes%3F"
+        );
+    }
 
     #[test]
     fn finds_the_extension_id_in_what_a_person_pastes() {

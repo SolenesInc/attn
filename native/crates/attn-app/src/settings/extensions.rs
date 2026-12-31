@@ -6,11 +6,12 @@ use rune::{El, TextEdit, Tx};
 use super::browser::{profile_name, shortened};
 use super::controls::text_control;
 use crate::State;
-use crate::browser::extensions::{Added, ExtensionId};
+use crate::browser::extensions::{Added, ExtensionId, STORE, Wanted, store_search};
 
 const KEY: &str = "settings.chromium.extensions";
 const PASTED: &str = "settings.chromium.extensions.pasted";
 const ADD: &str = "settings.chromium.extensions.add";
+const OPEN_STORE: &str = "settings.chromium.extensions.store.open";
 const ERROR: &str = "settings.chromium.extensions.error";
 
 /// The Chrome extensions of the selected attn profile, as its Chromium profile folder holds
@@ -48,14 +49,23 @@ pub(super) fn reread(state: &mut State) {
     extensions.profile = Some(profile);
 }
 
-fn add(state: &mut State, _: &mut Tx) {
+fn submit(state: &mut State, tx: &mut Tx) {
+    match Wanted::read(&panel(state).pasted.text) {
+        Wanted::Extension(id) => add(state, id),
+        Wanted::Words(words) => open_store(state, store_search(&words), tx),
+        Wanted::Nothing | Wanted::LinkWithoutId => {
+            panel(state).refused = Some(
+                "Type a name to search for, or paste an extension's Chrome Web Store link or \
+                 its 32-letter id."
+                    .into(),
+            );
+        }
+    }
+}
+
+fn add(state: &mut State, id: ExtensionId) {
     let profile = state.facts.profiles.selected.clone();
     let extensions = panel(state);
-    let Some(id) = ExtensionId::find(&extensions.pasted.text) else {
-        extensions.refused =
-            Some("Paste a Chrome Web Store link, or the 32-letter id at the end of one.".into());
-        return;
-    };
     extensions.refused = None;
     extensions.adding = Some(id.clone());
     if let Err(why) = crate::browser::add_extension(&profile, id) {
@@ -63,6 +73,28 @@ fn add(state: &mut State, _: &mut Tx) {
         extensions.adding = None;
         extensions.refused = Some(why);
     }
+}
+
+fn visit_store(state: &mut State, tx: &mut Tx) {
+    let url = match Wanted::read(&panel(state).pasted.text) {
+        Wanted::Words(words) => store_search(&words),
+        Wanted::Nothing | Wanted::Extension(_) | Wanted::LinkWithoutId => STORE.to_owned(),
+    };
+    open_store(state, url, tx);
+}
+
+fn open_store(state: &mut State, url: String, tx: &mut Tx) {
+    if !crate::browser::open_on_current_desktop(state, url, tx) {
+        panel(state).refused =
+            Some("The Chrome Web Store opens in a browser tile, and no desktop is open.".into());
+        return;
+    }
+    let extensions = panel(state);
+    extensions.refused = None;
+    if matches!(Wanted::read(&extensions.pasted.text), Wanted::Words(_)) {
+        extensions.pasted = TextEdit::default();
+    }
+    super::close(state, tx);
 }
 
 fn remove(state: &mut State, id: &ExtensionId) {
@@ -111,6 +143,7 @@ pub(super) fn group(state: &State, t: &Tokens) -> Block {
             "Extensions from the Chrome Web Store run only in {name}'s browser tiles."
         ))
         .rows(shortened(state, KEY, rows, t))
+        .row(store_row(t))
         .row(add_row(state, name, t))
         .row(
             SettingItem::item(format!("{KEY}.1password"), "Using 1Password").subtitle_keyed(
@@ -125,19 +158,40 @@ pub(super) fn group(state: &State, t: &Tokens) -> Block {
         .build(t)
 }
 
+fn store_row(t: &Tokens) -> SettingItem {
+    SettingItem::item(format!("{KEY}.store"), "Find an extension")
+        .subtitle_keyed(
+            format!("{KEY}.store.steps"),
+            "Settings closes and the Chrome Web Store opens in a browser tile. Copy the link of \
+             the extension's page there, then come back and paste it below.",
+            t,
+        )
+        .actions([Button::new("Open Web Store")
+            .on_press(visit_store)
+            .build(t)
+            .key(OPEN_STORE)
+            .into()])
+}
+
 fn add_row(state: &State, name: &str, t: &Tokens) -> SettingItem {
     let extensions = &state.window.settings.extensions;
     let busy = extensions.adding.is_some();
+    let searches = matches!(Wanted::read(&extensions.pasted.text), Wanted::Words(_));
+    let label = if searches {
+        "Search Web Store"
+    } else {
+        "Add Extension"
+    };
     let input = TextInput::new(&extensions.pasted)
         .key(PASTED)
-        .label("Chrome Web Store link or extension id")
-        .placeholder("Chrome Web Store link or id")
+        .label("Extension name, Chrome Web Store link or id")
+        .placeholder("Name, Web Store link or id")
         .on_edit(|state: &mut State| &mut panel(state).pasted)
-        .on_submit(add);
-    let button = Button::new("Add Extension")
+        .on_submit(submit);
+    let button = Button::new(label)
         .look(Look::Primary)
         .disabled(busy)
-        .on_press(add)
+        .on_press(submit)
         .build(t)
         .key(ADD);
     let adding = extensions.adding.as_ref().map(|id| {
