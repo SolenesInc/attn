@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use attn_foundation::command::{
-    Caller, HandlerError, ReactToolArgs, Then, no_command, refuse, usage,
+    CODE_NO_MESSAGE, Caller, HandlerError, ReactToolArgs, Then, no_command, refuse, usage,
 };
 use attn_garden::emoji::is_one_emoji;
 use attn_harness::cause;
@@ -42,7 +42,7 @@ impl Daemon {
         let chat = self.chat_of(&caller.session).await?;
         let reacted = chat.react(&ctx, &caller.session, emoji.into()).await;
         reacted.map_err(|err| match cause::<NoMessage>(&*err) {
-            Some(_) => refuse("no_message", "The user wrote no message in this turn.").into(),
+            Some(_) => refuse(CODE_NO_MESSAGE, "The user wrote no message in this turn.").into(),
             None => err,
         })?;
         let outcome = REACTED.into();

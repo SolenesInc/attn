@@ -71,7 +71,7 @@ record!(TypesFile, "catalog.typesFile", { "types" => types });
 record!(ServerFile, "catalog.serverFile", { "server" => server });
 record!(Server, "catalog.Server", {
     "name" => name, "description" => description, "intro" => intro, "leads" => leads, "do" => act,
-    "record" => record, "read" => read
+    "record" => record, "read" => read, "errors" => errors
 });
 record!(ScriptTool, "catalog.ScriptTool", { "title" => title, "text" => text, "script" => script });
 record!(Type, "catalog.Type", {

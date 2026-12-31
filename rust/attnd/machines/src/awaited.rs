@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use attn_foundation::command::{HandlerError, Refusal};
+use attn_foundation::command::{CODE_HOME_UNREACHABLE, HandlerError, Refusal};
 use attn_harness::Error;
 use attn_links::bridge::{Build, Conn};
 use attn_machine::machinevitals::Vitals;
@@ -78,7 +78,7 @@ impl Daemon {
     pub fn home_unreachable(&self) -> Refusal {
         let name = home_name(&self.enrollment_status());
         Refusal {
-            code: "home_unreachable".into(),
+            code: CODE_HOME_UNREACHABLE.into(),
             message: match self.home_update_notice_text(&name) {
                 Some(notice) => format!("{notice}; this call did not run"),
                 None => format!("{name} is unreachable; this needs it now"),

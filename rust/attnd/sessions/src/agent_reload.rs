@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
 use attn_foundation::command::{
-    AgentReloadArgs, CODE_NO_SENDER, Caller, HandlerError, Then, refuse, usage,
+    AgentReloadArgs, CODE_NO_SENDER, CODE_NOT_CHIEF, CODE_SESSION_NOT_FOUND, Caller, HandlerError,
+    Then, refuse, usage,
 };
 use attn_foundation::protocol::AGENT_SHELL;
 use attn_protocol::{AgentReloadOutcome, AgentReloadResult, Session};
@@ -41,7 +42,7 @@ impl Daemon {
                 "the caller {} is not a session on this daemon",
                 quote(&caller.session)
             );
-            return Err(refuse("caller_session_not_found", unknown).into());
+            return Err(refuse(CODE_SESSION_NOT_FOUND, unknown).into());
         };
         let named = match args.all {
             true => self.agents_of_chief(&source).await?,
@@ -89,7 +90,7 @@ impl Daemon {
         let profile = &caller.profile_id;
         if self.chief_of_profile(profile).await.as_ref() != Some(&caller.id) {
             let refusal = "only the profile's chief may reload {all}";
-            return Err(refuse("not_chief", refusal).into());
+            return Err(refuse(CODE_NOT_CHIEF, refusal).into());
         }
         let mut sessions = self.store.for_profile(profile).sessions("").await;
         sessions.retain(|session| session.agent != AGENT_SHELL);

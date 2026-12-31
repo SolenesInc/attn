@@ -3,7 +3,7 @@ use std::io;
 use std::time::Duration;
 
 use attn_foundation::command::{
-    self, CODE_NO_SENDER, Caller, CommandError, Handler, Layer, Refusal, Reply, Then,
+    self, CODE_NO_SENDER, Caller, CommandError, Handler, Layer, Refusal, RefusalCode, Reply, Then,
 };
 use attn_foundation::protocol::RefusedError;
 use attn_protocol::go_values::{REFUSAL_CONFLICT, REFUSAL_NOT_FOUND, REFUSAL_UNCLASSIFIED};
@@ -46,7 +46,7 @@ fn reply_json(handler: Handler) -> Value {
 #[test]
 fn command_error_variants_preserve_arguments_wire_contract() {
     let arg_refusal = reply_json(command::typed(|_, _, _: Value| async {
-        Err(CommandError::refuse(CODE_NO_SENDER, "no sender"))
+        Err(CommandError::refuse(RefusalCode::NoSender, "no sender"))
     }));
     assert_eq!(arg_refusal.get("error"), None);
     assert_eq!(arg_refusal.get("refusal"), None);
@@ -86,7 +86,7 @@ fn command_error_variants_preserve_arguments_wire_contract() {
 
     let retryable = reply_json(command::typed(|_, _, _: Value| async {
         Err(CommandError::retryable(
-            REFUSAL_UNCLASSIFIED,
+            RefusalCode::Unclassified,
             "retry later",
             Some(Duration::from_secs(2)),
         ))
@@ -174,4 +174,33 @@ fn from_legacy_preserves_structured_errors_and_wraps_plain_ones() {
     assert_eq!(plain_refusal.code, REFUSAL_UNCLASSIFIED);
     assert_eq!(plain_refusal.message, "ask list: bare failure");
     assert!(!plain_refusal.arguments);
+}
+
+#[test]
+fn server_fixes_populate_retryable_refusals_and_unknown_remote_codes_stay_intact() {
+    let unreachable = reply_json(command::typed(|_, _, _: Value| async {
+        Err(CommandError::retryable(
+            RefusalCode::HomeUnreachable,
+            "home is unreachable",
+            None,
+        ))
+    }));
+    assert_eq!(unreachable["refusal"], "home_unreachable");
+    assert_eq!(unreachable["command_refusal"]["code"], "home_unreachable");
+    assert_eq!(
+        unreachable["command_refusal"]["fix"],
+        "Nothing ran. Make the same call again once the home is reachable."
+    );
+
+    let forwarded = reply_json(command::typed(|_, _, _: Value| async {
+        Err(CommandError::from(Refusal {
+            code: "future_remote_code".into(),
+            message: "from newer home".into(),
+            fix: "upgrade".into(),
+            arguments: false,
+        }))
+    }));
+    assert_eq!(forwarded["refusal"], "future_remote_code");
+    assert_eq!(forwarded["command_refusal"]["code"], "future_remote_code");
+    assert_eq!(forwarded["command_refusal"]["fix"], "upgrade");
 }

@@ -68,6 +68,7 @@ type Server struct {
 	Do          ScriptTool `yaml:"do"`
 	Record      ScriptTool `yaml:"record"`
 	Read        ScriptTool `yaml:"read"`
+	Errors      []Error    `yaml:"errors"`
 }
 
 type ScriptTool struct {
@@ -450,6 +451,24 @@ func (c *Catalog) check() []string {
 	if strings.TrimSpace(c.Server.Description) == "" || strings.Contains(strings.TrimSpace(c.Server.Description), "\n") {
 		add("%s: server description must be one line", ServerFile)
 	}
+	checkErrors := func(where string, list []Error) {
+		codes := map[string]bool{}
+		for _, e := range list {
+			switch {
+			case !errorCodePattern().MatchString(e.Code):
+				add("%s: error code %q is not a lower_snake_case name", where, e.Code)
+			case codes[e.Code]:
+				add("%s: error %q is listed twice", where, e.Code)
+			case strings.TrimSpace(e.Fix) == "":
+				add("%s: error %q has no fix", where, e.Code)
+			}
+			for _, problem := range c.MentionProblems(e.Fix) {
+				add("%s: error %q: %s", where, e.Code, problem)
+			}
+			codes[e.Code] = true
+		}
+	}
+	checkErrors(ServerFile, c.Server.Errors)
 
 	typeNames := make([]string, 0, len(c.Types))
 	for name := range c.Types {
@@ -565,21 +584,7 @@ func (c *Catalog) check() []string {
 		if len(cmd.Receipt) > 0 && (cmd.Result == "" || cmd.Effect == EffectRead) {
 			add("%s: receipt cuts the result of a command that changes something; a read answers whole", where)
 		}
-		codes := map[string]bool{}
-		for _, e := range cmd.Errors {
-			switch {
-			case !errorCodePattern().MatchString(e.Code):
-				add("%s: error code %q is not a lower_snake_case name", where, e.Code)
-			case codes[e.Code]:
-				add("%s: error %q is listed twice", where, e.Code)
-			case strings.TrimSpace(e.Fix) == "":
-				add("%s: error %q has no fix", where, e.Code)
-			}
-			for _, problem := range c.MentionProblems(e.Fix) {
-				add("%s: error %q: %s", where, e.Code, problem)
-			}
-			codes[e.Code] = true
-		}
+		checkErrors(where, cmd.Errors)
 		args := map[string]bool{}
 		for _, a := range cmd.Args {
 			argWhere := fmt.Sprintf("%s: arg %q", where, a.Name)

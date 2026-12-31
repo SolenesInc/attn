@@ -8,8 +8,8 @@ use attn_documents::bot::skills::{
     edited_skill_text, kept_files, new_skill_text, parse_skill, read_files, read_skills,
     skill_name, write_skill,
 };
-use attn_foundation::command::{HandlerError, refuse};
-use attn_protocol::go_values::{STATE_IDLE, STATE_WAITING_INPUT};
+use attn_foundation::command::{CODE_NOT_FOUND, HandlerError, refuse};
+use attn_protocol::go_values::{REFUSAL_INVALID_INPUT, STATE_IDLE, STATE_WAITING_INPUT};
 use attn_rt::bus::Event;
 use attn_rt::files;
 use attn_rt::golang::filepath;
@@ -38,10 +38,6 @@ const SKILL_CHANGE: &str = "skill";
 const SKILL_CHANGE_CARDS: &str = "skill/";
 
 const SKILL_UNREADABLE: &str = "unreadable";
-
-const SKILL_NOT_FOUND: &str = "skill_not_found";
-
-const SKILL_INCOMPLETE: &str = "skill_incomplete";
 
 /// Five times the largest of 140 skills on a machine in December 2026, which held 3 MB.
 pub(super) const SKILL_BYTES: u64 = 16 << 20;
@@ -103,7 +99,7 @@ pub(super) enum SkillChange {
 }
 
 fn no_file(skill: &str, path: &str) -> HandlerError {
-    refuse(SKILL_NOT_FOUND, format!("{skill} has no other file {path}")).into()
+    refuse(CODE_NOT_FOUND, format!("{skill} has no other file {path}")).into()
 }
 
 /// The texts as SKILL.md gives them back, with a name and when to use the skill.
@@ -114,7 +110,8 @@ fn checked(says: SkillText) -> Result<SkillText, HandlerError> {
         description: one_line(says.description),
         steps: says.steps.trim().to_owned(),
     };
-    let incomplete = |what| Err(refuse(SKILL_INCOMPLETE, format!("A skill needs {what}")).into());
+    let incomplete =
+        |what| Err(refuse(REFUSAL_INVALID_INPUT, format!("A skill needs {what}")).into());
     if says.title.is_empty() {
         incomplete("a name")
     } else if says.description.is_empty() {
@@ -473,12 +470,7 @@ impl Daemon {
     ) -> Result<(), HandlerError> {
         let _held = self.crew.skills.lock(bot.id.clone()).await;
         self.keep_changed_skills(bot).await?;
-        let gone = || {
-            refuse(
-                SKILL_NOT_FOUND,
-                format!("{} has no skill {skill}", bot.name),
-            )
-        };
+        let gone = || refuse(CODE_NOT_FOUND, format!("{} has no skill {skill}", bot.name));
         let kept = self.versions_to_change(bot, skill, only).await?;
         let newest = kept.first().ok_or_else(gone)?;
         let mut files = self.store.bot_skill_files(&bot.id, newest).await?;

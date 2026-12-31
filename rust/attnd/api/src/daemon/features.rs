@@ -2,12 +2,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use attn_foundation::command;
-use attn_foundation::command::{Caller, CommandError, HandlerError, Then};
+use attn_foundation::command::{Caller, CommandError, HandlerError, RefusalCode, Then};
 use attn_foundation::setting::Setting;
 use attn_links::bridge::{Conn, NewChannel};
 use attn_machine::jobs::{Failure, HandlerConfig, Job};
 use attn_network::answers::HttpBody;
-use attn_protocol::go_values::REFUSAL_UNCLASSIFIED;
 use attn_rt::CancelCtx;
 use attn_rt::bus::{Event, Filter, Gap, Handled, PreDrain};
 use attn_store::NotificationRecord;
@@ -47,7 +46,7 @@ impl Features {
                 async move {
                     let Some(d) = d else {
                         return Err(CommandError::retryable(
-                            REFUSAL_UNCLASSIFIED,
+                            RefusalCode::Unclassified,
                             attnd_state::daemon::STOPPING,
                             None,
                         ));

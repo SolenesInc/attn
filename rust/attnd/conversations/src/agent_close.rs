@@ -2,8 +2,8 @@ use std::fmt;
 use std::sync::Arc;
 
 use attn_foundation::command::{
-    AgentCloseArgs, CODE_AMBIGUOUS_SESSION, CODE_NO_SENDER, CODE_SESSION_NOT_FOUND, Caller,
-    HandlerError, Then, refuse, usage,
+    AgentCloseArgs, CODE_AMBIGUOUS_SESSION, CODE_CROSS_PROFILE, CODE_NO_SENDER,
+    CODE_SESSION_NOT_FOUND, Caller, HandlerError, Then, refuse, usage,
 };
 use attn_foundation::protocol::{RefusedError, mentioned_text};
 use attn_foundation::who::Party;
@@ -104,13 +104,6 @@ impl Daemon {
                             ..Then::answer::<HandlerError>(&result)?
                         });
                     }
-                    Err(refused) if refused.code == CODE_SESSION_NOT_FOUND => refuse(
-                        refused.code,
-                        format!(
-                            "no session matches {}; `{{attn agent list}}` names sessions; to close yourself, use `{{attn agent close --self -m \"reason\"}}`",
-                            quote(target)
-                        ),
-                    ),
                     Err(refused) => refuse(refused.code, refused.message),
                 }
             }
@@ -138,7 +131,7 @@ impl Daemon {
             .await
         else {
             return Err(refused(
-                "sender_session_not_found",
+                CODE_SESSION_NOT_FOUND,
                 format!(
                     "the caller {} is not a session on this daemon; a close is attributed to the session that asked for it",
                     quote(source)
@@ -217,7 +210,7 @@ impl Daemon {
         if !crown.trim().is_empty() {
             self.require_seed_in_profile(&crown, &caller.profile_id, false)
                 .await
-                .map_err(|err| refused("cross_profile", err))?;
+                .map_err(|err| refused(CODE_CROSS_PROFILE, err))?;
         }
         self.require_act_on_session(&caller.id, target, "close")
             .await
@@ -272,6 +265,10 @@ impl Daemon {
         target: &CloseTarget,
         caller: &Session,
     ) -> Result<Session, CloseRefusal> {
+        let original = match target {
+            CloseTarget::Session(named) => named.trim(),
+            CloseTarget::Seed(seed) => seed.as_str(),
+        };
         let named = match target {
             CloseTarget::Session(named) => named.trim().to_owned(),
             CloseTarget::Seed(seed) => self.tender_to_close(seed, caller).await?,
@@ -312,8 +309,8 @@ impl Daemon {
             None => refused(
                 CODE_SESSION_NOT_FOUND,
                 format!(
-                    "no session matches {}; `attn agent list` names the sessions this daemon can reach",
-                    quote(&named)
+                    "no session matches {}; `{{attn agent list}}` names sessions; to close yourself, use `{{attn agent close --self -m \"reason\"}}`",
+                    quote(original)
                 ),
             ),
         })
@@ -321,7 +318,7 @@ impl Daemon {
 
     /// The session of the agent that tends the seed.
     async fn tender_to_close(&self, seed: &str, caller: &Session) -> Result<String, CloseRefusal> {
-        let elsewhere = |err| refused("cross_profile", err);
+        let elsewhere = |err| refused(CODE_CROSS_PROFILE, err);
         let (seed, _) = self.read_seed(seed).await.map_err(elsewhere)?;
         if seed.tender != Some(self.party_of_session(&caller.id).await) {
             self.require_seed_in_profile(&seed.id, &caller.profile_id, false)

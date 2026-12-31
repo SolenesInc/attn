@@ -42,3 +42,6 @@ commands:
     doc: |
       Only in a bot chat, in a turn that a note from attn started. Refused once the user has written in the turn.
     result: AgentTurnResult
+    errors:
+      - {code: the_user_wrote, fix: "Send your answer to the user instead of calling {attn turn hide}."}
+      - {code: not_attns_turn, fix: "In a routine's run, finish without calling {attn routine report} to stay silent; elsewhere, do not call {attn turn hide}."}

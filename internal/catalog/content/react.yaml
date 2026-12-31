@@ -11,3 +11,5 @@ commands:
     args:
       - {name: emoji, type: text, required: true, cli: pos, doc: "one emoji, such as 👍, ❤️, 🎉 or 😂"}
     result: ReactResult
+    errors:
+      - {code: no_message, fix: "Use react only in a turn where the user sent a message; otherwise answer with say or leave no reaction."}

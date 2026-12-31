@@ -66,9 +66,12 @@ commands:
     result: AgentMsgResult
     errors:
       - {code: no_sender, usage: true, fix: "Pass {session}, or run it inside an attn session."}
+      - {code: session_not_found, fix: "Pass a live session id that agent_list shows in {session}."}
       - {code: steer_and_interrupt, usage: true, fix: "Pass {steer} or {interrupt}, not both."}
       - {code: as_user_with_steer, usage: true, fix: "{as_user} cannot be combined with {steer}. Drop {steer}, or pass {interrupt}."}
       - {code: as_user_to_shell_pane, fix: "A shell terminal has no agent to receive a message with {as_user}. Drop {as_user}, or target an agent's session."}
+      - {code: cross_profile, fix: "Pass a seed id from your own profile; seed_ls lists seeds in this profile."}
+      - {code: seed_not_found, fix: "Pass a seed id that seed_ls or seed_search shows."}
       - {code: session_or_crew_member_not_found, fix: "Pass a name or id agent_list shows, a crew member's name, or a seed id."}
       - {code: ambiguous_session, fix: "Pass the id of the session you mean, or more of the full id; agent_list carries full ids."}
 
@@ -102,6 +105,7 @@ commands:
       - {code: no_sender, usage: true, fix: "Pass {session}, or run it inside an attn session."}
       - {code: close_reason_required, usage: true, fix: "Pass {reason}: why this session is done."}
       - {code: session_not_found, fix: "Pass a name or id agent_list shows, or {self} to close yourself."}
+      - {code: cross_profile, fix: "Close only sessions or seeds in your own profile; agent_list and seed_ls list this profile."}
       - {code: growing_seeds_held, fix: "Harvest, park, wither, or set a wait on each growing seed, then close again."}
 
   - name: agent reload
@@ -117,6 +121,8 @@ commands:
     result: AgentReloadResult
     errors:
       - {code: no_sender, usage: true, fix: "Pass {session}, or run it inside an attn session."}
+      - {code: session_not_found, fix: "Pass a live session id that agent_list shows in {session}."}
+      - {code: not_chief, fix: "Name specific sessions or crew members instead of {all}, or ask the profile's Chief to reload {all}."}
 
   - name: agent inbox
     summary: read your unread notifications, or one message by id

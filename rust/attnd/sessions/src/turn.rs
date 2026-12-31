@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use attn_foundation::command::{
-    Caller, HandlerError, Then, TurnHideArgs, TurnOpenArgs, TurnSettleArgs, refuse,
+    CODE_NOT_ATTNS_TURN, CODE_THE_USER_WROTE, Caller, HandlerError, Then, TurnHideArgs,
+    TurnOpenArgs, TurnSettleArgs, refuse,
 };
 use attn_harness::cause;
 use attn_harness::chatlog::{NotRunning, NoticeEvent, PersonWrote};
@@ -307,11 +308,11 @@ impl Daemon {
         };
         if cause::<PersonWrote>(&*err).is_some() {
             let why = "The user wrote in this turn. Answer them.";
-            return Err(refuse("the_user_wrote", why).into());
+            return Err(refuse(CODE_THE_USER_WROTE, why).into());
         }
         if cause::<NotRunning>(&*err).is_some() {
             let why = "{attn turn hide} works only in a bot chat, in a turn that a note from attn started. A routine's run stays silent by ending without {attn routine report}.";
-            return Err(refuse("not_attns_turn", why).into());
+            return Err(refuse(CODE_NOT_ATTNS_TURN, why).into());
         }
         Err(err)
     }

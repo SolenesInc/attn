@@ -174,3 +174,5 @@ commands:
     args:
       - {name: report, type: text, required: true, cli: pos, placeholder: "<report>"}
     result: RoutineReportResult
+    errors:
+      - {code: not_in_a_run, fix: "Call {attn routine report} only during a routine's run; outside one, answer in the chat instead."}

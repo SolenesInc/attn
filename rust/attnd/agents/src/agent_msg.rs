@@ -3,7 +3,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use attn_foundation::command::{AgentMsgArgs, Caller, HandlerError, Refusal, Then, refuse};
+use attn_foundation::command::{
+    AgentMsgArgs, CODE_CROSS_PROFILE, CODE_SEED_NOT_FOUND, CODE_SESSION_NOT_FOUND, Caller,
+    HandlerError, Refusal, Then, refuse,
+};
 use attn_foundation::protocol::RefusedError;
 use attn_foundation::sessionref;
 use attn_foundation::who::{Actor, Address, Party};
@@ -103,7 +106,7 @@ pub fn queued_detail(refusal: Option<&InputError>) -> String {
 
 fn sender_refusal(sender: &str) -> Refusal {
     refuse(
-        "sender_session_not_found",
+        CODE_SESSION_NOT_FOUND,
         format!(
             "the sender {} is not a session on this daemon",
             quote(sender)
@@ -334,9 +337,9 @@ impl Daemon {
                 Some(_) => err.hiding_other_profiles(),
                 None => err,
             });
-            required.map_err(|err| refuse("cross_profile", err.to_string()))?;
+            required.map_err(|err| refuse(CODE_CROSS_PROFILE, err.to_string()))?;
             let seed = self.read_seed(target).await;
-            let (seed, _) = seed.map_err(|err| refuse("seed_not_found", err.to_string()))?;
+            let (seed, _) = seed.map_err(|err| refuse(CODE_SEED_NOT_FOUND, err.to_string()))?;
             let worker = self.worker_on(&seed, &caller.session).await;
             return Ok(worker.unwrap_or_else(|| Address::tender_of(seed.id)));
         }

@@ -42,6 +42,7 @@ const (
 	CodeConflict                    = "conflict"
 	CodeConversationTooLarge        = "conversation_too_large"
 	CodeCrewMemberAsleep            = "crew_member_asleep"
+	CodeCrossProfile                = "cross_profile"
 	CodeCursorMismatch              = "cursor_mismatch"
 	CodeCursorPastEnd               = "cursor_past_end"
 	CodeDeletedElsewhere            = "deleted_elsewhere"
@@ -53,6 +54,7 @@ const (
 	CodeFactNotFound                = "fact_not_found"
 	CodeFallbackWithTarget          = "fallback_with_target"
 	CodeGrowingSeedsHeld            = "growing_seeds_held"
+	CodeHomeUnreachable             = "home_unreachable"
 	CodeIDMismatch                  = "id_mismatch"
 	CodeInAndAt                     = "in_and_at"
 	CodeInvalidBody                 = "invalid_body"
@@ -76,6 +78,7 @@ const (
 	CodeNoChecker                   = "no_checker"
 	CodeNoDocument                  = "no_document"
 	CodeNoEvent                     = "no_event"
+	CodeNoMessage                   = "no_message"
 	CodeNoMethod                    = "no_method"
 	CodeNoOutput                    = "no_output"
 	CodeNoQuestion                  = "no_question"
@@ -92,11 +95,14 @@ const (
 	CodeNotAPRURL                   = "not_a_pr_url"
 	CodeNotATable                   = "not_a_table"
 	CodeNotAllowed                  = "not_allowed"
+	CodeNotAttnsTurn                = "not_attns_turn"
 	CodeNotBuiltIn                  = "not_built_in"
+	CodeNotChief                    = "not_chief"
 	CodeNotCollaborator             = "not_collaborator"
 	CodeNotDeclared                 = "not_declared"
 	CodeNotExported                 = "not_exported"
 	CodeNotFound                    = "not_found"
+	CodeNotInARun                   = "not_in_a_run"
 	CodeNotNewest                   = "not_newest"
 	CodeNotOnScreen                 = "not_on_screen"
 	CodeNotRunning                  = "not_running"
@@ -126,6 +132,7 @@ const (
 	CodeRunRefused                  = "run_refused"
 	CodeRunUnknown                  = "run_unknown"
 	CodeSectionNotFound             = "section_not_found"
+	CodeSeedNotFound                = "seed_not_found"
 	CodeSessionNotFound             = "session_not_found"
 	CodeSessionOrCrewMemberNotFound = "session_or_crew_member_not_found"
 	CodeSinceAndBlocks              = "since_and_blocks"
@@ -135,6 +142,7 @@ const (
 	CodeStepNeedsText               = "step_needs_text"
 	CodeStepTooLong                 = "step_too_long"
 	CodeTextAndClear                = "text_and_clear"
+	CodeTheUserWrote                = "the_user_wrote"
 	CodeThreadNotFound              = "thread_not_found"
 	CodeTileClosed                  = "tile_closed"
 	CodeTimeout                     = "timeout"
@@ -169,9 +177,9 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"activity clear":          {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"session_not_found": "Pass the name, short id, full id or unique prefix of a live session.", "ambiguous_session": "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids."}},
 		"agent list":              {needsSession: false, anyone: true, sessionFlag: true, runsWithoutDaemon: false},
 		"agent peek":              {needsSession: false, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"session_not_found": "Pass a name or id agent_list shows, or the name of a crew member in session.", "ambiguous_session": "Pass the id of the session you mean, or more of the full id; agent_list carries full ids.", "crew_member_asleep": "Start the member with crew_start first, or message it with agent_msg, which starts it."}},
-		"agent msg":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, caller: "sender", fixes: map[string]string{"no_sender": "Pass {session}, or run it inside an attn session.", "steer_and_interrupt": "Pass {steer} or {interrupt}, not both.", "as_user_with_steer": "{as_user} cannot be combined with {steer}. Drop {steer}, or pass {interrupt}.", "as_user_to_shell_pane": "A shell terminal has no agent to receive a message with {as_user}. Drop {as_user}, or target an agent's session.", "session_or_crew_member_not_found": "Pass a name or id agent_list shows, a crew member's name, or a seed id.", "ambiguous_session": "Pass the id of the session you mean, or more of the full id; agent_list carries full ids."}},
-		"agent close":             {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_sender": "Pass {session}, or run it inside an attn session.", "close_reason_required": "Pass {reason}: why this session is done.", "session_not_found": "Pass a name or id agent_list shows, or {self} to close yourself.", "growing_seeds_held": "Harvest, park, wither, or set a wait on each growing seed, then close again."}},
-		"agent reload":            {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_sender": "Pass {session}, or run it inside an attn session."}},
+		"agent msg":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, caller: "sender", fixes: map[string]string{"no_sender": "Pass {session}, or run it inside an attn session.", "session_not_found": "Pass a live session id that agent_list shows in {session}.", "steer_and_interrupt": "Pass {steer} or {interrupt}, not both.", "as_user_with_steer": "{as_user} cannot be combined with {steer}. Drop {steer}, or pass {interrupt}.", "as_user_to_shell_pane": "A shell terminal has no agent to receive a message with {as_user}. Drop {as_user}, or target an agent's session.", "cross_profile": "Pass a seed id from your own profile; seed_ls lists seeds in this profile.", "seed_not_found": "Pass a seed id that seed_ls or seed_search shows.", "session_or_crew_member_not_found": "Pass a name or id agent_list shows, a crew member's name, or a seed id.", "ambiguous_session": "Pass the id of the session you mean, or more of the full id; agent_list carries full ids."}},
+		"agent close":             {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_sender": "Pass {session}, or run it inside an attn session.", "close_reason_required": "Pass {reason}: why this session is done.", "session_not_found": "Pass a name or id agent_list shows, or {self} to close yourself.", "cross_profile": "Close only sessions or seeds in your own profile; agent_list and seed_ls list this profile.", "growing_seeds_held": "Harvest, park, wither, or set a wait on each growing seed, then close again."}},
+		"agent reload":            {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_sender": "Pass {session}, or run it inside an attn session.", "session_not_found": "Pass a live session id that agent_list shows in {session}.", "not_chief": "Name specific sessions or crew members instead of {all}, or ask the profile's Chief to reload {all}."}},
 		"agent inbox":             {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_session": "Pass {session}, or run it inside an attn session.", "message_not_found": "Pass the id of a message your inbox notified you about.", "message_not_notified": "Read it after its notification lands."}},
 		"agent msg-status":        {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_session": "Pass {session}, or run it inside an attn session.", "message_not_found": "Pass the id agent_msg answered for a message you sent."}},
 		"agent attachment":        {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
@@ -315,7 +323,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"pr unwatch":              {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, sessionTarget: true},
 		"pr status":               {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, sessionTarget: true},
 		"presence":                {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
-		"react":                   {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
+		"react":                   {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_message": "Use react only in a turn where the user sent a message; otherwise answer with say or leave no reaction."}},
 		"review start":            {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"review check":            {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"review answer":           {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_question": "Answer a question that is still open on the document."}},
@@ -326,7 +334,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"routine remove":          {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Pass {bot}. Only a bot's own agent leaves it out.", "bot_not_found": "Name a bot that bot_ls lists.", "not_found": "Name a routine that routine_ls lists.", "revision_conflict": "Read the routine again with routine_show, then remove it if you still want to."}},
 		"routine run":             {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Pass {bot}. Only a bot's own agent leaves it out.", "bot_not_found": "Name a bot that bot_ls lists.", "not_found": "Name a routine that routine_ls lists.", "off": "Turn it on first with routine_set.", "working": "Run it again once that run has ended."}},
 		"routine revert":          {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Pass {bot}. Only a bot's own agent leaves it out.", "bot_not_found": "Name a bot that bot_ls lists.", "not_found": "Name a routine that routine_ls lists. Name a removed one by its id.", "nothing_to_revert": "Change the routine with routine_set.", "exists": "Rename the bot's other routine with routine_set, then revert.", "revision_conflict": "Read the routine again with routine_show, then revert it if you still want to."}},
-		"routine report":          {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
+		"routine report":          {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"not_in_a_run": "Call {attn routine report} only during a routine's run; outside one, answer in the chat instead."}},
 		"say":                     {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"seed search":             {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"seed plant":              {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
@@ -412,7 +420,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"tile close":              {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"refused": "Do what the message says."}},
 		"turn open":               {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"turn settle":             {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
-		"turn hide":               {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
+		"turn hide":               {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"the_user_wrote": "Send your answer to the user instead of calling {attn turn hide}.", "not_attns_turn": "In a routine's run, finish without calling {attn routine report} to stay silent; elsewhere, do not call {attn turn hide}."}},
 		"vent":                    {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"vent withdraw":           {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"workflow install":        {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false},

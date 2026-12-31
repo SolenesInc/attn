@@ -102,6 +102,8 @@ pub struct Server {
     pub act: ScriptTool,
     pub record: ScriptTool,
     pub read: ScriptTool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub errors: Vec<Error>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -618,6 +620,8 @@ impl Catalog {
                 "{SERVER_FILE}: server description must be one line"
             ));
         }
+        let mut add = |problem: String| problems.push(format!("{SERVER_FILE}{problem}"));
+        self.error_list_problems(&self.server.errors, &mut add);
     }
 
     fn type_problems(&self, problems: &mut Vec<String>) {
@@ -780,8 +784,12 @@ impl Catalog {
     }
 
     fn error_problems(&self, command: &Command, add: &mut impl FnMut(String)) {
+        self.error_list_problems(&command.errors, add);
+    }
+
+    fn error_list_problems(&self, errors: &[Error], add: &mut impl FnMut(String)) {
         let mut codes = HashSet::new();
-        for error in &command.errors {
+        for error in errors {
             let code = quote(&error.code);
             if !ERROR_CODE_PATTERN.is_match(&error.code) {
                 add(format!(

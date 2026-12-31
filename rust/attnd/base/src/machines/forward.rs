@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::fmt;
 
-use attn_foundation::command::{Refusal, as_refusal};
+use attn_foundation::command::{CODE_HOME_UNREACHABLE, Refusal, as_refusal};
 use attn_rt::socket::Conn;
 
 /// Why a command did not come back from the home.
@@ -27,7 +27,7 @@ impl Error for HomeForwardError {}
 pub fn home_forward_refusal(err: &(dyn Error + 'static)) -> Refusal {
     let (code, fix) = match err.downcast_ref() {
         Some(HomeForwardError::Unreachable { home, .. }) => (
-            "home_unreachable",
+            CODE_HOME_UNREACHABLE,
             format!("Nothing ran. Make the same call again once {home} is reachable."),
         ),
         Some(HomeForwardError::Lost { home, .. }) => (

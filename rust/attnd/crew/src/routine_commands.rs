@@ -4,9 +4,9 @@ use std::time::UNIX_EPOCH;
 use attn_asks::automation::{ScheduleSpec, Zone};
 use attn_documents::bot::Bot;
 use attn_foundation::command::{
-    Caller, HandlerError, Refusal, RoutineLsArgs, RoutineNewArgs, RoutineRemoveArgs,
-    RoutineReportArgs, RoutineRevertArgs, RoutineRunArgs, RoutineSetArgs, RoutineShowArgs, Then,
-    refuse, usage,
+    CODE_NOT_IN_A_RUN, Caller, HandlerError, Refusal, RoutineLsArgs, RoutineNewArgs,
+    RoutineRemoveArgs, RoutineReportArgs, RoutineRevertArgs, RoutineRunArgs, RoutineSetArgs,
+    RoutineShowArgs, Then, refuse, usage,
 };
 use attn_harness::cause;
 use attn_harness::chatlog::{Batch, Change, NotRunning, Notice, NoticeEvent};
@@ -34,8 +34,6 @@ use attnd_state::daemon::features::Features;
 const NO_BOT: &str = "no_bot";
 
 const NO_SUCH_BOT: &str = "bot_not_found";
-
-const NOT_IN_A_RUN: &str = "not_in_a_run";
 
 const HANDED_AT_END: &str = "handed_at_end";
 
@@ -326,7 +324,7 @@ impl Daemon {
         }
         let not_in_a_run = || {
             let why = "{attn routine report} works only in a routine's run.";
-            refuse(NOT_IN_A_RUN, why).into()
+            refuse(CODE_NOT_IN_A_RUN, why).into()
         };
         if self
             .routine_chat_of_session(&caller.session)

@@ -118,7 +118,8 @@ pub fn refuse(code: &str, message: impl Into<String>) -> Refusal {
 
 /// Structured error returned by catalog command handlers.
 ///
-/// Bare strings and arbitrary boxed errors do not convert into `CommandError`:
+/// Bare strings and arbitrary boxed errors do not convert into `CommandError`, and
+/// `CommandError::refuse` requires a closed [`RefusalCode`]:
 ///
 /// ```compile_fail,E0277
 /// use attn_foundation::command::CommandError;
@@ -136,11 +137,17 @@ pub fn refuse(code: &str, message: impl Into<String>) -> Refusal {
 /// let _: CommandError = err.into();
 /// ```
 ///
+/// ```compile_fail,E0308
+/// use attn_foundation::command::CommandError;
+/// let _ = CommandError::refuse("not_found", "missing");
+/// ```
+///
 /// Structured refusals convert cleanly:
 ///
 /// ```
-/// use attn_foundation::command::{CommandError, Refusal, refuse};
+/// use attn_foundation::command::{CommandError, Refusal, RefusalCode, refuse};
 /// use attn_foundation::protocol::RefusedError;
+/// let _: CommandError = CommandError::refuse(RefusalCode::NotFound, "missing");
 /// let _: CommandError = refuse("not_found", "missing").into();
 /// let _: CommandError = Refusal::default().into();
 /// let _: CommandError = RefusedError::new("not_found", "missing").into();
@@ -149,7 +156,7 @@ pub fn refuse(code: &str, message: impl Into<String>) -> Refusal {
 pub enum CommandError {
     Refusal(Refusal),
     Retryable {
-        code: String,
+        code: RefusalCode,
         message: String,
         retry_after: Option<Duration>,
     },
@@ -160,21 +167,21 @@ pub enum CommandError {
 }
 
 impl CommandError {
-    pub fn refuse(code: &str, message: impl Into<String>) -> Self {
-        Self::Refusal(refuse(code, message))
+    pub fn refuse(code: RefusalCode, message: impl Into<String>) -> Self {
+        Self::Refusal(refuse(code.as_str(), message))
     }
 
     pub fn usage(message: impl Into<String>) -> Self {
-        Self::Refusal(usage(message))
+        Self::refuse(RefusalCode::Usage, message)
     }
 
     pub fn retryable(
-        code: &str,
+        code: RefusalCode,
         message: impl Into<String>,
         retry_after: Option<Duration>,
     ) -> Self {
         Self::Retryable {
-            code: code.into(),
+            code,
             message: message.into(),
             retry_after,
         }
@@ -210,7 +217,7 @@ impl CommandError {
         match self {
             Self::Refusal(refusal) => refusal.clone(),
             Self::Retryable { code, message, .. } => Refusal {
-                code: code.clone(),
+                code: code.as_str().into(),
                 message: message.clone(),
                 fix: String::new(),
                 arguments: false,
@@ -509,7 +516,7 @@ impl Layer {
         }
         handler(ctx, caller, args).await.map_err(|err| {
             let mut refusal = as_refusal(&*err);
-            let mut fixes = spec.fixes.iter();
+            let mut fixes = spec.fixes.iter().chain(SERVER_FIXES.iter());
             if refusal.fix.is_empty()
                 && let Some((_, fix)) = fixes.find(|(code, _)| *code == refusal.code)
             {

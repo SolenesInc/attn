@@ -72,3 +72,5 @@ server:
     script: the script, in JavaScript
     text: |
       Runs a read-only JavaScript script of attn commands allowed for external clients within the client's bound profile. Every command that changes state is refused here; call attn_do for writes. Use `search("...")` to discover allowed commands, or `skill({command: "..."})` to read a command's rules.
+  errors:
+    - {code: home_unreachable, fix: "Nothing ran. Make the same call again once the home is reachable."}

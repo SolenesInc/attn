@@ -28,7 +28,66 @@ func writeFoundation(source, internal string) error {
 	if err != nil {
 		return fmt.Errorf("catalog:\n%w", err)
 	}
-	return writeFoundationCommandLayer(c, source)
+	extraRefusals, err := extraRefusalCodes(internal)
+	if err != nil {
+		return err
+	}
+	return writeFoundationCommandLayer(c, extraRefusals, source)
+}
+
+func extraRefusalCodes(internal string) ([]string, error) {
+	protocolPath := filepath.Join(internal, "protocol", "generated.go")
+	codes, err := protocolRefusalCodes(protocolPath)
+	if err != nil {
+		return nil, err
+	}
+	commandPath := filepath.Join(internal, "command", "command.go")
+	names, err := declaredNames(commandPath)
+	if err != nil {
+		return nil, err
+	}
+	for _, declared := range names {
+		if declared.constant && declared.name == "CodeUsage" && declared.value != "" {
+			return append(codes, declared.value), nil
+		}
+	}
+	return nil, fmt.Errorf("%s: CodeUsage constant not found", commandPath)
+}
+
+func protocolRefusalCodes(path string) ([]string, error) {
+	file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+	if err != nil {
+		return nil, err
+	}
+	var codes []string
+	for _, declared := range file.Decls {
+		group, ok := declared.(*ast.GenDecl)
+		if !ok || group.Tok != token.CONST {
+			continue
+		}
+		for _, spec := range group.Specs {
+			value := spec.(*ast.ValueSpec)
+			ident, ok := value.Type.(*ast.Ident)
+			if !ok || ident.Name != "Refusal" {
+				continue
+			}
+			for _, expr := range value.Values {
+				lit, ok := expr.(*ast.BasicLit)
+				if !ok || lit.Kind != token.STRING {
+					continue
+				}
+				code, err := strconv.Unquote(lit.Value)
+				if err != nil {
+					return nil, err
+				}
+				codes = append(codes, code)
+			}
+		}
+	}
+	if len(codes) == 0 {
+		return nil, fmt.Errorf("%s: no Refusal constants found", path)
+	}
+	return codes, nil
 }
 
 type declaredName struct {
