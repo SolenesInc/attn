@@ -235,16 +235,20 @@ impl Kept {
                 }
                 PickChange::RefuseMode {
                     pick_gen,
+                    actual,
                     reason,
                     text,
                     at,
                 } => {
-                    if head.mode_pick.open && head.mode_pick.generation == pick_gen {
-                        if !head.mode_pick.before.is_empty()
-                            && replace(
-                                &mut head.desired.permission_mode,
-                                head.mode_pick.before.clone(),
-                            )
+                    let revert = if head.mode_pick.generation != pick_gen {
+                        None
+                    } else if head.mode_pick.open {
+                        Some(head.mode_pick.before.clone())
+                    } else {
+                        actual
+                    };
+                    if let Some(revert) = revert {
+                        if !revert.is_empty() && replace(&mut head.desired.permission_mode, revert)
                         {
                             head.desired_gen += 1;
                         }

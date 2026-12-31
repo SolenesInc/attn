@@ -150,3 +150,100 @@ fn the_harnesses_state_what_go_states() {
         assert_eq!(json!(at.concat()), *want, "where {asked} compacts");
     }
 }
+
+#[test]
+fn chat_mode_wider_ordering_across_builtin_definitions() {
+    let cases = [
+        (
+            "opencode",
+            "build",
+            "accept_edits",
+            Some("yolo"),
+            Some("yolo"),
+        ),
+        ("opencode", "build", "yolo", Some("yolo"), None),
+        ("opencode", "build", "", Some("yolo"), None),
+        (
+            "opencode",
+            "accept-edits",
+            "yolo",
+            Some("accept_edits"),
+            None,
+        ),
+        (
+            "opencode",
+            "accept-edits",
+            "accept_edits",
+            Some("accept_edits"),
+            None,
+        ),
+        ("opencode", "plan", "accept_edits", None, None),
+        ("opencode", "", "accept_edits", None, None),
+        ("codex", "agent", "accept_edits", Some("auto"), Some("auto")),
+        ("codex", "agent", "auto", Some("auto"), None),
+        ("codex", "agent", "yolo", Some("auto"), None),
+        (
+            "codex",
+            "workspace-write",
+            "auto",
+            Some("accept_edits"),
+            None,
+        ),
+        (
+            "codex",
+            "workspace-write",
+            "accept_edits",
+            Some("accept_edits"),
+            None,
+        ),
+        (
+            "codex",
+            "workspace-write",
+            "yolo",
+            Some("accept_edits"),
+            None,
+        ),
+        (
+            "claude",
+            "bypassPermissions",
+            "accept_edits",
+            Some("yolo"),
+            Some("yolo"),
+        ),
+        (
+            "claude",
+            "bypassPermissions",
+            "auto",
+            Some("yolo"),
+            Some("yolo"),
+        ),
+        ("claude", "auto", "accept_edits", Some("auto"), Some("auto")),
+        ("claude", "acceptEdits", "auto", Some("accept_edits"), None),
+        ("agy", "auto", "accept_edits", Some("auto"), Some("auto")),
+        ("agy", "auto", "auto", Some("auto"), None),
+        (
+            "agy",
+            "accept-edits",
+            "accept_edits",
+            Some("accept_edits"),
+            None,
+        ),
+        ("agy", "accept-edits", "yolo", Some("accept_edits"), None),
+        ("agy", "default", "accept_edits", None, None),
+        ("pi", "build", "accept_edits", None, None),
+        ("attnx", "yolo", "accept_edits", None, None),
+    ];
+    for (id, agent_mode, wanted, expected_chat, expected_wider) in cases {
+        let def = chatdef::of(id).unwrap_or_else(|| panic!("missing builtin def {id}"));
+        assert_eq!(
+            def.chat_mode_for(agent_mode),
+            expected_chat,
+            "{id}: chat_mode_for({agent_mode:?})"
+        );
+        assert_eq!(
+            def.wider_permission_mode(agent_mode, wanted),
+            expected_wider,
+            "{id}: wider_permission_mode({agent_mode:?}, {wanted:?})"
+        );
+    }
+}

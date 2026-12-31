@@ -603,6 +603,22 @@ impl Definition {
         taken.copied().unwrap_or(modes[0])
     }
 
+    pub fn chat_mode_for(&self, agent_mode: &str) -> Option<&'static str> {
+        if agent_mode.is_empty() {
+            return None;
+        }
+        permission_mode::ALL
+            .into_iter()
+            .find(|mode| self.modes.get(mode) == Some(&agent_mode))
+    }
+
+    pub fn wider_permission_mode(&self, agent_mode: &str, wanted: &str) -> Option<&'static str> {
+        let actual = self.chat_mode_for(agent_mode)?;
+        let wanted = self.permission_mode(wanted);
+        let rank = |mode: &str| permission_mode::ALL.iter().position(|&m| m == mode);
+        (rank(actual)? > rank(wanted)?).then_some(actual)
+    }
+
     pub fn extra_env(&self, attn: Option<&AgentTools>) -> Vec<String> {
         self.env.map(|env| env(attn)).unwrap_or_default()
     }

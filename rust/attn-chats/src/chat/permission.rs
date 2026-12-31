@@ -110,6 +110,7 @@ impl Harness {
                 Err(err) if cause::<Conflict>(&*err).is_some() => {}
                 Ok((_, outcome)) => {
                     if !outcome.is_existing() {
+                        chat.clear_start_refusal();
                         chat.sync_pick_failure().await;
                     }
                     return outcome.request().into_result();
@@ -193,6 +194,24 @@ impl Step {
         self.set_applied(applied);
     }
 
+    pub fn permission_mode_refusal_text(&self, reason: &str) -> String {
+        let name = &self.chat.h.def().harness.display_name;
+        let mode = mode_name(self.permission_mode());
+        format!("{name} did not switch to {mode}: {reason}")
+    }
+
+    pub fn close_mode_pick(&mut self, pick_gen: i64) {
+        if !self.head.mode_pick.open || self.head.mode_pick.generation != pick_gen {
+            return;
+        }
+        self.head.mode_pick.close();
+        self.batch.picks.push(PickChange::ConfirmMode {
+            pick_gen,
+            mode: String::new(),
+            final_step: true,
+        });
+    }
+
     pub fn permission_mode_refused(
         &mut self,
         id: &str,
@@ -204,9 +223,7 @@ impl Step {
         if self.head.mode_pick.generation != pick_gen {
             return;
         }
-        let name = &self.chat.h.def().harness.display_name;
-        let mode = mode_name(self.permission_mode());
-        let text = format!("{name} did not switch to {mode}: {reason}");
+        let text = self.permission_mode_refusal_text(reason);
         if self.head.mode_pick.open {
             if !self.head.mode_pick.before.is_empty() {
                 self.desired.permission_mode = self.head.mode_pick.before.clone();
@@ -217,6 +234,7 @@ impl Step {
             self.head.mode_pick.close();
             self.batch.picks.push(PickChange::RefuseMode {
                 pick_gen,
+                actual: None,
                 reason: reason.into(),
                 text,
                 at,
@@ -224,6 +242,22 @@ impl Step {
             return;
         }
         self.permission_mode_tried();
+        if let Some(actual) = self
+            .chat
+            .h
+            .def()
+            .wider_permission_mode(&self.applied.agent_mode, self.permission_mode())
+        {
+            self.desired.permission_mode = actual.into();
+            self.batch.picks.push(PickChange::RefuseMode {
+                pick_gen,
+                actual: Some(actual.into()),
+                reason: reason.into(),
+                text,
+                at,
+            });
+            return;
+        }
         let notice = Notice {
             event: NoticeEvent::INFO,
             text,

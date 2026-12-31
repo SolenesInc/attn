@@ -79,7 +79,7 @@ struct Config {
 }
 
 /// The orders whose work goes on when the caller leaves.
-const DOORS: [&str; 15] = [
+const DOORS: [&str; 16] = [
     "launch",
     "recover",
     "end",
@@ -95,6 +95,7 @@ const DOORS: [&str; 15] = [
     "approve",
     "sync",
     "setting",
+    "note",
 ];
 
 #[derive(Default, Deserialize)]
@@ -428,7 +429,7 @@ impl Daemon {
                     model: order.model.clone().into(),
                     effort: order.effort.clone(),
                     context_cap: 0,
-                    ..LaunchOptions::default()
+                    permission_mode: order.mode.clone(),
                 };
                 request.keeps_failed_start = order.keeps_failed_start;
                 h.launch(ctx, request).await?;
@@ -522,6 +523,11 @@ impl Daemon {
                 h.permission_mode(ctx, &id, &order.request, &order.mode)
                     .await,
             ),
+            "note" => {
+                let input = order.place.as_deref().unwrap_or_default();
+                let place = place_entry(log, &chat, &id, input).await?;
+                Ok(h.note(ctx, &id, place).await?.into())
+            }
             "leave" => done(
                 h.leave(ctx, &id, &order.request, order.to.clone(), Box::new(()))
                     .await,

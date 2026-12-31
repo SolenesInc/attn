@@ -1891,6 +1891,7 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
         .commit(Batch {
             picks: vec![PickChange::RefuseMode {
                 pick_gen: mode_gen1,
+                actual: None,
                 reason: "stale mode err".into(),
                 text: "stale".into(),
                 at: 10,
@@ -1978,6 +1979,7 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
                 },
                 PickChange::RefuseMode {
                     pick_gen: same_step_gen2,
+                    actual: None,
                     reason: "unoffered in same step".into(),
                     text: "unoffered".into(),
                     at: 15,
@@ -2037,6 +2039,7 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
                 },
                 PickChange::RefuseMode {
                     pick_gen: race_gen2,
+                    actual: None,
                     reason: "stale in same step".into(),
                     text: "stale".into(),
                     at: 16,
@@ -2090,6 +2093,7 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
         .commit(Batch {
             picks: vec![PickChange::RefuseMode {
                 pick_gen: empty_gen,
+                actual: None,
                 reason: "refused with empty before".into(),
                 text: "refused".into(),
                 at: 20,
@@ -2101,5 +2105,29 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
     assert_eq!(
         head.desired.permission_mode, "accept_edits",
         "RefuseMode with empty before must not clear desired.permission_mode: {head:?}"
+    );
+
+    let closed_gen = head.mode_pick.generation;
+    let head = chat
+        .commit(Batch {
+            picks: vec![PickChange::RefuseMode {
+                pick_gen: closed_gen,
+                actual: Some("yolo".into()),
+                reason: "closed restore denied".into(),
+                text: "Claude Code did not switch to Auto: closed restore denied".into(),
+                at: 21,
+            }],
+            ..Batch::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        head.desired.permission_mode, "yolo",
+        "closed-pick RefuseMode with actual must update desired to actual: {head:?}"
+    );
+    assert_eq!(
+        head.pick_failure.as_ref().map(|f| f.kind),
+        Some(FailureKind::ModeFailed),
+        "{head:?}"
     );
 }

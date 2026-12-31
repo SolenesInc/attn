@@ -3062,3 +3062,1485 @@ pub async fn claude_closed_pick_restore_step1_confirm_races_new_pick(stage: &mut
         "closed-pick step 1 accept_edits confirm racing new yolo pick must update before to accept_edits, not auto: {tl}"
     );
 }
+
+fn unread_texts(stage: &Stage) -> Vec<String> {
+    stage
+        .steps
+        .iter()
+        .flat_map(|step| step.said.iter())
+        .chain(stage.step.said.iter())
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|v| v[0] == "unread")
+        .flat_map(|v| v[2].as_array().cloned().unwrap_or_default())
+        .filter_map(|m| m["text"].as_str().map(str::to_owned))
+        .collect()
+}
+
+fn acp_config_options(mode: &str, offered_modes: &[(&str, &str)]) -> Value {
+    let mut options = Vec::new();
+    if !offered_modes.is_empty() {
+        let mode_opts: Vec<Value> = offered_modes
+            .iter()
+            .map(|(value, name)| json!({"value": value, "name": name}))
+            .collect();
+        options.push(json!({
+            "category": "mode",
+            "id": "mode",
+            "name": "Mode",
+            "currentValue": mode,
+            "options": mode_opts
+        }));
+    }
+    options.push(json!({
+        "category": "model",
+        "id": "model",
+        "name": "Model",
+        "currentValue": "m1",
+        "options": [{"value": "m1", "name": "M1"}]
+    }));
+    Value::Array(options)
+}
+
+async fn drive_acp_until_mode_rpc(
+    stage: &mut Stage,
+    seen: &mut usize,
+    session_id: &str,
+    config_options: Value,
+) -> Value {
+    loop {
+        let reads: Vec<String> = stage.running().unwrap().reads[*seen..].to_vec();
+        *seen += reads.len();
+        for raw in reads {
+            let Ok(msg) = serde_json::from_str::<Value>(&raw) else {
+                continue;
+            };
+            let Some(method) = msg["method"].as_str() else {
+                continue;
+            };
+            let id = msg["id"].clone();
+            match method {
+                "initialize" => {
+                    say(
+                        stage,
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": {
+                                "protocolVersion": 1,
+                                "agentCapabilities": {"loadSession": true},
+                                "agentInfo": {"name": stage.harness, "version": "1"}
+                            }
+                        }),
+                    )
+                    .await;
+                }
+                "session/new" => {
+                    say(
+                        stage,
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": {
+                                "sessionId": session_id,
+                                "configOptions": config_options
+                            }
+                        }),
+                    )
+                    .await;
+                }
+                "session/load" | "session/resume" => {
+                    say(
+                        stage,
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": {"configOptions": config_options}
+                        }),
+                    )
+                    .await;
+                }
+                "session/set_config_option" if msg["params"]["configId"] == "mode" => {
+                    return msg;
+                }
+                "session/prompt" | "session/steering" => {
+                    panic!("prompt reached agent before startup mode settled: {msg}");
+                }
+                _ => {}
+            }
+        }
+        next(stage, "never saw startup ACP mode RPC").await;
+    }
+}
+
+async fn wait_agent_stopped_and_rested(stage: &mut Stage) {
+    let pos_before_exit = stage.position();
+    while stage.running().is_some() || stage.position() <= pos_before_exit {
+        next(stage, "agent never exited after startup mode failure").await;
+    }
+    let pos = stage.position();
+    assert!(stage.rests(pos).await, "daemon died before resting");
+}
+
+fn assert_no_prompts_sent(reads: &[String]) {
+    let prompts: Vec<&String> = reads
+        .iter()
+        .filter(|line| line.contains("session/prompt") || line.contains("session/steering"))
+        .collect();
+    assert!(
+        prompts.is_empty(),
+        "agent must read no prompt or steer in wider mode: {prompts:?}"
+    );
+}
+
+fn assert_single_not_started(
+    stage: &Stage,
+    tl: &Value,
+    expected_mode: &str,
+    expected_detail: &str,
+) {
+    assert_eq!(tl["state"]["permission"]["mode"], expected_mode, "{tl}");
+    assert!(
+        tl["state"]["pick_failure"].is_null(),
+        "startup wider-mode failure must not set pick_failure beside NotStarted: {tl}"
+    );
+    let rows = tl["rows"].as_array().expect("timeline rows");
+    let mode_notices: Vec<&Value> = rows
+        .iter()
+        .filter(|row| {
+            row["_tag"] == "notice"
+                && row["event"] == "info"
+                && row["text"]
+                    .as_str()
+                    .is_some_and(|t| t.contains("did not switch"))
+        })
+        .collect();
+    assert!(
+        mode_notices.is_empty(),
+        "startup wider-mode failure must add no mode notice beside NotStarted: {mode_notices:?}"
+    );
+    let end = rows
+        .iter()
+        .rev()
+        .find(|row| row["_tag"] == "end")
+        .expect("missing end row");
+    assert_eq!(end["failure"]["kind"], "not_started", "{end}");
+    assert_eq!(end["failure"]["text"], "The agent did not start.", "{end}");
+    assert_eq!(end["failure"]["details"], expected_detail, "{end}");
+    let raw_end = stage.newest("end");
+    assert_eq!(raw_end["outcome"], "failed", "{raw_end}");
+    assert_eq!(raw_end["not_started"], true, "{raw_end}");
+}
+
+async fn drive_acp_startup_refusal(
+    stage: &mut Stage,
+    prev_programs: usize,
+    session_id: &str,
+    config_options: Value,
+    expected_mode_value: &str,
+    error_message: &str,
+) {
+    while stage.programs.len() <= prev_programs || stage.running().is_none() {
+        next(stage, "acp agent never started").await;
+    }
+    let mut seen = 0;
+    let mode_msg = drive_acp_until_mode_rpc(stage, &mut seen, session_id, config_options).await;
+    assert_eq!(
+        mode_msg["params"]["value"], expected_mode_value,
+        "{mode_msg}"
+    );
+    say(
+        stage,
+        json!({
+            "jsonrpc": "2.0",
+            "id": mode_msg["id"],
+            "error": {"code": -32602, "message": error_message}
+        }),
+    )
+    .await;
+    wait_agent_stopped_and_rested(stage).await;
+    assert_no_prompts_sent(&stage.programs[prev_programs].reads);
+}
+
+async fn drive_acp_immediate_answer(
+    stage: &mut Stage,
+    prev_programs: usize,
+    session_id: &str,
+    config_options: Value,
+    expected_prompt_substring: &str,
+    expect_no_mode_rpc: bool,
+) {
+    while stage.programs.len() <= prev_programs || stage.running().is_none() {
+        next(stage, "acp agent never started").await;
+    }
+    let mut seen = 0;
+    let mut answered = false;
+    while !answered {
+        let reads: Vec<String> = stage.running().unwrap().reads[seen..].to_vec();
+        seen += reads.len();
+        for raw in reads {
+            let Ok(msg) = serde_json::from_str::<Value>(&raw) else {
+                continue;
+            };
+            let Some(method) = msg["method"].as_str() else {
+                continue;
+            };
+            let id = msg["id"].clone();
+            match method {
+                "initialize" => {
+                    say(
+                        stage,
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": {
+                                "protocolVersion": 1,
+                                "agentCapabilities": {"loadSession": true},
+                                "agentInfo": {"name": stage.harness, "version": "1"}
+                            }
+                        }),
+                    )
+                    .await;
+                }
+                "session/new" => {
+                    say(
+                        stage,
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": {
+                                "sessionId": session_id,
+                                "configOptions": config_options
+                            }
+                        }),
+                    )
+                    .await;
+                }
+                "session/load" | "session/resume" => {
+                    say(
+                        stage,
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": {"configOptions": config_options}
+                        }),
+                    )
+                    .await;
+                }
+                "session/set_config_option" if msg["params"]["configId"] == "mode" => {
+                    if expect_no_mode_rpc {
+                        panic!("unexpected mode RPC: {msg}");
+                    }
+                    say(
+                        stage,
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "error": {"code": -32602, "message": "mode refused"}
+                        }),
+                    )
+                    .await;
+                }
+                "session/prompt" => {
+                    let prompt_text = msg["params"]["prompt"].to_string();
+                    assert!(
+                        prompt_text.contains(expected_prompt_substring),
+                        "expected {expected_prompt_substring:?} in prompt: {msg}"
+                    );
+                    say(
+                        stage,
+                        json!({
+                            "jsonrpc": "2.0",
+                            "method": "session/update",
+                            "params": {
+                                "sessionId": session_id,
+                                "update": {
+                                    "sessionUpdate": "agent_message_chunk",
+                                    "messageId": format!("msg_{id}"),
+                                    "content": {"type": "text", "text": "done"}
+                                }
+                            }
+                        }),
+                    )
+                    .await;
+                    say(
+                        stage,
+                        json!({"jsonrpc": "2.0", "id": id, "result": {"stopReason": "end_turn"}}),
+                    )
+                    .await;
+                    answered = true;
+                }
+                _ => {}
+            }
+        }
+        if !answered {
+            next(stage, "acp prompt never arrived").await;
+        }
+    }
+    let pos = stage.position();
+    assert!(stage.rests(pos).await, "daemon died before resting");
+}
+
+pub async fn acp_opencode_wider_mode_refusal_fails_start_and_recovers_on_yolo(stage: &mut Stage) {
+    start(stage).await;
+    tell(
+        stage,
+        json!({"do": "launch", "harness": "opencode", "reason": "start", "mode": "accept_edits"}),
+    )
+    .await;
+    tell(
+        stage,
+        json!({"do": "deliver", "harness": "opencode", "input": "in-1", "text": "do work"}),
+    )
+    .await;
+    tell(
+        stage,
+        json!({
+            "do": "deliver",
+            "harness": "opencode",
+            "input": "in-attn-1",
+            "voice": "attn",
+            "from": {"id": "ag-1", "name": "Agent"},
+            "text": "waiting attn"
+        }),
+    )
+    .await;
+
+    let opts = acp_config_options(
+        "build",
+        &[("build", "Build"), ("accept-edits", "Accept edits")],
+    );
+    drive_acp_startup_refusal(
+        stage,
+        0,
+        "oc-1",
+        opts.clone(),
+        "accept-edits",
+        "accept_edits denied",
+    )
+    .await;
+
+    assert_eq!(
+        stage.programs.len(),
+        1,
+        "failed start with waiting attn message must not retry by itself"
+    );
+    let tl = timeline(stage).await;
+    assert_single_not_started(
+        stage,
+        &tl,
+        "accept_edits",
+        "OpenCode did not switch to Accept edits: acp: error -32602: accept_edits denied",
+    );
+    assert_eq!(
+        unread_texts(stage),
+        vec!["do work".to_string()],
+        "only the person's unread words come back to the message box"
+    );
+
+    let b2 = stage
+        .tell(json!({
+            "do": "deliver",
+            "harness": "opencode",
+            "input": "in-attn-b2",
+            "voice": "attn",
+            "from": {"id": "ag-1", "name": "Agent"},
+            "text": "b2 follow up"
+        }))
+        .await
+        .expect("daemon died on b2 deliver");
+    assert_eq!(
+        b2["gives"][0], 0,
+        "B2: attn message after failed start must be deferred, not run wider: {b2}"
+    );
+    assert_eq!(stage.programs.len(), 1, "B2 must not start an agent");
+
+    stage.kill().await;
+    stage.again(None).await;
+    tell(
+        stage,
+        json!({
+            "do": "deliver",
+            "harness": "opencode",
+            "input": "in-attn-b2-restart",
+            "voice": "attn",
+            "from": {"id": "ag-1", "name": "Agent"},
+            "text": "b2 after restart"
+        }),
+    )
+    .await;
+    drive_acp_startup_refusal(
+        stage,
+        1,
+        "oc-2",
+        opts.clone(),
+        "accept-edits",
+        "still denied",
+    )
+    .await;
+    assert_eq!(stage.programs.len(), 2);
+
+    tell(
+        stage,
+        json!({"do": "compact", "harness": "opencode", "input": "in-compact"}),
+    )
+    .await;
+    drive_acp_startup_refusal(
+        stage,
+        2,
+        "oc-3",
+        opts.clone(),
+        "accept-edits",
+        "compact denied",
+    )
+    .await;
+    assert_eq!(stage.programs.len(), 3);
+    let tl = timeline(stage).await;
+    assert_single_not_started(
+        stage,
+        &tl,
+        "accept_edits",
+        "OpenCode did not switch to Accept edits: acp: error -32602: compact denied",
+    );
+
+    tell(
+        stage,
+        json!({"do": "deliver", "harness": "opencode", "input": "in-2", "text": "try again"}),
+    )
+    .await;
+    drive_acp_startup_refusal(
+        stage,
+        3,
+        "oc-4",
+        opts.clone(),
+        "accept-edits",
+        "denied again",
+    )
+    .await;
+    assert_eq!(stage.programs.len(), 4);
+    let tl = timeline(stage).await;
+    assert_single_not_started(
+        stage,
+        &tl,
+        "accept_edits",
+        "OpenCode did not switch to Accept edits: acp: error -32602: denied again",
+    );
+    assert_eq!(
+        unread_texts(stage),
+        vec!["do work".to_string(), "try again".to_string()]
+    );
+
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "opencode", "mode": "yolo"}),
+    )
+    .await;
+    tell(
+        stage,
+        json!({"do": "deliver", "harness": "opencode", "input": "in-3", "text": "run in yolo"}),
+    )
+    .await;
+    let ends_before = rows_of(stage, "end");
+    drive_acp_immediate_answer(stage, 4, "oc-5", opts, "run in yolo", true).await;
+    while rows_of(stage, "end") <= ends_before {
+        next(stage, "yolo turn never ended").await;
+    }
+    let tl = timeline(stage).await;
+    assert_eq!(tl["state"]["permission"]["mode"], "yolo", "{tl}");
+    assert_eq!(
+        stage.newest("end")["outcome"],
+        "answered",
+        "{}",
+        stage.newest("end")
+    );
+}
+
+pub async fn acp_codex_wider_mode_refusal_fails_start_and_recovers_on_auto(stage: &mut Stage) {
+    start(stage).await;
+    tell(
+        stage,
+        json!({"do": "launch", "harness": "codex", "reason": "start", "mode": "accept_edits"}),
+    )
+    .await;
+    tell(
+        stage,
+        json!({"do": "deliver", "harness": "codex", "input": "in-1", "text": "edit file"}),
+    )
+    .await;
+
+    let opts = acp_config_options(
+        "agent",
+        &[("workspace-write", "Workspace write"), ("agent", "Agent")],
+    );
+    drive_acp_startup_refusal(
+        stage,
+        0,
+        "cx-1",
+        opts.clone(),
+        "workspace-write",
+        "sandbox denied",
+    )
+    .await;
+    assert_eq!(stage.programs.len(), 1);
+    let tl = timeline(stage).await;
+    assert_single_not_started(
+        stage,
+        &tl,
+        "accept_edits",
+        "Codex did not switch to Accept edits: acp: error -32602: sandbox denied",
+    );
+    assert_eq!(unread_texts(stage), vec!["edit file".to_string()]);
+
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "codex", "mode": "auto"}),
+    )
+    .await;
+    tell(
+        stage,
+        json!({"do": "deliver", "harness": "codex", "input": "in-2", "text": "ok auto"}),
+    )
+    .await;
+    let ends_before = rows_of(stage, "end");
+    drive_acp_immediate_answer(stage, 1, "cx-2", opts, "ok auto", true).await;
+    while rows_of(stage, "end") <= ends_before {
+        next(stage, "codex auto turn never ended").await;
+    }
+    let tl = timeline(stage).await;
+    assert_eq!(tl["state"]["permission"]["mode"], "auto", "{tl}");
+    assert_eq!(
+        stage.newest("end")["outcome"],
+        "answered",
+        "{}",
+        stage.newest("end")
+    );
+}
+
+pub async fn acp_opencode_unoffered_mode_at_start_fails_start(stage: &mut Stage) {
+    start(stage).await;
+    tell(
+        stage,
+        json!({"do": "launch", "harness": "opencode", "reason": "start", "mode": "accept_edits"}),
+    )
+    .await;
+    tell(
+        stage,
+        json!({"do": "deliver", "harness": "opencode", "input": "in-1", "text": "try unoffered"}),
+    )
+    .await;
+
+    while stage.running().is_none() {
+        next(stage, "opencode never started").await;
+    }
+    let opts = acp_config_options("build", &[("build", "Build")]);
+    let mut seen = 0;
+    let mut sent_session = false;
+    while !sent_session {
+        let reads: Vec<String> = stage.running().unwrap().reads[seen..].to_vec();
+        seen += reads.len();
+        for raw in reads {
+            let Ok(msg) = serde_json::from_str::<Value>(&raw) else {
+                continue;
+            };
+            let Some(method) = msg["method"].as_str() else {
+                continue;
+            };
+            let id = msg["id"].clone();
+            match method {
+                "initialize" => {
+                    say(
+                        stage,
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": {
+                                "protocolVersion": 1,
+                                "agentCapabilities": {"loadSession": true},
+                                "agentInfo": {"name": "opencode", "version": "1"}
+                            }
+                        }),
+                    )
+                    .await;
+                }
+                "session/new" => {
+                    say(
+                        stage,
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": {"sessionId": "oc-unoff", "configOptions": opts}
+                        }),
+                    )
+                    .await;
+                    sent_session = true;
+                }
+                _ => {}
+            }
+        }
+        if !sent_session {
+            next(stage, "never saw session/new").await;
+        }
+    }
+    wait_agent_stopped_and_rested(stage).await;
+    assert_eq!(stage.programs.len(), 1);
+    assert_no_prompts_sent(&stage.programs[0].reads);
+    assert!(
+        !stage.programs[0]
+            .reads
+            .iter()
+            .any(|line| line.contains("session/set_config_option")),
+        "unoffered mode must not send set_config_option: {:?}",
+        stage.programs[0].reads
+    );
+    let tl = timeline(stage).await;
+    assert_single_not_started(
+        stage,
+        &tl,
+        "accept_edits",
+        "OpenCode did not switch to Accept edits: it offers no such mode",
+    );
+    assert_eq!(unread_texts(stage), vec!["try unoffered".to_string()]);
+}
+
+pub async fn acp_mode_picked_twice_during_start_still_fails_wider_start(stage: &mut Stage) {
+    start(stage).await;
+    tell(
+        stage,
+        json!({"do": "launch", "harness": "opencode", "reason": "start", "mode": "accept_edits"}),
+    )
+    .await;
+    tell(
+        stage,
+        json!({"do": "deliver", "harness": "opencode", "input": "in-1", "text": "b5 work"}),
+    )
+    .await;
+    while stage.running().is_none() {
+        next(stage, "opencode never started").await;
+    }
+    let opts = acp_config_options(
+        "build",
+        &[("build", "Build"), ("accept-edits", "Accept edits")],
+    );
+    let mut seen = 0;
+    let first_rpc = drive_acp_until_mode_rpc(stage, &mut seen, "oc-b5", opts).await;
+    assert_eq!(first_rpc["params"]["value"], "accept-edits");
+
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "opencode", "mode": "yolo"}),
+    )
+    .await;
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "opencode", "mode": "accept_edits"}),
+    )
+    .await;
+
+    say(
+        stage,
+        json!({
+            "jsonrpc": "2.0",
+            "id": first_rpc["id"],
+            "error": {"code": -32602, "message": "stale denied"}
+        }),
+    )
+    .await;
+
+    let second_rpc = loop {
+        let reads: Vec<String> = stage.running().unwrap().reads[seen..].to_vec();
+        seen += reads.len();
+        if let Some(msg) = reads
+            .iter()
+            .filter_map(|r| serde_json::from_str::<Value>(r).ok())
+            .find(|m| {
+                m["method"] == "session/set_config_option" && m["params"]["configId"] == "mode"
+            })
+        {
+            break msg;
+        }
+        next(stage, "never saw second startup mode RPC after cancel-back").await;
+    };
+    assert_eq!(second_rpc["params"]["value"], "accept-edits");
+
+    say(
+        stage,
+        json!({
+            "jsonrpc": "2.0",
+            "id": second_rpc["id"],
+            "error": {"code": -32602, "message": "still denied"}
+        }),
+    )
+    .await;
+    wait_agent_stopped_and_rested(stage).await;
+    assert_eq!(stage.programs.len(), 1);
+    assert_no_prompts_sent(&stage.programs[0].reads);
+    let tl = timeline(stage).await;
+    assert_single_not_started(
+        stage,
+        &tl,
+        "accept_edits",
+        "OpenCode did not switch to Accept edits: acp: error -32602: still denied",
+    );
+    assert_eq!(unread_texts(stage), vec!["b5 work".to_string()]);
+}
+
+pub async fn acp_beside_note_cannot_run_in_wider_mode(stage: &mut Stage) {
+    start(stage).await;
+    tell(
+        stage,
+        json!({"do": "launch", "harness": "opencode", "reason": "start", "mode": "accept_edits"}),
+    )
+    .await;
+    tell(
+        stage,
+        json!({"do": "deliver", "harness": "opencode", "input": "in-0", "text": "first turn"}),
+    )
+    .await;
+
+    let opts_ok = acp_config_options(
+        "accept-edits",
+        &[("build", "Build"), ("accept-edits", "Accept edits")],
+    );
+    drive_acp_immediate_answer(stage, 0, "oc-note", opts_ok, "first turn", true).await;
+    while rows_of(stage, "end") == 0 {
+        next(stage, "first turn never ended").await;
+    }
+    let mut seen = stage.running().unwrap().reads.len();
+    tell(
+        stage,
+        json!({"do": "deliver", "harness": "opencode", "input": "in-0b", "text": "second turn"}),
+    )
+    .await;
+    let prompt_id = loop {
+        let reads: Vec<String> = stage.running().unwrap().reads[seen..].to_vec();
+        seen += reads.len();
+        if let Some(msg) = reads
+            .iter()
+            .filter_map(|r| serde_json::from_str::<Value>(r).ok())
+            .find(|m| m["method"] == "session/prompt")
+        {
+            break msg["id"].clone();
+        }
+        next(stage, "second turn prompt never arrived").await;
+    };
+    say(
+        stage,
+        json!({
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+                "sessionId": "oc-note",
+                "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "messageId": format!("msg_{prompt_id}"),
+                    "content": {"type": "text", "text": "done 2"}
+                }
+            }
+        }),
+    )
+    .await;
+    say(
+        stage,
+        json!({"jsonrpc": "2.0", "id": prompt_id, "result": {"stopReason": "end_turn"}}),
+    )
+    .await;
+    while rows_of(stage, "end") < 2 {
+        next(stage, "second turn never ended").await;
+    }
+    let pos_before_exit = stage.position();
+    stage.exit(0, "").await;
+    while stage.running().is_some() || stage.position() <= pos_before_exit {
+        next(stage, "first agent never exited").await;
+    }
+    let pos = stage.position();
+    assert!(stage.rests(pos).await, "daemon died after first agent exit");
+
+    let opts_wider = acp_config_options(
+        "build",
+        &[("build", "Build"), ("accept-edits", "Accept edits")],
+    );
+    let note_a = stage.begin(json!({"do": "note", "place": "in-0"})).await;
+    drive_acp_startup_refusal(
+        stage,
+        1,
+        "oc-note",
+        opts_wider.clone(),
+        "accept-edits",
+        "denied for note",
+    )
+    .await;
+    let ans_a = stage
+        .answer_to(note_a, &json!("note B1a"))
+        .await
+        .expect("daemon died on note B1a");
+    assert!(
+        ans_a["err"].as_str().is_some_and(|e| {
+            e.contains(
+                "OpenCode did not switch to Accept edits: acp: error -32602: denied for note",
+            )
+        }),
+        "B1a note must fail with startup mode refusal: {ans_a}"
+    );
+    assert_eq!(stage.programs.len(), 2);
+
+    tell(
+        stage,
+        json!({"do": "deliver", "harness": "opencode", "input": "in-1", "text": "blocked"}),
+    )
+    .await;
+    drive_acp_startup_refusal(
+        stage,
+        2,
+        "oc-note",
+        opts_wider.clone(),
+        "accept-edits",
+        "denied for msg",
+    )
+    .await;
+
+    let note_b = stage.begin(json!({"do": "note", "place": "in-0"})).await;
+    drive_acp_startup_refusal(
+        stage,
+        3,
+        "oc-note",
+        opts_wider,
+        "accept-edits",
+        "denied after failure",
+    )
+    .await;
+    let ans_b = stage
+        .answer_to(note_b, &json!("note B1b"))
+        .await
+        .expect("daemon died on note B1b");
+    assert!(
+        ans_b["err"].as_str().is_some_and(|e| {
+            e.contains(
+                "OpenCode did not switch to Accept edits: acp: error -32602: denied after failure",
+            )
+        }),
+        "B1b note must fail with startup mode refusal: {ans_b}"
+    );
+    assert_eq!(stage.programs.len(), 4);
+}
+
+pub async fn acp_agy_unknown_default_mode_starts_immediately(stage: &mut Stage) {
+    start(stage).await;
+    tell(
+        stage,
+        json!({"do": "launch", "harness": "agy", "reason": "start", "mode": "accept_edits"}),
+    )
+    .await;
+    tell(
+        stage,
+        json!({"do": "deliver", "harness": "agy", "input": "in-1", "text": "hello agy"}),
+    )
+    .await;
+    let opts = acp_config_options(
+        "default",
+        &[("default", "Default"), ("accept-edits", "Accept edits")],
+    );
+    drive_acp_immediate_answer(stage, 0, "agy-1", opts, "hello agy", false).await;
+    while rows_of(stage, "end") == 0 {
+        next(stage, "agy turn never ended").await;
+    }
+    let tl = timeline(stage).await;
+    assert!(tl["state"]["pick_failure"].is_null(), "{tl}");
+    assert_eq!(
+        stage.newest("end")["outcome"],
+        "answered",
+        "{}",
+        stage.newest("end")
+    );
+    assert!(unread_texts(stage).is_empty());
+}
+
+pub async fn acp_opencode_without_mode_option_starts_immediately(stage: &mut Stage) {
+    start(stage).await;
+    tell(
+        stage,
+        json!({"do": "launch", "harness": "opencode", "reason": "start", "mode": "accept_edits"}),
+    )
+    .await;
+    tell(
+        stage,
+        json!({"do": "deliver", "harness": "opencode", "input": "in-1", "text": "hello no mode"}),
+    )
+    .await;
+    let opts = acp_config_options("", &[]);
+    drive_acp_immediate_answer(stage, 0, "oc-nomode", opts, "hello no mode", true).await;
+    while rows_of(stage, "end") == 0 {
+        next(stage, "opencode turn never ended").await;
+    }
+    let tl = timeline(stage).await;
+    assert!(tl["state"]["pick_failure"].is_null(), "{tl}");
+    assert_eq!(
+        stage.newest("end")["outcome"],
+        "answered",
+        "{}",
+        stage.newest("end")
+    );
+    assert!(unread_texts(stage).is_empty());
+}
+
+pub async fn acp_codex_narrower_mode_under_auto_starts_immediately(stage: &mut Stage) {
+    start(stage).await;
+    tell(
+        stage,
+        json!({"do": "launch", "harness": "codex", "reason": "start", "mode": "auto"}),
+    )
+    .await;
+    tell(
+        stage,
+        json!({"do": "deliver", "harness": "codex", "input": "in-1", "text": "hello narrow"}),
+    )
+    .await;
+    let opts = acp_config_options(
+        "workspace-write",
+        &[("workspace-write", "Workspace write"), ("agent", "Agent")],
+    );
+    drive_acp_immediate_answer(stage, 0, "cx-narrow", opts, "hello narrow", false).await;
+    while rows_of(stage, "end") == 0 {
+        next(stage, "codex turn never ended").await;
+    }
+    let tl = timeline(stage).await;
+    assert!(tl["state"]["pick_failure"].is_null(), "{tl}");
+    assert_eq!(
+        stage.newest("end")["outcome"],
+        "answered",
+        "{}",
+        stage.newest("end")
+    );
+    assert!(unread_texts(stage).is_empty());
+}
+
+pub async fn claude_closed_pick_wider_refusal_keeps_open_turn_and_steer(stage: &mut Stage) {
+    let mut seen = 0;
+    await_claude_ready(stage, &mut seen, "claude-opus-5-6").await;
+
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "claude", "mode": "auto"}),
+    )
+    .await;
+    let (s1_id, s1_req) = await_control(stage, &mut seen, "set_permission_mode").await;
+    assert_eq!(s1_req["mode"], "acceptEdits");
+    say(stage, control_response_ok(&s1_id)).await;
+    let (s2_id, s2_req) = await_control(stage, &mut seen, "set_permission_mode").await;
+    assert_eq!(s2_req["mode"], "auto");
+    say_step(stage, control_response_ok(&s2_id)).await;
+
+    let prog = stage.running().expect("claude exited early");
+    prog.says.write_all(b"{\"exit\":0}\n").await.unwrap();
+    while stage.running().is_some() {
+        next(stage, "claude never exited").await;
+    }
+    let pos = stage.position();
+    assert!(stage.rests(pos).await, "daemon died after claude exited");
+
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "claude", "mode": "yolo"}),
+    )
+    .await;
+    stage
+        .tell(json!({"do": "deliver", "harness": "claude", "input": "in-1", "text": "open turn"}))
+        .await;
+    while stage.running().is_none() {
+        next(stage, "claude never restarted").await;
+    }
+    let mut seen = 0;
+    let (init_id, _) = await_control(stage, &mut seen, "initialize").await;
+
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "claude", "mode": "accept_edits"}),
+    )
+    .await;
+    say(
+        stage,
+        json!({
+            "type": "control_response",
+            "response": {
+                "subtype": "success",
+                "request_id": init_id,
+                "response": {
+                    "claude_code_version": "2.1.356",
+                    "mcp_servers_applied": true,
+                    "commands": [],
+                    "models": [
+                        {"value": "opus", "displayName": "Opus", "resolvedModel": "claude-opus-5-6"}
+                    ],
+                    "capabilities": []
+                }
+            }
+        }),
+    )
+    .await;
+    let (ae_id, ae_req) = await_control(stage, &mut seen, "set_permission_mode").await;
+    assert_eq!(ae_req["mode"], "acceptEdits");
+    say(stage, control_response_err(&ae_id, "accept_edits denied")).await;
+
+    let (restore_s1_id, restore_s1_req) =
+        await_control(stage, &mut seen, "set_permission_mode").await;
+    assert_eq!(restore_s1_req["mode"], "acceptEdits");
+
+    loop {
+        let reads = &stage.running().unwrap().reads;
+        if reads.iter().any(|line| line.contains("open turn")) {
+            break;
+        }
+        next(stage, "claude never read open turn").await;
+    }
+    say(stage, claude_state("running")).await;
+    tell(
+        stage,
+        json!({
+            "do": "deliver",
+            "harness": "claude",
+            "input": "in-steer",
+            "turn": "steer",
+            "text": "keep steering"
+        }),
+    )
+    .await;
+    loop {
+        let reads = &stage.running().unwrap().reads;
+        if reads.iter().any(|line| line.contains("keep steering")) {
+            break;
+        }
+        next(stage, "claude never read steer").await;
+    }
+
+    let after_restore = stage.running().unwrap().reads.len();
+    say_step(
+        stage,
+        control_response_err(&restore_s1_id, "restore step 1 denied"),
+    )
+    .await;
+
+    assert!(
+        stage.running().is_some(),
+        "B4: running Claude must not be ended on closed-pick restore refusal"
+    );
+    let retries = stage.running().unwrap().reads[after_restore..]
+        .iter()
+        .filter(|line| line.contains("set_permission_mode"))
+        .count();
+    assert_eq!(retries, 0, "must not retry after closed-pick refusal");
+    let tl = timeline(stage).await;
+    assert_eq!(
+        tl["state"]["permission"]["mode"], "yolo",
+        "B4: chat must show last confirmed mode (yolo): {tl}"
+    );
+    assert_eq!(
+        tl["state"]["pick_failure"]["kind"], "mode_failed",
+        "B4: chat must show mode_failed: {tl}"
+    );
+    assert!(
+        unread_texts(stage).is_empty(),
+        "B4: closed-pick refusal during open turn must hold and return nothing: {:?}",
+        unread_texts(stage)
+    );
+
+    say(stage, claude_assistant("claude-opus-5-6", "m-b4", "ok")).await;
+    say_step(stage, claude_ok_result("ok")).await;
+    tell(
+        stage,
+        json!({"do": "deliver", "harness": "claude", "input": "in-after", "text": "next turn"}),
+    )
+    .await;
+    loop {
+        let reads = &stage.running().unwrap().reads;
+        if reads.iter().any(|line| line.contains("next turn")) {
+            break;
+        }
+        next(stage, "B4: follow-up message must not be held").await;
+    }
+}
+
+pub async fn acp_idle_narrower_pick_fails_wider_start_and_stays_narrower(stage: &mut Stage) {
+    start(stage).await;
+    tell(
+        stage,
+        json!({"do": "launch", "harness": "opencode", "reason": "start", "mode": "yolo"}),
+    )
+    .await;
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "opencode", "mode": "accept_edits"}),
+    )
+    .await;
+    tell(
+        stage,
+        json!({"do": "deliver", "harness": "opencode", "input": "in-1", "text": "delete temp files"}),
+    )
+    .await;
+
+    while stage.running().is_none() {
+        next(stage, "opencode never started").await;
+    }
+    let opts = acp_config_options("build", &[("build", "Build")]);
+    let mut seen = 0;
+    let mut sent_session = false;
+    while !sent_session {
+        let reads: Vec<String> = stage.running().unwrap().reads[seen..].to_vec();
+        seen += reads.len();
+        for raw in reads {
+            let Ok(msg) = serde_json::from_str::<Value>(&raw) else {
+                continue;
+            };
+            let Some(method) = msg["method"].as_str() else {
+                continue;
+            };
+            let id = msg["id"].clone();
+            match method {
+                "initialize" => {
+                    say(
+                        stage,
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": {
+                                "protocolVersion": 1,
+                                "agentCapabilities": {"loadSession": true},
+                                "agentInfo": {"name": "opencode", "version": "1"}
+                            }
+                        }),
+                    )
+                    .await;
+                }
+                "session/new" => {
+                    say(
+                        stage,
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": {"sessionId": "oc-r1a", "configOptions": opts}
+                        }),
+                    )
+                    .await;
+                    sent_session = true;
+                }
+                _ => {}
+            }
+        }
+        if !sent_session {
+            next(stage, "never saw session/new").await;
+        }
+    }
+    wait_agent_stopped_and_rested(stage).await;
+    assert_eq!(stage.programs.len(), 1);
+    assert_no_prompts_sent(&stage.programs[0].reads);
+    let tl = timeline(stage).await;
+    assert_single_not_started(
+        stage,
+        &tl,
+        "accept_edits",
+        "OpenCode did not switch to Accept edits: it offers no such mode",
+    );
+    assert!(
+        tl["rows"].as_array().unwrap().iter().any(|row| {
+            row["_tag"] == "notice"
+                && row["event"] == "info"
+                && row["text"]
+                    .as_str()
+                    .is_some_and(|t| t.contains("switched from YOLO to Accept edits"))
+        }),
+        "switch notice must remain visible when keeping Accept edits: {tl}"
+    );
+    assert_eq!(unread_texts(stage), vec!["delete temp files".to_string()]);
+
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "opencode", "mode": "yolo"}),
+    )
+    .await;
+    tell(
+        stage,
+        json!({"do": "deliver", "harness": "opencode", "input": "in-2", "text": "run in yolo"}),
+    )
+    .await;
+    let ends_before = rows_of(stage, "end");
+    drive_acp_immediate_answer(stage, 1, "oc-r1a-2", opts, "run in yolo", true).await;
+    while rows_of(stage, "end") <= ends_before {
+        next(stage, "yolo recovery turn never ended").await;
+    }
+    let tl = timeline(stage).await;
+    assert_eq!(tl["state"]["permission"]["mode"], "yolo", "{tl}");
+    assert_eq!(
+        stage.newest("end")["outcome"],
+        "answered",
+        "{}",
+        stage.newest("end")
+    );
+}
+
+pub async fn acp_codex_idle_narrower_pick_fails_wider_start_and_stays_narrower(stage: &mut Stage) {
+    start(stage).await;
+    tell(
+        stage,
+        json!({"do": "launch", "harness": "codex", "reason": "start", "mode": "auto"}),
+    )
+    .await;
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "codex", "mode": "accept_edits"}),
+    )
+    .await;
+    tell(
+        stage,
+        json!({"do": "deliver", "harness": "codex", "input": "in-1", "text": "edit main.rs"}),
+    )
+    .await;
+
+    let opts = acp_config_options(
+        "agent",
+        &[("workspace-write", "Workspace write"), ("agent", "Agent")],
+    );
+    drive_acp_startup_refusal(
+        stage,
+        0,
+        "cx-r1c",
+        opts.clone(),
+        "workspace-write",
+        "sandbox denied",
+    )
+    .await;
+    assert_eq!(stage.programs.len(), 1);
+    let tl = timeline(stage).await;
+    assert_single_not_started(
+        stage,
+        &tl,
+        "accept_edits",
+        "Codex did not switch to Accept edits: acp: error -32602: sandbox denied",
+    );
+    assert_eq!(unread_texts(stage), vec!["edit main.rs".to_string()]);
+
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "codex", "mode": "auto"}),
+    )
+    .await;
+    tell(
+        stage,
+        json!({"do": "deliver", "harness": "codex", "input": "in-2", "text": "ok auto"}),
+    )
+    .await;
+    let ends_before = rows_of(stage, "end");
+    drive_acp_immediate_answer(stage, 1, "cx-r1c-2", opts, "ok auto", true).await;
+    while rows_of(stage, "end") <= ends_before {
+        next(stage, "codex auto recovery turn never ended").await;
+    }
+    let tl = timeline(stage).await;
+    assert_eq!(tl["state"]["permission"]["mode"], "auto", "{tl}");
+    assert_eq!(
+        stage.newest("end")["outcome"],
+        "answered",
+        "{}",
+        stage.newest("end")
+    );
+}
+
+pub async fn acp_mid_start_narrower_pick_fails_wider_start_and_stays_narrower(stage: &mut Stage) {
+    start(stage).await;
+    tell(
+        stage,
+        json!({"do": "launch", "harness": "opencode", "reason": "start", "mode": "yolo"}),
+    )
+    .await;
+    tell(
+        stage,
+        json!({"do": "deliver", "harness": "opencode", "input": "in-1", "text": "run ls"}),
+    )
+    .await;
+    while stage.running().is_none() {
+        next(stage, "opencode never started").await;
+    }
+
+    let opts = acp_config_options("build", &[("build", "Build")]);
+    let mut seen = 0;
+    let session_new_id = loop {
+        let reads: Vec<String> = stage.running().unwrap().reads[seen..].to_vec();
+        seen += reads.len();
+        let mut found = None;
+        for raw in reads {
+            let Ok(msg) = serde_json::from_str::<Value>(&raw) else {
+                continue;
+            };
+            let Some(method) = msg["method"].as_str() else {
+                continue;
+            };
+            let id = msg["id"].clone();
+            match method {
+                "initialize" => {
+                    say(
+                        stage,
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": {
+                                "protocolVersion": 1,
+                                "agentCapabilities": {"loadSession": true},
+                                "agentInfo": {"name": "opencode", "version": "1"}
+                            }
+                        }),
+                    )
+                    .await;
+                }
+                "session/new" => {
+                    found = Some(id);
+                }
+                _ => {}
+            }
+        }
+        if let Some(id) = found {
+            break id;
+        }
+        next(stage, "never saw session/new").await;
+    };
+
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "opencode", "mode": "accept_edits"}),
+    )
+    .await;
+    say(
+        stage,
+        json!({
+            "jsonrpc": "2.0",
+            "id": session_new_id,
+            "result": {"sessionId": "oc-r1d", "configOptions": opts}
+        }),
+    )
+    .await;
+
+    wait_agent_stopped_and_rested(stage).await;
+    assert_eq!(stage.programs.len(), 1);
+    assert_no_prompts_sent(&stage.programs[0].reads);
+    let tl = timeline(stage).await;
+    assert_single_not_started(
+        stage,
+        &tl,
+        "accept_edits",
+        "OpenCode did not switch to Accept edits: it offers no such mode",
+    );
+    assert_eq!(unread_texts(stage), vec!["run ls".to_string()]);
+}
+
+pub async fn acp_codex_open_pick_to_yolo_fails_when_agent_starts_in_auto(stage: &mut Stage) {
+    start(stage).await;
+    tell(
+        stage,
+        json!({"do": "launch", "harness": "codex", "reason": "start", "mode": "accept_edits"}),
+    )
+    .await;
+    tell(
+        stage,
+        json!({"do": "deliver", "harness": "codex", "input": "in-1", "text": "codex work"}),
+    )
+    .await;
+    while stage.running().is_none() {
+        next(stage, "codex never started").await;
+    }
+
+    let opts = acp_config_options(
+        "agent",
+        &[("workspace-write", "Workspace write"), ("agent", "Agent")],
+    );
+    let mut seen = 0;
+    let session_new_id = loop {
+        let reads: Vec<String> = stage.running().unwrap().reads[seen..].to_vec();
+        seen += reads.len();
+        let mut found = None;
+        for raw in reads {
+            let Ok(msg) = serde_json::from_str::<Value>(&raw) else {
+                continue;
+            };
+            let Some(method) = msg["method"].as_str() else {
+                continue;
+            };
+            let id = msg["id"].clone();
+            match method {
+                "initialize" => {
+                    say(
+                        stage,
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": {
+                                "protocolVersion": 1,
+                                "agentCapabilities": {"loadSession": true},
+                                "agentInfo": {"name": "codex", "version": "1"}
+                            }
+                        }),
+                    )
+                    .await;
+                }
+                "session/new" => {
+                    found = Some(id);
+                }
+                _ => {}
+            }
+        }
+        if let Some(id) = found {
+            break id;
+        }
+        next(stage, "never saw codex session/new").await;
+    };
+
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "codex", "mode": "auto"}),
+    )
+    .await;
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "codex", "mode": "yolo"}),
+    )
+    .await;
+    say(
+        stage,
+        json!({
+            "jsonrpc": "2.0",
+            "id": session_new_id,
+            "result": {"sessionId": "cx-p3", "configOptions": opts}
+        }),
+    )
+    .await;
+
+    let mode_rpc = loop {
+        let reads: Vec<String> = stage.running().unwrap().reads[seen..].to_vec();
+        seen += reads.len();
+        if let Some(msg) = reads
+            .iter()
+            .filter_map(|r| serde_json::from_str::<Value>(r).ok())
+            .find(|m| {
+                m["method"] == "session/set_config_option" && m["params"]["configId"] == "mode"
+            })
+        {
+            break msg;
+        }
+        next(stage, "never saw codex workspace-write RPC").await;
+    };
+    assert_eq!(mode_rpc["params"]["value"], "workspace-write", "{mode_rpc}");
+    say(
+        stage,
+        json!({
+            "jsonrpc": "2.0",
+            "id": mode_rpc["id"],
+            "error": {"code": -32602, "message": "sandbox denied"}
+        }),
+    )
+    .await;
+
+    wait_agent_stopped_and_rested(stage).await;
+    assert_eq!(stage.programs.len(), 1);
+    assert_no_prompts_sent(&stage.programs[0].reads);
+    let tl = timeline(stage).await;
+    assert_single_not_started(
+        stage,
+        &tl,
+        "yolo",
+        "Codex did not switch to YOLO: acp: error -32602: sandbox denied",
+    );
+    assert_eq!(unread_texts(stage), vec!["codex work".to_string()]);
+}

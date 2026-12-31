@@ -93,6 +93,8 @@ struct AgentState {
     session_capabilities: SessionCapabilities,
     #[serde(skip_serializing_if = "is_default")]
     steering: bool,
+    #[serde(skip_serializing_if = "is_default")]
+    awaiting_start_mode: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     launched: Option<Launched>,
 }
@@ -325,6 +327,7 @@ impl Handler {
             fx.pump(&ctx).await?;
             fx.ask_beside().await?;
             let idle = fx.is_set_up()
+                && !fx.h.caps.awaiting_start_mode
                 && !fx.answers_beside()
                 && !fx.h.turn.open
                 && fx.stored.is_empty()
@@ -537,6 +540,8 @@ pub(super) struct Fx<'a> {
     pub(super) session: String,
     config: Config,
     exited: bool,
+    last_end: i64,
+    last_at: i64,
     /// The end of the run that ended last in this step.
     pub(super) ended: String,
     notes: usize,
@@ -554,6 +559,8 @@ impl<'a> Fx<'a> {
             session: st.head.agent_session.clone(),
             config: Config::of(&st.head.agent_config),
             exited: false,
+            last_end: st.head.journal.offset,
+            last_at: 0,
             ended: String::new(),
             notes: 0,
             failed: None,
@@ -709,6 +716,8 @@ impl<'a> Fx<'a> {
     }
 
     async fn take(&mut self, got: Received) -> Result<(), Error> {
+        self.last_end = got.end;
+        self.last_at = got.at;
         if let Some(exit) = got.exited().cloned() {
             self.exit(&got, exit).await;
             return Ok(());
@@ -743,7 +752,8 @@ impl<'a> Fx<'a> {
             self.end_run(got, end);
         } else {
             self.close_compaction();
-            let started = self.st.head.applied.agent == self.h.agent;
+            let started =
+                self.st.head.applied.agent == self.h.agent && !self.h.caps.awaiting_start_mode;
             let leaves = self.st.ending() || self.st.switching();
             if !leaves && !started && !self.stored.is_empty() {
                 let name = &self.h.chat.harness().def().harness.display_name;
@@ -784,6 +794,7 @@ impl<'a> Fx<'a> {
                     mcp_capabilities: can.mcp_capabilities,
                     session_capabilities: can.session_capabilities,
                     steering: said.meta.steering.supported,
+                    awaiting_start_mode: false,
                     launched: self.h.caps.launched.take(),
                 };
                 self.h.caps_journal.clone_from(&self.st.head.journal.host);
@@ -813,7 +824,7 @@ impl<'a> Fx<'a> {
             }
             METHOD_SESSION_RESUME | METHOD_SESSION_LOAD => self.reopened(got, message, wait).await,
             METHOD_SET_CONFIG_OPTION => {
-                self.config_set(got.at, message, &wait);
+                self.config_set(got, message, &wait);
                 Ok(())
             }
             METHOD_SESSION_PROMPT => {
@@ -870,13 +881,69 @@ impl<'a> Fx<'a> {
         self.start_over(got.at).await
     }
 
-    fn config_set(&mut self, at: i64, message: &Message, wait: &Wait) {
+    fn set_awaiting_start_mode(&mut self, awaiting: bool) {
+        if self.h.caps.awaiting_start_mode == awaiting {
+            return;
+        }
+        self.h.caps.awaiting_start_mode = awaiting;
+        if let Ok(state) = golang::json(&self.h.caps) {
+            self.st.set_state(state.into_bytes());
+        }
+    }
+
+    fn mode_after_refusal(&self) -> &'static str {
+        let def = self.h.chat.harness().def();
+        if self.st.head.mode_pick.open && !self.st.head.mode_pick.before.is_empty() {
+            def.permission_mode(&self.st.head.mode_pick.before)
+        } else {
+            self.st.permission_mode()
+        }
+    }
+
+    fn wider_at_start(&self, agent_mode: &str) -> Option<&'static str> {
+        let def = self.h.chat.harness().def();
+        def.wider_permission_mode(agent_mode, self.st.permission_mode())
+            .or_else(|| def.wider_permission_mode(agent_mode, self.mode_after_refusal()))
+    }
+
+    fn fail_mode_start(&mut self, got: Option<&Received>, reason: &str, pick_gen: i64) {
+        let got = match got {
+            Some(got) => got.clone(),
+            None => Received {
+                end: self.last_end,
+                at: self.last_at,
+                what: Got::Line {
+                    text: Vec::new(),
+                    unterminated: false,
+                },
+            },
+        };
+        let text = self.st.permission_mode_refusal_text(reason);
+        self.st.close_mode_pick(pick_gen);
+        self.set_awaiting_start_mode(false);
+        self.leave_unasked(text.clone());
+        self.fail_start(&got, Failure::new(FailureKind::NotStarted, text.clone()));
+        self.h
+            .chat
+            .logf(&format!("the agent did not switch mode at start: {text}"));
+        self.st.stop();
+    }
+
+    fn config_set(&mut self, got: &Received, message: &Message, wait: &Wait) {
         match message.decode_result::<SetConfigOptionResult>() {
             Ok(set) => {
                 self.set_config(set.config_options);
                 self.apply_config_model();
                 if let Some((pick_gen, chat_mode, target)) = parse_acp_mode_input(&wait.input) {
                     let confirmed = self.config.current(CATEGORY_MODE);
+                    if self.h.caps.awaiting_start_mode
+                        && pick_gen == self.st.head.mode_pick.generation
+                        && confirmed != target
+                        && self.wider_at_start(&confirmed).is_some()
+                    {
+                        self.fail_mode_start(Some(got), "it stayed in its current mode", pick_gen);
+                        return;
+                    }
                     let final_step = pick_gen == self.st.head.mode_pick.generation
                         && target == self.st.desired_agent_mode();
                     let confirmed_chat = match confirmed == target {
@@ -889,12 +956,28 @@ impl<'a> Fx<'a> {
                         confirmed_chat,
                         final_step,
                     );
+                    if self.h.caps.awaiting_start_mode
+                        && pick_gen == self.st.head.mode_pick.generation
+                        && self.wider_at_start(&confirmed).is_none()
+                    {
+                        self.set_awaiting_start_mode(false);
+                    }
                 }
             }
             Err(err) if let Some((pick_gen, _, target)) = parse_acp_mode_input(&wait.input) => {
+                if self.h.caps.awaiting_start_mode {
+                    if self.st.head.mode_pick.generation != pick_gen {
+                        return;
+                    }
+                    if self.wider_at_start(&self.st.applied.agent_mode).is_some() {
+                        self.fail_mode_start(Some(got), &err.to_string(), pick_gen);
+                        return;
+                    }
+                    self.set_awaiting_start_mode(false);
+                }
                 let id = format!("{}/{}", self.h.agent, wait.rpc);
                 self.st
-                    .permission_mode_refused(&id, at, &err.to_string(), pick_gen, target);
+                    .permission_mode_refused(&id, got.at, &err.to_string(), pick_gen, target);
             }
             Err(err) => {
                 let Some(pick_gen) = wait
@@ -906,7 +989,7 @@ impl<'a> Fx<'a> {
                 };
                 let now = self.model();
                 let text = format!("could not switch the model: {err}");
-                let notice = self.model_notice(at, now.clone(), text);
+                let notice = self.model_notice(got.at, now.clone(), text);
                 self.settle_model(
                     &now.id,
                     &now.effort,
@@ -1352,15 +1435,23 @@ impl<'a> Fx<'a> {
             return Ok(());
         }
         let Some(mode) = self.st.pending_permission_mode() else {
+            self.set_awaiting_start_mode(false);
             return Ok(());
         };
         let pick_gen = self.st.head.mode_pick.generation;
         let chat_mode = self.st.permission_mode();
         let option = self.config.option(CATEGORY_MODE);
         let Some(option) = option.filter(|_| self.config.offers(CATEGORY_MODE, mode)) else {
+            let reason = "it offers no such mode";
+            if self.h.caps.awaiting_start_mode
+                && self.wider_at_start(&self.st.applied.agent_mode).is_some()
+            {
+                self.fail_mode_start(None, reason, pick_gen);
+                return Ok(());
+            }
+            self.set_awaiting_start_mode(false);
             let id = format!("{}/{}", self.h.agent, self.st.head.position);
             let now = self.h.chat.now();
-            let reason = "it offers no such mode";
             self.st
                 .permission_mode_refused(&id, now, reason, pick_gen, mode);
             return Ok(());
@@ -1457,6 +1548,9 @@ impl<'a> Fx<'a> {
             applied.instructions_loaded = with.instructions_version;
         }
         self.st.set_applied(applied);
+        let awaiting = self.st.desired_agent_mode() != self.st.applied.agent_mode
+            && self.wider_at_start(&self.st.applied.agent_mode).is_some();
+        self.set_awaiting_start_mode(awaiting);
         if self.st.desired.model.is_unknown() && !now.id.is_empty() {
             let effort = match self.supports_effort() {
                 true => or(&self.st.desired.effort, &now.effort).to_string(),

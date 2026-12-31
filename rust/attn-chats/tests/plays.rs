@@ -1494,6 +1494,101 @@ async fn late_press_claude_closed_pick_restore_step1_confirm_races_new_pick() {
     stage.end().await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn late_press_acp_opencode_wider_mode_refusal_fails_start_and_recovers_on_yolo() {
+    let mut stage = Stage::new("opencode", None);
+    play::late_press::acp_opencode_wider_mode_refusal_fails_start_and_recovers_on_yolo(&mut stage)
+        .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn late_press_acp_codex_wider_mode_refusal_fails_start_and_recovers_on_auto() {
+    let mut stage = Stage::new("codex", None);
+    play::late_press::acp_codex_wider_mode_refusal_fails_start_and_recovers_on_auto(&mut stage)
+        .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn late_press_acp_opencode_unoffered_mode_at_start_fails_start() {
+    let mut stage = Stage::new("opencode", None);
+    play::late_press::acp_opencode_unoffered_mode_at_start_fails_start(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn late_press_acp_mode_picked_twice_during_start_still_fails_wider_start() {
+    let mut stage = Stage::new("opencode", None);
+    play::late_press::acp_mode_picked_twice_during_start_still_fails_wider_start(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn late_press_acp_beside_note_cannot_run_in_wider_mode() {
+    let mut stage = Stage::new("opencode", None);
+    play::late_press::acp_beside_note_cannot_run_in_wider_mode(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn late_press_acp_agy_unknown_default_mode_starts_immediately() {
+    let mut stage = Stage::new("agy", None);
+    play::late_press::acp_agy_unknown_default_mode_starts_immediately(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn late_press_acp_opencode_without_mode_option_starts_immediately() {
+    let mut stage = Stage::new("opencode", None);
+    play::late_press::acp_opencode_without_mode_option_starts_immediately(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn late_press_acp_codex_narrower_mode_under_auto_starts_immediately() {
+    let mut stage = Stage::new("codex", None);
+    play::late_press::acp_codex_narrower_mode_under_auto_starts_immediately(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn late_press_claude_closed_pick_wider_refusal_keeps_open_turn_and_steer() {
+    let mut stage = Stage::new("claude", None);
+    play::late_press::claude_closed_pick_wider_refusal_keeps_open_turn_and_steer(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn late_press_acp_idle_narrower_pick_fails_wider_start_and_stays_narrower() {
+    let mut stage = Stage::new("opencode", None);
+    play::late_press::acp_idle_narrower_pick_fails_wider_start_and_stays_narrower(&mut stage).await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn late_press_acp_codex_idle_narrower_pick_fails_wider_start_and_stays_narrower() {
+    let mut stage = Stage::new("codex", None);
+    play::late_press::acp_codex_idle_narrower_pick_fails_wider_start_and_stays_narrower(&mut stage)
+        .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn late_press_acp_mid_start_narrower_pick_fails_wider_start_and_stays_narrower() {
+    let mut stage = Stage::new("opencode", None);
+    play::late_press::acp_mid_start_narrower_pick_fails_wider_start_and_stays_narrower(&mut stage)
+        .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn late_press_acp_codex_open_pick_to_yolo_fails_when_agent_starts_in_auto() {
+    let mut stage = Stage::new("codex", None);
+    play::late_press::acp_codex_open_pick_to_yolo_fails_when_agent_starts_in_auto(&mut stage).await;
+    stage.end().await;
+}
+
 /// With ATTN_HARNESS_TABLE_WRITE set, it writes the table instead of comparing.
 #[tokio::test]
 async fn the_guide_shows_what_each_harness_can_do() {

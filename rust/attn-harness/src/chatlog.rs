@@ -265,6 +265,7 @@ pub enum PickChange {
     },
     RefuseMode {
         pick_gen: i64,
+        actual: Option<ChatPermissionMode>,
         reason: String,
         text: String,
         at: i64,
