@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: home move wrap-up still reads snapshot, so it can miss a finished run and wait for the next turn",
+  "at": "2026-12-31T04:35:39.727Z",
+  "detail": "Commit c394f990c4 (Unify RuntimeRecord and RuntimeCore, s-5d93dw). P1, checked at 9390e40a96.\n\nWhere: rust/attnd/home/src/home_move_wrap_up.rs:52-61 and 271-289, against rust/attn-harness/src/runtime.rs:458-476.\n\nTrigger: during wrap_up_for_move, a tracked running automation session finishes its turn while a bus hold or a pending conversation delays delivery, and it starts a new turn before the subscriber handles the first change.\n\nEffect: StateChanged still decodes \"snapshot\", which is always absent now, so the subscriber reads only the live state, misses the completion, and the home move waits on the whole new turn.\n\nA fix needs: use carried_core(&event), falling back to session_automation_works when it is None, and add a test that wrap_up_for_move sees a carried non-working state.\n"
+}
