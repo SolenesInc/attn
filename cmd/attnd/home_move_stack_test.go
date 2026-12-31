@@ -779,30 +779,6 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 			}
 		}
 	})
-	t.Run("brout's document and secrets move to the new home, and the old home keeps them only where a rollback restores them", func(t *testing.T) {
-		key := setting.BroutSecrets.Key
-		requireStdout(t, outpost.Attn("settings", "get", key), "set")
-		requireStdout(t, home.Attn("settings", "get", key), "set")
-		shown := outpost.Attn("brout", "show")
-		if shown.Code != 0 || !strings.Contains(shown.Stdout, "typesafe/jev-latest") || !strings.Contains(shown.Stdout, fmt.Sprintf("base_url = %q", typesafe.URL)) || !strings.Contains(shown.Stdout, "api_key = true") {
-			t.Fatalf("attn brout show at the new home: %+v", shown)
-		}
-		if fromOld := home.Attn("brout", "show"); fromOld.Stdout != shown.Stdout {
-			t.Errorf("attn brout show at the old home printed\n%s\nwant the new home's\n%s", fromOld.Stdout, shown.Stdout)
-		}
-		if stored := storedSecrets(t, outpost); stored[key] != typeSafeSecrets(movedKey) {
-			t.Errorf("the new home's database holds the secrets %v", stored)
-		}
-		if held := filesHolding(t, outpost.Dir, movedKey); len(held) == 0 || !onlyTheDatabase(held) {
-			t.Fatalf("the new home holds the key in %v, want only its database", held)
-		}
-		rollback := filepath.Join("home-move", protocol.Deref(move.ID), "pre-move") + string(filepath.Separator)
-		for _, file := range filesHolding(t, home.Dir, movedKey) {
-			if !strings.HasPrefix(file, rollback) && !strings.HasPrefix(file, "backups"+string(filepath.Separator)) {
-				t.Errorf("the old home holds the key in %s, outside the database a rollback restores and its backups", file)
-			}
-		}
-	})
 	t.Run("the new home serves brout's API with the moved key, and the old home forwards to it", func(t *testing.T) {
 		if status := askBrout(t, awaitBroutServing(t, newHome)); status != http.StatusOK {
 			t.Fatalf("the new home's endpoint answered %d", status)
@@ -857,6 +833,32 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 			}
 			if got := notebookDirs(t, s); !slices.Equal(got, notebooks[s]) {
 				t.Errorf("Notebook folders of %s: %v, were %v", s.Dir, got, notebooks[s])
+			}
+		}
+	})
+	t.Run("brout's document and secrets move to the new home, and the old home keeps them only where a rollback restores them", func(t *testing.T) {
+		key := setting.BroutSecrets.Key
+		requireStdout(t, outpost.Attn("settings", "get", key), "set")
+		requireStdout(t, home.Attn("settings", "get", key), "set")
+		shown := outpost.Attn("brout", "show")
+		if shown.Code != 0 || !strings.Contains(shown.Stdout, "typesafe/jev-latest") || !strings.Contains(shown.Stdout, fmt.Sprintf("base_url = %q", typesafe.URL)) || !strings.Contains(shown.Stdout, "api_key = true") {
+			t.Fatalf("attn brout show at the new home: %+v", shown)
+		}
+		if fromOld := home.Attn("brout", "show"); fromOld.Stdout != shown.Stdout {
+			t.Errorf("attn brout show at the old home printed\n%s\nwant the new home's\n%s", fromOld.Stdout, shown.Stdout)
+		}
+		if stored := storedSecrets(t, outpost); stored[key] != typeSafeSecrets(movedKey) {
+			t.Errorf("the new home's database holds the secrets %v", stored)
+		}
+		home.Stop()
+		outpost.Stop()
+		if held := filesHolding(t, outpost.Dir, movedKey); len(held) == 0 || !onlyTheDatabase(held) {
+			t.Fatalf("the new home holds the key in %v, want only its database", held)
+		}
+		rollback := filepath.Join("home-move", protocol.Deref(move.ID), "pre-move") + string(filepath.Separator)
+		for _, file := range filesHolding(t, home.Dir, movedKey) {
+			if !strings.HasPrefix(file, rollback) && !strings.HasPrefix(file, "backups"+string(filepath.Separator)) {
+				t.Errorf("the old home holds the key in %s, outside the database a rollback restores and its backups", file)
 			}
 		}
 	})
