@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Closing a new Board text box leaves a phantom item that can swallow typed text and keep an empty page from being removed",
+  "at": "2026-12-31T04:55:00.332Z",
+  "detail": "Commit 55dd99da90 (Give the Board pages to add and turn, s-qat30g). P1, checked at 9390e40a96.\n\nTrigger: on a Board page press t, click the canvas, then Escape or commit. close_text() clears mine[NEW_TEXT] and calls sync() but does not set freed[NEW_TEXT] = true (send() does, near line 1090), so \"new text\" stays in items and order.\n\nEffect: an invisible hittable item remains. Editing it saves an item with no type, x or y (\"Cannot draw: text-N has no type that the board knows\") and the typed text disappears. An empty added page shows no \"Remove this empty page\", and the item counts for selection and fit.\n\nA fix needs: set freed[NEW_TEXT] = true where close_text() clears mine[NEW_TEXT], and a regression test that cancels a new text box on an empty page.\n"
+}
