@@ -378,10 +378,13 @@ async fn not_started(dir: Option<&str>, program: PathBuf, err: std::io::Error) -
         return Error::new(format!("fork/exec {program}: {text}"));
     };
     files::outside(move |fs| match fs.metadata(&dir) {
-        Err(err) => Error::caused(
-            format!("chdir {dir}: {}", os_error(&err)),
-            Cause::File(err.kind()),
-        ),
+        Err(err) => {
+            let cause = match err.kind() {
+                std::io::ErrorKind::NotFound => Cause::MissingDirectory,
+                kind => Cause::File(kind),
+            };
+            Error::caused(format!("chdir {dir}: {}", os_error(&err)), cause)
+        }
         Ok(_) => {
             let entered = fs.metadata(Path::new(&dir).join("."));
             let text = entered.map_or_else(|err| os_error(&err), |_| text);

@@ -8,8 +8,6 @@ use std::fmt::Write as _;
 use std::fs::File;
 use std::io::Read as _;
 
-const DAEMON_ERROR_PREFIX: &str = "daemon error: ";
-
 #[allow(clippy::cast_precision_loss)]
 pub fn format_bytes(bytes: i64) -> String {
     if bytes < 1000 {
@@ -56,8 +54,8 @@ pub fn parse_flags(
     args: &[String],
 ) -> Result<(), FlagError> {
     let parsed = flags.parse(args);
-    if let Err(FlagError::Invalid(message)) = &parsed {
-        run.record_flag_error(message);
+    if let Err(FlagError::Invalid { kind, .. }) = &parsed {
+        run.record_flag_error(*kind);
     }
     parsed
 }
@@ -107,11 +105,7 @@ pub fn current_session(run: &Run<'_>) -> Result<SessionLookup, SendError> {
 }
 
 pub fn daemon_message(error: &SendError) -> String {
-    let message = error.to_string();
-    match message.strip_prefix(DAEMON_ERROR_PREFIX) {
-        Some(stripped) => stripped.to_string(),
-        None => message,
-    }
+    error.daemon_message().to_string()
 }
 
 pub fn parse_or_exit(

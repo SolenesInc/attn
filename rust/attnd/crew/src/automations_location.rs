@@ -34,12 +34,14 @@ fn resolved(location: &ResolvedLocation) -> Result<Option<Box<RawValue>>, Handle
 /// The folder as attn's tables name it.
 pub(super) async fn existing_directory(path: &str) -> Result<String, HandlerError> {
     let asked = path.to_string();
-    let found = files::outside(move |fs| -> Result<String, String> {
+    let found = files::outside(move |fs| -> Result<String, Error> {
         let path = canonicalize_path(fs, &asked);
-        let info = disk::stat(fs, &path).map_err(|err| format!("delegation directory: {err}"))?;
+        let info = disk::stat(fs, &path).map_err(|err| err.within("delegation directory"))?;
         match info.is_dir() {
             true => Ok(path),
-            false => Err(format!("delegation directory is not a directory: {path}")),
+            false => Err(Error::new(format!(
+                "delegation directory is not a directory: {path}"
+            ))),
         }
     });
     Ok(found.await?)

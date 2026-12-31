@@ -83,10 +83,14 @@ fn name_held(tx: &Connection, profile: &str, name: &str, except: &str) -> Result
         )
         .optional()?;
     match holder {
-        Some(holder) => Err(StoreError::of(
-            Kind::BotNameTaken,
-            format!("bot name taken: the bot {holder} has that name"),
-        )),
+        Some(holder) => {
+            let detail = format!("the bot {holder} has that name");
+            Err(StoreError::with_detail(
+                Kind::BotNameTaken,
+                format!("bot name taken: {detail}"),
+                detail,
+            ))
+        }
         None => Ok(()),
     }
 }

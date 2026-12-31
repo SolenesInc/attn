@@ -127,7 +127,6 @@ fn routine_refusal(err: HandlerError) -> HandlerError {
         return err;
     };
     let message = refusal.to_string();
-    let passed = |err: &ScheduleError| matches!(err, ScheduleError::TimePassed(_));
     let (code, message) = match refusal.code {
         REVISION_CONFLICT => (REVISION_CONFLICT, message),
         NOTHING_TO_REVERT => (
@@ -135,9 +134,11 @@ fn routine_refusal(err: HandlerError) -> HandlerError {
             "the routine has no earlier version".into(),
         ),
         _ if cause::<RoutineNameTaken>(&*err).is_some() => (EXISTS, message),
-        _ if cause::<ScheduleError>(&*err).is_some_and(passed) => (PASSED, message),
-        _ if message.starts_with("schedule") => (BAD_SCHEDULE, message.replace("schedule.", "")),
-        _ => (INVALID, message),
+        _ => match cause::<ScheduleError>(&*err) {
+            Some(ScheduleError::TimePassed(_)) => (PASSED, message),
+            Some(ScheduleError::Invalid(_)) => (BAD_SCHEDULE, message.replace("schedule.", "")),
+            None => (INVALID, message),
+        },
     };
     refuse(code, message).into()
 }

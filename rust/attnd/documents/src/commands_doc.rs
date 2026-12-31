@@ -28,7 +28,7 @@ use attnd_base::documents::live_doc::{DAEMON_CLIENT, new_id};
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::documents::doc_backing::DocBacking;
-use attnd_state::documents::live_doc::{Actor, Entry, EntryKind};
+use attnd_state::documents::live_doc::{Actor, Entry, EntryKind, LoadError};
 
 pub const AGENT_EDIT_ACTIVITY: &str = "Doc edit";
 
@@ -71,6 +71,12 @@ impl DocError {
 impl From<String> for DocError {
     fn from(err: String) -> DocError {
         DocError::Failed(err)
+    }
+}
+
+impl From<LoadError> for DocError {
+    fn from(err: LoadError) -> DocError {
+        DocError::Failed(err.into())
     }
 }
 

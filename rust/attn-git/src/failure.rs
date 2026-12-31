@@ -28,18 +28,14 @@ pub fn named(err: Error, name: &'static str) -> Error {
 
 /// Git was to run in a folder that is not there.
 fn missing_directory(err: &Error) -> bool {
-    err.not_found() && err.to_string().contains("chdir ")
+    matches!(err.cause(), Cause::MissingDirectory)
 }
 
 pub fn failure_of(err: &Error, delete: Option<DeleteFailure>) -> GitFailure {
     let kind = match (err.cause(), delete) {
         (Cause::Ended(CtxError::DeadlineExceeded), _) => "timeout",
         (Cause::Ended(CtxError::Canceled), _) => "cancelled",
-        (Cause::Ended(CtxError::Cause(why)), _)
-            if [CLEANUP_PREEMPTED, CLOSED].contains(&&why[..]) =>
-        {
-            "cancelled"
-        }
+        _ if err.ended_by(CLEANUP_PREEMPTED) || err.ended_by(CLOSED) => "cancelled",
         (Cause::Named(name), _) if *name == QUEUE_SATURATED => "queue_full",
         _ if missing_directory(err) => "missing_directory",
         (Cause::ProgramMissing, _) => "git_unavailable",
@@ -126,5 +122,12 @@ mod tests {
             "dirty_worktree"
         );
         assert_eq!(kind(Error::new("something")), "unclassified");
+        let missing = Error::caused("rewritten error text", Cause::MissingDirectory);
+        assert_eq!(kind(missing), "missing_directory");
+        let non_chdir_not_found = Error::caused(
+            "chdir /gone: not found",
+            Cause::File(std::io::ErrorKind::NotFound),
+        );
+        assert_eq!(kind(non_chdir_not_found), "unclassified");
     }
 }

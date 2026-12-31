@@ -22,7 +22,7 @@ pub use handoff::{
     HarnessListeners, StartupSignal, close_on_exec, exit_when_harness_goes, take_harness_listeners,
     take_startup_signal,
 };
-pub use stop::{NON_DAEMON_HOLDER, StopResult, is_held, stop};
+pub use stop::{NON_DAEMON_HOLDER, StopError, StopResult, is_held, stop};
 pub use stop_note::{
     StopNote, read_stop_note, remove_stop_note, write_file_atomically, write_stop_note,
 };

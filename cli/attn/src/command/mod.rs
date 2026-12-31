@@ -1,6 +1,6 @@
 use crate::client::{Client, Reply, SendError};
 use crate::commands::{Run, Stop};
-use attn::go::flag::{Flag, FlagDefault, FlagError, FlagSet, Value as FlagValue};
+use attn::go::flag::{Flag, FlagDefault, FlagError, FlagErrorKind, FlagSet, Value as FlagValue};
 use attn::go::quote::quote;
 use attn_protocol::go_values::GIT_REPOSITORY_ENV;
 use attn_protocol::{CommandRefusal, RunCommandMessage};
@@ -224,7 +224,10 @@ impl Parsed {
 
 enum ParseStop {
     Help,
-    Flag(String),
+    Flag {
+        kind: FlagErrorKind,
+        message: String,
+    },
     Usage(String),
     Fail(String),
 }
@@ -517,7 +520,9 @@ fn split_positionals(
         match fs.parse(&rest) {
             Ok(()) => {}
             Err(FlagError::Help) => return Err(ParseStop::Help),
-            Err(FlagError::Invalid(message)) => return Err(ParseStop::Flag(message)),
+            Err(FlagError::Invalid { kind, message }) => {
+                return Err(ParseStop::Flag { kind, message });
+            }
         }
         let parsed = rest.len() - fs.args().len();
         let terminated = parsed > 0 && rest[parsed - 1] == "--";
@@ -781,8 +786,8 @@ pub fn run_command(
             crate::commands::print_stdout(family.help(cmd.name));
             return Err(Stop(0));
         }
-        Err(ParseStop::Flag(message)) => {
-            run.record_flag_error(&message);
+        Err(ParseStop::Flag { kind, message }) => {
+            run.record_flag_error(kind);
             return Err(family.usage_error(cmd.name, &message));
         }
         Err(ParseStop::Usage(message)) => return Err(family.usage_error(cmd.name, &message)),

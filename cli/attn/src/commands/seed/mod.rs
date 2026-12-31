@@ -62,8 +62,8 @@ fn group_flags(run: &mut Run<'_>, group: &str, args: &[String]) -> Result<(), St
             print_stdout(help_generated::help(group));
             Err(Stop(0))
         }
-        Err(FlagError::Invalid(message)) => {
-            run.record_flag_error(&message);
+        Err(FlagError::Invalid { kind, message }) => {
+            run.record_flag_error(kind);
             Err(usage_error(group, &message))
         }
     }

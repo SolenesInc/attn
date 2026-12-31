@@ -20,6 +20,8 @@ const RECORD_ANALYTICS_DEADLINE: Duration = Duration::from_secs(2);
 #[derive(Debug)]
 pub struct SendError {
     message: String,
+    daemon_error: Option<String>,
+    timed_out: bool,
     pub refusal: Option<String>,
     pub unconnected: bool,
     pub unreadable: bool,
@@ -29,9 +31,18 @@ impl SendError {
     pub fn plain(message: String) -> Self {
         Self {
             message,
+            daemon_error: None,
+            timed_out: false,
             refusal: None,
             unconnected: false,
             unreadable: false,
+        }
+    }
+
+    fn timeout() -> Self {
+        Self {
+            timed_out: true,
+            ..Self::plain(DEADLINE_EXCEEDED.to_string())
         }
     }
 
@@ -45,12 +56,18 @@ impl SendError {
     }
 
     pub fn deadline_exceeded(&self) -> bool {
-        self.message == DEADLINE_EXCEEDED
+        self.timed_out
+    }
+
+    pub fn daemon_message(&self) -> &str {
+        self.daemon_error.as_deref().unwrap_or(&self.message)
     }
 
     pub fn refused(message: String, refusal: String) -> Self {
         Self {
             message,
+            daemon_error: None,
+            timed_out: false,
             refusal: Some(if refusal.is_empty() {
                 REFUSAL_UNCLASSIFIED.to_string()
             } else {
@@ -337,7 +354,7 @@ impl<'a> Client<'a> {
         if let Some(deadline) = deadline {
             let remaining = deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
-                return Err(SendError::plain(DEADLINE_EXCEEDED.to_string()));
+                return Err(SendError::timeout());
             }
             connection
                 .set_read_timeout(Some(remaining))
@@ -349,7 +366,7 @@ impl<'a> Client<'a> {
                 error.kind(),
                 io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
             ) {
-                return SendError::plain(DEADLINE_EXCEEDED.to_string());
+                return SendError::timeout();
             }
             SendError::plain(match write_result {
                 Err(ref write_error) => format!("send message: {}", os_error_text(write_error)),
@@ -422,8 +439,11 @@ fn check_reply(reply: Vec<u8>) -> Result<Vec<u8>, SendError> {
     if head.ok {
         return Ok(reply);
     }
+    let raw = head.error.unwrap_or_default();
     Err(SendError {
-        message: format!("daemon error: {}", head.error.unwrap_or_default()),
+        message: format!("daemon error: {raw}"),
+        daemon_error: Some(raw),
+        timed_out: false,
         refusal: Some(
             head.refusal
                 .unwrap_or_else(|| REFUSAL_UNCLASSIFIED.to_string()),
@@ -503,4 +523,27 @@ fn socket_live(path: &str) -> bool {
         return false;
     }
     UnixStream::connect(path).is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn send_error_tracks_daemon_message_and_timeout_without_string_matching() {
+        let err =
+            check_reply(br#"{"ok":false,"error":"daemon error: nested"}"#.to_vec()).unwrap_err();
+        assert_eq!(err.daemon_message(), "daemon error: nested");
+        assert!(!err.deadline_exceeded());
+
+        let plain = SendError::plain("daemon error: not from daemon".into());
+        assert_eq!(plain.daemon_message(), "daemon error: not from daemon");
+        assert!(!plain.deadline_exceeded());
+
+        let fake_timeout = SendError::plain(DEADLINE_EXCEEDED.to_string());
+        assert!(!fake_timeout.deadline_exceeded());
+
+        let real_timeout = SendError::timeout();
+        assert!(real_timeout.deadline_exceeded());
+    }
 }

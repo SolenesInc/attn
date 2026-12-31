@@ -129,10 +129,32 @@ fn check_launch_worktree(msg: &SpawnSessionMessage, starts_new_session: bool) ->
     Err(refusal.into())
 }
 
+#[derive(Debug)]
+struct JoinedError {
+    first: Error,
+    cleanup: String,
+}
+
+impl std::fmt::Display for JoinedError {
+    fn fmt(&self, to: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(to, "{}\n{}", self.first, self.cleanup)
+    }
+}
+
+impl std::error::Error for JoinedError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&*self.first)
+    }
+}
+
 fn join_errors(first: Error, cleanup: Result<(), Error>) -> Error {
     match cleanup {
         Ok(()) => first,
-        Err(cleanup) => format!("{first}\n{cleanup}").into(),
+        Err(cleanup) => JoinedError {
+            first,
+            cleanup: cleanup.to_string(),
+        }
+        .into(),
     }
 }
 

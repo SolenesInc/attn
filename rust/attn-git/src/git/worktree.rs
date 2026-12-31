@@ -5,7 +5,7 @@ use attn_rt::golang::text::equal_fold;
 use bstr::ByteSlice;
 
 use super::branch::still_wanted;
-use super::command::{Client, Operation, text, trimmed};
+use super::command::{Client, Operation, classify_git_failure, text, trimmed};
 use super::expand_path;
 use super::repository::{canonical, canonicalize_path, same_directory};
 use crate::Result;
@@ -175,10 +175,9 @@ impl Client {
         )
         .await
         .map_err(|failed| {
-            Error::new(format!(
-                "git worktree add --detach failed: {}",
-                trimmed(&failed.output)
-            ))
+            let output = trimmed(&failed.output);
+            let message = format!("git worktree add --detach failed: {output}");
+            classify_git_failure(&failed, message)
         })?;
         Ok(true)
     }

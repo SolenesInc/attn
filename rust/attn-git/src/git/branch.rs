@@ -1,7 +1,7 @@
 use attn_rt::CancelCtx;
 use attn_rt::golang::filepath::join;
 
-use super::command::{Client, Operation, text, trimmed};
+use super::command::{Client, Operation, classify_git_failure, text, trimmed};
 use super::materialize::{
     authorization_for_git_url, authorization_missing, missing_https_authorization,
 };
@@ -176,7 +176,7 @@ impl Client {
                 out if out.is_empty() => failed.error.to_string(),
                 out => out,
             };
-            Error::new(format!("fetch pull request head: {message}"))
+            classify_git_failure(&failed, format!("fetch pull request head: {message}"))
         })?;
         let here = self.ref_exists(ctx, &resolved, expected_sha).await;
         if here.unwrap_or(false) {

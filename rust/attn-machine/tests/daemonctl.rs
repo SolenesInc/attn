@@ -39,7 +39,7 @@ fn as_another_process() {
             let stopped = runtime().block_on(stop(&config::pid_path(), "stop"));
             println!(
                 "{ANSWER}{}",
-                stopped.map_or_else(|err| err, |s| format!("{s:?}"))
+                stopped.map_or_else(|err| err.to_string(), |s| format!("{s:?}"))
             );
         }
         _ => {}

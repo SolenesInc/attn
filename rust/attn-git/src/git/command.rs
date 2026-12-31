@@ -99,6 +99,25 @@ pub(super) fn text(out: &[u8]) -> String {
     out.to_str_lossy().into_owned()
 }
 
+pub(super) fn git_output_indicates_disk_full(output: &str) -> bool {
+    let lower = output.to_ascii_lowercase();
+    lower.contains("no space left on device") || lower.contains("database or disk is full")
+}
+
+pub(super) fn classify_git_failure(failed: &Failed, message: String) -> Error {
+    let output = failed.output.to_str_lossy();
+    let stderr = failed
+        .error
+        .exit()
+        .map(|exit| exit.stderr.to_str_lossy())
+        .unwrap_or_default();
+    if git_output_indicates_disk_full(&output) || git_output_indicates_disk_full(&stderr) {
+        Error::caused(message, Cause::DiskFull)
+    } else {
+        Error::new(message)
+    }
+}
+
 impl Client {
     pub(super) async fn combined_with_http_authorization(
         &self,

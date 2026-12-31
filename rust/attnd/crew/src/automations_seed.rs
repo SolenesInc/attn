@@ -388,11 +388,13 @@ impl Daemon {
         let path = self.automation_occurrence_path(run);
         let (written, prefix) = (path.clone(), format!("{run}-"));
         let context = context_of(request).to_string();
-        files::run(move |fs| -> Result<(), String> {
+        files::run(move |fs| -> Result<(), HandlerError> {
             let dir = filepath::dir(&written);
             fs.create_dir_all(&dir, 0o700).map_err(|err| {
-                let err = PathError::new("mkdir", &dir, err);
-                format!("create automation occurrence directory: {err}")
+                failed(
+                    "create automation occurrence directory",
+                    PathError::new("mkdir", &dir, err).into(),
+                )
             })?;
             match fs.read(&written) {
                 Ok(current) if current == context.as_bytes() => return Ok(()),
@@ -403,22 +405,27 @@ impl Daemon {
                 }
                 Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
                 Err(err) => {
-                    let err = PathError::new("open", &written, err);
-                    return Err(format!("read automation occurrence artifact: {err}"));
+                    return Err(failed(
+                        "read automation occurrence artifact",
+                        PathError::new("open", &written, err).into(),
+                    ));
                 }
             }
             let made = fs.create_temp(&dir, &prefix);
             let (mut draft, drafted) = made.map_err(|err| {
-                let err = PathError::new("open", &dir, err);
-                format!("create automation occurrence artifact: {err}")
+                failed(
+                    "create automation occurrence artifact",
+                    PathError::new("open", &dir, err).into(),
+                )
             })?;
             let published = std::io::Write::write_all(&mut draft, context.as_bytes())
                 .and_then(|()| files::close(draft))
-                .map_err(|err| err.to_string())
+                .map_err(HandlerError::from)
                 .and_then(|()| {
                     let drafted = drafted.to_string_lossy();
                     let renamed = disk::rename(fs, &drafted, &written);
-                    renamed.map_err(|err| format!("publish automation occurrence artifact: {err}"))
+                    renamed
+                        .map_err(|err| failed("publish automation occurrence artifact", err.into()))
                 });
             if published.is_err() {
                 let _ = fs.remove_file(&drafted);

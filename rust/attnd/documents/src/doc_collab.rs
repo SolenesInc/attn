@@ -23,7 +23,7 @@ use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::websocket::WsClient;
 use attnd_state::documents::doc_backing::DocBacking;
-use attnd_state::documents::live_doc::{Actor, Entry, EntryKind, LiveDoc};
+use attnd_state::documents::live_doc::{Actor, Entry, EntryKind, LiveDoc, LoadError};
 
 const CLOSED: &str = "the document closed";
 
@@ -301,10 +301,11 @@ impl Daemon {
                 Ok(invited)
             })
         });
-        let changed: Result<Option<(Vec<String>, String)>, String> = changed.await;
+        let changed: Result<Option<(Vec<String>, String)>, LoadError> = changed.await;
         let changed = match changed {
-            Err(err) if !msg.active && err.ends_with(" does not exist") => None,
-            changed => changed?,
+            Err(err) if !msg.active && err.is_missing() => None,
+            Err(err) => return Err(err.into()),
+            Ok(changed) => changed,
         };
         if changed.is_none() && !msg.active {
             self.open_documents.live.set_collab(&backing, None);

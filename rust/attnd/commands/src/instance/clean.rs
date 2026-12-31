@@ -308,8 +308,8 @@ fn hold_app_lock(instance: &Instance) -> Result<File, String> {
 fn stop_daemon(data_dir: &str) -> String {
     let pid_path = filepath::join(&[data_dir, "attn.pid"]);
     match block_on(daemonctl::stop(&pid_path, "instance_stop")) {
-        Err(err) if err.contains("own process tree") => format!("skipped ({err})"),
-        Err(err) => err,
+        Err(err) if err.is_own_process_tree() => format!("skipped ({err})"),
+        Err(err) => err.to_string(),
         Ok(result) if !result.stopped => result.note,
         Ok(result) if result.forced => {
             format!("force-killed pid {} (did not exit on SIGTERM)", result.pid)

@@ -10,7 +10,6 @@ use attn_harness::cause;
 use attn_harness::harness::FixableError;
 use attn_machine::jobs::{NewJob, State};
 use attn_protocol::SessionID;
-use attn_rt::golang::text::to_lower;
 use attn_rt::{CancelCtx, pausepoint};
 use attn_store::{AUTOMATION_RUN_STATE_PENDING, AutomationRun, AutomationRunFix, StoreError};
 use futures_util::future::BoxFuture;
@@ -64,10 +63,22 @@ fn with(err: HandlerError, failures: Vec<HandlerError>) -> HandlerError {
     }
 }
 
-/// Go's syscall.ENOSPC and SQLite's full database, which both say so.
 fn disk_is_full(err: &HandlerError) -> bool {
-    let message = to_lower(&err.to_string());
-    message.contains("no space left on device") || message.contains("database or disk is full")
+    if cause::<StoreError>(&**err).is_some_and(|err| err.is(attn_store::Kind::DiskFull)) {
+        return true;
+    }
+    if cause::<attn_git::Error>(&**err).is_some_and(attn_git::Error::is_disk_full) {
+        return true;
+    }
+    if cause::<attn_rt::golang::text::PathError>(&**err).is_some_and(|err| {
+        err.err.kind() == std::io::ErrorKind::StorageFull
+            || err.err.raw_os_error() == Some(libc::ENOSPC)
+    }) {
+        return true;
+    }
+    cause::<std::io::Error>(&**err).is_some_and(|err| {
+        err.kind() == std::io::ErrorKind::StorageFull || err.raw_os_error() == Some(libc::ENOSPC)
+    })
 }
 
 /// What the run was started with, as JSON.

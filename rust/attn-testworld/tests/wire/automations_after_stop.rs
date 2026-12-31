@@ -4,7 +4,9 @@
 )]
 
 use std::fs;
+use std::process::Command;
 
+use attn_test_programs::write_program;
 use attn_testworld::{CLAUDE, World};
 use serde_json::{Value, json};
 
@@ -71,6 +73,73 @@ location:
     let run = only_run(&w, &id);
     assert_eq!(run["state"], "cancelled", "{run}");
     assert_reported_once(&w, &run, "disabled before delivery");
+}
+
+#[test]
+fn a_clone_that_fills_the_disk_ends_the_run_as_failed() {
+    let w = World::new(&[CLAUDE]);
+    let projects = w.path("projects");
+    let personal = projects.join("shop");
+    fs::create_dir_all(&personal).unwrap();
+    let git_bin = String::from_utf8(Command::new("which").arg("git").output().unwrap().stdout)
+        .unwrap()
+        .trim()
+        .to_string();
+    assert!(
+        Command::new(&git_bin)
+            .args(["init", "-q"])
+            .current_dir(&personal)
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert!(
+        Command::new(&git_bin)
+            .args(["remote", "add", "origin", "git@github.test:acme/shop.git"])
+            .current_dir(&personal)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let _: Value = w.client().run(
+        "settings set",
+        json!({"key": "projects_directory", "value": projects.display().to_string()}),
+    );
+    let shim = w.data().join("bin/git");
+    write_program(
+        &shim,
+        format!(
+            "#!/bin/sh\nif [ \"$1\" = \"clone\" ]; then\n  printf 'fatal: write error: No space left on device\\n' >&2\n  exit 128\nfi\nexec {git_bin:?} \"$@\"\n"
+        ),
+        0o755,
+    );
+
+    let definition = "api_version: attn.dev/automations/v1alpha1
+name: Review by hand
+trigger: {type: manual}
+prompt: Review this pull request.
+launch: {driver: claude, model: claude-sonnet-fake}
+location:
+  type: repository_worktree
+  repository_sources:
+    default: {type: managed_cache}
+";
+    let id = applied(&w, definition);
+    let review = json!({
+        "provider": "github", "host": "github.test", "owner": "acme", "repository": "shop",
+        "number": 42, "url": "https://github.test/acme/shop/pull/42", "state": "open",
+        "draft": false, "head_sha": "a".repeat(40),
+    });
+    let run = json!({"id": id, "request_id": "review-disk-full", "input": review, "wait": true});
+    let refused = w.client().refusal("automation run", run).message;
+    assert!(refused.contains("No space left on device"), "{refused}");
+
+    let run = only_run(&w, &id);
+    assert_eq!(
+        run["state"], "failed",
+        "disk-full git clone must end the run as failed, not retryable: {run}"
+    );
+    assert_reported_once(&w, &run, "No space left on device");
 }
 
 fn applied(w: &World, definition: &str) -> Value {

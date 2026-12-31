@@ -92,6 +92,12 @@ pub fn revert_title(what: &str) -> String {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BadName(String);
 
+impl BadName {
+    pub fn reason(&self) -> &str {
+        &self.0
+    }
+}
+
 impl fmt::Display for BadName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "bad bot name: {}", self.0)

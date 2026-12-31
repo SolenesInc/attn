@@ -4,7 +4,7 @@ use attn_rt::CancelCtx;
 use attn_rt::files;
 use attn_rt::golang::filepath::dir;
 
-use super::command::{Client, GitProcess, Operation, args_of, launch, text};
+use super::command::{Client, GitProcess, Operation, args_of, classify_git_failure, launch, text};
 use super::expand_path;
 use super::materialize::authorization_for_git_url;
 use crate::Result;
@@ -71,9 +71,12 @@ impl Client {
             authorization,
             &args,
         );
-        cloned
-            .await
-            .map_err(|failed| Error::new(format!("git clone failed: {}", text(&failed.output))))?;
+        cloned.await.map_err(|failed| {
+            classify_git_failure(
+                &failed,
+                format!("git clone failed: {}", text(&failed.output)),
+            )
+        })?;
         Ok(())
     }
 }

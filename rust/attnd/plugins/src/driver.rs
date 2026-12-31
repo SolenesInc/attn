@@ -135,10 +135,13 @@ impl Answer {
     }
 }
 
-fn params<T: DeserializeOwned>(message: &Message) -> Result<T, String> {
+fn raw_params<T: DeserializeOwned>(message: &Message) -> Result<T, String> {
     let text = message.params.text().as_bytes();
-    let decoded = gojson::parse(text);
-    decoded.map_err(|err| format!("decode {} params: {err}", message.method))
+    gojson::parse(text).map_err(|err| err.to_string())
+}
+
+fn params<T: DeserializeOwned>(message: &Message) -> Result<T, String> {
+    raw_params(message).map_err(|err| format!("decode {} params: {err}", message.method))
 }
 
 fn turn_of(state: &str) -> Option<Turn> {
@@ -470,12 +473,8 @@ impl Daemon {
         plugin: &Arc<Connection>,
         message: &Message,
     ) -> Result<Answer, String> {
-        let bare = |err: String| {
-            let prefix = format!("decode {} params: ", message.method);
-            err.strip_prefix(&prefix).map(String::from).unwrap_or(err)
-        };
-        let run: Run = params(message).map_err(bare)?;
-        let report: Compacted = params(message).map_err(bare)?;
+        let run: Run = raw_params(message)?;
+        let report: Compacted = raw_params(message)?;
         let session = self.session_in_terminal(&run.terminal).await;
         self.authorize_plugin_session_report(plugin, &session, &run.run_id)
             .await?;

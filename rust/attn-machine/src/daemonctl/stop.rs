@@ -78,8 +78,36 @@ pub fn is_held(fs: &Fs, pid_path: &str) -> bool {
     matches!(find_holder(fs, pid_path), Ok(Holder::Some(_)))
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StopError {
+    OwnProcessTree(String),
+    Other(String),
+}
+
+impl StopError {
+    pub fn is_own_process_tree(&self) -> bool {
+        matches!(self, StopError::OwnProcessTree(_))
+    }
+}
+
+impl std::fmt::Display for StopError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            StopError::OwnProcessTree(text) | StopError::Other(text) => f.write_str(text),
+        }
+    }
+}
+
+impl std::error::Error for StopError {}
+
+impl From<String> for StopError {
+    fn from(text: String) -> StopError {
+        StopError::Other(text)
+    }
+}
+
 /// Stops the daemon that holds the lock of a pid file: asks it, and kills it when it does not end.
-pub async fn stop(pid_path: &str, reason: &str) -> Result<StopResult, String> {
+pub async fn stop(pid_path: &str, reason: &str) -> Result<StopResult, StopError> {
     let at = pid_path.to_string();
     let (unit, holder) = files::run(move |fs| {
         let unit = installed_home_unit_for(fs, &filepath::dir(&at));
@@ -103,9 +131,9 @@ pub async fn stop(pid_path: &str, reason: &str) -> Result<StopResult, String> {
     let pid: Option<i32> = said.parse().ok().filter(|pid| *pid > 0);
     let pid = pid.ok_or_else(|| format!("malformed pid file {}", golang::quote(&said)))?;
     if is_own_process_tree(pid) {
-        return Err(format!(
+        return Err(StopError::OwnProcessTree(format!(
             "refusing to stop pid {pid}: it is this command's own process tree"
-        ));
+        )));
     }
     let holds = pid_holds_pid_file(pid, pid_path).await;
     let holds =
@@ -146,7 +174,9 @@ pub async fn stop(pid_path: &str, reason: &str) -> Result<StopResult, String> {
             ..stopped
         });
     }
-    Err(format!("pid {pid} did not exit after SIGKILL"))
+    Err(StopError::Other(format!(
+        "pid {pid} did not exit after SIGKILL"
+    )))
 }
 
 async fn gone_within(pid: i32, limit: Duration) -> bool {

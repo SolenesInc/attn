@@ -55,6 +55,7 @@ pub mod worktree;
 
 use crate::client::{Reply, SendError};
 use crate::instance::Paths;
+use attn::go::flag::FlagErrorKind;
 use attn::go::json;
 use attn_protocol::PROTOCOL_VERSION;
 use std::io::{self, Write};
@@ -95,18 +96,16 @@ impl Run<'_> {
         }
     }
 
-    pub fn record_flag_error(&mut self, message: &str) {
-        self.usage_error = Some(flag_error_kind(message));
+    pub fn record_flag_error(&mut self, kind: FlagErrorKind) {
+        self.usage_error = Some(flag_error_kind(kind));
     }
 }
 
-fn flag_error_kind(message: &str) -> &'static str {
-    if message.starts_with("flag provided but not defined") {
-        USAGE_UNKNOWN_FLAG
-    } else if message.starts_with("flag needs an argument") {
-        USAGE_MISSING_VALUE
-    } else {
-        USAGE_INVALID_VALUE
+fn flag_error_kind(kind: FlagErrorKind) -> &'static str {
+    match kind {
+        FlagErrorKind::UnknownFlag => USAGE_UNKNOWN_FLAG,
+        FlagErrorKind::MissingValue => USAGE_MISSING_VALUE,
+        FlagErrorKind::InvalidValue => USAGE_INVALID_VALUE,
     }
 }
 

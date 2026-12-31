@@ -65,10 +65,8 @@ pub(super) struct ChangedBot {
     pub from: SessionID,
 }
 
-fn bad_name(err: impl ToString) -> HandlerError {
-    let why = err.to_string();
-    let why = why.strip_prefix("bad bot name: ").unwrap_or(&why);
-    refuse(BAD_NAME, why).into()
+fn bad_name(err: bot::BadName) -> HandlerError {
+    refuse(BAD_NAME, err.reason()).into()
 }
 
 fn name_held_by(bot: &Bot) -> HandlerError {
@@ -79,8 +77,9 @@ fn name_held_by(bot: &Bot) -> HandlerError {
 fn name_refusal(err: HandlerError) -> HandlerError {
     match attn_harness::cause::<StoreError>(&*err) {
         Some(taken) if taken.is(Kind::BotNameTaken) => {
-            let why = err.to_string();
-            let why = why.strip_prefix("bot name taken: ").unwrap_or(&why);
+            let why = taken
+                .detail()
+                .map_or_else(|| err.to_string(), str::to_owned);
             refuse(EXISTS, why).into()
         }
         _ => err,

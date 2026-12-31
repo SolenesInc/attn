@@ -279,7 +279,7 @@ pub fn starter_template_yaml() -> String {
 
 /// Also puts the definition into its canonical form.
 pub fn validate_definition(fs: &Fs, spec: &mut DefinitionSpec) -> Result<(), String> {
-    validate(fs, spec, &[])
+    validate(fs, spec, &[]).map_err(|err| err.to_string())
 }
 
 const CATCH_UP_WANTED: &str = "scheduled trigger requires trigger.catch_up skip or latest";
@@ -288,10 +288,10 @@ fn catches_up(trigger: &TriggerSpec) -> bool {
     matches!(&trigger.catch_up[..], "skip" | "latest")
 }
 
-fn validate(fs: &Fs, s: &mut DefinitionSpec, kept: &[String]) -> Result<(), String> {
-    let refuse = |why: &str| Err(why.to_string());
+fn validate(fs: &Fs, s: &mut DefinitionSpec, kept: &[String]) -> Result<(), Error> {
+    let refuse = |why: &str| Err(Error::from(why));
     if s.api_version != API_VERSION {
-        return Err(format!("api_version must be {}", quote(API_VERSION)));
+        return Err(format!("api_version must be {}", quote(API_VERSION)).into());
     }
     if s.id < 0 {
         return refuse("id must be a positive automation number, or omitted when creating");
@@ -301,7 +301,7 @@ fn validate(fs: &Fs, s: &mut DefinitionSpec, kept: &[String]) -> Result<(), Stri
     }
     let trigger = s.trigger.kind.clone();
     if !s.trigger.guard.is_empty() && trigger != "scheduled" {
-        return Err(format!("{trigger} trigger cannot configure guard"));
+        return Err(format!("{trigger} trigger cannot configure guard").into());
     }
     s.member = s.member.trim().into();
     s.bot = s.bot.trim().into();
@@ -330,17 +330,19 @@ fn validate(fs: &Fs, s: &mut DefinitionSpec, kept: &[String]) -> Result<(), Stri
             let mut schedule = schedule.clone();
             if !s.bot.is_empty() && schedule.time_zone.is_empty() {
                 let home = machine_time_zone(fs);
-                let home = home.map_err(|err| format!("schedule.time_zone is required: {err}"))?;
+                let home = home.map_err(|err| {
+                    ScheduleError::Invalid(format!("schedule.time_zone is required: {err}"))
+                })?;
                 schedule = schedule.on_home_clock(&home);
             }
-            compile_schedule(fs, &schedule)?;
+            compile_schedule(fs, &schedule).map_err(ScheduleError::Invalid)?;
         }
         _ => {
             return refuse("trigger.type must be manual, github_review_requested, or scheduled");
         }
     }
     if s.command.is_some() {
-        return validate_command_target(fs, s, kept);
+        return Ok(validate_command_target(fs, s, kept)?);
     }
     if s.prompt.trim().is_empty() {
         return refuse("prompt is required");
@@ -349,10 +351,10 @@ fn validate(fs: &Fs, s: &mut DefinitionSpec, kept: &[String]) -> Result<(), Stri
         return refuse("an automation messages a member or runs as a bot, not both");
     }
     if !s.bot.is_empty() {
-        return validate_bot_target(s);
+        return Ok(validate_bot_target(s)?);
     }
     if !s.member.is_empty() {
-        return validate_member_target(s);
+        return Ok(validate_member_target(s)?);
     }
     s.join_queue.get_or_insert(true);
     s.launch.driver = to_lower(&s.launch.driver).trim().into();

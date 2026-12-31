@@ -51,12 +51,14 @@ pub enum Kind {
     LedgerLimitTooLarge,
     /// An automation whose command still runs starts no second one.
     AutomationCommandRuns,
+    DiskFull,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoreError {
     kind: Kind,
     text: String,
+    detail: Option<String>,
 }
 
 pub type Result<T> = std::result::Result<T, StoreError>;
@@ -70,6 +72,19 @@ impl StoreError {
         StoreError {
             kind,
             text: text.into(),
+            detail: None,
+        }
+    }
+
+    pub fn with_detail(
+        kind: Kind,
+        text: impl Into<String>,
+        detail: impl Into<String>,
+    ) -> StoreError {
+        StoreError {
+            kind,
+            text: text.into(),
+            detail: Some(detail.into()),
         }
     }
 
@@ -81,12 +96,17 @@ impl StoreError {
         self.kind == kind
     }
 
+    pub fn detail(&self) -> Option<&str> {
+        self.detail.as_deref()
+    }
+
     /// Go's fmt.Errorf("doing: %w", err): the kind stays.
     #[must_use]
     pub fn context(self, doing: impl fmt::Display) -> StoreError {
         StoreError {
             kind: self.kind,
             text: format!("{doing}: {}", self.text),
+            detail: self.detail,
         }
     }
 }
@@ -145,7 +165,12 @@ impl From<profiles::Error> for StoreError {
 
 impl From<attn_schema::Error> for StoreError {
     fn from(err: attn_schema::Error) -> StoreError {
-        StoreError::new(err.to_string())
+        let kind = if err.is_storage_full() {
+            Kind::DiskFull
+        } else {
+            Kind::Other
+        };
+        StoreError::of(kind, err.to_string())
     }
 }
 
@@ -161,6 +186,9 @@ impl From<rusqlite::Error> for StoreError {
             rusqlite::Error::QueryReturnedNoRows => {
                 StoreError::of(Kind::NoRows, "sql: no rows in result set")
             }
+            ref err if err.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull) => {
+                StoreError::of(Kind::DiskFull, err.to_string())
+            }
             err => StoreError::new(err.to_string()),
         }
     }
@@ -174,6 +202,39 @@ impl From<serde_json::Error> for StoreError {
 
 impl From<std::io::Error> for StoreError {
     fn from(err: std::io::Error) -> StoreError {
-        StoreError::new(attn_rt::golang::text::os_error(&err))
+        let kind = if err.kind() == std::io::ErrorKind::StorageFull
+            || err.raw_os_error() == Some(libc::ENOSPC)
+        {
+            Kind::DiskFull
+        } else {
+            Kind::Other
+        };
+        StoreError::of(kind, attn_rt::golang::text::os_error(&err))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn disk_full_and_bot_name_detail_are_typed() {
+        let enospc = StoreError::from(std::io::Error::from_raw_os_error(libc::ENOSPC));
+        assert!(enospc.is(Kind::DiskFull));
+
+        let sqlite_full = StoreError::from(rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_FULL),
+            Some("completely rewritten text".into()),
+        ));
+        assert!(sqlite_full.is(Kind::DiskFull));
+
+        let taken = StoreError::with_detail(
+            Kind::BotNameTaken,
+            "rewritten prefix: Scout holds it",
+            "Scout holds it",
+        )
+        .context("create bot");
+        assert!(taken.is(Kind::BotNameTaken));
+        assert_eq!(taken.detail(), Some("Scout holds it"));
     }
 }

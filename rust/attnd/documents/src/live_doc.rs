@@ -15,7 +15,7 @@ use attnd_base::documents::live_docs::Holder;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::documents::doc_backing::DocBacking;
-use attnd_state::documents::live_doc::{Actor, Entry, EntryKind, LiveDoc, Reconcile};
+use attnd_state::documents::live_doc::{Actor, Entry, EntryKind, LiveDoc, LoadError, Reconcile};
 
 const INBOX: usize = 64;
 
@@ -186,7 +186,7 @@ impl Actor {
             return;
         };
         if let Err(err) = self.load().await {
-            self.logf(&err);
+            self.logf(err.as_str());
             self.load_error = Some(err);
         }
         let stopping = self.d.life.done().clone();
@@ -203,43 +203,53 @@ impl Actor {
         }
     }
 
-    async fn forget_missing(&mut self, key: &str) -> Result<(), String> {
+    async fn forget_missing(&mut self, key: &str) -> Result<(), LoadError> {
         let store = &self.d.store;
         store
             .delete_live_doc(key)
             .await
-            .map_err(|err| err.to_string())?;
+            .map_err(|err| LoadError::Other(err.to_string()))?;
         self.d.open_documents.live.set_collab(&self.backing, None);
-        Err(format!("{} does not exist", self.backing.display()))
+        Err(LoadError::Missing(format!(
+            "{} does not exist",
+            self.backing.display()
+        )))
     }
 
-    async fn load(&mut self) -> Result<(), String> {
+    async fn load(&mut self) -> Result<(), LoadError> {
         let key = self.backing.key();
         let d = self.d.clone();
         let row = d
             .store
             .live_doc(&key)
             .await
-            .map_err(|err| err.to_string())?;
-        let content = self.backing.read(&d, d.life.ctx()).await?;
+            .map_err(|err| LoadError::Other(err.to_string()))?;
+        let content = self
+            .backing
+            .read(&d, d.life.ctx())
+            .await
+            .map_err(LoadError::Other)?;
         let Some(row) = row else {
             let Some(content) = content else {
-                return Err(format!("{} does not exist", self.backing.display()));
+                return Err(LoadError::Missing(format!(
+                    "{} does not exist",
+                    self.backing.display()
+                )));
             };
             let newest = d.store.max_live_doc_op_rev(&key).await;
-            let newest = newest.map_err(|err| err.to_string())?;
+            let newest = newest.map_err(|err| LoadError::Other(err.to_string()))?;
             self.document = Document::new(&content);
             self.file_text = content;
             if newest > 0 {
                 self.rev = newest + 1;
                 (self.written_rev, self.file_rev, self.text_rev) = (self.rev, self.rev, self.rev);
             }
-            return self.store_written().await;
+            return self.store_written().await.map_err(LoadError::Other);
         };
         if content.is_none() && row.ops.is_empty() {
             return self.forget_missing(&key).await;
         }
-        let replayed = decode_live_doc_row(&row)?;
+        let replayed = decode_live_doc_row(&row).map_err(LoadError::Other)?;
         if content.is_none() && replayed.text_rev <= row.written_rev {
             return self.forget_missing(&key).await;
         }

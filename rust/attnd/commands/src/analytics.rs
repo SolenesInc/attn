@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use attn::go::flag::{FlagError, FlagSet};
+use attn::go::flag::{FlagError, FlagErrorKind, FlagSet};
 use serde_json::Value;
 
 use crate::client::{Client, last_refusal};
@@ -112,8 +112,8 @@ pub fn parse_flags(
     let Err(err) = flags.parse(args) else {
         return Ok(());
     };
-    if let FlagError::Invalid(message) = &err {
-        record_usage_error(&command_path(), flag_error_kind(message));
+    if let FlagError::Invalid { kind, .. } = &err {
+        record_usage_error(&command_path(), flag_error_kind(*kind));
     }
     if on_error == OnFlagError::Exit {
         errprint!("{}", flags.output());
@@ -122,12 +122,10 @@ pub fn parse_flags(
     Err(err)
 }
 
-fn flag_error_kind(message: &str) -> &'static str {
-    if message.starts_with("flag provided but not defined") {
-        UNKNOWN_FLAG
-    } else if message.starts_with("flag needs an argument") {
-        MISSING_VALUE
-    } else {
-        INVALID_VALUE
+fn flag_error_kind(kind: FlagErrorKind) -> &'static str {
+    match kind {
+        FlagErrorKind::UnknownFlag => UNKNOWN_FLAG,
+        FlagErrorKind::MissingValue => MISSING_VALUE,
+        FlagErrorKind::InvalidValue => INVALID_VALUE,
     }
 }

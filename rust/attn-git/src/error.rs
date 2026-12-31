@@ -15,6 +15,8 @@ pub enum Cause {
     Ended(CtxError),
     Exit(ExitError),
     File(ErrorKind),
+    MissingDirectory,
+    DiskFull,
     /// Why a checkout is kept as it was.
     Refused(Vec<String>),
     AuthorizationMissing,
@@ -113,7 +115,17 @@ impl Error {
     }
 
     pub fn not_found(&self) -> bool {
-        self.cause == Cause::File(ErrorKind::NotFound)
+        matches!(
+            self.cause,
+            Cause::File(ErrorKind::NotFound) | Cause::MissingDirectory
+        )
+    }
+
+    pub fn is_disk_full(&self) -> bool {
+        matches!(
+            self.cause,
+            Cause::DiskFull | Cause::File(ErrorKind::StorageFull)
+        )
     }
 
     /// The system's ENOTDIR: a part of the path is a file.

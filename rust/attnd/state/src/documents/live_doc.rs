@@ -86,13 +86,51 @@ pub struct LiveDoc {
     pub closed: CancellationToken,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LoadError {
+    Missing(String),
+    Other(String),
+}
+
+impl LoadError {
+    pub fn as_str(&self) -> &str {
+        match self {
+            LoadError::Missing(text) | LoadError::Other(text) => text,
+        }
+    }
+
+    pub fn is_missing(&self) -> bool {
+        matches!(self, LoadError::Missing(_))
+    }
+}
+
+impl std::fmt::Display for LoadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl From<String> for LoadError {
+    fn from(text: String) -> LoadError {
+        LoadError::Other(text)
+    }
+}
+
+impl From<LoadError> for String {
+    fn from(err: LoadError) -> String {
+        match err {
+            LoadError::Missing(text) | LoadError::Other(text) => text,
+        }
+    }
+}
+
 pub struct Actor {
     pub d: Arc<Daemon>,
     pub doc: LiveDoc,
     pub jobs: Option<mpsc::Receiver<Job>>,
     pub _closes: DropGuard,
     pub backing: DocBacking,
-    pub load_error: Option<String>,
+    pub load_error: Option<LoadError>,
     pub document: Document,
     pub rev: i64,
     pub written_rev: i64,

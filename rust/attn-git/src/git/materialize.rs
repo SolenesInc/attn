@@ -6,7 +6,7 @@ use attn_rt::golang::url::Url;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 
-use super::command::{Client, Operation, text};
+use super::command::{Client, Operation, classify_git_failure, text};
 use super::repository::{canonical, same_directory};
 use crate::Result;
 use crate::disk;
@@ -185,13 +185,19 @@ impl Client {
         self.combined(ctx, Operation::Metadata, repo, &args)
             .await
             .map_err(|failed| {
-                Error::new(format!("enable pack bitmaps: {}", text(&failed.output)))
+                classify_git_failure(
+                    &failed,
+                    format!("enable pack bitmaps: {}", text(&failed.output)),
+                )
             })?;
         let args = ["repack", "-a", "-d", "-b"];
         self.combined(ctx, Operation::Clone, repo, &args)
             .await
             .map_err(|failed| {
-                Error::new(format!("repack with bitmaps: {}", text(&failed.output)))
+                classify_git_failure(
+                    &failed,
+                    format!("repack with bitmaps: {}", text(&failed.output)),
+                )
             })?;
         Ok(())
     }

@@ -51,17 +51,27 @@ impl From<FlagDefault<'_>> for Value {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FlagErrorKind {
+    UnknownFlag,
+    MissingValue,
+    InvalidValue,
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum FlagError {
     Help,
-    Invalid(String),
+    Invalid {
+        kind: FlagErrorKind,
+        message: String,
+    },
 }
 
 impl fmt::Display for FlagError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             FlagError::Help => f.write_str("flag: help requested"),
-            FlagError::Invalid(message) => f.write_str(message),
+            FlagError::Invalid { message, .. } => f.write_str(message),
         }
     }
 }
@@ -180,7 +190,10 @@ impl<'a> FlagSet<'a> {
         }
         let body = &argument[minuses..];
         if body.starts_with(['-', '=']) {
-            return Err(self.fail(format!("bad flag syntax: {argument}")));
+            return Err(self.fail(
+                FlagErrorKind::InvalidValue,
+                format!("bad flag syntax: {argument}"),
+            ));
         }
         self.rest.remove(0);
         let (name, inline_value) = match body.find('=') {
@@ -192,7 +205,10 @@ impl<'a> FlagSet<'a> {
                 self.write_usage();
                 return Err(FlagError::Help);
             }
-            return Err(self.fail(format!("flag provided but not defined: -{name}")));
+            return Err(self.fail(
+                FlagErrorKind::UnknownFlag,
+                format!("flag provided but not defined: -{name}"),
+            ));
         };
         if let FlagDefault::Bool(_) = flag.default {
             let raw = inline_value.unwrap_or("true");
@@ -205,21 +221,27 @@ impl<'a> FlagSet<'a> {
                 } else {
                     format!("invalid boolean flag {name}: {error}")
                 };
-                return Err(self.fail(message));
+                return Err(self.fail(FlagErrorKind::InvalidValue, message));
             }
         } else {
             let raw = match inline_value {
                 Some(value) => value.to_owned(),
                 None if self.rest.is_empty() => {
-                    return Err(self.fail(format!("flag needs an argument: -{name}")));
+                    return Err(self.fail(
+                        FlagErrorKind::MissingValue,
+                        format!("flag needs an argument: -{name}"),
+                    ));
                 }
                 None => self.rest.remove(0),
             };
             if let Err(error) = self.assign(flag, &raw) {
-                return Err(self.fail(format!(
-                    "invalid value {} for flag -{name}: {error}",
-                    quote(raw.as_bytes())
-                )));
+                return Err(self.fail(
+                    FlagErrorKind::InvalidValue,
+                    format!(
+                        "invalid value {} for flag -{name}: {error}",
+                        quote(raw.as_bytes())
+                    ),
+                ));
             }
         }
         if let Err(position) = self.set.binary_search(&flag.name) {
@@ -255,11 +277,11 @@ impl<'a> FlagSet<'a> {
         error.map_or(Ok(()), Err)
     }
 
-    fn fail(&mut self, message: String) -> FlagError {
+    fn fail(&mut self, kind: FlagErrorKind, message: String) -> FlagError {
         self.output.push_str(&message);
         self.output.push('\n');
         self.write_usage();
-        FlagError::Invalid(message)
+        FlagError::Invalid { kind, message }
     }
 
     fn write_usage(&mut self) {
@@ -437,4 +459,49 @@ fn underscores_are_valid(bytes: &[u8]) -> bool {
         }
     }
     seen != Seen::Underscore
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn flag_errors_carry_typed_kind() {
+        let defs = [
+            Flag {
+                name: "count",
+                default: FlagDefault::Int(0),
+                usage: "",
+            },
+            Flag {
+                name: "flag",
+                default: FlagDefault::Bool(false),
+                usage: "",
+            },
+        ];
+        let mut fs = FlagSet::new("test", &defs);
+        assert!(matches!(
+            fs.parse(&["--nope".into()]),
+            Err(FlagError::Invalid {
+                kind: FlagErrorKind::UnknownFlag,
+                ..
+            })
+        ));
+        let mut fs = FlagSet::new("test", &defs);
+        assert!(matches!(
+            fs.parse(&["--count".into()]),
+            Err(FlagError::Invalid {
+                kind: FlagErrorKind::MissingValue,
+                ..
+            })
+        ));
+        let mut fs = FlagSet::new("test", &defs);
+        assert!(matches!(
+            fs.parse(&["--count=abc".into()]),
+            Err(FlagError::Invalid {
+                kind: FlagErrorKind::InvalidValue,
+                ..
+            })
+        ));
+    }
 }

@@ -11,7 +11,7 @@ use attnd_base::documents::live_doc::{
     CRASH_AFTER_WRITTEN, DAEMON_CLIENT, OpsMessage, WRITE_OUT_TIMER, WroteOut, new_id,
 };
 use attnd_macros::methods;
-use attnd_state::documents::live_doc::{Actor, Borrowed, Entry, EntryKind, LiveDoc};
+use attnd_state::documents::live_doc::{Actor, Borrowed, Entry, EntryKind, LiveDoc, LoadError};
 
 #[methods]
 impl Entry {
@@ -102,7 +102,11 @@ impl Actor {
     }
 
     pub fn load_error(&self) -> Option<&str> {
-        self.load_error.as_deref()
+        self.load_error.as_ref().map(LoadError::as_str)
+    }
+
+    pub fn typed_load_error(&self) -> Option<&LoadError> {
+        self.load_error.as_ref()
     }
 
     pub fn text(&self) -> &str {

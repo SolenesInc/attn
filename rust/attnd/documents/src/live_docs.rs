@@ -15,7 +15,7 @@ use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::websocket::WsClient;
 use attnd_state::documents::doc_backing::DocBacking;
-use attnd_state::documents::live_doc::{Actor, Borrowed, LiveDoc};
+use attnd_state::documents::live_doc::{Actor, Borrowed, LiveDoc, LoadError};
 use attnd_state::documents::live_docs::{CollabEntry, Gone, LiveDocs, Open, Registry};
 
 const FORGET_TIMER: &str = "live-doc-forget";
@@ -427,7 +427,10 @@ impl Daemon {
 
     /// Changes the document and answers with what the change does and the hash of the file, or with nothing when it is not
     /// open and `open` does not ask for it. Returns once a document that only this held is closed.
-    pub async fn change_live_doc_for_agent<T: Send + 'static, E: From<String> + Send + 'static>(
+    pub async fn change_live_doc_for_agent<
+        T: Send + 'static,
+        E: From<LoadError> + From<String> + Send + 'static,
+    >(
         self: &Arc<Self>,
         backing: &DocBacking,
         open: bool,
@@ -444,9 +447,9 @@ impl Daemon {
         let changed = doc
             .call(move |actor| {
                 Box::pin(async move {
-                    if let Some(err) = actor.load_error() {
+                    if let Some(err) = actor.typed_load_error() {
                         return if open {
-                            Err(err.to_owned().into())
+                            Err(err.clone().into())
                         } else {
                             Ok(None)
                         };
