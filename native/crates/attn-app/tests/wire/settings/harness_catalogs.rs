@@ -43,7 +43,7 @@ pub(crate) fn harness(id: &str, name: &str) -> Harness {
         id: id.into(),
         name: name.into(),
         terminal: Some(attn_protocol::HarnessAdapter {
-            installation: "installed".into(),
+            installation: attn_protocol::HarnessInstallation::Installed,
             offered: true,
             activity_effort: (id == "codex").then(|| "low".into()),
             options,

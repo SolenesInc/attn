@@ -89,7 +89,7 @@ fn answer_planted_pages(daemon: &Daemon, seeds: Vec<Seed>) {
             .to_lowercase();
         let matched: Vec<Seed> = seeds
             .iter()
-            .filter(|seed| planter.is_empty() || seed.planter.r#ref == planter)
+            .filter(|seed| planter.is_empty() || seed.planter.r#ref.as_str() == planter)
             .filter(|seed| {
                 query.is_empty()
                     || format!("{} {}", seed.title, seed.id)
@@ -406,7 +406,8 @@ fn the_harness_list_marks_an_unavailable_harness_the_member_keeps_and_follows_av
         Vec::new(),
     ));
     let mut codex_missing = attn_testkit::built_in_harnesses();
-    codex_missing[1].terminal.as_mut().unwrap().installation = "missing".into();
+    codex_missing[1].terminal.as_mut().unwrap().installation =
+        attn_protocol::HarnessInstallation::Missing;
     world.daemon.emit(attn_protocol::HarnessCatalogMessage {
         harnesses: codex_missing,
         ..attn_protocol::HarnessCatalogMessage::new()
@@ -1156,7 +1157,7 @@ fn planted_by(seed: Seed, member: &str) -> Seed {
     Seed {
         planter: ActorView {
             name: member.into(),
-            r#ref: format!("member:{member}"),
+            r#ref: attn_protocol::ActorRef::new(format!("member:{member}")),
         },
         ..seed
     }

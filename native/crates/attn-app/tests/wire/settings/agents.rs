@@ -458,7 +458,7 @@ fn a_harness_offered_only_in_chats_is_not_a_choice_for_the_default_session_agent
 fn an_agent_missing_from_path_cannot_be_the_default_and_none_found_says_so() {
     let mut missing = default_harnesses();
     for h in &mut missing {
-        h.terminal.as_mut().unwrap().installation = "missing".into();
+        h.terminal.as_mut().unwrap().installation = attn_protocol::HarnessInstallation::Missing;
     }
     let mut world = on_agents_catalog(&[], missing);
     let claude = node(&world, "settings.default-agent.claude");

@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::time::SystemTime;
 
 use attn_foundation::{protocol, shortid};
-use attn_protocol::{ApprovalRule, SessionID};
+use attn_protocol::{ApprovalRule, ApprovalRuleScope, SessionID};
 use rusqlite::{Connection, OptionalExtension, ToSql, params};
 
 use crate::error::{Kind, Result, StoreError};
@@ -16,7 +16,7 @@ fn rule(row: &Row) -> rusqlite::Result<ApprovalRule> {
         id: row.get(0)?,
         tool: row.get(1)?,
         pattern: row.get(2)?,
-        scope: row.get(3)?,
+        scope: ApprovalRuleScope::from_wire(row.get::<String>(3)?),
         made_in: row.get(4)?,
         made_at: row.get(5)?,
     })

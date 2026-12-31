@@ -311,7 +311,7 @@ fn append_rows(
     let mut label = session.label.clone();
     if branch.is_empty() && dispatched {
         let named = session.dispatcher.as_ref();
-        let named = named.filter(|actor| !actor.r#ref.starts_with("session:"));
+        let named = named.filter(|actor| !actor.r#ref.as_str().starts_with("session:"));
         let name = named.map_or(String::new(), |actor| format!(" {}", actor.name));
         label += &format!(" (dispatcher{name} closed or absent)");
     }

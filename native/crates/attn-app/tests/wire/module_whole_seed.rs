@@ -193,14 +193,14 @@ fn seed(id: &str, title: &str) -> Seed {
 fn user() -> ActorView {
     ActorView {
         name: "Vera".into(),
-        r#ref: "user".into(),
+        r#ref: attn_protocol::ActorRef::new("user"),
     }
 }
 
 fn agent() -> ActorView {
     ActorView {
         name: "Mason".into(),
-        r#ref: "session:gone".into(),
+        r#ref: attn_protocol::ActorRef::new("session:gone"),
     }
 }
 
@@ -276,7 +276,7 @@ fn gate() -> SeedDocument {
             planter: user(),
             tender: Some(attn_protocol::PartyView {
                 name: "Mason".into(),
-                r#ref: "session:gone".into(),
+                r#ref: attn_protocol::PartyRef::new("session:gone"),
                 ..Default::default()
             }),
             authorization: Some(SeedAuthorization {

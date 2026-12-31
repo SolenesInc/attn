@@ -82,7 +82,7 @@ impl Daemon {
             action: asked.action,
             request_id: asked.request_id,
             error: Some(reason.into()),
-            error_code: Some(code.as_str().into()),
+            error_code: Some(wire_profile_error_code(code)),
             ..ProfileActionResultMessage::default()
         };
         self.send_to_client(client, &answer);
@@ -166,5 +166,24 @@ impl Daemon {
             arranges: true,
             ..ProfileActionOutcome::default()
         }
+    }
+}
+
+fn wire_profile_error_code(code: Code) -> attn_protocol::ProfileErrorCode {
+    use attn_protocol::ProfileErrorCode;
+    match code {
+        Code::Invalid => ProfileErrorCode::Invalid,
+        Code::LastDesktop => ProfileErrorCode::LastDesktop,
+        Code::NotFound => ProfileErrorCode::NotFound,
+        Code::StaleRevision => ProfileErrorCode::StaleRevision,
+        Code::NameTaken => ProfileErrorCode::NameTaken,
+        Code::SlotTaken => ProfileErrorCode::SlotTaken,
+        Code::LastProfile => ProfileErrorCode::LastProfile,
+        Code::ProfileDeleted => ProfileErrorCode::ProfileDeleted,
+        Code::CrossProfile => ProfileErrorCode::CrossProfile,
+        Code::AlreadyPlaced => ProfileErrorCode::AlreadyPlaced,
+        Code::SessionClosed => ProfileErrorCode::SessionClosed,
+        Code::Unavailable => ProfileErrorCode::Unavailable,
+        Code::Internal => ProfileErrorCode::Internal,
     }
 }

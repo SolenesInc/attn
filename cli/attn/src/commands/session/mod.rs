@@ -10,8 +10,8 @@ use attn::go::tabwriter;
 use attn_protocol::session_id::short;
 use attn_protocol::{
     SessionInstructionsResult, SessionLedgerEntry, SessionListResult, SessionReopen,
-    SessionReopenResult, SessionShowResult, SessionSnoozeResult, SessionTranscriptResult,
-    SessionTreeProfile, SessionUsage, SessionWaitResult,
+    SessionReopenAction, SessionReopenResult, SessionShowResult, SessionSnoozeResult,
+    SessionTranscriptResult, SessionTreeProfile, SessionUsage, SessionWaitResult,
 };
 use serde_json::Value as Json;
 use std::borrow::Cow;
@@ -447,7 +447,11 @@ fn list(parsed: &Parsed, result: &SessionListResult) -> String {
         if reopen {
             let column = match verdicts.iter().find(|v| v.session_id == entry.id) {
                 None => "-",
-                Some(v) => v.reopen.actions.first().map_or("no", String::as_str),
+                Some(v) => v
+                    .reopen
+                    .actions
+                    .first()
+                    .map_or("no", SessionReopenAction::as_str),
             };
             let _ = write!(table, "{column}\t");
         }
@@ -623,7 +627,12 @@ fn verdict(out: &mut String, session: &str, reopen: &SessionReopen) {
         out.push_str("actions    none\n");
         return;
     };
-    let _ = writeln!(out, "actions    {}", reopen.actions.join(", "));
+    let actions: Vec<&str> = reopen
+        .actions
+        .iter()
+        .map(SessionReopenAction::as_str)
+        .collect();
+    let _ = writeln!(out, "actions    {}", actions.join(", "));
     let _ = writeln!(
         out,
         "           attn session reopen {session} --action {first}"

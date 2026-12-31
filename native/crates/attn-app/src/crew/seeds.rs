@@ -93,7 +93,7 @@ fn planted_signature(state: &State, profile: &str, member: &str) -> u64 {
     }
     let reference = member_ref(member);
     for seed in garden.of(profile) {
-        if seed.planter.r#ref == reference {
+        if seed.planter.r#ref.as_str() == reference {
             seed.id.hash(&mut hasher);
             seed.rev.hash(&mut hasher);
             seed.status.hash(&mut hasher);
@@ -303,7 +303,7 @@ pub(crate) fn tended<'a>(seeds: &'a [Arc<Seed>], member: &CrewMember) -> Vec<&'a
         .map(Arc::as_ref)
         .filter(|seed| {
             seed.tender.as_ref().is_some_and(|t| {
-                t.r#ref == reference
+                t.r#ref.as_str() == reference
                     || (!session.is_empty() && t.session_id.as_deref() == Some(session))
             })
         })

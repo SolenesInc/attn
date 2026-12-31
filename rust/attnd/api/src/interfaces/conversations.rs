@@ -77,7 +77,7 @@ pub trait ConversationsInterface {
     async fn reopen_session(
         self: &Arc<Self>,
         id: &str,
-        action: &str,
+        action: &attn_protocol::SessionReopenAction,
         beside: Option<LaunchPlacement>,
     ) -> RuntimeResult<SessionReopenResult>;
     async fn reopen_session_runtime(

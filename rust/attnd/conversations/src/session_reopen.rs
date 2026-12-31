@@ -14,7 +14,7 @@ use attn_git::{Error, Result};
 use attn_harness::harness::{Availability, ConversationRef, DirMissing, Kind};
 use attn_protocol::{
     Command, ReopenInspectMessage, ReopenInspection, ReopenTarget, ReopenWorktreeMessage,
-    ReopenWorktreeResult, SessionLedgerEntry, SessionReopen,
+    ReopenWorktreeResult, SessionLedgerEntry, SessionReopen, SessionReopenAction,
 };
 use attn_rt::golang::{duration_string, filepath, quote};
 use attn_rt::{CancelCtx, files};
@@ -32,12 +32,6 @@ use attnd_macros::methods;
 use attnd_state::conversations::session_reopen::{BranchInspection, BranchState};
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::shared_call::SharedCalls;
-
-pub const REOPEN: &str = "reopen";
-
-pub const RECREATE_WORKTREE_AND_REOPEN: &str = "recreate_worktree_and_reopen";
-
-pub const FETCH_RECREATE_AND_REOPEN: &str = "fetch_recreate_and_reopen";
 
 pub const DIRECTORY_PRESENT: &str = "present";
 
@@ -83,7 +77,7 @@ pub struct SessionReopenVerdict {
     pub reopenable: bool,
     pub reason: String,
     pub warning: String,
-    pub actions: Vec<String>,
+    pub actions: Vec<SessionReopenAction>,
     pub directory_state: String,
     pub branch_state: String,
     pub profile_id: String,
@@ -107,8 +101,8 @@ fn said(value: &str) -> Option<String> {
 }
 
 impl SessionReopenVerdict {
-    pub fn offers(&self, action: &str) -> bool {
-        self.actions.iter().any(|offered| offered == action)
+    pub fn offers(&self, action: &SessionReopenAction) -> bool {
+        self.actions.contains(action)
     }
 
     pub fn wire(&self) -> SessionReopen {
@@ -156,14 +150,14 @@ impl SessionReopenVerdict {
         }
     }
 
-    pub fn offer(&mut self, action: &str) {
-        self.actions = vec![action.into()];
+    pub fn offer(&mut self, action: SessionReopenAction) {
+        self.actions = vec![action];
     }
 
     pub fn can_reopen(&mut self, warning: String) {
         self.reopenable = true;
         self.warning = warning;
-        self.offer(REOPEN);
+        self.offer(SessionReopenAction::Reopen);
     }
 }
 
@@ -223,19 +217,21 @@ pub async fn reopen_directory_inside_worktree(
 
 fn reopen_worktree_plan(
     verdict: &SessionReopenVerdict,
-    action: &str,
+    action: &SessionReopenAction,
 ) -> Result<ReopenWorktreePlan> {
     let branch = verdict.execution.branch.trim();
     let remote = &verdict.inspection.remote;
     let (starting_from, fetched) = match action {
-        REOPEN | RECREATE_WORKTREE_AND_REOPEN => (branch.into(), false),
-        FETCH_RECREATE_AND_REOPEN if remote.is_empty() => {
+        SessionReopenAction::Reopen | SessionReopenAction::RecreateWorktreeAndReopen => {
+            (branch.into(), false)
+        }
+        SessionReopenAction::FetchRecreateAndReopen if remote.is_empty() => {
             let why = format!("no remote carries branch {branch} any more");
             return Err(Error::new(why));
         }
-        FETCH_RECREATE_AND_REOPEN => (format!("{remote}/{branch}"), true),
-        action => {
-            let why = format!("{} does not recreate a worktree", quote(action));
+        SessionReopenAction::FetchRecreateAndReopen => (format!("{remote}/{branch}"), true),
+        SessionReopenAction::Unrecognized(other) => {
+            let why = format!("{} does not recreate a worktree", quote(other));
             return Err(Error::new(why));
         }
     };
@@ -328,7 +324,7 @@ impl Daemon {
             DIRECTORY_PRESENT => match conversation {
                 Ok(()) => {
                     verdict.reopenable = true;
-                    verdict.offer(REOPEN);
+                    verdict.offer(SessionReopenAction::Reopen);
                 }
                 Err(why) => verdict.reason = why,
             },
@@ -438,14 +434,14 @@ impl Daemon {
                 verdict.reason = format!(
                     "{GONE}; branch {branch} is still here but has no {subdir}, so the worktree can be put back and the session starts at its root"
                 );
-                verdict.offer(RECREATE_WORKTREE_AND_REOPEN);
+                verdict.offer(SessionReopenAction::RecreateWorktreeAndReopen);
             }
             BranchState::RemoteOnly => {
                 let remote = &verdict.inspection.remote;
                 verdict.reason = format!(
                     "{GONE}; branch {branch} is only on {remote}, so it has to be fetched first"
                 );
-                verdict.offer(FETCH_RECREATE_AND_REOPEN);
+                verdict.offer(SessionReopenAction::FetchRecreateAndReopen);
             }
             BranchState::Gone | BranchState::Merged => {
                 let (state, how) = match verdict.branch_merged {
@@ -683,7 +679,8 @@ impl Daemon {
         let inspected = self.call(&CancelCtx::background(), asked).await;
         let inspected: ReopenInspection = inspected.map_err(error_of)?;
         let verdict = inspected.verdict;
-        let comes_back = verdict.reopenable && verdict.actions.iter().any(|of| of == REOPEN);
+        let comes_back =
+            verdict.reopenable && verdict.actions.contains(&SessionReopenAction::Reopen);
         let refusal = verdict.reason.filter(|reason| !reason.is_empty());
         Ok(refusal.filter(|_| !comes_back))
     }
@@ -723,7 +720,7 @@ impl Daemon {
             cmd: ReopenWorktreeMessage::CMD.into(),
             host: host.clone(),
             target,
-            action: REOPEN.into(),
+            action: SessionReopenAction::Reopen,
             ..ReopenWorktreeMessage::default()
         };
         if host.is_empty() {
@@ -823,7 +820,7 @@ impl Daemon {
         &self,
         protection: &ForegroundProtection,
         verdict: &SessionReopenVerdict,
-        action: &str,
+        action: &SessionReopenAction,
         lease: &mut CheckoutLease,
     ) -> Result<String> {
         let plan = &reopen_worktree_plan(verdict, action)?;

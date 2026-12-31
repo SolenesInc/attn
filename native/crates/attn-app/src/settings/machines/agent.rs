@@ -34,7 +34,7 @@ pub(super) fn seed(state: &State) -> Option<&Arc<Seed>> {
 
 fn holder<'a>(state: &State, seed: &'a Seed) -> Option<&'a PartyView> {
     let tender = seed.tender.as_ref()?;
-    let holds = tender.r#ref.starts_with("member:")
+    let holds = tender.r#ref.as_str().starts_with("member:")
         || tender
             .session_id
             .as_ref()

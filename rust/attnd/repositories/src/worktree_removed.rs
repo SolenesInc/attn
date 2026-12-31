@@ -188,7 +188,7 @@ impl Daemon {
         by: &str,
     ) -> Result<()> {
         let removed = WorktreeRemovedMessage {
-            by: Some(by.into()),
+            by: Some(attn_protocol::ActorRef::new(by)),
             path: path.into(),
             seeds,
             note,

@@ -98,7 +98,8 @@ impl ModuleFacts {
             let Some(tender) = &seed.tender else {
                 return ask.session_id == session.id && !awaits_answer(&ask.parts);
             };
-            let of_member = !member.is_empty() && *tender.r#ref == *format!("member:{member}");
+            let of_member =
+                !member.is_empty() && tender.r#ref.as_str() == format!("member:{member}");
             return of_member || tender.session_id.as_ref() == Some(&session.id);
         }
         match text(&ask.crew_member) {

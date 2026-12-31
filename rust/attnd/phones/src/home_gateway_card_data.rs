@@ -197,7 +197,7 @@ fn started_by<'a>(
 }
 
 fn is_dispatched(session: &Session) -> bool {
-    let by = session.dispatcher.as_ref().map(|by| &by.r#ref[..]);
+    let by = session.dispatcher.as_ref().map(|by| by.r#ref.as_str());
     let by_an_agent = by.is_some_and(|by| by.starts_with("member:") || by.starts_with("session:"));
     session.delegation_role.is_some() || session.dispatcher_session_id.is_some() || by_an_agent
 }

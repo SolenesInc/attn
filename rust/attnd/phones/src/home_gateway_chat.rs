@@ -345,7 +345,7 @@ pub(crate) fn chat_result(
         id: rule.id,
         tool: rule.tool,
         pattern: rule.pattern,
-        scope: rule.scope,
+        scope: rule.scope.to_string(),
         made_in: rule.made_in,
         made_at: parse_rfc3339(&rule.made_at)
             .map(Time::from)

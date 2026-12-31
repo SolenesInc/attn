@@ -166,7 +166,7 @@ fn remote_terminal_attach_revives_and_shows_exit_screen_with_rewritten_session_n
     let revive_attached: AttachResultMessage = app.request(
         &AttachSessionMessage {
             id: recoverable_terminal.clone(),
-            attach_policy: Some("revive".into()),
+            attach_policy: Some(attn_protocol::AttachPolicy::Revive),
             cols: Some(101),
             rows: Some(37),
             ..AttachSessionMessage::new()
@@ -310,7 +310,7 @@ fn idle_revived_outpost_session_revives_across_repeated_outpost_restarts() {
     let attached: AttachResultMessage = app.request(
         &AttachSessionMessage {
             id: terminal_id.clone(),
-            attach_policy: Some("revive".into()),
+            attach_policy: Some(attn_protocol::AttachPolicy::Revive),
             cols: Some(100),
             rows: Some(30),
             ..AttachSessionMessage::new()

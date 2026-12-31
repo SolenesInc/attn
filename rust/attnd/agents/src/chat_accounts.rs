@@ -161,7 +161,7 @@ impl Daemon {
                 let Some(chat) = agent.chat.filter(|chat| chat.offered) else {
                     continue;
                 };
-                if chat.installation == "missing" {
+                if chat.installation == attn_protocol::HarnessInstallation::Missing {
                     connections.push(row(&agent.name, "not_installed"));
                     continue;
                 }

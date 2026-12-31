@@ -11,14 +11,15 @@ use attn_harness::harness::DirMissing;
 use attn_protocol::{
     CheckoutInspectMessage, CheckoutInspection, PathPresence, ReopenInspectMessage,
     ReopenInspection, ReopenTarget, ReopenWorktreeMessage, ReopenWorktreeResult, SavedPath,
+    SessionReopenAction,
 };
 use attn_rt::{CancelCtx, pausepoint};
 
 use crate::prelude::*;
 use crate::session_reopen::{
     DIRECTORY_MISSING, DIRECTORY_PRESENT, DIRECTORY_UNAVAILABLE, DIRECTORY_UNKNOWN,
-    FETCH_RECREATE_AND_REOPEN, REOPEN, SessionReopenVerdict, other_head_registered_at,
-    reopen_directory_inside_worktree, subdir_within,
+    SessionReopenVerdict, other_head_registered_at, reopen_directory_inside_worktree,
+    subdir_within,
 };
 use attnd_base::daemon::machine_path::saved_here;
 use attnd_base::pausepoints::{
@@ -220,7 +221,7 @@ impl Daemon {
                 return Ok(None);
             }
             let reason = &decided.reason;
-            if action == REOPEN {
+            if *action == SessionReopenAction::Reopen {
                 if !decided.reopenable || decided.directory_state != DIRECTORY_MISSING {
                     return Err(Stays::Refused(format!(
                         "the worktree of session {id} cannot come back: {reason}"
@@ -288,7 +289,7 @@ impl Daemon {
         let path = match back.await? {
             SavedReturn::Pending(why) => return Err(Error::new(why).into()),
             SavedReturn::Refused(why) => return Err(refused(why)),
-            SavedReturn::Saved(_) if msg.action != REOPEN => {
+            SavedReturn::Saved(_) if msg.action != SessionReopenAction::Reopen => {
                 return Err(Stays::Refused(format!(
                     "the worktree of session {id} cannot come back with {}: attn holds saved work there",
                     msg.action
@@ -326,7 +327,7 @@ impl Daemon {
                     .await?
             }
         };
-        let root_allowed = msg.action != REOPEN;
+        let root_allowed = msg.action != SessionReopenAction::Reopen;
         let cwd = reopen_directory_inside_worktree(&path, &verdict.execution, root_allowed);
         verdict.execution.cwd = cwd.await?;
         let cwd = saved_here(&verdict.execution.cwd, "this machine just put it back");
@@ -343,11 +344,13 @@ impl Daemon {
     }
 }
 
-fn can_come_from(branch: &BranchInspection, action: &str) -> bool {
+fn can_come_from(branch: &BranchInspection, action: &SessionReopenAction) -> bool {
     let free =
         !branch.repo_missing && branch.state != BranchState::Gone && !branch.already_checked_out;
     free && match action {
-        FETCH_RECREATE_AND_REOPEN => !branch.remote.is_empty(),
-        _ => branch.state == BranchState::Local,
+        SessionReopenAction::FetchRecreateAndReopen => !branch.remote.is_empty(),
+        SessionReopenAction::Reopen
+        | SessionReopenAction::RecreateWorktreeAndReopen
+        | SessionReopenAction::Unrecognized(_) => branch.state == BranchState::Local,
     }
 }

@@ -162,7 +162,7 @@ impl Sheet<'_> {
         if !tender.is_empty() {
             facts = facts.said(format!("tended by {tender}"), t);
         }
-        if here.planter.r#ref.starts_with("member:") {
+        if here.planter.r#ref.as_str().starts_with("member:") {
             facts = facts.said(format!("by {}", here.planter.name), t);
         }
         if !model::is_plot(here)
@@ -820,7 +820,8 @@ impl Sheet<'_> {
             .filter(|n| n.kind != "attach" && n.kind != "detach");
         let shown: Vec<El> = spoken
             .map(|entry| {
-                let who = model::who_name(&entry.author.r#ref, &entry.author.name, self.names);
+                let who =
+                    model::who_name(entry.author.r#ref.as_str(), &entry.author.name, self.names);
                 let mut item = Entry::new(
                     self.key(&format!("log.{}", entry.id)),
                     who,

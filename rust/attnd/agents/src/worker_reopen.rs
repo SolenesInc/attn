@@ -150,7 +150,13 @@ impl Daemon {
             tender_resume: None,
         });
         let nowhere = Some(LaunchPlacement::nowhere());
-        let reopened = self.reopen_session(&worker, "", nowhere).await;
+        let reopened = self
+            .reopen_session(
+                &worker,
+                &attn_protocol::SessionReopenAction::Reopen,
+                nowhere,
+            )
+            .await;
         let receipt = match reopened {
             Ok(reopened) => {
                 if reopened.already_running == Some(true) {

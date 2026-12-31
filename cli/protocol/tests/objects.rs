@@ -28,9 +28,18 @@ fn a_field_given_twice_or_of_another_type_is_refused_by_name_or_place() {
 
 #[test]
 fn a_message_without_a_field_it_must_have_is_refused() {
-    let missing = read(r#"{"cmd":"c","patterns":null,"scope":"s"}"#).expect_err("fields missing");
-    assert!(
-        missing.starts_with("missing field `session_id`"),
-        "{missing}"
+    let missing = read(r#"{"cmd":"c","patterns":null,"scope":"s"}"#);
+    #[cfg(feature = "missing_as_zero")]
+    assert_eq!(
+        missing.as_deref(),
+        Ok(r#"{"cmd":"c","patterns":[],"scope":"s","session_id":"","tool":""}"#)
     );
+    #[cfg(not(feature = "missing_as_zero"))]
+    {
+        let missing = missing.expect_err("fields missing");
+        assert!(
+            missing.starts_with("missing field `session_id`"),
+            "{missing}"
+        );
+    }
 }

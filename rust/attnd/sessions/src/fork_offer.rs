@@ -105,7 +105,13 @@ impl Daemon {
         let (d, client, fork) = (self.clone(), client.clone(), fork.to_string());
         let reopen = async move {
             let beside = beside.map(LaunchPlacement::focused_beside);
-            let reopened = d.reopen_session(&original, "", beside).await;
+            let reopened = d
+                .reopen_session(
+                    &original,
+                    &attn_protocol::SessionReopenAction::Reopen,
+                    beside,
+                )
+                .await;
             reopened.map_err(|err| {
                 let failed = format!("reopen {original}, which {fork} was forked from: {err}");
                 StoreError::of(kind_behind(&*err), failed)

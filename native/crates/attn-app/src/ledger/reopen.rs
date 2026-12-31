@@ -1,4 +1,4 @@
-use attn_protocol::{SessionReopenMessage, SessionReopenResultMessage};
+use attn_protocol::{SessionReopenAction, SessionReopenMessage, SessionReopenResultMessage};
 use rune::Tx;
 
 use super::answer_error;
@@ -16,7 +16,7 @@ pub(crate) enum Reopened {
 pub(crate) fn ask(
     state: &mut State,
     session: String,
-    action: String,
+    action: SessionReopenAction,
     done: impl FnOnce(&mut State, Reopened, &mut Tx) + 'static,
     tx: &mut Tx,
 ) {

@@ -54,7 +54,7 @@ fn codex() -> Harness {
         id: "codex".into(),
         name: "Codex".into(),
         terminal: Some(attn_protocol::HarnessAdapter {
-            installation: "installed".into(),
+            installation: attn_protocol::HarnessInstallation::Installed,
             offered: true,
             options: attn_protocol::HarnessOptions {
                 initial_prompt: true,

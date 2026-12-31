@@ -601,7 +601,7 @@ fn a_chain_never_loops_around_a_dispatch_cycle() {
 fn session_actor(id: &str) -> ActorView {
     ActorView {
         name: format!("s-{id}"),
-        r#ref: format!("session:s-{id}"),
+        r#ref: attn_protocol::ActorRef::new(format!("session:s-{id}")),
     }
 }
 

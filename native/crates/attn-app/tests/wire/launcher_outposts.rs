@@ -308,7 +308,8 @@ fn local_with(overrides: &[(&str, &str)]) -> Vec<Harness> {
     let mut list = attn_testkit::built_in_harnesses();
     for (id, installation) in overrides {
         if let Some(h) = list.iter_mut().find(|h| h.id == *id) {
-            h.terminal.as_mut().unwrap().installation = (*installation).into();
+            h.terminal.as_mut().unwrap().installation =
+                attn_protocol::HarnessInstallation::from_wire(*installation);
         }
     }
     list
@@ -369,11 +370,10 @@ fn world(setup: Setup) -> World {
                         .map(|mut h| {
                             h.terminal.as_mut().unwrap().installation =
                                 if installed.contains(&h.id.as_str()) {
-                                    "installed"
+                                    attn_protocol::HarnessInstallation::Installed
                                 } else {
-                                    "missing"
-                                }
-                                .into();
+                                    attn_protocol::HarnessInstallation::Missing
+                                };
                             h
                         })
                         .collect(),
@@ -422,7 +422,7 @@ fn harnesses(ids: &[&str]) -> Vec<Harness> {
             id: (*id).into(),
             name: (*id).into(),
             terminal: Some(attn_protocol::HarnessAdapter {
-                installation: "installed".into(),
+                installation: attn_protocol::HarnessInstallation::Installed,
                 offered: true,
                 ..attn_protocol::HarnessAdapter::default()
             }),
@@ -759,7 +759,7 @@ fn a_start_on_an_unreachable_machine_is_refused_without_a_request_and_says_why()
 fn a_launcher_set_to_chat_only_starts_on_an_outpost_what_that_machine_runs_in_a_chat() {
     let chat_on = |installation: &str| {
         Some(attn_protocol::HarnessAdapter {
-            installation: installation.into(),
+            installation: attn_protocol::HarnessInstallation::from_wire(installation),
             offered: true,
             ..attn_protocol::HarnessAdapter::default()
         })
@@ -776,7 +776,8 @@ fn a_launcher_set_to_chat_only_starts_on_an_outpost_what_that_machine_runs_in_a_
     world.daemon.on("agent_catalog", move |r| {
         let mut there = harnesses(&["claude", "codex"]);
         there[0].chat = chat_on("missing");
-        there[1].terminal.as_mut().unwrap().installation = "missing".into();
+        there[1].terminal.as_mut().unwrap().installation =
+            attn_protocol::HarnessInstallation::Missing;
         there[1].chat = chat_on("installed");
         message(AgentCatalogResultMessage {
             success: true,

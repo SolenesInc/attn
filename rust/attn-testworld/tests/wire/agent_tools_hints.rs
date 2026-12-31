@@ -61,10 +61,9 @@ fn await_terminal_offered(app: &App, agent: &str) {
     let offered = |catalog: &HarnessCatalogMessage| {
         catalog.harnesses.iter().any(|harness| {
             harness.id == agent
-                && harness
-                    .terminal
-                    .as_ref()
-                    .is_some_and(|t| t.offered && t.installation == "installed")
+                && harness.terminal.as_ref().is_some_and(|t| {
+                    t.offered && t.installation == attn_protocol::HarnessInstallation::Installed
+                })
         })
     };
     app.await_event::<HarnessCatalogMessage>("harness_catalog", offered);

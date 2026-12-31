@@ -912,7 +912,7 @@ impl HostApprovalRules for AdapterHost {
             let d = self.d();
             let keep = ApprovalRulesKeepMessage {
                 session_id: session.into(),
-                scope: scope.into(),
+                scope: attn_protocol::ApprovalRuleScope::from_wire(scope),
                 tool: tool.into(),
                 patterns: patterns.to_vec(),
                 ..ApprovalRulesKeepMessage::default()

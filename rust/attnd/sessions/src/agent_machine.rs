@@ -550,7 +550,7 @@ impl Daemon {
                 };
                 let available = adapter
                     .as_ref()
-                    .is_some_and(|adapter| adapter.installation != "missing");
+                    .is_some_and(attn_protocol::HarnessAdapter::available);
                 available || !explicit.is_empty()
             }
             None => !starts_new,

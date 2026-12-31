@@ -267,16 +267,16 @@ pub(crate) fn who_name(reference: &str, name: &str, names: &SessionNames) -> Str
 }
 
 pub(crate) fn author(by: &attn_protocol::ActorView, names: &SessionNames) -> String {
-    if by.r#ref == "user" {
+    if by.r#ref.as_str() == "user" {
         return "you".into();
     }
-    who_name(&by.r#ref, &by.name, names)
+    who_name(by.r#ref.as_str(), &by.name, names)
 }
 
 pub(crate) fn tender_of(seed: &Seed, names: &SessionNames) -> String {
     seed.tender
         .as_ref()
-        .map(|t| who_name(&t.r#ref, &t.name, names))
+        .map(|t| who_name(t.r#ref.as_str(), &t.name, names))
         .unwrap_or_default()
 }
 

@@ -3980,7 +3980,7 @@ fn offered(id: &str, name: &str) -> attn_protocol::Harness {
         name: name.into(),
         terminal: Some(attn_protocol::HarnessAdapter {
             offered: true,
-            installation: "installed".into(),
+            installation: attn_protocol::HarnessInstallation::Installed,
             ..attn_protocol::HarnessAdapter::default()
         }),
         ..attn_protocol::Harness::default()

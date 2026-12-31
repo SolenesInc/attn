@@ -43,7 +43,7 @@ fn tidy(last: AutomationRunSummary) -> AutomationDefinitionSummary {
     AutomationDefinitionSummary {
         command: Some(command()),
         changed_by: Some(ActorView {
-            r#ref: "member:vesta".into(),
+            r#ref: attn_protocol::ActorRef::new("member:vesta"),
             name: "Vesta".into(),
         }),
         last_run: Some(last),

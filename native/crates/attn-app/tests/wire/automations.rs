@@ -275,7 +275,7 @@ fn a_run_opens_its_live_session_reopens_a_closed_one_and_names_a_superseded_one(
             success: true,
             result: Some(SessionReopenResult {
                 session_id: "gone".into(),
-                action: "reopen".into(),
+                action: attn_protocol::SessionReopenAction::Reopen,
                 ..SessionReopenResult::default()
             }),
             ..SessionReopenResultMessage::new()

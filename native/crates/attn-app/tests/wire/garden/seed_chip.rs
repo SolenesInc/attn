@@ -16,7 +16,7 @@ fn tended_by(seed: Seed, session: &str) -> Seed {
         s.claimed = true;
         s.tender = Some(PartyView {
             name: "Builder".into(),
-            r#ref: format!("session:{session}"),
+            r#ref: attn_protocol::PartyRef::new(format!("session:{session}")),
             session_id: Some(session.into()),
         });
     })
@@ -28,7 +28,7 @@ fn claimed_for(seed: Seed, member: &str, session: Option<&str>) -> Seed {
         s.claimed = true;
         s.tender = Some(PartyView {
             name: member.into(),
-            r#ref: format!("member:{member}"),
+            r#ref: attn_protocol::PartyRef::new(format!("member:{member}")),
             session_id: session.map(str::to_owned),
         });
     })
@@ -177,7 +177,7 @@ fn note(id: &str, kind: &str, body: &str, at: &str) -> SeedNote {
         created_at: at.into(),
         author: ActorView {
             name: "the user".into(),
-            r#ref: "user".into(),
+            r#ref: attn_protocol::ActorRef::new("user"),
         },
         ..SeedNote::default()
     }
@@ -319,7 +319,7 @@ fn the_chip_counts_only_seeds_tended_in_this_session_by_it_or_its_crew_member_an
                 with(seed("s-idle", "Member work"), |s| {
                     s.tender = Some(PartyView {
                         name: "fern".into(),
-                        r#ref: "member:fern".into(),
+                        r#ref: attn_protocol::PartyRef::new("member:fern"),
                         session_id: None,
                     })
                 }),

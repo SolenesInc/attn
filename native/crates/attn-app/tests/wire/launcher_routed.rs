@@ -227,7 +227,7 @@ fn world_recently(
                         id: "claude".into(),
                         name: "Claude Code".into(),
                         terminal: Some(attn_protocol::HarnessAdapter {
-                            installation: "installed".into(),
+                            installation: attn_protocol::HarnessInstallation::Installed,
                             offered: true,
                             ..attn_protocol::HarnessAdapter::default()
                         }),
@@ -522,7 +522,8 @@ fn a_repository_row_is_named_after_the_clone_a_start_opens_not_the_clone_used_la
 fn a_routed_start_of_a_harness_this_machine_lacks_is_sent_for_the_home_to_place() {
     let mut here = attn_testkit::built_in_harnesses();
     for harness in here.iter_mut().filter(|h| h.id == "claude") {
-        harness.terminal.as_mut().unwrap().installation = "missing".into();
+        harness.terminal.as_mut().unwrap().installation =
+            attn_protocol::HarnessInstallation::Missing;
     }
     let mut world = world_having(true, Some(here));
 

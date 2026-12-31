@@ -469,7 +469,7 @@ fn reopen_shows_the_row_busy_then_leaves_for_the_reopened_session() {
             success: true,
             result: Some(SessionReopenResult {
                 session_id: "docs".into(),
-                action: "reopen".into(),
+                action: attn_protocol::SessionReopenAction::Reopen,
                 ..SessionReopenResult::default()
             }),
             ..SessionReopenResultMessage::new()
@@ -502,8 +502,8 @@ fn a_refusal_offers_what_the_session_takes_instead_from_enter_the_menu_and_a_dig
             reopenable: false,
             reason: Some("the worktree /private/tmp/a/b/wt is gone".into()),
             actions: vec![
-                "recreate_worktree_and_reopen".into(),
-                "fetch_recreate_and_reopen".into(),
+                attn_protocol::SessionReopenAction::RecreateWorktreeAndReopen,
+                attn_protocol::SessionReopenAction::FetchRecreateAndReopen,
             ],
             directory_state: "missing".into(),
             profile_id: "work".into(),

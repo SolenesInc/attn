@@ -977,7 +977,7 @@ fn migration(tender: Option<&str>) -> Seed {
     seed.step_slug = "cache-migration".into();
     seed.tender = tender.map(|id| PartyView {
         name: id.into(),
-        r#ref: format!("session:{id}"),
+        r#ref: attn_protocol::PartyRef::new(format!("session:{id}")),
         session_id: Some(id.into()),
     });
     seed
@@ -3165,19 +3165,19 @@ fn the_rail_groups_by_current_holder_across_handover_crew_waiting_and_stranded_a
     let mut second_seed = super::garden::seed("s-two", "Second work");
     second_seed.tender = Some(PartyView {
         name: "successor".into(),
-        r#ref: "session:s-b".into(),
+        r#ref: attn_protocol::PartyRef::new("session:s-b"),
         session_id: Some("s-b".into()),
     });
     let mut keel_seed = super::garden::seed("s-keel", "Keel task");
     keel_seed.tender = Some(PartyView {
         name: "Keel".into(),
-        r#ref: "member:keel".into(),
+        r#ref: attn_protocol::PartyRef::new("member:keel"),
         session_id: None,
     });
     let mut opal_seed = super::garden::seed("s-opaltask", "Opal task");
     opal_seed.tender = Some(PartyView {
         name: "Opal".into(),
-        r#ref: "member:opal".into(),
+        r#ref: attn_protocol::PartyRef::new("member:opal"),
         session_id: None,
     });
     let mut waiting_seed = super::garden::seed("s-wait", "Waiting work");

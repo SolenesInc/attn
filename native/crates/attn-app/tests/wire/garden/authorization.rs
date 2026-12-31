@@ -11,7 +11,7 @@ fn authorized(update: Option<SeedAuthorizationUpdate>) -> Seed {
             text: "Land on main once the checks pass.".into(),
             set_by: ActorView {
                 name: "the user".into(),
-                r#ref: "user".into(),
+                r#ref: attn_protocol::ActorRef::new("user"),
             },
             set_at: "2026-11-13T09:00:00Z".into(),
             update,
@@ -23,7 +23,7 @@ fn waiting(typed_at: Option<&str>) -> SeedAuthorizationUpdate {
     SeedAuthorizationUpdate {
         recipient: PartyView {
             name: "Builder".into(),
-            r#ref: "session:b1".into(),
+            r#ref: attn_protocol::PartyRef::new("session:b1"),
             ..PartyView::default()
         },
         typed_at: typed_at.map(str::to_owned),

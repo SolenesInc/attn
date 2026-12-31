@@ -649,12 +649,12 @@ pub fn closed_by(entry: &SessionLedgerEntry, label: impl Fn(&str) -> Option<Stri
     }
 }
 
-pub fn action_label(action: &str) -> &str {
+pub fn action_label(action: &attn_protocol::SessionReopenAction) -> &str {
     match action {
-        "reopen" => "Reopen",
-        "recreate_worktree_and_reopen" => "Recreate the worktree",
-        "fetch_recreate_and_reopen" => "Fetch, recreate, reopen",
-        other => other,
+        attn_protocol::SessionReopenAction::Reopen => "Reopen",
+        attn_protocol::SessionReopenAction::RecreateWorktreeAndReopen => "Recreate the worktree",
+        attn_protocol::SessionReopenAction::FetchRecreateAndReopen => "Fetch, recreate, reopen",
+        attn_protocol::SessionReopenAction::Unrecognized(other) => other.as_str(),
     }
 }
 
@@ -662,7 +662,7 @@ pub fn action_label(action: &str) -> &str {
 pub struct Verdict {
     pub summary: String,
     pub reopenable: bool,
-    pub actions: Vec<String>,
+    pub actions: Vec<attn_protocol::SessionReopenAction>,
     pub reason: Option<String>,
     pub warning: Option<String>,
     pub directory_state: String,
@@ -695,7 +695,7 @@ impl Verdict {
         }
     }
 
-    pub fn refusal(&self, action: &str) -> String {
+    pub fn refusal(&self, action: &attn_protocol::SessionReopenAction) -> String {
         let refused = format!("{} was refused", action_label(action));
         match self.actions.first() {
             Some(offer) => format!("{refused}; it offers {} instead", action_label(offer)),

@@ -127,7 +127,11 @@ fn definition_row(
     if definition.command.is_some() {
         line = format!("{line} · Shell command");
         if let Some(by) = &definition.changed_by {
-            let who = if by.r#ref == "user" { "you" } else { &by.name };
+            let who = if by.r#ref.as_str() == "user" {
+                "you"
+            } else {
+                &by.name
+            };
             line = format!("{line} · last changed by {who}");
         }
     }

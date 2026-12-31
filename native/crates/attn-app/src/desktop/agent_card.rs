@@ -1,6 +1,8 @@
 use attn_client::Facts;
 use attn_protocol::session_id::short;
-use attn_protocol::{ActorView, ClosedDispatcher, Seed, Session, SessionLedgerEntry, WaitTender};
+use attn_protocol::{
+    ActorView, ClosedDispatcher, Seed, Session, SessionLedgerEntry, SessionReopenAction, WaitTender,
+};
 use attn_ui::blocks::{Inline, Stack};
 use attn_ui::system::{
     Button, DotShape, DotSize, IconSize, Size, Type, dot, glyph, icon, keycaps, tinted_pill, words,
@@ -145,7 +147,10 @@ pub(super) fn held(iso: &str, now_ms: i64) -> Option<String> {
 
 #[derive(Clone)]
 pub(super) enum Go {
-    Resume { session: String, action: String },
+    Resume {
+        session: String,
+        action: SessionReopenAction,
+    },
     Ledger(String),
     Seed(String),
     PullRequest(String),
@@ -191,7 +196,7 @@ pub(super) fn goes(link: Link<'_>, state: &State) -> Vec<Go> {
         Link::Closed(entry, _) => {
             let action = match state.window.ledger.verdict(entry) {
                 Some(verdict) => verdict.actions.first().cloned(),
-                None => Some("reopen".to_owned()),
+                None => Some(SessionReopenAction::Reopen),
             };
             let session = entry.id.clone();
             let resume = action.map(|action| Go::Resume { session, action });
@@ -232,9 +237,9 @@ fn find_seed<'a>(facts: &'a Facts, id: &str) -> Option<&'a Seed> {
         .find(|s| s.id == id)
 }
 
-pub(super) fn resume_said(action: &str) -> &str {
+pub(super) fn resume_said(action: &SessionReopenAction) -> &str {
     match action {
-        "reopen" => "Resume",
+        SessionReopenAction::Reopen => "Resume",
         other => crate::ledger::query::action_label(other),
     }
 }
