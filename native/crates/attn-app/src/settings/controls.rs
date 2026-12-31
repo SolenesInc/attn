@@ -180,21 +180,52 @@ fn refusal_line(key: String, reason: &str, t: &Tokens) -> El {
         .build(t)
 }
 
+const SAME: &str = "shared";
+pub(super) const OWN: &str = "own";
+
+/// Whether the selected profile uses what every profile shares, or has its own.
+pub(super) fn same_or_own(
+    key: &str,
+    label: &str,
+    own: bool,
+    disabled: bool,
+    t: &Tokens,
+    choose: fn(&mut State, &'static str, &mut Tx),
+) -> Control {
+    let choices = &[
+        (SAME, "Same as every profile"),
+        (OWN, "Own for this profile"),
+    ];
+    options(key, label, choices, if own { OWN } else { SAME }, choose)
+        .disabled(disabled)
+        .build(t)
+}
+
 pub(super) fn segmented(
     key: &str,
     label: &str,
-    options: &'static [(&'static str, &'static str)],
+    choices: &'static [(&'static str, &'static str)],
     chosen: &str,
     t: &Tokens,
     choose: fn(&mut State, &'static str, &mut Tx),
 ) -> Control {
-    Segmented::new(format!("settings.choice.{key}"), label)
-        .options(options.iter().enumerate().map(|(i, &(value, name))| {
+    options(key, label, choices, chosen, choose).build(t)
+}
+
+fn options(
+    key: &str,
+    label: &str,
+    choices: &'static [(&'static str, &'static str)],
+    chosen: &str,
+    choose: fn(&mut State, &'static str, &mut Tx),
+) -> Segmented {
+    Segmented::new(format!("settings.choice.{key}"), label).options(choices.iter().enumerate().map(
+        |(i, &(value, name))| {
             Segment::new(format!("segment{i}"), name)
                 .chosen(value == chosen)
                 .on_press(move |state: &mut State, tx: &mut Tx| choose(state, value, tx))
-        }))
-        .build(t)
+        },
+    ))
 }
 
 pub(super) fn feature_switch(

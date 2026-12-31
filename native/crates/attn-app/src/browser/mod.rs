@@ -142,7 +142,7 @@ pub(crate) struct SharedBrowser {
     unloaded: HashMap<TileKey, String>,
     wanted: Wanted,
     engine: Option<TileEngine>,
-    extensions: HashMap<String, adding::ProfileExtensions>,
+    extensions: adding::Lists,
     /// The extension whose store page each tile shows.
     offers: HashMap<TileKey, extensions::ExtensionId>,
     pending_reported: HashMap<TileKey, Option<Placement>>,

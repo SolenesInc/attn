@@ -545,10 +545,13 @@ fn with_chromium_off_a_browser_tile_offers_no_devtools_from_its_header_or_its_pa
 const DARK_READER: &str = "eimadpbcbfnmbkopoojfekhnkhdbieeh";
 const ONE_PASSWORD: &str = "aeblfdkhhhdcdjpifhhbdiojplfjncoa";
 
-/// An extension the person added to attn profile `profile`, as its Chromium profile folder
-/// holds it.
-fn put_extension(profiles: &Path, profile: &str, id: &str, name: &str) {
-    let unpacked = profiles.join(profile).join("attn-extensions").join(id);
+/// The folder of the list that profiles share.
+const SHARED: &str = ".shared";
+
+/// An extension the person added to the list at `list`: the shared one, or the one a profile's
+/// Chromium folder holds, as before lists were shared.
+fn put_extension(profiles: &Path, list: &str, id: &str, name: &str) {
+    let unpacked = profiles.join(list).join("attn-extensions").join(id);
     std::fs::create_dir_all(&unpacked).expect("make the extension's folder");
     let manifest = json!({"name": name, "version": "1.0", "manifest_version": 3});
     std::fs::write(unpacked.join("manifest.json"), manifest.to_string())
@@ -564,33 +567,43 @@ fn extension_row(world: &mut World, id: &str) -> Option<String> {
     said(world, &format!("settings.chromium.extensions.{id}"))
 }
 
+fn press_extension(world: &mut World, id: &str, button: &str) {
+    let key = format!("settings.chromium.extensions.{id}.{button}");
+    world
+        .automate("press", json!({"target": {"key": key}}))
+        .expect("the row has the button");
+    world.settle();
+}
+
+/// The person switches the selected profile between a list of its own and the shared one.
+fn choose_own_list(world: &mut World, own: bool) {
+    let segment = if own { "segment1" } else { "segment0" };
+    world.gesture(|app| app.click(Target::key(segment)));
+    world.settle();
+}
+
 #[test]
-fn settings_lists_only_the_selected_profiles_chrome_extensions_and_a_removed_one_is_gone_at_the_next_launch()
+fn extensions_added_before_lists_were_shared_run_in_every_profile_and_a_removed_one_is_gone_at_the_next_launch()
  {
     let profiles = tempfile::tempdir().expect("a temporary folder");
     put_extension(profiles.path(), "work", DARK_READER, "Dark Reader");
     put_extension(profiles.path(), "home", ONE_PASSWORD, "1Password");
     let (mut world, engines) = start_in(&[ON], frameworks_folder(true), profiles, both_tiles());
+    super::browser::show_profile_home(&mut world);
     open_browser_settings(&mut world);
+    let rows = |world: &mut World| [DARK_READER, ONE_PASSWORD].map(|id| extension_row(world, id));
     assert_eq!(
-        extension_row(&mut world, DARK_READER).as_deref(),
-        Some("Dark Reader")
+        rows(&mut world),
+        [Some("Dark Reader".into()), Some("1Password".into())]
     );
-    assert_eq!(extension_row(&mut world, ONE_PASSWORD), None);
 
-    world
-        .automate(
-            "press",
-            json!({"target": {"key": format!("settings.chromium.extensions.{DARK_READER}.remove")}}),
-        )
-        .expect("the row has a Remove button");
-    world.settle();
+    press_extension(&mut world, DARK_READER, "remove");
     let when = said(
         &mut world,
         &format!("settings.chromium.extensions.{DARK_READER}.when"),
     );
     assert_eq!(when.as_deref(), Some("Removed when attn next starts"));
-    assert_eq!(engines.chromium.extensions_changed(), ["work"]);
+    assert_eq!(engines.chromium.extensions_changed(), ["work", "home"]);
 
     drop(world);
     std::fs::remove_file(&engines.guard).expect("Chromium takes down its launch guard");
@@ -598,9 +611,37 @@ fn settings_lists_only_the_selected_profiles_chrome_extensions_and_a_removed_one
     let (mut world, engines) = start_in(&[ON], engines._folder, engines._profiles, no_browser_tile);
     open_browser_settings(&mut world);
     assert_eq!(engines.started.get(), 0, "no browser tile started Chromium");
+    assert_eq!(rows(&mut world), [None, Some("1Password".into())]);
+}
+
+#[test]
+fn a_profiles_own_list_starts_as_a_copy_of_the_shared_one_and_changes_only_there() {
+    let profiles = tempfile::tempdir().expect("a temporary folder");
+    put_extension(profiles.path(), SHARED, DARK_READER, "Dark Reader");
+    let (mut world, engines) = start_in(&[ON], frameworks_folder(true), profiles, both_tiles());
+    super::browser::show_profile_home(&mut world);
+    open_browser_settings(&mut world);
+
+    choose_own_list(&mut world, true);
     assert_eq!(
-        said(&mut world, "settings.chromium.extensions.empty").as_deref(),
-        Some("No Chrome extensions in Work.")
+        extension_row(&mut world, DARK_READER).as_deref(),
+        Some("Dark Reader")
+    );
+    press_extension(&mut world, DARK_READER, "remove");
+    let when = format!("settings.chromium.extensions.{DARK_READER}.when");
+    assert_eq!(
+        said(&mut world, &when).as_deref(),
+        Some("Removed when attn next starts")
+    );
+    assert_eq!(engines.chromium.extensions_changed(), ["home", "home"]);
+
+    choose_own_list(&mut world, false);
+    assert_eq!(said(&mut world, &when), None, "the shared one stays");
+    choose_own_list(&mut world, true);
+    assert_eq!(
+        said(&mut world, &when).as_deref(),
+        Some("Removed when attn next starts"),
+        "its own list waited for the switch back"
     );
 }
 
@@ -645,9 +686,9 @@ fn settings_says_which_extensions_run_from_chromiums_next_start_and_why_chromium
 fn a_store_pages_bar_names_an_extension_only_by_its_package_and_adds_it_once_the_person_has_read_that()
  {
     let (mut world, engines) = start_on_tile();
-    let work = engines._profiles.path().join("work");
-    put_extension(engines._profiles.path(), "work", DARK_READER, "Dark Reader");
-    let removed = work.join(format!("attn-extensions/{DARK_READER}.removed"));
+    let shared = engines._profiles.path().join(SHARED);
+    put_extension(engines._profiles.path(), SHARED, DARK_READER, "Dark Reader");
+    let removed = shared.join(format!("attn-extensions/{DARK_READER}.removed"));
     std::fs::write(&removed, "").expect("mark the extension as removed");
     let id = ExtensionId::parse(DARK_READER).expect("an extension id");
     let bar = format!("tile.{BROWSER}.extension.{DESKTOP}");

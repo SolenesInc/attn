@@ -12,7 +12,7 @@ use attn_ui::system::{
 };
 use rune::Tx;
 
-use super::controls::segmented;
+use super::controls::{OWN, same_or_own};
 use super::{Section, autosave, is_open};
 use crate::State;
 use crate::crew::autosave::{Edits, Phase, Sent, Spec, lost};
@@ -24,11 +24,6 @@ const FILE: &str = "profile.instructions.file";
 const EDITOR: &str = "settings.instructions.editor";
 const PAUSE_SECONDS: f64 = 0.7;
 const EDITOR_HEIGHT: f32 = 300.0;
-
-const CHOICES: &[(&str, &str)] = &[
-    ("shared", "Same as every profile"),
-    ("own", "Own for this profile"),
-];
 
 /// The text as the daemon last answered it. An empty hash says that the file does not exist.
 #[derive(Clone)]
@@ -86,7 +81,7 @@ fn editor(state: &mut State) -> &mut Editor {
 }
 
 fn own(state: &State) -> bool {
-    state.facts.settings.get(SWITCH).is_some_and(|v| v == "own")
+    state.facts.settings.get(SWITCH).is_some_and(|v| v == OWN)
 }
 
 fn file(state: &State) -> Option<&str> {
@@ -350,12 +345,11 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
                 .build(t),
         ];
     };
-    let chosen = if own(state) { "own" } else { "shared" };
     group = group.row(
         SettingItem::new(
             "settings.instructions.switch",
             title,
-            segmented(SWITCH, "Instructions", CHOICES, chosen, t, |state, value, tx| {
+            same_or_own(SWITCH, "Instructions", own(state), false, t, |state, value, tx| {
                 autosave::apply(state, SWITCH, value, tx);
             }),
         )

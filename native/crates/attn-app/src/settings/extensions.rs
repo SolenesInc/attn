@@ -4,7 +4,7 @@ use attn_ui::system::{Button, FieldState, Look, Size, TextInput, Tone, tag};
 use rune::{El, TextEdit, Tx};
 
 use super::browser::{profile_name, shortened};
-use super::controls::text_control;
+use super::controls::{OWN, same_or_own, text_control};
 use crate::State;
 use crate::browser::adding;
 use crate::browser::extensions::{Added, ExtensionId, STORE, Wanted, store_search};
@@ -13,6 +13,7 @@ const KEY: &str = "settings.chromium.extensions";
 const PASTED: &str = "settings.chromium.extensions.pasted";
 const ADD: &str = "settings.chromium.extensions.add";
 const OPEN_STORE: &str = "settings.chromium.extensions.store.open";
+const SWITCH: &str = "chromium.extensions.list";
 const ERROR: &str = "settings.chromium.extensions.error";
 
 #[derive(Default)]
@@ -91,6 +92,7 @@ pub(super) fn group(state: &State, t: &Tokens) -> Block {
     let profile = &state.facts.profiles.selected;
     let name = profile_name(state);
     let busy = adding::adding(&state.shared, profile).is_some();
+    let own = adding::runs_own(&state.shared, profile);
     let mut rows: Vec<SettingItem> = (adding::listed(&state.shared, profile).iter())
         .map(|added| {
             let waits = adding::waits(&state.shared, profile, &added.id);
@@ -100,14 +102,21 @@ pub(super) fn group(state: &State, t: &Tokens) -> Block {
     if rows.is_empty() {
         rows.push(SettingItem::empty(
             format!("{KEY}.empty"),
-            format!("No Chrome extensions in {name}."),
+            if own {
+                format!("No Chrome extensions in {name}.")
+            } else {
+                "No Chrome extensions.".to_owned()
+            },
         ));
     }
     SettingGroup::new(KEY, "Extensions")
         .aside(format!("in {name}"))
         .description(format!(
-            "Extensions from the Chrome Web Store run only in {name}'s browser tiles."
+            "These Chrome Web Store extensions run in the browser tiles of {}. What an extension \
+             stores, such as its sign-in, stays separate in each profile.",
+            adding::reaches(state, profile)
         ))
+        .row(list_row(name, own, busy, t))
         .rows(shortened(state, KEY, rows, t))
         .row(store_row(t))
         .row(add_row(state, name, t))
@@ -122,6 +131,32 @@ pub(super) fn group(state: &State, t: &Tokens) -> Block {
             ),
         )
         .build(t)
+}
+
+fn list_row(name: &str, own: bool, busy: bool, t: &Tokens) -> SettingItem {
+    let switch = same_or_own(
+        SWITCH,
+        "Extensions",
+        own,
+        busy,
+        t,
+        |state: &mut State, value, _| {
+            let profile = &state.facts.profiles.selected;
+            match adding::choose_list(state, profile, value == OWN) {
+                Ok(()) => panel(state).refused = None,
+                Err(why) => refuse(state, &why),
+            }
+        },
+    );
+    SettingItem::new(
+        format!("{KEY}.list"),
+        format!("Extensions in {name}"),
+        switch,
+    )
+    .copy(
+        "A list of its own starts as a copy of the shared one. If you switch back, attn keeps it \
+         for next time. A switch takes effect when attn next starts.",
+    )
 }
 
 fn store_row(t: &Tokens) -> SettingItem {
