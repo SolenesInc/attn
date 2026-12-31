@@ -47,6 +47,8 @@ pub struct Type {
     pub kind: TypeKind,
     pub of: Option<Box<Type>>,
     pub fields: Nested<Vec<Field>>,
+    /// The module's data whose items a text of this type is a key of, empty for any text.
+    pub item_of: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -57,6 +59,36 @@ pub struct Field {
 }
 
 const TYPE_FORMS: &str = r#""string", "integer", "number", "boolean", "file", "folder", a list such as ["string"], or a table of names to types"#;
+
+/// The arguments of a command, where a field can also take the key of an item of the module's data.
+pub(super) fn parse_args(at: &str, raw: &Data) -> (Type, Vec<String>) {
+    let args_at = format!("{at}: args");
+    if let Data::Table(declared) = raw {
+        return parse_table(&args_at, declared, parse_arg);
+    }
+    let (args, bad) = parse_type(&args_at, raw);
+    if !bad.is_empty() {
+        return (args, bad);
+    }
+    let bad =
+        format!("{at}: args is a table of names to types, such as args = {{ path = \"string\" }}");
+    (args, vec![bad])
+}
+
+fn parse_arg(at: &str, raw: &Data) -> (Type, Vec<String>) {
+    match raw {
+        Data::String(declared) if declared.starts_with(ITEM_OF) => (
+            Type {
+                item_of: declared[ITEM_OF.len()..].to_owned(),
+                ..Type::default()
+            },
+            Vec::new(),
+        ),
+        _ => parse_type(at, raw),
+    }
+}
+
+const ITEM_OF: &str = "data.";
 
 pub(super) fn parse_type(at: &str, raw: &Data) -> (Type, Vec<String>) {
     match raw {
@@ -99,7 +131,7 @@ pub(super) fn parse_type(at: &str, raw: &Data) -> (Type, Vec<String>) {
         },
         Data::Tables(declared) => match declared.as_slice() {
             [item] => {
-                let (of, problems) = parse_table(&format!("{at}[]"), item);
+                let (of, problems) = parse_table(&format!("{at}[]"), item, parse_type);
                 (list(of), problems)
             }
             _ => (
@@ -109,7 +141,7 @@ pub(super) fn parse_type(at: &str, raw: &Data) -> (Type, Vec<String>) {
                 )],
             ),
         },
-        Data::Table(declared) => parse_table(at, declared),
+        Data::Table(declared) => parse_table(at, declared, parse_type),
         other => (
             Type::default(),
             vec![format!(
@@ -124,7 +156,7 @@ fn list(of: Type) -> Type {
     Type {
         kind: TypeKind::List,
         of: Some(Box::new(of)),
-        fields: Nested::new(),
+        ..Type::default()
     }
 }
 
@@ -147,7 +179,11 @@ fn printed(data: &Data) -> String {
     }
 }
 
-fn parse_table(at: &str, declared: &crate::toml_read::Table) -> (Type, Vec<String>) {
+fn parse_table(
+    at: &str,
+    declared: &crate::toml_read::Table,
+    parse_field: fn(&str, &Data) -> (Type, Vec<String>),
+) -> (Type, Vec<String>) {
     let mut table = Type {
         kind: TypeKind::Table,
         ..Type::default()
@@ -171,7 +207,7 @@ fn parse_table(at: &str, declared: &crate::toml_read::Table) -> (Type, Vec<Strin
         let Some(data) = declared.get(key) else {
             continue;
         };
-        let (of, bad) = deep(|| parse_type(&format!("{at}.{name}"), data));
+        let (of, bad) = deep(|| parse_field(&format!("{at}.{name}"), data));
         problems.extend(bad);
         table.fields.push(Field {
             name: name.to_owned(),
@@ -195,6 +231,10 @@ impl Type {
             kind: TypeKind::Folder,
             ..Type::default()
         }
+    }
+
+    pub(super) fn is_written_text(&self) -> bool {
+        self.kind == TypeKind::String && self.item_of.is_empty()
     }
 
     pub fn takes_located(&self) -> bool {
@@ -264,6 +304,7 @@ impl Type {
                         .collect(),
                 )
             }
+            _ if !self.item_of.is_empty() => Value::String(format!("{ITEM_OF}{}", self.item_of)),
             _ => Value::String(self.kind.text().into()),
         })
     }
@@ -386,7 +427,7 @@ impl Type {
 }
 
 impl Field {
-    fn written(&self) -> String {
+    pub(super) fn written(&self) -> String {
         match self.optional {
             true => format!("{}?", self.name),
             false => self.name.clone(),

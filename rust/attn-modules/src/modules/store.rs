@@ -368,7 +368,7 @@ impl Store {
 
     pub(super) fn parse_runnable(&self, name: &str, files: &Files) -> Result<Manifest, Error> {
         let manifest = self.parse_supported(name, files)?;
-        manifest.refuse_commands_that_no_program_runs()?;
+        manifest.refuse_commands_that_nothing_carries_out()?;
         Ok(manifest)
     }
 

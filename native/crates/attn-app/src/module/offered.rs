@@ -1,7 +1,7 @@
 //! The module commands a person runs from the palette or on a key of their own.
 
 use attn_client::{Facts, TileKey};
-use attn_protocol::{ModuleRunTile, RunModuleCommandMessage};
+use attn_protocol::{ModulePersonCommand, ModuleRunTile, RunModuleCommandMessage};
 use rune::Tx;
 use serde_json::Value;
 
@@ -40,7 +40,11 @@ pub(crate) fn offers(facts: &Facts) -> Vec<Offer> {
     let profile = &facts.profiles.selected;
     (facts.modules.iter())
         .flat_map(|(module, source)| {
-            source.commands.iter().map(move |command| Offer {
+            let run_by_a_program = |command: &&ModulePersonCommand| {
+                command.screen.is_none() && command.data.is_none() && command.ask.is_none()
+            };
+            let commands = source.commands.iter().filter(run_by_a_program);
+            commands.map(move |command| Offer {
                 module: module.clone(),
                 command: command.name.clone(),
                 title: command.title.clone(),

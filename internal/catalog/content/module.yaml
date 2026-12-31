@@ -50,7 +50,7 @@ commands:
     grant: full
     effect: read
     doc: |
-      Reads a running module from its `module.toml`: source (built-in, plugin, Git URL with optional ref and commit, or `<machine>:<path>`), screens (places, file types opened, and declared `subject`), declared programs, commands (program, where each runs, `read_only`, arguments, and results), data (all kept at the home), and saved versions. For each screen, reports whether a desktop window shows it now plus any script problems (with line number) and warnings (ignored props or colors, or `warn(...)`); unshown screens have unknown problems and warnings. Problems and warnings clear when a clean version runs, the screen hides, or the app closes. Run `{attn module programs <module>}` for live process state and logs. `Versions` lists save time, author (person or agent), source, and deduplicated disk size; plain CLI output shows the newest 5 when more than 6 exist, while structured results include all versions. Load problems (such as an unsupported API target) list with file and line.
+      Reads a running module from its `module.toml`: source (built-in, plugin, Git URL with optional ref and commit, or `<machine>:<path>`), screens (places, file types opened, and declared `subject`), declared programs, commands (the program, screen or data that carries each out, where each runs, `read_only`, arguments, and results), data (all kept at the home), and saved versions. For each screen, reports whether a desktop window shows it now plus any script problems (with line number) and warnings (ignored props or colors, or `warn(...)`); unshown screens have unknown problems and warnings. Problems and warnings clear when a clean version runs, the screen hides, or the app closes. Run `{attn module programs <module>}` for live process state and logs. `Versions` lists save time, author (person or agent), source, and deduplicated disk size; plain CLI output shows the newest 5 when more than 6 exist, while structured results include all versions. Load problems (such as an unsupported API target) list with file and line.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
     result: ModuleShowResult
@@ -279,13 +279,13 @@ commands:
       - {code: not_declared, fix: "Name a program module_programs lists for the module."}
 
   - name: module run
-    summary: run a module's command in its program and return the outcome
+    summary: run a module's command and return the outcome
     runs: home
     grant: full
     effect: act
     anyone: true
     doc: |
-      Runs a declared command with `args` (a JSON object; pass a relative or full path for any `file` or `folder` argument) in its started program and returns `outcome` (`ok`, `refused`, or `unknown`), `result` (matching the declared type on `ok`), `reason` (when not `ok`), and `run_id`. Agents can run a `read_only` command in `attn_record`; all others run in `attn_do`. `unknown` means the program could not say whether it acted, the program ended or the home restarted before it answered, or it returned a mismatched result. Unless `read_only = true`, attn saves the run: repeating `run` for the same command waits or replays its saved outcome, while reusing `run` on another command or module is refused. Once a `read_only` run ends, its `run` id can run again.
+      Runs a declared program command in its started program, or saves the arguments of a data command as a new item, and returns `outcome` (`ok`, `refused`, or `unknown`), `result` (matching the declared type on `ok`), `reason` (when not `ok`), and `run_id`. `args` is a JSON object; pass a relative or full path for any `file` or `folder` argument. Agents can run a `read_only` command in `attn_record`; all others run in `attn_do`. `unknown` means the program could not say whether it acted, the program ended or the home restarted before it answered, or it returned a mismatched result. Unless `read_only = true`, attn saves the run: repeating `run` for the same command waits or replays its saved outcome, while reusing `run` on another command or module is refused. Once a `read_only` run ends, its `run` id can run again.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
       - {name: command, type: name, required: true, cli: pos, placeholder: "<command>"}
@@ -295,6 +295,7 @@ commands:
     errors:
       - {code: not_found, fix: "Name a module listed by module_ls."}
       - {code: not_declared, fix: "Name a command module_show lists for the module."}
+      - {code: not_allowed, fix: "Screen commands open in the desktop app. Open the screen in a tile with {attn module open} instead."}
       - {code: not_running, fix: "Start the command's program with module_start."}
       - {code: bad_value, fix: "Pass arguments as one JSON object matching the names and types module_show lists."}
       - {code: unsupported_api, fix: "When the module needs a newer API, update attn on the home's machine (or lower api in module.toml if unused). When the module's API is too old, update the module and set api to a supported version."}

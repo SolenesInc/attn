@@ -263,8 +263,8 @@ impl Decoder {
         self.fields.get(path).map(Vec::as_slice)
     }
 
-    pub fn line(&self) -> usize {
-        self.line
+    pub fn line(&self) -> i64 {
+        i64::try_from(self.line).unwrap_or_default()
     }
 
     fn refuse(&self, what: String) -> Failed {

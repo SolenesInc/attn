@@ -6,7 +6,7 @@ using TypeSpec.JsonSchema;
 namespace Protocol;
 
 const MODULE_API_OLDEST = 1;
-const MODULE_API_NEWEST = 2;
+const MODULE_API_NEWEST = 3;
 
 scalar SessionID extends string;
 scalar TerminalID extends string;
@@ -5265,6 +5265,8 @@ model ModuleCommand {
   name: string;
   title?: string; // The title module.toml gives it, which offers it to the person in the app; absent when it gives none
   program?: string; // The program that carries it out
+  screen?: string; // The screen that the app opens to carry it out
+  data?: string; // The data that it saves its arguments to, as a new item
   read_only: boolean; // An agent may run it in attn_record, and attn saves no run of it
   where?: string; // Where the command runs ("home", "subject", or "args.<field>"); absent when placed by its files and subject
   args?: Record<unknown>; // The type of each argument, as module.toml declares it: a name ending in ? is optional. Absent when it declares none
@@ -5280,12 +5282,34 @@ model ModuleSource {
   origin?: ModuleOrigin; // Where the running version came from
   files: Record<string>; // module.toml and the scripts, by path in the module's folder
   screens: ModuleScreen[]; // The screens module.toml declares, so an app draws them without reading TOML
-  commands: ModulePersonCommand[]; // The commands the app offers in the palette and for a key: each has a title, is run by a program and needs no arguments
+  commands: ModulePersonCommand[]; // The commands the app offers in the palette and for a key: each has a title, and needs no arguments or asks the person for its one argument
 }
 
 model ModulePersonCommand {
   name: string;
   title: string;
+  description?: string;
+  search?: string[]; // More words that find it
+  icon?: string; // The name of an icon, which the home does not check
+  screen?: string; // The screen that carries it out: the app opens it and hands it the command
+  data?: string; // The data that the home saves its arguments to
+  ask?: ModuleAsk; // Absent when it runs without asking
+  new?: string; // The command that makes a new item, which the palette lists after the items
+}
+
+// What the palette asks the person before it runs a command.
+model ModuleAsk {
+  words: string; // Shown in the empty field
+  arg: string; // The argument that takes the answer
+  optional: boolean; // Whether the command also runs with no answer
+  list?: ModuleItemList; // The items to pick from; absent when the person writes a text
+}
+
+// A module's data that holds items by key.
+model ModuleItemList {
+  data: string;
+  title: string; // The field of an item that names it
+  newest?: string; // The field with the time an item was last used, in RFC 3339
 }
 
 // Sent to a profile's apps whenever another version of one of its modules runs, while modules_enabled is on.

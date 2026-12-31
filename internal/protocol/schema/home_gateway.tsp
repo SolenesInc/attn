@@ -83,10 +83,11 @@ using TypeSpec.JsonSchema;
 // plan_review_send. plan_get reads the plan with its last sent review.
 // Since api 61, the phone reads a chat's models and agents with chat_models and
 // switches them with chat_model.
+// Since api 62, the phone draws modules that need module API 3.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 61;
+const HOME_GATEWAY_API_VERSION = 62;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;

@@ -264,10 +264,10 @@ fn commands(commands: &[ModuleCommand], any_screen_located: bool) -> Vec<String>
     let columns = [
         Some(column("COMMAND", commands, |command| command.name.clone())),
         Some(column("RUN BY", commands, |command| {
-            command
-                .program
-                .clone()
-                .unwrap_or_else(|| NOTHING.to_owned())
+            let screen = command.screen.as_ref().map(|name| format!("screen {name}"));
+            let data = command.data.as_ref().map(|name| format!("data {name}"));
+            let program = command.program.clone();
+            (program.or(screen).or(data)).unwrap_or_else(|| NOTHING.to_owned())
         })),
         Some(column("RUNS ON", commands, |command| {
             runs_on(command, any_screen_located)

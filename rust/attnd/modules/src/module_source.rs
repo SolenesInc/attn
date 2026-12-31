@@ -16,16 +16,16 @@ use attn_foundation::setting::{
 };
 use attn_garden::profiles;
 use attn_modules::modules::{
-    CHECKER_NAME, CommandWhere, Error, Maker, MakerKind, Manifest, Module, Origin, Problem, Source,
-    Store, When, codes, decode_value, stamp_untyped, wire_files,
+    CHECKER_NAME, Command, CommandWhere, Error, Maker, MakerKind, Manifest, Module, Origin,
+    Problem, Source, Store, When, codes, decode_value, stamp_untyped, wire_files,
 };
 use attn_modules::{modules, surface};
 use attn_protocol::go_values::REFUSAL_WRONG_STATE;
 use attn_protocol::{
-    AttachmentOwner, ModuleData, ModuleListResult, ModuleListing, ModuleOrigin,
-    ModulePersonCommand, ModuleProblem, ModuleProblemsEvent, ModuleProgram, ModuleRemoveResult,
-    ModuleRemovedEvent, ModuleScreen, ModuleScreenProgram, ModuleScreenShown, ModuleSource,
-    ModuleUndoResult, ModuleVersion, ModuleVersionMaker, ProfileErrorCode,
+    AttachmentOwner, ModuleAsk, ModuleData, ModuleItemList, ModuleListResult, ModuleListing,
+    ModuleOrigin, ModulePersonCommand, ModuleProblem, ModuleProblemsEvent, ModuleProgram,
+    ModuleRemoveResult, ModuleRemovedEvent, ModuleScreen, ModuleScreenProgram, ModuleScreenShown,
+    ModuleSource, ModuleUndoResult, ModuleVersion, ModuleVersionMaker, ProfileErrorCode,
 };
 use attn_rt::files::Fs;
 use attn_rt::golang::filepath;
@@ -147,10 +147,7 @@ pub struct SourceEvent<'a> {
 fn module_source_with_origin(source: &Source, origin: Option<ModuleOrigin>) -> ModuleSource {
     let manifest = &source.manifest;
     let commands = manifest.commands_for_person().into_iter();
-    let commands = commands.map(|command| ModulePersonCommand {
-        name: command.name.clone(),
-        title: command.title.clone(),
-    });
+    let commands = commands.map(|command| person_command(manifest, command));
     ModuleSource {
         module: source.name.clone(),
         title: manifest.title.clone(),
@@ -160,6 +157,34 @@ fn module_source_with_origin(source: &Source, origin: Option<ModuleOrigin>) -> M
         files: wire_files(&source.files),
         screens: manifest.screens.iter().map(module_screen).collect(),
         commands: commands.collect(),
+    }
+}
+
+fn person_command(manifest: &Manifest, command: &Command) -> ModulePersonCommand {
+    let ask = command.asked().map(|field| {
+        let data = manifest.data_named(&field.field_type.item_of);
+        let list = data.and_then(|data| Some((data, data.list.as_ref()?)));
+        ModuleAsk {
+            words: command.ask.clone(),
+            arg: field.name.clone(),
+            optional: field.optional,
+            list: list.map(|(data, list)| ModuleItemList {
+                data: data.name.clone(),
+                title: list.title.clone(),
+                newest: filled(&list.newest),
+            }),
+        }
+    });
+    ModulePersonCommand {
+        name: command.name.clone(),
+        title: command.title.clone(),
+        description: filled(&command.description),
+        search: (!command.search.is_empty()).then(|| command.search.clone()),
+        icon: filled(&command.icon),
+        screen: command.screen().map(str::to_owned),
+        data: command.data().map(str::to_owned),
+        ask,
+        new: filled(&command.new),
     }
 }
 
@@ -206,12 +231,16 @@ struct ModuleShown {
 struct CommandShown {
     #[serde(skip_serializing_if = "Option::is_none")]
     args: Option<Box<RawValue>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    data: Option<String>,
     name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     program: Option<String>,
     read_only: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     result: Option<Box<RawValue>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    screen: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     title: Option<String>,
     #[serde(rename = "where", skip_serializing_if = "Option::is_none")]
@@ -783,10 +812,12 @@ impl Daemon {
         shown.programs = programs.collect();
         let commands = manifest.commands.iter().map(|command| CommandShown {
             args: command.args.as_ref().and_then(|args| raw(&args.declared())),
+            data: command.data().map(str::to_owned),
             name: command.name.clone(),
-            program: filled(&command.program),
+            program: command.program().map(str::to_owned),
             read_only: command.read_only,
             result: command.result.as_ref().and_then(|of| raw(&of.declared())),
+            screen: command.screen().map(str::to_owned),
             title: filled(&command.title),
             where_runs: command.where_runs.as_ref().map(CommandWhere::text),
         });

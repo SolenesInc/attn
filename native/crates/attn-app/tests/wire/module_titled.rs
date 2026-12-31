@@ -39,6 +39,7 @@ fn tables(profile: &str, title: &str) -> ModuleSourceEvent {
         commands: vec![ModulePersonCommand {
             name: "count".into(),
             title: title.into(),
+            ..ModulePersonCommand::default()
         }],
         ..ModuleSourceEvent::new()
     }

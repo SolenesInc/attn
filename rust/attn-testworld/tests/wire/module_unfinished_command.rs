@@ -29,7 +29,7 @@ read_only = true
 const HANDLED_BY: &str = "program = \"worker\"\n";
 
 fn names_previews_missing_program(text: &str) -> bool {
-    text.contains("command.preview: program is required") && text.contains("[command.preview]")
+    text == "module.toml:8: command.preview: set program, screen, or data. Choose one to carry the command out, or remove [command.preview]"
 }
 
 #[test]

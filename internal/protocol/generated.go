@@ -13730,6 +13730,20 @@ const ModelTierSourceOverride ModelTierSource = "override"
 const ModelTierSourceShipped ModelTierSource = "shipped"
 const ModelTierStandard ModelTier = "standard"
 
+type ModuleAsk struct {
+	// Arg corresponds to the JSON schema field "arg".
+	Arg string `json:"arg"`
+
+	// List corresponds to the JSON schema field "list".
+	List *ModuleItemList `json:"list,omitempty,omitzero"`
+
+	// Optional corresponds to the JSON schema field "optional".
+	Optional bool `json:"optional"`
+
+	// Words corresponds to the JSON schema field "words".
+	Words string `json:"words"`
+}
+
 type ModuleAt string
 
 const ModuleAtEnd ModuleAt = "end"
@@ -13739,6 +13753,9 @@ const ModuleAtStart ModuleAt = "start"
 type ModuleCommand struct {
 	// Args corresponds to the JSON schema field "args".
 	Args RecordUnknown `json:"args,omitempty,omitzero"`
+
+	// Data corresponds to the JSON schema field "data".
+	Data *string `json:"data,omitempty,omitzero"`
 
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
@@ -13751,6 +13768,9 @@ type ModuleCommand struct {
 
 	// Result corresponds to the JSON schema field "result".
 	Result interface{} `json:"result,omitempty,omitzero"`
+
+	// Screen corresponds to the JSON schema field "screen".
+	Screen *string `json:"screen,omitempty,omitzero"`
 
 	// Title corresponds to the JSON schema field "title".
 	Title *string `json:"title,omitempty,omitzero"`
@@ -13953,6 +13973,17 @@ type ModuleInstallResult struct {
 	Waiting []string `json:"waiting"`
 }
 
+type ModuleItemList struct {
+	// Data corresponds to the JSON schema field "data".
+	Data string `json:"data"`
+
+	// Newest corresponds to the JSON schema field "newest".
+	Newest *string `json:"newest,omitempty,omitzero"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title string `json:"title"`
+}
+
 type ModuleListResult struct {
 	// Modules corresponds to the JSON schema field "modules".
 	Modules []ModuleListing `json:"modules"`
@@ -14080,8 +14111,29 @@ const ModuleOriginKindGit ModuleOriginKind = "git"
 const ModuleOriginKindPlugin ModuleOriginKind = "plugin"
 
 type ModulePersonCommand struct {
+	// Ask corresponds to the JSON schema field "ask".
+	Ask *ModuleAsk `json:"ask,omitempty,omitzero"`
+
+	// Data corresponds to the JSON schema field "data".
+	Data *string `json:"data,omitempty,omitzero"`
+
+	// Description corresponds to the JSON schema field "description".
+	Description *string `json:"description,omitempty,omitzero"`
+
+	// Icon corresponds to the JSON schema field "icon".
+	Icon *string `json:"icon,omitempty,omitzero"`
+
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
+
+	// New corresponds to the JSON schema field "new".
+	New *string `json:"new,omitempty,omitzero"`
+
+	// Screen corresponds to the JSON schema field "screen".
+	Screen *string `json:"screen,omitempty,omitzero"`
+
+	// Search corresponds to the JSON schema field "search".
+	Search []string `json:"search,omitempty,omitzero"`
 
 	// Title corresponds to the JSON schema field "title".
 	Title string `json:"title"`

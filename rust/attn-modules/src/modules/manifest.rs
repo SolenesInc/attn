@@ -11,7 +11,7 @@ use regex::Regex;
 use super::data::SaveError;
 use super::folder::Files;
 use super::problem::{Problem, bad_manifest, in_manifest};
-use super::types::{Type, TypeKind, parse_type};
+use super::types::{Field, Type, TypeKind, parse_args, parse_type};
 use crate::toml_read::{self, Data as Toml, Decoder, Failed};
 
 pub const MANIFEST_NAME: &str = "module.toml";
@@ -168,6 +168,14 @@ pub struct DataName {
     pub saved: bool,
     /// Whether each key of its value is saved in a file of its own.
     pub split: bool,
+    pub list: Option<ItemList>,
+}
+
+/// The fields of each item that name it and hold when it was last used.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ItemList {
+    pub title: String,
+    pub newest: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -195,15 +203,30 @@ impl CommandWhere {
     }
 }
 
+/// What carries a command out: the module's program, a screen that the app opens, or the data that takes its arguments.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CarriedOutBy {
+    Program(String),
+    Screen(String),
+    Data(String),
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Command {
     pub name: String,
+    pub line: i64,
     pub title: String,
+    pub description: String,
+    pub search: Vec<String>,
+    pub icon: String,
     pub read_only: bool,
-    pub program: String,
+    pub by: Option<CarriedOutBy>,
     pub where_runs: Option<CommandWhere>,
     pub args: Option<Type>,
     pub result: Option<Type>,
+    /// The words that ask the person for the one argument, empty when the palette asks for none.
+    pub ask: String,
+    pub new: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -236,7 +259,9 @@ impl Manifest {
 
     pub fn commands_for_person(&self) -> Vec<&Command> {
         let offered = |command: &&Command| {
-            !command.title.is_empty() && !command.program.is_empty() && command.runs_without_args()
+            !command.title.is_empty()
+                && command.by.is_some()
+                && (command.asked().is_some() || command.runs_without_args())
         };
         self.commands.iter().filter(offered).collect()
     }
@@ -281,36 +306,71 @@ impl Manifest {
         ))
     }
 
-    pub(crate) fn refuse_commands_that_no_program_runs(&self) -> Result<(), Refusal> {
-        let problems: Vec<String> = self
+    pub(crate) fn refuse_commands_that_nothing_carries_out(&self) -> Result<(), Refusal> {
+        let problems: Vec<Problem> = self
             .commands
             .iter()
             .filter_map(|command| {
-                if command.program.is_empty() {
+                let Some(by) = &command.by else {
                     return Some(format!(
-                        "command.{0}: program is required. Set program to a [program.<name>] with when = \"on-call\" or \"always\", or remove [command.{0}]",
+                        "command.{0}: set program, screen, or data. Choose one to carry the command out, or remove [command.{0}]",
                         command.name
-                    ));
-                }
-                let program = self.program_named(&command.program)?;
+                    )).map(|text| at_line(command.line, text));
+                };
+                let CarriedOutBy::Program(program) = by else {
+                    return None;
+                };
+                let program = self.program_named(program)?;
                 (!program.every.is_zero()).then(|| {
-                    format!(
+                    at_line(command.line, format!(
                         "command.{}: program {} runs every {} and takes no calls; give it when = \"on-call\" to start it for each call, or when = \"always\"",
                         command.name,
                         quote(&program.name),
                         duration_string(program.every),
-                    )
+                    ))
                 })
             })
             .collect();
         match problems.is_empty() {
             true => Ok(()),
-            false => Err(bad_manifest(in_manifest(problems))),
+            false => Err(bad_manifest(problems)),
         }
     }
 }
 
 impl Command {
+    pub fn program(&self) -> Option<&str> {
+        match &self.by {
+            Some(CarriedOutBy::Program(program)) => Some(program),
+            _ => None,
+        }
+    }
+
+    pub fn screen(&self) -> Option<&str> {
+        match &self.by {
+            Some(CarriedOutBy::Screen(screen)) => Some(screen),
+            _ => None,
+        }
+    }
+
+    pub fn data(&self) -> Option<&str> {
+        match &self.by {
+            Some(CarriedOutBy::Data(data)) => Some(data),
+            _ => None,
+        }
+    }
+
+    /// The argument that the palette asks the person for.
+    pub fn asked(&self) -> Option<&Field> {
+        let args = self.args.as_ref().filter(|_| !self.ask.is_empty())?;
+        args.fields.first()
+    }
+
+    fn asks_for_text(&self) -> bool {
+        self.asked()
+            .is_some_and(|field| field.field_type.is_written_text())
+    }
+
     fn runs_without_args(&self) -> bool {
         let needed = |args: &Type| args.fields.iter().any(|field| !field.optional);
         !self.args.as_ref().is_some_and(needed)
@@ -343,7 +403,7 @@ pub const RESERVED_NAME: &str = "attn";
 struct RawManifest {
     name: String,
     title: String,
-    api: Option<(i64, usize)>,
+    api: Option<(i64, i64)>,
     screen: BTreeMap<String, RawScreen>,
     data: BTreeMap<String, RawData>,
     program: BTreeMap<String, RawProgram>,
@@ -366,6 +426,34 @@ struct RawScreen {
 struct RawData {
     saved: bool,
     split: bool,
+    list: Option<RawList>,
+}
+
+#[derive(Default)]
+struct RawList {
+    line: i64,
+    title: String,
+    newest: String,
+}
+
+/// A text without the space around it, and the line that writes it.
+#[derive(Default)]
+struct Written {
+    text: String,
+    line: i64,
+}
+
+impl Written {
+    fn is_empty(&self) -> bool {
+        self.text.is_empty()
+    }
+}
+
+fn written(decoder: &Decoder, data: &Toml) -> Result<Written, Failed> {
+    Ok(Written {
+        text: decoder.string(data)?.trim().to_owned(),
+        line: decoder.line(),
+    })
 }
 
 #[derive(Default)]
@@ -377,11 +465,19 @@ struct RawProgram {
 
 #[derive(Default)]
 struct RawCommand {
+    line: i64,
     title: String,
+    description: String,
+    search: Vec<String>,
+    icon: String,
     read_only: bool,
-    program: String,
+    program: Written,
+    screen: Written,
+    data: Written,
+    ask: Written,
+    new: Written,
     where_runs: String,
-    args: Option<Toml>,
+    args: Option<(Toml, i64)>,
     result: Option<Toml>,
 }
 
@@ -390,16 +486,17 @@ struct RawEvent {
     value: Option<Toml>,
 }
 
-fn entries<T: Default>(
+fn entries<T>(
     decoder: &mut Decoder,
     data: &Toml,
     into: &mut BTreeMap<String, T>,
     go_type: &str,
     names: &[&'static str],
+    at_line: impl Fn(i64) -> T,
     mut field: impl FnMut(&mut Decoder, &mut T, &str, &Toml) -> Result<(), Failed>,
 ) -> Result<(), Failed> {
     decoder.map(data, |decoder, key, data| {
-        let mut entry = T::default();
+        let mut entry = at_line(decoder.line());
         decoder.fields(data, go_type, names, |decoder, name, data| {
             field(decoder, &mut entry, name, data)
         })?;
@@ -426,6 +523,7 @@ fn decode_manifest(decoder: &mut Decoder, root: &toml_read::Table) -> Result<Raw
                 &[
                     "title", "script", "surface", "place", "at", "opens", "subject",
                 ],
+                |_| RawScreen::default(),
                 |decoder, screen, name, data| {
                     match name {
                         "title" => screen.title = decoder.string(data)?,
@@ -444,11 +542,13 @@ fn decode_manifest(decoder: &mut Decoder, root: &toml_read::Table) -> Result<Raw
                 data,
                 &mut raw.data,
                 "modules.rawData",
-                &["saved", "split"],
+                &["saved", "split", "list"],
+                |_| RawData::default(),
                 |decoder, held, name, data| {
                     match name {
                         "saved" => held.saved = decoder.bool(data)?,
-                        _ => held.split = decoder.bool(data)?,
+                        "split" => held.split = decoder.bool(data)?,
+                        _ => held.list = Some(decode_list(decoder, data)?),
                     }
                     Ok(())
                 },
@@ -459,6 +559,7 @@ fn decode_manifest(decoder: &mut Decoder, root: &toml_read::Table) -> Result<Raw
                 &mut raw.program,
                 "modules.rawProgram",
                 &["run", "when", "every"],
+                |_| RawProgram::default(),
                 |decoder, program, name, data| {
                     match name {
                         "run" => program.run = Some(decoder.strings(data)?),
@@ -473,14 +574,39 @@ fn decode_manifest(decoder: &mut Decoder, root: &toml_read::Table) -> Result<Raw
                 data,
                 &mut raw.command,
                 "modules.rawCommand",
-                &["title", "program", "read_only", "where", "args", "result"],
+                &[
+                    "title",
+                    "description",
+                    "search",
+                    "icon",
+                    "program",
+                    "screen",
+                    "data",
+                    "ask",
+                    "new",
+                    "read_only",
+                    "where",
+                    "args",
+                    "result",
+                ],
+                |line| RawCommand {
+                    line,
+                    ..RawCommand::default()
+                },
                 |decoder, command, name, data| {
                     match name {
                         "title" => command.title = decoder.string(data)?,
-                        "program" => command.program = decoder.string(data)?,
+                        "description" => command.description = decoder.string(data)?,
+                        "search" => command.search = decoder.strings(data)?,
+                        "icon" => command.icon = decoder.string(data)?,
+                        "program" => command.program = written(decoder, data)?,
+                        "screen" => command.screen = written(decoder, data)?,
+                        "data" => command.data = written(decoder, data)?,
+                        "ask" => command.ask = written(decoder, data)?,
+                        "new" => command.new = written(decoder, data)?,
                         "read_only" => command.read_only = decoder.bool(data)?,
                         "where" => command.where_runs = decoder.string(data)?,
-                        "args" => command.args = Some(data.copy()),
+                        "args" => command.args = Some((data.copy(), decoder.line())),
                         _ => command.result = Some(data.copy()),
                     }
                     Ok(())
@@ -492,6 +618,7 @@ fn decode_manifest(decoder: &mut Decoder, root: &toml_read::Table) -> Result<Raw
                 &mut raw.event,
                 "modules.rawEvent",
                 &["value"],
+                |_| RawEvent::default(),
                 |_, event, _, data| {
                     event.value = Some(data.copy());
                     Ok(())
@@ -501,6 +628,30 @@ fn decode_manifest(decoder: &mut Decoder, root: &toml_read::Table) -> Result<Raw
         Ok(())
     })?;
     Ok(raw)
+}
+
+fn decode_list(decoder: &mut Decoder, data: &Toml) -> Result<RawList, Failed> {
+    let mut list = RawList {
+        line: decoder.line(),
+        ..RawList::default()
+    };
+    let names = ["title", "newest"];
+    decoder.fields(data, "modules.rawList", &names, |decoder, name, data| {
+        match name {
+            "title" => list.title = decoder.string(data)?,
+            _ => list.newest = decoder.string(data)?,
+        }
+        Ok(())
+    })?;
+    Ok(list)
+}
+
+fn at_line(line: i64, text: String) -> Problem {
+    Problem {
+        file: MANIFEST_NAME.into(),
+        line,
+        text,
+    }
 }
 
 fn unknown_key(decoder: &Decoder, key: &[String]) -> String {
@@ -556,22 +707,17 @@ pub fn parse_manifest(name: &str, files: &Files) -> Result<Manifest, Error> {
     }
     let mut placed_problems = Vec::new();
     if let Some((api, line)) = raw.api {
-        let line = i64::try_from(line).unwrap_or_default();
         if api < BASELINE_API {
-            placed_problems.push(Problem {
-                file: MANIFEST_NAME.into(),
-                line,
-                text: format!("api must be 1 or higher, not {api}"),
-            });
+            placed_problems.push(at_line(line, format!("api must be 1 or higher, not {api}")));
         } else {
             manifest.api = api;
             manifest.api_line = line;
         }
     }
     parse_screens(&raw, files, &mut manifest, &mut problems);
-    parse_data(&raw, &mut manifest, &mut problems);
+    parse_data(&raw, &mut manifest, &mut problems, &mut placed_problems);
     parse_programs(&raw, &mut manifest, &mut problems);
-    parse_commands(&raw, &mut manifest, &mut problems);
+    parse_commands(&raw, &mut manifest, &mut problems, &mut placed_problems);
     parse_events(&raw, &mut manifest, &mut problems);
     let mut all_problems = in_manifest(problems);
     all_problems.extend(placed_problems);
@@ -688,17 +834,37 @@ fn parse_screens(
     }
 }
 
-fn parse_data(raw: &RawManifest, manifest: &mut Manifest, problems: &mut Vec<String>) {
+fn parse_data(
+    raw: &RawManifest,
+    manifest: &mut Manifest,
+    problems: &mut Vec<String>,
+    placed: &mut Vec<Problem>,
+) {
     for (key, data) in &raw.data {
         let at = format!("data.{key}");
         problems.extend(bad_key(&at, key));
         if data.split && !data.saved {
             problems.push(format!("{at}: split = true needs saved = true"));
         }
+        let list = data.list.as_ref().map(|list| ItemList {
+            title: list.title.trim().to_owned(),
+            newest: list.newest.trim().to_owned(),
+        });
+        if let (Some(raw), Some(list)) = (&data.list, &list)
+            && list.title.is_empty()
+        {
+            placed.push(at_line(
+                raw.line,
+                format!(
+                    "{at}: list requires title. Set title to the item field that holds its display name, such as list = {{ title = \"name\" }}"
+                ),
+            ));
+        }
         manifest.data.push(DataName {
             name: key.clone(),
             saved: data.saved,
             split: data.split,
+            list,
         });
     }
 }
@@ -753,29 +919,26 @@ fn parse_programs(raw: &RawManifest, manifest: &mut Manifest, problems: &mut Vec
     }
 }
 
-fn parse_commands(raw: &RawManifest, manifest: &mut Manifest, problems: &mut Vec<String>) {
+fn parse_commands(
+    raw: &RawManifest,
+    manifest: &mut Manifest,
+    problems: &mut Vec<String>,
+    placed: &mut Vec<Problem>,
+) {
     for (key, command) in &raw.command {
         let at = format!("command.{key}");
         problems.extend(bad_key(&at, key));
-        let program = command.program.trim().to_owned();
-        let declared = raw.program.get(&program);
-        if !program.is_empty() && declared.is_none_or(|program| program.run.is_none()) {
-            problems.push(format!("{at}: program {} is not declared", quote(&program)));
-        }
         let mut args_valid = true;
-        let args = command.args.as_ref().map(|raw| {
-            let (args, mut bad) = parse_type(&format!("{at}: args"), raw);
-            if bad.is_empty() && args.kind != TypeKind::Table {
-                bad = vec![format!(
-                    "{at}: args is a table of names to types, such as args = {{ path = \"string\" }}"
-                )];
-            }
-            if !bad.is_empty() {
-                args_valid = false;
-            }
+        let args = command.args.as_ref().map(|(raw, _)| {
+            let (args, bad) = parse_args(&at, raw);
+            args_valid = bad.is_empty();
             problems.extend(bad);
             args
         });
+        let by = parse_carried_out_by(&at, raw, command, manifest, problems, placed);
+        if args_valid {
+            placed.extend(bad_palette_args(&at, command, args.as_ref(), manifest));
+        }
         let result = command.result.as_ref().map(|raw| {
             let (result, bad) = parse_type(&format!("{at}: result"), raw);
             problems.extend(bad);
@@ -788,16 +951,172 @@ fn parse_commands(raw: &RawManifest, manifest: &mut Manifest, problems: &mut Vec
             args_valid,
             problems,
         );
+        let search = command.search.iter().map(|word| word.trim().to_owned());
         manifest.commands.push(Command {
             name: key.clone(),
+            line: command.line,
             title: command.title.trim().to_owned(),
-            read_only: command.read_only,
-            program,
+            description: command.description.trim().to_owned(),
+            search: search.filter(|word| !word.is_empty()).collect(),
+            icon: command.icon.trim().to_owned(),
+            read_only: command.read_only && command.data.is_empty(),
+            by,
             where_runs,
             args,
             result,
+            ask: command.ask.text.clone(),
+            new: command.new.text.clone(),
         });
     }
+    for (key, command) in &raw.command {
+        let new = &command.new;
+        let makes_one = |made: &Command| made.asks_for_text();
+        if !new.is_empty() && !manifest.command_named(&new.text).is_some_and(makes_one) {
+            placed.push(at_line(
+                new.line,
+                format!(
+                    "command.{key}: new {} does not name a command of this module that asks for a \"string\" argument. Give [command.{}] an ask prompt and a \"string\" argument, or remove new",
+                    quote(&new.text),
+                    new.text
+                ),
+            ));
+        }
+    }
+}
+
+fn parse_carried_out_by(
+    at: &str,
+    raw: &RawManifest,
+    command: &RawCommand,
+    manifest: &Manifest,
+    problems: &mut Vec<String>,
+    placed: &mut Vec<Problem>,
+) -> Option<CarriedOutBy> {
+    let RawCommand {
+        program,
+        screen,
+        data,
+        ..
+    } = command;
+    let given = [program, screen, data].into_iter();
+    let given: Vec<&Written> = given.filter(|target| !target.is_empty()).collect();
+    if let [_, .., last] = given.as_slice() {
+        placed.push(at_line(
+            last.line,
+            format!(
+                "{at}: set only one of program, screen, or data. Keep one and remove the others"
+            ),
+        ));
+    }
+    if !program.is_empty() {
+        let declared = raw.program.get(&program.text);
+        if declared.is_none_or(|program| program.run.is_none()) {
+            problems.push(format!(
+                "{at}: program {} is not declared",
+                quote(&program.text)
+            ));
+        }
+    }
+    if !screen.is_empty() {
+        placed.extend(
+            bad_opened_screen(at, &screen.text, manifest).map(|text| at_line(screen.line, text)),
+        );
+    }
+    if !data.is_empty() {
+        placed
+            .extend(bad_saved_data(at, &data.text, manifest).map(|text| at_line(data.line, text)));
+    }
+    if !program.is_empty() {
+        return Some(CarriedOutBy::Program(program.text.clone()));
+    }
+    if !screen.is_empty() {
+        return Some(CarriedOutBy::Screen(screen.text.clone()));
+    }
+    (!data.is_empty()).then(|| CarriedOutBy::Data(data.text.clone()))
+}
+
+fn bad_opened_screen(at: &str, name: &str, manifest: &Manifest) -> Option<String> {
+    let quoted = quote(name);
+    let Some(screen) = manifest.screens.iter().find(|screen| screen.name == name) else {
+        return Some(format!(
+            "{at}: screen {quoted} is not declared. Declare [screen.{name}] or set screen to an existing screen"
+        ));
+    };
+    if !screen.opens_in_a_tile() {
+        return Some(format!(
+            "{at}: screen {quoted} has place = \"{}\" and does not open in a tile. Point screen at a tile or sidebar screen, or change place in [screen.{name}]",
+            screen.place.text()
+        ));
+    }
+    (!screen.opens.is_empty()).then(|| {
+        format!(
+            "{at}: screen {quoted} opens files and cannot be opened by a palette command. Point screen at a screen without opens, or remove opens from [screen.{name}]"
+        )
+    })
+}
+
+fn bad_saved_data(at: &str, name: &str, manifest: &Manifest) -> Option<String> {
+    let quoted = quote(name);
+    if manifest.data_named(name).is_none() {
+        return Some(format!(
+            "{at}: data {quoted} is not declared. Declare [data.{name}] or set data to one the module declares"
+        ));
+    }
+    manifest.surface(name).then(|| {
+        format!(
+            "{at}: data {quoted} is a screen's surface and changes only through its program. Point data at a non-surface [data.<name>], or use program instead"
+        )
+    })
+}
+
+fn bad_palette_args(
+    at: &str,
+    command: &RawCommand,
+    args: Option<&Type>,
+    manifest: &Manifest,
+) -> Vec<Problem> {
+    let mut bad = Vec::new();
+    let fields = args.map_or(&[][..], |args| &args.fields);
+    let line = command.args.as_ref().map_or(0, |(_, line)| *line);
+    if !command.data.is_empty() && fields.iter().any(|field| field.name == "at") {
+        bad.push(at_line(
+            line,
+            format!(
+                "{at}: args cannot declare \"at\" on a data command because attn sets \"at\" to the save time. Rename the argument"
+            ),
+        ));
+    }
+    for field in fields {
+        let data = &field.field_type.item_of;
+        let listed = |data: &DataName| data.list.is_some();
+        if !data.is_empty() && !manifest.data_named(data).is_some_and(listed) {
+            bad.push(at_line(
+                line,
+                format!(
+                    "{at}: args.{} uses \"data.{data}\", but [data.{data}] has no list. Add list = {{ title = \"<field>\" }} to [data.{data}]",
+                    field.name
+                ),
+            ));
+        }
+    }
+    if command.ask.is_empty() {
+        return bad;
+    }
+    let refused = match fields {
+        [only] if only.field_type.kind == TypeKind::String => return bad,
+        [] | [_] => format!(
+            "{at}: ask needs args with one \"string\" or \"data.<data>\" argument. Set args to one such argument, or remove ask"
+        ),
+        several => {
+            let names: Vec<String> = several.iter().map(Field::written).collect();
+            format!(
+                "{at}: ask allows only one argument in args, but args has {}. Keep a single \"string\" or \"data.<data>\" argument, or remove ask and open a screen",
+                names.join(", ")
+            )
+        }
+    };
+    bad.push(at_line(command.ask.line, refused));
+    bad
 }
 
 fn parse_where(

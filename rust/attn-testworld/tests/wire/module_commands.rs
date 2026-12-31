@@ -7,8 +7,8 @@ use std::fs;
 use std::time::Duration;
 
 use attn_protocol::{
-    ModuleCommandRunResult, ModuleDataChangedEvent, ModuleProgramsResult, ModuleSourceEvent,
-    ModuleSourcesEvent, RunModuleCommandMessage, RunModuleCommandResultEvent,
+    ModuleCommandRunResult, ModuleDataChangedEvent, ModuleDataResult, ModuleProgramsResult,
+    ModuleSourceEvent, ModuleSourcesEvent, RunModuleCommandMessage, RunModuleCommandResultEvent,
 };
 use attn_testworld::{App, Client, World, register_sessions};
 use serde_json::{Value, json};
@@ -170,6 +170,173 @@ fn the_app_is_offered_the_titled_commands_that_run_without_arguments() {
     let offered = desk.unwrap().commands.iter();
     let offered = offered.map(|c| (&*c.name, &*c.title));
     assert_eq!(offered.collect::<Vec<_>>(), want, "to an app that connects");
+}
+
+const NOTES: &str = r#"
+[screen.page]
+surface = "drawn"
+place = "tile"
+
+[data.drawn]
+
+[data.notes]
+saved = true
+list = { title = "text", newest = "at" }
+
+[command.open]
+title = "Open a note"
+description = "The last one first"
+search = ["memo"]
+icon = "notebook"
+screen = "page"
+ask = "Find a note"
+args = { note = "data.notes" }
+new = "add"
+
+[command.add]
+title = "Add a note"
+data = "notes"
+ask = "Write a note"
+args = { "text?" = "string" }
+
+[command.label]
+title = "Label a note"
+data = "notes"
+args = { text = "string" }
+"#;
+
+fn install_notes(w: &World) {
+    let manifest = format!("name = \"notes\"\ntitle = \"Notes\"\napi = 3\n{NOTES}");
+    w.install_module("notes", &[("module.toml", &manifest)]);
+}
+
+#[test]
+fn the_app_is_offered_what_each_command_asks_and_what_carries_it_out() {
+    let mut w = World::new(&[]);
+    let app = w.app();
+    app.set("modules_enabled", "true");
+    install_notes(&w);
+    let pushed = app.await_event("module_source", |event: &ModuleSourceEvent| {
+        event.module == "notes" && event.version == 1
+    });
+    assert_eq!(
+        serde_json::to_value(&pushed.commands).unwrap(),
+        json!([
+            {
+                "name": "add", "title": "Add a note", "data": "notes",
+                "ask": {"words": "Write a note", "arg": "text", "optional": true},
+            },
+            {
+                "name": "open", "title": "Open a note", "description": "The last one first",
+                "search": ["memo"], "icon": "notebook", "screen": "page", "new": "add",
+                "ask": {
+                    "words": "Find a note", "arg": "note", "optional": false,
+                    "list": {"data": "notes", "title": "text", "newest": "at"},
+                },
+            },
+        ])
+    );
+}
+
+#[test]
+fn a_command_that_saves_adds_one_item_for_each_run_id() {
+    let mut w = World::new(&[]);
+    let (app, cli) = (w.app(), w.client());
+    app.set("modules_enabled", "true");
+    install_notes(&w);
+    let written = |cli: &Client| -> Value {
+        let asked = json!({"module": "notes", "path": ["notes"]});
+        let held: ModuleDataResult = cli.run("module data get", asked);
+        held.value.unwrap()
+    };
+
+    let from_palette = || RunModuleCommandMessage {
+        module: "notes".into(),
+        ..run_of(&app, "add", "run-1", "Buy milk")
+    };
+    let save = || {
+        let request = from_palette();
+        let answer: RunModuleCommandResultEvent = app.request(
+            &request,
+            "run_module_command_result",
+            |answer: &RunModuleCommandResultEvent| answer.request_id == request.request_id,
+        );
+        assert_eq!(answer.result.unwrap().outcome.as_str(), "ok");
+    };
+    save();
+    let first = written(&cli);
+    assert_eq!(first["run-1"]["text"], json!("Buy milk"));
+    let at = first["run-1"]["at"].as_str().unwrap();
+    assert!(attn_rt::golang::parse_rfc3339(at).is_some(), "at is {at}");
+    w.advance(Duration::from_secs(60));
+    save();
+    assert_eq!(written(&cli), first, "after the same run id again");
+
+    let args = json!({
+        "module": "notes", "command": "add", "run": "run-2", "args": r#"{"text":"Call Ada"}"#,
+    });
+    for _ in 0..2 {
+        let ran: ModuleCommandRunResult = cli.run("module run", args.clone());
+        assert_eq!((ran.outcome.as_str(), ran.result), ("ok", None));
+    }
+    let both = written(&cli);
+    assert_eq!(both.as_object().unwrap().len(), 2);
+    assert_eq!(both["run-2"]["text"], json!("Call Ada"));
+
+    w.stop();
+    w.start();
+    assert_eq!(written(&w.client()), both, "after a restart");
+}
+
+#[test]
+fn a_command_that_saves_leaves_data_that_holds_no_items_as_it_was() {
+    let mut w = World::new(&[]);
+    let (app, cli) = (w.app(), w.client());
+    app.set("modules_enabled", "true");
+    install_notes(&w);
+    let put = |value: &str| {
+        let change = json!({"module": "notes", "path": ["notes"], "value": value});
+        let _: Value = cli.run("module data put", change);
+    };
+    let add = |run: &str| -> ModuleCommandRunResult {
+        let args = r#"{"text":"Call Ada"}"#;
+        let asked = json!({"module": "notes", "command": "add", "run": run, "args": args});
+        cli.run("module run", asked)
+    };
+    let written = || -> Value {
+        let asked = json!({"module": "notes", "path": ["notes"]});
+        let held: ModuleDataResult = cli.run("module data get", asked);
+        held.value.unwrap()
+    };
+
+    put(r#"["Buy milk"]"#);
+    let refused = add("run-1");
+    assert_eq!(
+        (refused.outcome.as_str(), refused.reason.as_deref()),
+        (
+            "refused",
+            Some(r#"data "notes" holds a value that is not a map of items"#)
+        )
+    );
+    assert_eq!(written(), json!(["Buy milk"]));
+
+    put("[]");
+    assert_eq!(add("run-2").outcome.as_str(), "ok");
+    assert_eq!(written()["run-2"]["text"], json!("Call Ada"));
+}
+
+#[test]
+fn a_command_that_opens_a_screen_is_refused_outside_the_app() {
+    let mut w = World::new(&[]);
+    let (app, cli) = (w.app(), w.client());
+    app.set("modules_enabled", "true");
+    install_notes(&w);
+    let refused = cli.refusal("module run", json!({"module": "notes", "command": "open"}));
+    assert_eq!(refused.code, "not_allowed");
+    assert_eq!(
+        refused.message,
+        "command open of notes opens screen \"page\" in the desktop app and cannot run here. Run {attn module open notes page} to open that screen in a tile"
+    );
 }
 
 fn push_desk(w: &World, commands: &[&str]) {

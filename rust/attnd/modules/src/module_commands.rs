@@ -5,7 +5,8 @@ use attn_garden::layouttree::{TILE_KIND_MODULE, tile_leaves};
 use attn_markdown::json::Value;
 use attn_modules::catalog;
 use attn_modules::modules::{
-    Command, CommandWhere, LocatedValue, Program, Source, When, codes, decode_value, located_values,
+    Change, Command, CommandWhere, LocatedValue, Program, Source, When, codes, decode_value,
+    located_values,
 };
 use attn_protocol::{ModuleRunTile, RunModuleCommandMessage};
 use attn_rt::gojson::Raw;
@@ -228,10 +229,17 @@ impl Daemon {
         let source = self.running_module(profile, module).await;
         let source = source?;
         let declared = source.manifest.command_named(name);
-        let Some(declared) = declared.filter(|declared| !declared.program.is_empty()) else {
-            let message = format!("{module} declares no command {name} that a program runs");
+        let Some(declared) = declared.filter(|declared| declared.by.is_some()) else {
+            let message = format!("{module} declares no command {name}");
             return Err(refuse(codes::NOT_DECLARED, message).into());
         };
+        if let Some(screen) = declared.screen() {
+            let message = format!(
+                "command {name} of {module} opens screen {} in the desktop app and cannot run here. Run {{attn module open {module} {screen}}} to open that screen in a tile",
+                quote(screen)
+            );
+            return Err(refuse(codes::NOT_ALLOWED, message).into());
+        }
         let effect = match declared.read_only {
             true => catalog::Effect::READ,
             false => catalog::Effect::ACT,
@@ -331,7 +339,11 @@ impl Daemon {
                 .await?;
             of.check("args", &args).map_err(refused_module)?;
         }
-        let of_program = &declared.program;
+        if let Some(data) = declared.data() {
+            self.record_run_start(run, by, "").await?;
+            return self.save_as_item(run, source, data, args).await;
+        }
+        let of_program = declared.program().unwrap_or_default();
         let tile = self.run_tile(profile, module, call.tile.as_ref()).await;
         let machine = self
             .resolve_command_machine(declared, &args, tile.as_ref())
@@ -356,19 +368,7 @@ impl Daemon {
             return Err(refuse(codes::NOT_RUNNING, message).into());
         }
         if run.is_recorded() {
-            let started = ModuleCommandRun {
-                profile_id: profile.clone(),
-                run_id: run_id.clone(),
-                module: module.into(),
-                command: name.into(),
-                program: of_program.clone(),
-                caller: by.into(),
-                outcome: attn_protocol::ModuleCommandOutcome::default(),
-                reason: String::new(),
-                result: None,
-                started_at: self.clock.now(),
-            };
-            self.store.start_module_command_run(started).await?;
+            self.record_run_start(run, by, of_program).await?;
         }
         let handed = match decl.when {
             Some(When::OnCall) => self.call_process(ctx, &program, run).await,
@@ -402,6 +402,67 @@ impl Daemon {
             let why = format!("attn could not hand the call to the program: {err}");
             self.end_command_run(run, "unknown", why, None).await;
         }
+        Ok(())
+    }
+
+    async fn record_run_start(
+        &self,
+        run: &CommandRun,
+        caller: &str,
+        program: &str,
+    ) -> Result<(), HandlerError> {
+        let module = run.state.lock().result.module.clone();
+        let started = ModuleCommandRun {
+            profile_id: run.key.profile.clone(),
+            run_id: run.key.run_id.clone(),
+            module,
+            command: run.command.name.clone(),
+            program: program.into(),
+            caller: caller.into(),
+            outcome: attn_protocol::ModuleCommandOutcome::default(),
+            reason: String::new(),
+            result: None,
+            started_at: self.clock.now(),
+        };
+        Ok(self.store.start_module_command_run(started).await?)
+    }
+
+    /// Carries out a command that saves: its arguments and the time become the item under the run's id.
+    async fn save_as_item(
+        self: &Arc<Self>,
+        run: &Arc<CommandRun>,
+        source: &Source,
+        data: &str,
+        args: Value,
+    ) -> Result<(), HandlerError> {
+        let Value::Object(mut item) = args else {
+            return Err(refuse(codes::BAD_VALUE, "args must be a JSON object").into());
+        };
+        item.insert(
+            "at".into(),
+            Value::String(golang::rfc3339_nano(self.clock.now())),
+        );
+        let path = vec![data.to_owned(), run.key.run_id.clone()];
+        let change = Change::put(path, Value::Object(item));
+        let (profile, manifest) = (run.key.profile.clone(), source.manifest.clone());
+        let data = data.to_owned();
+        let saved = self.with_module_data(move |d, fs, trees| {
+            d.change_module_data(fs, trees, &profile, &manifest, |tree| {
+                if tree.get(&[&data]).is_some_and(|held| !takes_items(held)) {
+                    let why = format!(
+                        "data {} holds a value that is not a map of items",
+                        quote(&data)
+                    );
+                    return Err(refuse(codes::BAD_VALUE, why).into());
+                }
+                Ok(vec![change])
+            })
+        });
+        let (outcome, reason) = match saved.await {
+            Ok(_) => ("ok", String::new()),
+            Err(err) => ("refused", err.to_string()),
+        };
+        self.end_command_run(run, outcome, reason, None).await;
         Ok(())
     }
 
@@ -699,4 +760,8 @@ pub fn register(f: &mut Features) {
         }
         Ok(())
     });
+}
+
+fn takes_items(held: &Value) -> bool {
+    held.as_object().is_some() || held.as_array().is_some_and(|items| items.is_empty())
 }

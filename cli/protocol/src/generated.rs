@@ -7,9 +7,9 @@ use crate::wire_types::{wire_enum, wire_scalar};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "e58468c4fdea";
+pub const PROTOCOL_VERSION: &str = "3360479ef2ae";
 pub const MODULE_API_OLDEST: i64 = 1;
-pub const MODULE_API_NEWEST: i64 = 2;
+pub const MODULE_API_NEWEST: i64 = 3;
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -18608,6 +18608,16 @@ wire_enum!(ModelTierSource {
     Override => "override",
     None => "none",
 });
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ModuleAsk {
+    pub arg: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub list: Option<ModuleItemList>,
+    pub optional: bool,
+    pub words: String,
+}
+
+read_object!(ModuleAsk requires [0, 2, 3] reads [0 "arg" arg required, 1 "list" list plain, 2 "optional" optional required, 3 "words" words required]);
 wire_enum!(ModuleAt {
     Start => "start",
     Middle => "middle",
@@ -18617,6 +18627,8 @@ wire_enum!(ModuleAt {
 pub struct ModuleCommand {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub args: Option<BTreeMap<String, serde_json::Value>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data: Option<String>,
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub program: Option<String>,
@@ -18624,12 +18636,14 @@ pub struct ModuleCommand {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub result: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub screen: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub r#where: Option<String>,
 }
 
-read_object!(ModuleCommand requires [1, 3] reads [0 "args" args plain, 1 "name" name required, 2 "program" program plain, 3 "read_only" read_only required, 4 "result" result plain, 5 "title" title plain, 6 "where" r#where plain]);
+read_object!(ModuleCommand requires [2, 4] reads [0 "args" args plain, 1 "data" data plain, 2 "name" name required, 3 "program" program plain, 4 "read_only" read_only required, 5 "result" result plain, 6 "screen" screen plain, 7 "title" title plain, 8 "where" r#where plain]);
 wire_enum!(ModuleCommandOutcome {
     Ok => "ok",
     Refused => "refused",
@@ -18839,6 +18853,15 @@ pub struct ModuleInstallResult {
 
 read_object!(ModuleInstallResult requires [1, 2, 4, 5, 6, 7, 8] reads [0 "has_tile_screen" has_tile_screen plain, 1 "made" made required, 2 "module" module required, 3 "previous_source" previous_source plain, 4 "ran" ran required, 5 "source" source required, 6 "started" started many, 7 "version" version required, 8 "waiting" waiting many]);
 #[derive(Debug, Clone, Default, Serialize)]
+pub struct ModuleItemList {
+    pub data: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub newest: Option<String>,
+    pub title: String,
+}
+
+read_object!(ModuleItemList requires [0, 2] reads [0 "data" data required, 1 "newest" newest plain, 2 "title" title required]);
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleListResult {
     pub modules: Vec<ModuleListing>,
 }
@@ -18925,11 +18948,25 @@ wire_enum!(ModuleOriginKind {
 });
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModulePersonCommand {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ask: Option<ModuleAsk>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
     pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub new: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub screen: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub search: Option<Vec<String>>,
     pub title: String,
 }
 
-read_object!(ModulePersonCommand requires [0, 1] reads [0 "name" name required, 1 "title" title required]);
+read_object!(ModulePersonCommand requires [4, 8] reads [0 "ask" ask plain, 1 "data" data plain, 2 "description" description plain, 3 "icon" icon plain, 4 "name" name required, 5 "new" new plain, 6 "screen" screen plain, 7 "search" search many_or_none, 8 "title" title required]);
 wire_enum!(ModulePlace {
     Tile => "tile",
     Sidebar => "sidebar",

@@ -93,6 +93,9 @@ pub const BOT_DETAILS_API: i64 = 53;
 /// The first phone api whose app draws a module that needs module API 2.
 pub const MODULE_API_2_API: i64 = 55;
 
+/// The first phone api whose app draws a module that needs module API 3.
+pub const MODULE_API_3_API: i64 = 62;
+
 pub const BOARD_API: i64 = 56;
 
 pub const FAILURE_API: i64 = 58;

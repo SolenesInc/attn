@@ -129,3 +129,38 @@ Keep drawing-only state (such as an open menu) in local variables, which reset o
 - Runtime errors in a handler or `order` leave the screen drawn; tiles and the sidebar show the error above the screen (title bar, shelf, and chat cards do not). `order` errors omit the failing item and report once.
 - `attn module show <module>` reports script errors and warnings (ignored props or colors, or `warn(...)`) only while a desktop window shows the screen.
 - Scripts run under strict CPU and memory limits (8 MB per screen, including the data rows it holds). Keep heavy work out of `render`, `order`, and `row`.
+
+## Palette commands
+
+These keys go in `[command.<name>]` in `module.toml`. Set `title` to offer the command in the command palette and shortcut editor (when it needs no arguments or sets `ask`), with optional `description`, `search` (extra search words), and `icon` (an icon name from `attn module guide types`). Set `ask` (placeholder text) to prompt in the palette. With `ask`, `args` must hold exactly one argument, of type `"string"` or `"data.<name>"`. On a `"data.<name>"` command, optional `new` names another command in this module that asks for a `"string"` argument, listed last: picking it passes the typed text, runs at once when nothing was typed and its argument is optional, or asks its question when required. Every `tile` or `sidebar` screen without `opens` that no command opens keeps a default **Open \<title\>** row.
+
+This module puts two commands in the command palette: one opens its tile, and the other saves a note straight to module data without opening a tile.
+
+```toml
+name = "quick-notes"
+title = "Quick notes"
+api = 3
+
+[screen.notes]
+script = "notes.luau"
+place = "tile"
+
+[data.notes]
+saved = true
+
+[command.open]
+title = "Open quick notes"
+description = "Everything you wrote down, newest first"
+search = ["memo", "scratchpad"]
+icon = "notebook"
+screen = "notes"
+
+[command.add]
+title = "Add a quick note"
+description = "Write it here without opening a tile"
+search = ["memo", "jot"]
+icon = "pencil"
+data = "notes"
+ask = "Write a note"
+args = { text = "string" }
+```

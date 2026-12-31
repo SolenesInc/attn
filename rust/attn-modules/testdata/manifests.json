@@ -489,22 +489,22 @@
    "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.cards]\nallow = [\"person\"]\n[command.go]\neffect = \"read\"\nallow = [\"person\"]\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: unknown key \"allow\" in [data.cards] (valid: saved, split); module.toml: unknown key \"effect\" in [command.go] (valid: title, program, read_only, where, args, result); module.toml: unknown key \"allow\" in [command.go] (valid: title, program, read_only, where, args, result)",
+    "message": "module.toml: unknown key \"allow\" in [data.cards] (valid: saved, split, list); module.toml: unknown key \"effect\" in [command.go] (valid: title, description, search, icon, program, screen, data, ask, new, read_only, where, args, result); module.toml: unknown key \"allow\" in [command.go] (valid: title, description, search, icon, program, screen, data, ask, new, read_only, where, args, result)",
     "problems": [
      {
       "file": "module.toml",
       "line": 0,
-      "text": "unknown key \"allow\" in [data.cards] (valid: saved, split)"
+      "text": "unknown key \"allow\" in [data.cards] (valid: saved, split, list)"
      },
      {
       "file": "module.toml",
       "line": 0,
-      "text": "unknown key \"effect\" in [command.go] (valid: title, program, read_only, where, args, result)"
+      "text": "unknown key \"effect\" in [command.go] (valid: title, description, search, icon, program, screen, data, ask, new, read_only, where, args, result)"
      },
      {
       "file": "module.toml",
       "line": 0,
-      "text": "unknown key \"allow\" in [command.go] (valid: title, program, read_only, where, args, result)"
+      "text": "unknown key \"allow\" in [command.go] (valid: title, description, search, icon, program, screen, data, ask, new, read_only, where, args, result)"
      }
     ]
    }
@@ -754,12 +754,12 @@
    "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.cards]\nkeep = true\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: unknown key \"keep\" in [data.cards] (valid: saved, split)",
+    "message": "module.toml: unknown key \"keep\" in [data.cards] (valid: saved, split, list)",
     "problems": [
      {
       "file": "module.toml",
       "line": 0,
-      "text": "unknown key \"keep\" in [data.cards] (valid: saved, split)"
+      "text": "unknown key \"keep\" in [data.cards] (valid: saved, split, list)"
      }
     ]
    }
@@ -768,12 +768,12 @@
    "manifest": "name = \"board\"\ntitle = \"Board\"\n[data.cards]\nby = [\"person\"]\n",
    "refusal": {
     "code": "bad_manifest",
-    "message": "module.toml: unknown key \"by\" in [data.cards] (valid: saved, split)",
+    "message": "module.toml: unknown key \"by\" in [data.cards] (valid: saved, split, list)",
     "problems": [
      {
       "file": "module.toml",
       "line": 0,
-      "text": "unknown key \"by\" in [data.cards] (valid: saved, split)"
+      "text": "unknown key \"by\" in [data.cards] (valid: saved, split, list)"
      }
     ]
    }

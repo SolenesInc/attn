@@ -85,7 +85,7 @@ fn dump(manifest: &Manifest) -> Value {
         .map(|c| {
             json!({
                 "name": c.name, "title": c.title, "read_only": c.read_only,
-                "program": c.program, "args": declared(&c.args), "result": declared(&c.result),
+                "program": c.program().unwrap_or_default(), "args": declared(&c.args), "result": declared(&c.result),
             })
         })
         .collect();
@@ -186,8 +186,138 @@ fn data_that_names_a_place_is_refused() {
     let told: Vec<_> = refused.problems.iter().map(|p| p.text.as_str()).collect();
     assert_eq!(
         told,
-        [r#"unknown key "in" in [data.filter] (valid: saved, split)"#]
+        [r#"unknown key "in" in [data.filter] (valid: saved, split, list)"#]
     );
+}
+
+const NOTES: &str = r#"name = "board"
+title = "Board"
+[screen.page]
+script = "board.luau"
+place = "tile"
+[screen.bar]
+script = "board.luau"
+place = "title-bar"
+[screen.csv]
+script = "board.luau"
+place = "tile"
+opens = ["csv"]
+[screen.drawn]
+surface = "shown"
+place = "tile"
+[data.shown]
+[data.plain]
+[data.notes]
+list = { title = "text", newest = "at" }
+[program.worker]
+run = ["./worker"]
+when = "on-call"
+"#;
+
+#[test]
+fn a_command_that_the_palette_cannot_carry_out_is_refused_on_its_line() {
+    let cases = [
+        (
+            "screen = \"page\"\ndata = \"notes\"",
+            3,
+            "command.go: set only one of program, screen, or data. Keep one and remove the others",
+        ),
+        (
+            "screen = \"gone\"",
+            2,
+            "command.go: screen \"gone\" is not declared. Declare [screen.gone] or set screen to an existing screen",
+        ),
+        (
+            "screen = \"bar\"",
+            2,
+            "command.go: screen \"bar\" has place = \"title-bar\" and does not open in a tile. Point screen at a tile or sidebar screen, or change place in [screen.bar]",
+        ),
+        (
+            "screen = \"csv\"",
+            2,
+            "command.go: screen \"csv\" opens files and cannot be opened by a palette command. Point screen at a screen without opens, or remove opens from [screen.csv]",
+        ),
+        (
+            "data = \"gone\"",
+            2,
+            "command.go: data \"gone\" is not declared. Declare [data.gone] or set data to one the module declares",
+        ),
+        (
+            "data = \"shown\"",
+            2,
+            "command.go: data \"shown\" is a screen's surface and changes only through its program. Point data at a non-surface [data.<name>], or use program instead",
+        ),
+        (
+            "data = \"notes\"\nargs = { at = \"string\" }",
+            3,
+            "command.go: args cannot declare \"at\" on a data command because attn sets \"at\" to the save time. Rename the argument",
+        ),
+        (
+            "data = \"notes\"\nask = \"Write a note\"",
+            3,
+            "command.go: ask needs args with one \"string\" or \"data.<data>\" argument. Set args to one such argument, or remove ask",
+        ),
+        (
+            "data = \"notes\"\nargs = { count = \"integer\" }\nask = \"How many\"",
+            4,
+            "command.go: ask needs args with one \"string\" or \"data.<data>\" argument. Set args to one such argument, or remove ask",
+        ),
+        (
+            "data = \"notes\"\nask = \"Write a note\"\nargs = { text = \"string\", \"tag?\" = \"string\" }",
+            3,
+            "command.go: ask allows only one argument in args, but args has tag?, text. Keep a single \"string\" or \"data.<data>\" argument, or remove ask and open a screen",
+        ),
+        (
+            "program = \"worker\"\nargs = { item = \"data.plain\" }",
+            3,
+            "command.go: args.item uses \"data.plain\", but [data.plain] has no list. Add list = { title = \"<field>\" } to [data.plain]",
+        ),
+        (
+            "screen = \"page\"\nask = \"Find a note\"\nargs = { note = \"data.notes\" }\nnew = \"go\"",
+            5,
+            "command.go: new \"go\" does not name a command of this module that asks for a \"string\" argument. Give [command.go] an ask prompt and a \"string\" argument, or remove new",
+        ),
+        (
+            "screen = \"page\"\n[data.unnamed]\nlist = { newest = \"at\" }",
+            4,
+            "data.unnamed: list requires title. Set title to the item field that holds its display name, such as list = { title = \"name\" }",
+        ),
+    ];
+    let above = i64::try_from(NOTES.lines().count()).unwrap();
+    for (command, line, text) in cases {
+        let manifest = format!("{NOTES}[command.go]\n{command}\n");
+        let parsed = modules::parse_manifest("board", &files_of(manifest.as_bytes()));
+        let Err(Error::Refused(refused)) = parsed else {
+            panic!("read:\n{command}");
+        };
+        let line = above + line;
+        assert_eq!(
+            refused.message,
+            format!("module.toml:{line}: {text}"),
+            "{command}"
+        );
+    }
+}
+
+#[test]
+fn only_an_argument_of_a_command_is_an_item_of_data() {
+    let elsewhere = [
+        "[command.go]\nprogram = \"worker\"\nresult = \"data.notes\"\n",
+        "[command.go]\nprogram = \"worker\"\nargs = { items = [\"data.notes\"] }\n",
+        "[event.went]\nvalue = \"data.notes\"\n",
+    ];
+    for declared in elsewhere {
+        let manifest = format!("{NOTES}{declared}");
+        let parsed = modules::parse_manifest("board", &files_of(manifest.as_bytes()));
+        let Err(Error::Refused(refused)) = parsed else {
+            panic!("read:\n{declared}");
+        };
+        assert!(
+            refused.message.contains("\"data.notes\" is not a type"),
+            "{}",
+            refused.message
+        );
+    }
 }
 
 #[test]

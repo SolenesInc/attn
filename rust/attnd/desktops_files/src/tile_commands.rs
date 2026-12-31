@@ -307,7 +307,7 @@ impl Daemon {
         }
         let (source, screen) = self.tile_module(caller, tile).await?;
         let commands = source.manifest.commands.iter();
-        let runs = commands.filter(|declared| !declared.program.is_empty());
+        let runs = commands.filter(|declared| declared.program().or(declared.data()).is_some());
         Ok((screen.opens, runs.map(module_method).collect()))
     }
 
@@ -384,7 +384,7 @@ impl Daemon {
         let (source, _) = self.tile_module(&caller, &tile).await?;
         let method = &asked.method;
         let declared = source.manifest.command_named(method);
-        if !declared.is_some_and(|declared| !declared.program.is_empty()) {
+        if !declared.is_some_and(|declared| declared.by.is_some()) {
             let (_, methods) = self.tile_methods(&caller, &tile).await?;
             return Err(no_method(&tile, method, &methods));
         }

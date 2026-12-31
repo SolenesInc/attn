@@ -55,7 +55,7 @@ commands:
     effect: act
     anyone: true
     doc: |
-      Runs `method` on `tile` with `args` (a JSON object matching `tile_show`) and returns its result. `attn_record` runs methods with effect `read`; `attn_do` runs any method. Built-in methods enforce the underlying command's rules. Module methods run in the module's program with that tile's context; if refused or `unknown`, the error includes the reason and run id. Pass `run` on a module method as an idempotency key: repeating it for the same method waits or replays its saved outcome, while reusing it on another method or module is refused. `read` methods are not saved, so once ended their `run` id can run again.
+      Runs `method` on `tile` with `args` (a JSON object matching `tile_show`) and returns its result. `attn_record` runs methods with effect `read`; `attn_do` runs any method. Built-in methods enforce the underlying command's rules. Module methods run the module's command: in its program with that tile's context, or by saving `args` to its data; if refused or `unknown`, the error includes the reason and run id. Pass `run` on a module method as an idempotency key: repeating it for the same method waits or replays its saved outcome, while reusing it on another method or module is refused. `read` methods are not saved, so once ended their `run` id can run again.
     args:
       - {name: tile, type: name, required: true, cli: pos, placeholder: "<tile>", doc: "tile id from tile_ls"}
       - {name: method, type: name, required: true, cli: pos, placeholder: "<method>", doc: "method listed by tile_show"}

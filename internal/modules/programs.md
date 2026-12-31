@@ -45,7 +45,7 @@ A module's programs can always write its non-surface data. People and agents can
 
 ## Command arguments and results
 
-Every `[command.<name>]` requires `program`. `args` maps field names to types, and `result` is a type: `"string"`, `"integer"`, `"number"`, `"boolean"`, `"file"`, `"folder"`, a list (`["string"]`), or an object (`{ field = "string" }`). Suffix a field name with `?` to mark it optional:
+A `[command.<name>]` sets one of `program`, `screen`, or `data`. This section covers `program` commands (see `attn module guide` for `screen` and `data` commands). `args` maps field names to types, and `result` is a type: `"string"`, `"integer"`, `"number"`, `"boolean"`, `"file"`, `"folder"`, a list (`["string"]`), or an object (`{ field = "string" }`). In `args`, a field can also take `"data.<name>"` to pick an item key from a `[data.<name>]` with `list`. Suffix a field name with `?` to mark it optional:
 
 ```toml
 [command.compare]
