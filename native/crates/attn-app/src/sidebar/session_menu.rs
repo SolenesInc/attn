@@ -265,11 +265,11 @@ fn active_bell(session: &Session, now_ms: i64) -> Option<&SessionPushBell> {
 }
 
 fn bell_summary(bell: &SessionPushBell) -> String {
-    let label = match bell.level.as_str() {
-        "all" => "All",
-        "attention" => "Attention",
-        "none" => "Muted",
-        other => other,
+    let label = match bell.level {
+        attn_protocol::PhonePushLevel::All => "All",
+        attn_protocol::PhonePushLevel::Attention => "Attention",
+        attn_protocol::PhonePushLevel::None => "Muted",
+        attn_protocol::PhonePushLevel::Unrecognized(ref other) => other.as_str(),
     };
     match bell.until.as_deref().and_then(epoch_ms) {
         Some(at) => format!("{label} · {}", clock(at)),
@@ -280,7 +280,7 @@ fn bell_summary(bell: &SessionPushBell) -> String {
 fn set_bell(
     state: &mut State,
     session_id: String,
-    level: &'static str,
+    level: attn_protocol::PhonePushLevel,
     until_ms: Option<i64>,
     tx: &mut Tx,
 ) {
@@ -292,7 +292,7 @@ fn set_bell(
     state.ask(
         |request_id| SessionPushBellSetMessage {
             session_id,
-            level: level.to_owned(),
+            level,
             until,
             request_id,
             ..SessionPushBellSetMessage::new()
@@ -352,19 +352,20 @@ fn phone_notifications_menu(
                 .pop_overlay(crate::focus::Overlay::SessionMenu, tx);
         })
         .group_label("PHONE NOTIFICATIONS");
-    let level_item = |key: &str, label: &str, level: &'static str, detail: Option<String>| {
-        let session_id = id.clone();
-        let mut entry = MenuItem::new(label)
-            .key(format!("{MENU}.phones.{key}"))
-            .on_select_tx(move |state: &mut State, tx: &mut Tx| {
-                set_bell(state, session_id.clone(), level, None, tx);
-            });
-        if let Some(detail) = detail {
-            entry = entry.badge(detail);
-        }
-        entry
-    };
-    let active_detail = |target: &str| {
+    let level_item =
+        |key: &str, label: &str, level: attn_protocol::PhonePushLevel, detail: Option<String>| {
+            let session_id = id.clone();
+            let mut entry = MenuItem::new(label)
+                .key(format!("{MENU}.phones.{key}"))
+                .on_select_tx(move |state: &mut State, tx: &mut Tx| {
+                    set_bell(state, session_id.clone(), level.clone(), None, tx);
+                });
+            if let Some(detail) = detail {
+                entry = entry.badge(detail);
+            }
+            entry
+        };
+    let active_detail = |target: attn_protocol::PhonePushLevel| {
         bell.filter(|b| b.level == target).map(|b| {
             b.until
                 .as_deref()
@@ -375,19 +376,30 @@ fn phone_notifications_menu(
     let id_1h = id.clone();
     let id_4h = id.clone();
     kit_menu = kit_menu
-        .item(level_item("all", "All", "all", active_detail("all")))
+        .item(level_item(
+            "all",
+            "All",
+            attn_protocol::PhonePushLevel::All,
+            active_detail(attn_protocol::PhonePushLevel::All),
+        ))
         .item(level_item(
             "attention",
             "Attention only",
-            "attention",
-            active_detail("attention"),
+            attn_protocol::PhonePushLevel::Attention,
+            active_detail(attn_protocol::PhonePushLevel::Attention),
         ))
         .item(
             MenuItem::new("Mute 1h")
                 .key(format!("{MENU}.phones.mute-1h"))
                 .badge(clock(opened + HOUR_MS))
                 .on_select_tx(move |state: &mut State, tx: &mut Tx| {
-                    set_bell(state, id_1h.clone(), "none", Some(opened + HOUR_MS), tx);
+                    set_bell(
+                        state,
+                        id_1h.clone(),
+                        attn_protocol::PhonePushLevel::None,
+                        Some(opened + HOUR_MS),
+                        tx,
+                    );
                 }),
         )
         .item(
@@ -395,10 +407,21 @@ fn phone_notifications_menu(
                 .key(format!("{MENU}.phones.mute-4h"))
                 .badge(clock(opened + 4 * HOUR_MS))
                 .on_select_tx(move |state: &mut State, tx: &mut Tx| {
-                    set_bell(state, id_4h.clone(), "none", Some(opened + 4 * HOUR_MS), tx);
+                    set_bell(
+                        state,
+                        id_4h.clone(),
+                        attn_protocol::PhonePushLevel::None,
+                        Some(opened + 4 * HOUR_MS),
+                        tx,
+                    );
                 }),
         )
-        .item(level_item("mute", "Mute", "none", active_detail("none")));
+        .item(level_item(
+            "mute",
+            "Mute",
+            attn_protocol::PhonePushLevel::None,
+            active_detail(attn_protocol::PhonePushLevel::None),
+        ));
     if bell.is_some() {
         let reset_id = id.clone();
         kit_menu = kit_menu.separator().item(
@@ -536,11 +559,12 @@ fn actions(state: &State, menu: &Menu, t: &Tokens) -> Vec<El> {
     if let Some(session) = session {
         let bell = active_bell(session, state.window.now_ms);
         if has_paired_phone(state, &session.profile_id) || bell.is_some() {
-            let glyph: attn_ui::Glyph = if bell.is_some_and(|b| b.level == "none") {
-                attn_ui::glyph::BELL_SLASH.into()
-            } else {
-                (&attn_ui::icon::BELL).into()
-            };
+            let glyph: attn_ui::Glyph =
+                if bell.is_some_and(|b| b.level == attn_protocol::PhonePushLevel::None) {
+                    attn_ui::glyph::BELL_SLASH.into()
+                } else {
+                    (&attn_ui::icon::BELL).into()
+                };
             let mut phones_item = item("phones", glyph, "Phone notifications…").on_select_tx(
                 |state: &mut State, tx: &mut Tx| {
                     state.tick(tx);

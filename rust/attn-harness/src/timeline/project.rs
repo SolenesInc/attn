@@ -268,7 +268,7 @@ fn place(entries: &[Entry], options: &Options) -> (Vec<Placed>, HashMap<String, 
             }
             Data::Call(call) => {
                 let row = call_row(entry, call, run_over);
-                placed.folds = row.status != CallStatus::RUNNING.as_str();
+                placed.folds = row.status != attn_protocol::ChatCallStatus::Running;
                 placed.row = Some(Drawn::Call(Box::new(row)));
                 placed.call = Some((call.tool.clone(), call.subject.clone()));
                 placed.work = !call.waits();
@@ -384,13 +384,13 @@ pub(super) fn call_row(entry: &Entry, call: &Call, run_over: bool) -> ChatCallRo
     ChatCallRow {
         id: entry.id.clone(),
         entry: entry.seq,
-        kind: call.tool.to_string(),
+        kind: attn_protocol::ChatToolKind::from_wire(call.tool.as_str()),
         name: call.name.clone(),
         server: optional(&call.server),
         command: present_command(&call.tool, &call.subject, &subject),
         subject: optional(&subject),
         summary: summary.as_deref().and_then(optional),
-        status: status.to_string(),
+        status: attn_protocol::ChatCallStatus::from_wire(status.as_str()),
         diff: call.diff.as_ref().map(present_diff),
         output: present_output(&call.tool, &call.output, status),
         ms: lasted,
@@ -410,13 +410,13 @@ fn present_approval(approval: &Approval, subject: &str) -> ChatCallApproval {
         ApprovalChoice::REFUSE,
     ];
     let mut shown = ChatCallApproval {
-        state: approval.state.to_string(),
+        state: attn_protocol::ChatCallApprovalState::from_wire(approval.state.as_str()),
         rule: approval.rule.clone(),
         words: optional(&approval.words),
         reason: optional(&approval.reason),
         choice: picks
             .contains(&approval.choice)
-            .then(|| approval.choice.to_string()),
+            .then(|| attn_protocol::ChatApprovalChoice::from_wire(approval.choice.as_str())),
         ..ChatCallApproval::default()
     };
     if approval.state == ApprovalState::WAITING {
@@ -462,7 +462,7 @@ fn notice_row(entry: &Entry, notice: &Notice) -> ChatNoticeRow {
     ChatNoticeRow {
         id: entry.id.clone(),
         entry: entry.seq,
-        event: notice.event.to_string(),
+        event: attn_protocol::ChatNoticeEvent::from_wire(notice.event.as_str()),
         author: author(notice.author.as_ref()),
         text,
         at: nonzero(notice.at),
@@ -563,7 +563,7 @@ fn end_row(entry: &Entry, end: &End, run: &RunStart) -> ChatEndRow {
     ChatEndRow {
         id: entry.id.clone(),
         entry: entry.seq,
-        outcome: end.outcome.to_string(),
+        outcome: attn_protocol::ChatRunOutcome::from_wire(end.outcome.as_str()),
         failure: failure.map(Failure::wire),
         message: failure.map(|failure| failure.said().into()),
         reason: failure.map(|failure| failure.kind.as_str().into()),

@@ -91,8 +91,10 @@ pub fn commands(ask: &Ask) -> Vec<Command> {
             }
             if let Some((&place, words)) = rest.split_first() {
                 let mut references = ask.references.iter().flatten();
-                let named = references
-                    .find(|reference| reference.kind == "command" && reference.text == place);
+                let named = references.find(|reference| {
+                    reference.kind == attn_protocol::AskReferenceKind::Command
+                        && reference.text == place
+                });
                 if let Some(named) = named {
                     command.host = named.host.clone().unwrap_or_default();
                     command.folder = named.path.clone();

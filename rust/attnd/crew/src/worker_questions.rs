@@ -108,7 +108,7 @@ async fn can_answer(chat: &Chat, note: &Input) -> Result<bool, HandlerError> {
 
 fn worker_source(asked: &Ask, worker: String) -> ChatFrom {
     ChatFrom {
-        kind: "session".into(),
+        kind: attn_protocol::ChatFromKind::Session,
         name: worker,
         id: Some(asked.session_id.clone()),
         session: Some(asked.session_id.clone()),

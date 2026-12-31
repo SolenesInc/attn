@@ -60,7 +60,7 @@ fn chat_state_commands_reflect_harness_capabilities_and_deduplicate_builtins() {
     app.say_to_chat(&claude, "hello");
     claude_screen.await_row(|row| row["text"] == "done: hello");
     let after_init = claude_screen.await_state(|s| {
-        s.status == "idle"
+        s.status == attn_protocol::ChatStatus::Idle
             && s.commands
                 .as_deref()
                 .is_some_and(|cmds| cmds.iter().any(|c| c.name == "clear"))
@@ -182,11 +182,14 @@ fn attnx_skills_populate_update_clear_and_reset_on_harness_switch() {
             .as_deref()
             .unwrap_or_default()
             .iter()
-            .filter(|cmd| cmd.kind.as_deref() == Some("skill"))
+            .filter(|cmd| cmd.kind == Some(attn_protocol::ChatSlashCommandKind::Skill))
             .map(|cmd| {
                 (
                     cmd.name.clone(),
-                    cmd.kind.clone().unwrap_or_default(),
+                    cmd.kind
+                        .as_ref()
+                        .map(|k| k.as_str().to_owned())
+                        .unwrap_or_default(),
                     cmd.description.clone().unwrap_or_default(),
                     cmd.hint.clone().unwrap_or_default(),
                 )
@@ -255,7 +258,7 @@ fn attnx_skills_populate_update_clear_and_reset_on_harness_switch() {
                 .as_str()
                 .is_some_and(|text| text.contains("you said: hello"))
     });
-    let after_same = screen.await_state(|s| s.status == "idle");
+    let after_same = screen.await_state(|s| s.status == attn_protocol::ChatStatus::Idle);
     assert_eq!(skill_entries(&after_same), skill_entries(&updated));
 
     w.attnx_lists_skills(&serde_json::json!([]));
@@ -467,7 +470,7 @@ fn effort_and_model_slash_commands_switch_validate_and_refuse_without_llm_turns(
                 .as_str()
                 .is_some_and(|text| text.ends_with(" at high"))
     });
-    codex_screen.await_state(|s| s.status == "idle");
+    codex_screen.await_state(|s| s.status == attn_protocol::ChatStatus::Idle);
 
     let prompts_before_attnx = w.chat_prompts();
     let attnx = w.attnx_chat(&app);
@@ -482,7 +485,7 @@ fn effort_and_model_slash_commands_switch_validate_and_refuse_without_llm_turns(
                 .as_str()
                 .is_some_and(|text| text.ends_with(" at low"))
     });
-    attnx_screen.await_state(|s| s.status == "idle");
+    attnx_screen.await_state(|s| s.status == attn_protocol::ChatStatus::Idle);
 
     app.say_to_chat(&attnx, "/compact focus on tests");
     attnx_screen.await_row(|row| {
@@ -510,7 +513,7 @@ fn cleared_effort_does_not_fall_back_to_applied_and_unverified_levels_are_refuse
 
     app.say_to_chat(&claude, "hello");
     screen.await_row(|row| row["text"] == "done: hello");
-    screen.await_state(|s| s.status == "idle");
+    screen.await_state(|s| s.status == attn_protocol::ChatStatus::Idle);
 
     app.say_to_chat(&claude, &format!("/model {SONNET}"));
     let on_sonnet =
@@ -566,7 +569,7 @@ fn pi_acp_projects_slash_commands_and_clears_them_on_harness_switch() {
     assert!(
         commands.iter().any(|c| {
             c.name == "autocompact"
-                && c.kind.as_deref() == Some("command")
+                && c.kind == Some(attn_protocol::ChatSlashCommandKind::Command)
                 && c.hint.as_deref().is_some_and(|h| !h.is_empty())
         }),
         "Pi ACP commands = {commands:?}, want autocompact as Pi's own command with hint"
@@ -583,7 +586,7 @@ fn pi_acp_projects_slash_commands_and_clears_them_on_harness_switch() {
         "compact command on Pi = {:?}, want attn builtin without harness hint",
         compacts[0]
     );
-    screen.await_state(|st| st.status == "idle");
+    screen.await_state(|st| st.status == attn_protocol::ChatStatus::Idle);
 
     app.pick_for_chat(&chat, CODEX, "gpt-6.2-astra");
     let cleared = screen.await_state(|st| {

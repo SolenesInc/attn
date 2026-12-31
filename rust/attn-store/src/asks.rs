@@ -248,7 +248,7 @@ fn add_references(
         let host = r.host.as_deref().unwrap_or_default();
         tx.exec(
             "INSERT INTO ask_references (ask_id, amendment, seq, kind, text, host, path, line) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            params![ask_id, amendment, seq as i64, r.kind, r.text, host, r.path, r.line],
+            params![ask_id, amendment, seq as i64, r.kind.as_str(), r.text, host, r.path, r.line],
         )
         .doing(|| format!("ask {ask_id} reference {}", golang::quote(&r.text)))?;
     }
@@ -261,7 +261,7 @@ fn references_of(conn: &Connection, ask_id: &str) -> Result<HashMap<i64, Vec<Ask
         [ask_id],
         |row| {
             let reference = AskReference {
-                kind: row.get(1)?,
+                kind: attn_protocol::AskReferenceKind::from_wire(row.get::<String>(1)?),
                 text: row.get(2)?,
                 host: Some(row.get(3)?),
                 path: row.get(4)?,

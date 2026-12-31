@@ -169,7 +169,8 @@ impl Rules {
     }
 
     fn refuses(&self, m: &HarnessModel) -> bool {
-        m.access == "unsupported" || (self.one_shot && m.one_shot == "unsupported")
+        m.access == attn_protocol::ModelCapabilitySupport::Unsupported
+            || (self.one_shot && m.one_shot == attn_protocol::ModelCapabilitySupport::Unsupported)
     }
 }
 
@@ -213,8 +214,8 @@ fn tier_rank(tier: &str) -> Option<usize> {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct TierInfo {
-    pub(crate) tier: Option<String>,
-    pub(crate) source: String,
+    pub(crate) tier: Option<attn_protocol::ModelTier>,
+    pub(crate) source: attn_protocol::ModelTierSource,
 }
 
 impl TierInfo {
@@ -291,12 +292,14 @@ pub(crate) fn view<'a>(state: &'a State, input: &Route, rules: &'a Rules) -> Vie
     let selected = models.iter().find(|m| m.id == input.model);
     let value = input.clone();
     let default_model = match (rules.tier, inherited) {
-        (Some(tier), _) if rules.one_shot => models
-            .iter()
-            .find(|m| m.tier.as_deref() == Some(tier) && !rules.refuses(m)),
+        (Some(tier), _) if rules.one_shot => models.iter().find(|m| {
+            m.tier.as_ref().map(attn_protocol::ModelTier::as_str) == Some(tier) && !rules.refuses(m)
+        }),
         (Some(tier), _) => catalog.and_then(|c| c.tier_default(tier)).and_then(|id| {
             models.iter().find(|m| {
-                m.id == id && m.tier.as_deref() == Some(tier) && m.access != "unsupported"
+                m.id == id
+                    && m.tier.as_ref().map(attn_protocol::ModelTier::as_str) == Some(tier)
+                    && m.access != attn_protocol::ModelCapabilitySupport::Unsupported
             })
         }),
         (None, Some(i)) if !i.model.is_empty() => models.iter().find(|m| m.id == i.model),
@@ -333,8 +336,12 @@ pub(crate) fn view<'a>(state: &'a State, input: &Route, rules: &'a Rules) -> Vie
                 || harness.is_some_and(|h| !h.discovery)) =>
         {
             Some(TierInfo {
-                source: if own.is_some() { "override" } else { "none" }.into(),
-                tier: own.map(|o| o.tier),
+                source: if own.is_some() {
+                    attn_protocol::ModelTierSource::Override
+                } else {
+                    attn_protocol::ModelTierSource::None
+                },
+                tier: own.map(|o| attn_protocol::ModelTier::from_wire(o.tier)),
             })
         }
         None => None,
@@ -388,7 +395,9 @@ pub(crate) fn view<'a>(state: &'a State, input: &Route, rules: &'a Rules) -> Vie
         || (value.model.is_empty() && !inherited_model.is_empty() && default_model.is_none())
     {
         EffortMode::Free
-    } else if effort_model.is_some_and(|m| m.effort_support == "unsupported") {
+    } else if effort_model
+        .is_some_and(|m| m.effort_support == attn_protocol::ModelCapabilitySupport::Unsupported)
+    {
         EffortMode::Unsupported
     } else if effort_model.is_some_and(|m| !m.effort_levels.is_empty()) {
         EffortMode::Levels
@@ -398,7 +407,11 @@ pub(crate) fn view<'a>(state: &'a State, input: &Route, rules: &'a Rules) -> Vie
         EffortMode::Pending
     };
     let effort_levels = effort_model.map_or_else(Vec::new, |m| m.effort_levels.clone());
-    let above_tier = match (rules.tier, tier.as_ref().and_then(|t| t.tier.as_deref())) {
+    let above_tier = match (
+        rules.tier,
+        tier.as_ref()
+            .and_then(|t| t.tier.as_ref().map(attn_protocol::ModelTier::as_str)),
+    ) {
         (Some(want), Some(got)) => tier_rank(got) > tier_rank(want),
         _ => false,
     };
@@ -476,7 +489,11 @@ impl View<'_> {
         }
         for group in groups {
             for m in models {
-                if m.tier.as_deref().unwrap_or("no tier") == group {
+                if m.tier
+                    .as_ref()
+                    .map_or("no tier", attn_protocol::ModelTier::as_str)
+                    == group
+                {
                     ordered.push(ModelOption {
                         model: Some(m.clone()),
                         label: display_name(m),
@@ -486,7 +503,7 @@ impl View<'_> {
             let stored_tier = self
                 .tier
                 .as_ref()
-                .and_then(|t| t.tier.as_deref())
+                .and_then(|t| t.tier.as_ref().map(attn_protocol::ModelTier::as_str))
                 .unwrap_or("no tier");
             if !self.value.model.is_empty() && self.selected.is_none() && stored_tier == group {
                 ordered.push(ModelOption {
@@ -506,7 +523,8 @@ impl View<'_> {
         }
         let source = model.or(self.default_model);
         let levels: &[String] = source.map_or(&[], |m| &m.effort_levels);
-        let supported = source.is_none_or(|m| m.effort_support != "unsupported");
+        let supported = source
+            .is_none_or(|m| m.effort_support != attn_protocol::ModelCapabilitySupport::Unsupported);
         let keeps =
             effort_pin && supported && (levels.is_empty() || levels.contains(&self.value.effort));
         Route {
@@ -897,13 +915,18 @@ fn shown<'a>(
     let effort_pin = view.harness.is_none_or(|h| h.effort_pin);
     let efforts_of = |m: Option<&HarnessModel>| -> (Vec<String>, String) {
         match m {
-            Some(m) if effort_pin && m.effort_support != "unsupported" => (
-                m.effort_levels.clone(),
-                Some(view.surface_effort.to_owned())
-                    .filter(|e| !e.is_empty())
-                    .or_else(|| m.default_effort.clone())
-                    .unwrap_or_default(),
-            ),
+            Some(m)
+                if effort_pin
+                    && m.effort_support != attn_protocol::ModelCapabilitySupport::Unsupported =>
+            {
+                (
+                    m.effort_levels.clone(),
+                    Some(view.surface_effort.to_owned())
+                        .filter(|e| !e.is_empty())
+                        .or_else(|| m.default_effort.clone())
+                        .unwrap_or_default(),
+                )
+            }
             _ => (Vec::new(), String::new()),
         }
     };
@@ -913,10 +936,11 @@ fn shown<'a>(
     };
     let pins = rules.one_shot && provider.is_some();
     let default_model = match (provider, view.discovered.catalog) {
-        (Some(p), Some(catalog)) if pins => catalog
-            .models
-            .iter()
-            .find(|m| m.provider == p && m.tier.as_deref() == rules.tier && !rules.refuses(m)),
+        (Some(p), Some(catalog)) if pins => catalog.models.iter().find(|m| {
+            m.provider == p
+                && m.tier.as_ref().map(attn_protocol::ModelTier::as_str) == rules.tier
+                && !rules.refuses(m)
+        }),
         _ if pins => None,
         _ => view.default_model,
     };
@@ -2810,7 +2834,7 @@ fn account_problem(state: &State, o: &Open, t: &Tokens) -> Option<El> {
         .window
         .accounts
         .listed(&harness_at(o.rules, o.source.harness()))?;
-    if listed.status != "unavailable" || o.connections.is_empty() {
+    if listed.status != attn_protocol::ChatProviderStatus::Unavailable || o.connections.is_empty() {
         return None;
     }
     Some(Refusal::new(format!("{PICKER}.account-error"), listed.message.clone()?).build(t))
@@ -2987,7 +3011,7 @@ fn unconfirmed_sign_in(state: &State, o: &Open, t: &Tokens) -> Option<El> {
     };
     let provider = harness_at(o.rules, id);
     let listed = state.window.accounts.listed(&provider)?;
-    if listed.status != "unconfirmed" {
+    if listed.status != attn_protocol::ChatProviderStatus::Unconfirmed {
         return None;
     }
     let said = format!("{} does not say whether you are signed in", listed.name);

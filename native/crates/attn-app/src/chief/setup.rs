@@ -1,4 +1,4 @@
-use attn_protocol::{GetSettingsMessage, HarnessModel};
+use attn_protocol::{GetSettingsMessage, HarnessModel, ModelCapabilitySupport};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Actions, Block, Field, Inline, Notice, Popover, Prose, Status};
 use attn_ui::frame::Frame;
@@ -167,7 +167,11 @@ fn form(state: &State, draft: &Draft, busy: bool) -> Form {
     let models = view
         .options()
         .into_iter()
-        .filter(|o| o.model.as_ref().is_none_or(|m| m.access != "unsupported"))
+        .filter(|o| {
+            o.model
+                .as_ref()
+                .is_none_or(|m| m.access != ModelCapabilitySupport::Unsupported)
+        })
         .map(|o| {
             let (key, checked) = match &o.model {
                 None => (
@@ -183,7 +187,7 @@ fn form(state: &State, draft: &Draft, busy: bool) -> Form {
                 Some(m) if recommended.as_ref().is_some_and(|r| r.id == m.id) => {
                     Some("recommended".to_owned())
                 }
-                Some(m) => m.tier.clone(),
+                Some(m) => m.tier.as_ref().map(|tier| tier.as_str().to_owned()),
                 None => None,
             };
             Choice {

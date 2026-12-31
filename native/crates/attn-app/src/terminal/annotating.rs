@@ -2,7 +2,7 @@ use attn_ui::system::LongText;
 use std::collections::HashMap;
 
 use attn_client::Facts;
-use attn_protocol::{AnnotationsDraft, SessionAnnotation, SessionMessage};
+use attn_protocol::{AnnotationsDraft, DraftKind, SessionAnnotation, SessionMessage};
 use attn_term::align::{Alignment, RowRange, quotes_anchor};
 use attn_term::selection::Selection;
 use attn_term::{Overlay, OverlayKind, Vt};
@@ -194,7 +194,7 @@ impl Written {
 }
 
 impl Kept for Written {
-    const KIND: &'static str = "annotations";
+    const KIND: DraftKind = DraftKind::Annotations;
 
     type Keeper = State;
 

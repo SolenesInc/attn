@@ -152,13 +152,13 @@ impl Daemon {
                 let member = self.crew_member_in(profile, &keyed).await?;
                 let member = member.ok_or("this crew member is no longer in this profile")?;
                 QuickCaptureMailbox {
-                    kind: "crew_member".into(),
+                    kind: attn_protocol::QuickCaptureMailboxKind::CrewMember,
                     member_id: Some(member.id),
                     session_id: None,
                 }
             }
             (None, Some(session)) => QuickCaptureMailbox {
-                kind: "session".into(),
+                kind: attn_protocol::QuickCaptureMailboxKind::Session,
                 member_id: None,
                 session_id: Some(session),
             },

@@ -1,12 +1,12 @@
 use attn_adapters::claude::{Account as CliAccount, Found};
 use attn_harness::Error;
 use attn_harness::harness::{Accounts, Installation, SignInAnswer};
-use attn_protocol::{ChatInstallResult, ChatProvider, ChatSignIn};
+use attn_protocol::{ChatInstallResult, ChatProvider, ChatProviderStatus, ChatSignIn};
 use attn_rt::CancelCtx;
 use futures_util::future::BoxFuture;
 
 use super::Harness;
-use crate::chat::{Account, machine_name, status};
+use crate::chat::{Account, machine_name};
 
 const LOGIN: [&str; 2] = ["auth", "login"];
 const LOGOUT: [&str; 2] = ["auth", "logout"];
@@ -16,10 +16,10 @@ const INSTALL_CLAUDE: &str = "Install it as https://code.claude.com/docs/en/setu
 
 const NO_DOWNLOAD: &str = "attn downloads no Claude Code";
 
-fn account_status(account: &CliAccount) -> &'static str {
+fn account_status(account: &CliAccount) -> ChatProviderStatus {
     match account.signed_in() {
-        true => status::READY,
-        false => status::SIGNED_OUT,
+        true => ChatProviderStatus::Ready,
+        false => ChatProviderStatus::SignedOut,
     }
 }
 
@@ -39,27 +39,27 @@ impl Harness {
         };
         let health = self.chats.health().await;
         if health.installation == Installation::Missing {
-            provider.status = status::NOT_INSTALLED.into();
+            provider.status = ChatProviderStatus::NotInstalled;
             provider.message = optional(self.not_installed());
             return Ok(provider);
         }
         let found = match self.found(ctx, &health.executable, refresh).await {
             Ok(found) => found,
             Err(err) => {
-                provider.status = status::UNAVAILABLE.into();
+                provider.status = ChatProviderStatus::Unavailable;
                 provider.message = Some(err.to_string());
                 return Ok(provider);
             }
         };
         provider.version = optional(found.version.clone());
         if let Some(err) = &found.err {
-            provider.status = status::UNAVAILABLE.into();
+            provider.status = ChatProviderStatus::Unavailable;
             provider.message = optional(found.health()).or_else(|| Some(err.to_string()));
             return Ok(provider);
         }
         provider.sign_in = vec!["terminal".into()];
-        provider.status = account_status(&found.account).into();
-        if provider.status == status::READY {
+        provider.status = account_status(&found.account);
+        if provider.status == ChatProviderStatus::Ready {
             provider.account = optional(found.account.label());
         }
         provider.can_sign_out = found.account.signs_out().then_some(true);
@@ -96,7 +96,7 @@ impl Harness {
         match found.err {
             Some(err) => Err(err.into()),
             None => Ok(Account {
-                status: account_status(&found.account).into(),
+                status: account_status(&found.account),
                 label: found.account.label(),
             }),
         }

@@ -132,7 +132,7 @@ fn an_attnx_chat_whose_session_is_gone_says_so_and_the_next_words_start_a_new_on
         .drafts
         .iter()
         .flatten()
-        .find(|d| d.owner.kind == "chat" && d.owner.id == last.id)
+        .find(|d| d.owner.kind == attn_protocol::DraftKind::Chat && d.owner.id == last.id)
         .and_then(|d| d.chat.as_ref())
         .and_then(|c| c.markdown.as_deref());
     assert_eq!(draft, Some("still there?"));

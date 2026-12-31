@@ -425,7 +425,7 @@ fn attentions(go: &mut Go) {
                 tokens_in: cost.tokens_in,
                 tokens_out: cost.tokens_out,
                 usd: cost.usd,
-                source: cost.source,
+                source: attn_protocol::ModelCallUsdSource::from_wire(cost.source),
             }
         };
         let (a, b) = two(question);

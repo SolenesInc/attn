@@ -45,7 +45,7 @@ fn asked() -> Ask {
     asked.host = Some("host-1".into());
     asked.cwd = Some("/far/agent".into());
     asked.references = Some(vec![AskReference {
-        kind: "command".into(),
+        kind: attn_protocol::AskReferenceKind::Command,
         text: "far:/srv/shop".into(),
         host: Some("host-1".into()),
         path: "/srv/shop".into(),
@@ -60,7 +60,7 @@ fn asked() -> Ask {
             runs: Some(vec![AskCommandRun {
                 run: 1,
                 machine: "far".into(),
-                state: "ended".into(),
+                state: attn_protocol::AskCommandRunState::Ended,
                 exit_code: Some(2),
                 duration_ms: Some(1500),
                 why: None,
@@ -772,7 +772,7 @@ fn cmd_clicking_a_markdown_link_in_an_ask_shell_shows_the_shells_file_in_a_tab()
     local_ask.host = Some("mac".into());
     local_ask.cwd = Some(root.clone().into());
     local_ask.references = Some(vec![AskReference {
-        kind: "command".into(),
+        kind: attn_protocol::AskReferenceKind::Command,
         text: format!("mac:{root}"),
         host: Some("mac".into()),
         path: root.clone(),

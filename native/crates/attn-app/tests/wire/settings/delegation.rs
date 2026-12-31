@@ -1153,7 +1153,7 @@ fn a_known_unsupported_manual_model_is_refused_while_an_unknown_one_is_accepted(
         world.daemon.on("harness_models", |_| {
             let blocked = |provider: &str, name: &str, access: &str| attn_protocol::HarnessModel {
                 provider: provider.into(),
-                access: access.into(),
+                access: attn_protocol::ModelCapabilitySupport::from_wire(access),
                 ..model(
                     "house",
                     &format!("{provider}/blocked"),

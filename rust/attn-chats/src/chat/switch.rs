@@ -217,7 +217,7 @@ impl Chat {
             .await;
         let notice = Notice {
             event: NoticeEvent::MODEL,
-            text: text + &mode_after_switch(mode, &to.harness),
+            text: text + &mode_after_switch(mode.as_str(), &to.harness),
             author: Some(who),
             model: Some(picked),
             at: self.now(),

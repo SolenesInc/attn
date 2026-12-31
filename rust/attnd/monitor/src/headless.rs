@@ -114,11 +114,11 @@ impl Daemon {
             took_ms: millis(took),
             tokens_in: usage.tokens_in,
             tokens_out: usage.tokens_out,
-            outcome: outcome.into(),
+            outcome: attn_protocol::ModelCallOutcome::from_wire(outcome),
             session_id: Some(session.to_string()).filter(|session| !session.is_empty()),
             model_ms: model_ms(usage),
             cost_usd,
-            usd_source: source.into(),
+            usd_source: source,
             purpose: None,
             sender: None,
         }
@@ -128,9 +128,12 @@ impl Daemon {
         &self,
         model: &str,
         usage: &OneShotUsage,
-    ) -> (Option<f64>, &'static str) {
+    ) -> (Option<f64>, attn_protocol::ModelCallUsdSource) {
         if usage.cost_usd > 0.0 {
-            return (Some(usage.cost_usd), "reported");
+            return (
+                Some(usage.cost_usd),
+                attn_protocol::ModelCallUsdSource::Reported,
+            );
         }
         let used = Usage {
             input_tokens: (usage.tokens_in - usage.cache_read - usage.cache_write).max(0),
@@ -142,8 +145,8 @@ impl Daemon {
         let mut ledger = Ledger::default();
         ledger.insert(LedgerKey::agent(model), used);
         match sessioncost::price(&ledger, &self.setting_values()) {
-            Price::Known(usd) => (Some(usd), "priced"),
-            Price::NoUsage | Price::Unknown => (None, "unpriced"),
+            Price::Known(usd) => (Some(usd), attn_protocol::ModelCallUsdSource::Priced),
+            Price::NoUsage | Price::Unknown => (None, attn_protocol::ModelCallUsdSource::Unpriced),
         }
     }
 

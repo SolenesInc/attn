@@ -1,13 +1,11 @@
 //! The model that a session is asked for, and the exact one that attn launches it with.
 
-use attn_protocol::HarnessModel;
+use attn_protocol::{HarnessModel, ModelCapabilitySupport};
 use attn_rt::golang::quote;
 use serde::{Deserialize, Serialize};
 
 /// What released attn saved for no model of one's own.
 const SAVED_AS_UNSET: &str = "default";
-
-const NO_ACCESS: &str = "unsupported";
 
 /// The model that a request or a saved setting names.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -129,7 +127,7 @@ pub fn resolve(choice: &ModelChoice, listed: &[HarnessModel]) -> Result<LaunchMo
         }
         ModelChoice::Named(named) => named,
     };
-    let usable = |model: &&HarnessModel| model.access != NO_ACCESS;
+    let usable = |model: &&HarnessModel| model.access != ModelCapabilitySupport::Unsupported;
     match listed.iter().find(|model| model.id == *named) {
         Some(model) if !usable(&model) => Err(NotOffered::NoAccess(model.detail.clone())),
         None if !listed.is_empty() => {

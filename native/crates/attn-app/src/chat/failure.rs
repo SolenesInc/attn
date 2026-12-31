@@ -328,7 +328,7 @@ fn worded(
     });
     let is_signed_in = connection.is_none()
         && set_up.is_none()
-        && listed.is_some_and(|listed| listed.status == "ready")
+        && listed.is_some_and(|listed| listed.status == attn_protocol::ChatProviderStatus::Ready)
         && !state.window.accounts.reading(&ran_by);
     let left = left_the_harness
         || match told.kind {
@@ -354,7 +354,10 @@ fn worded(
                 Some("none") => ("The provider is not connected", vec![Step::Connect]),
                 Some("refused") => (KEY_REJECTED, vec![Step::ReplaceKey, Step::ChooseModel]),
                 None if set_up.is_some() => (signed_out, vec![Step::SignIn]),
-                None if listed.is_some_and(|listed| listed.status == "unconfirmed") => {
+                None if listed.is_some_and(|listed| {
+                    listed.status == attn_protocol::ChatProviderStatus::Unconfirmed
+                }) =>
+                {
                     (signed_out, vec![Step::SignIn])
                 }
                 _ => (signed_out, Vec::new()),

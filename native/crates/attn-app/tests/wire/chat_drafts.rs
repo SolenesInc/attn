@@ -141,7 +141,10 @@ fn a_formatted_prompt_the_daemon_never_got_comes_back_formatted() {
     assert_eq!(composed(&world), said);
     draft_saves(&mut world);
     let chat = held.get("chat", SESSION).unwrap().chat.unwrap();
-    assert_eq!(chat.blocks.unwrap()[0].kind, "bullet");
+    assert_eq!(
+        chat.blocks.unwrap()[0].kind,
+        attn_protocol::ChatDraftBlockKind::Bullet
+    );
 }
 
 #[test]

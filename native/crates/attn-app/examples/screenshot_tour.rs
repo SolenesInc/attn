@@ -2969,7 +2969,7 @@ fn settings_chat(dark: bool) {
         id: agent.into(),
         name: agent.into(),
         kind: agent.into(),
-        status: status.into(),
+        status: attn_protocol::ChatProviderStatus::from_wire(status),
         account: (status == "ready").then(|| "me@example.com".into()),
         can_sign_out: (status == "ready" || status == "unconfirmed").then_some(true),
         can_install: (status == "not_installed").then_some(true),
@@ -3027,12 +3027,12 @@ fn settings_chat(dark: bool) {
                     harness: harness.clone(),
                     id: id.into(),
                     name: name.into(),
-                    access: "unknown".into(),
-                    effort_support: "supported".into(),
+                    access: attn_protocol::ModelCapabilitySupport::Unknown,
+                    effort_support: attn_protocol::ModelCapabilitySupport::Supported,
                     effort_levels: ["low", "medium", "high"].map(String::from).to_vec(),
                     default_effort: Some("medium".into()),
                     default: default.then_some(true),
-                    tier_source: "none".into(),
+                    tier_source: attn_protocol::ModelTierSource::None,
                     ..HarnessModel::default()
                 };
                 message(HarnessModelsResultMessage {
@@ -3065,7 +3065,7 @@ fn settings_chat(dark: bool) {
                     sign_in: Some(attn_protocol::ChatSignIn {
                         provider: "codex".into(),
                         flow: "flow-1".into(),
-                        phase: "waiting".into(),
+                        phase: attn_protocol::ChatSignInPhase::Waiting,
                         command: Some(vec!["codex".into(), "login".into()]),
                         ..Default::default()
                     }),
@@ -5366,9 +5366,9 @@ fn settings_models(dark: bool) {
                     harness: "claude".into(),
                     id: "mock-agent-1".into(),
                     name: "Mock agent 1".into(),
-                    access: "unknown".into(),
-                    effort_support: "unsupported".into(),
-                    tier_source: "none".into(),
+                    access: attn_protocol::ModelCapabilitySupport::Unknown,
+                    effort_support: attn_protocol::ModelCapabilitySupport::Unsupported,
+                    tier_source: attn_protocol::ModelTierSource::None,
                     ..HarnessModel::default()
                 }],
                 ..HarnessModelsResultMessage::new()
@@ -5395,11 +5395,15 @@ fn settings_models_chats(dark: bool) {
                     harness: "claude".into(),
                     id: id.into(),
                     name: name.into(),
-                    access: "unknown".into(),
-                    effort_support: "unsupported".into(),
-                    tier: Some(tier.into()),
-                    shipped_tier: Some(if id == "haiku" { "light" } else { tier }.into()),
-                    tier_source: source.into(),
+                    access: attn_protocol::ModelCapabilitySupport::Unknown,
+                    effort_support: attn_protocol::ModelCapabilitySupport::Unsupported,
+                    tier: Some(attn_protocol::ModelTier::from_wire(tier)),
+                    shipped_tier: Some(attn_protocol::ModelTier::from_wire(if id == "haiku" {
+                        "light"
+                    } else {
+                        tier
+                    })),
+                    tier_source: attn_protocol::ModelTierSource::from_wire(source),
                     ..HarnessModel::default()
                 };
                 let (models, light) = if chat {
@@ -6172,12 +6176,12 @@ fn delegation_scene(
                     harness: "claude".into(),
                     id: id.into(),
                     name: name.into(),
-                    access: "unknown".into(),
-                    effort_support: "supported".into(),
+                    access: attn_protocol::ModelCapabilitySupport::Unknown,
+                    effort_support: attn_protocol::ModelCapabilitySupport::Supported,
                     effort_levels: ["low", "medium", "high"].map(String::from).to_vec(),
-                    tier: Some(tier.into()),
-                    shipped_tier: Some(tier.into()),
-                    tier_source: "shipped".into(),
+                    tier: Some(attn_protocol::ModelTier::from_wire(tier)),
+                    shipped_tier: Some(attn_protocol::ModelTier::from_wire(tier)),
+                    tier_source: attn_protocol::ModelTierSource::Shipped,
                     ..HarnessModel::default()
                 };
                 message(HarnessModelsResultMessage {
@@ -6310,7 +6314,7 @@ fn settings_phones(dark: bool) {
         daemon.on("phones_get", |_: &Request| {
             message(PhonesUpdatedMessage {
                 link: PhoneLink {
-                    state: "connected".into(),
+                    state: attn_protocol::PhoneLinkState::Connected,
                     cloud_url: "https://cloud.attn.codes".into(),
                     ..PhoneLink::default()
                 },
@@ -6351,7 +6355,7 @@ fn settings_phones_rules(dark: bool) {
             daemon.on("phones_get", |_: &Request| {
                 message(PhonesUpdatedMessage {
                     link: PhoneLink {
-                        state: "connected".into(),
+                        state: attn_protocol::PhoneLinkState::Connected,
                         cloud_url: "https://cloud.attn.codes".into(),
                         ..PhoneLink::default()
                     },
@@ -6656,7 +6660,7 @@ fn settings_refused_rows(dark: bool) {
                     };
                 message(PhonesUpdatedMessage {
                     link: PhoneLink {
-                        state: "connected".into(),
+                        state: attn_protocol::PhoneLinkState::Connected,
                         cloud_url: "https://cloud.attn.codes".into(),
                         ..PhoneLink::default()
                     },
@@ -6719,12 +6723,12 @@ fn settings_route_picker(dark: bool) {
                         harness: "claude".into(),
                         id: id.into(),
                         name: name.into(),
-                        access: "unknown".into(),
-                        effort_support: "supported".into(),
+                        access: attn_protocol::ModelCapabilitySupport::Unknown,
+                        effort_support: attn_protocol::ModelCapabilitySupport::Supported,
                         effort_levels: ["low", "medium", "high"].map(String::from).to_vec(),
-                        tier: Some(tier.into()),
-                        shipped_tier: Some(tier.into()),
-                        tier_source: "shipped".into(),
+                        tier: Some(attn_protocol::ModelTier::from_wire(tier)),
+                        shipped_tier: Some(attn_protocol::ModelTier::from_wire(tier)),
+                        tier_source: attn_protocol::ModelTierSource::Shipped,
                         ..HarnessModel::default()
                     };
                     message(HarnessModelsResultMessage {
@@ -6945,7 +6949,7 @@ fn background_provider_picker(dark: bool) {
                     id: id.into(),
                     name: name.into(),
                     kind: id.into(),
-                    status: status.into(),
+                    status: attn_protocol::ChatProviderStatus::from_wire(status),
                     logo: Some(format!("mark-{id}")),
                     sign_in: vec!["terminal".into()],
                     ..attn_protocol::ChatProvider::default()
@@ -6964,13 +6968,13 @@ fn background_provider_picker(dark: bool) {
                         provider: provider.into(),
                         id: format!("{provider}/{id}"),
                         name: name.into(),
-                        access: "unknown".into(),
-                        one_shot: "supported".into(),
-                        effort_support: "supported".into(),
+                        access: attn_protocol::ModelCapabilitySupport::Unknown,
+                        one_shot: attn_protocol::ModelCapabilitySupport::Supported,
+                        effort_support: attn_protocol::ModelCapabilitySupport::Supported,
                         effort_levels: ["low", "medium", "high"].map(String::from).to_vec(),
-                        tier: Some(tier.into()),
-                        shipped_tier: Some(tier.into()),
-                        tier_source: "shipped".into(),
+                        tier: Some(attn_protocol::ModelTier::from_wire(tier)),
+                        shipped_tier: Some(attn_protocol::ModelTier::from_wire(tier)),
+                        tier_source: attn_protocol::ModelTierSource::Shipped,
                         ..HarnessModel::default()
                     };
                     message(HarnessModelsResultMessage {
@@ -7067,13 +7071,13 @@ fn picker_models(daemon: &Daemon) {
             harness: "claude".into(),
             id: id.into(),
             name: name.into(),
-            access: "unknown".into(),
-            effort_support: "supported".into(),
+            access: attn_protocol::ModelCapabilitySupport::Unknown,
+            effort_support: attn_protocol::ModelCapabilitySupport::Supported,
             effort_levels: ["low", "medium", "high"].map(String::from).to_vec(),
             default_effort: Some("medium".into()),
-            tier: Some(tier.into()),
-            shipped_tier: Some(tier.into()),
-            tier_source: "shipped".into(),
+            tier: Some(attn_protocol::ModelTier::from_wire(tier)),
+            shipped_tier: Some(attn_protocol::ModelTier::from_wire(tier)),
+            tier_source: attn_protocol::ModelTierSource::Shipped,
             ..HarnessModel::default()
         };
         message(HarnessModelsResultMessage {
@@ -7575,7 +7579,7 @@ fn settings_smallest_pages(dark: bool) {
                         };
                     message(PhonesUpdatedMessage {
                         link: PhoneLink {
-                            state: "connected".into(),
+                            state: attn_protocol::PhoneLinkState::Connected,
                             cloud_url: "https://cloud.attn.codes".into(),
                             ..PhoneLink::default()
                         },
@@ -7642,9 +7646,9 @@ fn settings_smallest_pages(dark: bool) {
                             harness: "plug".into(),
                             id: "driver-1".into(),
                             name: "Driver 1".into(),
-                            access: "unknown".into(),
-                            effort_support: "unsupported".into(),
-                            tier_source: "none".into(),
+                            access: attn_protocol::ModelCapabilitySupport::Unknown,
+                            effort_support: attn_protocol::ModelCapabilitySupport::Unsupported,
+                            tier_source: attn_protocol::ModelTierSource::None,
                             ..HarnessModel::default()
                         }],
                         ..HarnessModelsResultMessage::new()
@@ -7666,9 +7670,9 @@ fn settings_smallest_pages(dark: bool) {
                         provider: "bedrock-eu-north-1".into(),
                         id: "anthropic.claude-opus-5-5-20261101-v1:0-with-extended-thinking".into(),
                         name: "Claude Opus 5.5 with extended thinking (Bedrock, EU North)".into(),
-                        access: "unknown".into(),
-                        effort_support: "unsupported".into(),
-                        tier_source: "none".into(),
+                        access: attn_protocol::ModelCapabilitySupport::Unknown,
+                        effort_support: attn_protocol::ModelCapabilitySupport::Unsupported,
+                        tier_source: attn_protocol::ModelTierSource::None,
                         ..HarnessModel::default()
                     }],
                     ..HarnessModelsResultMessage::new()
@@ -7933,12 +7937,12 @@ fn chief_setup(dark: bool) {
             harness: "claude".into(),
             id: id.into(),
             name: name.into(),
-            access: "unknown".into(),
-            effort_support: "supported".into(),
+            access: attn_protocol::ModelCapabilitySupport::Unknown,
+            effort_support: attn_protocol::ModelCapabilitySupport::Supported,
             effort_levels: ["low", "medium", "high"].map(String::from).to_vec(),
-            tier: Some(tier.into()),
-            shipped_tier: Some(tier.into()),
-            tier_source: "shipped".into(),
+            tier: Some(attn_protocol::ModelTier::from_wire(tier)),
+            shipped_tier: Some(attn_protocol::ModelTier::from_wire(tier)),
+            tier_source: attn_protocol::ModelTierSource::Shipped,
             ..HarnessModel::default()
         };
         message(HarnessModelsResultMessage {
@@ -7989,7 +7993,7 @@ fn asks_labels(dark: bool) {
             },
         ],
         references: Some(vec![attn_protocol::AskReference {
-            kind: "file".into(),
+            kind: attn_protocol::AskReferenceKind::File,
             text: "plan.md".into(),
             host: None,
             path: "/repo/plan.md".into(),
@@ -8588,7 +8592,7 @@ fn asks_panel_tabs(dark: bool, many: bool) {
             files
                 .iter()
                 .map(|f| AskReference {
-                    kind: "file".into(),
+                    kind: attn_protocol::AskReferenceKind::File,
                     text: (*f).into(),
                     host: None,
                     path: format!("/repo/{f}"),
@@ -8685,7 +8689,7 @@ fn asks_panel_column(dark: bool) {
             },
         ],
         references: Some(vec![AskReference {
-            kind: "file".into(),
+            kind: attn_protocol::AskReferenceKind::File,
             text: "plan.md".into(),
             host: None,
             path: "/repo/plan.md".into(),
@@ -12821,7 +12825,7 @@ fn chat_model_picker(dark: bool) {
                     id: id.into(),
                     name: name.into(),
                     kind: id.into(),
-                    status: status.into(),
+                    status: attn_protocol::ChatProviderStatus::from_wire(status),
                     logo: Some(format!("mark-{id}")),
                     sign_in: vec!["terminal".into()],
                     ..attn_protocol::ChatProvider::default()
@@ -12842,13 +12846,13 @@ fn chat_model_picker(dark: bool) {
                             id: format!("{provider}/{id}"),
                             tier_name: Some(id.into()),
                             name: name.into(),
-                            access: "unknown".into(),
-                            effort_support: "supported".into(),
+                            access: attn_protocol::ModelCapabilitySupport::Unknown,
+                            effort_support: attn_protocol::ModelCapabilitySupport::Supported,
                             effort_levels: ["low", "medium", "high", "max"]
                                 .map(String::from)
                                 .to_vec(),
                             default_effort: default.map(str::to_owned),
-                            tier_source: "none".into(),
+                            tier_source: attn_protocol::ModelTierSource::None,
                             ..HarnessModel::default()
                         }
                     };
@@ -13000,7 +13004,7 @@ fn attnx_answers(daemon: &Daemon, dark: bool, signed_in: bool) {
                 id: "attnx".into(),
                 name: "Attnx".into(),
                 kind: "attnx".into(),
-                status: "ready".into(),
+                status: attn_protocol::ChatProviderStatus::Ready,
                 version: Some("0.1.7".into()),
                 connections: Some(vec![
                     connection("openai", "OpenAI", openai, openai, openai),
@@ -13026,11 +13030,11 @@ fn attnx_answers(daemon: &Daemon, dark: bool, signed_in: bool) {
             provider: provider.into(),
             id: format!("{provider}/{id}"),
             name: name.into(),
-            access: "supported".into(),
-            effort_support: "supported".into(),
+            access: attn_protocol::ModelCapabilitySupport::Supported,
+            effort_support: attn_protocol::ModelCapabilitySupport::Supported,
             effort_levels: ["low", "medium", "high"].map(String::from).to_vec(),
             default_effort: Some("high".into()),
-            tier_source: "none".into(),
+            tier_source: attn_protocol::ModelTierSource::None,
             price: Some(attn_protocol::ModelPrice { input, output }),
             ..HarnessModel::default()
         };
@@ -13410,7 +13414,7 @@ fn chat_tile_signed_out(dark: bool) {
                     id: "claude".into(),
                     name: "Claude".into(),
                     kind: "claude".into(),
-                    status: "signed_out".into(),
+                    status: attn_protocol::ChatProviderStatus::SignedOut,
                     sign_in: vec!["terminal".into()],
                     ..attn_protocol::ChatProvider::default()
                 }),
@@ -13495,7 +13499,7 @@ fn setup_answers(daemon: &Daemon, step: &'static str) {
             id: "claude".into(),
             name: "Claude".into(),
             kind: "claude".into(),
-            status: status.into(),
+            status: attn_protocol::ChatProviderStatus::from_wire(status),
             logo: Some("mark-claude".into()),
             can_install: Some(true),
             sign_in: vec!["terminal".into()],
@@ -13521,11 +13525,11 @@ fn setup_answers(daemon: &Daemon, step: &'static str) {
             id: format!("claude/{id}"),
             tier_name: Some(id.into()),
             name: name.into(),
-            access: "unknown".into(),
-            effort_support: "supported".into(),
+            access: attn_protocol::ModelCapabilitySupport::Unknown,
+            effort_support: attn_protocol::ModelCapabilitySupport::Supported,
             effort_levels: ["low", "medium", "high", "max"].map(String::from).to_vec(),
             default_effort: default.map(str::to_owned),
-            tier_source: "none".into(),
+            tier_source: attn_protocol::ModelTierSource::None,
             ..HarnessModel::default()
         };
         message(HarnessModelsResultMessage {
@@ -13544,7 +13548,7 @@ fn setup_answers(daemon: &Daemon, step: &'static str) {
             sign_in: Some(attn_protocol::ChatSignIn {
                 provider: "claude".into(),
                 flow: "flow-1".into(),
-                phase: phase.into(),
+                phase: attn_protocol::ChatSignInPhase::from_wire(phase),
                 command: (phase == "waiting")
                     .then(|| vec!["claude".into(), "auth".into(), "login".into()]),
                 message: (phase == "succeeded").then(|| "me@example.com".into()),

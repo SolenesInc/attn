@@ -81,7 +81,11 @@ fn background_facts(tasks: &[BackgroundTask], now: SystemTime) -> Vec<Task> {
             name: text(&task.name),
             server: text(&task.server),
             tool: text(&task.tool),
-            wakes_agent: text(&task.wakes),
+            wakes_agent: task
+                .wakes
+                .as_ref()
+                .map(|wakes| wakes.as_str().to_owned())
+                .unwrap_or_default(),
             age: some_age(known.started_at, now),
         }
     };

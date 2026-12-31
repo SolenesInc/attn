@@ -214,13 +214,7 @@ async fn what_attn_handed_a_chat_before_its_own_entry_kind_reads_as_attns() {
         .into_iter()
         .map(|input| input.from.map(|from| (from.kind, from.name)))
         .collect();
-    assert_eq!(
-        from,
-        [
-            None,
-            Some((ChatFromKind::from("attn".to_string()), "attn".into()))
-        ]
-    );
+    assert_eq!(from, [None, Some((ChatFromKind::Attn, "attn".into()))]);
 }
 
 #[tokio::test]
@@ -677,7 +671,7 @@ async fn timeline_projects_builtin_commands_deduplicates_and_stays_quiet_while_i
 
     let harness_cmd = |name: &str, hint: &str| SlashCommand {
         name: name.into(),
-        kind: "command".into(),
+        kind: attn_protocol::ChatSlashCommandKind::Command,
         description: format!("{name} from harness"),
         hint: hint.into(),
     };
@@ -1669,6 +1663,7 @@ async fn stored_requests_settle_cross_harness_switch_and_go_back() {
 async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
     use attn_harness::chatlog::{PickChange, SettleModel};
     use attn_harness::harness::Choice;
+    use attn_protocol::ChatPermissionMode;
     let (_folder, log) = new_log();
     let chat = log.chat("c");
     chat.hold("claude").await.unwrap();
@@ -1679,7 +1674,7 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
                 harness: "claude".into(),
                 model: LaunchModel::recorded("m2"),
                 effort: "high".into(),
-                permission_mode: "accept_edits".into(),
+                permission_mode: ChatPermissionMode::AcceptEdits,
                 ..Desired::default()
             }),
             applied: Some(Applied {
@@ -1763,7 +1758,7 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
         .commit(Batch {
             picks: vec![PickChange::OpenMode {
                 notice: Some("mode/1".into()),
-                before: "accept_edits".into(),
+                before: ChatPermissionMode::AcceptEdits,
                 expected: Some(head.mode_pick.clone()),
             }],
             ..Batch::default()
@@ -1771,7 +1766,7 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
         .await
         .unwrap();
     let mode_gen1 = head.mode_pick.generation;
-    assert_eq!(head.mode_pick.before, "accept_edits");
+    assert_eq!(head.mode_pick.before, ChatPermissionMode::AcceptEdits);
     assert_ne!(
         head.applied.mode_tried_gen,
         Some(mode_gen1),
@@ -1792,14 +1787,15 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
         .await
         .unwrap();
     assert_eq!(
-        head.mode_pick.before, "accept_edits",
+        head.mode_pick.before,
+        ChatPermissionMode::AcceptEdits,
         "stale batch.applied must not overwrite mode_pick.before: {head:?}"
     );
     let head = chat
         .commit(Batch {
             picks: vec![PickChange::ConfirmMode {
                 pick_gen: mode_gen1,
-                mode: "auto".into(),
+                mode: ChatPermissionMode::Auto,
                 final_step: false,
             }],
             ..Batch::default()
@@ -1807,7 +1803,7 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
         .await
         .unwrap();
     assert!(
-        head.mode_pick.open && head.mode_pick.before == "accept_edits",
+        head.mode_pick.open && head.mode_pick.before == ChatPermissionMode::AcceptEdits,
         "non-final ConfirmMode for current generation must keep mode_pick open and before unchanged: {head:?}"
     );
     let stale_before_open = head.mode_pick.clone();
@@ -1815,7 +1811,7 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
         .commit(Batch {
             picks: vec![PickChange::OpenMode {
                 notice: Some("mode/2".into()),
-                before: "auto".into(),
+                before: ChatPermissionMode::Auto,
                 expected: Some(head.mode_pick.clone()),
             }],
             ..Batch::default()
@@ -1823,19 +1819,20 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
         .await
         .unwrap();
     assert_eq!(
-        head.mode_pick.before, "accept_edits",
+        head.mode_pick.before,
+        ChatPermissionMode::AcceptEdits,
         "second OpenMode while open must keep the original confirmed before: {head:?}"
     );
     let err = chat
         .commit(Batch {
             desired: Some(Desired {
                 harness: "claude".into(),
-                permission_mode: "yolo".into(),
+                permission_mode: ChatPermissionMode::Yolo,
                 ..Desired::default()
             }),
             picks: vec![PickChange::OpenMode {
                 notice: Some("mode/stale-gen".into()),
-                before: "accept_edits".into(),
+                before: ChatPermissionMode::AcceptEdits,
                 expected: Some(stale_before_open),
             }],
             ..Batch::default()
@@ -1851,7 +1848,7 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
         .commit(Batch {
             picks: vec![PickChange::ConfirmMode {
                 pick_gen: mode_gen1,
-                mode: "auto".into(),
+                mode: ChatPermissionMode::Auto,
                 final_step: true,
             }],
             ..Batch::default()
@@ -1859,19 +1856,19 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
         .await
         .unwrap();
     assert!(
-        head.mode_pick.open && head.mode_pick.before == "auto",
+        head.mode_pick.open && head.mode_pick.before == ChatPermissionMode::Auto,
         "ConfirmMode for older generation must update mode_pick.before without closing: {head:?}"
     );
     let err = chat
         .commit(Batch {
             desired: Some(Desired {
                 harness: "claude".into(),
-                permission_mode: "yolo".into(),
+                permission_mode: ChatPermissionMode::Yolo,
                 ..Desired::default()
             }),
             picks: vec![PickChange::OpenMode {
                 notice: Some("mode/stale-before".into()),
-                before: "accept_edits".into(),
+                before: ChatPermissionMode::AcceptEdits,
                 expected: Some(before_older_confirm),
             }],
             ..Batch::default()
@@ -1884,7 +1881,8 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
     );
     let after_conflict = chat.head().await.unwrap();
     assert_ne!(
-        after_conflict.desired.permission_mode, "yolo",
+        after_conflict.desired.permission_mode,
+        ChatPermissionMode::Yolo,
         "Conflict in OpenMode must roll back desired mutation: {after_conflict:?}"
     );
     let head = chat
@@ -1909,7 +1907,7 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
         .commit(Batch {
             picks: vec![PickChange::ConfirmMode {
                 pick_gen: head.mode_pick.generation,
-                mode: "yolo".into(),
+                mode: ChatPermissionMode::Yolo,
                 final_step: true,
             }],
             ..Batch::default()
@@ -1924,7 +1922,7 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
         .commit(Batch {
             picks: vec![PickChange::OpenMode {
                 notice: Some("mode/stale-open".into()),
-                before: "auto".into(),
+                before: ChatPermissionMode::Auto,
                 expected: Some(open_before_close),
             }],
             ..Batch::default()
@@ -1939,12 +1937,12 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
         .commit(Batch {
             desired: Some(Desired {
                 harness: "claude".into(),
-                permission_mode: "accept_edits".into(),
+                permission_mode: ChatPermissionMode::AcceptEdits,
                 ..Desired::default()
             }),
             picks: vec![PickChange::OpenMode {
                 notice: Some("mode/same-step-1".into()),
-                before: "yolo".into(),
+                before: ChatPermissionMode::Yolo,
                 expected: Some(head.mode_pick.clone()),
             }],
             ..Batch::default()
@@ -1956,12 +1954,12 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
         .commit(Batch {
             desired: Some(Desired {
                 harness: "claude".into(),
-                permission_mode: "yolo".into(),
+                permission_mode: ChatPermissionMode::Yolo,
                 ..Desired::default()
             }),
             picks: vec![PickChange::OpenMode {
                 notice: Some("mode/same-step-2".into()),
-                before: "yolo".into(),
+                before: ChatPermissionMode::Yolo,
                 expected: Some(head.mode_pick.clone()),
             }],
             ..Batch::default()
@@ -1974,7 +1972,7 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
             picks: vec![
                 PickChange::ConfirmMode {
                     pick_gen: same_step_gen1,
-                    mode: "accept_edits".into(),
+                    mode: ChatPermissionMode::AcceptEdits,
                     final_step: false,
                 },
                 PickChange::RefuseMode {
@@ -1990,7 +1988,8 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
         .await
         .unwrap();
     assert_eq!(
-        head.desired.permission_mode, "accept_edits",
+        head.desired.permission_mode,
+        ChatPermissionMode::AcceptEdits,
         "ConfirmMode + RefuseMode in one batch must update before first and revert to accept_edits: {head:?}"
     );
     assert!(!head.mode_pick.open);
@@ -1999,7 +1998,7 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
         .commit(Batch {
             picks: vec![PickChange::OpenMode {
                 notice: Some("mode/reopen".into()),
-                before: "auto".into(),
+                before: ChatPermissionMode::Auto,
                 expected: Some(head.mode_pick.clone()),
             }],
             ..Batch::default()
@@ -2011,7 +2010,7 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
         .commit(Batch {
             picks: vec![PickChange::OpenMode {
                 notice: Some("mode/reopen-2".into()),
-                before: "auto".into(),
+                before: ChatPermissionMode::Auto,
                 expected: Some(head.mode_pick.clone()),
             }],
             ..Batch::default()
@@ -2022,7 +2021,7 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
     chat.commit(Batch {
         picks: vec![PickChange::OpenMode {
             notice: Some("mode/reopen-3".into()),
-            before: "auto".into(),
+            before: ChatPermissionMode::Auto,
             expected: Some(head.mode_pick.clone()),
         }],
         ..Batch::default()
@@ -2034,7 +2033,7 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
             picks: vec![
                 PickChange::ConfirmMode {
                     pick_gen: race_gen1,
-                    mode: "accept_edits".into(),
+                    mode: ChatPermissionMode::AcceptEdits,
                     final_step: false,
                 },
                 PickChange::RefuseMode {
@@ -2050,7 +2049,7 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
         .await
         .unwrap();
     assert!(
-        head.mode_pick.open && head.mode_pick.before == "accept_edits",
+        head.mode_pick.open && head.mode_pick.before == ChatPermissionMode::AcceptEdits,
         "ConfirmMode + stale RefuseMode in one batch must still update before for concurrent gen3: {head:?}"
     );
 
@@ -2076,12 +2075,12 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
         .commit(Batch {
             desired: Some(Desired {
                 harness: "opencode".into(),
-                permission_mode: "accept_edits".into(),
+                permission_mode: ChatPermissionMode::AcceptEdits,
                 ..Desired::default()
             }),
             picks: vec![PickChange::OpenMode {
                 notice: Some("mode/empty-before".into()),
-                before: String::new(),
+                before: ChatPermissionMode::default(),
                 expected: None,
             }],
             ..Batch::default()
@@ -2103,7 +2102,8 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
         .await
         .unwrap();
     assert_eq!(
-        head.desired.permission_mode, "accept_edits",
+        head.desired.permission_mode,
+        ChatPermissionMode::AcceptEdits,
         "RefuseMode with empty before must not clear desired.permission_mode: {head:?}"
     );
 
@@ -2112,7 +2112,7 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
         .commit(Batch {
             picks: vec![PickChange::RefuseMode {
                 pick_gen: closed_gen,
-                actual: Some("yolo".into()),
+                actual: Some(ChatPermissionMode::Yolo),
                 reason: "closed restore denied".into(),
                 text: "Claude Code did not switch to Auto: closed restore denied".into(),
                 at: 21,
@@ -2122,7 +2122,8 @@ async fn pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold() {
         .await
         .unwrap();
     assert_eq!(
-        head.desired.permission_mode, "yolo",
+        head.desired.permission_mode,
+        ChatPermissionMode::Yolo,
         "closed-pick RefuseMode with actual must update desired to actual: {head:?}"
     );
     assert_eq!(

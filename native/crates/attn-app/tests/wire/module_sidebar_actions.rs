@@ -211,7 +211,7 @@ fn with_seeds() -> InitialStateMessage {
 fn with_a_muted_bell() -> InitialStateMessage {
     queue(one_desktop(vec![Session {
         push_bell: Some(SessionPushBell {
-            level: "none".into(),
+            level: attn_protocol::PhonePushLevel::None,
             until: None,
         }),
         ..turn("a", 30)

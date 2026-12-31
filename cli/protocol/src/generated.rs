@@ -1093,7 +1093,12 @@ pub struct AskCommandRun {
 }
 
 read_object!(AskCommandRun requires [2, 3, 4] reads [0 "duration_ms" duration_ms plain, 1 "exit_code" exit_code plain, 2 "machine" machine required, 3 "run" run required, 4 "state" state required, 5 "why" why plain]);
-pub type AskCommandRunState = String;
+wire_enum!(AskCommandRunState {
+    Running => "running",
+    Ended => "ended",
+    Refused => "refused",
+    NotEnded => "not_ended",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct AskDefault {
     pub choice: String,
@@ -1423,7 +1428,10 @@ pub struct AskReference {
 }
 
 read_object!(AskReference requires [1, 2, 3, 4] reads [0 "host" host plain, 1 "kind" kind required, 2 "line" line required, 3 "path" path required, 4 "text" text required]);
-pub type AskReferenceKind = String;
+wire_enum!(AskReferenceKind {
+    File => "file",
+    Command => "command",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct AskReply {
     pub answered_at: String,
@@ -1476,7 +1484,10 @@ pub struct AskWhen {
 }
 
 read_object!(AskWhen requires [0, 1, 2] reads [0 "key" key required, 1 "op" op required, 2 "value" value required]);
-pub type AskWhenOp = String;
+wire_enum!(AskWhenOp {
+    Eq => "eq",
+    Neq => "neq",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct AsksUpdatedMessage {
     pub asks: Vec<Ask>,
@@ -3148,7 +3159,10 @@ impl BackgroundTaskStartedMessage {
 impl Command for BackgroundTaskStartedMessage {
     const CMD: &'static str = "background_task_started";
 }
-pub type BackgroundTaskWake = String;
+wire_enum!(BackgroundTaskWake {
+    Exit => "exit",
+    EachEvent => "each_event",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Bot {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -4862,7 +4876,12 @@ impl ChangeModuleDataResultEvent {
         Self::default()
     }
 }
-pub type ChatApprovalChoice = String;
+wire_enum!(ChatApprovalChoice {
+    Now => "now",
+    Session => "session",
+    Always => "always",
+    Refuse => "refuse",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct ChatApproveMessage {
     pub call: String,
@@ -4975,7 +4994,11 @@ pub struct ChatAuthor {
 }
 
 read_object!(ChatAuthor requires [0, 1] reads [0 "id" id required, 1 "name" name required]);
-pub type ChatBackgroundKind = String;
+wire_enum!(ChatBackgroundKind {
+    Command => "command",
+    Agent => "agent",
+    Other => "other",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ChatBackgroundTask {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -5011,7 +5034,12 @@ pub struct ChatCallApproval {
 }
 
 read_object!(ChatCallApproval requires [7] reads [0 "choice" choice plain, 1 "choices" choices many_or_none, 2 "command" command plain, 3 "commands" commands many_or_none, 4 "pick" pick plain, 5 "reason" reason plain, 6 "rule" rule plain, 7 "state" state required, 8 "words" words plain]);
-pub type ChatCallApprovalState = String;
+wire_enum!(ChatCallApprovalState {
+    Waiting => "waiting",
+    Allowed => "allowed",
+    Refused => "refused",
+    Cancelled => "cancelled",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ChatCallCommand {
     pub text: String,
@@ -5104,7 +5132,12 @@ impl ChatCallRow {
         Self::default()
     }
 }
-pub type ChatCallStatus = String;
+wire_enum!(ChatCallStatus {
+    Running => "running",
+    Done => "done",
+    Failed => "failed",
+    Interrupted => "interrupted",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct ChatCardRow {
     pub _tag: String,
@@ -5142,7 +5175,12 @@ impl ChatCardRow {
         Self::default()
     }
 }
-pub type ChatCompactionCause = String;
+wire_enum!(ChatCompactionCause {
+    Idle => "idle",
+    Full => "full",
+    Request => "request",
+    Return => "return",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ChatConnection {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -5271,7 +5309,14 @@ pub struct ChatDraftBlock {
 }
 
 read_object!(ChatDraftBlock requires [0, 2] reads [0 "kind" kind required, 1 "level" level plain, 2 "line" line required]);
-pub type ChatDraftBlockKind = String;
+wire_enum!(ChatDraftBlockKind {
+    Heading => "heading",
+    Bullet => "bullet",
+    Numbered => "numbered",
+    Quote => "quote",
+    Code => "code",
+    Rule => "rule",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ChatDraftFile {
     pub id: String,
@@ -5293,7 +5338,14 @@ pub struct ChatDraftMark {
 }
 
 read_object!(ChatDraftMark requires [0, 1, 2] reads [0 "end" end required, 1 "kind" kind required, 2 "start" start required, 3 "value" value plain]);
-pub type ChatDraftMarkKind = String;
+wire_enum!(ChatDraftMarkKind {
+    Bold => "bold",
+    Italic => "italic",
+    Strike => "strike",
+    Code => "code",
+    Link => "link",
+    Chip => "chip",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ChatDraftPicture {
     pub number: i64,
@@ -5389,7 +5441,16 @@ wire_enum!(ChatFailureKind {
     ModeFailed => "mode_failed",
     Unknown => "unknown",
 });
-pub type ChatFailureStep = String;
+wire_enum!(ChatFailureStep {
+    SignIn => "sign_in",
+    Connect => "connect",
+    SwitchModel => "switch_model",
+    ChooseModel => "choose_model",
+    Compact => "compact",
+    Install => "install",
+    Retry => "retry",
+    Details => "details",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ChatFileDiff {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -5449,7 +5510,13 @@ pub struct ChatFrom {
 }
 
 read_object!(ChatFrom requires [1, 2] reads [0 "id" id plain, 1 "kind" kind required, 2 "name" name required, 3 "session" session plain]);
-pub type ChatFromKind = String;
+wire_enum!(ChatFromKind {
+    Automation => "automation",
+    Session => "session",
+    Seed => "seed",
+    Ask => "ask",
+    Attn => "attn",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ChatInstall {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -5493,7 +5560,13 @@ impl ChatInstallMessage {
 impl Command for ChatInstallMessage {
     const CMD: &'static str = "chat_install";
 }
-pub type ChatInstallPhase = String;
+wire_enum!(ChatInstallPhase {
+    Downloading => "downloading",
+    Verifying => "verifying",
+    Succeeded => "succeeded",
+    Failed => "failed",
+    Cancelled => "cancelled",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ChatInstallResult {
     pub install: ChatInstall,
@@ -5669,7 +5742,17 @@ pub struct ChatNoteResult {
 }
 
 read_object!(ChatNoteResult requires [0] reads [0 "note" note required]);
-pub type ChatNoticeEvent = String;
+wire_enum!(ChatNoticeEvent {
+    Interrupted => "interrupted",
+    Continued => "continued",
+    Model => "model",
+    Compacted => "compacted",
+    Reset => "reset",
+    Background => "background",
+    Info => "info",
+    Compacting => "compacting",
+    CompactionFailed => "compaction_failed",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct ChatNoticeRow {
     pub _tag: String,
@@ -5733,7 +5816,11 @@ pub struct ChatPermission {
 }
 
 read_object!(ChatPermission requires [0, 1] reads [0 "mode" mode required, 1 "modes" modes many]);
-pub type ChatPermissionMode = String;
+wire_enum!(ChatPermissionMode {
+    AcceptEdits => "accept_edits",
+    Auto => "auto",
+    Yolo => "yolo",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct ChatPermissionModeMessage {
     pub cmd: String,
@@ -5832,7 +5919,10 @@ pub struct ChatPointFile {
 }
 
 read_object!(ChatPointFile requires [0, 2, 3] reads [0 "added" added required, 1 "how" how plain, 2 "path" path required, 3 "removed" removed required]);
-pub type ChatPointFileChange = String;
+wire_enum!(ChatPointFileChange {
+    GoesAway => "goes_away",
+    ComesBack => "comes_back",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ChatPointFiles {
     pub added: i64,
@@ -5910,7 +6000,13 @@ pub struct ChatProvider {
 }
 
 read_object!(ChatProvider requires [5, 6, 9, 11, 12] reads [0 "account" account plain, 1 "can_install" can_install plain, 2 "can_remove" can_remove plain, 3 "can_sign_out" can_sign_out plain, 4 "connections" connections many_or_none, 5 "id" id required, 6 "kind" kind required, 7 "logo" logo plain, 8 "message" message plain, 9 "name" name required, 10 "one_shot" one_shot plain, 11 "sign_in" sign_in many, 12 "status" status required, 13 "update" update plain, 14 "version" version plain]);
-pub type ChatProviderStatus = String;
+wire_enum!(ChatProviderStatus {
+    Ready => "ready",
+    SignedOut => "signed_out",
+    Unconfirmed => "unconfirmed",
+    NotInstalled => "not_installed",
+    Unavailable => "unavailable",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct ChatProvidersMessage {
     pub agent: String,
@@ -6203,7 +6299,12 @@ impl ChatRowsResultMessage {
         Self::default()
     }
 }
-pub type ChatRunOutcome = String;
+wire_enum!(ChatRunOutcome {
+    Interrupted => "interrupted",
+    Failed => "failed",
+    CutShort => "cut_short",
+    NoReply => "no_reply",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct ChatSendMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -6337,7 +6438,13 @@ impl ChatSignInMessage {
 impl Command for ChatSignInMessage {
     const CMD: &'static str = "chat_sign_in";
 }
-pub type ChatSignInPhase = String;
+wire_enum!(ChatSignInPhase {
+    Waiting => "waiting",
+    Succeeded => "succeeded",
+    Failed => "failed",
+    Cancelled => "cancelled",
+    SignedOut => "signed_out",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ChatSignInPlace {
     pub agent: String,
@@ -6418,7 +6525,10 @@ pub struct ChatSlashCommand {
 }
 
 read_object!(ChatSlashCommand requires [3] reads [0 "description" description plain, 1 "hint" hint plain, 2 "kind" kind plain, 3 "name" name required]);
-pub type ChatSlashCommandKind = String;
+wire_enum!(ChatSlashCommandKind {
+    Command => "command",
+    Skill => "skill",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct ChatStartMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -6503,7 +6613,11 @@ pub struct ChatState {
 }
 
 read_object!(ChatState requires [15] reads [0 "background" background many_or_none, 1 "bot" bot plain, 2 "branches" branches plain, 3 "commands" commands many_or_none, 4 "compactThreshold" compactThreshold plain, 5 "compaction" compaction plain, 6 "context" context plain, 7 "contextWindow" contextWindow plain, 8 "inbox" inbox many_or_none, 9 "model" model plain, 10 "permission" permission plain, 11 "pick_failure" pick_failure plain, 12 "place" place plain, 13 "silent" silent plain, 14 "since" since plain, 15 "status" status required, 16 "stopTarget" stopTarget plain, 17 "stoppingSince" stoppingSince plain, 18 "tokens" tokens plain, 19 "writesNotes" writesNotes plain]);
-pub type ChatStatus = String;
+wire_enum!(ChatStatus {
+    Idle => "idle",
+    Working => "working",
+    Compacting => "compacting",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct ChatStopMessage {
     pub cmd: String,
@@ -6599,7 +6713,16 @@ impl ChatTimelineStart {
         Self::default()
     }
 }
-pub type ChatToolKind = String;
+wire_enum!(ChatToolKind {
+    Read => "read",
+    Edit => "edit",
+    Execute => "execute",
+    Search => "search",
+    Fetch => "fetch",
+    Agent => "agent",
+    Plan => "plan",
+    Other => "other",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ChatTree {
     pub places: Vec<ChatTreePlace>,
@@ -11959,7 +12082,12 @@ pub struct DraftFile {
 }
 
 read_object!(DraftFile requires [0, 1] reads [0 "attachment" attachment required, 1 "ready" ready required]);
-pub type DraftKind = String;
+wire_enum!(DraftKind {
+    Chat => "chat",
+    Ask => "ask",
+    Annotations => "annotations",
+    QuickCapture => "quick_capture",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct DraftOwner {
     pub id: String,
@@ -18112,7 +18240,12 @@ impl ModelCallLogMessage {
 impl Command for ModelCallLogMessage {
     const CMD: &'static str = "model_call_log";
 }
-pub type ModelCallOutcome = String;
+wire_enum!(ModelCallOutcome {
+    Answered => "answered",
+    Failed => "failed",
+    Limit => "limit",
+    Stopped => "stopped",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct ModelCallReportMessage {
     pub call: ModelCall,
@@ -18144,8 +18277,16 @@ impl ModelCallReportMessage {
 impl Command for ModelCallReportMessage {
     const CMD: &'static str = "model_call_report";
 }
-pub type ModelCallUsdSource = String;
-pub type ModelCapabilitySupport = String;
+wire_enum!(ModelCallUsdSource {
+    Reported => "reported",
+    Priced => "priced",
+    Unpriced => "unpriced",
+});
+wire_enum!(ModelCapabilitySupport {
+    Supported => "supported",
+    Unsupported => "unsupported",
+    Unknown => "unknown",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModelCosts {
     pub days: i64,
@@ -18227,8 +18368,16 @@ pub struct ModelPrice {
 }
 
 read_object!(ModelPrice requires [0, 1] reads [0 "input" input required, 1 "output" output required]);
-pub type ModelTier = String;
-pub type ModelTierSource = String;
+wire_enum!(ModelTier {
+    Light => "light",
+    Standard => "standard",
+    Deep => "deep",
+});
+wire_enum!(ModelTierSource {
+    Shipped => "shipped",
+    Override => "override",
+    None => "none",
+});
 pub type ModuleAt = String;
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleCommand {
@@ -20256,7 +20405,11 @@ pub struct PhoneLink {
 }
 
 read_object!(PhoneLink requires [0, 3] reads [0 "cloud_url" cloud_url required, 1 "error" error plain, 2 "home_id" home_id plain, 3 "state" state required]);
-pub type PhoneLinkState = String;
+wire_enum!(PhoneLinkState {
+    Off => "off",
+    Connecting => "connecting",
+    Connected => "connected",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct PhonePairBeginMessage {
     pub cmd: String,
@@ -20530,7 +20683,11 @@ impl PhonePairingRevokeResultMessage {
         Self::default()
     }
 }
-pub type PhonePushLevel = String;
+wire_enum!(PhonePushLevel {
+    All => "all",
+    Attention => "attention",
+    None => "none",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct PhonesGetMessage {
     pub cmd: String,
@@ -21522,7 +21679,10 @@ pub struct QuickCaptureMailbox {
 }
 
 read_object!(QuickCaptureMailbox requires [0] reads [0 "kind" kind required, 1 "member_id" member_id plain, 2 "session_id" session_id plain]);
-pub type QuickCaptureMailboxKind = String;
+wire_enum!(QuickCaptureMailboxKind {
+    CrewMember => "crew_member",
+    Session => "session",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct QuickCaptureReadMessage {
     pub capture_id: String,

@@ -10,7 +10,7 @@ use attn_harness::harness::{
     Host, ModelDiscoverer, Models, discover_models, executable_stamp, resolve_executable, user_env,
 };
 use attn_harness::{Error, Scratch};
-use attn_protocol::HarnessModel;
+use attn_protocol::{HarnessModel, ModelCapabilitySupport};
 use attn_rt::{CancelCtx, files, gojson};
 use futures_util::future::BoxFuture;
 use parking_lot::Mutex;
@@ -19,10 +19,6 @@ use serde_json::value::RawValue;
 use super::harness::{CLAUDE_DEFAULT_EXECUTABLE, CLAUDE_EXECUTABLE_ENV_VAR};
 use super::identity::identity;
 use crate::release;
-
-const SUPPORTED: &str = "supported";
-const UNSUPPORTED: &str = "unsupported";
-const UNKNOWN: &str = "unknown";
 
 gojson::from_json! {
     #[derive(Clone)]
@@ -375,21 +371,22 @@ pub(super) fn claude_harness_models(catalog: &ClaudeCatalog) -> Vec<HarnessModel
     let harness_model = |model: &ClaudeModelInfo| {
         let levels = &model.supported_effort_levels;
         let support = match model.supports_effort {
-            _ if !levels.is_empty() => SUPPORTED,
-            Some(true) => SUPPORTED,
-            Some(false) => UNSUPPORTED,
-            None => UNKNOWN,
+            _ if !levels.is_empty() => ModelCapabilitySupport::Supported,
+            Some(true) => ModelCapabilitySupport::Supported,
+            Some(false) => ModelCapabilitySupport::Unsupported,
+            None => ModelCapabilitySupport::Unknown,
         };
         let offered = levels.is_empty() || levels.contains(effort);
-        let applies = !effort.is_empty() && support != UNSUPPORTED && offered;
+        let applies =
+            !effort.is_empty() && support != ModelCapabilitySupport::Unsupported && offered;
         HarnessModel {
             harness: "claude".into(),
             id: model.exact_id(),
             name: model.versioned_name(),
             description: model.description.clone(),
-            effort_support: support.into(),
+            effort_support: support,
             effort_levels: levels.clone(),
-            access: UNKNOWN.into(),
+            access: ModelCapabilitySupport::Unknown,
             default_effort: applies.then(|| effort.clone()),
             ..HarnessModel::default()
         }

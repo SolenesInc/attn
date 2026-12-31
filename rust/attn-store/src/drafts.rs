@@ -1,7 +1,7 @@
 use std::fmt;
 use std::time::SystemTime;
 
-use attn_protocol::{ChatUnreadMessage, Draft, DraftOwner};
+use attn_protocol::{ChatUnreadMessage, Draft, DraftKind, DraftOwner};
 use attn_rt::golang;
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -96,21 +96,21 @@ fn to_store(mut draft: Draft) -> Draft {
 
 fn owner_lives(tx: &Connection, profile: &str, owner: &DraftOwner) -> Result<()> {
     let id = owner.id.as_str();
-    let lives: bool = match owner.kind.as_str() {
-        "quick_capture" => id == profile,
-        "chat" => tx.value(
+    let lives: bool = match &owner.kind {
+        DraftKind::QuickCapture => id == profile,
+        DraftKind::Chat => tx.value(
             "SELECT EXISTS(SELECT 1 FROM sessions WHERE id = ? AND profile_id = ? AND closed_at = '')",
             [id, profile],
         )?,
-        "ask" => tx.value(
+        DraftKind::Ask => tx.value(
             &format!("SELECT EXISTS(SELECT 1 FROM asks WHERE id = ? AND {OPEN_ASK})"),
             [id],
         )?,
-        "annotations" => tx.value(
+        DraftKind::Annotations => tx.value(
             "SELECT EXISTS(SELECT 1 FROM sessions WHERE id = ? AND profile_id = ?)",
             [id, profile],
         )?,
-        kind => {
+        DraftKind::Unrecognized(kind) => {
             return Err(StoreError::new(format!(
                 "unknown draft kind {}",
                 golang::quote(kind)
@@ -151,10 +151,12 @@ impl Store {
                     .home()
                     .value(
                         "SELECT content FROM drafts WHERE profile_id = ? AND kind = ? AND id = ?",
-                        params![profile, owner.kind, owner.id],
+                        params![profile, owner.kind.as_str(), owner.id],
                     )
                     .optional()?;
-                Ok(content.and_then(|content| read_draft(files, &owner.kind, &owner.id, &content)))
+                Ok(content.and_then(|content| {
+                    read_draft(files, owner.kind.as_str(), &owner.id, &content)
+                }))
             })
             .await
     }
@@ -207,7 +209,7 @@ impl Store {
                 return Ok(None);
             };
             let mut kept = Kept::read(&tx, &owner)?;
-            let held = read_draft(files, &owner.kind, &owner.id, &kept.content);
+            let held = read_draft(files, owner.kind.as_str(), &owner.id, &kept.content);
             let held = held.and_then(|draft| draft.chat);
             let held = (kept.generation.unwrap_or_default(), held);
             let Some((generation, chat)) = kept.returned.put_back(messages, held) else {
@@ -239,7 +241,7 @@ impl Kept {
         let kept: Option<(i64, String, String)> = tx
             .one(
                 "SELECT generation, content, returned FROM drafts WHERE kind = ? AND id = ?",
-                params![owner.kind, owner.id],
+                params![owner.kind.as_str(), owner.id],
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
             .optional()?;
@@ -274,7 +276,7 @@ fn write_draft(
 		ON CONFLICT(kind, id) DO UPDATE SET generation = excluded.generation, content = excluded.content, returned = excluded.returned, updated_at = excluded.updated_at",
         params![
             profile,
-            owner.kind,
+            owner.kind.as_str(),
             owner.id,
             draft.generation,
             golang::json(&draft)?,

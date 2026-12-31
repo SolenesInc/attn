@@ -115,7 +115,7 @@ impl Mapper {
         options.include_partial_messages = Some(true);
         options.settings = Some(chat_settings(&tools.launch_map));
         options.cwd = Some(spawning.dir.clone()).filter(|dir| !dir.is_empty());
-        let mode = def.permission_mode(&spawning.desired.permission_mode);
+        let mode = def.permission_mode(spawning.desired.permission_mode.as_str());
         let mode = def.modes.get(mode).copied().unwrap_or_default();
         options.permission_mode = Some(mode.into());
         let sessions = host.sessions();

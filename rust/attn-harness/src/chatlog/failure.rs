@@ -1,6 +1,6 @@
 use std::fmt;
 
-use attn_protocol::{ChatFailure, ChatFailureKind};
+use attn_protocol::{ChatFailure, ChatFailureKind, ChatFailureStep};
 use attn_rt::gojson::is_default;
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -29,18 +29,6 @@ names! {
         ModeFailed = "mode_failed",
         Unknown = "unknown",
     }
-
-    /// What a person can do about a failure.
-    pub enum FailureStep {
-        SignIn = "sign_in",
-        Connect = "connect",
-        SwitchModel = "switch_model",
-        ChooseModel = "choose_model",
-        Compact = "compact",
-        Install = "install",
-        Retry = "retry",
-        Details = "details",
-    }
 }
 
 impl FailureKind {
@@ -64,21 +52,21 @@ impl FailureKind {
         }
     }
 
-    pub fn steps(self) -> &'static [FailureStep] {
+    pub fn steps(self) -> &'static [ChatFailureStep] {
         match self {
-            FailureKind::SignedOut => &[FailureStep::SignIn],
-            FailureKind::KeyRefused | FailureKind::NoCredit => &[FailureStep::Connect],
-            FailureKind::RateLimited => &[FailureStep::SwitchModel, FailureStep::Retry],
-            FailureKind::Overloaded => &[FailureStep::ChooseModel, FailureStep::Retry],
-            FailureKind::ModelNotOffered => &[FailureStep::ChooseModel],
-            FailureKind::ContextFull => &[FailureStep::Compact],
-            FailureKind::NotStarted => &[FailureStep::Install, FailureStep::Retry],
-            FailureKind::SwitchFailed | FailureKind::ModeFailed => &[FailureStep::Details],
+            FailureKind::SignedOut => &[ChatFailureStep::SignIn],
+            FailureKind::KeyRefused | FailureKind::NoCredit => &[ChatFailureStep::Connect],
+            FailureKind::RateLimited => &[ChatFailureStep::SwitchModel, ChatFailureStep::Retry],
+            FailureKind::Overloaded => &[ChatFailureStep::ChooseModel, ChatFailureStep::Retry],
+            FailureKind::ModelNotOffered => &[ChatFailureStep::ChooseModel],
+            FailureKind::ContextFull => &[ChatFailureStep::Compact],
+            FailureKind::NotStarted => &[ChatFailureStep::Install, ChatFailureStep::Retry],
+            FailureKind::SwitchFailed | FailureKind::ModeFailed => &[ChatFailureStep::Details],
             FailureKind::AgentExited
             | FailureKind::AgentSilent
             | FailureKind::AttnFailed
             | FailureKind::StorageFailed
-            | FailureKind::Unknown => &[FailureStep::Retry, FailureStep::Details],
+            | FailureKind::Unknown => &[ChatFailureStep::Retry, ChatFailureStep::Details],
         }
     }
 
@@ -235,9 +223,7 @@ impl Failure {
             kind: ChatFailureKind::from_wire(self.kind.as_str()),
             text: self.kind.sentence().into(),
             details: filled(&self.details),
-            steps: (self.kind.steps().iter())
-                .map(|step| step.as_str().into())
-                .collect(),
+            steps: self.kind.steps().to_vec(),
             model: filled(&self.model),
             limit: filled(&self.limit),
             resets_at: Some(self.resets_at).filter(|at| *at != 0),

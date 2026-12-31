@@ -405,7 +405,7 @@ fn asking_references() -> World {
     );
     asked.base_dir = "/work".into();
     asked.references = Some(vec![AskReference {
-        kind: "file".into(),
+        kind: attn_protocol::AskReferenceKind::File,
         text: PLAN.into(),
         host: None,
         path: "/work/plan.md".into(),

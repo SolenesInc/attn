@@ -1,19 +1,13 @@
 //! What a ring is about, for the chat that shows it.
 
 use attn_garden::inbox::{Item, Message, NOTICE, SEED_UPDATE};
-use attn_protocol::ChatFrom;
+use attn_protocol::{ChatFrom, ChatFromKind};
 use attn_store::InboxDelivery;
 
 use crate::prelude::*;
 use attnd_base::agents::inbox_from::ASK_COMMAND_SOURCE;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
-
-const KIND_SESSION: &str = "session";
-
-const KIND_SEED: &str = "seed";
-
-const KIND_ASK: &str = "ask";
 
 const ASK_WITHDRAWN_SOURCE: &str = "ask-withdrawn";
 
@@ -62,7 +56,7 @@ impl Daemon {
                 .map(Into::into),
         };
         ChatFrom {
-            kind: KIND_SESSION.into(),
+            kind: ChatFromKind::Session,
             name,
             id: session.clone(),
             session,
@@ -71,7 +65,7 @@ impl Daemon {
 
     pub async fn seed_as_from(&self, id: &str) -> ChatFrom {
         let seed = self.read_seed(id).await.ok();
-        named(KIND_SEED, id, seed.map(|(seed, _)| seed.title))
+        named(ChatFromKind::Seed, id, seed.map(|(seed, _)| seed.title))
     }
 
     async fn ask_as_from(&self, id: &str) -> ChatFrom {
@@ -81,13 +75,13 @@ impl Daemon {
             .get_ask(id)
             .await
             .ok();
-        named(KIND_ASK, id, ask.map(|ask| ask.subject))
+        named(ChatFromKind::Ask, id, ask.map(|ask| ask.subject))
     }
 }
 
-fn named(kind: &str, id: &str, name: Option<String>) -> ChatFrom {
+fn named(kind: ChatFromKind, id: &str, name: Option<String>) -> ChatFrom {
     ChatFrom {
-        kind: kind.into(),
+        kind,
         id: Some(id.into()),
         name: name
             .filter(|name| !name.is_empty())

@@ -890,7 +890,7 @@ fn bot_page_profile_tab_shows_chat_model_and_confirms_removal() {
                 id: agent.clone(),
                 name: agent.clone(),
                 kind: agent,
-                status: "ready".into(),
+                status: attn_protocol::ChatProviderStatus::Ready,
                 ..attn_protocol::ChatProvider::default()
             }),
             success: true,
@@ -1366,7 +1366,7 @@ fn chat_model_from_off_desktop_tiles_opens_visible_picker_and_returns_focus() {
                 id: agent.clone(),
                 name: agent.clone(),
                 kind: agent,
-                status: "ready".into(),
+                status: attn_protocol::ChatProviderStatus::Ready,
                 ..attn_protocol::ChatProvider::default()
             }),
             success: true,

@@ -9,7 +9,8 @@ use attn_harness::chat_commands::ModelEfforts;
 use attn_harness::harness::{Adapter, Health, Installation, Kind, executable_stamp};
 use attn_protocol::{
     DelegationSelection, HarnessModel, HarnessModelsChangedMessage, HarnessModelsMessage,
-    HarnessModelsReportMessage, HarnessModelsResultMessage, TierDefaults,
+    HarnessModelsReportMessage, HarnessModelsResultMessage, ModelCapabilitySupport, ModelTier,
+    ModelTierSource, TierDefaults,
 };
 use attn_rt::receive::{From, PartError};
 use attn_rt::{CancelCtx, files, golang};
@@ -25,12 +26,6 @@ use attnd_state::plugins::harness_models::{
 
 // Go's own limit.
 const DISCOVERY_TIMEOUT: Duration = Duration::from_mins(1);
-
-const SUPPORTED: &str = "supported";
-
-const UNSUPPORTED: &str = "unsupported";
-
-const UNKNOWN: &str = "unknown";
 
 #[methods]
 impl ModelScope {
@@ -73,10 +68,12 @@ async fn stamp(executable: String) -> String {
     files::glance(move |fs| executable_stamp(fs, &executable)).await
 }
 
-fn support(said: &str) -> String {
+fn support(said: &ModelCapabilitySupport) -> ModelCapabilitySupport {
     match said {
-        SUPPORTED | UNSUPPORTED => said.into(),
-        _ => UNKNOWN.into(),
+        ModelCapabilitySupport::Supported | ModelCapabilitySupport::Unsupported => said.clone(),
+        ModelCapabilitySupport::Unknown | ModelCapabilitySupport::Unrecognized(_) => {
+            ModelCapabilitySupport::Unknown
+        }
     }
 }
 
@@ -107,7 +104,7 @@ fn valid_models(
 }
 
 pub fn signed_out(m: &HarnessModel) -> bool {
-    m.access == UNSUPPORTED
+    m.access == ModelCapabilitySupport::Unsupported
 }
 
 #[methods]
@@ -271,7 +268,7 @@ impl Daemon {
             false => models.find(|model| model.id == id),
         };
         matched.map_or(ModelEfforts::Unknown, |model| {
-            ModelEfforts::from_catalog(&model.effort_support, &model.effort_levels)
+            ModelEfforts::from_catalog(model.effort_support.as_str(), &model.effort_levels)
         })
     }
 
@@ -339,7 +336,7 @@ impl Daemon {
         let (mut catalog, _) = self.load_harness_models(ctx, scope, refresh).await?;
         let overrides = self.setting(&setting::MODEL_TIER_OVERRIDES);
         let overrides = modeltiers::parse_overrides(&overrides)?;
-        let named = |name: &'static str| Some(name.to_string()).filter(|name| !name.is_empty());
+        let named = |name: &'static str| (!name.is_empty()).then(|| ModelTier::from_wire(name));
         for model in &mut catalog.models {
             let key = modeltiers::Key {
                 harness: scope.harness.clone(),
@@ -350,7 +347,7 @@ impl Daemon {
             let assignment = modeltiers::assign(&overrides, &key, tier_name);
             model.tier = named(assignment.tier);
             model.shipped_tier = named(assignment.shipped);
-            model.tier_source = assignment.source.into();
+            model.tier_source = ModelTierSource::from_wire(assignment.source);
         }
         let first =
             |tier| modeltiers::first_of(&catalog.models, tier).map(|model| model.id.clone());
@@ -387,7 +384,7 @@ impl Daemon {
         let mut models = catalog
             .map_err(|err| format!("{harness} lists no models: {err}"))?
             .models;
-        models.retain(|m| m.one_shot != UNSUPPORTED);
+        models.retain(|m| m.one_shot != ModelCapabilitySupport::Unsupported);
         let first = modeltiers::first_of(&models, tier);
         let default = || models.iter().find(|model| model.default == Some(true));
         match first.or_else(default) {
@@ -409,11 +406,14 @@ impl Daemon {
             return Ok(());
         }
         let scope = ModelScope::terminal(profile, agent);
-        let recheck = |m: &HarnessModel| m.one_shot != UNSUPPORTED && signed_out(m);
+        let recheck =
+            |m: &HarnessModel| m.one_shot != ModelCapabilitySupport::Unsupported && signed_out(m);
         match self.harness_model(ctx, &scope, model, recheck).await {
-            Ok(Some(m)) if m.one_shot == UNSUPPORTED || signed_out(&m) => Err(format!(
-                "{model} cannot answer a background call; choose a model of another provider"
-            )),
+            Ok(Some(m)) if m.one_shot == ModelCapabilitySupport::Unsupported || signed_out(&m) => {
+                Err(format!(
+                    "{model} cannot answer a background call; choose a model of another provider"
+                ))
+            }
             _ => Ok(()),
         }
     }

@@ -191,10 +191,10 @@ impl Line {
                     .build(t)
             }
             Line::File(file, open) => {
-                let how = match file.how.as_deref() {
-                    Some("goes_away") => Some("goes away"),
-                    Some("comes_back") => Some("comes back"),
-                    _ => None,
+                let how = match file.how {
+                    Some(attn_protocol::ChatPointFileChange::GoesAway) => Some("goes away"),
+                    Some(attn_protocol::ChatPointFileChange::ComesBack) => Some("comes back"),
+                    None | Some(attn_protocol::ChatPointFileChange::Unrecognized(_)) => None,
                 };
                 let how = how.map(|how| words(how, Type::Small, t.text_tertiary).single_line());
                 let name = file.path.rsplit('/').next().unwrap_or(&file.path);

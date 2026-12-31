@@ -106,7 +106,7 @@ fn routine_prompt(run: &str) -> String {
 
 fn routine_source(routine: i64, name: &str) -> ChatFrom {
     ChatFrom {
-        kind: "automation".into(),
+        kind: attn_protocol::ChatFromKind::Automation,
         id: Some(routine.to_string()),
         name: name.into(),
         session: None,

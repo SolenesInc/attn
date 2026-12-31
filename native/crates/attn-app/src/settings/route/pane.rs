@@ -740,7 +740,7 @@ pub(crate) fn account_arriving(
     let Some(known) = account
         .connections
         .as_deref()
-        .filter(|_| account.status != "unavailable")
+        .filter(|_| account.status != attn_protocol::ChatProviderStatus::Unavailable)
     else {
         return;
     };

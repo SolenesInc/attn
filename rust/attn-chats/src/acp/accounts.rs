@@ -3,14 +3,14 @@ use std::collections::BTreeMap;
 use attn_adapters::chatdef::Terminal;
 use attn_harness::Error;
 use attn_harness::harness::{Accounts, Installation, Kind, SignInAnswer, own_program};
-use attn_protocol::{ChatInstallResult, ChatProvider, ChatSignIn};
+use attn_protocol::{ChatInstallResult, ChatProvider, ChatProviderStatus, ChatSignIn};
 use attn_rt::CancelCtx;
 use attn_rt::golang::filepath;
 use futures_util::future::BoxFuture;
 
 use super::Harness;
 use super::model::{Probed, SignIn};
-use crate::chat::{Account, exists, status};
+use crate::chat::{Account, exists};
 
 /// A command that signs in or out, typed in a terminal.
 struct Typed {
@@ -45,7 +45,7 @@ impl Harness {
         };
         let health = self.chats.health().await;
         if health.installation == Installation::Missing {
-            provider.status = status::NOT_INSTALLED.into();
+            provider.status = ChatProviderStatus::NotInstalled;
             provider.message = optional(&health.reason);
             if let (version, true) = self.program.downloadable(ctx).await {
                 (provider.can_install, provider.version) = (Some(true), optional(&version));
@@ -59,7 +59,7 @@ impl Harness {
         let said = match self.said(ctx, refresh).await {
             Ok(said) => said,
             Err(err) => {
-                provider.status = status::UNAVAILABLE.into();
+                provider.status = ChatProviderStatus::Unavailable;
                 provider.message = optional(&err.to_string());
                 return Ok(provider);
             }
@@ -69,10 +69,10 @@ impl Harness {
             provider.sign_in = vec!["terminal".into()];
         }
         let account = self.account_of(&said);
-        if account.status == status::READY {
+        if account.status == ChatProviderStatus::Ready {
             provider.account = optional(&account.label);
         }
-        let signs_out = def.logout.is_some() && account.status != status::SIGNED_OUT;
+        let signs_out = def.logout.is_some() && account.status != ChatProviderStatus::SignedOut;
         provider.can_sign_out = signs_out.then_some(true);
         provider.status = account.status;
         Ok(provider)
@@ -80,13 +80,15 @@ impl Harness {
 
     fn account_of(&self, said: &Probed) -> Account {
         let (status, label) = match &said.sign_in {
-            SignIn::Out => (status::SIGNED_OUT, ""),
-            SignIn::Unknown if self.chats.def().sign_in_unconfirmed => (status::UNCONFIRMED, ""),
-            SignIn::Unknown => (status::READY, ""),
-            SignIn::In { account } => (status::READY, &account[..]),
+            SignIn::Out => (ChatProviderStatus::SignedOut, ""),
+            SignIn::Unknown if self.chats.def().sign_in_unconfirmed => {
+                (ChatProviderStatus::Unconfirmed, "")
+            }
+            SignIn::Unknown => (ChatProviderStatus::Ready, ""),
+            SignIn::In { account } => (ChatProviderStatus::Ready, &account[..]),
         };
         Account {
-            status: status.into(),
+            status,
             label: label.into(),
         }
     }

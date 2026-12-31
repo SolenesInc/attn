@@ -114,7 +114,7 @@ fn draft_in_initial(app: &App, chat: &str) -> Option<Draft> {
         .drafts
         .iter()
         .flatten()
-        .find(|d| d.owner.kind == "chat" && d.owner.id == chat)
+        .find(|d| d.owner.kind == attn_protocol::DraftKind::Chat && d.owner.id == chat)
         .cloned()
 }
 
@@ -178,7 +178,7 @@ fn stop_cancels_an_acp_run_whose_agent_has_not_answered_a_steer_and_returns_the_
     w.await_acp_read("_session/steering");
 
     let mut screen = app.watch_chat(&chat);
-    screen.await_state(|s| s.status == "working");
+    screen.await_state(|s| s.status == attn_protocol::ChatStatus::Working);
 
     app.stop_chat_with(&chat, "stop-1");
     w.await_acp_read("session/cancel");
@@ -210,7 +210,7 @@ fn stop_returns_a_steer_claude_has_not_taken_to_the_draft() {
     w.await_claude_waiting();
 
     let mut screen = app.watch_chat(&chat);
-    screen.await_state(|s| s.status == "working");
+    screen.await_state(|s| s.status == attn_protocol::ChatStatus::Working);
 
     app.stop_chat_with(&chat, "stop-1");
     let stop_row = screen.await_row(is_interrupted);
@@ -376,7 +376,7 @@ fn a_phone_stops_the_run_it_sees_returns_waiting_words_to_the_draft_and_continue
         let stop_row = screen.await_row(is_interrupted);
         assert_eq!(stop_row["requestId"], "stop-1", "{stop_row}");
         assert!(stop_row["withdrawn"].is_null(), "{stop_row}");
-        screen.await_state(|s| s.status == "idle");
+        screen.await_state(|s| s.status == attn_protocol::ChatStatus::Idle);
 
         let expected = "then update the docs\n\nand the changelog";
         draft_reads(&app, &chat, expected);
@@ -478,7 +478,8 @@ fn failed_run_returns_two_waiting_messages_and_picture(crash_at: Option<&str>) {
     assert_eq!(pictures(&d2), [pic.as_str()]);
     assert!(!draft_markdown(&d1).unwrap_or_default().contains("bot note"));
 
-    let state = screen.await_state(|s| s.status == "idle" && inbox_len(s) == 1);
+    let state =
+        screen.await_state(|s| s.status == attn_protocol::ChatStatus::Idle && inbox_len(s) == 1);
     assert!(
         inbox_texts(&state)[0].contains("bot note") || inbox_texts(&state)[0].contains("inbox"),
         "{:?}",

@@ -20,7 +20,6 @@ use crate::chat::{
 
 const QUEUED: &str = "queued";
 const UNANSWERED: &str = "unanswered";
-const KIND_SKILL: &str = "skill";
 
 pub(super) struct Stream {
     pub(super) chat: Arc<Chat>,
@@ -275,7 +274,7 @@ impl StreamStep<'_> {
                 let name = skill.name.trim().trim_start_matches('/').trim();
                 (!name.is_empty()).then(|| SlashCommand {
                     name: name.into(),
-                    kind: KIND_SKILL.into(),
+                    kind: attn_protocol::ChatSlashCommandKind::Skill,
                     description: skill.description.trim().into(),
                     hint: String::new(),
                 })

@@ -43,8 +43,8 @@ impl StopTask<'_> {
     fn record(&self) -> BackgroundTask {
         let kind = non_blank(&text(self.r#type));
         let wakes = match kind.as_deref() {
-            Some("monitor") => "each_event",
-            _ => "exit",
+            Some("monitor") => attn_protocol::BackgroundTaskWake::EachEvent,
+            _ => attn_protocol::BackgroundTaskWake::Exit,
         };
         BackgroundTask {
             id: non_blank(&text(self.id)),
@@ -54,7 +54,7 @@ impl StopTask<'_> {
             name: non_blank(&text(self.name)),
             server: non_blank(&text(self.server)),
             tool: non_blank(&text(self.tool)),
-            wakes: Some(wakes.to_string()),
+            wakes: Some(wakes),
             kind,
         }
     }
@@ -160,18 +160,19 @@ mod tests {
     use super::*;
 
     fn record(task: &BackgroundTask) -> String {
-        let field =
-            |name: &str, value: &Option<String>| value.as_ref().map(|v| format!("{name}={v}"));
+        fn field<T: std::fmt::Display>(name: &str, value: Option<&T>) -> Option<String> {
+            value.map(|v| format!("{name}={v}"))
+        }
         [
-            field("id", &task.id),
-            field("kind", &task.kind),
-            field("description", &task.description),
-            field("command", &task.command),
-            field("agent_type", &task.agent_type),
-            field("name", &task.name),
-            field("server", &task.server),
-            field("tool", &task.tool),
-            field("wakes", &task.wakes),
+            field("id", task.id.as_ref()),
+            field("kind", task.kind.as_ref()),
+            field("description", task.description.as_ref()),
+            field("command", task.command.as_ref()),
+            field("agent_type", task.agent_type.as_ref()),
+            field("name", task.name.as_ref()),
+            field("server", task.server.as_ref()),
+            field("tool", task.tool.as_ref()),
+            field("wakes", task.wakes.as_ref()),
         ]
         .into_iter()
         .flatten()

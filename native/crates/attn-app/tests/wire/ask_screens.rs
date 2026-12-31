@@ -83,7 +83,7 @@ fn half_answered(host: Option<&str>) -> World {
     asked.base_dir = "/far".into();
     asked.host = host.map(str::to_owned);
     asked.references = Some(vec![AskReference {
-        kind: "file".into(),
+        kind: attn_protocol::AskReferenceKind::File,
         text: "/far/cities.csv".into(),
         host: host.map(str::to_owned),
         path: "/far/cities.csv".into(),

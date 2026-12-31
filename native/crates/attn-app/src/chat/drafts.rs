@@ -2,7 +2,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use attn_client::Facts;
-use attn_protocol::{ChatDraft, ChatDraftBlock, ChatDraftFile, ChatDraftMark, ChatDraftPicture};
+use attn_protocol::{
+    ChatDraft, ChatDraftBlock, ChatDraftBlockKind, ChatDraftFile, ChatDraftMark, ChatDraftMarkKind,
+    ChatDraftPicture, DraftKind,
+};
 use rune::{Block, Mark, MarkRange, TextEdit, Tx};
 use serde_json::Value;
 
@@ -33,52 +36,52 @@ fn form_of(draft: &ChatDraft) -> Value {
     serde_json::to_value(draft).unwrap_or(Value::Null)
 }
 
-fn mark_words(mark: &Mark) -> Option<(&'static str, Option<&str>)> {
+fn mark_words(mark: &Mark) -> Option<(ChatDraftMarkKind, Option<&str>)> {
     Some(match mark {
-        Mark::Bold => ("bold", None),
-        Mark::Italic => ("italic", None),
-        Mark::Strike => ("strike", None),
-        Mark::Code => ("code", None),
-        Mark::Link(address) => ("link", Some(address)),
-        Mark::Pill(id) => ("chip", Some(id)),
+        Mark::Bold => (ChatDraftMarkKind::Bold, None),
+        Mark::Italic => (ChatDraftMarkKind::Italic, None),
+        Mark::Strike => (ChatDraftMarkKind::Strike, None),
+        Mark::Code => (ChatDraftMarkKind::Code, None),
+        Mark::Link(address) => (ChatDraftMarkKind::Link, Some(address)),
+        Mark::Pill(id) => (ChatDraftMarkKind::Chip, Some(id)),
         _ => return None,
     })
 }
 
-fn mark_of(kind: &str, value: Option<&String>) -> Option<Mark> {
+fn mark_of(kind: &ChatDraftMarkKind, value: Option<&String>) -> Option<Mark> {
     Some(match kind {
-        "bold" => Mark::Bold,
-        "italic" => Mark::Italic,
-        "strike" => Mark::Strike,
-        "code" => Mark::Code,
-        "link" => Mark::Link(value?.clone()),
-        "chip" => Mark::Pill(value?.clone()),
-        _ => return None,
+        ChatDraftMarkKind::Bold => Mark::Bold,
+        ChatDraftMarkKind::Italic => Mark::Italic,
+        ChatDraftMarkKind::Strike => Mark::Strike,
+        ChatDraftMarkKind::Code => Mark::Code,
+        ChatDraftMarkKind::Link => Mark::Link(value?.clone()),
+        ChatDraftMarkKind::Chip => Mark::Pill(value?.clone()),
+        ChatDraftMarkKind::Unrecognized(_) => return None,
     })
 }
 
-fn block_words(block: Block) -> Option<(&'static str, Option<u8>)> {
+fn block_words(block: Block) -> Option<(ChatDraftBlockKind, Option<u8>)> {
     Some(match block {
-        Block::Heading(level) => ("heading", Some(level)),
-        Block::Bullet(depth) => ("bullet", Some(depth)),
-        Block::Numbered(depth) => ("numbered", Some(depth)),
-        Block::Quote => ("quote", None),
-        Block::Code => ("code", None),
-        Block::Rule => ("rule", None),
+        Block::Heading(level) => (ChatDraftBlockKind::Heading, Some(level)),
+        Block::Bullet(depth) => (ChatDraftBlockKind::Bullet, Some(depth)),
+        Block::Numbered(depth) => (ChatDraftBlockKind::Numbered, Some(depth)),
+        Block::Quote => (ChatDraftBlockKind::Quote, None),
+        Block::Code => (ChatDraftBlockKind::Code, None),
+        Block::Rule => (ChatDraftBlockKind::Rule, None),
         Block::Paragraph => return None,
     })
 }
 
-fn block_of(kind: &str, level: Option<i64>) -> Block {
+fn block_of(kind: &ChatDraftBlockKind, level: Option<i64>) -> Block {
     let level = level.and_then(|level| u8::try_from(level).ok());
     match kind {
-        "heading" => Block::Heading(level.unwrap_or(1)),
-        "bullet" => Block::Bullet(level.unwrap_or(0)),
-        "numbered" => Block::Numbered(level.unwrap_or(0)),
-        "quote" => Block::Quote,
-        "code" => Block::Code,
-        "rule" => Block::Rule,
-        _ => Block::Paragraph,
+        ChatDraftBlockKind::Heading => Block::Heading(level.unwrap_or(1)),
+        ChatDraftBlockKind::Bullet => Block::Bullet(level.unwrap_or(0)),
+        ChatDraftBlockKind::Numbered => Block::Numbered(level.unwrap_or(0)),
+        ChatDraftBlockKind::Quote => Block::Quote,
+        ChatDraftBlockKind::Code => Block::Code,
+        ChatDraftBlockKind::Rule => Block::Rule,
+        ChatDraftBlockKind::Unrecognized(_) => Block::Paragraph,
     }
 }
 
@@ -97,7 +100,7 @@ fn written(edit: &TextEdit, pictures: &[Attached], files: &[files::Attached]) ->
             Some(ChatDraftMark {
                 start: at.start as i64,
                 end: at.end as i64,
-                kind: kind.into(),
+                kind,
                 value: value.map(str::to_owned),
             })
         })
@@ -107,7 +110,7 @@ fn written(edit: &TextEdit, pictures: &[Attached], files: &[files::Attached]) ->
             let (kind, level) = block_words(*block)?;
             Some(ChatDraftBlock {
                 line: line as i64,
-                kind: kind.into(),
+                kind,
                 level: level.map(i64::from),
             })
         })
@@ -211,7 +214,7 @@ impl Talk {
     }
 
     pub(super) fn chat_closed(&mut self, root: Option<&Path>, session: &str) {
-        self.keeping.owner_gone(root, Talk::KIND, session);
+        self.keeping.owner_gone(root, &Talk::KIND, session);
     }
 
     pub(super) fn kept_in(&self) -> &str {
@@ -220,7 +223,7 @@ impl Talk {
 }
 
 impl Kept for Talk {
-    const KIND: &'static str = "chat";
+    const KIND: DraftKind = DraftKind::Chat;
 
     type Keeper = State;
 

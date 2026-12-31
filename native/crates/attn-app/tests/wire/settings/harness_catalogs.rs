@@ -91,17 +91,20 @@ pub(crate) fn model(
         provider: String::new(),
         id: id.into(),
         name: name.into(),
-        access: "unknown".into(),
+        access: attn_protocol::ModelCapabilitySupport::Unknown,
         effort_support: if efforts.is_empty() {
-            "unsupported"
+            attn_protocol::ModelCapabilitySupport::Unsupported
         } else {
-            "supported"
-        }
-        .into(),
+            attn_protocol::ModelCapabilitySupport::Supported
+        },
         effort_levels: efforts.iter().map(|e| (*e).to_owned()).collect(),
-        tier: tier.map(str::to_owned),
-        shipped_tier: tier.map(str::to_owned),
-        tier_source: if tier.is_some() { "shipped" } else { "none" }.into(),
+        tier: tier.map(attn_protocol::ModelTier::from_wire),
+        shipped_tier: tier.map(attn_protocol::ModelTier::from_wire),
+        tier_source: if tier.is_some() {
+            attn_protocol::ModelTierSource::Shipped
+        } else {
+            attn_protocol::ModelTierSource::None
+        },
         ..HarnessModel::default()
     }
 }
@@ -232,8 +235,10 @@ pub(crate) fn reported_as(
                     && o["model"] == m.id.as_str()
             });
             if let Some(own) = own {
-                m.tier = own["tier"].as_str().map(str::to_owned);
-                m.tier_source = "override".into();
+                m.tier = own["tier"]
+                    .as_str()
+                    .map(attn_protocol::ModelTier::from_wire);
+                m.tier_source = attn_protocol::ModelTierSource::Override;
             }
             m
         })
@@ -241,7 +246,10 @@ pub(crate) fn reported_as(
     let first = |tier: &str| {
         models
             .iter()
-            .find(|m| m.tier.as_deref() == Some(tier) && m.access != "unsupported")
+            .find(|m| {
+                m.tier.as_ref().map(attn_protocol::ModelTier::as_str) == Some(tier)
+                    && m.access != attn_protocol::ModelCapabilitySupport::Unsupported
+            })
             .map(|m| m.id.clone())
     };
     HarnessModelsResultMessage {

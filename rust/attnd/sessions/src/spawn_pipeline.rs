@@ -3,7 +3,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use attn_adapters::chatdef::permission_mode::{ACCEPT_EDITS, YOLO};
 use attn_foundation::command::refuse;
 use attn_foundation::launchcontract::ApprovalRoute;
 use attn_foundation::launchmodel::LaunchModel;
@@ -1109,10 +1108,8 @@ impl Daemon {
         let offers_yolo =
             || (self.adapter(&req.agent, req.kind)).is_ok_and(|a| a.facts().options.yolo);
         match req.msg.yolo_mode {
-            Some(yolo) if req.chat() && offers_yolo() => {
-                let mode = if yolo { YOLO } else { ACCEPT_EDITS };
-                mode.into()
-            }
+            Some(true) if req.chat() && offers_yolo() => ChatPermissionMode::Yolo,
+            Some(false) if req.chat() && offers_yolo() => ChatPermissionMode::AcceptEdits,
             _ => ChatPermissionMode::default(),
         }
     }

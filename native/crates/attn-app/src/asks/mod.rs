@@ -214,10 +214,10 @@ fn when_matches_values(cond: &AskWhen, picked: &[String], has_other: bool) -> bo
     }
     let want = cond.value.to_lowercase();
     let hit = picked.iter().any(|p| p.to_lowercase() == want);
-    match cond.op.as_str() {
-        "eq" => hit,
-        "neq" => !hit,
-        _ => false,
+    match cond.op {
+        attn_protocol::AskWhenOp::Eq => hit,
+        attn_protocol::AskWhenOp::Neq => !hit,
+        attn_protocol::AskWhenOp::Unrecognized(_) => false,
     }
 }
 
@@ -2098,7 +2098,11 @@ fn question_block(index: usize, question: &AskQuestion, opened_at: &str) -> Stri
     let mut lines = vec![opener, question.prompt.clone()];
     lines.extend(question.context.clone().filter(|c| !c.is_empty()));
     lines.extend(question.when.iter().flatten().map(|w| {
-        let op = if w.op == "neq" { "!=" } else { "=" };
+        let op = if w.op == attn_protocol::AskWhenOp::Neq {
+            "!="
+        } else {
+            "="
+        };
         format!("When: {} {op} {}", w.key, w.value)
     }));
     lines.extend(question.choices.iter().map(|c| match &c.description {

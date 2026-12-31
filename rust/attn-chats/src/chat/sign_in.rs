@@ -1,29 +1,12 @@
 use attn_harness::Error;
 use attn_harness::harness::SignInAnswer;
-use attn_protocol::{ChatProviderStatus, ChatSignIn};
+use attn_protocol::{ChatProviderStatus, ChatSignIn, ChatSignInPhase};
 use attn_rt::random;
 
 use super::Harness;
 
 const SIGN_IN_FLOW: &str = "sign-in/";
 const SIGN_OUT_FLOW: &str = "sign-out/";
-
-/// The values of a provider's status and of a sign-in's phase on the wire.
-pub mod status {
-    pub const NOT_INSTALLED: &str = "not_installed";
-    pub const READY: &str = "ready";
-    pub const SIGNED_OUT: &str = "signed_out";
-    pub const UNAVAILABLE: &str = "unavailable";
-    pub const UNCONFIRMED: &str = "unconfirmed";
-}
-
-mod phase {
-    pub const CANCELLED: &str = "cancelled";
-    pub const FAILED: &str = "failed";
-    pub const SIGNED_OUT: &str = "signed_out";
-    pub const SUCCEEDED: &str = "succeeded";
-    pub const WAITING: &str = "waiting";
-}
 
 /// The name of this machine, as a message to the person names it.
 pub fn machine_name() -> String {
@@ -55,7 +38,7 @@ impl Harness {
         ChatSignIn {
             provider: self.def().provider_id().into(),
             flow: format!("{kind}{}", random::hex(8)),
-            phase: phase::WAITING.into(),
+            phase: ChatSignInPhase::Waiting,
             command: Some(command),
             ..ChatSignIn::default()
         }
@@ -72,17 +55,17 @@ impl Harness {
         let name = &self.def().harness.display_name;
         let signing_out = flow.starts_with(SIGN_OUT_FLOW);
         let what = if signing_out { "sign-out" } else { "sign-in" };
-        let ended = |phase: &str, message: Option<String>| {
+        let ended = |phase: ChatSignInPhase, message: Option<String>| {
             Ok(ChatSignIn {
                 provider: self.def().provider_id().into(),
                 flow: flow.into(),
-                phase: phase.into(),
+                phase,
                 message,
                 ..ChatSignIn::default()
             })
         };
         if answer.cancel {
-            return ended(phase::CANCELLED, None);
+            return ended(ChatSignInPhase::Cancelled, None);
         }
         match answer.exited {
             None => {
@@ -91,29 +74,29 @@ impl Harness {
             }
             Some(false) => {
                 let why = format!("{name}'s {what} ended with an error");
-                return ended(phase::FAILED, Some(why));
+                return ended(ChatSignInPhase::Failed, Some(why));
             }
             Some(true) => {}
         }
         let now = account.await?;
         if signing_out {
-            return match now.status == status::READY {
+            return match now.status == ChatProviderStatus::Ready {
                 true => ended(
-                    phase::FAILED,
+                    ChatSignInPhase::Failed,
                     Some(format!("{name} still says you are signed in")),
                 ),
-                false => ended(phase::SIGNED_OUT, None),
+                false => ended(ChatSignInPhase::SignedOut, None),
             };
         }
-        if now.status == status::SIGNED_OUT {
+        if now.status == ChatProviderStatus::SignedOut {
             let why = format!("{name} still asks you to sign in");
-            return ended(phase::FAILED, Some(why));
+            return ended(ChatSignInPhase::Failed, Some(why));
         }
         for chat in self.chats().lock().await.values() {
             chat.clear_start_refusal();
         }
         ended(
-            phase::SUCCEEDED,
+            ChatSignInPhase::Succeeded,
             Some(now.label).filter(|label| !label.is_empty()),
         )
     }

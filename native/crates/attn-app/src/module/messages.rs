@@ -135,7 +135,7 @@ fn submit(state: &mut State, message: Message, sent: Option<Sent>, outcome: Outc
         profile_id: Some(message.profile),
         capture_id: capture,
         mailbox: QuickCaptureMailbox {
-            kind: "session".into(),
+            kind: attn_protocol::QuickCaptureMailboxKind::Session,
             session_id: Some(message.agent),
             member_id: None,
         },

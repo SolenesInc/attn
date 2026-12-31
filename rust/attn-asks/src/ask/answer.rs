@@ -335,10 +335,10 @@ impl Shown {
         }
         let mut picked = answer.picked.iter();
         let hit = picked.any(|label| equal_fold(label, &condition.value));
-        match condition.op.as_str() {
-            "eq" => hit,
-            "neq" => !hit,
-            _ => false,
+        match condition.op {
+            attn_protocol::AskWhenOp::Eq => hit,
+            attn_protocol::AskWhenOp::Neq => !hit,
+            attn_protocol::AskWhenOp::Unrecognized(_) => false,
         }
     }
 }
@@ -560,14 +560,19 @@ fn run_lines(commands: &[AskCommand]) -> String {
 
 fn run_outcome(run: &AskCommandRun) -> String {
     let why = run.why.as_deref().unwrap_or_default();
-    match run.state.as_str() {
-        "ended" => {
+    match run.state {
+        attn_protocol::AskCommandRunState::Ended => {
             let took = run_duration(run.duration_ms.unwrap_or_default());
             format!("{} after {took}.", run_status(run.exit_code))
         }
-        "refused" => format!("refused, so nothing ran: {why}"),
-        "running" => "still running when they answered; attn closes its shell.".into(),
-        _ => format!("attn did not see it end: {why}"),
+        attn_protocol::AskCommandRunState::Refused => format!("refused, so nothing ran: {why}"),
+        attn_protocol::AskCommandRunState::Running => {
+            "still running when they answered; attn closes its shell.".into()
+        }
+        attn_protocol::AskCommandRunState::NotEnded
+        | attn_protocol::AskCommandRunState::Unrecognized(_) => {
+            format!("attn did not see it end: {why}")
+        }
     }
 }
 

@@ -398,7 +398,7 @@ fn turn_to(panel: &mut Panel, profile: &str) {
     let _ = panel.draft.empty();
     panel.draft.keeping = Keeping::of(profile);
     let root = draft_local::root(&panel.data_dir);
-    if let Some(place) = Place::of(&root, (profile, Draft::KIND, profile)) {
+    if let Some(place) = Place::of(&root, (profile, Draft::KIND.as_str(), profile)) {
         earlier::bring_over(&panel.data_dir, profile, &place);
         if let Some(copy) = place.read() {
             Draft::restore(panel, profile, &place, copy);
@@ -467,7 +467,7 @@ fn submit(panel: &mut Panel, tx: &mut Tx) {
     let message = QuickCaptureSendMessage {
         capture_id: draft.id.clone(),
         mailbox: QuickCaptureMailbox {
-            kind: "crew_member".into(),
+            kind: attn_protocol::QuickCaptureMailboxKind::CrewMember,
             member_id: Some(panel.mailbox()),
             session_id: None,
         },

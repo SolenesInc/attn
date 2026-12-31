@@ -2,7 +2,9 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use attn_foundation::protocol::parse_duration;
-use attn_protocol::{AskChoice, AskDefault, AskNumberSpec, AskQuestion, AskQuestionKind, AskWhen};
+use attn_protocol::{
+    AskChoice, AskDefault, AskNumberSpec, AskQuestion, AskQuestionKind, AskWhen, AskWhenOp,
+};
 use attn_rt::gojson::{positional, scientific};
 use attn_rt::golang::quote;
 use attn_rt::golang::text::equal_fold;
@@ -10,9 +12,6 @@ use attn_rt::golang::text::equal_fold;
 use super::{Block, Fence, LineError, is_directive, stray_directive};
 
 pub const MAX_CHOICES: usize = 20;
-
-const EQ: &str = "eq";
-const NEQ: &str = "neq";
 
 /// The kind, whether it takes whole numbers only, and the key.
 pub fn parse_question_opener(opener: &str) -> Option<(AskQuestionKind, bool, &str)> {
@@ -456,9 +455,9 @@ fn parse_when_syntax(rest: &str) -> Result<AskWhen, String> {
         ));
     }
     let (op, value) = if let Some(value) = tail.strip_prefix("!=") {
-        (NEQ, value)
+        (AskWhenOp::Neq, value)
     } else if let Some(value) = tail.strip_prefix('=') {
-        (EQ, value)
+        (AskWhenOp::Eq, value)
     } else {
         return Err(WHEN_READS.to_owned());
     };
@@ -470,14 +469,14 @@ fn parse_when_syntax(rest: &str) -> Result<AskWhen, String> {
     }
     let value = value.trim();
     if value.is_empty() {
-        let symbol = when_op_symbol(op);
+        let symbol = when_op_symbol(&op);
         return Err(format!(
             r#"When: needs a choice value after "{symbol}", such as "When: {key} {symbol} <choice>""#
         ));
     }
     Ok(AskWhen {
         key: key.to_owned(),
-        op: op.to_owned(),
+        op,
         value: value.to_owned(),
     })
 }
@@ -544,7 +543,7 @@ fn validate_when_target(
                 shown(old)
             ));
         }
-        let both_equal = old.op == EQ && when.op == EQ;
+        let both_equal = old.op == AskWhenOp::Eq && when.op == AskWhenOp::Eq;
         if target.kind == AskQuestionKind::One && both_equal && old.value != when.value {
             return Err(format!(
                 "When: {} contradicts When: {} on line {line} because {key} only allows one choice",
@@ -560,8 +559,8 @@ fn shown(when: &AskWhen) -> String {
     format!("{} {} {}", when.key, when_op_symbol(&when.op), when.value)
 }
 
-fn when_op_symbol(op: &str) -> &'static str {
-    if op == NEQ { "!=" } else { "=" }
+fn when_op_symbol(op: &AskWhenOp) -> &'static str {
+    if *op == AskWhenOp::Neq { "!=" } else { "=" }
 }
 
 fn parse_default(question: &AskQuestion, line: &str) -> Result<(AskDefault, Duration), String> {

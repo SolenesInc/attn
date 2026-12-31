@@ -1406,16 +1406,19 @@ fn on_agent(
                         ..SessionPushBellClearMessage::new()
                     },
                 ),
-                Some(level @ ("all" | "attention" | "none")) => at_home(
-                    request_id.clone(),
-                    SessionPushBellSetMessage {
-                        session_id: id,
-                        level: level.to_owned(),
-                        until,
-                        request_id,
-                        ..SessionPushBellSetMessage::new()
-                    },
-                ),
+                Some(level) if attn_protocol::PhonePushLevel::parse_known(level).is_some() => {
+                    let level = attn_protocol::PhonePushLevel::parse_known(level).unwrap();
+                    at_home(
+                        request_id.clone(),
+                        SessionPushBellSetMessage {
+                            session_id: id,
+                            level,
+                            until,
+                            request_id,
+                            ..SessionPushBellSetMessage::new()
+                        },
+                    )
+                }
                 _ => Err("level is all, attention, none or default".into()),
             }
         }

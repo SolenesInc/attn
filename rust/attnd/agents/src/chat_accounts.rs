@@ -21,8 +21,6 @@ use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 use attnd_state::daemon::websocket::WsClient;
 
-const INSTALLED: &str = "succeeded";
-
 pub fn register(f: &mut Features) {
     f.catalog_legacy("connections", Daemon::run_connections);
     let accounts = "chat provider accounts are machine-wide";
@@ -182,7 +180,7 @@ impl Daemon {
                         ..row(&agent.name, &connection.state)
                     }));
                 } else {
-                    connections.push(row(&agent.name, &provider.status));
+                    connections.push(row(&agent.name, provider.status.as_str()));
                 }
             }
         }
@@ -239,7 +237,7 @@ impl Daemon {
         let accounts = self.chat_accounts(&m.agent)?;
         let cancel = m.cancel.unwrap_or_default();
         let result = accounts.get().install(&ctx, cancel).await?;
-        if result.install.phase == INSTALLED {
+        if result.install.phase == attn_protocol::ChatInstallPhase::Succeeded {
             self.project_harness_catalog().await;
         }
         Ok(result)

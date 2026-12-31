@@ -7,18 +7,12 @@ use attn_harness::Error;
 use attn_harness::harness::{Host, Kind, own_program, own_programs};
 use attn_machine::run::combined_output_of;
 use attn_network::download;
-use attn_protocol::{ChatInstall, ChatInstallResult, ChatProvider};
+use attn_protocol::{ChatInstall, ChatInstallPhase, ChatInstallResult, ChatProvider};
 use attn_rt::golang::filepath::{join, mkdir_all, split_list};
 use attn_rt::{BoxFuture, CancelCtx, CtxError, files, process};
 use tokio::sync::{Mutex, watch};
 
 use super::{exists, remove_folder};
-
-mod phase {
-    pub const CANCELLED: &str = "cancelled";
-    pub const FAILED: &str = "failed";
-    pub const SUCCEEDED: &str = "succeeded";
-}
 
 /// The newest download of a program. It is looked up again when the caller asks for that.
 pub type Newest = Arc<dyn Fn(CancelCtx, bool) -> BoxFuture<Result<Download, Error>> + Send + Sync>;
@@ -85,9 +79,9 @@ impl Program {
             return Ok(false);
         }
         let ended = self.installed(ctx, false).await?;
-        match &ended.phase[..] {
-            phase::FAILED => Err(ended.message.unwrap_or_default().into()),
-            phase => Ok(phase == phase::SUCCEEDED),
+        match ended.phase {
+            ChatInstallPhase::Failed => Err(ended.message.unwrap_or_default().into()),
+            phase => Ok(phase == ChatInstallPhase::Succeeded),
         }
     }
 
@@ -210,14 +204,14 @@ impl Program {
     async fn run_install(&self, run: &Install) {
         let mut ended = ChatInstall {
             provider: self.0.def.provider_id().into(),
-            phase: phase::SUCCEEDED.into(),
+            phase: ChatInstallPhase::Succeeded,
             ..ChatInstall::default()
         };
         if let Err(err) = self.download(&run.ctx).await {
             if run.ctx.err() == Some(CtxError::Canceled) {
-                ended.phase = phase::CANCELLED.into();
+                ended.phase = ChatInstallPhase::Cancelled;
             } else {
-                ended.phase = phase::FAILED.into();
+                ended.phase = ChatInstallPhase::Failed;
                 ended.message = Some(err.to_string());
                 let id = self.0.def.id();
                 self.0.host.logf(&format!("{id}: download: {err}"));

@@ -211,7 +211,7 @@ impl Daemon {
             tokens_in: cost.map(|cost| cost.tokens_in),
             tokens_out: cost.map(|cost| cost.tokens_out),
             usd: cost.and_then(|cost| cost.usd),
-            usd_source: cost.map(|cost| &*cost.source).unwrap_or_default(),
+            usd_source: cost.map(|cost| cost.source.as_str()).unwrap_or_default(),
         };
         let appended = self
             .append_analytics_at(Stream::RUN, "attention_verdict", session, at, &props)

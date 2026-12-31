@@ -96,7 +96,7 @@ fn block_reference(
         read_block_words(language, &words[1..])?;
     }
     Ok(Some(AskReference {
-        kind: "command".into(),
+        kind: attn_protocol::AskReferenceKind::Command,
         text: words[0].into(),
         host: Some(named.machine.id),
         path: clean_path(&named.rest),
@@ -156,7 +156,7 @@ fn file_reference(
         path = join(&[place.base_dir, &path]);
     }
     Ok(Some(AskReference {
-        kind: "file".into(),
+        kind: attn_protocol::AskReferenceKind::File,
         text: written.into(),
         host: Some(host),
         path: clean_path(&path),

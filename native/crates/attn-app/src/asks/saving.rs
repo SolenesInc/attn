@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use attn_client::Facts;
-use attn_protocol::{AskAnswer, AskDraft, AttachmentOwner};
+use attn_protocol::{AskAnswer, AskDraft, AttachmentOwner, DraftKind};
 use attn_ui::system::LongText;
 use rune::{TextEdit, Tx};
 use serde_json::Value;
@@ -56,7 +56,7 @@ pub(crate) fn follow_drafts(state: &mut State) {
     let (facts, shared) = (state.facts.clone(), state.shared.clone());
     let drafts = &mut state.window.asks.drafts;
     for ask in facts.asks.iter().filter(|ask| ask.reply.is_none()) {
-        let stored = facts.drafts.get(Draft::KIND, &ask.id);
+        let stored = facts.drafts.get(&Draft::KIND, &ask.id);
         if stored.is_some_and(|stored| stored.ask.is_some()) {
             drafts.entry(ask.id.clone()).or_default();
         }
@@ -69,7 +69,7 @@ pub(crate) fn follow_drafts(state: &mut State) {
         if !profile.is_empty() && *profile != facts.drafts.profile {
             return draft.holds_unsaved();
         }
-        (draft.keeping).owner_gone(shared.draft_copies(), Draft::KIND, id);
+        (draft.keeping).owner_gone(shared.draft_copies(), &Draft::KIND, id);
         false
     });
 }
@@ -89,7 +89,7 @@ pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         changed |= followed.changed;
         due.push((id.clone(), followed.due));
         if followed.reached {
-            let held = facts.drafts.get(Draft::KIND, id);
+            let held = facts.drafts.get(&Draft::KIND, id);
             let files = held.and_then(|stored| stored.files.as_deref());
             moved.push((id.clone(), follow_files(draft, files.unwrap_or_default())));
         }
@@ -103,7 +103,7 @@ pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
 }
 
 impl Kept for Draft {
-    const KIND: &'static str = "ask";
+    const KIND: DraftKind = DraftKind::Ask;
 
     type Keeper = State;
 

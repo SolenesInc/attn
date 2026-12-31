@@ -38,7 +38,7 @@ fn script(status: &str) -> ChatProvider {
         id: "script".into(),
         name: "Script".into(),
         kind: "script".into(),
-        status: status.into(),
+        status: attn_protocol::ChatProviderStatus::from_wire(status),
         sign_in: vec!["terminal".into()],
         ..ChatProvider::default()
     }
@@ -72,7 +72,7 @@ pub(super) fn sign_in(phase: &str, message_words: Option<&str>) -> Value {
         sign_in: Some(ChatSignIn {
             provider: "script".into(),
             flow: "flow-1".into(),
-            phase: phase.into(),
+            phase: attn_protocol::ChatSignInPhase::from_wire(phase),
             command: (phase == "waiting")
                 .then(|| vec!["claude".into(), "auth".into(), "login".into()]),
             env: (phase == "waiting").then(|| {
@@ -750,7 +750,7 @@ fn installed(phase: &str, status: &str, why: Option<&str>) -> Value {
         agent: "opencode".into(),
         install: Some(ChatInstall {
             provider: "script".into(),
-            phase: phase.into(),
+            phase: attn_protocol::ChatInstallPhase::from_wire(phase),
             message: why.map(str::to_owned),
         }),
         provider: Some(if status == "not_installed" {
@@ -1002,7 +1002,7 @@ fn signed_in_answer() -> Value {
         sign_in: Some(ChatSignIn {
             provider: "script".into(),
             flow: "flow-1".into(),
-            phase: "succeeded".into(),
+            phase: attn_protocol::ChatSignInPhase::Succeeded,
             message: Some("me@example.com".into()),
             ..ChatSignIn::default()
         }),
@@ -1144,7 +1144,7 @@ fn pi_signed_out() -> World {
             sign_in: Some(ChatSignIn {
                 provider: "pi".into(),
                 flow: "flow-1".into(),
-                phase: phase.into(),
+                phase: attn_protocol::ChatSignInPhase::from_wire(phase),
                 command: (phase == "waiting").then(|| vec!["pi".into(), "login".into()]),
                 message: (phase == "succeeded").then(|| "me@example.com".into()),
                 ..ChatSignIn::default()
@@ -1336,7 +1336,7 @@ fn a_finished_download_asks_again_for_the_models_its_missing_program_could_not_l
         agent: "pi".into(),
         install: Some(ChatInstall {
             provider: "pi".into(),
-            phase: "succeeded".into(),
+            phase: attn_protocol::ChatInstallPhase::Succeeded,
             message: None,
         }),
         provider: Some(account_of("pi", "Pi", "ready")),

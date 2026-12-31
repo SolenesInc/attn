@@ -9,14 +9,12 @@ pub struct Cost {
     pub source: ModelCallUsdSource,
 }
 
-const UNPRICED: &str = "unpriced";
-
-fn weakness(source: &str) -> usize {
-    let sources = ["reported", "priced", UNPRICED];
-    sources
-        .iter()
-        .position(|known| *known == source)
-        .unwrap_or(0)
+fn weakness(source: &ModelCallUsdSource) -> usize {
+    match source {
+        ModelCallUsdSource::Reported | ModelCallUsdSource::Unrecognized(_) => 0,
+        ModelCallUsdSource::Priced => 1,
+        ModelCallUsdSource::Unpriced => 2,
+    }
 }
 
 pub fn cost_of(call: &ModelCall) -> Cost {
@@ -48,7 +46,7 @@ impl Cost {
         Cost {
             tokens_in: self.tokens_in.wrapping_add(other.tokens_in),
             tokens_out: self.tokens_out.wrapping_add(other.tokens_out),
-            usd: (source != UNPRICED).then_some(usd),
+            usd: (*source != ModelCallUsdSource::Unpriced).then_some(usd),
             source: source.clone(),
         }
     }

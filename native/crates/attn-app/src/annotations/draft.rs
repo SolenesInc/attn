@@ -507,7 +507,7 @@ fn sent(
     };
     let delivered = outcome.is_none();
     if delivered {
-        let stored = (state.facts.drafts).get(Written::KIND, session).cloned();
+        let stored = (state.facts.drafts).get(&Written::KIND, session).cloned();
         let written = state.terminals.written_or_parted(session);
         take_daemons(written, stored.as_deref());
         written.spend(sending, note);

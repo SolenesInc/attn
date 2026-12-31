@@ -54,7 +54,7 @@ fn account(agent: &str, status: &str, signed_in_as: Option<&str>) -> ChatProvide
         id: agent.into(),
         name,
         kind: agent.into(),
-        status: status.into(),
+        status: attn_protocol::ChatProviderStatus::from_wire(status),
         account: signed_in_as.map(str::to_owned),
         sign_in: vec!["terminal".into()],
         can_sign_out: (status == "ready").then_some(true),
@@ -559,7 +559,7 @@ fn acting(accounts: &Accounts) -> (Daemon, super::Settings) {
             agent: agent.clone(),
             install: Some(ChatInstall {
                 provider: agent,
-                phase: "succeeded".into(),
+                phase: attn_protocol::ChatInstallPhase::Succeeded,
                 ..ChatInstall::default()
             }),
             provider: Some(now),
@@ -572,7 +572,7 @@ fn acting(accounts: &Accounts) -> (Daemon, super::Settings) {
             sign_in: Some(ChatSignIn {
                 provider: r["agent"].as_str().unwrap().into(),
                 flow: "flow-1".into(),
-                phase: "waiting".into(),
+                phase: attn_protocol::ChatSignInPhase::Waiting,
                 command: Some(vec!["login".into()]),
                 ..ChatSignIn::default()
             }),
@@ -594,7 +594,7 @@ fn acting(accounts: &Accounts) -> (Daemon, super::Settings) {
             sign_in: Some(ChatSignIn {
                 provider: agent,
                 flow: "flow-1".into(),
-                phase: "succeeded".into(),
+                phase: attn_protocol::ChatSignInPhase::Succeeded,
                 message: Some("me@example.com".into()),
                 ..ChatSignIn::default()
             }),
@@ -928,7 +928,7 @@ fn waiting(agent: &str, command: &str) -> Value {
         sign_in: Some(ChatSignIn {
             provider: agent.into(),
             flow: "flow-1".into(),
-            phase: "waiting".into(),
+            phase: attn_protocol::ChatSignInPhase::Waiting,
             command: Some(vec![command.into()]),
             ..ChatSignIn::default()
         }),
@@ -999,7 +999,7 @@ fn sign_out_in_terminal() -> Value {
         sign_out: Some(ChatSignIn {
             provider: "claude".into(),
             flow: "sign-out-1".into(),
-            phase: "waiting".into(),
+            phase: attn_protocol::ChatSignInPhase::Waiting,
             command: Some(vec!["claude-logout".into()]),
             ..ChatSignIn::default()
         }),
@@ -1013,7 +1013,7 @@ fn sign_out_ended(phase: &str, why: Option<&str>) -> Value {
         sign_in: Some(ChatSignIn {
             provider: "claude".into(),
             flow: "sign-out-1".into(),
-            phase: phase.into(),
+            phase: attn_protocol::ChatSignInPhase::from_wire(phase),
             message: why.map(str::to_owned),
             ..ChatSignIn::default()
         }),
@@ -1657,7 +1657,7 @@ fn settings_sign_in_places_terminal_full_width_below_header_shortens_command_and
                 sign_in: Some(ChatSignIn {
                     provider: "codex".into(),
                     flow: "flow-1".into(),
-                    phase: "waiting".into(),
+                    phase: attn_protocol::ChatSignInPhase::Waiting,
                     command: Some(vec![
                         "/home/victor/.local/share/mise/shims/agy".into(),
                         "acp".into(),
@@ -2017,7 +2017,7 @@ fn cancelling_starting_sign_in_and_retrying_ignores_stale_reply_in_either_order(
             sign_in: Some(ChatSignIn {
                 provider: "codex".into(),
                 flow: flow.into(),
-                phase: "waiting".into(),
+                phase: attn_protocol::ChatSignInPhase::Waiting,
                 command: Some(vec![command.into()]),
                 ..ChatSignIn::default()
             }),

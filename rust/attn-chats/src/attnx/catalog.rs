@@ -207,20 +207,18 @@ impl Attnx {
                 id,
                 name: offer.name,
                 effort_support: if offer.efforts.is_empty() {
-                    "unsupported"
+                    attn_protocol::ModelCapabilitySupport::Unsupported
                 } else {
-                    "supported"
-                }
-                .into(),
+                    attn_protocol::ModelCapabilitySupport::Supported
+                },
                 effort_levels: offer.efforts,
                 access: if detail.is_empty() {
-                    "supported"
+                    attn_protocol::ModelCapabilitySupport::Supported
                 } else {
-                    "unsupported"
-                }
-                .into(),
+                    attn_protocol::ModelCapabilitySupport::Unsupported
+                },
                 detail,
-                one_shot: "unsupported".into(),
+                one_shot: attn_protocol::ModelCapabilitySupport::Unsupported,
                 price: offer.price,
                 more: Some(offer.more),
                 context_window: Some(offer.window).filter(|n| *n > 0),

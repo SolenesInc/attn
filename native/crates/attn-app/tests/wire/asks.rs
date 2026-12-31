@@ -2096,7 +2096,7 @@ fn file_links_in_an_ask_open_in_tabs_of_its_panel_read_from_the_machine_each_nam
     asked.base_dir = "/far/shop".into();
     asked.host = Some("host-1".into());
     let placed = |text: &str, host: Option<&str>, path: String| AskReference {
-        kind: "file".into(),
+        kind: attn_protocol::AskReferenceKind::File,
         text: text.into(),
         host: host.map(str::to_owned),
         path,
@@ -3332,7 +3332,7 @@ fn the_rail_groups_by_current_holder_across_handover_crew_waiting_and_stranded_a
 fn when_cond(key: &str, op: &str, value: &str) -> AskWhen {
     AskWhen {
         key: key.into(),
-        op: op.into(),
+        op: attn_protocol::AskWhenOp::from_wire(op),
         value: value.into(),
     }
 }

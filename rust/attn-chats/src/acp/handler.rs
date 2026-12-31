@@ -896,7 +896,7 @@ impl<'a> Fx<'a> {
     fn mode_after_refusal(&self) -> &'static str {
         let def = self.h.chat.harness().def();
         if self.st.head.mode_pick.open && !self.st.head.mode_pick.before.is_empty() {
-            def.permission_mode(&self.st.head.mode_pick.before)
+            def.permission_mode(self.st.head.mode_pick.before.as_str())
         } else {
             self.st.permission_mode()
         }
@@ -1595,7 +1595,7 @@ impl<'a> Fx<'a> {
             let hint = command.input.as_ref().map_or("", |input| input.hint.trim());
             (!name.is_empty()).then(|| SlashCommand {
                 name: name.into(),
-                kind: def.command_kind(name).into(),
+                kind: attn_protocol::ChatSlashCommandKind::from_wire(def.command_kind(name)),
                 description: command.description.trim().into(),
                 hint: hint.into(),
             })

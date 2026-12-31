@@ -20,7 +20,7 @@ fn to(session: &str, words: &str, module: Option<&str>) -> QuickCaptureSendMessa
         request_id: Some(Uuid::new_v4().to_string()),
         capture_id: Uuid::new_v4().to_string(),
         mailbox: QuickCaptureMailbox {
-            kind: "session".into(),
+            kind: attn_protocol::QuickCaptureMailboxKind::Session,
             session_id: Some(session.into()),
             member_id: None,
         },

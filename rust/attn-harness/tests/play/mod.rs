@@ -336,8 +336,11 @@ fn screen(chat: &Chat) -> Source {
         })),
         permission: Some(Arc::new(|id, picked| {
             (id == "claude").then(|| ChatPermission {
-                mode: picked.into(),
-                modes: vec!["accept_edits".into(), "auto".into()],
+                mode: attn_protocol::ChatPermissionMode::from_wire(picked),
+                modes: vec![
+                    attn_protocol::ChatPermissionMode::AcceptEdits,
+                    attn_protocol::ChatPermissionMode::Auto,
+                ],
             })
         })),
         builtin_commands: None,

@@ -38,7 +38,7 @@ fn say_and_await_the_end(app: &App, chat: &str, words: &str) {
     app.say_to_chat(chat, words);
     let mut screen = app.watch_chat(chat);
     screen.await_row(|row| row["text"] == format!("done: {words}"));
-    screen.await_state(|state| state.status == "idle");
+    screen.await_state(|state| state.status == attn_protocol::ChatStatus::Idle);
 }
 
 fn is_of_model(row: &Value) -> bool {
@@ -140,7 +140,7 @@ fn a_chat_keeps_its_model_when_a_new_agent_names_its_own_before_it_has_opened_a_
     app.say_to_chat(&chat, &format!("forget {}", default.id));
     let mut screen = app.watch_chat(&chat);
     screen.await_row(|row| is_said(row, "forgotten"));
-    screen.await_state(|state| state.status == "idle");
+    screen.await_state(|state| state.status == attn_protocol::ChatStatus::Idle);
 
     app.reload(&chat);
     app.say_to_chat(&chat, "model");

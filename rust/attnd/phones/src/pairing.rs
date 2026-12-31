@@ -297,7 +297,7 @@ fn push_bell_facts(session: &str, on_every_phone: bool) -> Vec<Event> {
 
 fn wire_session_push_bell(bell: PhonePushBell) -> SessionPushBell {
     SessionPushBell {
-        level: bell.level,
+        level: attn_protocol::PhonePushLevel::from_wire(bell.level),
         until: bell.until.map(rfc3339_nano),
     }
 }
@@ -486,7 +486,7 @@ impl Daemon {
         let why_unlinked = link.as_ref().err().cloned().unwrap_or_default();
         let mut shown = PhonesUpdatedMessage {
             link: PhoneLink {
-                state: "off".into(),
+                state: attn_protocol::PhoneLinkState::Off,
                 cloud_url: cloud_url(),
                 error: Some(why_unlinked).filter(|why| !why.is_empty()),
                 ..PhoneLink::default()
@@ -496,7 +496,7 @@ impl Daemon {
         let (mut connected, mut old_phone_apps) = (BTreeSet::new(), BTreeSet::new());
         if let Ok(link) = link {
             let status = link.status();
-            shown.link.state = status.state.as_str().into();
+            shown.link.state = attn_protocol::PhoneLinkState::from_wire(status.state.as_str());
             if !status.error.is_empty() {
                 shown.link.error = Some(status.error);
             }
@@ -530,7 +530,9 @@ impl Daemon {
                 last_seen_at: at(pairing.last_seen_at),
                 connected: connected.contains(&phone),
                 old_phone_app: old_phone_apps.contains(&phone).then_some(true),
-                push_default: Some(pairing.push_default),
+                push_default: Some(attn_protocol::PhonePushLevel::from_wire(
+                    pairing.push_default,
+                )),
                 push_paused: pairing.push_paused.then_some(true),
                 push_paused_until: paused_until.map(rfc3339_nano),
             }
@@ -653,7 +655,7 @@ impl Daemon {
     ) {
         let set = async {
             let change = PushPrefsChange {
-                default_level: m.default_level,
+                default_level: m.default_level.map(|level| level.as_str().to_owned()),
                 paused: m.paused,
                 paused_until: parse_optional_time(m.paused_until.as_deref(), "paused_until")?,
             };
@@ -712,7 +714,7 @@ impl Daemon {
         let set = async {
             let bell = PhonePushBell {
                 session_id: m.session_id.trim().into(),
-                level: m.level,
+                level: m.level.as_str().to_owned(),
                 until: parse_optional_time(m.until.as_deref(), "until")?,
                 ..PhonePushBell::default()
             };

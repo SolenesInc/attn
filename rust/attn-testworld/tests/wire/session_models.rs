@@ -348,7 +348,7 @@ fn a_bots_routines_start_after_its_chat_moves_to_a_harness_without_efforts() {
                     .is_some_and(|text| text.contains(words))
         });
         screen
-            .await_state(|s| s.status == "idle")
+            .await_state(|s| s.status == attn_protocol::ChatStatus::Idle)
             .model
             .expect("settled chat model")
     };

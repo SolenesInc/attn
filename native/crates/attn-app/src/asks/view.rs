@@ -816,8 +816,8 @@ impl Bar {
 }
 
 fn run_line(run: &attn_protocol::AskCommandRun) -> String {
-    let outcome = match run.state.as_str() {
-        "ended" => format!(
+    let outcome = match run.state {
+        attn_protocol::AskCommandRunState::Ended => format!(
             "{} after {}",
             run.exit_code.map_or_else(
                 || "no exit status".to_owned(),
@@ -825,9 +825,12 @@ fn run_line(run: &attn_protocol::AskCommandRun) -> String {
             ),
             run_duration(run.duration_ms.unwrap_or_default())
         ),
-        "refused" => "refused, nothing ran".to_owned(),
-        "running" => "running".to_owned(),
-        _ => "attn did not see it end".to_owned(),
+        attn_protocol::AskCommandRunState::Refused => "refused, nothing ran".to_owned(),
+        attn_protocol::AskCommandRunState::Running => "running".to_owned(),
+        attn_protocol::AskCommandRunState::NotEnded
+        | attn_protocol::AskCommandRunState::Unrecognized(_) => {
+            "attn did not see it end".to_owned()
+        }
     };
     format!("Run {} on {}: {outcome}", run.run, run.machine)
 }
@@ -894,7 +897,7 @@ fn placed_files(machines: &crate::machine::Machines, ask: &Ask) -> Vec<links::Pl
     ask.references
         .iter()
         .flatten()
-        .filter(|r| r.kind == "file")
+        .filter(|r| r.kind == attn_protocol::AskReferenceKind::File)
         .map(|r| links::Placed {
             href: r.text.clone(),
             path: r.path.clone(),
