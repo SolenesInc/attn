@@ -54,6 +54,7 @@ const countdown = (resetsAt: number): Stream.Stream<number> =>
 export const Week = Native.component({
   name: 'Week',
   props: Schema.Struct({
+    besideContext: Schema.Boolean,
     percent: Schema.Finite,
     resetsAt: Schema.Finite,
     muted: Schema.String,
@@ -71,7 +72,7 @@ export const Week = Native.component({
     ),
   ],
   view: (h, { now }) => {
-    const { percent, resetsAt, muted, low, nearlyUsed } = h.props
+    const { besideContext, percent, resetsAt, muted, low, nearlyUsed } = h.props
     if (now === null || now >= resetsAt) return h.view
     const left = timeLeft(resetsAt - now)
     const ink = percent >= weekNearlyUsed ? nearlyUsed : percent >= weekRunsLow ? low : muted
@@ -81,7 +82,11 @@ export const Week = Native.component({
       .prop('accessibilityLabel', `Weekly limit ${percent}% used, resets in ${left}`)
       .prop('numberOfLines', 1)
       .style({ ...small, flexShrink: 1, color: muted })
-      .children(h.text.style({ ...small, color: ink }).children(`7d ${percent}%`), ` · ${left}`)
+      .children(
+        besideContext ? '· ' : '',
+        h.text.style({ ...small, color: ink }).children(`7d ${percent}%`),
+        ` · ${left}`,
+      )
   },
 })
 

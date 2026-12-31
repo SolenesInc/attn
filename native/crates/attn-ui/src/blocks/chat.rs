@@ -1907,7 +1907,14 @@ pub fn chat_composer_card(
     let toolbar = door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
         .children(chips)
         .child(el_fill())
-        .children(meters)
+        .children(meters.into_iter().enumerate().flat_map(|(at, meter)| {
+            let dot = words("·", Type::Mono, t.text_tertiary)
+                .single_line()
+                .shrink_by(crate::system::FIRST_TO_SHRINK)
+                .min_w(0.0)
+                .truncate();
+            [(at > 0).then_some(dot), Some(meter)].into_iter().flatten()
+        }))
         .children(acts);
     let away = matches!(top, Some(ComposerTop::Away(_)));
     let edge = if away { t.focus } else { t.border };

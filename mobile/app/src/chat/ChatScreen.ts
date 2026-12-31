@@ -698,11 +698,12 @@ const Header = (
           week ? null : Meter(h, palette, state),
         ),
         week
-          ? h.view.style({ flexDirection: 'row', alignItems: 'center', gap: 10 }).children(
+          ? h.view.style({ flexDirection: 'row', alignItems: 'center', gap: 5 }).children(
               Meter(h, palette, state),
               Week(h, {
                 key: 'week',
                 props: {
+                  besideContext: Boolean(state?.context && state.contextWindow),
                   percent: week.percent,
                   resetsAt: week.resetsAt,
                   muted: palette.muted,
