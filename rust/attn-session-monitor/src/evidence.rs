@@ -175,21 +175,14 @@ impl Monitor {
     }
 
     pub async fn restart(self: &Arc<Self>, launch: Launch, fresh: Evidence) {
-        self.begin(launch).await;
-        self.update_evidence(
-            |_| false,
-            |e| {
-                let standing = e.conversation.standing_verdict.clone();
-                *e = fresh;
-                if e.conversation.standing_verdict.is_none() {
-                    e.conversation.standing_verdict = standing;
-                }
-            },
-        )
-        .await;
+        self.begin_with(launch, Some(fresh)).await;
     }
 
     pub async fn begin(self: &Arc<Self>, launch: Launch) {
+        self.begin_with(launch, None).await;
+    }
+
+    async fn begin_with(self: &Arc<Self>, launch: Launch, fresh: Option<Evidence>) {
         let view = {
             let mut locked = self.lock();
             let run_record = launch.record.run_record();
@@ -221,8 +214,21 @@ impl Monitor {
             if launch.cost.initialized {
                 locked.load_cost(launch.cost);
             }
-            locked.evidence.standing_verdict = record.standing_verdict;
-            locked.evidence.link_parked_at = None;
+            match fresh {
+                Some(mut fresh) => {
+                    if fresh.conversation.standing_verdict.is_none() {
+                        fresh.conversation.standing_verdict = record.standing_verdict;
+                    }
+                    *locked.watch.terminal.lock() = fresh.terminal.clone();
+                    locked.evidence = fresh.conversation.clone();
+                    let now = locked.wall();
+                    locked.record_unseen_run(&fresh, now);
+                }
+                None => {
+                    locked.evidence.standing_verdict = record.standing_verdict;
+                    locked.evidence.link_parked_at = None;
+                }
+            }
             locked.first_report_at = None;
             locked.reason.clear();
             locked.dwell = None;

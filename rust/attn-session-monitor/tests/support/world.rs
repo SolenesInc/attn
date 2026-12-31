@@ -59,6 +59,7 @@ pub struct World {
     pub paste: Mutex<Option<Arc<Gate>>>,
     pub enter: Mutex<Option<Arc<Gate>>>,
     pub live: Mutex<Option<Arc<Gate>>>,
+    pub after_view: Mutex<Option<Arc<Gate>>>,
     pub refuses_steers: Mutex<bool>,
     pub refuses_views: Mutex<bool>,
     pub refuses_saves: Mutex<bool>,
@@ -139,7 +140,11 @@ impl Home for TestHome {
             if applies {
                 self.0.shown.lock().push(view);
             }
-            (applies, None)
+            let after: After =
+                self.0.after_view.lock().take().map(|gate| {
+                    Box::pin(async move { gate.pass().await }) as BoxFuture<'static, ()>
+                });
+            (applies, after)
         })
     }
 

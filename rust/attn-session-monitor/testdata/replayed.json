@@ -24,7 +24,7 @@
     ],
     "overtime": "",
     "pending": "",
-    "prompt owed": false,
+    "prompt owed": true,
     "quiet": true,
     "reason": "",
     "request": "@0",
@@ -52,8 +52,7 @@
    },
    {
     "awaiting": true,
-    "judged": "@0",
-    "prompt owed": true
+    "judged": "@0"
    }
   ],
   "input": [
@@ -1365,7 +1364,7 @@
     ],
     "overtime": "",
     "pending": "",
-    "prompt owed": false,
+    "prompt owed": true,
     "quiet": true,
     "reason": "",
     "request": "@0",
@@ -1392,8 +1391,7 @@
     "user stop": false
    },
    {
-    "judged": "@0",
-    "prompt owed": true
+    "judged": "@0"
    },
    {
     "cost known": true
@@ -1747,7 +1745,7 @@
     ],
     "overtime": "",
     "pending": "",
-    "prompt owed": false,
+    "prompt owed": true,
     "quiet": true,
     "reason": "",
     "request": "@0",
@@ -1774,8 +1772,7 @@
     "user stop": false
    },
    {
-    "judged": "@0",
-    "prompt owed": true
+    "judged": "@0"
    },
    {
     "cost known": true
@@ -2032,7 +2029,7 @@
     ],
     "overtime": "",
     "pending": "",
-    "prompt owed": false,
+    "prompt owed": true,
     "quiet": true,
     "reason": "",
     "request": "@0",
@@ -2060,8 +2057,7 @@
    },
    {
     "awaiting": true,
-    "judged": "@0",
-    "prompt owed": true
+    "judged": "@0"
    },
    {
     "cost known": true
@@ -10754,7 +10750,7 @@
     ],
     "overtime": "",
     "pending": "",
-    "prompt owed": false,
+    "prompt owed": true,
     "quiet": true,
     "reason": "",
     "request": "@0",
@@ -10781,8 +10777,7 @@
     "user stop": false
    },
    {
-    "judged": "@0",
-    "prompt owed": true
+    "judged": "@0"
    },
    {
     "cost known": true
@@ -11078,7 +11073,7 @@
     ],
     "overtime": "",
     "pending": "",
-    "prompt owed": false,
+    "prompt owed": true,
     "quiet": true,
     "reason": "",
     "request": "@0",
@@ -11105,8 +11100,7 @@
     "user stop": false
    },
    {
-    "judged": "@0",
-    "prompt owed": true
+    "judged": "@0"
    },
    {
     "cost known": true
@@ -11405,7 +11399,7 @@
     ],
     "overtime": "",
     "pending": "",
-    "prompt owed": false,
+    "prompt owed": true,
     "quiet": true,
     "reason": "",
     "request": "@0",
@@ -11433,8 +11427,7 @@
    },
    {
     "awaiting": true,
-    "judged": "@0",
-    "prompt owed": true
+    "judged": "@0"
    },
    {
     "cost known": true
@@ -13291,7 +13284,7 @@
     ],
     "overtime": "",
     "pending": "",
-    "prompt owed": false,
+    "prompt owed": true,
     "quiet": true,
     "reason": "",
     "request": "@0",
@@ -13318,8 +13311,7 @@
     "user stop": false
    },
    {
-    "judged": "@0",
-    "prompt owed": true
+    "judged": "@0"
    },
    {
     "cost known": true
@@ -18384,7 +18376,7 @@
     ],
     "overtime": "",
     "pending": "",
-    "prompt owed": false,
+    "prompt owed": true,
     "quiet": true,
     "reason": "",
     "request": "@0",
@@ -18412,8 +18404,7 @@
    },
    {
     "awaiting": true,
-    "judged": "@0",
-    "prompt owed": true
+    "judged": "@0"
    },
    {
     "cost known": true
@@ -18501,7 +18492,7 @@
     ],
     "overtime": "",
     "pending": "",
-    "prompt owed": false,
+    "prompt owed": true,
     "quiet": true,
     "reason": "",
     "request": "@0",
@@ -18529,8 +18520,7 @@
    },
    {
     "awaiting": true,
-    "judged": "@0",
-    "prompt owed": true
+    "judged": "@0"
    },
    {
     "cost known": true
