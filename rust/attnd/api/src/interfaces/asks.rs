@@ -30,6 +30,7 @@ pub trait AsksInterface {
         profile: &str,
         client: Option<Answerer<'_>>,
     ) -> Result<(), AnswerError>;
+    async fn why_no_tender_reads(&self, id: &str, closing: &str) -> Option<String>;
     async fn dismiss_ask(self: &Arc<Self>, id: &str, profile: &str) -> Result<(), AnswerError>;
     async fn cleanup_closed_asks(&self, ids: &[String]);
     async fn announce_closed_asks(&self, ids: &[String]);

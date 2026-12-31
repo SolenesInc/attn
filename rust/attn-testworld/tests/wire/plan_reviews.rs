@@ -1,0 +1,94 @@
+//! The marks that the user puts on a plan on a phone, and the agent's answers to them.
+
+use attn_protocol::SeedPlantResult;
+use attn_testworld::{CLAUDE, Client, Phone, World};
+use serde_json::{Value, json};
+
+const PLAN: &str = "Members book boats on paper.\n\nThe list is copied on Mondays.\n";
+
+fn read(phone: &Phone, plan: &Value, request: &str) -> Value {
+    let get = json!({"cmd": "plan_get", "request_id": request, "plan": plan});
+    phone.request(&get, "plan_read", request)
+}
+
+fn send(phone: &Phone, plan: &Value, request: &str, review: &str, marks: &Value) -> Value {
+    let send = json!({
+        "cmd": "plan_review_send", "request_id": request, "id": review,
+        "plan": plan, "text": PLAN, "marks": marks,
+    });
+    phone.request(&send, "plan_review_send_result", request)
+}
+
+fn worker_with_plan(w: &World, cli: &Client) -> (String, String) {
+    let _: Value = cli.run("crew create", json!({"name": "Keel", "agent": CLAUDE}));
+    let started: Value = cli.run("crew start", json!({"member": "Keel"}));
+    let keel = started["session_id"].as_str().unwrap().to_owned();
+    w.launched(&keel).prompted();
+    let sent = cli.delegate(&keel, CLAUDE, "terminal", &w.path("club"), "Take the boats");
+    let planted = json!({"title": "Booking the club boats", "body": PLAN});
+    let planted: SeedPlantResult = cli.run("seed plant", planted);
+    let tend = json!({"seed": planted.id});
+    let _: Value = cli.run_as(&sent.session_id, "seed tend", tend);
+    (sent.session_id, planted.id)
+}
+
+#[test]
+fn marks_reach_the_tender_once_and_its_answers_reach_the_phone() {
+    let mut w = World::with_cloud(&[CLAUDE]);
+    let (app, cli) = (w.app(), w.client());
+    let (worker, seed) = worker_with_plan(&w, &cli);
+    let run = w.launched(&worker);
+    run.prompted();
+    run.reply("Ready.");
+    let phone = w.phone(&app);
+    let plan = json!({"seed_id": seed});
+
+    let before = read(&phone, &plan, "r1");
+    assert_eq!(before["error"], Value::Null, "{before}");
+    assert_eq!(before["text"].as_str().unwrap().trim(), PLAN.trim());
+    assert_eq!(before["review"], Value::Null);
+
+    let marks = json!([
+        {"id": "m1", "kind": "change", "quote": "Members book boats on paper.", "line": 1, "text": "Say why"},
+        {"id": "m2", "kind": "question", "quote": "The list is copied on Mondays.", "line": 3, "text": "By whom?"},
+    ]);
+    let sent = send(&phone, &plan, "r2", "review-1", &marks);
+    assert_eq!(sent["error"], Value::Null, "{sent}");
+    let told = run.prompted();
+    for words in [
+        "m1",
+        "m2",
+        "Say why",
+        "By whom?",
+        "Members book boats on paper.",
+    ] {
+        assert!(told.contains(words), "{words} is not in: {told}");
+    }
+    let again = send(&phone, &plan, "r3", "review-1", &marks);
+    assert_eq!(again["error"], Value::Null, "{again}");
+
+    let answer = json!({"mark": "m1", "text": "It says why now."});
+    let _: Value = cli.run_as(&worker, "review reply", answer);
+    phone.await_event("plan_review_changed", |told| told["plan"] == plan);
+    let ask = json!({"mark": "m2", "text": "Is it Ada?", "needs_user": true});
+    let _: Value = cli.run_as(&worker, "review reply", ask);
+    let after = read(&phone, &plan, "r4");
+    let review = &after["review"];
+    assert_eq!(review["text"], PLAN);
+    let marks = review["marks"].as_array().unwrap();
+    assert_eq!(marks.len(), 2, "a review that is sent again adds no marks");
+    assert_eq!(marks[0]["answer"], "It says why now.");
+    assert_eq!(marks[0]["needs_user"], false);
+    assert_eq!(marks[1]["answer"], "Is it Ada?");
+    assert_eq!(marks[1]["needs_user"], true);
+
+    let missing = json!({"mark": "m9", "text": "Done."});
+    let refused = cli.refusal_as(&worker, "review reply", missing);
+    assert_eq!(refused.code, "no_mark");
+
+    run.reply("I answered both marks.");
+    let next = json!([{"id": "m3", "kind": "remove", "quote": "The list is copied on Mondays.", "line": 3, "text": ""}]);
+    send(&phone, &plan, "r5", "review-2", &next);
+    let told = run.prompted();
+    assert!(told.contains("m3") && !told.contains("m1"), "{told}");
+}

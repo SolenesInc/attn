@@ -15,7 +15,8 @@ import {
 import { broughtName, isFileLink } from 'attn-phone-core/files'
 import { fileNamed, splitFiles, type ListedFiles } from 'attn-phone-core/sessionFiles'
 import { mentionOf, mentionOfWhole, type MentionIndex } from 'attn-phone-core/mentions'
-import type { Code as CodeNode, Nodes, RootContent, Table } from 'mdast'
+import type { Change } from 'attn-phone-core/plans'
+import type { Code as CodeNode, List, Nodes, RootContent, Table } from 'mdast'
 import { type KnownMention, type MentionFont, MentionWords, type ShowMention } from './mentions'
 import { AppMessage, type DiagramState, type FileNamed } from './model'
 import { monospace } from './monospace'
@@ -72,11 +73,10 @@ export type MarkdownContext = {
   readonly press: (href: string) => AppMessage
   /** The listed files that a tap on their written paths opens. */
   readonly paths?: { readonly listed: ListedFiles; readonly press: (path: string) => AppMessage }
-  /** Lets a tap choose a block, which goes by its place in the text. */
-  readonly passages?: {
-    readonly press: (from: number, to: number) => AppMessage
-    readonly isChosen: (from: number, to: number) => boolean
-  }
+  /** Draws a paragraph, heading, table or code block, given as it looks by itself. */
+  readonly passage?: (key: string, node: RootContent, shown: ReadonlyArray<Block>) => ReadonlyArray<Block>
+  /** How the words look that a revision took out or put in. */
+  readonly changes?: Readonly<Record<Change, Native.TextStyle>>
   readonly commands: {
     readonly place: (address: string) => Place | null
     readonly copied: (text: string) => { readonly failure: string | null } | null
@@ -114,7 +114,10 @@ export const plainContext = (
 })
 
 type Inline = View.Content<AppMessage, any> | string
-type Block = Exclude<Native.NoTextInput<AppMessage, any>, ReadonlyArray<unknown> | false | null | undefined>
+export type Block = Exclude<
+  Native.NoTextInput<AppMessage, any>,
+  ReadonlyArray<unknown> | false | null | undefined
+>
 
 export const placeText = ({ machine, path }: Place) =>
   broughtName(path) ?? [machine, path].filter(Boolean).join(' · ')
@@ -179,6 +182,7 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
   const CodeBlock = look.wide === 'scrolls' ? WideCode : Code
 
   const drawsEffects = (node: Nodes): boolean => {
+    if (node.data?.change === 'old') return true
     switch (node.type) {
       case 'inlineCode':
         return (
@@ -278,6 +282,12 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
       case 'text':
         return inLink ? [node.value] : [...mentionText(node.value, font)]
       case 'emphasis':
+        if (node.data?.change !== undefined)
+          return [
+            h.text
+              .style(context.changes?.[node.data.change] ?? {})
+              .children(...inlineChildren(node, inLink, images, font)),
+          ]
         return [h.text.style({ fontStyle: 'italic' }).children(...inlineChildren(node, inLink, images, font))]
       case 'strong':
         return [h.text.style({ fontWeight: '700' }).children(...inlineChildren(node, inLink, images, font))]
@@ -528,29 +538,6 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
     ]
   }
 
-  const choosable = (key: string, node: Nodes, shown: ReadonlyArray<Block>): ReadonlyArray<Block> => {
-    const { passages } = context
-    const from = node.position?.start.offset
-    const to = node.position?.end.offset
-    if (passages === undefined || from === undefined || to === undefined || shown.length === 0) return shown
-    return [
-      Pressable(h, { onPress: passages.press(from, to) })
-        .key(key)
-        .prop('testID', passages.isChosen(from, to) ? 'passage-chosen' : 'passage')
-        .prop('accessible', false)
-        .style({
-          gap: 10,
-          marginHorizontal: -6,
-          paddingHorizontal: 6,
-          marginVertical: -3,
-          paddingVertical: 3,
-          borderRadius: 6,
-          backgroundColor: passages.isChosen(from, to) ? `${palette.accent}30` : 'transparent',
-        })
-        .children(...shown),
-    ]
-  }
-
   const wideTable = (key: string, node: Table): Block => {
     const columns = Math.max(...node.children.map((row) => row.children.length))
     return h.scroll
@@ -593,11 +580,15 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
   const block = (node: RootContent, key: string): ReadonlyArray<Block> => {
     const shown = plainBlock(node, key)
     const isPassage =
-      node.type === 'paragraph' ||
-      node.type === 'heading' ||
-      node.type === 'table' ||
-      (node.type === 'code' && node.lang !== 'mermaid')
-    return isPassage ? choosable(key, node, shown) : shown
+      node.type === 'paragraph' || node.type === 'heading' || node.type === 'table' || node.type === 'code'
+    return isPassage && shown.length > 0 ? (context.passage?.(key, node, shown) ?? shown) : shown
+  }
+
+  const numberOf = (list: List, index: number) => {
+    const isGone = ({ data }: List['children'][number]) => data?.change === 'old'
+    if (isGone(list.children[index]!)) return ''
+    const before = list.children.slice(0, index).filter((item) => !isGone(item)).length
+    return `${(list.start ?? 1) + before}.`
   }
 
   const plainBlock = (node: RootContent, key: string): ReadonlyArray<Block> => {
@@ -671,7 +662,7 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
                               : item.checked === false
                                 ? '☐'
                                 : node.ordered
-                                  ? `${(node.start ?? 1) + index}.`
+                                  ? numberOf(node, index)
                                   : '•',
                           ),
                     h.view

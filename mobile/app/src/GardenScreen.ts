@@ -60,6 +60,7 @@ import {
 } from './Page'
 import { keepsPlace } from './readingPlace'
 import { AppRoute, ListPlace, listNavigationOf, mounted, navigationOf, opensBeside } from './routes'
+import { ReviewButton } from './planReviews'
 import { Phone } from './Phone'
 import {
   Alert,
@@ -102,6 +103,7 @@ export type OpenSeed = {
   readonly todoToggle: TodoToggleState
   readonly waitRequest: WaitRequest | undefined
   readonly now: number
+  readonly review: Content
 }
 
 const statusLabel: Record<GardenSeed['status'], string> = {
@@ -499,6 +501,7 @@ export const SeedScreen = (
           SeedEntry(h, palette, child.id, child, seedLine(child, null), open.live, open.pairing.id),
         ),
       ),
+      open.review,
       open.todoToggle.error ? Alert(h, palette, open.todoToggle.error) : null,
       detail.bodyDocJson !== null
         ? AttnDoc(h, attnDocContext, detail)
@@ -1234,6 +1237,7 @@ export const Seed = Native.component({
                   todoToggle: model.todoToggle,
                   waitRequest: owner.waitRequests[waitKey(pairingId, h.props.seedId)],
                   now: owner.now,
+                  review: ReviewButton(h, owner, { pairingId, seedId: h.props.seedId }),
                 },
                 waitedFor,
               )

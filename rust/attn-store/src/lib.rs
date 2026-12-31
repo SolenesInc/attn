@@ -68,6 +68,7 @@ mod outpost_copy;
 mod peer_messages;
 mod phone_pairings;
 mod phone_push_bells;
+mod plan_reviews;
 mod profile_migration;
 mod profile_settings;
 mod profile_store;
@@ -190,6 +191,7 @@ pub use phone_push_bells::{
     PHONE_PUSH_LEVEL_ALL, PHONE_PUSH_LEVEL_ATTENTION, PHONE_PUSH_LEVEL_NONE, PhonePushBell,
     effective_phone_push_bell, valid_phone_push_level,
 };
+pub use plan_reviews::{PlanMark, PlanReview, SentPlanMark};
 pub use profile_settings::ProfileSettingChange;
 pub use profile_store::{AllProfilesStore, ProfileStore};
 pub use profiles::{

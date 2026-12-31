@@ -45,6 +45,9 @@ import {
   type HomeGatewayCrewStartResult,
   type HomeGatewayFileCommentResult,
   type HomeGatewayFileCommentsResult,
+  type HomeGatewayPlanRead,
+  type HomeGatewayPlanReviewChanged,
+  type HomeGatewayPlanReviewSendResult,
   type HomeGatewayFileError,
   type HomeGatewayFileOpened,
   type HomeGatewayGarden,
@@ -107,6 +110,9 @@ export type HomeGatewayEvent =
   | HomeGatewayNotebookResult
   | HomeGatewayFileCommentResult
   | HomeGatewayFileCommentsResult
+  | HomeGatewayPlanRead
+  | HomeGatewayPlanReviewChanged
+  | HomeGatewayPlanReviewSendResult
   | HomeGatewaySessionFilesResult
   | HomeGatewayShareDiscardResult
   | HomeGatewayShareFileResult
@@ -384,6 +390,12 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
       return Convert.toHomeGatewayFileCommentResult(frame)
     case 'file_comments_result':
       return Convert.toHomeGatewayFileCommentsResult(frame)
+    case 'plan_read':
+      return Convert.toHomeGatewayPlanRead(frame)
+    case 'plan_review_changed':
+      return Convert.toHomeGatewayPlanReviewChanged(frame)
+    case 'plan_review_send_result':
+      return Convert.toHomeGatewayPlanReviewSendResult(frame)
     case 'share_file_result':
       return Convert.toHomeGatewayShareFileResult(frame)
     case 'share_send_result':

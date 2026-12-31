@@ -14488,6 +14488,339 @@
               }
             ]
           }
+        },
+        {
+          "id": "plan",
+          "delivery": "user_message",
+          "description": "Every mark the user put on a plan on their phone, sent at once. The agent revises the plan and answers each with attn review reply.",
+          "body": {
+            "kind": "text",
+            "id": "annotation-markdown.plan",
+            "source": "content/annotations/markdown-plan.md",
+            "bindings": [
+              {
+                "name": "subject",
+                "node": {
+                  "kind": "choose",
+                  "condition": {
+                    "field": {
+                      "name": "seed",
+                      "kind": "flag",
+                      "description": "seed"
+                    },
+                    "test": "enabled"
+                  },
+                  "children": [
+                    {
+                      "kind": "text",
+                      "id": "annotation-markdown.seed",
+                      "source": "content/annotations/markdown-seed.md",
+                      "bindings": [
+                        {
+                          "name": "seed_id",
+                          "node": {
+                            "kind": "input",
+                            "field": {
+                              "name": "seed_id",
+                              "kind": "text",
+                              "description": "The session's stake, if it has one."
+                            }
+                          }
+                        },
+                        {
+                          "name": "title",
+                          "node": {
+                            "kind": "when",
+                            "condition": {
+                              "field": {
+                                "name": "has_title",
+                                "kind": "flag",
+                                "description": "has_title"
+                              },
+                              "test": "enabled"
+                            },
+                            "children": [
+                              {
+                                "kind": "text",
+                                "id": "annotation-markdown.title",
+                                "source": "content/annotations/markdown-title.md",
+                                "keep_final_newline": true,
+                                "bindings": [
+                                  {
+                                    "name": "title",
+                                    "node": {
+                                      "kind": "input",
+                                      "field": {
+                                        "name": "title",
+                                        "kind": "text",
+                                        "description": "title"
+                                      }
+                                    }
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "choose",
+                      "condition": {
+                        "field": {
+                          "name": "machine",
+                          "kind": "text",
+                          "description": "machine"
+                        },
+                        "test": "present"
+                      },
+                      "children": [
+                        {
+                          "kind": "text",
+                          "id": "annotation-markdown.file-on",
+                          "source": "content/annotations/markdown-file-on.md",
+                          "keep_final_newline": true,
+                          "bindings": [
+                            {
+                              "name": "path",
+                              "node": {
+                                "kind": "input",
+                                "field": {
+                                  "name": "path",
+                                  "kind": "text",
+                                  "description": "path"
+                                }
+                              }
+                            },
+                            {
+                              "name": "machine",
+                              "node": {
+                                "kind": "input",
+                                "field": {
+                                  "name": "machine",
+                                  "kind": "text",
+                                  "description": "machine"
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "text",
+                          "id": "annotation-markdown.file",
+                          "source": "content/annotations/markdown-file.md",
+                          "keep_final_newline": true,
+                          "bindings": [
+                            {
+                              "name": "path",
+                              "node": {
+                                "kind": "input",
+                                "field": {
+                                  "name": "path",
+                                  "kind": "text",
+                                  "description": "path"
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "count",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "count",
+                    "kind": "text",
+                    "description": "count"
+                  }
+                }
+              },
+              {
+                "name": "places",
+                "node": {
+                  "kind": "choose",
+                  "condition": {
+                    "field": {
+                      "name": "singular",
+                      "kind": "flag",
+                      "description": "singular"
+                    },
+                    "test": "enabled"
+                  },
+                  "children": [
+                    {
+                      "kind": "text",
+                      "id": "annotation-markdown.place",
+                      "source": "content/annotations/markdown-place.md",
+                      "keep_final_newline": true
+                    },
+                    {
+                      "kind": "text",
+                      "id": "annotation-markdown.places",
+                      "source": "content/annotations/markdown-places.md",
+                      "keep_final_newline": true
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "entries",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "entries",
+                    "kind": "text",
+                    "description": "entries",
+                    "from": "annotation-markdown/plan-mark"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "plan-mark",
+          "delivery": "message_fragment",
+          "description": "One mark on a plan: what the user wants, the paragraph as the Markdown has it, and the user's words, if any.",
+          "body": {
+            "kind": "text",
+            "id": "annotation-markdown.plan-mark",
+            "source": "content/annotations/markdown-plan-mark.md",
+            "keep_final_newline": true,
+            "bindings": [
+              {
+                "name": "index",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "index",
+                    "kind": "text",
+                    "description": "index"
+                  }
+                }
+              },
+              {
+                "name": "kind",
+                "node": {
+                  "kind": "choose",
+                  "condition": {
+                    "field": {
+                      "name": "remove",
+                      "kind": "flag",
+                      "description": "remove"
+                    },
+                    "test": "enabled"
+                  },
+                  "children": [
+                    {
+                      "kind": "text",
+                      "id": "annotation-markdown.plan-remove",
+                      "source": "content/annotations/markdown-plan-remove.md",
+                      "keep_final_newline": true
+                    },
+                    {
+                      "kind": "choose",
+                      "condition": {
+                        "field": {
+                          "name": "question",
+                          "kind": "flag",
+                          "description": "question"
+                        },
+                        "test": "enabled"
+                      },
+                      "children": [
+                        {
+                          "kind": "text",
+                          "id": "annotation-markdown.plan-question",
+                          "source": "content/annotations/markdown-plan-question.md",
+                          "keep_final_newline": true
+                        },
+                        {
+                          "kind": "text",
+                          "id": "annotation-markdown.plan-change",
+                          "source": "content/annotations/markdown-plan-change.md",
+                          "keep_final_newline": true
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "id",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "id",
+                    "kind": "text",
+                    "description": "id"
+                  }
+                }
+              },
+              {
+                "name": "fence",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "fence",
+                    "kind": "text",
+                    "description": "fence"
+                  }
+                }
+              },
+              {
+                "name": "quote",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "quote",
+                    "kind": "text",
+                    "description": "quote"
+                  }
+                }
+              },
+              {
+                "name": "words",
+                "node": {
+                  "kind": "when",
+                  "condition": {
+                    "field": {
+                      "name": "comment",
+                      "kind": "text",
+                      "description": "comment"
+                    },
+                    "test": "present"
+                  },
+                  "children": [
+                    {
+                      "kind": "text",
+                      "id": "annotation-markdown.plan-words",
+                      "source": "content/annotations/markdown-plan-words.md",
+                      "keep_final_newline": true,
+                      "bindings": [
+                        {
+                          "name": "comment",
+                          "node": {
+                            "kind": "input",
+                            "field": {
+                              "name": "comment",
+                              "kind": "text",
+                              "description": "comment"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
         }
       ]
     },
@@ -14692,5 +15025,5 @@
       ]
     }
   ],
-  "definitions_hash": "192129ca63721e4159a9344c5c44e59f0e354985d77d0778c97b6e2b235afbc3"
+  "definitions_hash": "9d9386426ca0b358c4e158fb82cfe21f6fc560dbcbdb2e289a0463fb973c79d5"
 }

@@ -32,6 +32,7 @@ pub enum Kind {
     PeerMessageNotNotified,
     DraftOwnerGone,
     NoQuestion,
+    NoPlanMark,
     VentNotFound,
     VentSent,
     BotNameTaken,

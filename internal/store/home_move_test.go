@@ -82,6 +82,7 @@ func TestEverySchemaTableIsClassifiedForHomeMove(t *testing.T) {
 		"peer_messages":                     true,
 		"phone_pairings":                    true,
 		"phone_push_bells":                  true,
+		"plan_reviews":                      true,
 		"pr_interactions":                   true,
 		"profile_migration":                 true,
 		"profile_settings":                  true,

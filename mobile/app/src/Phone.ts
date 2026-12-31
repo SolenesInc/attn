@@ -55,7 +55,7 @@ import type {
 import type { WriteOutcome } from 'attn-phone-core/keptWrites'
 import { holdsKept, keepsModule, keptOnPhone, type Notice } from './keptOnPhone'
 import { isRemembered, rememberedModules } from './rememberedModules'
-import { KeptComment, type DiscardOutcome } from './model'
+import { KeptComment, KeptReview, type DiscardOutcome } from './model'
 import * as native from './native'
 import { tileCards, type CardAction, type CardAnswer } from './tileCards'
 import {
@@ -63,6 +63,7 @@ import {
   draftPath,
   fileKeptMs,
   folderOf,
+  reviewPath,
   isPngBytes,
   logosFolder,
   readCachedLogo,
@@ -179,6 +180,39 @@ export type DraftOf = Pick<DraftCopy, 'pairingId' | 'sessionId'>
 const StoredDraft = Schema.fromJsonString(DraftCopy)
 const StoredComment = Schema.fromJsonString(KeptComment)
 const holdsComment = (stored: string) => stored.startsWith('{"kind":"comment"')
+
+const keepStored = (path: string, kept: object | null, what: string): Effect.Effect<boolean> =>
+  Effect.try(() => native.files().keepDraft(path, kept === null ? null : JSON.stringify(kept))).pipe(
+    Effect.as(true),
+    Effect.catch((error) =>
+      Effect.as(Effect.logError(`attn could not keep a ${what} on this phone`, error), false),
+    ),
+  )
+
+const keptOf = <A, E>(
+  holds: (stored: string) => boolean,
+  read: (stored: string) => Effect.Effect<A, E>,
+  what: string,
+): Effect.Effect<ReadonlyArray<A>> =>
+  Effect.try(() => native.files().drafts().filter(holds)).pipe(
+    Effect.flatMap(
+      Effect.forEach((stored) =>
+        read(stored).pipe(
+          Effect.map((kept) => [kept]),
+          Effect.catch((error) =>
+            Effect.as(Effect.logError(`attn could not read a ${what} on this phone`, error), []),
+          ),
+        ),
+      ),
+    ),
+    Effect.map((all) => all.flat()),
+    Effect.catch((error) =>
+      Effect.as(Effect.logError(`attn could not read every ${what} on this phone`, error), []),
+    ),
+  )
+
+const StoredReview = Schema.fromJsonString(KeptReview)
+const holdsReview = (stored: string) => stored.startsWith('{"kind":"review"')
 
 const StoredPairings = Schema.fromJsonString(Schema.Array(Pairing))
 const pairingsKey = 'pairings'
@@ -461,6 +495,13 @@ export class Phone extends Context.Service<
       comment: KeptComment | null,
     ) => Effect.Effect<boolean>
     readonly keptComments: (pairings: ReadonlyArray<Pairing>) => Effect.Effect<ReadonlyArray<KeptComment>>
+    /** Keeps the review of a plan on this phone's storage, or removes it. Answers whether it did. */
+    readonly keepReview: (
+      pairingId: string,
+      plan: string,
+      review: KeptReview | null,
+    ) => Effect.Effect<boolean>
+    readonly keptReviews: (pairings: ReadonlyArray<Pairing>) => Effect.Effect<ReadonlyArray<KeptReview>>
     readonly forgetOldFiles: (pairings: ReadonlyArray<Pairing>) => Effect.Effect<void>
     readonly copy: (text: string) => Effect.Effect<void, PhoneError>
     readonly timing: (reps: number) => Effect.Effect<string, PhoneError>
@@ -943,7 +984,7 @@ export class Phone extends Context.Service<
             native
               .files()
               .drafts()
-              .filter((stored) => !holdsComment(stored) && !holdsKept(stored)),
+              .filter((stored) => !holdsComment(stored) && !holdsReview(stored) && !holdsKept(stored)),
           ).pipe(
             Effect.flatMap(
               Effect.forEach((stored) =>
@@ -960,34 +1001,20 @@ export class Phone extends Context.Service<
               Effect.as(Effect.logError('attn could not read the drafts on this phone', error), []),
             ),
           ),
-        keepComment: (pairingId, id, comment) =>
-          Effect.try(() =>
-            native
-              .files()
-              .keepDraft(commentPath(pairingId, id), comment === null ? null : JSON.stringify(comment)),
-          ).pipe(
-            Effect.as(true),
-            Effect.catch((error) =>
-              Effect.as(Effect.logError('attn could not keep a comment on this phone', error), false),
+        keepComment: (pairingId, id, comment) => keepStored(commentPath(pairingId, id), comment, 'comment'),
+        keptComments: (pairings) =>
+          keptOf(holdsComment, Schema.decodeEffect(StoredComment), 'comment').pipe(
+            Effect.map((comments) =>
+              comments
+                .filter(({ file }) => pairings.some(({ id }) => id === file.pairingId))
+                .toSorted((a, b) => a.at - b.at),
             ),
           ),
-        keptComments: (pairings) =>
-          Effect.try(() => native.files().drafts().filter(holdsComment)).pipe(
-            Effect.flatMap(
-              Effect.forEach((stored) =>
-                Schema.decodeEffect(StoredComment)(stored).pipe(
-                  Effect.map((comment) =>
-                    pairings.some(({ id }) => id === comment.file.pairingId) ? [comment] : [],
-                  ),
-                  Effect.catch((error) =>
-                    Effect.as(Effect.logError('attn could not read a comment on this phone', error), []),
-                  ),
-                ),
-              ),
-            ),
-            Effect.map((comments) => comments.flat().toSorted((a, b) => a.at - b.at)),
-            Effect.catch((error) =>
-              Effect.as(Effect.logError('attn could not read the comments on this phone', error), []),
+        keepReview: (pairingId, plan, review) => keepStored(reviewPath(pairingId, plan), review, 'review'),
+        keptReviews: (pairings) =>
+          keptOf(holdsReview, Schema.decodeEffect(StoredReview), 'review').pipe(
+            Effect.map((reviews) =>
+              reviews.filter(({ plan }) => pairings.some(({ id }) => id === plan.pairingId)),
             ),
           ),
         forgetOldFiles,

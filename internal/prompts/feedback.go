@@ -144,11 +144,26 @@ func markdownAnnotationRecipient() Recipient {
 			template("annotation-markdown.ask-prose", "content/annotations/markdown-ask-prose.md", text("quote"), text("comment")))),
 		Bind("document", Input(text("document"))),
 		Bind("id", Input(text("id"))))
+	planMark := Exact(Use("annotation-markdown.plan-mark", "content/annotations/markdown-plan-mark.md",
+		Bind("index", Input(text("index"))),
+		Bind("kind", Choose(flag("remove"), fragment("plan-remove"),
+			Choose(flag("question"), fragment("plan-question"), fragment("plan-change")))),
+		Bind("id", Input(text("id"))),
+		Bind("fence", Input(text("fence"))),
+		Bind("quote", Input(text("quote"))),
+		Bind("words", When(Present(text("comment")), fragment("plan-words", text("comment"))))))
+	plan := Use("annotation-markdown.plan", "content/annotations/markdown-plan.md",
+		Bind("subject", Choose(flag("seed"), seed, file)),
+		Bind("count", Input(text("count"))),
+		Bind("places", Choose(flag("singular"), fragment("place"), fragment("places"))),
+		Bind("entries", Input(ProducedBy(text("entries"), "annotation-markdown/plan-mark"))))
 	return Recipient{ID: "annotation-markdown", Description: "Feedback sent from a Markdown document or seed to a session or seed log.", Events: []Event{
 		On("submit", "user_message", "Sorted feedback entries and label counts are prepared by the adapter.", submit),
 		On("review", "user_message", "A review the user sent from a review document: its marks in reading order, then the edits the user saved to the files, then the verdict, which may come alone.", review),
 		On("question", "user_message", "A question the user asked on a review document, delivered at once. The agent answers it with attn review answer.", ask),
 		On("entry", "message_fragment", "One annotation, including its place in the document or the code it marks, its kind, an answer to a question, an edit's text before and after, and optional quick-label guidance.", entry),
+		On("plan", "user_message", "Every mark the user put on a plan on their phone, sent at once. The agent revises the plan and answers each with attn review reply.", plan),
+		On("plan-mark", "message_fragment", "One mark on a plan: what the user wants, the paragraph as the Markdown has it, and the user's words, if any.", planMark),
 	}}
 }
 

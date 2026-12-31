@@ -2089,6 +2089,128 @@ type HomeGatewayPing struct {
 	Cmd string `json:"cmd"`
 }
 
+type HomeGatewayPlan struct {
+	// Note corresponds to the JSON schema field "note".
+	Note *string `json:"note,omitempty,omitzero"`
+
+	// SeedID corresponds to the JSON schema field "seed_id".
+	SeedID *string `json:"seed_id,omitempty,omitzero"`
+}
+
+type HomeGatewayPlanGet struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Plan corresponds to the JSON schema field "plan".
+	Plan HomeGatewayPlan `json:"plan"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type HomeGatewayPlanMark struct {
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind HomeGatewayPlanMarkKind `json:"kind"`
+
+	// Line corresponds to the JSON schema field "line".
+	Line int `json:"line"`
+
+	// Quote corresponds to the JSON schema field "quote".
+	Quote string `json:"quote"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
+
+type HomeGatewayPlanMarkKind string
+
+const HomeGatewayPlanMarkKindChange HomeGatewayPlanMarkKind = "change"
+const HomeGatewayPlanMarkKindQuestion HomeGatewayPlanMarkKind = "question"
+const HomeGatewayPlanMarkKindRemove HomeGatewayPlanMarkKind = "remove"
+const HomeGatewayPlanMarkKindUnknown HomeGatewayPlanMarkKind = "unknown"
+
+type HomeGatewayPlanRead struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// GoesTo corresponds to the JSON schema field "goes_to".
+	GoesTo string `json:"goes_to"`
+
+	// NoReceiver corresponds to the JSON schema field "no_receiver".
+	NoReceiver *string `json:"no_receiver,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Review corresponds to the JSON schema field "review".
+	Review *HomeGatewayPlanReview `json:"review,omitempty,omitzero"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title string `json:"title"`
+}
+
+type HomeGatewayPlanReview struct {
+	// Marks corresponds to the JSON schema field "marks".
+	Marks []HomeGatewaySentPlanMark `json:"marks"`
+
+	// SentAt corresponds to the JSON schema field "sent_at".
+	SentAt time.Time `json:"sent_at"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
+
+type HomeGatewayPlanReviewChanged struct {
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Plan corresponds to the JSON schema field "plan".
+	Plan HomeGatewayPlan `json:"plan"`
+}
+
+type HomeGatewayPlanReviewSend struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Marks corresponds to the JSON schema field "marks".
+	Marks []HomeGatewayPlanMark `json:"marks"`
+
+	// Plan corresponds to the JSON schema field "plan".
+	Plan HomeGatewayPlan `json:"plan"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
+
+type HomeGatewayPlanReviewSendResult struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SentTo corresponds to the JSON schema field "sent_to".
+	SentTo string `json:"sent_to"`
+}
+
 type HomeGatewayPlotProgress struct {
 	// Blocked corresponds to the JSON schema field "blocked".
 	Blocked int `json:"blocked"`
@@ -2693,6 +2815,17 @@ type HomeGatewaySeedWaitEndCommand struct {
 
 	// SeedID corresponds to the JSON schema field "seed_id".
 	SeedID string `json:"seed_id"`
+}
+
+type HomeGatewaySentPlanMark struct {
+	// Answer corresponds to the JSON schema field "answer".
+	Answer *string `json:"answer,omitempty,omitzero"`
+
+	// Mark corresponds to the JSON schema field "mark".
+	Mark HomeGatewayPlanMark `json:"mark"`
+
+	// NeedsUser corresponds to the JSON schema field "needs_user".
+	NeedsUser bool `json:"needs_user"`
 }
 
 type HomeGatewaySession struct {

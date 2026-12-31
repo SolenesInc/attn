@@ -41,6 +41,7 @@ mod home_gateway_files;
 mod home_gateway_notebook;
 mod home_gateway_session_files;
 mod notebooks_of_others;
+mod plan_reviews;
 mod prelude;
 mod review;
 mod tile_commands;
@@ -128,6 +129,7 @@ pub fn register(f: &mut Features) {
     home_gateway_file_comments::register(f);
     home_gateway_notebook::register(f);
     home_gateway_session_files::register(f);
+    plan_reviews::register(f);
     review::register(f);
     tile_commands::register(f);
     tile_documents::register(f);

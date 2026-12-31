@@ -1,6 +1,6 @@
 // To parse this data:
 //
-//   import { Convert, HomeGatewayActionOutcome, HomeGatewayApprovalRule, HomeGatewayApprovalRuleRevoke, HomeGatewayApprovalRuleScope, HomeGatewayApprovalRules, HomeGatewayArtifactBox, HomeGatewayArtifactChanged, HomeGatewayArtifactChunk, HomeGatewayArtifactClose, HomeGatewayArtifactComment, HomeGatewayArtifactCommentCommand, HomeGatewayArtifactCommentResult, HomeGatewayArtifactError, HomeGatewayArtifactGet, HomeGatewayArtifactOpen, HomeGatewayArtifactWindow, HomeGatewayAsk, HomeGatewayAskAnswer, HomeGatewayAskAnswerArtifact, HomeGatewayAskAnswerCommand, HomeGatewayAskAnswerResult, HomeGatewayAskChoice, HomeGatewayAskCommandBlock, HomeGatewayAskCommandOpen, HomeGatewayAskCommandOpenResult, HomeGatewayAskCommandRun, HomeGatewayAskCommandRunState, HomeGatewayAskDefault, HomeGatewayAskDismissCommand, HomeGatewayAskDismissResult, HomeGatewayAskEvent, HomeGatewayAskFile, HomeGatewayAskImage, HomeGatewayAskImageChunk, HomeGatewayAskImageError, HomeGatewayAskNumberSpec, HomeGatewayAskPart, HomeGatewayAskPlace, HomeGatewayAskQuestion, HomeGatewayAskQuestionKind, HomeGatewayAskReply, HomeGatewayAskSeedMentions, HomeGatewayAskSeedMentionsResult, HomeGatewayAskThread, HomeGatewayAskWhen, HomeGatewayAskWhenOp, HomeGatewayAsks, HomeGatewayAttachmentDiscard, HomeGatewayAttachmentDiscardResult, HomeGatewayAttachmentOwner, HomeGatewayAttachmentOwnerKind, HomeGatewayAttachmentPut, HomeGatewayAttachmentPutResult, HomeGatewayAttnData, HomeGatewayCardConfirm, HomeGatewayCardOpens, HomeGatewayCardScreen, HomeGatewayCardSource, HomeGatewayCardUnwatch, HomeGatewayCardWatch, HomeGatewayChatApprovalChoice, HomeGatewayChatApprove, HomeGatewayChatApproveResult, HomeGatewayChatBringBack, HomeGatewayChatContinue, HomeGatewayChatDismissFailure, HomeGatewayChatDismissTarget, HomeGatewayChatDraft, HomeGatewayChatDraftChanged, HomeGatewayChatDraftPicture, HomeGatewayChatDraftSave, HomeGatewayChatDraftSaveResult, HomeGatewayChatDrafts, HomeGatewayChatFailure, HomeGatewayChatFailureKind, HomeGatewayChatFailureStep, HomeGatewayChatFileBring, HomeGatewayChatFileBringResult, HomeGatewayChatFileDiff, HomeGatewayChatNote, HomeGatewayChatPicture, HomeGatewayChatPictureChunk, HomeGatewayChatPictureError, HomeGatewayChatPointFiles, HomeGatewayChatResult, HomeGatewayChatRows, HomeGatewayChatRowsResult, HomeGatewayChatStop, HomeGatewayChatStopTarget, HomeGatewayChatTree, HomeGatewayChatWatch, HomeGatewayCheckState, HomeGatewayCheckTally, HomeGatewayClosedLogo, HomeGatewayClosedWorker, HomeGatewayCourierACK, HomeGatewayCourierClose, HomeGatewayCourierEnded, HomeGatewayCrewMemberBetweenSessions, HomeGatewayCrewStart, HomeGatewayCrewStartResult, HomeGatewayDataChange, HomeGatewayDelegationRole, HomeGatewayFileChunk, HomeGatewayFileClose, HomeGatewayFileCommentCommand, HomeGatewayFileCommentMessage, HomeGatewayFileCommentResult, HomeGatewayFileCommentThread, HomeGatewayFileComments, HomeGatewayFileCommentsResult, HomeGatewayFileError, HomeGatewayFileKind, HomeGatewayFileOpen, HomeGatewayFileOpened, HomeGatewayFileShownBy, HomeGatewayFoundSeed, HomeGatewayGarden, HomeGatewayGardenSearch, HomeGatewayGardenSearchResult, HomeGatewayGardenSeeds, HomeGatewayHarnessLogo, HomeGatewayHarnessLogoResult, HomeGatewayHello, HomeGatewayLaunch, HomeGatewayModule, HomeGatewayModuleChanged, HomeGatewayModuleDataIn, HomeGatewayModuleLocalData, HomeGatewayModuleResult, HomeGatewayModuleRun, HomeGatewayModuleScreen, HomeGatewayModuleSources, HomeGatewayModuleWrite, HomeGatewayNotebookEntry, HomeGatewayNotebookFolder, HomeGatewayNotebookNotes, HomeGatewayNotebookResult, HomeGatewayPairingRevoke, HomeGatewayPairingRevokeResult, HomeGatewayPing, HomeGatewayPlotProgress, HomeGatewayPointFiles, HomeGatewayPong, HomeGatewayProfile, HomeGatewayPushBell, HomeGatewayPushBellClear, HomeGatewayPushBellClearResult, HomeGatewayPushBellScope, HomeGatewayPushBellSet, HomeGatewayPushBellSetResult, HomeGatewayPushKey, HomeGatewayPushLevel, HomeGatewayPushNotify, HomeGatewayPushPrefs, HomeGatewayPushPrefsEvent, HomeGatewayPushPrefsSet, HomeGatewayPushPrefsSetResult, HomeGatewayPushRules, HomeGatewayRefused, HomeGatewaySeed, HomeGatewaySeedBlockToggle, HomeGatewaySeedBodyChunk, HomeGatewaySeedBodyFormat, HomeGatewaySeedBodyGet, HomeGatewaySeedBodyMismatch, HomeGatewaySeedChanged, HomeGatewaySeedCheck, HomeGatewaySeedDetail, HomeGatewaySeedError, HomeGatewaySeedGet, HomeGatewaySeedLogEntry, HomeGatewaySeedLookup, HomeGatewaySeedLookupResult, HomeGatewaySeedMention, HomeGatewaySeedMove, HomeGatewaySeedNoteCommand, HomeGatewaySeedResult, HomeGatewaySeedStatus, HomeGatewaySeedVerb, HomeGatewaySeedWait, HomeGatewaySeedWaitAction, HomeGatewaySeedWaitEndCommand, HomeGatewaySession, HomeGatewaySessionFile, HomeGatewaySessionFileUse, HomeGatewaySessionFiles, HomeGatewaySessionFilesResult, HomeGatewaySessionKind, HomeGatewaySessionState, HomeGatewaySessions, HomeGatewaySessionsClosed, HomeGatewaySessionsClosedResult, HomeGatewayShareDiscard, HomeGatewayShareDiscardResult, HomeGatewayShareFile, HomeGatewayShareFileResult, HomeGatewayShareSend, HomeGatewayShareSendResult, HomeGatewaySurfaceAction, HomeGatewaySurfaceActionResult, HomeGatewaySurfaceChanged, HomeGatewaySurfaceClose, HomeGatewaySurfaceOpen, HomeGatewayUnserved, HomeGatewayWaitCondition, HomeGatewayWaitConditionKind, HomeGatewayWaitEnd, HomeGatewayWaitEndCause, HomeGatewayWaitWakes, HomeGatewayWakeCheck, HomeGatewayWakeCheckState, HomeGatewayWelcome, SubmitPrompt, SubmitResult, TerminalAttach, TerminalCredit, TerminalDetach, TerminalEnded, TerminalError, TerminalFocus, TerminalInput, TerminalResize, TerminalResized, TerminalScreen } from "./generated";
+//   import { Convert, HomeGatewayActionOutcome, HomeGatewayApprovalRule, HomeGatewayApprovalRuleRevoke, HomeGatewayApprovalRuleScope, HomeGatewayApprovalRules, HomeGatewayArtifactBox, HomeGatewayArtifactChanged, HomeGatewayArtifactChunk, HomeGatewayArtifactClose, HomeGatewayArtifactComment, HomeGatewayArtifactCommentCommand, HomeGatewayArtifactCommentResult, HomeGatewayArtifactError, HomeGatewayArtifactGet, HomeGatewayArtifactOpen, HomeGatewayArtifactWindow, HomeGatewayAsk, HomeGatewayAskAnswer, HomeGatewayAskAnswerArtifact, HomeGatewayAskAnswerCommand, HomeGatewayAskAnswerResult, HomeGatewayAskChoice, HomeGatewayAskCommandBlock, HomeGatewayAskCommandOpen, HomeGatewayAskCommandOpenResult, HomeGatewayAskCommandRun, HomeGatewayAskCommandRunState, HomeGatewayAskDefault, HomeGatewayAskDismissCommand, HomeGatewayAskDismissResult, HomeGatewayAskEvent, HomeGatewayAskFile, HomeGatewayAskImage, HomeGatewayAskImageChunk, HomeGatewayAskImageError, HomeGatewayAskNumberSpec, HomeGatewayAskPart, HomeGatewayAskPlace, HomeGatewayAskQuestion, HomeGatewayAskQuestionKind, HomeGatewayAskReply, HomeGatewayAskSeedMentions, HomeGatewayAskSeedMentionsResult, HomeGatewayAskThread, HomeGatewayAskWhen, HomeGatewayAskWhenOp, HomeGatewayAsks, HomeGatewayAttachmentDiscard, HomeGatewayAttachmentDiscardResult, HomeGatewayAttachmentOwner, HomeGatewayAttachmentOwnerKind, HomeGatewayAttachmentPut, HomeGatewayAttachmentPutResult, HomeGatewayAttnData, HomeGatewayCardConfirm, HomeGatewayCardOpens, HomeGatewayCardScreen, HomeGatewayCardSource, HomeGatewayCardUnwatch, HomeGatewayCardWatch, HomeGatewayChatApprovalChoice, HomeGatewayChatApprove, HomeGatewayChatApproveResult, HomeGatewayChatBringBack, HomeGatewayChatContinue, HomeGatewayChatDismissFailure, HomeGatewayChatDismissTarget, HomeGatewayChatDraft, HomeGatewayChatDraftChanged, HomeGatewayChatDraftPicture, HomeGatewayChatDraftSave, HomeGatewayChatDraftSaveResult, HomeGatewayChatDrafts, HomeGatewayChatFailure, HomeGatewayChatFailureKind, HomeGatewayChatFailureStep, HomeGatewayChatFileBring, HomeGatewayChatFileBringResult, HomeGatewayChatFileDiff, HomeGatewayChatNote, HomeGatewayChatPicture, HomeGatewayChatPictureChunk, HomeGatewayChatPictureError, HomeGatewayChatPointFiles, HomeGatewayChatResult, HomeGatewayChatRows, HomeGatewayChatRowsResult, HomeGatewayChatStop, HomeGatewayChatStopTarget, HomeGatewayChatTree, HomeGatewayChatWatch, HomeGatewayCheckState, HomeGatewayCheckTally, HomeGatewayClosedLogo, HomeGatewayClosedWorker, HomeGatewayCourierACK, HomeGatewayCourierClose, HomeGatewayCourierEnded, HomeGatewayCrewMemberBetweenSessions, HomeGatewayCrewStart, HomeGatewayCrewStartResult, HomeGatewayDataChange, HomeGatewayDelegationRole, HomeGatewayFileChunk, HomeGatewayFileClose, HomeGatewayFileCommentCommand, HomeGatewayFileCommentMessage, HomeGatewayFileCommentResult, HomeGatewayFileCommentThread, HomeGatewayFileComments, HomeGatewayFileCommentsResult, HomeGatewayFileError, HomeGatewayFileKind, HomeGatewayFileOpen, HomeGatewayFileOpened, HomeGatewayFileShownBy, HomeGatewayFoundSeed, HomeGatewayGarden, HomeGatewayGardenSearch, HomeGatewayGardenSearchResult, HomeGatewayGardenSeeds, HomeGatewayHarnessLogo, HomeGatewayHarnessLogoResult, HomeGatewayHello, HomeGatewayLaunch, HomeGatewayModule, HomeGatewayModuleChanged, HomeGatewayModuleDataIn, HomeGatewayModuleLocalData, HomeGatewayModuleResult, HomeGatewayModuleRun, HomeGatewayModuleScreen, HomeGatewayModuleSources, HomeGatewayModuleWrite, HomeGatewayNotebookEntry, HomeGatewayNotebookFolder, HomeGatewayNotebookNotes, HomeGatewayNotebookResult, HomeGatewayPairingRevoke, HomeGatewayPairingRevokeResult, HomeGatewayPing, HomeGatewayPlan, HomeGatewayPlanGet, HomeGatewayPlanMark, HomeGatewayPlanMarkKind, HomeGatewayPlanRead, HomeGatewayPlanReview, HomeGatewayPlanReviewChanged, HomeGatewayPlanReviewSend, HomeGatewayPlanReviewSendResult, HomeGatewayPlotProgress, HomeGatewayPointFiles, HomeGatewayPong, HomeGatewayProfile, HomeGatewayPushBell, HomeGatewayPushBellClear, HomeGatewayPushBellClearResult, HomeGatewayPushBellScope, HomeGatewayPushBellSet, HomeGatewayPushBellSetResult, HomeGatewayPushKey, HomeGatewayPushLevel, HomeGatewayPushNotify, HomeGatewayPushPrefs, HomeGatewayPushPrefsEvent, HomeGatewayPushPrefsSet, HomeGatewayPushPrefsSetResult, HomeGatewayPushRules, HomeGatewayRefused, HomeGatewaySeed, HomeGatewaySeedBlockToggle, HomeGatewaySeedBodyChunk, HomeGatewaySeedBodyFormat, HomeGatewaySeedBodyGet, HomeGatewaySeedBodyMismatch, HomeGatewaySeedChanged, HomeGatewaySeedCheck, HomeGatewaySeedDetail, HomeGatewaySeedError, HomeGatewaySeedGet, HomeGatewaySeedLogEntry, HomeGatewaySeedLookup, HomeGatewaySeedLookupResult, HomeGatewaySeedMention, HomeGatewaySeedMove, HomeGatewaySeedNoteCommand, HomeGatewaySeedResult, HomeGatewaySeedStatus, HomeGatewaySeedVerb, HomeGatewaySeedWait, HomeGatewaySeedWaitAction, HomeGatewaySeedWaitEndCommand, HomeGatewaySentPlanMark, HomeGatewaySession, HomeGatewaySessionFile, HomeGatewaySessionFileUse, HomeGatewaySessionFiles, HomeGatewaySessionFilesResult, HomeGatewaySessionKind, HomeGatewaySessionState, HomeGatewaySessions, HomeGatewaySessionsClosed, HomeGatewaySessionsClosedResult, HomeGatewayShareDiscard, HomeGatewayShareDiscardResult, HomeGatewayShareFile, HomeGatewayShareFileResult, HomeGatewayShareSend, HomeGatewayShareSendResult, HomeGatewaySurfaceAction, HomeGatewaySurfaceActionResult, HomeGatewaySurfaceChanged, HomeGatewaySurfaceClose, HomeGatewaySurfaceOpen, HomeGatewayUnserved, HomeGatewayWaitCondition, HomeGatewayWaitConditionKind, HomeGatewayWaitEnd, HomeGatewayWaitEndCause, HomeGatewayWaitWakes, HomeGatewayWakeCheck, HomeGatewayWakeCheckState, HomeGatewayWelcome, SubmitPrompt, SubmitResult, TerminalAttach, TerminalCredit, TerminalDetach, TerminalEnded, TerminalError, TerminalFocus, TerminalInput, TerminalResize, TerminalResized, TerminalScreen } from "./generated";
 //
 //   const homeGatewayActionOutcome = Convert.toHomeGatewayActionOutcome(json);
 //   const homeGatewayApprovalRule = Convert.toHomeGatewayApprovalRule(json);
@@ -143,6 +143,15 @@
 //   const homeGatewayPairingRevoke = Convert.toHomeGatewayPairingRevoke(json);
 //   const homeGatewayPairingRevokeResult = Convert.toHomeGatewayPairingRevokeResult(json);
 //   const homeGatewayPing = Convert.toHomeGatewayPing(json);
+//   const homeGatewayPlan = Convert.toHomeGatewayPlan(json);
+//   const homeGatewayPlanGet = Convert.toHomeGatewayPlanGet(json);
+//   const homeGatewayPlanMark = Convert.toHomeGatewayPlanMark(json);
+//   const homeGatewayPlanMarkKind = Convert.toHomeGatewayPlanMarkKind(json);
+//   const homeGatewayPlanRead = Convert.toHomeGatewayPlanRead(json);
+//   const homeGatewayPlanReview = Convert.toHomeGatewayPlanReview(json);
+//   const homeGatewayPlanReviewChanged = Convert.toHomeGatewayPlanReviewChanged(json);
+//   const homeGatewayPlanReviewSend = Convert.toHomeGatewayPlanReviewSend(json);
+//   const homeGatewayPlanReviewSendResult = Convert.toHomeGatewayPlanReviewSendResult(json);
 //   const homeGatewayPlotProgress = Convert.toHomeGatewayPlotProgress(json);
 //   const homeGatewayPointFiles = Convert.toHomeGatewayPointFiles(json);
 //   const homeGatewayPong = Convert.toHomeGatewayPong(json);
@@ -185,6 +194,7 @@
 //   const homeGatewaySeedWait = Convert.toHomeGatewaySeedWait(json);
 //   const homeGatewaySeedWaitAction = Convert.toHomeGatewaySeedWaitAction(json);
 //   const homeGatewaySeedWaitEndCommand = Convert.toHomeGatewaySeedWaitEndCommand(json);
+//   const homeGatewaySentPlanMark = Convert.toHomeGatewaySentPlanMark(json);
 //   const homeGatewaySession = Convert.toHomeGatewaySession(json);
 //   const homeGatewaySessionFile = Convert.toHomeGatewaySessionFile(json);
 //   const homeGatewaySessionFileUse = Convert.toHomeGatewaySessionFileUse(json);
@@ -2200,6 +2210,127 @@ export enum HomeGatewayPingCmd {
     Ping = "ping",
 }
 
+export interface HomeGatewayPlan {
+    note?:    string;
+    seed_id?: string;
+    [property: string]: any;
+}
+
+export interface HomeGatewayPlanGet {
+    cmd:        HomeGatewayPlanGetCmd;
+    plan:       Plan;
+    request_id: string;
+    [property: string]: any;
+}
+
+export enum HomeGatewayPlanGetCmd {
+    PlanGet = "plan_get",
+}
+
+export interface Plan {
+    note?:    string;
+    seed_id?: string;
+    [property: string]: any;
+}
+
+export interface HomeGatewayPlanMark {
+    id:    string;
+    kind:  HomeGatewayPlanMarkKind;
+    line:  number;
+    quote: string;
+    text:  string;
+    [property: string]: any;
+}
+
+export enum HomeGatewayPlanMarkKind {
+    Change = "change",
+    Question = "question",
+    Remove = "remove",
+    Unknown = "unknown",
+}
+
+export interface HomeGatewayPlanRead {
+    error?:       string;
+    event:        HomeGatewayPlanReadEvent;
+    goes_to:      string;
+    no_receiver?: string;
+    request_id:   string;
+    review?:      Review;
+    text:         string;
+    title:        string;
+    [property: string]: any;
+}
+
+export enum HomeGatewayPlanReadEvent {
+    PlanRead = "plan_read",
+}
+
+export interface Review {
+    marks:   MarkElement[];
+    sent_at: Date;
+    text:    string;
+    [property: string]: any;
+}
+
+export interface MarkElement {
+    answer?:    string;
+    mark:       Mark;
+    needs_user: boolean;
+    [property: string]: any;
+}
+
+export interface Mark {
+    id:    string;
+    kind:  HomeGatewayPlanMarkKind;
+    line:  number;
+    quote: string;
+    text:  string;
+    [property: string]: any;
+}
+
+export interface HomeGatewayPlanReview {
+    marks:   MarkElement[];
+    sent_at: Date;
+    text:    string;
+    [property: string]: any;
+}
+
+export interface HomeGatewayPlanReviewChanged {
+    event: HomeGatewayPlanReviewChangedEvent;
+    plan:  Plan;
+    [property: string]: any;
+}
+
+export enum HomeGatewayPlanReviewChangedEvent {
+    PlanReviewChanged = "plan_review_changed",
+}
+
+export interface HomeGatewayPlanReviewSend {
+    cmd:        HomeGatewayPlanReviewSendCmd;
+    id:         string;
+    marks:      Mark[];
+    plan:       Plan;
+    request_id: string;
+    text:       string;
+    [property: string]: any;
+}
+
+export enum HomeGatewayPlanReviewSendCmd {
+    PlanReviewSend = "plan_review_send",
+}
+
+export interface HomeGatewayPlanReviewSendResult {
+    error?:     string;
+    event:      HomeGatewayPlanReviewSendResultEvent;
+    request_id: string;
+    sent_to:    string;
+    [property: string]: any;
+}
+
+export enum HomeGatewayPlanReviewSendResultEvent {
+    PlanReviewSendResult = "plan_review_send_result",
+}
+
 export interface HomeGatewayPlotProgress {
     blocked:  number;
     done:     number;
@@ -2672,6 +2803,13 @@ export enum HomeGatewaySeedWaitAction {
 
 export enum HomeGatewaySeedWaitEndCommandCmd {
     SeedWaitEnd = "seed_wait_end",
+}
+
+export interface HomeGatewaySentPlanMark {
+    answer?:    string;
+    mark:       Mark;
+    needs_user: boolean;
+    [property: string]: any;
 }
 
 export interface HomeGatewaySession {
@@ -4357,6 +4495,78 @@ export class Convert {
         return JSON.stringify(uncast(value, r("HomeGatewayPing")), null, 2);
     }
 
+    public static toHomeGatewayPlan(json: string): HomeGatewayPlan {
+        return cast(JSON.parse(json), r("HomeGatewayPlan"));
+    }
+
+    public static homeGatewayPlanToJson(value: HomeGatewayPlan): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayPlan")), null, 2);
+    }
+
+    public static toHomeGatewayPlanGet(json: string): HomeGatewayPlanGet {
+        return cast(JSON.parse(json), r("HomeGatewayPlanGet"));
+    }
+
+    public static homeGatewayPlanGetToJson(value: HomeGatewayPlanGet): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayPlanGet")), null, 2);
+    }
+
+    public static toHomeGatewayPlanMark(json: string): HomeGatewayPlanMark {
+        return cast(JSON.parse(json), r("HomeGatewayPlanMark"));
+    }
+
+    public static homeGatewayPlanMarkToJson(value: HomeGatewayPlanMark): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayPlanMark")), null, 2);
+    }
+
+    public static toHomeGatewayPlanMarkKind(json: string): HomeGatewayPlanMarkKind {
+        return cast(JSON.parse(json), r("HomeGatewayPlanMarkKind"));
+    }
+
+    public static homeGatewayPlanMarkKindToJson(value: HomeGatewayPlanMarkKind): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayPlanMarkKind")), null, 2);
+    }
+
+    public static toHomeGatewayPlanRead(json: string): HomeGatewayPlanRead {
+        return cast(JSON.parse(json), r("HomeGatewayPlanRead"));
+    }
+
+    public static homeGatewayPlanReadToJson(value: HomeGatewayPlanRead): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayPlanRead")), null, 2);
+    }
+
+    public static toHomeGatewayPlanReview(json: string): HomeGatewayPlanReview {
+        return cast(JSON.parse(json), r("HomeGatewayPlanReview"));
+    }
+
+    public static homeGatewayPlanReviewToJson(value: HomeGatewayPlanReview): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayPlanReview")), null, 2);
+    }
+
+    public static toHomeGatewayPlanReviewChanged(json: string): HomeGatewayPlanReviewChanged {
+        return cast(JSON.parse(json), r("HomeGatewayPlanReviewChanged"));
+    }
+
+    public static homeGatewayPlanReviewChangedToJson(value: HomeGatewayPlanReviewChanged): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayPlanReviewChanged")), null, 2);
+    }
+
+    public static toHomeGatewayPlanReviewSend(json: string): HomeGatewayPlanReviewSend {
+        return cast(JSON.parse(json), r("HomeGatewayPlanReviewSend"));
+    }
+
+    public static homeGatewayPlanReviewSendToJson(value: HomeGatewayPlanReviewSend): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayPlanReviewSend")), null, 2);
+    }
+
+    public static toHomeGatewayPlanReviewSendResult(json: string): HomeGatewayPlanReviewSendResult {
+        return cast(JSON.parse(json), r("HomeGatewayPlanReviewSendResult"));
+    }
+
+    public static homeGatewayPlanReviewSendResultToJson(value: HomeGatewayPlanReviewSendResult): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayPlanReviewSendResult")), null, 2);
+    }
+
     public static toHomeGatewayPlotProgress(json: string): HomeGatewayPlotProgress {
         return cast(JSON.parse(json), r("HomeGatewayPlotProgress"));
     }
@@ -4691,6 +4901,14 @@ export class Convert {
 
     public static homeGatewaySeedWaitEndCommandToJson(value: HomeGatewaySeedWaitEndCommand): string {
         return JSON.stringify(uncast(value, r("HomeGatewaySeedWaitEndCommand")), null, 2);
+    }
+
+    public static toHomeGatewaySentPlanMark(json: string): HomeGatewaySentPlanMark {
+        return cast(JSON.parse(json), r("HomeGatewaySentPlanMark"));
+    }
+
+    public static homeGatewaySentPlanMarkToJson(value: HomeGatewaySentPlanMark): string {
+        return JSON.stringify(uncast(value, r("HomeGatewaySentPlanMark")), null, 2);
     }
 
     public static toHomeGatewaySession(json: string): HomeGatewaySession {
@@ -6324,6 +6542,76 @@ const typeMap: any = {
     "HomeGatewayPing": o([
         { json: "cmd", js: "cmd", typ: r("HomeGatewayPingCmd") },
     ], "any"),
+    "HomeGatewayPlan": o([
+        { json: "note", js: "note", typ: u(undefined, "") },
+        { json: "seed_id", js: "seed_id", typ: u(undefined, "") },
+    ], "any"),
+    "HomeGatewayPlanGet": o([
+        { json: "cmd", js: "cmd", typ: r("HomeGatewayPlanGetCmd") },
+        { json: "plan", js: "plan", typ: r("Plan") },
+        { json: "request_id", js: "request_id", typ: "" },
+    ], "any"),
+    "Plan": o([
+        { json: "note", js: "note", typ: u(undefined, "") },
+        { json: "seed_id", js: "seed_id", typ: u(undefined, "") },
+    ], "any"),
+    "HomeGatewayPlanMark": o([
+        { json: "id", js: "id", typ: "" },
+        { json: "kind", js: "kind", typ: r("HomeGatewayPlanMarkKind") },
+        { json: "line", js: "line", typ: 0 },
+        { json: "quote", js: "quote", typ: "" },
+        { json: "text", js: "text", typ: "" },
+    ], "any"),
+    "HomeGatewayPlanRead": o([
+        { json: "error", js: "error", typ: u(undefined, "") },
+        { json: "event", js: "event", typ: r("HomeGatewayPlanReadEvent") },
+        { json: "goes_to", js: "goes_to", typ: "" },
+        { json: "no_receiver", js: "no_receiver", typ: u(undefined, "") },
+        { json: "request_id", js: "request_id", typ: "" },
+        { json: "review", js: "review", typ: u(undefined, r("Review")) },
+        { json: "text", js: "text", typ: "" },
+        { json: "title", js: "title", typ: "" },
+    ], "any"),
+    "Review": o([
+        { json: "marks", js: "marks", typ: a(r("MarkElement")) },
+        { json: "sent_at", js: "sent_at", typ: Date },
+        { json: "text", js: "text", typ: "" },
+    ], "any"),
+    "MarkElement": o([
+        { json: "answer", js: "answer", typ: u(undefined, "") },
+        { json: "mark", js: "mark", typ: r("Mark") },
+        { json: "needs_user", js: "needs_user", typ: true },
+    ], "any"),
+    "Mark": o([
+        { json: "id", js: "id", typ: "" },
+        { json: "kind", js: "kind", typ: r("HomeGatewayPlanMarkKind") },
+        { json: "line", js: "line", typ: 0 },
+        { json: "quote", js: "quote", typ: "" },
+        { json: "text", js: "text", typ: "" },
+    ], "any"),
+    "HomeGatewayPlanReview": o([
+        { json: "marks", js: "marks", typ: a(r("MarkElement")) },
+        { json: "sent_at", js: "sent_at", typ: Date },
+        { json: "text", js: "text", typ: "" },
+    ], "any"),
+    "HomeGatewayPlanReviewChanged": o([
+        { json: "event", js: "event", typ: r("HomeGatewayPlanReviewChangedEvent") },
+        { json: "plan", js: "plan", typ: r("Plan") },
+    ], "any"),
+    "HomeGatewayPlanReviewSend": o([
+        { json: "cmd", js: "cmd", typ: r("HomeGatewayPlanReviewSendCmd") },
+        { json: "id", js: "id", typ: "" },
+        { json: "marks", js: "marks", typ: a(r("Mark")) },
+        { json: "plan", js: "plan", typ: r("Plan") },
+        { json: "request_id", js: "request_id", typ: "" },
+        { json: "text", js: "text", typ: "" },
+    ], "any"),
+    "HomeGatewayPlanReviewSendResult": o([
+        { json: "error", js: "error", typ: u(undefined, "") },
+        { json: "event", js: "event", typ: r("HomeGatewayPlanReviewSendResultEvent") },
+        { json: "request_id", js: "request_id", typ: "" },
+        { json: "sent_to", js: "sent_to", typ: "" },
+    ], "any"),
     "HomeGatewayPlotProgress": o([
         { json: "blocked", js: "blocked", typ: 0 },
         { json: "done", js: "done", typ: 0 },
@@ -6579,6 +6867,11 @@ const typeMap: any = {
         { json: "cmd", js: "cmd", typ: r("HomeGatewaySeedWaitEndCommandCmd") },
         { json: "request_id", js: "request_id", typ: "" },
         { json: "seed_id", js: "seed_id", typ: "" },
+    ], "any"),
+    "HomeGatewaySentPlanMark": o([
+        { json: "answer", js: "answer", typ: u(undefined, "") },
+        { json: "mark", js: "mark", typ: r("Mark") },
+        { json: "needs_user", js: "needs_user", typ: true },
     ], "any"),
     "HomeGatewaySession": o([
         { json: "agent", js: "agent", typ: "" },
@@ -7275,6 +7568,27 @@ const typeMap: any = {
     ],
     "HomeGatewayPingCmd": [
         "ping",
+    ],
+    "HomeGatewayPlanGetCmd": [
+        "plan_get",
+    ],
+    "HomeGatewayPlanMarkKind": [
+        "change",
+        "question",
+        "remove",
+        "unknown",
+    ],
+    "HomeGatewayPlanReadEvent": [
+        "plan_read",
+    ],
+    "HomeGatewayPlanReviewChangedEvent": [
+        "plan_review_changed",
+    ],
+    "HomeGatewayPlanReviewSendCmd": [
+        "plan_review_send",
+    ],
+    "HomeGatewayPlanReviewSendResultEvent": [
+        "plan_review_send_result",
     ],
     "HomeGatewayPongEvent": [
         "pong",

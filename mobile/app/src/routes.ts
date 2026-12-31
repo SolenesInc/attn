@@ -35,6 +35,10 @@ export const AppRoute = Route.union({
   Seed: Route.make('/seed/:pairingId/:seedId', {
     params: { pairingId: Schema.String, seedId: Schema.String },
   }),
+  Review: Route.make('/review/:pairingId', {
+    params: { pairingId: Schema.String },
+    search: { seedId: Schema.optional(Schema.String), note: Schema.optional(Schema.String) },
+  }),
   Notifications: Route.make('/notifications/:pairingId', { params: { pairingId: Schema.String } }),
   Approvals: Route.make('/approvals/:pairingId', { params: { pairingId: Schema.String } }),
   Session: Route.make('/session/:pairingId/:sessionId', {
@@ -129,6 +133,13 @@ const openedBy = (message: AppMessage): AppRoute | undefined => {
       })
     case 'PressedSeed':
       return AppRoute.Seed({ params: { pairingId: message.pairingId, seedId: message.seedId } })
+    case 'PressedReview': {
+      const { pairingId, seedId, note } = message
+      return AppRoute.Review({
+        params: { pairingId },
+        search: { ...(seedId === undefined ? {} : { seedId }), ...(note === undefined ? {} : { note }) },
+      })
+    }
     case 'PressedFile': {
       const { _tag, pairingId, ...search } = message
       return AppRoute.File({ params: { pairingId }, search })

@@ -401,6 +401,57 @@ export const KeptComment = Schema.Struct({
 })
 export type KeptComment = typeof KeptComment.Type
 
+/** A plan that the person reviews: a seed's body, or a Markdown note. */
+export const Planned = Schema.Struct({
+  pairingId: Schema.String,
+  seedId: Schema.optional(Schema.String),
+  note: Schema.optional(Schema.String),
+})
+export type Planned = typeof Planned.Type
+
+export const MarkKind = Schema.Literals(['change', 'remove', 'question'])
+export type MarkKind = typeof MarkKind.Type
+
+const marked = { kind: MarkKind, quote: Schema.String, line: Schema.Finite, text: Schema.String }
+
+/** What the person wants of one paragraph of a plan. */
+export const PlanMark = Schema.Struct({ id: Schema.String, ...marked })
+export type PlanMark = typeof PlanMark.Type
+
+/** The mark that the person writes now, new while its id is null. */
+export const MarkEdit = Schema.Struct({ id: Schema.NullOr(Schema.String), ...marked })
+export type MarkEdit = typeof MarkEdit.Type
+
+/** A review as this phone keeps it until the home has it. */
+export const KeptReview = Schema.Struct({
+  kind: Schema.Literal('review'),
+  plan: Planned,
+  marks: Schema.Array(PlanMark),
+  edit: Schema.NullOr(MarkEdit),
+  /** The review on its way to the home, with the text that the person read. */
+  sending: Schema.NullOr(Schema.Struct({ id: Schema.String, text: Schema.String })),
+  /** Why the home did not take it, or empty. */
+  refusal: Schema.String,
+})
+export type KeptReview = typeof KeptReview.Type
+
+export const SentMark = Schema.Struct({
+  ...PlanMark.fields,
+  answer: Schema.NullOr(Schema.String),
+  needsUser: Schema.Boolean,
+})
+export type SentMark = typeof SentMark.Type
+
+export const PlanRead = Schema.Struct({
+  title: Schema.String,
+  text: Schema.String,
+  goesTo: Schema.String,
+  /** Why nobody can get the marks, or empty. */
+  noReceiver: Schema.String,
+  review: Schema.NullOr(Schema.Struct({ text: Schema.String, marks: Schema.Array(SentMark) })),
+})
+export type PlanRead = typeof PlanRead.Type
+
 /** The files that a session showed or named, as its home last listed them. */
 export const SessionFilesListing = Schema.Struct({
   folder: Schema.String,
@@ -450,6 +501,12 @@ export const OwnerModel = Schema.Struct({
   /** The comments, by id, that this phone could not store and holds only while the app runs. */
   unstoredComments: Schema.Array(Schema.String),
   commentAnswers: Schema.Record(Schema.String, CommentAnswer),
+  /** The reviews that no home has yet, by the plan. */
+  reviews: Schema.Record(Schema.String, KeptReview),
+  /** The plans whose review this phone could not store and holds only while the app runs. */
+  unstoredReviews: Schema.Array(Schema.String),
+  /** How often each plan's review changed at its home. */
+  reviewChanges: Schema.Record(Schema.String, Schema.Finite),
   sessionFiles: Schema.Record(Schema.String, SessionFilesListing),
   composers: Schema.Record(Schema.String, Composer),
   chatDrafts: Schema.Record(Schema.String, ChatDraft),
@@ -553,6 +610,7 @@ const ownerCases = {
     pairings: Schema.Array(Pairing),
     drafts: Schema.Array(DraftCopy),
     comments: Schema.Array(KeptComment),
+    reviews: Schema.Array(KeptReview),
     /** The pairings whose Board this phone can show without a connection. */
     boards: Schema.Array(Schema.String),
   },
@@ -581,6 +639,7 @@ const ownerCases = {
   ReceivedAsks: { pairingId: Schema.String, asks: Schema.Array(PhoneAsk) },
   ReceivedGarden: { pairingId: Schema.String, seeds: Schema.Array(GardenSeed) },
   ChangedSeed: Seeded,
+  ChangedReview: { plan: Planned },
   ReceivedChatDrafts: { pairingId: Schema.String, drafts: Schema.Array(HomeChatDraft) },
   ReceivedChatDraft: { pairingId: Schema.String, draft: HomeChatDraft },
   WentOffline: { pairingId: Schema.String },
@@ -802,6 +861,17 @@ const ownerCases = {
   StoredComment: { id: Schema.String, isStored: Schema.Boolean },
   PressedRetryComment: { id: Schema.String },
   PressedDiscardComment: { id: Schema.String },
+  EditedMark: { plan: Planned, edit: Schema.NullOr(MarkEdit) },
+  PressedKeepMark: { plan: Planned, id: Schema.String },
+  PressedDeleteMark: { plan: Planned, id: Schema.String },
+  PressedSendReview: { plan: Planned, id: Schema.String, text: Schema.String },
+  AnsweredReview: {
+    plan: Planned,
+    id: Schema.String,
+    outcome: Schema.Literals(['sent', 'refused', 'lost']),
+    said: Schema.String,
+  },
+  StoredReview: { plan: Planned, isStored: Schema.Boolean },
   ShowedSeeds: { visuals: Schema.Array(SeedVisuals) },
   SucceededLookUp: { pairingId: Schema.String, answers: Schema.Record(Schema.String, LookedUp) },
   FailedLookUp: { pairingId: Schema.String, ids: Schema.Array(Schema.String) },
@@ -848,6 +918,13 @@ const screenCases = {
   FoundNotes: { listing: NotebookListing },
   ChangedNoteSearch: { value: Schema.String },
   PressedRetryNotebook: {},
+  PressedReview: Planned.fields,
+  ReadPlan: { read: PlanRead },
+  FailedReadPlan: { message: Schema.String },
+  PressedRetryPlan: {},
+  PressedPlanPart: { quote: Schema.String, line: Schema.Finite },
+  PressedShowChanges: { shows: Schema.Boolean },
+  PressedGoToMark: { id: Schema.String },
   PressedPassage: { from: Schema.Finite, to: Schema.Finite },
   ReadComments: { comments: FileComments },
   PressedComments: {},

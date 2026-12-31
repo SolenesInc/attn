@@ -145,8 +145,13 @@ impl Daemon {
                     .is_none();
             return closed.then(|| "the session that asked has closed".into());
         }
-        let id = to.as_tender_of().unwrap_or_default();
-        match self.inbox_recipient(&asked.to).await {
+        let seed = to.as_tender_of().unwrap_or_default();
+        self.why_no_tender_reads(seed, closing).await
+    }
+
+    /// Why nobody would read the mail of a seed's tender, or None when somebody would. The session `closing` counts as closed.
+    pub async fn why_no_tender_reads(&self, id: &str, closing: &str) -> Option<String> {
+        match self.inbox_recipient(&Address::tender_of(id)).await {
             Err(err) => return Some(format!("attn cannot tell who tends {id}: {err}")),
             Ok(of) if of.member.is_some() => return None,
             Ok(of)

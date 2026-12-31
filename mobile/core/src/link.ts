@@ -17,6 +17,7 @@ import type {
   HomeGatewayChatDraft,
   HomeGatewayCourierEnded,
   HomeGatewayModuleChanged,
+  HomeGatewayPlan,
   HomeGatewayPushPrefs,
   HomeGatewaySeed,
   HomeGatewayCrewMemberBetweenSessions,
@@ -68,6 +69,7 @@ export const homeShareApi = 51
 export const homeAttachmentsApi = 54
 export const homeFailureApi = 58
 export const homeAgentLogoApi = 59
+export const homePlansApi = 60
 const firstRetryMs = 100
 const maxRetryMs = 10_000
 
@@ -128,6 +130,7 @@ export type LinkEvent =
   | { readonly _tag: 'Asks'; readonly asks: ReadonlyArray<HomeGatewayAsk> }
   | { readonly _tag: 'Garden'; readonly seeds: ReadonlyArray<HomeGatewaySeed> }
   | { readonly _tag: 'SeedChanged'; readonly seedId: string }
+  | { readonly _tag: 'PlanReviewChanged'; readonly plan: HomeGatewayPlan }
   | { readonly _tag: 'ChatDrafts'; readonly drafts: ReadonlyArray<HomeGatewayChatDraft> }
   | { readonly _tag: 'ChatDraftChanged'; readonly draft: HomeGatewayChatDraft }
   | { readonly _tag: 'HomeOffline' }
@@ -488,6 +491,8 @@ const openSocket = (
       }
       case 'seed_changed':
         return onEvent({ _tag: 'SeedChanged', seedId: event.seed_id })
+      case 'plan_review_changed':
+        return onEvent({ _tag: 'PlanReviewChanged', plan: event.plan })
       case 'chat_drafts':
         return onEvent({ _tag: 'ChatDrafts', drafts: event.drafts })
       case 'chat_draft':
@@ -532,6 +537,8 @@ const openSocket = (
       case 'notebook_result':
       case 'file_comment_result':
       case 'file_comments_result':
+      case 'plan_read':
+      case 'plan_review_send_result':
       case 'session_files_result':
       case 'share_file_result':
       case 'share_send_result':

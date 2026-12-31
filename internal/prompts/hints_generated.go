@@ -36,6 +36,7 @@ var catalogHints = Hints{
 		{Family: "pr", Setting: "", Shell: "- Deliver by pull request or trunk; record or watch one: `attn pr <record|watch>` (delivery)", Tool: "- Deliver by pull request or trunk; record or watch one: pr_record, pr_watch (delivery)"},
 		{Family: "presence", Setting: "", Shell: "- Your session and the seeds it works on: `attn presence`", Tool: "- Your session and the seeds it works on: presence"},
 		{Family: "review", Setting: "", Shell: "- Present a change for review, or answer about it: `attn review <start|check|answer>` (review)", Tool: "- Present a change for review, or answer about it: review_start, review_check, review_answer (review)"},
+		{Family: "review", Setting: "", Shell: "- Answer the user's marks on a plan: `attn review reply`", Tool: "- Answer the user's marks on a plan: review_reply"},
 		{Family: "routine", Setting: "bots_enabled", Shell: "- Give a bot a routine: `attn routine new`", Tool: "- Give a bot a routine: routine_new"},
 		{Family: "seed", Setting: "", Shell: "- Find work; read or claim a seed or plan: `attn seed <ready|show|tend>` (garden)", Tool: "- Find work; read or claim a seed or plan: seed_ready, seed_show, seed_tend (garden)"},
 		{Family: "seed", Setting: "", Shell: "- Record progress, report delegated work, prove a check: `attn seed note`, `attn seed check report` (delegated-agent)", Tool: "- Record progress, report delegated work, prove a check: seed_note, seed_check_report (delegated-agent)"},

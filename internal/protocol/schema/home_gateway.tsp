@@ -79,10 +79,12 @@ using TypeSpec.JsonSchema;
 // carries a structured failure, and chat_dismiss_failure closes a standing failure.
 // Since api 59, sessions carries each session's agent_logo content hash, and
 // harness_logo fetches its monochrome PNG by hash.
+// Since api 60, the person marks a plan and sends every mark at once with
+// plan_review_send. plan_get reads the plan with its last sent review.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 59;
+const HOME_GATEWAY_API_VERSION = 60;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -1398,6 +1400,96 @@ model HomeGatewayFileCommentsResult {
   goes_to: string[];
   no_receiver?: string;
   error?: string;
+}
+
+// Since api 60: a plan that the person can mark. Exactly one of the two is set:
+// seed_id for the body of a seed, note for a Markdown note by the path of the
+// entry that the home listed.
+model HomeGatewayPlan {
+  seed_id?: string;
+  note?: string;
+}
+
+enum HomeGatewayPlanMarkKind {
+  change,
+  remove,
+  question,
+  kind_unknown: "unknown",
+}
+
+// What the person wants of one paragraph. quote is that paragraph as the
+// Markdown has it, and line the line of the plan's text that it starts at. The
+// phone makes the id, which names the mark for good.
+model HomeGatewayPlanMark {
+  id: string;
+  kind: HomeGatewayPlanMarkKind;
+  quote: string;
+  line: int32;
+  text: string;
+}
+
+// answer is absent until the agent answers the mark. needs_user says that the
+// answer leaves something for the person to settle.
+model HomeGatewaySentPlanMark {
+  mark: HomeGatewayPlanMark;
+  answer?: string;
+  needs_user: boolean;
+}
+
+// The last review the person sent. text is the plan as the person read it.
+model HomeGatewayPlanReview {
+  text: string;
+  sent_at: utcDateTime;
+  marks: HomeGatewaySentPlanMark[];
+}
+
+// Since api 60: reads a plan as Markdown, whatever the home stores it as. The
+// home answers with plan_read.
+model HomeGatewayPlanGet {
+  cmd: "plan_get";
+  request_id: string;
+  plan: HomeGatewayPlan;
+}
+
+// goes_to names the agent that would get a review now. Without one, no_receiver
+// says why nobody can. error is absent on success.
+model HomeGatewayPlanRead {
+  event: "plan_read";
+  request_id: string;
+  title: string;
+  text: string;
+  goes_to: string;
+  no_receiver?: string;
+  review?: HomeGatewayPlanReview;
+  error?: string;
+}
+
+// Since api 60: sends every mark on a plan to its agent as one message. text is
+// the plan as the person read it. The phone makes the id. Sent again under the
+// same id, a review reaches the agent once. While a mark of the review before
+// has no answer, the home adds the marks to that review and keeps its text.
+model HomeGatewayPlanReviewSend {
+  cmd: "plan_review_send";
+  request_id: string;
+  id: string;
+  plan: HomeGatewayPlan;
+  text: string;
+  marks: HomeGatewayPlanMark[];
+}
+
+// error is absent on success.
+model HomeGatewayPlanReviewSendResult {
+  event: "plan_review_send_result";
+  request_id: string;
+  sent_to: string;
+  error?: string;
+}
+
+// Since api 60: an agent answered a mark on this plan. A phone that shows the
+// plan reads it again with plan_get.
+model HomeGatewayPlanReviewChanged {
+  event: "plan_review_changed";
+  plan: HomeGatewayPlan;
 }
 
 // Since api 18: reads one chunk of an artifact an ask links as

@@ -163,6 +163,17 @@ import {
   submittedComment,
   waitingComments,
 } from './fileComments'
+import {
+  answeredReview,
+  changedReview,
+  deletedMark,
+  editedMark,
+  keptMark,
+  planKey,
+  plansOf,
+  sentReview,
+  waitingReviews,
+} from './planReviews'
 
 export const replyFailure = (event: string) => `the home answered ${event}`
 
@@ -195,6 +206,7 @@ export class LoadPairings extends Command.Service<LoadPairings>()('attn/LoadPair
               pairings: Effect.succeed(pairings),
               drafts: phone.keptDrafts(pairings),
               comments: phone.keptComments(pairings),
+              reviews: phone.keptReviews(pairings),
               boards: Effect.filter(
                 pairings.map(({ id }) => id),
                 (id) => phone.remembers(id, boardModule),
@@ -1184,6 +1196,9 @@ const forgotten = (model: OwnerModel, pairingId: string) => {
     commentDrafts: withoutPrefix(model.commentDrafts, commentsOn(pairingId)),
     comments: model.comments.filter(({ file }) => file.pairingId !== pairingId),
     commentAnswers: withoutPrefix(model.commentAnswers, commentsOn(pairingId)),
+    reviews: withoutPrefix(model.reviews, plansOf(pairingId)),
+    unstoredReviews: model.unstoredReviews.filter((key) => !key.startsWith(plansOf(pairingId))),
+    reviewChanges: withoutPrefix(model.reviewChanges, plansOf(pairingId)),
     sessionFiles: withoutPrefix(model.sessionFiles, composerKey({ pairingId, sessionId: '' })),
     drafts: withoutPrefix(model.drafts, askKey(pairingId, '')),
     answering: withoutPrefix(model.answering, askKey(pairingId, '')),
@@ -1771,6 +1786,16 @@ const linkMessage = (pairingId: string, event: LinkEvent): OwnerMessage | null =
       return OwnerMessage.ReceivedGarden({ pairingId, seeds: event.seeds.map(fromHomeGatewaySeed) })
     case 'SeedChanged':
       return OwnerMessage.ChangedSeed({ pairingId, seedId: event.seedId })
+    case 'PlanReviewChanged': {
+      const { seed_id: seedId, note } = event.plan
+      return OwnerMessage.ChangedReview({
+        plan: {
+          pairingId,
+          ...(seedId === undefined ? {} : { seedId }),
+          ...(note === undefined ? {} : { note }),
+        },
+      })
+    }
     case 'ChatDrafts':
       return OwnerMessage.ReceivedChatDrafts({ pairingId, drafts: event.drafts.map(homeChatDraft) })
     case 'ChatDraftChanged':
@@ -1893,6 +1918,9 @@ export const initialModel: OwnerModel = {
   comments: [],
   unstoredComments: [],
   commentAnswers: {},
+  reviews: {},
+  unstoredReviews: [],
+  reviewChanges: {},
   sessionFiles: {},
   surfaces: {},
   surfaceRuns: 0,
@@ -2050,12 +2078,13 @@ export const Owner = Native.component({
 }).make({
   init: ($) => $.set(initialModel).run(LoadPairings.make(), detectPlatform),
   update: {
-    SucceededLoadPairings: ($, { pairings, drafts, comments, boards }) =>
+    SucceededLoadPairings: ($, { pairings, drafts, comments, reviews, boards }) =>
       $.evolve({
         loaded: true,
         homes: pairings.map((pairing) => ({ ...newHome(pairing), board: boards.includes(pairing.id) })),
         chatDrafts: restoredDrafts(drafts),
         comments,
+        reviews: Object.fromEntries(reviews.map((review) => [planKey(review.plan), review])),
       }),
     FailedLoadPairings: ($, { message }) =>
       $.evolve({ loaded: true, unreadablePairings: `attn could not read this phone’s pairings: ${message}` }),
@@ -2145,6 +2174,7 @@ export const Owner = Native.component({
         ...files.asks,
         ...discards.commands,
         ...waitingComments({ ...$.model, homes }, pairingId),
+        ...waitingReviews({ ...$.model, homes }, pairingId),
       )
     },
     ReceivedPushPrefs: ($, { pairingId, pushPrefs }) =>
@@ -2211,6 +2241,7 @@ export const Owner = Native.component({
       $.evolve({
         seedChanges: (changes) => bump(changes, seedKey(pairingId, seedId)),
       }),
+    ChangedReview: ($, { plan }) => changedReview($.model, plan),
     WentOffline: ($, { pairingId }) =>
       $.evolve({
         homes: (homes) =>
@@ -3206,6 +3237,33 @@ export const Owner = Native.component({
       const out = discardedComment($.model, id)
       return $.set(out.model).run(...out.commands)
     },
+    EditedMark: ($, { plan, edit }) => {
+      const out = editedMark($.model, plan, edit)
+      return $.set(out.model).run(...out.commands)
+    },
+    PressedKeepMark: ($, { plan, id }) => {
+      const out = keptMark($.model, plan, id)
+      return $.set(out.model).run(...out.commands)
+    },
+    PressedDeleteMark: ($, { plan, id }) => {
+      const out = deletedMark($.model, plan, id)
+      return $.set(out.model).run(...out.commands)
+    },
+    PressedSendReview: ($, { plan, id, text }) => {
+      const out = sentReview($.model, plan, id, text)
+      return $.set(out.model).run(...out.commands)
+    },
+    AnsweredReview: ($, answer) => {
+      const out = answeredReview($.model, answer)
+      return $.set(out.model).run(...out.commands)
+    },
+    StoredReview: ($, { plan, isStored }) =>
+      $.evolve({
+        unstoredReviews: (keys) => [
+          ...keys.filter((key) => key !== planKey(plan)),
+          ...(isStored ? [] : [planKey(plan)]),
+        ],
+      }),
     ShowedSeeds: ($, { visuals }) => {
       const markdowns = shownMarkdowns($.model.homes, visuals)
       keepParsed(markdowns)

@@ -53,6 +53,7 @@ mod outposts;
 mod paused_chat;
 mod phone_logos;
 mod pi_go_back;
+mod plan_reviews;
 mod plugin_modules;
 mod profile_instructions;
 mod pull_request_links;

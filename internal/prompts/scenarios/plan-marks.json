@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "id": "plan-marks",
+  "description": "The marks the user put on a plan in a seed, sent at once from their phone.",
+  "recipient": "annotation-markdown",
+  "event": "plan",
+  "values": {
+    "seed": "true",
+    "seed_id": "s-7k3f9m",
+    "has_title": "true",
+    "title": "Booking the club boats",
+    "path": "",
+    "machine": "",
+    "count": "1",
+    "singular": "true",
+    "entries": "## 1. Change this\nMark: 6f0c2e1a-93d4-4c51-8a3e-2b1d7f0e9c44\n```\nMembers book boats on a paper sheet in the boathouse.\n```\n> Say why this happens\n\n"
+  }
+}

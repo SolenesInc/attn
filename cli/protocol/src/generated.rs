@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "43ce6f2878cc";
+pub const PROTOCOL_VERSION: &str = "c8c1a4811dd6";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 2;
 
@@ -23307,6 +23307,13 @@ pub struct ReviewProblem {
 }
 
 read_object!(ReviewProblem requires [0, 1] reads [0 "line" line required, 1 "message" message required]);
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ReviewReplyResult {
+    pub mark: String,
+    pub needs_user: bool,
+}
+
+read_object!(ReviewReplyResult requires [0, 1] reads [0 "mark" mark required, 1 "needs_user" needs_user required]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ReviewRow {
     #[serde(skip_serializing_if = "Option::is_none")]

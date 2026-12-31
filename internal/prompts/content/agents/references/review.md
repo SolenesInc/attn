@@ -158,6 +158,12 @@ The user is still reading, so leave the files alone. When the question shows tha
 
 - `attn review answer <question-id> --doc <document> -m <answer> [--json]`: answer a question the user asked on the review
 
+## Answer marks on a plan
+
+On a phone, the user marks paragraphs of a plan, in a seed's body or a Markdown note, and sends every mark as one message. Revise the plan in place, then answer each mark. The phone strikes the words you took out, shows the new ones in green, and puts your answer under the paragraph.
+
+- `attn review reply <mark-id> -m <answer> [--needs-user] [--json]`: answer a mark the user sent on a plan
+
 ## Act on the verdict
 
 The user sends the review as one message: their notes in reading order, then their edits, then a verdict. Their edits are already saved in the working tree. Build on them and do not undo them.

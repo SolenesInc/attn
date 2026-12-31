@@ -9,7 +9,7 @@ use attn_rt::gojson;
 use serde::Serialize;
 use serde_json::Value;
 
-pub const API_VERSION: i64 = 59;
+pub const API_VERSION: i64 = 60;
 pub const OLDEST_API_VERSION: i64 = 10;
 
 pub type HomeGatewayActionOutcome = String;
@@ -114,6 +114,12 @@ pub const HOME_GATEWAY_MODULE_DATA_IN_WINDOW: &str = "window";
     note = "old phones only, until api 44; module data lives at the home; do not replicate"
 )]
 pub const HOME_GATEWAY_MODULE_DATA_IN_MACHINE: &str = "machine";
+
+pub type HomeGatewayPlanMarkKind = String;
+pub const HOME_GATEWAY_PLAN_MARK_KIND_CHANGE: &str = "change";
+pub const HOME_GATEWAY_PLAN_MARK_KIND_REMOVE: &str = "remove";
+pub const HOME_GATEWAY_PLAN_MARK_KIND_QUESTION: &str = "question";
+pub const HOME_GATEWAY_PLAN_MARK_KIND_UNKNOWN: &str = "unknown";
 
 pub type HomeGatewayPushBellScope = String;
 pub const HOME_GATEWAY_PUSH_BELL_SCOPE_PHONE: &str = "phone";
@@ -1501,6 +1507,77 @@ gojson::from_json! {
     }
 
     #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayPlan {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub note: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub seed_id: Option<String>,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayPlanGet {
+        pub cmd: String,
+        pub plan: HomeGatewayPlan,
+        pub request_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayPlanMark {
+        pub id: String,
+        pub kind: HomeGatewayPlanMarkKind,
+        pub line: i64,
+        pub quote: String,
+        pub text: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayPlanRead {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub error: Option<String>,
+        pub event: String,
+        pub goes_to: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub no_receiver: Option<String>,
+        pub request_id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub review: Option<HomeGatewayPlanReview>,
+        pub text: String,
+        pub title: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayPlanReview {
+        pub marks: Vec<HomeGatewaySentPlanMark>,
+        pub sent_at: Time,
+        pub text: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayPlanReviewChanged {
+        pub event: String,
+        pub plan: HomeGatewayPlan,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayPlanReviewSend {
+        pub cmd: String,
+        pub id: String,
+        pub marks: Vec<HomeGatewayPlanMark>,
+        pub plan: HomeGatewayPlan,
+        pub request_id: String,
+        pub text: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayPlanReviewSendResult {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub error: Option<String>,
+        pub event: String,
+        pub request_id: String,
+        pub sent_to: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
     pub struct HomeGatewayPlotProgress {
         pub blocked: i64,
         pub done: i64,
@@ -1839,6 +1916,14 @@ gojson::from_json! {
         pub cmd: String,
         pub request_id: String,
         pub seed_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewaySentPlanMark {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub answer: Option<String>,
+        pub mark: HomeGatewayPlanMark,
+        pub needs_user: bool,
     }
 
     #[derive(Clone, PartialEq, Serialize)]
@@ -2344,6 +2429,14 @@ gojson::to_json!(HomeGatewayNotebookResult);
 gojson::to_json!(HomeGatewayPairingRevoke);
 gojson::to_json!(HomeGatewayPairingRevokeResult);
 gojson::to_json!(HomeGatewayPing);
+gojson::to_json!(HomeGatewayPlan);
+gojson::to_json!(HomeGatewayPlanGet);
+gojson::to_json!(HomeGatewayPlanMark);
+gojson::to_json!(HomeGatewayPlanRead);
+gojson::to_json!(HomeGatewayPlanReview);
+gojson::to_json!(HomeGatewayPlanReviewChanged);
+gojson::to_json!(HomeGatewayPlanReviewSend);
+gojson::to_json!(HomeGatewayPlanReviewSendResult);
 gojson::to_json!(HomeGatewayPlotProgress);
 gojson::to_json!(HomeGatewayPointFiles);
 gojson::to_json!(HomeGatewayPong);
@@ -2379,6 +2472,7 @@ gojson::to_json!(HomeGatewaySeedNoteCommand);
 gojson::to_json!(HomeGatewaySeedResult);
 gojson::to_json!(HomeGatewaySeedWait);
 gojson::to_json!(HomeGatewaySeedWaitEndCommand);
+gojson::to_json!(HomeGatewaySentPlanMark);
 gojson::to_json!(HomeGatewaySession);
 gojson::to_json!(HomeGatewaySessionFile);
 gojson::to_json!(HomeGatewaySessionFiles);
@@ -3345,6 +3439,61 @@ impl HomeGatewayPing {
     pub fn new() -> HomeGatewayPing {
         HomeGatewayPing {
             cmd: HomeGatewayPing::CMD.into(),
+        }
+    }
+}
+
+impl HomeGatewayPlanGet {
+    pub const CMD: &'static str = "plan_get";
+
+    pub fn new() -> HomeGatewayPlanGet {
+        HomeGatewayPlanGet {
+            cmd: HomeGatewayPlanGet::CMD.into(),
+            ..HomeGatewayPlanGet::default()
+        }
+    }
+}
+
+impl HomeGatewayPlanRead {
+    pub const EVENT: &'static str = "plan_read";
+
+    pub fn new() -> HomeGatewayPlanRead {
+        HomeGatewayPlanRead {
+            event: HomeGatewayPlanRead::EVENT.into(),
+            ..HomeGatewayPlanRead::default()
+        }
+    }
+}
+
+impl HomeGatewayPlanReviewChanged {
+    pub const EVENT: &'static str = "plan_review_changed";
+
+    pub fn new() -> HomeGatewayPlanReviewChanged {
+        HomeGatewayPlanReviewChanged {
+            event: HomeGatewayPlanReviewChanged::EVENT.into(),
+            ..HomeGatewayPlanReviewChanged::default()
+        }
+    }
+}
+
+impl HomeGatewayPlanReviewSend {
+    pub const CMD: &'static str = "plan_review_send";
+
+    pub fn new() -> HomeGatewayPlanReviewSend {
+        HomeGatewayPlanReviewSend {
+            cmd: HomeGatewayPlanReviewSend::CMD.into(),
+            ..HomeGatewayPlanReviewSend::default()
+        }
+    }
+}
+
+impl HomeGatewayPlanReviewSendResult {
+    pub const EVENT: &'static str = "plan_review_send_result";
+
+    pub fn new() -> HomeGatewayPlanReviewSendResult {
+        HomeGatewayPlanReviewSendResult {
+            event: HomeGatewayPlanReviewSendResult::EVENT.into(),
+            ..HomeGatewayPlanReviewSendResult::default()
         }
     }
 }

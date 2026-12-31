@@ -78,6 +78,7 @@ const (
 	CodeNoChecker                   = "no_checker"
 	CodeNoDocument                  = "no_document"
 	CodeNoEvent                     = "no_event"
+	CodeNoMark                      = "no_mark"
 	CodeNoMessage                   = "no_message"
 	CodeNoMethod                    = "no_method"
 	CodeNoOutput                    = "no_output"
@@ -327,6 +328,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"review start":            {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"review check":            {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"review answer":           {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_question": "Answer a question that is still open on the document."}},
+		"review reply":            {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_mark": "Pass a mark id from the newest message with the user's marks on that plan."}},
 		"routine ls":              {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Pass {bot}. Only a bot's own agent leaves it out.", "bot_not_found": "Name a bot that bot_ls lists."}},
 		"routine show":            {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Pass {bot}. Only a bot's own agent leaves it out.", "bot_not_found": "Name a bot that bot_ls lists.", "not_found": "Name a routine that routine_ls lists."}},
 		"routine new":             {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_bot": "Pass {bot}. Only a bot's own agent leaves it out.", "bot_not_found": "Name a bot that bot_ls lists.", "exists": "Pick another {name}, or change that routine with routine_set.", "bad_schedule": "Give {cron} five fields, such as 30 8 * * 1-5, or {at} one local date and time, such as 2026-12-23T09:00."}},
@@ -1259,6 +1261,12 @@ type ReviewAnswerArgs struct {
 	Question string `json:"question,omitempty"`
 	Document string `json:"document,omitempty"`
 	Text     string `json:"text,omitempty"`
+}
+
+type ReviewReplyArgs struct {
+	Mark      string `json:"mark,omitempty"`
+	Text      string `json:"text,omitempty"`
+	NeedsUser bool   `json:"needs_user,omitempty"`
 }
 
 type RoutineLsArgs struct {

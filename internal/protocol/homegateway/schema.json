@@ -3500,6 +3500,209 @@
     ],
     "type": "object"
   },
+  "HomeGatewayPlan": {
+    "properties": {
+      "note": {
+        "type": "string"
+      },
+      "seed_id": {
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
+  "HomeGatewayPlanGet": {
+    "properties": {
+      "cmd": {
+        "const": "plan_get",
+        "type": "string"
+      },
+      "plan": {
+        "$ref": "HomeGatewayPlan.json"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "plan"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayPlanMark": {
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "kind": {
+        "$ref": "HomeGatewayPlanMarkKind.json"
+      },
+      "line": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "quote": {
+        "type": "string"
+      },
+      "text": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "kind",
+      "quote",
+      "line",
+      "text"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayPlanMarkKind": {
+    "enum": [
+      "change",
+      "remove",
+      "question",
+      "unknown"
+    ],
+    "type": "string"
+  },
+  "HomeGatewayPlanRead": {
+    "properties": {
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "plan_read",
+        "type": "string"
+      },
+      "goes_to": {
+        "type": "string"
+      },
+      "no_receiver": {
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "review": {
+        "$ref": "HomeGatewayPlanReview.json"
+      },
+      "text": {
+        "type": "string"
+      },
+      "title": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id",
+      "title",
+      "text",
+      "goes_to"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayPlanReview": {
+    "properties": {
+      "marks": {
+        "items": {
+          "$ref": "HomeGatewaySentPlanMark.json"
+        },
+        "type": "array"
+      },
+      "sent_at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "text": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "text",
+      "sent_at",
+      "marks"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayPlanReviewChanged": {
+    "properties": {
+      "event": {
+        "const": "plan_review_changed",
+        "type": "string"
+      },
+      "plan": {
+        "$ref": "HomeGatewayPlan.json"
+      }
+    },
+    "required": [
+      "event",
+      "plan"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayPlanReviewSend": {
+    "properties": {
+      "cmd": {
+        "const": "plan_review_send",
+        "type": "string"
+      },
+      "id": {
+        "type": "string"
+      },
+      "marks": {
+        "items": {
+          "$ref": "HomeGatewayPlanMark.json"
+        },
+        "type": "array"
+      },
+      "plan": {
+        "$ref": "HomeGatewayPlan.json"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "text": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "id",
+      "plan",
+      "text",
+      "marks"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayPlanReviewSendResult": {
+    "properties": {
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "plan_review_send_result",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "sent_to": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id",
+      "sent_to"
+    ],
+    "type": "object"
+  },
   "HomeGatewayPlotProgress": {
     "properties": {
       "blocked": {
@@ -4513,6 +4716,24 @@
       "request_id",
       "seed_id",
       "action"
+    ],
+    "type": "object"
+  },
+  "HomeGatewaySentPlanMark": {
+    "properties": {
+      "answer": {
+        "type": "string"
+      },
+      "mark": {
+        "$ref": "HomeGatewayPlanMark.json"
+      },
+      "needs_user": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "mark",
+      "needs_user"
     ],
     "type": "object"
   },

@@ -17677,6 +17677,14 @@ type ReviewProblem struct {
 	Message string `json:"message"`
 }
 
+type ReviewReplyResult struct {
+	// Mark corresponds to the JSON schema field "mark".
+	Mark string `json:"mark"`
+
+	// NeedsUser corresponds to the JSON schema field "needs_user".
+	NeedsUser bool `json:"needs_user"`
+}
+
 type ReviewRow struct {
 	// Head corresponds to the JSON schema field "head".
 	Head *int `json:"head,omitempty,omitzero"`

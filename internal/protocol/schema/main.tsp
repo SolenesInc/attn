@@ -6318,6 +6318,11 @@ model ReviewAnswerResult {
   document: string;
 }
 
+model ReviewReplyResult {
+  mark: string;
+  needs_user: boolean;
+}
+
 model ReviewCheckResult {
   problems: ReviewProblem[];
 }

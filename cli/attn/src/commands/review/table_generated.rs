@@ -39,4 +39,15 @@ pub const COMMANDS: &[Command] = &[
             Arg { name: "text", cli: Cli::Flag("m"), value: Value::Text, source: Source::Given, required: true, list: false },
         ],
     },
+    Command {
+        name: "reply",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "mark", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "text", cli: Cli::Flag("m"), value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "needs_user", cli: Cli::Flag("needs-user"), value: Value::Bool, source: Source::Given, required: false, list: false },
+        ],
+    },
 ];

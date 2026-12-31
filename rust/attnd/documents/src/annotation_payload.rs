@@ -5,6 +5,7 @@ use attn_protocol::{MarkdownAnnotation, MarkdownAnnotationAnchor};
 use attn_transcript::prompts::render_text;
 
 use crate::annotations::{AnnotationDocumentSource, SourceKind};
+use attnd_base::documents::annotations::code_fence;
 
 pub const DELETION: &str = "deletion";
 
@@ -211,11 +212,6 @@ fn file_place(anchor: &MarkdownAnnotationAnchor) -> String {
         to if to > from => format!("{file}:{from}–{to}"),
         _ => format!("{file}:{from}"),
     }
-}
-
-fn code_fence(code: &str) -> String {
-    let longest = code.split(|c| c != '`').map(str::len).max();
-    "`".repeat(longest.unwrap_or_default().saturating_add(1).max(3))
 }
 
 fn shell_quote(value: &str) -> String {

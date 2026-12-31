@@ -1,5 +1,5 @@
 import * as Native from '@effect/ui-native/Native'
-import { Image } from '@effect/ui-native/kit'
+import { Image, Pressable } from '@effect/ui-native/kit'
 import * as Command from '@effect/ui/Command'
 import * as Subscription from '@effect/ui/Subscription'
 import { isFileLink } from 'attn-phone-core/files'
@@ -7,6 +7,7 @@ import { clockTime, dayName, sameDay } from 'attn-phone-core/chat/words'
 import { HomeGatewayFileKind } from 'attn-phone-core/homeGateway/generated'
 import { homeFilesApi, homeNotebookApi, homeSessionFilesApi } from 'attn-phone-core/link'
 import { addressedIds } from 'attn-phone-core/mentions'
+import { splitFrontmatter } from 'attn-phone-core/plans'
 import type { Home } from 'attn-phone-core/queue'
 import { Effect, Schema, Stream } from 'effect'
 import { AttnDocBody, parsedAttnDocText } from './AttnDoc'
@@ -14,12 +15,13 @@ import { CommentBar, CommentSheet } from './CommentBar'
 import { ReadComments, commentedFile, emptyComment, fileKey, shownByOf, takesComments } from './fileComments'
 import { textBlocks } from './longText'
 import { AppMessage, FileComments, FileNamed, isOwnerMessage, type OwnerModel, type Passage } from './model'
-import { Markdown, plainContext, pressLink } from './Markdown'
+import { Markdown, plainContext, pressLink, type MarkdownContext } from './Markdown'
 import { mentionedIn, mentionsShown } from './mentions'
 import { monospace } from './monospace'
 import { Owner } from './Owner'
 import { Page, ZoomView, diagramShown, pageScroll, paletteOf, zoomWidths } from './Page'
 import { Phone, type FileNews } from './Phone'
+import { ReviewButton } from './planReviews'
 import { keepsPlace } from './readingPlace'
 import { mounted, navigationOf } from './routes'
 import { OpenedFile, SavedFile } from './savedFiles'
@@ -164,12 +166,6 @@ export const sizeText = (bytes: number): string => {
 
 const isAttnDoc = ({ name }: OpenedFile) => /\.attndoc$/i.test(name)
 
-/** The YAML above a note's text, and the text. */
-export const splitFrontmatter = (text: string): { readonly above: string; readonly body: string } => {
-  const found = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text)
-  return found === null ? { above: '', body: text } : { above: found[1]!, body: text.slice(found[0].length) }
-}
-
 const visualsOf = (state: FileState, pairingId: string) => {
   const text = state.status === 'saved' ? state.text : null
   const none = { markdowns: [], diagrams: [], mentioned: [], ages: true }
@@ -265,11 +261,35 @@ const passageOf = (file: SavedFile, text: string, from: number, to: number): Pas
 
 type Drawing = Pick<OwnerModel, 'homes' | 'lookedUp' | 'logos' | 'dark' | 'os' | 'diagrams'>
 
-const passagesOf = (chosen: Passage | null, body: string) => ({
-  passages: {
-    press: (from: number, to: number) => AppMessage.PressedPassage({ from, to }),
-    isChosen: (from: number, to: number) =>
-      chosen !== null && chosen.from === from && chosen.to === to && chosen.text === body.slice(from, to),
+const passagesOf = (
+  h: H,
+  palette: Palette,
+  chosen: Passage | null,
+  body: string,
+): Pick<MarkdownContext, 'passage'> => ({
+  passage: (key, node, shown) => {
+    const from = node.position?.start.offset
+    const to = node.position?.end.offset
+    if (from === undefined || to === undefined || (node.type === 'code' && node.lang === 'mermaid'))
+      return shown
+    const isChosen =
+      chosen !== null && chosen.from === from && chosen.to === to && chosen.text === body.slice(from, to)
+    return [
+      Pressable(h, { onPress: AppMessage.PressedPassage({ from, to }) })
+        .key(key)
+        .prop('testID', isChosen ? 'passage-chosen' : 'passage')
+        .prop('accessible', false)
+        .style({
+          gap: 10,
+          marginHorizontal: -6,
+          paddingHorizontal: 6,
+          marginVertical: -3,
+          paddingVertical: 3,
+          borderRadius: 6,
+          backgroundColor: isChosen ? `${palette.accent}30` : 'transparent',
+        })
+        .children(...shown),
+    ]
   },
 })
 
@@ -357,7 +377,7 @@ const MarkdownFile = (
             mentionsShown(owner, pairingId),
             pressIn(pairingId, file),
           ),
-          ...(takesPassages ? passagesOf(chosen, body) : {}),
+          ...(takesPassages ? passagesOf(h, palette, chosen, body) : {}),
         },
         body,
       ),
@@ -699,6 +719,9 @@ export const FileScreen = Native.component({
                     .prop('accessibilityRole', 'header')
                     .style({ fontSize: 13, color: palette.muted })
                     .children(notePath(state) ?? lastPart(h.props.target)),
+              commented?.notebook === undefined
+                ? null
+                : ReviewButton(h, owner, { pairingId: commented.pairingId, note: commented.target }),
               state.status === 'saved'
                 ? Saved(h, owner, h.props, state.file, state.text, note, toggled)
                 : Waiting(h, owner, h.props, state),

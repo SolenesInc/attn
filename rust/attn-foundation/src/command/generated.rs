@@ -74,6 +74,7 @@ pub const CODE_NO_BOT: &str = "no_bot";
 pub const CODE_NO_CHECKER: &str = "no_checker";
 pub const CODE_NO_DOCUMENT: &str = "no_document";
 pub const CODE_NO_EVENT: &str = "no_event";
+pub const CODE_NO_MARK: &str = "no_mark";
 pub const CODE_NO_MESSAGE: &str = "no_message";
 pub const CODE_NO_METHOD: &str = "no_method";
 pub const CODE_NO_OUTPUT: &str = "no_output";
@@ -238,6 +239,7 @@ pub enum RefusalCode {
     NoChecker,
     NoDocument,
     NoEvent,
+    NoMark,
     NoMessage,
     NoMethod,
     NoOutput,
@@ -408,6 +410,7 @@ impl RefusalCode {
             Self::NoChecker => "no_checker",
             Self::NoDocument => "no_document",
             Self::NoEvent => "no_event",
+            Self::NoMark => "no_mark",
             Self::NoMessage => "no_message",
             Self::NoMethod => "no_method",
             Self::NoOutput => "no_output",
@@ -674,6 +677,7 @@ pub(super) static SPECS: &[Spec] = &[
     Spec { name: "react", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("no_message", "Use react only in a turn where the user sent a message; otherwise answer with say or leave no reaction.")] },
     Spec { name: "review answer", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("no_question", "Answer a question that is still open on the document.")] },
     Spec { name: "review check", needs_session: false, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: true, external: false, caller: "", session_target: false, fixes: &[] },
+    Spec { name: "review reply", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("no_mark", "Pass a mark id from the newest message with the user's marks on that plan.")] },
     Spec { name: "review start", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: true, external: false, caller: "", session_target: false, fixes: &[] },
     Spec { name: "routine ls", needs_session: false, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("no_bot", "Pass {bot}. Only a bot's own agent leaves it out."), ("bot_not_found", "Name a bot that bot_ls lists.")] },
     Spec { name: "routine new", needs_session: true, anyone: false, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("no_bot", "Pass {bot}. Only a bot's own agent leaves it out."), ("bot_not_found", "Name a bot that bot_ls lists."), ("exists", "Pick another {name}, or change that routine with routine_set."), ("bad_schedule", "Give {cron} five fields, such as 30 8 * * 1-5, or {at} one local date and time, such as 2026-12-23T09:00.")] },
@@ -2207,6 +2211,17 @@ pub struct ReviewAnswerArgs {
 pub struct ReviewCheckArgs {
     #[serde(deserialize_with = "zero_if_null")]
     pub document: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ReviewReplyArgs {
+    #[serde(deserialize_with = "zero_if_null")]
+    pub mark: String,
+    #[serde(deserialize_with = "zero_if_null")]
+    pub text: String,
+    #[serde(deserialize_with = "zero_if_null")]
+    pub needs_user: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

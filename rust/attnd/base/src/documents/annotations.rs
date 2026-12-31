@@ -22,3 +22,9 @@ pub fn file_document_uri(host: &str, path: &str) -> String {
         host => format!("{uri}?host={}", encode_uri_component(host)),
     }
 }
+
+/// A fence that is longer than any run of backticks in the code.
+pub fn code_fence(code: &str) -> String {
+    let longest = code.split(|c| c != '`').map(str::len).max();
+    "`".repeat(longest.unwrap_or_default().saturating_add(1).max(3))
+}

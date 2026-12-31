@@ -22,6 +22,7 @@ import type {
   HomeGatewayChatFailureKind,
   HomeGatewayChatStopTarget,
   HomeGatewayCrewMemberBetweenSessions,
+  HomeGatewayPlan,
   HomeGatewayPushBellScope,
   HomeGatewayPushLevel,
   HomeGatewayPushPrefs,
@@ -62,7 +63,7 @@ import { TestClock } from 'effect/testing'
 import { AppNoDeps, appLayers } from './App'
 import type { DraftCopy } from 'attn-phone-core/chat/draft'
 import { composerKey } from './chatDrafts'
-import type { DiscardOutcome, KeptComment } from './model'
+import type { DiscardOutcome, KeptComment, KeptReview } from './model'
 import { OnScreen } from './onScreen'
 import { AppRoute } from './routes'
 import { islandName } from './terminal/Island'
@@ -164,13 +165,17 @@ export const seed = (id: string, title: string, fields: Partial<GardenSeed> = {}
   ...fields,
 })
 
-export const testId = (id: string): Locator.Locator => ({
-  description: `testID ${JSON.stringify(id)}`,
-  all: (root) => Locator.elements(root).filter((node) => node.props?.['testID'] === id),
-})
-
 const matches = (shown: string, label: string | RegExp) =>
   typeof label === 'string' ? shown === label : label.test(shown)
+
+export const testId = (id: string | RegExp): Locator.Locator => ({
+  description: `testID ${String(id)}`,
+  all: (root) =>
+    Locator.elements(root).filter((node) => {
+      const named = node.props?.['testID']
+      return typeof named === 'string' && matches(named, id)
+    }),
+})
 
 export const role = (name: string, label?: string | RegExp): Locator.Locator => ({
   description: `role ${name}${label === undefined ? '' : ` ${String(label)}`}`,
@@ -575,6 +580,8 @@ type Options = {
   readonly platform?: 'android' | 'ios'
   readonly drafts?: ReadonlyArray<DraftCopy>
   readonly comments?: ReadonlyArray<KeptComment>
+  /** The reviews that an earlier run of the app kept, by the plan. */
+  readonly reviews?: ReadonlyArray<readonly [string, KeptReview]>
   readonly cachedLogos?: Readonly<Record<string, string>>
   /** What an earlier run of the app kept of modules' screens, by its path. */
   readonly kept?: ReadonlyArray<readonly [string, string]>
@@ -591,6 +598,7 @@ const makeWorld = (options: Options) =>
     const saves: Array<ReadonlyArray<Pairing>> = []
     let saveFailure: string | null = null
     const comments = new Map((options.comments ?? []).map((comment) => [comment.id, comment]))
+    const reviews = new Map(options.reviews ?? [])
     const drafts = new Map((options.drafts ?? []).map((copy) => [composerKey(copy), copy]))
     const cachedLogos = new Map(Object.entries(options.cachedLogos ?? {}))
     const calls: Array<Call> = []
@@ -857,6 +865,13 @@ const makeWorld = (options: Options) =>
           return options.storageFails !== true
         }),
       keptComments: () => Effect.sync(() => [...comments.values()]),
+      keepReview: (_, plan, review) =>
+        Effect.sync(() => {
+          reviews.delete(plan)
+          if (review !== null && options.storageFails !== true) reviews.set(plan, review)
+          return options.storageFails !== true
+        }),
+      keptReviews: () => Effect.sync(() => [...reviews.values()]),
       forgetOldFiles: (pairings) => Effect.sync(() => void filesKeptFor.push(pairings.map(({ id }) => id))),
       copy: (text) => pending((answer) => ({ kind: 'copy', text, ...answer })),
       timing: (reps) => pending((answer) => ({ kind: 'timing', reps, ...answer })),
@@ -1226,6 +1241,7 @@ const makeWorld = (options: Options) =>
         linkEvent(pairing.id, { _tag: 'ChatDrafts', drafts }),
       draft: (draft: HomeGatewayChatDraft) => linkEvent(pairing.id, { _tag: 'ChatDraftChanged', draft }),
       seedChanged: (seedId: string) => linkEvent(pairing.id, { _tag: 'SeedChanged', seedId }),
+      reviewChanged: (plan: HomeGatewayPlan) => linkEvent(pairing.id, { _tag: 'PlanReviewChanged', plan }),
       artifactChanged: (
         artifactId: string,
         change: Omit<ArtifactChange, 'receiver'> & { readonly receiver?: boolean },
@@ -1454,6 +1470,7 @@ const makeWorld = (options: Options) =>
       chats: () => chats,
       drafts: () => [...drafts.values()],
       comments: () => [...comments.values()],
+      reviews: () => [...reviews],
       endScrolls: () => endScrolls.count,
       showChat: (view: ChatView) =>
         Effect.andThen(

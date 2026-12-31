@@ -172,6 +172,8 @@ unread! {
     garden_search_unread: HomeGatewayGardenSearchResult { request_id: request };
     harness_logo_unread: HomeGatewayHarnessLogoResult { request_id: request, hash: hash };
     notebook_unread: HomeGatewayNotebookResult { request_id: request };
+    plan_get_unread: HomeGatewayPlanRead { request_id: request };
+    plan_review_send_unread: HomeGatewayPlanReviewSendResult { request_id: request };
     pairing_revoke_unread: HomeGatewayPairingRevokeResult { request_id: request };
     push_bell_clear_unread: HomeGatewayPushBellClearResult { request_id: request, session_id: session };
     push_bell_set_unread: HomeGatewayPushBellSetResult { request_id: request, session_id: session };

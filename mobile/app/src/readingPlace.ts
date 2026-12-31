@@ -73,6 +73,38 @@ const KeepsPlace = Mount.makeStream(
     ),
 )
 
+const placed = new Map<string, NativeNode>()
+
+const placeKey = (page: string, name: string) => JSON.stringify([page, name])
+
+/** Names a view of a page, so that `showPlaced` can scroll to it. */
+export const Placed = Mount.makeStream(
+  'Placed',
+  { args: { page: Schema.String, name: Schema.String } },
+  (node: NativeNode, { page, name }) =>
+    Stream.callback<never, never>(() =>
+      Effect.gen(function* () {
+        const key = placeKey(page, name)
+        yield* Effect.acquireRelease(
+          Effect.sync(() => placed.set(key, node)),
+          () => Effect.sync(() => void (placed.get(key) === node && placed.delete(key))),
+        )
+        return yield* Effect.never
+      }),
+    ),
+)
+
+const shownAbove = 96
+
+export const showPlaced = (page: string, name: string) => {
+  const block = placed.get(placeKey(page, name))
+  if (block === undefined) return
+  for (const [scroll, { host }] of pages.get(page) ?? []) {
+    const offset = offsetOf(scroll, { block, share: 0, above: shownAbove }, host.measure)
+    if (offset !== undefined) host.scrollTo(scroll, 0, offset, true)
+  }
+}
+
 const reached = (page: string, offset: number) => {
   for (const [node, { host, reader }] of pages.get(page) ?? [])
     reader.place = readingPlaceAt(node, offset, host.measure)

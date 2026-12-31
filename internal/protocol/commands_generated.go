@@ -158,6 +158,7 @@ var CommandRuns = map[string]Locator{
 	"review start":            LocatorHere,
 	"review check":            LocatorHere,
 	"review answer":           LocatorHome,
+	"review reply":            LocatorHome,
 	"routine ls":              LocatorHome,
 	"routine show":            LocatorHome,
 	"routine new":             LocatorHome,

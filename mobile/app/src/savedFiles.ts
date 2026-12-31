@@ -49,6 +49,9 @@ export const draftPath = ({
 export const commentPath = (pairingId: string, id: string) =>
   `${folderOf(pairingId)}/comment-${hashed(id)}.json`
 
+export const reviewPath = (pairingId: string, plan: string) =>
+  `${folderOf(pairingId)}/review-${hashed(plan)}.json`
+
 export const logosFolder = 'logos'
 
 const logoHashPattern = /^[0-9a-fA-F]{1,128}$/

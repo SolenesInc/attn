@@ -6,6 +6,7 @@ groups:
     map:
       rows:
         - {need: "Present a change for review, or answer about it", tools: [review_start, review_check, review_answer], references: [review]}
+        - {need: "Answer the user's marks on a plan", tools: [review_reply]}
     doc: |
       Present a change for review as a review document: markdown with `attn: review` in its frontmatter that `attn open` shows in a tile. Keep the document out of the repository's tracked tree: in your seed's folder when you tend a seed, else in your harness's scratch folder if it gives you one, or in a new folder outside the repository, such as one `mktemp -d` makes. `attn skill --reference review` has the document's grammar, the frames and the diagrams.
     reference:
@@ -163,6 +164,10 @@ groups:
 
           The user is still reading, so leave the files alone. When the question shows that something needs to change, say so in the answer and make the change after the user sends the review.
         commands: [review answer]
+      - title: Answer marks on a plan
+        text: |
+          On a phone, the user marks paragraphs of a plan, in a seed's body or a Markdown note, and sends every mark as one message. Revise the plan in place, then answer each mark. The phone strikes the words you took out, shows the new ones in green, and puts your answer under the paragraph.
+        commands: [review reply]
       - title: Act on the verdict
         text: |
           The user sends the review as one message: their notes in reading order, then their edits, then a verdict. Their edits are already saved in the working tree. Build on them and do not undo them.
@@ -217,3 +222,20 @@ commands:
       - {code: no_question, fix: "Answer a question that is still open on the document."}
     examples:
       - {question: q1, document: review.md, text: "It retries once, at review.go:42."}
+
+  - name: review reply
+    summary: answer a mark the user sent on a plan
+    runs: home
+    grant: full
+    effect: record
+    doc: |
+      Answers a mark the user sent on a plan from their phone. The answer shows under the marked paragraph there, as settled, or as "Needs you" with `needs_user`. Change the plan first: the user's screen reads the plan again when an answer arrives. A second reply to the same mark replaces the first.
+    args:
+      - {name: mark, type: text, required: true, cli: pos, placeholder: "<mark-id>", doc: "the mark's id, as the user's message gives it"}
+      - {name: text, type: text, required: true, cli: "-m", placeholder: "<answer>", doc: "a sentence or two that stands under the paragraph: what you changed, or the answer"}
+      - {name: needs_user, type: bool, cli: "--needs-user", doc: "the mark waits for a decision or a fact that only the user has"}
+    result: ReviewReplyResult
+    errors:
+      - {code: no_mark, fix: "Pass a mark id from the newest message with the user's marks on that plan."}
+    examples:
+      - {mark: 3f6c1d52-8a70-4d0e-9b1c-52d1f0a7c9e4, text: "The plan now says why: the sheet can only be read on the wall."}

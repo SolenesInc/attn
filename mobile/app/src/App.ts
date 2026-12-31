@@ -70,6 +70,8 @@ import {
   hideKeyboard,
 } from './Owner'
 import { KeepComment, ReadComments, SendComment } from './fileComments'
+import { KeepReview, ReadPlan, SendReview } from './planReviews'
+import { GoToMark, ReviewScreen } from './ReviewScreen'
 import { DeleteBoard, RenameBoard } from './boardChanges'
 import { FindNotes, ListNotebookFolder, Notebook, NotebookFolder } from './NotebookScreen'
 import { paletteOf } from './Page'
@@ -218,6 +220,7 @@ const ScreenOf = (
     Notifications: ({ params }) => Notifications(s, { props: params }),
     Approvals: ({ params }) => Approvals(s, { props: params }),
     AskCommand: ({ params }) => AskCommand(s, { props: params }),
+    Review: ({ params, search }) => ReviewScreen(s, { props: { ...params, ...search } }),
     File: ({ params, search }) => FileScreen(s, { props: { ...params, ...search } }),
     Artifact: ({ params, search }) =>
       Artifact(s, { props: { ...params, ...search, state: search.state ?? '' } }),
@@ -413,6 +416,10 @@ export const appLayers = Layer.mergeAll(
   SendComment.layer,
   KeepComment.layer,
   ReadComments.layer,
+  SendReview.layer,
+  KeepReview.layer,
+  ReadPlan.layer,
+  GoToMark.layer,
   ReadFile.layer,
   ShowFile.layer,
   ShareFile.layer,
