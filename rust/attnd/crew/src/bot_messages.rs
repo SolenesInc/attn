@@ -151,7 +151,7 @@ async fn reached(chat: &Chat, note: Option<&Input>) -> Result<Reached, HandlerEr
 
 fn bot_source(bot: &str, name: &str, session: Option<SessionID>) -> ChatFrom {
     ChatFrom {
-        kind: "bot".into(),
+        kind: attn_protocol::ChatFromKind::from_wire("bot"),
         name: name.into(),
         id: Some(bot.into()),
         session,

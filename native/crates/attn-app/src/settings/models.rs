@@ -1,4 +1,4 @@
-use attn_protocol::{Harness, HarnessModel};
+use attn_protocol::{Harness, HarnessModel, ModelCapabilitySupport, ModelTier};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Inline, Notice, SettingGroup, SettingItem, Status};
 use attn_ui::system::{Button, Segment, Segmented, Size, Type, words};
@@ -12,7 +12,7 @@ use super::route::{TierInfo, TierOverride, tier_label, tier_overrides};
 use crate::State;
 use crate::harness::catalog::{self, CHAT_KIND, TERMINAL_KIND};
 
-const TIERS: [&str; 3] = ["light", "standard", "deep"];
+const TIERS: [ModelTier; 3] = [ModelTier::Light, ModelTier::Standard, ModelTier::Deep];
 
 fn stored(entries: &[TierOverride]) -> String {
     serde_json::to_string(entries).expect("tier overrides serialize")
@@ -93,19 +93,25 @@ fn same(entry: &TierOverride, kind: &str, model: &HarnessModel) -> bool {
     entry.harness == model.harness && entry.kind == kind && entry.model == model.id
 }
 
-fn set_tier(state: &mut State, kind: &str, model: &HarnessModel, tier: Option<&str>, tx: &mut Tx) {
+fn set_tier(
+    state: &mut State,
+    kind: &str,
+    model: &HarnessModel,
+    tier: Option<&ModelTier>,
+    tx: &mut Tx,
+) {
     let mut next: Vec<TierOverride> = entries(state)
         .into_iter()
         .filter(|e| !same(e, kind, model))
         .collect();
     if let Some(tier) = tier
-        && model.shipped_tier.as_deref() != Some(tier)
+        && model.shipped_tier.as_ref() != Some(tier)
     {
         next.push(TierOverride {
             harness: model.harness.clone(),
             kind: kind.to_owned(),
             model: model.id.clone(),
-            tier: tier.to_owned(),
+            tier: tier.as_str().to_owned(),
         });
     }
     autosave::apply(state, TIER_OVERRIDES, &stored(&next), tx);
@@ -133,8 +139,8 @@ fn model_row(
     let kind = adapter.kind;
     let own = entries.iter().find(|e| same(e, kind, model));
     let selected = own
-        .map(|e| e.tier.clone())
-        .filter(|tier| !tier.is_empty())
+        .filter(|e| !e.tier.is_empty())
+        .map(|e| ModelTier::from_wire(e.tier.clone()))
         .or_else(|| model.shipped_tier.clone());
     let shown = if model.name.is_empty() {
         &model.id
@@ -153,7 +159,10 @@ fn model_row(
     let mut detail = format!(
         "{}attn: {}",
         if own.is_some() { "Your tier · " } else { "" },
-        model.shipped_tier.as_deref().unwrap_or("no tier")
+        model
+            .shipped_tier
+            .as_ref()
+            .map_or("no tier", ModelTier::as_str)
     );
     if model.name != model.id {
         detail.push_str(&format!(" · {}", model.id));
@@ -163,10 +172,11 @@ fn model_row(
         Segmented::new(format!("{key}.tiers"), format!("Tier for {name}"))
             .options(TIERS.into_iter().map(|tier| {
                 let model = model.clone();
-                Segment::new(format!("{key}.tier.{tier}"), tier_label(tier))
-                    .chosen(selected.as_deref() == Some(tier))
+                let chosen = selected.as_ref() == Some(&tier);
+                Segment::new(format!("{key}.tier.{tier}"), tier_label(tier.as_str()))
+                    .chosen(chosen)
                     .on_press(move |state: &mut State, tx: &mut Tx| {
-                        set_tier(state, kind, &model, Some(tier), tx)
+                        set_tier(state, kind, &model, Some(&tier), tx)
                     })
             }))
             .build(t),
@@ -253,8 +263,8 @@ fn default_name(
         .iter()
         .find(|m| {
             Some(m.id.as_str()) == id
-                && m.tier.as_deref() == Some(tier)
-                && m.access != "unsupported"
+                && m.tier.as_ref().map(ModelTier::as_str) == Some(tier)
+                && m.access != ModelCapabilitySupport::Unsupported
         })
         .map(|m| {
             if m.name.is_empty() {

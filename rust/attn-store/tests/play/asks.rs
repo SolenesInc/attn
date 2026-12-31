@@ -120,7 +120,7 @@ fn command_run(given: Value) -> AskCommandRun {
         run: number("Run").unwrap_or_default(),
         session_id: part("SessionID"),
         host: part("Host"),
-        state: part("State"),
+        state: attn_protocol::AskCommandRunState::from_wire(part("State")),
         exit_code: number("ExitCode"),
         duration_ms: number("DurationMs"),
         why: part("Why"),

@@ -413,7 +413,7 @@ mod on_the_mac {
             let mut asked = ask("a-1", "api", "Files", 5, vec![words]);
             asked.base_dir = "/far".into();
             asked.references = Some(vec![AskReference {
-                kind: "file".into(),
+                kind: attn_protocol::AskReferenceKind::File,
                 text: "/far/clip.mp4#t=12".into(),
                 host: host.map(str::to_owned),
                 path: "/far/clip.mp4".into(),

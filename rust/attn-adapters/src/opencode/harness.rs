@@ -201,8 +201,8 @@ pub(super) async fn list_models(ctx: &CancelCtx, at: &Endpoint) -> Result<Models
     let models = listed.into_iter().map(|listed| {
         let effort_levels: Vec<String> = listed.variants.into_iter().map(|v| v.id).collect();
         let effort_support = match effort_levels.is_empty() {
-            true => "unsupported",
-            false => "supported",
+            true => attn_protocol::ModelCapabilitySupport::Unsupported,
+            false => attn_protocol::ModelCapabilitySupport::Supported,
         };
         HarnessModel {
             harness: ID.into(),
@@ -211,8 +211,8 @@ pub(super) async fn list_models(ctx: &CancelCtx, at: &Endpoint) -> Result<Models
             provider: listed.provider,
             tier_name: Some(listed.id),
             effort_levels,
-            effort_support: effort_support.into(),
-            access: "unknown".into(),
+            effort_support,
+            access: attn_protocol::ModelCapabilitySupport::Unknown,
             ..HarnessModel::default()
         }
     });

@@ -469,8 +469,10 @@ impl Harness {
             let def = chatdef::of(id)?;
             let modes = def.permission_modes().into_iter();
             Some(ChatPermission {
-                mode: def.permission_mode(picked).into(),
-                modes: modes.map(str::to_string).collect(),
+                mode: attn_protocol::ChatPermissionMode::from_wire(def.permission_mode(picked)),
+                modes: modes
+                    .map(attn_protocol::ChatPermissionMode::from_wire)
+                    .collect(),
             })
         };
         let profile = self

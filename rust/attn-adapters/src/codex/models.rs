@@ -299,19 +299,19 @@ impl ListedModel {
             .filter(|effort| !effort.is_empty())
             .collect();
         let effort_support = match (says_efforts, efforts.is_empty()) {
-            (false, _) => "unknown",
-            (true, true) => "unsupported",
-            (true, false) => "supported",
+            (false, _) => attn_protocol::ModelCapabilitySupport::Unknown,
+            (true, true) => attn_protocol::ModelCapabilitySupport::Unsupported,
+            (true, false) => attn_protocol::ModelCapabilitySupport::Supported,
         };
         Ok(HarnessModel {
             harness: CODEX_ID.into(),
             id,
             name: self.display_name,
             description: self.description,
-            effort_support: effort_support.into(),
+            effort_support,
             effort_levels: efforts,
             default_effort: self.default_effort,
-            access: "unknown".into(),
+            access: attn_protocol::ModelCapabilitySupport::Unknown,
             ..HarnessModel::default()
         })
     }

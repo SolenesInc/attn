@@ -26,7 +26,7 @@ use bytes::Bytes;
 use futures_util::future::BoxFuture;
 use futures_util::{StreamExt, stream};
 
-use crate::file_copies::{LINKS_A_FILE, ask_references, chat_link_path};
+use crate::file_copies::{ask_references, chat_link_path};
 use crate::files::OpenFile;
 use crate::prelude::*;
 use attnd_base::asks::attachments::is_chat;
@@ -281,7 +281,8 @@ impl Daemon {
     ) -> Result<OpenFile, Error> {
         let stored = self.ask_shown_to(ask, profile).await.map_err(refused)?;
         let mut references = ask_references(&stored);
-        let held = references.find(|held| held.kind == LINKS_A_FILE && held.text == target);
+        let held = references
+            .find(|held| held.kind == attn_protocol::AskReferenceKind::File && held.text == target);
         let held = held.ok_or_else(|| Error::Other(NOTHING_LINKS_IT.into()))?;
         let owner = FileOwner {
             ask_id: Some(ask.into()),

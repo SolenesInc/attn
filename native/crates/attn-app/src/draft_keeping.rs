@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use attn_client::{Connection, Facts};
-use attn_protocol::{Draft, DraftSaveMessage, DraftSaveResultMessage};
+use attn_protocol::{Draft, DraftKind, DraftSaveMessage, DraftSaveResultMessage};
 use rune::{TextEdit, Tx};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -68,7 +68,7 @@ impl Keeper for State {
 /// keeps, and is null while nothing is written.
 pub(crate) trait Kept: Sized + 'static {
     /// The kind of its owner, which also names its content in a [`Draft`].
-    const KIND: &'static str;
+    const KIND: DraftKind;
 
     type Keeper: Keeper;
 
@@ -140,8 +140,8 @@ impl Keeping {
         self.on_disk.is_some() || kept.in_transit() || !self.sync.holds(&kept.form())
     }
 
-    pub(crate) fn place(&self, root: &Path, kind: &str, id: &str) -> Option<Place> {
-        Place::of(root, (&self.profile, kind, id))
+    pub(crate) fn place(&self, root: &Path, kind: &DraftKind, id: &str) -> Option<Place> {
+        Place::of(root, (&self.profile, kind.as_str(), id))
     }
 
     pub(crate) fn of(profile: &str) -> Keeping {
@@ -183,7 +183,7 @@ impl Keeping {
     }
 
     /// Removes the copy of a draft whose owner is gone.
-    pub(crate) fn owner_gone(&mut self, root: Option<&Path>, kind: &str, id: &str) {
+    pub(crate) fn owner_gone(&mut self, root: Option<&Path>, kind: &DraftKind, id: &str) {
         let place = root.and_then(|root| self.place(root, kind, id));
         if self.on_disk.take().is_some()
             && let Some(place) = place
@@ -202,16 +202,17 @@ impl Keeping {
     }
 }
 
-fn content(kind: &str, draft: Option<&Draft>) -> Value {
+fn content(kind: &DraftKind, draft: Option<&Draft>) -> Value {
     (draft.and_then(|draft| serde_json::to_value(draft).ok()))
-        .and_then(|mut draft| Some(draft.get_mut(kind)?.take()))
+        .and_then(|mut draft| Some(draft.get_mut(kind.as_str())?.take()))
         .unwrap_or(Value::Null)
 }
 
-fn draft_of(kind: &str, id: &str, generation: i64, form: &Value) -> Option<Draft> {
-    let mut draft = json!({"owner": {"kind": kind, "id": id}, "generation": generation});
+fn draft_of(kind: &DraftKind, id: &str, generation: i64, form: &Value) -> Option<Draft> {
+    let key = kind.as_str();
+    let mut draft = json!({"owner": {"kind": key, "id": id}, "generation": generation});
     if !form.is_null() {
-        draft[kind] = form.clone();
+        draft[key] = form.clone();
     }
     serde_json::from_value(draft)
         .inspect_err(|why| eprintln!("attn-app: a {kind} draft cannot be sent: {why}"))
@@ -229,12 +230,12 @@ pub(crate) fn take_daemons<K: Kept>(kept: &mut K, stored: Option<&Draft>) -> boo
         if !(kept.keeping().sync).can_adopt_remote(generation, &current) {
             return false;
         }
-        kept.adopt(&content(K::KIND, stored));
+        kept.adopt(&content(&K::KIND, stored));
     } else {
         let keeping = kept.keeping_mut();
         keeping.met = true;
         let was_undecided = std::mem::take(&mut keeping.was_undecided);
-        let (theirs, current) = (content(K::KIND, stored), kept.form());
+        let (theirs, current) = (content(&K::KIND, stored), kept.form());
         let follows = kept.follows() && !was_undecided;
         match (kept.keeping_mut().sync).meet((generation, &theirs), &current, follows) {
             Meeting::Ours => return false,
@@ -297,7 +298,7 @@ pub(crate) fn follow<K: Kept>(
         let profile = K::profile(facts, id)?;
         kept.keeping_mut().profile = profile.to_owned();
     }
-    let place = kept.keeping().place(root, K::KIND, id)?;
+    let place = kept.keeping().place(root, &K::KIND, id)?;
     let reached =
         facts.connection == Connection::Connected && facts.drafts.profile == kept.keeping().profile;
     let undecided = kept.undecided();
@@ -305,7 +306,7 @@ pub(crate) fn follow<K: Kept>(
     let meets = reached && !undecided;
     let mut changed = false;
     if meets {
-        let stored = facts.drafts.get(K::KIND, id).map(Arc::as_ref);
+        let stored = facts.drafts.get(&K::KIND, id).map(Arc::as_ref);
         changed = take_daemons(kept, stored);
         if changed {
             kept.keeping_mut().read_at = None;
@@ -335,7 +336,7 @@ pub(crate) fn follow<K: Kept>(
 
 /// Puts what is written now on this machine, for what cannot wait until the draft is next followed.
 pub(crate) fn put_down<K: Kept>(kept: &mut K, id: &str, root: &Path) {
-    if let Some(place) = kept.keeping().place(root, K::KIND, id) {
+    if let Some(place) = kept.keeping().place(root, &K::KIND, id) {
         read(kept, None);
         keep(kept, &place);
     }
@@ -347,7 +348,7 @@ pub(crate) fn save<K: Kept>(keeper: &mut K::Keeper, id: &str, tx: &mut Tx) {
     let Some(kept) = K::find(keeper, id) else {
         return;
     };
-    let Some(place) = root.and_then(|root| kept.keeping().place(&root, K::KIND, id)) else {
+    let Some(place) = root.and_then(|root| kept.keeping().place(&root, &K::KIND, id)) else {
         return;
     };
     let keeping = kept.keeping_mut();
@@ -356,7 +357,7 @@ pub(crate) fn save<K: Kept>(keeper: &mut K::Keeper, id: &str, tx: &mut Tx) {
     };
     keep(kept, &place);
     let generation = sending.generation;
-    let Some(draft) = draft_of(K::KIND, id, generation, &sending.form) else {
+    let Some(draft) = draft_of(&K::KIND, id, generation, &sending.form) else {
         return;
     };
     let id = id.to_owned();
@@ -431,7 +432,7 @@ fn read_copies(state: &mut State) -> bool {
 fn restore_all<K: Kept<Keeper = State>>(state: &mut State, root: &Path, profile: &str) -> bool {
     let facts = state.facts.clone();
     let mut restored = false;
-    for (id, place) in Place::all(root, profile, K::KIND) {
+    for (id, place) in Place::all(root, profile, K::KIND.as_str()) {
         if K::find(state, &id).is_some_and(|kept| kept.holds_unsaved()) {
             continue;
         }

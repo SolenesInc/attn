@@ -21,7 +21,7 @@ const QR: &str = "settings.phones.work.code.qr";
 
 fn link() -> PhoneLink {
     PhoneLink {
-        state: "connected".into(),
+        state: attn_protocol::PhoneLinkState::Connected,
         cloud_url: "https://cloud.attn.codes".into(),
         home_id: Some("home-1".into()),
         ..PhoneLink::default()
@@ -241,7 +241,7 @@ fn a_code_that_arrives_after_the_person_left_is_cancelled() {
 #[test]
 fn shows_why_the_link_is_down_and_why_a_code_could_not_be_shown() {
     let down = PhoneLink {
-        state: "connecting".into(),
+        state: attn_protocol::PhoneLinkState::Connecting,
         error: Some(
             "dialing the Cloud Relay at wss://cloud.attn.codes/v1/homes/x/home: connection refused"
                 .into(),
@@ -318,7 +318,7 @@ fn changes_pairing_push_default_and_toggles_pause_with_timed_expiry_and_refusal(
         let mut guard = current.lock().unwrap();
         let entry = &mut guard.pairings[0];
         if let Some(level) = req["default_level"].as_str() {
-            entry.push_default = Some(level.to_owned());
+            entry.push_default = Some(attn_protocol::PhonePushLevel::from_wire(level));
         }
         if let Some(paused) = req["paused"].as_bool() {
             entry.push_paused = if paused { Some(true) } else { None };
@@ -378,7 +378,7 @@ fn changes_pairing_push_default_and_toggles_pause_with_timed_expiry_and_refusal(
     );
 
     let mut timed = phone(true);
-    timed.push_default = Some("attention".into());
+    timed.push_default = Some(attn_protocol::PhonePushLevel::Attention);
     timed.push_paused = Some(true);
     timed.push_paused_until = Some(EXPIRES_AT.into());
     world.daemon.emit(phones(vec![], vec![timed]));

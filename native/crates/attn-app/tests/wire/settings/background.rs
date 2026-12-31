@@ -172,7 +172,7 @@ const SOURCE: &str = "settings.route-picker.source";
 fn opencode_model(provider: &str, id: &str, name: &str, one_shot: &str) -> HarnessModel {
     HarnessModel {
         provider: provider.into(),
-        one_shot: one_shot.into(),
+        one_shot: attn_protocol::ModelCapabilitySupport::from_wire(one_shot),
         ..model(
             "opencode",
             &format!("{provider}/{id}"),
@@ -186,7 +186,7 @@ fn opencode_model(provider: &str, id: &str, name: &str, one_shot: &str) -> Harne
 fn opencode_catalog() -> Vec<HarnessModel> {
     vec![
         HarnessModel {
-            tier: Some("deep".into()),
+            tier: Some(attn_protocol::ModelTier::Deep),
             ..opencode_model("claude", "claude-opus-5-5", "OpenCode Opus", "supported")
         },
         opencode_model("agy", "gemini-4-neon", "Gemini 4 Neon", "unsupported"),
@@ -201,7 +201,7 @@ fn chat_provider(id: &str, name: &str, status: &str) -> ChatProvider {
         id: id.into(),
         name: name.into(),
         kind: id.into(),
-        status: status.into(),
+        status: attn_protocol::ChatProviderStatus::from_wire(status),
         can_install: (status == "not_installed").then_some(true),
         sign_in: vec!["terminal".into()],
         one_shot: Some(true),

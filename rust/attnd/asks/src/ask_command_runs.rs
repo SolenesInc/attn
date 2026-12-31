@@ -13,8 +13,9 @@ use attn_machine::login_shell::user_login_shell;
 use attn_machine::run::combined_output;
 use attn_protocol::go_values::{REFUSAL_INVALID_INPUT, REFUSAL_WRONG_STATE};
 use attn_protocol::{
-    Ask, AskCommand, AskCommandCheckMessage, AskCommandCheckResult, AskCommandRun, Attachment,
-    SpawnSessionMessage, TerminalText, TerminalWaitBlockMessage, TerminalWaitResult,
+    Ask, AskCommand, AskCommandCheckMessage, AskCommandCheckResult, AskCommandRun,
+    AskCommandRunState, Attachment, SpawnSessionMessage, TerminalText, TerminalWaitBlockMessage,
+    TerminalWaitResult,
 };
 use attn_rt::bus::Event;
 use attn_rt::golang::{filepath, quote};
@@ -51,12 +52,6 @@ const CHECK_TRIPWIRE: Duration = Duration::from_secs(30);
 const RESTARTED: &str = "attn restarted while it ran";
 
 const LINES_NOT_ENTERED: &str = "The shell there has no bracketed paste, so it would mark each line of the block as a command of its own and attn could not tell how the block ends; attn typed its lines without pressing Enter, and the user runs them. Write the block on one line, or name shell=zsh or shell=fish, to have it run and reported";
-
-const ENDED: &str = "ended";
-
-const REFUSED: &str = "refused";
-
-const NOT_ENDED: &str = "not_ended";
 
 pub fn register(f: &mut Features) {
     f.commands.machine(true, Daemon::check_ask_command);
@@ -265,7 +260,7 @@ impl Daemon {
                 run: 0,
                 session_id: session.clone(),
                 host: command.host.clone(),
-                state: String::new(),
+                state: AskCommandRunState::default(),
                 exit_code: None,
                 duration_ms: None,
                 why: String::new(),
@@ -319,13 +314,13 @@ impl Daemon {
             return;
         }
         if !open.refused.is_empty() {
-            run.state = REFUSED.into();
+            run.state = AskCommandRunState::Refused;
             run.why = open.refused.clone();
             return self
                 .end_ask_command_run(&open, run, machine, "", unpasted)
                 .await;
         }
-        run.state = NOT_ENDED.into();
+        run.state = AskCommandRunState::NotEnded;
         if let Err(err) = typed {
             run.why = err.to_string();
             return self
@@ -356,12 +351,12 @@ impl Daemon {
             }
             Ok(result) => match result.line {
                 Some(line) => {
-                    run.state = ENDED.into();
+                    run.state = AskCommandRunState::Ended;
                     run.duration_ms = Some(line.duration_ms);
                     run.exit_code = line.exit_code.filter(|_| line.id == after + 1);
                     output = line.output.unwrap_or_default();
                 }
-                None => run.state = "running".into(),
+                None => run.state = AskCommandRunState::Running,
             },
         }
         self.end_ask_command_run(&open, run, machine, &output, false)
@@ -425,8 +420,8 @@ impl Daemon {
             ("block", run.command.to_string()),
             ("machine", machine.into()),
         ];
-        let event = match &run.state[..] {
-            ENDED => {
+        let event = match run.state {
+            AskCommandRunState::Ended => {
                 let took = run.duration_ms.unwrap_or_default();
                 values.push(("folder", open.command.folder.clone()));
                 values.push(("status", ask::run_status(run.exit_code)));
@@ -451,7 +446,7 @@ impl Daemon {
                 }
                 "command-ended"
             }
-            REFUSED => {
+            AskCommandRunState::Refused => {
                 values.push((
                     "why",
                     match unpasted {
@@ -464,7 +459,9 @@ impl Daemon {
                 ));
                 "command-refused"
             }
-            _ => {
+            AskCommandRunState::Running
+            | AskCommandRunState::NotEnded
+            | AskCommandRunState::Unrecognized(_) => {
                 values.push(("why", format!("attn did not see it end: {}.", run.why)));
                 "command-unseen"
             }

@@ -1,4 +1,4 @@
-use attn_protocol::Ask;
+use attn_protocol::{Ask, AskReferenceKind};
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
 const SHELLS: &[&str] = attn_protocol::go_values::ASK_SHELLS;
@@ -73,7 +73,7 @@ fn place(ask: &Ask, address: Option<&str>) -> (Option<String>, String) {
         ask.references
             .iter()
             .flatten()
-            .find(|r| r.kind == "command" && r.text == address)
+            .find(|r| r.kind == AskReferenceKind::Command && r.text == address)
     });
     let (host, cwd) = match addressed {
         Some(reference) => (reference.host.clone(), reference.path.clone()),

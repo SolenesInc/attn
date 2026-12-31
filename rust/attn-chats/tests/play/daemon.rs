@@ -429,7 +429,9 @@ impl Daemon {
                     model: order.model.clone().into(),
                     effort: order.effort.clone(),
                     context_cap: 0,
-                    permission_mode: order.mode.clone(),
+                    permission_mode: attn_protocol::ChatPermissionMode::from_wire(
+                        order.mode.clone(),
+                    ),
                 };
                 request.keeps_failed_start = order.keeps_failed_start;
                 h.launch(ctx, request).await?;

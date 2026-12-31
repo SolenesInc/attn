@@ -52,25 +52,27 @@ impl Harness {
                     .refuse_request(request, RequestCommand::PermissionMode, err)
                     .await;
             }
-            let current = self.def().permission_mode(&head.desired.permission_mode);
+            let current = self
+                .def()
+                .permission_mode(head.desired.permission_mode.as_str());
             if current == mode {
                 return chat
                     .done_request(request, RequestCommand::PermissionMode)
                     .await;
             }
             let confirmed = match head.mode_pick.open && !head.mode_pick.before.is_empty() {
-                true => self.def().permission_mode(&head.mode_pick.before),
+                true => self.def().permission_mode(head.mode_pick.before.as_str()),
                 false => current,
             };
             let mut next = chat.desired_from(&head).await;
-            next.permission_mode = mode.into();
+            next.permission_mode = attn_protocol::ChatPermissionMode::from_wire(mode);
             let (entry, pick) = if head.mode_pick.open && mode == confirmed {
                 let notice = head.open_journal().is_some().then(String::new);
                 (
                     hide_notice(head.mode_pick.open_notice(), chat.now()),
                     PickChange::OpenMode {
                         notice,
-                        before: confirmed.into(),
+                        before: attn_protocol::ChatPermissionMode::from_wire(confirmed),
                         expected: Some(head.mode_pick.clone()),
                     },
                 )
@@ -89,7 +91,7 @@ impl Harness {
                 let pick = match agent_differs || head.mode_pick.open {
                     true => PickChange::OpenMode {
                         notice: Some(notice_id),
-                        before: confirmed.into(),
+                        before: attn_protocol::ChatPermissionMode::from_wire(confirmed),
                         expected: Some(head.mode_pick.clone()),
                     },
                     false => PickChange::ClearFailure,
@@ -123,7 +125,7 @@ impl Harness {
 
 impl Step {
     pub fn permission_mode(&self) -> &'static str {
-        let picked = &self.desired.permission_mode;
+        let picked = self.desired.permission_mode.as_str();
         self.chat.h.def().permission_mode(picked)
     }
 
@@ -173,7 +175,7 @@ impl Step {
         applied.mode_tried_gen = None;
         self.batch.picks.push(PickChange::ConfirmMode {
             pick_gen,
-            mode: chat_mode.into(),
+            mode: attn_protocol::ChatPermissionMode::from_wire(chat_mode),
             final_step,
         });
         if self.head.mode_pick.open {
@@ -182,7 +184,8 @@ impl Step {
                     self.head.mode_pick.close();
                 }
             } else if pick_gen < self.head.mode_pick.generation && !chat_mode.is_empty() {
-                self.head.mode_pick.before = chat_mode.into();
+                self.head.mode_pick.before =
+                    attn_protocol::ChatPermissionMode::from_wire(chat_mode);
             }
         }
         self.set_applied(applied);
@@ -207,7 +210,7 @@ impl Step {
         self.head.mode_pick.close();
         self.batch.picks.push(PickChange::ConfirmMode {
             pick_gen,
-            mode: String::new(),
+            mode: attn_protocol::ChatPermissionMode::default(),
             final_step: true,
         });
     }
@@ -248,10 +251,11 @@ impl Step {
             .def()
             .wider_permission_mode(&self.applied.agent_mode, self.permission_mode())
         {
-            self.desired.permission_mode = actual.into();
+            let actual = attn_protocol::ChatPermissionMode::from_wire(actual);
+            self.desired.permission_mode = actual.clone();
             self.batch.picks.push(PickChange::RefuseMode {
                 pick_gen,
-                actual: Some(actual.into()),
+                actual: Some(actual),
                 reason: reason.into(),
                 text,
                 at,

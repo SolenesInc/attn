@@ -432,7 +432,7 @@ fn fails(failure: Failure) -> Model {
 fn priced(usd: f64) -> Cost {
     Cost {
         usd: Some(usd),
-        source: "priced".into(),
+        source: attn_protocol::ModelCallUsdSource::Priced,
         ..Cost::default()
     }
 }

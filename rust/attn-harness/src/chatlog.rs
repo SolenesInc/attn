@@ -326,7 +326,7 @@ impl ModePick {
         self.open = notice.is_some();
         self.notice = notice.unwrap_or_default();
         if !self.open {
-            self.before.clear();
+            self.before = ChatPermissionMode::default();
         } else if !was_open || self.before.is_empty() {
             self.before = before;
         }
@@ -334,7 +334,7 @@ impl ModePick {
 
     pub fn close(&mut self) -> String {
         self.open = false;
-        self.before.clear();
+        self.before = ChatPermissionMode::default();
         std::mem::take(&mut self.notice)
     }
 

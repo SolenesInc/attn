@@ -6,13 +6,13 @@ use crate::layout::{Leaf, Node};
 use attn_protocol::{
     Ask, AuthorState, AutomationState, AutomationVersion, Bot, BotExchange, BotFact,
     BotSkillChange, BotSkillShown, BotVersion, CrewMember, DaemonWarning,
-    DesktopTileContentMessage, Draft, GardenBed, GardenClosedCounts, GardenPlotReadMessage,
-    GitOperation, Harness, HomePathsResult, InitialStateMessage, ModuleDataChangedEvent,
-    ModuleOrigin, ModulePersonCommand, ModuleProblemsEvent, ModuleProgramsEvent, ModuleScreen,
-    ModuleScreenProgram, ModuleSourceEvent, ModuleSourcesEvent, OutpostInfo, PR, PairedSender,
-    PhonesUpdatedMessage, PluginInfo, PluginIssue, Profile, RepoState, Seed, SenderPairingRequest,
-    SendersUpdatedMessage, Session, SessionLedgerEntry, SharedCodexState, TerminalBinding,
-    UpdateRun, Vent, Worktree, WorktreeSweepEntry,
+    DesktopTileContentMessage, Draft, DraftKind, GardenBed, GardenClosedCounts,
+    GardenPlotReadMessage, GitOperation, Harness, HomePathsResult, InitialStateMessage,
+    ModuleDataChangedEvent, ModuleOrigin, ModulePersonCommand, ModuleProblemsEvent,
+    ModuleProgramsEvent, ModuleScreen, ModuleScreenProgram, ModuleSourceEvent, ModuleSourcesEvent,
+    OutpostInfo, PR, PairedSender, PhonesUpdatedMessage, PluginInfo, PluginIssue, Profile,
+    RepoState, Seed, SenderPairingRequest, SendersUpdatedMessage, Session, SessionLedgerEntry,
+    SharedCodexState, TerminalBinding, UpdateRun, Vent, Worktree, WorktreeSweepEntry,
 };
 
 /// A desktop as the daemon sent it, with its layout tree and its panes read once on arrival.
@@ -878,7 +878,7 @@ impl AppMachine {
 #[derive(Clone, Debug, Default)]
 pub struct Drafts {
     pub profile: String,
-    of: BTreeMap<String, BTreeMap<String, Arc<Draft>>>,
+    of: BTreeMap<DraftKind, BTreeMap<String, Arc<Draft>>>,
 }
 
 /// An upload that ends says so in the draft it belongs to, without a new generation.
@@ -914,13 +914,13 @@ impl Drafts {
         true
     }
 
-    fn forget(&mut self, kind: &str, id: &str) {
+    fn forget(&mut self, kind: &DraftKind, id: &str) {
         if let Some(kind) = self.of.get_mut(kind) {
             kind.remove(id);
         }
     }
 
-    pub fn get(&self, kind: &str, id: &str) -> Option<&Arc<Draft>> {
+    pub fn get(&self, kind: &DraftKind, id: &str) -> Option<&Arc<Draft>> {
         self.of.get(kind)?.get(id)
     }
 }
@@ -2170,7 +2170,7 @@ impl Store {
                     .collect(),
             );
             Arc::make_mut(&mut facts.session_revisions).of.remove(id);
-            Arc::make_mut(&mut facts.drafts).forget("chat", id);
+            Arc::make_mut(&mut facts.drafts).forget(&DraftKind::Chat, id);
             Slices::SESSIONS | Slices::DRAFTS
         });
     }

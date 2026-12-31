@@ -32,8 +32,6 @@ use attnd_state::daemon::features::Features;
 
 const PREFERENCES_CHANGED: &str = "delegation_preferences_changed";
 
-const UNSUPPORTED: &str = "unsupported";
-
 const ORIGIN_SETTINGS: &str = "settings";
 
 const ORIGIN_CLI: &str = "cli";
@@ -74,7 +72,7 @@ async fn revision_of(d: Arc<Daemon>) -> Result<Map<String, Value>, String> {
 }
 
 fn signed_out(model: &HarnessModel) -> bool {
-    model.access == UNSUPPORTED
+    model.access == attn_protocol::ModelCapabilitySupport::Unsupported
 }
 
 /// Whether the delegation names a role, or the fallback, for its agent.
@@ -441,7 +439,7 @@ impl Daemon {
             return Err(format!("model {model} is unavailable: {}", offered.detail).into());
         }
         let levels = &offered.effort_levels;
-        let takes_it = offered.effort_support != UNSUPPORTED
+        let takes_it = offered.effort_support != attn_protocol::ModelCapabilitySupport::Unsupported
             && (levels.is_empty() || levels.iter().any(|level| level == effort));
         if !effort.is_empty() && !takes_it {
             let effort = quote(effort);

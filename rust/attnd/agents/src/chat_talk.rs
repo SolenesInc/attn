@@ -47,8 +47,6 @@ use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 use attnd_state::plugins::harness_models::ModelScope;
 
-const UNSUPPORTED: &str = "unsupported";
-
 /// A message to one chat, whose answer names the request.
 pub trait ToChat: Command + DeserializeOwned + Serialize + Send + Sync + 'static {
     fn session(&self) -> &str;
@@ -421,10 +419,11 @@ impl Daemon {
             existing.into_result()?;
             return Ok(Nothing {});
         }
-        let choice = match ApprovalChoice::read(&m.choice) {
+        let choice = match ApprovalChoice::read(m.choice.as_str()) {
             Some(choice) => choice,
             None => {
-                let err: PartError = format!("a chat takes no answer {}", quote(&m.choice)).into();
+                let err: PartError =
+                    format!("a chat takes no answer {}", quote(m.choice.as_str())).into();
                 self.refuse_chat_request(
                     &m.session_id,
                     &m.request_id,
@@ -629,7 +628,7 @@ impl Daemon {
             };
             return Err(refuse(REFUSAL_INVALID_INPUT, words).into());
         };
-        if listed.effort_support == UNSUPPORTED {
+        if listed.effort_support == attn_protocol::ModelCapabilitySupport::Unsupported {
             let words = format!(
                 "model {} does not support reasoning effort",
                 quote(&listed.id)
@@ -677,7 +676,7 @@ impl Daemon {
         m: ChatPermissionModeMessage,
     ) -> Result<Nothing, PartError> {
         let chat = self.chat_of(&m.session_id).await?;
-        chat.permission_mode(&ctx, &m.session_id, &m.request_id, &m.mode)
+        chat.permission_mode(&ctx, &m.session_id, &m.request_id, m.mode.as_str())
             .await?;
         Ok(Nothing {})
     }
@@ -783,7 +782,7 @@ async fn kept_effort_for_model(
         return None;
     }
     let target = matched?;
-    if target.effort_support == UNSUPPORTED {
+    if target.effort_support == attn_protocol::ModelCapabilitySupport::Unsupported {
         return None;
     }
     normalize_effort(&current.effort, &target.effort_levels)
@@ -804,7 +803,9 @@ async fn bare_effort_usage(
         ));
     }
     let effective = find_effective_model(&catalog.models, &current.model);
-    if let Some(model) = effective.filter(|m| m.effort_support == UNSUPPORTED) {
+    if let Some(model) =
+        effective.filter(|m| m.effort_support == attn_protocol::ModelCapabilitySupport::Unsupported)
+    {
         return Ok(format!(
             "Reasoning effort is not configurable for model {}.",
             model.id

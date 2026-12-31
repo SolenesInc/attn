@@ -1,10 +1,9 @@
-use attn_protocol::ChatSlashCommand;
+use attn_protocol::{ChatSlashCommand, ChatSlashCommandKind};
 
 pub const COMPACT: &str = "compact";
 pub const EFFORT: &str = "effort";
 pub const MODEL: &str = "model";
 
-const COMMAND_KIND: &str = "command";
 const BUILTIN_NAMES: [&str; 3] = [COMPACT, EFFORT, MODEL];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,7 +142,7 @@ pub fn builtin_chat_commands(
     let mut commands = Vec::with_capacity(3);
     commands.push(ChatSlashCommand {
         name: COMPACT.into(),
-        kind: Some(COMMAND_KIND.into()),
+        kind: Some(ChatSlashCommandKind::Command),
         description: Some("Compact the conversation context".into()),
         hint: None,
     });
@@ -151,7 +150,7 @@ pub fn builtin_chat_commands(
         EffortAvailability::Unavailable => {}
         EffortAvailability::Unknown => commands.push(ChatSlashCommand {
             name: EFFORT.into(),
-            kind: Some(COMMAND_KIND.into()),
+            kind: Some(ChatSlashCommandKind::Command),
             description: Some("Change reasoning effort".into()),
             hint: Some("[level]".into()),
         }),
@@ -162,7 +161,7 @@ pub fn builtin_chat_commands(
             };
             commands.push(ChatSlashCommand {
                 name: EFFORT.into(),
-                kind: Some(COMMAND_KIND.into()),
+                kind: Some(ChatSlashCommandKind::Command),
                 description: Some("Change reasoning effort".into()),
                 hint: Some(hint),
             });
@@ -171,7 +170,7 @@ pub fn builtin_chat_commands(
     if can_model {
         commands.push(ChatSlashCommand {
             name: MODEL.into(),
-            kind: Some(COMMAND_KIND.into()),
+            kind: Some(ChatSlashCommandKind::Command),
             description: Some("Switch model".into()),
             hint: Some("[id]".into()),
         });
@@ -257,7 +256,7 @@ mod tests {
         assert!(
             with_levels
                 .iter()
-                .all(|c| c.kind.as_deref() == Some("command"))
+                .all(|c| c.kind == Some(ChatSlashCommandKind::Command))
         );
 
         let unknown = builtin_chat_commands(true, EffortAvailability::Unknown);

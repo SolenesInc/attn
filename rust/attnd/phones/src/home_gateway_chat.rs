@@ -326,7 +326,11 @@ pub(crate) fn phone_failure(failure: ChatFailure) -> HomeGatewayChatFailure {
         kind: failure.kind.as_str().to_owned(),
         text: failure.text,
         details: failure.details,
-        steps: failure.steps,
+        steps: failure
+            .steps
+            .into_iter()
+            .map(|step| step.as_str().to_owned())
+            .collect(),
         model: failure.model,
         limit: failure.limit,
         resets_at: failure.resets_at,
@@ -417,7 +421,7 @@ impl Daemon {
             request_id: asked.request_id,
             session_id: asked.session_id,
             call: asked.call,
-            choice: asked.choice,
+            choice: attn_protocol::ChatApprovalChoice::from_wire(asked.choice),
             patterns: Some(asked.patterns).filter(|patterns| !patterns.is_empty()),
             words: asked.words,
             ..ChatApproveMessage::new()

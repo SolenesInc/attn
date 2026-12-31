@@ -181,10 +181,10 @@ impl Daemon {
             }
             Some(tier) => {
                 let unknown = || {
-                    let tier = golang::quote(tier);
+                    let tier = golang::quote(tier.as_str());
                     format!("tier must be light, standard or deep, not {tier}")
                 };
-                Choice::Tier(tier_named(tier).ok_or_else(unknown)?)
+                Choice::Tier(tier_named(tier.as_str()).ok_or_else(unknown)?)
             }
             None if !model.is_empty() => Choice::Model(model.into()),
             None => default_choice(&self.setting(&setting::MODEL_CALLS_MODEL)),

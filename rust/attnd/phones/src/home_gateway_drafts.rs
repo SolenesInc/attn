@@ -4,13 +4,12 @@ use std::sync::Arc;
 
 use attn_foundation::command::HandlerError;
 use attn_links::homegateway::*;
-use attn_protocol::{ChatDraft, ChatDraftPicture, Draft, DraftOwner};
+use attn_protocol::{ChatDraft, ChatDraftPicture, Draft, DraftKind, DraftOwner};
 use attn_store::{DraftError, Kind};
 
 use crate::home_gateway::CHAT_DRAFTS_API;
 use crate::prelude::*;
 use attnd_base::asks::attachments::is_chat;
-use attnd_base::asks::drafts::FOR_CHAT;
 use attnd_base::phones::home_gateway_commands::chat_draft_save_unread;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -27,7 +26,7 @@ pub fn register(f: &mut Features) {
 
 fn of_chat(session: &str) -> DraftOwner {
     DraftOwner {
-        kind: FOR_CHAT.into(),
+        kind: DraftKind::Chat,
         id: session.into(),
     }
 }
@@ -56,7 +55,7 @@ impl Daemon {
         }
         let stored = self.store.drafts(&conn.phone.profile_id).await;
         let stored = stored.map_err(|err| err.to_string())?.into_iter();
-        let drafts = stored.filter(|draft| draft.owner.kind == FOR_CHAT);
+        let drafts = stored.filter(|draft| draft.owner.kind == DraftKind::Chat);
         conn.send(&HomeGatewayChatDrafts {
             drafts: drafts.map(gateway_draft).collect(),
             ..HomeGatewayChatDrafts::new()

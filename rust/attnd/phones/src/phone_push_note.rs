@@ -483,7 +483,9 @@ impl Daemon {
             }
         };
         for row in rows {
-            let waiting = row.approval.filter(|approval| approval.state == "waiting");
+            let waiting = row
+                .approval
+                .filter(|approval| approval.state == attn_protocol::ChatCallApprovalState::Waiting);
             let Some(waiting) = waiting.filter(|_| row._tag == "call") else {
                 continue;
             };

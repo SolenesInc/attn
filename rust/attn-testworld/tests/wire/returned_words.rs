@@ -57,7 +57,7 @@ fn save_draft(
         request_id: request_id.clone(),
         draft: Draft {
             owner: DraftOwner {
-                kind: "chat".into(),
+                kind: attn_protocol::DraftKind::Chat,
                 id: chat.into(),
             },
             generation,

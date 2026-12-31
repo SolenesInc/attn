@@ -70,7 +70,7 @@ pub(super) fn poll(panel: &mut Panel, now: f64, tx: &mut Tx) -> bool {
     };
     let mut changed = followed.changed;
     if followed.reached {
-        let held = facts.drafts.get(Draft::KIND, &profile);
+        let held = facts.drafts.get(&Draft::KIND, &profile);
         let files = held.and_then(|stored| stored.files.as_deref());
         let moved = follow_files(&mut panel.draft, files.unwrap_or_default());
         changed |= moved.arrived;
@@ -81,7 +81,7 @@ pub(super) fn poll(panel: &mut Panel, now: f64, tx: &mut Tx) -> bool {
 }
 
 impl Kept for Draft {
-    const KIND: &'static str = "quick_capture";
+    const KIND: attn_protocol::DraftKind = attn_protocol::DraftKind::QuickCapture;
 
     type Keeper = Panel;
 

@@ -41,7 +41,7 @@ pub struct AgentLaunch {
     pub started_at: Option<SystemTime>,
     pub worked_folders: Worked,
     pub keeps_failed_start: bool,
-    #[serde(skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "ChatPermissionMode::is_empty")]
     pub permission_mode: ChatPermissionMode,
 }
 

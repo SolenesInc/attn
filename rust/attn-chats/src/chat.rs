@@ -244,7 +244,7 @@ pub(crate) fn attn_author() -> Author {
 /// Names attn itself as the source of its input.
 fn from_attn() -> ChatFrom {
     ChatFrom {
-        kind: "attn".into(),
+        kind: attn_protocol::ChatFromKind::Attn,
         name: "attn".into(),
         ..ChatFrom::default()
     }

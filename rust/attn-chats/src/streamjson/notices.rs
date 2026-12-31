@@ -13,9 +13,6 @@ const MODEL_COMMAND: &str = "model";
 /// The level of a message that Claude Code shows in its transcript only.
 const TRANSCRIPT_ONLY: &str = "info";
 
-const KIND_COMMAND: &str = "command";
-const KIND_SKILL: &str = "skill";
-
 from_json! {
     pub(super) struct WireSlashCommand {
         name: String,
@@ -190,12 +187,12 @@ impl Fx<'_> {
                 shown => shown,
             };
             let kind = match command.builtin {
-                true => KIND_COMMAND,
-                false => KIND_SKILL,
+                true => attn_protocol::ChatSlashCommandKind::Command,
+                false => attn_protocol::ChatSlashCommandKind::Skill,
             };
             Some(SlashCommand {
                 name: name.into(),
-                kind: kind.into(),
+                kind,
                 description: description.into(),
                 hint: command.argument_hint.trim().into(),
             })

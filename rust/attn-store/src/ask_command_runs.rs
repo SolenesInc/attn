@@ -29,9 +29,6 @@ pub struct AskCommandRun {
     pub started_at: Option<SystemTime>,
 }
 
-const RUNNING: &str = "running";
-const NOT_ENDED: &str = "not_ended";
-
 const ASK_COMMAND_RUN_COLUMNS: &str =
     "ask_id, command, run, session_id, host, state, exit_code, duration_ms, why, started_at";
 
@@ -42,7 +39,7 @@ fn command_run(row: &Row) -> rusqlite::Result<AskCommandRun> {
         run: row.get(2)?,
         session_id: row.get(3)?,
         host: row.get(4)?,
-        state: row.get(5)?,
+        state: AskCommandRunState::from_wire(row.get::<String>(5)?),
         exit_code: row.get(6)?,
         duration_ms: row.get(7)?,
         why: row.get(8)?,
@@ -56,7 +53,7 @@ impl Store {
         self.0
             .locked(move |files| {
                 let mut run = run;
-                run.state = RUNNING.into();
+                run.state = AskCommandRunState::Running;
                 let query = format!("INSERT INTO ask_command_runs (ask_id, command, run, session_id, host, state, started_at)
 		SELECT ?, ?, COALESCE((SELECT MAX(run) FROM ask_command_runs WHERE ask_id = ? AND command = ?), 0) + 1, ?, ?, ?, ?
 		WHERE EXISTS (SELECT 1 FROM asks WHERE id = ? AND {OPEN_ASK})
@@ -65,7 +62,7 @@ impl Store {
                     golang::sortable(run.started_at.unwrap_or_else(golang::zero_time));
                 let args = params![
                     run.ask_id, run.command, run.ask_id, run.command, run.session_id, run.host,
-                    run.state, started_at, run.ask_id
+                    run.state.as_str(), started_at, run.ask_id
                 ];
                 let started: Option<i64> = files.home().value(&query, args).optional()?;
                 run.run = started
@@ -88,7 +85,16 @@ impl Store {
                 let tx = files.begin()?;
                 let changed = tx.exec(
                     "UPDATE ask_command_runs SET state = ?, exit_code = ?, duration_ms = ?, why = ? WHERE ask_id = ? AND command = ? AND run = ? AND state = ?",
-                    params![run.state, run.exit_code, run.duration_ms, run.why, run.ask_id, run.command, run.run, RUNNING],
+                    params![
+                        run.state.as_str(),
+                        run.exit_code,
+                        run.duration_ms,
+                        run.why,
+                        run.ask_id,
+                        run.command,
+                        run.run,
+                        AskCommandRunState::Running.as_str()
+                    ],
                 )?;
                 if changed == 0 {
                     return Ok(false);
@@ -113,7 +119,12 @@ impl Store {
             .locked(move |files| {
                 files.home().exec(
                     "UPDATE ask_command_runs SET state = ?, why = ? WHERE state = ? AND started_at < ?",
-                    params![NOT_ENDED, why, RUNNING, golang::sortable(started_before)],
+                    params![
+                        AskCommandRunState::NotEnded.as_str(),
+                        why,
+                        AskCommandRunState::Running.as_str(),
+                        golang::sortable(started_before)
+                    ],
                 )?;
                 Ok(())
             })

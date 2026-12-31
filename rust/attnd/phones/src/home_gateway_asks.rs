@@ -121,10 +121,10 @@ fn gateway_ask(wire: Ask, machines: &HashMap<String, String>, api: i64) -> HomeG
             machine: machine(reference.host.as_deref()),
             path: reference.path.clone(),
         };
-        match &reference.kind[..] {
-            "file" => files.push(placed),
-            "command" => commands.push(placed),
-            _ => {}
+        match reference.kind {
+            attn_protocol::AskReferenceKind::File => files.push(placed),
+            attn_protocol::AskReferenceKind::Command => commands.push(placed),
+            attn_protocol::AskReferenceKind::Unrecognized(_) => {}
         }
     }
     let command_blocks = command_blocks(&wire, machines);
@@ -197,7 +197,7 @@ fn gateway_question(question: AskQuestion, api: i64) -> HomeGatewayAskQuestion {
         });
     let when = conditions.into_iter().map(|of| HomeGatewayAskWhen {
         key: of.key,
-        op: of.op,
+        op: of.op.as_str().to_owned(),
         value: of.value,
     });
     let number = question.number.filter(|_| api >= ASK_CONDITIONAL_API);
@@ -258,7 +258,7 @@ fn command_blocks(
             .map(|run| HomeGatewayAskCommandRun {
                 run: run.run,
                 machine: run.machine.clone(),
-                state: run.state.clone(),
+                state: run.state.as_str().to_owned(),
                 exit_code: run.exit_code,
                 duration_ms: run.duration_ms,
                 why: run.why.clone(),

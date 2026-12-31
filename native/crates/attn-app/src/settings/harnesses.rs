@@ -221,8 +221,11 @@ pub(crate) fn served(state: &State) -> Vec<Served> {
         })
         .collect();
     let ready = |h: &Harness, p: &ChatProvider| {
-        matches!(p.status.as_str(), "ready" | "unconfirmed")
-            && state.window.accounts.card(&account_of(h)).is_none()
+        matches!(
+            p.status,
+            attn_protocol::ChatProviderStatus::Ready
+                | attn_protocol::ChatProviderStatus::Unconfirmed
+        ) && state.window.accounts.card(&account_of(h)).is_none()
     };
     let on_chat = |h: &Harness, p: &ChatProvider| Served {
         id: p.id.clone(),
@@ -249,8 +252,9 @@ pub(crate) fn served(state: &State) -> Vec<Served> {
         );
     }
     for (chat, p) in &listed {
-        let sets_up =
-            p.status == "signed_out" || p.status == "not_installed" && p.can_install == Some(true);
+        let sets_up = p.status == attn_protocol::ChatProviderStatus::SignedOut
+            || p.status == attn_protocol::ChatProviderStatus::NotInstalled
+                && p.can_install == Some(true);
         if !out.iter().any(|s| s.id == p.id) && (ready(chat, p) || sets_up) {
             out.push(on_chat(chat, p));
         }

@@ -350,7 +350,7 @@ fn status(state: &State, harness: &Harness) -> (String, Vec<(String, Look, &'sta
         "Signing in"
     };
     let (said, mut actions): (String, Vec<(String, Look, &'static str, Run)>) =
-        match (accounts.card(harness), listed.map(|p| p.status.as_str())) {
+        match (accounts.card(harness), listed.map(|p| &p.status)) {
             (Some(Card::Installing { .. } | Card::InstallFailed(_)), _) => {
                 return ("Installing".to_owned(), Vec::new());
             }
@@ -373,10 +373,10 @@ fn status(state: &State, harness: &Harness) -> (String, Vec<(String, Look, &'sta
             }
             _ if draws_setup(state, harness) => return (signing.to_owned(), Vec::new()),
             (_, Some(status))
-                if status != "not_installed"
+                if *status != attn_protocol::ChatProviderStatus::NotInstalled
                     && !route::providers::connections(state, harness).is_empty() =>
             {
-                let summary = if status == "unavailable" {
+                let summary = if *status == attn_protocol::ChatProviderStatus::Unavailable {
                     listed
                         .and_then(|p| p.message.clone())
                         .unwrap_or_else(|| "Not available".to_owned())
@@ -400,7 +400,7 @@ fn status(state: &State, harness: &Harness) -> (String, Vec<(String, Look, &'sta
                     )],
                 )
             }
-            (_, Some("ready")) => (
+            (_, Some(attn_protocol::ChatProviderStatus::Ready)) => (
                 [
                     listed
                         .and_then(|p| p.account.as_deref())
@@ -419,17 +419,17 @@ fn status(state: &State, harness: &Harness) -> (String, Vec<(String, Look, &'sta
                     .into_iter()
                     .collect(),
             ),
-            (_, Some("unconfirmed")) => (
+            (_, Some(attn_protocol::ChatProviderStatus::Unconfirmed)) => (
                 "Does not say whether you are signed in".to_owned(),
                 vec![sign_in(Look::Plain)],
             ),
-            (_, Some("signed_out")) => (
+            (_, Some(attn_protocol::ChatProviderStatus::SignedOut)) => (
                 listed
                     .and_then(|p| p.message.clone())
                     .unwrap_or_else(|| "Not connected".to_owned()),
                 vec![sign_in(Look::Primary)],
             ),
-            (_, Some("not_installed")) => {
+            (_, Some(attn_protocol::ChatProviderStatus::NotInstalled)) => {
                 let download = (
                     listed
                         .and_then(|p| p.version.as_deref())

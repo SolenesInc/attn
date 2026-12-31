@@ -1,9 +1,10 @@
 use std::collections::{HashMap, HashSet};
 
 use attn_protocol::{
-    ChatInstallMessage, ChatInstallResultMessage, ChatProvider, ChatProvidersMessage,
-    ChatProvidersResultMessage, ChatRemoveMessage, ChatSignIn, ChatSignInAnswerMessage,
-    ChatSignInMessage, ChatSignInResultMessage, ChatSignOutMessage, SpawnSessionMessage,
+    ChatInstallMessage, ChatInstallPhase, ChatInstallResultMessage, ChatProvider,
+    ChatProviderStatus, ChatProvidersMessage, ChatProvidersResultMessage, ChatRemoveMessage,
+    ChatSignIn, ChatSignInAnswerMessage, ChatSignInMessage, ChatSignInPhase,
+    ChatSignInResultMessage, ChatSignOutMessage, SpawnSessionMessage,
 };
 use rune::Tx;
 
@@ -127,13 +128,16 @@ impl Accounts {
             }
             (None, _) => {
                 let listed = self.listed(harness)?;
-                match listed.status.as_str() {
-                    "signed_out" => Some(Card::SignedOut),
-                    "not_installed" => Some(Card::NotInstalled {
+                match listed.status {
+                    ChatProviderStatus::SignedOut => Some(Card::SignedOut),
+                    ChatProviderStatus::NotInstalled => Some(Card::NotInstalled {
                         can_install: listed.can_install == Some(true),
                         message: listed.message.as_deref(),
                     }),
-                    _ => None,
+                    ChatProviderStatus::Ready
+                    | ChatProviderStatus::Unconfirmed
+                    | ChatProviderStatus::Unavailable
+                    | ChatProviderStatus::Unrecognized(_) => None,
                 }
             }
         }
@@ -155,7 +159,7 @@ impl Accounts {
         self.installs.contains_key(harness)
             && self
                 .listed(harness)
-                .is_some_and(|listed| listed.status != "not_installed")
+                .is_some_and(|listed| listed.status != ChatProviderStatus::NotInstalled)
     }
 
     pub(crate) fn signing_out(&self, harness: &Harness) -> bool {
@@ -175,13 +179,13 @@ impl Accounts {
 
     fn ready(&mut self, harness: &Harness, account: Option<String>) {
         if let Some(listed) = self.listed.get_mut(harness) {
-            listed.status = "ready".into();
+            listed.status = ChatProviderStatus::Ready;
             listed.account = account.or(listed.account.take());
         }
     }
 
     fn keep(&mut self, harness: Harness, mut account: ChatProvider) {
-        if account.status == "unavailable"
+        if account.status == ChatProviderStatus::Unavailable
             && let Some(previous) = self.listed.get_mut(&harness)
             && previous.connections.is_some()
         {
@@ -434,7 +438,7 @@ pub(crate) fn install(state: &mut State, harness: Harness, tx: &mut Tx) {
             }
             let ended = match (answer.outcome(), result.and_then(|r| r.install)) {
                 (Err(why), _) => Some(why),
-                (Ok(_), Some(install)) if install.phase == "failed" => {
+                (Ok(_), Some(install)) if install.phase == ChatInstallPhase::Failed => {
                     Some((install.message).unwrap_or_else(|| "The download failed.".into()))
                 }
                 (Ok(_), _) => None,
@@ -579,7 +583,7 @@ fn signed_out_row(state: &State, session: &str) -> Option<String> {
 }
 
 pub(crate) fn answers_without_its_sign_in(account: &ChatProvider) -> bool {
-    account.status == "ready"
+    account.status == ChatProviderStatus::Ready
         && !account.sign_in.is_empty()
         && (account.can_sign_out != Some(true) || account.message.is_some())
 }
@@ -588,7 +592,7 @@ fn follow_ready(state: &mut State, tx: &mut Tx) {
     let accounts = &state.window.accounts;
     let ready: Vec<Harness> = (accounts.listed.iter())
         .filter(|(harness, account)| {
-            account.status == "ready"
+            account.status == ChatProviderStatus::Ready
                 && !answers_without_its_sign_in(account)
                 && !accounts.signing_out(harness)
         })
@@ -639,7 +643,7 @@ fn signed(state: &mut State, harness: Harness, answer: Answer, tx: &mut Tx) {
     }
     let result = answer.parse::<ChatSignInResultMessage>();
     let signed_in = (result.as_ref().and_then(|r| r.sign_in.as_ref()))
-        .filter(|sign_in| sign_in.phase == "succeeded")
+        .filter(|sign_in| sign_in.phase == ChatSignInPhase::Succeeded)
         .map(|sign_in| sign_in.message.clone());
     let signing_out = state.window.accounts.signing_out(&harness);
     let mut refused = None;
@@ -650,20 +654,22 @@ fn signed(state: &mut State, harness: Harness, answer: Answer, tx: &mut Tx) {
         }
         (Err(why), _) => Some(Signing::Failed(why)),
         (Ok(_), None) => None,
-        (Ok(_), Some(sign_in)) => match sign_in.phase.as_str() {
-            "waiting" => Some(Signing::Waiting(sign_in)),
-            "failed" if signing_out => {
+        (Ok(_), Some(sign_in)) => match sign_in.phase {
+            ChatSignInPhase::Waiting => Some(Signing::Waiting(sign_in)),
+            ChatSignInPhase::Failed if signing_out => {
                 refused = Some((sign_in.message).unwrap_or_else(|| "The sign-out failed.".into()));
                 None
             }
-            "cancelled" if signing_out => None,
-            "failed" => Some(Signing::Failed(
+            ChatSignInPhase::Cancelled if signing_out => None,
+            ChatSignInPhase::Failed => Some(Signing::Failed(
                 (sign_in.message).unwrap_or_else(|| "The sign-in failed.".into()),
             )),
-            "cancelled" => Some(Signing::Failed(
+            ChatSignInPhase::Cancelled => Some(Signing::Failed(
                 (sign_in.message).unwrap_or_else(|| "The sign-in was cancelled.".into()),
             )),
-            _ => None,
+            ChatSignInPhase::Succeeded
+            | ChatSignInPhase::SignedOut
+            | ChatSignInPhase::Unrecognized(_) => None,
         },
     };
     let shell = match &next {

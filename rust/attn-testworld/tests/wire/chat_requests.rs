@@ -89,7 +89,7 @@ fn duplicate_send_and_refused_commands_act_once_and_replay_their_stored_outcome(
     let bad_mode = ChatPermissionModeMessage {
         request_id: bad_mode_id.into(),
         session_id: chat.clone(),
-        mode: "nonsense".into(),
+        mode: attn_protocol::ChatPermissionMode::from_wire("nonsense"),
         ..ChatPermissionModeMessage::new()
     };
     let first_refused = send_with_id(&app, bad_mode_id, &bad_mode);
@@ -137,7 +137,7 @@ fn a_request_whose_reply_is_dropped_is_found_with_its_outcome_after_reconnect() 
         request_id: refused_id.into(),
         session_id: chat.clone(),
         call: "missing-call".into(),
-        choice: "not_a_choice".into(),
+        choice: attn_protocol::ChatApprovalChoice::from_wire("not_a_choice"),
         ..ChatApproveMessage::new()
     };
     caller.send(&approve_cmd);
@@ -289,7 +289,7 @@ fn stored_requests_cover_compact_dismiss_continue_model_and_permission_mode() {
     let mode = ChatPermissionModeMessage {
         request_id: mode_id.into(),
         session_id: chat.clone(),
-        mode: "accept_edits".into(),
+        mode: attn_protocol::ChatPermissionMode::AcceptEdits,
         ..ChatPermissionModeMessage::new()
     };
     assert!(send_with_id(&app, mode_id, &mode).success);
@@ -372,7 +372,7 @@ fn requests_past_the_settled_window_still_dedupe_on_retry() {
     let bad_mode = ChatPermissionModeMessage {
         request_id: first_refused_id.into(),
         session_id: chat.clone(),
-        mode: "invalid-mode".into(),
+        mode: attn_protocol::ChatPermissionMode::from_wire("invalid-mode"),
         ..ChatPermissionModeMessage::new()
     };
     let refused = send_with_id(&app, first_refused_id, &bad_mode);

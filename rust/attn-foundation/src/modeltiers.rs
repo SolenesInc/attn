@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use attn_protocol::{HarnessModel, SessionKind};
+use attn_protocol::{HarnessModel, ModelCapabilitySupport, ModelTier, SessionKind};
 use attn_rt::golang::{quote, zero_if_null};
 
 use crate::delegationprefs;
@@ -84,9 +84,10 @@ pub fn assign(overrides: &Overrides, key: &Key, tier_name: &str) -> Assignment {
 }
 
 pub fn first_of<'a>(models: &'a [HarnessModel], tier: &str) -> Option<&'a HarnessModel> {
-    models
-        .iter()
-        .find(|model| model.tier.as_deref() == Some(tier) && model.access != "unsupported")
+    models.iter().find(|model| {
+        model.tier.as_ref().map(ModelTier::as_str) == Some(tier)
+            && model.access != ModelCapabilitySupport::Unsupported
+    })
 }
 
 #[derive(Default, serde::Deserialize)]

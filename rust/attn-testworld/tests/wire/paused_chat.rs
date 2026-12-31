@@ -63,7 +63,11 @@ fn dismissing_the_failure_of_a_chat_that_can_be_written_again_brings_its_answer(
     app.dismiss_failure(&chat);
     app.await_state_after(&failed, rests_well);
     let state = app.chat_state(&chat);
-    assert_eq!(state.status, "idle", "the chat still looks at work");
+    assert_eq!(
+        state.status,
+        attn_protocol::ChatStatus::Idle,
+        "the chat still looks at work"
+    );
 }
 
 #[test]

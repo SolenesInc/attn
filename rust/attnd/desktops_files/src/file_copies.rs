@@ -25,9 +25,6 @@ use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 use attnd_state::daemon::steps::Step;
 
-/// The kind of an ask's reference that names a file.
-pub(super) const LINKS_A_FILE: &str = "file";
-
 /// The paths of one message that are looked for on the disk.
 const WRITTEN_PATHS: usize = 200;
 
@@ -69,7 +66,7 @@ fn files_linked_by(stored: &Ask) -> Vec<LinkedFile> {
     let mut linked = Vec::new();
     for reference in ask_references(stored) {
         let file = LinkedFile::of(reference);
-        if reference.kind == LINKS_A_FILE && !linked.contains(&file) {
+        if reference.kind == attn_protocol::AskReferenceKind::File && !linked.contains(&file) {
             linked.push(file);
         }
     }

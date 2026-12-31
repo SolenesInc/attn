@@ -48,7 +48,7 @@ impl Connections {
             false => snapshot.models.iter().find(|m| m.id == model),
         }?;
         Some(ModelEfforts::from_catalog(
-            &matched.effort_support,
+            matched.effort_support.as_str(),
             &matched.effort_levels,
         ))
     }
@@ -154,7 +154,7 @@ impl Snapshot {
         let Some(model) = model else {
             return gone();
         };
-        if model.access == "unsupported" {
+        if model.access == attn_protocol::ModelCapabilitySupport::Unsupported {
             return not_offered(model.detail.clone());
         }
         let reached = |limit: &&ChatLimit| {

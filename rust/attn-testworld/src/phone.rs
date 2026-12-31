@@ -85,7 +85,7 @@ impl World {
         trusted.request(
             &PhonesGetMessage::new(),
             "phones_updated",
-            |m: &PhonesUpdatedMessage| m.link.state == "connected",
+            |m: &PhonesUpdatedMessage| m.link.state == attn_protocol::PhoneLinkState::Connected,
         );
         let request_id = Uuid::new_v4().to_string();
         let begun: PhonePairBeginResultMessage = trusted.request(

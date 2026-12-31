@@ -8,14 +8,13 @@ use crate::paths::{base, os_error_text};
 use attn::go::flag::{Flag, FlagDefault, FlagSet, Value};
 use attn::go::quote::quote;
 use attn::go::tabwriter;
-use attn_protocol::go_values::QUICK_CAPTURE_MAILBOX_SESSION;
 use attn_protocol::session_id::short;
 use attn_protocol::{
     AttachmentDiscardMessage, AttachmentOwner, AttachmentPutMessage, AttachmentResult,
-    PairedSender, PairedSenderToken, QuickCaptureMailbox, QuickCaptureResult,
-    QuickCaptureSendMessage, SenderListMessage, SenderPairMessage, SenderPairingRequest,
-    SenderSession, SenderSessionsMessage, SenderUnpairMessage, SessionShowMessage,
-    SessionShowResult,
+    PairedSender, PairedSenderToken, QuickCaptureMailbox, QuickCaptureMailboxKind,
+    QuickCaptureResult, QuickCaptureSendMessage, SenderListMessage, SenderPairMessage,
+    SenderPairingRequest, SenderSession, SenderSessionsMessage, SenderUnpairMessage,
+    SessionShowMessage, SessionShowResult,
 };
 use std::fmt::Write as _;
 use std::fs::File;
@@ -261,7 +260,7 @@ impl Capture<'_> {
         message.sender_token = Some(self.token.clone());
         message.capture_id.clone_from(&capture_id);
         message.mailbox = QuickCaptureMailbox {
-            kind: QUICK_CAPTURE_MAILBOX_SESSION.to_string(),
+            kind: QuickCaptureMailboxKind::Session,
             session_id: Some(shown.entry.id.clone()),
             member_id: None,
         };

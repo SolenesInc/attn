@@ -269,8 +269,8 @@ impl Chat {
                 added: file.added,
                 removed: file.removed,
                 how: match file.status {
-                    b'D' => Some("goes_away".into()),
-                    b'A' => Some("comes_back".into()),
+                    b'D' => Some(attn_protocol::ChatPointFileChange::GoesAway),
+                    b'A' => Some(attn_protocol::ChatPointFileChange::ComesBack),
                     _ => None,
                 },
             })

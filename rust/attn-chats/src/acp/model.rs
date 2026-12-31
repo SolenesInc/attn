@@ -358,9 +358,9 @@ fn catalog(def: &Definition, said: &Probed) -> Vec<HarnessModel> {
     let listed = models.options.iter().map(|model| {
         let levels = said.efforts.get(&model.value);
         let effort_support = match levels.map(Vec::is_empty) {
-            None => "unknown",
-            Some(true) => "unsupported",
-            Some(false) => "supported",
+            None => attn_protocol::ModelCapabilitySupport::Unknown,
+            Some(true) => attn_protocol::ModelCapabilitySupport::Unsupported,
+            Some(false) => attn_protocol::ModelCapabilitySupport::Supported,
         };
         let is_current = model.value == current;
         HarnessModel {
@@ -371,11 +371,11 @@ fn catalog(def: &Definition, said: &Probed) -> Vec<HarnessModel> {
             tier_name: Some(model.value.clone()),
             name: model.name.clone(),
             description: model.description.clone(),
-            effort_support: effort_support.into(),
+            effort_support,
             effort_levels: levels.cloned().unwrap_or_default(),
             default_effort: optional(&effort).filter(|_| is_current),
-            access: "supported".into(),
-            one_shot: "unsupported".into(),
+            access: attn_protocol::ModelCapabilitySupport::Supported,
+            one_shot: attn_protocol::ModelCapabilitySupport::Unsupported,
             ..HarnessModel::default()
         }
     });

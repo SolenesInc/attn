@@ -20,6 +20,8 @@ fn wire_enum_round_trips_known_unknown_and_escaped_strings() {
         assert_eq!(json, format!("\"{wire}\""));
         assert_eq!(variant.as_str(), wire);
         assert_eq!(variant.to_string(), wire);
+        assert_eq!(format!("{variant:<20}"), format!("{wire:<20}"));
+        assert_eq!(format!("{variant:>20}"), format!("{wire:>20}"));
         assert_eq!(variant.as_ref(), wire);
         assert!(!variant.is_empty());
         assert_eq!(AttachPolicy::parse_known(wire), Some(variant.clone()));
@@ -35,6 +37,8 @@ fn wire_enum_round_trips_known_unknown_and_escaped_strings() {
         serde_json::from_str(r#""future_policy""#).expect("deserialize unknown enum");
     assert_eq!(unknown, AttachPolicy::Unrecognized("future_policy".into()));
     assert_eq!(unknown.as_str(), "future_policy");
+    assert_eq!(format!("{unknown:<16}"), format!("{:<16}", "future_policy"));
+    assert_eq!(format!("{unknown:>16}"), format!("{:>16}", "future_policy"));
     assert_eq!(
         serde_json::to_string(&unknown).expect("serialize unknown enum"),
         r#""future_policy""#
@@ -206,6 +210,8 @@ fn wire_scalars_preserve_wire_json_and_borrow_as_str() {
     let party = PartyRef::new("member:keel");
     assert_eq!(party.as_str(), "member:keel");
     assert_eq!(party.to_string(), "member:keel");
+    assert_eq!(format!("{party:<16}"), format!("{:<16}", "member:keel"));
+    assert_eq!(format!("{party:>16}"), format!("{:>16}", "member:keel"));
     assert_eq!(party.as_ref(), "member:keel");
     assert!(!party.is_empty());
     assert!(PartyRef::default().is_empty());

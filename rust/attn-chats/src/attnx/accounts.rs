@@ -1,6 +1,6 @@
 use attn_harness::Error;
 use attn_harness::harness::{Accounts, Installation, SignInAnswer};
-use attn_protocol::{ChatInstallResult, ChatProvider, ChatSignIn};
+use attn_protocol::{ChatInstallResult, ChatProvider, ChatProviderStatus, ChatSignIn};
 use attn_rt::gojson::from_json;
 use attn_rt::golang::tolerant_text;
 use attn_rt::{CancelCtx, gojson};
@@ -8,7 +8,7 @@ use futures_util::future::BoxFuture;
 
 use super::keys::OPEN_AI;
 use super::{Attnx, Harness};
-use crate::chat::{self, doing, status};
+use crate::chat::{self, doing};
 
 pub(super) const SIGN_IN_ENDED: &str = "The sign-in with ChatGPT has ended";
 
@@ -86,7 +86,7 @@ impl Attnx {
                 false => chatgpt.email.clone(),
             };
             return chat::Account {
-                status: status::READY.into(),
+                status: ChatProviderStatus::Ready,
                 label,
             };
         }
@@ -95,11 +95,11 @@ impl Attnx {
             .map(|provider| format!("{} API key", provider.name))
             .collect();
         let status = match keys.is_empty() {
-            true => status::SIGNED_OUT,
-            false => status::READY,
+            true => ChatProviderStatus::SignedOut,
+            false => ChatProviderStatus::Ready,
         };
         chat::Account {
-            status: status.into(),
+            status,
             label: keys.join(", "),
         }
     }
@@ -110,7 +110,7 @@ impl Attnx {
             return Ok(self.standing(&account).await);
         }
         Ok(chat::Account {
-            status: status::SIGNED_OUT.into(),
+            status: ChatProviderStatus::SignedOut,
             ..chat::Account::default()
         })
     }
@@ -129,7 +129,7 @@ impl Harness {
         let health = self.chats.health().await;
         if health.installation == Installation::Missing {
             provider.connections = Some(self.attnx.connections(None).await);
-            provider.status = status::NOT_INSTALLED.into();
+            provider.status = ChatProviderStatus::NotInstalled;
             provider.message = Some(health.reason);
             provider.can_install = Some(true);
             let (version, can) = program.downloadable(ctx).await;
@@ -152,7 +152,7 @@ impl Harness {
             Err(err) => {
                 let known = self.attnx.known.lock().await.clone();
                 provider.connections = Some(self.attnx.connections(known.as_ref()).await);
-                provider.status = status::UNAVAILABLE.into();
+                provider.status = ChatProviderStatus::Unavailable;
                 provider.message = Some(err.to_string());
                 return Ok(provider);
             }

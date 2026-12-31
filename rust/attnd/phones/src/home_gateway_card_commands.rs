@@ -414,13 +414,15 @@ impl CardCall {
                 request_id,
                 ..SessionPushBellClearMessage::new()
             }),
-            level @ ("all" | "attention" | "none") => said(&SessionPushBellSetMessage {
-                session_id,
-                level: level.into(),
-                until,
-                request_id,
-                ..SessionPushBellSetMessage::new()
-            }),
+            level if attn_protocol::PhonePushLevel::parse_known(level).is_some() => {
+                said(&SessionPushBellSetMessage {
+                    session_id,
+                    level: attn_protocol::PhonePushLevel::parse_known(level).unwrap(),
+                    until,
+                    request_id,
+                    ..SessionPushBellSetMessage::new()
+                })
+            }
             _ => Err("level is all, attention, none or default".into()),
         }
     }

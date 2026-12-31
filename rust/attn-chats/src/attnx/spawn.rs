@@ -180,7 +180,7 @@ impl Mapper {
         let (text, version) = sessions
             .instructions(self.main.chat.id(), has_attn, &tools.launch_map)
             .await;
-        let mode = def.permission_mode(&desired.permission_mode);
+        let mode = def.permission_mode(desired.permission_mode.as_str());
         let mut applied = Applied {
             instructions_version: version,
             agent_mode: def.modes.get(mode).copied().unwrap_or_default().into(),

@@ -1,6 +1,6 @@
 use std::time::SystemTime;
 
-use attn_protocol::{ModelCall, TaskCost};
+use attn_protocol::{ModelCall, ModelCallOutcome, ModelCallUsdSource, TaskCost};
 use attn_rt::golang;
 use rusqlite::params;
 
@@ -32,7 +32,7 @@ fn model_call(row: &Row) -> rusqlite::Result<ModelCall> {
     let session: String = row.get(4)?;
     let model_ms: i64 = row.get(8)?;
     let cost: f64 = row.get(11)?;
-    let usd_source: String = row.get(12)?;
+    let usd_source = ModelCallUsdSource::from_wire(row.get::<String>(12)?);
     let sent = !sender.is_empty();
     Ok(ModelCall {
         at: row.get(0)?,
@@ -46,9 +46,9 @@ fn model_call(row: &Row) -> rusqlite::Result<ModelCall> {
         model_ms: Some(model_ms).filter(|ms| *ms > 0),
         tokens_in: row.get(9)?,
         tokens_out: row.get(10)?,
-        cost_usd: (usd_source != "unpriced").then_some(cost),
+        cost_usd: (usd_source != ModelCallUsdSource::Unpriced).then_some(cost),
         usd_source,
-        outcome: row.get(13)?,
+        outcome: ModelCallOutcome::from_wire(row.get::<String>(13)?),
     })
 }
 
@@ -93,8 +93,8 @@ impl Store {
                         call.tokens_in,
                         call.tokens_out,
                         call.cost_usd.unwrap_or_default(),
-                        call.usd_source,
-                        call.outcome,
+                        call.usd_source.as_str(),
+                        call.outcome.as_str(),
                         report_id,
                         profile
                     ],

@@ -437,7 +437,7 @@ fn a_picture_a_stop_gave_back_stashes_once_it_is_read_from_the_home_and_stays_wh
         profile_id: "work".into(),
         draft: attn_protocol::Draft {
             owner: attn_protocol::DraftOwner {
-                kind: "chat".into(),
+                kind: attn_protocol::DraftKind::Chat,
                 id: SESSION.into(),
             },
             generation: 1 << 20,
@@ -611,7 +611,7 @@ fn a_picture_comes_back_to_the_composer_when_its_message_is_refused_or_a_stop_ta
         profile_id: "work".into(),
         draft: attn_protocol::Draft {
             owner: attn_protocol::DraftOwner {
-                kind: "chat".into(),
+                kind: attn_protocol::DraftKind::Chat,
                 id: SESSION.into(),
             },
             generation: 1 << 20,
@@ -757,7 +757,7 @@ fn a_failed_run_places_uploading_picture_behind_daemon_returned_words_when_draft
         profile_id: "work".into(),
         draft: attn_protocol::Draft {
             owner: attn_protocol::DraftOwner {
-                kind: "chat".into(),
+                kind: attn_protocol::DraftKind::Chat,
                 id: SESSION.into(),
             },
             generation: 1 << 20,

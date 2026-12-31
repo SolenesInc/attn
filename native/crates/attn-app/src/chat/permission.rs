@@ -1,5 +1,5 @@
 use attn_client::Chat;
-use attn_protocol::{ChatPermission, ChatPermissionModeMessage};
+use attn_protocol::{ChatPermission, ChatPermissionMode, ChatPermissionModeMessage};
 use attn_ui::Tokens;
 use attn_ui::system::{Menu, Size, Trigger, TriggerLook, Type, words};
 use rune::{El, Tx};
@@ -9,19 +9,17 @@ use serde::Deserialize;
 use super::talk::composer_key;
 use crate::State;
 
-pub(super) const YOLO: &str = "yolo";
-
 pub(super) struct PermissionMenu {
     pub(super) session: String,
     pub(super) pane: String,
 }
 
-fn label(mode: &str) -> &str {
+fn label(mode: &ChatPermissionMode) -> &str {
     match mode {
-        "accept_edits" => "Accept edits",
-        "auto" => "Auto",
-        YOLO => "YOLO",
-        other => other,
+        ChatPermissionMode::AcceptEdits => "Accept edits",
+        ChatPermissionMode::Auto => "Auto",
+        ChatPermissionMode::Yolo => "YOLO",
+        ChatPermissionMode::Unrecognized(other) => other.as_str(),
     }
 }
 
@@ -35,7 +33,8 @@ pub(super) fn has_a_choice(chat: &Chat) -> bool {
 
 pub(super) fn can_go_yolo(chat: &Chat) -> bool {
     of(chat).is_some_and(|permission| {
-        permission.mode != YOLO && permission.modes.iter().any(|mode| mode == YOLO)
+        permission.mode != ChatPermissionMode::Yolo
+            && permission.modes.contains(&ChatPermissionMode::Yolo)
     })
 }
 
@@ -51,7 +50,7 @@ pub(super) fn chip(
 ) -> Option<El> {
     let permission = of(chat)?;
     let named = label(&permission.mode).to_owned();
-    let ink = if permission.mode == YOLO {
+    let ink = if permission.mode == ChatPermissionMode::Yolo {
         t.warning
     } else {
         t.text_primary
@@ -117,8 +116,8 @@ fn close(state: &mut State, tx: &mut Tx) {
     }
 }
 
-pub(super) fn choose(state: &mut State, session: &str, mode: &str, tx: &mut Tx) {
-    let (session_id, mode) = (session.to_owned(), mode.to_owned());
+pub(super) fn choose(state: &mut State, session: &str, mode: ChatPermissionMode, tx: &mut Tx) {
+    let session_id = session.to_owned();
     super::talk::act_or_refuse(
         state,
         session,
@@ -150,7 +149,7 @@ pub(super) fn overlay(state: &State, menu: &PermissionMenu, t: &Tokens, layers: 
             .checked(*mode == permission.mode)
             .on_select_tx(move |state: &mut State, tx: &mut Tx| {
                 close(state, tx);
-                choose(state, &session, &picked, tx);
+                choose(state, &session, picked.clone(), tx);
             })
     });
     items

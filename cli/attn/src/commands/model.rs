@@ -120,7 +120,7 @@ struct Request {
     #[serde(default)]
     harness: Option<String>,
     #[serde(default)]
-    tier: Option<String>,
+    tier: Option<attn_protocol::ModelTier>,
     #[serde(default)]
     model: Option<String>,
 }
@@ -390,8 +390,8 @@ fn dollars(usd: f64, unpriced: bool) -> String {
 }
 
 fn cost(call: &ModelCall) -> String {
-    match (call.cost_usd, call.usd_source.as_str()) {
-        (Some(usd), "priced") => format!("~${usd:.4}"),
+    match (call.cost_usd, &call.usd_source) {
+        (Some(usd), attn_protocol::ModelCallUsdSource::Priced) => format!("~${usd:.4}"),
         (Some(usd), _) => format!("${usd:.4}"),
         (None, _) => "-".to_string(),
     }

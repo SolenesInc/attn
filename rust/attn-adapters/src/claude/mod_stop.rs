@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use attn_protocol::{BackgroundTask, TerminalID};
+use attn_protocol::{BackgroundTask, BackgroundTaskWake, TerminalID};
 use attn_rt::gojson::{self, Raw};
 use attn_rt::golang::text::equal_fold;
 use http_body_util::Full;
@@ -12,9 +12,6 @@ use super::claudemod::{ClaudeMod, decode, status};
 
 const TASK_RUNNING: &str = "running";
 const TASK_MONITOR: &str = "monitor";
-
-const WAKES_AT_EXIT: &str = "exit";
-const WAKES_AT_EACH_EVENT: &str = "each_event";
 
 gojson::from_json! {
     pub(super) struct TurnEnd {
@@ -63,8 +60,8 @@ fn running_task(task: &Map<String, Value>) -> Option<BackgroundTask> {
     }
     let kind = field("type");
     let wakes = match kind.as_deref() {
-        Some(TASK_MONITOR) => WAKES_AT_EACH_EVENT,
-        _ => WAKES_AT_EXIT,
+        Some(TASK_MONITOR) => BackgroundTaskWake::EachEvent,
+        _ => BackgroundTaskWake::Exit,
     };
     Some(BackgroundTask {
         id: field("id"),
@@ -75,6 +72,6 @@ fn running_task(task: &Map<String, Value>) -> Option<BackgroundTask> {
         name: field("name"),
         server: field("server"),
         tool: field("tool"),
-        wakes: Some(wakes.into()),
+        wakes: Some(wakes),
     })
 }

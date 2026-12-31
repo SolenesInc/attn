@@ -150,7 +150,7 @@ pub(crate) fn listed_at(host: &str, provider: ChatProvider) -> Value {
 
 fn without_account(status: &str, why: &str) -> ChatProvider {
     let mut account = provider(["none"; 3]);
-    account.status = status.into();
+    account.status = attn_protocol::ChatProviderStatus::from_wire(status);
     account.message = Some(why.into());
     account.sign_in.clear();
     for c in account.connections.iter_mut().flatten() {
@@ -208,8 +208,8 @@ fn models(names: &[&str]) -> Vec<HarnessModel> {
                     output: 4.4,
                 }),
                 tier_name: Some(format!("{provider}/{name}")),
-                access: "supported".into(),
-                one_shot: "unsupported".into(),
+                access: attn_protocol::ModelCapabilitySupport::Supported,
+                one_shot: attn_protocol::ModelCapabilitySupport::Unsupported,
                 more: Some(false),
                 ..model(
                     "attnx",
@@ -280,7 +280,7 @@ fn connected(daemon: &Daemon, names: &[&str], states: [&str; 3]) {
             "connected" => continue,
             _ => c.message.clone().unwrap(),
         };
-        model.access = "unsupported".into();
+        model.access = attn_protocol::ModelCapabilitySupport::Unsupported;
     }
     daemon.on("chat_providers", move |r| {
         listed_at(r["host"].as_str().unwrap_or_default(), account.clone())
@@ -960,7 +960,7 @@ fn download_comes_before_the_connection_shortcut_and_leaves_the_message_unsent()
             success: true,
             install: Some(ChatInstall {
                 provider: "attnx".into(),
-                phase: "succeeded".into(),
+                phase: attn_protocol::ChatInstallPhase::Succeeded,
                 ..ChatInstall::default()
             }),
             provider: Some(ChatProvider {
@@ -1750,7 +1750,7 @@ fn flow(command: &str, phase: &str) -> ChatSignIn {
     ChatSignIn {
         provider: "attnx".into(),
         flow: format!("{command}/abc"),
-        phase: phase.into(),
+        phase: attn_protocol::ChatSignInPhase::from_wire(phase),
         command: (phase == "waiting").then(|| vec!["attnx".into(), command.into()]),
         message: (phase == "succeeded").then(|| "ada@example.com".into()),
         ..ChatSignIn::default()
@@ -2196,17 +2196,20 @@ fn refuse_send(world: &mut World, kind: &str) {
         "model_not_offered" => (
             "This model is not available.",
             "openai/a is no longer offered. Choose another model.",
-            vec!["choose_model".into()],
+            vec![attn_protocol::ChatFailureStep::ChooseModel],
         ),
         "key_refused" => (
             "There is no API key that the provider accepts.",
             "Anthropic refused the key. Replace it in Settings → Chat.",
-            vec!["connect".into()],
+            vec![attn_protocol::ChatFailureStep::Connect],
         ),
         "storage_failed" => (
             "attn could not save this chat.",
             "disk full",
-            vec!["retry".into(), "details".into()],
+            vec![
+                attn_protocol::ChatFailureStep::Retry,
+                attn_protocol::ChatFailureStep::Details,
+            ],
         ),
         _ => panic!("unknown refusal: {kind}"),
     };

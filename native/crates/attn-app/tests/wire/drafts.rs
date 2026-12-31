@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use attn_protocol::{
     AskDraft, Attachment, AttachmentPutResult, AttachmentResult, AttachmentResultMessage, Draft,
-    DraftFile, DraftOwner, DraftSaveResultMessage, DraftUpdatedMessage,
+    DraftFile, DraftKind, DraftOwner, DraftSaveResultMessage, DraftUpdatedMessage,
 };
 use attn_testkit::{Daemon, Request, World, message, push};
 use base64::Engine;
@@ -25,7 +25,7 @@ struct Held {
 pub(super) fn draft(kind: &str, id: &str, generation: i64) -> Draft {
     Draft {
         owner: DraftOwner {
-            kind: kind.into(),
+            kind: DraftKind::from_wire(kind),
             id: id.into(),
         },
         generation,
@@ -34,8 +34,8 @@ pub(super) fn draft(kind: &str, id: &str, generation: i64) -> Draft {
 }
 
 pub(super) fn pushed(draft: Draft) -> DraftUpdatedMessage {
-    let profile_id = match draft.owner.kind.as_str() {
-        "quick_capture" => draft.owner.id.clone(),
+    let profile_id = match draft.owner.kind {
+        DraftKind::QuickCapture => draft.owner.id.clone(),
         _ => "work".into(),
     };
     DraftUpdatedMessage {
@@ -79,7 +79,7 @@ impl Drafts {
         for file in draft.files.iter().flatten() {
             held.files.insert(file.attachment.id.clone(), file.clone());
         }
-        let owner = (draft.owner.kind.clone(), draft.owner.id.clone());
+        let owner = (draft.owner.kind.as_str().to_owned(), draft.owner.id.clone());
         held.drafts.insert(owner, draft);
     }
 
@@ -91,7 +91,8 @@ impl Drafts {
     }
 
     pub(super) fn get(&self, kind: &str, id: &str) -> Option<Draft> {
-        (self.all().into_iter()).find(|draft| draft.owner.kind == kind && draft.owner.id == id)
+        (self.all().into_iter())
+            .find(|draft| draft.owner.kind.as_str() == kind && draft.owner.id == id)
     }
 
     pub(super) fn ask(&self, id: &str) -> Option<AskDraft> {
@@ -108,7 +109,7 @@ impl Drafts {
     pub(super) fn save(&self, request: &Request) -> Vec<Value> {
         let coming: Draft = serde_json::from_value(request["draft"].clone()).unwrap();
         let owner = coming.owner.clone();
-        let held = self.get(&owner.kind, &owner.id);
+        let held = self.get(owner.kind.as_str(), &owner.id);
         let newest = held.map_or(0, |held| held.generation);
         let stale = coming.generation <= newest;
         let result = message(DraftSaveResultMessage {
@@ -122,7 +123,9 @@ impl Drafts {
             return vec![result];
         }
         self.hold(coming);
-        let kept = self.get(&owner.kind, &owner.id).expect("held above");
+        let kept = self
+            .get(owner.kind.as_str(), &owner.id)
+            .expect("held above");
         vec![result, push(pushed(kept))]
     }
 

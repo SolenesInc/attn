@@ -1203,7 +1203,7 @@ fn session_menu_phones_notifications_sets_mutes_and_resets_bell() {
     daemon.on("phones_get", |_| {
         attn_testkit::message(attn_protocol::PhonesUpdatedMessage {
             link: attn_protocol::PhoneLink {
-                state: "connected".into(),
+                state: attn_protocol::PhoneLinkState::Connected,
                 cloud_url: "https://cloud.attn.codes".into(),
                 ..attn_protocol::PhoneLink::default()
             },
@@ -1237,7 +1237,7 @@ fn session_menu_phones_notifications_sets_mutes_and_resets_bell() {
 
     world.daemon.emit(attn_protocol::PhonesUpdatedMessage {
         link: attn_protocol::PhoneLink {
-            state: "connected".into(),
+            state: attn_protocol::PhoneLinkState::Connected,
             cloud_url: "https://cloud.attn.codes".into(),
             ..attn_protocol::PhoneLink::default()
         },
@@ -1288,7 +1288,7 @@ fn session_menu_phones_notifications_sets_mutes_and_resets_bell() {
 
     let mut muted = session("t-old", "idle");
     muted.push_bell = Some(attn_protocol::SessionPushBell {
-        level: "none".into(),
+        level: attn_protocol::PhonePushLevel::None,
         until: None,
     });
     changes(&mut world, muted);

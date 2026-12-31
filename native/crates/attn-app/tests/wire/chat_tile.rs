@@ -1855,7 +1855,7 @@ fn a_chat_on_a_model_its_catalog_does_not_list_names_its_harness_and_picks_that_
                 id: "opencode".into(),
                 name: "OpenCode".into(),
                 kind: "opencode".into(),
-                status: "ready".into(),
+                status: attn_protocol::ChatProviderStatus::Ready,
                 ..attn_protocol::ChatProvider::default()
             }),
             success: true,
@@ -1989,7 +1989,7 @@ fn the_chat_s_model_picker_walks_and_searches_harnesses_keeps_the_model_for_an_e
                 id: agent.clone(),
                 name: agent.clone(),
                 kind: agent,
-                status: "ready".into(),
+                status: attn_protocol::ChatProviderStatus::Ready,
                 ..attn_protocol::ChatProvider::default()
             }),
             success: true,
@@ -4004,7 +4004,7 @@ fn bare_effort_and_model_slash_commands_open_pickers_clear_synced_draft_and_send
                 id: "attnx".into(),
                 name: "Attnx".into(),
                 kind: "attnx".into(),
-                status: "ready".into(),
+                status: attn_protocol::ChatProviderStatus::Ready,
                 connections: Some(vec![ChatConnection {
                     id: "openai".into(),
                     name: "OpenAI".into(),
@@ -4272,7 +4272,7 @@ fn bare_model_opens_picker_before_sign_in_and_bare_effort_with_picture_or_go_bac
                     id: "codex".into(),
                     name: "Codex".into(),
                     kind: "codex".into(),
-                    status: "signed_out".into(),
+                    status: attn_protocol::ChatProviderStatus::SignedOut,
                     sign_in: vec!["terminal".into()],
                     ..ChatProvider::default()
                 }),

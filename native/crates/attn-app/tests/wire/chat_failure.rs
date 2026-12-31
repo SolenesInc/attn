@@ -91,7 +91,7 @@ fn with_north(status: &'static str, north: ChatConnection) -> Daemon {
     daemon.on("harness_models", |_| {
         let offered = |provider: &str, id: &str| HarnessModel {
             provider: provider.into(),
-            access: "supported".into(),
+            access: attn_protocol::ModelCapabilitySupport::Supported,
             ..super::settings::harness_catalogs::model("opencode", id, id, None, &[])
         };
         message(HarnessModelsResultMessage {
@@ -112,7 +112,7 @@ fn with_north(status: &'static str, north: ChatConnection) -> Daemon {
                 id: "script".into(),
                 name: "Script".into(),
                 kind: "script".into(),
-                status: status.into(),
+                status: attn_protocol::ChatProviderStatus::from_wire(status),
                 sign_in: vec!["terminal".into()],
                 connections: Some(vec![north.clone(), connection("south", "South")]),
                 can_install: Some(true),

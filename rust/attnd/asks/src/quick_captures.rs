@@ -367,12 +367,13 @@ impl Daemon {
         profile: &str,
         mailbox: &QuickCaptureMailbox,
     ) -> Result<Address, HandlerError> {
-        let kind = &mailbox.kind[..];
-        if kind != "session" && mailbox.session_id.is_some() {
-            return Err(format!("{kind} mailbox cannot include session_id").into());
+        if mailbox.kind != attn_protocol::QuickCaptureMailboxKind::Session
+            && mailbox.session_id.is_some()
+        {
+            return Err(format!("{} mailbox cannot include session_id", mailbox.kind).into());
         }
-        match kind {
-            "session" => {
+        match &mailbox.kind {
+            attn_protocol::QuickCaptureMailboxKind::Session => {
                 if mailbox.member_id.is_some() {
                     return Err("session mailbox cannot include member_id".into());
                 }
@@ -391,7 +392,7 @@ impl Daemon {
                 }
                 Ok(self.inbox_address_of(&session.id).await)
             }
-            "crew_member" => {
+            attn_protocol::QuickCaptureMailboxKind::CrewMember => {
                 let named = mailbox.member_id.as_deref().unwrap_or_default();
                 if named.trim().is_empty() {
                     return Err("crew mailbox requires member_id".into());
@@ -408,7 +409,9 @@ impl Daemon {
                 let key = member.key.ok_or("the crew member has no key")?;
                 Ok(Party::member(key).address())
             }
-            kind => Err(format!("unknown quick capture mailbox kind {}", quote(kind)).into()),
+            attn_protocol::QuickCaptureMailboxKind::Unrecognized(kind) => {
+                Err(format!("unknown quick capture mailbox kind {}", quote(kind)).into())
+            }
         }
     }
 

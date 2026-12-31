@@ -24,8 +24,6 @@ use attnd_state::daemon::features::Features;
 use attnd_state::daemon::websocket::WsClient;
 use attnd_state::plugins::harness_models::ModelScope;
 
-const UNSUPPORTED: &str = "unsupported";
-
 pub(super) const CHANGED_SINCE_READ: &str =
     "the member changed after it was read; reconcile the returned revision and retry";
 
@@ -82,7 +80,7 @@ fn invalid(why: impl Into<String>) -> HandlerError {
 }
 
 fn signed_out(model: &HarnessModel) -> bool {
-    model.access == UNSUPPORTED
+    model.access == attn_protocol::ModelCapabilitySupport::Unsupported
 }
 
 #[methods]
@@ -350,8 +348,9 @@ impl Daemon {
             return Err(format!("model {} is unavailable: {}", quote(model), found.detail).into());
         }
         let levels = &found.effort_levels;
-        let takes_effort =
-            found.effort_support != UNSUPPORTED && (levels.is_empty() || levels.contains(effort));
+        let takes_effort = found.effort_support
+            != attn_protocol::ModelCapabilitySupport::Unsupported
+            && (levels.is_empty() || levels.contains(effort));
         if !effort.is_empty() && !takes_effort {
             return Err(format!(
                 "model {} does not support effort {}",

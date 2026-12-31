@@ -2,8 +2,9 @@ use std::collections::BTreeMap;
 
 use attn_client::{Connection, Slices};
 use attn_protocol::{
-    PhoneLink, PhonePairBeginMessage, PhonePairCancelMessage, PhonePairing, PhonePairingCode,
-    PhonePairingPushPrefsSetMessage, PhonePairingRevokeMessage, PhonesGetMessage, Profile,
+    PhoneLink, PhoneLinkState, PhonePairBeginMessage, PhonePairCancelMessage, PhonePairing,
+    PhonePairingCode, PhonePairingPushPrefsSetMessage, PhonePairingRevokeMessage, PhonePushLevel,
+    PhonesGetMessage, Profile,
 };
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Notice, SettingGroup, SettingItem, Stack, Status};
@@ -243,38 +244,43 @@ fn revoke(state: &mut State, device_id: &str, profile_id: &str, tx: &mut Tx) {
 
 fn link_text(link: &PhoneLink) -> (String, bool) {
     let error = link.error.as_deref().filter(|e| !e.is_empty());
-    match (link.state.as_str(), error) {
-        ("connected", _) => (
+    match (&link.state, error) {
+        (PhoneLinkState::Connected, _) => (
             format!("Connected to Attn Cloud at {}", link.cloud_url),
             false,
         ),
-        ("connecting", Some(error)) => (
+        (PhoneLinkState::Connecting, Some(error)) => (
             format!(
                 "Reconnecting to Attn Cloud at {}. Last error: {error}",
                 link.cloud_url
             ),
             true,
         ),
-        ("connecting", None) => (
+        (PhoneLinkState::Connecting, None) => (
             format!("Connecting to Attn Cloud at {}…", link.cloud_url),
             false,
         ),
-        (_, Some(error)) => (error.to_owned(), true),
-        (_, None) => (
+        (PhoneLinkState::Off | PhoneLinkState::Unrecognized(_), Some(error)) => {
+            (error.to_owned(), true)
+        }
+        (PhoneLinkState::Off | PhoneLinkState::Unrecognized(_), None) => (
             "Phone access is off, so this home holds no connection to Attn Cloud.".into(),
             false,
         ),
     }
 }
 
-const PUSH_DEFAULT_LEVELS: [(&str, &str); 3] =
-    [("all", "All"), ("attention", "Attention"), ("none", "Mute")];
+const PUSH_DEFAULT_LEVELS: [(PhonePushLevel, &str); 3] = [
+    (PhonePushLevel::All, "All"),
+    (PhonePushLevel::Attention, "Attention"),
+    (PhonePushLevel::None, "Mute"),
+];
 
 fn set_push_prefs(
     state: &mut State,
     device_id: &str,
     profile_id: &str,
-    default_level: Option<&str>,
+    default_level: Option<PhonePushLevel>,
     paused: Option<bool>,
     tx: &mut Tx,
 ) {
@@ -287,14 +293,13 @@ fn set_push_prefs(
     }
     state.window.settings.phones.errors.remove(profile_id);
     let (device, profile) = (device_id.to_owned(), profile_id.to_owned());
-    let level = default_level.map(str::to_owned);
     let answered = profile.clone();
     let cause = Cause::here(tx);
     state.ask(
         |request_id| PhonePairingPushPrefsSetMessage {
             device_id: device,
             profile_id: profile,
-            default_level: level,
+            default_level,
             paused,
             request_id,
             ..PhonePairingPushPrefsSetMessage::new()
@@ -336,19 +341,19 @@ fn paired_phone(pairing: &PhonePairing, now_ms: i64, t: &Tokens) -> SettingItem 
         "settings.phone.{}.{}",
         pairing.profile_id, pairing.device_id
     );
-    let chosen_default = pairing.push_default.as_deref().unwrap_or("all");
+    let chosen_default = pairing.push_default.clone().unwrap_or(PhonePushLevel::All);
     let default_control: El = Segmented::new(
         format!("{key}.default"),
         format!("Default notifications for {}", pairing.name),
     )
-    .options(PUSH_DEFAULT_LEVELS.iter().map(|&(value, label)| {
+    .options(PUSH_DEFAULT_LEVELS.into_iter().map(|(value, label)| {
         let (device, profile) = (pairing.device_id.clone(), pairing.profile_id.clone());
         let is_chosen = value == chosen_default;
         Segment::new(format!("{key}.default.{value}"), label)
             .chosen(is_chosen)
             .on_press(move |state: &mut State, tx: &mut Tx| {
                 if !is_chosen {
-                    set_push_prefs(state, &device, &profile, Some(value), None, tx);
+                    set_push_prefs(state, &device, &profile, Some(value.clone()), None, tx);
                 }
             })
     }))
@@ -455,7 +460,7 @@ fn profile_block(
         "Pair a phone"
     })
     .size(Size::Compact)
-    .disabled(phones.link.state == "off")
+    .disabled(phones.link.state == PhoneLinkState::Off)
     .on_press(move |state: &mut State, tx: &mut Tx| pair(state, &id, tx))
     .build(t)
     .key(format!("settings.phones.{}.pair", profile.id));

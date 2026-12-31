@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use attn_machine::courier::{self, Load};
 use attn_protocol::{
-    ChatBackgroundTask, ChatLimit, ChatModelSelection, ChatPermission, ChatQueuedInput,
-    ChatSlashCommand, ChatState, ChatStopTarget,
+    ChatBackgroundKind, ChatBackgroundTask, ChatCompactionCause, ChatLimit, ChatModelSelection,
+    ChatPermission, ChatQueuedInput, ChatSlashCommand, ChatState, ChatStatus, ChatStopTarget,
 };
 use attn_rt::CancelCtx;
 use tokio::sync::{Mutex, watch};
@@ -354,7 +354,7 @@ impl View {
         self.commands_harness = commands.harness.clone();
         let wire = commands.items.iter().map(|command| ChatSlashCommand {
             name: command.name.clone(),
-            kind: optional(&command.kind),
+            kind: (!command.kind.is_empty()).then(|| command.kind.clone()),
             description: optional(&command.description),
             hint: optional(&command.hint),
         });
@@ -465,7 +465,7 @@ impl View {
     fn state(&self, inputs: Vec<Input>) -> ChatState {
         let working = self.run.entry != 0;
         let mut state = ChatState {
-            status: "idle".into(),
+            status: ChatStatus::Idle,
             tokens: nonzero(self.tokens.values().sum()),
             model: current_model(&self.desired, &self.applied),
             bot: truthy(self.desired.bot),
@@ -475,12 +475,12 @@ impl View {
         };
         let mut stops = None;
         if let Some(compacting) = &self.compacting {
-            state.status = "compacting".into();
+            state.status = ChatStatus::Compacting;
             state.since = nonzero(compacting.since);
-            state.compaction = Some(compacting.cause.to_string());
+            state.compaction = Some(ChatCompactionCause::from_wire(compacting.cause.as_str()));
             stops = Some(compacting.seq);
         } else if working {
-            state.status = "working".into();
+            state.status = ChatStatus::Working;
             state.since = nonzero(self.run.at);
             state.silent = truthy(self.run.speech.unseen());
         }
@@ -509,7 +509,8 @@ impl View {
             }
         }
         if let Some(permission) = &self.harnesses.permission {
-            state.permission = permission(self.active_harness(), &self.desired.permission_mode);
+            state.permission =
+                permission(self.active_harness(), self.desired.permission_mode.as_str());
         }
         if let Some(limits) = &self.harnesses.weekly_limits {
             state.weeklyLimit = limits.borrow().get(self.active_harness()).cloned();
@@ -548,7 +549,7 @@ impl View {
         let tasks = seen.map(|task| ChatBackgroundTask {
             id: task.id.clone(),
             call: call_of(&task.id),
-            kind: task.kind.to_string(),
+            kind: ChatBackgroundKind::from_wire(task.kind.as_str()),
             description: optional(&task.description),
             since: nonzero(task.started),
         });

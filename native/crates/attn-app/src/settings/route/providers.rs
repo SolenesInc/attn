@@ -261,9 +261,11 @@ pub(crate) fn availability<'a>(
     let Some(payer) = payer(c, &model.provider) else {
         return Some(Availability::Gone(Some(c)));
     };
-    Some(if model.access == "unsupported" {
-        Availability::Gone(Some(c))
-    } else {
-        Availability::Answer(c, model, payer)
-    })
+    Some(
+        if model.access == attn_protocol::ModelCapabilitySupport::Unsupported {
+            Availability::Gone(Some(c))
+        } else {
+            Availability::Answer(c, model, payer)
+        },
+    )
 }

@@ -4,8 +4,8 @@ use attn_foundation::command::HandlerError;
 use attn_foundation::crashpoint;
 use attn_harness::harness::NoChat;
 use attn_protocol::{
-    AttachmentOwner, ChatUnreadReturnMessage, Draft, DraftFile, DraftOwner, DraftSaveMessage,
-    DraftSaveResultMessage, DraftUpdatedMessage,
+    AttachmentOwner, ChatUnreadReturnMessage, Draft, DraftFile, DraftKind, DraftOwner,
+    DraftSaveMessage, DraftSaveResultMessage, DraftUpdatedMessage,
 };
 use attn_rt::CancelCtx;
 use attn_rt::receive::{Denied, From, Holds, PartError, Recovery, Refusal, Rules, within_profile};
@@ -15,18 +15,13 @@ use serde_json::{Map, json};
 use crate::attachments::uploaded_for;
 use crate::prelude::*;
 use attnd_base::asks::attachments::is_chat;
-use attnd_base::asks::drafts::{DRAFTS_UPDATED, FOR_CHAT};
+use attnd_base::asks::drafts::DRAFTS_UPDATED;
 use attnd_base::daemon::route::Nothing;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 use attnd_state::daemon::websocket::WsClient;
 
-pub const FOR_ASK: &str = "ask";
-
-const FOR_ANNOTATIONS: &str = "annotations";
-
-const FOR_QUICK_CAPTURE: &str = "quick_capture";
 const UNREAD_WORDS_RETURNING: &str = "unread-words-returning";
 const UNREAD_WORDS_RETURNED: &str = "unread-words-returned";
 
@@ -86,17 +81,17 @@ impl Daemon {
         selected: &str,
         owner: &DraftOwner,
     ) -> Result<(), Denied> {
-        match &owner.kind[..] {
-            FOR_CHAT => {
+        match owner.kind {
+            DraftKind::Chat => {
                 let own = self.require_session_in_profile(selected, &owner.id).await;
                 own.map_err(|_| Denied {
                     reason: NoChat(owner.id.as_str().into()).to_string(),
                     refusal: None,
                 })
             }
-            FOR_ASK => self.require_ask_in_profile(selected, &owner.id).await,
-            FOR_ANNOTATIONS => self.require_session_in_profile(selected, &owner.id).await,
-            _ => Ok(()),
+            DraftKind::Ask => self.require_ask_in_profile(selected, &owner.id).await,
+            DraftKind::Annotations => self.require_session_in_profile(selected, &owner.id).await,
+            DraftKind::QuickCapture | DraftKind::Unrecognized(_) => Ok(()),
         }
     }
 
@@ -139,7 +134,7 @@ impl Daemon {
         draft: Draft,
     ) -> Result<Result<(), DraftError>, HandlerError> {
         let id = &draft.owner.id;
-        if draft.owner.kind == FOR_CHAT {
+        if draft.owner.kind == DraftKind::Chat {
             let session = self.store.for_profile(profile).session(id).await;
             if !session.is_some_and(|session| is_chat(&session)) {
                 return Err(NoChat(id.as_str().into()).into());
@@ -159,7 +154,7 @@ impl Daemon {
     ) -> Result<Nothing, PartError> {
         crashpoint::at(UNREAD_WORDS_RETURNING).await;
         let owner = DraftOwner {
-            kind: FOR_CHAT.into(),
+            kind: DraftKind::Chat,
             id: m.session_id[..].into(),
         };
         let now = self.clock.now();
@@ -173,7 +168,7 @@ impl Daemon {
 
     /// Sends a draft to the clients of its profile.
     pub async fn project_draft(self: &Arc<Self>, profile: &str, owner: DraftOwner) {
-        if owner.kind == FOR_CHAT {
+        if owner.kind == DraftKind::Chat {
             self.phone_draft_changed(profile, &owner.id);
         }
         if !self.hub.has_clients() {
@@ -216,12 +211,12 @@ impl Daemon {
 
     pub async fn project_draft_with_file(self: &Arc<Self>, profile: &str, owner: &AttachmentOwner) {
         let (kind, id) = match owner.kind {
-            attn_protocol::AttachmentOwnerKind::Ask => (FOR_ASK, &owner.id[..]),
-            attn_protocol::AttachmentOwnerKind::QuickCapture => (FOR_QUICK_CAPTURE, profile),
+            attn_protocol::AttachmentOwnerKind::Ask => (DraftKind::Ask, &owner.id[..]),
+            attn_protocol::AttachmentOwnerKind::QuickCapture => (DraftKind::QuickCapture, profile),
             _ => return,
         };
         let owner = DraftOwner {
-            kind: kind.into(),
+            kind,
             id: id.into(),
         };
         self.project_draft(profile, owner).await;

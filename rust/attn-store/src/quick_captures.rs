@@ -58,7 +58,7 @@ fn scan_quick_capture(row: &Row) -> rusqlite::Result<QuickCaptureRecord> {
     Ok(QuickCaptureRecord {
         id: row.get(0)?,
         mailbox: QuickCaptureMailbox {
-            kind: row.get(1)?,
+            kind: attn_protocol::QuickCaptureMailboxKind::from_wire(row.get::<String>(1)?),
             member_id: some_text(row.get(2)?),
             session_id: some_text(row.get(3)?),
         },
@@ -130,7 +130,7 @@ impl Store {
                         capture,
                         inbox_id,
                         quick_capture_submission(&msg)?,
-                        msg.mailbox.kind,
+                        msg.mailbox.kind.as_str(),
                         msg.mailbox.member_id.as_deref().unwrap_or_default(),
                         session.unwrap_or_default(),
                         msg.content,

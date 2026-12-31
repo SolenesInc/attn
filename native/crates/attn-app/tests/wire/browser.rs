@@ -3130,7 +3130,7 @@ fn a_command_click_on_an_asks_web_link_or_embedded_page_link_opens_the_default_b
         ],
     );
     ask.references = Some(vec![AskReference {
-        kind: "file".into(),
+        kind: attn_protocol::AskReferenceKind::File,
         text: "/tmp/doc.md".into(),
         path: "/tmp/doc.md".into(),
         host: None,

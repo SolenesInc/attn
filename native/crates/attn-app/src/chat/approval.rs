@@ -3,7 +3,9 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use attn_client::Row;
-use attn_protocol::{ApprovalRule, ChatApproveMessage, ChatCallApproval};
+use attn_protocol::{
+    ApprovalRule, ChatApprovalChoice, ChatApproveMessage, ChatCallApproval, ChatPermissionMode,
+};
 use attn_ui::Tokens;
 use attn_ui::blocks::{DiffSign, approval_answers, approval_card, approval_kept, approval_pattern};
 use attn_ui::system::{Button, FieldState, Look, Size, TextInput, line_box};
@@ -16,25 +18,6 @@ use crate::State;
 use crate::requests::Answer;
 
 pub(super) const PLACEHOLDER: &str = "Write to refuse with a reason, or answer on the card";
-
-#[derive(Clone, Copy)]
-enum Choice {
-    Now,
-    Session,
-    Always,
-    Refuse,
-}
-
-impl Choice {
-    fn id(self) -> &'static str {
-        match self {
-            Choice::Now => "now",
-            Choice::Session => "session",
-            Choice::Always => "always",
-            Choice::Refuse => "refuse",
-        }
-    }
-}
 
 /// The lasting answers a waiting call offers: the words of each command no rule covers yet, and
 /// for each choice how many of them each command keeps, 0 for the command exact.
@@ -164,15 +147,28 @@ pub(super) fn key(
     let lasting = lasting_of(tile, &selected).map(|(lasting, _)| lasting.choices.len());
     let plain = !ev.mods.shift && !ev.mods.alt;
     match (&ev.key, ev.mods.alt) {
-        (Key::Enter, false) if plain => {
-            answer_in_sight(state, (pane, session), &selected, Choice::Now, tx)
-        }
-        (Key::Enter, true) if !ev.mods.shift && lasting.is_some() => {
-            answer_in_sight(state, (pane, session), &selected, Choice::Session, tx)
-        }
-        (Key::Escape, false) if plain => {
-            answer(state, session, &selected, Choice::Refuse, None, tx)
-        }
+        (Key::Enter, false) if plain => answer_in_sight(
+            state,
+            (pane, session),
+            &selected,
+            ChatApprovalChoice::Now,
+            tx,
+        ),
+        (Key::Enter, true) if !ev.mods.shift && lasting.is_some() => answer_in_sight(
+            state,
+            (pane, session),
+            &selected,
+            ChatApprovalChoice::Session,
+            tx,
+        ),
+        (Key::Escape, false) if plain => answer(
+            state,
+            session,
+            &selected,
+            ChatApprovalChoice::Refuse,
+            None,
+            tx,
+        ),
         (Key::Text(typed), false) if typed.eq_ignore_ascii_case("r") => {
             open_reason(state, (pane, session), &selected, tx)
         }
@@ -210,7 +206,7 @@ fn answer_in_sight(
     state: &mut State,
     (pane, session): (&str, &str),
     key: &str,
-    choice: Choice,
+    choice: ChatApprovalChoice,
     tx: &mut Tx,
 ) {
     let tile = state.window.desk.chats.tiles.get(session);
@@ -360,7 +356,7 @@ fn refuse_with_reason(state: &mut State, session: &str, tx: &mut Tx) {
     state.window.desk.chats.revision += 1;
     tx.blur();
     let words = Some(edit.text.trim().to_owned()).filter(|words| !words.is_empty());
-    answer(state, session, &key, Choice::Refuse, words, tx);
+    answer(state, session, &key, ChatApprovalChoice::Refuse, words, tx);
 }
 
 pub(super) fn refuses_with_words(state: &State, session: &str) -> bool {
@@ -386,7 +382,7 @@ pub(super) fn refuse_selected(state: &mut State, session: &str, words: &str, tx:
         state,
         session,
         &key,
-        Choice::Refuse,
+        ChatApprovalChoice::Refuse,
         Some(words.to_owned()),
         tx,
     );
@@ -397,7 +393,7 @@ fn answer(
     state: &mut State,
     session: &str,
     key: &str,
-    choice: Choice,
+    choice: ChatApprovalChoice,
     words: Option<String>,
     tx: &mut Tx,
 ) {
@@ -408,18 +404,20 @@ fn answer(
         return;
     };
     let patterns = match choice {
-        Choice::Session | Choice::Always => match lasting_of(tile, key) {
+        ChatApprovalChoice::Session | ChatApprovalChoice::Always => match lasting_of(tile, key) {
             Some((lasting, pick)) => Some(lasting.patterns(pick)),
             None => return,
         },
-        Choice::Now | Choice::Refuse => None,
+        ChatApprovalChoice::Now
+        | ChatApprovalChoice::Refuse
+        | ChatApprovalChoice::Unrecognized(_) => None,
     };
     let makes_rules = patterns.is_some();
     let message = ChatApproveMessage {
         request_id: state.next_request_id(),
         session_id: session.to_owned(),
         call: call.row.id().to_owned(),
-        choice: choice.id().to_owned(),
+        choice,
         patterns,
         words: words.clone(),
         ..ChatApproveMessage::new()
@@ -506,7 +504,11 @@ pub(super) fn card(
             .key(format!("tile.{pane}.chat.card.{part}"))
     };
     let (s, k) = (session.to_owned(), key.to_owned());
-    let pressed = |label: &'static str, cap: Option<String>, look: Look, part: &str, choice| {
+    let pressed = |label: &'static str,
+                   cap: Option<String>,
+                   look: Look,
+                   part: &str,
+                   choice: ChatApprovalChoice| {
         let (s, k) = (s.clone(), k.clone());
         let built = Button::new(label).look(look).size(Size::Compact);
         let built = match cap {
@@ -517,7 +519,7 @@ pub(super) fn card(
             .key(format!("tile.{pane}.chat.card.{part}"))
             .on_press(move |state: &mut State, tx: &mut Tx| {
                 super::stop_reading(state);
-                answer(state, &s, &k, choice, None, tx)
+                answer(state, &s, &k, choice.clone(), None, tx)
             })
     };
     let lasting = Lasting::of(value);
@@ -529,7 +531,7 @@ pub(super) fn card(
                 Some("↩".into()),
                 Look::Primary,
                 "now",
-                Choice::Now,
+                ChatApprovalChoice::Now,
             )];
             if lasting.is_some() {
                 answers.push(pressed(
@@ -537,14 +539,14 @@ pub(super) fn card(
                     Some(super::talk::chord_label("alt+enter")),
                     Look::Plain,
                     "session",
-                    Choice::Session,
+                    ChatApprovalChoice::Session,
                 ));
                 answers.push(pressed(
                     "Always",
                     None,
                     Look::Plain,
                     "always",
-                    Choice::Always,
+                    ChatApprovalChoice::Always,
                 ));
             }
             answers.push(pressed(
@@ -552,7 +554,7 @@ pub(super) fn card(
                 Some("Esc".into()),
                 Look::Plain,
                 "refuse",
-                Choice::Refuse,
+                ChatApprovalChoice::Refuse,
             ));
             answers.push(
                 El::from(button("Refuse with a reason…", "R", Look::Plain, "reason")).on_press(
@@ -572,7 +574,7 @@ pub(super) fn card(
                     )
                     .key(format!("tile.{pane}.chat.card.yolo"))
                     .on_press(move |state: &mut State, tx: &mut Tx| {
-                        super::permission::choose(state, &session, super::permission::YOLO, tx)
+                        super::permission::choose(state, &session, ChatPermissionMode::Yolo, tx)
                     }),
                 );
             }
