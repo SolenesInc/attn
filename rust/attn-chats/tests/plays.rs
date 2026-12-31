@@ -1372,6 +1372,14 @@ async fn keep_and_serve_racing_failed_go_back_starts_no_empty_agent() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn come_to_rest_racing_failed_go_back_starts_no_empty_agent() {
+    let mut stage = Stage::new("codex", None);
+    play::in_doubt_steers::come_to_rest_racing_failed_go_back_starts_no_empty_agent(&mut stage)
+        .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn undoes_recovery_after_given_up_go_back_starts_no_empty_agent() {
     let mut stage = Stage::new("codex", None);
     play::in_doubt_steers::undoes_recovery_after_given_up_go_back_starts_no_empty_agent(&mut stage)
