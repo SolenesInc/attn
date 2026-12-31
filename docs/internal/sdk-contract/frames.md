@@ -62,7 +62,7 @@ Measure with `go run ./scripts/sdk-parity timings [--env CLAUDE_CODE_PRINT_BG_WA
 
 ## Lines that are not ordinary frames
 
-The statements come from the JSON probes ([rule probes](../sdk-parity.md#rule-probes)), which write one line with `emit_raw` inside a turn, then a `result` and an `idle`.
+Except for the last statement, these come from the JSON probes ([rule probes](../sdk-parity.md#rule-probes)), which write one line with `emit_raw` inside a turn, then a `result` and an `idle`.
 
 - The SDK skips a line that is not JSON and goes on: text, an empty or blank line, two frames on one line, a frame followed by text. (probes `frames/probe-json-not-json`, `-empty-line`, `-blank-line`, `-two-frames-on-one-line`, `-trailing-text`)
 - A line holding a JSON number, string, boolean or `null` fails the query with a `TypeError`, and nothing after it is yielded ([lifecycle](lifecycle.md) says how the SDK then stops the CLI). (probes `frames/probe-json-number`, `-string`, `-boolean`, `-null`)
@@ -70,3 +70,4 @@ The statements come from the JSON probes ([rule probes](../sdk-parity.md#rule-pr
 - It reads values as JavaScript does: the integer 9007199254740993 is yielded as 9007199254740992, `1e400` as `Infinity` and `-0` as negative zero, which the driver's JSON writes as `null` and `0`. A duplicate key keeps its last value, a lone surrogate escape stays a lone surrogate, `\u0000` stays a NUL, escaped and raw non-ASCII text yield the same string, and a carriage return before the newline is ignored. (probes `frames/probe-json-integer-above-2-53`, `-number-out-of-range`, `-negative-zero`, `-duplicate-key`, `-lone-surrogate`, `-nul-escape`, `-escaped-unicode`, `-raw-unicode`, `-carriage-return`)
 - It reads invalid UTF-8 as node's `TextDecoder` does: each maximal invalid subpart becomes one U+FFFD, so a lone `ff` byte yields one, and the truncated sequence `e2 9c` yields one, not one per byte. (probes `frames/probe-json-invalid-utf8-byte`, `-truncated-utf8-sequence`)
 - It reads a line of any length: a `tool_result` whose content is 16,777,216 bytes, a line just over 16 MiB, is yielded whole and the query goes on. (probe `frames/probe-json-line-over-16-mib`)
+- A `control_response` whose `response` is `null` or missing fails the query and settles pending calls with a `TypeError`. The scripted CLI writes it. (`frames/control-response-null`, `frames/control-response-missing`)

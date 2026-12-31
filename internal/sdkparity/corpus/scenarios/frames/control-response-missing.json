@@ -1,0 +1,52 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "steps": [
+        {
+          "call": "setModel",
+          "args": [
+            "opus"
+          ],
+          "as": "m"
+        },
+        {
+          "await": "call:m"
+        },
+        {
+          "await": "error"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "success",
+          "request_id": "",
+          "response": {}
+        }
+      }
+    },
+    {
+      "expect": "control_request/set_model"
+    },
+    {
+      "emit": {
+        "type": "control_response"
+      },
+      "declared": "wire.stdout:control_response"
+    },
+    {
+      "expect": "stdin_end"
+    }
+  ]
+}

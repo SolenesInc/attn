@@ -1,0 +1,9 @@
+{
+  "scenario": "errors/error-result-across-informational",
+  "scenario_sha256": "5c9e3f71630bd0937d62bd1b09336e2d4ebbc02c910489c6bc07823ae9e1be3c",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
+  "platform": "darwin-arm64",
+  "duration_ms": 311,
+  "identical_runs": 2
+}

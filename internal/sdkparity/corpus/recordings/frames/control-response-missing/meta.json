@@ -1,0 +1,9 @@
+{
+  "scenario": "frames/control-response-missing",
+  "scenario_sha256": "590c252cc71ec51f90ed9b6378169c84417eb7245aff5099bffa96d667a8ae1b",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
+  "platform": "darwin-arm64",
+  "duration_ms": 485,
+  "identical_runs": 2
+}

@@ -17,6 +17,8 @@ How the SDK at the pin reports failed requests, refusals, fallbacks and a failin
 ## How an error turn ends
 
 - An error `result` comes after the error `assistant` message. The SDK yields both, ends stdin, and the CLI exits 1; the query then throws `error_result`. (`errors/unauthorized-401`, `errors/refusal-retried-then-refused`)
+- Informational frames yielded after an error `result`, such as `active_goal`, `system/session_writes_lost` and `system/plugin_install`, preserve the `error_result` classification when the CLI exits 1. (`errors/error-result-across-informational`, scripted)
+- A model-less `result` (`subtype: "success"`, `num_turns: 0`, `result: ""`) after an error `result` preserves the `error_result` classification on a non-zero exit, whereas a subsequent real turn (`assistant` and `result`) clears it back to `process_exited_nonzero`. (`errors/error-result-across-model-less-turn`, `errors/error-result-cleared-by-next-turn`, scripted)
 - The throw follows the exit code, not the result: when the CLI exits 0 after an error `result`, the query ends without an error. (`errors/signed-out`, scripted)
 - A CLI that exits non-zero without a `result` makes the query throw `process_exited_nonzero` with its `exitCode`, after yielding what the CLI wrote before. (`errors/unknown-flag-exit`, `errors/exit-mid-turn-with-stderr`, scripted)
 

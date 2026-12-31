@@ -1,0 +1,6 @@
+{"seq":1,"t":7.422,"dir":"in","line":{"request_id":"r5zp583d6g","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
+{"seq":2,"t":8.101,"dir":"out","line":{"response":{"request_id":"r5zp583d6g","response":{},"subtype":"success"},"type":"control_response"}}
+{"seq":3,"t":8.139,"dir":"in","line":{"request_id":"qr1f1cqu1ns","type":"control_request","request":{"subtype":"set_model","model":"opus"}}}
+{"seq":4,"t":8.246,"dir":"out","line":{"type":"control_response","response":null}}
+{"seq":5,"t":11.409,"dir":"stdin_end"}
+{"seq":6,"t":11.455,"dir":"exit","code":0}

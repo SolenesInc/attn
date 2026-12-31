@@ -1,0 +1,9 @@
+{
+  "scenario": "frames/control-response-null",
+  "scenario_sha256": "6a98b8db1e10fdd7f25f7a86db7ed55a01d61b1da6eba2db990ef3e1c8cef6ea",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
+  "platform": "darwin-arm64",
+  "duration_ms": 314,
+  "identical_runs": 2
+}

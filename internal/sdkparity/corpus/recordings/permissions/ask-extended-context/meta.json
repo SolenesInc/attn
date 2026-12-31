@@ -1,0 +1,9 @@
+{
+  "scenario": "permissions/ask-extended-context",
+  "scenario_sha256": "33a5dc466fb404194d01a12a4dc66db4ef133530bfa4d440db0acc24e5ec523a",
+  "sdk": "0.3.356",
+  "cli": "2.1.356",
+  "platform": "darwin-arm64",
+  "duration_ms": 493,
+  "identical_runs": 2
+}

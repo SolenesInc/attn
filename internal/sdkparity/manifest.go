@@ -92,6 +92,9 @@ func Observe(r Recording) Observed {
 		o.Argv = append(o.Argv, argvForms(s.Argv)...)
 		for _, op := range s.Env {
 			key, _, _ := strings.Cut(op[1:], "=")
+			if slices.Contains(platformEnv, key) {
+				continue
+			}
 			o.Env = append(o.Env, key)
 		}
 	}
