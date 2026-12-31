@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Split module data brings back a removed name as {} and loses a saved {} after a restart",
+  "at": "2026-12-31T04:55:04.484Z",
+  "detail": "Commit 377866d531 (Save each page of the Board in a file of its own, s-qat30g). P1, checked at 9390e40a96.\n\nWhere: rust/attn-modules/src/modules/data.rs:156-160, 203-221, 358-383.\n\nTrigger: a saved, split = true field. (1) Put a key under it, then remove the top-level name: the key files go but the empty <name>/ folder stays, and load_saved reads it back as {}. (2) Put {} at the name before any key exists: nothing is written, and it reads back as absent.\n\nEffect: after a daemon restart or a module reload, install or undo, stored module data differs from what was saved, unlike saved = true without split.\n\nA fix needs: keep the folder in line with load_saved (create it for an empty object, remove it when the value is removed or is not an object), and a round-trip read_again test for both in rust/attn-modules/tests/modules.rs.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attn-modules/src/modules/data.rs",
+    "line": 156
+  },
+  "culprit": "377866d53198770b8d2b9007e5f2a8a2120f9e43"
+}
