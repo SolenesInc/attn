@@ -108,6 +108,11 @@ pub trait AgentsInterface {
         ctx: &CancelCtx,
         m: ChatApproveMessage,
     ) -> Result<(), PartError>;
+    async fn chat_picked_harness(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        session: &str,
+    ) -> Result<String, PartError>;
     async fn choose_chat_model(
         self: Arc<Self>,
         ctx: CancelCtx,

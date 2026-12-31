@@ -9,7 +9,7 @@ use attn_rt::gojson;
 use serde::Serialize;
 use serde_json::Value;
 
-pub const API_VERSION: i64 = 60;
+pub const API_VERSION: i64 = 61;
 pub const OLDEST_API_VERSION: i64 = 10;
 
 pub type HomeGatewayActionOutcome = String;
@@ -45,6 +45,12 @@ pub const HOME_GATEWAY_ASK_WHEN_OP_UNKNOWN: &str = "unknown";
 pub type HomeGatewayAttachmentOwnerKind = String;
 pub const HOME_GATEWAY_ATTACHMENT_OWNER_KIND_CHAT: &str = "chat";
 pub const HOME_GATEWAY_ATTACHMENT_OWNER_KIND_ASK: &str = "ask";
+
+pub type HomeGatewayChatAgentStatus = String;
+pub const HOME_GATEWAY_CHAT_AGENT_STATUS_READY: &str = "ready";
+pub const HOME_GATEWAY_CHAT_AGENT_STATUS_SIGNED_OUT: &str = "signed_out";
+pub const HOME_GATEWAY_CHAT_AGENT_STATUS_UNAVAILABLE: &str = "unavailable";
+pub const HOME_GATEWAY_CHAT_AGENT_STATUS_UNKNOWN: &str = "unknown";
 
 pub type HomeGatewayChatApprovalChoice = String;
 pub const HOME_GATEWAY_CHAT_APPROVAL_CHOICE_NOW: &str = "now";
@@ -764,6 +770,14 @@ gojson::from_json! {
     }
 
     #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayChatAgent {
+        pub id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub logo: Option<String>,
+        pub name: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
     pub struct HomeGatewayChatApprove {
         pub call: String,
         pub choice: HomeGatewayChatApprovalChoice,
@@ -902,6 +916,45 @@ gojson::from_json! {
         #[serde(skip_serializing_if = "Option::is_none")]
         pub restored: Option<i64>,
         pub session_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayChatModel {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub agent: Option<String>,
+        pub cmd: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub effort: Option<String>,
+        pub model: String,
+        pub request_id: String,
+        pub session_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayChatModels {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub agent: Option<String>,
+        pub cmd: String,
+        pub request_id: String,
+        pub session_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayChatModelsResult {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub agent: Option<String>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        pub agents: Vec<HomeGatewayChatAgent>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub error: Option<String>,
+        pub event: String,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        pub groups: Vec<HomeGatewayModelGroup>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub machine: Option<String>,
+        pub request_id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub status: Option<HomeGatewayChatAgentStatus>,
     }
 
     #[derive(Clone, PartialEq, Serialize)]
@@ -1355,6 +1408,30 @@ gojson::from_json! {
         #[serde(skip_serializing_if = "Option::is_none")]
         pub error: Option<String>,
         pub step: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayModel {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub default_effort: Option<String>,
+        pub efforts: Vec<String>,
+        pub id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub more: Option<bool>,
+        pub name: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub price: Option<String>,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayModelGroup {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub detail: Option<String>,
+        pub models: Vec<HomeGatewayModel>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub name: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub unusable: Option<String>,
     }
 
     #[deprecated(
@@ -2356,6 +2433,7 @@ gojson::to_json!(HomeGatewayCardScreen);
 gojson::to_json!(HomeGatewayCardSource);
 gojson::to_json!(HomeGatewayCardUnwatch);
 gojson::to_json!(HomeGatewayCardWatch);
+gojson::to_json!(HomeGatewayChatAgent);
 gojson::to_json!(HomeGatewayChatApprove);
 gojson::to_json!(HomeGatewayChatApproveResult);
 gojson::to_json!(HomeGatewayChatBringBack);
@@ -2371,6 +2449,9 @@ gojson::to_json!(HomeGatewayChatFailure);
 gojson::to_json!(HomeGatewayChatFileBring);
 gojson::to_json!(HomeGatewayChatFileBringResult);
 gojson::to_json!(HomeGatewayChatFileDiff);
+gojson::to_json!(HomeGatewayChatModel);
+gojson::to_json!(HomeGatewayChatModels);
+gojson::to_json!(HomeGatewayChatModelsResult);
 gojson::to_json!(HomeGatewayChatNote);
 gojson::to_json!(HomeGatewayChatPicture);
 gojson::to_json!(HomeGatewayChatPictureChunk);
@@ -2415,6 +2496,8 @@ gojson::to_json!(HomeGatewayHarnessLogo);
 gojson::to_json!(HomeGatewayHarnessLogoResult);
 gojson::to_json!(HomeGatewayHello);
 gojson::to_json!(HomeGatewayLaunch);
+gojson::to_json!(HomeGatewayModel);
+gojson::to_json!(HomeGatewayModelGroup);
 gojson::to_json!(HomeGatewayModule);
 gojson::to_json!(HomeGatewayModuleChanged);
 gojson::to_json!(HomeGatewayModuleLocalData);
@@ -2968,6 +3051,39 @@ impl HomeGatewayChatFileDiff {
         HomeGatewayChatFileDiff {
             cmd: HomeGatewayChatFileDiff::CMD.into(),
             ..HomeGatewayChatFileDiff::default()
+        }
+    }
+}
+
+impl HomeGatewayChatModel {
+    pub const CMD: &'static str = "chat_model";
+
+    pub fn new() -> HomeGatewayChatModel {
+        HomeGatewayChatModel {
+            cmd: HomeGatewayChatModel::CMD.into(),
+            ..HomeGatewayChatModel::default()
+        }
+    }
+}
+
+impl HomeGatewayChatModels {
+    pub const CMD: &'static str = "chat_models";
+
+    pub fn new() -> HomeGatewayChatModels {
+        HomeGatewayChatModels {
+            cmd: HomeGatewayChatModels::CMD.into(),
+            ..HomeGatewayChatModels::default()
+        }
+    }
+}
+
+impl HomeGatewayChatModelsResult {
+    pub const EVENT: &'static str = "chat_models_result";
+
+    pub fn new() -> HomeGatewayChatModelsResult {
+        HomeGatewayChatModelsResult {
+            event: HomeGatewayChatModelsResult::EVENT.into(),
+            ..HomeGatewayChatModelsResult::default()
         }
     }
 }

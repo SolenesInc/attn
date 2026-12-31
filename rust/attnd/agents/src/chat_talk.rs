@@ -467,6 +467,15 @@ impl Daemon {
         Ok(Nothing {})
     }
 
+    pub async fn chat_picked_harness(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        session: &str,
+    ) -> Result<String, PartError> {
+        let current = chat_current_selection(self, ctx, session).await?;
+        Ok(current.harness)
+    }
+
     pub async fn choose_chat_model(
         self: Arc<Self>,
         ctx: CancelCtx,

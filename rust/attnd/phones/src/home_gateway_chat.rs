@@ -7,8 +7,8 @@ use attn_foundation::command::HandlerError;
 use attn_links::homegateway::*;
 use attn_protocol::{
     ApprovalRule, ChatApproveMessage, ChatContinueMessage, ChatDismissFailureMessage, ChatFailure,
-    ChatFileDiffMessage, ChatNoteMessage, ChatNoteResult, ChatPointFilesMessage, ChatRowsMessage,
-    ChatStopMessage, ChatStopTarget, ChatTreeMessage, ChatWatchMessage, Command,
+    ChatFileDiffMessage, ChatModelMessage, ChatNoteMessage, ChatNoteResult, ChatPointFilesMessage,
+    ChatRowsMessage, ChatStopMessage, ChatStopTarget, ChatTreeMessage, ChatWatchMessage, Command,
 };
 use attn_rt::files;
 use attn_rt::golang::parse_rfc3339;
@@ -199,6 +199,30 @@ pub fn register(f: &mut Features) {
                 ..ChatDismissFailureMessage::new()
             };
             d.home_gateway_answer_chat(conn, session_id, request_id, dismiss)
+                .await
+        },
+    );
+    f.gateway(
+        "chat_model",
+        chat_result_unread,
+        |d, conn, asked| async move {
+            let HomeGatewayChatModel {
+                request_id,
+                session_id,
+                agent,
+                model,
+                effort,
+                ..
+            } = asked;
+            let pick = ChatModelMessage {
+                request_id: request_id.clone(),
+                session_id: session_id.clone(),
+                harness: agent.filter(|agent| !agent.is_empty()),
+                model,
+                effort: effort.filter(|effort| !effort.is_empty()),
+                ..ChatModelMessage::new()
+            };
+            d.home_gateway_answer_chat(conn, session_id, request_id, pick)
                 .await
         },
     );

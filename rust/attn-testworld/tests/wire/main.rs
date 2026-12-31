@@ -52,6 +52,7 @@ mod module_unfinished_command;
 mod outposts;
 mod paused_chat;
 mod phone_logos;
+mod phone_models;
 mod pi_go_back;
 mod plan_reviews;
 mod plugin_modules;

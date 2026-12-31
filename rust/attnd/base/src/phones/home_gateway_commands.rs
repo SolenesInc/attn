@@ -160,6 +160,7 @@ unread! {
     attachment_put_unread: HomeGatewayAttachmentPutResult { request_id: request };
     chat_approve_unread: HomeGatewayChatApproveResult { request_id: request };
     chat_file_bring_unread: HomeGatewayChatFileBringResult { request_id: request };
+    chat_models_unread: HomeGatewayChatModelsResult { request_id: request };
     chat_rows_unread: HomeGatewayChatRowsResult { request_id: request };
     chat_watch_unread: HomeGatewayCourierEnded { courier: courier }, reason;
     chat_picture_unread: HomeGatewayChatPictureError { request_id: request }, message;

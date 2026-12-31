@@ -81,10 +81,12 @@ using TypeSpec.JsonSchema;
 // harness_logo fetches its monochrome PNG by hash.
 // Since api 60, the person marks a plan and sends every mark at once with
 // plan_review_send. plan_get reads the plan with its last sent review.
+// Since api 61, the phone reads a chat's models and agents with chat_models and
+// switches them with chat_model.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 60;
+const HOME_GATEWAY_API_VERSION = 61;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -535,6 +537,78 @@ model HomeGatewayChatDismissFailure {
   target?: HomeGatewayChatDismissTarget;
 }
 
+// Since api 61: reads the agents and models a chat of the pairing's profile
+// can use on its machine, one agent at a time. When agent is absent, answers
+// for the agent the chat has picked.
+model HomeGatewayChatModels {
+  cmd: "chat_models";
+  request_id: string;
+  session_id: string;
+  // Absent: the agent the chat has picked.
+  agent?: string;
+}
+
+enum HomeGatewayChatAgentStatus {
+  ready,
+  signed_out,
+  unavailable,
+  status_unknown: "unknown",
+}
+
+model HomeGatewayChatAgent {
+  id: string;
+  name: string;
+  // Content hash for harness_logo; absent when the agent has no logo.
+  logo?: string;
+}
+
+model HomeGatewayModel {
+  id: string;
+  name: string;
+  efforts: string[];
+  default_effort?: string;
+  price?: string;
+  more?: boolean;
+}
+
+model HomeGatewayModelGroup {
+  // The payer; absent when the agent has one.
+  name?: string;
+  // Usage or pricing summary beside the group name, such as "31% of 5 hours"
+  // or "$ in / out per million".
+  detail?: string;
+  // Why no model of this group can be picked.
+  unusable?: string;
+  models: HomeGatewayModel[];
+}
+
+// Answers chat_models; error is absent on success.
+model HomeGatewayChatModelsResult {
+  event: "chat_models_result";
+  request_id: string;
+  error?: string;
+  // The name of the chat's machine, for "not connected on …".
+  machine?: string;
+  // Whose models these are.
+  agent?: string;
+  agents?: HomeGatewayChatAgent[];
+  status?: HomeGatewayChatAgentStatus;
+  groups?: HomeGatewayModelGroup[];
+}
+
+// Since api 61: changes the agent, model, or effort of a chat of the pairing's
+// profile, as ChatModelMessage does. Answers with chat_result.
+model HomeGatewayChatModel {
+  cmd: "chat_model";
+  request_id: string;
+  session_id: string;
+  // Absent when staying on the current agent.
+  agent?: string;
+  // Empty when keeping the current model and changing only the effort.
+  `model`: string;
+  effort?: string;
+}
+
 // Api 42 to 45. The home refuses it.
 #deprecated "old phones only, until api 45; use place"
 model HomeGatewayChatBringBack {
@@ -629,7 +703,7 @@ enum HomeGatewayApprovalRuleScope {
   rule_scope_unknown: "unknown",
 }
 
-// Answers chat_stop, chat_continue, chat_dismiss_failure, chat_bring_back, chat_note,
+// Answers chat_stop, chat_continue, chat_dismiss_failure, chat_model, chat_bring_back, chat_note,
 // chat_point_files, approval_rules and approval_rule_revoke; error is absent on success.
 model HomeGatewayChatResult {
   event: "chat_result";

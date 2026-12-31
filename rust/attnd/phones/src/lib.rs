@@ -11,6 +11,7 @@ mod home_gateway_chat;
 mod home_gateway_commands;
 mod home_gateway_drafts;
 mod home_gateway_garden;
+mod home_gateway_models;
 mod home_gateway_surfaces;
 mod home_gateway_terminal;
 mod home_gateway_watches;
@@ -39,6 +40,7 @@ pub fn register(f: &mut Features) {
     home_gateway_commands::register(f);
     home_gateway_drafts::register(f);
     home_gateway_garden::register(f);
+    home_gateway_models::register(f);
     home_gateway_surfaces::register(f);
     home_gateway_terminal::register(f);
     old_phones::register(f);

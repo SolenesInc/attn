@@ -515,23 +515,31 @@ impl Daemon {
         }
         self.send_to_client(&from.client, &result);
         if renew {
-            let d = self.clone();
-            self.life.go("renew machine models", async move {
-                let harness = m.models_for.clone().unwrap_or_default();
-                let kind = m
-                    .models_kind
-                    .as_ref()
-                    .map(SessionKind::as_str)
-                    .unwrap_or(Kind::Terminal.as_str())
-                    .to_owned();
-                m.refresh_models = Some(true);
-                let renewed: Result<AgentCatalogResult, _> = d.call(d.life.ctx(), m).await;
-                match renewed {
-                    Ok(_) => d.tell_models_changed(&harness, &kind).await,
-                    Err(why) => d.logf(&format!("renew {harness} models: {why}")),
-                }
-            });
+            self.renew_agent_models(m);
         }
+    }
+
+    /// Refreshes the stored model list for one harness on a machine and announces the result.
+    pub fn renew_agent_models(self: &Arc<Self>, mut m: AgentCatalogMessage) {
+        let Some(harness) = m.models_for.clone().filter(|harness| !harness.is_empty()) else {
+            return;
+        };
+        let kind = m
+            .models_kind
+            .as_ref()
+            .map(SessionKind::as_str)
+            .unwrap_or(Kind::Terminal.as_str())
+            .to_owned();
+        m.renew_models = None;
+        m.refresh_models = Some(true);
+        let d = self.clone();
+        self.life.go("renew machine models", async move {
+            let renewed: Result<AgentCatalogResult, _> = d.call(d.life.ctx(), m).await;
+            match renewed {
+                Ok(_) => d.tell_models_changed(&harness, &kind).await,
+                Err(why) => d.logf(&format!("renew {harness} models: {why}")),
+            }
+        });
     }
 
     /// Asks the session's machine whether it can start the agent. One that it does not list may still go on with a
