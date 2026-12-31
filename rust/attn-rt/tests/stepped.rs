@@ -69,7 +69,9 @@ async fn on_a_step_clock_a_limit_shows_its_deadline_and_fired_work_belongs_to_th
     assert!(below.deadline().is_some());
     hub.send("advance 5s");
     hub.expect("disarmed t1");
+    hub.expect("busy");
     hub.expect("advanced 5s");
+    hub.expect("idle");
     assert_eq!(below.err(), Some(CtxError::DeadlineExceeded));
     drop(limit);
     let (_, unused) =
@@ -100,12 +102,14 @@ async fn on_a_step_clock_a_limit_shows_its_deadline_and_fired_work_belongs_to_th
     hub.expect("armed t4 work 1s");
     hub.send("fire work");
     hub.expect("disarmed t4");
+    hub.expect("busy");
     started.await.unwrap();
     assert_eq!(life.stragglers(), "work x1");
     assert!(!work.stop());
     finish.send(()).unwrap();
     hub.expect("receipt worked");
     hub.expect("fired work");
+    hub.expect("idle");
 
     let held = clock.hold();
     let taken_at = line!() - 1;

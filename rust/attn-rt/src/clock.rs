@@ -23,10 +23,12 @@ pub const ENV_SOCKET: &str = "ATTN_STEP_CLOCK_SOCK";
 
 type Callback = Box<dyn FnOnce(Option<Arc<Answer>>) + Send>;
 
-/// Each callback a command fired holds a part of it. The command is answered when the last of them has ended.
+/// Each callback a command fired holds a part of it. The command is answered when the last of them has ended, and until
+/// then the clock is held: another step does not wait for this command's answer.
 struct Answer {
     clock: Arc<Stepped>,
     line: String,
+    _hold: Option<Hold>,
 }
 
 impl Drop for Answer {
@@ -643,9 +645,11 @@ impl Stepped {
     }
 
     fn run(self: &Arc<Self>, callbacks: Vec<Callback>, line: String) {
+        let hold = (!callbacks.is_empty()).then(|| Clock(Some(self.clone())).hold_for(&line));
         let answer = Arc::new(Answer {
             clock: self.clone(),
             line,
+            _hold: hold,
         });
         for callback in callbacks {
             callback(Some(answer.clone()));
