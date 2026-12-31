@@ -563,7 +563,7 @@ fn a_stop_with_background_work_and_a_fast_run_emit_no_spurious_intermediate_stat
     app.type_line(&session, "finish up");
     run.prompted();
     run.reply("All done. <!-- attn:state=idle -->");
-    let owed = app.await_session(&session, |s| {
+    let owed = app.await_state_after(&parked, |s| {
         s.state == STATE_IDLE && s.turn_owed == Some(true)
     });
     settle_turn(&app, &session);
