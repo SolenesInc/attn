@@ -38,10 +38,10 @@ handler! { wrap_request_context_handler!
     impl RequestContextHandler {
         fn on_request_context_initialized(&self, request_context: Option<&mut RequestContext>) {
             self.loaded.lock().unwrap().insert(self.profile.clone());
-            if let Some(context) = request_context {
-                if settle(context, &self.profile, &self.folder) {
-                    drop_unused(&self.folder);
-                }
+            if let Some(context) = request_context
+                && settle(context, &self.profile, &self.folder)
+            {
+                drop_unused(&self.folder);
             }
         }
     }
