@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "e3b6ad2150dfeafbcf9d893f8762c236359f3225",
+  "head": "6161410ad737190eba0bdd32b99f19ff56d11990",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 463.969,
+    "ranOn": "0de5db501446eadf6c89a07128908ad31bb31076"
+  },
+  "noMediaReason": "no phone shows it yet; the note draws the messages",
+  "recordings": []
+}
