@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: rust-build-store_test.sh fails under forced colour",
+  "at": "2026-12-31T10:20:29.237Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52943172013",
+  "repairs": "b5bc1c310b"
+}
