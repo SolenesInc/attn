@@ -55,6 +55,7 @@ mod module_unfinished_command;
 mod outposts;
 mod paused_chat;
 mod phone_logos;
+mod phone_models;
 mod pi_go_back;
 mod pilot_command_refusals;
 mod plan_reviews;

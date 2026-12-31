@@ -17,8 +17,9 @@ use attn_harness::harness::{
     ToolUse, TurnEvent,
 };
 use attn_protocol::{
-    AttachSessionMessage, ConversationReadinessResult, LaunchStep, QueryMessage, Session,
-    SessionLedgerEntry, SpawnSessionMessage, StopMessage, TerminalShellResult,
+    AgentCatalogMessage, AttachSessionMessage, ConversationReadinessResult, LaunchStep,
+    QueryMessage, Session, SessionLedgerEntry, SpawnSessionMessage, StopMessage,
+    TerminalShellResult,
 };
 use attn_rt::CancelCtx;
 use attn_rt::bus::Event;
@@ -112,6 +113,7 @@ pub trait SessionsInterface {
         conversation: &str,
         restore: bool,
     ) -> Result<ConversationReadinessResult, PartError>;
+    fn renew_agent_models(self: &Arc<Self>, m: AgentCatalogMessage);
     async fn require_catalog_agent(
         self: &Arc<Self>,
         ctx: &CancelCtx,

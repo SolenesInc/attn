@@ -1509,6 +1509,33 @@
     ],
     "type": "object"
   },
+  "HomeGatewayChatAgent": {
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "logo": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "name"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayChatAgentStatus": {
+    "enum": [
+      "ready",
+      "signed_out",
+      "unavailable",
+      "unknown"
+    ],
+    "type": "string"
+  },
   "HomeGatewayChatApprovalChoice": {
     "enum": [
       "now",
@@ -1945,6 +1972,102 @@
       "request_id",
       "session_id",
       "path"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayChatModel": {
+    "properties": {
+      "agent": {
+        "type": "string"
+      },
+      "cmd": {
+        "const": "chat_model",
+        "type": "string"
+      },
+      "effort": {
+        "type": "string"
+      },
+      "model": {
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "session_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "session_id",
+      "model"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayChatModels": {
+    "properties": {
+      "agent": {
+        "type": "string"
+      },
+      "cmd": {
+        "const": "chat_models",
+        "type": "string"
+      },
+      "renew": {
+        "type": "boolean"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "session_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "session_id"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayChatModelsResult": {
+    "properties": {
+      "agent": {
+        "type": "string"
+      },
+      "agents": {
+        "items": {
+          "$ref": "HomeGatewayChatAgent.json"
+        },
+        "type": "array"
+      },
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "chat_models_result",
+        "type": "string"
+      },
+      "groups": {
+        "items": {
+          "$ref": "HomeGatewayModelGroup.json"
+        },
+        "type": "array"
+      },
+      "machine": {
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "status": {
+        "$ref": "HomeGatewayChatAgentStatus.json"
+      }
+    },
+    "required": [
+      "event",
+      "request_id"
     ],
     "type": "object"
   },
@@ -3120,6 +3243,60 @@
     },
     "required": [
       "step"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayModel": {
+    "properties": {
+      "default_effort": {
+        "type": "string"
+      },
+      "efforts": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "id": {
+        "type": "string"
+      },
+      "more": {
+        "type": "boolean"
+      },
+      "name": {
+        "type": "string"
+      },
+      "price": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "efforts"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayModelGroup": {
+    "properties": {
+      "detail": {
+        "type": "string"
+      },
+      "models": {
+        "items": {
+          "$ref": "HomeGatewayModel.json"
+        },
+        "type": "array"
+      },
+      "name": {
+        "type": "string"
+      },
+      "unusable": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "models"
     ],
     "type": "object"
   },

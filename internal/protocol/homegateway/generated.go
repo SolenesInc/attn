@@ -887,6 +887,24 @@ type HomeGatewayCardWatch struct {
 	Wants [][]string `json:"wants,omitempty,omitzero"`
 }
 
+type HomeGatewayChatAgent struct {
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Logo corresponds to the JSON schema field "logo".
+	Logo *string `json:"logo,omitempty,omitzero"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+}
+
+type HomeGatewayChatAgentStatus string
+
+const HomeGatewayChatAgentStatusReady HomeGatewayChatAgentStatus = "ready"
+const HomeGatewayChatAgentStatusSignedOut HomeGatewayChatAgentStatus = "signed_out"
+const HomeGatewayChatAgentStatusUnavailable HomeGatewayChatAgentStatus = "unavailable"
+const HomeGatewayChatAgentStatusUnknown HomeGatewayChatAgentStatus = "unknown"
+
 type HomeGatewayChatApprovalChoice string
 
 const HomeGatewayChatApprovalChoiceAlways HomeGatewayChatApprovalChoice = "always"
@@ -1154,6 +1172,69 @@ type HomeGatewayChatFileDiff struct {
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID string `json:"session_id"`
+}
+
+type HomeGatewayChatModel struct {
+	// Agent corresponds to the JSON schema field "agent".
+	Agent *string `json:"agent,omitempty,omitzero"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Effort corresponds to the JSON schema field "effort".
+	Effort *string `json:"effort,omitempty,omitzero"`
+
+	// Model corresponds to the JSON schema field "model".
+	Model string `json:"model"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID string `json:"session_id"`
+}
+
+type HomeGatewayChatModels struct {
+	// Agent corresponds to the JSON schema field "agent".
+	Agent *string `json:"agent,omitempty,omitzero"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Renew corresponds to the JSON schema field "renew".
+	Renew *bool `json:"renew,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID string `json:"session_id"`
+}
+
+type HomeGatewayChatModelsResult struct {
+	// Agent corresponds to the JSON schema field "agent".
+	Agent *string `json:"agent,omitempty,omitzero"`
+
+	// Agents corresponds to the JSON schema field "agents".
+	Agents []HomeGatewayChatAgent `json:"agents,omitempty,omitzero"`
+
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Groups corresponds to the JSON schema field "groups".
+	Groups []HomeGatewayModelGroup `json:"groups,omitempty,omitzero"`
+
+	// Machine corresponds to the JSON schema field "machine".
+	Machine *string `json:"machine,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Status corresponds to the JSON schema field "status".
+	Status *HomeGatewayChatAgentStatus `json:"status,omitempty,omitzero"`
 }
 
 type HomeGatewayChatNote struct {
@@ -1875,6 +1956,40 @@ type HomeGatewayLaunch struct {
 
 	// Step corresponds to the JSON schema field "step".
 	Step string `json:"step"`
+}
+
+type HomeGatewayModel struct {
+	// DefaultEffort corresponds to the JSON schema field "default_effort".
+	DefaultEffort *string `json:"default_effort,omitempty,omitzero"`
+
+	// Efforts corresponds to the JSON schema field "efforts".
+	Efforts []string `json:"efforts"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// More corresponds to the JSON schema field "more".
+	More *bool `json:"more,omitempty,omitzero"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Price corresponds to the JSON schema field "price".
+	Price *string `json:"price,omitempty,omitzero"`
+}
+
+type HomeGatewayModelGroup struct {
+	// Detail corresponds to the JSON schema field "detail".
+	Detail *string `json:"detail,omitempty,omitzero"`
+
+	// Models corresponds to the JSON schema field "models".
+	Models []HomeGatewayModel `json:"models"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name *string `json:"name,omitempty,omitzero"`
+
+	// Unusable corresponds to the JSON schema field "unusable".
+	Unusable *string `json:"unusable,omitempty,omitzero"`
 }
 
 type HomeGatewayModule struct {
