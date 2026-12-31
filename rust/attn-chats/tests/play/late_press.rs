@@ -2931,3 +2931,134 @@ pub async fn acp_older_confirm_then_unoffered_newer_mode_in_same_step(stage: &mu
         "older accept_edits confirm + same-step unoffered yolo refusal must revert to accept_edits, not stale yolo: {tl}"
     );
 }
+
+pub async fn claude_closed_pick_restore_step1_confirm_races_new_pick(stage: &mut Stage) {
+    let mut seen = 0;
+    await_claude_ready(stage, &mut seen, "claude-opus-5-6").await;
+
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "claude", "mode": "auto"}),
+    )
+    .await;
+    let (s1_id, s1_req) = await_control(stage, &mut seen, "set_permission_mode").await;
+    assert_eq!(s1_req["mode"], "acceptEdits");
+    say(stage, control_response_ok(&s1_id)).await;
+    let (s2_id, s2_req) = await_control(stage, &mut seen, "set_permission_mode").await;
+    assert_eq!(s2_req["mode"], "auto");
+    say_step(stage, control_response_ok(&s2_id)).await;
+
+    let prog = stage.running().expect("claude exited early");
+    prog.says.write_all(b"{\"exit\":0}\n").await.unwrap();
+    while stage.running().is_some() {
+        next(stage, "claude never exited").await;
+    }
+    let pos = stage.position();
+    assert!(stage.rests(pos).await, "daemon died after claude exited");
+
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "claude", "mode": "yolo"}),
+    )
+    .await;
+    stage
+        .tell(json!({"do": "deliver", "harness": "claude", "input": "in-1", "text": "again"}))
+        .await;
+    while stage.running().is_none() {
+        next(stage, "claude never restarted").await;
+    }
+    let mut seen = 0;
+    let (init_id, _) = await_control(stage, &mut seen, "initialize").await;
+
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "claude", "mode": "accept_edits"}),
+    )
+    .await;
+
+    say(
+        stage,
+        json!({
+            "type": "control_response",
+            "response": {
+                "subtype": "success",
+                "request_id": init_id,
+                "response": {
+                    "claude_code_version": "2.1.356",
+                    "mcp_servers_applied": true,
+                    "commands": [],
+                    "models": [
+                        {"value": "opus", "displayName": "Opus", "resolvedModel": "claude-opus-5-6"}
+                    ],
+                    "capabilities": []
+                }
+            }
+        }),
+    )
+    .await;
+    let (ae_id, ae_req) = await_control(stage, &mut seen, "set_permission_mode").await;
+    assert_eq!(ae_req["mode"], "acceptEdits");
+    say(stage, control_response_err(&ae_id, "accept_edits denied")).await;
+
+    let (restore_s1_id, restore_s1_req) =
+        await_control(stage, &mut seen, "set_permission_mode").await;
+    assert_eq!(restore_s1_req["mode"], "acceptEdits");
+    let pos = stage.position();
+    assert!(stage.rests(pos).await, "daemon died before resting");
+
+    stage.holds_steps = true;
+    say(stage, control_response_ok(&restore_s1_id)).await;
+    while stage.held_steps.is_empty() {
+        next(
+            stage,
+            "closed-pick step 1 confirm never paused at committing",
+        )
+        .await;
+    }
+
+    tell(
+        stage,
+        json!({"do": "mode", "harness": "claude", "mode": "yolo"}),
+    )
+    .await;
+    stage.lets_steps_go().await;
+
+    let (auto_step2_or_yolo_id, next_req) =
+        await_control(stage, &mut seen, "set_permission_mode").await;
+    let yolo_id = if next_req["mode"] == "auto" {
+        say(
+            stage,
+            control_response_err(&auto_step2_or_yolo_id, "stale restore step 2"),
+        )
+        .await;
+        let (id, req) = await_control(stage, &mut seen, "set_permission_mode").await;
+        assert_eq!(req["mode"], "bypassPermissions");
+        id
+    } else {
+        assert_eq!(next_req["mode"], "bypassPermissions");
+        auto_step2_or_yolo_id
+    };
+
+    let before_yolo_err = seen;
+    say_step(
+        stage,
+        control_response_err(&yolo_id, "yolo denied after closed-pick step1 race"),
+    )
+    .await;
+    let extra_rpcs = stage.running().unwrap().reads[before_yolo_err..]
+        .iter()
+        .filter(|line| line.contains("set_permission_mode"))
+        .count();
+    assert_eq!(
+        extra_rpcs,
+        0,
+        "after closed-pick step 1 accept_edits confirmed + yolo refused, agent already runs acceptEdits: {:?}",
+        &stage.running().unwrap().reads[before_yolo_err..]
+    );
+    let tl = timeline(stage).await;
+    assert_eq!(tl["state"]["pick_failure"]["kind"], "mode_failed", "{tl}");
+    assert_eq!(
+        tl["state"]["permission"]["mode"], "accept_edits",
+        "closed-pick step 1 accept_edits confirm racing new yolo pick must update before to accept_edits, not auto: {tl}"
+    );
+}

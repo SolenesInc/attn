@@ -170,12 +170,12 @@ impl Step {
         let mut applied = self.applied.clone();
         applied.agent_mode = agent_mode.into();
         applied.mode_tried_gen = None;
+        self.batch.picks.push(PickChange::ConfirmMode {
+            pick_gen,
+            mode: chat_mode.into(),
+            final_step,
+        });
         if self.head.mode_pick.open {
-            self.batch.picks.push(PickChange::ConfirmMode {
-                pick_gen,
-                mode: chat_mode.into(),
-                final_step,
-            });
             if self.head.mode_pick.generation == pick_gen {
                 if final_step {
                     self.head.mode_pick.close();

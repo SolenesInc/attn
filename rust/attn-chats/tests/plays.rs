@@ -1485,6 +1485,13 @@ async fn late_press_acp_older_confirm_then_unoffered_newer_mode_in_same_step() {
     stage.end().await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn late_press_claude_closed_pick_restore_step1_confirm_races_new_pick() {
+    let mut stage = Stage::new("claude", None);
+    play::late_press::claude_closed_pick_restore_step1_confirm_races_new_pick(&mut stage).await;
+    stage.end().await;
+}
+
 /// With ATTN_HARNESS_TABLE_WRITE set, it writes the table instead of comparing.
 #[tokio::test]
 async fn the_guide_shows_what_each_harness_can_do() {
