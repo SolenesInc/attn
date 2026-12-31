@@ -442,7 +442,7 @@ fn delegation(go: &mut Go) {
             fallback: asked.fallback,
             revision: asked.revision,
             harness: asked.harness,
-            kind: asked.kind,
+            kind: asked.kind.map(attn_protocol::SessionKind::from_wire),
             model: asked.model,
             effort: asked.effort,
         };

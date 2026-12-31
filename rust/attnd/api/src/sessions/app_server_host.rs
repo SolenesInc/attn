@@ -464,7 +464,7 @@ impl HostSessions for AdapterHost {
     fn lifetime<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Option<(ID, Kind, Lifetime)>> {
         Box::pin(async move {
             let (agent, kind, lifetime) = self.d().store.session_lifetime(id).await;
-            Some((agent, Kind::read(&kind)?, lifetime))
+            Some((agent, Kind::from_wire(&kind)?, lifetime))
         })
     }
 

@@ -2,8 +2,7 @@ use std::collections::HashMap;
 use std::time::SystemTime;
 
 use attn_foundation::who::Address;
-use attn_harness::sessionstate::STATE_RECOVERABLE;
-use attn_protocol::SessionID;
+use attn_protocol::{SessionID, SessionState};
 use attn_rt::bus::Event;
 use attn_rt::docstore::{Collection, FieldType, field_column};
 use attn_rt::golang::{self, quote};
@@ -220,7 +219,7 @@ impl Store {
         let read = move |files: &Files| {
             files
                 .home()
-                .all(&query, [STATE_RECOVERABLE], record)
+                .all(&query, [SessionState::Recoverable.as_str()], record)
                 .doing(|| "store: selecting refreshable session pull requests")
         };
         self.0.read(read).await

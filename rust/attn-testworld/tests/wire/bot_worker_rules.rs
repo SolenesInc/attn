@@ -1,4 +1,3 @@
-use attn_protocol::go_values::STATE_IDLE;
 use attn_protocol::{
     SessionClosedMessage, SessionReopenMessage, SessionReopenResultMessage, UnregisterMessage,
 };
@@ -123,7 +122,7 @@ fn an_agent_that_is_no_bots_worker_reads_the_shared_rules_in_full() {
 
     let lead = w.spawn(&app, CLAUDE, &w.path("lead"), |_| {});
     let run = w.launched(&lead);
-    app.await_session(&lead, |s| s.state == STATE_IDLE);
+    app.await_session(&lead, |s| s.state == attn_protocol::SessionState::Idle);
     let mut read = vec![("terminal", run.instructions())];
     for agent in WORKERS {
         let (_, started) = starts(&w, &cli, &lead, agent, "Port the client");
@@ -229,7 +228,7 @@ fn a_bots_worker_that_reloads_or_comes_back_after_its_close_still_reads_only_its
     }
     for worker in WORKERS {
         let (session, _) = starts(&w, &cli, &bot, worker, "Migrate the first table");
-        app.await_session(&session, |s| s.state == STATE_IDLE);
+        app.await_session(&session, |s| s.state == attn_protocol::SessionState::Idle);
         let reads_again = |words: &str| match worker.1 {
             "chat" => {
                 app.say_to_chat(&session, words);
@@ -242,7 +241,7 @@ fn a_bots_worker_that_reloads_or_comes_back_after_its_close_still_reads_only_its
             &reads_again("after the reload"),
             &format!("a reloaded {worker:?}"),
         );
-        app.await_session(&session, |s| s.state == STATE_IDLE);
+        app.await_session(&session, |s| s.state == attn_protocol::SessionState::Idle);
         closes_and_reopens(&app, &session);
         assert_only_own_rules(
             &reads_again("after the close"),

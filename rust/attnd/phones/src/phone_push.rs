@@ -9,7 +9,7 @@ use std::time::{Duration, SystemTime};
 use attn_foundation::setting::PHONE_HOLD_AT_COMPUTER;
 use attn_network::cloudlink::{Link, MAX_PUSH_PLAINTEXT_BYTES, PushError};
 use attn_protocol::Session;
-use attn_protocol::go_values::STATE_PENDING_APPROVAL;
+use attn_protocol::SessionState;
 use attn_rt::bus::Event;
 use attn_rt::golang::duration_string;
 use attn_rt::{CancelCtx, golang, pausepoint};
@@ -295,14 +295,18 @@ impl Pushing {
 
     /// Whether the session went on after the user answered it, so that what a phone was told is over.
     fn runs_again(&self, session: &Session, core: Option<&RuntimeCore>) -> bool {
-        matches!(&session.state[..], "working" | "launching" | "scheduled")
-            && (self.pushed_approval(&session.id) || core.is_some_and(|core| core.user_run))
+        matches!(
+            session.state,
+            attn_protocol::SessionState::Working
+                | attn_protocol::SessionState::Launching
+                | attn_protocol::SessionState::Scheduled
+        ) && (self.pushed_approval(&session.id) || core.is_some_and(|core| core.user_run))
     }
 
     fn pushed_approval(&self, session: &str) -> bool {
         let pushed = self.pushed_episode.get(session);
         let state = pushed.and_then(|pushed| pushed.split_once('@'));
-        state.is_some_and(|(state, _)| state == STATE_PENDING_APPROVAL)
+        state.is_some_and(|(state, _)| state == SessionState::PendingApproval.as_str())
     }
 
     fn forget_pushed(&mut self, session: &str) {

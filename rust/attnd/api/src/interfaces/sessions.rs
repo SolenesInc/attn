@@ -181,7 +181,7 @@ pub trait SessionsInterface {
     async fn session_adapter(&self, session: &str) -> Arc<dyn Adapter>;
     async fn conversation(&self, session: &str) -> Box<dyn HarnessConversation>;
     async fn channel_reach(self: &Arc<Self>, session: &str) -> Reach;
-    fn harness_has_channel(&self, agent: &str, kind: &str) -> bool;
+    fn harness_has_channel(&self, agent: &str, kind: &attn_protocol::SessionKind) -> bool;
     async fn recover_harnesses(&self, ctx: &CancelCtx, point: RecoverPoint);
     async fn terminal_event(&self, terminal: &str, event: TerminalEvent);
     async fn resolve_caller(&self, caller: &str) -> Option<ResolvedCaller>;
@@ -215,7 +215,12 @@ pub trait SessionsInterface {
         kind: &str,
         item: &str,
     ) -> Result<(), Error>;
-    async fn trust_folder(&self, agent: &str, kind: &str, folder: &str) -> Result<(), Error>;
+    async fn trust_folder(
+        &self,
+        agent: &str,
+        kind: &attn_protocol::SessionKind,
+        folder: &str,
+    ) -> Result<(), Error>;
     async fn revive_session(self: &Arc<Self>, id: &str, cols: i64, rows: i64) -> Result<(), Error>;
     async fn prepare_launch_context(
         &self,
@@ -243,7 +248,7 @@ pub trait SessionsInterface {
     async fn seed_candidate_recovered_evidence(
         self: &Arc<Self>,
         monitor: &Arc<Monitor>,
-        state: &str,
+        state: &attn_protocol::SessionState,
         since: Option<SystemTime>,
         info: &SessionInfo,
     ) -> bool;

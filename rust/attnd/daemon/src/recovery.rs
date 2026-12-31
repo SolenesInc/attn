@@ -4,7 +4,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use attn_foundation::config;
 use attn_harness::harness::RecoverPoint;
-use attn_harness::sessionstate::STATE_RECOVERABLE;
+use attn_protocol::SessionState;
 use attn_rt::bus::Event;
 use attn_rt::{CancelCtx, pausepoint};
 use attn_session_monitor::session_lifecycle::SessionPhase;
@@ -663,7 +663,7 @@ impl Daemon {
             self.remove_reaped_session(id).await;
             return Settling::Reaped;
         }
-        if session.state == STATE_RECOVERABLE {
+        if session.state == SessionState::Recoverable {
             return Settling::Unchanged;
         }
         let place = match missing.asked {

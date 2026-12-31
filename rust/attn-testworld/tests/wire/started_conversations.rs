@@ -5,7 +5,6 @@
 
 use std::fs;
 
-use attn_protocol::go_values::STATE_IDLE;
 use attn_protocol::{
     DelegateAssignment, DelegateMessage, DesktopCloseTileMessage, DesktopShowSessionMessage,
     ProfileActionResultMessage, Session, SessionCloseResultMessage, SessionClosedMessage,
@@ -195,7 +194,7 @@ fn started_terminal_opens_tile_and_closes_on_close_tile() {
     let parent_id = w.spawn(&app, OPENCODE, &shop, |_| {});
     let _ = app.terminal(&parent_id);
     app.type_line(&parent_id, "prompt child reply hi");
-    app.await_session(&parent_id, |s| s.state == STATE_IDLE);
+    app.await_session(&parent_id, |s| s.state == attn_protocol::SessionState::Idle);
 
     let opencode_db_path = fs::read_dir(w.data().join("opencode"))
         .unwrap()
@@ -256,12 +255,12 @@ fn mixed_delegation_and_started_chain_projects_together_and_governs_agent_close(
     let orch_id = w.spawn(&app, CLAUDE, &shop, |_| {});
     let orch_run = w.next_launched();
     orch_run.reply("Ready. <!-- attn:state=idle -->");
-    app.await_session(&orch_id, |s| s.state == STATE_IDLE);
+    app.await_session(&orch_id, |s| s.state == attn_protocol::SessionState::Idle);
 
     let main_del = cli.delegate_request(&DelegateMessage {
         source_session_id: Some(orch_id.clone()),
         agent: Some("attnx".into()),
-        kind: Some("chat".into()),
+        kind: Some(attn_protocol::SessionKind::Chat),
         model: Some("openai/gpt-6.1-terra".into()),
         cwd: shop.to_str().unwrap().into(),
         request_id: "delegate-main-chat".into(),
@@ -272,7 +271,9 @@ fn mixed_delegation_and_started_chain_projects_together_and_governs_agent_close(
         },
         ..DelegateMessage::new()
     });
-    app.await_session(&main_del.session_id, |s| s.state == STATE_IDLE);
+    app.await_session(&main_del.session_id, |s| {
+        s.state == attn_protocol::SessionState::Idle
+    });
 
     cli.try_start_server_conversation(&main_del.session_id, "conv-a", Some("Agent A"), true)
         .unwrap();
@@ -285,7 +286,9 @@ fn mixed_delegation_and_started_chain_projects_together_and_governs_agent_close(
     let builder_del = cli.delegate(&child_a.id, CLAUDE, "terminal", &shop, "Leaf build");
     let builder_run = w.next_launched();
     builder_run.reply("Ready. <!-- attn:state=idle -->");
-    app.await_session(&builder_del.session_id, |s| s.state == STATE_IDLE);
+    app.await_session(&builder_del.session_id, |s| {
+        s.state == attn_protocol::SessionState::Idle
+    });
 
     let refusal_sibling = cli.refusal_as(
         &sibling_s.id,
@@ -362,7 +365,7 @@ fn start_on_outpost_replicates_to_home_and_supports_closed_parent() {
     let shop = outpost.path("shop");
     let spawned = home.try_spawn(&app, "attnx", &shop, |spawn| {
         spawn.host = Some(paired.id.clone());
-        spawn.kind = Some("chat".into());
+        spawn.kind = Some(attn_protocol::SessionKind::Chat);
     });
     assert!(
         spawned.success,
@@ -370,7 +373,9 @@ fn start_on_outpost_replicates_to_home_and_supports_closed_parent() {
         spawned.error
     );
     let outpost_main_id = spawned.id;
-    app.await_session(&outpost_main_id, |s| s.state == STATE_IDLE);
+    app.await_session(&outpost_main_id, |s| {
+        s.state == attn_protocol::SessionState::Idle
+    });
 
     let home_cli = home.client();
     let outpost_cli = outpost.client();

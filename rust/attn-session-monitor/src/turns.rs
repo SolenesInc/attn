@@ -4,7 +4,7 @@ use std::time::SystemTime;
 use attn_foundation::crashpoint;
 use attn_harness::{Error, attention};
 use attn_machine::statetrace::{Observation, Outcome};
-use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
+use attn_protocol::SessionState;
 use attn_rt::golang::{rfc3339_nano, zero_time};
 
 use crate::commands::{Command, CommandKind};
@@ -99,8 +99,10 @@ impl Locked<'_> {
         }
     }
 
-    pub(crate) fn bot_rests_without_run(&self, previous: &str) -> bool {
-        self.policy.bot && self.state.state == STATE_IDLE && previous != STATE_WORKING
+    pub(crate) fn bot_rests_without_run(&self, previous: &SessionState) -> bool {
+        self.policy.bot
+            && self.state.state == SessionState::Idle
+            && *previous != SessionState::Working
     }
 
     pub(crate) fn turn_owed(&self) -> bool {
@@ -148,7 +150,7 @@ impl Locked<'_> {
             return Ok(AgentTurnOutcome::Snoozed);
         }
         if !self.turn_owed() {
-            if self.state.state == STATE_WORKING {
+            if self.state.state == SessionState::Working {
                 return Ok(AgentTurnOutcome::OpensAtStop);
             }
             self.turn.opened_at = Some(now);
@@ -228,7 +230,7 @@ impl Locked<'_> {
             let until = stamp(self.turn.snoozed_until);
             return Err(format!("the user snoozed the agent until {until}").into());
         }
-        if !attention::opens_turn(state) && state != STATE_WORKING {
+        if !attention::opens_turn(state) && *state != SessionState::Working {
             return Err(format!("the agent is {state}").into());
         }
         self.turn.opened_at = Some(now);
@@ -300,7 +302,7 @@ impl Monitor {
             locked.surface_turn(now)?;
             locked.view()
         };
-        let state = view.record.core.state.clone();
+        let state = view.record.core.state.as_str().to_owned();
         self.publish(view).await;
         self.trace(Observation {
             source: "supervisor".into(),
@@ -315,7 +317,7 @@ impl Monitor {
     pub(crate) fn trace_wake(self: &Arc<Self>, cause: &str) {
         let (state, label) = {
             let locked = self.lock();
-            (locked.state.state.clone(), locked.label.clone())
+            (locked.state.state.as_str().to_owned(), locked.label.clone())
         };
         if self.registry.host.debug() {
             self.log(format!("snooze woken: session={label} cause={cause}"));

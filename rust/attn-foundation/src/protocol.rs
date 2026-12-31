@@ -2,7 +2,7 @@
 
 use std::time::{Duration, SystemTime};
 
-use attn_protocol::{Command, DelegateMessage, Harness, HarnessAdapter};
+use attn_protocol::{Command, DelegateMessage, Harness, HarnessAdapter, SessionKind};
 use attn_rt::golang::{self, quote};
 use serde::de::Error;
 use serde::{Deserialize, Deserializer};
@@ -48,9 +48,6 @@ pub const REVIEW_VERDICT_APPROVE: &str = "approve";
 pub const REVIEW_VERDICT_REQUEST_CHANGES: &str = "request_changes";
 pub const REVIEW_VERDICT_COMMENT: &str = "comment";
 
-pub const SESSION_KIND_CHAT: &str = "chat";
-pub const SESSION_KIND_TERMINAL: &str = "terminal";
-
 const RETIRED_DELEGATE_FIELDS: [&str; 9] = [
     "brief",
     "ticket_id",
@@ -93,9 +90,9 @@ impl<'de> Deserialize<'de> for Delegate {
     }
 }
 
-pub fn harness_adapter<'a>(harness: &'a Harness, kind: &str) -> Option<&'a HarnessAdapter> {
+pub fn harness_adapter<'a>(harness: &'a Harness, kind: &SessionKind) -> Option<&'a HarnessAdapter> {
     let adapter = match kind {
-        SESSION_KIND_CHAT => &harness.chat,
+        SessionKind::Chat => &harness.chat,
         _ => &harness.terminal,
     };
     adapter.as_ref()

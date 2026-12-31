@@ -378,14 +378,19 @@ fn status(session: &Session, shown: AgentState, snoozed: bool, offline: bool) ->
     } else if snoozed {
         Status::Snoozed
     } else if session.turn_owed == Some(true) {
-        if session.state == "pending_approval" {
+        if session.state == attn_protocol::SessionState::PendingApproval {
             Status::Approval
         } else {
             Status::Waiting
         }
-    } else if matches!(session.state.as_str(), "working" | "launching") {
+    } else if matches!(
+        session.state,
+        attn_protocol::SessionState::Working | attn_protocol::SessionState::Launching
+    ) {
         Status::Working
-    } else if session.state == "idle" && shown == AgentState::WaitingInput {
+    } else if session.state == attn_protocol::SessionState::Idle
+        && shown == AgentState::WaitingInput
+    {
         Status::Waiting
     } else {
         Status::Idle

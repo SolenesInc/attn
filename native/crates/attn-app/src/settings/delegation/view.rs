@@ -174,7 +174,10 @@ pub(super) fn route_through(state: &State, selection: &DelegationSelection) -> (
     Rules::saving_kind(
         state,
         table::route(selection),
-        selection.kind.as_deref(),
+        selection
+            .kind
+            .as_ref()
+            .map(attn_protocol::SessionKind::as_str),
         Rules {
             allow_none: true,
             machine: true,

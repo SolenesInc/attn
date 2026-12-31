@@ -1,17 +1,18 @@
 use attn_protocol::Session;
-use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
 use attn_testworld::{App, CODEX, OPENCODE, PI, World, queried_session};
 
 const RESTARTS_THAT_GIVE_A_TASK_UP: usize = 5;
 
 fn rests(session: &Session) -> bool {
-    session.state == STATE_IDLE
+    session.state == attn_protocol::SessionState::Idle
 }
 
 pub fn says(w: &World, app: &App, chat: &str, words: &str) {
     let rested = queried_session(&w.client(), chat);
     app.say_to_chat(chat, words);
-    let working = app.await_state_after(&rested, |session| session.state == STATE_WORKING);
+    let working = app.await_state_after(&rested, |session| {
+        session.state == attn_protocol::SessionState::Working
+    });
     app.await_state_after(&working, rests);
 }
 

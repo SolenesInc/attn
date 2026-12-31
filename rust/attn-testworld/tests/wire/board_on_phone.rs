@@ -134,7 +134,9 @@ fn a_message_from_the_board_of_a_phone_names_the_board_and_one_from_a_module_tha
     app.set(BOARD, "true");
     let agent = w.spawn(&app, "claude", &w.path("plans"), |_| {});
     let run = w.launched(&agent);
-    app.await_session(&agent, |session| session.state == "idle");
+    app.await_session(&agent, |session| {
+        session.state == attn_protocol::SessionState::Idle
+    });
     let phone = w.phone(&app);
 
     let refused = shares(&phone, &agent, "no-such-module");

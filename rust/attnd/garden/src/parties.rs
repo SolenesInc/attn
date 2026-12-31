@@ -4,7 +4,7 @@ use std::time::Duration;
 use attn_foundation::sessionref;
 use attn_garden::crew;
 use attn_garden::garden::Claim;
-use attn_protocol::SessionID;
+use attn_protocol::{SessionID, SessionKind, SessionState};
 use attn_store::{SeedWait, SessionClaim, StoreError};
 
 use crate::prelude::*;
@@ -14,10 +14,6 @@ use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 
 const ENDED_WAIT_SHOWN_FOR: Duration = Duration::from_secs(24 * 60 * 60);
-
-const RECOVERABLE: &str = "recoverable";
-
-const CHAT: &str = "chat";
 
 #[derive(Debug, Default)]
 pub struct WorkerLiveness {
@@ -29,15 +25,15 @@ pub struct WorkerLiveness {
 }
 
 /// For a session that is open and neither closing nor launching.
-fn runtime_live(claim: &SessionClaim, state: &str, workers: &WorkerLiveness) -> bool {
-    if state == RECOVERABLE {
+fn runtime_live(claim: &SessionClaim, state: &SessionState, workers: &WorkerLiveness) -> bool {
+    if *state == SessionState::Recoverable {
         return false;
     }
     let view = workers.views.get(&claim.id).map(|view| view.live);
     if !claim.host.is_empty() {
         return view.unwrap_or(claim.runtime_live);
     }
-    if claim.kind == CHAT {
+    if claim.kind == SessionKind::Chat {
         return view.unwrap_or(true);
     }
     workers.showing.contains(&claim.id)
@@ -54,14 +50,14 @@ pub fn session_claim(claim: &SessionClaim, workers: &WorkerLiveness) -> Claim {
     if !claim.launch_intent {
         return Claim::Held;
     }
-    let viewed = workers.views.get(&claim.id).map(|view| &view.state[..]);
+    let viewed = workers.views.get(&claim.id).map(|view| &view.state);
     let state = viewed
         .filter(|state| !state.is_empty())
         .unwrap_or(&claim.state);
-    let local_terminal = claim.host.is_empty() && claim.kind != CHAT;
+    let local_terminal = claim.host.is_empty() && claim.kind != SessionKind::Chat;
     if runtime_live(claim, state, workers) {
         Claim::Held
-    } else if workers.starting && local_terminal && state != RECOVERABLE {
+    } else if workers.starting && local_terminal && *state != SessionState::Recoverable {
         Claim::Unknown
     } else {
         Claim::Lapsed

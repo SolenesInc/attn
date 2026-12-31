@@ -4,8 +4,7 @@ use attn_documents::bot;
 use attn_documents::bot::{Bot, Maker};
 use attn_foundation::command::HandlerError;
 use attn_harness::chatlog::{CARD_ENTRY, Data, Kind, NEWEST};
-use attn_protocol::go_values::{STATE_IDLE, STATE_WAITING_INPUT};
-use attn_protocol::{ChatPlaceMessage, ChatPlaceResult};
+use attn_protocol::{ChatPlaceMessage, ChatPlaceResult, SessionState};
 use attn_rt::{CancelCtx, gojson};
 use attn_session_monitor::{Cause, Change, Origin, STATE_SOURCE_LINK};
 use attn_store::{AutomationDefinition, AutomationRun};
@@ -179,7 +178,7 @@ impl Daemon {
         let (cards, line) = match failure {
             RunFailure::NotStarted(why) => {
                 let view = self.session_runtime_view(session).await;
-                let rested = view.is_some_and(|view| view.record.core.state == STATE_IDLE);
+                let rested = view.is_some_and(|view| view.record.core.state == SessionState::Idle);
                 subject["not_started"] = true.into();
                 subject[STARTED_THE_WAIT] = rested.into();
                 let line = format!("did not start: {}", bot::first_line(&why));
@@ -213,7 +212,7 @@ impl Daemon {
         self.keep_bot_row(bot).await;
         if not_started
             && self
-                .show_routine_start(session, STATE_WAITING_INPUT, id)
+                .show_routine_start(session, SessionState::WaitingInput, id)
                 .await
         {
             return Ok(());
@@ -230,7 +229,7 @@ impl Daemon {
     async fn show_routine_start(
         self: &Arc<Self>,
         bot_chat: &str,
-        state: &str,
+        state: SessionState,
         detail: &str,
     ) -> bool {
         let change = Change {
@@ -251,12 +250,12 @@ impl Daemon {
         };
         let session = &bot.session_id;
         let view = self.session_runtime_view(session).await;
-        if !view.is_some_and(|view| view.record.core.state == STATE_WAITING_INPUT) {
+        if !view.is_some_and(|view| view.record.core.state == SessionState::WaitingInput) {
             return;
         }
         match self.waits_since_unstarted_run(session).await {
             Ok(true) => {
-                self.show_routine_start(session, STATE_IDLE, routine_chat)
+                self.show_routine_start(session, SessionState::Idle, routine_chat)
                     .await;
             }
             Ok(false) => {}

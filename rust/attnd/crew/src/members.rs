@@ -5,7 +5,6 @@ use attn_foundation::protocol::RefusedError;
 use attn_foundation::who::{MemberKey, Party};
 use attn_garden::crew;
 use attn_garden::crew::{CHIEF_ALIAS, COLLECTION_MEMBERS, HOMES_DIR_NAME, Member, NAMESPACE};
-use attn_harness::harness::Kind;
 use attn_protocol::go_values::{CREW_KEY_REF_PREFIX, DOC_MAX_LIMIT, REFUSAL_NOT_FOUND};
 use attn_protocol::{CrewMember, SessionID, session_id};
 use attn_rt::bus::Event;
@@ -653,7 +652,7 @@ impl Daemon {
             home_dir: member.home_dir(&data_root),
             chief: member.chief.then_some(true),
             cwd: (!member.cwd.is_empty()).then(|| member.cwd.clone()),
-            kind: filled(&member.kind),
+            kind: (!member.kind.is_empty()).then(|| member.kind.clone()),
             agent: filled(&member.agent),
             model: filled(&member.model),
             effort: filled(&member.effort),
@@ -738,7 +737,12 @@ impl Daemon {
     }
 
     /// The model that the member is to run on this harness, as its settings name it.
-    pub fn crew_start_model(&self, member: &Member, agent: &str, kind: &str) -> ModelChoice {
+    pub fn crew_start_model(
+        &self,
+        member: &Member,
+        agent: &str,
+        kind: &attn_protocol::SessionKind,
+    ) -> ModelChoice {
         match crew_runs_own(member, agent, kind) {
             true => ModelChoice::from(&*member.model),
             false => ModelChoice::Unset,
@@ -746,10 +750,15 @@ impl Daemon {
     }
 
     /// Empty while the member runs on the default of its harness.
-    fn crew_resolved_model(&self, member: &Member, agent: &str, kind: &str) -> Option<String> {
+    fn crew_resolved_model(
+        &self,
+        member: &Member,
+        agent: &str,
+        kind: &attn_protocol::SessionKind,
+    ) -> Option<String> {
         let own = self.crew_start_model(member, agent, kind);
-        let choice = match Kind::read(kind) {
-            Some(Kind::Terminal) if own == ModelChoice::Unset => {
+        let choice = match kind {
+            attn_protocol::SessionKind::Terminal if own == ModelChoice::Unset => {
                 ModelChoice::from(&*self.default_terminal_model(agent))
             }
             _ => own,
@@ -757,19 +766,28 @@ impl Daemon {
         choice.named().map(String::from)
     }
 
-    pub fn crew_start_effort(&self, member: &Member, agent: &str, kind: &str) -> Option<String> {
+    pub fn crew_start_effort(
+        &self,
+        member: &Member,
+        agent: &str,
+        kind: &attn_protocol::SessionKind,
+    ) -> Option<String> {
         let chosen = member.effort.trim();
         if crew_runs_own(member, agent, kind) && !chosen.is_empty() {
             return Some(chosen.into());
         }
-        let default = match Kind::read(kind) {
-            Some(Kind::Terminal) => self.default_terminal_effort(agent),
+        let default = match kind {
+            attn_protocol::SessionKind::Terminal => self.default_terminal_effort(agent),
             _ => String::new(),
         };
         Some(default).filter(|effort| !effort.is_empty())
     }
 }
 
-pub(super) fn crew_runs_own(member: &Member, agent: &str, kind: &str) -> bool {
+pub(super) fn crew_runs_own(
+    member: &Member,
+    agent: &str,
+    kind: &attn_protocol::SessionKind,
+) -> bool {
     equal_fold(agent.trim(), &member.harness()) && kind == member.session_kind()
 }

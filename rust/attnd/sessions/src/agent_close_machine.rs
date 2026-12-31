@@ -121,7 +121,7 @@ impl Daemon {
                 self.forget_monitor(id).await;
             }
             RELEASED => {
-                let kind = m.kind.as_deref().and_then(Kind::read);
+                let kind = m.kind.as_ref().and_then(Kind::from_wire);
                 let agent = m.agent.unwrap_or_default();
                 let adapter = self
                     .harnesses()

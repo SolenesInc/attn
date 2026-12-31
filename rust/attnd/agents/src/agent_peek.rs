@@ -200,7 +200,7 @@ impl Daemon {
             session_id: shown.id,
             label: shown.label,
             agent: shown.agent,
-            state: shown.state,
+            state: shown.state.as_str().to_owned(),
             state_since: shown.state_since,
             last_seen: shown.last_seen,
             state_reason: shown.state_reason,
@@ -247,7 +247,7 @@ impl Daemon {
         }
         let adapter = self.adapter_of(
             &session.agent,
-            Kind::read(&session.kind).unwrap_or(Kind::Terminal),
+            Kind::from_wire(&session.kind).unwrap_or(Kind::Terminal),
         );
         let suggests = adapter
             .screen_reader()

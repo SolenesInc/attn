@@ -7,7 +7,6 @@ use attn_foundation::who::Address;
 use attn_garden::inbox::{FILE_COMMENT, Item};
 use attn_links::homegateway::*;
 use attn_protocol::ReviewReplyResult;
-use attn_protocol::go_values::STATE_PENDING_APPROVAL;
 use attn_rt::CancelCtx;
 use attn_rt::golang::{filepath, parse_rfc3339, tolerant_text};
 use attn_store::{Kind, PlanMark, PlanReview, SentPlanMark};
@@ -340,7 +339,7 @@ impl Daemon {
         let sent = self.send_to_inbox(item).await;
         sent.map_err(|err| err.to_string())?;
         if let Some(holder) = self.inbox_holder(&receiver.to).await
-            && holder.state != STATE_PENDING_APPROVAL
+            && holder.state != attn_protocol::SessionState::PendingApproval
         {
             self.hand_back_turn(&holder.id).await;
         }

@@ -37,7 +37,6 @@ pub const CHIEF_ALIAS: &str = "chief";
 
 pub const ONBOARDING_FULL: &str = "full";
 pub const ONBOARDING_TOUR: &str = "tour";
-const SESSION_KIND_TERMINAL: &str = "terminal";
 
 /// A picture's bytes, in JSON as Go writes bytes.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -136,10 +135,11 @@ impl Member {
         to_lower(&self.agent).trim().into()
     }
 
-    pub fn session_kind(&self) -> &str {
-        match &self.kind[..] {
-            "" => SESSION_KIND_TERMINAL,
-            kind => kind,
+    pub fn session_kind(&self) -> &SessionKind {
+        if self.kind.is_empty() {
+            &SessionKind::Terminal
+        } else {
+            &self.kind
         }
     }
 

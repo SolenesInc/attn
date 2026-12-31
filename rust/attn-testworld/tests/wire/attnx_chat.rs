@@ -1,4 +1,3 @@
-use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
 use attn_protocol::{ChatState, Session};
 use attn_testworld::{App, Gate, World, queried_session};
 use serde_json::Value;
@@ -15,11 +14,15 @@ fn attnx_chat(w: &mut World) -> (App, Session) {
 
 fn works_on(app: &App, idle: &Session, words: &str) -> Session {
     app.say_to_chat(&idle.id, words);
-    app.await_state_after(idle, |session| session.state == STATE_WORKING)
+    app.await_state_after(idle, |session| {
+        session.state == attn_protocol::SessionState::Working
+    })
 }
 
 fn rests(app: &App, working: &Session) -> Session {
-    app.await_state_after(working, |session| session.state == STATE_IDLE)
+    app.await_state_after(working, |session| {
+        session.state == attn_protocol::SessionState::Idle
+    })
 }
 
 fn answers(words: &str) -> impl Fn(&Value) -> bool {
@@ -81,7 +84,10 @@ fn a_message_waits_beside_a_run_whose_agent_cannot_be_ended_and_the_run_still_st
     w.settle();
     assert_eq!(waiting(&app.chat_state(&idle.id)), ["and the tests"]);
     let shown = queried_session(&w.client(), &idle.id);
-    assert_eq!((&shown.state[..], &shown.failure), (STATE_WORKING, &None));
+    assert_eq!(
+        (&shown.state, &shown.failure),
+        (&attn_protocol::SessionState::Working, &None)
+    );
 
     hosts.let_go();
     app.stop_chat(&idle.id);

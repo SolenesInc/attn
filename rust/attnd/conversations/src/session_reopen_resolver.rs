@@ -5,7 +5,7 @@ use attn_foundation::who::Party;
 use attn_git::checkout_coordinator::canonical;
 use attn_git::git::{Client, Operation};
 use attn_git::{Error, Result, disk};
-use attn_harness::harness::{CHAT_LOG_GONE, Kind};
+use attn_harness::harness::CHAT_LOG_GONE;
 use attn_protocol::{Command, ReopenInspectMessage, SessionLedgerEntry};
 use attn_rt::golang::quote;
 use attn_rt::{CancelCtx, files};
@@ -99,7 +99,7 @@ impl Daemon {
             );
             return Ok(verdict);
         }
-        if entry.kind == Kind::Chat.as_str() {
+        if entry.kind == attn_protocol::SessionKind::Chat {
             let kept = self.store.chat_log_is_kept(id).await;
             if !kept.map_err(|err| Error::new(err.to_string()))? {
                 verdict.reason = CHAT_LOG_GONE.into();

@@ -7,7 +7,7 @@ use std::time::Duration;
 use attn_foundation::command::{
     CODE_SESSION_NOT_FOUND, Caller, HandlerError, SessionWaitArgs, Then, refuse, usage,
 };
-use attn_protocol::go_values::{STATE_IDLE, STATE_PENDING_APPROVAL, STATE_WAITING_INPUT};
+use attn_protocol::SessionState;
 use attn_protocol::{SessionID, SessionWaitEntry, SessionWaitResult};
 use attn_rt::CancelCtx;
 use attn_rt::bus::Filter;
@@ -44,13 +44,11 @@ pub struct Awaited {
 
 /// Whether the session waits for somebody, or has ended.
 fn is_notable(state: &str) -> bool {
-    [
-        STATE_WAITING_INPUT,
-        STATE_PENDING_APPROVAL,
-        STATE_IDLE,
-        CLOSED,
-    ]
-    .contains(&state)
+    state == CLOSED
+        || matches!(
+            SessionState::parse_known(state),
+            Some(SessionState::WaitingInput | SessionState::PendingApproval | SessionState::Idle)
+        )
 }
 
 #[methods]
@@ -155,7 +153,10 @@ impl Daemon {
                     if !live.label.is_empty() {
                         session.label = live.label;
                     }
-                    (live.state, self.store.has_open_ask_from(&live.id).await?)
+                    (
+                        live.state.as_str().to_owned(),
+                        self.store.has_open_ask_from(&live.id).await?,
+                    )
                 }
             };
             let now = (state, open_ask);

@@ -450,7 +450,7 @@ fn away_with(
             id: "here".into(),
             label: "here".into(),
             agent: "shell".into(),
-            state: "idle".into(),
+            state: attn_protocol::SessionState::Idle,
             directory: "/tmp/here".into(),
             profile_id: "work".into(),
             ..attn_protocol::Session::default()

@@ -368,16 +368,18 @@ pub fn register(f: &mut Features) {
     );
 }
 
-fn state_of(state: &str) -> &'static str {
+fn state_of(state: &attn_protocol::SessionState) -> &'static str {
     match state {
-        "working" => HOME_GATEWAY_SESSION_STATE_WORKING,
-        "waiting_input" => HOME_GATEWAY_SESSION_STATE_WAITING,
-        "pending_approval" => HOME_GATEWAY_SESSION_STATE_NEEDS_APPROVAL,
-        "idle" => HOME_GATEWAY_SESSION_STATE_IDLE,
-        "scheduled" => HOME_GATEWAY_SESSION_STATE_SCHEDULED,
-        "launching" => HOME_GATEWAY_SESSION_STATE_LAUNCHING,
-        "recoverable" => HOME_GATEWAY_SESSION_STATE_RECOVERABLE,
-        _ => HOME_GATEWAY_SESSION_STATE_UNKNOWN,
+        attn_protocol::SessionState::Working => HOME_GATEWAY_SESSION_STATE_WORKING,
+        attn_protocol::SessionState::WaitingInput => HOME_GATEWAY_SESSION_STATE_WAITING,
+        attn_protocol::SessionState::PendingApproval => HOME_GATEWAY_SESSION_STATE_NEEDS_APPROVAL,
+        attn_protocol::SessionState::Idle => HOME_GATEWAY_SESSION_STATE_IDLE,
+        attn_protocol::SessionState::Scheduled => HOME_GATEWAY_SESSION_STATE_SCHEDULED,
+        attn_protocol::SessionState::Launching => HOME_GATEWAY_SESSION_STATE_LAUNCHING,
+        attn_protocol::SessionState::Recoverable => HOME_GATEWAY_SESSION_STATE_RECOVERABLE,
+        attn_protocol::SessionState::Unknown | attn_protocol::SessionState::Unrecognized(_) => {
+            HOME_GATEWAY_SESSION_STATE_UNKNOWN
+        }
     }
 }
 
@@ -869,7 +871,7 @@ impl Daemon {
                 out.launch = launch.and_then(|launch| launch_of(&launch.steps));
             }
             if api >= CHAT_API {
-                out.kind = Some(session.kind.clone());
+                out.kind = Some(session.kind.as_str().to_owned());
                 let harness = self.harnesses().harness_of(&session.agent);
                 out.agent_name = some_text(&harness.display_name);
                 if api >= AGENT_LOGO_API {
@@ -906,7 +908,7 @@ impl Daemon {
             if api >= PUSH_CLEAR_API && turn_owed(&session) {
                 out.turn_owed = Some(true);
             }
-            let kind = Kind::read(&session.kind).unwrap_or(Kind::Terminal);
+            let kind = Kind::from_wire(&session.kind).unwrap_or(Kind::Terminal);
             let adapter = self.harnesses().adapter_of(&session.agent, kind);
             out.scroll_to_bottom = some_text(&adapter.facts().scroll_to_bottom);
             if let Some(bells) = bells.get(id) {

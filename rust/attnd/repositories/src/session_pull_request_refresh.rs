@@ -9,10 +9,9 @@ use attn_garden::garden::COLLECTION_SEEDS;
 use attn_git::github::Client;
 use attn_git::prreadiness::*;
 use attn_git::{Cause, Error};
-use attn_harness::sessionstate::STATE_RECOVERABLE;
 use attn_machine::jobs;
 use attn_machine::jobs::{EnqueueOptions, Failure, HandlerConfig, Job};
-use attn_protocol::SessionID;
+use attn_protocol::{SessionID, SessionState};
 use attn_rt::CancelCtx;
 use attn_rt::bus::Event;
 use attn_rt::docstore::DocError;
@@ -482,7 +481,7 @@ impl Daemon {
                 .across_profiles("pull request refresh checks active session state across profiles")
                 .session(id)
                 .await;
-            if session.is_some_and(|session| session.state != STATE_RECOVERABLE) {
+            if session.is_some_and(|session| session.state != SessionState::Recoverable) {
                 active.insert(id.clone());
             }
         }

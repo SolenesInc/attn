@@ -73,7 +73,13 @@ impl Daemon {
                 scans: Scans::new(),
             }));
         }
-        let offer = self.agent_offer(&msg.agent, text(&msg.kind), text(&msg.executable));
+        let offer = self.agent_offer(
+            &msg.agent,
+            msg.kind
+                .as_ref()
+                .map_or("", attn_protocol::SessionKind::as_str),
+            text(&msg.executable),
+        );
         let pool = self.launcher_pool().await?;
         let here = self.store.machine_id();
         let picked = self

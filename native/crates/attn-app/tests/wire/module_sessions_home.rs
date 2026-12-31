@@ -178,12 +178,12 @@ fn homes_sessions_screen_lists_asks_turns_settled_agents_waits_and_snoozes_as_th
             session("busy", "scheduled"),
             session("done", "idle"),
             Session {
-                state: "idle".into(),
+                state: attn_protocol::SessionState::Idle,
                 parent_session_id: Some("done".into()),
                 ..turn("child", 30)
             },
             Session {
-                state: "idle".into(),
+                state: attn_protocol::SessionState::Idle,
                 crew_member: Some("trellis".into()),
                 ..turn("crew", 30)
             },
@@ -253,7 +253,7 @@ fn homes_sessions_screen_lists_asks_turns_settled_agents_waits_and_snoozes_as_th
             Session {
                 turn_owed: None,
                 turn_opened_at: None,
-                state: "scheduled".into(),
+                state: attn_protocol::SessionState::Scheduled,
                 ..owed
             },
         );

@@ -33,7 +33,7 @@ fn vim_chats() -> World {
         state.sessions.as_mut().unwrap().push(Session {
             id: "sess-term".into(),
             label: "Terminal".into(),
-            kind: String::new(),
+            kind: attn_protocol::SessionKind::default(),
             ..chat_session(None)
         });
         let desktop = &mut state.desktops.as_mut().unwrap()[0];

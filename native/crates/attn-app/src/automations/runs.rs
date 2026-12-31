@@ -148,7 +148,7 @@ mod tests {
         };
         Session {
             id: id.into(),
-            state: state.into(),
+            state: attn_protocol::SessionState::from_wire(state),
             automations_queue: Some(true),
             automation: Some(AutomationProvenance {
                 definition_id,

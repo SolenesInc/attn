@@ -2,9 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use attn_protocol::go_values::{
-    STATE_IDLE, STATE_PENDING_APPROVAL, STATE_UNKNOWN, STATE_WAITING_INPUT, STATE_WORKING,
-};
+use attn_protocol::SessionState;
 use attn_rt::golang::duration_string;
 
 use crate::registry::Monitor;
@@ -14,11 +12,11 @@ use crate::trace::STATE_SOURCE_PLUGIN_DRIVER;
 const PLUGIN_DRIVER_SILENCE_GRACE: Duration = Duration::from_mins(2);
 pub const PLUGIN_DRIVER_SILENCE_TIMER: &str = "plugin-driver-silence";
 
-const PLUGIN_DRIVER_DECLARED_STATES: [&str; 4] = [
-    STATE_WORKING,
-    STATE_IDLE,
-    STATE_WAITING_INPUT,
-    STATE_PENDING_APPROVAL,
+const PLUGIN_DRIVER_DECLARED_STATES: [SessionState; 4] = [
+    SessionState::Working,
+    SessionState::Idle,
+    SessionState::WaitingInput,
+    SessionState::PendingApproval,
 ];
 
 impl Monitor {
@@ -41,7 +39,7 @@ impl Monitor {
         let (state, label) = {
             let locked = self.lock();
             let state = locked.state.state.clone();
-            let declared = PLUGIN_DRIVER_DECLARED_STATES.contains(&state.as_str());
+            let declared = PLUGIN_DRIVER_DECLARED_STATES.contains(&state);
             if locked.run_record.id != run || !declared {
                 return;
             }
@@ -51,7 +49,7 @@ impl Monitor {
             "plugin driver silent: session={label} plugin={plugin} run={run} state={state} no report for {}; declaring unknown",
             duration_string(PLUGIN_DRIVER_SILENCE_GRACE)
         ));
-        let mut change = Change::new(STATE_UNKNOWN, Cause::PluginDriverSilent);
+        let mut change = Change::new(SessionState::Unknown, Cause::PluginDriverSilent);
         change.origin = Origin {
             source: STATE_SOURCE_PLUGIN_DRIVER.into(),
             detail: "driver silent".into(),

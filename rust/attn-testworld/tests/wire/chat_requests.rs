@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
 use attn_protocol::{
     ChatApproveMessage, ChatContinueMessage, ChatDismissFailureMessage, ChatFailure,
     ChatModelMessage, ChatPermissionModeMessage, ChatResultMessage, ChatSendMessage,
@@ -69,8 +68,9 @@ fn duplicate_send_and_refused_commands_act_once_and_replay_their_stored_outcome(
     };
     let first = send_with_id(&app, send_id, &send);
     assert!(first.success, "{first:?}");
-    let working = app.await_state_after(&idle, |s| s.state == STATE_WORKING);
-    let answered = app.await_state_after(&working, |s| s.state == STATE_IDLE);
+    let working = app.await_state_after(&idle, |s| s.state == attn_protocol::SessionState::Working);
+    let answered =
+        app.await_state_after(&working, |s| s.state == attn_protocol::SessionState::Idle);
 
     let second = send_with_id(&app, send_id, &send);
     assert!(second.success, "{second:?}");
@@ -143,8 +143,9 @@ fn a_request_whose_reply_is_dropped_is_found_with_its_outcome_after_reconnect() 
     caller.send(&approve_cmd);
     w.disconnect(caller);
 
-    let working = observer.await_state_after(&idle, |s| s.state == STATE_WORKING);
-    observer.await_state_after(&working, |s| s.state == STATE_IDLE);
+    let working =
+        observer.await_state_after(&idle, |s| s.state == attn_protocol::SessionState::Working);
+    observer.await_state_after(&working, |s| s.state == attn_protocol::SessionState::Idle);
 
     let reconnected = w.app();
     let retry_send = send_with_id(&reconnected, send_id, &send_cmd);
@@ -182,7 +183,7 @@ fn a_stop_request_stays_pending_until_the_run_ends_and_fails_with_the_runs_failu
 
     let gate = Gate::new(&w, "stop-ok");
     app.say_to_chat(&chat, &gate.words());
-    let working = app.await_state_after(&idle, |s| s.state == STATE_WORKING);
+    let working = app.await_state_after(&idle, |s| s.state == attn_protocol::SessionState::Working);
     w.await_chat_prompt(&gate.words());
 
     let stop_ok_id = "req-stop-ok";
@@ -197,7 +198,7 @@ fn a_stop_request_stays_pending_until_the_run_ends_and_fails_with_the_runs_failu
     let reply2 = send_with_id(&app, stop_ok_id, &stop_ok);
     assert!(reply2.success, "{reply2:?}");
 
-    let rested = app.await_state_after(&working, |s| s.state == STATE_IDLE);
+    let rested = app.await_state_after(&working, |s| s.state == attn_protocol::SessionState::Idle);
     let retry_ok = send_with_id(&app, stop_ok_id, &stop_ok);
     assert!(
         retry_ok.success,
@@ -216,7 +217,8 @@ fn a_stop_request_stays_pending_until_the_run_ends_and_fails_with_the_runs_failu
 
     let fail_gate = Gate::new(&w, "stop-fail");
     app.say_to_chat(&chat, &fail_gate.failure_words());
-    let working2 = app.await_state_after(&rested, |s| s.state == STATE_WORKING);
+    let working2 =
+        app.await_state_after(&rested, |s| s.state == attn_protocol::SessionState::Working);
     w.await_chat_prompt(&fail_gate.failure_words());
 
     let pause = w.pause_at("chat-batch-committing");
@@ -238,7 +240,9 @@ fn a_stop_request_stays_pending_until_the_run_ends_and_fails_with_the_runs_failu
     );
 
     held.release();
-    app.await_state_after(&working2, |s| s.state == STATE_IDLE && s.failure.is_some());
+    app.await_state_after(&working2, |s| {
+        s.state == attn_protocol::SessionState::Idle && s.failure.is_some()
+    });
 
     let retry_reply = send_with_id(&app, stop_fail_id, &stop_fail);
     assert!(!retry_reply.success, "{retry_reply:?}");
@@ -261,8 +265,9 @@ fn stored_requests_cover_compact_dismiss_continue_model_and_permission_mode() {
     let chat = idle.id.clone();
 
     app.say_to_chat(&chat, "seed context");
-    let working = app.await_state_after(&idle, |s| s.state == STATE_WORKING);
-    let answered = app.await_state_after(&working, |s| s.state == STATE_IDLE);
+    let working = app.await_state_after(&idle, |s| s.state == attn_protocol::SessionState::Working);
+    let answered =
+        app.await_state_after(&working, |s| s.state == attn_protocol::SessionState::Idle);
 
     let compact_id = "req-compact-1";
     let compact = ChatSendMessage {
@@ -272,8 +277,12 @@ fn stored_requests_cover_compact_dismiss_continue_model_and_permission_mode() {
         ..ChatSendMessage::new()
     };
     assert!(send_with_id(&app, compact_id, &compact).success);
-    let compacting = app.await_state_after(&answered, |s| s.state == STATE_WORKING);
-    let compacted = app.await_state_after(&compacting, |s| s.state == STATE_IDLE);
+    let compacting = app.await_state_after(&answered, |s| {
+        s.state == attn_protocol::SessionState::Working
+    });
+    let compacted = app.await_state_after(&compacting, |s| {
+        s.state == attn_protocol::SessionState::Idle
+    });
     assert!(send_with_id(&app, compact_id, &compact).success);
 
     let mode_id = "req-mode-1";
@@ -322,8 +331,9 @@ fn stored_requests_cover_compact_dismiss_continue_model_and_permission_mode() {
         ..ChatContinueMessage::new()
     };
     assert!(send_with_id(&app, continue_id, &cont).success);
-    let recovered =
-        app.await_state_after(&failed, |s| s.state == STATE_IDLE && s.failure.is_none());
+    let recovered = app.await_state_after(&failed, |s| {
+        s.state == attn_protocol::SessionState::Idle && s.failure.is_none()
+    });
     assert!(send_with_id(&app, continue_id, &cont).success);
 
     app.say_to_chat(&chat, "noCredit");
@@ -335,7 +345,9 @@ fn stored_requests_cover_compact_dismiss_continue_model_and_permission_mode() {
         ..ChatDismissFailureMessage::new()
     };
     assert!(send_with_id(&app, dismiss_id, &dismiss).success);
-    app.await_state_after(&failed2, |s| s.state == STATE_IDLE && s.failure.is_none());
+    app.await_state_after(&failed2, |s| {
+        s.state == attn_protocol::SessionState::Idle && s.failure.is_none()
+    });
     assert!(send_with_id(&app, dismiss_id, &dismiss).success);
 }
 
@@ -353,8 +365,8 @@ fn requests_past_the_settled_window_still_dedupe_on_retry() {
         ..ChatSendMessage::new()
     };
     assert!(send_with_id(&app, first_send_id, &first_send).success);
-    let working = app.await_state_after(&idle, |s| s.state == STATE_WORKING);
-    app.await_state_after(&working, |s| s.state == STATE_IDLE);
+    let working = app.await_state_after(&idle, |s| s.state == attn_protocol::SessionState::Working);
+    app.await_state_after(&working, |s| s.state == attn_protocol::SessionState::Idle);
 
     let first_refused_id = "req-old-refused";
     let bad_mode = ChatPermissionModeMessage {
@@ -416,8 +428,8 @@ fn settled_model_request_does_not_replay_a_switch_after_changing_harness() {
 
     app.pick_for_chat(&chat, CODEX, "");
     app.say_to_chat(&chat, "on codex");
-    let working = app.await_session(&chat, |s| s.state == STATE_WORKING);
-    app.await_state_after(&working, |s| s.state == STATE_IDLE);
+    let working = app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Working);
+    app.await_state_after(&working, |s| s.state == attn_protocol::SessionState::Idle);
     assert_eq!(
         app.chat_state(&chat)
             .model
@@ -456,7 +468,9 @@ fn a_send_whose_words_come_back_stays_done_and_continue_agrees_with_stored_outco
     };
     let reply = send_with_id(&app, send_id, &send);
     assert!(reply.success, "{reply:?}");
-    app.await_session(&chat, |s| s.state == STATE_IDLE && s.failure.is_some());
+    app.await_session(&chat, |s| {
+        s.state == attn_protocol::SessionState::Idle && s.failure.is_some()
+    });
 
     let retry_send = send_with_id(&app, send_id, &send);
     assert!(
@@ -493,8 +507,8 @@ fn stored_requests_dedupe_and_survive_reconnect_on_stream_json_and_acp_chats() {
         };
         let first = send_with_id(&app, &send_id, &send);
         assert!(first.success, "{label}: {first:?}");
-        let working = app.await_session(&chat, |s| s.state == STATE_WORKING);
-        app.await_state_after(&working, |s| s.state == STATE_IDLE);
+        let working = app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Working);
+        app.await_state_after(&working, |s| s.state == attn_protocol::SessionState::Idle);
 
         let second = send_with_id(&app, &send_id, &send);
         assert!(second.success, "{label}: {second:?}");
@@ -523,7 +537,7 @@ fn a_stop_while_attnx_restarts_mid_run_stays_pending_and_stops_the_run() {
     let gate = Gate::new(&w, "gate-restart");
 
     app.say_to_chat(&idle.id, &gate.words());
-    let working = app.await_state_after(&idle, |s| s.state == STATE_WORKING);
+    let working = app.await_state_after(&idle, |s| s.state == attn_protocol::SessionState::Working);
     w.await_chat_prompt(&gate.words());
 
     let ended = w.pause_at("chat-agent-ended");
@@ -545,7 +559,7 @@ fn a_stop_while_attnx_restarts_mid_run_stays_pending_and_stops_the_run() {
     );
 
     held.release();
-    app.await_state_after(&working, |s| s.state == STATE_IDLE);
+    app.await_state_after(&working, |s| s.state == attn_protocol::SessionState::Idle);
 
     let settled = send_with_id(&app, stop_id, &stop);
     assert!(
@@ -574,7 +588,7 @@ fn a_stop_after_daemon_restart_before_chat_recovery_stays_pending_and_stops_the_
     let gate = Gate::new(&w, "gate-recover");
 
     app.say_to_chat(&chat, &gate.words());
-    app.await_state_after(&idle, |s| s.state == STATE_WORKING);
+    app.await_state_after(&idle, |s| s.state == attn_protocol::SessionState::Working);
     w.await_chat_prompt(&gate.words());
 
     w.kill();
@@ -598,7 +612,7 @@ fn a_stop_after_daemon_restart_before_chat_recovery_stays_pending_and_stops_the_
     );
 
     held.release();
-    app.await_session(&chat, |s| s.state == STATE_IDLE);
+    app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Idle);
 
     let settled = send_with_id(&app, stop_id, &stop);
     assert!(
@@ -690,7 +704,7 @@ fn a_switch_cancelled_by_picking_the_old_model_settles_done() {
     let gate = Gate::new(&w, "switch-cancel");
 
     app.say_to_chat(&chat, &gate.words());
-    let working = app.await_session(&chat, |s| s.state == STATE_WORKING);
+    let working = app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Working);
     w.await_chat_prompt(&gate.words());
 
     let switch_id = "req-switch-to-cancel";
@@ -719,7 +733,7 @@ fn a_switch_cancelled_by_picking_the_old_model_settles_done() {
     assert!(send_with_id(&app, cancel_id, &cancel).success);
 
     gate.open();
-    app.await_state_after(&working, |s| s.state == STATE_IDLE);
+    app.await_state_after(&working, |s| s.state == attn_protocol::SessionState::Idle);
     app.await_shown(&chat, |session| session.agent == CODEX);
 }
 
@@ -1002,9 +1016,9 @@ fn a_failed_go_back_does_not_strand_a_queued_switch() {
     let app = w.app();
     app.set("chat_agents_enabled", "true");
     let chat = w.spawn(&app, OPENCODE, &repo, |m| {
-        m.kind = Some("chat".into());
+        m.kind = Some(attn_protocol::SessionKind::Chat);
     });
-    app.await_session(&chat, |s| s.state == STATE_IDLE);
+    app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Idle);
     says(&w, &app, &chat, "first");
     says(&w, &app, &chat, "second");
 
@@ -1035,7 +1049,7 @@ fn a_failed_go_back_does_not_strand_a_queued_switch() {
     assert!(sw_reply.success, "{sw_reply:?}");
 
     let _other = w.spawn(&app, CODEX, &repo, |m| {
-        m.kind = Some("chat".into());
+        m.kind = Some(attn_protocol::SessionKind::Chat);
     });
     held.release();
 
@@ -1058,7 +1072,7 @@ fn a_second_switch_to_same_harness_and_a_newer_switch_replacing_pending() {
 
     let gate_same = Gate::new(&w, "sw-same-target");
     app.say_to_chat(&chat, &gate_same.words());
-    let working = app.await_session(&chat, |s| s.state == STATE_WORKING);
+    let working = app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Working);
     w.await_chat_prompt(&gate_same.words());
 
     let same_1 = "req-sw-same-1";
@@ -1080,7 +1094,7 @@ fn a_second_switch_to_same_harness_and_a_newer_switch_replacing_pending() {
         .collect();
 
     gate_same.open();
-    app.await_state_after(&working, |s| s.state == STATE_IDLE);
+    app.await_state_after(&working, |s| s.state == attn_protocol::SessionState::Idle);
     app.await_shown(&chat, |session| session.agent == OPENCODE);
     for (id, cmd) in &same_cmds {
         assert!(send_with_id(&app, id, cmd).success);
@@ -1091,7 +1105,7 @@ fn a_second_switch_to_same_harness_and_a_newer_switch_replacing_pending() {
 
     let gate_replace = Gate::new(&w, "sw-replace-target");
     app.say_to_chat(&chat, &gate_replace.words());
-    let working = app.await_session(&chat, |s| s.state == STATE_WORKING);
+    let working = app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Working);
     w.await_chat_prompt(&gate_replace.words());
 
     let old_id = "req-sw-replaced-old";
@@ -1115,7 +1129,7 @@ fn a_second_switch_to_same_harness_and_a_newer_switch_replacing_pending() {
     assert!(send_with_id(&app, new_id, &new_cmd).success);
 
     gate_replace.open();
-    app.await_state_after(&working, |s| s.state == STATE_IDLE);
+    app.await_state_after(&working, |s| s.state == attn_protocol::SessionState::Idle);
     app.await_shown(&chat, |session| session.agent == PI);
     assert!(send_with_id(&app, old_id, &old_cmd).success);
     assert!(send_with_id(&app, new_id, &new_cmd).success);
@@ -1132,9 +1146,9 @@ fn refused_switch_and_go_back_commands_store_refusal_and_replay_on_retry() {
     }
     app.set("new_chat_harness", CODEX);
     let chat = w.spawn(&app, CODEX, &repo, |m| {
-        m.kind = Some("chat".into());
+        m.kind = Some(attn_protocol::SessionKind::Chat);
     });
-    app.await_session(&chat, |s| s.state == STATE_IDLE);
+    app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Idle);
     says(&w, &app, &chat, "first");
     says(&w, &app, &chat, "second");
 
@@ -1223,9 +1237,9 @@ fn refused_switch_and_go_back_commands_store_refusal_and_replay_on_retry() {
     }
 
     let other = w.spawn(&app, CODEX, &repo, |m| {
-        m.kind = Some("chat".into());
+        m.kind = Some(attn_protocol::SessionKind::Chat);
     });
-    app.await_session(&other, |s| s.state == STATE_IDLE);
+    app.await_session(&other, |s| s.state == attn_protocol::SessionState::Idle);
     assert_refused(
         "go-back preview_files shared folder",
         "req-ref-gb-files",
@@ -1242,7 +1256,7 @@ fn refused_switch_and_go_back_commands_store_refusal_and_replay_on_retry() {
 
     let gate = Gate::new(&w, "refuse-working-gb");
     app.say_to_chat(&chat, &gate.words());
-    let working = app.await_session(&chat, |s| s.state == STATE_WORKING);
+    let working = app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Working);
     w.await_chat_prompt(&gate.words());
     assert_refused(
         "go-back while working",
@@ -1257,12 +1271,12 @@ fn refused_switch_and_go_back_commands_store_refusal_and_replay_on_retry() {
         .unwrap(),
     );
     gate.open();
-    app.await_state_after(&working, |s| s.state == STATE_IDLE);
+    app.await_state_after(&working, |s| s.state == attn_protocol::SessionState::Idle);
 
     let cli = w.client();
     let bot: Value = cli.run("bot new", json!({"name": "Ledger"}));
     let bot_chat = bot["session_id"].as_str().unwrap().to_owned();
-    app.await_session(&bot_chat, |s| s.state == STATE_IDLE);
+    app.await_session(&bot_chat, |s| s.state == attn_protocol::SessionState::Idle);
     assert_refused(
         "go-back on bot chat without branches",
         "req-ref-gb-bot",
@@ -1282,9 +1296,9 @@ fn a_refused_send_from_check_model_stores_refusal_and_replays_on_retry() {
     let mut w = World::with_attnx_providers();
     let app = enable_attnx(&mut w);
     let chat = w.spawn(&app, "attnx", &w.path("shop"), |m| {
-        m.kind = Some("chat".into());
+        m.kind = Some(attn_protocol::SessionKind::Chat);
     });
-    app.await_session(&chat, |s| s.state == STATE_IDLE);
+    app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Idle);
 
     let req_id = "req-ref-check-model";
     let cmd = ChatSendMessage {
@@ -1374,10 +1388,10 @@ fn a_switch_whose_start_batch_fails_stays_accepted_on_retry_and_keeps_pick_failu
     let app = w.app();
     app.set("chat_agents_enabled", "true");
     let chat = w.spawn(&app, CODEX, &w.path("shop"), |m| {
-        m.kind = Some("chat".into());
+        m.kind = Some(attn_protocol::SessionKind::Chat);
         m.model = Some("gpt-6.1-terra".into());
     });
-    app.await_session(&chat, |s| s.state == STATE_IDLE);
+    app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Idle);
     says(&w, &app, &chat, "first");
     says(&w, &app, &chat, "second");
     let first_place = app.place_in_chat(&chat, "first");
@@ -1599,10 +1613,12 @@ fn outpost_bridge_drop_mid_send_reports_unanswered_details_and_dedupes_on_return
     let paired = home.pair_outpost(&app, "studio", &outpost);
     let shop = outpost.path("shop");
     let chat = home.spawn(&app, CODEX, &shop, |m| {
-        m.kind = Some("chat".into());
+        m.kind = Some(attn_protocol::SessionKind::Chat);
         m.host = Some(paired.id.clone());
     });
-    app.await_shown(&chat, |s| s.kind == "chat" && s.state == "idle");
+    app.await_shown(&chat, |s| {
+        s.kind == attn_protocol::SessionKind::Chat && s.state == attn_protocol::SessionState::Idle
+    });
     says(&outpost, &app, &chat, "warm up");
 
     let at_answering = outpost.pause_at("chat-send-answering");

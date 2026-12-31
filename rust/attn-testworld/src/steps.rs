@@ -1,8 +1,9 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use attn_protocol::go_values::STATE_LAUNCHING;
-use attn_protocol::{Session, SessionRegisteredMessage, SettleTurnMessage, SnoozeTurnMessage};
+use attn_protocol::{
+    Session, SessionRegisteredMessage, SessionState, SettleTurnMessage, SnoozeTurnMessage,
+};
 use jiff::Timestamp;
 
 use crate::{App, CLAUDE, Client, World};
@@ -14,7 +15,7 @@ pub fn register_sessions(world: &World, client: &Client, ids: &[&str]) {
             label: (*id).into(),
             directory: world.path(id).to_str().unwrap().into(),
             agent: CLAUDE.into(),
-            state: STATE_LAUNCHING.into(),
+            state: SessionState::Launching,
             ..Session::default()
         });
     }

@@ -5,7 +5,7 @@ use std::sync::{Arc, OnceLock};
 use attn_foundation::config;
 use attn_garden::garden;
 use attn_harness::chatlog::Log;
-use attn_harness::harness::{Kind, PLUGIN_CONFIG_CHANGED_KEY, Refused};
+use attn_harness::harness::{PLUGIN_CONFIG_CHANGED_KEY, Refused};
 use attn_harness::{Error, chatlog};
 use attn_machine::courier::Couriers;
 use attn_ptyhost::harnesshost::{Config, Hosts};
@@ -207,7 +207,7 @@ impl Daemon {
             .sessions("")
             .await
         {
-            if Kind::read(&session.kind) == Some(Kind::Chat) {
+            if session.kind == attn_protocol::SessionKind::Chat {
                 self.sync_chat_desired(&session.id, Refused::StartsAgain)
                     .await;
             }

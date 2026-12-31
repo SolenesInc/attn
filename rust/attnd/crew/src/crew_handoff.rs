@@ -382,7 +382,7 @@ impl Daemon {
             }
         };
         let (agent, kind) = (member.harness(), member.session_kind());
-        let another = !equal_fold(&message.agent, &agent) || session.kind != kind;
+        let another = !equal_fold(&message.agent, &agent) || session.kind != *kind;
         let cwd = match message.cwd.trim().is_empty() {
             true => member.home_dir(&self.data_root_text()),
             false => message.cwd,
@@ -393,7 +393,7 @@ impl Daemon {
             priority: session.priority,
             label: Some(member.name.clone()),
             initial_prompt: Some(render_text("crew", "successor", &[])),
-            kind: Some(kind.into()),
+            kind: Some(kind.clone()),
             model: self
                 .crew_start_model(member, &agent, kind)
                 .named()

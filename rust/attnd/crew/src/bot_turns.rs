@@ -6,8 +6,7 @@ use attn_documents::bot;
 use attn_documents::bot::Bot;
 use attn_foundation::statemarker;
 use attn_harness::chatlog::{CARD_ENTRY, Chat, Data, Entry, Kind, Outcome};
-use attn_protocol::go_values::{STATE_IDLE, STATE_WAITING_INPUT};
-use attn_protocol::{Ask, SessionID};
+use attn_protocol::{Ask, SessionID, SessionState};
 use attn_rt::bus::Event;
 use attn_rt::{golang, pausepoint};
 use attn_session_monitor::Policy;
@@ -140,11 +139,11 @@ impl Daemon {
         let Some(core) = self.session_event_core(event).await else {
             return;
         };
-        let state = &*core.state;
+        let state = &core.state;
         let Some(bot) = self.bot_of_session(session).await else {
             return;
         };
-        if state != STATE_IDLE && state != STATE_WAITING_INPUT {
+        if *state != SessionState::Idle && *state != SessionState::WaitingInput {
             self.keep_bot_row(&bot).await;
             return;
         }
@@ -157,7 +156,7 @@ impl Daemon {
         let seen = self.bot_chat_seen(session);
         let said = self.keep_bot_row(&bot).await;
         let has_reply = !said.line.is_empty() && !self.only_reacted(&core, session, &said).await;
-        if has_reply || state != STATE_IDLE {
+        if has_reply || *state != SessionState::Idle {
             pausepoint::at(BOT_ROW_KEPT).await;
             if seen {
                 self.settle_seen_chat(session).await;
@@ -169,7 +168,7 @@ impl Daemon {
             let live = &live.record.core;
             !turn_owed(&live.turn)
                 || live.turn.opened_at != core.turn.opened_at
-                || live.state != STATE_IDLE
+                || live.state != SessionState::Idle
         });
         if went_on {
             return;
@@ -237,7 +236,7 @@ impl Daemon {
             return;
         };
         let core = &view.record.core;
-        if !said.asks || core.state != STATE_IDLE {
+        if !said.asks || core.state != SessionState::Idle {
             return;
         }
         if turn_owed(&core.turn)
@@ -281,7 +280,10 @@ impl Daemon {
             return;
         };
         let core = &view.record.core;
-        if core.state != STATE_IDLE || !turn_owed(&core.turn) || said.at > core.turn.settled_at {
+        if core.state != SessionState::Idle
+            || !turn_owed(&core.turn)
+            || said.at > core.turn.settled_at
+        {
             return;
         }
         if let Err(err) = self.monitor_command(session, "settle", None, "").await {
@@ -346,7 +348,7 @@ impl Daemon {
     async fn unread_of(&self, session: &str, counted: &mut CountedChat) -> Option<i64> {
         let view = self.session_runtime_view(session).await?;
         let core = &view.record.core;
-        let settles = core.state == STATE_IDLE && self.bot_chat_seen(session);
+        let settles = core.state == SessionState::Idle && self.bot_chat_seen(session);
         if !turn_owed(&core.turn) || settles {
             return Some(0);
         }
@@ -551,7 +553,7 @@ impl Daemon {
     async fn settle_seen_chat(self: &Arc<Self>, session: &str) {
         let view = self.session_runtime_view(session).await;
         if !view.is_some_and(|view| {
-            view.record.core.state == STATE_IDLE && turn_owed(&view.record.core.turn)
+            view.record.core.state == SessionState::Idle && turn_owed(&view.record.core.turn)
         }) {
             return;
         }

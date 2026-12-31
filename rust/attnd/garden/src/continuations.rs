@@ -216,7 +216,7 @@ impl Daemon {
         if purpose != Purpose::Resume {
             return resumable;
         }
-        let kind = Kind::read(&entry.kind).unwrap_or(Kind::Terminal);
+        let kind = Kind::from_wire(&entry.kind).unwrap_or(Kind::Terminal);
         let (session, agent, profile) = (&entry.id, &conversation.harness, &entry.profile_id);
         let id = &conversation.id;
         let readiness =

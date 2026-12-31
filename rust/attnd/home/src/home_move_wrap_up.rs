@@ -105,8 +105,11 @@ pub(super) fn waits_for_letter_of(agents: &[HomeMoveAgent], session: &str) -> bo
     !session.is_empty() && agents.iter().any(writes)
 }
 
-fn works(state: &str) -> bool {
-    matches!(state, "working" | "launching")
+fn works(state: &attn_protocol::SessionState) -> bool {
+    matches!(
+        state,
+        attn_protocol::SessionState::Working | attn_protocol::SessionState::Launching
+    )
 }
 
 #[methods]

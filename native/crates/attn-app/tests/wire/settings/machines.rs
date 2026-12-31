@@ -252,7 +252,7 @@ fn remove_asks_to_confirm_closing_the_outposts_terminals_and_cancel_keeps_it() {
             id: "remote".into(),
             label: "remote".into(),
             agent: "claude".into(),
-            state: "idle".into(),
+            state: attn_protocol::SessionState::Idle,
             profile_id: "work".into(),
             host: Some("outpost-1".into()),
             ..Session::default()
@@ -290,7 +290,7 @@ fn remove_counts_the_outposts_terminals_in_every_profile_and_keeps_the_keyboard_
         id: id.into(),
         label: id.into(),
         agent: "shell".into(),
-        state: "idle".into(),
+        state: attn_protocol::SessionState::Idle,
         profile_id: profile.into(),
         host: Some("outpost-1".into()),
         ..Session::default()
@@ -351,7 +351,7 @@ fn sends_work(
         id: format!("s-{at}"),
         label: format!("agent {at}"),
         agent: "claude".into(),
-        state: "idle".into(),
+        state: attn_protocol::SessionState::Idle,
         profile_id: "work".into(),
         host: host.map(str::to_owned),
         delegates_to: Some(SessionDelegatesTo {
@@ -1348,7 +1348,7 @@ fn fix_shell(session: &str) -> Session {
         id: session.into(),
         label: session.into(),
         agent: "shell".into(),
-        state: "idle".into(),
+        state: attn_protocol::SessionState::Idle,
         directory: "/home/victor".into(),
         host: Some("outpost-1".into()),
         profile_id: "work".into(),

@@ -445,7 +445,7 @@ fn a_bot_whose_agent_did_not_start_opens_on_why_and_its_row_waits_for_the_user_u
         );
         world.settle();
         assert!(!opening(world) && has(world, &part("fold")), "{place}");
-        waiting.state = "idle".into();
+        waiting.state = attn_protocol::SessionState::Idle;
         waiting.turn_owed = Some(false);
         world.daemon.emit(SessionStateChangedMessage {
             session: waiting,

@@ -333,8 +333,11 @@ struct WentOn {
     failed: Option<Error>,
 }
 
-fn rests(state: &str) -> bool {
-    state == "idle" || state == "waiting_input"
+fn rests(state: &attn_protocol::SessionState) -> bool {
+    matches!(
+        state,
+        attn_protocol::SessionState::Idle | attn_protocol::SessionState::WaitingInput
+    )
 }
 
 fn background_work(tasks: &[BackgroundTask]) -> Vec<attn_protocol::BackgroundTask> {
@@ -1124,7 +1127,10 @@ impl Chat {
         let turned = self.has_turned(&head).await;
         let shown = self.shown_state().await;
         let rested = rests(&shown);
-        if rested || (turned || shown == "launching") && !head.journal.host.is_empty() {
+        if rested
+            || (turned || shown == attn_protocol::SessionState::Launching)
+                && !head.journal.host.is_empty()
+        {
             self.report(&head, false, turned, false).await;
         }
         Ok(())
@@ -1211,9 +1217,10 @@ impl Chat {
     async fn has_turned(&self, head: &Head) -> bool {
         let reported = self.reported.lock().await;
         match reported.position {
-            0 => match &self.shown_state().await[..] {
-                "working" | "pending_approval" => true,
-                "launching" => head.waits_after_failure,
+            0 => match self.shown_state().await {
+                attn_protocol::SessionState::Working
+                | attn_protocol::SessionState::PendingApproval => true,
+                attn_protocol::SessionState::Launching => head.waits_after_failure,
                 _ => false,
             },
             _ => reported.working || reported.waiting,
@@ -1289,8 +1296,8 @@ impl Chat {
         let background_ended = reported.background && !background && !turned;
         let restates = first
             && match (waiting, working) {
-                (true, _) => shown == "pending_approval",
-                (_, true) => shown == "working",
+                (true, _) => shown == attn_protocol::SessionState::PendingApproval,
+                (_, true) => shown == attn_protocol::SessionState::Working,
                 _ => false,
             };
         let last = self.last_turn(&reported).await;
@@ -1450,7 +1457,7 @@ impl Chat {
         session.is_some_and(|session| rests(&session.state) && session.failure.is_some())
     }
 
-    async fn shown_state(&self) -> String {
+    async fn shown_state(&self) -> attn_protocol::SessionState {
         let session = self.host().sessions().get(&self.id).await;
         session.map(|session| session.state).unwrap_or_default()
     }

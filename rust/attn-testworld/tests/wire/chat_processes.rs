@@ -13,7 +13,6 @@ use std::thread;
 use std::time::Duration;
 
 use attn_machine::machinevitals::PROCESS_WINDOW_TIMER;
-use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
 use attn_protocol::{
     MachineProcess, MachineProcessGroup, MachineProcesses, MachineProcessesMessage,
     MachineProcessesResultMessage, ProfileActionResultMessage, ProfileCreateMessage,
@@ -25,11 +24,11 @@ use serde::Serialize;
 const HANG_GUARD: Duration = Duration::from_secs(20);
 
 fn works(session: &Session) -> bool {
-    session.state == STATE_WORKING
+    session.state == attn_protocol::SessionState::Working
 }
 
 fn rests(session: &Session) -> bool {
-    session.state == STATE_IDLE
+    session.state == attn_protocol::SessionState::Idle
 }
 
 fn make_fifo(path: &Path) {

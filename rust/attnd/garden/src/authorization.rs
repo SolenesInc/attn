@@ -3,7 +3,7 @@ use std::sync::Arc;
 use attn_foundation::who::{Actor, Address, Party};
 use attn_garden::garden::{Authorization, NOTE_KIND_AUTHORIZATION, Note, Seed};
 use attn_garden::inbox::{AUTHORIZATION, Item};
-use attn_protocol::go_values::{REFUSAL_INVALID_INPUT, STATE_PENDING_APPROVAL};
+use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_protocol::{
     SeedAuthorization, SeedAuthorizationMessage, SeedAuthorizationResult, SeedAuthorizationUpdate,
     SessionID,
@@ -351,7 +351,8 @@ impl Daemon {
             return Some(view);
         }
         if let Some(holder) = self.inbox_holder(&item.item.to).await {
-            view.needs_approval = (holder.state == STATE_PENDING_APPROVAL).then_some(true);
+            view.needs_approval =
+                (holder.state == attn_protocol::SessionState::PendingApproval).then_some(true);
             view.recipient.session_id = Some(holder.id);
         }
         Some(view)

@@ -45,7 +45,7 @@ fn shell(id: &str, host: Option<&str>) -> Session {
         id: id.into(),
         label: id.into(),
         agent: "shell".into(),
-        state: "idle".into(),
+        state: attn_protocol::SessionState::Idle,
         directory: format!("/tmp/{id}").into(),
         host: host.map(str::to_owned),
         profile_id: "work".into(),
@@ -98,7 +98,7 @@ fn start_as(outposts: Vec<OutpostInfo>, remote_state: &str) -> World {
         profiles: Some(vec![profile("d1")]),
         sessions: Some(vec![
             Session {
-                state: remote_state.into(),
+                state: attn_protocol::SessionState::from_wire(remote_state),
                 ..shell("remote", Some(OUTPOST))
             },
             shell("local", None),

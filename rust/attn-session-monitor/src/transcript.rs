@@ -7,7 +7,7 @@ use attn_harness::Error;
 use attn_harness::harness::{
     ConversationRef, TranscriptWatcher as Behavior, UnjudgedReplies, WatcherLine,
 };
-use attn_protocol::go_values::{STATE_LAUNCHING, STATE_WORKING};
+use attn_protocol::SessionState;
 use attn_rt::clock::Hold;
 use attn_rt::golang::text::PathError;
 use attn_rt::golang::{parse_rfc3339, quote, rfc3339_nano, zero_time};
@@ -365,7 +365,7 @@ struct Reader<'a> {
     said: Said,
     deadline: SystemTime,
     fallback_attempted: bool,
-    usage_state: String,
+    usage_state: SessionState,
 }
 
 impl Reader<'_> {
@@ -374,7 +374,8 @@ impl Reader<'_> {
         let monitor = &watcher.monitor;
         let started = monitor.registry.host.clock().wall();
         let state = monitor.lock().state.state.clone();
-        let usage_settled = self.usage_state == STATE_WORKING && state != STATE_WORKING;
+        let usage_settled =
+            self.usage_state == SessionState::Working && state != SessionState::Working;
         self.usage_state.clone_from(&state);
         let mut window_changed = false;
         if self.open.is_none() {
@@ -404,14 +405,14 @@ impl Reader<'_> {
         Next::Pass
     }
 
-    async fn find(&mut self, state: &str) -> Result<String, Next> {
+    async fn find(&mut self, state: &SessionState) -> Result<String, Next> {
         let watcher = self.watcher;
         let mut path = watcher.resolve_exact_path().await;
         if !path.is_empty() {
             return Ok(path);
         }
         let now = watcher.monitor.registry.host.clock().now();
-        if now < self.deadline || state == STATE_LAUNCHING {
+        if now < self.deadline || *state == SessionState::Launching {
             return Err(Next::Pass);
         }
         if !std::mem::replace(&mut self.fallback_attempted, true) {
@@ -653,7 +654,9 @@ impl Reader<'_> {
         }
         let last_seen = last_seen.map(rfc3339_nano).unwrap_or_default();
         let now = host.clock().wall();
-        let skipped = self.behavior.skip_classification(&current, &last_seen, now);
+        let skipped = self
+            .behavior
+            .skip_classification(current.as_str(), &last_seen, now);
         if let Some(reason) = skipped.filter(|_| !owed) {
             if said.seq > said.skip_logged {
                 said.skip_logged = said.seq;

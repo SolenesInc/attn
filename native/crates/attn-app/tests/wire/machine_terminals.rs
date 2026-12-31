@@ -20,7 +20,7 @@ fn shell(id: &str, host: Option<&str>) -> Session {
         id: id.into(),
         label: id.into(),
         agent: "shell".into(),
-        state: "idle".into(),
+        state: attn_protocol::SessionState::Idle,
         directory: format!("/tmp/{id}").into(),
         host: host.map(str::to_owned),
         profile_id: "work".into(),
@@ -837,7 +837,7 @@ fn a_peek_at_this_machines_shelved_agent_reads_and_replies_on_its_own_daemon() {
     let leaves = ["a", "b", "c", "d"];
     let agent = |id: &str| Session {
         agent: "claude".into(),
-        state: "waiting_input".into(),
+        state: attn_protocol::SessionState::WaitingInput,
         ..shell(id, Some(HERE))
     };
     let state = InitialStateMessage {
@@ -1038,7 +1038,7 @@ fn while_the_home_is_away_each_desktop_keeps_the_tile_made_active_there_through_
     world.gesture(|app| app.key(super::sidebar::chord(attn_app::Action::DesktopSelect2)));
     machine(&world).emit(attn_protocol::SessionStateChangedMessage {
         session: Session {
-            state: "working".into(),
+            state: attn_protocol::SessionState::Working,
             ..shell("a", None)
         },
         ..attn_protocol::SessionStateChangedMessage::new()

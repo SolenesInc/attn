@@ -173,7 +173,10 @@ async fn a_delivery_waits_for_a_question_asked_before_it_is_offered() {
     let (Session { world, monitor, .. }, live) = session_of_two_terminals(Policy::default()).await;
     let placing = place(&monitor, mail("mail"));
     live.reached().await;
-    let asks = Change::new("pending_approval", Cause::LiveSignal);
+    let asks = Change::new(
+        attn_protocol::SessionState::PendingApproval,
+        Cause::LiveSignal,
+    );
     monitor.apply_state(asks).await;
     live.open();
     live.open();
@@ -230,7 +233,10 @@ async fn a_delivery_whose_steer_was_refused_keeps_the_lane_and_then_lets_the_mon
         ..
     } = session(Policy::default()).await;
     monitor
-        .apply_state(Change::new("working", Cause::LiveSignal))
+        .apply_state(Change::new(
+            attn_protocol::SessionState::Working,
+            Cause::LiveSignal,
+        ))
         .await;
     let hub = HUB.get().unwrap();
     hub.command("fire run-overtime", "fired run-overtime");

@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use attn_foundation::crashpoint;
 use attn_harness::Error;
-use attn_harness::sessionstate::STATE_RECOVERABLE;
+use attn_protocol::SessionState;
 use attn_rt::bus::{BusHold, Event};
 use attn_rt::{golang, pausepoint};
 use attn_session_monitor::{
@@ -196,7 +196,7 @@ impl Daemon {
             let point = format!("{}:{}", pausepoints::MONITOR_VIEW_APPLYING, next_core.state);
             pausepoint::at(&point).await;
         }
-        let recoverable = next_core.state == STATE_RECOVERABLE || !next_core.live;
+        let recoverable = next_core.state == SessionState::Recoverable || !next_core.live;
         self.sync_session_monitor_liveness(session, recoverable)
             .await;
         let reacting = Reacting {

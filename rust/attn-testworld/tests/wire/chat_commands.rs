@@ -1,4 +1,3 @@
-use attn_protocol::go_values::STATE_IDLE;
 use attn_protocol::{ChatSlashCommand, ChatState};
 use attn_testworld::{AGY, App, CLAUDE, CODEX, OPENCODE, PI, World};
 
@@ -131,11 +130,11 @@ fn chat_state_commands_reflect_harness_capabilities_and_deduplicate_builtins() {
     w.await_attnx_refreshed_with("OPENCODE_API_KEY=sk-opencode");
     w.settle();
     let attnx = w.spawn(&app, "attnx", &w.path("shop"), |m| {
-        m.kind = Some("chat".into());
+        m.kind = Some(attn_protocol::SessionKind::Chat);
         m.model = Some("opencode-go/deepseek-v4.1-flash".into());
     });
     let mut attnx_screen = app.watch_chat(&attnx);
-    app.await_session(&attnx, |s| s.state == STATE_IDLE);
+    app.await_session(&attnx, |s| s.state == attn_protocol::SessionState::Idle);
     let attnx_initial = attnx_screen.await_state(|s| {
         s.commands
             .as_deref()

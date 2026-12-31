@@ -589,8 +589,10 @@ pub(crate) fn spawn_then(
     let session = id.clone();
     let started = crate::desktop::arrival::Shown::Session(id.clone());
     crate::desktop::arrival::expect_started(state, id.clone(), tx);
-    let kind = (spawn.kind.map(str::to_owned))
-        .or_else(|| crate::harness::catalog::launch_kind(&state.facts.harnesses, &spawn.agent));
+    let kind = (spawn.kind.map(attn_protocol::SessionKind::from_wire)).or_else(|| {
+        crate::harness::catalog::launch_kind(&state.facts.harnesses, &spawn.agent)
+            .map(attn_protocol::SessionKind::from_wire)
+    });
     let agent = agents::launched_as(state, spawn.kind, &spawn.agent);
     let message = SpawnSessionMessage {
         id: id.clone(),

@@ -915,7 +915,7 @@ fn session_in(state_name: &str) -> InitialStateMessage {
     );
     state.sessions = Some(vec![attn_protocol::Session {
         id: "s1".into(),
-        state: state_name.into(),
+        state: attn_protocol::SessionState::from_wire(state_name),
         ..attn_protocol::Session::default()
     }]);
     state
@@ -1505,7 +1505,7 @@ fn a_screen_reader_reads_the_terminal_that_holds_the_keys_with_its_screen_and_cu
         sessions: Some(vec![attn_protocol::Session {
             id: "s1".into(),
             label: "Shell".into(),
-            state: "idle".into(),
+            state: attn_protocol::SessionState::Idle,
             profile_id: "work".into(),
             ..attn_protocol::Session::default()
         }]),

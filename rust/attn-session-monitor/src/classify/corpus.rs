@@ -89,7 +89,11 @@ fn phases() -> Answers {
     for (number, placement) in placements.into_iter().enumerate() {
         for state in states {
             for reason in reasons {
-                if let Err(err) = allowed_for_phase(placement, state, reason) {
+                if let Err(err) = allowed_for_phase(
+                    placement,
+                    &attn_protocol::SessionState::from_wire(state),
+                    reason,
+                ) {
                     let asked = format!("{number} {} {}", quote(state), quote(reason));
                     phases.insert(asked, err.to_string());
                 }

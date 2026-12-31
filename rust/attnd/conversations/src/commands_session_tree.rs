@@ -230,7 +230,7 @@ fn dormant_node(profile: &str, seed: &SeedRow, tender: &WaitTender, waits_for: &
             label: tender.label.clone(),
             agent: tender.agent.clone(),
             profile_id: profile.into(),
-            state: "waiting".into(),
+            state: attn_protocol::SessionState::from_wire("waiting"),
             seed_id: Some(seed.id.clone()),
             dispatcher_session_id: tender.dispatcher_session_id.clone(),
             dispatcher: tender.dispatcher.clone(),
@@ -250,7 +250,7 @@ fn closed_node(closed: &ClosedDispatcher) -> Node {
             label: entry.label.clone(),
             agent: entry.agent.clone(),
             profile_id: entry.profile_id.clone(),
-            state: "closed".into(),
+            state: attn_protocol::SessionState::from_wire("closed"),
             dispatcher_session_id: closed.dispatcher_session_id.clone(),
             dispatcher: closed.dispatcher.clone(),
             ..Session::default()
@@ -329,7 +329,7 @@ fn append_rows(
         session_id: session.id.clone(),
         label,
         agent: session.agent.clone(),
-        state: session.state.clone(),
+        state: session.state.as_str().to_owned(),
         turn,
         seed: Some(node.seed_slug.clone()).filter(|slug| !slug.is_empty()),
     });

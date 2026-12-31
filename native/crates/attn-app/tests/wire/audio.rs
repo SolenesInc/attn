@@ -326,10 +326,10 @@ fn each_semantic_channel_triggers_on_transition_and_respects_exclusions() {
     assert!(world.take_played_sounds().is_empty());
 
     let mut off_app = s_offline.clone();
-    off_app.state = "pending_approval".into();
+    off_app.state = attn_protocol::SessionState::PendingApproval;
     emit_session(&mut world, off_app);
     let mut snoozed_app = s_snoozed.clone();
-    snoozed_app.state = "pending_approval".into();
+    snoozed_app.state = attn_protocol::SessionState::PendingApproval;
     emit_session(&mut world, snoozed_app);
     assert!(world.take_played_sounds().is_empty());
 
@@ -437,13 +437,13 @@ fn each_semantic_channel_triggers_on_transition_and_respects_exclusions() {
 
     world.advance(Duration::from_millis(250));
     let mut s_del_idle = s_del.clone();
-    s_del_idle.state = "idle".into();
+    s_del_idle.state = attn_protocol::SessionState::Idle;
     emit_session(&mut world, s_del_idle);
     assert_played_channels(&mut world, &[Channel::DelegateDone]);
 
     world.advance(Duration::from_millis(250));
     let mut s_adopted_idle = s_adopted.clone();
-    s_adopted_idle.state = "idle".into();
+    s_adopted_idle.state = attn_protocol::SessionState::Idle;
     emit_session(&mut world, s_adopted_idle);
     assert!(
         world.take_played_sounds().is_empty(),
@@ -475,7 +475,7 @@ fn each_semantic_channel_triggers_on_transition_and_respects_exclusions() {
     s_del_err.dispatcher_session_id = Some("s1".into());
     s_del_err.seed_id = Some("s-delerr".into());
     emit_session(&mut world, s_del_err.clone());
-    s_del_err.state = "unknown".into();
+    s_del_err.state = attn_protocol::SessionState::Unknown;
     s_del_err.state_reason = Some("program_error".into());
     emit_session(&mut world, s_del_err.clone());
     assert_played_channels(&mut world, &[Channel::Error]);
@@ -583,7 +583,7 @@ fn focus_gate_skips_unknown_tracks_popped_out_tiles_and_skips_when_locked() {
 
     emit_asks(&mut world, "work", vec![open_ask("a_unknown", "s1")]);
     let mut del_done = s_del.clone();
-    del_done.state = "idle".into();
+    del_done.state = attn_protocol::SessionState::Idle;
     emit_session(&mut world, del_done);
     assert!(
         world.take_played_sounds().is_empty(),
@@ -602,7 +602,7 @@ fn focus_gate_skips_unknown_tracks_popped_out_tiles_and_skips_when_locked() {
     assert!(world.take_played_sounds().is_empty());
     emit_session(&mut world, s_del.clone());
     let mut del_done_2 = s_del.clone();
-    del_done_2.state = "idle".into();
+    del_done_2.state = attn_protocol::SessionState::Idle;
     emit_session(&mut world, del_done_2);
     assert_played_channels(&mut world, &[Channel::DelegateDone]);
 
@@ -624,7 +624,7 @@ fn focus_gate_skips_unknown_tracks_popped_out_tiles_and_skips_when_locked() {
     );
     emit_session(&mut world, s_del.clone());
     let mut del_done_3 = s_del.clone();
-    del_done_3.state = "idle".into();
+    del_done_3.state = attn_protocol::SessionState::Idle;
     emit_session(&mut world, del_done_3);
     assert_played_channels(&mut world, &[Channel::DelegateDone]);
 
@@ -632,7 +632,7 @@ fn focus_gate_skips_unknown_tracks_popped_out_tiles_and_skips_when_locked() {
     world.focus_tile_window(&tile_key, false);
     emit_session(&mut world, s_del.clone());
     let mut del_done_4 = s_del.clone();
-    del_done_4.state = "idle".into();
+    del_done_4.state = attn_protocol::SessionState::Idle;
     emit_session(&mut world, del_done_4);
     assert!(world.take_played_sounds().is_empty());
     emit_asks(
@@ -745,7 +745,7 @@ fn coalescing_picks_highest_priority_and_enforces_250ms_quiet_window_without_tim
     s5_del.seed_id = Some("s-del".into());
     emit_session(&mut world, s5_del.clone());
     let mut s5_done = s5_del;
-    s5_done.state = "idle".into();
+    s5_done.state = attn_protocol::SessionState::Idle;
     emit_sessions(
         &mut world,
         vec![

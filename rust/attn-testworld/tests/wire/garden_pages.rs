@@ -120,7 +120,7 @@ fn the_garden_is_read_whole_past_one_page_of_seeds_and_notes() {
             label: id.into(),
             directory: w.path(id).to_str().unwrap().into(),
             agent: "claude".into(),
-            state: "launching".into(),
+            state: attn_protocol::SessionState::Launching,
             ..Session::default()
         });
     }
@@ -380,7 +380,7 @@ fn garden_search_filters_by_bed_plot_and_tender_ids_or_none() {
             label: id.into(),
             agent: CLAUDE.into(),
             directory: w.path(id).to_string_lossy().into_owned().into(),
-            state: "idle".into(),
+            state: attn_protocol::SessionState::Idle,
             ..Session::default()
         });
     }

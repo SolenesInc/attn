@@ -1,8 +1,6 @@
 use std::sync::Arc;
 
-use attn_harness::harness::Kind;
-use attn_harness::sessionstate::STATE_RECOVERABLE;
-use attn_protocol::Session;
+use attn_protocol::{Session, SessionKind, SessionState};
 use attn_rt::pausepoint;
 use attn_session_monitor::session_lifecycle::SessionPhase::*;
 use attn_session_monitor::session_lifecycle::*;
@@ -42,7 +40,7 @@ impl Daemon {
     async fn stored_phase(&self, session: &Session, launching: bool) -> SessionPhase {
         if launching {
             Launching
-        } else if session.state == "recoverable" {
+        } else if session.state == SessionState::Recoverable {
             Recoverable
         } else if self.hidden(&session.id).await {
             Hidden
@@ -138,7 +136,7 @@ impl Daemon {
             self.logf(&format!("session lifecycle: mark recoverable {id}: {err}"));
         }
         if let Some(monitor) = self.session_monitor(id) {
-            let lost = Change::new(STATE_RECOVERABLE, Cause::RuntimeLost);
+            let lost = Change::new(SessionState::Recoverable, Cause::RuntimeLost);
             monitor.apply_state(lost).await;
             monitor.record_process_exit().await;
         }
@@ -222,7 +220,7 @@ impl Daemon {
             .across_profiles("check closed session kind before reopening")
             .session_ledger_entry(id)
             .await;
-        if entry.is_some_and(|entry| entry.kind == Kind::Chat.as_str())
+        if entry.is_some_and(|entry| entry.kind == SessionKind::Chat)
             && let Some(released) = self.sessions.lifecycles().release_under_way(id)
         {
             pausepoint::at(pausepoints::SESSION_RELEASE_AWAITED).await;

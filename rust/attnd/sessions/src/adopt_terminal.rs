@@ -4,8 +4,7 @@ use std::sync::Arc;
 
 use attn_foundation::protocol::AGENT_SHELL;
 use attn_harness::Error;
-use attn_protocol::Session;
-use attn_protocol::go_values::STATE_LAUNCHING;
+use attn_protocol::{Session, SessionState};
 use attn_rt::golang::rfc3339_nano;
 use attn_session_monitor::Evidence;
 
@@ -32,7 +31,7 @@ impl Daemon {
             return Adoption::Unknown;
         }
         let signals = self.signals_of(&agent, attn_harness::harness::Kind::Terminal);
-        let state = recovered_state(&info, &signals).unwrap_or(STATE_LAUNCHING);
+        let state = recovered_state(&info, &signals).unwrap_or(SessionState::Launching);
         let profile = match self.store.most_recently_used_profile().await {
             Ok(profile) => profile,
             Err(err) => {
@@ -46,7 +45,7 @@ impl Daemon {
             agent,
             directory: directory.into(),
             profile_id: profile.id,
-            state: state.into(),
+            state,
             state_since: now.clone(),
             state_updated_at: now.clone(),
             last_seen: now,

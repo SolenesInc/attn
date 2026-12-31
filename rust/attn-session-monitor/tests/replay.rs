@@ -344,7 +344,10 @@ impl Replayer {
             "ResetInput" => m.reset_input().await,
             "FenceInput" => m.fence_input().await,
             "ReopenInput" => m.reopen_input(),
-            "RecordBracket" => m.record_bracket(&text(a(0))).await,
+            "RecordBracket" => {
+                m.record_bracket(&attn_protocol::SessionState::from_wire(text(a(0))))
+                    .await
+            }
             "ReportStep" => drop(m.report_step(now(0)).await),
             "SettleConversation" => {
                 let bound = self.named(a(1)).unwrap();
@@ -604,7 +607,7 @@ impl Replayer {
             core: attn_session_monitor::RuntimeCore {
                 branch: self.branch(&value["Branch"]),
                 harness_title: self.text(&value["HarnessTitle"]),
-                state: text(&value["State"]),
+                state: attn_protocol::SessionState::from_wire(text(&value["State"])),
                 state_since: self.at(&value["StateSince"]),
                 state_updated: self.at(&value["StateUpdated"]),
                 last_model_request_at: self.at(&value["LastModelRequestAt"]),
@@ -636,7 +639,7 @@ impl Replayer {
                 SavedConversation {
                     conversation: self.conversation_of(&saved["Conversation"]),
                     progress: stated(&saved["Progress"], |progress| ConversationProgress {
-                        state: text(&progress["State"]),
+                        state: attn_protocol::SessionState::from_wire(text(&progress["State"])),
                         since: self.at(&progress["Since"]),
                         updated: self.at(&progress["Updated"]),
                         turn: self.turn(&progress["Turn"]),
@@ -681,7 +684,7 @@ impl Replayer {
                 last_model_request_at: self.at(fact("LastModelRequestAt")),
                 last_seen: self.at(fact("LastSeen")),
                 live: yes(fact("Live")),
-                state: text(&state["State"]),
+                state: attn_protocol::SessionState::from_wire(text(&state["State"])),
                 state_since: self.at(&state["Since"]),
                 state_updated: self.at(&state["Updated"]),
                 turn: self.turn(fact("Turn")),
@@ -846,7 +849,10 @@ impl Replayer {
                 detail: self.text(&value["Origin"]["Detail"]),
                 observed_at: self.at(&value["Origin"]["ObservedAt"]),
             },
-            ..Change::new(text(&value["State"]), cause)
+            ..Change::new(
+                attn_protocol::SessionState::from_wire(text(&value["State"])),
+                cause,
+            )
         }
     }
 

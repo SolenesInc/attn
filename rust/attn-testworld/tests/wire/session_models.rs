@@ -5,7 +5,6 @@
 
 use std::fs;
 
-use attn_protocol::go_values::STATE_IDLE;
 use attn_protocol::{
     AutomationDefinitionSummary, AutomationRunSummary, Bot, ChatModelMessage, ChatResultMessage,
     CrewApplyResult, CrewHandoffResult, CrewStartResult, DelegateResult, DocumentRefineMessage,
@@ -40,9 +39,10 @@ impl Start<'_> {
     fn chat(&self, harness: &str) -> String {
         let folder = self.w.path("shop");
         let chat = self.w.spawn(self.app, harness, &folder, |m| {
-            m.kind = Some("chat".into());
+            m.kind = Some(attn_protocol::SessionKind::Chat);
         });
-        self.app.await_session(&chat, |s| s.state == STATE_IDLE);
+        self.app
+            .await_session(&chat, |s| s.state == attn_protocol::SessionState::Idle);
         chat
     }
 
@@ -89,7 +89,9 @@ impl Start<'_> {
 
     fn bot(&self) -> String {
         let made: Bot = self.cli.run("bot new", json!({"name": "Ledger"}));
-        (self.app).await_session(&made.session_id, |s| s.state == STATE_IDLE);
+        (self.app).await_session(&made.session_id, |s| {
+            s.state == attn_protocol::SessionState::Idle
+        });
         made.session_id
     }
 
@@ -170,7 +172,7 @@ fn every_way_to_start_a_session_runs_the_exact_model_that_the_session_shows() {
     app.type_line(&kept, "price the cart");
     run.prompted();
     run.reply("Priced. <!-- attn:state=idle -->");
-    app.await_session(&kept, |s| s.state == STATE_IDLE);
+    app.await_session(&kept, |s| s.state == attn_protocol::SessionState::Idle);
     let member = start.crew();
     assert_eq!(
         start.models(&Shown::Terminal(member.clone())),
@@ -234,7 +236,7 @@ fn a_model_that_the_harness_does_not_list_is_refused_with_those_it_lists() {
     app.set("chat_agents_enabled", "true");
     let refused = |kind: &str, model: &str| {
         let told = w.try_spawn(&app, CLAUDE, &w.path("shop"), |m| {
-            m.kind = Some(kind.into());
+            m.kind = Some(attn_protocol::SessionKind::from_wire(kind));
             m.model = Some(model.into());
         });
         assert!(!told.success, "a {kind} started on {model}");
@@ -293,7 +295,7 @@ fn a_routine_runs_on_the_model_of_its_bot_after_the_harness_stops_listing_it() {
         app.pick_for_chat(&bot, CLAUDE, model);
         w.claude_lists(&[DEFAULT]);
         let told = w.try_spawn(&app, CLAUDE, &w.path("shop"), |m| {
-            m.kind = Some("chat".into());
+            m.kind = Some(attn_protocol::SessionKind::Chat);
             m.model = Some("opus".into());
         });
         assert!(!told.success, "a chat started on opus");
@@ -307,7 +309,7 @@ fn a_routine_runs_on_the_model_of_its_bot_after_the_harness_stops_listing_it() {
     let routine = start.routine();
     assert_eq!(runs_on(&routine).as_deref(), Some(OTHER), "the first run");
 
-    app.await_session(&routine, |s| s.state == STATE_IDLE);
+    app.await_session(&routine, |s| s.state == attn_protocol::SessionState::Idle);
     put_bot_on_a_model_that_goes("claude-haiku-fake");
     let args = json!({"bot": "Ledger", "routine": "1", "prompt": "Count the coins."});
     let _: Value = cli.run("routine set", args);

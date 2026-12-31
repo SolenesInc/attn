@@ -137,11 +137,11 @@ fn in_queue_flow_home_leads_with_the_owed_turns_oldest_first_and_keeps_them_out_
     let world = home(
         vec![
             Session {
-                state: "waiting_input".into(),
+                state: attn_protocol::SessionState::WaitingInput,
                 ..turn("newer", 10)
             },
             Session {
-                state: "pending_approval".into(),
+                state: attn_protocol::SessionState::PendingApproval,
                 ..turn("older", 60)
             },
             agent("settled-but-waiting", "waiting_input"),
@@ -186,11 +186,11 @@ fn snoozed_agents_sit_in_a_collapsed_group_listing_each_wake_time_soonest_first_
     let mut world = home(
         vec![
             Session {
-                state: "idle".into(),
+                state: attn_protocol::SessionState::Idle,
                 ..snoozed("back-later", 24 * 60 + 45)
             },
             Session {
-                state: "working".into(),
+                state: attn_protocol::SessionState::Working,
                 ..snoozed("back-sooner", 24 * 60)
             },
             agent("running", "working"),

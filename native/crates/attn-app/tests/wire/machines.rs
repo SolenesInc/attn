@@ -225,7 +225,7 @@ fn start_at_home(
                 id: "s-b".into(),
                 label: "Agent b".into(),
                 agent: "claude".into(),
-                state: "working".into(),
+                state: attn_protocol::SessionState::Working,
                 directory: "/work/b".into(),
                 profile_id: "work".into(),
                 dispatcher_session_id: Some("s-a".into()),

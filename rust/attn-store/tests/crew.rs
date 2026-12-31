@@ -69,7 +69,10 @@ async fn the_session_of_a_bot_chat_is_handed_back_as_it_was_saved() {
     let id = chat.id.clone();
     let added = world.store.add_bot_chat(&id, bot, chat, Vec::new()).await;
     let added = added.unwrap();
-    assert_eq!((&added.agent[..], &added.kind[..]), ("claude", "terminal"));
+    assert_eq!(
+        (&added.agent[..], added.kind.as_str()),
+        ("claude", "terminal")
+    );
 }
 
 #[tokio::test]

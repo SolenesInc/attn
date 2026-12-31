@@ -634,7 +634,7 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
         ..session("r", "idle")
     };
     let mut bot_chat = session("c", "idle");
-    bot_chat.kind = "chat".into();
+    bot_chat.kind = attn_protocol::SessionKind::Chat;
     bot_chat.bot = Some("ledger".into());
     let mut state = queue(one_desktop(vec![
         bot_chat,

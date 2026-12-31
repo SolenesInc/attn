@@ -6,16 +6,15 @@ use std::time::SystemTime;
 use attn_harness::attention::{Checkpoint, DECIDER_NONE, Facts, Failure, Kind, LogEntry, LogKind};
 use attn_harness::sessionstate::Reason;
 use attn_harness::{Named, attention};
-use attn_protocol::SessionID;
-use attn_protocol::go_values::{STATE_IDLE, STATE_WAITING_INPUT};
+use attn_protocol::{SessionID, SessionState};
 use attn_session_monitor::{View, runs_in};
 
 use attnd_base::monitor::attention::ledger::{session_attention, stamp};
 use attnd_macros::methods;
 use attnd_state::monitor::attention::ledger::{EntryId, FinishedAgent, Judged, Kept, Wait};
 
-pub(super) fn rests(state: &str) -> bool {
-    state == STATE_IDLE || state == STATE_WAITING_INPUT
+pub(super) fn rests(state: &SessionState) -> bool {
+    matches!(state, SessionState::Idle | SessionState::WaitingInput)
 }
 
 fn parked(view: &View) -> bool {

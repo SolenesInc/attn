@@ -129,7 +129,7 @@ pub(crate) fn refuse_unless_recoverable(state: &mut State, session: &str, tx: &m
         .facts
         .sessions
         .iter()
-        .any(|s| s.id == session && s.state == "recoverable");
+        .any(|s| s.id == session && s.state == attn_protocol::SessionState::Recoverable);
     let Some(why) = unreachable(state, session).filter(|_| !recoverable) else {
         return false;
     };

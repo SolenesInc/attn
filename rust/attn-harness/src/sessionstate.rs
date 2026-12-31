@@ -2,16 +2,11 @@
 
 use std::time::{Duration, SystemTime};
 
-use attn_protocol::go_values::{
-    STATE_IDLE, STATE_PENDING_APPROVAL, STATE_UNKNOWN, STATE_WAITING_INPUT, STATE_WORKING,
-};
+use attn_protocol::SessionState;
 
 use crate::harness::Signals;
 use crate::names::names;
 use crate::runtime::{StandingVerdict, VerdictClaim};
-
-/// A session that attn can bring back, which the protocol names and Go's daemon alone sets.
-pub const STATE_RECOVERABLE: &str = "recoverable";
 
 names! {
     pub enum Source {
@@ -169,12 +164,12 @@ names! {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Resolution {
     /// None is Go's Hold: the session keeps the state it has.
-    pub state: Option<&'static str>,
+    pub state: Option<SessionState>,
     pub reason: Reason,
     pub detail: String,
 }
 
-fn answer(state: &'static str, reason: Reason) -> Resolution {
+fn answer(state: SessionState, reason: Reason) -> Resolution {
     Resolution {
         state: Some(state),
         reason,
@@ -182,7 +177,7 @@ fn answer(state: &'static str, reason: Reason) -> Resolution {
     }
 }
 
-fn answer_from(state: &'static str, reason: Reason, observed: &Observation) -> Resolution {
+fn answer_from(state: SessionState, reason: Reason, observed: &Observation) -> Resolution {
     Resolution {
         detail: observed.detail.clone(),
         ..answer(state, reason)
@@ -245,7 +240,7 @@ pub fn parked(
 }
 
 pub fn dwell_for(
-    state: &str,
+    state: &SessionState,
     terminal: &TerminalEvidence,
     conversation: &ConversationEvidence,
     policy: &Policy,
@@ -254,7 +249,10 @@ pub fn dwell_for(
         terminal,
         conversation,
     };
-    if state == STATE_PENDING_APPROVAL && terminal.reviewer_in_loop && !evidence.waits_on_user() {
+    if *state == SessionState::PendingApproval
+        && terminal.reviewer_in_loop
+        && !evidence.waits_on_user()
+    {
         return policy.reviewer_dwell;
     }
     Duration::ZERO
@@ -305,11 +303,11 @@ pub fn tells_of_background_work(status: &Observation, conversation: &Conversatio
 
 fn program_status_edge(status: &Observation) -> Option<Resolution> {
     let (state, reason) = match status.claim {
-        Claim::Busy => (STATE_WORKING, Reason::ProgramWorking),
+        Claim::Busy => (SessionState::Working, Reason::ProgramWorking),
         Claim::ApprovalPending | Claim::NeedsInput => {
-            (STATE_PENDING_APPROVAL, Reason::ProgramBlocked)
+            (SessionState::PendingApproval, Reason::ProgramBlocked)
         }
-        Claim::StopFailed => (STATE_WAITING_INPUT, Reason::ProgramError),
+        Claim::StopFailed => (SessionState::WaitingInput, Reason::ProgramError),
         _ => return None,
     };
     Some(answer_from(state, reason, status))
@@ -324,7 +322,7 @@ impl<'a> Evidence<'a> {
         if let Some(process) = &terminal.process
             && process.claim == Claim::Exited
         {
-            return answer_from(STATE_IDLE, Reason::ProcessExited, process);
+            return answer_from(SessionState::Idle, Reason::ProcessExited, process);
         }
 
         if let Some(status) = &terminal.program_status {
@@ -347,15 +345,15 @@ impl<'a> Evidence<'a> {
             && event.claim == Claim::TurnAborted
             && !self.superseded_by_busy(event)
         {
-            return answer_from(STATE_IDLE, Reason::TurnAborted, event);
+            return answer_from(SessionState::Idle, Reason::TurnAborted, event);
         }
 
         let stuck = self.stopped_moving(policy, now);
         if conversation.compacting {
             if stuck {
-                return answer(STATE_UNKNOWN, Reason::Stuck);
+                return answer(SessionState::Unknown, Reason::Stuck);
             }
-            return answer(STATE_WORKING, Reason::Compacting);
+            return answer(SessionState::Working, Reason::Compacting);
         }
 
         let background_ended = conversation.background_ended_at;
@@ -399,7 +397,7 @@ impl<'a> Evidence<'a> {
             if conversation.initial_prompt_owed {
                 return hold(Reason::PromptOwed);
             }
-            return answer(STATE_IDLE, Reason::AtPrompt);
+            return answer(SessionState::Idle, Reason::AtPrompt);
         }
 
         if let Some(verdict) = self.classifier_verdict() {
@@ -407,10 +405,10 @@ impl<'a> Evidence<'a> {
         }
 
         if conversation.turn_ever_opened && stuck {
-            return answer(STATE_UNKNOWN, Reason::Stuck);
+            return answer(SessionState::Unknown, Reason::Stuck);
         }
 
-        answer(STATE_UNKNOWN, Reason::NoEvidence)
+        answer(SessionState::Unknown, Reason::NoEvidence)
     }
 
     fn background_work(self, policy: &Policy, now: SystemTime, stuck: bool) -> Resolution {
@@ -419,27 +417,27 @@ impl<'a> Evidence<'a> {
         }
         if self.parked_at().is_some() {
             if self.parked_window_open(policy, now) {
-                return answer(STATE_WORKING, Reason::BackgroundParked);
+                return answer(SessionState::Working, Reason::BackgroundParked);
             }
             if self.prompt_idle_confirmed() || self.shows_background_work() {
                 return self.settled(Reason::ParkedExpired, policy, now);
             }
         }
         if classifier_verdict_pending(self.conversation, policy, now) {
-            return answer(STATE_WORKING, Reason::BackgroundWork);
+            return answer(SessionState::Working, Reason::BackgroundWork);
         }
         if self.prompt_idle_confirmed() {
             return self.settled(Reason::PromptIdle, policy, now);
         }
         if stuck {
-            return answer(STATE_UNKNOWN, Reason::Stuck);
+            return answer(SessionState::Unknown, Reason::Stuck);
         }
-        answer(STATE_WORKING, Reason::BackgroundWork)
+        answer(SessionState::Working, Reason::BackgroundWork)
     }
 
     fn open_bracket(self, policy: &Policy, now: SystemTime, stuck: bool) -> Resolution {
         if stuck {
-            return answer(STATE_UNKNOWN, Reason::Stuck);
+            return answer(SessionState::Unknown, Reason::Stuck);
         }
         if !self.silent_for(policy.stale_after, now) {
             return self.running();
@@ -480,11 +478,11 @@ impl<'a> Evidence<'a> {
 
     fn running(self) -> Resolution {
         if self.conversation.turn_open || self.conversation.tool_open {
-            return answer(STATE_WORKING, Reason::BracketOpen);
+            return answer(SessionState::Working, Reason::BracketOpen);
         }
         match self.live_signal() {
-            Some(signal) => answer_from(STATE_WORKING, Reason::HeartbeatBusy, signal),
-            None => answer(STATE_WORKING, Reason::HeartbeatBusy),
+            Some(signal) => answer_from(SessionState::Working, Reason::HeartbeatBusy, signal),
+            None => answer(SessionState::Working, Reason::HeartbeatBusy),
         }
     }
 
@@ -500,7 +498,7 @@ impl<'a> Evidence<'a> {
         if classifier_verdict_pending(self.conversation, policy, now) {
             return hold(Reason::AwaitingVerdict);
         }
-        answer(STATE_IDLE, fallback)
+        answer(SessionState::Idle, fallback)
     }
 
     fn harness_edge(self, policy: &Policy) -> Option<Resolution> {
@@ -512,10 +510,12 @@ impl<'a> Evidence<'a> {
             Claim::ApprovalPending if self.reviewed_approvals_show_on_the_terminal(policy) => {
                 return None;
             }
-            Claim::ApprovalPending => (STATE_PENDING_APPROVAL, Reason::ApprovalOpen),
-            Claim::NeedsInput => (STATE_WAITING_INPUT, Reason::QuestionOpen),
-            Claim::FolderTrust => return Some(answer(STATE_WAITING_INPUT, Reason::FolderTrust)),
-            Claim::StopFailed => (STATE_WAITING_INPUT, Reason::StopFailed),
+            Claim::ApprovalPending => (SessionState::PendingApproval, Reason::ApprovalOpen),
+            Claim::NeedsInput => (SessionState::WaitingInput, Reason::QuestionOpen),
+            Claim::FolderTrust => {
+                return Some(answer(SessionState::WaitingInput, Reason::FolderTrust));
+            }
+            Claim::StopFailed => (SessionState::WaitingInput, Reason::StopFailed),
             _ => return None,
         };
         Some(answer_from(state, reason, event))
@@ -549,8 +549,8 @@ impl<'a> Evidence<'a> {
             return None;
         }
         let state = match verdict.claim {
-            VerdictClaim::Waiting => STATE_WAITING_INPUT,
-            VerdictClaim::Idle => STATE_IDLE,
+            VerdictClaim::Waiting => SessionState::WaitingInput,
+            VerdictClaim::Idle => SessionState::Idle,
             VerdictClaim::Parked => return None,
         };
         Some(answer(state, Reason::ClassifierVerdict))

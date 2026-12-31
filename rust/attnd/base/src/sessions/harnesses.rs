@@ -60,7 +60,7 @@ impl Harnesses {
 impl Daemon {
     pub async fn kind_of(&self, session: &str) -> Kind {
         let kind = self.store.session_kind(session).await;
-        kind.and_then(|kind| Kind::read(&kind))
+        kind.and_then(|kind| Kind::from_wire(&kind))
             .unwrap_or(Kind::Terminal)
     }
 }

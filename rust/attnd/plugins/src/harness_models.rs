@@ -298,7 +298,7 @@ impl Daemon {
         _: CancelCtx,
         m: HarnessModelsReportMessage,
     ) -> Result<Nothing, PartError> {
-        self.tell_models_changed(&m.harness, &m.kind).await;
+        self.tell_models_changed(&m.harness, m.kind.as_str()).await;
         Ok(Nothing {})
     }
 
@@ -306,14 +306,14 @@ impl Daemon {
         if self.is_outpost() {
             let report = HarnessModelsReportMessage {
                 harness: harness.into(),
-                kind: kind.into(),
+                kind: attn_protocol::SessionKind::from_wire(kind),
                 ..HarnessModelsReportMessage::new()
             };
             self.enqueue_home_report(report, None);
         }
         let message = HarnessModelsChangedMessage {
             harness: harness.into(),
-            kind: kind.into(),
+            kind: attn_protocol::SessionKind::from_wire(kind),
             ..HarnessModelsChangedMessage::new()
         };
         let key = format!("{}:{harness}:{kind}", message.event);
@@ -430,7 +430,7 @@ impl Daemon {
         }
         let scope = ModelScope {
             harness: m.harness.trim().into(),
-            kind: m.kind,
+            kind: m.kind.as_str().to_owned(),
             profile: match m.machine_models {
                 Some(true) => String::new(),
                 _ => from.client.selected_profile(),

@@ -1,17 +1,17 @@
 use std::time::Duration;
 
 use attn_protocol::Session;
-use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
+use attn_protocol::go_values::STATE_IDLE;
 use attn_testworld::{App, World, queried_session};
 use serde_json::{Value, json};
 
 fn rests_at_a_limit(session: &Session) -> bool {
-    session.state == STATE_IDLE
+    session.state == attn_protocol::SessionState::Idle
         && session.failure == Some(attn_protocol::ChatFailureKind::RateLimited)
 }
 
 fn rests_well(session: &Session) -> bool {
-    session.state == STATE_IDLE && session.failure.is_none()
+    session.state == attn_protocol::SessionState::Idle && session.failure.is_none()
 }
 
 fn an_answered_chat() -> (World, App, String, Session) {
@@ -19,7 +19,9 @@ fn an_answered_chat() -> (World, App, String, Session) {
     let app = w.app();
     let chat = w.attnx_chat(&app);
     app.say_to_chat(&chat, "first");
-    let working = app.await_session(&chat, |session| session.state == STATE_WORKING);
+    let working = app.await_session(&chat, |session| {
+        session.state == attn_protocol::SessionState::Working
+    });
     let answered = app.await_state_after(&working, rests_well);
     (w, app, chat, answered)
 }
@@ -59,8 +61,12 @@ fn a_chat_that_was_compacted_after_it_failed_still_goes_on_with_retry() {
     app.say_to_chat(&chat, "noCredit");
     let failed = app.await_state_after(&answered, |session| session.failure.is_some());
     app.say_to_chat(&chat, "/compact");
-    let compacting = app.await_state_after(&failed, |session| session.state == STATE_WORKING);
-    let compacted = app.await_state_after(&compacting, |session| session.state == STATE_IDLE);
+    let compacting = app.await_state_after(&failed, |session| {
+        session.state == attn_protocol::SessionState::Working
+    });
+    let compacted = app.await_state_after(&compacting, |session| {
+        session.state == attn_protocol::SessionState::Idle
+    });
     assert_eq!(
         compacted.failure,
         Some(attn_protocol::ChatFailureKind::NoCredit)
@@ -85,7 +91,9 @@ fn a_dismissed_failure_stays_closed_after_a_restart_and_the_next_message_goes_on
     assert!(rests_well(&shown), "after a restart: {shown:?}");
 
     app.say_to_chat(&chat, "again");
-    let working = app.await_session(&chat, |session| session.state == STATE_WORKING);
+    let working = app.await_session(&chat, |session| {
+        session.state == attn_protocol::SessionState::Working
+    });
     app.await_state_after(&working, rests_well);
 }
 
@@ -95,7 +103,9 @@ fn a_phone_sees_a_failed_chat_dismisses_it_and_reads_structured_send_refusals() 
     let app = w.app();
     let chat = w.attnx_chat(&app);
     app.say_to_chat(&chat, "first");
-    let working = app.await_session(&chat, |session| session.state == STATE_WORKING);
+    let working = app.await_session(&chat, |session| {
+        session.state == attn_protocol::SessionState::Working
+    });
     let answered = app.await_state_after(&working, rests_well);
 
     let phone = w.phone(&app);

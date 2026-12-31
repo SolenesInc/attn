@@ -53,7 +53,7 @@ impl Daemon {
             let tools = self
                 .carries_agent_tools(
                     &from.agent,
-                    Kind::read(&from.kind).unwrap_or(Kind::Terminal),
+                    Kind::from_wire(&from.kind).unwrap_or(Kind::Terminal),
                 )
                 .await;
             succession.agent_tools = Some(tools);

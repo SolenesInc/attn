@@ -52,7 +52,7 @@ fn session(id: &str) -> Session {
         id: id.into(),
         label: id.into(),
         agent: "claude".into(),
-        state: "idle".into(),
+        state: attn_protocol::SessionState::Idle,
         profile_id: "work".into(),
         ..Session::default()
     }
@@ -556,7 +556,7 @@ fn crew_and_queue() -> InitialStateMessage {
     let turn = |id: &str, minutes: i64| Session {
         turn_owed: Some(true),
         turn_opened_at: Some(ago(minutes)),
-        state: "waiting_input".into(),
+        state: attn_protocol::SessionState::WaitingInput,
         ..session(id)
     };
     let run = Session {
@@ -618,7 +618,7 @@ fn crew_and_queue() -> InitialStateMessage {
 
 fn settled_working(id: &str) -> Session {
     Session {
-        state: "working".into(),
+        state: attn_protocol::SessionState::Working,
         ..session(id)
     }
 }

@@ -1,24 +1,22 @@
 use std::time::SystemTime;
 
-use attn_protocol::go_values::{
-    STATE_IDLE, STATE_PENDING_APPROVAL, STATE_UNKNOWN, STATE_WAITING_INPUT,
-};
+use attn_protocol::SessionState;
 
 use crate::Named;
 use crate::sessionstate::Reason;
 
-pub fn opens_turn(state: &str) -> bool {
-    let open = [
-        STATE_WAITING_INPUT,
-        STATE_PENDING_APPROVAL,
-        STATE_UNKNOWN,
-        STATE_IDLE,
-    ];
-    open.contains(&state)
+pub fn opens_turn(state: &SessionState) -> bool {
+    matches!(
+        state,
+        SessionState::WaitingInput
+            | SessionState::PendingApproval
+            | SessionState::Unknown
+            | SessionState::Idle
+    )
 }
 
-pub fn opens_turn_after_notification(state: &str) -> bool {
-    state == STATE_PENDING_APPROVAL || state == STATE_UNKNOWN
+pub fn opens_turn_after_notification(state: &SessionState) -> bool {
+    matches!(state, SessionState::PendingApproval | SessionState::Unknown)
 }
 
 pub fn run_failed(reason: &str) -> bool {
@@ -42,10 +40,10 @@ pub fn capture_reply_owed(
     opened > settled && capture_at == opened
 }
 
-pub fn breaks_snooze(state: &str, reason: &str) -> bool {
+pub fn breaks_snooze(state: &SessionState, reason: &str) -> bool {
     match state {
-        STATE_UNKNOWN => true,
-        STATE_IDLE => reason == Reason::ProcessExited.as_str(),
+        SessionState::Unknown => true,
+        SessionState::Idle => reason == Reason::ProcessExited.as_str(),
         _ => false,
     }
 }

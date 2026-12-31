@@ -46,7 +46,7 @@ impl Daemon {
             name: name.into(),
             profile_id: profile.into(),
             agent: agent.into(),
-            kind: kind.into(),
+            kind: attn_protocol::SessionKind::from_wire(kind),
             ..Member::default()
         };
         self.validate_crew_launch_selection(&member, false).await?;

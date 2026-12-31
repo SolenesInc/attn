@@ -210,7 +210,7 @@ fn a_chat_that_goes_on_reads_the_changed_instructions_with_its_next_message() {
     app.say_to_chat(&chat, "Hello");
     assert!(w.await_chat_turn("Hello").instructions.contains(RULE));
     app.await_session(&chat, |session| {
-        session.state == attn_protocol::go_values::STATE_IDLE
+        session.state == attn_protocol::SessionState::Idle
     });
 
     write(&file_of(&app), "Merge at any hour.");
@@ -240,7 +240,7 @@ fn an_agent_on_an_outpost_reads_the_instructions_that_the_home_keeps() {
     app.set("chat_agents_enabled", "true");
     let chat = home.try_spawn(&app, CODEX, &outpost.path("shop"), |spawn| {
         spawn.host = Some(paired.id.clone());
-        spawn.kind = Some("chat".into());
+        spawn.kind = Some(attn_protocol::SessionKind::Chat);
     });
     assert!(chat.success, "{:?}", chat.error);
     let instructions = outpost.next_chat_instructions();

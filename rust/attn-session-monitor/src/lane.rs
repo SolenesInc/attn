@@ -7,7 +7,6 @@ use std::time::{Duration, SystemTime};
 use attn_harness::chatlog::Failure;
 use attn_harness::harness::{GoOnFrom, Input, Outcome, STOP_HOLD, TurnStarts, TurnUse, Voice};
 use attn_harness::sessionstate::Reason;
-use attn_protocol::go_values::{STATE_PENDING_APPROVAL, STATE_WORKING};
 use attn_protocol::{
     ChatFrom, InboxRingRecord, PeerTurn, SessionPlacePicture, SessionState, SupervisorNotice,
 };
@@ -579,7 +578,7 @@ impl Monitor {
     async fn notification_placed(self: &Arc<Self>, capture: bool) {
         let view = {
             let mut locked = self.lock();
-            let working = locked.state.state == STATE_WORKING;
+            let working = locked.state.state == SessionState::Working;
             if !working && !capture {
                 return;
             }
@@ -823,7 +822,7 @@ impl Locked<'_> {
     pub(crate) fn fresh_lane(&mut self) -> Lane {
         self.lanes += 1;
         let phase = self.state.state.clone();
-        let working = phase == STATE_WORKING;
+        let working = phase == SessionState::Working;
         Lane {
             id: self.lanes,
             run: working.then(|| RunState::new(1, self.wall())),
@@ -917,7 +916,7 @@ impl Locked<'_> {
         }
         let allowed = allowed_for_phase(delivery.placement, &self.state.state, &self.reason);
         let during_question = allowed == Err(InputError::BlockedByApproval)
-            && phase_allows(delivery.placement, STATE_WORKING);
+            && phase_allows(delivery.placement, &SessionState::Working);
         if let Err(err) = allowed
             && !during_question
         {
@@ -1091,11 +1090,11 @@ impl Locked<'_> {
         let infers_starts = self.policy.signals.turn_starts != TurnStarts::Reported;
         let lane = &mut self.input;
         let previous = std::mem::replace(&mut lane.phase, phase);
-        let was_working = previous == STATE_WORKING;
+        let was_working = previous == SessionState::Working;
         lane.question_in_turn =
-            lane.phase == STATE_PENDING_APPROVAL && (was_working || lane.question_in_turn);
-        if lane.phase == STATE_WORKING {
-            if previous == STATE_PENDING_APPROVAL {
+            lane.phase == SessionState::PendingApproval && (was_working || lane.question_in_turn);
+        if lane.phase == SessionState::Working {
+            if previous == SessionState::PendingApproval {
                 lane.user_submit = false;
             }
             self.ensure_run();
@@ -1148,19 +1147,20 @@ impl Lane {
     }
 }
 
-pub fn prompt_ready(state: &str, reason: &str) -> bool {
-    settled_state(state) || state == STATE_WORKING && reason == Reason::BackgroundParked.to_string()
+pub fn prompt_ready(state: &SessionState, reason: &str) -> bool {
+    settled_state(state)
+        || *state == SessionState::Working && reason == Reason::BackgroundParked.to_string()
 }
 
 pub(crate) fn allowed_for_phase(
     placement: Placement,
-    state: &str,
+    state: &SessionState,
     reason: &str,
 ) -> Result<(), InputError> {
-    if state == STATE_PENDING_APPROVAL {
+    if *state == SessionState::PendingApproval {
         return Err(InputError::BlockedByApproval);
     }
-    let working = state == STATE_WORKING;
+    let working = *state == SessionState::Working;
     let ready = prompt_ready(state, reason);
     match placement {
         Placement::WhenPromptReady if !ready && working => Err(InputError::TargetWorking),
@@ -1174,6 +1174,6 @@ pub(crate) fn allowed_for_phase(
     }
 }
 
-pub fn phase_allows(placement: Placement, state: &str) -> bool {
+pub fn phase_allows(placement: Placement, state: &SessionState) -> bool {
     allowed_for_phase(placement, state, "").is_ok()
 }

@@ -61,7 +61,7 @@ fn start(tile: Value, asks: Vec<attn_protocol::Ask>) -> World {
         ..pane(id, "")
     };
     let assistant = Session {
-        kind: "chat".into(),
+        kind: attn_protocol::SessionKind::Chat,
         ..agent(ASSISTANT, "Assistant")
     };
     let panes = vec![chat("bot", LEDGER), chat("chat", ASSISTANT)];
@@ -338,7 +338,7 @@ fn turns(world: &mut World, id: &str, state: &str) {
         BUILDER => builder(),
         id => agent(id, "Someone else"),
     };
-    session.state = state.into();
+    session.state = attn_protocol::SessionState::from_wire(state);
     world.daemon.emit(SessionStateChangedMessage {
         session,
         ..SessionStateChangedMessage::new()

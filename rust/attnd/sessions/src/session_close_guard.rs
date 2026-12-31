@@ -3,7 +3,8 @@
 use attn_foundation::command::refuse;
 use attn_foundation::protocol::cli_text;
 use attn_garden::crew::Member;
-use attn_protocol::go_values::{REFUSAL_WRONG_STATE, STATE_PENDING_APPROVAL, STATE_WORKING};
+use attn_protocol::SessionState;
+use attn_protocol::go_values::REFUSAL_WRONG_STATE;
 use attn_rt::receive::PartError;
 
 use crate::prelude::*;
@@ -76,7 +77,10 @@ impl Daemon {
     pub async fn chat_works(&self, session: &str) -> bool {
         let view = self.session_runtime_view(session).await;
         view.is_some_and(|view| {
-            [STATE_WORKING, STATE_PENDING_APPROVAL].contains(&&*view.record.core.state)
+            matches!(
+                view.record.core.state,
+                SessionState::Working | SessionState::PendingApproval
+            )
         })
     }
 }

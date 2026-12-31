@@ -143,7 +143,7 @@ fn daemon(narrowest: Option<&str>, desktops: Vec<Desktop>, waiting: &[&str]) -> 
             let id = p.pane_id.as_str();
             if waiting.contains(&id) {
                 Session {
-                    state: "waiting_input".into(),
+                    state: attn_protocol::SessionState::WaitingInput,
                     turn_owed: Some(true),
                     turn_opened_at: Some(ago(5)),
                     ..session(id)

@@ -38,9 +38,9 @@ fn worker(id: &str, title: &str, state: &str, says: &str, started: &str) -> Work
         id: agent.clone(),
         label: title.into(),
         agent: "claude".into(),
-        kind: "terminal".into(),
+        kind: attn_protocol::SessionKind::Terminal,
         profile_id: "work".into(),
-        state: state.into(),
+        state: attn_protocol::SessionState::from_wire(state),
         seed_id: Some(format!("s-{id}")),
         worker_of: Some("iris".into()),
         hidden: Some(true),
@@ -251,7 +251,7 @@ impl Iris {
         let place = (workers.iter()).position(|other| other.seed.id == worker.seed.id);
         let before = place.and_then(|place| workers.swap_remove(place).session);
         let ended = before.map(|session| Session {
-            state: "idle".into(),
+            state: attn_protocol::SessionState::Idle,
             ..session
         });
         if let Some(session) = worker.session.clone().or(ended) {
@@ -334,14 +334,14 @@ fn at_work(mut worker: Worker) -> Worker {
         id: worker.seed.last_execution_id.clone().unwrap(),
         label: worker.seed.title.clone(),
         agent: "claude".into(),
-        kind: "terminal".into(),
+        kind: attn_protocol::SessionKind::Terminal,
         profile_id: "work".into(),
         worker_of: Some("iris".into()),
         hidden: Some(true),
         ..Session::default()
     });
     worker.session = Some(Session {
-        state: "working".into(),
+        state: attn_protocol::SessionState::Working,
         ..session
     });
     worker.seed.status = "growing".into();
@@ -741,7 +741,7 @@ fn a_finished_worker_from_an_older_page_moves_up_at_once_when_it_works_again_and
     iris.scroll_to_the_end();
     iris.scroll_to_the_top();
     let session = |state: &str| Session {
-        state: state.into(),
+        state: attn_protocol::SessionState::from_wire(state),
         ..at_work(job(250)).session.unwrap()
     };
     let is = |iris: &mut Iris, state: &str| {
@@ -786,7 +786,7 @@ fn a_worker_that_works_while_its_page_is_read_is_done_once_its_agent_stops() {
     assert!(list(&iris)[1].starts_with("Working, Job 250"));
 
     let stopped = Session {
-        state: "idle".into(),
+        state: attn_protocol::SessionState::Idle,
         ..working.unwrap()
     };
     iris.world.daemon.emit(SessionStateChangedMessage {

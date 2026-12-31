@@ -7,16 +7,14 @@ use attn_harness::sessionstate::{
     Claim, ConversationEvidence, Observation, Policy, Reason, Resolution, Source, TerminalEvidence,
     resolve,
 };
-use attn_protocol::go_values::{
-    STATE_IDLE, STATE_PENDING_APPROVAL, STATE_UNKNOWN, STATE_WAITING_INPUT, STATE_WORKING,
-};
+use attn_protocol::SessionState;
 
 struct Case {
     name: &'static str,
     terminal: TerminalEvidence,
     conversation: ConversationEvidence,
     /// None where the session keeps the state it has.
-    state: Option<&'static str>,
+    state: Option<SessionState>,
     reason: Reason,
 }
 
@@ -92,7 +90,7 @@ fn evidence_resolves_as_gos_table_says() {
                 ..TerminalEvidence::default()
             },
             conversation: ConversationEvidence::default(),
-            state: Some(STATE_WORKING),
+            state: Some(SessionState::Working),
             reason: Reason::HeartbeatBusy,
         },
         Case {
@@ -106,7 +104,7 @@ fn evidence_resolves_as_gos_table_says() {
                 turn_open: true,
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_IDLE),
+            state: Some(SessionState::Idle),
             reason: Reason::BracketStale,
         },
         Case {
@@ -121,7 +119,7 @@ fn evidence_resolves_as_gos_table_says() {
                 standing_verdict: verdict(VerdictClaim::Waiting, s(2)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WAITING_INPUT),
+            state: Some(SessionState::WaitingInput),
             reason: Reason::ClassifierVerdict,
         },
         Case {
@@ -135,7 +133,7 @@ fn evidence_resolves_as_gos_table_says() {
                 turn_open: true,
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WORKING),
+            state: Some(SessionState::Working),
             reason: Reason::BracketOpen,
         },
         Case {
@@ -149,7 +147,7 @@ fn evidence_resolves_as_gos_table_says() {
                 prompt_idle_at: ago(s(30)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_IDLE),
+            state: Some(SessionState::Idle),
             reason: Reason::PromptIdle,
         },
         Case {
@@ -164,7 +162,7 @@ fn evidence_resolves_as_gos_table_says() {
                 prompt_idle_at: ago(s(30)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WORKING),
+            state: Some(SessionState::Working),
             reason: Reason::BracketOpen,
         },
         Case {
@@ -179,7 +177,7 @@ fn evidence_resolves_as_gos_table_says() {
                 last_harness_event: seen(Source::HarnessEvent, Claim::ApprovalPending, s(40)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_PENDING_APPROVAL),
+            state: Some(SessionState::PendingApproval),
             reason: Reason::ApprovalOpen,
         },
         Case {
@@ -194,7 +192,7 @@ fn evidence_resolves_as_gos_table_says() {
                 standing_verdict: verdict(VerdictClaim::Waiting, s(25)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WAITING_INPUT),
+            state: Some(SessionState::WaitingInput),
             reason: Reason::ClassifierVerdict,
         },
         Case {
@@ -208,7 +206,7 @@ fn evidence_resolves_as_gos_table_says() {
                 turn_open: true,
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WORKING),
+            state: Some(SessionState::Working),
             reason: Reason::BracketOpen,
         },
         Case {
@@ -222,7 +220,7 @@ fn evidence_resolves_as_gos_table_says() {
                 turn_open: true,
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_IDLE),
+            state: Some(SessionState::Idle),
             reason: Reason::BracketStale,
         },
         Case {
@@ -232,7 +230,7 @@ fn evidence_resolves_as_gos_table_says() {
                 tool_open: true,
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WORKING),
+            state: Some(SessionState::Working),
             reason: Reason::BracketOpen,
         },
         Case {
@@ -246,7 +244,7 @@ fn evidence_resolves_as_gos_table_says() {
                 tool_open: true,
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WORKING),
+            state: Some(SessionState::Working),
             reason: Reason::BracketOpen,
         },
         Case {
@@ -260,7 +258,7 @@ fn evidence_resolves_as_gos_table_says() {
                 turn_ever_opened: true,
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_IDLE),
+            state: Some(SessionState::Idle),
             reason: Reason::HeartbeatSettled,
         },
         Case {
@@ -304,7 +302,7 @@ fn evidence_resolves_as_gos_table_says() {
                 classifying_since: ago(s(31)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_IDLE),
+            state: Some(SessionState::Idle),
             reason: Reason::HeartbeatSettled,
         },
         Case {
@@ -331,7 +329,7 @@ fn evidence_resolves_as_gos_table_says() {
                 ..TerminalEvidence::default()
             },
             conversation: ConversationEvidence::default(),
-            state: Some(STATE_IDLE),
+            state: Some(SessionState::Idle),
             reason: Reason::AtPrompt,
         },
         Case {
@@ -342,7 +340,7 @@ fn evidence_resolves_as_gos_table_says() {
                 ..TerminalEvidence::default()
             },
             conversation: ConversationEvidence::default(),
-            state: Some(STATE_UNKNOWN),
+            state: Some(SessionState::Unknown),
             reason: Reason::NoEvidence,
         },
         Case {
@@ -358,7 +356,7 @@ fn evidence_resolves_as_gos_table_says() {
                 standing_verdict: verdict(VerdictClaim::Idle, s(2)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_IDLE),
+            state: Some(SessionState::Idle),
             reason: Reason::ClassifierVerdict,
         },
         Case {
@@ -372,7 +370,7 @@ fn evidence_resolves_as_gos_table_says() {
                 last_harness_event: seen(Source::HarnessEvent, Claim::ApprovalPending, s(5)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_PENDING_APPROVAL),
+            state: Some(SessionState::PendingApproval),
             reason: Reason::ApprovalOpen,
         },
         Case {
@@ -387,7 +385,7 @@ fn evidence_resolves_as_gos_table_says() {
                 last_harness_event: seen(Source::HarnessEvent, Claim::ApprovalPending, s(1)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_IDLE),
+            state: Some(SessionState::Idle),
             reason: Reason::ProcessExited,
         },
         Case {
@@ -400,7 +398,7 @@ fn evidence_resolves_as_gos_table_says() {
                 last_harness_event: seen(Source::HarnessEvent, Claim::ApprovalPending, s(30)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WORKING),
+            state: Some(SessionState::Working),
             reason: Reason::HeartbeatBusy,
         },
         Case {
@@ -413,7 +411,7 @@ fn evidence_resolves_as_gos_table_says() {
                 last_harness_event: seen(Source::HarnessEvent, Claim::ApprovalPending, s(2)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_PENDING_APPROVAL),
+            state: Some(SessionState::PendingApproval),
             reason: Reason::ApprovalOpen,
         },
         Case {
@@ -426,7 +424,7 @@ fn evidence_resolves_as_gos_table_says() {
                 last_harness_event: seen(Source::HarnessEvent, Claim::ApprovalPending, s(1)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_PENDING_APPROVAL),
+            state: Some(SessionState::PendingApproval),
             reason: Reason::ApprovalOpen,
         },
         Case {
@@ -437,7 +435,7 @@ fn evidence_resolves_as_gos_table_says() {
                 standing_verdict: verdict(VerdictClaim::Idle, s(1)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_IDLE),
+            state: Some(SessionState::Idle),
             reason: Reason::ClassifierVerdict,
         },
         Case {
@@ -451,7 +449,7 @@ fn evidence_resolves_as_gos_table_says() {
                 pending_cron: true,
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_IDLE),
+            state: Some(SessionState::Idle),
             reason: Reason::CronPending,
         },
         Case {
@@ -465,7 +463,7 @@ fn evidence_resolves_as_gos_table_says() {
                 pending_cron: true,
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WORKING),
+            state: Some(SessionState::Working),
             reason: Reason::HeartbeatBusy,
         },
         Case {
@@ -476,7 +474,7 @@ fn evidence_resolves_as_gos_table_says() {
                 standing_verdict: verdict(VerdictClaim::Idle, s(1)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_IDLE),
+            state: Some(SessionState::Idle),
             reason: Reason::ClassifierVerdict,
         },
         Case {
@@ -491,7 +489,7 @@ fn evidence_resolves_as_gos_table_says() {
                 standing_verdict: verdict(VerdictClaim::Parked, mins(2)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WORKING),
+            state: Some(SessionState::Working),
             reason: Reason::BackgroundParked,
         },
         Case {
@@ -508,7 +506,7 @@ fn evidence_resolves_as_gos_table_says() {
                 prompt_idle_at: ago(mins(30)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_IDLE),
+            state: Some(SessionState::Idle),
             reason: Reason::ParkedExpired,
         },
         Case {
@@ -523,7 +521,7 @@ fn evidence_resolves_as_gos_table_says() {
                 standing_verdict: verdict(VerdictClaim::Parked, mins(31)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_UNKNOWN),
+            state: Some(SessionState::Unknown),
             reason: Reason::Stuck,
         },
         Case {
@@ -540,7 +538,7 @@ fn evidence_resolves_as_gos_table_says() {
                 standing_verdict: verdict(VerdictClaim::Parked, mins(2)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WORKING),
+            state: Some(SessionState::Working),
             reason: Reason::BackgroundParked,
         },
         Case {
@@ -556,7 +554,7 @@ fn evidence_resolves_as_gos_table_says() {
                 standing_verdict: verdict(VerdictClaim::Idle, mins(2)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_IDLE),
+            state: Some(SessionState::Idle),
             reason: Reason::ClassifierVerdict,
         },
         Case {
@@ -573,7 +571,7 @@ fn evidence_resolves_as_gos_table_says() {
                 standing_verdict: verdict(VerdictClaim::Parked, mins(31)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_IDLE),
+            state: Some(SessionState::Idle),
             reason: Reason::ParkedExpired,
         },
         Case {
@@ -589,7 +587,7 @@ fn evidence_resolves_as_gos_table_says() {
                 standing_verdict: verdict(VerdictClaim::Parked, mins(2)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WORKING),
+            state: Some(SessionState::Working),
             reason: Reason::ProgramWorking,
         },
         Case {
@@ -604,7 +602,7 @@ fn evidence_resolves_as_gos_table_says() {
                 turn_ever_opened: true,
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WORKING),
+            state: Some(SessionState::Working),
             reason: Reason::ProgramWorking,
         },
         Case {
@@ -620,7 +618,7 @@ fn evidence_resolves_as_gos_table_says() {
                 standing_verdict: verdict(VerdictClaim::Parked, s(30)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WORKING),
+            state: Some(SessionState::Working),
             reason: Reason::BackgroundWork,
         },
         Case {
@@ -631,7 +629,7 @@ fn evidence_resolves_as_gos_table_says() {
                 standing_verdict: verdict(VerdictClaim::Waiting, s(1)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WAITING_INPUT),
+            state: Some(SessionState::WaitingInput),
             reason: Reason::ClassifierVerdict,
         },
         Case {
@@ -645,7 +643,7 @@ fn evidence_resolves_as_gos_table_says() {
                 pending_cron: true,
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WORKING),
+            state: Some(SessionState::Working),
             reason: Reason::BackgroundWork,
         },
         Case {
@@ -659,7 +657,7 @@ fn evidence_resolves_as_gos_table_says() {
                 turn_ever_opened: true,
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_UNKNOWN),
+            state: Some(SessionState::Unknown),
             reason: Reason::Stuck,
         },
         Case {
@@ -673,7 +671,7 @@ fn evidence_resolves_as_gos_table_says() {
                 standing_verdict: verdict(VerdictClaim::Waiting, s(1)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WAITING_INPUT),
+            state: Some(SessionState::WaitingInput),
             reason: Reason::ClassifierVerdict,
         },
         Case {
@@ -702,7 +700,7 @@ fn evidence_resolves_as_gos_table_says() {
                 last_harness_event: seen(Source::HarnessEvent, Claim::NeedsInput, s(2)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WAITING_INPUT),
+            state: Some(SessionState::WaitingInput),
             reason: Reason::QuestionOpen,
         },
         Case {
@@ -718,7 +716,7 @@ fn evidence_resolves_as_gos_table_says() {
                 standing_verdict: verdict(VerdictClaim::Idle, s(1)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_IDLE),
+            state: Some(SessionState::Idle),
             reason: Reason::ClassifierVerdict,
         },
         Case {
@@ -728,7 +726,7 @@ fn evidence_resolves_as_gos_table_says() {
                 standing_verdict: verdict(VerdictClaim::Idle, s(1)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_IDLE),
+            state: Some(SessionState::Idle),
             reason: Reason::ClassifierVerdict,
         },
         Case {
@@ -738,7 +736,7 @@ fn evidence_resolves_as_gos_table_says() {
                 standing_verdict: verdict(VerdictClaim::Waiting, s(1)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WAITING_INPUT),
+            state: Some(SessionState::WaitingInput),
             reason: Reason::ClassifierVerdict,
         },
         Case {
@@ -751,7 +749,7 @@ fn evidence_resolves_as_gos_table_says() {
                 turn_ever_opened: true,
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_UNKNOWN),
+            state: Some(SessionState::Unknown),
             reason: Reason::Stuck,
         },
         Case {
@@ -761,7 +759,7 @@ fn evidence_resolves_as_gos_table_says() {
                 ..TerminalEvidence::default()
             },
             conversation: ConversationEvidence::default(),
-            state: Some(STATE_UNKNOWN),
+            state: Some(SessionState::Unknown),
             reason: Reason::NoEvidence,
         },
         Case {
@@ -775,7 +773,7 @@ fn evidence_resolves_as_gos_table_says() {
                 turn_ever_opened: true,
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_UNKNOWN),
+            state: Some(SessionState::Unknown),
             reason: Reason::Stuck,
         },
         Case {
@@ -790,7 +788,7 @@ fn evidence_resolves_as_gos_table_says() {
                 turn_ever_opened: true,
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WORKING),
+            state: Some(SessionState::Working),
             reason: Reason::BracketOpen,
         },
         Case {
@@ -800,14 +798,14 @@ fn evidence_resolves_as_gos_table_says() {
                 ..TerminalEvidence::default()
             },
             conversation: ConversationEvidence::default(),
-            state: Some(STATE_UNKNOWN),
+            state: Some(SessionState::Unknown),
             reason: Reason::NoEvidence,
         },
         Case {
             name: "an empty evidence table reports no evidence",
             terminal: TerminalEvidence::default(),
             conversation: ConversationEvidence::default(),
-            state: Some(STATE_UNKNOWN),
+            state: Some(SessionState::Unknown),
             reason: Reason::NoEvidence,
         },
         Case {
@@ -824,7 +822,7 @@ fn evidence_resolves_as_gos_table_says() {
                 last_harness_event: seen(Source::HarnessEvent, Claim::TurnAborted, ms(200)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_IDLE),
+            state: Some(SessionState::Idle),
             reason: Reason::TurnAborted,
         },
         Case {
@@ -839,7 +837,7 @@ fn evidence_resolves_as_gos_table_says() {
                 classifying_since: ago(s(1)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_IDLE),
+            state: Some(SessionState::Idle),
             reason: Reason::TurnAborted,
         },
         Case {
@@ -854,7 +852,7 @@ fn evidence_resolves_as_gos_table_says() {
                 last_harness_event: seen(Source::HarnessEvent, Claim::TurnAborted, s(1)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_IDLE),
+            state: Some(SessionState::Idle),
             reason: Reason::TurnAborted,
         },
         Case {
@@ -871,7 +869,7 @@ fn evidence_resolves_as_gos_table_says() {
                 last_harness_event: seen(Source::HarnessEvent, Claim::TurnAborted, s(3)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WORKING),
+            state: Some(SessionState::Working),
             reason: Reason::BracketOpen,
         },
         Case {
@@ -885,7 +883,7 @@ fn evidence_resolves_as_gos_table_says() {
                 last_harness_event: seen(Source::HarnessEvent, Claim::TurnAborted, s(1)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_IDLE),
+            state: Some(SessionState::Idle),
             reason: Reason::TurnAborted,
         },
     ]);
@@ -908,7 +906,7 @@ fn a_stronger_clause_wins_over_a_weaker_one() {
                 last_harness_event: seen(Source::HarnessEvent, Claim::ApprovalPending, s(1)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_IDLE),
+            state: Some(SessionState::Idle),
             reason: Reason::ProcessExited,
         },
         Case {
@@ -923,7 +921,7 @@ fn a_stronger_clause_wins_over_a_weaker_one() {
                 last_harness_event: seen(Source::HarnessEvent, Claim::StopFailed, s(1)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WAITING_INPUT),
+            state: Some(SessionState::WaitingInput),
             reason: Reason::StopFailed,
         },
         Case {
@@ -937,7 +935,7 @@ fn a_stronger_clause_wins_over_a_weaker_one() {
                 last_harness_event: seen(Source::HarnessEvent, Claim::ApprovalPending, s(5)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WORKING),
+            state: Some(SessionState::Working),
             reason: Reason::HeartbeatBusy,
         },
         Case {
@@ -953,7 +951,7 @@ fn a_stronger_clause_wins_over_a_weaker_one() {
                 turn_ever_opened: true,
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_PENDING_APPROVAL),
+            state: Some(SessionState::PendingApproval),
             reason: Reason::ApprovalOpen,
         },
         Case {
@@ -968,7 +966,7 @@ fn a_stronger_clause_wins_over_a_weaker_one() {
                 turn_ever_opened: true,
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WAITING_INPUT),
+            state: Some(SessionState::WaitingInput),
             reason: Reason::ClassifierVerdict,
         },
         Case {
@@ -983,7 +981,7 @@ fn a_stronger_clause_wins_over_a_weaker_one() {
                 turn_ever_opened: true,
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WAITING_INPUT),
+            state: Some(SessionState::WaitingInput),
             reason: Reason::QuestionOpen,
         },
         Case {
@@ -999,7 +997,7 @@ fn a_stronger_clause_wins_over_a_weaker_one() {
                 prompt_idle_at: ago(s(1)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WORKING),
+            state: Some(SessionState::Working),
             reason: Reason::BackgroundParked,
         },
         Case {
@@ -1014,7 +1012,7 @@ fn a_stronger_clause_wins_over_a_weaker_one() {
                 prompt_idle_at: ago(s(1)),
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_IDLE),
+            state: Some(SessionState::Idle),
             reason: Reason::PromptIdle,
         },
         Case {
@@ -1028,7 +1026,7 @@ fn a_stronger_clause_wins_over_a_weaker_one() {
                 background_work: true,
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WORKING),
+            state: Some(SessionState::Working),
             reason: Reason::BackgroundWork,
         },
         Case {
@@ -1058,7 +1056,7 @@ fn a_stronger_clause_wins_over_a_weaker_one() {
                 turn_ever_opened: true,
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_IDLE),
+            state: Some(SessionState::Idle),
             reason: Reason::PromptIdle,
         },
         Case {
@@ -1074,7 +1072,7 @@ fn a_stronger_clause_wins_over_a_weaker_one() {
                 turn_ever_opened: true,
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WORKING),
+            state: Some(SessionState::Working),
             reason: Reason::BracketOpen,
         },
         Case {
@@ -1088,7 +1086,7 @@ fn a_stronger_clause_wins_over_a_weaker_one() {
                 turn_ever_opened: true,
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_UNKNOWN),
+            state: Some(SessionState::Unknown),
             reason: Reason::Stuck,
         },
         Case {
@@ -1099,7 +1097,7 @@ fn a_stronger_clause_wins_over_a_weaker_one() {
                 ..TerminalEvidence::default()
             },
             conversation: ConversationEvidence::default(),
-            state: Some(STATE_IDLE),
+            state: Some(SessionState::Idle),
             reason: Reason::AtPrompt,
         },
         Case {
@@ -1114,7 +1112,7 @@ fn a_stronger_clause_wins_over_a_weaker_one() {
                 turn_ever_opened: true,
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WORKING),
+            state: Some(SessionState::Working),
             reason: Reason::ProgramWorking,
         },
         Case {
@@ -1128,7 +1126,7 @@ fn a_stronger_clause_wins_over_a_weaker_one() {
                 turn_ever_opened: true,
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_PENDING_APPROVAL),
+            state: Some(SessionState::PendingApproval),
             reason: Reason::ProgramBlocked,
         },
         Case {
@@ -1144,7 +1142,7 @@ fn a_stronger_clause_wins_over_a_weaker_one() {
                 turn_ever_opened: true,
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_PENDING_APPROVAL),
+            state: Some(SessionState::PendingApproval),
             reason: Reason::ApprovalOpen,
         },
         Case {
@@ -1161,7 +1159,7 @@ fn a_stronger_clause_wins_over_a_weaker_one() {
                 turn_ever_opened: true,
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WORKING),
+            state: Some(SessionState::Working),
             reason: Reason::ProgramWorking,
         },
         Case {
@@ -1176,7 +1174,7 @@ fn a_stronger_clause_wins_over_a_weaker_one() {
                 turn_ever_opened: true,
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_IDLE),
+            state: Some(SessionState::Idle),
             reason: Reason::ProgramSettled,
         },
         Case {
@@ -1192,7 +1190,7 @@ fn a_stronger_clause_wins_over_a_weaker_one() {
                 turn_ever_opened: true,
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_WORKING),
+            state: Some(SessionState::Working),
             reason: Reason::BracketOpen,
         },
         Case {
@@ -1206,7 +1204,7 @@ fn a_stronger_clause_wins_over_a_weaker_one() {
                 turn_ever_opened: true,
                 ..ConversationEvidence::default()
             },
-            state: Some(STATE_IDLE),
+            state: Some(SessionState::Idle),
             reason: Reason::ProgramSettled,
         },
     ]);
@@ -1245,11 +1243,11 @@ fn a_heartbeat_counts_until_the_end_of_its_settle_window() {
         ..
     } = POLICY;
     for (age, want) in [
-        (heartbeat_ttl - ms(1), STATE_WORKING),
-        (heartbeat_ttl, STATE_WORKING),
-        (heartbeat_ttl + ms(1), STATE_WORKING),
-        (heartbeat_settle_after, STATE_WORKING),
-        (heartbeat_settle_after + ms(1), STATE_IDLE),
+        (heartbeat_ttl - ms(1), SessionState::Working),
+        (heartbeat_ttl, SessionState::Working),
+        (heartbeat_ttl + ms(1), SessionState::Working),
+        (heartbeat_settle_after, SessionState::Working),
+        (heartbeat_settle_after + ms(1), SessionState::Idle),
     ] {
         let terminal = TerminalEvidence {
             last_movement: None,
@@ -1293,7 +1291,7 @@ fn a_running_turn_keeps_one_answer_while_it_keeps_painting() {
         (false, POLICY.heartbeat_settle_after),
     ] {
         let want = resolve(&busy(Duration::ZERO), &turn(open), &POLICY, now());
-        assert_eq!(want.state, Some(STATE_WORKING));
+        assert_eq!(want.state, Some(SessionState::Working));
         for age in (0..=believed.as_millis() as u64).map(ms) {
             let got = resolve(&busy(age), &turn(open), &POLICY, now());
             assert_eq!(got, want, "a busy frame aged {age:?}, turn open {open}");
@@ -1319,7 +1317,7 @@ fn a_prompt_idle_confirmation_retires_an_outstanding_background_task() {
         };
         resolve(&terminal, &conversation, &POLICY, yielded + after)
     };
-    assert_eq!(resolved(s(30)).state, Some(STATE_WORKING));
+    assert_eq!(resolved(s(30)).state, Some(SessionState::Working));
     let stuck = POLICY.stuck_after;
     for after in [
         mins(1),
@@ -1331,7 +1329,7 @@ fn a_prompt_idle_confirmation_retires_an_outstanding_background_task() {
         let got = resolved(after);
         assert_eq!(
             (got.state, got.reason),
-            (Some(STATE_IDLE), Reason::PromptIdle),
+            (Some(SessionState::Idle), Reason::PromptIdle),
             "{after:?} in"
         );
     }
@@ -1377,7 +1375,7 @@ fn halting_a_turn_settles_it_without_waiting_out_the_stale_window() {
         let got = (got.state, got.reason, &got.detail[..]);
         assert_eq!(
             got,
-            (Some(STATE_IDLE), Reason::TurnAborted, words),
+            (Some(SessionState::Idle), Reason::TurnAborted, words),
             "{age:?} after the halt"
         );
     }

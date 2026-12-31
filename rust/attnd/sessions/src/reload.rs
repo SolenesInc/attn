@@ -531,7 +531,7 @@ impl Daemon {
         let mut changed = None;
         if let Some(member) = self.crew_member_for_session(id).await
             && equal_fold(session.agent.trim(), &member.harness())
-            && session.kind == member.session_kind()
+            && session.kind == *member.session_kind()
         {
             let (agent, kind) = (&session.agent, &session.kind);
             changed = Some(self.crew_start_model(&member, agent, kind));
@@ -580,7 +580,7 @@ impl Daemon {
             host: self.session_host(&session.id).await,
             profile: session.profile_id.clone(),
             harness: session.agent.clone(),
-            kind: Kind::read(&session.kind).unwrap_or_default(),
+            kind: Kind::from_wire(&session.kind).unwrap_or_default(),
         };
         let recorded = ModelChoice::from(recorded.id());
         let effective = match (changed, target.kind) {
@@ -614,7 +614,7 @@ impl Daemon {
             return Ok(conversation);
         }
         let host = self.session_host(id).await;
-        let kind = Kind::read(&session.kind).unwrap_or_default();
+        let kind = Kind::from_wire(&session.kind).unwrap_or_default();
         let profile = &session.profile_id;
         let readiness = self
             .placed_conversation_readiness(id, &host, agent, kind, profile, &conversation, true)
@@ -641,7 +641,7 @@ impl Daemon {
         lifetime: Lifetime,
     ) -> Result<AgentLaunch, Error> {
         let (id, profile) = (&*session.id, &*session.profile_id);
-        let kind = Kind::read(&session.kind).unwrap_or_default();
+        let kind = Kind::from_wire(&session.kind).unwrap_or_default();
         let context = self.agent_launch_context(id, &options.agent, kind).await?;
         Ok(AgentLaunch {
             profile: profile.into(),

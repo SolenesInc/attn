@@ -140,7 +140,7 @@ async fn a_session_whose_chat_failed_says_so_when_it_is_read_again() {
         let bundle = SessionRuntimeBundle {
             runtime: Some(RuntimeRecord {
                 core: RuntimeCore {
-                    state: "idle".into(),
+                    state: attn_protocol::SessionState::Idle,
                     failure: saved.into(),
                     pick_failure: pick.into(),
                     ..RuntimeCore::default()
@@ -194,7 +194,7 @@ async fn load_runtime_record_reads_a_saved_runtime_bundle_in_one_load() {
         id: "rt-1".into(),
         agent: "claude".into(),
         directory: "/shop".into(),
-        kind: "terminal".into(),
+        kind: attn_protocol::SessionKind::Terminal,
         ..Session::default()
     };
     store.add_checked(session, "Shop").await.unwrap();
@@ -204,7 +204,7 @@ async fn load_runtime_record_reads_a_saved_runtime_bundle_in_one_load() {
     let record = RuntimeRecord {
         core: RuntimeCore {
             live: true,
-            state: "waiting_input".into(),
+            state: attn_protocol::SessionState::WaitingInput,
             state_since: Some(t1),
             state_updated: Some(t2),
             last_seen: Some(t3),
@@ -355,7 +355,7 @@ async fn save_session_runtime_bundle_upserts_pull_requests_atomically_without_du
                 id: "pr-1".into(),
                 agent: "claude".into(),
                 directory: "/shop".into(),
-                kind: "terminal".into(),
+                kind: attn_protocol::SessionKind::Terminal,
                 ..Session::default()
             },
             "Shop",
@@ -375,7 +375,7 @@ async fn save_session_runtime_bundle_upserts_pull_requests_atomically_without_du
         fact: attn_rt::bus::Event::new("session.pull_request.changed", "pr-1"),
     };
     let mut record = RuntimeRecord::default();
-    record.core.state = "waiting_input".into();
+    record.core.state = attn_protocol::SessionState::WaitingInput;
     let seen = std::sync::Arc::new(parking_lot::Mutex::new(Vec::new()));
     let seen_c = seen.clone();
     let outcome = store

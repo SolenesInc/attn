@@ -8,8 +8,7 @@ use attn_harness::harness::{Kind, SessionFacts, TerminalID};
 use attn_harness::moment;
 use attn_harness::runtime::{ConversationObservation, StandingVerdict, TurnStamps};
 use attn_harness::sessionstate::{self, Claim, Observation, Source};
-use attn_protocol::SavedPath;
-use attn_protocol::go_values::STATE_IDLE;
+use attn_protocol::{SavedPath, SessionState};
 use attn_rt::{CancelCtx, pausepoint};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -128,7 +127,7 @@ impl From<SavedConversation> for Conversation {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct ConversationProgress {
-    pub state: String,
+    pub state: SessionState,
     #[serde(with = "moment")]
     pub since: Option<SystemTime>,
     #[serde(with = "moment")]
@@ -433,7 +432,7 @@ impl Monitor {
                 candidate.initialized = true;
                 candidate.run_record = from.run_record.clone();
                 candidate.state = StateView {
-                    state: STATE_IDLE.into(),
+                    state: SessionState::Idle,
                     since: Some(now),
                     updated: Some(now),
                     ..StateView::default()

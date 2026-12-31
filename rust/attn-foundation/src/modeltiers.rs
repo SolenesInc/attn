@@ -2,11 +2,10 @@
 
 use std::collections::HashMap;
 
-use attn_protocol::HarnessModel;
+use attn_protocol::{HarnessModel, SessionKind};
 use attn_rt::golang::{quote, zero_if_null};
 
 use crate::delegationprefs;
-use crate::protocol::{SESSION_KIND_CHAT, SESSION_KIND_TERMINAL};
 
 pub const LIGHT: &str = "light";
 pub const STANDARD: &str = "standard";
@@ -142,15 +141,17 @@ impl Override {
         }
         delegationprefs::validate_identity(&self.harness, &self.model, "")
             .map_err(|err| format!("invalid model_tier_overrides identity: {err}"))?;
-        let kind = match &self.kind[..] {
-            "" => SESSION_KIND_TERMINAL.to_string(),
-            SESSION_KIND_TERMINAL | SESSION_KIND_CHAT => self.kind,
-            kind => {
-                return Err(format!(
-                    "model_tier_overrides kind {} must be terminal or chat",
-                    quote(kind)
-                ));
-            }
+        let kind = match self.kind.as_str() {
+            "" => SessionKind::Terminal.as_str().to_string(),
+            _ => match SessionKind::parse_known(&self.kind) {
+                Some(kind) => kind.as_str().to_string(),
+                None => {
+                    return Err(format!(
+                        "model_tier_overrides kind {} must be terminal or chat",
+                        quote(&self.kind)
+                    ));
+                }
+            },
         };
         let tier = [LIGHT, STANDARD, DEEP]
             .into_iter()

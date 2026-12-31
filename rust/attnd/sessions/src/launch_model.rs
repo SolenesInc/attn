@@ -197,7 +197,7 @@ impl Daemon {
         let asked = AgentCatalogMessage {
             host: target.host.clone(),
             models_for: Some(target.harness.clone()),
-            models_kind: Some(target.kind.as_str().into()),
+            models_kind: Some(target.kind.to_wire()),
             profile_id: Some(target.profile.clone()),
             refresh_models: refresh.then_some(true),
             ..AgentCatalogMessage::default()

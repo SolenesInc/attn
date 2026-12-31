@@ -49,10 +49,10 @@ fn worker(id: &str, state: &str, seed: &str) -> Session {
         id: id.into(),
         label: id.into(),
         agent: "claude".into(),
-        kind: "terminal".into(),
+        kind: attn_protocol::SessionKind::Terminal,
         profile_id: "work".into(),
         directory: "/notebook/bots/iris".into(),
-        state: state.into(),
+        state: attn_protocol::SessionState::from_wire(state),
         seed_id: Some(seed.into()),
         dispatcher_session_id: Some(BOT_CHAT.into()),
         hidden: Some(true),
@@ -349,7 +349,7 @@ fn in_a_run(world: &mut World, settled: &str) {
     bot_is(
         world,
         Session {
-            state: "working".into(),
+            state: attn_protocol::SessionState::Working,
             ..settled_at(settled)
         },
     );
@@ -369,7 +369,7 @@ fn bot_is(world: &mut World, bot: Session) {
 
 fn settled_at(at: &str) -> Session {
     Session {
-        state: "idle".into(),
+        state: attn_protocol::SessionState::Idle,
         turn_settled_at: Some(at.into()),
         ..Session::default()
     }

@@ -216,7 +216,7 @@ pub struct Wake {
     pub seed_status: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tender_live: Option<bool>,
-    #[serde(skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "SessionState::is_empty")]
     pub tender_state: SessionState,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tender_active: Option<bool>,
@@ -238,7 +238,7 @@ impl Wake {
             seed: String::new(),
             seed_status: String::new(),
             tender_live: None,
-            tender_state: String::new(),
+            tender_state: SessionState::default(),
             tender_active: None,
             subject: String::new(),
             due_in: None,

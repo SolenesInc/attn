@@ -1955,12 +1955,12 @@ fn bots_and_their_routines_stay_out_of_the_sessions_screen() {
         }
         let mut bot = session("b", "idle");
         bot.label = "Ledger".into();
-        bot.kind = "chat".into();
+        bot.kind = attn_protocol::SessionKind::Chat;
         bot.bot = Some("ledger".into());
         bot.turn_owed = Some(true);
         let mut routine = session("r", "idle");
         routine.label = "Rent check".into();
-        routine.kind = "chat".into();
+        routine.kind = attn_protocol::SessionKind::Chat;
         routine.routine = Some(7);
         routine.turn_owed = Some(true);
         sessions.extend([bot, routine]);

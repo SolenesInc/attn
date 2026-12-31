@@ -98,7 +98,7 @@ fn the_picture_in_the_header_shows_the_bot_and_what_runs_for_it_at_work() {
     let header = |world: &mut World, id: &str, state: &str| {
         let mut sessions = at_rest.clone();
         let named = sessions.iter_mut().find(|s| s.id == id);
-        named.expect("a session of the bot").state = state.into();
+        named.expect("a session of the bot").state = attn_protocol::SessionState::from_wire(state);
         world.daemon.emit(SessionsUpdatedMessage {
             sessions: Some(sessions),
             ..SessionsUpdatedMessage::new()

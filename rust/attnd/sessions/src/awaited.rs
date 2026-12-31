@@ -20,7 +20,7 @@ impl Daemon {
         let Session {
             id, agent, kind, ..
         } = session;
-        let kind = Kind::read(kind).unwrap_or(Kind::Terminal);
+        let kind = Kind::from_wire(kind).unwrap_or(Kind::Terminal);
         let conversation = ConversationRef {
             harness: agent.clone(),
             session: id.clone(),

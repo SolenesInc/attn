@@ -40,7 +40,7 @@ async fn restarting_an_exited_monitor_never_resolves_the_previous_runs_exit() {
         agent: "shell".into(),
         ..Launch::default()
     };
-    launch.record.core.state = "idle".into();
+    launch.record.core.state = attn_protocol::SessionState::Idle;
 
     let restarting = session.monitor.restart(launch, Evidence::default());
     let resolving = async {

@@ -19,7 +19,7 @@ use crate::browser::unread;
 const SHORTCUT_SLOTS: i64 = 9;
 
 pub fn agent_state(session: &Session) -> AgentState {
-    match AgentState::parse(&session.state) {
+    match AgentState::parse(session.state.as_str()) {
         AgentState::Idle | AgentState::WaitingInput
             if session.failure.is_some() || session.pick_failure.is_some() =>
         {
@@ -88,7 +88,7 @@ impl AgentRow {
             settle_run: false,
             offline: crate::outpost::offline(session, facts),
             chain: None,
-            unknown_because: (session.state == "unknown")
+            unknown_because: (session.state == attn_protocol::SessionState::Unknown)
                 .then(|| unknown_reason(session.state_reason.as_deref()))
                 .flatten(),
         }

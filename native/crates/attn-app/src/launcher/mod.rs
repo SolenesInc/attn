@@ -355,7 +355,10 @@ pub(crate) fn change(state: &mut State, session: &str, tx: &mut Tx) {
         .unwrap_or(&failed.directory)
         .as_unverified_str()
         .to_owned();
-    let (runs, agent) = (Runs::of_kind(&failed.kind), failed.agent.to_string());
+    let (runs, agent) = (
+        Runs::of_kind(failed.kind.as_str()),
+        failed.agent.to_string(),
+    );
     let worktree = launch.worktree.clone().filter(|w| w.existing != Some(true));
     let mut launcher = Launcher::open(
         Which::Dialog,
@@ -2388,7 +2391,7 @@ fn continues(state: &State, session: &str, spawn: &Spawn) -> Option<String> {
     let launch = failed.launch.as_ref()?;
     if failed.host != spawn.host
         || launch.repository != spawn.repository
-        || Runs::of_kind(&failed.kind) != Runs::of_kind(spawn.kind.unwrap_or_default())
+        || Runs::of_kind(failed.kind.as_str()) != Runs::of_kind(spawn.kind.unwrap_or_default())
     {
         return None;
     }

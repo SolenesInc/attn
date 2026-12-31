@@ -44,7 +44,7 @@ struct Shown {
 impl Shown {
     fn at(place: Place) -> Shown {
         let chat = Session {
-            kind: "chat".into(),
+            kind: attn_protocol::SessionKind::Chat,
             ..chat_session(None)
         };
         let daemon = Daemon::scripted();
@@ -60,7 +60,7 @@ impl Shown {
             (state.sessions.as_mut().expect("the chat")).push(Session {
                 id: HOME_SESSION.into(),
                 profile_id: "home".into(),
-                kind: "chat".into(),
+                kind: attn_protocol::SessionKind::Chat,
                 ..chat_session(None)
             });
             (state.profiles.as_mut().expect("the profile")).push(Profile {

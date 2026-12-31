@@ -176,7 +176,7 @@ fn delegate_request(a: &DelegateArgs) -> Result<DelegateMessage, HandlerError> {
         desktop: desktop.map(str::to_string),
         host: given(&a.host),
         authorization: given(&a.authorization),
-        kind: asked_kind(a.chat, agent.is_some()).map(str::to_string),
+        kind: asked_kind(a.chat, agent.is_some()),
         agent,
         role,
         choice,

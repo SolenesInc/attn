@@ -49,7 +49,8 @@ impl CardCall {
             return Err(format!("no agent {id} in this profile").into());
         };
         let session = self.d.session_for_broadcast(stored).await;
-        let recovers = self.name == "session.close" && session.state == "recoverable";
+        let recovers = self.name == "session.close"
+            && session.state == attn_protocol::SessionState::Recoverable;
         let host = session.host.as_deref().unwrap_or_default();
         if !host.is_empty() && !recovers && self.d.outpost_conn(host).await.is_err() {
             let name = self.d.harness_names().display_name(&session);

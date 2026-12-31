@@ -205,7 +205,7 @@ pub(crate) fn bind_shell(
             id: session_id.into(),
             label: session_id.into(),
             agent: "shell".into(),
-            state: "idle".into(),
+            state: attn_protocol::SessionState::Idle,
             directory: "/home/me".into(),
             host: host.map(str::to_owned),
             profile_id: "work".into(),

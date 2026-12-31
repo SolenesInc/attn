@@ -40,7 +40,7 @@ impl Daemon {
                 agent: session.agent,
                 profile: names.get(&session.profile_id).cloned().unwrap_or_default(),
                 directory: session.directory.into_unverified_string(),
-                state: session.state,
+                state: session.state.as_str().to_owned(),
                 turn_owed: session.turn_owed.unwrap_or_default(),
                 member: session.crew_member_name.unwrap_or_default(),
                 member_key: session.crew_member.filter(|key| !key.is_empty()),

@@ -9,7 +9,6 @@ use attn_foundation::crashpoint;
 use attn_harness::attention;
 use attn_harness::harness::chat_anchor;
 use attn_harness::runtime::StandingVerdict;
-use attn_harness::sessionstate::STATE_RECOVERABLE;
 use attn_links::bridge::Conn;
 use attn_machine::jobs::{BACKOFF_BASE, BACKOFF_CAP};
 use attn_protocol as protocol;
@@ -265,7 +264,7 @@ impl Daemon {
             &view.record.core.failure,
         );
         let core = &mut view.record.core;
-        core.state = STATE_RECOVERABLE.into();
+        core.state = protocol::SessionState::Recoverable;
         core.state_since = now;
         core.state_updated = now;
         core.state_sequence += 1;

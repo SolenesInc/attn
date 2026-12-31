@@ -7,7 +7,6 @@ use std::time::{Duration, SystemTime};
 use attn_harness::attention::{Checkpoint, Facts, Kind, LogEntry, LogKind, Verdict, age_of};
 use attn_harness::harness::Signals;
 use attn_harness::{RawJson, attention};
-use attn_protocol::go_values::STATE_WORKING;
 use attn_protocol::{Session, SessionID};
 use attn_rt::bus::Event;
 use attn_rt::{BoxFuture, CancelCtx, golang};
@@ -66,7 +65,8 @@ fn user_settled(before: &TurnStamps, after: &TurnStamps) -> bool {
 }
 
 fn elapsed_applies(view: &View, signals: &Signals) -> bool {
-    waits_on_background(view) || signals.reports_steps && view.record.core.state == STATE_WORKING
+    waits_on_background(view)
+        || signals.reports_steps && view.record.core.state == attn_protocol::SessionState::Working
 }
 
 fn user_ran(previous: &View, view: &View) -> bool {
@@ -116,7 +116,9 @@ impl Daemon {
         }
         let record = record?;
         let user_ran = user_ran(previous, view);
-        let started = moved && core.state == STATE_WORKING && before.state != STATE_WORKING;
+        let started = moved
+            && core.state == attn_protocol::SessionState::Working
+            && before.state != attn_protocol::SessionState::Working;
         if (started || user_ran) && !view.notification_run {
             self.end_finished(session).await;
         }

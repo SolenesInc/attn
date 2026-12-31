@@ -476,7 +476,7 @@ pub(super) fn chat_inputs(facts: &Facts) -> BTreeMap<String, ChatInput> {
     (facts.sessions.iter())
         .filter(|s| {
             super::in_profile(facts, &s.profile_id)
-                && (s.kind == "chat" || facts.chats.contains_key(&s.id))
+                && (s.kind == attn_protocol::SessionKind::Chat || facts.chats.contains_key(&s.id))
         })
         .map(|s| {
             let state_revision = facts
@@ -535,7 +535,7 @@ pub(super) fn chats(state: &State) -> BTreeMap<String, Data> {
     (facts.sessions.iter())
         .filter(|s| {
             super::in_profile(facts, &s.profile_id)
-                && (s.kind == "chat" || facts.chats.contains_key(&s.id))
+                && (s.kind == attn_protocol::SessionKind::Chat || facts.chats.contains_key(&s.id))
         })
         .map(|s| (s.id.clone(), chat_entry(state, s)))
         .collect()

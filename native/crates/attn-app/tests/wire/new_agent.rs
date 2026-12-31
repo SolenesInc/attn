@@ -1121,7 +1121,7 @@ fn an_agent_started_from_home_comes_forward_when_its_tile_is_placed_and_a_failed
         label: "plain".into(),
         agent: "claude".into(),
         directory: "/tmp/plain".into(),
-        state: "launching".into(),
+        state: attn_protocol::SessionState::Launching,
         profile_id: "work".into(),
         launch: Some(SessionLaunch {
             steps: vec![LaunchStep {

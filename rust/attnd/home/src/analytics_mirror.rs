@@ -116,7 +116,9 @@ impl Daemon {
             Some(core) => core.state,
             None => self.session_runtime_view(session).await?.record.core.state,
         };
-        Some(state).filter(|state| !state.is_empty())
+        Some(state)
+            .filter(|state| !state.is_empty())
+            .map(|state| state.as_str().to_owned())
     }
 
     pub(super) async fn session_traits(&self, session: &str) -> Option<SessionTraits> {
@@ -138,7 +140,7 @@ impl Daemon {
             model: models.reported,
             model_requested: models.requested,
             launch: self.session_launch_kind(&session.id).await,
-            state: session.state.clone(),
+            state: session.state.as_str().to_owned(),
         }
     }
 

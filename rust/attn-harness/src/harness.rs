@@ -61,10 +61,11 @@ use std::time::Duration;
 
 use attn_foundation::launchcontract::UnattendedLaunchSpec;
 use attn_foundation::launchmodel::LaunchModel;
-use attn_foundation::protocol::{RefusedError, SESSION_KIND_CHAT, SESSION_KIND_TERMINAL};
+use attn_foundation::protocol::RefusedError;
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_protocol::{
-    ChatPermissionMode, HarnessModel, SessionMessageWindowStatus, TranscriptActivityResult,
+    ChatPermissionMode, HarnessModel, SessionKind, SessionMessageWindowStatus,
+    TranscriptActivityResult,
 };
 pub use attn_protocol::{SessionID, TerminalID};
 use attn_rt::golang::{filepath, quote};
@@ -95,8 +96,23 @@ pub const KINDS: [Kind; 2] = [Kind::Terminal, Kind::Chat];
 impl Kind {
     pub fn as_str(self) -> &'static str {
         match self {
-            Kind::Terminal => SESSION_KIND_TERMINAL,
-            Kind::Chat => SESSION_KIND_CHAT,
+            Kind::Terminal => "terminal",
+            Kind::Chat => "chat",
+        }
+    }
+
+    pub fn to_wire(self) -> SessionKind {
+        match self {
+            Kind::Terminal => SessionKind::Terminal,
+            Kind::Chat => SessionKind::Chat,
+        }
+    }
+
+    pub fn from_wire(kind: &SessionKind) -> Option<Kind> {
+        match kind {
+            SessionKind::Terminal => Some(Kind::Terminal),
+            SessionKind::Chat => Some(Kind::Chat),
+            SessionKind::Unrecognized(_) => None,
         }
     }
 

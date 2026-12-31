@@ -26525,7 +26525,10 @@ pub struct SessionInstructionsResult {
 }
 
 read_object!(SessionInstructionsResult requires [0, 1, 2, 3, 4, 5, 6] reads [0 "answer" answer required, 1 "evidence" evidence many, 2 "model" model required, 3 "reasoning_effort" reasoning_effort required, 4 "session_id" session_id required, 5 "transcript_fingerprint" transcript_fingerprint required, 6 "transcript_path" transcript_path required]);
-pub type SessionKind = String;
+wire_enum!(SessionKind {
+    Terminal => "terminal",
+    Chat => "chat",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct SessionLaunch {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -27383,7 +27386,16 @@ pub struct SessionSnoozeResult {
 }
 
 read_object!(SessionSnoozeResult requires [0] reads [0 "outcomes" outcomes many]);
-pub type SessionState = String;
+wire_enum!(SessionState {
+    Launching => "launching",
+    Working => "working",
+    WaitingInput => "waiting_input",
+    Idle => "idle",
+    PendingApproval => "pending_approval",
+    Scheduled => "scheduled",
+    Recoverable => "recoverable",
+    Unknown => "unknown",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct SessionStateChangedMessage {
     pub event: String,

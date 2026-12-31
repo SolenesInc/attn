@@ -6,8 +6,9 @@ use attn_protocol::{
     CommandRefusal, DelegateAssignment, DelegateMessage, DelegateResult, DelegateStatusMessage,
     DelegationOperation, HookCompactionMessage, InjectTestSessionMessage,
     InjectTestStartedConversationMessage, QueryMessage, QuickCaptureSendMessage, Response,
-    RunCommandMessage, SenderPairMessage, SenderPairingRequest, Session, SessionListMessage,
-    SessionListResult, SetSessionResumeIDMessage, StateMessage, StopMessage, UnregisterMessage,
+    RunCommandMessage, SenderPairMessage, SenderPairingRequest, Session, SessionKind,
+    SessionListMessage, SessionListResult, SetSessionResumeIDMessage, StateMessage, StopMessage,
+    UnregisterMessage,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -177,7 +178,7 @@ impl Client {
         self.delegate_request(&DelegateMessage {
             source_session_id: Some(session.into()),
             agent: Some(harness.into()),
-            kind: Some(kind.into()),
+            kind: Some(SessionKind::from_wire(kind)),
             cwd: cwd.to_str().unwrap().into(),
             request_id: Uuid::new_v4().to_string(),
             assignment: DelegateAssignment {

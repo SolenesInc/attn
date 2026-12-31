@@ -941,7 +941,7 @@ fn a_chain_marks_what_each_agent_needs_from_the_user_counts_them_and_folds_the_n
                 ..delegate_of("terms", "attn--sweep-terms", "a")
             },
             Session {
-                state: "pending_approval".into(),
+                state: attn_protocol::SessionState::PendingApproval,
                 ..delegate_of("links", "attn--sweep-links", "a")
             },
             delegate_of("dup", "attn--sweep (2)", "a"),

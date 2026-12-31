@@ -81,7 +81,7 @@ fn working(id: &str) -> SessionStateChangedMessage {
             directory: format!("/work/{id}").into(),
             profile_id: "work".into(),
             agent: "claude".into(),
-            state: "working".into(),
+            state: attn_protocol::SessionState::Working,
             ..Session::default()
         },
         ..SessionStateChangedMessage::new()

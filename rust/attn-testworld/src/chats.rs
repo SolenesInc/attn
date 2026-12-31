@@ -8,12 +8,11 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::channel;
 use std::thread;
 
-use attn_protocol::go_values::STATE_IDLE;
 use attn_protocol::{
     AttachmentOwner, AttachmentPutMessage, AttachmentResultMessage, ChatContinueMessage,
     ChatDismissFailureMessage, ChatFailure, ChatModelMessage, ChatResultMessage, ChatRowsMessage,
-    ChatSendMessage, ChatStopMessage, ChatTree, ChatTreeMessage, ChatTreePlace, SetSettingMessage,
-    SettingsUpdatedMessage,
+    ChatSendMessage, ChatStopMessage, ChatTree, ChatTreeMessage, ChatTreePlace, SessionKind,
+    SessionState, SetSettingMessage, SettingsUpdatedMessage,
 };
 use attn_test_programs::write_program;
 use rusqlite::Connection;
@@ -234,10 +233,10 @@ impl World {
     pub fn chat_on(&self, harness: &str, model: &str, app: &App) -> String {
         app.set("chat_agents_enabled", "true");
         let chat = self.spawn(app, harness, &self.path("shop"), |m| {
-            m.kind = Some("chat".into());
+            m.kind = Some(SessionKind::Chat);
             m.model = Some(model.to_string()).filter(|model| !model.is_empty());
         });
-        app.await_session(&chat, |s| s.state == STATE_IDLE);
+        app.await_session(&chat, |s| s.state == SessionState::Idle);
         chat
     }
 
@@ -247,10 +246,10 @@ impl World {
         app.set("attnx_chat_enabled", "true");
         app.set("attnx.opencode_key", "sk-opencode");
         let chat = self.spawn(app, ATTNX, &self.path("shop"), |m| {
-            m.kind = Some("chat".into());
+            m.kind = Some(SessionKind::Chat);
             m.model = Some(GO_MODEL.into());
         });
-        app.await_session(&chat, |s| s.state == STATE_IDLE);
+        app.await_session(&chat, |s| s.state == SessionState::Idle);
         chat
     }
 

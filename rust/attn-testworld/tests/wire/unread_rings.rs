@@ -6,7 +6,6 @@
 use std::fs;
 use std::time::Duration;
 
-use attn_protocol::go_values::STATE_IDLE;
 use attn_protocol::{AgentMsgResult, AgentPeerMessage};
 use attn_test_programs::write_program;
 use attn_testworld::{App, CLAUDE, CODEX, Client, World, register_sessions};
@@ -44,13 +43,13 @@ fn a_message_to_a_chat_that_the_person_stopped_waits_for_their_next_words_after_
     let app = w.app();
     let (chat, _gate, working) = at_work(&w, &app);
     app.stop_chat(&chat);
-    app.await_state_after(&working, |s| s.state == STATE_IDLE);
+    app.await_state_after(&working, |s| s.state == attn_protocol::SessionState::Idle);
 
     w.restart();
     let app = w.app();
     let cli = w.client();
     register_sessions(&w, &cli, &["lead"]);
-    app.await_shown(&chat, |s| s.state == STATE_IDLE);
+    app.await_shown(&chat, |s| s.state == attn_protocol::SessionState::Idle);
     let sent = tells(&cli, &chat, "Hold this until the user speaks.");
     let waits = "the user stopped the target; lands after the user's next prompt";
     assert!(sent.detail.contains(waits), "{sent:?}");

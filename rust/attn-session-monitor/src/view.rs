@@ -10,7 +10,6 @@ use attn_harness::runtime::{
 };
 use attn_harness::sessionstate::{self, Claim};
 use attn_protocol::SessionState;
-use attn_protocol::go_values::STATE_WORKING;
 use attn_rt::gojson::is_default;
 use attn_transcript::sessioncost::SourceTotals;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -236,7 +235,7 @@ impl Locked<'_> {
 
     pub(crate) fn change_state(
         &mut self,
-        state: &str,
+        state: &SessionState,
         cause: &Cause,
         request: Option<SystemTime>,
         now: SystemTime,
@@ -251,7 +250,7 @@ impl Locked<'_> {
                 self.evidence.link_parked_at = None;
                 self.reason.clear();
             }
-            if state == STATE_WORKING {
+            if *state == SessionState::Working {
                 self.evidence.standing_verdict = None;
                 self.evidence.link_parked_at = None;
             }
@@ -264,7 +263,7 @@ impl Locked<'_> {
             sequence: self.state.sequence + 1,
             touch: effects.touch,
             broadcast: effects.broadcast,
-            state: state.into(),
+            state: state.clone(),
             since: Some(now),
             updated: Some(now),
             reason: self.reason.clone(),

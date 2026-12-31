@@ -4,7 +4,7 @@ use std::time::{Duration, SystemTime};
 use attn_foundation::crashpoint;
 use attn_foundation::protocol::AGENT_SHELL;
 use attn_harness::harness::{Exited, Kind, RunEnd, RunEndReason, TerminalEvent, TurnStarts};
-use attn_protocol::go_values::STATE_LAUNCHING;
+use attn_protocol::SessionState;
 use attn_rt::{BoxFuture, CancelCtx, golang, pausepoint};
 use attn_session_monitor::{Cause, Change, Exit, Origin};
 use attn_terminals::pty::{
@@ -136,7 +136,7 @@ impl Daemon {
         ));
         let change = Change {
             origin,
-            ..Change::new(claim, Cause::LiveSignal)
+            ..Change::new(SessionState::from_wire(claim), Cause::LiveSignal)
         };
         self.apply_state(&session, change).await;
     }
@@ -152,14 +152,14 @@ impl Daemon {
         if self.harness_owns_state(id).await {
             return Err("link_owns_state");
         }
-        if session.state != STATE_LAUNCHING {
+        if session.state != SessionState::Launching {
             let run = self.store.agent_driver_run(id).await.run_id;
             return Err(match run.is_empty() {
                 true => "resolver_owned",
                 false => "plugin_driver_not_registered",
             });
         }
-        let kind = Kind::read(&session.kind).unwrap_or(Kind::Terminal);
+        let kind = Kind::from_wire(&session.kind).unwrap_or(Kind::Terminal);
         match self.signals_of(&session.agent, kind).turn_starts {
             TurnStarts::Reported => Err("harness_reports_its_own_start"),
             _ => Ok(session.agent),
@@ -410,7 +410,7 @@ impl Daemon {
         if let Some(monitor) = self.session_monitor(id) {
             monitor.recompute().await;
         }
-        let kind = Kind::read(&session.kind).unwrap_or(Kind::Terminal);
+        let kind = Kind::from_wire(&session.kind).unwrap_or(Kind::Terminal);
         let adapter = self.harnesses().adapter_of(&session.agent, kind);
         let end = RunEnd {
             session: id.into(),

@@ -3,12 +3,12 @@ pub mod forward;
 
 use std::collections::HashMap;
 
-use attn_protocol::{MachineAgents, MachineReading};
+use attn_protocol::{MachineAgents, MachineReading, SessionState};
 use attn_rt::golang::text::to_lower;
 use attn_rt::receive::PartError;
 
 use crate::prelude::*;
-use attnd_base::machines::{HERE, RECOVERABLE, WORKING, outposts};
+use attnd_base::machines::{HERE, outposts};
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 
@@ -29,13 +29,13 @@ impl Daemon {
             .sessions("")
             .await
         {
-            if session.state == RECOVERABLE || !sees(&session.profile_id) {
+            if session.state == SessionState::Recoverable || !sees(&session.profile_id) {
                 continue;
             }
             let on = self.machine_for(session.host.as_deref().unwrap_or_default());
             let count = agents.entry(on.id().into()).or_default();
             count.live += 1;
-            count.working += i64::from(session.state == WORKING);
+            count.working += i64::from(session.state == SessionState::Working);
         }
         let home = self.enrollment_status().is_home();
         let here = std::iter::once((own, HERE.to_owned()));

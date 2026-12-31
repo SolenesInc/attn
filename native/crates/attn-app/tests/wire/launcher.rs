@@ -1408,7 +1408,7 @@ fn a_failed_launch_whose_tile_stays_leaves_the_launcher_closed_and_remembers_the
     world.daemon.emit(SessionStateChangedMessage {
         session: Session {
             id: id.clone(),
-            state: "launching".into(),
+            state: attn_protocol::SessionState::Launching,
             launch: Some(SessionLaunch {
                 steps: vec![LaunchStep {
                     kind: "worktree_hook".into(),

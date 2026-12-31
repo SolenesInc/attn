@@ -4,7 +4,6 @@ use std::sync::Arc;
 
 use attn_foundation::command::refuse;
 use attn_foundation::launchmodel::{LaunchModel, ModelChoice};
-use attn_foundation::protocol::SESSION_KIND_CHAT;
 use attn_foundation::{modeltiers, setting};
 use attn_harness::chat_commands::{
     BuiltinChatCommand, normalize_effort, parse_builtin_chat_command,
@@ -711,7 +710,7 @@ impl Daemon {
 
     /// Names the harness, the model and the effort of a new chat whose launch names no harness.
     pub async fn take_new_chat_default(&self, m: &mut SpawnSessionMessage) {
-        if !harness_id(&m.agent).is_empty() || m.kind.as_deref() != Some(SESSION_KIND_CHAT) {
+        if !harness_id(&m.agent).is_empty() || m.kind != Some(attn_protocol::SessionKind::Chat) {
             return;
         }
         m.agent = self.new_chat_harness().await;
@@ -860,7 +859,7 @@ async fn chat_host_catalog(
     let asked = AgentCatalogMessage {
         host: host.into(),
         models_for: Some(harness.into()),
-        models_kind: Some(Kind::Chat.as_str().into()),
+        models_kind: Some(attn_protocol::SessionKind::Chat),
         profile_id: Some(profile.into()),
         refresh_models: refresh.then_some(true),
         ..AgentCatalogMessage::default()

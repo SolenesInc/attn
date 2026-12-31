@@ -14,7 +14,7 @@ use attn_harness::attention::{
 };
 use attn_harness::harness::Kind;
 use attn_harness::{Error, attention};
-use attn_protocol::go_values::{STATE_PENDING_APPROVAL, STATE_WORKING, STATUS_GROWING};
+use attn_protocol::go_values::STATUS_GROWING;
 use attn_protocol::{
     MonitorLastAssistantMessage, MonitorLastAssistantResult, Session, SessionID, SessionState,
 };
@@ -125,12 +125,12 @@ impl Daemon {
         };
         let signals = self.signals_of(
             &session.agent,
-            Kind::read(&session.kind).unwrap_or(Kind::Terminal),
+            Kind::from_wire(&session.kind).unwrap_or(Kind::Terminal),
         );
         let notified = view.notification_run || view.record.core.notification_stop;
         let focused = self.session_focused_at(id).await;
         let (turn, heard) = (&view.record.core.turn, last_heard_from(view));
-        let open_tool = (state == STATE_PENDING_APPROVAL).then(|| Tool {
+        let open_tool = (*state == attn_protocol::SessionState::PendingApproval).then(|| Tool {
             reason: reason.into(),
             open_for: some_age(since, now),
         });
@@ -144,7 +144,8 @@ impl Daemon {
             since_model_request: heard.map(|heard| age_of(heard, now)),
             turn_owed: owed,
             report_unread: turn.opened_at.is_some() && turn.opened_at > focused,
-            user_focused_after_stop: state != STATE_WORKING && focused > since,
+            user_focused_after_stop: *state != attn_protocol::SessionState::Working
+                && focused > since,
             open_tool,
             background: match signals.reports_background_tasks && view.record.background.reported {
                 true => Background::Reported(background_facts(&view.record.background.tasks, now)),

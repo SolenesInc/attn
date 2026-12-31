@@ -1122,7 +1122,7 @@ impl Task {
             "harness_models_changed" => {
                 let message: HarnessModelsChangedMessage = parse(&header.event, text)?;
                 self.store
-                    .harness_models_changed(message.harness, message.kind);
+                    .harness_models_changed(message.harness, message.kind.as_str().to_owned());
                 None
             }
             "outposts_updated" => {

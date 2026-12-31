@@ -12,7 +12,7 @@ pub(super) fn session(id: &str, agent: &str) -> Session {
         agent: agent.into(),
         directory: format!("/work/{id}").into(),
         profile_id: "work".into(),
-        state: "working".into(),
+        state: attn_protocol::SessionState::Working,
         ..Session::default()
     }
 }

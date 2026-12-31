@@ -193,7 +193,7 @@ fn session(id: &str, profile: &str, state: &str) -> Session {
         id: id.into(),
         profile_id: profile.into(),
         agent: ID.into(),
-        state: state.into(),
+        state: attn_protocol::SessionState::from_wire(state),
         directory: "/work".into(),
         ..Session::default()
     }

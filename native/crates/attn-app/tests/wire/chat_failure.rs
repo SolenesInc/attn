@@ -182,7 +182,7 @@ fn wheel(world: &mut World, dy: f32) {
 
 fn failed_session(kind: &str) -> Session {
     Session {
-        state: "idle".into(),
+        state: attn_protocol::SessionState::Idle,
         failure: Some(attn_protocol::ChatFailureKind::from_wire(kind)),
         ..chat_session(None)
     }
@@ -762,7 +762,7 @@ fn a_chat_attn_cannot_store_shows_its_failure_and_what_waits_until_a_message_goe
 
     world.daemon.emit(SessionStateChangedMessage {
         session: Session {
-            state: "working".into(),
+            state: attn_protocol::SessionState::Working,
             ..chat_session(None)
         },
         ..SessionStateChangedMessage::new()
@@ -816,7 +816,7 @@ fn an_agent_whose_chat_failed_carries_the_failed_mark_until_it_works_again() {
 
     world.daemon.emit(SessionStateChangedMessage {
         session: Session {
-            state: "working".into(),
+            state: attn_protocol::SessionState::Working,
             ..chat_session(None)
         },
         ..SessionStateChangedMessage::new()
@@ -1536,7 +1536,7 @@ fn failed_compact_moves_reason_to_standing_context_full_details_and_keeps_it_wit
     let mut healthy = start_as(
         with_two_providers("ready"),
         Session {
-            state: "idle".into(),
+            state: attn_protocol::SessionState::Idle,
             ..Default::default()
         },
     );
@@ -1561,7 +1561,7 @@ fn pick_failure_shows_bar_marks_sidebar_dismisses_with_pick_target_and_stays_at_
         ("future_pick_kind", "Something went wrong"),
     ] {
         let mut session = chat_session(None);
-        session.state = "idle".into();
+        session.state = attn_protocol::SessionState::Idle;
         session.pick_failure = Some(attn_protocol::ChatFailureKind::from_wire(kind));
         let mut world = start_as(with_two_providers("ready"), session);
         let mut state = on_north();

@@ -3,7 +3,7 @@ use std::time::SystemTime;
 
 use attn_harness::Error;
 use attn_machine::statetrace::{Observation, Outcome};
-use attn_protocol::go_values::STATE_WORKING;
+use attn_protocol::SessionState;
 use attn_rt::pausepoint;
 
 use crate::autosettle::Dismissal;
@@ -106,7 +106,7 @@ impl Monitor {
         }
         let action = kind.action();
         let view = decided.map_err(|err| format!("{action} was not saved because {err}"))?;
-        let state = view.record.core.state.clone();
+        let state = view.record.core.state.as_str().to_owned();
         let reason = view.record.core.state_reason.clone();
         if !self.publish(view).await {
             let pending = format!("{action} is pending; attn will keep retrying until it is saved");
@@ -149,7 +149,7 @@ impl Locked<'_> {
         let removed = self.auto_settle.take().is_some();
         self.dismissal = if self.dismissal != Dismissal::Off && !removed {
             Dismissal::Off
-        } else if self.state.state == STATE_WORKING {
+        } else if self.state.state == SessionState::Working {
             Dismissal::Covered
         } else {
             Dismissal::Armed

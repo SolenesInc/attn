@@ -244,7 +244,7 @@ impl Daemon {
         };
         self.carries_agent_tools(
             &member.harness(),
-            Kind::read(member.session_kind()).unwrap_or_default(),
+            Kind::from_wire(member.session_kind()).unwrap_or_default(),
         )
         .await
     }

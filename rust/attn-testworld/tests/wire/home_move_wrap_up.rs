@@ -5,7 +5,6 @@
 
 use std::fs;
 
-use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
 use attn_protocol::{
     AutomationDefinitionSummary, AutomationRunSummary, HomeMoveMessage, HomeMoveProgressMessage,
     HomeMoveResultMessage,
@@ -56,12 +55,16 @@ location: {{type: directory, path: '{}'}}
     let worker_id = started.session_id.expect("automation session id");
     let worker = home.launched(&worker_id);
     worker.prompted();
-    app.await_session(&worker_id, |s| s.state == STATE_WORKING);
+    app.await_session(&worker_id, |s| {
+        s.state == attn_protocol::SessionState::Working
+    });
     let _ = app.terminal(&worker_id);
 
     let blocker_id = home.spawn(&app, CLAUDE, &home.path("blocker"), |_| {});
     let blocker = home.launched(&blocker_id);
-    app.await_session(&blocker_id, |s| s.state == STATE_IDLE);
+    app.await_session(&blocker_id, |s| {
+        s.state == attn_protocol::SessionState::Idle
+    });
 
     let move_req = Uuid::new_v4().to_string();
     app.send(&HomeMoveMessage {

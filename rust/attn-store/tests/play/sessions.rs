@@ -60,7 +60,7 @@ fn given_runtime(given: &Fields) -> RuntimeRecord {
     RuntimeRecord {
         core: RuntimeCore {
             live: given.flag("Live"),
-            state: given.text("State"),
+            state: attn_protocol::SessionState::from_wire(given.text("State")),
             state_since: given.at("Since"),
             state_updated: given.at("Updated"),
             turn: TurnStamps {

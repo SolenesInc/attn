@@ -143,7 +143,7 @@ fn upsert_runtime(tx: &Connection, id: &str, record: &RuntimeRecord) -> Result<u
         UPSERT_SESSION_RUNTIME,
         params![
             id,
-            core.state,
+            core.state.as_str(),
             stamp(core.state_since),
             stamp(core.state_updated),
             turn_stamp(turn.opened_at),
@@ -241,7 +241,7 @@ fn read_loaded_runtime(
     let background: Background = decode_stored_json(&text(41)?);
     let core = RuntimeCore {
         live: row.get(11)?,
-        state: text(12)?,
+        state: attn_protocol::SessionState::from_wire(text(12)?),
         state_since: time(13)?,
         state_updated: time(14)?,
         last_seen: time(15)?,

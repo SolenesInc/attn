@@ -20,7 +20,6 @@ use attn_harness::sessionstate::{
     self, Claim, ConversationEvidence, Observation, Policy, Resolution, TerminalEvidence,
 };
 use attn_harness::{Named, headless, timeline};
-use attn_protocol::go_values::{STATE_IDLE, STATE_PENDING_APPROVAL};
 use attn_rt::files::here;
 use attn_rt::golang::{json, quote};
 use serde::Deserialize;
@@ -170,7 +169,8 @@ fn policy(name: &str) -> Policy {
 
 fn session_states(go: &mut Go) {
     let shown = |to: Resolution, verdict_detail: &str| {
-        let (state, hold) = (to.state.unwrap_or_default(), to.state.is_none());
+        let hold = to.state.is_none();
+        let state = to.state.unwrap_or_default();
         let detail =
             match to.reason == sessionstate::Reason::ClassifierVerdict && to.detail.is_empty() {
                 true => verdict_detail,
@@ -259,8 +259,8 @@ fn session_states(go: &mut Go) {
         said.push(format!(
             "{} {} {} {} {} {} {}",
             sessionstate::parked(&terminal, &conversation, &policy, state_base()),
-            dwell(STATE_PENDING_APPROVAL),
-            dwell(STATE_IDLE),
+            dwell(&attn_protocol::SessionState::PendingApproval),
+            dwell(&attn_protocol::SessionState::Idle),
             sessionstate::classifier_verdict_pending(&conversation, &policy, state_base()),
             standing_verdict,
             standing_event,
@@ -274,7 +274,7 @@ fn session_states(go: &mut Go) {
         said.join("; ")
     });
     go.agrees("sessionstate.recoverable", |_| {
-        sessionstate::STATE_RECOVERABLE.into()
+        attn_protocol::SessionState::Recoverable.as_str().into()
     });
 }
 
@@ -284,7 +284,7 @@ fn full_facts() -> Facts {
     let hour = 3_600_000;
     Facts {
         checkpoint: Some(Checkpoint::Elapsed20m),
-        state: STATE_IDLE.into(),
+        state: attn_protocol::SessionState::Idle,
         in_state_for: age(hour * 3 / 2 + 1500),
         run_started_by: Some(RunStarter::User),
         since_model_request: Some(age(499)),
@@ -315,7 +315,7 @@ fn full_facts() -> Facts {
                 seed: "s-1".into(),
                 seed_status: "growing".into(),
                 tender_live: Some(true),
-                tender_state: STATE_IDLE.into(),
+                tender_state: attn_protocol::SessionState::Idle,
                 tender_active: Some(false),
                 ..Wake::of(WakeKind::WatchedSeed)
             },
@@ -333,7 +333,7 @@ fn full_facts() -> Facts {
             session: "d".into(),
             stake: "s-2".into(),
             live: true,
-            state: "working".into(),
+            state: attn_protocol::SessionState::Working,
             active: true,
             owes_user_turn: true,
             reports_here: true,
@@ -453,10 +453,11 @@ fn attentions(go: &mut Go) {
         )
     });
     go.agrees("attention.states", |state| {
+        let parsed = attn_protocol::SessionState::from_wire(state);
         let answers = [
-            attention::opens_turn(state),
-            attention::opens_turn_after_notification(state),
-            attention::session_active(state),
+            attention::opens_turn(&parsed),
+            attention::opens_turn_after_notification(&parsed),
+            attention::session_active(&parsed),
             attention::run_failed(state),
             attention::closes_agent(state),
         ];

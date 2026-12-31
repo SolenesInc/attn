@@ -203,7 +203,7 @@ struct Rung {
     attempt: InboxAttempt,
     outstanding: bool,
     bell_held_until: Option<SystemTime>,
-    state: String,
+    state: attn_protocol::SessionState,
     reason: String,
 }
 
@@ -1441,7 +1441,7 @@ impl Daemon {
     }
 
     /// Rings a session that reached a state in which it may take its mail.
-    pub fn kick_session_inbox(&self, session: &str, state: &str) {
+    pub fn kick_session_inbox(&self, session: &str, state: &attn_protocol::SessionState) {
         if phase_allows(Placement::WhenWorkingOrPromptReady, state) {
             self.kick_doorbell(session);
         }

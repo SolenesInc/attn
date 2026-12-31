@@ -46,7 +46,9 @@ fn a_message_from_a_modules_screen_names_the_module_also_after_a_restart_and_no_
     let app = w.trusted_app();
     let agent = w.spawn(&app, "claude", &w.path("plans"), |_| {});
     let run = w.launched(&agent);
-    app.await_session(&agent, |session| session.state == "idle");
+    app.await_session(&agent, |session| {
+        session.state == attn_protocol::SessionState::Idle
+    });
 
     let boards = to(&agent, "add a database", Some("Board\nof plans"));
     send(&app, &boards);
@@ -54,7 +56,9 @@ fn a_message_from_a_modules_screen_names_the_module_also_after_a_restart_and_no_
     assert!(prompt.starts_with(FROM_BOARD), "{prompt}");
     assert!(prompt.contains("add a database"), "{prompt}");
     run.reply("Added.");
-    app.await_session(&agent, |session| session.state != "working");
+    app.await_session(&agent, |session| {
+        session.state != attn_protocol::SessionState::Working
+    });
 
     let panels = to(&agent, "look at this", None);
     send(&app, &panels);
@@ -84,7 +88,9 @@ fn a_message_saved_before_messages_named_modules_reads_and_replays_as_it_did() {
     let mut w = World::new(&["claude"]);
     let app = w.trusted_app();
     let agent = w.spawn(&app, "claude", &w.path("plans"), |_| {});
-    app.await_session(&agent, |session| session.state == "idle");
+    app.await_session(&agent, |session| {
+        session.state == attn_protocol::SessionState::Idle
+    });
     let message = to(&agent, "from before", None);
     send(&app, &message);
 
@@ -113,7 +119,9 @@ fn a_paired_program_cannot_send_as_a_module() {
     let app = w.trusted_app();
     let agent = w.spawn(&app, "claude", &w.path("plans"), |_| {});
     let run = w.launched(&agent);
-    app.await_session(&agent, |session| session.state == "idle");
+    app.await_session(&agent, |session| {
+        session.state == attn_protocol::SessionState::Idle
+    });
     let token = w.client().pair_sender("Script", |asked| {
         let decided: SenderPairDecideResultMessage = app.request(
             &SenderPairDecideMessage {

@@ -11,8 +11,7 @@ use attn_harness::chatlog::{
     Chat, Data, Entry, HANDED_ENTRY, InputState, Log, NEWEST, NoticeEvent, Outcome,
 };
 use attn_harness::harness::{Choice, Kind, Refused};
-use attn_protocol::go_values::STATE_WORKING;
-use attn_protocol::{ChatFrom, SessionID, SpawnSessionMessage};
+use attn_protocol::{ChatFrom, SessionID, SessionKind, SessionState, SpawnSessionMessage};
 use attn_rt::bus::Event;
 use attn_rt::{BoxFuture, CancelCtx, gojson, pausepoint};
 use attn_session_monitor::{Delivery, InputError, Placement, ROUTINE_RESULT, ROUTINE_RUN, Stage};
@@ -483,7 +482,7 @@ impl Daemon {
             id: session.clone(),
             cwd: self.bot_folder(bot).await,
             profile_id: bot.profile_id.clone(),
-            kind: Some(Kind::Chat.as_str().into()),
+            kind: Some(SessionKind::Chat),
             agent,
             effort,
             cols: 80,
@@ -571,7 +570,7 @@ impl Daemon {
         let policy = self.policy_of(&session);
         if policy.routine {
             let core = self.session_event_core(event).await;
-            if core.is_some_and(|core| core.state == STATE_WORKING) {
+            if core.is_some_and(|core| core.state == SessionState::Working) {
                 let (starting, started) = (self.clone(), session.clone());
                 self.life.go("routineAgentStarted", async move {
                     starting.routine_agent_started(&started).await;

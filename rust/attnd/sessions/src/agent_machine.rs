@@ -12,10 +12,10 @@ use attn_harness::harness::{
     ConversationRef, Kind, LaunchOptions, LaunchRequest, Lifetime, Reason, Recovery, RunEnd,
     RunEndReason, StateAuthority, TerminalEvent, TitleKind, TurnStarts,
 };
-use attn_harness::sessionstate::STATE_RECOVERABLE;
 use attn_protocol::{
     AgentCatalogMessage, AgentCatalogResult, AgentCatalogResultMessage,
     ConversationReadinessMessage, ConversationReadinessResult, LaunchCommittedMessage, Session,
+    SessionKind, SessionState,
 };
 use attn_rt::golang::quote;
 use attn_rt::receive::{Beside, From, PartError, Recovery as WhileRecovering, Rules, own_view};
@@ -221,7 +221,7 @@ impl Daemon {
         if launch.added_terminal {
             return;
         }
-        let kind = Kind::read(&session.kind).unwrap_or_default();
+        let kind = Kind::from_wire(&session.kind).unwrap_or_default();
         let signals = self.signals_of(&options.agent, kind);
         fresh.conversation.initial_prompt_owed = launch.prompted()
             && (signals.turn_starts == TurnStarts::Reported
@@ -247,7 +247,7 @@ impl Daemon {
         {
             let view = self.session_runtime_view(&session.id).await;
             let in_loop = reviewer_in_loop(options);
-            if view.is_some_and(|view| view.record.core.state == STATE_RECOVERABLE) {
+            if view.is_some_and(|view| view.record.core.state == SessionState::Recoverable) {
                 monitor.begin_with_reviewer(seed, in_loop).await;
             } else {
                 monitor.record_reviewer(in_loop).await;
@@ -399,7 +399,7 @@ impl Daemon {
         if m.conversation.is_empty() {
             return answer(false, false);
         }
-        let kind = Kind::read(&m.kind).unwrap_or_default();
+        let kind = Kind::from_wire(&m.kind).unwrap_or_default();
         let adapter = self.adapter(&harness.id, kind)?;
         if adapter.facts().recovery == Recovery::ByServer {
             return answer(true, true);
@@ -452,7 +452,7 @@ impl Daemon {
         let asked = ConversationReadinessMessage {
             host: host.into(),
             agent: agent.into(),
-            kind: kind.as_str().into(),
+            kind: kind.to_wire(),
             conversation: conversation.into(),
             restore,
             profile: profile.into(),
@@ -477,7 +477,11 @@ impl Daemon {
             let scope = ModelScope {
                 profile: m.profile_id.unwrap_or_default(),
                 harness,
-                kind: kind.unwrap_or_else(|| Kind::Terminal.as_str().into()),
+                kind: kind
+                    .as_ref()
+                    .map(SessionKind::as_str)
+                    .unwrap_or(Kind::Terminal.as_str())
+                    .to_owned(),
             };
             let refresh = m.refresh_models.unwrap_or_default();
             let catalog = self.models_of_harness(&ctx, &scope, refresh).await?;
@@ -513,8 +517,10 @@ impl Daemon {
                 let harness = m.models_for.clone().unwrap_or_default();
                 let kind = m
                     .models_kind
-                    .clone()
-                    .unwrap_or_else(|| Kind::Terminal.as_str().into());
+                    .as_ref()
+                    .map(SessionKind::as_str)
+                    .unwrap_or(Kind::Terminal.as_str())
+                    .to_owned();
                 m.refresh_models = Some(true);
                 let renewed: Result<AgentCatalogResult, _> = d.call(d.life.ctx(), m).await;
                 match renewed {

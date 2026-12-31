@@ -141,7 +141,7 @@ pub fn delegation_harness(
     {
         named = harness_id(&source.agent);
         if asked.is_empty() {
-            asked = source.kind.clone();
+            asked = source.kind.as_str().to_owned();
         }
     }
     if asked.is_empty() {
@@ -321,7 +321,7 @@ impl Daemon {
         let asked = AgentCatalogMessage {
             host: host.into(),
             models_for: Some(agent.into()),
-            models_kind: Some(kind.as_str().into()),
+            models_kind: Some(kind.to_wire()),
             profile_id: profile.cloned(),
             refresh_models: refresh,
             ..AgentCatalogMessage::default()
@@ -524,7 +524,7 @@ impl Daemon {
             cwd: start.admission.inspection().cwd.as_unverified_str().into(),
             profile_id: start.profile_id,
             agent: worker.agent.clone(),
-            kind: Some(worker.kind.as_str().into()),
+            kind: Some(worker.kind.to_wire()),
             host: self.store.wire_host(launch.host()),
             cols: 80,
             rows: 24,
@@ -642,7 +642,7 @@ impl Daemon {
         let kind = selection.kind.clone().filter(|kind| !kind.is_empty());
         let request = &mut launch.request;
         request.agent = Some(selection.harness.clone());
-        request.kind = Some(kind.unwrap_or_else(|| Kind::Terminal.as_str().into()));
+        request.kind = Some(kind.unwrap_or(attn_protocol::SessionKind::Terminal));
         request.model = Some(selection.model.clone());
         request.effort = Some(selection.effort.clone());
         Ok(RoleTerms {
@@ -694,7 +694,13 @@ impl Daemon {
         by_role: bool,
     ) -> Result<Worker, HandlerError> {
         let request = &launch.request;
-        let (agent, kind) = (request.agent.as_deref(), request.kind.as_deref());
+        let (agent, kind) = (
+            request.agent.as_deref(),
+            request
+                .kind
+                .as_ref()
+                .map(attn_protocol::SessionKind::as_str),
+        );
         let (named, kind) = delegation_harness(caller, agent, kind);
         if !named.is_empty() {
             self.await_harness(ctx, &named).await;
@@ -1061,7 +1067,7 @@ impl Daemon {
             .await;
         let chat = stored
             .as_ref()
-            .is_some_and(|session| session.kind == Kind::Chat.as_str());
+            .is_some_and(|session| session.kind == attn_protocol::SessionKind::Chat);
         let host = stored.and_then(|stored| stored.host).unwrap_or_default();
         if chat || host.is_empty() && !self.is_session_launching(session).await {
             return Ok(self.session_live(session).await);

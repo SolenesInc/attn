@@ -477,7 +477,7 @@ fn glyph(entry: &SessionLedgerEntry, live: bool, t: &Tokens) -> Glyph {
     if is_closed(entry) || !live {
         return Glyph::Closed;
     }
-    let state = AgentState::parse(&entry.state);
+    let state = AgentState::parse(entry.state.as_str());
     let ink = state.ink(t);
     if state == AgentState::Working {
         Glyph::Working(ink)
@@ -497,7 +497,7 @@ fn inspector(state: &State, selected: Option<&Row<'_>>, t: &Tokens) -> El {
     let mut kicker = vec![if closed {
         "closed".to_owned()
     } else {
-        entry.state.clone()
+        entry.state.as_str().to_owned()
     }];
     if r.live && entry.hidden.unwrap_or_default() {
         kicker.push("hidden".into());

@@ -1,7 +1,6 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
 use attn_protocol::{
     AskAnswer, AskAnswerMessage, AskAnswerResultMessage, AsksUpdatedMessage, BotFact,
     BotMemoryChangeResult, BotMemoryGetMessage, BotMemoryListResult, BotMemoryMessage,
@@ -32,9 +31,9 @@ impl Flats<'_> {
         self.app.say_to_chat(chat, words);
         let working = self
             .app
-            .await_state_after(&rested, |s| s.state == STATE_WORKING);
+            .await_state_after(&rested, |s| s.state == attn_protocol::SessionState::Working);
         self.app
-            .await_state_after(&working, |s| s.state == STATE_IDLE);
+            .await_state_after(&working, |s| s.state == attn_protocol::SessionState::Idle);
         self.w.advance(Duration::from_secs(1));
         self.w.await_chat_prompt(words)
     }
@@ -364,7 +363,7 @@ fn a_bot_remembers_what_the_user_answered_to_its_workers_question_and_not_what_t
     let (flats, _) = a_bot(&w, &app, &cli);
     let worker = cli.delegate(&flats.chat, CODEX, "chat", &w.path("shop"), "Find flats");
     let worker = &*worker.session_id;
-    app.await_session(worker, |s| s.state == STATE_IDLE);
+    app.await_session(worker, |s| s.state == attn_protocol::SessionState::Idle);
     let markdown =
         ":::question rooms\nHow many rooms, two or three bedrooms?\n- [ ] Two\n- [ ] Three\n:::\n";
     let asked: Value = cli.run_as(
@@ -421,7 +420,7 @@ fn claude_code_keeps_no_hidden_notes_for_a_bot_or_for_its_workers_in_the_bots_fo
     app.set("new_chat_harness", CLAUDE);
     let bot: Value = cli.run("bot new", json!({"name": "Iris"}));
     let chat = bot["session_id"].as_str().unwrap();
-    app.await_session(chat, |s| s.state == STATE_IDLE);
+    app.await_session(chat, |s| s.state == attn_protocol::SessionState::Idle);
     app.say_to_chat(chat, "hello Iris");
     assert_eq!(w.await_chat_turn("hello Iris").env(OFF), Some("1"));
 

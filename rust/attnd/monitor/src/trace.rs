@@ -219,7 +219,9 @@ impl Daemon {
         Ok(StateExplainResult {
             session_id: session.id.clone(),
             agent: session.agent.clone(),
-            state: core.map_or_else(|| session.state.clone(), |core| core.state.clone()),
+            state: core
+                .map_or_else(|| session.state.as_str(), |core| core.state.as_str())
+                .to_owned(),
             observations: recorded.map(StateExplainEntry::from).collect(),
             capacity: DEFAULT_CAPACITY as i64,
             state_since: stamp(core.and_then(|core| core.state_since), &session.state_since),

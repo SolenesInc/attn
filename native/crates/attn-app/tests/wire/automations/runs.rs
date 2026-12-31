@@ -80,7 +80,7 @@ fn next_run(world: &mut World) {
 #[test]
 fn in_queue_flow_runs_show_flat_under_automations_and_finished_runs_fold() {
     let finished = Session {
-        state: "idle".into(),
+        state: attn_protocol::SessionState::Idle,
         state_since: ago(15),
         ..run("run-done", "r3", None)
     };
@@ -112,11 +112,11 @@ fn in_queue_flow_runs_show_flat_under_automations_and_finished_runs_fold() {
 #[test]
 fn only_the_current_singleton_counts_and_a_superseded_question_stays_reachable() {
     let previous = superseded(Session {
-        state: "recoverable".into(),
+        state: attn_protocol::SessionState::Recoverable,
         ..run("previous", "old", None)
     });
     let older = superseded(Session {
-        state: "recoverable".into(),
+        state: attn_protocol::SessionState::Recoverable,
         ..run("older", "older", None)
     });
     let mut world = World::start(Daemon::scripted().state(queue(one_desktop(vec![

@@ -9,7 +9,8 @@ use attn_documents::bot::skills::{
     skill_name, write_skill,
 };
 use attn_foundation::command::{CODE_NOT_FOUND, HandlerError, refuse};
-use attn_protocol::go_values::{REFUSAL_INVALID_INPUT, STATE_IDLE, STATE_WAITING_INPUT};
+use attn_protocol::SessionState;
+use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_rt::bus::Event;
 use attn_rt::files;
 use attn_rt::golang::filepath;
@@ -237,10 +238,11 @@ impl Daemon {
         };
         let view = self.session_runtime_view(&bot.session_id).await;
         let rests = view.is_none_or(|view| {
-            matches!(
-                &view.record.core.state[..],
-                "" | STATE_IDLE | STATE_WAITING_INPUT
-            )
+            view.record.core.state.is_empty()
+                || matches!(
+                    view.record.core.state,
+                    SessionState::Idle | SessionState::WaitingInput
+                )
         });
         if rests {
             self.keep_skills(&bot).await;

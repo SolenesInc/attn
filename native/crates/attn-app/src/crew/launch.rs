@@ -1,4 +1,6 @@
-use attn_protocol::{CrewMember, CrewSetMessage, CrewSetResultMessage, LaunchDesktopSetting};
+use attn_protocol::{
+    CrewMember, CrewSetMessage, CrewSetResultMessage, LaunchDesktopSetting, SessionKind,
+};
 use rune::Tx;
 
 use super::autosave::{self, Edits, Phase, Sent, Spec};
@@ -29,7 +31,7 @@ impl Selection {
     fn of(member: &CrewMember) -> Selection {
         Selection {
             agent: member.agent.clone().unwrap_or_default(),
-            kind: kind_named(member.kind.as_deref()),
+            kind: kind_named(member.kind.as_ref().map(SessionKind::as_str)),
             model: member.model.clone().unwrap_or_default(),
             effort: member.effort.clone().unwrap_or_default(),
             launch_desktop: member.launch_desktop.clone(),
@@ -191,7 +193,7 @@ pub(crate) fn pump(state: &mut State, member: &str, tx: &mut Tx) {
         return;
     };
     let selection = merge(&write.draft, &write.acknowledged);
-    let kind = write.draft.kind.map(str::to_owned);
+    let kind = write.draft.kind.map(SessionKind::from_wire);
     let generation = write.generation;
     let member = member.to_owned();
     let profile_id =

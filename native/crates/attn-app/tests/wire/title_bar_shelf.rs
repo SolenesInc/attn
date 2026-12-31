@@ -343,7 +343,7 @@ fn a_modules_bar_draws_attns_shelf_again_when_the_shelf_changes() {
     assert_eq!(label(&world), "Agent d");
     let renamed = Session {
         label: "Parcels show late".into(),
-        state: "waiting_input".into(),
+        state: attn_protocol::SessionState::WaitingInput,
         ..session("d")
     };
     world

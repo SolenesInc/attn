@@ -10,7 +10,6 @@ use attn_garden::inbox::{ARTIFACT_COMMENTS, Item};
 use attn_links::homegateway::{
     HomeGatewayArtifactCommentCommand, HomeGatewayArtifactCommentResult,
 };
-use attn_protocol::go_values::STATE_PENDING_APPROVAL;
 use attn_protocol::{
     ArtifactBox, ArtifactComment, ArtifactCommentMessage, ArtifactCommentResultMessage,
     ArtifactWindow, ProfileErrorCode,
@@ -250,7 +249,7 @@ impl Daemon {
         });
         sent.await?;
         if let Some(holder) = self.inbox_holder(&to).await
-            && holder.state != STATE_PENDING_APPROVAL
+            && holder.state != attn_protocol::SessionState::PendingApproval
         {
             self.hand_back_turn(&holder.id).await;
         }

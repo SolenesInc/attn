@@ -3,7 +3,6 @@
     reason = "test code exercises runtime and filesystem primitives directly"
 )]
 
-use attn_protocol::go_values::STATE_IDLE;
 use attn_protocol::{
     GardenSeedsChangedMessage, ProfileActionResultMessage, ProfileCreateMessage,
     ProfileSelectMessage, SeedDocument, SeedDocumentGetMessage, SeedDocumentGetResultMessage,
@@ -127,19 +126,23 @@ fn a_reopened_chat_worker_brings_its_closed_seed_back_into_the_garden_push() {
     app.set("new_chat_harness", CODEX);
     let bot_made: Value = cli.run("bot new", json!({"name": "Ledger"}));
     let bot = bot_made["session_id"].as_str().unwrap().to_owned();
-    app.await_session(&bot, |s| s.state == STATE_IDLE);
+    app.await_session(&bot, |s| s.state == attn_protocol::SessionState::Idle);
     w.next_chat_instructions();
 
     let unpinned = plant(&cli, json!({"title": "Unpinned task"}));
     let tap = cli.delegate(&bot, CODEX, "chat", &w.path("shop"), "Tap letter draft");
     w.next_chat_instructions();
     w.await_chat_prompt(&tap.seed_id);
-    app.await_session(&tap.session_id, |s| s.state == STATE_IDLE);
+    app.await_session(&tap.session_id, |s| {
+        s.state == attn_protocol::SessionState::Idle
+    });
 
     let old = cli.delegate(&bot, CODEX, "chat", &w.path("shop"), "Old backup");
     w.next_chat_instructions();
     w.await_chat_prompt(&old.seed_id);
-    app.await_session(&old.session_id, |s| s.state == STATE_IDLE);
+    app.await_session(&old.session_id, |s| {
+        s.state == attn_protocol::SessionState::Idle
+    });
 
     app.take_events::<GardenSeedsChangedMessage>("garden_seeds_changed");
     let _: Value = cli.run("seed harvest", json!({"seed": unpinned, "reason": "done"}));

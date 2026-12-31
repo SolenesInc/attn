@@ -393,7 +393,7 @@ impl Harness {
         let sessions = self.host().sessions();
         for session in sessions.list().await {
             if session.agent != *self.id()
-                || session.kind != Kind::Chat.as_str()
+                || session.kind != attn_protocol::SessionKind::Chat
                 || sessions.remote(&session.id).await
             {
                 continue;

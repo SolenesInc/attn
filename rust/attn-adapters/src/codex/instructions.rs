@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use attn_foundation::command::{self, Caller, HandlerError, SessionInstructionsArgs, Then};
 use attn_harness::RawJson;
-use attn_harness::harness::{Host, Kind, OneShotRequest, user_env};
+use attn_harness::harness::{Host, OneShotRequest, user_env};
 use attn_harness::headless::Task;
 use attn_protocol::SessionInstructionsResult;
 use attn_rt::CancelCtx;
@@ -96,7 +96,7 @@ async fn ask(
     let sessions = host.sessions();
     let session = sessions.get(target).await;
     let session = session.ok_or(Refused::SessionNotFound)?;
-    if session.agent != CODEX_ID || session.kind != Kind::Terminal.as_str() {
+    if session.agent != CODEX_ID || session.kind != attn_protocol::SessionKind::Terminal {
         return Err(Refused::TranscriptUnavailable);
     }
     let stored = sessions.stored_conversation(target).await;

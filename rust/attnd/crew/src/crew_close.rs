@@ -207,7 +207,7 @@ impl Daemon {
         let Some(session) = self.store.for_profile(profile).session(id).await else {
             return Ok(false);
         };
-        if session.kind == attn_foundation::protocol::SESSION_KIND_CHAT {
+        if session.kind == attn_protocol::SessionKind::Chat {
             return Ok(self.session_live(id).await);
         }
         let terminal = self.primary_terminal(id).await;

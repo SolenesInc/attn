@@ -3,7 +3,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use attn_harness::harness::Kind;
 use attn_machine::jobs::{CRON_KEY, EnqueueOptions, HandlerConfig};
 use attn_protocol::{AgentLaunchCloseMessage, Session, SessionID};
 use attn_rt::receive::PartError;
@@ -83,14 +82,14 @@ impl Daemon {
         {
             let released = AgentLaunchCloseMessage {
                 agent: Some(entry.agent),
-                kind: Some(Kind::Chat.as_str().into()),
+                kind: Some(attn_protocol::SessionKind::Chat),
                 profile: Some(entry.profile_id.clone()),
                 ..phase_of(id, RELEASED)
             };
             self.agent_close_call(released).await?;
             let closed = Session {
                 id: id.into(),
-                kind: Kind::Chat.as_str().into(),
+                kind: attn_protocol::SessionKind::Chat,
                 profile_id: entry.profile_id,
                 ..Session::default()
             };

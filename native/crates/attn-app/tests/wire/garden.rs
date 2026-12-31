@@ -102,7 +102,7 @@ fn session(id: &str, label: &str) -> Session {
         id: id.into(),
         label: label.into(),
         agent: "claude".into(),
-        state: "idle".into(),
+        state: attn_protocol::SessionState::Idle,
         profile_id: PROFILE.into(),
         ..Session::default()
     }

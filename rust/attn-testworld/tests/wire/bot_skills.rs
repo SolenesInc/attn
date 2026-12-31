@@ -8,7 +8,6 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
 use attn_protocol::{
     BotSkillChange, BotSkillChangeGetMessage, BotSkillChangeMessage, BotSkillShown,
     BotSkillsGetMessage, BotSkillsMessage,
@@ -31,7 +30,7 @@ fn a_bot(app: &App, cli: &Client) -> Flats {
     app.set("new_chat_harness", CODEX);
     let bot: Value = cli.run("bot new", json!({"name": "Flats"}));
     let chat = bot["session_id"].as_str().unwrap().to_owned();
-    app.await_session(&chat, |s| s.state == STATE_IDLE);
+    app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Idle);
     let folder = Path::new(bot["folder"].as_str().unwrap()).join("skills/compare-a-flat");
     let bot = bot["id"].as_str().unwrap().to_owned();
     Flats { bot, chat, folder }
@@ -71,12 +70,13 @@ impl Flats {
         let rested = queried_session(&w.client(), &self.chat);
         let gate = Gate::new(w, name);
         app.say_to_chat(&self.chat, &gate.words());
-        let working = app.await_state_after(&rested, |s| s.state == STATE_WORKING);
+        let working =
+            app.await_state_after(&rested, |s| s.state == attn_protocol::SessionState::Working);
         let read = w.await_chat_prompt(&gate.words());
         work();
         w.advance(Duration::from_secs(1));
         gate.open();
-        app.await_state_after(&working, |s| s.state == STATE_IDLE);
+        app.await_state_after(&working, |s| s.state == attn_protocol::SessionState::Idle);
         read
     }
 

@@ -113,7 +113,7 @@ impl Daemon {
             .into());
         }
         let harness = self.harnesses().find(&session.agent)?;
-        let kind = Kind::read(&session.kind).unwrap_or(Kind::Terminal);
+        let kind = Kind::from_wire(&session.kind).unwrap_or(Kind::Terminal);
         let capped = Request {
             context_cap: true,
             ..Request::default()

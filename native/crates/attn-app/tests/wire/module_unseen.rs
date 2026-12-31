@@ -541,7 +541,7 @@ const ELSEWHERE: &str = "elsewhere";
 /// A chat that the person writes in under a folded tile whose button runs attn's `command`.
 fn over_a_chat(command: &str) -> World {
     let chat = Session {
-        kind: "chat".into(),
+        kind: attn_protocol::SessionKind::Chat,
         ..chat_session(None)
     };
     let mut world = start_with(Daemon::scripted(), chat, |state| {
@@ -743,8 +743,8 @@ fn a_command_that_changes_attn_does_so_out_of_view_and_opens_nothing() {
 /// The agents of [`over_a_chat`], where the chat the person reads owes them a turn or no longer does.
 fn the_chats_turn(world: &mut World, owed: bool) {
     let chat = Session {
-        kind: "chat".into(),
-        state: "waiting_input".into(),
+        kind: attn_protocol::SessionKind::Chat,
+        state: attn_protocol::SessionState::WaitingInput,
         turn_owed: owed.then_some(true),
         turn_opened_at: turn("chat", 60).turn_opened_at,
         ..chat_session(None)

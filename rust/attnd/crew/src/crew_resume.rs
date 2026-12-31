@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use attn_harness::sessionstate::STATE_RECOVERABLE;
+use attn_protocol::SessionState;
 use attn_rt::CancelCtx;
 
 use crate::prelude::*;
@@ -27,7 +27,7 @@ impl Daemon {
         else {
             return false;
         };
-        if session.state != STATE_RECOVERABLE {
+        if session.state != SessionState::Recoverable {
             return false;
         }
         self.await_harness(&CancelCtx::background(), &session.agent)

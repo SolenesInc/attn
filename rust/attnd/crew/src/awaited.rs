@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::cli_text;
-use attn_protocol::SessionID;
-use attn_protocol::go_values::{REFUSAL_NOT_FOUND, STATE_WORKING};
+use attn_protocol::go_values::REFUSAL_NOT_FOUND;
+use attn_protocol::{SessionID, SessionState};
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
 use attn_rt::receive::Denied;
@@ -91,7 +91,7 @@ impl Daemon {
         }
         for mut session in self.store.for_profile(profile).sessions("").await {
             self.decorate_session_with_monitor_state(&mut session);
-            if session.state != STATE_WORKING {
+            if session.state != SessionState::Working {
                 continue;
             }
             let bot = match self.keeps_routine_chat(&session.id).await {

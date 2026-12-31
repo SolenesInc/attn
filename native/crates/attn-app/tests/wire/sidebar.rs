@@ -20,7 +20,7 @@ pub(super) fn session(id: &str, state: &str) -> Session {
         id: id.into(),
         label: id.into(),
         agent: "claude".into(),
-        state: state.into(),
+        state: attn_protocol::SessionState::from_wire(state),
         profile_id: "work".into(),
         ..Session::default()
     }

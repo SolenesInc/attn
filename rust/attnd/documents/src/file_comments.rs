@@ -6,7 +6,6 @@ use attn_documents::attndoc::is_attndoc_path;
 use attn_documents::livedoc::{Author, AuthorKind, Collab, Thread, ThreadMessage};
 use attn_foundation::who::{Address, MemberKey, Party};
 use attn_garden::inbox::{FILE_COMMENT, Item};
-use attn_protocol::go_values::STATE_PENDING_APPROVAL;
 
 use crate::commands_doc::{new_thread_id, unique_passage};
 use crate::live_doc::decode_live_doc_row;
@@ -263,7 +262,7 @@ impl Daemon {
             }
             sent_to.extend(self.addressee_name(&address).await);
             if let Some(holder) = self.inbox_holder(&address).await
-                && holder.state != STATE_PENDING_APPROVAL
+                && holder.state != attn_protocol::SessionState::PendingApproval
             {
                 self.hand_back_turn(&holder.id).await;
             }

@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use attn_protocol::Session;
-use attn_protocol::go_values::{STATE_IDLE, STATE_WAITING_INPUT, STATE_WORKING};
+use attn_protocol::go_values::STATE_WAITING_INPUT;
 use attn_testworld::{
     CLAUDE, World, await_successor, queried_session, register_sessions, snooze_until,
 };
@@ -83,14 +83,17 @@ fn snoozing_a_busy_session_keeps_the_deadline() {
     let run = w.launched(&session);
     app.type_line(&session, "run the migration");
     run.prompted();
-    app.await_session(&session, |s| s.state == STATE_WORKING);
+    app.await_session(&session, |s| {
+        s.state == attn_protocol::SessionState::Working
+    });
 
     let until = Timestamp::now() + 1.hour();
     snooze_until(&app, &session, until);
     let snoozed = app.await_session(&session, |s| snoozed_until(s) == Some(until));
 
     run.reply("Migrated. <!-- attn:state=idle -->");
-    let finished = app.await_state_after(&snoozed, |s| s.state == STATE_IDLE);
+    let finished =
+        app.await_state_after(&snoozed, |s| s.state == attn_protocol::SessionState::Idle);
     assert_eq!(
         (snoozed_until(&finished), owes_a_turn(&finished)),
         (Some(until), false),

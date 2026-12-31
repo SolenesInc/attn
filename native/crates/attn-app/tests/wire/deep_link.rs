@@ -43,7 +43,7 @@ fn session(id: &str, directory: &str, profile: &str) -> Session {
         id: id.into(),
         label: id.into(),
         agent: "claude".into(),
-        state: "idle".into(),
+        state: attn_protocol::SessionState::Idle,
         directory: directory.into(),
         profile_id: profile.into(),
         ..Session::default()

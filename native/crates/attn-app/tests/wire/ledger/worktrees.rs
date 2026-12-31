@@ -786,7 +786,7 @@ fn switching_profiles_clears_recovery_previews_and_filters_live_sessions_by_prof
         id: work_id.into(),
         label: "Work Agent".into(),
         agent: "claude".into(),
-        state: "working".into(),
+        state: attn_protocol::SessionState::Working,
         directory: PATH.into(),
         profile_id: "work".into(),
         ..Session::default()
@@ -795,7 +795,7 @@ fn switching_profiles_clears_recovery_previews_and_filters_live_sessions_by_prof
         id: personal_id.into(),
         label: "Personal Secret".into(),
         agent: "claude".into(),
-        state: "working".into(),
+        state: attn_protocol::SessionState::Working,
         directory: PATH.into(),
         profile_id: "personal".into(),
         ..Session::default()
@@ -804,7 +804,7 @@ fn switching_profiles_clears_recovery_previews_and_filters_live_sessions_by_prof
         id: remote_id.into(),
         label: "Remote Box".into(),
         agent: "claude".into(),
-        state: "working".into(),
+        state: attn_protocol::SessionState::Working,
         directory: PATH.into(),
         profile_id: "work".into(),
         host: Some("outpost-1".into()),

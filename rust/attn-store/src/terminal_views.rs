@@ -119,11 +119,15 @@ impl Store {
             let row = files.of_session(&id).0.one(query, [&id], |row| {
                 let lifetime: String = row.get(2)?;
                 let lifetime = Lifetime::read(&lifetime).unwrap_or(Lifetime::InTerminal);
-                Ok((row.get(0)?, row.get(1)?, lifetime))
+                Ok((
+                    row.get(0)?,
+                    SessionKind::from_wire(row.get::<String>(1)?),
+                    lifetime,
+                ))
             });
             Ok(row?)
         };
-        let none = |_| (String::new(), "terminal".into(), Lifetime::InTerminal);
+        let none = |_| (String::new(), SessionKind::Terminal, Lifetime::InTerminal);
         self.0.read(read).await.unwrap_or_else(none)
     }
 

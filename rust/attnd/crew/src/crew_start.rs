@@ -2,7 +2,7 @@ use std::io::ErrorKind;
 use std::sync::Arc;
 
 use attn_foundation::command::HandlerError;
-use attn_foundation::protocol::{RefusedError, SESSION_KIND_CHAT, SESSION_KIND_TERMINAL};
+use attn_foundation::protocol::RefusedError;
 use attn_foundation::who::MemberKey;
 use attn_garden::crew::{
     HeldSeed, MAX_HELD_SEEDS, Member, PlotReady, Priming, charter_written, sort_handoff_names,
@@ -244,15 +244,15 @@ impl Daemon {
         if agent.is_empty() && member.harness().is_empty() {
             return Err(member_has_no_harness(&member).into());
         }
-        let given = |kind: &str| Some(kind.to_string()).filter(|kind| !kind.is_empty());
+        let given = |kind: &attn_protocol::SessionKind| (!kind.is_empty()).then(|| kind.clone());
         let (agent, kind) = match agent.is_empty() {
             true => {
-                let kind = given(&request.kind).unwrap_or_else(|| member.session_kind().into());
+                let kind = given(&request.kind).unwrap_or_else(|| member.session_kind().clone());
                 (member.harness(), kind)
             }
             false => (agent.to_string(), request.kind.clone()),
         };
-        let kind = given(&kind).unwrap_or_else(|| SESSION_KIND_TERMINAL.into());
+        let kind = given(&kind).unwrap_or(attn_protocol::SessionKind::Terminal);
         self.await_harness(&CancelCtx::background(), &agent).await;
         if let Some(before_start) = before_start {
             before_start.await?;
@@ -317,14 +317,14 @@ impl Daemon {
         })
     }
 
-    async fn crew_agent_available(&self, agent: &str, kind: &str) -> bool {
+    async fn crew_agent_available(&self, agent: &str, kind: &attn_protocol::SessionKind) -> bool {
         let agent = to_lower(agent);
         let listed = self.delegation_harnesses().await.into_iter();
         let harness = listed
             .into_iter()
             .find(|harness| harness.id == agent.trim());
         let adapter = harness.and_then(|harness| match kind {
-            SESSION_KIND_CHAT => harness.chat,
+            attn_protocol::SessionKind::Chat => harness.chat,
             _ => harness.terminal,
         });
         adapter.is_some_and(|adapter| adapter.available())
@@ -370,7 +370,7 @@ impl Daemon {
         let agent_tools = self
             .carries_agent_tools(
                 &member.harness(),
-                Kind::read(member.session_kind()).unwrap_or_default(),
+                Kind::from_wire(member.session_kind()).unwrap_or_default(),
             )
             .await;
         let values = [

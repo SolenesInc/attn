@@ -2,15 +2,13 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::time::Duration;
 
-use attn_protocol::go_values::{
-    STATE_LAUNCHING, STATE_SCHEDULED, STATE_WORKING, STATUS_HARVESTED, STATUS_WITHERED,
-};
+use attn_protocol::SessionState;
+use attn_protocol::go_values::{STATUS_HARVESTED, STATUS_WITHERED};
 use serde::Serialize;
 
 use super::log::write_probabilities;
 use super::{Background, Cost, Facts, Failure, Launch, Recipient, WakeKind};
 use crate::names::names;
-use crate::sessionstate::STATE_RECOVERABLE;
 
 names! {
     pub enum Kind {
@@ -205,14 +203,14 @@ pub fn has_open_ask(facts: &Facts) -> bool {
     wakes.any(|wake| wake.kind == WakeKind::Ask && !wake.through_bot)
 }
 
-pub fn session_active(state: &str) -> bool {
-    let active = [
-        STATE_WORKING,
-        STATE_LAUNCHING,
-        STATE_SCHEDULED,
-        STATE_RECOVERABLE,
-    ];
-    active.contains(&state)
+pub fn session_active(state: &SessionState) -> bool {
+    matches!(
+        state,
+        SessionState::Working
+            | SessionState::Launching
+            | SessionState::Scheduled
+            | SessionState::Recoverable
+    )
 }
 
 fn result_unread(facts: &Facts) -> bool {

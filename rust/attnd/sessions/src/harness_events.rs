@@ -5,6 +5,7 @@ use std::time::SystemTime;
 
 use attn_harness::Error;
 use attn_harness::harness::{Prompt, Receipt, Reporter, Stop, ToolUse, Turn, TurnEvent};
+use attn_protocol::SessionState;
 use attn_session_monitor::{Cause, Change, LinkTurn, Monitor, Origin, StopClassification};
 use attn_store::{FILE_ACTIVITY_EDITED, FileActivity};
 use attn_terminals::pty;
@@ -17,25 +18,15 @@ use attnd_state::daemon::Daemon;
 
 const STATE_SOURCE_LINK: &str = "link";
 
-const WORKING: &str = "working";
-
-const WAITING_INPUT: &str = "waiting_input";
-
-const IDLE: &str = "idle";
-
-const UNKNOWN: &str = "unknown";
-
-const PENDING_APPROVAL: &str = "pending_approval";
-
 /// The state of a turn that a run reports under its own number. Empty for a turn that no run reports so.
-fn fenced_state(turn: Turn) -> &'static str {
+fn fenced_state(turn: Turn) -> SessionState {
     match turn {
-        Turn::Unknown => UNKNOWN,
-        Turn::Running => WORKING,
-        Turn::Approval => PENDING_APPROVAL,
-        Turn::Question => WAITING_INPUT,
-        Turn::Ended | Turn::Failed => IDLE,
-        Turn::PromptIdle | Turn::Aborted => "",
+        Turn::Unknown => SessionState::Unknown,
+        Turn::Running => SessionState::Working,
+        Turn::Approval => SessionState::PendingApproval,
+        Turn::Question => SessionState::WaitingInput,
+        Turn::Ended | Turn::Failed => SessionState::Idle,
+        Turn::PromptIdle | Turn::Aborted => SessionState::default(),
     }
 }
 
@@ -120,11 +111,11 @@ impl Daemon {
                     .await;
             }
             Turn::Running => {
-                monitor.record_bracket(WORKING).await;
+                monitor.record_bracket(&SessionState::Working).await;
                 monitor.report_step(at).await;
             }
             Turn::Approval => monitor.record_approval(&event.detail).await,
-            Turn::Question => monitor.record_bracket(WAITING_INPUT).await,
+            Turn::Question => monitor.record_bracket(&SessionState::WaitingInput).await,
             Turn::PromptIdle => monitor.record_prompt_idle().await,
             Turn::Aborted => {
                 let aborted = monitor.record_turn_aborted(&event.detail, Some(at), Some(at));
@@ -132,7 +123,7 @@ impl Daemon {
             }
             Turn::Failed => monitor.record_stop_failure(&event.detail, "").await,
             Turn::Ended => match &event.stop {
-                None => monitor.record_bracket(IDLE).await,
+                None => monitor.record_bracket(&SessionState::Idle).await,
                 Some(stop) => {
                     let background =
                         stop.left
@@ -182,7 +173,7 @@ impl Daemon {
         let monitor = self.session_monitor(session);
         let bot = || monitor.is_some_and(|monitor| monitor.policy().bot);
         let state = match event.turn {
-            Turn::Failed if bot() => WAITING_INPUT,
+            Turn::Failed if bot() => SessionState::WaitingInput,
             turn => fenced_state(turn),
         };
         let epoch = &event.epoch;
@@ -192,7 +183,7 @@ impl Daemon {
                 .across_profiles("check unknown session state before restating link turn")
                 .session(session)
                 .await;
-            if row.is_none_or(|row| row.state != UNKNOWN) {
+            if row.is_none_or(|row| row.state != SessionState::Unknown) {
                 return;
             }
             self.logf(&format!(
@@ -212,7 +203,7 @@ impl Daemon {
                 detail: epoch.clone(),
                 observed_at: None,
             },
-            ..Change::new(state, Cause::LinkTurn(turn))
+            ..Change::new(state.clone(), Cause::LinkTurn(turn))
         };
         if !self.apply_state(session, change).await {
             self.logf(&format!(

@@ -87,18 +87,24 @@ fn a_delayed_analytics_record_keeps_the_state_at_its_event() {
     let run = w.launched(&session);
     app.type_line(&session, "first turn");
     run.prompted();
-    app.await_session(&session, |s| s.state == STATE_WORKING);
+    app.await_session(&session, |s| {
+        s.state == attn_protocol::SessionState::Working
+    });
     w.settle();
 
     set_consumer_enabled(&app, "analytics-mirror", false);
     let cursor_before = consumer(&bus_status(&app), "analytics-mirror").cursor;
 
     run.reply("Done. <!-- attn:state=waiting_input -->");
-    app.await_session(&session, |s| s.state == STATE_WAITING_INPUT);
+    app.await_session(&session, |s| {
+        s.state == attn_protocol::SessionState::WaitingInput
+    });
 
     app.type_line(&session, "second turn");
     run.prompted();
-    app.await_session(&session, |s| s.state == STATE_WORKING);
+    app.await_session(&session, |s| {
+        s.state == attn_protocol::SessionState::Working
+    });
 
     set_consumer_enabled(&app, "analytics-mirror", true);
     w.settle();

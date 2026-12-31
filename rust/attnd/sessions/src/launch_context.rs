@@ -5,7 +5,6 @@ use attn_foundation::setting;
 use attn_foundation::setting::Setting;
 use attn_garden::crew::Member;
 use attn_harness::Error;
-use attn_harness::harness::Kind;
 use attn_transcript::prompts::{Launch, LaunchBot, LaunchProfileInstructions, hint_settings};
 use sha2::{Digest, Sha256};
 
@@ -155,7 +154,7 @@ impl Daemon {
             self_report_pull_requests,
             garden_beds: snapshot.garden_beds.clone(),
             profile_instructions: snapshot.profile_instructions.clone(),
-            chat: kind == Kind::Chat.as_str(),
+            chat: kind == attn_protocol::SessionKind::Chat,
             bot_worker: snapshot.bot_worker,
             ..Launch::default()
         };

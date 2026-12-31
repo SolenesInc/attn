@@ -384,11 +384,11 @@ impl StandingVerdict {
 
     pub fn preserve_waiting(
         standing: &mut Option<StandingVerdict>,
-        state: &str,
+        state: &SessionState,
         state_since: Moment,
         failure: &str,
     ) -> bool {
-        if state != attn_protocol::go_values::STATE_WAITING_INPUT
+        if *state != SessionState::WaitingInput
             || !failure.is_empty()
             || standing
                 .as_ref()
@@ -532,7 +532,7 @@ pub fn decode_standing_verdict(raw: &str) -> Option<StandingVerdict> {
 }
 
 fn causal_mark(record: &RuntimeRecord) -> Option<SystemTime> {
-    let state_updated = (record.core.state != crate::sessionstate::STATE_RECOVERABLE)
+    let state_updated = (record.core.state != SessionState::Recoverable)
         .then_some(record.core.state_updated)
         .flatten();
     let verdict_at = record
@@ -607,7 +607,7 @@ mod tests {
     #[test]
     fn runtime_fact_payload_keeps_settled_by_and_falls_back_on_pre_upgrade_snapshot() {
         let core = RuntimeCore {
-            state: "waiting_input".into(),
+            state: SessionState::WaitingInput,
             user_stop: true,
             ..RuntimeCore::default()
         };
@@ -669,7 +669,7 @@ mod tests {
     fn merge_revival_record_follows_causal_order_without_resurrecting_stale_verdicts() {
         let home_waiting = RuntimeRecord {
             core: RuntimeCore {
-                state: "recoverable".into(),
+                state: SessionState::Recoverable,
                 state_updated: Some(t(500)),
                 last_model_request_at: Some(t(100)),
                 turn: TurnStamps {
@@ -695,7 +695,7 @@ mod tests {
 
         let local_older = RuntimeRecord {
             core: RuntimeCore {
-                state: "working".into(),
+                state: SessionState::Working,
                 state_updated: Some(t(90)),
                 last_model_request_at: Some(t(80)),
                 ..RuntimeCore::default()
@@ -710,7 +710,7 @@ mod tests {
 
         let local_newer_offline_turn = RuntimeRecord {
             core: RuntimeCore {
-                state: "working".into(),
+                state: SessionState::Working,
                 state_updated: Some(t(200)),
                 last_model_request_at: Some(t(190)),
                 ..RuntimeCore::default()
@@ -728,7 +728,7 @@ mod tests {
 
         let local_same_turn_unsettled = RuntimeRecord {
             core: RuntimeCore {
-                state: "waiting_input".into(),
+                state: SessionState::WaitingInput,
                 state_updated: Some(t(101)),
                 last_model_request_at: Some(t(100)),
                 turn: TurnStamps {

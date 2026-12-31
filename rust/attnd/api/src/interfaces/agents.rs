@@ -155,7 +155,7 @@ pub trait AgentsInterface {
     async fn inbox_holder(&self, of: &Address) -> Option<Session>;
     fn kick_inbox(&self, of: &Address);
     async fn inbox_recipient(&self, of: &Address) -> InboxDeliveryResult<Recipient>;
-    fn kick_session_inbox(&self, session: &str, state: &str);
+    fn kick_session_inbox(&self, session: &str, state: &attn_protocol::SessionState);
     fn return_input(self: &Arc<Self>, session: &str, id: &str, text: &str, turn: TurnUse);
     fn place_returned(self: &Arc<Self>, session: &str);
     fn forget_tender_resume(&self, seed: &str);

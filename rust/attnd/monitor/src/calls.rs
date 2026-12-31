@@ -9,7 +9,6 @@ use attn_git::checkout::LocalPath;
 use attn_harness::harness::{Bound, OneShotRequest};
 use attn_harness::headless::Task;
 use attn_harness::{Error, RawJson, attention, headless};
-use attn_protocol::go_values::{STATE_IDLE, STATE_UNKNOWN};
 use attn_protocol::{Session, SessionState};
 use attn_rt::{CancelCtx, golang};
 use attn_session_monitor::{
@@ -153,7 +152,7 @@ impl Daemon {
         };
         if text.trim().is_empty() {
             self.logf("classifier: empty text, returning idle");
-            return Ok(STATE_IDLE.into());
+            return Ok(SessionState::Idle.as_str().to_owned());
         }
         self.logf(&format!(
             "classifier: input text ({} chars): {}",
@@ -215,7 +214,7 @@ impl Daemon {
             self.logf(&format!(
                 "classifier: {id} response missing explicit WAITING/DONE verdict, returning unknown"
             ));
-            return Ok(STATE_UNKNOWN.into());
+            return Ok(SessionState::Unknown.as_str().to_owned());
         };
         Ok(verdict.into())
     }

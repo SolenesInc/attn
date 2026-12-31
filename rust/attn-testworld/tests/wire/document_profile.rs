@@ -143,7 +143,7 @@ fn remote_tile_document_missing_errors_classify_by_not_found_alone() {
         label: "s-outpost".into(),
         directory: shop.to_str().unwrap().into(),
         agent: "claude".into(),
-        state: "idle".into(),
+        state: attn_protocol::SessionState::Idle,
         host: Some(paired.id.clone()),
         profile_id,
         ..Session::default()

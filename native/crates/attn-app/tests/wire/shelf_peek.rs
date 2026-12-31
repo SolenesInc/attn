@@ -34,14 +34,14 @@ fn session(id: &str) -> Session {
         label: format!("Agent {id}"),
         directory: format!("/work/{id}").into(),
         profile_id: "work".into(),
-        state: "waiting_input".into(),
+        state: attn_protocol::SessionState::WaitingInput,
         ..Session::default()
     }
 }
 
 fn stopped(id: &str) -> Session {
     Session {
-        state: "idle".into(),
+        state: attn_protocol::SessionState::Idle,
         terminal_exit: Some(TerminalExit {
             at: "2026-10-07T00:20:04+02:00".into(),
             code: 1,

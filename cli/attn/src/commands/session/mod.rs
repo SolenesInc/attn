@@ -391,7 +391,7 @@ fn ledger_state(entry: &SessionLedgerEntry) -> String {
     if entry.hidden == Some(true) {
         return format!("{} (hidden)", entry.state);
     }
-    entry.state.clone()
+    entry.state.as_str().to_owned()
 }
 
 fn filtered(parsed: &Parsed) -> bool {

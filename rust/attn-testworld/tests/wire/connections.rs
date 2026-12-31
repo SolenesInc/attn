@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
 use attn_protocol::{
     ChatConnection, ChatProvidersMessage, ChatProvidersResultMessage, HarnessModelsChangedMessage,
     HarnessModelsMessage, HarnessModelsResultMessage, Session,
@@ -135,7 +134,7 @@ fn since(app: &App, provider: &str, state: &str) -> Option<Timestamp> {
 fn refresh(app: &App) {
     let get = HarnessModelsMessage {
         harness: "attnx".into(),
-        kind: "chat".into(),
+        kind: attn_protocol::SessionKind::Chat,
         refresh: Some(true),
         request_id: "refresh".into(),
         ..HarnessModelsMessage::new()
@@ -186,10 +185,10 @@ fn attnx_keeps_the_first_refusal_time_until_a_refresh_accepts_the_key() {
 
 pub fn idle_attnx_chat(world: &World, app: &App) -> Session {
     let chat = world.spawn(app, "attnx", &world.path("shop"), |m| {
-        m.kind = Some("chat".into());
+        m.kind = Some(attn_protocol::SessionKind::Chat);
         m.model = Some("openai/gpt-6.1-terra".into());
     });
-    app.await_session(&chat, |s| s.state == STATE_IDLE)
+    app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Idle)
 }
 
 fn refused_run(world: &World, app: &App, before_reply: impl FnOnce()) {
@@ -198,10 +197,10 @@ fn refused_run(world: &World, app: &App, before_reply: impl FnOnce()) {
     let gate = Gate::new(world, "refuse");
     app.say_to_chat(&chat, &gate.failure_words());
     world.await_chat_prompt(&gate.failure_words());
-    let working = app.await_state_after(&idle, |s| s.state == STATE_WORKING);
+    let working = app.await_state_after(&idle, |s| s.state == attn_protocol::SessionState::Working);
     before_reply();
     gate.open();
-    app.await_state_after(&working, |s| s.state == STATE_IDLE);
+    app.await_state_after(&working, |s| s.state == attn_protocol::SessionState::Idle);
 }
 
 #[test]

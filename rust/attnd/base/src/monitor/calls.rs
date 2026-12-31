@@ -22,7 +22,7 @@ pub fn apply_committed_core(session: &mut Session, core: &RuntimeCore) {
     session.state.clone_from(&core.state);
     session.state_since = core.state_since.map(stamp).unwrap_or_default();
     session.state_updated_at = core.state_updated.map(stamp).unwrap_or_default();
-    let owned = RESOLVER_OWNED_STATES.contains(&&*core.state);
+    let owned = RESOLVER_OWNED_STATES.contains(&core.state);
     let reason = Some(core.state_reason.clone());
     session.state_reason = reason.filter(|reason| owned && !reason.is_empty());
     session.failure = Some(&core.failure)

@@ -8,11 +8,11 @@ use attn_foundation::command::{
 };
 use attn_foundation::delegationprefs;
 use attn_foundation::delegationprefs::describe_selection;
-use attn_foundation::protocol::{SESSION_KIND_CHAT, SESSION_KIND_TERMINAL};
 use attn_protocol::{
     DelegateRolesChangeResult, DelegateRolesHistoryResult, DelegateRolesResult,
     DelegateRolesShowResult, DelegationChoice, DelegationFallback, DelegationPreferences,
     DelegationPreferencesRevision as WireRevision, DelegationRole, DelegationSelection,
+    SessionKind,
 };
 use attn_rt::golang::quote;
 use attn_rt::{CancelCtx, gojson};
@@ -502,7 +502,7 @@ impl From<TableSelection> for DelegationSelection {
     fn from(selection: TableSelection) -> Self {
         DelegationSelection {
             harness: selection.harness,
-            kind: selection.kind,
+            kind: selection.kind.map(SessionKind::from_wire),
             model: selection.model,
             effort: selection.effort,
         }
@@ -552,7 +552,7 @@ fn text_of(fields: &Map<String, Value>, name: &str) -> Option<String> {
 
 struct RoleSelection {
     agent: Option<String>,
-    kind: Option<&'static str>,
+    kind: Option<SessionKind>,
     model: Option<String>,
     effort: Option<String>,
 }
@@ -584,7 +584,7 @@ impl RoleSelection {
         delegationprefs::apply_overrides(
             selection,
             self.agent.as_deref(),
-            self.kind,
+            self.kind.as_ref(),
             self.model.as_deref(),
             self.effort.as_deref(),
         );
@@ -592,10 +592,10 @@ impl RoleSelection {
 }
 
 /// The kind of session that a call asks for. One that names a harness and no chat asks for a terminal.
-pub fn asked_kind(chat: bool, names_harness: bool) -> Option<&'static str> {
+pub fn asked_kind(chat: bool, names_harness: bool) -> Option<SessionKind> {
     match (chat, names_harness) {
-        (true, _) => Some(SESSION_KIND_CHAT),
-        (false, true) => Some(SESSION_KIND_TERMINAL),
+        (true, _) => Some(SessionKind::Chat),
+        (false, true) => Some(SessionKind::Terminal),
         (false, false) => None,
     }
 }

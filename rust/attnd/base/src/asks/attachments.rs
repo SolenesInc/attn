@@ -26,5 +26,5 @@ pub fn failed_between(
 }
 
 pub fn is_chat(session: &Session) -> bool {
-    session.kind == attn_foundation::protocol::SESSION_KIND_CHAT
+    session.kind == attn_protocol::SessionKind::Chat
 }

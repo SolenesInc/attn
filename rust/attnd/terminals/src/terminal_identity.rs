@@ -1,4 +1,4 @@
-use attn_harness::harness::{Kind, chat_of_anchor};
+use attn_harness::harness::chat_of_anchor;
 
 use crate::prelude::*;
 use attnd_macros::methods;
@@ -28,7 +28,7 @@ impl Daemon {
                     .across_profiles("resolves chat session identity from terminal anchor")
                     .session(&session)
                     .await;
-                if row.is_none_or(|row| row.kind != Kind::Chat.as_str()) {
+                if row.is_none_or(|row| row.kind != attn_protocol::SessionKind::Chat) {
                     return Default::default();
                 }
                 session

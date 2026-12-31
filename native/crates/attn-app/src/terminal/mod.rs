@@ -372,7 +372,7 @@ pub(crate) fn rides_runtime(facts: &Facts, runtime: &str) -> Reach {
 }
 
 fn recoverable(session: &attn_protocol::Session) -> bool {
-    session.terminal_exit.is_none() && session.state == "recoverable"
+    session.terminal_exit.is_none() && session.state == attn_protocol::SessionState::Recoverable
 }
 
 #[derive(Default)]

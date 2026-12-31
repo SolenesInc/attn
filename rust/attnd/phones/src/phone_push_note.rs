@@ -9,10 +9,9 @@ use attn_foundation::protocol::{AGENT_SHELL, timestamp_time};
 use attn_foundation::statemarker;
 use attn_harness::attention;
 use attn_machine::courier;
-use attn_protocol::go_values::STATE_PENDING_APPROVAL;
 use attn_protocol::{
     AskQuestion, ChatCallRow, ChatRowsMessage, MonitorLastAssistantMessage,
-    MonitorLastAssistantResult, Session,
+    MonitorLastAssistantResult, Session, SessionKind, SessionState,
 };
 use attn_rt::CancelCtx;
 use attn_rt::bus::Event;
@@ -50,12 +49,6 @@ const INLINE_CHOICES: usize = 3;
 const INLINE_CHOICE_CHARS: usize = 40;
 
 const PARTIAL_COMMAND: &str = "Longer than shown: open attn to read all of it.";
-
-const CHAT: &str = "chat";
-
-const IDLE: &str = "idle";
-
-const WAITING_INPUT: &str = "waiting_input";
 
 #[derive(Clone, Default)]
 pub struct PhoneNote {
@@ -264,20 +257,26 @@ impl Pushing {
                 return None;
             }
             said = d.bot_last_said(id).await;
-            if session.state == IDLE
+            if session.state == SessionState::Idle
                 && (said.line.is_empty() || said.asks || d.said_earlier(id, &said).await)
             {
                 return None;
             }
         }
-        let kind = match &session.state[..] {
-            WAITING_INPUT if !said.asks && d.standalone_is_newest(id, &said).await => WAITING,
-            WAITING_INPUT if bot_chat || attention::run_failed(&core.state_reason) => RUN_FAILED,
-            IDLE if !core.failure.is_empty() => RUN_FAILED,
-            WAITING_INPUT if !core.notification_stop => WAITING,
-            WAITING_INPUT | IDLE if unannounced => WAITING,
-            IDLE if bot_chat && (!said.rings_as.is_empty() || !core.silent) => WAITING,
-            STATE_PENDING_APPROVAL => NEEDS_APPROVAL,
+        let kind = match session.state {
+            SessionState::WaitingInput if !said.asks && d.standalone_is_newest(id, &said).await => {
+                WAITING
+            }
+            SessionState::WaitingInput if bot_chat || attention::run_failed(&core.state_reason) => {
+                RUN_FAILED
+            }
+            SessionState::Idle if !core.failure.is_empty() => RUN_FAILED,
+            SessionState::WaitingInput if !core.notification_stop => WAITING,
+            SessionState::WaitingInput | SessionState::Idle if unannounced => WAITING,
+            SessionState::Idle if bot_chat && (!said.rings_as.is_empty() || !core.silent) => {
+                WAITING
+            }
+            SessionState::PendingApproval => NEEDS_APPROVAL,
             _ => return None,
         };
         let (mut episode, mut began) = session_episode(&session);
@@ -347,7 +346,8 @@ impl Daemon {
         match held.kind == NEEDS_APPROVAL {
             true => {
                 let (episode, _) = session_episode(session);
-                session.state == STATE_PENDING_APPROVAL && state_episode(&held.episode) == episode
+                session.state == SessionState::PendingApproval
+                    && state_episode(&held.episode) == episode
             }
             false => still_owed(held, core),
         }
@@ -421,7 +421,8 @@ impl Daemon {
             || now.settled_at > then.settled_at
                 && now.opened_at <= now.settled_at
                 && now.settled_by != Some(Settler::Attn)
-            || told.state == STATE_PENDING_APPROVAL && live.state != STATE_PENDING_APPROVAL
+            || told.state == SessionState::PendingApproval
+                && live.state != SessionState::PendingApproval
     }
 
     async fn session_note(
@@ -431,7 +432,7 @@ impl Daemon {
         kind: &str,
         episode: &str,
     ) -> PhoneNote {
-        let is_chat = session.kind == CHAT;
+        let is_chat = session.kind == SessionKind::Chat;
         let mut said = WaitingApproval::default();
         let (mut chat_reply, mut inline_reply) = (false, false);
         if kind == WAITING {
@@ -558,7 +559,8 @@ impl Daemon {
             return false;
         }
         !self.is_session_launching(&session.id).await
-            && (session.kind == CHAT || !self.primary_terminal(&session.id).await.is_empty())
+            && (session.kind == SessionKind::Chat
+                || !self.primary_terminal(&session.id).await.is_empty())
     }
 
     /// A worker's question rings when it reaches the user, as its bot's question, and any other when it is asked.

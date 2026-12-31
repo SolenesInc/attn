@@ -4,7 +4,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use attn_foundation::protocol::{encode_pty_output_frame, pty_output_frame_header_bytes};
-use attn_harness::harness::Kind;
 use attn_links::homegateway::*;
 use attn_network::cloudlink::MAX_MESSAGE_BYTES;
 use attn_protocol::{
@@ -308,7 +307,7 @@ impl Daemon {
                 None,
             ));
         };
-        let chat = session.kind == Kind::Chat.as_str();
+        let chat = session.kind == attn_protocol::SessionKind::Chat;
         if asked.text.trim().is_empty() && (asked.pictures.is_empty() || !chat) {
             return Err(("there is no text to send".into(), None));
         }

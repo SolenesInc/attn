@@ -106,7 +106,7 @@ pub async fn session_in(
         pending_conversations,
         ..Launch::default()
     };
-    launch.record.core.state = "idle".into();
+    launch.record.core.state = attn_protocol::SessionState::Idle;
     let start = Start {
         session: "session".into(),
         terminal: "terminal".into(),

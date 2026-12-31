@@ -26,7 +26,7 @@ pub(super) fn entry(id: &str, label: &str, minutes_ago: i64) -> SessionLedgerEnt
         profile_id: "work".into(),
         profile_name: "Work".into(),
         repository: Some("/Users/victor/projects/attn".into()),
-        state: "waiting_input".into(),
+        state: attn_protocol::SessionState::WaitingInput,
         last_seen: ago(minutes_ago),
         ..SessionLedgerEntry::default()
     }
@@ -35,7 +35,7 @@ pub(super) fn entry(id: &str, label: &str, minutes_ago: i64) -> SessionLedgerEnt
 pub(super) fn closed(mut row: SessionLedgerEntry, by: &str) -> SessionLedgerEntry {
     row.closed_at = Some(row.last_seen.clone());
     row.closed_by = Some(by.into());
-    row.state = "idle".into();
+    row.state = attn_protocol::SessionState::Idle;
     row
 }
 

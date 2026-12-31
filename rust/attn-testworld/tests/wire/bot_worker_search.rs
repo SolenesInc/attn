@@ -1,4 +1,3 @@
-use attn_protocol::go_values::STATE_IDLE;
 use attn_protocol::{GardenSearchMessage, GardenSearchResultMessage};
 use attn_testworld::{App, CODEX, Client, World};
 use serde_json::{Value, json};
@@ -13,7 +12,7 @@ fn a_search_for_the_workers_of_a_bot_or_a_session_leaves_out_the_steps_of_their_
     app.set("new_chat_harness", CODEX);
     let bot: Value = cli.run("bot new", json!({"name": "Ledger"}));
     let [bot, chat] = ["id", "session_id"].map(|key| bot[key].as_str().unwrap().to_owned());
-    app.await_session(&chat, |s| s.state == STATE_IDLE);
+    app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Idle);
 
     let (worker, work) = starts(&w, &cli, &chat, "Draft the letter");
     let step = tends_a_step(&cli, &worker, "First step", &work);

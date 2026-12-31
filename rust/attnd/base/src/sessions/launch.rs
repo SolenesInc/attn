@@ -1,6 +1,5 @@
-use attn_foundation::protocol::SESSION_KIND_CHAT;
 use attn_git::checkout::Admission;
-use attn_protocol::{LaunchStep, Session, SpawnSessionMessage};
+use attn_protocol::{LaunchStep, Session, SessionKind, SpawnSessionMessage};
 
 use crate::repositories::launch_worktree::WorktreeStep;
 use crate::sessions::launch_request::{LaunchPolicy, LaunchRequest};
@@ -82,7 +81,7 @@ pub fn stored_intent_spawn(
         profile_id: session.profile_id.clone(),
         cols,
         rows,
-        yolo_mode: (session.kind != SESSION_KIND_CHAT).then_some(intent.yolo_mode),
+        yolo_mode: (session.kind != SessionKind::Chat).then_some(intent.yolo_mode),
         executable: given(intent.executable),
         model: given(model.into()),
         effort: given(intent.effort),

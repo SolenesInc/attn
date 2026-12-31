@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use attn_harness::harness::{ChatAdapter, Kind, NoChat, RowsQuery};
+use attn_harness::harness::{ChatAdapter, NoChat, RowsQuery};
 use attn_links::bridge::{COURIER_CHANNEL, Conn, CourierRequest, NewChannel};
 use attn_machine::courier::{Channel, Screen, deflate};
 use attn_protocol::ChatRowsMessage;
@@ -53,7 +53,7 @@ impl Daemon {
             .across_profiles("resolves the chat adapter for a session by id")
             .session(id)
             .await;
-        let session = session.filter(|session| Kind::read(&session.kind) == Some(Kind::Chat));
+        let session = session.filter(|session| session.kind == attn_protocol::SessionKind::Chat);
         let chat = session.and_then(|session| self.harnesses().harness_of(&session.agent).chat);
         chat.ok_or_else(|| NoChat(id.into()))
     }

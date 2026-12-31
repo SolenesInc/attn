@@ -8,7 +8,7 @@ use attn_harness::harness::{
     WatcherLine, capability_env,
 };
 use attn_protocol::GetScreenSnapshotResultMessage;
-use attn_protocol::go_values::{STATE_PENDING_APPROVAL, STATE_SCHEDULED, STATE_WORKING};
+use attn_protocol::SessionState;
 use attn_rt::CancelCtx;
 use attn_transcript::transcript::{
     ClaudeUsageSourceResolver, Format, UsageSourceResolver, claude_custom_title,
@@ -117,11 +117,14 @@ impl TranscriptWatcher for ClaudeTranscriptWatcher {
     }
 
     fn skip_classification(&self, state: &str, last_seen: &str, now: SystemTime) -> Option<String> {
-        if state == STATE_SCHEDULED {
-            return Some("transcript watcher: skipping classification, session scheduled".into());
-        }
-        if ![STATE_WORKING, STATE_PENDING_APPROVAL].contains(&state) {
-            return None;
+        match SessionState::parse_known(state) {
+            Some(SessionState::Scheduled) => {
+                return Some(
+                    "transcript watcher: skipping classification, session scheduled".into(),
+                );
+            }
+            Some(SessionState::Working | SessionState::PendingApproval) => {}
+            _ => return None,
         }
         let seen = timestamp_time(last_seen)?;
         let active = now < seen + CLAUDE_HOOK_STALE_THRESHOLD;

@@ -1,4 +1,3 @@
-use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
 use attn_protocol::{
     ChatModelMessage, ChatResultMessage, Session, SessionClosedMessage, SessionReopenMessage,
     SessionReopenResultMessage, UnregisterMessage,
@@ -7,11 +6,11 @@ use attn_testworld::{App, CODEX, Gate, World, queried_session};
 use serde_json::{Value, json};
 
 fn works(session: &Session) -> bool {
-    session.state == STATE_WORKING
+    session.state == attn_protocol::SessionState::Working
 }
 
 fn rests(session: &Session) -> bool {
-    session.state == STATE_IDLE
+    session.state == attn_protocol::SessionState::Idle
 }
 
 fn rests_on_a_storage_failure(session: &Session) -> bool {

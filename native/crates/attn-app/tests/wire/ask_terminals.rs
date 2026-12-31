@@ -116,7 +116,7 @@ fn shell(id: &str, directory: &str) -> Session {
         id: id.into(),
         label: id.into(),
         agent: "shell".into(),
-        state: "idle".into(),
+        state: attn_protocol::SessionState::Idle,
         directory: directory.into(),
         host: Some("host-1".into()),
         profile_id: "work".into(),

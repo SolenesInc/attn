@@ -328,7 +328,7 @@ impl ModuleFacts {
         for session in &self.sessions {
             let id = &session.id[..];
             data.put("sessions", id, session);
-            if session.kind == "chat" {
+            if session.kind == attn_protocol::SessionKind::Chat {
                 data.put("chats", id, json!({"harness": session.agent}));
             }
             if let Some(run) = started_by(session, &by_id) {

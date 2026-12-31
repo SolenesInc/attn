@@ -1224,7 +1224,7 @@ fn a_choice_saved_as_a_chat_lists_the_models_of_its_harness_s_chat_adapter() {
     claude.chat = claude.terminal.clone();
     let (mut world, _server) = on_delegation(Spec {
         roles: vec![build_on(DelegationSelection {
-            kind: Some("chat".into()),
+            kind: Some(attn_protocol::SessionKind::Chat),
             ..selection("claude", "chat-model", "")
         })],
         harnesses: Some(harnesses),
@@ -1298,8 +1298,8 @@ fn a_role_moves_from_a_terminal_to_a_chat_on_the_same_harness_and_model() {
     assert!(!picker_open(&world));
     let saved = build_selection(&world);
     assert_eq!(
-        (saved.harness.as_str(), saved.kind.as_deref()),
-        ("claude", Some("chat"))
+        (saved.harness.as_str(), saved.kind.as_ref()),
+        ("claude", Some(&attn_protocol::SessionKind::Chat))
     );
     assert_eq!(
         (saved.model.as_str(), saved.effort.as_str()),
@@ -1351,8 +1351,8 @@ fn picking_a_chat_only_harness_while_terminals_are_browsed_saves_a_chat() {
     preview_harness(&mut world, "OpenCode");
     let saved = build_selection(&world);
     assert_eq!(
-        (saved.harness.as_str(), saved.kind.as_deref()),
-        ("opencode", Some("chat"))
+        (saved.harness.as_str(), saved.kind.as_ref()),
+        ("opencode", Some(&attn_protocol::SessionKind::Chat))
     );
     rest(&mut world);
 }

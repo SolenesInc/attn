@@ -13,7 +13,6 @@ use attn_garden::profiles::{Desktop, Profile};
 use attn_garden::{layouttree, profiles};
 use attn_markdown::json::Value;
 use attn_modules::modules::Change;
-use attn_protocol::go_values::STATE_PENDING_APPROVAL;
 use attn_protocol::{LeafMoved, ProfileErrorCode, SurfaceActionMessage, SurfaceActionResultEvent};
 use attn_rt::gojson::Decoded;
 use attn_rt::golang;
@@ -587,7 +586,7 @@ impl Daemon {
         })?;
         let _ = self.with_surface(key, |s| s.answers = Some(recorded));
         if let Some(holder) = self.inbox_holder(&to).await
-            && holder.state != STATE_PENDING_APPROVAL
+            && holder.state != attn_protocol::SessionState::PendingApproval
         {
             self.hand_back_turn(&holder.id).await;
         }

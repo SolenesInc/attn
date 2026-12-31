@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
 use attn_protocol::{
     ChatConnection, ConnectionsResult, DelegateAssignment, DelegateMessage, HarnessModelsMessage,
 };
@@ -23,10 +22,11 @@ fn connection(app: &App, id: &str) -> ChatConnection {
 
 fn attnx_chat_on(world: &World, app: &App, model: &str) -> String {
     let chat = world.spawn(app, "attnx", &world.path("shop"), |m| {
-        m.kind = Some("chat".into());
+        m.kind = Some(attn_protocol::SessionKind::Chat);
         m.model = Some(model.into());
     });
-    app.await_session(&chat, |s| s.state == STATE_IDLE).id
+    app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Idle)
+        .id
 }
 
 fn runs_on(app: &App, chat: &str, model: &str) {
@@ -34,7 +34,7 @@ fn runs_on(app: &App, chat: &str, model: &str) {
     app.say_to_chat(chat, "model");
     app.watch_chat(chat)
         .await_row(|row| row["_tag"] == "assistant" && row["text"] == *answer);
-    app.await_session(chat, |s| s.state == STATE_IDLE);
+    app.await_session(chat, |s| s.state == attn_protocol::SessionState::Idle);
 }
 
 #[test]
@@ -99,15 +99,15 @@ fn a_key_without_go_that_arrives_during_a_refresh_ends_opencode_go_at_once_and_r
     app.set(OPEN_AI, "sk-attnx");
     let chat = idle_attnx_chat(&world, &app);
     app.say_to_chat(&chat.id, "hello");
-    let working = app.await_state_after(&chat, |s| s.state == STATE_WORKING);
-    app.await_state_after(&working, |s| s.state == STATE_IDLE);
+    let working = app.await_state_after(&chat, |s| s.state == attn_protocol::SessionState::Working);
+    app.await_state_after(&working, |s| s.state == attn_protocol::SessionState::Idle);
     app.set(OPEN_CODE, "subscribed");
     world.settle();
 
     let held = world.hold_next_usage_of("subscribed");
     app.send(&HarnessModelsMessage {
         harness: "attnx".into(),
-        kind: "chat".into(),
+        kind: attn_protocol::SessionKind::Chat,
         renew: Some(true),
         request_id: "renew".into(),
         ..HarnessModelsMessage::new()
@@ -143,7 +143,7 @@ fn an_opencode_go_limit_on_another_day_names_the_date_and_only_the_sender_hears_
     let resets = world.now() + Duration::from_hours(48);
     app.say_to_chat(&chat, &format!("limit {}", resets.as_millisecond()));
     app.watch_chat(&chat).await_row(|row| row["_tag"] == "end");
-    app.await_session(&chat, |s| s.state == STATE_IDLE);
+    app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Idle);
 
     let when = resets.to_zoned_datetime(TimeZone::system());
     let fact = format!(
@@ -159,7 +159,7 @@ fn an_opencode_go_limit_on_another_day_names_the_date_and_only_the_sender_hears_
     let failure = world.client().delegation_failure(&DelegateMessage {
         request_id: "at-the-limit".into(),
         agent: Some("attnx".into()),
-        kind: Some("chat".into()),
+        kind: Some(attn_protocol::SessionKind::Chat),
         model: Some(GO_MODEL.into()),
         cwd: world.path("shop").to_str().unwrap().into(),
         assignment: DelegateAssignment {
@@ -188,7 +188,7 @@ fn a_message_sent_anyway_from_an_earlier_place_goes_on_past_the_limit_and_the_ne
     let resets = world.now() + Duration::from_hours(1);
     app.say_to_chat(&chat, &format!("limit {}", resets.as_millisecond()));
     app.watch_chat(&chat).await_row(|row| row["_tag"] == "end");
-    app.await_session(&chat, |s| s.state == STATE_IDLE);
+    app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Idle);
 
     let place = app.place_in_chat(&chat, "model");
     let refused = app.try_say_from(&chat, Some(place), "do not send");
@@ -203,7 +203,7 @@ fn a_message_sent_anyway_from_an_earlier_place_goes_on_past_the_limit_and_the_ne
         answered || row["_tag"] == "end" && row["notStarted"] == true
     });
     assert_eq!(answer["text"], "you said: send anyway", "{answer}");
-    app.await_session(&chat, |s| s.state == STATE_IDLE);
+    app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Idle);
     let refused = app.refused_words(&chat, "do not send");
     assert!(refused.contains("OpenCode Go is at its limit"), "{refused}");
 }

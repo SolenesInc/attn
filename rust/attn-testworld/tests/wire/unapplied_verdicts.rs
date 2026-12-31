@@ -8,9 +8,7 @@ use std::io::Write;
 use std::time::Duration;
 
 use attn_protocol::SessionClosedMessage;
-use attn_protocol::go_values::{
-    STATE_IDLE, STATE_PENDING_APPROVAL, STATE_WAITING_INPUT, STATE_WORKING,
-};
+use attn_protocol::go_values::{STATE_PENDING_APPROVAL, STATE_WAITING_INPUT, STATE_WORKING};
 use attn_testworld::{
     CLAUDE, CODEX, OPENCODE, World, await_successor, queried_session, settle_turn,
 };
@@ -50,7 +48,9 @@ fn an_agent_whose_question_was_judged_just_before_the_daemon_ended_is_owed_a_tur
     let app = w.app();
     decision.held().release();
     let next = await_successor(&app, &first);
-    let waits = app.await_session(&next.id, |s| s.state == STATE_WAITING_INPUT);
+    let waits = app.await_session(&next.id, |s| {
+        s.state == attn_protocol::SessionState::WaitingInput
+    });
     assert_eq!(waits.turn_owed, Some(true), "{waits:?}");
 }
 
@@ -67,7 +67,9 @@ fn a_late_verdict_from_an_earlier_turn_does_not_answer_the_next_turns_stop() {
     let first_asked = w.wall();
     w.tell_program_status(&terminal, STATE_WORKING, Timestamp::now());
     cli.update_state(&terminal, STATE_WORKING);
-    app.await_session(&session, |s| s.state == STATE_WORKING);
+    app.await_session(&session, |s| {
+        s.state == attn_protocol::SessionState::Working
+    });
 
     w.elapse(Duration::from_secs(1));
     let first_replied = w.wall();
@@ -112,13 +114,13 @@ fn a_late_verdict_from_an_earlier_turn_does_not_answer_the_next_turns_stop() {
 
     assert_eq!(
         queried_session(&cli, &session).state,
-        STATE_WORKING,
+        attn_protocol::SessionState::Working,
         "the earlier turn's late verdict answered the next turn's stop before its own verdict arrived"
     );
 
     second_verdict.release();
     verdicts.disarm();
-    app.await_session(&session, |s| s.state == STATE_IDLE);
+    app.await_session(&session, |s| s.state == attn_protocol::SessionState::Idle);
 }
 
 #[test]
@@ -134,7 +136,9 @@ fn a_late_verdict_finishing_after_the_next_stop_keeps_that_stops_classification_
     let first_asked = w.wall();
     w.tell_program_status(&terminal, STATE_WORKING, Timestamp::now());
     cli.update_state(&terminal, STATE_WORKING);
-    app.await_session(&session, |s| s.state == STATE_WORKING);
+    app.await_session(&session, |s| {
+        s.state == attn_protocol::SessionState::Working
+    });
 
     w.elapse(Duration::from_secs(1));
     let first_replied = w.wall();
@@ -179,13 +183,13 @@ fn a_late_verdict_finishing_after_the_next_stop_keeps_that_stops_classification_
 
     assert_eq!(
         queried_session(&cli, &session).state,
-        STATE_WORKING,
+        attn_protocol::SessionState::Working,
         "the earlier turn's late verdict applied or cleared the next turn's pending classification"
     );
 
     second_verdict.release();
     verdicts.disarm();
-    app.await_session(&session, |s| s.state == STATE_IDLE);
+    app.await_session(&session, |s| s.state == attn_protocol::SessionState::Idle);
 }
 
 #[test]
@@ -199,7 +203,9 @@ fn an_opencode_turn_waits_for_its_own_verdict_when_an_earlier_turns_verdict_fini
         &session,
         "prompt say Warmup? <!-- attn:state=waiting_input -->",
     );
-    app.await_session(&session, |s| s.state == STATE_WAITING_INPUT);
+    app.await_session(&session, |s| {
+        s.state == attn_protocol::SessionState::WaitingInput
+    });
 
     let verdicts = w.pause_every(CLASSIFIER_VERDICT_REACHED);
     let applied = w.pause_at(CLASSIFIER_VERDICT_APPLIED);
@@ -218,13 +224,13 @@ fn an_opencode_turn_waits_for_its_own_verdict_when_an_earlier_turns_verdict_fini
 
     assert_eq!(
         queried_session(&cli, &session).state,
-        STATE_WORKING,
+        attn_protocol::SessionState::Working,
         "OpenCode settled early after an earlier turn's late verdict concluded"
     );
 
     second_verdict.release();
     verdicts.disarm();
-    app.await_session(&session, |s| s.state == STATE_IDLE);
+    app.await_session(&session, |s| s.state == attn_protocol::SessionState::Idle);
 }
 
 #[test]
@@ -240,7 +246,9 @@ fn a_codex_turn_waits_for_its_own_verdict_when_an_earlier_turns_verdict_finishes
     app.type_line(&session, "warmup");
     run.prompted();
     run.reply("Warmup? <!-- attn:state=waiting_input -->");
-    app.await_session(&session, |s| s.state == STATE_WAITING_INPUT);
+    app.await_session(&session, |s| {
+        s.state == attn_protocol::SessionState::WaitingInput
+    });
 
     let verdicts = w.pause_every(CLASSIFIER_VERDICT_REACHED);
     let applied = w.pause_at(CLASSIFIER_VERDICT_APPLIED);
@@ -260,13 +268,13 @@ fn a_codex_turn_waits_for_its_own_verdict_when_an_earlier_turns_verdict_finishes
 
     assert_eq!(
         queried_session(&cli, &session).state,
-        STATE_WORKING,
+        attn_protocol::SessionState::Working,
         "Codex settled early after an earlier turn's late verdict concluded"
     );
 
     second_verdict.release();
     verdicts.disarm();
-    app.await_session(&session, |s| s.state == STATE_IDLE);
+    app.await_session(&session, |s| s.state == attn_protocol::SessionState::Idle);
 }
 
 #[test]
@@ -284,7 +292,7 @@ fn an_agent_waiting_on_a_harness_question_keeps_waiting_and_its_turn_dismissal_w
         app.type_line(&id, "warmup");
         run.prompted();
         run.reply("Ready. <!-- attn:state=idle -->");
-        app.await_session(&id, |s| s.state == STATE_IDLE);
+        app.await_session(&id, |s| s.state == attn_protocol::SessionState::Idle);
         settle_turn(&app, &id);
 
         w.elapse(Duration::from_secs(2));
@@ -292,14 +300,14 @@ fn an_agent_waiting_on_a_harness_question_keeps_waiting_and_its_turn_dismissal_w
         run.prompted();
         cli.update_state(&terminal, STATE_WAITING_INPUT);
         let mut waiting = app.await_session(&id, |s| {
-            s.state == STATE_WAITING_INPUT
+            s.state == attn_protocol::SessionState::WaitingInput
                 && s.state_reason.as_deref() == Some("question_open")
                 && s.turn_owed == Some(true)
         });
         if dismissed {
             settle_turn(&app, &id);
             waiting = app.await_session(&id, |s| {
-                s.state == STATE_WAITING_INPUT
+                s.state == attn_protocol::SessionState::WaitingInput
                     && s.state_since == waiting.state_since
                     && !s.turn_owed.unwrap_or(false)
             });
@@ -318,17 +326,18 @@ fn an_agent_waiting_on_a_harness_question_keeps_waiting_and_its_turn_dismissal_w
     for (id, _terminal, want, dismissed) in &before {
         let _run = w.launched(id);
         let settled = after.await_session(id, |s| {
-            (s.state == STATE_WAITING_INPUT || s.state == STATE_IDLE)
+            (s.state == attn_protocol::SessionState::WaitingInput
+                || s.state == attn_protocol::SessionState::Idle)
                 && s.state_updated_at > want.state_updated_at
         });
         let shown = queried_session(&after_cli, id);
         let want_owed = !*dismissed;
         let settled_owed = settled.turn_owed.unwrap_or(false);
         let shown_owed = shown.turn_owed.unwrap_or(false);
-        if settled.state != STATE_WAITING_INPUT
+        if settled.state != attn_protocol::SessionState::WaitingInput
             || settled.state_since != want.state_since
             || settled_owed != want_owed
-            || shown.state != STATE_WAITING_INPUT
+            || shown.state != attn_protocol::SessionState::WaitingInput
             || shown.state_since != want.state_since
             || shown_owed != want_owed
         {
@@ -363,7 +372,9 @@ fn a_background_approval_after_a_verdict_settles_with_a_new_turn_and_timestamp()
     let asked = w.wall();
     w.tell_program_status(&terminal, STATE_WORKING, Timestamp::now());
     cli.update_state(&terminal, STATE_WORKING);
-    app.await_session(&session, |s| s.state == STATE_WORKING);
+    app.await_session(&session, |s| {
+        s.state == attn_protocol::SessionState::Working
+    });
 
     w.elapse(Duration::from_secs(1));
     let replied = w.wall();
@@ -377,21 +388,24 @@ fn a_background_approval_after_a_verdict_settles_with_a_new_turn_and_timestamp()
     w.tell_program_status(&terminal, "done", Timestamp::now());
     cli.end_turn(&terminal);
     let first = app.await_session(&session, |s| {
-        s.state == STATE_IDLE && s.state_reason.as_deref() == Some("classifier_verdict")
+        s.state == attn_protocol::SessionState::Idle
+            && s.state_reason.as_deref() == Some("classifier_verdict")
     });
     settle_turn(&app, &session);
     app.await_session(&session, |s| {
-        s.state == STATE_IDLE && !s.turn_owed.unwrap_or(false)
+        s.state == attn_protocol::SessionState::Idle && !s.turn_owed.unwrap_or(false)
     });
 
     w.elapse(Duration::from_secs(5));
     cli.update_state(&terminal, STATE_PENDING_APPROVAL);
-    app.await_session(&session, |s| s.state == STATE_PENDING_APPROVAL);
+    app.await_session(&session, |s| {
+        s.state == attn_protocol::SessionState::PendingApproval
+    });
 
     w.elapse(Duration::from_secs(5));
     w.tell_program_status(&terminal, "done", Timestamp::now());
     let second = app.await_session(&session, |s| {
-        s.state == STATE_IDLE
+        s.state == attn_protocol::SessionState::Idle
             && s.state_reason.as_deref() == Some("classifier_verdict")
             && s.state_updated_at > first.state_updated_at
     });
@@ -421,7 +435,9 @@ fn a_verdict_arriving_during_an_idle_compaction_stands_after_it_ends() {
     let asked = w.wall();
     w.tell_program_status(&terminal, STATE_WORKING, Timestamp::now());
     cli.update_state(&terminal, STATE_WORKING);
-    let working = app.await_session(&session, |s| s.state == STATE_WORKING);
+    let working = app.await_session(&session, |s| {
+        s.state == attn_protocol::SessionState::Working
+    });
 
     w.elapse(Duration::from_secs(1));
     let replied = w.wall();
@@ -449,11 +465,15 @@ fn a_verdict_arriving_during_an_idle_compaction_stands_after_it_ends() {
     cli.record_compaction(&terminal, false, "auto");
     w.tell_program_status(&terminal, "done", Timestamp::now());
 
-    let settled = app.await_state_after(&working, |s| s.state != STATE_WORKING);
+    let settled = app.await_state_after(&working, |s| {
+        s.state != attn_protocol::SessionState::Working
+    });
     assert_eq!(
-        settled.state, STATE_WAITING_INPUT,
+        settled.state,
+        attn_protocol::SessionState::WaitingInput,
         "verdict that arrived during idle compaction was dropped: state={}, reason={:?}",
-        settled.state, settled.state_reason
+        settled.state,
+        settled.state_reason
     );
     assert_eq!(
         settled.state_reason.as_deref(),
@@ -475,7 +495,9 @@ fn a_restart_while_working_after_a_verdict_does_not_bring_back_waiting() {
     let asked = w.wall();
     w.tell_program_status(&terminal, STATE_WORKING, Timestamp::now());
     cli.update_state(&terminal, STATE_WORKING);
-    app.await_session(&session, |s| s.state == STATE_WORKING);
+    app.await_session(&session, |s| {
+        s.state == attn_protocol::SessionState::Working
+    });
 
     w.elapse(Duration::from_secs(1));
     let replied = w.wall();
@@ -489,13 +511,15 @@ fn a_restart_while_working_after_a_verdict_does_not_bring_back_waiting() {
     w.tell_program_status(&terminal, "done", Timestamp::now());
     cli.end_turn(&terminal);
     let waiting = app.await_session(&session, |s| {
-        s.state == STATE_WAITING_INPUT && s.state_reason.as_deref() == Some("classifier_verdict")
+        s.state == attn_protocol::SessionState::WaitingInput
+            && s.state_reason.as_deref() == Some("classifier_verdict")
     });
 
     w.elapse(Duration::from_secs(2));
     w.tell_program_status(&terminal, STATE_WORKING, Timestamp::now());
     let working = app.await_session(&session, |s| {
-        s.state == STATE_WORKING && s.state_updated_at > waiting.state_updated_at
+        s.state == attn_protocol::SessionState::Working
+            && s.state_updated_at > waiting.state_updated_at
     });
 
     w.stop();
@@ -508,16 +532,21 @@ fn a_restart_while_working_after_a_verdict_does_not_bring_back_waiting() {
     let revived_terminal = w.fake_terminal(&session);
     w.tell_program_status(&revived_terminal, "done", Timestamp::now());
     let settled = after.await_shown(&session, |s| {
-        (s.state == STATE_IDLE || s.state == STATE_WAITING_INPUT)
+        (s.state == attn_protocol::SessionState::Idle
+            || s.state == attn_protocol::SessionState::WaitingInput)
             && s.state_updated_at > working.state_updated_at
     });
     let shown = queried_session(&after_cli, &session);
     assert_eq!(
-        settled.state, STATE_IDLE,
+        settled.state,
+        attn_protocol::SessionState::Idle,
         "superseded waiting verdict came back after restarting while working: settled=(state={}, reason={:?}) shown=(state={}, reason={:?})",
-        settled.state, settled.state_reason, shown.state, shown.state_reason
+        settled.state,
+        settled.state_reason,
+        shown.state,
+        shown.state_reason
     );
-    assert_eq!(shown.state, STATE_IDLE, "{shown:?}");
+    assert_eq!(shown.state, attn_protocol::SessionState::Idle, "{shown:?}");
     assert_ne!(
         shown.state_reason.as_deref(),
         Some("classifier_verdict"),
@@ -531,29 +560,32 @@ fn a_stop_with_background_work_emits_no_spurious_intermediate_states() {
     let app = w.app();
     let session = w.spawn(&app, CLAUDE, &w.path("shop"), |_| {});
     let run = w.launched(&session);
-    app.await_session(&session, |s| s.state == STATE_IDLE);
+    app.await_session(&session, |s| s.state == attn_protocol::SessionState::Idle);
     settle_turn(&app, &session);
     app.await_session(&session, |s| {
-        s.state == STATE_IDLE && !s.turn_owed.unwrap_or(false)
+        s.state == attn_protocol::SessionState::Idle && !s.turn_owed.unwrap_or(false)
     });
 
     app.type_line(&session, "start the watcher");
     run.prompted();
-    app.await_session(&session, |s| s.state == STATE_WORKING);
+    app.await_session(&session, |s| {
+        s.state == attn_protocol::SessionState::Working
+    });
 
     let bg_watcher = w.app();
     let applied = w.pause_at(CLASSIFIER_VERDICT_APPLIED);
     run.reply_leaving_background_work("Watcher running in background.", "watch tests");
     applied.held().release();
     let parked = bg_watcher.await_session(&session, |s| {
-        s.state == STATE_WORKING && s.state_reason.as_deref() == Some("background_work")
+        s.state == attn_protocol::SessionState::Working
+            && s.state_reason.as_deref() == Some("background_work")
     });
     assert_ne!(parked.turn_owed, Some(true), "{parked:?}");
     let bg_frames = bg_watcher.session_history(&session);
     assert!(
         bg_frames
             .iter()
-            .all(|s| s.state == STATE_WORKING && s.turn_owed != Some(true)),
+            .all(|s| s.state == attn_protocol::SessionState::Working && s.turn_owed != Some(true)),
         "stop with background work emitted a spurious intermediate frame: {bg_frames:?}"
     );
 }
@@ -571,7 +603,9 @@ fn a_held_verdict_persisted_before_restart_opens_the_turn_once_without_rejudging
     let asked = w.wall();
     w.tell_program_status(&terminal, STATE_WORKING, Timestamp::now());
     cli.update_state(&terminal, STATE_WORKING);
-    app.await_session(&session, |s| s.state == STATE_WORKING);
+    app.await_session(&session, |s| {
+        s.state == attn_protocol::SessionState::Working
+    });
 
     w.elapse(Duration::from_secs(1));
     let replied = w.wall();
@@ -584,7 +618,9 @@ fn a_held_verdict_persisted_before_restart_opens_the_turn_once_without_rejudging
     );
     w.tell_program_status(&terminal, "done", Timestamp::now());
     cli.update_state(&terminal, STATE_PENDING_APPROVAL);
-    app.await_session(&session, |s| s.state == STATE_PENDING_APPROVAL);
+    app.await_session(&session, |s| {
+        s.state == attn_protocol::SessionState::PendingApproval
+    });
 
     let applied = w.pause_at(CLASSIFIER_VERDICT_APPLIED);
     cli.end_turn(&terminal);
@@ -592,7 +628,7 @@ fn a_held_verdict_persisted_before_restart_opens_the_turn_once_without_rejudging
     w.settle();
     assert_eq!(
         queried_session(&cli, &session).state,
-        STATE_PENDING_APPROVAL,
+        attn_protocol::SessionState::PendingApproval,
         "verdict must stay held behind pending_approval before restart"
     );
 
@@ -603,7 +639,8 @@ fn a_held_verdict_persisted_before_restart_opens_the_turn_once_without_rejudging
     let after = w.app();
     let after_cli = w.client();
     let revived = after.await_session(&session, |s| {
-        s.state == STATE_WAITING_INPUT && s.state_reason.as_deref() == Some("classifier_verdict")
+        s.state == attn_protocol::SessionState::WaitingInput
+            && s.state_reason.as_deref() == Some("classifier_verdict")
     });
     assert_eq!(revived.turn_owed, Some(true), "{revived:?}");
     w.advance(Duration::from_secs(10));
@@ -618,7 +655,7 @@ fn a_held_verdict_persisted_before_restart_opens_the_turn_once_without_rejudging
     assert_eq!(queried_session(&after_cli, &session).turn_owed, Some(true));
     settle_turn(&after, &session);
     after.await_session(&session, |s| {
-        s.state == STATE_WAITING_INPUT && !s.turn_owed.unwrap_or(false)
+        s.state == attn_protocol::SessionState::WaitingInput && !s.turn_owed.unwrap_or(false)
     });
 }
 
@@ -642,7 +679,9 @@ fn a_seeded_monitor_start_persists_its_merged_runtime_row_on_first_publish() {
     let run = outpost.next_launched();
     app.type_line(&session, "warmup");
     run.prompted();
-    app.await_session(&session, |s| s.state == STATE_WORKING);
+    app.await_session(&session, |s| {
+        s.state == attn_protocol::SessionState::Working
+    });
 
     paired.disconnect(&app, &mut outpost);
     outpost.end_hosts();
@@ -690,7 +729,7 @@ fn a_codex_resume_into_a_closed_session_settles_session_start_arriving_before_bi
     codex.prompted();
     codex.reply("It races the tax lookup. <!-- attn:state=idle -->");
     let flaky = codex.conversation_id().to_string();
-    app.await_session(&first, |s| s.state == STATE_IDLE);
+    app.await_session(&first, |s| s.state == attn_protocol::SessionState::Idle);
     cli.unregister(&first);
     app.await_event("session_closed", |m: &SessionClosedMessage| {
         m.session_ledger_entry.id == first
@@ -715,7 +754,7 @@ fn a_codex_resume_into_a_closed_session_settles_session_start_arriving_before_bi
     let (got, conversation) = resumed.prompted_conversation();
     assert_eq!(got, "now fix it");
     assert_eq!(conversation, flaky);
-    app.await_session(&first, |s| s.state == STATE_WORKING);
+    app.await_session(&first, |s| s.state == attn_protocol::SessionState::Working);
 }
 
 #[test]
@@ -801,9 +840,13 @@ fn assert_unbound_reply_judged_after_restart(
 
     let next = await_successor(&after, &first);
     let waits = after.await_session(&next.id, |s| {
-        s.state == STATE_WAITING_INPUT && s.turn_owed == Some(true)
+        s.state == attn_protocol::SessionState::WaitingInput && s.turn_owed == Some(true)
     });
-    assert_eq!(waits.state, STATE_WAITING_INPUT, "{waits:?}");
+    assert_eq!(
+        waits.state,
+        attn_protocol::SessionState::WaitingInput,
+        "{waits:?}"
+    );
     assert_eq!(waits.turn_owed, Some(true), "{waits:?}");
 }
 
@@ -854,8 +897,14 @@ fn an_unbound_pending_approval_survives_restart() {
     still_undecided.release();
 
     let next = await_successor(&after, &first);
-    let shown = after.await_session(&next.id, |s| s.state == STATE_PENDING_APPROVAL);
-    assert_eq!(shown.state, STATE_PENDING_APPROVAL, "{shown:?}");
+    let shown = after.await_session(&next.id, |s| {
+        s.state == attn_protocol::SessionState::PendingApproval
+    });
+    assert_eq!(
+        shown.state,
+        attn_protocol::SessionState::PendingApproval,
+        "{shown:?}"
+    );
 }
 
 #[test]
@@ -885,9 +934,13 @@ fn an_unbound_waiting_question_survives_restart_with_one_turn() {
 
     let next = await_successor(&after, &first);
     let shown = after.await_session(&next.id, |s| {
-        s.state == STATE_WAITING_INPUT && s.turn_owed == Some(true)
+        s.state == attn_protocol::SessionState::WaitingInput && s.turn_owed == Some(true)
     });
-    assert_eq!(shown.state, STATE_WAITING_INPUT, "{shown:?}");
+    assert_eq!(
+        shown.state,
+        attn_protocol::SessionState::WaitingInput,
+        "{shown:?}"
+    );
     assert_eq!(shown.turn_owed, Some(true), "{shown:?}");
     let events = turn_opened_events(&w.data().join("home.db"), &next.id);
     assert_eq!(events.len(), 1, "{events:#?}");
@@ -900,15 +953,15 @@ fn a_working_bound_session_interrupted_while_down_comes_back_idle_after_restart(
     let shop = w.path("shop");
     let first = w.spawn(&app, CLAUDE, &shop, |_| {});
     let run = w.launched(&first);
-    app.await_session(&first, |s| s.state == STATE_IDLE);
+    app.await_session(&first, |s| s.state == attn_protocol::SessionState::Idle);
     settle_turn(&app, &first);
     app.await_session(&first, |s| {
-        s.state == STATE_IDLE && !s.turn_owed.unwrap_or(false)
+        s.state == attn_protocol::SessionState::Idle && !s.turn_owed.unwrap_or(false)
     });
 
     app.type_line(&first, "add a discount field");
     run.prompted();
-    app.await_session(&first, |s| s.state == STATE_WORKING);
+    app.await_session(&first, |s| s.state == attn_protocol::SessionState::Working);
 
     w.kill();
     run.halt();
@@ -916,8 +969,12 @@ fn a_working_bound_session_interrupted_while_down_comes_back_idle_after_restart(
     w.start();
     let after = w.app();
 
-    let settled = after.await_session(&first, |s| s.state == STATE_IDLE);
-    assert_eq!(settled.state, STATE_IDLE, "{settled:?}");
+    let settled = after.await_session(&first, |s| s.state == attn_protocol::SessionState::Idle);
+    assert_eq!(
+        settled.state,
+        attn_protocol::SessionState::Idle,
+        "{settled:?}"
+    );
     assert_eq!(
         settled.state_reason.as_deref(),
         Some("turn_aborted"),

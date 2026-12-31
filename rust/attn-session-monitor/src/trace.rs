@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use attn_machine::statetrace::{DEFAULT_CAPACITY, Observation, Outcome, Ring};
+use attn_protocol::SessionState;
 
 use crate::registry::{Locked, Monitor};
 use crate::state::{Change, Origin};
@@ -32,7 +33,7 @@ pub fn change_observation(change: &Change, outcome: Outcome, reason: &str) -> Ob
     };
     Observation {
         source: source.into(),
-        claim: change.state.clone(),
+        claim: change.state.as_str().to_owned(),
         detail: change.origin.detail.clone(),
         cause: cause.into(),
         outcome,
@@ -104,7 +105,7 @@ impl Locked<'_> {
         &mut self,
         sequence: u64,
         quiet: bool,
-        state: &str,
+        state: &SessionState,
         origin: &Origin,
         cause: CauseName,
     ) -> Option<Observation> {
@@ -121,7 +122,7 @@ impl Locked<'_> {
         };
         let observed = Observation {
             source: source.into(),
-            claim: state.into(),
+            claim: state.as_str().to_owned(),
             detail: origin.detail.clone(),
             cause: cause.into(),
             outcome: Outcome::Applied,

@@ -1,7 +1,6 @@
 use std::time::Duration;
 
 use attn_protocol::AgentInboxBatchResult;
-use attn_protocol::go_values::STATE_WAITING_INPUT;
 use attn_testworld::{CLAUDE, CODEX, World};
 use serde_json::json;
 
@@ -27,7 +26,9 @@ fn a_bot_is_told_that_its_worker_ended_its_turn_with_a_question_and_no_ask() {
     let run = w.next_launched();
     run.prompted();
     run.reply("Which column comes first?");
-    let asks = app.await_session(&worker.session_id, |s| s.state == STATE_WAITING_INPUT);
+    let asks = app.await_session(&worker.session_id, |s| {
+        s.state == attn_protocol::SessionState::WaitingInput
+    });
     assert_ne!(
         asks.turn_owed,
         Some(true),

@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
 use attn_testworld::{CLAUDE, World};
 use serde_json::json;
 
@@ -27,8 +26,8 @@ fn setup_idle_claude_chat() -> (World, attn_testworld::App, String) {
 
     let armings = w.clock_armings();
     app.say_to_chat(&chat, "fill context");
-    let working = app.await_session(&chat, |s| s.state == STATE_WORKING);
-    app.await_state_after(&working, |s| s.state == STATE_IDLE);
+    let working = app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Working);
+    app.await_state_after(&working, |s| s.state == attn_protocol::SessionState::Idle);
     w.await_timer_since(CHAT_IDLE_TIMER, armings);
     w.await_timer_since(CHAT_COMPACT_TIMER, armings);
     w.advance(Duration::from_mins(15));
@@ -53,11 +52,11 @@ fn slash_compact_replaces_a_queued_idle_compaction_instead_of_compacting_twice()
         row["_tag"] == "notice" && row["text"] == "Compacted on request · 400k → 30k tokens"
     });
     assert_eq!(compacted["event"], "compacted");
-    app.await_session(&chat, |s| s.state == STATE_IDLE);
+    app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Idle);
 
     app.say_to_chat(&chat, "after compact");
-    let working = app.await_session(&chat, |s| s.state == STATE_WORKING);
-    app.await_state_after(&working, |s| s.state == STATE_IDLE);
+    let working = app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Working);
+    app.await_state_after(&working, |s| s.state == attn_protocol::SessionState::Idle);
 
     let told = w.told_in_chats_once("after compact");
     let compact_count = told.iter().filter(|prompt| *prompt == "/compact").count();

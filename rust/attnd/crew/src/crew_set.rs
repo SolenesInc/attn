@@ -206,7 +206,7 @@ impl Daemon {
         if let Some(cwd) = &asked.cwd {
             member.cwd = self.crew_recorded_dir(cwd).await?.into();
         }
-        let ran_on = (member.harness(), member.session_kind().to_string());
+        let ran_on = (member.harness(), member.session_kind().clone());
         let ran_model = member.model.clone();
         if let Some(agent) = &asked.agent {
             if agent.trim().is_empty() {
@@ -221,7 +221,7 @@ impl Daemon {
         if let Some(kind) = &asked.kind {
             member.kind = kind.clone();
         }
-        let moved = !equal_fold(&ran_on.0, &member.harness()) || ran_on.1 != member.session_kind();
+        let moved = !equal_fold(&ran_on.0, &member.harness()) || ran_on.1 != *member.session_kind();
         if moved {
             member.model.clear();
             member.effort.clear();
@@ -234,8 +234,11 @@ impl Daemon {
         }
         let given =
             |text: &Option<String>| text.as_ref().is_some_and(|text| !text.trim().is_empty());
-        let selects = [&asked.agent, &asked.kind, &asked.model, &asked.effort];
-        if selects.iter().any(|setting| setting.is_some()) {
+        let selects = asked.agent.is_some()
+            || asked.kind.is_some()
+            || asked.model.is_some()
+            || asked.effort.is_some();
+        if selects {
             let require_available = asked.kind.is_some()
                 || given(&asked.agent)
                 || given(&asked.model)
@@ -244,7 +247,7 @@ impl Daemon {
                 .await?;
         }
         if (moved || member.model != ran_model)
-            && let Some(kind) = Kind::read(member.session_kind())
+            && let Some(kind) = Kind::from_wire(member.session_kind())
         {
             let target = LaunchTarget {
                 host: String::new(),
@@ -307,7 +310,7 @@ impl Daemon {
         require_available: bool,
     ) -> Result<(), HandlerError> {
         let agent = member.harness();
-        let kind = Kind::read(member.session_kind());
+        let kind = Kind::from_wire(member.session_kind());
         let listed = self.delegation_harnesses().await.into_iter();
         let harness = listed.into_iter().find(|harness| harness.id == agent);
         let adapter = harness.and_then(|harness| match kind? {

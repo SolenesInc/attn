@@ -5,10 +5,7 @@ pub mod input;
 
 use crate::client::{Client, SendError, read_json_value};
 use crate::instance::Paths;
-use attn_protocol::go_values::{
-    SERVER_CALLER_ENVS, SERVER_CALLER_PREFIX, STATE_IDLE, STATE_LAUNCHING, STATE_PENDING_APPROVAL,
-    STATE_SCHEDULED, STATE_UNKNOWN, STATE_WAITING_INPUT, STATE_WORKING,
-};
+use attn_protocol::go_values::{SERVER_CALLER_ENVS, SERVER_CALLER_PREFIX};
 use attn_protocol::{
     BackgroundTask, BackgroundTaskStartedMessage, FilesEditedMessage, HookCompactionMessage,
     HookModelSwitchedMessage, HookNotificationMessage, HookStopFailureMessage, HookTurn,
@@ -150,17 +147,7 @@ fn failed(what: &str, error: SendError) -> Failure {
 }
 
 fn is_hook_state(value: &str) -> bool {
-    [
-        STATE_LAUNCHING,
-        STATE_WORKING,
-        STATE_PENDING_APPROVAL,
-        STATE_WAITING_INPUT,
-        STATE_IDLE,
-        STATE_UNKNOWN,
-        STATE_SCHEDULED,
-        "recoverable",
-    ]
-    .contains(&value)
+    attn_protocol::SessionState::parse_known(value).is_some()
 }
 
 fn non_blank(value: &str) -> Option<String> {
@@ -399,7 +386,9 @@ impl Hook<'_> {
         if !used_by_subagent {
             let mut message = StateMessage::new();
             message.id.clone_from(&id);
-            message.state = STATE_WORKING.to_string();
+            attn_protocol::SessionState::Working
+                .as_str()
+                .clone_into(&mut message.state);
             client
                 .send(&message)
                 .map_err(|error| failed("updating state", error))?;

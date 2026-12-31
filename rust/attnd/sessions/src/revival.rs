@@ -3,8 +3,7 @@
 use std::sync::Arc;
 
 use attn_foundation::protocol::AGENT_SHELL;
-use attn_harness::sessionstate::STATE_RECOVERABLE;
-use attn_protocol::Session;
+use attn_protocol::{Session, SessionState};
 use attn_rt::{CancelCtx, pausepoint};
 use attn_session_monitor::session_lifecycle::SessionPhase;
 
@@ -73,7 +72,7 @@ impl Daemon {
                     .is_none()
                 && !self.session_live(id).await
         };
-        if session.state != STATE_RECOVERABLE && !served_unseen().await {
+        if session.state != SessionState::Recoverable && !served_unseen().await {
             return false;
         }
         deref(&session.host) == host

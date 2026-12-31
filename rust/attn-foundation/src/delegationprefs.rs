@@ -4,11 +4,9 @@ use std::collections::HashSet;
 
 use attn_protocol::{
     DelegationChoice, DelegationFallback, DelegationPreferences, DelegationRole,
-    DelegationRolesResult, DelegationSelection,
+    DelegationRolesResult, DelegationSelection, SessionKind,
 };
 use attn_rt::golang::quote;
-
-use crate::protocol::SESSION_KIND_TERMINAL;
 
 mod changes;
 pub use changes::{changes, describe_selection};
@@ -124,7 +122,7 @@ pub struct Request {
     pub fallback: bool,
     pub revision: Option<i64>,
     pub harness: Option<String>,
-    pub kind: Option<String>,
+    pub kind: Option<SessionKind>,
     pub model: Option<String>,
     pub effort: Option<String>,
 }
@@ -178,7 +176,7 @@ pub fn resolve(c: &DelegationPreferences, r: &Request) -> Result<Resolved, Strin
     apply_overrides(
         &mut out.selection,
         r.harness.as_deref(),
-        r.kind.as_deref(),
+        r.kind.as_ref(),
         r.model.as_deref(),
         r.effort.as_deref(),
     );
@@ -224,18 +222,19 @@ fn chosen<'a>(
 pub fn apply_overrides(
     s: &mut DelegationSelection,
     harness: Option<&str>,
-    kind: Option<&str>,
+    kind: Option<&SessionKind>,
     model: Option<&str>,
     effort: Option<&str>,
 ) {
-    let now = match s.kind.as_deref() {
-        None | Some("") => SESSION_KIND_TERMINAL,
+    let now = match s.kind.as_ref() {
+        None => &SessionKind::Terminal,
+        Some(kind) if kind.is_empty() => &SessionKind::Terminal,
         Some(kind) => kind,
     };
     if harness.is_some_and(|harness| harness != s.harness) || kind.is_some_and(|kind| kind != now) {
         *s = DelegationSelection {
             harness: harness.unwrap_or(&s.harness).to_string(),
-            kind: kind.map(str::to_string),
+            kind: kind.cloned(),
             ..DelegationSelection::default()
         };
     }

@@ -68,7 +68,7 @@ fn start_with(doc: &str, kept: Kept) -> (World, Shared) {
             .map(|(id, label, state)| Session {
                 id: id.into(),
                 label: label.into(),
-                state: state.into(),
+                state: attn_protocol::SessionState::from_wire(state),
                 directory: "/work/a".into(),
                 profile_id: "work".into(),
                 ..Session::default()
@@ -1085,7 +1085,7 @@ fn the_destination_menu_lists_the_desktops_sessions_and_retargets_the_tile_at_on
                 label: "Agent a".into(),
                 directory: "/work/a".into(),
                 profile_id: "work".into(),
-                state: "idle".into(),
+                state: attn_protocol::SessionState::Idle,
                 ..attn_protocol::Session::default()
             },
             attn_protocol::Session {
@@ -1093,7 +1093,7 @@ fn the_destination_menu_lists_the_desktops_sessions_and_retargets_the_tile_at_on
                 label: "Agent b".into(),
                 directory: "/work/b".into(),
                 profile_id: "work".into(),
-                state: "pending_approval".into(),
+                state: attn_protocol::SessionState::PendingApproval,
                 ..attn_protocol::Session::default()
             },
             attn_protocol::Session {
@@ -1101,7 +1101,7 @@ fn the_destination_menu_lists_the_desktops_sessions_and_retargets_the_tile_at_on
                 label: "Agent c".into(),
                 directory: "/work/c".into(),
                 profile_id: "work".into(),
-                state: "idle".into(),
+                state: attn_protocol::SessionState::Idle,
                 ..attn_protocol::Session::default()
             },
             attn_protocol::Session {
@@ -1109,7 +1109,7 @@ fn the_destination_menu_lists_the_desktops_sessions_and_retargets_the_tile_at_on
                 label: "Other profile".into(),
                 directory: "/personal/a".into(),
                 profile_id: "personal".into(),
-                state: "idle".into(),
+                state: attn_protocol::SessionState::Idle,
                 ..attn_protocol::Session::default()
             },
         ]),

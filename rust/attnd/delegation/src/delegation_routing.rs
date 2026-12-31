@@ -567,7 +567,13 @@ impl Daemon {
         let (agent, kind) = if uses_preferences(msg) {
             let live = self.store.delegation_preferences().await.ok()?;
             let chosen = resolve_role(&live, msg).ok()?.selection;
-            (chosen.harness, chosen.kind.unwrap_or_default())
+            (
+                chosen.harness,
+                chosen
+                    .kind
+                    .as_ref()
+                    .map_or_else(String::new, |k| k.as_str().to_owned()),
+            )
         } else {
             let id = msg.source_session_id.as_deref().unwrap_or_default();
             let source = self
@@ -575,7 +581,10 @@ impl Daemon {
                 .across_profiles("delegation routing reads source session harness")
                 .session(id.trim())
                 .await;
-            let (agent, kind) = (msg.agent.as_deref(), msg.kind.as_deref());
+            let (agent, kind) = (
+                msg.agent.as_deref(),
+                msg.kind.as_ref().map(attn_protocol::SessionKind::as_str),
+            );
             delegation_harness(source.as_ref(), agent, kind)
         };
         if agent.is_empty() || agent == AGENT_SHELL {

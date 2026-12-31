@@ -12,7 +12,10 @@ async fn turn(session: &Session, state: &str, seq: u64, failure: &str) -> bool {
         failure: failure.into(),
         ..LinkTurn::default()
     };
-    let change = Change::new(state, Cause::LinkTurn(turn));
+    let change = Change::new(
+        attn_protocol::SessionState::from_wire(state),
+        Cause::LinkTurn(turn),
+    );
     session.monitor.apply_state(change).await
 }
 
@@ -45,7 +48,7 @@ async fn a_failure_goes_when_the_next_report_is_of_an_answer_with_work_left_in_t
 #[tokio::test(flavor = "multi_thread")]
 async fn a_failure_stays_when_another_signal_moves_the_state() {
     let session = failed().await;
-    let recovered = Change::new("idle", Cause::StartupRecovery);
+    let recovered = Change::new(attn_protocol::SessionState::Idle, Cause::StartupRecovery);
     session.monitor.apply_state(recovered).await;
     assert_eq!(shown(&session), "signed_out");
 }
@@ -54,7 +57,7 @@ async fn a_failure_stays_when_another_signal_moves_the_state() {
 async fn a_report_from_before_the_failure_changes_nothing() {
     let session = failed().await;
     assert!(!turn(&session, "working", 1, "").await);
-    let recovered = Change::new("idle", Cause::StartupRecovery);
+    let recovered = Change::new(attn_protocol::SessionState::Idle, Cause::StartupRecovery);
     session.monitor.apply_state(recovered).await;
     assert_eq!(shown(&session), "signed_out");
 }

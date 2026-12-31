@@ -85,7 +85,7 @@ fn session(id: &str, hidden: bool) -> Session {
         id: id.into(),
         label: id.into(),
         agent: "codex".into(),
-        state: "idle".into(),
+        state: attn_protocol::SessionState::Idle,
         profile_id: "work".into(),
         hidden: hidden.then_some(true),
         ..Session::default()

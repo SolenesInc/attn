@@ -35,7 +35,7 @@ pub struct MemberParty {
 #[derive(Debug, Clone, Default)]
 pub struct ViewLiveness {
     pub live: bool,
-    pub state: String,
+    pub state: attn_protocol::SessionState,
 }
 
 /// The wait, when it is open and the seed still has the tender that set it.

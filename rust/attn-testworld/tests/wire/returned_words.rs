@@ -6,7 +6,6 @@
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
 
-use attn_protocol::go_values::{STATE_IDLE, STATE_WAITING_INPUT};
 use attn_protocol::{
     ChatDraft, ChatDraftPicture, ChatPicture, ChatSendMessage, Draft, DraftOwner, DraftSaveMessage,
     DraftSaveResultMessage, DraftUpdatedMessage, WaitSessionMessage,
@@ -217,7 +216,7 @@ fn a_new_version_of_a_message_that_no_agent_read_leaves_the_earlier_one_to_go_on
     let chat = w.codex_chat(&app);
     app.say_to_chat(&chat, "one");
     said_once(&app, &chat, "assistant", "you said: one");
-    app.await_session(&chat, |s| s.state == STATE_IDLE);
+    app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Idle);
     break_codex(&w, &app);
     app.say_from(&chat, Some(0), "one, better");
     draft_reads(&app, &chat, "one, better");
@@ -241,7 +240,7 @@ fn all_turns_stay_in_reach_of_a_message_after(words: Option<&str>) {
     for turn in ["one", "two"] {
         app.say_to_chat(&chat, turn);
         said_once(&app, &chat, "assistant", &format!("done: {turn}"));
-        app.await_session(&chat, |s| s.state == STATE_IDLE);
+        app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Idle);
     }
     let place = words.map_or(0, |words| app.place_in_chat(&chat, words));
     w.lose_chat_program(&app, CLAUDE_EXECUTABLE);
@@ -433,7 +432,9 @@ fn a_message_to_a_bot_that_cannot_start_without_attns_key_comes_back_until_the_k
         (&end["notStarted"], details(&end)),
         (&true.into(), &refusal[..])
     );
-    app.await_shown(&bot, |s| s.state == STATE_WAITING_INPUT);
+    app.await_shown(&bot, |s| {
+        s.state == attn_protocol::SessionState::WaitingInput
+    });
     draft_reads(&app, &bot, "which receipts came in?");
     let other = w.codex_chat(&app);
     app.say_to_chat(&other, "find the flaky test");
@@ -444,6 +445,6 @@ fn a_message_to_a_bot_that_cannot_start_without_attns_key_comes_back_until_the_k
     app.say_to_chat(&bot, "which receipts came in?");
     let answered = said_once(&app, &bot, "assistant", "you said: which receipts came in?");
     assert_eq!(answered, ["which receipts came in?"]);
-    app.await_session(&bot, |s| s.state == STATE_IDLE);
+    app.await_session(&bot, |s| s.state == attn_protocol::SessionState::Idle);
     assert!(!mcp_initialize(&attn, "/mcp", &credential).is_empty());
 }

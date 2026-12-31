@@ -9,13 +9,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-use attn_harness::sessionstate::STATE_RECOVERABLE;
 use attn_links::bridge::{
     ATTACH_CHANNEL, CallErrorCode, Channel, Conn, DialConfig, Error as BridgeError, Handler,
     Handlers, Identity, NewChannel, Raw, RejectReason, Requests, Route, ServerConfig, dial,
     serve_conn,
 };
-use attn_protocol::go_values::{STATE_IDLE, STATE_WAITING_INPUT, STATE_WORKING};
 use attn_protocol::{
     AttachResultMessage, AttachSessionMessage, GetScreenSnapshotMessage, OutpostsUpdatedMessage,
     RoutingResultMessage, RunCommandMessage, SeedPlantResult, Session, SessionExitedMessage,
@@ -91,7 +89,9 @@ fn remote_terminal_attach_revives_and_shows_exit_screen_with_rewritten_session_n
     app.type_line(&recoverable_id, "prepare remote patch");
     recoverable_run.prompted();
     recoverable_run.reply("Ready. <!-- attn:state=idle -->");
-    app.await_session(&recoverable_id, |s| s.state == STATE_IDLE);
+    app.await_session(&recoverable_id, |s| {
+        s.state == attn_protocol::SessionState::Idle
+    });
     let original_conversation = recoverable_run
         .flag("--session-id")
         .expect("initial claude session id")
@@ -134,7 +134,9 @@ fn remote_terminal_attach_revives_and_shows_exit_screen_with_rewritten_session_n
 
     paired.restore_link(&app);
     let revives_held = hold_revives.held();
-    app.await_session(&recoverable_id, |s| s.state == STATE_RECOVERABLE);
+    app.await_session(&recoverable_id, |s| {
+        s.state == attn_protocol::SessionState::Recoverable
+    });
 
     let exit_attached: AttachResultMessage = app.request(
         &AttachSessionMessage {
@@ -256,12 +258,16 @@ fn idle_revived_outpost_session_revives_across_repeated_outpost_restarts() {
     let session_id = spawned.id;
     let terminal_id = app.terminal(&session_id);
     let first = outpost.next_launched();
-    let boot_idle = app.await_session(&session_id, |s| s.state == STATE_IDLE);
+    let boot_idle = app.await_session(&session_id, |s| {
+        s.state == attn_protocol::SessionState::Idle
+    });
     app.type_line(&session_id, "start conversation");
     first.prompted();
-    let working = app.await_state_after(&boot_idle, |s| s.state == STATE_WORKING);
+    let working = app.await_state_after(&boot_idle, |s| {
+        s.state == attn_protocol::SessionState::Working
+    });
     first.reply("Ready. <!-- attn:state=idle -->");
-    let idle = app.await_state_after(&working, |s| s.state == STATE_IDLE);
+    let idle = app.await_state_after(&working, |s| s.state == attn_protocol::SessionState::Idle);
     let original_conversation = first
         .flag("--session-id")
         .expect("initial claude session id")
@@ -277,10 +283,10 @@ fn idle_revived_outpost_session_revives_across_repeated_outpost_restarts() {
         "first automatic revival should resume the original conversation"
     );
     let recoverable = app.await_session(&session_id, |s| {
-        s.state == STATE_RECOVERABLE && updated_after(s, &idle)
+        s.state == attn_protocol::SessionState::Recoverable && updated_after(s, &idle)
     });
     let idle = app.await_session(&session_id, |s| {
-        s.state == STATE_IDLE && updated_after(s, &recoverable)
+        s.state == attn_protocol::SessionState::Idle && updated_after(s, &recoverable)
     });
 
     paired.disconnect(&app, &mut outpost);
@@ -293,10 +299,10 @@ fn idle_revived_outpost_session_revives_across_repeated_outpost_restarts() {
         "second automatic revival should resume the original conversation"
     );
     let recoverable = app.await_session(&session_id, |s| {
-        s.state == STATE_RECOVERABLE && updated_after(s, &idle)
+        s.state == attn_protocol::SessionState::Recoverable && updated_after(s, &idle)
     });
     let idle = app.await_session(&session_id, |s| {
-        s.state == STATE_IDLE && updated_after(s, &recoverable)
+        s.state == attn_protocol::SessionState::Idle && updated_after(s, &recoverable)
     });
 
     paired.disconnect(&app, &mut outpost);
@@ -305,7 +311,7 @@ fn idle_revived_outpost_session_revives_across_repeated_outpost_restarts() {
     paired.reconnect(&app, &mut outpost);
     let revives_held = hold_revives.held();
     let recoverable = app.await_session(&session_id, |s| {
-        s.state == STATE_RECOVERABLE && updated_after(s, &idle)
+        s.state == attn_protocol::SessionState::Recoverable && updated_after(s, &idle)
     });
 
     let attached: AttachResultMessage = app.request(
@@ -331,7 +337,7 @@ fn idle_revived_outpost_session_revives_across_repeated_outpost_restarts() {
     );
     revives_held.release();
     app.await_session(&session_id, |s| {
-        s.state == STATE_IDLE && updated_after(s, &recoverable)
+        s.state == attn_protocol::SessionState::Idle && updated_after(s, &recoverable)
     });
 }
 
@@ -362,14 +368,14 @@ fn an_outpost_agent_keeps_waiting_input_and_turn_dismissal_after_outpost_reboot(
             run.prompted();
             run.reply("Deploy to staging or prod? <!-- attn:state=waiting_input -->");
             let mut waiting = app.await_session(&id, |s| {
-                s.state == STATE_WAITING_INPUT
+                s.state == attn_protocol::SessionState::WaitingInput
                     && s.state_reason.as_deref() == Some("classifier_verdict")
                     && s.turn_owed == Some(true)
             });
             if dismissed {
                 settle_turn(&app, &id);
                 waiting = app.await_session(&id, |s| {
-                    s.state == STATE_WAITING_INPUT
+                    s.state == attn_protocol::SessionState::WaitingInput
                         && s.state_since == waiting.state_since
                         && !s.turn_owed.unwrap_or(false)
                 });
@@ -387,20 +393,22 @@ fn an_outpost_agent_keeps_waiting_input_and_turn_dismissal_after_outpost_reboot(
         let mut revived = Vec::new();
         let mut failures = Vec::new();
         for (id, terminal, want, dismissed) in &before {
-            let recoverable = after.await_session(id, |s| s.state == STATE_RECOVERABLE);
+            let recoverable =
+                after.await_session(id, |s| s.state == attn_protocol::SessionState::Recoverable);
             let run = outpost.launched_in(terminal);
             let settled = after.await_session(id, |s| {
-                (s.state == STATE_WAITING_INPUT || s.state == STATE_IDLE)
+                (s.state == attn_protocol::SessionState::WaitingInput
+                    || s.state == attn_protocol::SessionState::Idle)
                     && updated_after(s, &recoverable)
             });
             let shown = queried_session(&cli, id);
             let want_owed = !*dismissed;
             let settled_owed = settled.turn_owed.unwrap_or(false);
             let shown_owed = shown.turn_owed.unwrap_or(false);
-            if settled.state != STATE_WAITING_INPUT
+            if settled.state != attn_protocol::SessionState::WaitingInput
                 || settled.state_since != want.state_since
                 || settled_owed != want_owed
-                || shown.state != STATE_WAITING_INPUT
+                || shown.state != attn_protocol::SessionState::WaitingInput
                 || shown.state_since != want.state_since
                 || shown_owed != want_owed
             {
@@ -425,10 +433,11 @@ fn an_outpost_agent_keeps_waiting_input_and_turn_dismissal_after_outpost_reboot(
         for (id, run) in revived {
             after.type_line(&id, "deploy to staging");
             run.prompted();
-            after.await_session(&id, |s| s.state == STATE_WORKING);
+            after.await_session(&id, |s| s.state == attn_protocol::SessionState::Working);
             run.reply("Deployed to staging. <!-- attn:state=idle -->");
             after.await_session(&id, |s| {
-                s.state == STATE_IDLE && s.state_reason.as_deref() == Some("classifier_verdict")
+                s.state == attn_protocol::SessionState::Idle
+                    && s.state_reason.as_deref() == Some("classifier_verdict")
             });
         }
     }
@@ -859,7 +868,7 @@ fn home_caller_naming_outpost_session_without_folder_refuses_ask_instead_of_read
         label: "s-outpost-ask".into(),
         directory: shop.to_str().unwrap().into(),
         agent: "claude".into(),
-        state: "idle".into(),
+        state: attn_protocol::SessionState::Idle,
         host: Some(paired.id.clone()),
         profile_id,
         ..Session::default()
@@ -900,7 +909,7 @@ fn home_caller_naming_outpost_session_without_folder_routes_caller_paths_to_outp
         label: "s-outpost-paths".into(),
         directory: shop.to_str().unwrap().into(),
         agent: "claude".into(),
-        state: "idle".into(),
+        state: attn_protocol::SessionState::Idle,
         host: Some(paired.id.clone()),
         profile_id,
         ..Session::default()

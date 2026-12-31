@@ -54,7 +54,7 @@ fn session(launch: Option<SessionLaunch>) -> Session {
         label: "shop".into(),
         agent: "claude".into(),
         directory: "/Users/me/src/shop".into(),
-        state: "launching".into(),
+        state: attn_protocol::SessionState::Launching,
         profile_id: "work".into(),
         launch,
         ..Session::default()
@@ -438,7 +438,7 @@ fn change_a_failed_chat(lists: &str, failed: [&str; 2], other: [&str; 2]) {
     });
     for session in initial.sessions.iter_mut().flatten() {
         session.agent = failed[0].into();
-        session.kind = "chat".into();
+        session.kind = attn_protocol::SessionKind::Chat;
     }
     (initial.settings.get_or_insert_default()).insert("launcher_lists".into(), lists.into());
     let daemon = Daemon::scripted().state(initial);
@@ -540,7 +540,7 @@ fn a_launching_tile_on_another_desktop_does_not_tick_while_hidden() {
         id: "s2".into(),
         label: "idle".into(),
         agent: "claude".into(),
-        state: "idle".into(),
+        state: attn_protocol::SessionState::Idle,
         directory: SHOP.into(),
         profile_id: "work".into(),
         ..Session::default()

@@ -7,7 +7,6 @@ use attn_harness::harness::{
     Compaction, CompactionResult, Kind, Prompt, Reporter, SessionID, ToolUse, Turn, TurnEvent,
 };
 use attn_protocol::Session;
-use attn_protocol::go_values::{STATE_PENDING_APPROVAL, STATE_WORKING};
 use attn_rt::CancelCtx;
 use attn_rt::gojson::{self, from_json};
 use attn_rt::golang::filepath::{is_abs, join};
@@ -105,8 +104,13 @@ from_json! {
     }
 }
 
-pub(super) fn in_turn(state: &str) -> bool {
-    matches!(state, STATE_WORKING | STATE_PENDING_APPROVAL | "unknown")
+pub(super) fn in_turn(state: &attn_protocol::SessionState) -> bool {
+    matches!(
+        state,
+        attn_protocol::SessionState::Working
+            | attn_protocol::SessionState::PendingApproval
+            | attn_protocol::SessionState::Unknown
+    )
 }
 
 /// The report of a turn that ended with its server.

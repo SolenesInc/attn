@@ -396,7 +396,7 @@ impl HostSessions for World {
         let session = |id: &str| Session {
             id: format!("session-of-{id}"),
             agent: if id == "codex" { id } else { "claude" }.into(),
-            kind: Kind::Terminal.to_string(),
+            kind: attn_protocol::SessionKind::Terminal,
             ..Session::default()
         };
         let all = ["t4", "gone", "unwatched", "codex", "far"].map(session);

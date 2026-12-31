@@ -8,10 +8,7 @@ use attn_harness::sessionstate::{
     self, Claim, ConversationEvidence, Observation, Reason, Resolution, Source,
 };
 use attn_machine::statetrace;
-use attn_protocol::go_values::{
-    STATE_IDLE, STATE_LAUNCHING, STATE_PENDING_APPROVAL, STATE_SCHEDULED, STATE_UNKNOWN,
-    STATE_WAITING_INPUT, STATE_WORKING,
-};
+use attn_protocol::SessionState;
 use attn_rt::clock::FuncTimer;
 use attn_terminals::pty;
 use attn_transcript::classifier::VERDICT_PARKED;
@@ -57,14 +54,14 @@ pub struct StopBackground {
     pub pending_cron: bool,
 }
 
-pub const RESOLVER_OWNED_STATES: [&str; 7] = [
-    STATE_LAUNCHING,
-    STATE_WORKING,
-    STATE_PENDING_APPROVAL,
-    STATE_WAITING_INPUT,
-    STATE_IDLE,
-    STATE_SCHEDULED,
-    STATE_UNKNOWN,
+pub const RESOLVER_OWNED_STATES: [SessionState; 7] = [
+    SessionState::Launching,
+    SessionState::Working,
+    SessionState::PendingApproval,
+    SessionState::WaitingInput,
+    SessionState::Idle,
+    SessionState::Scheduled,
+    SessionState::Unknown,
 ];
 
 fn harness_event(claim: Claim, detail: &str, at: SystemTime) -> Option<Observation> {
@@ -258,7 +255,7 @@ impl Monitor {
 
     pub async fn recover_live(
         self: &Arc<Self>,
-        next: Option<&str>,
+        next: Option<SessionState>,
         at: Option<SystemTime>,
         mutate: impl FnOnce(&mut Evidence),
     ) {
@@ -267,7 +264,10 @@ impl Monitor {
             let mut ended = Ended::default();
             let passed = next
                 .filter(|next| {
-                    locked.apply_state(&Change::new(*next, Cause::StartupRecovery), &mut ended)
+                    locked.apply_state(
+                        &Change::new(next.clone(), Cause::StartupRecovery),
+                        &mut ended,
+                    )
                 })
                 .map(|_| locked.state.clone());
             locked.edit_evidence(|e| {
@@ -297,16 +297,16 @@ impl Monitor {
         self.publish(view).await;
     }
 
-    pub async fn record_bracket(self: &Arc<Self>, state: &str) {
+    pub async fn record_bracket(self: &Arc<Self>, state: &SessionState) {
         let at = self.registry.host.clock().wall();
         self.move_evidence(at, |e, locked| match state {
-            STATE_WORKING => locked.open_bracket(&mut e.conversation, at),
-            STATE_IDLE => record_agent_stopped(e),
-            STATE_WAITING_INPUT => {
+            SessionState::Working => locked.open_bracket(&mut e.conversation, at),
+            SessionState::Idle => record_agent_stopped(e),
+            SessionState::WaitingInput => {
                 record_agent_stopped(e);
                 e.conversation.last_harness_event = harness_event(Claim::NeedsInput, "", at);
             }
-            STATE_PENDING_APPROVAL => {
+            SessionState::PendingApproval => {
                 e.conversation.last_harness_event = harness_event(Claim::ApprovalPending, "", at);
             }
             _ => {}
@@ -415,21 +415,21 @@ impl Monitor {
     /// during a run leaves the state to the run. One while no run is open opens no run and no turn, and puts the session
     /// back as it was once it ends, unless a run took the session over meanwhile.
     async fn record_link_compaction(self: &Arc<Self>, active: bool) {
-        let compaction = |state: &str| Change::new(state, Cause::LinkCompaction);
+        let compaction = |state: SessionState| Change::new(state, Cause::LinkCompaction);
         let (change, recomputed) = {
             let mut locked = self.lock();
-            let working = locked.state.state == STATE_WORKING;
+            let working = locked.state.state == SessionState::Working;
             locked.link_rests &= locked.evidence.background_work || working;
             let from = match active {
-                true => String::new(),
+                true => SessionState::default(),
                 false => std::mem::take(&mut locked.compacted_from),
             };
             let compacts = locked.state.cause == Cause::LinkCompaction.name();
             if active && !working {
                 locked.compacted_from = locked.state.state.clone();
-                (Some(compaction(STATE_WORKING)), None)
+                (Some(compaction(SessionState::Working)), None)
             } else if !from.is_empty() && working && compacts {
-                (Some(compaction(&from)), None)
+                (Some(compaction(from)), None)
             } else {
                 locked.reason = compaction_reason(active);
                 locked.state.reason = locked.reason.clone();
@@ -522,7 +522,12 @@ impl Monitor {
         if let Some((resolution, reason)) = recomputed.skipped {
             self.trace(statetrace::Observation {
                 source: STATE_SOURCE_RESOLVER.into(),
-                claim: resolution.state.unwrap_or_default().into(),
+                claim: resolution
+                    .state
+                    .as_ref()
+                    .map(SessionState::as_str)
+                    .unwrap_or_default()
+                    .to_owned(),
                 detail: resolution.detail,
                 outcome: statetrace::Outcome::Skipped,
                 reason: reason.into(),
@@ -642,7 +647,7 @@ impl Locked<'_> {
         let policy = sessionstate::policy_for(&self.policy.signals);
         let current = self.state.state.clone();
         let link_owns = self.harness_reports_state() && !self.link_rests;
-        let owned = RESOLVER_OWNED_STATES.contains(&current.as_str());
+        let owned = RESOLVER_OWNED_STATES.contains(&current);
         let resolver_owns = owned && !link_owns;
         let resolution = sessionstate::resolve(&terminal, &self.evidence, &policy, now);
         let next = resolver_owns
@@ -657,6 +662,7 @@ impl Locked<'_> {
         };
         let Some(state) = resolution
             .state
+            .as_ref()
             .filter(|_| !link_owns && resolution.reason != Reason::NoEvidence)
         else {
             self.dwell = None;
@@ -673,7 +679,7 @@ impl Locked<'_> {
             out.view = publish.then(|| self.view());
             return out;
         };
-        if !owned || state == current {
+        if !owned || *state == current {
             self.dwell = None;
             let reasoned = self.reason != resolution.reason.as_str() && owned;
             self.reason = resolution.reason.as_str().into();
@@ -691,11 +697,11 @@ impl Locked<'_> {
         }
         let dwell = sessionstate::dwell_for(state, &terminal, &self.evidence, &policy);
         if !dwell.is_zero() {
-            let until = match self.dwell {
-                Some((pending, until)) if pending == state => until,
+            let until = match &self.dwell {
+                Some((pending, until)) if pending == state => *until,
                 _ => {
                     let until = now + dwell;
-                    self.dwell = Some((state, until));
+                    self.dwell = Some((state.clone(), until));
                     until
                 }
             };
@@ -790,9 +796,9 @@ impl Locked<'_> {
             self.evidence.background_work = true;
             return;
         }
-        let verdict = match self.state.state.as_str() {
-            STATE_WORKING => VERDICT_PARKED,
-            settled => settled,
+        let verdict = match &self.state.state {
+            SessionState::Working => VERDICT_PARKED,
+            settled => settled.as_str(),
         };
         self.evidence.standing_verdict = judged.and_then(|at| {
             standing_verdict(verdict, at, Some(at)).map(|mut v| {
@@ -813,7 +819,7 @@ impl Locked<'_> {
     }
 
     pub(crate) fn compaction_state(&mut self, change: &Change) -> bool {
-        self.reason = compaction_reason(change.state == STATE_WORKING);
+        self.reason = compaction_reason(change.state == SessionState::Working);
         let now = self.wall();
         if !self.change_state(&change.state, &change.cause, change.request_started_at, now) {
             return false;
@@ -1026,7 +1032,7 @@ fn resolver_change(resolution: &Resolution) -> Change {
         false => format!("{reason}: {}", resolution.detail),
     };
     Change {
-        state: resolution.state.unwrap_or_default().into(),
+        state: resolution.state.clone().unwrap_or_default(),
         cause: Cause::ResolverObservation(resolution.reason),
         request_started_at: None,
         origin: Origin {

@@ -1,12 +1,12 @@
-use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
 use attn_testworld::{App, CODEX, Client, World, queried_session};
 use serde_json::{Value, json};
 
 fn says(app: &App, cli: &Client, chat: &str, words: &str) {
     let rested = queried_session(cli, chat);
     app.say_to_chat(chat, words);
-    let working = app.await_state_after(&rested, |s| s.state == STATE_WORKING);
-    app.await_state_after(&working, |s| s.state == STATE_IDLE);
+    let working =
+        app.await_state_after(&rested, |s| s.state == attn_protocol::SessionState::Working);
+    app.await_state_after(&working, |s| s.state == attn_protocol::SessionState::Idle);
 }
 
 fn goes_back(app: &App, chat: &str) -> [bool; 3] {
@@ -31,7 +31,7 @@ pub fn a_bot_and_its_routine(w: &World, app: &App, cli: &Client) -> [String; 2] 
     app.set("new_chat_harness", CODEX);
     let bot: Value = cli.run("bot new", json!({"name": "Ledger"}));
     let bot_chat = bot["session_id"].as_str().unwrap().to_owned();
-    app.await_session(&bot_chat, |s| s.state == STATE_IDLE);
+    app.await_session(&bot_chat, |s| s.state == attn_protocol::SessionState::Idle);
 
     let of = json!({"bot": "Ledger", "routine": "Rent check"});
     let _: Value = cli.run(
@@ -42,7 +42,9 @@ pub fn a_bot_and_its_routine(w: &World, app: &App, cli: &Client) -> [String; 2] 
     w.settle();
     let routine: Value = cli.run("routine show", of);
     let routine_chat = routine["session"].as_str().unwrap().to_owned();
-    app.await_session(&routine_chat, |s| s.state == STATE_IDLE);
+    app.await_session(&routine_chat, |s| {
+        s.state == attn_protocol::SessionState::Idle
+    });
     [bot_chat, routine_chat]
 }
 

@@ -318,7 +318,7 @@ fn load(state: &mut State, key: Key, mode: Load, tx: &mut Tx) -> bool {
             |request_id| HarnessModelsMessage {
                 request_id,
                 harness: id,
-                kind: kind.to_owned(),
+                kind: attn_protocol::SessionKind::from_wire(kind),
                 refresh: refresh.then_some(true),
                 renew: renew.then_some(true),
                 machine_models: machine.then_some(true),
@@ -332,7 +332,7 @@ fn load(state: &mut State, key: Key, mode: Load, tx: &mut Tx) -> bool {
             |request_id| AgentCatalogMessage {
                 host,
                 models_for: Some(id),
-                models_kind: Some(kind.to_owned()),
+                models_kind: Some(attn_protocol::SessionKind::from_wire(kind)),
                 refresh_models: refresh.then_some(true),
                 renew_models: renew.then_some(true),
                 request_id: Some(request_id),

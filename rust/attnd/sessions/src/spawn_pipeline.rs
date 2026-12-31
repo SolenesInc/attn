@@ -14,11 +14,11 @@ use attn_harness::harness::{
     AdapterFacts, ConversationRef, Kind, LaunchConversation, LaunchRequest, Lifetime, Planned,
     Reason, Recovery, Request,
 };
-use attn_harness::sessionstate::STATE_RECOVERABLE;
-use attn_protocol::go_values::{REFUSAL_WRONG_STATE, STATE_IDLE, STATE_LAUNCHING, STATE_WORKING};
+use attn_protocol::go_values::REFUSAL_WRONG_STATE;
 use attn_protocol::{
-    AgentLaunchCloseMessage, ChatPermissionMode, ChatStartMessage, Session, SpawnSessionMessage,
-    TerminalShellMessage, TerminalShellResult, TerminalStartMessage,
+    AgentLaunchCloseMessage, ChatPermissionMode, ChatStartMessage, Session, SessionKind,
+    SessionState, SpawnSessionMessage, TerminalShellMessage, TerminalShellResult,
+    TerminalStartMessage,
 };
 use attn_rt::bus::Event;
 use attn_rt::golang::text::{equal_fold, to_lower};
@@ -208,7 +208,7 @@ impl SpawnRequest {
 #[methods]
 impl Daemon {
     async fn spawn_kind(&self, msg: &SpawnSessionMessage, is_shell: bool) -> Result<Kind, Error> {
-        let asked = msg.kind.as_deref().unwrap_or_default();
+        let asked = msg.kind.as_ref().map_or("", SessionKind::as_str);
         if is_shell && asked == Kind::Chat.as_str() {
             return Err("a shell runs only in a terminal session".into());
         }
@@ -226,14 +226,14 @@ impl Daemon {
                 }),
             };
         };
-        if !asked.is_empty() && asked != session.kind {
+        if !asked.is_empty() && asked != session.kind.as_str() {
             return Err(format!(
                 "session {} is a {} session; a launch cannot make it a {asked} session",
                 msg.id, session.kind
             )
             .into());
         }
-        Ok(Kind::read(&session.kind).unwrap_or_default())
+        Ok(Kind::from_wire(&session.kind).unwrap_or_default())
     }
 
     /// Whether the start shows a session, whose conversation runs in a server, in one more terminal.
@@ -823,9 +823,9 @@ impl Daemon {
     pub async fn spawn_session_record(&self, req: &SpawnRequest) -> Session {
         let now = rfc3339_nano(self.clock.wall());
         let state = if req.is_shell {
-            STATE_IDLE
+            SessionState::Idle
         } else {
-            STATE_LAUNCHING
+            SessionState::Launching
         };
         let or_now = |at: &str| {
             if at.is_empty() {
@@ -834,12 +834,11 @@ impl Daemon {
                 at.into()
             }
         };
-        let kept = req
-            .existing
-            .as_ref()
-            .filter(|existing| !req.policy.starts_launching && existing.state != STATE_RECOVERABLE);
+        let kept = req.existing.as_ref().filter(|existing| {
+            !req.policy.starts_launching && existing.state != SessionState::Recoverable
+        });
         let (mut state, mut state_since, mut state_updated_at) = match kept {
-            None => (state.into(), now.clone(), now.clone()),
+            None => (state, now.clone(), now.clone()),
             Some(kept) => (
                 kept.state.clone(),
                 or_now(&kept.state_since),
@@ -853,7 +852,7 @@ impl Daemon {
                 .launches_working
         {
             (state, state_since, state_updated_at) =
-                (STATE_WORKING.into(), now.clone(), now.clone());
+                (SessionState::Working, now.clone(), now.clone());
         }
         let priority = match &req.existing {
             Some(existing) => existing.priority,
@@ -872,7 +871,7 @@ impl Daemon {
             profile_id: req.profile.id.clone(),
             priority,
             parent_session_id: (!parent.is_empty()).then(|| parent.clone()),
-            kind: req.kind.as_str().into(),
+            kind: req.kind.to_wire(),
             host: req.msg.host.clone(),
             command_terminal: req.policy.command.is_some().then_some(true),
             ..Session::default()
@@ -1220,7 +1219,7 @@ impl Daemon {
             let released = AgentLaunchCloseMessage {
                 keeps_log: Some(resumed).filter(|keeps| *keeps),
                 agent: Some(req.agent.clone()),
-                kind: Some(req.kind.as_str().into()),
+                kind: Some(req.kind.to_wire()),
                 profile: Some(req.profile.id.clone()),
                 ..super::agent_close_machine::phase_of(&req.msg.id, "released")
             };

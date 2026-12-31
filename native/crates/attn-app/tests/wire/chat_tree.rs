@@ -668,7 +668,7 @@ fn a_failure_stays_in_sight_at_another_place_and_its_key_sends_from_there() {
     world.daemon.emit(SessionStateChangedMessage {
         session: Session {
             agent: "codex".into(),
-            state: "idle".into(),
+            state: attn_protocol::SessionState::Idle,
             failure: Some(attn_protocol::ChatFailureKind::Overloaded),
             ..chat_session(None)
         },
@@ -704,7 +704,7 @@ fn a_failed_start_that_is_all_of_the_live_branch_gives_way_to_the_place_that_the
     world.daemon.emit(SessionStateChangedMessage {
         session: Session {
             agent: "codex".into(),
-            state: "idle".into(),
+            state: attn_protocol::SessionState::Idle,
             failure: Some(attn_protocol::ChatFailureKind::NotStarted),
             ..chat_session(None)
         },

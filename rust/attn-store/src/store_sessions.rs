@@ -216,14 +216,14 @@ impl Files<'_> {
             id,
             agent,
             directory: directory.into(),
-            kind: text(4)?,
+            kind: attn_protocol::SessionKind::from_wire(text(4)?),
             profile_id: text(6)?,
             branch: filled(7)?,
             is_worktree: (row.get::<i64>(8)? == 1).then_some(true),
             main_repo: filled(9)?,
             repository: filled(10)?,
             repository_origin: filled(11)?,
-            state: text(12)?,
+            state: attn_protocol::SessionState::from_wire(text(12)?),
             state_since: text(13)?,
             state_updated_at: text(14)?,
             last_model_request_at: filled(15)?,
@@ -315,7 +315,7 @@ impl Files<'_> {
             return Err(StoreError::new(refusal));
         }
         if session.kind.is_empty() {
-            session.kind = "terminal".into();
+            session.kind = attn_protocol::SessionKind::Terminal;
         }
         conn.exec(
             "INSERT INTO sessions
@@ -330,7 +330,7 @@ impl Files<'_> {
                 id,
                 user_label,
                 session.agent,
-                session.kind,
+                session.kind.as_str(),
                 session.directory.as_unverified_str(),
                 session.profile_id,
                 session.parent_session_id.as_deref().unwrap_or_default(),
@@ -552,7 +552,7 @@ impl Store {
         read.await.unwrap_or_default()
     }
 
-    pub async fn session_kind(&self, id: &str) -> Option<String> {
+    pub async fn session_kind(&self, id: &str) -> Option<attn_protocol::SessionKind> {
         if id.is_empty() {
             return None;
         }

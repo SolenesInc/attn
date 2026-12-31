@@ -194,7 +194,7 @@ fn typing_in_an_ask_does_not_reparse_its_markdown_prose_on_each_keystroke() {
         let session = Session {
             id: "api".into(),
             label: "api".into(),
-            state: "working".into(),
+            state: attn_protocol::SessionState::Working,
             profile_id: "work".into(),
             ..Session::default()
         };
@@ -262,8 +262,8 @@ fn chat_naming_things(paragraphs: usize) -> World {
         id: id.into(),
         label: id.into(),
         agent: "claude".into(),
-        kind: kind.into(),
-        state: "working".into(),
+        kind: attn_protocol::SessionKind::from_wire(kind),
+        state: attn_protocol::SessionState::Working,
         profile_id: "work".into(),
         ..Session::default()
     };
@@ -319,8 +319,8 @@ fn agent_turns(world: &mut World, id: &str, state: &str) {
             id: id.into(),
             label: id.into(),
             agent: "claude".into(),
-            kind: "agent".into(),
-            state: state.into(),
+            kind: attn_protocol::SessionKind::from_wire("agent"),
+            state: attn_protocol::SessionState::from_wire(state),
             profile_id: "work".into(),
             ..Session::default()
         },

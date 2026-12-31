@@ -293,7 +293,7 @@ fn connected(daemon: &Daemon, names: &[&str], states: [&str; 3]) {
 fn changed(world: &mut World) {
     world.daemon.emit(HarnessModelsChangedMessage {
         harness: "attnx".into(),
-        kind: "chat".into(),
+        kind: attn_protocol::SessionKind::Chat,
         ..HarnessModelsChangedMessage::new()
     });
     world.settle();

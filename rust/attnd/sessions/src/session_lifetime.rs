@@ -12,21 +12,21 @@ use attnd_state::daemon::Daemon;
 
 fn session_of_kind(session: &Session) -> String {
     let Session { id, agent, .. } = session;
-    match session.kind == Kind::Chat.as_str() {
-        true => format!("chat {id} on {agent}"),
-        false => format!("terminal session {id} of {agent}"),
+    match session.kind {
+        attn_protocol::SessionKind::Chat => format!("chat {id} on {agent}"),
+        _ => format!("terminal session {id} of {agent}"),
     }
 }
 
 pub fn is_chat(session: &Session) -> bool {
-    session.kind == Kind::Chat.as_str()
+    session.kind == attn_protocol::SessionKind::Chat
 }
 
 #[methods]
 impl Daemon {
     pub async fn lifetime(&self, id: &str) -> Lifetime {
         let (agent, kind, lifetime) = self.store.session_lifetime(id).await;
-        self.effective_lifetime(&agent, &kind, lifetime)
+        self.effective_lifetime(&agent, kind.as_str(), lifetime)
     }
 
     pub fn effective_lifetime(&self, agent: &str, kind: &str, lifetime: Lifetime) -> Lifetime {
@@ -46,11 +46,16 @@ impl Daemon {
         self.owned_by_server(&agent, &kind, lifetime)
     }
 
-    pub fn owned_by_server(&self, agent: &str, kind: &str, lifetime: Lifetime) -> bool {
+    pub fn owned_by_server(
+        &self,
+        agent: &str,
+        kind: &attn_protocol::SessionKind,
+        lifetime: Lifetime,
+    ) -> bool {
         if lifetime != Lifetime::InServer {
             return false;
         }
-        let kind = Kind::read(kind).unwrap_or(Kind::Terminal);
+        let kind = Kind::from_wire(kind).unwrap_or(Kind::Terminal);
         self.harnesses().adapter_of(agent, kind).facts().recovery == Recovery::ByServer
     }
 
@@ -69,10 +74,10 @@ impl Daemon {
         if lifetime != Lifetime::InServer {
             return None;
         }
-        let read = Kind::read(&kind).unwrap_or(Kind::Terminal);
+        let read = Kind::from_wire(&kind).unwrap_or(Kind::Terminal);
         let facts = self.harnesses().adapter_of(&agent, read).facts();
         let Some(anchor) = facts.server_terminal else {
-            return (kind == Kind::Chat.as_str()).then(|| chat_anchor(id));
+            return (kind == attn_protocol::SessionKind::Chat).then(|| chat_anchor(id));
         };
         let session = self
             .store
@@ -93,12 +98,12 @@ impl Daemon {
         conversation: &str,
     ) -> Result<(), Error> {
         let kind = &session.kind;
-        self.held_in_other_kind(&session.id, kind, conversation)
+        self.held_in_other_kind(&session.id, kind.as_str(), conversation)
             .await?;
         if !self.server_owns(&session.id).await {
             return Ok(());
         }
-        let read = Kind::read(kind).unwrap_or(Kind::Terminal);
+        let read = Kind::from_wire(kind).unwrap_or(Kind::Terminal);
         let adapter = self.harnesses().adapter_of(&session.agent, read);
         let taken = ConversationRef {
             harness: session.agent.clone(),
@@ -128,7 +133,7 @@ impl Daemon {
             .across_profiles("check kind of session holding same conversation");
         for holder in holders.iter().filter(|holder| *holder != session) {
             let row = store.session(holder).await;
-            let Some(row) = row.filter(|row| row.kind != kind) else {
+            let Some(row) = row.filter(|row| row.kind.as_str() != kind) else {
                 continue;
             };
             let refusal = Refusal {

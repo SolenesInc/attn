@@ -13,11 +13,11 @@ use attn_foundation::who::Address;
 use attn_garden::garden::{NOTE_KIND_ANSWER, Note};
 use attn_garden::inbox::{ASK_ANSWER, Item};
 use attn_machine::jobs::{Failure, HandlerConfig, Job, encode};
-use attn_protocol::go_values::{NOTE_KIND_NOTE, REFUSAL_WRONG_STATE, STATE_PENDING_APPROVAL};
+use attn_protocol::go_values::{NOTE_KIND_NOTE, REFUSAL_WRONG_STATE};
 use attn_protocol::{
     AskAnswerMessage, AskAnswerResultMessage, AskDismissMessage, AskDismissResultMessage,
     AskFollowUpMessage, AskFollowUpResultMessage, AskReply, Attachment, AttachmentOwner,
-    ProfileErrorCode, Session,
+    ProfileErrorCode, Session, SessionState,
 };
 use attn_rt::CancelCtx;
 use attn_rt::bus::Event;
@@ -297,7 +297,8 @@ impl Daemon {
 
     /// The user acted on what the session asked, so its turn is theirs no more, unless they are still to approve something.
     async fn hand_back_turn_of(self: &Arc<Self>, holder: Option<&Session>) {
-        let Some(holder) = holder.filter(|holder| holder.state != STATE_PENDING_APPROVAL) else {
+        let Some(holder) = holder.filter(|holder| holder.state != SessionState::PendingApproval)
+        else {
             return;
         };
         self.hand_back_turn(&holder.id).await;
@@ -610,7 +611,7 @@ impl Daemon {
     async fn settle_dismissed_asker(self: &Arc<Self>, profile: &str, asker: &str) {
         let store = self.store.for_profile(profile);
         let session = store.session(asker).await;
-        if !session.is_some_and(|session| session.state != STATE_PENDING_APPROVAL) {
+        if !session.is_some_and(|session| session.state != SessionState::PendingApproval) {
             return;
         }
         match store.open_asks_from(asker).await {

@@ -109,7 +109,7 @@ impl Daemon {
                 ..policy
             };
         };
-        self.monitors.index.note_kind(session, &row.kind);
+        self.monitors.index.note_kind(session, row.kind.as_str());
         let dispatches = &sources.dispatches;
         let worker_of = dispatches.bot_of_worker(session, &row.profile_id, &sources.bots);
         let chief = sources.chiefs.get(&row.profile_id);
@@ -123,7 +123,10 @@ impl Daemon {
                 .is_empty()
             && session_label_is_placeholder(&row.label, row.directory.as_unverified_str(), session);
         Policy {
-            signals: self.signals_of(&row.agent, Kind::read(&row.kind).unwrap_or(Kind::Terminal)),
+            signals: self.signals_of(
+                &row.agent,
+                Kind::from_wire(&row.kind).unwrap_or(Kind::Terminal),
+            ),
             chief_of_staff: !row.profile_id.is_empty()
                 && chief.is_some_and(|chief| chief == session),
             titles_allowed,

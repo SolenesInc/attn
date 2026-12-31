@@ -5,10 +5,9 @@ use attn_foundation::command::{
     CrewCreateArgs, CrewListArgs, CrewMoveHomeArgs, CrewPrimeArgs, CrewRenameArgs, CrewRestoreArgs,
     CrewSetArgs, CrewStartArgs, HandlerError, Refusal, Then, refuse,
 };
-use attn_foundation::protocol::{SESSION_KIND_CHAT, SESSION_KIND_TERMINAL};
 use attn_foundation::who::Party;
 use attn_protocol::{
-    CrewListResult, CrewMember, CrewPrimeResult, CrewRestoreResult, CrewSetMessage,
+    CrewListResult, CrewMember, CrewPrimeResult, CrewRestoreResult, CrewSetMessage, SessionKind,
 };
 use attn_rt::CancelCtx;
 use attn_rt::bus::Event;
@@ -45,10 +44,10 @@ pub(super) fn failed(verb: &'static str) -> impl FnOnce(HandlerError) -> Handler
 }
 
 /// The kind of session that a command asks for: none when it names neither a chat nor a harness.
-fn asked_kind(chat: bool, names_harness: bool) -> Option<&'static str> {
+fn asked_kind(chat: bool, names_harness: bool) -> Option<SessionKind> {
     match (chat, names_harness) {
-        (true, _) => Some(SESSION_KIND_CHAT),
-        (false, true) => Some(SESSION_KIND_TERMINAL),
+        (true, _) => Some(SessionKind::Chat),
+        (false, true) => Some(SessionKind::Terminal),
         (false, false) => None,
     }
 }
@@ -142,7 +141,7 @@ impl Daemon {
         };
         let request = CrewStartRequest {
             requested_by,
-            kind: kind.unwrap_or_default().into(),
+            kind: kind.unwrap_or_default(),
             ..CrewStartRequest::default()
         };
         let asker = asker_of(caller);
@@ -210,7 +209,7 @@ impl Daemon {
         let profile = self.crew_asker_profile(asker).await?;
         let kind = asked_kind(args.chat, true).unwrap_or_default();
         let created = self
-            .create_crew_member(&profile, &args.name, &args.agent, kind)
+            .create_crew_member(&profile, &args.name, &args.agent, kind.as_str())
             .await?;
         let (member, revision) = self.crew_member_record(&created.id).await?;
         Ok(self.crew_member_wire(&member, revision).await)
@@ -227,7 +226,7 @@ impl Daemon {
         let mut asked = CrewSetMessage {
             member: args.member,
             cwd: args.cwd,
-            kind: asked_kind(args.chat, args.agent.is_some()).map(Into::into),
+            kind: asked_kind(args.chat, args.agent.is_some()),
             agent: args.agent,
             model: args.model,
             effort: args.effort,

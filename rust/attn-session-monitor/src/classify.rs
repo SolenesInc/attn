@@ -5,7 +5,7 @@ use attn_foundation::statemarker;
 use attn_harness::harness::{AssistantReply, NoNewAssistantTurn, UnjudgedReplies, VerdictAsk};
 use attn_harness::{Error, cause, headless};
 use attn_machine::statetrace::{Observation, Outcome};
-use attn_protocol::go_values::{STATE_IDLE, STATE_UNKNOWN};
+use attn_protocol::SessionState;
 use attn_rt::golang::{quote, tolerant_text};
 use attn_rt::{CancelCtx, files, pausepoint};
 use attn_transcript::classifier::{VERDICT_PARKED, compose_yield_input};
@@ -55,9 +55,9 @@ fn before_transcript(
             reason: "yield_unjudgeable",
         }
     } else if !transcript_enabled {
-        apply(STATE_IDLE, "transcript_disabled")
+        apply(SessionState::Idle.as_str(), "transcript_disabled")
     } else if !classifier_enabled {
-        apply(STATE_IDLE, "classifier_disabled")
+        apply(SessionState::Idle.as_str(), "classifier_disabled")
     } else {
         Decision::ReadTranscript
     }
@@ -71,22 +71,26 @@ fn after_transcript(reply: &Result<AssistantReply, Error>, stop: &StopClassifica
         Err(_) if stop.yielded => Decision::Skip {
             reason: "yield_transcript_parse_error",
         },
-        Err(_) => apply(STATE_UNKNOWN, "transcript_parse_error"),
+        Err(_) => apply(SessionState::Unknown.as_str(), "transcript_parse_error"),
         Ok(reply) if !reply.text.trim().is_empty() => Decision::RunClassifier,
         Ok(_) if stop.yielded => Decision::Skip {
             reason: "yield_empty_message",
         },
-        Ok(_) => apply(STATE_IDLE, "empty_last_message"),
+        Ok(_) => apply(SessionState::Idle.as_str(), "empty_last_message"),
     }
 }
 
 fn after_verdict(verdict: &Result<String, Error>, stop: &StopClassification) -> Decision {
     match verdict.as_deref() {
-        Err(_) => apply(STATE_UNKNOWN, "classifier_error"),
-        Ok(STATE_UNKNOWN) => apply(STATE_UNKNOWN, "classifier_unknown_response"),
-        Ok(VERDICT_PARKED) if !stop.yielded => {
-            apply(STATE_UNKNOWN, "classifier_parked_without_yield")
-        }
+        Err(_) => apply(SessionState::Unknown.as_str(), "classifier_error"),
+        Ok(state) if state == SessionState::Unknown.as_str() => apply(
+            SessionState::Unknown.as_str(),
+            "classifier_unknown_response",
+        ),
+        Ok(VERDICT_PARKED) if !stop.yielded => apply(
+            SessionState::Unknown.as_str(),
+            "classifier_parked_without_yield",
+        ),
         Ok(state) => apply(state, "classifier"),
     }
 }

@@ -330,7 +330,7 @@ impl Daemon {
 
     pub fn generates_activity(&self, session: &Session) -> bool {
         let parent = session.parent_session_id.as_deref().unwrap_or_default();
-        let kind = Kind::read(&session.kind).unwrap_or(Kind::Terminal);
+        let kind = Kind::from_wire(&session.kind).unwrap_or(Kind::Terminal);
         parent.trim().is_empty() && self.facts_or_none(&session.agent, kind).activity
     }
 
@@ -401,7 +401,7 @@ impl Daemon {
             .resolve_tier_model(&ctx, profile, agent, modeltiers::LIGHT, &config.model)
             .await?;
         let prompt = activity::render(&activity::Input {
-            state: session.state.clone(),
+            state: session.state.as_str().to_owned(),
             state_reason: session.state_reason.clone().unwrap_or_default(),
             window: window.render(),
             previous: stored.line.clone(),

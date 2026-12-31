@@ -107,13 +107,11 @@ SeedWaitConditionKind
 SeedWaitEndAction
 SeedWaitEndCause
 SeedWaitWakes
-SessionKind
 SessionMessageWindowStatus
 SessionPlaceErrorKind
 SessionPlaceOrigin
 SessionPlacePhase
 SessionPlaceStage
-SessionState
 SettingScope
 SharedCodexBlockerReason
 SharedCodexRestart

@@ -134,11 +134,11 @@ pub(super) fn bot_session(id: &str, bot_id: &str, name: &str, state: &str) -> Se
         id: id.into(),
         label: name.into(),
         agent: "claude".into(),
-        kind: "chat".into(),
+        kind: attn_protocol::SessionKind::Chat,
         bot: Some(bot_id.into()),
         directory: format!("/notebook/bots/{bot_id}").into(),
         profile_id: "work".into(),
-        state: state.into(),
+        state: attn_protocol::SessionState::from_wire(state),
         ..Session::default()
     }
 }

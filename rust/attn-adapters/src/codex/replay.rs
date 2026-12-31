@@ -334,7 +334,7 @@ impl Known {
             agent: CODEX_ID.into(),
             profile_id: self.profile.clone(),
             directory: self.dir.clone().into(),
-            state: self.state.clone(),
+            state: attn_protocol::SessionState::from_wire(self.state.clone()),
             ..Session::default()
         }
     }

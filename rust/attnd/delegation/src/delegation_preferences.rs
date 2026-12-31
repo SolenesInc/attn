@@ -274,8 +274,12 @@ impl Daemon {
             {
                 continue;
             }
-            let kind = selection.kind.as_deref().filter(|kind| !kind.is_empty());
-            let Some(kind) = HarnessKind::read(kind.unwrap_or("terminal")) else {
+            let kind = selection
+                .kind
+                .as_ref()
+                .filter(|kind| !kind.is_empty())
+                .unwrap_or(&attn_protocol::SessionKind::Terminal);
+            let Some(kind) = HarnessKind::from_wire(kind) else {
                 continue;
             };
             let target = LaunchTarget {
@@ -384,8 +388,12 @@ impl Daemon {
         let resolved = resolve_role(&live, msg)?;
         let chosen = &resolved.selection;
         self.await_harness(ctx, &chosen.harness).await;
-        let asked = chosen.kind.as_deref().filter(|kind| !kind.is_empty());
-        let asked = asked.unwrap_or(HarnessKind::Terminal.as_str());
+        let asked = chosen
+            .kind
+            .as_ref()
+            .filter(|kind| !kind.is_empty())
+            .map(attn_protocol::SessionKind::as_str)
+            .unwrap_or(HarnessKind::Terminal.as_str());
         let (_, kind) = self
             .resolve_delegation_agent(&chosen.harness, asked)
             .await?;

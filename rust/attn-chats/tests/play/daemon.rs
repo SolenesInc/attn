@@ -987,8 +987,8 @@ impl HostSessions for Daemon {
             id: id.into(),
             directory: world.dir.into(),
             agent: world.agent,
-            kind: Kind::Chat.as_str().into(),
-            state: world.state,
+            kind: attn_protocol::SessionKind::Chat,
+            state: attn_protocol::SessionState::from_wire(world.state),
             failure: world.failure.map(attn_protocol::ChatFailureKind::from_wire),
             bot: world.bot,
             ..Session::default()

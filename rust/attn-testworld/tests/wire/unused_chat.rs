@@ -5,7 +5,6 @@
 
 use std::time::Duration;
 
-use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
 use attn_testworld::{CODEX, World};
 
 use crate::paused_chat::at_work;
@@ -20,7 +19,9 @@ fn a_chat_that_nothing_asks_for_is_not_kept_open_and_goes_on_when_asked() {
     let written = w.data().join(format!("chat-sessions/{chat}.db-wal"));
     assert!(written.exists());
     gate.open();
-    let rests = app.await_state_after(&working, |session| session.state == STATE_IDLE);
+    let rests = app.await_state_after(&working, |session| {
+        session.state == attn_protocol::SessionState::Idle
+    });
     w.settle();
 
     let closed = w.pause_at(UNUSED_SESSION_CLOSED);
@@ -32,6 +33,10 @@ fn a_chat_that_nothing_asks_for_is_not_kept_open_and_goes_on_when_asked() {
     );
 
     app.say_to_chat(&chat, "and now?");
-    let working = app.await_state_after(&rests, |session| session.state == STATE_WORKING);
-    app.await_state_after(&working, |session| session.state == STATE_IDLE);
+    let working = app.await_state_after(&rests, |session| {
+        session.state == attn_protocol::SessionState::Working
+    });
+    app.await_state_after(&working, |session| {
+        session.state == attn_protocol::SessionState::Idle
+    });
 }

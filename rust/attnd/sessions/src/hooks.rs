@@ -4,9 +4,7 @@ use std::sync::Arc;
 
 use attn_harness::Error;
 use attn_harness::harness::{Kind, Move, Prompt, Reporter, ToolUse, Turn, TurnEvent};
-use attn_protocol::go_values::{
-    STATE_IDLE, STATE_PENDING_APPROVAL, STATE_WAITING_INPUT, STATE_WORKING,
-};
+use attn_protocol::SessionState;
 use attn_protocol::{
     BackgroundTaskStartedMessage, ClaudeModReachReportMessage, FilesEditedMessage,
     SetSessionResumeIDMessage, StateMessage, StopMessage,
@@ -82,11 +80,11 @@ fn answered(done: Result<(), Error>) -> Value {
 }
 
 fn hook_turn(state: &str) -> Turn {
-    match state {
-        STATE_WORKING => Turn::Running,
-        STATE_PENDING_APPROVAL => Turn::Approval,
-        STATE_WAITING_INPUT => Turn::Question,
-        STATE_IDLE => Turn::Ended,
+    match SessionState::parse_known(state) {
+        Some(SessionState::Working) => Turn::Running,
+        Some(SessionState::PendingApproval) => Turn::Approval,
+        Some(SessionState::WaitingInput) => Turn::Question,
+        Some(SessionState::Idle) => Turn::Ended,
         _ => Turn::default(),
     }
 }
@@ -167,7 +165,7 @@ impl Daemon {
         else {
             return false;
         };
-        let kind = Kind::read(&session.kind).unwrap_or(Kind::Terminal);
+        let kind = Kind::from_wire(&session.kind).unwrap_or(Kind::Terminal);
         !source.is_empty() && source == self.signals_of(&session.agent, kind).fork_start
     }
 

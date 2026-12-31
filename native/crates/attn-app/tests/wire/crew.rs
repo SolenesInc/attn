@@ -57,7 +57,7 @@ fn session(id: &str, agent: &str) -> Session {
         id: id.into(),
         label: id.into(),
         agent: agent.into(),
-        state: "idle".into(),
+        state: attn_protocol::SessionState::Idle,
         profile_id: PROFILE.into(),
         ..Session::default()
     }
@@ -2164,7 +2164,7 @@ fn with_claude_chats_offered(offered: bool, crew: CrewMember, save: CrewMember) 
 }
 
 fn in_a_chat(m: CrewMember) -> CrewMember {
-    with(m, |m| m.kind = Some("chat".into()))
+    with(m, |m| m.kind = Some(attn_protocol::SessionKind::Chat))
 }
 
 fn switch_kind_and_save(world: &mut World) -> Value {

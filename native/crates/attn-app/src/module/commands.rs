@@ -1210,7 +1210,8 @@ fn on_agent(
     let name = crate::sidebar::display_name(session, &state.facts.harnesses);
     let now_ms = state.wall_ms();
     let can = queue::actions(&state.facts, session, now_ms);
-    let recovers = command == "session.close" && session.state == "recoverable";
+    let recovers =
+        command == "session.close" && session.state == attn_protocol::SessionState::Recoverable;
     let away =
         (command != "agent.open" && !recovers && crate::outpost::offline(session, &state.facts))
             .then(|| out_of_reach(state, session));
@@ -1229,7 +1230,7 @@ fn on_agent(
             Ok(Ran::Here)
         }
         "chat.model" => {
-            if session.kind != "chat" {
+            if session.kind != attn_protocol::SessionKind::Chat {
                 return Err(format!("{name} is not a chat"));
             }
             let harness = args.text("harness").filter(|v| !v.is_empty());

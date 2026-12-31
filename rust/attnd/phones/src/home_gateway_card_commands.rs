@@ -298,7 +298,7 @@ impl CardCall {
         let request_id = self.request();
         match &self.name[..] {
             "chat.model" => {
-                if session.kind != "chat" {
+                if session.kind != attn_protocol::SessionKind::Chat {
                     return Err(format!("{name} is not a chat").into());
                 }
                 let (harness, effort) = (self.text("harness"), self.text("effort"));

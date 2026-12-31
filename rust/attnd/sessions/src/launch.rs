@@ -836,8 +836,13 @@ impl Daemon {
     }
 
     /// Has the harness take the folder as trusted, when it asks about folders at all.
-    pub async fn trust_folder(&self, agent: &str, kind: &str, folder: &str) -> Result<(), Error> {
-        let kind = Kind::read(kind).unwrap_or_default();
+    pub async fn trust_folder(
+        &self,
+        agent: &str,
+        kind: &attn_protocol::SessionKind,
+        folder: &str,
+    ) -> Result<(), Error> {
+        let kind = Kind::from_wire(kind).unwrap_or_default();
         let adapter = self.harnesses().adapter_of(agent, kind);
         match adapter.trust() {
             Some(trust) => trust.trust_folder(folder).await,
@@ -912,7 +917,8 @@ impl Daemon {
         {
             return Ok(Again::Placed(None));
         }
-        if session.state != "recoverable" && !self.server_owns(id).await {
+        if session.state != attn_protocol::SessionState::Recoverable && !self.server_owns(id).await
+        {
             return Err(LOST.into());
         }
         let intent = self.store.launch_intent(id).await;

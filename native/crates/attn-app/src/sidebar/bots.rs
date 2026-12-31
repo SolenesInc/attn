@@ -84,7 +84,7 @@ pub(crate) fn running_for(facts: &Facts, bot: &Bot) -> usize {
         s.routine.is_some() && bot_running_in(facts, s).is_some_and(|b| b.id == bot.id)
     };
     (facts.sessions.iter())
-        .filter(|s| s.state == AgentState::Working.wire())
+        .filter(|s| s.state == attn_protocol::SessionState::Working)
         .filter(|s| s.worker_of.as_ref() == Some(&bot.id) || of_routine(s))
         .count()
 }
@@ -364,7 +364,12 @@ pub(crate) fn open_page(
 pub(crate) fn open_details(state: &mut State, bot_id: &str, tx: &mut Tx) -> Result<(), String> {
     let busy = state.facts.sessions.iter().any(|session| {
         session.worker_of.as_deref() == Some(bot_id)
-            && ["launching", "working", "pending_approval"].contains(&&*session.state)
+            && matches!(
+                session.state,
+                attn_protocol::SessionState::Launching
+                    | attn_protocol::SessionState::Working
+                    | attn_protocol::SessionState::PendingApproval
+            )
     });
     open_page(state, bot_id, busy.then_some("workers"), tx)
 }

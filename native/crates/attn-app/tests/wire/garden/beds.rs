@@ -60,7 +60,7 @@ fn fullscreen_list_separates_automations_filters_beds_and_lenses_and_shows_pulse
         id: "sess-wait".into(),
         label: "garden-cleanup".into(),
         agent: "claude".into(),
-        state: "waiting_input".into(),
+        state: attn_protocol::SessionState::WaitingInput,
         turn_owed: Some(true),
         profile_id: PROFILE.into(),
         ..Session::default()
@@ -69,7 +69,7 @@ fn fullscreen_list_separates_automations_filters_beds_and_lenses_and_shows_pulse
         id: "sess-work".into(),
         label: "checkout-worker".into(),
         agent: "codex".into(),
-        state: "working".into(),
+        state: attn_protocol::SessionState::Working,
         profile_id: PROFILE.into(),
         ..Session::default()
     };
@@ -796,7 +796,7 @@ fn bed_search_autocomplete_pulse_session_jump() {
     let sess = Session {
         id: "sess-1".into(),
         label: "auth-agent".into(),
-        state: "waiting_input".into(),
+        state: attn_protocol::SessionState::WaitingInput,
         profile_id: PROFILE.into(),
         ..Session::default()
     };

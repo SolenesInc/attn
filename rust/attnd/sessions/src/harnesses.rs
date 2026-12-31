@@ -171,7 +171,7 @@ impl Daemon {
 
     pub async fn session_adapter(&self, session: &str) -> Arc<dyn Adapter> {
         let (agent, kind, _) = self.store.session_lifetime(session).await;
-        let kind = Kind::read(&kind).unwrap_or(Kind::Terminal);
+        let kind = Kind::from_wire(&kind).unwrap_or(Kind::Terminal);
         self.harnesses().adapter_of(&agent, kind)
     }
 
@@ -193,7 +193,7 @@ impl Daemon {
             .across_profiles("build harness session facts by session id");
         if let Some(row) = store.session(session).await {
             facts.harness = row.agent;
-            facts.kind = Kind::read(&row.kind).unwrap_or(Kind::Terminal);
+            facts.kind = Kind::from_wire(&row.kind).unwrap_or(Kind::Terminal);
             facts.profile = row.profile_id;
         }
         let conversation = store.session_conversation(session).await;
@@ -236,8 +236,8 @@ impl Daemon {
     }
 
     /// Whether attn reaches an agent of the harness by a channel instead of typing.
-    pub fn harness_has_channel(&self, agent: &str, kind: &str) -> bool {
-        let kind = Kind::read(kind).unwrap_or(Kind::Terminal);
+    pub fn harness_has_channel(&self, agent: &str, kind: &attn_protocol::SessionKind) -> bool {
+        let kind = Kind::from_wire(kind).unwrap_or(Kind::Terminal);
         self.adapter_of(agent, kind).channel().is_some()
     }
 
@@ -325,7 +325,7 @@ impl Daemon {
         else {
             return false;
         };
-        let kind = Kind::read(&row.kind).unwrap_or(Kind::Terminal);
+        let kind = Kind::from_wire(&row.kind).unwrap_or(Kind::Terminal);
         self.signals_of(&row.agent, kind).state_authority == StateAuthority::ByHarness
     }
 

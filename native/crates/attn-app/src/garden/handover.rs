@@ -376,7 +376,8 @@ fn hand_over(spot: &Spot, state: &mut State, tx: &mut Tx) {
     let request = draft.request.clone();
     let kind = agent
         .as_deref()
-        .and_then(|agent| crate::harness::catalog::launch_kind(&state.facts.harnesses, agent));
+        .and_then(|agent| crate::harness::catalog::launch_kind(&state.facts.harnesses, agent))
+        .map(attn_protocol::SessionKind::from_wire);
     let note = Some(spot.words(state)).filter(|n| !n.is_empty());
     let source_session_id = source_session(state);
     let seed_id = spot.seed().to_owned();

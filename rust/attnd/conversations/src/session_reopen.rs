@@ -68,7 +68,7 @@ impl BranchState {
 #[derive(Debug, Clone, Default)]
 pub struct SessionReopenVerdict {
     pub session_id: String,
-    pub kind: String,
+    pub kind: attn_protocol::SessionKind,
     pub execution: Execution,
     /// The conversation to resume, or "".
     pub resume: String,
@@ -584,7 +584,7 @@ impl Daemon {
             dir_missing,
             ..ConversationRef::default()
         };
-        let kind = Kind::read(&verdict.kind).unwrap_or(Kind::Terminal);
+        let kind = Kind::from_wire(&verdict.kind).unwrap_or(Kind::Terminal);
         let found = self.conversation_resumable(conversation, kind).await;
         verdict.conversation_gone = found.gone;
         match found.resumable {
@@ -656,7 +656,7 @@ impl Daemon {
             .across_profiles("look up ledger entry for worktree return")
             .session_ledger_entry(&execution.session_id)
             .await;
-        let kind = entry.map_or_else(|| Kind::Terminal.to_string(), |entry| entry.kind);
+        let kind = entry.map_or(attn_protocol::SessionKind::Terminal, |entry| entry.kind);
         WorktreeReturn {
             host: match &execution.machine {
                 Some(machine) => self.machine_for(machine).outpost().into(),

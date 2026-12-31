@@ -1212,7 +1212,7 @@ fn a_row_follows_an_account_that_changes_with_the_harness_s_models() {
     }
     world.daemon.emit(HarnessModelsChangedMessage {
         harness: "codex".into(),
-        kind: "chat".into(),
+        kind: attn_protocol::SessionKind::Chat,
         ..HarnessModelsChangedMessage::new()
     });
     world.settle();
@@ -1467,7 +1467,7 @@ fn start_on_keeps_the_stored_model_when_it_cannot_answer_and_names_a_different_p
     });
     world.daemon.emit(HarnessModelsChangedMessage {
         harness: "attnx".into(),
-        kind: "chat".into(),
+        kind: attn_protocol::SessionKind::Chat,
         ..HarnessModelsChangedMessage::new()
     });
     world.settle();
@@ -1503,7 +1503,7 @@ fn start_on_names_an_outposts_payer_only_while_it_offers_the_exact_model() {
     lab(&world.daemon, &["b", "a"]);
     world.daemon.emit(HarnessModelsChangedMessage {
         harness: "attnx".into(),
-        kind: "chat".into(),
+        kind: attn_protocol::SessionKind::Chat,
         ..HarnessModelsChangedMessage::new()
     });
     world.settle();
@@ -1520,7 +1520,7 @@ fn a_failed_account_read_in_chat_settings_keeps_providers_beside_the_problem() {
     world.daemon.on("chat_providers", unavailable);
     world.daemon.emit(HarnessModelsChangedMessage {
         harness: "attnx".into(),
-        kind: "chat".into(),
+        kind: attn_protocol::SessionKind::Chat,
         ..HarnessModelsChangedMessage::new()
     });
     world.settle();

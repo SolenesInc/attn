@@ -3,19 +3,20 @@ use std::time::SystemTime;
 
 use attn_harness::moment;
 use attn_harness::runtime::StandingVerdict;
-use attn_harness::sessionstate::{Reason, STATE_RECOVERABLE};
+use attn_harness::sessionstate::Reason;
 use attn_machine::statetrace::Outcome;
-use attn_protocol::go_values::{
-    STATE_IDLE, STATE_LAUNCHING, STATE_UNKNOWN, STATE_WAITING_INPUT, STATE_WORKING,
-};
+use attn_protocol::SessionState;
 use serde::{Deserialize, Serialize};
 
 use crate::evidence::Recomputed;
 use crate::registry::{Locked, Monitor};
 use crate::runs::{Run, RunStop};
 
-pub(crate) fn settled_state(state: &str) -> bool {
-    [STATE_IDLE, STATE_WAITING_INPUT, STATE_UNKNOWN].contains(&state)
+pub(crate) fn settled_state(state: &SessionState) -> bool {
+    matches!(
+        state,
+        SessionState::Idle | SessionState::WaitingInput | SessionState::Unknown
+    )
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,16 +45,16 @@ pub struct LinkTurn {
 
 #[derive(Clone, Debug)]
 pub struct Change {
-    pub state: String,
+    pub state: SessionState,
     pub cause: Cause,
     pub request_started_at: Option<SystemTime>,
     pub origin: Origin,
 }
 
 impl Change {
-    pub fn new(state: impl Into<String>, cause: Cause) -> Change {
+    pub fn new(state: SessionState, cause: Cause) -> Change {
         Change {
-            state: state.into(),
+            state,
             cause,
             request_started_at: None,
             origin: Origin::default(),
@@ -140,7 +141,7 @@ impl Monitor {
                 None
             } else if !change.cause.resolved()
                 && !locked.state.quiet
-                && !matches!(change.cause, Cause::LinkCompaction if change.state == STATE_WORKING)
+                && !matches!(change.cause, Cause::LinkCompaction if change.state == SessionState::Working)
             {
                 let passed = locked.state.clone();
                 Some(locked.recompute_after_apply(Some(passed), ended, true))
@@ -171,12 +172,13 @@ impl Monitor {
 }
 
 impl Locked<'_> {
-    fn takes_routine_start(&self, state: &str) -> bool {
-        let rests = [
-            (STATE_IDLE, STATE_WAITING_INPUT),
-            (STATE_WAITING_INPUT, STATE_IDLE),
-        ];
-        self.policy.bot && rests.contains(&(self.state.state.as_str(), state))
+    fn takes_routine_start(&self, state: &SessionState) -> bool {
+        self.policy.bot
+            && matches!(
+                (&self.state.state, state),
+                (SessionState::Idle, SessionState::WaitingInput)
+                    | (SessionState::WaitingInput, SessionState::Idle)
+            )
     }
 
     pub(crate) fn apply_state(&mut self, change: &Change, ended: &mut Ended) -> bool {
@@ -193,7 +195,7 @@ impl Locked<'_> {
         if !self.change_state(&change.state, &change.cause, change.request_started_at, now) {
             return false;
         }
-        if change.state == STATE_RECOVERABLE {
+        if change.state == SessionState::Recoverable {
             let mut standing = self.standing_verdict();
             if StandingVerdict::preserve_waiting(
                 &mut standing,
@@ -205,7 +207,7 @@ impl Locked<'_> {
             }
         }
         let linked = matches!(change.cause, Cause::LinkTurn(_));
-        if linked && self.state.state == STATE_WORKING {
+        if linked && self.state.state == SessionState::Working {
             let owed = std::mem::take(&mut self.evidence.initial_prompt_owed);
             self.initial_prompt_taken(owed);
         }
@@ -216,7 +218,10 @@ impl Locked<'_> {
             && let Some(verdict) = self.evidence.standing_verdict.as_mut()
         {
             if verdict.turn_applied
-                && matches!(previous.as_str(), STATE_LAUNCHING | STATE_RECOVERABLE)
+                && matches!(
+                    previous,
+                    SessionState::Launching | SessionState::Recoverable
+                )
             {
                 already_applied = true;
                 restored_since = verdict.applied_at.or(Some(verdict.observed_at));

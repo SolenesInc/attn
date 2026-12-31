@@ -86,7 +86,7 @@ fn a_chat_that_never_ran_has_the_model_that_was_picked_for_it_after_a_switch_tha
     let app = w.app();
     app.set("chat_agents_enabled", "true");
     let chat = w.spawn(&app, CODEX, &w.path("shop"), |m| {
-        m.kind = Some("chat".into());
+        m.kind = Some(attn_protocol::SessionKind::Chat);
         m.model = Some("gpt-6.1-terra".into());
     });
     let before = picked(&app.chat_state(&chat));
@@ -316,7 +316,7 @@ fn pick_failure_persists_across_restart_broadcasts_to_two_apps_opens_no_turn_and
     let app1 = w.app();
     let app2 = w.app();
     let chat = w.codex_chat(&app1);
-    let before = app2.await_shown(&chat, |s| s.state == "idle");
+    let before = app2.await_shown(&chat, |s| s.state == attn_protocol::SessionState::Idle);
 
     let left = w.pause_at("chat-switch-left");
     app1.pick_harness(&chat, OPENCODE);
@@ -348,8 +348,10 @@ fn pick_failure_persists_across_restart_broadcasts_to_two_apps_opens_no_turn_and
     );
 
     says(&w, &app1, &chat, "turn while failed");
-    let working = app2.await_state_after(&seen, |s| s.state == "working");
-    let after_turn = app2.await_state_after(&working, |s| s.state == "idle");
+    let working =
+        app2.await_state_after(&seen, |s| s.state == attn_protocol::SessionState::Working);
+    let after_turn =
+        app2.await_state_after(&working, |s| s.state == attn_protocol::SessionState::Idle);
     assert_eq!(
         after_turn.pick_failure,
         Some(attn_protocol::ChatFailureKind::SwitchFailed),

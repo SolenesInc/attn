@@ -1,7 +1,6 @@
 //! Whether a session runs.
 
-use attn_harness::harness::Kind;
-use attn_protocol::Session;
+use attn_protocol::{Session, SessionKind, SessionState};
 use attn_session_monitor::session_lifecycle::SessionPhase;
 
 use crate::prelude::*;
@@ -9,12 +8,10 @@ use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::terminals::registry::ViewMark;
 
-const RECOVERABLE: &str = "recoverable";
-
 pub struct Liveness {
     /// It launches or closes.
     changing: bool,
-    state: String,
+    state: SessionState,
     chat: bool,
     host: String,
     /// What the session's monitor says, when there is a view of one.
@@ -30,7 +27,7 @@ impl Liveness {
     }
 
     fn live(&self) -> bool {
-        if self.changing || self.state == RECOVERABLE {
+        if self.changing || self.state == SessionState::Recoverable {
             return false;
         }
         if !self.host.is_empty() {
@@ -59,7 +56,7 @@ impl Daemon {
             changing: self.session_teardown_in_flight(&session.id)
                 || self.is_session_launching(&session.id).await,
             state: session.state.clone(),
-            chat: session.kind == Kind::Chat.as_str(),
+            chat: session.kind == SessionKind::Chat,
             host: self.session_host(&session.id).await,
             seen_live: None,
             kept_live: false,
@@ -72,11 +69,11 @@ impl Daemon {
             let latest = self.latest_view_mark(&session.id).await;
             if self.terminals.started_since(&session.id, &latest) {
                 facts.seen_live = Some(true);
-                facts.state.clear();
+                facts.state = SessionState::default();
                 return facts;
             }
         }
-        let mut shown_state = String::new();
+        let mut shown_state = SessionState::default();
         if let Some(view) = self.committed_session_view(&session.id) {
             facts.seen_live = Some(view.record.core.live);
             shown_state = view.record.core.state;
@@ -135,7 +132,7 @@ impl Daemon {
         };
         let facts = self.liveness(&session).await;
         let live = facts.live();
-        let observed = if facts.state == RECOVERABLE || (facts.elsewhere() && !live) {
+        let observed = if facts.state == SessionState::Recoverable || (facts.elsewhere() && !live) {
             SessionPhase::Recoverable
         } else if self.hidden(id).await {
             SessionPhase::Hidden

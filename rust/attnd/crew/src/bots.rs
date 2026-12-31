@@ -3,11 +3,12 @@ use std::sync::Arc;
 use attn_documents::bot;
 use attn_documents::bot::{Bot, FOLDERS_DIR, INSTRUCTIONS, Version, unread_change};
 use attn_foundation::command::{HandlerError, refuse};
-use attn_foundation::protocol::SESSION_KIND_CHAT;
 use attn_foundation::setting::{BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLED, parse_bool};
 use attn_harness::chatlog::{Data, End};
 use attn_harness::harness::BotTold;
-use attn_protocol::{Bot as WireBot, ChatModelMessage, SessionID, SpawnSessionMessage};
+use attn_protocol::{
+    Bot as WireBot, ChatModelMessage, SessionID, SessionKind, SpawnSessionMessage,
+};
 use attn_rt::bus::Event;
 use attn_rt::golang::filepath;
 use attn_rt::{CancelCtx, files};
@@ -159,7 +160,7 @@ impl Daemon {
             id: made.session_id.clone(),
             cwd: folder.clone(),
             profile_id: profile.into(),
-            kind: Some(SESSION_KIND_CHAT.into()),
+            kind: Some(SessionKind::Chat),
             cols: 80,
             rows: 24,
             label: Some(made.name.clone()),

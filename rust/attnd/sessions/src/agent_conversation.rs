@@ -207,7 +207,7 @@ impl Daemon {
         else {
             return true;
         };
-        let kind = Kind::read(&session.kind).unwrap_or(Kind::Terminal);
+        let kind = Kind::from_wire(&session.kind).unwrap_or(Kind::Terminal);
         self.lifetime(id).await == Lifetime::InServer
             || self
                 .facts_or_none(&session.agent, kind)

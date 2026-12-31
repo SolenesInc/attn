@@ -42,8 +42,8 @@ fn open_claim(row: &Row) -> rusqlite::Result<SessionClaim> {
     Ok(SessionClaim {
         label: labels.shown(&id, &row.get::<String>(6)?, &row.get::<String>(5)?),
         id,
-        kind: row.get(1)?,
-        state: row.get(2)?,
+        kind: attn_protocol::SessionKind::from_wire(row.get::<String>(1)?),
+        state: attn_protocol::SessionState::from_wire(row.get::<String>(2)?),
         open: true,
         launch_intent: decodes_launch_intent(&row.get::<String>(7)?),
         runtime_live: row.get(8)?,

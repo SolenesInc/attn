@@ -999,7 +999,11 @@ async fn a_session_is_asked_for_its_instructions_as_in_go() {
             host.sessions.all.lock().push(Session {
                 id: "s-1".into(),
                 agent: if is == "claude" { "claude" } else { "codex" }.into(),
-                kind: if is == "chat" { "chat" } else { "terminal" }.into(),
+                kind: if is == "chat" {
+                    attn_protocol::SessionKind::Chat
+                } else {
+                    attn_protocol::SessionKind::Terminal
+                },
                 ..Session::default()
             });
         }

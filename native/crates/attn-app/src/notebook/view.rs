@@ -87,7 +87,7 @@ fn chief(state: &State) -> Option<bool> {
         .sessions
         .iter()
         .find(|s| s.chief_of_staff == Some(true) && s.profile_id == *profile)
-        .map(|s| s.state == "working")
+        .map(|s| s.state == attn_protocol::SessionState::Working)
 }
 
 pub(crate) fn tile_body(

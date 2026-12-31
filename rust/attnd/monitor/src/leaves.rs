@@ -291,7 +291,7 @@ impl Daemon {
 
     pub(crate) async fn rename_link(&self, m: LinkRenameMessage) -> Result<(), Error> {
         let (agent, kind, _) = self.store.session_lifetime(&m.session_id).await;
-        let kind = Kind::read(&kind).unwrap_or(Kind::Terminal);
+        let kind = Kind::from_wire(&kind).unwrap_or(Kind::Terminal);
         let adapter = self.adapter_of(&agent, kind);
         if let Some(renamer) = adapter.renamer() {
             renamer.rename(&m.session_id, &m.label).await;

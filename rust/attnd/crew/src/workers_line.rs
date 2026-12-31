@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use attn_documents::bot::Bot;
 use attn_garden::garden::parent_of;
-use attn_protocol::go_values::{STATE_IDLE, STATE_WAITING_INPUT};
+use attn_protocol::SessionState;
 use serde_json::json;
 
 use crate::bots::BOT_WORKERS_SCREEN;
@@ -28,7 +28,10 @@ impl Daemon {
             .session_runtime_view(&bot.session_id)
             .await
             .is_some_and(|view| {
-                [STATE_IDLE, STATE_WAITING_INPUT].contains(&&*view.record.core.state)
+                matches!(
+                    view.record.core.state,
+                    SessionState::Idle | SessionState::WaitingInput
+                )
             });
         if rests {
             self.place_workers_lines(&bot).await;

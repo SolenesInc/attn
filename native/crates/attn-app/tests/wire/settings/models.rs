@@ -523,7 +523,7 @@ fn a_models_changed_push_rediscovers_only_that_harness_and_refresh_clears_profil
         .daemon
         .emit(attn_protocol::HarnessModelsChangedMessage {
             harness: "codex".into(),
-            kind: "terminal".into(),
+            kind: attn_protocol::SessionKind::Terminal,
             ..attn_protocol::HarnessModelsChangedMessage::new()
         });
     world.settle();

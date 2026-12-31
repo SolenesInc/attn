@@ -5,7 +5,6 @@
 
 use std::fs;
 
-use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
 use attn_protocol::{
     ChatStopMessage, Draft, DraftUpdatedMessage, SessionClosedMessage, UnregisterMessage,
 };
@@ -136,7 +135,7 @@ fn stop_ends_the_chats_run_and_returns_waiting_words_to_the_draft_and_continue_r
 
         app.say_to_chat(&chat, &held);
         harness.await_received(&w, 0);
-        let working = app.await_session(&chat, |s| s.state == STATE_WORKING);
+        let working = app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Working);
 
         let waiting = "only the payment step";
         let sent = app.try_say_with(&chat, waiting, |m| m.after_turn = Some(true));
@@ -150,11 +149,12 @@ fn stop_ends_the_chats_run_and_returns_waiting_words_to_the_draft_and_continue_r
         assert_eq!(stop_row["requestId"], "stop-1", "{stop_row}");
         assert!(stop_row["withdrawn"].is_null(), "{stop_row}");
         draft_reads(&app, &chat, waiting);
-        let idle = app.await_state_after(&working, |s| s.state == STATE_IDLE);
+        let idle =
+            app.await_state_after(&working, |s| s.state == attn_protocol::SessionState::Idle);
 
         app.continue_chat(&chat);
         harness.await_received(&w, 1);
-        app.await_state_after(&idle, |s| s.state == STATE_WORKING);
+        app.await_state_after(&idle, |s| s.state == attn_protocol::SessionState::Working);
 
         assert!(!app.refused_continue(&chat).is_empty());
     }
@@ -171,7 +171,7 @@ fn stop_cancels_an_acp_run_whose_agent_has_not_answered_a_steer_and_returns_the_
 
     app.say_to_chat(&chat, &held);
     w.await_acp_read("session/prompt");
-    app.await_session(&chat, |s| s.state == STATE_WORKING);
+    app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Working);
 
     let steer = "only the payment step";
     app.say_to_chat(&chat, steer);
@@ -185,7 +185,7 @@ fn stop_cancels_an_acp_run_whose_agent_has_not_answered_a_steer_and_returns_the_
     let stop_row = screen.await_row(is_interrupted);
     assert!(stop_row["withdrawn"].is_null(), "{stop_row}");
     draft_reads(&app, &chat, steer);
-    app.await_session(&chat, |s| s.state == STATE_IDLE);
+    app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Idle);
 
     let rows = screen.await_rows(|rows| rows.iter().any(is_interrupted));
     let user_texts: Vec<&str> = rows
@@ -216,7 +216,7 @@ fn stop_returns_a_steer_claude_has_not_taken_to_the_draft() {
     let stop_row = screen.await_row(is_interrupted);
     assert!(stop_row["withdrawn"].is_null(), "{stop_row}");
     draft_reads(&app, &chat, steer);
-    app.await_session(&chat, |s| s.state == STATE_IDLE);
+    app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Idle);
 
     app.say_to_chat(&chat, "start over");
     let next = w.await_chat_turn_nth(1);
@@ -243,7 +243,7 @@ fn a_pasted_picture_reaches_its_agent_comes_back_on_stop_and_leaves_when_the_cha
             (words.as_str(), images.as_slice()),
             (held.as_str(), &[PICTURE.to_owned()][..])
         );
-        let working = app.await_session(&chat, |s| s.state == STATE_WORKING);
+        let working = app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Working);
 
         let second = app.paste_into_chat(&chat, PICTURE);
         let sent = app.try_say_with(&chat, "", |m| {
@@ -254,7 +254,7 @@ fn a_pasted_picture_reaches_its_agent_comes_back_on_stop_and_leaves_when_the_cha
 
         app.stop_chat_with(&chat, "stop-1");
         harness.await_stopped(&w);
-        app.await_state_after(&working, |s| s.state == STATE_IDLE);
+        app.await_state_after(&working, |s| s.state == attn_protocol::SessionState::Idle);
 
         let returned = draft_holding_picture(&app, &chat, &second);
         let draft_pics: Vec<(&str, &str, i64, i64)> = returned
@@ -418,7 +418,7 @@ fn failed_run_returns_two_waiting_messages_and_picture(crash_at: Option<&str>) {
 
     app1.say_to_chat(&chat, &gate.failure_words());
     w.await_acp_read("attnx submit");
-    app1.await_session(&chat, |s| s.state == STATE_WORKING);
+    app1.await_session(&chat, |s| s.state == attn_protocol::SessionState::Working);
 
     let sent1 = app1.try_say_with(&chat, "first waiting", |m| m.after_turn = Some(true));
     assert!(sent1.success, "{:?}", sent1.failure);
@@ -518,7 +518,7 @@ fn stop_gives_waiting_words_back_even_when_the_app_that_pressed_it_is_gone() {
 
     app1.say_to_chat(&chat, &gate.words());
     w.await_acp_read("session/prompt");
-    app1.await_session(&chat, |s| s.state == STATE_WORKING);
+    app1.await_session(&chat, |s| s.state == attn_protocol::SessionState::Working);
 
     let waiting = "keep these words after stop";
     let sent = app1.try_say_with(&chat, waiting, |m| m.after_turn = Some(true));
@@ -533,7 +533,7 @@ fn stop_gives_waiting_words_back_even_when_the_app_that_pressed_it_is_gone() {
     app1.close();
 
     w.await_acp_read("session/cancel");
-    app2.await_session(&chat, |s| s.state == STATE_IDLE);
+    app2.await_session(&chat, |s| s.state == attn_protocol::SessionState::Idle);
     draft_reads(&app2, &chat, waiting);
 
     let fresh = w.app();
@@ -560,7 +560,7 @@ fn stop_and_failure_of_the_same_run_return_waiting_words_once_in_order_across_re
 
         app.say_to_chat(&chat, &gate.failure_words());
         w.await_chat_turn_nth(0);
-        app.await_session(&chat, |s| s.state == STATE_WORKING);
+        app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Working);
 
         for words in ["first message", "second message"] {
             let sent = app.try_say_with(&chat, words, |m| m.after_turn = Some(true));
@@ -585,7 +585,7 @@ fn stop_and_failure_of_the_same_run_return_waiting_words_once_in_order_across_re
             assert_eq!(draft_markdown(&held), Some(expected));
         } else {
             draft_reads(&app, &chat, expected);
-            app.await_session(&chat, |s| s.state == STATE_IDLE);
+            app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Idle);
             w.stop();
             w.start();
             let reopened = w.app();
@@ -635,7 +635,7 @@ fn steer_in_doubt_never_appears_in_both_chat_and_draft() {
 
     app.say_to_chat(&chat, &gate.failure_words());
     w.await_acp_read("attnx submit");
-    let working = app.await_session(&chat, |s| s.state == STATE_WORKING);
+    let working = app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Working);
 
     let steer = "unanswered steer";
     app.say_to_chat(&chat, steer);
@@ -643,7 +643,7 @@ fn steer_in_doubt_never_appears_in_both_chat_and_draft() {
 
     gate.open();
     draft_reads(&app, &chat, steer);
-    app.await_state_after(&working, |s| s.state == STATE_IDLE);
+    app.await_state_after(&working, |s| s.state == attn_protocol::SessionState::Idle);
     let rows = app
         .watch_chat(&chat)
         .rows_once(|r| r["_tag"] == "end" && r["outcome"] == "failed");
@@ -661,7 +661,7 @@ fn steer_in_doubt_never_appears_in_both_chat_and_draft() {
 
     app2.say_to_chat(&chat2, &gate2.words());
     w2.await_acp_read("session/prompt");
-    let working2 = app2.await_session(&chat2, |s| s.state == STATE_WORKING);
+    let working2 = app2.await_session(&chat2, |s| s.state == attn_protocol::SessionState::Working);
 
     let taken = "acknowledged steer";
     app2.say_to_chat(&chat2, taken);
@@ -671,7 +671,7 @@ fn steer_in_doubt_never_appears_in_both_chat_and_draft() {
     app2.stop_chat_with(&chat2, "stop-taken");
     w2.await_acp_read("session/cancel");
     screen2.await_row(is_interrupted);
-    app2.await_state_after(&working2, |s| s.state == STATE_IDLE);
+    app2.await_state_after(&working2, |s| s.state == attn_protocol::SessionState::Idle);
     w2.settle();
 
     let fresh = w2.app();

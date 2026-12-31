@@ -683,6 +683,11 @@ impl CodexShared {
     }
 }
 
-fn in_turn(state: &str) -> bool {
-    matches!(state, "working" | "pending_approval" | "unknown")
+fn in_turn(state: &attn_protocol::SessionState) -> bool {
+    matches!(
+        state,
+        attn_protocol::SessionState::Working
+            | attn_protocol::SessionState::PendingApproval
+            | attn_protocol::SessionState::Unknown
+    )
 }

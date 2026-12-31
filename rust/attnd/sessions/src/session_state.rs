@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use attn_harness::sessionstate::STATE_RECOVERABLE;
 use attn_machine::statetrace::Outcome;
+use attn_protocol::SessionState;
 use attn_session_monitor::{Cause, Change, change_observation};
 
 use crate::prelude::*;
@@ -24,7 +24,7 @@ impl Daemon {
     }
 
     pub async fn lose_runtime(self: &Arc<Self>, session: &str, cause: Cause) {
-        self.apply_state(session, Change::new(STATE_RECOVERABLE, cause))
+        self.apply_state(session, Change::new(SessionState::Recoverable, cause))
             .await;
         self.mark_session_recoverable(session).await;
     }

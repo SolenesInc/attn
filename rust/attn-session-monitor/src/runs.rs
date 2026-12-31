@@ -7,8 +7,7 @@ use attn_foundation::statemarker;
 use attn_harness::Error;
 use attn_harness::moment;
 use attn_machine::statetrace::{Observation, Outcome};
-use attn_protocol::SupervisorNotice;
-use attn_protocol::go_values::{STATE_PENDING_APPROVAL, STATE_WORKING};
+use attn_protocol::{SessionState, SupervisorNotice};
 use attn_rt::files;
 use attn_rt::golang::{duration_string, tolerant_text, zero_time};
 use attn_transcript::sessioncost::{Checkpoint, Ledger, SourceTotals};
@@ -209,15 +208,15 @@ impl TrackedRun {
     }
 }
 
-pub fn runs_in(state: &str) -> bool {
-    state == STATE_WORKING || state == STATE_PENDING_APPROVAL
+pub fn runs_in(state: &SessionState) -> bool {
+    matches!(state, SessionState::Working | SessionState::PendingApproval)
 }
 
 impl Locked<'_> {
     /// Follows the runs through a change of state, and answers with the ended runs that no transcript will measure.
     pub(crate) fn observe_run(
         &mut self,
-        previous: &str,
+        previous: &SessionState,
         cause: &Cause,
         stop: RunStop,
         now: SystemTime,
@@ -227,15 +226,15 @@ impl Locked<'_> {
             self.runs.unread_stop = Some(now);
         }
         self.follow_state_for_overtime();
-        if phase == STATE_WORKING {
+        if phase == SessionState::Working {
             if self.runs.open.is_none() {
                 self.open_run(previous, cause, now);
             }
             return Vec::new();
         }
-        if phase == STATE_PENDING_APPROVAL {
+        if phase == SessionState::PendingApproval {
             if let Some(open) = &mut self.runs.open
-                && previous != STATE_PENDING_APPROVAL
+                && *previous != SessionState::PendingApproval
             {
                 open.run.approvals += 1;
             }
@@ -245,7 +244,7 @@ impl Locked<'_> {
             return Vec::new();
         };
         open.run.ended_at = Some(now);
-        open.run.ended = phase;
+        open.run.ended = phase.as_str().to_owned();
         open.run.opened_turn = stop.opened_turn;
         open.run.quiet_stop = stop.quiet;
         open.run.turn_after_stop = self.turn_after_stop();
@@ -261,7 +260,7 @@ impl Locked<'_> {
         }
     }
 
-    fn open_run(&mut self, previous: &str, cause: &Cause, now: SystemTime) {
+    fn open_run(&mut self, previous: &SessionState, cause: &Cause, now: SystemTime) {
         self.runs.user_stop = false;
         let recovered = *cause == Cause::StartupRecovery;
         let in_flight = self.run_start_in_flight();

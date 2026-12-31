@@ -31,7 +31,7 @@ fn session(id: &str) -> Session {
         label: format!("Agent {id}"),
         directory: format!("/work/{id}").into(),
         profile_id: "work".into(),
-        state: "idle".into(),
+        state: attn_protocol::SessionState::Idle,
         ..Session::default()
     }
 }
@@ -376,7 +376,7 @@ fn what_is_typed_while_a_desktop_switch_waits_for_the_daemon_reaches_the_desktop
     world.gesture(|app| app.type_text("x"));
     world.daemon.emit(SessionStateChangedMessage {
         session: Session {
-            state: "working".into(),
+            state: attn_protocol::SessionState::Working,
             ..session("a")
         },
         ..SessionStateChangedMessage::new()
@@ -610,7 +610,7 @@ fn a_split_whose_launch_fails_on_its_tile_says_why_there_alone() {
         session: Session {
             id: id.clone(),
             agent: "shell".into(),
-            state: "launching".into(),
+            state: attn_protocol::SessionState::Launching,
             launch: Some(SessionLaunch {
                 steps: vec![LaunchStep {
                     kind: "terminal".into(),
@@ -653,11 +653,10 @@ fn shell_session(id: &str, launch: Option<SessionLaunch>) -> Session {
         id: id.into(),
         agent: "shell".into(),
         state: if launch.is_some() {
-            "launching"
+            attn_protocol::SessionState::Launching
         } else {
-            "idle"
-        }
-        .into(),
+            attn_protocol::SessionState::Idle
+        },
         launch,
         ..session("n")
     }
@@ -1356,7 +1355,7 @@ fn a_click_on_a_tiles_header_activates_it_when_the_tile_before_it_starts_a_count
     world.gesture_while_daemon_sends(
         SessionStateChangedMessage {
             session: Session {
-                state: "waiting_input".into(),
+                state: attn_protocol::SessionState::WaitingInput,
                 turn_owed: Some(true),
                 turn_opened_at: Some(super::queue::ago(0)),
                 auto_settle_fires_at: Some(super::queue::ago(-1)),

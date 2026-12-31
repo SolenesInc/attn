@@ -289,7 +289,7 @@ fn session(id: &str, state: &str) -> Session {
         id: id.into(),
         label: format!("{state} agent"),
         agent: "claude".into(),
-        state: state.into(),
+        state: attn_protocol::SessionState::from_wire(state),
         directory: "/repo".into(),
         profile_id: PROFILE.into(),
         ..Session::default()
@@ -3522,7 +3522,7 @@ fn home_refused_build(dark: bool) {
         id: "here".into(),
         label: "here".into(),
         agent: "shell".into(),
-        state: "idle".into(),
+        state: attn_protocol::SessionState::Idle,
         directory: "/tmp/here".into(),
         profile_id: "work".into(),
         ..attn_protocol::Session::default()
@@ -3863,7 +3863,7 @@ fn launch_tile(
     let first = first_session(&mut state);
     first.label = "shop--brisk-heron".into();
     first.directory = LAUNCH_WORKTREE.into();
-    first.state = "launching".into();
+    first.state = attn_protocol::SessionState::Launching;
     first.launch = Some(launch);
     let mut panes = vec![agent_pane(DESKTOP, "a", "s0")];
     let tree = match beside {
@@ -3892,7 +3892,7 @@ fn worktree_shell() -> Session {
         id: "s9".into(),
         label: "shell".into(),
         agent: "shell".into(),
-        state: "idle".into(),
+        state: attn_protocol::SessionState::Idle,
         directory: LAUNCH_WORKTREE.into(),
         profile_id: PROFILE.into(),
         ..Session::default()
@@ -4997,7 +4997,7 @@ fn settings_machines_remove_dial_in(dark: bool) {
                 id: "laptop-shell".into(),
                 label: "laptop shell".into(),
                 agent: "shell".into(),
-                state: "idle".into(),
+                state: attn_protocol::SessionState::Idle,
                 profile_id: "work".into(),
                 host: Some("laptop".into()),
                 ..Session::default()
@@ -7827,7 +7827,7 @@ fn ledger_seeded_world(dark: bool, smallest: bool) -> World {
         directory: format!("/home/me/projects/{label}").into(),
         profile_id: PROFILE.into(),
         profile_name: "Work".into(),
-        state: state.into(),
+        state: attn_protocol::SessionState::from_wire(state),
         last_seen: seen.into(),
         ..SessionLedgerEntry::default()
     };
@@ -8602,7 +8602,7 @@ fn asks_panel_tabs(dark: bool, many: bool) {
         id: "shell-shop".into(),
         label: "shell-shop".into(),
         agent: "shell".into(),
-        state: "idle".into(),
+        state: attn_protocol::SessionState::Idle,
         directory: SHOP.into(),
         profile_id: PROFILE.into(),
         ..Session::default()
@@ -8698,7 +8698,7 @@ fn asks_panel_column(dark: bool) {
         id: "shell-shop".into(),
         label: "shell-shop".into(),
         agent: "shell".into(),
-        state: "idle".into(),
+        state: attn_protocol::SessionState::Idle,
         directory: SHOP.into(),
         profile_id: PROFILE.into(),
         ..Session::default()
@@ -8707,7 +8707,7 @@ fn asks_panel_column(dark: bool) {
         id: "shell-sandbox".into(),
         label: "shell-sandbox".into(),
         agent: "shell".into(),
-        state: "idle".into(),
+        state: attn_protocol::SessionState::Idle,
         host: Some("outpost-ai".into()),
         directory: "/home/me/projects/attn--asks-panel-column-with-a-long-folder".into(),
         profile_id: PROFILE.into(),
@@ -9776,7 +9776,7 @@ fn built_in_screen(
 fn sidebar_bot_marks(dark: bool, module: bool) {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     let chat = |id: &str, state: &str| Session {
-        kind: "chat".into(),
+        kind: attn_protocol::SessionKind::Chat,
         bot: Some(id.into()),
         ..session(&format!("chat-{id}"), state)
     };
@@ -9944,7 +9944,7 @@ fn bots_outside_their_list(dark: bool, stacked: bool) {
         .iter()
         .map(|(id, name, doing, unread)| Session {
             label: (*name).into(),
-            kind: "chat".into(),
+            kind: attn_protocol::SessionKind::Chat,
             bot: Some((*id).into()),
             turn_owed: Some(*unread > 0 || *doing == "pending_approval"),
             turn_opened_at: (*unread > 0).then(|| "2026-11-12T08:53:00Z".into()),
@@ -10190,7 +10190,7 @@ impl IrisChat {
             ..seed("s-jobs", "Eight small jobs", "growing", None)
         });
         let chat = |id: &str| Session {
-            kind: "chat".into(),
+            kind: attn_protocol::SessionKind::Chat,
             bot: Some(id.into()),
             turn_settled_at: self.read.then(|| "2026-12-28T10:30:00Z".into()),
             ..session(
@@ -10205,7 +10205,7 @@ impl IrisChat {
             session("s0", "idle"),
         ]);
         sessions.extend(self.routine.map(|name| Session {
-            kind: "chat".into(),
+            kind: attn_protocol::SessionKind::Chat,
             label: name.into(),
             routine: Some(7),
             hidden: Some(true),
@@ -11250,7 +11250,7 @@ impl TwoBots {
     fn open(self, dark: bool) -> World {
         let mut state = initial(dark, pane("i"), vec![]);
         let chat = |id: &str| Session {
-            kind: "chat".into(),
+            kind: attn_protocol::SessionKind::Chat,
             bot: Some(id.into()),
             ..session(
                 &format!("chat-{id}"),
@@ -11264,7 +11264,7 @@ impl TwoBots {
         let names = ["iris", "ledger", "fern", "atlas"];
         let mut sessions: Vec<Session> = names.map(chat).into();
         if let Some(atlas) = (sessions.last_mut()).filter(|_| self.exchanges.len() > 1) {
-            atlas.state = "working".into();
+            atlas.state = attn_protocol::SessionState::Working;
         }
         state.sessions = Some(sessions);
         state.asks = Some(self.asks);
@@ -11575,12 +11575,12 @@ fn bot_routine_runs(dark: bool) {
         let mut state = initial(dark, page.clone(), vec![]);
         state.sessions = Some(vec![
             Session {
-                kind: "chat".into(),
+                kind: attn_protocol::SessionKind::Chat,
                 bot: Some("iris".into()),
                 ..session(IRIS_CHAT, "idle")
             },
             Session {
-                kind: "chat".into(),
+                kind: attn_protocol::SessionKind::Chat,
                 routine: Some(1),
                 hidden: Some(true),
                 ..session("chat-invoices", "idle")
@@ -12197,7 +12197,7 @@ fn queue_seeded_and(
         .flatten()
         .zip(["2026-11-12T08:55:00Z", "2026-11-12T07:00:00Z"])
     {
-        session.state = "waiting_input".into();
+        session.state = attn_protocol::SessionState::WaitingInput;
         session.turn_owed = Some(true);
         session.turn_opened_at = Some(opened.into());
     }
@@ -12245,7 +12245,7 @@ fn queue_runs(dark: bool, open: bool, name: &str) {
         ("r1", "2026-11-12T08:55:00Z"),
         ("r2", "2026-11-12T07:00:00Z"),
     ]) {
-        session.state = "waiting_input".into();
+        session.state = attn_protocol::SessionState::WaitingInput;
         session.turn_owed = Some(true);
         session.turn_opened_at = Some(opened.into());
         session.automations_queue = Some(true);
@@ -12279,7 +12279,7 @@ fn queue_bar_runs_peek(dark: bool) {
         settings.insert("queue_mode_enabled".to_owned(), "true".to_owned());
     }
     for session in state.sessions.iter_mut().flatten().take(1) {
-        session.state = "waiting_input".into();
+        session.state = attn_protocol::SessionState::WaitingInput;
         session.turn_owed = Some(true);
         session.turn_opened_at = Some("2026-11-12T08:55:00Z".into());
         session.automation = Some(AutomationProvenance {
@@ -12394,7 +12394,7 @@ fn chrome_smallest(dark: bool) {
         sessions[1].label = "社内プラットフォームの観測性をすべてのプロファイルで見直す".into();
         if queue {
             for session in sessions.iter_mut().take(2) {
-                session.state = "waiting_input".into();
+                session.state = attn_protocol::SessionState::WaitingInput;
                 session.turn_owed = Some(true);
                 session.turn_opened_at = Some("2026-11-12T08:55:00Z".into());
             }
@@ -13577,7 +13577,7 @@ fn sign_in_shell(world: &mut World, after: &str) {
             id: "sess-sign-in".into(),
             label: "sess-sign-in".into(),
             agent: "shell".into(),
-            state: "idle".into(),
+            state: attn_protocol::SessionState::Idle,
             directory: "/home/me".into(),
             profile_id: PROFILE.into(),
             ..Session::default()
@@ -14036,7 +14036,7 @@ fn snooze_menu(dark: bool) {
                 .flatten()
                 .zip(["2026-11-12T08:55:00Z", "2026-11-12T07:00:00Z"])
             {
-                session.state = "waiting_input".into();
+                session.state = attn_protocol::SessionState::WaitingInput;
                 session.turn_owed = Some(true);
                 session.turn_opened_at = Some(opened.into());
             }
@@ -14319,7 +14319,7 @@ fn session_chain_wide(dark: bool) {
                 let session = &mut sessions[i];
                 session.label = label.into();
                 session.dispatcher_session_id = dispatcher.map(Into::into);
-                session.state = agent_state.into();
+                session.state = attn_protocol::SessionState::from_wire(agent_state);
                 session.delegation_role = role;
             }
             sessions[1].host = Some("osaka-build-02".into());

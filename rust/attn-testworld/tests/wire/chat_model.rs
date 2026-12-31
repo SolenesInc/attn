@@ -9,7 +9,7 @@ const OPUS: &str = "claude-opus-fake";
 fn listed(app: &App, harness: &str) -> Vec<HarnessModel> {
     let get = HarnessModelsMessage {
         harness: harness.into(),
-        kind: "chat".into(),
+        kind: attn_protocol::SessionKind::Chat,
         request_id: "models".into(),
         ..HarnessModelsMessage::new()
     };

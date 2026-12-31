@@ -343,7 +343,7 @@ impl Slot {
         self.selection(preferences)?;
         let selection = DelegationSelection {
             harness: route.harness,
-            kind: route.kind.map(str::to_owned),
+            kind: route.kind.map(attn_protocol::SessionKind::from_wire),
             model: route.model,
             effort: route.effort,
         };

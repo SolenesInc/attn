@@ -659,7 +659,7 @@ fn menu(
             .on_select_tx(move |state: &mut State, tx: &mut Tx| {
                 retarget(state, &pressed, &session, tx)
             });
-        if s.state == "pending_approval" {
+        if s.state == attn_protocol::SessionState::PendingApproval {
             item.badge("approval")
         } else {
             item

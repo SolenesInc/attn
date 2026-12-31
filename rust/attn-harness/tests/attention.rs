@@ -7,11 +7,8 @@ use attn_harness::attention::{
     Model, Recipient, RunStarter, Seed, Supervisor, Task, Tool, Undecided, Verdict, Wake, WakeKind,
     breaks_snooze, opens_turn, rule_names, rules,
 };
-use attn_harness::sessionstate::{Reason, STATE_RECOVERABLE};
-use attn_protocol::go_values::{
-    STATE_IDLE, STATE_LAUNCHING, STATE_PENDING_APPROVAL, STATE_SCHEDULED, STATE_UNKNOWN,
-    STATE_WAITING_INPUT, STATE_WORKING,
-};
+use attn_harness::sessionstate::Reason;
+use attn_protocol::SessionState;
 use attn_rt::CancelCtx;
 
 fn age(seconds: u64) -> Age {
@@ -20,7 +17,7 @@ fn age(seconds: u64) -> Age {
 
 fn idle(starter: RunStarter) -> Facts {
     Facts {
-        state: STATE_IDLE.into(),
+        state: SessionState::Idle,
         run_started_by: Some(starter),
         background: Background::Reported(Vec::new()),
         ..Facts::default()
@@ -70,7 +67,7 @@ fn rows() -> [Row; 12] {
             kind: Kind::Open,
             label: Some(Label::AsksYou),
             facts: Facts {
-                state: STATE_PENDING_APPROVAL.into(),
+                state: SessionState::PendingApproval,
                 turn_owed: true,
                 open_tool: Some(Tool {
                     reason: "AskUserQuestion".into(),
@@ -150,7 +147,7 @@ fn rows() -> [Row; 12] {
                     session: "968dbe2e".into(),
                     stake: "s-0gyggj".into(),
                     live: true,
-                    state: STATE_WORKING.into(),
+                    state: SessionState::Working,
                     active: true,
                     reports_here: true,
                     ..Delegate::default()
@@ -295,7 +292,7 @@ fn a_wake_counts_only_with_an_active_delegate_or_tender() {
                 session: "d1".into(),
                 stake: "s-1".into(),
                 live: true,
-                state: STATE_IDLE.into(),
+                state: SessionState::Idle,
                 active,
                 reports_here: true,
                 ..Delegate::default()
@@ -307,7 +304,7 @@ fn a_wake_counts_only_with_an_active_delegate_or_tender() {
                 seed: "s-1".into(),
                 seed_status: "growing".into(),
                 tender_live: Some(true),
-                tender_state: STATE_IDLE.into(),
+                tender_state: SessionState::Idle,
                 tender_active: Some(active),
                 ..Wake::of(WakeKind::WatchedSeed)
             }],
@@ -325,81 +322,86 @@ fn only_what_the_daemon_cannot_mend_breaks_a_snooze() {
     for (name, state, reason, want) in [
         (
             "stuck is the daemon admitting it cannot tell",
-            STATE_UNKNOWN,
+            SessionState::Unknown,
             "stuck",
             true,
         ),
         (
             "no evidence, same admission",
-            STATE_UNKNOWN,
+            SessionState::Unknown,
             "no_evidence",
             true,
         ),
         (
             "unknown breaks through whatever the reason",
-            STATE_UNKNOWN,
+            SessionState::Unknown,
             "",
             true,
         ),
         (
             "the agent's process is gone",
-            STATE_IDLE,
+            SessionState::Idle,
             "process_exited",
             true,
         ),
         (
             "a run that merely ended",
-            STATE_IDLE,
+            SessionState::Idle,
             "classifier_verdict",
             false,
         ),
         (
             "a session sitting at its prompt",
-            STATE_IDLE,
+            SessionState::Idle,
             "at_prompt",
             false,
         ),
-        ("a question", STATE_WAITING_INPUT, "question_open", false),
+        (
+            "a question",
+            SessionState::WaitingInput,
+            "question_open",
+            false,
+        ),
         (
             "an approval",
-            STATE_PENDING_APPROVAL,
+            SessionState::PendingApproval,
             "approval_open",
             false,
         ),
-        ("working", STATE_WORKING, "heartbeat_busy", false),
-        ("scheduled", STATE_SCHEDULED, "cron_pending", false),
+        ("working", SessionState::Working, "heartbeat_busy", false),
+        ("scheduled", SessionState::Scheduled, "cron_pending", false),
         (
             "recoverable, which the daemon revives unattended",
-            STATE_RECOVERABLE,
+            SessionState::Recoverable,
             "",
             false,
         ),
         (
             "a waiting session carrying the exited reason",
-            STATE_WAITING_INPUT,
+            SessionState::WaitingInput,
             "process_exited",
             false,
         ),
     ] {
         let known = <Reason as attn_harness::Named>::read(reason).is_some();
         assert!(reason.is_empty() || known, "no reason is called {reason}");
-        assert_eq!(breaks_snooze(state, reason), want, "{name}");
+        assert_eq!(breaks_snooze(&state, reason), want, "{name}");
     }
 }
 
 #[test]
 fn a_session_that_waits_on_the_user_opens_a_turn() {
     for (state, want) in [
-        (STATE_WAITING_INPUT, true),
-        (STATE_PENDING_APPROVAL, true),
-        (STATE_UNKNOWN, true),
-        (STATE_LAUNCHING, false),
-        (STATE_WORKING, false),
-        (STATE_SCHEDULED, false),
-        (STATE_RECOVERABLE, false),
-        (STATE_IDLE, true),
+        (SessionState::WaitingInput, true),
+        (SessionState::PendingApproval, true),
+        (SessionState::Unknown, true),
+        (SessionState::Launching, false),
+        (SessionState::Working, false),
+        (SessionState::Scheduled, false),
+        (SessionState::Recoverable, false),
+        (SessionState::Idle, true),
     ] {
-        assert_eq!(opens_turn(state), want, "{state}");
+        assert_eq!(opens_turn(&state), want, "{state}");
     }
 }
 

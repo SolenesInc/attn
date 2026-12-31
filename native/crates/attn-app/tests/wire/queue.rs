@@ -211,7 +211,7 @@ fn in_desktop_flow_the_jump_key_opens_the_oldest_agent_waiting_for_the_user_runs
     changes(
         &mut world,
         Session {
-            state: "working".into(),
+            state: attn_protocol::SessionState::Working,
             ..waiting("member", 90)
         },
     );
@@ -1999,7 +1999,7 @@ fn an_agent_joins_its_root_runs_queue_and_the_automations_queue_s_desktops_stay_
             &mut world,
             Session {
                 turn_owed: Some(false),
-                state: "working".into(),
+                state: attn_protocol::SessionState::Working,
                 ..turn(agent, 10)
             },
         );

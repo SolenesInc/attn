@@ -10,7 +10,7 @@ async fn working() -> Session {
 }
 
 async fn starts_work(session: &Session) {
-    let working = Change::new("working", Cause::LiveSignal);
+    let working = Change::new(attn_protocol::SessionState::Working, Cause::LiveSignal);
     session.monitor.apply_state(working).await;
 }
 
@@ -18,7 +18,7 @@ fn shows_work(session: &Session) -> bool {
     let shown = session.world.shown.lock();
     shown
         .last()
-        .is_some_and(|view| view.record.core.state == "working")
+        .is_some_and(|view| view.record.core.state == attn_protocol::SessionState::Working)
 }
 
 fn conversation(id: &str) -> ConversationObservation {
@@ -57,18 +57,24 @@ async fn after_callback_can_reenter_publish_without_deadlocking() {
     let session = working().await;
     let monitor = session.monitor.clone();
     *session.world.after_commit.lock() = Some(Box::pin(async move {
-        let idle = Change::new("idle", Cause::LiveSignal);
+        let idle = Change::new(attn_protocol::SessionState::Idle, Cause::LiveSignal);
         assert!(monitor.apply_state(idle).await);
     }));
     starts_work(&session).await;
-    let states: Vec<String> = session
+    let states: Vec<attn_protocol::SessionState> = session
         .world
         .shown
         .lock()
         .iter()
         .map(|view| view.record.core.state.clone())
         .collect();
-    assert_eq!(states, vec!["working", "idle"]);
+    assert_eq!(
+        states,
+        vec![
+            attn_protocol::SessionState::Working,
+            attn_protocol::SessionState::Idle
+        ]
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

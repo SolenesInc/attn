@@ -2599,7 +2599,7 @@ fn the_picker_of_a_chat_on_an_outpost_lists_the_outpost_s_models_and_never_asks_
         .daemon
         .emit(attn_protocol::HarnessModelsChangedMessage {
             harness: "opencode".into(),
-            kind: "chat".into(),
+            kind: attn_protocol::SessionKind::Chat,
             ..attn_protocol::HarnessModelsChangedMessage::new()
         });
     world.settle();

@@ -673,7 +673,8 @@ impl ClaudeMod {
         let live = self.host.terminals().live(&CancelCtx::background()).await;
         for session in sessions.list().await {
             let id = &session.id;
-            let ours = session.agent == CLAUDE_ID && session.kind == Kind::Terminal.as_str();
+            let ours =
+                session.agent == CLAUDE_ID && session.kind == attn_protocol::SessionKind::Terminal;
             if !ours || sessions.remote(id).await || sessions.evidence(id).is_none() {
                 continue;
             }

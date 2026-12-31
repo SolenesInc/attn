@@ -22,7 +22,7 @@ fn session(id: &str, state: &str) -> Session {
         label: format!("Agent {id}"),
         directory: format!("/work/{id}").into(),
         profile_id: "work".into(),
-        state: state.into(),
+        state: attn_protocol::SessionState::from_wire(state),
         ..Session::default()
     }
 }
@@ -461,7 +461,7 @@ fn return_and_a_press_land_on_the_tile_and_close() {
         let mut state = initial(three_desktops());
         for session in state.sessions.iter_mut().flatten() {
             if session.id == "s-d" {
-                session.state = "waiting_input".into();
+                session.state = attn_protocol::SessionState::WaitingInput;
                 state.asks = Some(vec![question("s-d")]);
             }
         }

@@ -4,7 +4,7 @@ use std::time::{Duration, SystemTime};
 use attn_foundation::protocol::AGENT_SHELL;
 use attn_harness::{attention, sessionstate};
 use attn_machine::statetrace::{Observation, Outcome};
-use attn_protocol::go_values::STATE_WORKING;
+use attn_protocol::SessionState;
 use attn_rt::clock::FuncTimer;
 
 use crate::commands::{Command, CommandKind};
@@ -71,7 +71,7 @@ pub struct CountdownAnswer {
 impl Locked<'_> {
     pub(crate) fn sync_auto_settle(&mut self) {
         self.observe_phase();
-        if self.state.state != STATE_WORKING {
+        if self.state.state != SessionState::Working {
             if self.dismissal == Dismissal::Covered {
                 self.dismissal = Dismissal::Off;
             }
@@ -105,7 +105,7 @@ impl Locked<'_> {
     fn arm_auto_settle(&mut self) {
         let arm = self.policy.auto_settle.arm;
         if self.policy.auto_settle.enabled
-            && self.state.state == STATE_WORKING
+            && self.state.state == SessionState::Working
             && self.dismissal == Dismissal::Off
             && self.owes_user()
             && self.input.current_user_run().is_some()
@@ -157,7 +157,7 @@ impl Locked<'_> {
         if sessionstate::classifier_verdict_pending(&self.evidence, &policy, self.wall()) {
             return "classifying";
         }
-        if self.state.state != STATE_WORKING {
+        if self.state.state != SessionState::Working {
             return "not-working";
         }
         let current = self.input.current_user_run();
@@ -291,7 +291,7 @@ impl Monitor {
     }
 
     pub fn trace_settle(self: &Arc<Self>) {
-        let state = self.lock().state.state.clone();
+        let state = self.lock().state.state.as_str().to_owned();
         self.trace(Observation {
             source: "user".into(),
             claim: state,
@@ -306,7 +306,7 @@ impl Monitor {
             let locked = self.lock();
             let had_pending = locked.auto_settle.is_some();
             let disarm = locked.dismissal != Dismissal::Off && !had_pending;
-            let working = locked.state.state == STATE_WORKING;
+            let working = locked.state.state == SessionState::Working;
             (had_pending, disarm, working, locked.key())
         };
         let cancel = Command {

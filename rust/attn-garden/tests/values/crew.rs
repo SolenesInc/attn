@@ -300,7 +300,7 @@ fn the_crew_answers_as_gos() {
                 member.home_dir("/data"),
                 member.charter_path("/data/"),
                 quote(&member.harness()),
-                member.session_kind().into(),
+                member.session_kind().as_str().to_owned(),
             ]
             .join("\n")
         },

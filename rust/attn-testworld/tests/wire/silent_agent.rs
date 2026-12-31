@@ -1,7 +1,6 @@
 use std::time::Duration;
 
 use attn_protocol::Session;
-use attn_protocol::go_values::STATE_IDLE;
 use attn_testworld::{
     App, CLAUDE, CODEX, Gate, Pause, World, queried_session, register_sessions, settle_turn,
 };
@@ -37,7 +36,7 @@ fn waits_for_a_session(w: &mut World) -> (App, Gate, String) {
     let gate = Gate::for_new_sessions(w);
     app.set("chat_agents_enabled", "true");
     let chat = w.spawn(&app, CODEX, &w.path("shop"), |m| {
-        m.kind = Some("chat".into());
+        m.kind = Some(attn_protocol::SessionKind::Chat);
     });
     app.send_to_chat(&chat, "first");
     w.await_new_session();
@@ -112,7 +111,7 @@ fn a_message_that_an_agent_never_opened_for_stays_unread_until_the_person_writes
     app.set("chat_agents_enabled", "true");
     let gate = Gate::for_new_sessions(&w);
     let chat = w.spawn(&app, CODEX, &w.path("shop"), |m| {
-        m.kind = Some("chat".into());
+        m.kind = Some(attn_protocol::SessionKind::Chat);
     });
     let sent = tells(&cli, &chat, "Audit the migration.");
     w.await_new_session();
@@ -139,7 +138,10 @@ fn a_restart_does_not_let_a_resting_agent_run_longer() {
     let ended = w.pause_at("chat-agent-end-handled");
     w.advance(IDLE_AFTER / HALF);
     ended.held().release();
-    assert_eq!(queried_session(&w.client(), &chat).state, STATE_IDLE);
+    assert_eq!(
+        queried_session(&w.client(), &chat).state,
+        attn_protocol::SessionState::Idle
+    );
     assert_eq!(app.chat_shows(&chat), [""; 0]);
 }
 
