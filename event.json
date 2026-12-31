@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: fast-run wire test settled before the new turn was saved",
+  "at": "2026-12-31T10:50:00.690Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52945618765",
+  "repairs": "f1d13eabed"
+}
