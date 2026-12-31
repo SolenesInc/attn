@@ -333,7 +333,7 @@ impl Step {
         let was = &self.head.still;
         let since = |goes_on: bool, since: i64| match goes_on && since != 0 {
             true => since,
-            false => self.now(),
+            false => self.chat.wall(),
         };
         let idle = self.idle.unwrap_or(was.idle_since != 0);
         let was_asked = Asked {
@@ -366,7 +366,7 @@ impl Step {
     /// Ends the agent. Another starts after it when that is asked for now or was before.
     pub fn restart(&mut self, again: bool) {
         let again = again || self.batch.ending.is_some_and(|ending| ending.again);
-        let at = self.now();
+        let at = self.chat.wall();
         self.batch.ending = Some(Ending { again, at });
     }
 
@@ -767,7 +767,7 @@ impl Conn {
             let still = step.still();
             if step.head.ending.is_none() && batch.ending.is_none() && self.chat.has_rested(&still)
             {
-                let at = step.now();
+                let at = self.chat.wall();
                 batch.ending = Some(Ending { again: false, at });
             }
             batch.still = Some(still);

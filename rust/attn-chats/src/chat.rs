@@ -395,6 +395,10 @@ impl Chat {
         millis_of(self.host().clock().now())
     }
 
+    pub(super) fn wall(&self) -> i64 {
+        millis_of(self.host().clock().wall())
+    }
+
     fn mapper(self: &Arc<Self>) -> Box<dyn Mapper> {
         self.h.mapper_of(self)
     }
@@ -991,7 +995,7 @@ impl Chat {
         let batch = Batch {
             ending: Some(Ending {
                 again,
-                at: self.now(),
+                at: self.wall(),
             }),
             ..Batch::default()
         };
