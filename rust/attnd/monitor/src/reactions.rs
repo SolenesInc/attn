@@ -1,15 +1,16 @@
 use std::sync::Arc;
 
 use attn_harness::attention;
-use attn_rt::bus::{BusHold, Event};
+use attn_rt::bus::Event;
 use attn_rt::{BoxFuture, pausepoint};
 use attn_session_monitor::{
     Exit, FileReport, RuntimeCore, RuntimeRecord, Settler, View, prompt_ready, runs_in,
 };
 use attn_store::{FILE_ACTIVITY_EDITED, FileActivity};
 
-use crate::commit::same_exit_screen;
+use crate::index::Taken;
 use crate::prelude::*;
+use crate::saver::same_exit_screen;
 use attnd_base::daemon::ephemeral_fact::{EphemeralFact, MonitorRuntimeFactKind};
 use attnd_base::pausepoints;
 use attnd_macros::methods;
@@ -17,13 +18,14 @@ use attnd_state::daemon::Daemon;
 
 pub(super) const SESSION_RENAMED: &str = "session.renamed";
 
-/// A view that was committed, and what it was committed over.
+/// A view that was applied, and what it was applied over.
 pub(super) struct Reacting<'a> {
     pub session: &'a str,
     pub previous: &'a View,
     pub view: &'a View,
-    pub hold: Option<BusHold>,
-    pub committed_facts: bool,
+    pub committed: Taken,
+    /// A pull request was recorded.
+    pub linked: bool,
     pub usage_changed: bool,
 }
 
@@ -36,6 +38,19 @@ impl Daemon {
         previous: &View,
         view: &View,
     ) -> Vec<Event> {
+        self.monitor_ephemeral_facts(session, previous, view)
+            .await
+            .into_iter()
+            .map(EphemeralFact::into_event)
+            .collect()
+    }
+
+    async fn monitor_ephemeral_facts(
+        &self,
+        session: &str,
+        previous: &View,
+        view: &View,
+    ) -> Vec<EphemeralFact> {
         let named = previous.record.core.harness_title != view.record.core.harness_title
             && self
                 .store
@@ -47,20 +62,19 @@ impl Daemon {
         let core = &view.record.core;
         facts
             .into_iter()
-            .map(|(kind, settled_by)| {
-                EphemeralFact::MonitorRuntimeObservation {
+            .map(
+                |(kind, settled_by)| EphemeralFact::MonitorRuntimeObservation {
                     kind,
                     session: session.into(),
                     core: Box::new(core.clone()),
                     settled_by,
-                }
-                .into_event()
-            })
+                },
+            )
             .collect()
     }
 
-    /// What it answers runs once the session's locks are dropped.
-    pub(super) async fn react_committed(
+    /// What it answers runs once the session's gate is open.
+    pub(super) async fn react_monitor_view(
         self: &Arc<Self>,
         from: Reacting<'_>,
     ) -> Option<BoxFuture<()>> {
@@ -109,7 +123,15 @@ impl Daemon {
             self.kick_session_inbox_addresses(session.into());
         }
 
-        let mut told = Vec::new();
+        let committed = &from.committed.names;
+        let mut told = self.monitor_ephemeral_facts(session, previous, view).await;
+        told.retain(|fact| {
+            let name = match fact {
+                EphemeralFact::MonitorRuntimeObservation { kind, .. } => kind.fact_name(),
+                _ => return true,
+            };
+            !committed.iter().any(|saved| saved == name)
+        });
         if changes.terminal_title {
             told.push(EphemeralFact::SessionTitleChanged {
                 session: session.into(),
@@ -120,10 +142,11 @@ impl Daemon {
                 session: session.into(),
             });
         }
-        let hold = from.hold;
+        let saved = !committed.is_empty() || from.linked;
+        let holds = from.committed.holds;
         let tell = async {
-            let released = hold.is_some_and(BusHold::release);
-            if from.committed_facts || released {
+            let released = self.release_monitor_holds(holds);
+            if saved || released {
                 self.announce_committed().await;
             }
             if from.usage_changed {

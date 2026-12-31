@@ -22,7 +22,6 @@ use crate::session_exit_screens::{SessionExitScreen, upsert_session_exit_screen}
 use crate::session_monitor_cost::{
     CostEntry, ON_RUNTIME_COST_CONFLICT, UPSERT_RUNTIME_COST, decode_session_monitor_cost, encoded,
 };
-use crate::session_pull_requests::{SessionPullRequestRecord, insert as insert_pull_request};
 use crate::sql::{Row, Sql};
 use crate::store::Store;
 use crate::store_sessions::stored_seq;
@@ -41,12 +40,6 @@ pub struct SessionExitWrite {
     pub at: SystemTime,
 }
 
-#[derive(Debug, Clone)]
-pub struct SessionPullRequestWrite {
-    pub record: SessionPullRequestRecord,
-    pub fact: Event,
-}
-
 /// What is saved of one session at once. What is None stays as it is.
 #[derive(Debug, Clone, Default)]
 pub struct SessionRuntimeBundle {
@@ -54,18 +47,8 @@ pub struct SessionRuntimeBundle {
     pub cost: Option<SessionCostWrite>,
     pub exit_screen: Option<SessionExitWrite>,
     pub file_reports: Option<String>,
-    pub pull_requests: Vec<SessionPullRequestWrite>,
     /// The job that must follow the exit. It is saved with it.
     pub after_exit: Option<NewJob>,
-}
-
-/// The outcome of saving a session's runtime bundle.
-#[derive(Debug, Clone, Default)]
-pub struct SavedRuntimeBundle {
-    /// False when the session is no longer open, so nothing was written and `on_commit` did not run.
-    pub found: bool,
-    pub saved: bool,
-    pub seqs: Vec<i64>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -358,7 +341,6 @@ impl RuntimeRows<'_> {
 struct HomeRows<'a> {
     exit: Option<&'a SessionExitWrite>,
     after_exit: Option<&'a NewJob>,
-    pull_requests: &'a [SessionPullRequestWrite],
     job_due: SystemTime,
     facts: &'a [Event],
     now: SystemTime,
@@ -366,7 +348,7 @@ struct HomeRows<'a> {
 
 impl HomeRows<'_> {
     fn is_empty(&self) -> bool {
-        self.exit.is_none() && self.pull_requests.is_empty() && self.facts.is_empty()
+        self.exit.is_none() && self.facts.is_empty()
     }
 
     fn write(&self, tx: &Connection) -> Result<Vec<i64>> {
@@ -376,19 +358,7 @@ impl HomeRows<'_> {
                 enqueue_in(tx, job.clone(), self.job_due).doing(|| "job after the exit")?;
             }
         }
-        let mut seqs = bus::append(tx, self.facts, self.now).doing(|| "facts")?;
-        if !self.pull_requests.is_empty() {
-            let mut pr_facts = Vec::new();
-            for pr in self.pull_requests {
-                if insert_pull_request(tx, &pr.record, self.now).doing(|| "pull request")? {
-                    pr_facts.push(pr.fact.clone());
-                }
-            }
-            if !pr_facts.is_empty() {
-                seqs.extend(bus::append(tx, &pr_facts, self.now).doing(|| "pull request facts")?);
-            }
-        }
-        Ok(seqs)
+        bus::append(tx, self.facts, self.now).doing(|| "facts")
     }
 }
 
@@ -433,7 +403,7 @@ impl Files<'_> {
             };
             let seqs = home_rows.write(&tx)?;
             tx.commit().doing(|| "commit session runtime bundle")?;
-            return Ok(Some((written || exits || !seqs.is_empty(), seqs)));
+            return Ok(Some((written || exits, seqs)));
         }
         let mut written = false;
         if !rows.is_empty() {
@@ -454,7 +424,7 @@ impl Files<'_> {
             seqs = home_rows.write(&tx)?;
             tx.commit().doing(|| "commit session runtime home side")?;
         }
-        Ok(Some((written || exits || !seqs.is_empty(), seqs)))
+        Ok(Some((written || exits, seqs)))
     }
 
     fn home_exit_screen(&self, id: &str) -> rusqlite::Result<Option<Exit>> {
@@ -491,7 +461,7 @@ impl Store {
         facts: Vec<Event>,
         now: SystemTime,
         on_commit: impl FnOnce(&[i64]) + Send + 'static,
-    ) -> Result<SavedRuntimeBundle> {
+    ) -> Result<(bool, Vec<i64>)> {
         let id = id.to_string();
         let save = move |files: &mut Files| {
             let next_cost = match bundle.cost {
@@ -512,34 +482,22 @@ impl Store {
             let home_rows = HomeRows {
                 exit: exit.as_ref(),
                 after_exit: bundle.after_exit.as_ref(),
-                pull_requests: &bundle.pull_requests,
                 job_due: files.store.clock.now(),
                 facts: if rows.runtime.is_some() { &facts } else { &[] },
                 now,
             };
-            let mut result = SavedRuntimeBundle {
-                found: true,
-                ..SavedRuntimeBundle::default()
-            };
+            let mut saved = (false, Vec::new());
             if !rows.is_empty() || !home_rows.is_empty() {
                 match files.write_bundle(&id, &rows, &home_rows)? {
-                    Some((saved, seqs)) => {
-                        result.saved = saved;
-                        result.seqs = seqs;
-                    }
-                    None => {
-                        return Ok(SavedRuntimeBundle {
-                            found: false,
-                            ..SavedRuntimeBundle::default()
-                        });
-                    }
+                    Some(written) => saved = written,
+                    None => return Ok(saved),
                 }
             }
             if let Some((entry, _)) = next_cost {
                 files.store.live_costs.lock().insert(id, entry);
             }
-            on_commit(&result.seqs);
-            Ok(result)
+            on_commit(&saved.1);
+            Ok(saved)
         };
         self.0.locked(save).await
     }

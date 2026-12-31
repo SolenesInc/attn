@@ -13,15 +13,15 @@ use attn_protocol::{
 use attn_rt::CancelCtx;
 use attn_rt::socket::Conn;
 use attn_session_monitor::{
-    After, Attempt, Conversation, ConversationOutcome, CostSave, Delivery, Evidence, Launch,
-    Monitor, Origin, Registry, View,
+    After, Attempt, Conversation, ConversationOutcome, Delivery, Evidence, Launch, Monitor, Origin,
+    Registry, View,
 };
 use attn_store::{AgentDriverReportCursor, StoreError};
 use tokio::sync::OwnedSemaphorePermit;
 
 use crate::monitor::headless::HeadlessCall;
 use attnd_base::monitor::index;
-use attnd_base::monitor::index::Committing;
+use attnd_base::monitor::index::Applying;
 use attnd_macros::interface;
 use attnd_state::daemon::Daemon;
 use attnd_state::machines::bridge_session::BridgeSession;
@@ -108,12 +108,7 @@ pub trait MonitorInterface {
         outcome: &str,
     ) -> ModelCall;
     fn one_shot(&self, harness: &str) -> Result<Arc<dyn OneShot>, Error>;
-    async fn commit_runtime(
-        self: &Arc<Self>,
-        from: Committing<'_>,
-        view: View,
-        cost: Option<CostSave>,
-    ) -> Result<After, Error>;
+    async fn apply_view(self: &Arc<Self>, from: Applying<'_>, view: View) -> (bool, After);
     fn session_monitor(&self, session: &str) -> Option<Arc<Monitor>>;
     async fn monitor_command(
         self: &Arc<Self>,

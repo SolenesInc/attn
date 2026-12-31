@@ -113,7 +113,7 @@ struct Replayer {
 
 #[derive(Default)]
 struct Told {
-    monitors: HashMap<u64, Weak<Monitor>>,
+    monitors: Vec<Weak<Monitor>>,
     signals: HashMap<String, Signals>,
     owners: HashMap<String, String>,
     keys: HashMap<String, Duration>,
@@ -122,7 +122,7 @@ struct Told {
     labels: HashMap<SystemTime, String>,
     answers: BTreeMap<String, Vec<Value>>,
     views: HashMap<usize, serde_json::Map<String, Value>>,
-    saved: HashMap<String, View>,
+    held: HashMap<(String, String), Vec<u64>>,
 }
 
 /// Go says how many transcript watchers go on after each line, so that the last read of a stopped one ends before the next.
@@ -149,10 +149,9 @@ async fn replay(hub: &Hub, script: &Script, watchers: &[usize]) -> BTreeMap<Stri
             queue.push_back(answer.to_vec());
         }
     }
-    let registry = Registry::new(Arc::new(ReplayedHost(r.clone())));
+    let registry = Registry::new(Arc::new(ReplayedHost(r.clone())), Some(r.clone()));
     for (line, watchers) in script.lines.iter().zip(watchers) {
         r.play(hub, &registry, line).await;
-        r.sync_monitors(&registry);
         r.settled(hub, *watchers).await;
     }
     for monitor in registry.monitors() {
@@ -476,7 +475,7 @@ impl Replayer {
     }
 
     fn monitor(&self, id: usize) -> Option<Arc<Monitor>> {
-        self.told.lock().monitors.get(&(id as u64))?.upgrade()
+        self.told.lock().monitors.get(id.checked_sub(1)?)?.upgrade()
     }
 
     fn named(&self, value: &Value) -> Option<Arc<Monitor>> {
@@ -571,9 +570,6 @@ impl Replayer {
         let launch = self.launch(&value["Launch"]);
         let candidate = self.named(&value["Candidate"]);
         let saved = candidate.is_some().then(|| self.view(&value["Saved"]));
-        let replayer = self.clone();
-        let initial_saved = saved.clone();
-        let session_for_start = session.clone();
         Start {
             session,
             terminal: text(&value["Terminal"]),
@@ -584,12 +580,7 @@ impl Replayer {
             fresh_cost: yes(&value["FreshCost"]),
             launch: Box::pin(async move { launch }),
             policy,
-            on_start: Some(Box::new(move |monitor: &Arc<Monitor>, initial: View| {
-                let mut told = replayer.told.lock();
-                told.monitors.insert(monitor.id(), Arc::downgrade(monitor));
-                told.saved
-                    .insert(session_for_start, initial_saved.unwrap_or(initial));
-            })),
+            on_start: None,
         }
     }
 
@@ -918,22 +909,13 @@ impl Replayer {
         }
     }
 
-    fn sync_monitors(&self, registry: &Arc<Registry>) {
-        let mut told = self.told.lock();
-        for monitor in registry.monitors() {
-            told.monitors
-                .entry(monitor.id())
-                .or_insert_with(|| Arc::downgrade(&monitor));
-        }
-    }
-
     fn id(&self, monitor: &Arc<Monitor>) -> usize {
-        self.told
-            .lock()
-            .monitors
-            .entry(monitor.id())
-            .or_insert_with(|| Arc::downgrade(monitor));
-        monitor.id() as usize
+        let told = self.told.lock();
+        let mut monitors = told.monitors.iter();
+        monitors
+            .position(|known| known.as_ptr() == Arc::as_ptr(monitor))
+            .unwrap()
+            + 1
     }
 }
 
@@ -1055,100 +1037,13 @@ impl Host for ReplayedHost {
         false
     }
 
-    fn commit_runtime<'a>(
-        &'a self,
-        monitor: &'a Arc<Monitor>,
-        view: View,
-        cost: Option<CostSave>,
-    ) -> BoxFuture<'a, Result<After, Error>> {
-        Box::pin(async move {
-            let monitor_id = self.id(monitor);
-            let session = monitor.session();
-            let saved = self
-                .told
-                .lock()
-                .saved
-                .get(&session)
-                .cloned()
-                .unwrap_or_default();
-            let skip_save = cost.is_none()
-                && saved.record.standing_verdict != view.record.standing_verdict
-                && {
-                    let mut without_verdict = saved.record.clone();
-                    without_verdict.standing_verdict = view.record.standing_verdict.clone();
-                    without_verdict.same_persisted(&view.record)
-                };
-            if !skip_save {
-                let mut save = json!({"state": [saved.record.core.state, view.record.core.state]});
-                if let Some(cost) = cost {
-                    let checkpoint = cost.checkpoint();
-                    let root = self.root.to_str().unwrap();
-                    let sources = checkpoint.sources.iter().map(|(id, source)| {
-                        let (seen, finalized) = (source.observations.len(), source.finalized.len());
-                        let counted = json!([source.ledger, seen, finalized, source.initialized]);
-                        (id.replace(root, "$W"), counted)
-                    });
-                    save["cost"] = json!(sources.collect::<BTreeMap<_, _>>());
-                    save["durable"] = json!(cost.durable);
-                    save["initialized"] = json!(checkpoint.initialized);
-                }
-                self.saved(&session, save);
-            }
-            self.told.lock().saved.insert(session, view.clone());
-            self.record_shown(monitor_id, &view);
-            Ok(None)
+    fn home_for(&self, monitor: Weak<Monitor>) -> Arc<dyn Home> {
+        let mut told = self.told.lock();
+        told.monitors.push(monitor);
+        Arc::new(ReplayedHome {
+            replayer: self.0.clone(),
+            monitor: told.monitors.len(),
         })
-    }
-
-    fn resolve_conversation<'a>(
-        &'a self,
-        monitor: &'a Arc<Monitor>,
-        view: View,
-    ) -> BoxFuture<'a, ConversationOutcome> {
-        Box::pin(async move {
-            let monitor_id = self.id(monitor);
-            let native = &view.pending_conversation.observation.native_id;
-            let answer = self.answer("ResolveConversation", native);
-            let Some(answer) = answer.filter(|_| !native.is_empty()) else {
-                return ConversationOutcome::default();
-            };
-            let kinds = [
-                ConversationOutcomeKind::Bound,
-                ConversationOutcomeKind::Opened,
-                ConversationOutcomeKind::Shows,
-                ConversationOutcomeKind::InPlace,
-                ConversationOutcomeKind::Dropped,
-            ];
-            let kind = text(&answer[0]["Kind"]);
-            let outcome = ConversationOutcome {
-                conversation: text(&answer[0]["Conversation"]),
-                kind: kinds.into_iter().find(|known| known.as_str() == kind),
-                session: text(&answer[0]["Session"]),
-                reason: text(&answer[0]["Reason"]),
-            };
-            let said = json!({"conversation": outcome.conversation, "outcome": kind});
-            self.said(monitor_id, said);
-            outcome
-        })
-    }
-
-    fn move_pending<'a>(
-        &'a self,
-        from: &'a str,
-        to: &'a str,
-        remaining: Vec<SavedConversation>,
-        moved: Vec<SavedConversation>,
-    ) -> BoxFuture<'a, Result<(), Error>> {
-        let natives = |saved: Vec<SavedConversation>| -> Vec<String> {
-            let ids = saved.into_iter();
-            ids.map(|one| one.conversation.observation.native_id)
-                .collect()
-        };
-        let moved = json!({
-            "moved to": to, "remaining": natives(remaining), "moved": natives(moved),
-        });
-        self.saved(from, moved);
-        Box::pin(async { Ok(()) })
     }
 
     fn classify<'a>(
@@ -1517,32 +1412,65 @@ impl TranscriptWatcher for ReplayedWatcher {
     }
 }
 
-impl Replayer {
-    fn record_shown(&self, monitor: usize, view: &View) {
-        let root = self.root.to_str().unwrap();
+struct ReplayedHome {
+    replayer: Arc<Replayer>,
+    monitor: usize,
+}
+
+impl Home for ReplayedHome {
+    fn resolve_conversation(&self, view: View) -> BoxFuture<'_, ConversationOutcome> {
+        Box::pin(async move {
+            let native = &view.pending_conversation.observation.native_id;
+            let answer = self.replayer.answer("ResolveConversation", native);
+            let Some(answer) = answer.filter(|_| !native.is_empty()) else {
+                return ConversationOutcome::default();
+            };
+            let kinds = [
+                ConversationOutcomeKind::Bound,
+                ConversationOutcomeKind::Opened,
+                ConversationOutcomeKind::Shows,
+                ConversationOutcomeKind::InPlace,
+                ConversationOutcomeKind::Dropped,
+            ];
+            let kind = text(&answer[0]["Kind"]);
+            let outcome = ConversationOutcome {
+                conversation: text(&answer[0]["Conversation"]),
+                kind: kinds.into_iter().find(|known| known.as_str() == kind),
+                session: text(&answer[0]["Session"]),
+                reason: text(&answer[0]["Reason"]),
+            };
+            let said = json!({"conversation": outcome.conversation, "outcome": kind});
+            self.replayer.said(self.monitor, said);
+            outcome
+        })
+    }
+
+    fn apply_view(&self, view: View) -> BoxFuture<'_, (bool, After)> {
+        let r = &self.replayer;
+        let root = r.root.to_str().unwrap();
         let costs = view.cost.iter();
         let costs = costs.map(|(id, cost)| (id.replace(root, "$W"), json!(cost)));
         let core = &view.record.core;
         let (turn, settle) = (&core.turn, &core.auto_settle);
-        self.shown(
-            monitor,
+        r.shown(
+            self.monitor,
             json!({ "state": core.state, "reason": core.state_reason, "cause": view.state_cause,
-                "since": self.step(core.state_since), "quiet": core.quiet, "silent": core.silent,
+                "since": r.step(core.state_since), "quiet": core.quiet, "silent": core.silent,
                 "touch": view.state_touch, "broadcast": view.state_broadcast,
                 "turn": {
-                    "opened": self.step(turn.opened_at), "settled": self.step(turn.settled_at),
+                    "opened": r.step(turn.opened_at), "settled": r.step(turn.settled_at),
                     "settled by": turn.settled_by.map_or("", Settler::as_str),
-                    "snoozed until": self.step(turn.snoozed_until), "agent": self.step(turn.agent_at),
-                    "requested": self.step(turn.requested_at), "capture": self.step(turn.capture_at),
+                    "snoozed until": r.step(turn.snoozed_until), "agent": r.step(turn.agent_at),
+                    "requested": r.step(turn.requested_at), "capture": r.step(turn.capture_at),
                 },
-                "auto settle": [self.step(settle.fires_at), settle.held, settle.dismiss_armed],
+                "auto settle": [r.step(settle.fires_at), settle.held, settle.dismiss_armed],
                 "titles": [core.harness_title, view.terminal_title],
                 "cost": costs.collect::<BTreeMap<_, _>>(), "cost known": view.cost_initialized,
                 "run": view.run, "user run": core.user_run, "user stop": core.user_stop,
                 "notification": [view.notification_run, core.notification_stop],
-                "overtime": self.step(view.overtime.since),
-                "request": self.step(core.last_model_request_at),
-                "judged": self.step(view.record.judged_through), "seen": self.step(core.last_seen),
+                "overtime": r.step(view.overtime.since),
+                "request": r.step(core.last_model_request_at),
+                "judged": r.step(view.record.judged_through), "seen": r.step(core.last_seen),
                 "conversation": view.record.conversation.native_id,
                 "pending": view.pending_conversation.observation.native_id, "live": core.live,
                 "awaiting": view.awaiting_harness, "prompt owed": view.initial_prompt_owed,
@@ -1550,11 +1478,90 @@ impl Replayer {
                 "branch": core.branch.branch,
             }),
         );
+        Box::pin(async { (true, None) })
     }
+}
 
+impl Replayer {
     fn saved(&self, session: &str, save: Value) {
         let mut told = self.told.lock();
         let saves = told.answers.entry(format!("saves of {session}"));
         saves.or_default().push(save);
+    }
+}
+
+impl Saver for Replayer {
+    fn save_runtime<'a>(
+        &'a self,
+        session: &'a str,
+        saved: &'a View,
+        view: &'a View,
+        cost: Option<CostSave>,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        Box::pin(async move {
+            if cost.is_none() && saved.record.standing_verdict != view.record.standing_verdict {
+                let mut without_verdict = saved.record.clone();
+                without_verdict.standing_verdict = view.record.standing_verdict.clone();
+                if without_verdict.same_persisted(&view.record) {
+                    return Ok(());
+                }
+            }
+            let core = &view.record.core;
+            let key = (session.to_string(), core.epoch.clone());
+            let mut told = self.told.lock();
+            told.held.entry(key).or_default().push(core.revision);
+            drop(told);
+            let mut save = json!({"state": [saved.record.core.state, core.state]});
+            if let Some(cost) = cost {
+                let checkpoint = cost.checkpoint();
+                let root = self.root.to_str().unwrap();
+                let sources = checkpoint.sources.iter().map(|(id, source)| {
+                    let (seen, finalized) = (source.observations.len(), source.finalized.len());
+                    let counted = json!([source.ledger, seen, finalized, source.initialized]);
+                    (id.replace(root, "$W"), counted)
+                });
+                save["cost"] = json!(sources.collect::<BTreeMap<_, _>>());
+                save["durable"] = json!(cost.durable);
+                save["initialized"] = json!(checkpoint.initialized);
+            }
+            self.saved(session, save);
+            Ok(())
+        })
+    }
+
+    fn release_save(&self, session: &str, epoch: &str, revision: u64) -> After {
+        let mut told = self.told.lock();
+        let mut released = 0;
+        for ((saved, kept), held) in &mut told.held {
+            if saved == session && (epoch.is_empty() || epoch == kept) {
+                let before = held.len();
+                held.retain(|save| !epoch.is_empty() && *save > revision);
+                released += before - held.len();
+            }
+        }
+        drop(told);
+        if released > 0 {
+            self.saved(session, json!({"released": released}));
+        }
+        None
+    }
+
+    fn move_pending<'a>(
+        &'a self,
+        from: &'a str,
+        to: &'a str,
+        remaining: Vec<SavedConversation>,
+        moved: Vec<SavedConversation>,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        let natives = |saved: Vec<SavedConversation>| -> Vec<String> {
+            let ids = saved.into_iter();
+            ids.map(|one| one.conversation.observation.native_id)
+                .collect()
+        };
+        let moved = json!({
+            "moved to": to, "remaining": natives(remaining), "moved": natives(moved),
+        });
+        self.saved(from, moved);
+        Box::pin(async { Ok(()) })
     }
 }

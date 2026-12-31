@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::{Deref, DerefMut};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Weak};
 use std::time::{Duration, SystemTime};
 
 use attn_git::git::BranchInfo;
@@ -24,13 +24,13 @@ use parking_lot::{Mutex, MutexGuard};
 use tokio_util::sync::CancellationToken;
 
 use crate::autosettle::{AutoSettleTimer, Dismissal};
-use crate::conversation::{PendingConversation, SavedConversation};
-use crate::cost::{CostOwner, CostSave, Costs, SavedCost};
+use crate::conversation::PendingConversation;
+use crate::cost::{CostOwner, Costs, SavedCost};
 use crate::evidence::DeadlineTimer;
-use crate::home::{After, ConversationOutcome, Launch, Policy, TerminalViews};
+use crate::home::{ConversationOutcome, Home, Launch, Policy, TerminalViews};
 use crate::lane::Lane;
 use crate::runs::{Run, RunRecorder};
-use crate::saver::SavedView;
+use crate::saver::{ConversationApply, SavedView, Saver, run_after};
 use crate::titles::TitleError;
 use crate::transcript::TranscriptWatcher;
 use crate::usage::UsageTracker;
@@ -50,26 +50,7 @@ pub trait Host: Send + Sync {
 
     fn debug(&self) -> bool;
 
-    fn commit_runtime<'a>(
-        &'a self,
-        monitor: &'a Arc<Monitor>,
-        view: View,
-        cost: Option<CostSave>,
-    ) -> BoxFuture<'a, Result<After, Error>>;
-
-    fn resolve_conversation<'a>(
-        &'a self,
-        monitor: &'a Arc<Monitor>,
-        view: View,
-    ) -> BoxFuture<'a, ConversationOutcome>;
-
-    fn move_pending<'a>(
-        &'a self,
-        from: &'a str,
-        to: &'a str,
-        remaining: Vec<SavedConversation>,
-        moved: Vec<SavedConversation>,
-    ) -> BoxFuture<'a, Result<(), Error>>;
+    fn home_for(&self, monitor: Weak<Monitor>) -> Arc<dyn Home>;
 
     fn classify<'a>(
         &'a self,
@@ -167,9 +148,13 @@ impl TerminalWatch {
 pub struct Monitor {
     pub(crate) id: u64,
     pub(crate) registry: Arc<Registry>,
+    pub(crate) home: Arc<dyn Home>,
     pub(crate) epoch: String,
     pub(crate) views: Mutex<TerminalViews>,
-    pub(crate) publish_lock: tokio::sync::Mutex<()>,
+    /// It orders the commits and what they announce, so it is held across the saver and the home.
+    pub(crate) commit_gate: tokio::sync::Mutex<()>,
+    /// A reader of the trace waits for the save in flight.
+    pub(crate) saving: tokio::sync::Mutex<()>,
     state: Mutex<State>,
 }
 
@@ -177,6 +162,7 @@ pub(crate) struct State {
     pub session: SessionID,
     pub stopped: bool,
     pub saved: SavedView,
+    pub applied_revision: u64,
     pub judged_through: Option<SystemTime>,
     pub watched_since: Option<SystemTime>,
     pub applied_state: u64,
@@ -251,7 +237,7 @@ pub(crate) struct State {
     pub queued_conversation: Option<ConversationObservation>,
     pub pending_conversations: Vec<PendingConversation>,
     pub pending_session: SessionID,
-    pub conversation_applying: bool,
+    pub conversation_applying: Option<Arc<ConversationApply>>,
     pub pending_dirty: bool,
     pub title_attempted: bool,
     pub title_initial_prompt: Option<[u8; 32]>,
@@ -268,6 +254,7 @@ impl State {
             session: SessionID::new(),
             stopped: false,
             saved: SavedView::default(),
+            applied_revision: 0,
             judged_through: None,
             watched_since: None,
             applied_state: 0,
@@ -338,7 +325,7 @@ impl State {
             queued_conversation: None,
             pending_conversations: Vec::new(),
             pending_session: SessionID::new(),
-            conversation_applying: false,
+            conversation_applying: None,
             pending_dirty: false,
             title_attempted: false,
             title_initial_prompt: None,
@@ -400,6 +387,7 @@ impl Evidence {
 
 pub struct Registry {
     pub(crate) host: Arc<dyn Host>,
+    pub(crate) saver: Option<Arc<dyn Saver>>,
     pub(crate) known: Mutex<Known>,
     /// Held from a read of the pending conversations to the end of their save, and by all that changes them. Go holds the
     /// registry's lock and the monitor's there.
@@ -443,9 +431,10 @@ pub struct Start {
 }
 
 impl Registry {
-    pub fn new(host: Arc<dyn Host>) -> Arc<Registry> {
+    pub fn new(host: Arc<dyn Host>, saver: Option<Arc<dyn Saver>>) -> Arc<Registry> {
         Arc::new(Registry {
             host,
+            saver,
             known: Mutex::default(),
             pending_order: tokio::sync::Mutex::default(),
             recompute_held: AtomicBool::new(false),
@@ -487,12 +476,14 @@ impl Registry {
     ) -> Arc<Monitor> {
         let mut state = State::new(watch);
         fill(&mut state);
-        Arc::new(Monitor {
+        Arc::new_cyclic(|monitor| Monitor {
             id,
             registry: self.clone(),
+            home: self.host.home_for(monitor.clone()),
             epoch: attn_rt::random::hex(16),
             views: Mutex::default(),
-            publish_lock: tokio::sync::Mutex::default(),
+            commit_gate: tokio::sync::Mutex::default(),
+            saving: tokio::sync::Mutex::default(),
             state: Mutex::new(state),
         })
     }
@@ -602,6 +593,9 @@ impl Registry {
         let initial = locked.snapshot();
         locked.saved.view = start.saved.unwrap_or_else(|| initial.clone());
         locked.saved.force = start.candidate.is_some();
+        if start.candidate.is_some() {
+            locked.applied_revision = 0;
+        }
         if let Some(on_start) = start.on_start {
             on_start(&monitor, initial);
         }
@@ -634,6 +628,9 @@ impl Registry {
         for monitor in &monitors {
             monitor.await_submit(false).await.input.stopped = true;
         }
+        for monitor in &monitors {
+            monitor.release_every_save().await;
+        }
     }
 }
 
@@ -657,10 +654,6 @@ impl Known {
 }
 
 impl Monitor {
-    pub fn id(&self) -> u64 {
-        self.id
-    }
-
     pub(crate) fn lock(self: &Arc<Self>) -> Locked<'_> {
         Locked {
             monitor: self,
@@ -681,6 +674,10 @@ impl Monitor {
             (locked.key(), passed)
         };
         self.wake_at_deadline(key, passed).await;
+    }
+
+    pub fn home(&self) -> &Arc<dyn Home> {
+        &self.home
     }
 
     pub fn snapshot(self: &Arc<Self>) -> View {
@@ -708,21 +705,40 @@ impl Monitor {
     pub async fn stop(self: &Arc<Self>) {
         self.refuse_usage();
         self.finish_usage().await;
-        let _gate = self.publish_lock.lock().await;
-        let mut locked = self.await_submit(false).await;
-        locked.input.stopped = true;
-        locked.auto_settle = None;
-        locked.silence = None;
-        locked.dwell = None;
-        locked.deadline_timer = None;
-        locked.fast_run_pending = None;
-        locked.fast_run_flushing = false;
-        locked.recompute_pending = false;
-        locked.wake_timer = None;
-        locked.folder_trust_read = None;
-        locked.end_overtime();
-        locked.stopped = true;
-        locked.stop_save_retry();
+        let gate = self.commit_gate.lock().await;
+        {
+            let mut locked = self.await_submit(false).await;
+            locked.input.stopped = true;
+            locked.auto_settle = None;
+            locked.silence = None;
+            locked.dwell = None;
+            locked.deadline_timer = None;
+            locked.fast_run_pending = None;
+            locked.fast_run_flushing = false;
+            locked.recompute_pending = false;
+            locked.wake_timer = None;
+            locked.folder_trust_read = None;
+            locked.end_overtime();
+            locked.stopped = true;
+            locked.stop_save_retry();
+        }
+        let after = self.release_save(&self.every_revision());
+        drop(gate);
+        run_after(after).await;
+    }
+
+    async fn release_every_save(self: &Arc<Self>) {
+        let gate = self.commit_gate.lock().await;
+        let after = self.release_save(&self.every_revision());
+        drop(gate);
+        run_after(after).await;
+    }
+
+    fn every_revision(&self) -> View {
+        let mut view = View::default();
+        view.record.core.epoch = self.epoch.clone();
+        view.record.core.revision = u64::MAX;
+        view
     }
 }
 

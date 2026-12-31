@@ -297,7 +297,6 @@ async fn load_runtime_record_reads_a_saved_runtime_bundle_in_one_load() {
             at: t3,
         }),
         file_reports: Some(file_reports),
-        pull_requests: Vec::new(),
         after_exit: None,
     };
     store
@@ -328,110 +327,6 @@ async fn load_runtime_record_reads_a_saved_runtime_bundle_in_one_load() {
     assert_eq!(exit.at, Some(t3));
     assert_eq!(store.session_runtime_home_id("rt-1").await, "");
     assert!(store.load_runtime_record("missing").await.is_none());
-}
-
-#[tokio::test]
-async fn save_session_runtime_bundle_upserts_pull_requests_atomically_without_duplicate_facts() {
-    use std::time::{Duration, UNIX_EPOCH};
-
-    let (_dir, world) = a_folder();
-    let store = &world.store;
-    let now = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
-    store
-        .add_checked(
-            Session {
-                id: "pr-1".into(),
-                agent: "claude".into(),
-                directory: "/shop".into(),
-                kind: "terminal".into(),
-                ..Session::default()
-            },
-            "Shop",
-        )
-        .await
-        .unwrap();
-
-    let pr_write = attn_store::SessionPullRequestWrite {
-        record: attn_store::SessionPullRequestRecord {
-            session_id: "pr-1".into(),
-            pr_id: "acme/shop#42".into(),
-            repository: "acme/shop".into(),
-            number: 42,
-            url: "https://github.com/acme/shop/pull/42".into(),
-            ..attn_store::SessionPullRequestRecord::default()
-        },
-        fact: attn_rt::bus::Event::new("session.pull_request.changed", "pr-1"),
-    };
-    let mut record = RuntimeRecord::default();
-    record.core.state = "waiting_input".into();
-    let seen = std::sync::Arc::new(parking_lot::Mutex::new(Vec::new()));
-    let seen_c = seen.clone();
-    let outcome = store
-        .save_session_runtime_bundle(
-            "pr-1",
-            SessionRuntimeBundle {
-                runtime: Some(record.clone()),
-                pull_requests: vec![pr_write.clone()],
-                ..SessionRuntimeBundle::default()
-            },
-            Vec::new(),
-            now,
-            move |seqs| seen_c.lock().extend_from_slice(seqs),
-        )
-        .await
-        .unwrap();
-    assert!(outcome.found);
-    assert!(outcome.saved);
-    assert_eq!(outcome.seqs.len(), 1);
-    assert_eq!(*seen.lock(), outcome.seqs);
-    let prs = store.session_pull_requests("pr-1").await;
-    assert_eq!(prs.len(), 1);
-    assert_eq!(prs[0].pr_id, "acme/shop#42");
-
-    let dup = store
-        .save_session_runtime_bundle(
-            "pr-1",
-            SessionRuntimeBundle {
-                runtime: Some(record.clone()),
-                pull_requests: vec![pr_write.clone()],
-                ..SessionRuntimeBundle::default()
-            },
-            Vec::new(),
-            now,
-            |_| {},
-        )
-        .await
-        .unwrap();
-    assert!(dup.found);
-    assert!(dup.seqs.is_empty(), "duplicate PR emitted a bus event");
-
-    let committed_missing = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let flag = committed_missing.clone();
-    let missing = store
-        .save_session_runtime_bundle(
-            "missing",
-            SessionRuntimeBundle {
-                runtime: Some(record),
-                pull_requests: vec![attn_store::SessionPullRequestWrite {
-                    record: attn_store::SessionPullRequestRecord {
-                        session_id: "missing".into(),
-                        ..pr_write.record
-                    },
-                    fact: pr_write.fact,
-                }],
-                ..SessionRuntimeBundle::default()
-            },
-            Vec::new(),
-            now,
-            move |_| flag.store(true, std::sync::atomic::Ordering::SeqCst),
-        )
-        .await
-        .unwrap();
-    assert!(!missing.found);
-    assert!(!missing.saved);
-    assert!(missing.seqs.is_empty());
-    assert!(!committed_missing.load(std::sync::atomic::Ordering::SeqCst));
-    assert!(store.session_pull_requests("missing").await.is_empty());
 }
 
 #[tokio::test]

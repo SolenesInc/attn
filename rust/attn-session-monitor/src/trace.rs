@@ -67,7 +67,7 @@ impl Monitor {
         self.log(line);
     }
 
-    pub fn trace_applied(self: &Arc<Self>, view: &View) {
+    pub(crate) fn trace_applied(self: &Arc<Self>, view: &View) {
         let line = {
             let mut locked = self.lock();
             let core = &view.record.core;
@@ -86,6 +86,7 @@ impl Monitor {
     }
 
     pub async fn trace_snapshot(self: &Arc<Self>) -> Vec<Observation> {
+        let _saved = self.saving.lock().await;
         let locked = self.lock();
         locked
             .trace

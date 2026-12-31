@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use attn_protocol::SessionID;
 use attn_session_monitor::{Monitor, View};
@@ -7,7 +8,7 @@ use attn_session_monitor::{Monitor, View};
 use crate::garden::parties::ViewLiveness;
 use attnd_macros::methods;
 use attnd_state::machines::bridge_session::BridgeSession;
-use attnd_state::monitor::index::{Binding, Bound, Index};
+use attnd_state::monitor::index::{Binding, Bound, Committed, Index};
 
 #[methods]
 impl Bound {
@@ -16,8 +17,13 @@ impl Bound {
             binding: Arc::new(Binding {
                 copied,
                 monitor,
-                committed: tokio::sync::Mutex::new(initial),
+                committed: tokio::sync::Mutex::new(Committed {
+                    applied: initial.clone(),
+                    saved: initial,
+                }),
             }),
+            catch_up: None,
+            retry_delay: Duration::ZERO,
             replaced: Vec::new(),
         }
     }
@@ -106,16 +112,18 @@ impl Index {
     }
 }
 
-/// Whose view is committed.
-pub struct Committing<'a> {
+/// Whose view is applied.
+pub struct Applying<'a> {
     pub session: SessionID,
     pub monitor: Option<Arc<Monitor>>,
     /// The connection that the view came over.
     pub bridge: Option<&'a BridgeSession>,
+    /// The view is not saved yet.
+    pub save: bool,
 }
 
-impl Committing<'_> {
-    /// The session's binding, when it is still the committing monitor's.
+impl Applying<'_> {
+    /// The session's binding, when it is still the applied monitor's.
     pub fn binding(&self, index: &Index) -> Option<Arc<Binding>> {
         let binding = index.binding(&self.session)?;
         let same = match (&binding.monitor, &self.monitor) {

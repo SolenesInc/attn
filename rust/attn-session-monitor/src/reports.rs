@@ -53,7 +53,7 @@ impl Monitor {
             Arc::make_mut(&mut locked.pull_requests).insert(id.into(), link);
             locked.view()
         };
-        self.publish(view).await
+        self.publish_acknowledged(view).await
     }
 
     pub async fn report_sent_files(
@@ -94,7 +94,7 @@ impl Monitor {
             Arc::make_mut(files(&mut locked)).extend(reports);
             locked.view()
         };
-        self.publish(view).await
+        self.publish_acknowledged(view).await
     }
 
     pub fn record_background_launch(self: &Arc<Self>, task: &str, at: SystemTime) {
@@ -216,6 +216,6 @@ impl Monitor {
             Arc::make_mut(&mut locked.pull_requests).remove(id);
             locked.view()
         };
-        self.publish(view).await
+        self.publish_acknowledged(view).await
     }
 }

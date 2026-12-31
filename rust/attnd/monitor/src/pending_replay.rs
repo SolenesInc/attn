@@ -4,7 +4,7 @@ use attn_harness::harness::Lifetime;
 use attn_session_monitor::{Monitor, SavedConversation, Start, View};
 
 use crate::prelude::*;
-use attnd_base::monitor::decode_pending;
+use attnd_base::monitor::saver::decode_pending;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 
@@ -70,11 +70,12 @@ impl Daemon {
             fresh_cost: false,
             policy: self.monitor_policy_from(&sources, shown).await,
             launch: Box::pin(async move { launch }),
-            on_start: Some(Box::new(move |monitor: &Arc<Monitor>, initial: View| {
-                let mut committed = initial.clone();
-                committed.record.pull_requests = links;
-                index.bind(&bound, Some(monitor.clone()), committed, initial, copied);
-            })),
+            on_start: Some(Box::new(
+                move |monitor: &Arc<Monitor>, mut initial: View| {
+                    initial.record.pull_requests = links;
+                    index.bind(&bound, Some(monitor.clone()), initial, copied);
+                },
+            )),
         };
         self.monitor_registry().start(None, start).await;
     }

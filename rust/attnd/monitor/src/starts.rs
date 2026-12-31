@@ -7,10 +7,12 @@ use attn_harness::harness::{Lifetime, SessionFacts};
 use attn_protocol::Session;
 use attn_rt::pausepoint;
 use attn_session_monitor::{Evidence, Launch, Monitor, PullRequest, Registry, Start, View};
+use parking_lot::Mutex;
 
 use crate::host::MonitorHost;
 use crate::prelude::*;
-use attnd_base::monitor::decode_pending;
+use crate::saver::StoreSaver;
+use attnd_base::monitor::saver::decode_pending;
 use attnd_base::monitor::starts::with_seed;
 use attnd_base::pausepoints;
 use attnd_macros::methods;
@@ -22,12 +24,12 @@ impl Daemon {
         self.monitors.index.registry.get_or_init(|| {
             let daemon: Weak<Daemon> = Arc::downgrade(self);
             let host = MonitorHost {
-                daemon,
+                daemon: daemon.clone(),
                 life: self.life.clone(),
                 clock: self.clock.clone(),
                 debug: self.debug_logging,
             };
-            Registry::new(Arc::new(host))
+            Registry::new(Arc::new(host), Some(Arc::new(StoreSaver(daemon))))
         })
     }
 
@@ -129,6 +131,7 @@ impl Daemon {
             false => None,
         };
         pausepoint::at(pausepoints::MONITOR_START_BINDING).await;
+        let released = Arc::new(Mutex::new(Vec::new()));
         let monitor = {
             let _policy = index.policy.lock().await;
             let current = index.monitor(session);
@@ -143,26 +146,24 @@ impl Daemon {
             let links = Arc::new(self.recorded_links(session).await);
             let copied = self.copied_session(session).await;
             let mut start = self.monitor_start(starting).await;
-            let baseline =
-                (candidate.is_some() || seed.is_some()).then(|| stored.unwrap_or_default());
-            start.saved = baseline.clone();
-            let is_candidate = candidate.is_some();
-            let index = index.clone();
+            start.saved = stored
+                .clone()
+                .or_else(|| candidate.map(|_| View::default()));
+            let applied = candidate.map(|_| stored.unwrap_or_default());
+            let (index, released) = (index.clone(), released.clone());
             let (id, previous) = (session.to_string(), starting.previous.to_string());
             start.on_start = Some(Box::new(move |monitor: &Arc<Monitor>, initial: View| {
-                let mut committed = baseline.unwrap_or_else(|| initial.clone());
-                committed.record.pull_requests = links;
-                let snapshot = match is_candidate {
-                    true => committed.clone(),
-                    false => initial,
-                };
-                index.bind(&id, Some(monitor.clone()), committed, snapshot, copied);
+                let mut applied = applied.unwrap_or(initial);
+                applied.record.pull_requests = links;
+                index.bind(&id, Some(monitor.clone()), applied, copied);
                 if previous != id {
-                    index.unbind_moved(&previous, monitor);
+                    *released.lock() = index.unbind_moved(&previous, monitor);
                 }
             }));
             registry.start(bound.as_ref(), start).await
         };
+        let released = std::mem::take(&mut *released.lock());
+        self.release_and_announce(released).await;
         if candidate.is_some() {
             pausepoint::at(pausepoints::CONVERSATION_CANDIDATE_START).await;
         }
@@ -280,10 +281,11 @@ impl Daemon {
         if let Some(monitor) = &monitor {
             monitor.forget().await;
         }
-        let binding = {
+        let (binding, holds) = {
             let _policy = index.policy.lock().await;
             index.unbind(session)
         };
+        self.release_and_announce(holds).await;
         let late = binding.and_then(|binding| binding.monitor.clone());
         let known = |late: &Arc<Monitor>| {
             monitor

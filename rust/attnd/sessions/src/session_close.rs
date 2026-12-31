@@ -503,7 +503,6 @@ impl Daemon {
             .session_monitor(id)
             .and_then(|monitor| monitor.pending_conversation());
         if pending.is_none() {
-            pausepoint::at(pausepoints::SESSION_CLOSE_FORGETTING_MONITOR).await;
             self.forget_monitor(id).await;
         }
         if let Some(closure) = &closure {

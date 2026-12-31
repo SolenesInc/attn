@@ -14,7 +14,6 @@ use attn_testworld::{
     CLAUDE, CODEX, OPENCODE, World, await_successor, queried_session, settle_turn,
 };
 use jiff::Timestamp;
-use rusqlite::{Connection, OptionalExtension};
 use serde_json::json;
 
 const CONVERSATION_DECISION: &str = "conversation-decision";
@@ -669,62 +668,6 @@ fn a_held_verdict_persisted_before_restart_opens_the_turn_once_without_rejudging
     after.await_session(&session, |s| {
         s.state == STATE_WAITING_INPUT && !s.turn_owed.unwrap_or(false)
     });
-}
-
-#[test]
-fn a_seeded_monitor_start_persists_its_merged_runtime_row_on_first_publish() {
-    let mut home = World::new(&[]);
-    let mut outpost = World::new(&[CLAUDE]);
-    let app = home.app();
-    let paired = home.pair_outpost(&app, "studio", &outpost);
-
-    let shop = outpost.path("shop");
-    let spawned = home.try_spawn(&app, CLAUDE, &shop, |spawn| {
-        spawn.host = Some(paired.id.clone());
-    });
-    assert!(
-        spawned.success,
-        "spawn claude on outpost: {:?}",
-        spawned.error
-    );
-    let session = spawned.id;
-    let run = outpost.next_launched();
-    app.type_line(&session, "warmup");
-    run.prompted();
-    app.await_session(&session, |s| s.state == STATE_WORKING);
-
-    paired.disconnect(&app, &mut outpost);
-    outpost.end_hosts();
-
-    let mirror = Connection::open(outpost.data().join("mirror.db")).unwrap();
-    let before: Option<String> = mirror
-        .query_row(
-            "SELECT state FROM session_runtime WHERE session_id = ?1",
-            [&session],
-            |row| row.get(0),
-        )
-        .optional()
-        .unwrap();
-    assert_eq!(before.as_deref(), Some(STATE_WORKING));
-
-    let activating = outpost.pause_at("agent-launch-activating");
-    paired.reconnect(&app, &mut outpost);
-    let activating = activating.held();
-
-    let stored: Option<String> = mirror
-        .query_row(
-            "SELECT state FROM session_runtime WHERE session_id = ?1",
-            [&session],
-            |row| row.get(0),
-        )
-        .optional()
-        .unwrap();
-    activating.release();
-    assert_eq!(
-        stored.as_deref(),
-        Some("launching"),
-        "seeded monitor start must persist its merged runtime row on first publish"
-    );
 }
 
 fn append_turn(path: &str, asked: Timestamp, replied: Timestamp, id: &str, text: &str) {

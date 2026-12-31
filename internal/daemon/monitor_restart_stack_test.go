@@ -75,7 +75,7 @@ func TestAPullRequestLinkSavedJustBeforeACrashSurvivesTheRestartAndAForgottenOne
 	s, id := waitingAgentStack(t)
 	recordPullRequest(t, s.Client(), id, shopPull(1))
 	s.Stop()
-	s.StartCrashingAt("pull-request-link-committed-before-react")
+	s.StartCrashingAt("pull-request-link-saved-before-record")
 	_ = s.Client().RecordPullRequestCreated(protocol.SessionID(id), shopPull(2))
 	s.AwaitCrash()
 

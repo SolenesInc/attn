@@ -1,8 +1,7 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
-use attn_foundation::crashpoint;
 use attn_git::git::BranchInfo;
 use attn_git::git_executor::{GitTask, GitTaskKind};
 use attn_harness::Error;
@@ -11,18 +10,14 @@ use attn_harness::harness::{
     SessionFacts, TerminalID, typed_conversation,
 };
 use attn_protocol::SessionID;
-use attn_rt::{CancelCtx, Clock, Lifetime, pausepoint};
+use attn_rt::{CancelCtx, Clock, Lifetime};
 use attn_session_monitor::{
-    After, ClassifyRequest, ConversationOutcome, CostSave, Host, Monitor, Run, SavedConversation,
-    TitleError, View,
+    ClassifyRequest, ConversationOutcome, Home, Host, Monitor, Run, TitleError,
 };
 use futures_util::future::BoxFuture;
 
-use crate::commit::encode_pending;
+use crate::home::MonitorHome;
 use crate::prelude::*;
-use attnd_base::monitor::index::Committing;
-use attnd_base::monitor::{CRASH_CONVERSATION_APPLIED, moved_the_view};
-use attnd_base::pausepoints;
 use attnd_state::conversations::agent_close_compact::PluginCompactTarget;
 use attnd_state::daemon::Daemon;
 
@@ -62,88 +57,9 @@ impl Host for MonitorHost {
         self.debug
     }
 
-    fn commit_runtime<'a>(
-        &'a self,
-        monitor: &'a Arc<Monitor>,
-        view: View,
-        cost: Option<CostSave>,
-    ) -> BoxFuture<'a, Result<After, Error>> {
-        Box::pin(async move {
-            let d = self.daemon()?;
-            let from = Committing {
-                session: monitor.session(),
-                monitor: Some(monitor.clone()),
-                bridge: None,
-            };
-            d.commit_runtime(from, view, cost).await
-        })
-    }
-
-    fn resolve_conversation<'a>(
-        &'a self,
-        monitor: &'a Arc<Monitor>,
-        view: View,
-    ) -> BoxFuture<'a, ConversationOutcome> {
-        Box::pin(async move {
-            let undecided = ConversationOutcome::default();
-            let Some(d) = self.daemon.upgrade() else {
-                return undecided;
-            };
-            let session = monitor.session();
-            let pending = &view.pending_conversation;
-            let native = &pending.observation.native_id;
-            if d.monitors.index.copied(&session) {
-                let current = &view.record.conversation.native_id;
-                if !pending.terminal.is_empty() && !current.is_empty() && native != current {
-                    pausepoint::at(pausepoints::OUTPOST_CONVERSATION_APPLIED).await;
-                }
-                return undecided;
-            }
-            if !native.is_empty() && pending.terminal.is_empty() {
-                pausepoint::at(pausepoints::CONVERSATION_REPORT_READY).await;
-            }
-            if !native.is_empty() && !pending.terminal.is_empty() {
-                let shown = d.terminals.showing(&pending.terminal).unwrap_or_default();
-                let held = d
-                    .store
-                    .across_profiles(
-                        "checks the shown session's bound conversation before conversation decision",
-                    )
-                    .session_conversation(&shown)
-                    .await
-                    .native_id;
-                if !held.is_empty() && held != *native {
-                    pausepoint::at(pausepoints::CONVERSATION_DECISION).await;
-                }
-            }
-            if !monitor.still_proposes(pending) {
-                return undecided;
-            }
-            let outcome = d
-                .resolve_monitor_conversation(&session, pending, Some(monitor))
-                .await;
-            if outcome.kind.is_some_and(moved_the_view) {
-                crashpoint::at(CRASH_CONVERSATION_APPLIED).await;
-                pausepoint::at(pausepoints::CONVERSATION_MOVE_SAVED).await;
-            }
-            outcome
-        })
-    }
-
-    fn move_pending<'a>(
-        &'a self,
-        from: &'a str,
-        to: &'a str,
-        remaining: Vec<SavedConversation>,
-        moved: Vec<SavedConversation>,
-    ) -> BoxFuture<'a, Result<(), Error>> {
-        Box::pin(async move {
-            let d = self.daemon()?;
-            let mut pending = HashMap::from([(from.into(), encode_pending(&remaining))]);
-            pending.insert(to.into(), encode_pending(&moved));
-            d.store.save_session_pending_conversations(pending).await?;
-            Ok(())
-        })
+    fn home_for(&self, monitor: Weak<Monitor>) -> Arc<dyn Home> {
+        let daemon = self.daemon.clone();
+        Arc::new(MonitorHome { daemon, monitor })
     }
 
     fn classify<'a>(

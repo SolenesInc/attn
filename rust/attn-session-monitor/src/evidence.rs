@@ -546,7 +546,7 @@ impl Monitor {
 
     async fn flush_pending_working(self: &Arc<Self>, force_view: bool) -> bool {
         pausepoint::at(pausepoints::MONITOR_WORKING_PUBLISHING).await;
-        let gate = self.publish_lock.lock().await;
+        let gate = self.commit_gate.lock().await;
         let (view, ended) = {
             let mut locked = self.lock();
             locked.fast_run_flushing = false;
@@ -590,7 +590,7 @@ impl Monitor {
         let state = view.record.core.state.clone();
         let reason = view.record.core.state_reason.clone();
         let applied = match gate {
-            Some(gate) => self.publish_in_gate(gate, view).await,
+            Some(gate) => self.publish_in_gate(gate, view).await.0,
             None => self.publish(view).await,
         };
         if applied

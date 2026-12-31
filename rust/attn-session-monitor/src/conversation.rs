@@ -359,14 +359,18 @@ impl Monitor {
         };
         drop(order);
         candidate.arm().await;
-        if !owner.commit_view(&view).await {
+        if !owner.save(&view).await {
             return Ok((None, false));
         }
         if !owner.save_pending().await {
+            owner.release_save_if_idle(&view).await;
             return Ok((None, false));
         }
         crashpoint::at(CRASH_CONVERSATION_PENDING).await;
-        let published = owner.publish(view).await;
+        let published = owner.publish(view.clone()).await;
+        if !published {
+            owner.release_save_if_idle(&view).await;
+        }
         Ok((Some(receipt), published))
     }
 
@@ -450,6 +454,9 @@ impl Monitor {
     /// Called while a view is committed. The other monitors' pending conversations keep what this one did so far.
     pub(crate) async fn save_progress(self: &Arc<Self>) {
         let registry = &self.registry;
+        if registry.saver.is_none() {
+            return;
+        }
         let progress = self.conversation_progress();
         let _order = registry.pending_order.lock().await;
         for owner in registry.each() {
@@ -597,18 +604,21 @@ impl Monitor {
             bound.finish_and_settle_usage().await;
         }
         let last = bound.lock().view();
-        if !bound.commit_view(&last).await {
+        if !bound.save(&last).await {
             return false;
         }
         let handed_over = match bound.save_pending().await {
             true => self.hand_over(native_id, bound, reason).await,
             false => None,
         };
-        let Some(further) = handed_over else {
-            return false;
+        let (settled, published) = match handed_over {
+            Some(further) => (true, bound.publish(further).await),
+            None => (false, false),
         };
-        bound.publish(further).await;
-        true
+        if !published {
+            bound.release_save_if_idle(&last).await;
+        }
+        settled
     }
 
     /// The view of the session's monitor after it, or None when the conversation keeps waiting.
@@ -651,10 +661,8 @@ impl Monitor {
             (locked.session.clone(), target)
         };
         target.extend(tail);
-        if let Err(err) = registry
-            .host
-            .move_pending(&from, &to, remaining, target)
-            .await
+        if let Some(saver) = &registry.saver
+            && let Err(err) = saver.move_pending(&from, &to, remaining, target).await
         {
             self.log(format!("monitor pending handoff: {err}"));
             self.lock().retry_save();
@@ -802,12 +810,18 @@ impl Monitor {
     }
 
     pub(crate) async fn save_pending(self: &Arc<Self>) -> bool {
+        if self.registry.saver.is_none() {
+            return true;
+        }
         let _order = self.registry.pending_order.lock().await;
         self.save_pending_in_order().await
     }
 
     /// The caller holds the order of the pending conversations.
     async fn save_pending_in_order(self: &Arc<Self>) -> bool {
+        let Some(saver) = &self.registry.saver else {
+            return true;
+        };
         let (from, to, pending) = {
             let locked = self.lock();
             if !locked.pending_dirty && locked.pending_session == locked.session {
@@ -820,11 +834,7 @@ impl Monitor {
                 pending,
             )
         };
-        let moved = self
-            .registry
-            .host
-            .move_pending(&from, &to, Vec::new(), pending)
-            .await;
+        let moved = saver.move_pending(&from, &to, Vec::new(), pending).await;
         if let Err(err) = moved {
             self.log(format!("monitor save pending: {err}"));
             self.lock().retry_save();

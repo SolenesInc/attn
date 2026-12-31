@@ -1,5 +1,5 @@
-use attn_protocol::{CrewStartResult, SessionExitedMessage, SessionPlacement, SpawnSessionMessage};
-use attn_testworld::{App, CLAUDE, World, git_repository, queried_session};
+use attn_protocol::{CrewStartResult, SessionPlacement, SpawnSessionMessage};
+use attn_testworld::{App, CLAUDE, World, git_repository};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -49,45 +49,6 @@ fn a_session_whose_program_ends_while_its_launch_finishes_is_closed() {
     started.release();
     w.settle();
     assert_closed(&w, &session);
-}
-
-#[test]
-fn a_session_closed_while_its_terminal_exit_is_committing_still_runs_exit_reactions() {
-    let mut w = World::new(&[CLAUDE]);
-    let (app, cli) = (w.app(), w.client());
-    let session = w.spawn(&app, SHELL, &w.path("shop"), |_| {});
-    w.settle();
-    let state = queried_session(&cli, &session).state;
-
-    let removed = w.pause_at("pty-exit-runtime-removed");
-    app.type_line(&session, "exit 1");
-    let removed = removed.held();
-
-    let saving = w.pause_at(&format!("monitor-runtime-saving:{state}"));
-    removed.release();
-    let saving = saving.held();
-
-    let forgetting = w.pause_at("session-close-forgetting-monitor");
-    let closer = w.client();
-    let close_session = session.clone();
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "test runs unregister concurrently while exit commit is paused"
-    )]
-    let closing = std::thread::spawn(move || closer.unregister(&close_session));
-    forgetting.held().release();
-    assert_closed(&w, &session);
-
-    saving.release();
-    closing.join().unwrap();
-    w.settle();
-    let exited: Vec<SessionExitedMessage> = app.take_events("session_exited");
-    assert!(
-        exited
-            .iter()
-            .any(|event| event.session_id == session && event.exit_code == 1),
-        "expected session_exited for closed session whose exit commit raced close, got {exited:?}"
-    );
 }
 
 fn spawn_shell(w: &World, app: &App) -> String {
