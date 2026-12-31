@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "An outpost's windows get an empty session list (TestOutpostCopyFollowsTheHomeForItsTerminalsOnly)",
+  "at": "2026-12-31T06:04:30.785Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52871594235",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "2b95da34bb349af4a0625ac4e958808cf2075ef9"
+}
