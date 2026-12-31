@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A failed permission answer in the phone review sheet shows no error",
+  "at": "2026-12-31T04:49:12.145Z",
+  "detail": "Commit 787b8090ff (Phone: failure banner, structured send refusals, and Home Gateway API 58, s-msycg2). P1, checked at 9390e40a96.\n\nWhere: mobile/app/src/chat/ChatScreen.ts:1760-1770 and 2077-2128, mobile/app/src/chat/Permission.ts:658-788.\n\nTrigger: on the phone, open a waiting permission call's review sheet, tap Now, Refuse, This session or Always, and have chat_approve fail (daemon refusal or dropped connection while the call keeps waiting).\n\nEffect: the commit removed the inline error from the sheet and shows the failure in PressFailureBar in chat-room, which the still-open full-screen modal covers. The buttons just re-enable with no visible or screen-reader error.\n\nA fix needs: show the press failure inside PermissionReview, or close the modal back to the panel on failure, and a play test for a failed answer while the sheet is open.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "mobile/app/src/chat/ChatScreen.ts",
+    "line": 1760
+  },
+  "culprit": "787b8090ffb30163d127f9a29b6c867b808fa110"
+}
