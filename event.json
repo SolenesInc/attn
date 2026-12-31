@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A standalone bot say after a failed run clears the failed, waiting state",
+  "at": "2026-12-31T06:33:47.110Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52880986228",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "9879462e02b93a00e6dfb08110c50b9be01bdc45"
+}
