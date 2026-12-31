@@ -199,12 +199,33 @@ fn examples_dir() -> PathBuf {
     panic!("examples/modules not found above current_dir or CARGO_MANIFEST_DIR");
 }
 
+fn outpost_notebook_copy(outpost: &World) -> PathBuf {
+    fs::read_dir(outpost.data())
+        .unwrap()
+        .find_map(|entry| {
+            let entry = entry.unwrap();
+            let name = entry.file_name().into_string().unwrap();
+            name.starts_with("notebook-notebook-").then(|| entry.path())
+        })
+        .expect("paired outpost notebook copy")
+}
+
 #[test]
 fn commands_resolve_files_and_folders_enforce_where_and_stamp_program_outputs() {
     let mut home = World::with_fake_terminals();
+    let home_notebook = home.data().join("notebook");
+    fs::create_dir_all(&home_notebook).unwrap();
+    fs::write(home_notebook.join("synced.mp4"), "synced-bytes").unwrap();
     let outpost = World::new(&[CLAUDE]);
     let app = home.app();
     let paired = home.pair_outpost(&app, "studio", &outpost);
+    let outpost_notebook = outpost_notebook_copy(&outpost);
+    let outpost_synced_clip = outpost_notebook.join("synced.mp4");
+    assert!(
+        outpost_synced_clip.is_file(),
+        "outpost synced notebook file must exist after pairing: {}",
+        outpost_synced_clip.display()
+    );
     let home_id = app
         .initial
         .home_machine_id
@@ -352,6 +373,91 @@ fn commands_resolve_files_and_folders_enforce_where_and_stamp_program_outputs() 
         kept["value"]["local"],
         json!({"attn": "file", "machine": paired.id, "path": outpost_clip}),
         "outpost untyped put stamps outpost machine id"
+    );
+
+    let home_tilde_ran: ModuleCommandRunResult = cli.run_in(
+        &session,
+        "module run",
+        json!({
+            "module": "takes",
+            "command": "inspect",
+            "args": json!({
+                "clip": "home.mp4",
+                "dir": "~",
+            }).to_string(),
+        }),
+    );
+    assert_eq!(home_tilde_ran.outcome, "ok");
+    assert_eq!(
+        home_tilde_ran.result,
+        Some(json!({
+            "where": "home",
+            "clip": {"attn": "file", "machine": home_id, "path": home_clip},
+            "dir": {"attn": "folder", "machine": home_id, "path": home.home()},
+        }))
+    );
+
+    let outpost_tilde_ran: ModuleCommandRunResult = cli.run_in(
+        &session,
+        "module run",
+        json!({
+            "module": "takes",
+            "command": "inspect",
+            "args": json!({
+                "clip": format!("studio:{}", outpost_clip.display()),
+                "dir": "studio:~",
+            }).to_string(),
+        }),
+    );
+    assert_eq!(outpost_tilde_ran.outcome, "ok");
+    assert_eq!(
+        outpost_tilde_ran.result,
+        Some(json!({
+            "where": "outpost",
+            "clip": {"attn": "file", "machine": paired.id, "path": outpost_clip},
+            "dir": {"attn": "folder", "machine": paired.id, "path": outpost.home()},
+        }))
+    );
+
+    let outpost_notebook_ran: ModuleCommandRunResult = cli.run_in(
+        &session,
+        "module run",
+        json!({
+            "module": "takes",
+            "command": "inspect",
+            "args": json!({
+                "clip": format!("studio:{}", outpost_synced_clip.display()),
+                "dir": format!("studio:{}", outpost_notebook.display()),
+                "clips": [format!("studio:{}", outpost_clip.display())],
+            }).to_string(),
+        }),
+    );
+    assert_eq!(outpost_notebook_ran.outcome, "ok");
+    assert_eq!(
+        outpost_notebook_ran.result,
+        Some(json!({
+            "where": "outpost",
+            "clip": {"attn": "file", "machine": paired.id, "path": outpost_synced_clip},
+            "dir": {"attn": "folder", "machine": paired.id, "path": outpost_notebook},
+        })),
+        "outpost synced notebook file stays on outpost alongside outpost folder and other files"
+    );
+
+    let missing_outpost_notebook = cli.refusal_as(
+        &session,
+        "module run",
+        json!({
+            "module": "takes",
+            "command": "inspect",
+            "args": json!({
+                "clip": format!("studio:{}", outpost_notebook.join("missing.mp4").display()),
+            }).to_string(),
+        }),
+    );
+    assert!(
+        missing_outpost_notebook.message.contains("args.clip:")
+            && missing_outpost_notebook.message.contains("on studio"),
+        "{missing_outpost_notebook:?}"
     );
 
     let mixed_default = cli.refusal_as(

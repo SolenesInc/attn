@@ -275,7 +275,7 @@ impl World {
         self.listener.local_addr().unwrap().to_string()
     }
 
-    pub(crate) fn home(&self) -> &Path {
+    pub fn home(&self) -> &Path {
         self.home.path()
     }
 

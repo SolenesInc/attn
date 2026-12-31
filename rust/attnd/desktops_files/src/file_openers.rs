@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use attn_documents::files::{Error as FileError, Viewer};
+use attn_documents::files::{Address, Error as FileError, Viewer};
 use attn_documents::notebook;
 use attn_foundation::command::{HandlerError, refuse};
 use attn_foundation::{filetypes, setting};
@@ -197,18 +197,14 @@ impl Daemon {
         host.to_owned()
     }
 
-    pub async fn placed_file(
+    async fn open_placed_file(
         self: &Arc<Self>,
         ctx: &CancelCtx,
         profile: &str,
         host: &str,
         path: &str,
+        at: Address,
     ) -> Result<(String, String), HandlerError> {
-        let wire_host = if self.is_here(host) { "" } else { host };
-        let at = self
-            .file_address(profile, file_on(wire_host, path))
-            .await
-            .map_err(|err| HandlerError::from(refuse(codes::BAD_VALUE, err.to_string())))?;
         let by = Viewer {
             profile_id: profile.into(),
         };
@@ -235,6 +231,36 @@ impl Daemon {
             .into());
         }
         Ok((self.machine_id_of(&resolved_host), canonical))
+    }
+
+    pub async fn placed_file(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        profile: &str,
+        host: &str,
+        path: &str,
+    ) -> Result<(String, String), HandlerError> {
+        let wire_host = if self.is_here(host) { "" } else { host };
+        let at = Address::Path {
+            host: wire_host.into(),
+            path: path.into(),
+        };
+        self.open_placed_file(ctx, profile, host, path, at).await
+    }
+
+    async fn place_for_open(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        profile: &str,
+        host: &str,
+        path: &str,
+    ) -> Result<(String, String), HandlerError> {
+        let wire_host = if self.is_here(host) { "" } else { host };
+        let at = self
+            .file_address(profile, file_on(wire_host, path))
+            .await
+            .map_err(|err| HandlerError::from(refuse(codes::BAD_VALUE, err.to_string())))?;
+        self.open_placed_file(ctx, profile, host, path, at).await
     }
 
     pub async fn placed_folder(
@@ -306,7 +332,7 @@ impl Daemon {
             }
             (String::new(), path)
         } else {
-            let found = self.placed_file(ctx, &location.profile, host, &path);
+            let found = self.place_for_open(ctx, &location.profile, host, &path);
             match found.await {
                 Ok((host, path)) if !path.is_empty() => (host, path),
                 _ => return Ok(false),

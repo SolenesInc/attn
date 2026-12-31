@@ -189,12 +189,33 @@ fn dock_tile(app: &App, desktop: &Desktop, tile_id: &str, params: &str) {
     assert!(reply.success, "dock {tile_id}: {:?}", reply.error);
 }
 
+fn outpost_notebook_copy(outpost: &World) -> std::path::PathBuf {
+    fs::read_dir(outpost.data())
+        .unwrap()
+        .find_map(|entry| {
+            let entry = entry.unwrap();
+            let name = entry.file_name().into_string().unwrap();
+            name.starts_with("notebook-notebook-").then(|| entry.path())
+        })
+        .expect("paired outpost notebook copy")
+}
+
 #[test]
 fn open_and_module_open_subject_write_tagged_subjects_and_route_home_and_outpost_commands() {
     let mut home = World::with_fake_terminals();
+    let home_notebook = home.data().join("notebook");
+    fs::create_dir_all(&home_notebook).unwrap();
+    fs::write(home_notebook.join("synced.csv"), "city\nBergen\n").unwrap();
     let outpost = World::new(&[CLAUDE]);
     let app = home.app();
     let paired = home.pair_outpost(&app, "studio", &outpost);
+    let outpost_notebook = outpost_notebook_copy(&outpost);
+    let outpost_synced_csv = outpost_notebook.join("synced.csv");
+    assert!(
+        outpost_synced_csv.is_file(),
+        "outpost synced notebook file must exist after pairing: {}",
+        outpost_synced_csv.display()
+    );
     let home_id = app
         .initial
         .home_machine_id
@@ -313,6 +334,72 @@ fn open_and_module_open_subject_write_tagged_subjects_and_route_home_and_outpost
             "screen": "folder",
             "subject": {"attn": "folder", "machine": paired.id, "path": outpost_dir}
         })
+    );
+
+    let home_tilde: ModuleOpenResult = cli.run_in(
+        &home_session,
+        "module open",
+        json!({"module": "browse", "screen": "folder", "subject": "~"}),
+    );
+    assert!(home_tilde.added);
+    assert_eq!(
+        tile_params_by_id(&home.app(), &home_tilde.tile_id),
+        json!({
+            "module": "browse",
+            "screen": "folder",
+            "subject": {"attn": "folder", "machine": home_id, "path": home.home()}
+        })
+    );
+
+    let outpost_tilde: ModuleOpenResult = cli.run_in(
+        &home_session,
+        "module open",
+        json!({"module": "browse", "screen": "folder", "subject": "studio:~"}),
+    );
+    assert!(outpost_tilde.added);
+    assert_eq!(
+        tile_params_by_id(&home.app(), &outpost_tilde.tile_id),
+        json!({
+            "module": "browse",
+            "screen": "folder",
+            "subject": {"attn": "folder", "machine": paired.id, "path": outpost.home()}
+        })
+    );
+
+    let remote_notebook_csv: ModuleOpenResult = cli.run_in(
+        &home_session,
+        "module open",
+        json!({
+            "module": "browse",
+            "screen": "csv",
+            "subject": format!("studio:{}", outpost_synced_csv.display()),
+        }),
+    );
+    assert!(remote_notebook_csv.added);
+    assert_eq!(
+        tile_params_by_id(&home.app(), &remote_notebook_csv.tile_id),
+        json!({
+            "module": "browse",
+            "screen": "csv",
+            "subject": {"attn": "file", "machine": paired.id, "path": outpost_synced_csv}
+        }),
+        "outpost synced notebook file stays on the outpost instead of remapping to home"
+    );
+
+    let outpost_data_file = outpost.data().join("enrollment.json");
+    assert!(outpost_data_file.is_file());
+    let data_dir_refused = cli.refusal_as(
+        &home_session,
+        "module open",
+        json!({
+            "module": "browse",
+            "screen": "csv",
+            "subject": format!("studio:{}", outpost_data_file.display()),
+        }),
+    );
+    assert!(
+        data_dir_refused.message.contains("attn's own data folder"),
+        "{data_dir_refused:?}"
     );
 
     let file_for_folder = cli.refusal_as(

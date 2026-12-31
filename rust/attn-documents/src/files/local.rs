@@ -21,9 +21,15 @@ pub struct Local {
 }
 
 pub fn from_home_folder(path: &str) -> String {
-    match (path.strip_prefix("~/"), config::user_home_dir()) {
-        (Some(rest), Some(home)) => filepath::join(&[&home, rest]),
-        _ => path.to_owned(),
+    let Some(home) = config::user_home_dir() else {
+        return path.to_owned();
+    };
+    if path == "~" {
+        return filepath::clean(&home);
+    }
+    match path.strip_prefix("~/") {
+        Some(rest) => filepath::join(&[&home, rest]),
+        None => path.to_owned(),
     }
 }
 
