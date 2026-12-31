@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: api_62 phone replay raced the shell prompt report",
+  "at": "2026-12-31T22:36:51.816Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/53043547875",
+  "repairs": "b0dfe619be54463f4ee20b76a1ea45a891c6779c"
+}
