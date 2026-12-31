@@ -349,17 +349,19 @@ recording does.
 
 The Board is a tile where you and your agents draw on the same diagram. Turn on
 **Modules** and **Board** in **Settings → Experimental**, then press Cmd+Option+B
-(Ctrl+Shift+B on Linux) to open or make a board.
+(Ctrl+Shift+B on Linux) to open or make a board in the command palette.
 
-The list starts with **New board**, then shows your boards, the one you used last
-first. Type to find a board, and press Enter to open the best match. To make a
-board with the name you typed, choose **New board** above the matches. When no
-board matches, Enter makes it. A board opens in the Board's tile on this desktop,
-or in a new tile beside the one you are on.
+The list shows your boards first, the last one opened at the top, with
+**New board** at the bottom. Type to filter your boards, and press Enter to open
+the highlighted match. To make a board with the name you typed, pick **New board**
+at the bottom. When no board matches, **New board** is the only row left and
+Enter makes it. A board opens in the Board's tile on this desktop, or in a new
+tile beside the one you are on.
 
-To go straight to a new board, choose **Board** in the launcher (Cmd+N, then
-Option+B; Ctrl+Shift+N, then Alt+B on Linux), type a name if you want one, and
-press Enter. The command palette has both as **Open a board** and **New board**.
+To go straight to a new board, run **New board** from the command palette, or
+choose **Board** in the launcher (Cmd+N then Option+B on macOS, or Ctrl+Shift+N
+then Alt+B on Linux). Type a name if you want one, and press Enter. The command
+palette lists both as **Open a board** and **New board**.
 
 Your boards are in the Notebook too, in the pane beside its notes (Cmd+\ shows
 or hides it, Ctrl+Shift+\ on Linux). **Boards** lists them by last use, with

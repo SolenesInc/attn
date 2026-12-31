@@ -7,6 +7,7 @@ place  = "tile"
 
 [data.boards]
 saved = true
+list  = { title = "name", newest = "used" }
 
 [data.items]
 saved = true
@@ -16,3 +17,22 @@ split = true
 saved = true
 [data.pages]
 saved = true
+
+[command.open]
+title       = "Open a board"
+description = "Your boards, the last one opened first"
+search      = ["draw", "drawing", "whiteboard", "canvas", "diagram", "sketch", "find"]
+icon        = "pencil"
+screen      = "board"
+ask         = "Find a board, or name a new one"
+args        = { board = "data.boards" }
+new         = "new"
+
+[command.new]
+title       = "New board"
+description = "Open a blank board to draw on with your agents"
+search      = ["draw", "drawing", "whiteboard", "canvas", "diagram", "sketch", "create", "make"]
+icon        = "pencil"
+screen      = "board"
+ask         = "Name the board, or leave it blank"
+args        = { "name?" = "string" }

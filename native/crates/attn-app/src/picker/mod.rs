@@ -13,8 +13,9 @@ use rune::{Chord, KeyEvent, LiveRegion, Tx};
 
 use crate::State;
 use crate::launcher::Launcher;
+use crate::launcher::note;
 use crate::launcher::other::Aim;
-use crate::launcher::{board, note};
+use crate::module::offered;
 pub(crate) use agents::{Agents, LAUNCHER_LISTS, Lists, Runs, TERMINAL};
 pub(crate) use memory::{Memory, remember, remembered};
 pub(crate) use paths::display as display_path;
@@ -233,16 +234,6 @@ pub(crate) fn notes(state: &mut State, aim: Aim, tx: &mut Tx) {
     note::enter(state, which, aim, tx);
 }
 
-/// Opens the launcher on the boards of this profile. False while the Board is off.
-pub(crate) fn boards(state: &mut State, aim: Aim, tx: &mut Tx) -> bool {
-    if !board::is_offered(&state.facts) {
-        return false;
-    }
-    let which = launcher_in_front(state, tx);
-    board::enter(state, which, aim, tx);
-    true
-}
-
 fn launcher_in_front(state: &mut State, tx: &mut Tx) -> Which {
     match state.window.launching.shown_inline() {
         Some(launcher) if state.window.layer().is_none() => {
@@ -364,9 +355,8 @@ pub(crate) fn agent_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut
         tx.announce("Note", LiveRegion::Polite);
         return true;
     }
-    if pressed("alt+b") && board::is_offered(&state.facts) {
-        board::enter(state, which, Aim::New, tx);
-        tx.announce("Board", LiveRegion::Polite);
+    if pressed("alt+b") && offers_board(state) {
+        make_board(state, which, tx);
         return true;
     }
     if pressed("alt+p") && offers_browser(state) {
@@ -384,6 +374,24 @@ pub(crate) fn agent_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut
         }
     }
     (1..=9).any(|n| pressed(&format!("alt+{n}")))
+}
+
+/// The command of the built-in Board that makes a board.
+const NEW_BOARD: (&str, &str) = ("draw", "new");
+
+pub(crate) fn offers_board(state: &State) -> bool {
+    let (module, command) = NEW_BOARD;
+    offered::offer(&state.facts, module, command).is_some()
+}
+
+/// Leaves the launcher for the palette, where the Board asks what to call the new board.
+pub(crate) fn make_board(state: &mut State, which: Which, tx: &mut Tx) {
+    if which == Which::Dialog {
+        close(state, tx);
+    }
+    let (module, command) = NEW_BOARD;
+    let profile = state.facts.profiles.selected.clone();
+    offered::run(state, &profile, module, command, tx);
 }
 
 pub(crate) fn offers_browser(state: &State) -> bool {

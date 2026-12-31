@@ -31,6 +31,8 @@ pub(crate) struct Command {
     shortcut: Option<Action>,
     icon: Option<Icon>,
     aside: Option<String>,
+    /// The title of the module whose own command it is, which finds it as well as its own title.
+    module: Option<String>,
 }
 
 impl Command {
@@ -45,6 +47,7 @@ impl Command {
             shortcut: None,
             icon: icon_of(id),
             aside: None,
+            module: None,
             action,
         }
     }
@@ -56,6 +59,11 @@ impl Command {
 
     fn shortcut(mut self, action: Option<Action>) -> Command {
         self.shortcut = action;
+        self
+    }
+
+    fn of_module(mut self, title: &str) -> Command {
+        self.module = Some(title.to_lowercase());
         self
     }
 
@@ -475,26 +483,6 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
         .describe("The notes used recently, the last one first")
         .shortcut(Some(Action::NoteOpen)),
     );
-    if crate::launcher::board::is_offered(facts) {
-        let words = [
-            "board",
-            "draw",
-            "drawing",
-            "whiteboard",
-            "canvas",
-            "diagram",
-            "sketch",
-        ];
-        commands.push(
-            Command::new("drawing-new", "New board", &words, Action::NewDrawing)
-                .describe("Names a board and opens it, to draw on with your agents"),
-        );
-        commands.push(
-            Command::new("drawing-open", "Open a board", &words, Action::DrawingOpen)
-                .describe("Your boards, the last one opened first")
-                .shortcut(Some(Action::DrawingOpen)),
-        );
-    }
     commands.push(
         Command::new(
             "open-markdown-file",
@@ -603,6 +591,7 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
                         subject: None,
                     },
                 )
+                .of_module(&source.title)
                 .aside((!source.built_in).then(|| "Module".to_owned())),
             );
         }
@@ -1151,6 +1140,7 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
             shortcut: None,
             icon: Some(Icon::Attention),
             aside: None,
+            module: None,
         });
         commands.push(
             Command::new(
@@ -1318,6 +1308,7 @@ fn module_command(offer: &Offer) -> Command {
             offer.action.clone(),
         )
     }
+    .of_module(&offer.module_title)
     .aside((!offer.built_in).then(|| offer.module_title.clone()));
     match &declared.description {
         Some(description) => command.describe(description),
@@ -1653,6 +1644,11 @@ fn icon_of(id: &str) -> Option<Icon> {
     })
 }
 
+fn names_module(command: &Command, term: &str) -> bool {
+    let title = command.module.as_deref().unwrap_or_default();
+    title.split_whitespace().any(|word| word.starts_with(term))
+}
+
 fn score(command: &Command, terms: &[String]) -> u32 {
     if terms.is_empty() {
         return u32::from(!command.search_only);
@@ -1669,7 +1665,7 @@ fn score(command: &Command, terms: &[String]) -> u32 {
         .map(|term| {
             if !searchable.contains(term.as_str()) {
                 None
-            } else if title.starts_with(term.as_str()) {
+            } else if title.starts_with(term.as_str()) || names_module(command, term) {
                 Some(4)
             } else if title.contains(term.as_str()) {
                 Some(2)

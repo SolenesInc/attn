@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use attn_protocol::{ModuleScreen, ModuleSourceEvent, ProfileID};
+use attn_protocol::{
+    ModuleAsk, ModuleItemList, ModulePersonCommand, ModuleScreen, ModuleSourceEvent, ProfileID,
+};
 use attn_testkit::{Target, World};
 use serde_json::{Value, json};
 
@@ -64,6 +66,37 @@ pub(super) fn draw() -> ModuleSourceEvent {
             script: Some("board.luau".into()),
             ..ModuleScreen::default()
         }],
+        commands: vec![
+            ModulePersonCommand {
+                name: "open".into(),
+                title: "Open a board".into(),
+                screen: Some("board".into()),
+                ask: Some(ModuleAsk {
+                    words: "Find a board, or name a new one".into(),
+                    arg: "board".into(),
+                    optional: false,
+                    list: Some(ModuleItemList {
+                        data: "boards".into(),
+                        title: "name".into(),
+                        newest: Some("used".into()),
+                    }),
+                }),
+                new: Some("new".into()),
+                ..ModulePersonCommand::default()
+            },
+            ModulePersonCommand {
+                name: "new".into(),
+                title: "New board".into(),
+                screen: Some("board".into()),
+                ask: Some(ModuleAsk {
+                    words: "Name the board, or leave it blank".into(),
+                    arg: "name".into(),
+                    optional: true,
+                    list: None,
+                }),
+                ..ModulePersonCommand::default()
+            },
+        ],
         ..ModuleSourceEvent::new()
     }
 }

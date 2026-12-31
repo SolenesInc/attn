@@ -104,7 +104,6 @@ macro_rules! actions {
             OpenWhatsNew,
             OpenLauncherTips,
             RestartBrowser,
-            NewDrawing,
             CreateDiagnosticReport,
             CompactChat { session: SessionID },
         }
@@ -174,7 +173,6 @@ macro_rules! actions {
                     Action::OpenWhatsNew => "whatsNew.open",
                     Action::OpenLauncherTips => "launcherTips.open",
                     Action::RestartBrowser => "browser.restart",
-                    Action::NewDrawing => "drawing.new",
                     Action::CreateDiagnosticReport => "diagnosticReport.create",
                     Action::CompactChat { .. } => "chat.compact",
                 }
@@ -247,7 +245,6 @@ macro_rules! actions {
                     Action::OpenWhatsNew => "What's new",
                     Action::OpenLauncherTips => "Launcher tips",
                     Action::RestartBrowser => "Restart browser",
-                    Action::NewDrawing => "New board",
                     Action::CreateDiagnosticReport => "Create diagnostic report",
                     Action::CompactChat { .. } => "Compact this chat",
                 }
@@ -374,7 +371,6 @@ actions! {
     NoteOpen = "note.open", App, "Open or make a note";
     NoteNew = "note.new", App, "New note";
     FileOpen = "file.open", App, "Open a markdown file";
-    DrawingOpen = "drawing.open", App, "Open or make a board";
     BoardOpen = "board.open", App, "Open the garden";
     SessionsOpen = "sessions.open", App, "Open the sessions list";
     MachinesOpen = "machines.open", App, "Open Machines";
@@ -425,7 +421,6 @@ impl Action {
                     | Action::NotebookChooseAgent
                     | Action::NoteOpen
                     | Action::NoteNew
-                    | Action::DrawingOpen
                     | Action::BoardOpen
                     | Action::MachinesOpen
                     | Action::MachinesRoute

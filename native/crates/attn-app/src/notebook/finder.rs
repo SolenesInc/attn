@@ -9,11 +9,11 @@ use attn_ui::system::{IconSize, ListRow, Part, Said, TextInput, icon};
 use attn_ui::{Tokens, icon as icons};
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col};
 
+use super::boards::{self, Board};
 use super::io;
 use super::model::SurfaceId;
 use crate::State;
-use crate::launcher::other::Kept;
-use crate::launcher::{age, age_column, board};
+use crate::launcher::{age, age_column};
 
 const LABEL: &str = "Find a note";
 const FIELD: &str = "notebook.finder.field";
@@ -41,7 +41,7 @@ pub(crate) struct Finder {
 #[derive(Clone)]
 enum Found {
     Note(String, Option<Touch>),
-    Board(Kept),
+    Board(Board),
 }
 
 impl Found {
@@ -53,7 +53,7 @@ impl Found {
     }
 
     fn score(&self, query: &str) -> f64 {
-        let (Found::Note(name, _) | Found::Board(Kept { name, .. })) = self;
+        let (Found::Note(name, _) | Found::Board(Board { name, .. })) = self;
         crate::opener::rank::score(name, query)
     }
 }
@@ -62,7 +62,7 @@ impl Found {
 fn rows(finder: &Finder, boards: Option<&Facts>) -> Vec<Found> {
     let query = finder.query.text.trim();
     let boards = (boards.filter(|_| !query.is_empty()))
-        .map(|facts| board::found(facts, query))
+        .map(|facts| boards::found(facts, query))
         .unwrap_or_default();
     let notes = ranked(finder).into_iter();
     let mut rows: Vec<Found> = (boards.into_iter().map(Found::Board))
@@ -75,7 +75,7 @@ fn rows(finder: &Finder, boards: Option<&Facts>) -> Vec<Found> {
 }
 
 fn shows_boards(notebook: &super::Notebook, id: &SurfaceId, facts: &Facts) -> bool {
-    (notebook.surface(id)).is_some_and(|surface| super::boards::are_shown(facts, surface))
+    (notebook.surface(id)).is_some_and(|surface| boards::are_shown(facts, surface))
 }
 
 fn resolved_root(state: &State, id: &SurfaceId) -> Option<String> {
@@ -349,7 +349,7 @@ fn pick(state: &mut State, found: Found, tx: &mut Tx) {
     match found {
         Found::Note(path, _) => io::open(state, &finder.surface, path, tx),
         Found::Board(board) => {
-            super::boards::show(state, &finder.surface, format!("open:{}", board.id), tx);
+            boards::open(state, &finder.surface, board.id, tx);
         }
     }
 }

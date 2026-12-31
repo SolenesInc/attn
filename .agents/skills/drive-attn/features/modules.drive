@@ -977,24 +977,31 @@ drive "The Board opens only while its setting is on, and a board made there stay
   named "tile.tile-module-draw-board:boards" "My first board*"
 
 drive "The launcher makes a board and opens an earlier one, and offers neither while the Board is off"
-  trap 'forget draw; for name in boards items pages last; do ./attn module data remove draw "[\"$name\"]"; done > /dev/null 2>&1' EXIT
+  trap 'forget draw; ./attn settings set board_enabled true > /dev/null 2>&1; for name in boards items pages last; do ./attn module data remove draw "[\"$name\"]" || :; done > /dev/null 2>&1' EXIT
   to_c
   setting board_enabled true
   BOARD=tile.tile-module-draw-board
-  for name in Costs Plan; do
-    key drawing.open
-    text "$name"
-    named new-session.board.0 "New board*$name*"
-    key enter
-    named "$BOARD:boards" "$name*"
-  done
-  key drawing.open
-  text Costs
+  BOARDS_KEY=mod+shift+b
+  [ "$(uname -s)" != Darwin ] || BOARDS_KEY=mod+alt+b
+  key session.new
+  key alt+b
+  named palette.badge "New board"
+  text "Drive costs"
   key enter
-  named "$BOARD:boards" "Costs*"
+  named "$BOARD:boards" "Drive costs*"
+  key "$BOARDS_KEY"
+  named palette.badge "Open a board"
+  text "Drive plan"
+  shows palette.row.ask-text:new
+  key enter
+  named "$BOARD:boards" "Drive plan*"
+  key "$BOARDS_KEY"
+  text "Drive costs"
+  key enter
+  named "$BOARD:boards" "Drive costs*"
   setting board_enabled false
-  key drawing.open
-  hides new-session
+  key "$BOARDS_KEY"
+  hides palette.field
 
 drive "Undo on the Board takes back what the user drew, but not what an agent added or changed since"
   trap 'forget draw; for name in boards items pages last; do ./attn module data remove draw "[\"$name\"]"; done > /dev/null 2>&1' EXIT

@@ -49,7 +49,6 @@ const SECTIONS: &[Section] = &[
         title: "Open or make",
         lines: &[
             line("Note", &[Of(Action::NoteOpen)]),
-            line("Board", &[Of(Action::DrawingOpen)]),
             line("Browser page", &[Of(Action::BrowserOpenTile)]),
             line("Terminal", &[Of(Action::SessionNewTerminal)]),
         ],
@@ -358,7 +357,7 @@ pub(crate) fn columns(keymap: &Keymap, facts: &attn_client::Facts, t: &Tokens) -
     [left, right].map(|sections| {
         sections
             .iter()
-            .map(|section| section_of(keymap, facts, section, t))
+            .map(|section| section_of(keymap, section, t))
             .collect()
     })
 }
@@ -389,13 +388,10 @@ pub(crate) fn modules(keymap: &Keymap, facts: &attn_client::Facts, t: &Tokens) -
     })
 }
 
-fn section_of(keymap: &Keymap, facts: &attn_client::Facts, section: &Section, t: &Tokens) -> Block {
-    let hidden = |line: &&Line| matches!(line.keys, [Of(action)] if crate::launcher::board::hides(facts, action));
+fn section_of(keymap: &Keymap, section: &Section, t: &Tokens) -> Block {
     List::new(format!("shortcuts.{}", section.key), section.title)
         .heading()
-        .rows(
-            (section.lines.iter().filter(|line| !hidden(line))).map(|line| row_of(keymap, line, t)),
-        )
+        .rows((section.lines.iter()).map(|line| row_of(keymap, line, t)))
         .build(t)
 }
 

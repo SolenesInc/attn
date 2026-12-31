@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use attn_app::Action;
 use attn_protocol::{
-    Desktop, ModuleAsk, ModuleItemList, ModulePersonCommand, ModulePlace, ModuleRemovedEvent,
-    ModuleScreen, ModuleSourceEvent, ProfileID,
+    Desktop, ModuleAsk, ModuleItemList, ModuleOrigin, ModuleOriginKind, ModulePersonCommand,
+    ModulePlace, ModuleRemovedEvent, ModuleScreen, ModuleSourceEvent, ProfileID,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Request, Target, World};
@@ -341,6 +341,31 @@ fn a_typed_text_is_saved_by_the_home_and_the_notice_says_where_or_why_not() {
         assert_eq!(shown.asks(), None, "the palette is closed");
         assert_eq!(shown.text("notice.text").as_deref(), Some(said));
         assert!(shown.0.daemon.sent_of("desktop_dock_tile").is_empty());
+    }
+}
+
+#[test]
+fn the_name_of_a_module_finds_its_own_commands_before_the_one_that_reloads_it() {
+    for kind in [ModuleOriginKind::Folder, ModuleOriginKind::Git] {
+        let mut drawing = ascii(true);
+        drawing.origin = Some(ModuleOrigin {
+            kind,
+            path: Some("/work/ascii".into()),
+            url: Some("https://example.com/ascii.git".into()),
+            ..ModuleOrigin::default()
+        });
+        let mut shown = with(vec![(drawing, drawings())], &[]);
+        for name in ["ascii", "art", "ascii art"] {
+            shown.commands(name);
+            let rows = shown.rows();
+            assert_eq!(
+                rows[..2],
+                ["Open a drawing", "New drawing"],
+                "{name}: {rows:?}"
+            );
+            assert!(rows[2].ends_with("ASCII art"), "{name}: {rows:?}");
+            shown.keys("escape");
+        }
     }
 }
 

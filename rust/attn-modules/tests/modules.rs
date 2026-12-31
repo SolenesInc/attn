@@ -215,6 +215,17 @@ when = "on-call"
 "#;
 
 #[test]
+fn a_person_is_offered_commands_in_the_order_that_the_module_declares_them() {
+    let opens = |name: &str| format!("[command.{name}]\ntitle = \"{name}\"\nscreen = \"page\"\n");
+    let toml = format!("{NOTES}{}{}", opens("open"), opens("new"));
+    let manifest = modules::parse_manifest("board", &files_of(toml.as_bytes()));
+    let manifest = manifest.unwrap_or_else(|why| panic!("{why}"));
+    let offered = manifest.commands_for_person().into_iter();
+    let names: Vec<_> = offered.map(|command| command.name.as_str()).collect();
+    assert_eq!(names, ["open", "new"]);
+}
+
+#[test]
 fn a_command_that_the_palette_cannot_carry_out_is_refused_on_its_line() {
     let cases = [
         (

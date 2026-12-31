@@ -11,7 +11,7 @@ Modules let you and your agents change what attn shows without building attn. Ea
   - A `tile` or `sidebar` screen that no command opens has the row "Open <title>" (`module-tile-<module>/<screen>`).
   - When an agent opens a surface, the surface appears in a tile beside that agent's session. What the user sends from the surface arrives in that session as a message from the user.
   - When an ask links to a surface or to a file that a module screen opens, pressing the link shows that surface or file beside the question in the Asks panel ([asks.md](asks.md)).
-  - `drawing.open`, the launcher and the Notebook's files pane open or make a board. The pane and the Board's menu rename and delete it.
+  - `draw/open`, `draw/new`, the launcher and the Notebook's files pane open or make a board. The pane and the Board's menu rename and delete it.
 - **Agents:**
   - `attn module` manages modules (list, install from Git or a folder, update, reload, fork, open, undo, restore, remove, and data). `attn module guide` covers the workflow, scripts, programs, types, and surfaces.
   - `attn module open` shows a module screen in a tile without moving keyboard focus (with `--subject` when the screen takes one).

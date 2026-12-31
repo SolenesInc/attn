@@ -1577,8 +1577,12 @@ local function open_board(id: string)
 		return
 	end
 	task.spawn(function()
+		local now = attn.now()
 		store.put("last", "board", id)
-		store.put("last", "opened", id, attn.now())
+		store.put("last", "opened", id, now)
+		if store.read.value("boards", id) and not deleted.has(id) then
+			store.put("boards", id, "used", now)
+		end
 	end)
 end
 
@@ -1588,7 +1592,8 @@ local function make_board(name: string, paper: boolean?, later: boolean?)
 	local base = string.gsub(string.gsub(string.lower(name), "[^%w]+", "-"), "^%-*(.-)%-*$", "%1")
 	base = if base == "" then "board" else base
 	local id = string.format("%s-%x%06x", base, os.time(), math.random(0, 0xffffff))
-	local record = { name = name, style = "hand", paper = paper, made = attn.now() }
+	local now = attn.now()
+	local record = { name = name, style = "hand", paper = paper, made = now, used = now }
 	if later then
 		scratch.id, scratch.record = id, record
 		open_board(id)
@@ -2528,15 +2533,19 @@ local function out_of_view(): number
 	return n
 end
 
---- What attn's launcher asks of the Board: `open:<board id>`, or `new:<name>`, whose name may be empty.
-local function action(wanted: string)
-	local what, which = string.match(wanted, "^(%a+):(.*)$")
+--- Carries out a command of module.toml: `open` a board, or make a `new` one, whose name may be missing. The phone app
+--- writes the answer after the command instead, as `open:<board id>` or `new:<name>`.
+local function action(command: string, args: any)
+	local on_phone, answer = string.match(command, "^(%a+):(.*)$")
+	if on_phone then
+		command, args = on_phone, { board = answer, name = if answer == "" then nil else answer }
+	end
 	menu, naming = nil, nil
-	if what == "open" and store.read.value("boards", which) then
-		open_board(which :: string)
+	if command == "open" and store.read.value("boards", args.board) then
+		open_board(args.board)
 		fit()
-	elseif what == "new" then
-		make_board(if which == "" then "Untitled board" else which :: string, scratch.waits, scratch.waits)
+	elseif command == "new" then
+		make_board(args.name or "Untitled board", scratch.waits, scratch.waits)
 		if scratch.waits then
 			scratch.waits, tool = false, "pen"
 		end

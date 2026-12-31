@@ -1,9 +1,7 @@
-//! The list that opens one of the notes or boards of the profile, or makes a new one.
+//! The list that opens one of the notes of the profile, or makes a new one.
 
-use attn_client::Facts;
 use rune::{Key, KeyEvent, Tx};
 
-use super::board;
 use super::note::{self, Note};
 use crate::State;
 use crate::picker::Which;
@@ -13,11 +11,6 @@ use crate::picker::Which;
 pub(crate) enum Aim {
     New,
     Latest,
-}
-
-pub(crate) enum Thing {
-    Note(Note),
-    Board,
 }
 
 pub(crate) struct Words {
@@ -32,7 +25,7 @@ pub(crate) struct Words {
 
 /// What the launcher opens or makes when it starts neither an agent nor a terminal.
 pub(crate) struct Other {
-    pub(crate) thing: Thing,
+    pub(crate) note: Note,
     aim: Aim,
     highlight: Option<usize>,
     enter_waits: bool,
@@ -67,32 +60,14 @@ impl OtherRow {
 }
 
 impl Other {
-    pub(crate) fn words(&self) -> &'static Words {
-        match self.thing {
-            Thing::Note(_) => &note::WORDS,
-            Thing::Board => &board::WORDS,
-        }
-    }
-
-    pub(crate) fn note(&self) -> Option<&Note> {
-        match &self.thing {
-            Thing::Note(note) => Some(note),
-            Thing::Board => None,
-        }
-    }
-
     /// A new one, then those that `query` finds, the best match first.
-    pub(crate) fn rows(&self, facts: &Facts, query: &str) -> Vec<OtherRow> {
+    pub(crate) fn rows(&self, query: &str) -> Vec<OtherRow> {
         let name = query.trim();
-        let (found, notebook) = match &self.thing {
-            Thing::Note(note) => (note.found().to_vec(), name.is_empty()),
-            Thing::Board => (board::found(facts, name), false),
-        };
         std::iter::once(OtherRow::New {
             name: name.to_owned(),
         })
-        .chain(notebook.then_some(OtherRow::Notebook))
-        .chain(found.into_iter().map(OtherRow::Existing))
+        .chain(name.is_empty().then_some(OtherRow::Notebook))
+        .chain(self.note.found().iter().cloned().map(OtherRow::Existing))
         .collect()
     }
 
@@ -111,35 +86,27 @@ impl Other {
     }
 
     fn is_waiting(&self, query: &str) -> bool {
-        match &self.thing {
-            Thing::Note(note) => {
-                let opens_the_latest = self.aim == Aim::Latest && query.trim().is_empty();
-                note.is_waiting(opens_the_latest)
-            }
-            Thing::Board => false,
-        }
+        let opens_the_latest = self.aim == Aim::Latest && query.trim().is_empty();
+        self.note.is_waiting(opens_the_latest)
     }
 }
 
 pub(crate) fn note_mut(state: &mut State, which: Which) -> Option<&mut Note> {
-    match &mut other_mut(state, which)?.thing {
-        Thing::Note(note) => Some(note),
-        Thing::Board => None,
-    }
+    Some(&mut other_mut(state, which)?.note)
 }
 
 fn other_mut(state: &mut State, which: Which) -> Option<&mut Other> {
     (state.window.launching.launcher_mut(which)?.other).as_mut()
 }
 
-pub(crate) fn show(state: &mut State, which: Which, thing: Thing, aim: Aim, tx: &mut Tx) {
+pub(crate) fn show(state: &mut State, which: Which, note: Note, aim: Aim, tx: &mut Tx) {
     let Some(launcher) = state.window.launching.launcher_mut(which) else {
         return;
     };
     launcher.problem = None;
     launcher.leave_steps();
     launcher.other = Some(Other {
-        thing,
+        note,
         aim,
         highlight: None,
         enter_waits: false,
@@ -151,18 +118,17 @@ pub(crate) fn on_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut Tx
     let launcher = state.window.launching.launcher(which)?;
     let other = launcher.other.as_ref()?;
     let query = &launcher.query.text;
-    let rows = other.rows(&state.facts, query);
+    let rows = other.rows(query);
     let on = other.highlighted(&rows);
     let plain = ev.mods == rune::Mods::default();
     let last = rows.len() - 1;
     let to = match ev.key {
         Key::Down if plain => (on + 1) % rows.len(),
         Key::Up if plain => on.checked_sub(1).unwrap_or(last),
-        Key::Tab if other.note().is_some() && !(ev.mods.cmd || ev.mods.ctrl || ev.mods.alt) => {
+        Key::Tab if !(ev.mods.cmd || ev.mods.ctrl || ev.mods.alt) => {
             note::step_folder(state, which, !ev.mods.shift);
             return Some(true);
         }
-        Key::Tab if plain => return Some(true),
         Key::Right if plain => return Some(false),
         Key::Enter => {
             let row = rows[on].clone();
@@ -178,7 +144,7 @@ pub(crate) fn on_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut Tx
     let other = other_mut(state, which)?;
     other.highlight = Some(to);
     other.enter_waits = false;
-    let (w, words) = (which.key(), other.words());
+    let (w, words) = (which.key(), &note::WORDS);
     tx.scroll_into_view_in(
         format!("{w}.{}", words.list),
         format!("{w}.{}.{to}", words.key),
@@ -195,9 +161,7 @@ pub(crate) fn edited(state: &mut State, which: Which) -> bool {
     };
     other.highlight = None;
     other.enter_waits = false;
-    if let Thing::Note(note) = &mut other.thing {
-        note.find(&launcher.query.text);
-    }
+    other.note.find(&launcher.query.text);
     true
 }
 
@@ -210,8 +174,8 @@ pub(crate) fn arrived(
     take_in: impl FnOnce(&mut Note),
     tx: &mut Tx,
 ) {
-    let State { facts, window, .. } = state;
-    let Some(launcher) = (window.launching.launcher_mut(which)).filter(|l| l.opening == opening)
+    let Some(launcher) =
+        (state.window.launching.launcher_mut(which)).filter(|l| l.opening == opening)
     else {
         return;
     };
@@ -219,13 +183,10 @@ pub(crate) fn arrived(
         return;
     };
     let query = &launcher.query.text;
-    let before = other.rows(facts, query);
-    let Thing::Note(note) = &mut other.thing else {
-        return;
-    };
-    take_in(note);
-    note.find(query);
-    let rows = other.rows(facts, query);
+    let before = other.rows(query);
+    take_in(&mut other.note);
+    other.note.find(query);
+    let rows = other.rows(query);
     other.highlight = (other.highlight)
         .and_then(|at| before.get(at))
         .and_then(|held| rows.iter().position(|row| row.is_same(held)));
@@ -237,19 +198,13 @@ pub(crate) fn arrived(
 }
 
 pub(crate) fn pick(state: &mut State, which: Which, row: OtherRow, tx: &mut Tx) {
-    let Some(other) = other_mut(state, which) else {
-        return;
-    };
-    let is_note = other.note().is_some();
     match row {
         OtherRow::Notebook => {
             leave(state, which, tx);
             crate::notebook::open_tile(state, tx);
         }
-        OtherRow::New { name } if is_note => note::create(state, which, name, tx),
-        OtherRow::New { name } => board::show(state, which, &format!("new:{name}"), tx),
-        OtherRow::Existing(kept) if is_note => note::open(state, which, kept.id, None, tx),
-        OtherRow::Existing(kept) => board::show(state, which, &format!("open:{}", kept.id), tx),
+        OtherRow::New { name } => note::create(state, which, name, tx),
+        OtherRow::Existing(kept) => note::open(state, which, kept.id, None, tx),
     }
 }
 

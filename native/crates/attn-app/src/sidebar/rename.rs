@@ -99,7 +99,7 @@ pub(crate) fn desktop(state: &mut State, desktop: &str, under: Opener, tx: &mut 
 }
 
 pub(crate) fn board(state: &mut State, board: &str, under: Opener, tx: &mut Tx) {
-    if let Some(name) = crate::launcher::board::name(&state.facts, board) {
+    if let Some(name) = crate::notebook::boards::name(&state.facts, board) {
         open(state, Named::Board(board.to_owned()), under, name, None, tx);
     }
 }
@@ -150,8 +150,8 @@ pub(crate) fn follow(state: &mut State) {
             Named::Session(id) => !state.facts.sessions.iter().any(|s| &s.id == id),
             Named::Desktop(id) => !state.facts.desktops.iter().any(|d| &d.id == id),
             Named::Board(id) => {
-                !crate::launcher::board::is_offered(&state.facts)
-                    || crate::launcher::board::name(&state.facts, id).is_none()
+                !crate::notebook::boards::is_offered(&state.facts)
+                    || crate::notebook::boards::name(&state.facts, id).is_none()
             }
         });
     if gone {
@@ -237,7 +237,7 @@ fn submit(state: &mut State, tx: &mut Tx) {
             let profile_id = state.facts.profiles.selected.clone();
             state.ask(
                 |request_id| ChangeModuleDataMessage {
-                    module: crate::launcher::board::MODULE.into(),
+                    module: crate::notebook::boards::MODULE.into(),
                     path,
                     profile_id: attn_protocol::ProfileRef::new(profile_id),
                     request_id: Some(request_id),

@@ -4,13 +4,15 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use attn_app::Action;
-use attn_protocol::{Desktop, RecentLocation, RecentLocationsResultMessage};
+use attn_protocol::{
+    Desktop, RecentLocation, RecentLocationsResultMessage, SettingsUpdatedMessage,
+};
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World, message};
 use serde_json::{Value, json};
 
 use super::bots::arrangement;
-use super::keys::{press, state, two_terminals};
+use super::keys::{state, two_terminals};
 use super::module_draw::draw;
 use super::module_kept_data::{every_module_of, keep_data};
 use super::module_screens::with_modules;
@@ -78,16 +80,22 @@ fn with(data: Value, beside: Option<Value>) -> Boards {
 }
 
 fn several() -> Value {
-    let board = |name: &str, made: &str| json!({"name": name, "style": "hand", "made": made});
+    let board = |name: &str, used: Option<&str>| {
+        let mut board = json!({"name": name, "style": "hand", "made": "2026-10-01T10:00:00Z"});
+        if let Some(used) = used {
+            board["used"] = json!(used);
+        }
+        board
+    };
     json!({
         "boards": {
-            "costs": board("Costs", "2026-12-01T10:00:00Z"),
-            "ideas": board("Ideas", "2026-12-20T10:00:00Z"),
-            "plan": board("Plan", "2026-12-02T10:00:00Z"),
-            "roadmap": board("Roadmap", "2026-12-03T10:00:00Z"),
+            "costs": board("Costs", None),
+            "ideas": board("Ideas", None),
+            "plan": board("Plan", Some("2026-10-28T10:00:00Z")),
+            "roadmap": board("Roadmap", Some("2026-10-29T10:00:00Z")),
         },
         "items": {"plan": {"box-1": {"type": "box", "x": 0, "y": 0, "w": 160, "h": 80, "text": "API"}}},
-        "last": {"board": "roadmap", "opened": {"plan": "2026-12-28T10:00:00Z", "roadmap": "2026-12-29T10:00:00Z"}},
+        "last": {"board": "roadmap", "opened": {"plan": "2026-10-28T10:00:00Z", "roadmap": "2026-10-29T10:00:00Z"}},
     })
 }
 
@@ -118,6 +126,34 @@ impl Boards {
     fn types(&mut self, words: &str) {
         self.world.gesture(|app| app.type_text(words));
         self.world.settle();
+    }
+
+    /// The home says that its settings are the ones that turn modules on, and `key`.
+    fn told(&mut self, key: &str, value: &str) {
+        let settings = [("modules_enabled", "true"), (key, value)];
+        self.world.daemon.emit(SettingsUpdatedMessage {
+            settings: Some(settings.map(|(k, v)| (k.to_owned(), v.to_owned())).into()),
+            ..SettingsUpdatedMessage::new()
+        });
+        self.world.settle();
+    }
+
+    /// Presses the key that opens the list of boards by default.
+    fn opens_the_list(&mut self) {
+        self.keys(match attn_testkit::mac() {
+            true => "mod+alt+b",
+            false => "mod+shift+b",
+        });
+    }
+
+    fn clicks(&mut self, key: &str) {
+        super::shortcut_editor::click(&mut self.world, key);
+        self.world.settle();
+    }
+
+    fn asked(&self) -> Option<String> {
+        let badge = self.world.screen().find(Target::key("palette.badge"))?;
+        badge.name.or(badge.value)
     }
 
     /// The rows of the list, with the one that Enter takes in brackets.
@@ -166,17 +202,17 @@ impl Boards {
 }
 
 #[test]
-fn board_in_the_launcher_makes_a_board_under_an_id_of_its_own_and_opens_it() {
+fn board_in_the_launcher_asks_for_a_name_and_makes_a_board_under_an_id_of_its_own() {
     let mut boards = with(several(), None);
     let before = boards.made();
     boards.runs(Action::SessionNew);
     boards.keys("alt+b");
+    assert!(!boards.has("new-session"));
+    assert_eq!(boards.asked().as_deref(), Some("New board"));
     boards.types("Plan");
-    assert_eq!(boards.listed(), ["[New board “Plan”]", "Plan"]);
     boards.keys("enter");
 
     assert_eq!(boards.shown().as_deref(), Some("Plan"));
-    assert!(!boards.has("new-session"));
     let made = boards.made();
     let before_ids = before.as_object().unwrap();
     let added: Vec<_> = made
@@ -194,52 +230,46 @@ fn board_in_the_launcher_makes_a_board_under_an_id_of_its_own_and_opens_it() {
 
     assert!(boards.takes_keys());
 
-    boards.runs(Action::NewDrawing);
+    boards.runs(Action::SessionNew);
+    boards.keys("alt+b");
     boards.keys("enter");
     assert_eq!(boards.shown().as_deref(), Some("Untitled board"));
     assert_eq!(boards.world.daemon.sent_of("desktop_dock_tile").len(), 1);
 }
 
 #[test]
-fn the_picker_lists_boards_by_last_use_and_opens_the_one_that_is_typed() {
+fn the_boards_key_lists_boards_by_last_use_and_opens_the_one_that_is_typed() {
     let mut boards = with(several(), None);
-    let before = boards.made();
-    press(&mut boards.world, &Action::DrawingOpen);
-    boards.world.settle();
-    let all = ["New board", "[Roadmap]", "Plan", "Ideas", "Costs"];
+    boards.opens_the_list();
+    let all = ["[Roadmap]", "Plan", "Costs", "Ideas", "New board"];
     assert_eq!(boards.listed(), all);
     boards.types("cos");
-    boards.keys("up");
-    assert_eq!(boards.listed(), ["[New board “cos”]", "Costs"]);
-    boards.keys("escape");
-    assert_eq!(boards.listed(), all);
-    boards.keys("up");
-    assert_eq!(boards.listed()[0], "[New board]");
-
-    boards.types("cos");
-    assert_eq!(boards.listed(), ["New board “cos”", "[Costs]"]);
+    assert_eq!(boards.listed(), ["[Costs]", "New board"]);
     boards.keys("enter");
     assert_eq!(boards.shown().as_deref(), Some("Costs"));
 
-    press(&mut boards.world, &Action::DrawingOpen);
-    boards.world.settle();
-    let now = ["New board", "[Costs]", "Roadmap", "Plan", "Ideas"];
+    let used = boards.made()["costs"]["used"].clone();
+    assert!(used.is_string(), "the list orders the boards by it");
+    let last = boards.kept.lock().unwrap()["last"].clone();
+    assert_eq!(last["board"], "costs");
+    assert_eq!(last["opened"]["costs"], used, "phones order them by it");
+
+    boards.opens_the_list();
+    let now = ["[Costs]", "Roadmap", "Plan", "Ideas", "New board"];
     assert_eq!(boards.listed(), now);
     boards.keys("down");
     boards.keys("enter");
     assert_eq!(boards.shown().as_deref(), Some("Roadmap"));
-    assert_eq!(boards.made(), before);
 }
 
 #[test]
-fn the_picker_makes_a_board_of_a_name_that_no_board_has_from_an_empty_desktops_launcher() {
+fn the_list_makes_a_board_of_a_name_that_no_board_has_on_an_empty_desktop() {
     let mut boards = with(json!({}), None);
     assert!(boards.has("launcher.path.field"));
-    press(&mut boards.world, &Action::DrawingOpen);
-    boards.world.settle();
+    boards.opens_the_list();
     assert_eq!(boards.listed(), ["[New board]"]);
     boards.types("Launch: plan b");
-    assert_eq!(boards.listed(), ["[New board “Launch: plan b”]"]);
+    assert_eq!(boards.listed(), ["[New board]"]);
     boards.keys("enter");
     assert_eq!(boards.shown().as_deref(), Some("Launch: plan b"));
     let made = boards.made();
@@ -253,20 +283,6 @@ fn the_picker_makes_a_board_of_a_name_that_no_board_has_from_an_empty_desktops_l
 }
 
 #[test]
-fn keys_in_the_list_of_boards_never_reach_the_places_behind_it() {
-    let mut boards = with(several(), None);
-    press(&mut boards.world, &Action::DrawingOpen);
-    boards.world.settle();
-    boards.keys("tab");
-    boards.keys("right");
-    boards.types("cos");
-    assert_eq!(boards.listed(), ["New board “cos”", "[Costs]"]);
-    boards.keys("mod+enter");
-    assert_eq!(boards.shown().as_deref(), Some("Costs"));
-    assert!(boards.world.daemon.sent_of("spawn_session").is_empty());
-}
-
-#[test]
 fn picking_the_board_that_is_open_keeps_its_drawing_in_view() {
     let mut data = several();
     data["last"]["board"] = json!("plan");
@@ -274,8 +290,8 @@ fn picking_the_board_that_is_open_keeps_its_drawing_in_view() {
     assert_eq!(boards.shown().as_deref(), Some("Plan"));
     let before = boards.zoom();
     assert_ne!(before, "100%");
-    press(&mut boards.world, &Action::DrawingOpen);
-    boards.world.settle();
+    boards.opens_the_list();
+    boards.types("plan");
     boards.keys("enter");
     assert_eq!(boards.shown().as_deref(), Some("Plan"));
     assert_eq!(boards.zoom(), before);
@@ -294,8 +310,7 @@ fn opening_another_board_keeps_the_words_being_typed_on_the_one_that_was_open() 
     boards.world.advance(Duration::from_millis(50));
     boards.types("Gateway");
 
-    press(&mut boards.world, &Action::DrawingOpen);
-    boards.world.settle();
+    boards.opens_the_list();
     boards.types("costs");
     boards.keys("enter");
 
@@ -310,8 +325,7 @@ fn a_board_in_a_window_of_its_own_opens_the_board_that_was_picked() {
     let bounds = json!({"x": 10.0, "y": 20.0, "width": 900.0, "height": 700.0});
     let mut boards = with(several(), Some(tile(Some(bounds))));
     let window = boards.world.tile_windows()[0].key.clone();
-    press(&mut boards.world, &Action::DrawingOpen);
-    boards.world.settle();
+    boards.opens_the_list();
     boards.types("costs");
     boards.keys("enter");
     boards.world.advance(Duration::from_millis(100));
@@ -323,8 +337,8 @@ fn a_board_in_a_window_of_its_own_opens_the_board_that_was_picked() {
 
 #[test]
 fn while_the_board_is_off_nothing_offers_a_board() {
-    let on_f5 = r#"{"version":1,"overrides":{"drawing.open":{"key":"F5"}}}"#;
-    let settings = [("modules_enabled", "true"), ("keybindings_config", on_f5)];
+    let on_f5 = r#"{"draw/open":{"key":"F5"}}"#;
+    let settings = [("modules_enabled", "true"), ("module.keys", on_f5)];
     let initial = state(two_terminals(), &settings);
     let mut world = World::start_sized(Daemon::scripted().state(initial), SIZE);
     let kept = keep_data(&world, "draw");
@@ -333,14 +347,14 @@ fn while_the_board_is_off_nothing_offers_a_board() {
     world.settle();
     let mut boards = Boards { world, kept };
     boards.keys("f5");
-    assert!(boards.has("new-session.board.0"));
+    assert_eq!(boards.asked().as_deref(), Some("Open a board"));
     assert!(boards.world.daemon.sent_of("pty_input").is_empty());
     boards.keys("escape");
 
     (boards.world.daemon).emit(every_module_of("work", []));
     boards.world.settle();
     boards.keys("f5");
-    assert!(!boards.has("new-session"));
+    assert_eq!(boards.asked(), None);
     let typed = boards.world.daemon.sent_of("pty_input");
     assert_eq!(typed.len(), 1, "the terminal gets the key");
 
@@ -348,7 +362,7 @@ fn while_the_board_is_off_nothing_offers_a_board() {
     assert!(boards.has("new-session.kind.note"));
     assert!(!boards.has("new-session.kind.board"));
     boards.keys("alt+b");
-    assert!(boards.listed().iter().all(|row| !row.contains("board")));
+    assert_eq!(boards.asked(), None);
     boards.keys("escape");
 
     boards.runs(Action::UiCommandPalette);
@@ -356,4 +370,37 @@ fn while_the_board_is_off_nothing_offers_a_board() {
     let offered = boards.world.screen().to_string();
     assert!(!offered.contains("New board"), "{offered}");
     assert!(!offered.contains("Open a board"), "{offered}");
+}
+
+#[test]
+fn the_boards_default_key_can_be_unbound_and_given_back_and_yields_to_a_shortcut_of_the_person() {
+    let mut boards = with(several(), None);
+    let written = |boards: &Boards| {
+        let writes = boards.world.daemon.sent_of("set_setting");
+        let last = writes.iter().rfind(|write| write["key"] == "module.keys");
+        last.map(|write| write["value"].as_str().unwrap().to_owned())
+    };
+    boards.runs(Action::OpenShortcutEditor);
+    boards.clicks("shortcut-editor.unbind.module.draw/open");
+    assert_eq!(written(&boards).as_deref(), Some(r#"{"draw/open":null}"#));
+    boards.keys("escape");
+    boards.told("module.keys", r#"{"draw/open":null}"#);
+    boards.opens_the_list();
+    assert_eq!(boards.asked(), None);
+
+    boards.runs(Action::OpenShortcutEditor);
+    boards.clicks("shortcut-editor.reset.module.draw/open");
+    assert_eq!(written(&boards).as_deref(), Some(""));
+    boards.keys("escape");
+    boards.told("module.keys", "");
+    boards.opens_the_list();
+    assert_eq!(boards.asked().as_deref(), Some("Open a board"));
+    boards.keys("escape");
+
+    let taken = json!({"key": "b", "meta": true, "alt": attn_testkit::mac(), "shift": !attn_testkit::mac()});
+    let theirs = json!({"version": 1, "overrides": {"ui.showShortcuts": taken}}).to_string();
+    boards.told("keybindings_config", &theirs);
+    boards.opens_the_list();
+    assert_eq!(boards.asked(), None);
+    assert!(boards.has("shortcuts-dialog"));
 }

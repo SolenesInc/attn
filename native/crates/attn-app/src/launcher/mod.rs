@@ -1,5 +1,4 @@
 mod address;
-pub(crate) mod board;
 pub(crate) mod note;
 pub(crate) mod other;
 pub(crate) mod routed;

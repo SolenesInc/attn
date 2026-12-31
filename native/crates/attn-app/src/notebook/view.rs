@@ -1193,7 +1193,7 @@ pub(super) fn pane_part(
     t: &Tokens,
 ) -> Block {
     let (title, part_key) = match part {
-        Part::Boards => (crate::launcher::board::WORDS.title, "boards"),
+        Part::Boards => (super::boards::TITLE, "boards"),
         Part::Outline => ("On this page", "outline"),
         Part::Backlinks => ("Backlinks", "backlinks"),
     };

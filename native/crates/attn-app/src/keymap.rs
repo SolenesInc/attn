@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use rune::{Chord, KeyEvent, KeyPlatform, Tx};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::action::Action;
 use crate::shell::{Layer, Palette};
@@ -567,20 +567,31 @@ impl Keymap {
 
     /// This keymap with each command in `offered` on the key that `stored` gives it. The key a person
     /// gave a command wins over attn's defaults, except the ones attn requires, and not over a
-    /// shortcut the person set.
+    /// shortcut the person set. A command that `stored` leaves out has its default key while nothing else
+    /// has it.
     pub(crate) fn with_module_keys(
         mut self,
         stored: Option<&str>,
         offered: impl IntoIterator<Item = Action>,
     ) -> Keymap {
-        let Some(Ok(Value::Object(stored))) = stored.map(serde_json::from_str::<Value>) else {
-            return self;
+        let stored = match stored.map(serde_json::from_str::<Value>) {
+            Some(Ok(Value::Object(stored))) => stored,
+            _ => Map::new(),
         };
+        let mut unset = Vec::new();
         for action in offered {
-            let binding = (action.module_command())
-                .and_then(|name| stored.get(&name))
-                .and_then(|value| parse_binding(value, self.platform));
-            let Some(binding) = binding else {
+            let Some(name) = action.module_command() else {
+                continue;
+            };
+            let default = self.default_binding(&action);
+            let Some(value) = stored.get(&name) else {
+                unset.extend(default.map(|binding| (action, binding)));
+                continue;
+            };
+            if default.is_some() {
+                self.customized.insert(action.clone());
+            }
+            let Some(binding) = parse_binding(value, self.platform) else {
                 continue;
             };
             let holders = self.holders(&binding, &action);
@@ -590,6 +601,15 @@ impl Keymap {
             if holders.iter().all(gives_way) {
                 self.entries
                     .retain(|entry| !holders.contains(&entry.action));
+                self.entries.push(Entry {
+                    action,
+                    binding,
+                    kept: Kept::Not,
+                });
+            }
+        }
+        for (action, binding) in unset {
+            if self.holders(&binding, &action).is_empty() {
                 self.entries.push(Entry {
                     action,
                     binding,
@@ -927,11 +947,21 @@ pub fn page_key(action: &Action) -> Option<PageKey> {
 }
 
 pub(crate) fn default_chord(action: &Action, platform: KeyPlatform) -> Option<&'static str> {
+    if let Some(name) = action.module_command() {
+        let (_, mac, linux) = (MODULE_COMMANDS.iter()).find(|(command, ..)| *command == name)?;
+        return Some(match platform {
+            KeyPlatform::Mac => mac,
+            _ => linux,
+        });
+    }
     table(platform)
         .iter()
         .find(|(a, _)| a == action)
         .map(|&(_, spec)| spec)
 }
+
+/// The commands of built-in modules that have a key by default, with it on macOS and on Linux.
+const MODULE_COMMANDS: &[(&str, &str, &str)] = &[("draw/open", "mod+alt+b", "mod+shift+b")];
 
 fn table(platform: KeyPlatform) -> &'static [(Action, &'static str)] {
     if platform == KeyPlatform::Mac {
@@ -1186,7 +1216,6 @@ const MAC: &[(Action, &str)] = &[
     (Action::NotebookComment, "mod+alt+/"),
     (Action::NotebookChooseAgent, "mod+alt+t"),
     (Action::NoteOpen, "mod+alt+n"),
-    (Action::DrawingOpen, "mod+alt+b"),
     (Action::FileOpen, "mod+p"),
     (Action::BoardOpen, "mod+shift+t"),
     (Action::SessionsOpen, "mod+shift+l"),
@@ -1295,7 +1324,6 @@ const LINUX: &[(Action, &str)] = &[
     (Action::NotebookComment, "mod+alt+/"),
     (Action::NotebookChooseAgent, "mod+alt+shift+t"),
     (Action::NoteOpen, "mod+alt+shift+n"),
-    (Action::DrawingOpen, "mod+shift+b"),
     (Action::FileOpen, "mod+shift+p"),
     (Action::BoardOpen, "mod+alt+g"),
     (Action::SessionsOpen, "mod+alt+l"),

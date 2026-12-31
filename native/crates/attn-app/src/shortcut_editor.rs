@@ -421,7 +421,8 @@ fn write_module_keys(state: &mut State, changes: Vec<(Action, Option<Value>)>, t
             continue;
         };
         keys.remove(&name);
-        if let Some(value) = value.filter(|value| !value.is_null()) {
+        let has_default = keymap::default_chord(&action, platform).is_some();
+        if let Some(value) = value.filter(|value| has_default || !value.is_null()) {
             free_module_keys(&mut keys, &value, platform);
             keys.insert(name, value);
         }
@@ -642,7 +643,6 @@ pub(crate) fn view(state: &State, t: &Tokens, layers: &mut Vec<El>) {
             let rows: Vec<El> = Action::ALL
                 .iter()
                 .filter(|a| a.category() == category && matches(a))
-                .filter(|a| !crate::launcher::board::hides(&state.facts, a))
                 .map(|action| action_row(state, &keymap, action, t, k))
                 .collect();
             (!rows.is_empty()).then(|| {

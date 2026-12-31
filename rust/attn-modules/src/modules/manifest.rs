@@ -257,13 +257,16 @@ impl Manifest {
         self.programs.iter().find(|program| program.name == name)
     }
 
+    /// The commands that the app offers, in the order that `module.toml` declares them.
     pub fn commands_for_person(&self) -> Vec<&Command> {
         let offered = |command: &&Command| {
             !command.title.is_empty()
                 && command.by.is_some()
                 && (command.asked().is_some() || command.runs_without_args())
         };
-        self.commands.iter().filter(offered).collect()
+        let mut commands: Vec<&Command> = self.commands.iter().filter(offered).collect();
+        commands.sort_by_key(|command| command.line);
+        commands
     }
 
     pub fn command_named(&self, name: &str) -> Option<&Command> {

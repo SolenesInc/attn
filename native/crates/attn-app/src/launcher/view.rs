@@ -8,6 +8,7 @@ use attn_ui::{Tokens, icon};
 use rune::{El, KeyPlatform, Span, Tx, col, row};
 use rune_kit::{ScrollBar, Spinner};
 
+use super::note;
 use super::other::{self, Other, OtherRow};
 use super::routed::{self, PlaceRow};
 use super::{
@@ -69,10 +70,7 @@ fn frame(state: &State, launcher: &Launcher, t: &Tokens) -> El {
         (None, None, None) => places_list(state, launcher, t),
     };
     let footer = match &launcher.other {
-        Some(other) => {
-            let folder = (other.note().is_some()).then(|| Hint::keys("", "Tab", " folder"));
-            other_hints(launcher, folder, t)
-        }
+        Some(_) => other_hints(launcher, t),
         None => hints(state, launcher, terminal, listed_ref, t),
     };
     let only_unread = unread(launcher, listed_ref).is_some()
@@ -314,7 +312,7 @@ fn header(
     let w = which.key();
     let outposts = outposts(state);
     let title = match (terminal, which) {
-        _ if let Some(other) = &launcher.other => other.words().title.to_owned(),
+        _ if launcher.other.is_some() => note::WORDS.title.to_owned(),
         _ if let Some(chooser) = &launcher.choosing => format!(
             "{} on {}",
             chooser.purpose.title(),
@@ -328,7 +326,7 @@ fn header(
         ),
     };
     let (edit, placeholder) = match (&launcher.place, &launcher.places) {
-        _ if let Some(other) = &launcher.other => (&launcher.query, other.words().placeholder),
+        _ if launcher.other.is_some() => (&launcher.query, note::WORDS.placeholder),
         (Some(place), _) => (&place.branch, "name a new worktree, or pick below"),
         (None, Some(places)) if outposts.is_empty() => (&places.filter, "clone or branch"),
         (None, Some(places)) => (&places.filter, "machine, clone or branch"),
@@ -338,9 +336,7 @@ fn header(
     };
     let ghost = listed.and_then(|(rows, address)| ghost(state, launcher, rows, address));
     let chipped = match (&launcher.place, &launcher.places) {
-        _ if let Some(other) = &launcher.other => {
-            other.note().map(|note| format!("{}/", note.folder))
-        }
+        _ if let Some(other) = &launcher.other => Some(format!("{}/", other.note.folder)),
         (Some(place), _) => Some(paths::basename(&place.repo).to_owned()),
         (None, Some(places)) => Some(places.name.clone()),
         (None, None) => None,
@@ -360,10 +356,10 @@ fn header(
             .key(launcher.field_key())
             .plain()
             .width(None)
-            .label((launcher.other.as_ref()).map_or("Path", |other| other.words().field))
+            .label((launcher.other.as_ref()).map_or("Path", |_| note::WORDS.field))
             .placeholder(placeholder)
             .active_descendant(match &launcher.other {
-                Some(other) => Some(other_row_key(state, launcher, other)),
+                Some(other) => Some(other_row_key(launcher, other)),
                 None => launcher.active_row_key(state, listed.map(|(rows, _)| rows)),
             })
             .on_edit(move |state: &mut State| super::field_mut(state, which))
@@ -612,8 +608,8 @@ fn locations(
 fn other_list(state: &State, launcher: &Launcher, other: &Other, t: &Tokens) -> El {
     let which = launcher.which;
     let w = which.key();
-    let words = other.words();
-    let rows = other.rows(&state.facts, &launcher.query.text);
+    let words = &note::WORDS;
+    let rows = other.rows(&launcher.query.text);
     let highlighted = other.highlighted(&rows);
     let now_ms = state.wall_ms();
     let mut children = Vec::new();
@@ -660,18 +656,18 @@ fn other_list(state: &State, launcher: &Launcher, other: &Other, t: &Tokens) -> 
         .scroll_bar_styled(attn_ui::scroll_bar(t))
 }
 
-fn other_row_key(state: &State, launcher: &Launcher, other: &Other) -> String {
-    let rows = other.rows(&state.facts, &launcher.query.text);
-    let (w, key) = (launcher.which.key(), other.words().key);
+fn other_row_key(launcher: &Launcher, other: &Other) -> String {
+    let rows = other.rows(&launcher.query.text);
+    let (w, key) = (launcher.which.key(), note::WORDS.key);
     format!("{w}.{key}.{}", other.highlighted(&rows))
 }
 
-fn other_hints(launcher: &Launcher, more: Option<Hint>, t: &Tokens) -> El {
+fn other_hints(launcher: &Launcher, t: &Tokens) -> El {
     let mut hints = vec![
         Hint::keys("", "↑↓", " move"),
         Hint::keys("", "Enter", " open"),
+        Hint::keys("", "Tab", " folder"),
     ];
-    hints.extend(more);
     if launcher.which == Which::Dialog {
         hints.push(Hint::keys("", "Esc", " close").at_end());
     }

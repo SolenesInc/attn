@@ -6,7 +6,7 @@ use attn_protocol::{
 };
 use rune::Tx;
 
-use super::other::{self, Aim, Kept, Thing, Words, note_mut};
+use super::other::{self, Aim, Kept, Words, note_mut};
 use crate::State;
 use crate::notebook::finder::{self, LIMIT, Touch};
 use crate::picker::Which;
@@ -195,10 +195,7 @@ pub(crate) fn enter(state: &mut State, which: Which, aim: Aim, tx: &mut Tx) {
     let Some(launcher) = state.window.launching.launcher(which) else {
         return;
     };
-    if (launcher.other.as_ref())
-        .and_then(|other| other.note())
-        .is_some_and(|note| note.writing)
-    {
+    if (launcher.other.as_ref()).is_some_and(|other| other.note.writing) {
         return;
     }
     let (opening, query) = (launcher.opening, launcher.query.text.clone());
@@ -206,7 +203,7 @@ pub(crate) fn enter(state: &mut State, which: Which, aim: Aim, tx: &mut Tx) {
     let chosen = state.window.launching.note_folder.clone();
     let mut note = Note::remembered(chosen, finder::visited(state, root.as_deref()));
     note.find(&query);
-    other::show(state, which, Thing::Note(note), aim, tx);
+    other::show(state, which, note, aim, tx);
     state.ask(
         |request_id| FsIndexMessage {
             extensions: Some(EXTENSIONS.map(str::to_owned).to_vec()),
