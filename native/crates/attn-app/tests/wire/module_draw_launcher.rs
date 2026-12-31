@@ -208,6 +208,11 @@ fn the_picker_lists_boards_by_last_use_and_opens_the_one_that_is_typed() {
     boards.world.settle();
     let all = ["New board", "[Roadmap]", "Plan", "Ideas", "Costs"];
     assert_eq!(boards.listed(), all);
+    boards.types("cos");
+    boards.keys("up");
+    assert_eq!(boards.listed(), ["[New board “cos”]", "Costs"]);
+    boards.keys("escape");
+    assert_eq!(boards.listed(), all);
     boards.keys("up");
     assert_eq!(boards.listed()[0], "[New board]");
 

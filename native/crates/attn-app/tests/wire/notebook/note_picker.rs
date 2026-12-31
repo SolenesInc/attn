@@ -98,6 +98,14 @@ fn the_picker_lists_notes_by_last_use_and_opens_the_one_that_is_typed() {
     open(&mut world);
     let all = ["New note", "Open the Notebook", "[plan]", "costs"];
     assert_eq!(listed(&world), all);
+    types(&mut world, "zzz");
+    assert_eq!(listed(&world), ["[New note “zzz”]"]);
+    keys(&mut world, "escape");
+    assert_eq!(listed(&world), all);
+    types(&mut world, "cos");
+    assert_eq!(listed(&world), ["New note “cos”", "[costs]"]);
+    keys(&mut world, "escape");
+    assert_eq!(listed(&world), all);
     keys(&mut world, "up");
     keys(&mut world, "up");
     assert_eq!(listed(&world)[0], "[New note]");
@@ -232,6 +240,23 @@ fn an_enter_before_the_notes_arrive_waits_for_them() {
     world.settle();
     assert_eq!(opened(&world).as_deref(), Some("knowledge/costs.md"));
     assert!(written(&world).is_empty());
+
+    let mut world = picker(&disk, &[]);
+    world
+        .daemon
+        .answer_in_turn("fs_index", [attn_testkit::Answer::Hold]);
+    run(&mut world, "note.new");
+    types(&mut world, "Costs");
+    keys(&mut world, "enter");
+    keys(&mut world, "escape");
+    let request = world.daemon.sent_of("fs_index").pop().unwrap();
+    let answer = json!({"event": "fs_index_result", "success": true, "root": NOTEBOOK,
+        "files": ["knowledge/costs.md"], "truncated": false});
+    world.daemon.reply_to(&request, answer);
+    world.settle();
+    assert!(is_open(&world));
+    assert!(written(&world).is_empty() && opened(&world).is_none());
+    assert_eq!(listed(&world), ["[New note]", "Open the Notebook"]);
 }
 
 #[test]
@@ -282,8 +307,23 @@ fn an_empty_desktops_launcher_lists_notes_and_opens_one() {
         ..ProfileArrangementChangedMessage::new()
     });
     world.settle();
+    world
+        .daemon
+        .answer_in_turn("recent_files", [attn_testkit::Answer::Hold]);
     open(&mut world);
     assert!(!is_open(&world));
+    keys(&mut world, "enter");
+    keys(&mut world, "escape");
+    let request = world.daemon.sent_of("recent_files").pop().unwrap();
+    world
+        .daemon
+        .reply_to(&request, recents(&["writing-inbox/plan.md"])(&request));
+    world.settle();
+    assert!(written(&world).is_empty() && opened(&world).is_none());
+    assert_eq!(listed(&world)[2], "[plan]");
+    types(&mut world, "zzz");
+    assert_eq!(listed(&world), ["[New note “zzz”]"]);
+    keys(&mut world, "escape");
     assert_eq!(listed(&world)[2], "[plan]");
     keys(&mut world, "enter");
     assert_eq!(opened(&world).as_deref(), Some("writing-inbox/plan.md"));

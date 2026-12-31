@@ -1738,9 +1738,13 @@ fn step_back(state: &mut State, which: Which, tx: &mut Tx) {
         reveal(state, which, tx);
     } else if !launcher.query.text.is_empty() {
         launcher.query = replaced(&launcher.query, String::new());
-        select_first(state, which, tx);
+        if !other::edited(state, which) {
+            select_first(state, which, tx);
+        }
     } else if which == Which::Dialog {
         close(state, tx);
+    } else if let Some(other) = &mut launcher.other {
+        other.cancel_enter();
     }
 }
 

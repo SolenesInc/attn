@@ -106,6 +106,10 @@ impl Other {
             .min(rows.len() - 1)
     }
 
+    pub(crate) fn cancel_enter(&mut self) {
+        self.enter_waits = false;
+    }
+
     fn is_waiting(&self, query: &str) -> bool {
         match &self.thing {
             Thing::Note(note) => {
