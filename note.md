@@ -1,0 +1,10 @@
+Skip standalone `say` entries (`entry.is_sent_alone()`) in `newest_end` (`rust/attn-chats/src/chat/resume.rs`).
+
+## Root cause
+Commit `9879462e02` added `entry.is_sent_alone()` checks to `since_end`, `idle.rs`, `tail.rs`, and `dropped.rs`, but missed `newest_end` in `rust/attn-chats/src/chat/resume.rs`. When a bot called `say` with no run open after a failed run (`waiting_input`, `reported.failed = true`), `Chat::send` committed `sent-alone/<key>` + `sent-alone/<key>/end` (`outcome = answered`, `failure = None`). That commit woke the chat's `Conn` task, which called `Chat::report_read_at` -> `failure_it_stands_on` -> `newest_end`. Because `newest_end` returned the standalone end, `failure_it_stands_on` returned `None`, causing `report_read_at` to treat the chat as recovered and emit `Turn::Ended` (`source=link claim=idle`). When `Conn` beat `show_message_sent_alone`'s `surface`, the session stayed `idle` and `TestWhatABotSendsAfterASilentOrFailedRunRingsThePhone` hung at `bot_say_wire_test.go:321`. The same bug also broke `Chat::resume` (`continue`) and `Chat::dismiss_failure` after a standalone `say`.
+
+## Verification
+- Reproduced unmodified on `4d6c9f367e` with 4 concurrent `taskset -c 0,1 env GOMAXPROCS=2 ./scripts/test-go.sh --packages -count=10 -run '^TestWhatABotSendsAfterASilentOrFailedRunRingsThePhone$' ./internal/daemon` workers (1/4 failed identically at `bot_say_wire_test.go:321`, `this peer was shown: idle, idle`).
+- New deterministic regression test `standalone_say_after_failed_run_keeps_failure_and_allows_continue` (`rust/attn-chats/tests/plays.rs`): failed before the fix (`left: Some(4), right: Some(7)` — `Turn::Ended` clearing `Turn::Failed`), passed after (`0.74s`).
+- Re-ran the exact CPU-contended reproduction after the fix: 4x15 (60/60) passes of `TestWhatABotSendsAfterASilentOrFailedRunRingsThePhone`.
+- Pre-landing review: `make lint-harness` (`harnesslint ok`), independent adversarial reader (`Correctness`, `verify-harness`, `verify-tests`): no findings.
