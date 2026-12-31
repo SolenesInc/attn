@@ -105,7 +105,7 @@ const nodePieces = (
   nodes: ReadonlyArray<PhrasingContent>,
   inside: ReadonlyArray<Wrapper>,
 ): ReadonlyArray<Omit<Piece, 'isGlued'>> => {
-  const styled = inside.map(({ children: _, ...wrapper }) => withoutPlaces(wrapper)).join()
+  const styled = inside.map((wrapper) => withoutPlaces({ ...wrapper, children: undefined })).join()
   return nodes.flatMap((node): ReadonlyArray<Omit<Piece, 'isGlued'>> => {
     if ('children' in node) return nodePieces(node.children, [...inside, node as Wrapper])
     if (node.type !== 'text') return [{ inside, leaf: node, key: styled + withoutPlaces(node) }]

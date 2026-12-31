@@ -6,7 +6,6 @@ groups:
     map:
       rows:
         - {need: "Present a change for review, or answer about it", tools: [review_start, review_check, review_answer], references: [review]}
-        - {need: "Answer the user's marks on a plan", tools: [review_reply]}
     doc: |
       Present a change for review as a review document: markdown with `attn: review` in its frontmatter that `attn open` shows in a tile. Keep the document out of the repository's tracked tree: in your seed's folder when you tend a seed, else in your harness's scratch folder if it gives you one, or in a new folder outside the repository, such as one `mktemp -d` makes. `attn skill --reference review` has the document's grammar, the frames and the diagrams.
     reference:
@@ -166,7 +165,7 @@ groups:
         commands: [review answer]
       - title: Answer marks on a plan
         text: |
-          On a phone, the user marks paragraphs of a plan, in a seed's body or a Markdown note, and sends every mark as one message. Revise the plan in place, then answer each mark. The phone strikes the words you took out, shows the new ones in green, and puts your answer under the paragraph.
+          The user can mark paragraphs of a plan on their phone, in a seed's body or a Markdown note, and send every mark as one message. That message says how to answer. The phone compares the plan with the text the user marked and shows what changed.
         commands: [review reply]
       - title: Act on the verdict
         text: |

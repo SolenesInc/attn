@@ -160,7 +160,7 @@ The user is still reading, so leave the files alone. When the question shows tha
 
 ## Answer marks on a plan
 
-On a phone, the user marks paragraphs of a plan, in a seed's body or a Markdown note, and sends every mark as one message. Revise the plan in place, then answer each mark. The phone strikes the words you took out, shows the new ones in green, and puts your answer under the paragraph.
+The user can mark paragraphs of a plan on their phone, in a seed's body or a Markdown note, and send every mark as one message. That message says how to answer. The phone compares the plan with the text the user marked and shows what changed.
 
 - `attn review reply <mark-id> -m <answer> [--needs-user] [--json]`: answer a mark the user sent on a plan
 
