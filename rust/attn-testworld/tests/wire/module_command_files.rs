@@ -184,7 +184,10 @@ fn cached_files(world: &World) -> Vec<PathBuf> {
 fn examples_dir() -> PathBuf {
     for start in [
         std::env::current_dir().ok(),
-        Some(PathBuf::from(env!("CARGO_MANIFEST_DIR"))),
+        Some(PathBuf::from(
+            std::env::var_os("CARGO_MANIFEST_DIR")
+                .unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into()),
+        )),
     ]
     .into_iter()
     .flatten()

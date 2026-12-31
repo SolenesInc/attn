@@ -61,10 +61,12 @@ fn move_paths(database: &Path, from: &str, to: &str) {
 /// still names their folders of then.
 fn machine(release: &str, name: &str) -> World {
     let world = World::not_started();
+    let manifest =
+        std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into());
     let archive = format!("testdata/synced-by-{release}.tar.gz");
     let unpacked = Command::new("tar")
         .arg("-xzf")
-        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join(archive))
+        .arg(Path::new(&manifest).join(archive))
         .arg("-C")
         .arg(world.data())
         .args(["--strip-components", "1", name])
