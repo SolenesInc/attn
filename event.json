@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: reloaded shell shown with its last run's exit",
+  "at": "2026-12-31T06:59:07.637Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52913971196",
+  "repairs": "4d6c9f367e"
+}
