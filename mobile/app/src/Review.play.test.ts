@@ -260,8 +260,11 @@ describe('the review of a plan', () => {
         yield* w.press(role('button', 'Send 1 mark'))
         const [sent] = sentReviews(w)
         assert.strictEqual(sent?.['text'], after)
-        const [{ quote }] = sent?.['marks'] as [{ quote: string }]
-        assert.strictEqual(quote, 'Print the sheet every Monday.')
+        const marks = (sent?.['marks'] ?? []) as ReadonlyArray<{ readonly quote: string }>
+        assert.deepStrictEqual(
+          marks.map(({ quote }) => quote),
+          ['Print the sheet every Monday.'],
+        )
       }),
     ),
   )
