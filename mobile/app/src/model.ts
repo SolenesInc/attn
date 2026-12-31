@@ -553,6 +553,8 @@ const ownerCases = {
     pairings: Schema.Array(Pairing),
     drafts: Schema.Array(DraftCopy),
     comments: Schema.Array(KeptComment),
+    /** The pairings whose Board this phone can show without a connection. */
+    boards: Schema.Array(Schema.String),
   },
   FailedLoadPairings: { message: Schema.String },
   SucceededSavePairings: {},

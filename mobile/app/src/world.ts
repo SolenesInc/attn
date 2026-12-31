@@ -46,7 +46,13 @@ import type {
 } from 'attn-phone-core/link'
 import type { FileLink } from 'attn-phone-core/files'
 import type { HomeGatewayModuleChanged } from 'attn-phone-core/homeGateway/generated'
-import { cardSurface, moduleCards, type CardShown, type ModuleData } from 'attn-phone-core/moduleCards'
+import {
+  cardSurface,
+  moduleCards,
+  type CardShown,
+  type Following,
+  type ModuleData,
+} from 'attn-phone-core/moduleCards'
 import type { Box } from 'attn-phone-core/surface/places'
 import type { ImageSource } from 'attn-phone-core/images'
 import type { Pairing } from 'attn-phone-core/pairing'
@@ -60,7 +66,8 @@ import type { DiscardOutcome, KeptComment } from './model'
 import { OnScreen } from './onScreen'
 import { AppRoute } from './routes'
 import { islandName } from './terminal/Island'
-import { keptOnPhone, type Notice } from './keptOnPhone'
+import { keepsModule, keptOnPhone, type Notice } from './keptOnPhone'
+import { isRemembered, rememberedModules } from './rememberedModules'
 import { tileCards, type CardAnswer } from './tileCards'
 import { deliverWebViewMessage } from './webViewMessages'
 import type { PickMode, PickedFile } from './native'
@@ -571,6 +578,8 @@ type Options = {
   readonly cachedLogos?: Readonly<Record<string, string>>
   /** What an earlier run of the app kept of modules' screens, by its path. */
   readonly kept?: ReadonlyArray<readonly [string, string]>
+  /** The files that an earlier run of the app saved, by their path. */
+  readonly saved?: ReadonlyArray<readonly [string, Uint8Array]>
   readonly storageFails?: boolean
 }
 
@@ -619,13 +628,49 @@ const makeWorld = (options: Options) =>
       })
     const surfaceChanges = new Map<string, Set<(change: SurfaceChange) => void>>()
     const boxes = new Map<string, Box>()
-    const cardHubs = new Map<string, ReturnType<typeof moduleCards>>()
+    type CardHub = ReturnType<typeof moduleCards>
+    const cardHubs = new Map<string, CardHub>()
+    const savedFiles = new Map(options.saved)
+    const files = {
+      held: (path: string) => savedFiles.get(path)?.length ?? -1,
+      append: (path: string, bytes: Uint8Array) =>
+        void savedFiles.set(path, new Uint8Array([...(savedFiles.get(path) ?? []), ...bytes])),
+      rename: (path: string, to: string) => {
+        savedFiles.set(to, savedFiles.get(path)!)
+        savedFiles.delete(path)
+      },
+      remove: (path: string) => void savedFiles.delete(path),
+      openedAt: () => {},
+      read: async (path: string) => savedFiles.get(path)!,
+    }
     const cardsOf = (pairingId: string) => {
       const hub =
         cardHubs.get(pairingId) ??
-        moduleCards((command) => void sent.push({ pairingId, command: command as HomeCommand }))
+        moduleCards(
+          (command) => void sent.push({ pairingId, command: command as HomeCommand }),
+          rememberedModules(() => files, pairingId, keepsModule),
+        )
       cardHubs.set(pairingId, hub)
       return hub
+    }
+    const hubUsers = new Set<{
+      readonly pairingId: string
+      readonly on: (hub: CardHub) => () => void
+      stop: () => void
+    }>()
+    /** Uses the cards of a home's link, and those of the next link once that one ends. */
+    const usingCards = (pairingId: string, on: (hub: CardHub) => () => void) => {
+      const user = { pairingId, on, stop: on(cardsOf(pairingId)) }
+      hubUsers.add(user)
+      return () => {
+        hubUsers.delete(user)
+        user.stop()
+      }
+    }
+    const endCards = (pairingId: string) => {
+      cardHubs.get(pairingId)?.clear()
+      cardHubs.delete(pairingId)
+      for (const user of hubUsers) if (user.pairingId === pairingId) user.stop = user.on(cardsOf(pairingId))
     }
     const fed: Array<{ readonly instance: string; readonly fed: Record<string, unknown> }> = []
     const cardAnswers: Array<CardAnswer> = []
@@ -647,7 +692,22 @@ const makeWorld = (options: Options) =>
           })),
         )
       },
-      follow: (pairingId, module, changed) => cardsOf(pairingId).follow(module, changed),
+      follow: (pairingId, module, changed) => {
+        let following: Following | null = null
+        let wanted: ReadonlyArray<ReadonlyArray<string>> = []
+        const close = usingCards(pairingId, (hub) => {
+          following = hub.follow(module, changed)
+          following.want(wanted)
+          return following.close
+        })
+        return {
+          want: (wants) => {
+            wanted = wants
+            following?.want(wants)
+          },
+          close,
+        }
+      },
       show: (pairingId, fed) => cards.show(pairingId, fed),
       tell: (notice) => new Promise((read) => void notices.push({ ...notice, read })),
     })
@@ -709,6 +769,7 @@ const makeWorld = (options: Options) =>
                 onPhone.start(stored)
                 return stored
               }),
+      remembers: (pairingId, module) => Effect.sync(() => isRemembered(files, pairingId, module)),
       savePairings: (pairings) =>
         Effect.suspend(() => {
           saves.push(pairings)
@@ -723,7 +784,12 @@ const makeWorld = (options: Options) =>
           Effect.map(linkOf(target.id), (link) => {
             linkLog.push(`open ${target.id}`)
             return Stream.fromQueue(link).pipe(
-              Stream.ensuring(Effect.sync(() => linkLog.push(`close ${target.id}`))),
+              Stream.ensuring(
+                Effect.sync(() => {
+                  linkLog.push(`close ${target.id}`)
+                  endCards(target.id)
+                }),
+              ),
             )
           }),
         ),
@@ -809,7 +875,9 @@ const makeWorld = (options: Options) =>
           return Stream.callback<CardShown>((queue) =>
             Effect.acquireRelease(
               Effect.sync(() =>
-                drawing.on(cardsOf(pairingId), (view) => void Queue.offerUnsafe(queue, view)),
+                usingCards(pairingId, (hub) =>
+                  drawing.on(hub, (view) => void Queue.offerUnsafe(queue, view)),
+                ),
               ),
               (stop) => Effect.sync(stop),
             ).pipe(Effect.andThen(Effect.never)),
@@ -818,11 +886,13 @@ const makeWorld = (options: Options) =>
       feedCard: (instance) => Effect.sync(() => cards.feed(instance)),
       wantCardData: (instance, wants) => Effect.sync(() => cards.want(instance, wants)),
       actOnCard: (instance, action) => Effect.sync(() => cards.act(instance, action)),
-      readModuleData: (pairingId, module, names) =>
+      readModuleData: (pairingId, module, names, from) =>
         Stream.callback<ModuleData | null>((queue) =>
           Effect.acquireRelease(
             Effect.sync(() =>
-              cardsOf(pairingId).readData(module, names, (data) => void Queue.offerUnsafe(queue, data)),
+              usingCards(pairingId, (hub) =>
+                hub.readData(module, names, from, (data) => void Queue.offerUnsafe(queue, data)),
+              ),
             ),
             (stop) => Effect.sync(stop),
           ).pipe(Effect.andThen(Effect.never)),
@@ -1341,6 +1411,7 @@ const makeWorld = (options: Options) =>
       cardActions: () => cardActions,
       /** What the phone keeps of modules' screens until the home has it. */
       disk: () => [...disk],
+      saved: () => [...savedFiles],
       /** What the phone told the person outside the screens. */
       notices: () => notices,
       /** A hidden screen saves something. */

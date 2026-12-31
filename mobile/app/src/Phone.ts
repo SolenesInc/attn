@@ -45,9 +45,16 @@ import { phoneKeysFromSecrets, randomPhoneKeySecrets, type PhoneKeys } from 'att
 import { Clock, Context, Data, Effect, Layer, Queue, Schema, Stream } from 'effect'
 import * as TurboModuleRegistry from 'react-native/Libraries/TurboModule/TurboModuleRegistry'
 import type { RecentUse } from 'attn-phone-core/share'
-import type { CardOf, CardShown, Following as ModuleFollowing, ModuleData } from 'attn-phone-core/moduleCards'
+import type {
+  CardOf,
+  CardShown,
+  DataFrom,
+  Following as ModuleFollowing,
+  ModuleData,
+} from 'attn-phone-core/moduleCards'
 import type { WriteOutcome } from 'attn-phone-core/keptWrites'
-import { holdsKept, keptOnPhone, type Notice } from './keptOnPhone'
+import { holdsKept, keepsModule, keptOnPhone, type Notice } from './keptOnPhone'
+import { isRemembered, rememberedModules } from './rememberedModules'
 import { KeptComment, type DiscardOutcome } from './model'
 import * as native from './native'
 import { tileCards, type CardAction, type CardAnswer } from './tileCards'
@@ -407,6 +414,8 @@ export class Phone extends Context.Service<
   Phone,
   {
     readonly loadPairings: Effect.Effect<ReadonlyArray<Pairing>, PhoneError>
+    /** Whether the phone can show a module of a home without a connection. */
+    readonly remembers: (pairingId: string, module: string) => Effect.Effect<boolean>
     readonly savePairings: (pairings: ReadonlyArray<Pairing>) => Effect.Effect<void, PhoneError>
     readonly scan: Effect.Effect<string | null, PhoneError>
     readonly pair: (code: string) => Effect.Effect<Pairing, PhoneError>
@@ -503,6 +512,7 @@ export class Phone extends Context.Service<
       pairingId: string,
       module: string,
       names: ReadonlyArray<string>,
+      from: DataFrom,
     ) => Stream.Stream<ModuleData | null>
     readonly answerCard: (instance: string, answer: CardAnswer) => Effect.Effect<void>
     /** Asks the person in the phone's own dialog, and answers whether they agreed. */
@@ -779,6 +789,7 @@ export class Phone extends Context.Service<
           return pairings
         }),
         savePairings,
+        remembers: (pairingId, module) => Effect.sync(() => isRemembered(native.files(), pairingId, module)),
         scan: Effect.tryPromise({
           try: async () => (await native.scanner().scan()) ?? null,
           catch: phoneError,
@@ -815,12 +826,18 @@ export class Phone extends Context.Service<
             Effect.acquireRelease(
               Effect.tryPromise(phoneKeys).pipe(
                 Effect.map((keys) => {
-                  const link = runLink(noise, target, keys, (event) => {
-                    if (event._tag === 'Welcomed' && event.pushKey !== undefined) {
-                      void keepPushKey(target.id, event.pushKey)
-                    }
-                    Queue.offerUnsafe(queue, event)
-                  })
+                  const link = runLink(
+                    noise,
+                    target,
+                    keys,
+                    (event) => {
+                      if (event._tag === 'Welcomed' && event.pushKey !== undefined) {
+                        void keepPushKey(target.id, event.pushKey)
+                      }
+                      Queue.offerUnsafe(queue, event)
+                    },
+                    rememberedModules(native.files, target.id, keepsModule),
+                  )
                   links.set(target.id, link)
                   for (const attachment of attachmentsOf(target.id)) attachOn(link, attachment)
                   for (const watch of watchesOf(target.id)) watchOn(link, watch)
@@ -1086,9 +1103,9 @@ export class Phone extends Context.Service<
         feedCard: (instance) => Effect.sync(() => cards.feed(instance)),
         wantCardData: (instance, wants) => Effect.sync(() => cards.want(instance, wants)),
         actOnCard: (instance, action) => Effect.sync(() => cards.act(instance, action)),
-        readModuleData: (pairingId, module, names) =>
+        readModuleData: (pairingId, module, names, from) =>
           watching<ModuleData | null>(pairingId, (link, changed) =>
-            link.readModuleData(module, names, changed),
+            link.readModuleData(module, names, from, changed),
           ),
         answerCard: (instance, answer) => Effect.sync(() => cards.answer(instance, answer)),
         keepWrite: (instance, path, value) => Effect.sync(() => cards.keep(instance, path, value)),

@@ -44,6 +44,7 @@ import {
   type PlaceFiles,
   type Summary,
 } from 'attn-phone-core/chat/look'
+import { boardModule } from 'attn-phone-core/boards'
 import { fromBase64, toBase64 } from 'attn-phone-core/bytes'
 import { fromHomeGatewaySeed, type GardenSeed } from 'attn-phone-core/garden/seed'
 import { stillOf } from 'attn-phone-core/gif'
@@ -194,6 +195,10 @@ export class LoadPairings extends Command.Service<LoadPairings>()('attn/LoadPair
               pairings: Effect.succeed(pairings),
               drafts: phone.keptDrafts(pairings),
               comments: phone.keptComments(pairings),
+              boards: Effect.filter(
+                pairings.map(({ id }) => id),
+                (id) => phone.remembers(id, boardModule),
+              ),
             }),
           ),
           Effect.match({
@@ -2045,8 +2050,13 @@ export const Owner = Native.component({
 }).make({
   init: ($) => $.set(initialModel).run(LoadPairings.make(), detectPlatform),
   update: {
-    SucceededLoadPairings: ($, { pairings, drafts, comments }) =>
-      $.evolve({ loaded: true, homes: pairings.map(newHome), chatDrafts: restoredDrafts(drafts), comments }),
+    SucceededLoadPairings: ($, { pairings, drafts, comments, boards }) =>
+      $.evolve({
+        loaded: true,
+        homes: pairings.map((pairing) => ({ ...newHome(pairing), board: boards.includes(pairing.id) })),
+        chatDrafts: restoredDrafts(drafts),
+        comments,
+      }),
     FailedLoadPairings: ($, { message }) =>
       $.evolve({ loaded: true, unreadablePairings: `attn could not read this phone’s pairings: ${message}` }),
     SucceededSavePairings: ($) => $.model,

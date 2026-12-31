@@ -415,12 +415,18 @@ screen, such as an iPhone held upright, has no **Fill** button.
   again, and your hand leaves no marks.
 - To ask an agent about the page, pick the agent at the bottom, write a message and
   tap **Send**. The agent gets your words with a picture of what is on the screen.
-- A page you have not opened before shows **Loading the page…** until the
-  computer has sent it.
+- A page you have not opened on this phone before shows **Loading the page…**
+  until the computer has sent it.
 
 The phone keeps what you draw and write until the computer has it. You can go back
 or close the app at once, also without a connection. The phone sends the rest
 when the app is open and the computer is reachable again.
+
+Boards also open without a connection, even after the app was closed. A page shows
+what was on it when this phone last had it from the computer, with what you drew
+since. The phone keeps the pages that you opened on it in the last seven days, and
+may drop them sooner when it runs out of space. **New** needs the connection, and
+so does renaming or deleting a board or page.
 
 If someone changed the same item on the computer meanwhile, their version stays.
 If the board or page was deleted, what you drew there is not saved. The phone

@@ -46,6 +46,9 @@ export const holdsKept = (stored: string) =>
 
 const keepsOf = (module: string) => (module === boardModule ? boardKeeps : null)
 
+/** Whether this phone keeps what the person changes of a module, so that its screens also work without a connection. */
+export const keepsModule = (module: string) => keepsOf(module) !== null
+
 const counted = (count: number) => (count === 1 ? 'One thing' : `${count} things`)
 
 const noticesOf = (lost: ReadonlyArray<KeptWrite>): ReadonlyArray<Notice> => {

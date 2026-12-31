@@ -119,7 +119,7 @@ const absence = (home: Home, shows: boolean) =>
     home,
     homeNotebookApi,
     'show its Notebook on a phone',
-    shows ? 'This list is from before.' : 'The Notebook opens when it is back.',
+    shows ? 'This list is from before.' : 'Its notes open when it is back.',
   )
 
 type Item =
@@ -235,7 +235,9 @@ const boardItems = (
 
 const boardsOf = (pairingId: string) =>
   Subscription.make('boards', [pairingId], () =>
-    Stream.unwrap(Effect.map(Phone, (phone) => phone.readModuleData(pairingId, boardModule, boardData))).pipe(
+    Stream.unwrap(
+      Effect.map(Phone, (phone) => phone.readModuleData(pairingId, boardModule, boardData, 'memory')),
+    ).pipe(
       Stream.map((data) =>
         AppMessage.ChangedBoards({ pairingId, boards: data === null ? null : boardsIn(data) }),
       ),

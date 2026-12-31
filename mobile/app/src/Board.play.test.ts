@@ -1,5 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { homeModuleMessagesApi } from 'attn-phone-core/link'
+import { Locator } from '@effect/ui/testing'
 import { Effect } from 'effect'
 import { TestClock } from 'effect/testing'
 import { personal, phone, role, testId, type World } from './world'
@@ -165,4 +166,140 @@ describe('the Board on a phone', () => {
       }),
     ),
   )
+
+  describe('without a connection', () => {
+    const other = { path: ['draw', 'boards', 'sums'], value: { name: 'Sums' } }
+    const withheld = (page: string) => ({ path: ['draw', 'items', page], withheld: true })
+    const drawn = { path: ['draw', ...item], value: stroke }
+    const wants = (w: World, page: string) => asks(w, { id: `w-${page}`, wants: [['items', page]] })
+    /** Opens a board of two while the home is there, reads its page, and draws nothing. */
+    const reads = (w: World) =>
+      Effect.gen(function* () {
+        yield* w.home(personal).welcome(homeModuleMessagesApi)
+        yield* w.home(personal).sessions([], [], [], true)
+        yield* w.press(role('tab', 'Notebook'))
+        yield* sends(w, plan, other, withheld('plan'), withheld('sums'))
+        yield* w.press(Locator.text('Plan'))
+        yield* w.home(personal).moduleChanged({ module: 'attn', reset: true })
+        yield* w.fire(screen, 'ready', {})
+        yield* wants(w, 'plan')
+        yield* w.home(personal).moduleChanged({
+          module: 'draw',
+          changes: [{ path: ['draw', 'items', 'plan'] }, drawn],
+        })
+      })
+    const leavesApp = (w: World) =>
+      Effect.gen(function* () {
+        w.device.setAppState('inactive')
+        yield* w.settle
+        w.device.setAppState('active')
+        yield* w.settle
+        yield* w.home(personal).offline()
+        yield* TestClock.adjust('10 millis')
+      })
+    /** Opens a board from the list, and answers what its screen was given. */
+    const opens = (w: World, name: string, page: string) =>
+      Effect.gen(function* () {
+        const before = w.fed().length
+        yield* w.press(Locator.text(name))
+        yield* w.fire(screen, 'ready', {})
+        yield* wants(w, page)
+        yield* TestClock.adjust('10 millis')
+        const fed = w.fed().slice(before)
+        return fed.flatMap(({ changes }) => changes as ReadonlyArray<object>)
+      })
+
+    it.effect('opens again after the person left the app', () =>
+      phone({ pairings: [personal] }, (w) =>
+        Effect.gen(function* () {
+          yield* reads(w)
+          yield* leavesApp(w)
+          yield* w.press(role('button', '‹ Back'))
+          assert.deepInclude(yield* opens(w, 'Plan', 'plan'), drawn)
+        }),
+      ),
+    )
+
+    it.effect('opens after the app closed, takes strokes, and checks them against the computer first', () =>
+      Effect.gen(function* () {
+        const saved: Array<readonly [string, Uint8Array]> = []
+        yield* phone({ pairings: [personal] }, (w) =>
+          Effect.gen(function* () {
+            yield* reads(w)
+            yield* w.press(role('button', '‹ Back'))
+            yield* w.home(personal).moduleChanged({
+              module: 'draw',
+              changes: [{ path: ['draw', ...item] }, withheld('plan')],
+            })
+            w.device.setAppState('background')
+            yield* w.settle
+            saved.push(...w.saved())
+          }),
+        )
+        yield* phone({ pairings: [personal], saved }, (w) =>
+          Effect.gen(function* () {
+            yield* w.home(personal).offline()
+            yield* w.press(role('tab', 'Notebook'))
+            yield* TestClock.adjust('10 millis')
+            assert.deepStrictEqual(yield* w.texts(testId('notebook-board')), ['Plannow', 'Sums'])
+            assert.deepInclude(yield* opens(w, 'Plan', 'plan'), drawn)
+            const next = { ...stroke, x: 9 }
+            yield* asks(w, { id: 'p-1', path: item, value: next })
+            assert.deepInclude(w.cardAnswers(), { id: 'p-1', outcome: 'ok' })
+            assert.deepStrictEqual(writes(w), [])
+            const theirs = { path: ['draw', ...item], value: { ...stroke, color: 'red' } }
+            yield* connects(w, plan, other, theirs)
+            assert.deepStrictEqual(writes(w), [], 'the computer changed it meanwhile')
+            assert.strictEqual(w.notices()[0]?.title, 'Changed meanwhile')
+          }),
+        )
+      }),
+    )
+
+    it.effect('removes no page without a connection, since the computer may have more on it', () =>
+      phone({ pairings: [personal] }, (w) =>
+        Effect.gen(function* () {
+          yield* reads(w)
+          yield* w.home(personal).offline()
+          yield* asks(w, { id: 'r-1', path: ['pages', 'plan', 'plan/2'] })
+          assert.deepStrictEqual(w.disk(), [])
+          assert.deepStrictEqual(w.cardAnswers(), [])
+        }),
+      ),
+    )
+
+    it.effect('gives a board that was never opened here no page', () =>
+      phone({ pairings: [personal] }, (w) =>
+        Effect.gen(function* () {
+          yield* reads(w)
+          yield* leavesApp(w)
+          yield* w.press(role('button', '‹ Back'))
+          const given = yield* opens(w, 'Sums', 'sums')
+          assert.deepInclude(given, withheld('sums'))
+        }),
+      ),
+    )
+
+    it.effect('forgets a board that the computer deleted', () =>
+      phone({ pairings: [personal] }, (w) =>
+        Effect.gen(function* () {
+          yield* reads(w)
+          yield* w.press(role('button', '‹ Back'))
+          yield* w
+            .home(personal)
+            .moduleChanged({ module: 'draw', changes: [{ path: ['draw', ...item] }, withheld('plan')] })
+          const pages = () =>
+            w.saved().filter(([, bytes]) => new TextDecoder().decode(bytes).includes('points'))
+          assert.strictEqual(pages().length, 1)
+          yield* w.home(personal).moduleChanged({
+            module: 'draw',
+            changes: [{ path: ['draw', 'boards', 'plan'] }, { path: ['draw', 'items', 'plan'] }],
+          })
+          assert.strictEqual(pages().length, 0)
+          yield* leavesApp(w)
+          assert.deepStrictEqual(yield* w.texts(testId('notebook-board')), ['Sums'])
+        }),
+      ),
+    )
+  })
 })

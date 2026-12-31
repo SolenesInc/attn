@@ -63,6 +63,19 @@ export const shownBySurface = (id: string): HomeGatewayFileShownBy => {
 
 type Source = NonNullable<HomeGatewayModuleChanged['source']>
 
+type Path = ReadonlyArray<string>
+
+/** What a phone remembers of a module as its home sent it last. Data that the home withholds is a part of its own. */
+export type Remembered = { readonly source?: Source | null; readonly changes: ReadonlyArray<DataChange> }
+
+/** Where a phone remembers modules between connections, so that their screens open without one. */
+export type ModuleMemory = {
+  readonly takes: (module: string) => boolean
+  /** Reads one part, by the data's name and a key, or with null all but the parts. */
+  readonly read: (module: string, part: Path | null) => Promise<Remembered | null>
+  readonly keep: (module: string, part: Path | null, remembered: Remembered | null) => void
+}
+
 type Held = { source: Source | null; readonly data: Map<string, DataChange> }
 
 type Card = {
@@ -86,10 +99,14 @@ type SurfaceWatcher = {
   readonly changed: (nodes: SurfaceNodes | null) => void
 }
 
+/** `now` waits for what the home has now. `memory` starts with what the phone remembers or held before. */
+export type DataFrom = 'now' | 'memory'
+
 /** Reads some of a module's data without drawing a screen of the module. */
 type DataReader = {
   readonly module: string
   readonly names: ReadonlyArray<string>
+  readonly from: DataFrom
   readonly changed: (data: ModuleData | null) => void
 }
 
@@ -140,7 +157,7 @@ export const valueIn = (
  * The module cards that a phone shows of one home. It tells the home which modules they are of, and holds what the home
  * sends of those: a module's scripts, its data and attn's data.
  */
-export const moduleCards = (send: (command: object) => void) => {
+export const moduleCards = (send: (command: object) => void, memory?: ModuleMemory) => {
   const held = new Map<string, Held>()
   const cards = new Set<Card>()
   const surfaces = new Set<SurfaceWatcher>()
@@ -150,6 +167,11 @@ export const moduleCards = (send: (command: object) => void) => {
   const current = new Set<string>()
   let told = new Map<string, Watch>()
   let telling = false
+  /** The data that was wanted so far, each a part of its own in memory. */
+  const parts = new Map<string, Path>()
+  /** What changed of a module since it was last remembered: the keys of its parts, or null for all else. */
+  const unsaved = new Map<string, Set<string | null>>()
+  const recalling = new Set<string>()
 
   const has = (slice: string, id: unknown) =>
     held.get(attnsData)?.data.has(keyOf([attnsData, slice, String(id)])) ?? false
@@ -228,11 +250,107 @@ export const moduleCards = (send: (command: object) => void) => {
     }
     return now
   }
+  const feed = (fed: Fed) => {
+    for (const { of, sink } of cards) if (fed.module === attnsData || of.module === fed.module) sink.fed(fed)
+  }
+  const announce = ({ module, reset, changes }: Fed) => {
+    for (const card of cards) if (module === attnsData || card.of.module === module) show(card)
+    for (const watcher of surfaces) if (watcher.module === module) watcher.changed(nodesOf(watcher))
+    for (const reader of readers) {
+      const isOf = ({ path }: DataChange) => reader.names.includes(path[1]!)
+      if (reader.from === 'now' && held.has(module) && !current.has(module)) continue
+      if (reader.module === module && (reset || changes.some(isOf))) reader.changed(dataOf(reader))
+    }
+  }
+
+  const tellOf = (fed: Fed) => {
+    feed(fed)
+    announce(fed)
+  }
+
+  const partKey = (path: Path) => keyOf(path.slice(0, 3))
+  const remember = (module: string) => {
+    const from = held.get(module)
+    const changed = unsaved.get(module)
+    unsaved.delete(module)
+    if (memory === undefined || from === undefined || changed === undefined) return
+    const whole: Array<DataChange> = []
+    const apart = new Map<string, Array<DataChange>>()
+    for (const change of from.data.values()) {
+      const key = partKey(change.path)
+      if (change.path.length <= 3 || !parts.has(key)) {
+        whole.push(change)
+        continue
+      }
+      const some = apart.get(key)
+      if (some !== undefined) some.push(change)
+      else {
+        apart.set(key, [change])
+        whole.push({ path: change.path.slice(0, 3), withheld: true })
+      }
+    }
+    for (const [key, changes] of apart)
+      if (changed.has(key)) memory.keep(module, parts.get(key)!, { changes })
+    memory.keep(module, null, { source: from.source, changes: whole })
+  }
+  const rememberAll = () => {
+    for (const module of unsaved.keys()) remember(module)
+  }
+
+  const wantedOf = (module: string) => watched().get(module)?.wants ?? []
+  const withheldIn = (data: Held['data'], module: string) =>
+    wantedOf(module).filter((want) => data.get(keyOf([module, ...want]))?.withheld)
+  /** Puts what the phone remembers of the wanted parts in place of what the home withheld. */
+  const recallParts = async (module: string, data: Held['data']) => {
+    const read = await Promise.all(
+      withheldIn(data, module).map(async (want) => ({ want, was: await memory!.read(module, want) })),
+    )
+    const changes: Array<DataChange> = []
+    for (const { want, was } of read) {
+      const at = keyOf([module, ...want])
+      if (was === null || !data.get(at)?.withheld) continue
+      data.delete(at)
+      for (const change of was.changes) data.set(keyOf(change.path), change)
+      changes.push(...was.changes)
+    }
+    return changes
+  }
+  const recallWanted = async (module: string) => {
+    const data = held.get(module)?.data
+    if (!memory?.takes(module) || data === undefined || current.has(module)) return
+    if (withheldIn(data, module).length === 0) return
+    const changes = await recallParts(module, data)
+    if (changes.length > 0 && held.get(module)?.data === data) tellOf({ module, reset: false, changes })
+  }
+  /** Shows what the phone remembers of a module until its home sends what it has now. */
+  const recall = async (module: string) => {
+    if (!memory?.takes(module) || held.has(module) || recalling.has(module)) return
+    recalling.add(module)
+    const was = await memory.read(module, null)
+    const data = new Map(was?.changes.map((change) => [keyOf(change.path), change]))
+    await recallParts(module, data)
+    if (!recalling.delete(module) || was === null || !watched().has(module)) return
+    held.set(module, { source: was.source ?? null, data })
+    if (!held.has(attnsData)) held.set(attnsData, { source: null, data: new Map() })
+    tellOf({ module, reset: true, changes: [...data.values()] })
+    void recallWanted(module)
+  }
+
+  const forgetGone = (module: string, changes: ReadonlyArray<DataChange>, data: Held['data']) => {
+    const gone = changes.filter(
+      ({ path, value, withheld }) => path.length === 3 && value === undefined && !withheld,
+    )
+    if (gone.length === 0) return
+    const there = new Set([...data.values()].map(({ path }) => partKey(path)))
+    for (const { path } of gone) if (!there.has(keyOf(path))) memory!.keep(module, path.slice(1), null)
+  }
+
   const tell = () => {
     telling = false
     const now = watched()
     for (const module of told.keys()) {
       if (now.has(module)) continue
+      remember(module)
       held.delete(module)
       current.delete(module)
       send({ cmd: 'card_unwatch', module })
@@ -241,6 +359,11 @@ export const moduleCards = (send: (command: object) => void) => {
     for (const [module, watch] of now)
       if (!same(told.get(module), watch)) send({ cmd: 'card_watch', module, ...watch })
     told = now
+    for (const [module, { wants = [] }] of now) {
+      for (const want of wants) parts.set(keyOf([module, ...want]), want)
+      void recall(module)
+      void recallWanted(module)
+    }
   }
   const follow = (follower: Follower) => {
     const { module, wants, changed } = follower
@@ -264,38 +387,44 @@ export const moduleCards = (send: (command: object) => void) => {
     },
     /** The home is not connected, so what is held may be old. */
     lost: () => {
+      rememberAll()
       current.clear()
       for (const { changed } of followers) changed(null)
     },
     changed: (event: HomeGatewayModuleChanged) => {
       const { module, reset, gone } = event
       const was = held.get(module)
+      recalling.delete(module)
       if (gone) {
         held.delete(module)
         current.delete(module)
+        unsaved.delete(module)
+        if (memory?.takes(module)) memory.keep(module, null, null)
         for (const follower of followers) if (follower.module === module) follower.changed(null)
-      } else {
-        if (reset) current.add(module)
-        const now: Held = {
-          source: event.source ?? was?.source ?? null,
-          data: reset || !was ? new Map() : was.data,
-        }
-        const changes = event.changes as ReadonlyArray<DataChange>
-        for (const change of changes) {
-          if (change.value === undefined && !change.withheld) now.data.delete(keyOf(change.path))
-          else now.data.set(keyOf(change.path), change)
-        }
-        held.set(module, now)
-        for (const { of, sink } of cards)
-          if (module === attnsData || of.module === module) sink.fed({ module, reset, changes })
+        announce({ module, reset: true, changes: [] })
+        return
       }
-      for (const card of cards) if (module === attnsData || card.of.module === module) show(card)
-      for (const watcher of surfaces) if (watcher.module === module) watcher.changed(nodesOf(watcher))
-      for (const reader of readers) {
-        const isOf = ({ path }: { readonly path: ReadonlyArray<string> }) => reader.names.includes(path[1]!)
-        if (reader.module === module && (reset || gone || event.changes.some(isOf)))
-          reader.changed(dataOf(reader))
+      const changes = event.changes as ReadonlyArray<DataChange>
+      const isRemembered = memory?.takes(module) === true
+      if (isRemembered && changes.some(({ withheld }) => withheld)) remember(module)
+      if (reset) current.add(module)
+      const now: Held = {
+        source: event.source ?? was?.source ?? null,
+        data: reset || !was ? new Map() : was.data,
       }
+      for (const change of changes) {
+        if (change.value === undefined && !change.withheld) now.data.delete(keyOf(change.path))
+        else now.data.set(keyOf(change.path), change)
+      }
+      held.set(module, now)
+      if (isRemembered) {
+        const changed = unsaved.get(module) ?? new Set()
+        unsaved.set(module, changed)
+        if (reset || event.source) changed.add(null)
+        for (const { path } of changes) changed.add(parts.has(partKey(path)) ? partKey(path) : null)
+        forgetGone(module, changes, now.data)
+      }
+      tellOf({ module, reset, changes })
       for (const follower of followers) if (follower.module === module) follow(follower)
     },
     gardenChanged: () => {
@@ -333,10 +462,15 @@ export const moduleCards = (send: (command: object) => void) => {
       return () => void surfaces.delete(watcher)
     },
     /** What a module keeps under `names`, or null while the module does not run. The home sends it while someone reads. */
-    readData: (module: string, names: ReadonlyArray<string>, changed: (data: ModuleData | null) => void) => {
-      const reader: DataReader = { module, names, changed }
+    readData: (
+      module: string,
+      names: ReadonlyArray<string>,
+      from: DataFrom,
+      changed: (data: ModuleData | null) => void,
+    ) => {
+      const reader: DataReader = { module, names, from, changed }
       readers.add(reader)
-      if (held.has(module)) changed(dataOf(reader))
+      if (from === 'now' ? current.has(module) : held.has(module)) changed(dataOf(reader))
       tellSoon()
       return () => {
         if (readers.delete(reader)) tellSoon()
@@ -360,6 +494,7 @@ export const moduleCards = (send: (command: object) => void) => {
       }
     },
     clear: () => {
+      rememberAll()
       for (const { changed } of followers) changed(null)
       followers.clear()
       current.clear()

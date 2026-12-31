@@ -72,7 +72,7 @@ export class RenameBoard extends Command.Service<RenameBoard>()('attn/RenameBoar
 
 /** The board as its home has it now, with the pages that it got since `known`. */
 const latest = (phone: typeof Phone.Service, pairingId: string, known: Board) =>
-  phone.readModuleData(pairingId, boardModule, boardData).pipe(
+  phone.readModuleData(pairingId, boardModule, boardData, 'now').pipe(
     Stream.runHead,
     Effect.timeoutOption('1 minute'),
     Effect.map((read) => {

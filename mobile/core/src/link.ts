@@ -31,8 +31,10 @@ import {
   moduleCards,
   type CardOf,
   type CardSink,
+  type DataFrom,
   type Following,
   type ModuleData,
+  type ModuleMemory,
   type ReadNow,
   type OpenCard,
 } from './moduleCards'
@@ -218,6 +220,7 @@ export type Link = Omit<Socket, 'send'> & {
   readonly readModuleData: (
     module: string,
     names: ReadonlyArray<string>,
+    from: DataFrom,
     changed: (data: ModuleData | null) => void,
   ) => () => void
   /** Tells what the home has now of a module, for what this phone kept of it, and null while that may be old. */
@@ -661,6 +664,7 @@ export const runLink = (
   home: Home,
   keys: PhoneKeys,
   onEvent: (event: LinkEvent) => void,
+  memory?: ModuleMemory,
 ): Link => {
   let retryMs = firstRetryMs
   let retry: ReturnType<typeof setTimeout> | undefined
@@ -710,7 +714,7 @@ export const runLink = (
     'each watcher',
   )
 
-  const cards = moduleCards((command) => api >= homeCardsApi && socket?.send(command))
+  const cards = moduleCards((command) => api >= homeCardsApi && socket?.send(command), memory)
   const chats = new Set<LinkedChat>()
   const connectChat = ({ end }: LinkedChat) => {
     if (api >= homeChatApi && socket) end.connected(socket)
