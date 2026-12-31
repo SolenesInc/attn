@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "794cb211e0d4afc2d309b60d0061fae186702347",
+  "head": "0df419895321348eaf6929ae71ef1576f0c27087",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 733.617,
+    "ranOn": "16f5174885bc85b01dab0eae0e2cce48872a2303"
+  },
+  "noMediaReason": "nothing on screen changes yet, because nothing starts such chats for people",
+  "recordings": []
+}
