@@ -242,7 +242,7 @@ fn the_context_meter_gives_up_its_numbers_before_the_composer_squeezes_the_rest_
         };
         let meter = width("chat.meter");
         let model = width("chat.model");
-        for part in ["chat.send", "chat.stop"] {
+        for part in ["chat.week", "chat.send", "chat.stop"] {
             width(part);
         }
         assert!(
