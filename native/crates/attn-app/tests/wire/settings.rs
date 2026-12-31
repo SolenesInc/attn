@@ -302,6 +302,7 @@ fn search_leaves_the_sections_whose_words_match_and_says_when_none_do() {
         [
             "Appearance",
             "Files and locations",
+            "Profiles",
             "Browser",
             "Attention queue",
             "Agents and models",

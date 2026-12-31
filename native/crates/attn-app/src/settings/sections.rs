@@ -6,10 +6,10 @@ use attn_protocol::go_values::FEATURES;
 pub(crate) enum Section {
     General,
     Desktop,
+    Profiles,
     Browser,
     Hygiene,
     Agents,
-    Instructions,
     Chat,
     Approvals,
     Models,
@@ -101,6 +101,12 @@ pub(crate) const GROUPS: &[Group] = &[
                 "files locations projects directory projects folder repositories worktrees roots notebook folder knowledge base journal location editor executable terminal nvim opening files file openers file types open with system app gallery player pictures videos pdf default module sent files tiles open markdown worktree cleanup worktree sweep idle worktrees idle days cleanup reclaim merged unfinished changes keep pin agent edits collab suggestions suggest apply notes",
             ),
             item(
+                Section::Profiles,
+                "Profiles",
+                "",
+                "profiles profile instructions rules directions guidance own for this profile same as every profile claude.md agents.md markdown text system prompt",
+            ),
+            item(
                 Section::Browser,
                 "Browser",
                 "",
@@ -122,12 +128,6 @@ pub(crate) const GROUPS: &[Group] = &[
                 "Agents and models",
                 "",
                 "agents agent executables default session defaults new sessions configuration opencode terminals asks questions answer decisions drawer artifacts pages html publish web prototype mockup capabilities model effort pricing context window cap tokens compaction auto-approve unattended seeds waiting wait resume pull request pr comments ring quiet",
-            ),
-            item(
-                Section::Instructions,
-                "Instructions",
-                "",
-                "instructions rules directions guidance own for this profile same as every profile claude.md agents.md markdown text system prompt",
             ),
             part_of(
                 "chat_agents_enabled",
@@ -265,10 +265,10 @@ impl Section {
         match self {
             Section::General => "general",
             Section::Desktop => "desktop",
+            Section::Profiles => "profiles",
             Section::Browser => "browser",
             Section::Hygiene => "hygiene",
             Section::Agents => "agents",
-            Section::Instructions => "instructions",
             Section::Chat => "chat",
             Section::Approvals => "approvals",
             Section::Models => "models",

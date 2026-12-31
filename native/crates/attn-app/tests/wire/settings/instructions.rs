@@ -88,7 +88,7 @@ fn start(disk: &Disk, switch: &str) -> World {
     disk.serve(&daemon);
     let mut world = World::start(daemon);
     open(&mut world);
-    click(&mut world, "settings.nav.instructions");
+    click(&mut world, "settings.nav.profiles");
     world
 }
 

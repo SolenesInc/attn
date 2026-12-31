@@ -117,7 +117,7 @@ fn place(state: &State) -> Option<(String, Place)> {
 
 /// Reads the file of the selected profile once its page shows, and again after the file changed on disk.
 pub(super) fn follow(state: &mut State, tx: &mut Tx) {
-    let on_page = is_open(state) && state.window.settings.section == Section::Instructions;
+    let on_page = is_open(state) && state.window.settings.section == Section::Profiles;
     let Some((file, place)) = place(state).filter(|_| on_page) else {
         editor(state).shown = None;
         return;
@@ -334,7 +334,7 @@ fn finish(state: &mut State, file: &str, generation: u64, sent: Sent<OnDisk>, tx
 
 pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
     let title = format!("Agents in {}", super::browser::profile_name(state));
-    let mut group = SettingGroup::new("settings.block.instructions", title);
+    let mut group = SettingGroup::new("settings.block.instructions", "Instructions");
     let Some(file) = file(state) else {
         return vec![
             group
@@ -354,7 +354,7 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
     group = group.row(
         SettingItem::new(
             "settings.instructions.switch",
-            "Instructions",
+            title,
             segmented(SWITCH, "Instructions", CHOICES, chosen, t, |state, value, tx| {
                 autosave::apply(state, SWITCH, value, tx);
             }),

@@ -550,10 +550,11 @@ delete only an empty profile.
 
 Your general file, such as `~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`, reaches
 your agents in every profile. To tell the agents of one profile something more,
-switch to it, open **Settings → Instructions**, pick **Own for this profile**
-and write the text. Every agent Attn starts in that profile gets it: terminals,
-chats, delegates, the Chief and crew, automations and bots, also on an outpost.
-A plugin harness gets it only when its adapter declares `launch_instructions`.
+switch to it and open **Settings → Profiles**. Under **Instructions**, pick **Own
+for this profile** and write the text. Every agent Attn starts in that profile
+gets it: terminals, chats, delegates, the Chief and crew, automations and bots,
+also on an outpost. A plugin harness gets it only when its adapter declares
+`launch_instructions`.
 Agents in other profiles are not given it.
 
 The text adds to your general file, and agents are told that it wins where the
@@ -582,7 +583,7 @@ later, or not at all:
 A Codex or OpenCode chat that already had the text keeps that copy in its
 conversation after you switch back or empty the file. Start a new chat to drop it.
 
-Attn gives agents the first 16 KB, up to the last whole line. An agent with a
+Attn gives agents the first 8 KB, up to the last whole line. An agent with a
 longer text is told that the rest is in the file.
 
 ## Details

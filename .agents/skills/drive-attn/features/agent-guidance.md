@@ -4,7 +4,7 @@ Agent guidance is the text that attn gives an agent when it starts it: mostly te
 
 - **People:**
   - The app has no page that shows what attn told an agent. **Settings → Agents and models** shows only whether a harness takes launch instructions.
-  - **Settings → Instructions** gives the shown profile a text of its own, which attn puts last in the launch instructions of every agent in that profile. `settings.instructions.editor` edits the file that the setting `profile.instructions.file` names, and saves 0.7 seconds after the last key.
+  - **Settings → Profiles** gives the shown profile a text of its own, which attn puts last in the launch instructions of every agent in that profile. `settings.instructions.editor` edits the file that the setting `profile.instructions.file` names, and saves 0.7 seconds after the last key.
   - In their own shell, people run `attn skill` or `attn --help` to read the map, and `attn prompts` to preview any text that attn composes for an agent or a model. All three commands also work when no daemon is running.
 - **Agents:**
   - An agent that has attn's tools reads the map in its launch instructions and calls `skill` for a reference, for the rules of one command, or for the commands of a family ([agent-tools.md](agent-tools.md)).
@@ -20,7 +20,7 @@ Guidance about one feature lives under that feature: [garden.md](garden.md), [as
 
 - **Attn's tools:** for an agent that has attn's tools, the launch instructions name functions such as `seed_tend`. For an agent without attn's tools, the launch instructions name shell commands such as `attn seed tend`. With attn's tools, the launch instructions also leave out the longer explanations of commands, because the agent reads those with `skill`.
 - **Settings:** for a feature that is off by default, such as surfaces, its line appears in the map only while its setting is on. `attn skill` and `attn --help` show only the lines that do not depend on a setting, so a new agent's map can be longer than the map those commands show.
-- **The profile's own instructions:** the text is sent only while `profile.instructions` is `own`, and only its first 16 KB. The file stays when the switch goes back to `shared`.
+- **The profile's own instructions:** the text is sent only while `profile.instructions` is `own`, and only its first 8 KB. The file stays when the switch goes back to `shared`.
 - **When guidance changes:** a running agent's launch instructions do not change by themselves.
   - A Claude Code agent in a terminal reads the current text when it is resumed or reloaded.
   - For a Claude Code chat, attn restarts the harness before the next message, so the chat reads the current text with that message.
