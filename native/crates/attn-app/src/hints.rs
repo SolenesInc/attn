@@ -450,7 +450,11 @@ fn open(state: &mut State, target: &Target, tx: &mut Tx) {
             Some(session) if From::here(state).in_ask() => {
                 pin(state, held, target, Subject::Session(session), tx)
             }
-            Some(session) => crate::desktop::agent_card::select(state, &session, tx),
+            Some(session) => crate::desktop::agent_card::select(
+                state,
+                &attn_protocol::SessionID::new(session),
+                tx,
+            ),
             None => {}
         },
         Target::Link { ask, href } => crate::asks::follow_href(state, ask, href, tx),
@@ -677,7 +681,7 @@ fn id_label(state: &State, target: &Subject) -> Option<Said> {
         Subject::Session(id) => {
             let short = session_id::short(id);
             let short = short.trim_start_matches("ag-").to_owned();
-            if let Some(session) = facts.sessions.iter().find(|s| s.id == *id) {
+            if let Some(session) = facts.sessions.iter().find(|s| s.id.as_str() == id.as_str()) {
                 let needs =
                     crate::desktop::agent_card::Needs::of(session, facts, state.window.now_ms);
                 let standing = crate::sidebar::model::agent_state(session);

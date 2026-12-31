@@ -50,7 +50,7 @@ pub fn register(f: &mut Features) {
         Daemon::kill_session,
         Holds,
         within_profile(|d: &Daemon, profile, m: &KillSessionMessage| {
-            Box::pin(d.require_session_in_profile(profile, &m.id))
+            Box::pin(d.require_session_in_profile(profile, m.id.as_str()))
         }),
         Recovery::Refused,
         Rules::default(),
@@ -59,7 +59,7 @@ pub fn register(f: &mut Features) {
         Daemon::unregister,
         Holds,
         within_profile(|d: &Daemon, profile, m: &UnregisterMessage| {
-            Box::pin(d.require_session_in_profile(profile, &m.id))
+            Box::pin(d.require_session_in_profile(profile, m.id.as_str()))
         }),
         Recovery::Refused,
         Rules {
@@ -70,7 +70,7 @@ pub fn register(f: &mut Features) {
     f.commands.socket_conn(
         Daemon::unregister_by_socket,
         within_profile(|d: &Daemon, profile, m: &UnregisterMessage| {
-            Box::pin(d.require_session_in_profile(profile, &m.id))
+            Box::pin(d.require_session_in_profile(profile, m.id.as_str()))
         }),
         Recovery::Served,
     );
@@ -80,7 +80,7 @@ pub fn register(f: &mut Features) {
 impl Daemon {
     fn refuse_unregister(&self, client: &Arc<WsClient>, m: &UnregisterMessage, refusal: &Refusal) {
         self.refuse_answering(client, "unregister", &m.request_id, refusal);
-        self.answer_session_close(client, &m.id, Some(refusal.reason()));
+        self.answer_session_close(client, m.id.as_str(), Some(refusal.reason()));
     }
 
     /// Refuses a command that waits for a command_outcome only when it carries a request id.
@@ -107,7 +107,7 @@ impl Daemon {
     }
 
     pub async fn unregister(self: Arc<Self>, from: From<Self>, m: UnregisterMessage) {
-        if self.session_host(&m.id).await.is_empty() {
+        if self.session_host(m.id.as_str()).await.is_empty() {
             self.close_for_client(&from.client, m).await;
             return;
         }
@@ -117,7 +117,8 @@ impl Daemon {
                 ended.cancelled().await;
             }
         };
-        self.beside_in_order_of(&from.client, &id, work).await;
+        self.beside_in_order_of(&from.client, id.as_str(), work)
+            .await;
     }
 
     async fn close_for_client(
@@ -125,7 +126,7 @@ impl Daemon {
         client: &Arc<WsClient>,
         m: UnregisterMessage,
     ) -> Option<CancellationToken> {
-        let id = m.id.trim();
+        let id = m.id.as_str().trim();
         self.logf(&format!("Unregistering session {id} via WebSocket"));
         let by = match m.closed_by.as_deref().unwrap_or_default().trim() {
             "" | "user" => Actor::USER,
@@ -168,7 +169,7 @@ impl Daemon {
             by: Some(by),
             ..SessionClose::default()
         };
-        let begun = Box::pin(self.begin_session_close(&m.id, closed, None))
+        let begun = Box::pin(self.begin_session_close(m.id.as_str(), closed, None))
             .await
             .map_err(|err| format!("close session: {err}"));
         let answer = match &begun {
@@ -259,7 +260,8 @@ impl Daemon {
                 clippy::disallowed_methods,
                 reason = "the app is told once the terminals have ended"
             )]
-            self.publish_fact(SESSION_TERMINATED, &session.id).await;
+            self.publish_fact(SESSION_TERMINATED, session.id.as_str())
+                .await;
         }
         Ok(teardown)
     }
@@ -396,7 +398,7 @@ impl Daemon {
         let d = self.clone();
         self.life.go("linkAfterSessionClose", async move {
             pausepoint::at(pausepoints::SESSION_CLOSE_RELEASING).await;
-            let _lifecycle = d.lock_session_lifecycle(&session.id).await;
+            let _lifecycle = d.lock_session_lifecycle(session.id.as_str()).await;
             let conversation = released.take().unwrap_or_default();
             let machine = d.machine_id_of(session.host.as_deref().unwrap_or_default());
             let holders = d
@@ -409,7 +411,7 @@ impl Daemon {
                 profile: Some(session.profile_id),
                 conversation: Some(if held { String::new() } else { conversation }),
                 keeps_log: Some(keeps_log).filter(|keeps| *keeps),
-                ..phase_of(&session.id, machine::RELEASED)
+                ..phase_of(session.id.as_str(), machine::RELEASED)
             };
             if let Err(err) = d.agent_close_call(asked).await {
                 d.logf(&format!("machine close release: {err}"));
@@ -442,7 +444,9 @@ impl Daemon {
                 default_session_label(session.directory.as_unverified_str(), id)
             });
         }
-        let mut asked = store.open_asks_from(&id.into()).await?;
+        let mut asked = store
+            .open_asks_from(&attn_protocol::SessionID::new(id))
+            .await?;
         let commit = async {
             let now = self.clock.wall();
             let closing = self
@@ -863,7 +867,7 @@ impl Daemon {
             let kill = TerminalKillMessage {
                 terminal_id: attn_protocol::TerminalID::new(terminal),
                 signal: signal_name(signal).into(),
-                ending_session_id: Some(id.into()),
+                ending_session_id: Some(attn_protocol::SessionID::new(id)),
                 ..TerminalKillMessage::default()
             };
             let killed: Result<Nothing, _> = self.call(&ctx, kill).await;

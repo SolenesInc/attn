@@ -68,7 +68,10 @@ impl Terminals {
         let registry = &mut *registry;
         let mut bound = HashSet::new();
         for binding in bindings {
-            let (id, session) = (binding.terminal_id.trim(), binding.session_id.trim());
+            let (id, session) = (
+                binding.terminal_id.trim(),
+                binding.session_id.as_str().trim(),
+            );
             if id.is_empty() || session.is_empty() {
                 continue;
             }

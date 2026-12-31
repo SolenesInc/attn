@@ -36,7 +36,7 @@ fn build(dirty: bool) -> AnalyticsBuild {
 fn plain_vent() -> Vent {
     Vent {
         id: "v-new".into(),
-        session_id: "s1".into(),
+        session_id: attn_protocol::SessionID::new("s1"),
         kind: attn_protocol::VentKind::Attn,
         text: "`attn seed tend s-f68sja` refused: held by a session that ended two hours ago."
             .into(),

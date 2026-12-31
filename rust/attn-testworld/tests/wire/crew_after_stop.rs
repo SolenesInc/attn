@@ -109,7 +109,10 @@ fn a_retirement_stopped_at(point: &str) {
     let _: Value = cli.run_as(&session, "handoff", json!({"letter": "All is settled."}));
     w.settle();
     let open = cli.query();
-    assert!(open.iter().all(|open| open.id != session), "{open:?}");
+    assert!(
+        open.iter().all(|open| open.id.as_str() != session),
+        "{open:?}"
+    );
 }
 
 fn keel() -> Value {

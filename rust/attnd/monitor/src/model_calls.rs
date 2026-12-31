@@ -12,7 +12,7 @@ use attn_machine::jobs;
 use attn_machine::jobs::{Failure, HandlerConfig, Job};
 use attn_protocol::{
     ModelCall, ModelCallLogMessage, ModelCallReportMessage, ModelCosts, ModelCostsMessage,
-    SenderModelCallResult,
+    SenderModelCallResult, SessionID,
 };
 use attn_rt::{CancelCtx, golang, pausepoint};
 use attn_store::{ModelCallFilter, StoreError};
@@ -163,7 +163,7 @@ impl Daemon {
             sender: text(&call.sender),
             purpose: text(&call.purpose),
         };
-        let session = text(&call.session_id);
+        let session = call.session_id.as_ref().map_or("", SessionID::as_str);
         let appended = self
             .append_analytics_at(Stream::RUN, "model_call", session, at, &props)
             .await;

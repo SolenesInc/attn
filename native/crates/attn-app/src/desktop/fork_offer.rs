@@ -1,6 +1,7 @@
 use attn_client::Desktop;
 use attn_protocol::{
     ForkOfferDismissMessage, ForkOfferOpenMessage, Harness, ProfileActionResultMessage, Session,
+    SessionID,
 };
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Inline, Notice};
@@ -14,14 +15,14 @@ pub(super) fn offers(
     sessions: &[Session],
     desktops: &[Desktop],
     harnesses: &[Harness],
-) -> Vec<(String, String)> {
+) -> Vec<(SessionID, String)> {
     sessions
         .iter()
         .filter_map(|fork| {
             let original = offered(fork, desktops)?;
             let named = sessions
                 .iter()
-                .find(|s| s.id == original)
+                .find(|s| &s.id == original)
                 .map(|s| crate::sidebar::model::display_name(s, harnesses))
                 .map_or_else(
                     || "an earlier conversation".to_owned(),
@@ -32,16 +33,16 @@ pub(super) fn offers(
         .collect()
 }
 
-pub(crate) fn offered<'a>(fork: &'a Session, desktops: &[Desktop]) -> Option<&'a str> {
-    let original = fork.fork_offer.as_deref().filter(|id| !id.is_empty())?;
+pub(crate) fn offered<'a>(fork: &'a Session, desktops: &[Desktop]) -> Option<&'a SessionID> {
+    let original = fork.fork_offer.as_ref().filter(|id| !id.is_empty())?;
     let shown = desktops
         .iter()
-        .any(|d| d.panes.iter().any(|p| p.session_id == original));
+        .any(|d| d.panes.iter().any(|p| p.session_id == original.as_str()));
     (!shown).then_some(original)
 }
 
-pub(super) fn notice(fork: &str, named: &str, t: &Tokens) -> Block {
-    let (opened, dismissed) = (fork.to_owned(), fork.to_owned());
+pub(super) fn notice(fork: &SessionID, named: &str, t: &Tokens) -> Block {
+    let (opened, dismissed) = (fork.clone(), fork.clone());
     let open_original = Button::new("Open original beside this")
         .look(Look::Plain)
         .size(Size::Compact)
@@ -68,9 +69,9 @@ pub(super) fn notice(fork: &str, named: &str, t: &Tokens) -> Block {
     .build(t)
 }
 
-pub(crate) fn open(state: &mut State, fork: &str, tx: &mut Tx) {
+pub(crate) fn open(state: &mut State, fork: &SessionID, tx: &mut Tx) {
     if state.window.tile.is_some() {
-        let fork = fork.to_owned();
+        let fork = fork.clone();
         let update = move |state: &mut State, tx: &mut Tx| open(state, &fork, tx);
         crate::desktop::to_main(state, Box::new(update));
         crate::frame::raise_main();
@@ -81,7 +82,7 @@ pub(crate) fn open(state: &mut State, fork: &str, tx: &mut Tx) {
     state.act(
         |request_id| ForkOfferOpenMessage {
             request_id,
-            session_id: fork.to_owned(),
+            session_id: fork.clone(),
             ..ForkOfferOpenMessage::new()
         },
         Refused::Prefixed("Could not open the original"),
@@ -108,9 +109,9 @@ pub(crate) fn open(state: &mut State, fork: &str, tx: &mut Tx) {
     );
 }
 
-pub(crate) fn dismiss(state: &State, fork: &str) {
+pub(crate) fn dismiss(state: &State, fork: &SessionID) {
     let _ = state.daemon.send(&ForkOfferDismissMessage {
-        session_id: fork.to_owned(),
+        session_id: fork.clone(),
         ..ForkOfferDismissMessage::new()
     });
 }

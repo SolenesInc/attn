@@ -102,7 +102,10 @@ impl Daemon {
 
     async fn settings_seen(&self, asked: &GetSettingsMessage) -> Seen {
         let status = self.enrollment_status();
-        let session = asked.source_session_id.as_deref();
+        let session = asked
+            .source_session_id
+            .as_ref()
+            .map(attn_protocol::SessionID::as_str);
         let (mut profile, mut unresolved) = (Profile::default(), None);
         if status.is_home() {
             let requested = asked.profile_id.as_deref();

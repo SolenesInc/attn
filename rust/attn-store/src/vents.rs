@@ -75,7 +75,7 @@ fn vent_row(row: &Row) -> rusqlite::Result<(Vent, String)> {
     let vent = Vent {
         id: row.get(0)?,
         profile_id: row.get(1)?,
-        session_id: row.get(2)?,
+        session_id: row.scalar(2)?,
         kind: VentKind::from_wire(row.get::<String>(3)?),
         turn: row.get(4)?,
         text: row.get(5)?,
@@ -117,7 +117,7 @@ impl Store {
                 let taken: String = tx.value(
                     "INSERT INTO vents (id, profile_id, session_id, kind, turn, text, context, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (session_id, turn) WHERE withdrawn_at IS NULL DO UPDATE SET id = id RETURNING id",
-                    params![vent.id, vent.profile_id, vent.session_id, vent.kind.as_str(), vent.turn, vent.text, context, golang::sortable(created)],
+                    params![vent.id, vent.profile_id, vent.session_id.as_str(), vent.kind.as_str(), vent.turn, vent.text, context, golang::sortable(created)],
                 )?;
                 if taken != vent.id {
                     return Ok(Some(taken));

@@ -185,7 +185,7 @@ struct Steps<'a> {
     to: &'a str,
     live: bool,
     copied: Option<String>,
-    agents: HashMap<String, attn_protocol::HomeMoveAgentState>,
+    agents: HashMap<attn_protocol::SessionID, attn_protocol::HomeMoveAgentState>,
 }
 
 impl Steps<'_> {

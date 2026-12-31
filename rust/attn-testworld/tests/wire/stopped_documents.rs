@@ -304,7 +304,7 @@ fn show_in_a_tile(w: &World, app: &App, file: &Path) {
     register_sessions(w, &w.client(), &["s1"]);
     let show = OpenMarkdownMessage {
         path: file.to_str().unwrap().into(),
-        session_id: Some("s1".into()),
+        session_id: Some(attn_protocol::SessionID::new("s1")),
         request_id: Some("show".into()),
         ..OpenMarkdownMessage::new()
     };

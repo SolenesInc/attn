@@ -242,7 +242,7 @@ impl Daemon {
             });
         let live_sessions = live.map(|session| WorktreeLiveSession {
             directory: session.directory,
-            id: session.id,
+            id: session.id.into_inner(),
             last_seen: parse_rfc3339(&session.last_seen).map(rfc3339_nano),
         });
         let executions = self.seed_executions(target).await?.into_iter();
@@ -268,7 +268,7 @@ impl Daemon {
         let dispatches = dispatches.map_err(|err| unread(err.to_string()))?;
         let mut found = Vec::new();
         for seed in &seeds.seeds {
-            let id = seed.last_execution_id.trim();
+            let id = seed.last_execution_id.as_str().trim();
             if id.is_empty() {
                 continue;
             }

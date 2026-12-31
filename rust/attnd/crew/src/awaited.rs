@@ -42,7 +42,7 @@ impl Daemon {
         }
         let chat = self.routine_chat_of_session(session).await?;
         let scope = RoutineScope {
-            by: by.into(),
+            by: SessionID::new(by),
             ..RoutineScope::of_app(&chat.profile_id)
         };
         let change = RoutineChange {
@@ -62,7 +62,7 @@ impl Daemon {
     pub async fn routine_chat_of_session(&self, session: &str) -> Option<RoutineChat> {
         let chat = self
             .store
-            .routine_chat_of_session(&session.to_string())
+            .routine_chat_of_session(&SessionID::new(session))
             .await;
         chat.unwrap_or_else(|err| {
             self.logf(&format!(
@@ -94,9 +94,9 @@ impl Daemon {
             if session.state != SessionState::Working {
                 continue;
             }
-            let bot = match self.keeps_routine_chat(&session.id).await {
-                true => self.bot_running(&session.id).await,
-                false => self.bot_of_worker(&session.id).await,
+            let bot = match self.keeps_routine_chat(session.id.as_str()).await {
+                true => self.bot_running(session.id.as_str()).await,
+                false => self.bot_of_worker(session.id.as_str()).await,
             };
             if let Some(bot) = bot {
                 *running.entry(bot.id).or_default() += 1;

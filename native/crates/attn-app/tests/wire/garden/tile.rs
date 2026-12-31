@@ -29,7 +29,7 @@ pub(super) fn desktop(tree: Value, revision: i64) -> Desktop {
             desktop_id: DESKTOP.into(),
             pane_id: "a".into(),
             runtime_id: attn_protocol::TerminalID::new("r-a"),
-            session_id: "agent".into(),
+            session_id: attn_protocol::SessionID::new("agent"),
             kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()
         }],
@@ -307,7 +307,7 @@ fn a_seed_tile_hands_its_seed_over_and_leaves_the_keyboard_with_the_agent() {
             request_id: r["request_id"].as_str().map(str::to_owned),
             success: true,
             result: Some(attn_protocol::DelegateResult {
-                session_id: "agent".into(),
+                session_id: attn_protocol::SessionID::new("agent"),
                 ..attn_protocol::DelegateResult::default()
             }),
             ..attn_protocol::DelegateResultMessage::new()

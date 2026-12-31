@@ -540,7 +540,7 @@ impl Daemon {
                         let known = resolver.identify_call(&subject, &sent).await;
                         who = known.who;
                         match known.refusal {
-                            None => self.session_caller(&known.session).await,
+                            None => self.session_caller(known.session.as_str()).await,
                             Some(refused) => {
                                 refusal = Some(Refusal {
                                     code: refused.code,

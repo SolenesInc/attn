@@ -61,7 +61,7 @@ impl Daemon {
         _: CancelCtx,
         m: AgentLaunchCloseMessage,
     ) -> Result<AgentLaunchCloseResult, PartError> {
-        let id = &*m.session_id;
+        let id = m.session_id.as_str();
         let monitor = self.session_monitor(id);
         let mut result = AgentLaunchCloseResult::default();
         match &*m.phase {
@@ -168,7 +168,7 @@ impl Daemon {
         let answered = self.call(&CancelCtx::background(), asked).await;
         match answered {
             Err(err)
-                if !self.session_host(&session).await.is_empty()
+                if !self.session_host(session.as_str()).await.is_empty()
                     && !self.bridge_answered(&err)
                     && !self.outpost_unreachable(&err) =>
             {
@@ -205,7 +205,7 @@ impl Daemon {
 /// Asks the session's machine for one phase of the close.
 pub fn phase_of(session: &str, phase: &str) -> AgentLaunchCloseMessage {
     AgentLaunchCloseMessage {
-        session_id: session.into(),
+        session_id: attn_protocol::SessionID::new(session),
         phase: phase.into(),
         ..AgentLaunchCloseMessage::default()
     }

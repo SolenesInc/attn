@@ -51,7 +51,7 @@ pub fn given_query(given: &Value) -> SessionLedgerQuery {
 
 fn given_record(given: &Value) -> SessionPullRequestRecord {
     SessionPullRequestRecord {
-        session_id: part(given, "SessionID"),
+        session_id: attn_protocol::SessionID::new(part(given, "SessionID")),
         pr_id: part(given, "PRID"),
         repository: part(given, "Repository"),
         number: number(given, "Number"),
@@ -187,7 +187,10 @@ async fn pull_requests(store: &Store, op: &str, given: &mut Given<'_>) -> Option
         "ListSessionPullRequests" => Ok(records(store.session_pull_requests(&given.text()).await)),
         "SessionPullRequestsOf" => {
             let of = store.session_pull_requests_of(given.take()).await;
-            Ok(of.into_iter().map(|(id, of)| (id, records(of))).collect())
+            Ok(of
+                .into_iter()
+                .map(|(id, of)| (id.into_inner(), records(of)))
+                .collect())
         }
         "OpenSessionPullRequests" => Ok(records(store.open_session_pull_requests().await)),
         "OpenSessionPullRequestsReferencedBy" => {

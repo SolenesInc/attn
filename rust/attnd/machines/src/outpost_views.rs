@@ -12,7 +12,7 @@ use attn_harness::runtime::StandingVerdict;
 use attn_links::bridge::Conn;
 use attn_machine::jobs::{BACKOFF_BASE, BACKOFF_CAP};
 use attn_protocol as protocol;
-use attn_protocol::{ApplyMonitorViewMessage, ApplyMonitorViewResult};
+use attn_protocol::{ApplyMonitorViewMessage, ApplyMonitorViewResult, SessionID};
 use attn_rt::receive::PartError;
 use attn_rt::{CancelCtx, golang, pausepoint};
 use attn_session_monitor::{
@@ -53,7 +53,7 @@ impl Daemon {
         ctx: CancelCtx,
         m: ApplyMonitorViewMessage,
     ) -> Result<ApplyMonitorViewResult, PartError> {
-        let session = &*m.session_id;
+        let session = m.session_id.as_str();
         let origin = self.origin_of(&ctx);
         if let Some(origin) = &origin
             && self.session_host(session).await != origin.host
@@ -127,7 +127,7 @@ impl Daemon {
             index.bind_if_absent(session, stored);
         }
         let from = Committing {
-            session: session.into(),
+            session: SessionID::new(session),
             monitor: None,
             bridge,
         };
@@ -187,24 +187,24 @@ impl Daemon {
     async fn send_newer_views(
         self: &Arc<Self>,
         ctx: &CancelCtx,
-        acknowledged: &mut HashMap<String, View>,
+        acknowledged: &mut HashMap<SessionID, View>,
     ) -> Result<(), PartError> {
         let live = self.live_terminals().await;
         let nothing_sent = View::default();
         for (id, monitor) in self.monitors.index.each() {
-            if !self.monitors.index.copied(&id) {
+            if !self.monitors.index.copied(id.as_str()) {
                 continue;
             }
-            let Some(view) = self.committed_session_view(&id) else {
+            let Some(view) = self.committed_session_view(id.as_str()) else {
                 continue;
             };
             let terminal = &view.key.terminal;
-            let shown = self.terminals.of(&id);
+            let shown = self.terminals.of(id.as_str());
             let running = match shown.is_empty() {
                 true => live.contains(terminal),
                 false => shown.iter().any(|shown| live.contains(shown.as_str())),
             };
-            if !running && *terminal != chat_anchor(&id) && view.record.exit.is_none() {
+            if !running && *terminal != chat_anchor(id.as_str()) && view.record.exit.is_none() {
                 continue;
             }
             let previous = acknowledged.get(&id).unwrap_or(&nothing_sent);

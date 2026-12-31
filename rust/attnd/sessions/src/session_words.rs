@@ -24,7 +24,7 @@ pub fn display_name(id: &str, label: &str, title: &str) -> String {
 
 pub fn session_display_name(session: &Session) -> String {
     let title = session.title.as_deref().unwrap_or_default();
-    display_name(&session.id, &session.label, title)
+    display_name(session.id.as_str(), &session.label, title)
 }
 
 #[methods]

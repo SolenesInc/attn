@@ -15,7 +15,7 @@ use attn_harness::harness::{
 };
 use attn_protocol::go_values::REFUSAL_WRONG_STATE;
 use attn_protocol::{
-    AgentLaunchCloseMessage, ChatPermissionMode, ChatStartMessage, Session, SessionKind,
+    AgentLaunchCloseMessage, ChatPermissionMode, ChatStartMessage, Session, SessionID, SessionKind,
     SessionState, SpawnSessionMessage, TerminalShellMessage, TerminalShellResult,
     TerminalStartMessage,
 };
@@ -197,7 +197,7 @@ impl SpawnRequest {
 
     fn failing(&self) -> Failing {
         Failing {
-            id: self.msg.id.clone(),
+            id: self.msg.id.as_str().to_owned(),
             user_started: self.policy.user_started,
             resumes_launch: self.policy.resumes_launch,
         }
@@ -214,7 +214,7 @@ impl Daemon {
         let Some(session) = self
             .store
             .across_profiles("check existing session kind during spawn validation")
-            .session(&msg.id)
+            .session(msg.id.as_str())
             .await
         else {
             let agent = quote(&msg.agent);
@@ -237,14 +237,14 @@ impl Daemon {
 
     /// Whether the start shows a session, whose conversation runs in a server, in one more terminal.
     async fn adds_terminal(&self, msg: &SpawnSessionMessage, policy: &SpawnPolicy) -> bool {
-        let conversation = self.server_conversation(&msg.id).await;
+        let conversation = self.server_conversation(msg.id.as_str()).await;
         !policy.from_ledger
             && !conversation.is_empty()
             && deref(&msg.resume_session_id) == conversation
             && self
                 .store
                 .across_profiles("check whether existing session is open when adding terminal")
-                .session(&msg.id)
+                .session(msg.id.as_str())
                 .await
                 .is_some()
     }
@@ -263,7 +263,7 @@ impl Daemon {
         let is_open = self
             .store
             .across_profiles("check whether spawn target session is open")
-            .session(&msg.id)
+            .session(msg.id.as_str())
             .await
             .is_some();
         let starts_session = policy.from_ledger || policy.resumes_launch || !is_open;
@@ -347,7 +347,7 @@ impl Daemon {
             && self
                 .store
                 .across_profiles("check whether hidden session is still open before spawn")
-                .session(&msg.id)
+                .session(msg.id.as_str())
                 .await
                 .is_none()
         {
@@ -360,7 +360,7 @@ impl Daemon {
                 && self
                     .store
                     .across_profiles("check existing session placement before spawn")
-                    .session_placement(&msg.id)
+                    .session_placement(msg.id.as_str())
                     .await?
                     .is_some();
             if !placed {
@@ -368,7 +368,8 @@ impl Daemon {
                     Some(given) => given,
                     None => LaunchPlacement {
                         off_desktop: policy.off_desktop
-                            || !policy.only_if_hidden && self.works_without_tile(&msg.id).await,
+                            || !policy.only_if_hidden
+                                && self.works_without_tile(msg.id.as_str()).await,
                         ..LaunchPlacement::vertical()
                     },
                 });
@@ -449,7 +450,7 @@ impl Daemon {
         let placement = self
             .store
             .across_profiles("check whether existing session is already placed")
-            .session_placement(id)
+            .session_placement(id.as_str())
             .await;
         let placement =
             placement.map_err(|err| err.context(format!("read the placement of session {id}")))?;
@@ -472,13 +473,16 @@ impl Daemon {
         req.existing = self
             .store
             .across_profiles("load existing session to verify profile ownership during spawn")
-            .session(&id)
+            .session(id.as_str())
             .await;
         if req.adds_terminal {
             if req.existing.is_none() {
                 return Err(self.session_closed(&format!("session {id}")));
             }
-            let closing = self.store.session_close_intentional_checked(&id).await;
+            let closing = self
+                .store
+                .session_close_intentional_checked(id.as_str())
+                .await;
             if closing.map_err(|err| err.context(format!("check teardown of session {id}")))? {
                 return Err(format!("session {id} is closing").into());
             }
@@ -492,7 +496,7 @@ impl Daemon {
             req.cwd = expand_home(&req.cwd, &shell.home);
         }
         if let Some(start) = &req.policy.start {
-            let directory = self.admitted_directory(start, &id, req.host());
+            let directory = self.admitted_directory(start, id.as_str(), req.host());
             req.cwd =
                 directory.map_err(|err| failed(&format!("start session {id}"), err.into()))?;
         }
@@ -506,7 +510,12 @@ impl Daemon {
         if req.parent_session_id.is_empty()
             && let Some(existing) = &req.existing
         {
-            req.parent_session_id = deref(&existing.parent_session_id).trim().into();
+            req.parent_session_id = existing
+                .parent_session_id
+                .as_ref()
+                .map_or("", SessionID::as_str)
+                .trim()
+                .into();
         }
         if req.policy.resumes_launch {
             req.existing = None;
@@ -530,7 +539,12 @@ impl Daemon {
         let Some(placement) = req.placement.as_ref().filter(|_| req.is_shell) else {
             return String::new();
         };
-        let from = req.msg.spawned_from.as_deref().unwrap_or_default().trim();
+        let from = req
+            .msg
+            .spawned_from
+            .as_ref()
+            .map_or("", SessionID::as_str)
+            .trim();
         let Some(parent) = self.satellite_parent_of(from).await else {
             return String::new();
         };
@@ -553,10 +567,18 @@ impl Daemon {
             .across_profiles("resolve satellite parent session by id");
         let base = store.session(base).await?;
         let parent = match base.agent == AGENT_SHELL {
-            true => deref(&base.parent_session_id).trim().to_string(),
-            false => base.id,
+            true => base
+                .parent_session_id
+                .as_ref()
+                .map_or("", SessionID::as_str)
+                .trim()
+                .to_string(),
+            false => base.id.into_inner(),
         };
-        store.session(&parent).await.map(|parent| parent.id)
+        store
+            .session(&parent)
+            .await
+            .map(|parent| parent.id.into_inner())
     }
 
     pub async fn resume_target(&self, agent: &str, session: &str, requested: &str) -> String {
@@ -580,7 +602,7 @@ impl Daemon {
     ) -> Result<(bool, bool), Error> {
         let answer = self
             .placed_conversation_readiness(
-                &req.msg.id,
+                req.msg.id.as_str(),
                 req.host(),
                 &req.agent,
                 req.kind,
@@ -608,12 +630,17 @@ impl Daemon {
         }
         if req.existing.is_some() && !req.is_shell {
             let requested = &req.resume_session_id;
-            req.resume_session_id = self.resume_target(&req.agent, &id, requested).await;
-            self.held_in_other_kind(&id, req.kind.as_str(), &req.resume_session_id)
+            req.resume_session_id = self.resume_target(&req.agent, id.as_str(), requested).await;
+            self.held_in_other_kind(id.as_str(), req.kind.as_str(), &req.resume_session_id)
                 .await?;
             if !req.from_plugin {
                 let (known, _) = self.known_and_ready(req, false).await?;
-                if !known && self.terminals.of(&id).contains(&req.resume_session_id) {
+                if !known
+                    && self
+                        .terminals
+                        .of(id.as_str())
+                        .contains(&req.resume_session_id)
+                {
                     self.logf(&format!("spawn: self-resume target {} has no transcript yet; fresh-spawning instead", req.resume_session_id));
                     req.resume_session_id.clear();
                 }
@@ -644,7 +671,7 @@ impl Daemon {
         match self.plan_spawn(req, &facts).await {
             Ok(plan) => Ok(plan),
             Err(err) => {
-                self.rollback_plan(&req.msg.id, None).await;
+                self.rollback_plan(req.msg.id.as_str(), None).await;
                 Err(err)
             }
         }
@@ -727,7 +754,9 @@ impl Daemon {
             let route = ApprovalRoute::resolve(options.yolo_mode, options.auto_approve, unattended);
             options.approval_route = route.as_str().into();
         }
-        options.context_window_cap = self.launch_context_window_cap(&msg.id, &req.agent).await;
+        options.context_window_cap = self
+            .launch_context_window_cap(msg.id.as_str(), &req.agent)
+            .await;
         if req.terminal.is_empty() && !req.chat() {
             self.choose_launch_terminal(req);
         }
@@ -758,7 +787,7 @@ impl Daemon {
             picker: options.resume_picker,
             unattended: req.policy.unattended_launch.clone(),
             lifetime: match stored {
-                true => Some(self.lifetime(&req.msg.id).await),
+                true => Some(self.lifetime(req.msg.id.as_str()).await),
                 false => None,
             },
             ..LaunchRequest::new(Reason::Start, req.msg.id.clone())
@@ -768,7 +797,7 @@ impl Daemon {
 
     /// The terminal that shows the session already, or a new one.
     pub fn choose_launch_terminal(&self, req: &mut SpawnRequest) {
-        let shown = self.terminals.of(&req.msg.id).into_iter().next();
+        let shown = self.terminals.of(req.msg.id.as_str()).into_iter().next();
         if let Some(primary) = shown.filter(|_| !req.adds_terminal) {
             req.terminal = primary;
             return;
@@ -808,13 +837,13 @@ impl Daemon {
         if let Some(session) = self
             .store
             .across_profiles("read existing session label during spawn")
-            .session(&req.msg.id)
+            .session(req.msg.id.as_str())
             .await
         {
             return session.label;
         }
         match req.chosen_label() {
-            "" if !req.is_shell => default_session_label(&req.cwd, &req.msg.id),
+            "" if !req.is_shell => default_session_label(&req.cwd, req.msg.id.as_str()),
             label => label.into(),
         }
     }
@@ -869,7 +898,7 @@ impl Daemon {
             last_seen: now,
             profile_id: req.profile.id.clone(),
             priority,
-            parent_session_id: (!parent.is_empty()).then(|| parent.clone()),
+            parent_session_id: (!parent.is_empty()).then(|| SessionID::new(parent)),
             kind: req.kind.to_wire(),
             host: req.msg.host.clone(),
             command_terminal: req.policy.command.is_some().then_some(true),
@@ -887,15 +916,18 @@ impl Daemon {
         }
         if req.policy.resumes_launch {
             return self
-                .launched_terminal_running(ctx, &req.msg.id, &req.terminal)
+                .launched_terminal_running(ctx, req.msg.id.as_str(), &req.terminal)
                 .await;
         }
-        Ok(req.existing.is_some() && self.session_live(&req.msg.id).await)
+        Ok(req.existing.is_some() && self.session_live(req.msg.id.as_str()).await)
     }
 
     /// Why a launch that is stored ends though its terminal runs. None while nothing ended it.
     fn launch_ended(&self, ctx: &CancelCtx, req: &SpawnRequest) -> Option<Error> {
-        let closing = self.sessions.lifecycles().launch_closing(&req.msg.id);
+        let closing = self
+            .sessions
+            .lifecycles()
+            .launch_closing(req.msg.id.as_str());
         let ended = ctx.err().or(closing.then_some(CtxError::Canceled));
         ended
             .filter(|_| req.recorded)
@@ -912,7 +944,7 @@ impl Daemon {
         if req.adds_terminal {
             return self.execute_added_terminal(ctx, req, plan).await;
         }
-        let id = req.msg.id.clone();
+        let id = req.msg.id.as_str().to_owned();
         let running = self.spawn_already_running(ctx, req).await;
         if !matches!(running, Ok(false)) {
             self.rollback_plan(&id, Some(plan)).await;
@@ -1009,7 +1041,7 @@ impl Daemon {
         req: &SpawnRequest,
         plan: &SpawnPlan,
     ) -> Result<(), StoreError> {
-        let id = &*req.msg.id;
+        let id = req.msg.id.as_str();
         let mut intent = launch_intent_of(&plan.options);
         intent.asks = self.launched_with_asks(id).await;
         intent.agent_tools = self.carries_agent_tools(&req.agent, req.kind).await;
@@ -1024,7 +1056,7 @@ impl Daemon {
         plan: &SpawnPlan,
         previous: Lifetime,
     ) {
-        let id = &*req.msg.id;
+        let id = req.msg.id.as_str();
         let discards = req.discards_session_on_failure();
         if !discards && req.lifetime != previous {
             _ = self.store.set_session_lifetime(id, previous).await;
@@ -1038,7 +1070,7 @@ impl Daemon {
     /// Whether the launch makes the chat of a bot.
     pub async fn makes_bot(&self, req: &SpawnRequest) -> bool {
         req.policy.bot.is_some()
-            || req.policy.resumes_launch && self.bot_of_session(&req.msg.id).await.is_some()
+            || req.policy.resumes_launch && self.bot_of_session(req.msg.id.as_str()).await.is_some()
     }
 
     async fn add_spawned_session(
@@ -1081,7 +1113,7 @@ impl Daemon {
         req: &SpawnRequest,
         plan: &mut SpawnPlan,
     ) -> Result<AgentLaunch, Error> {
-        let (id, policy) = (&*req.msg.id, &req.policy);
+        let (id, policy) = (req.msg.id.as_str(), &req.policy);
         let context = self.agent_launch_context(id, &req.agent, req.kind).await?;
         let launch = AgentLaunch {
             initial_prompt: req.initial_prompt.clone(),
@@ -1131,7 +1163,7 @@ impl Daemon {
             let copy = self
                 .store
                 .home()
-                .launch_copy(&session.id, &plan.options.id)
+                .launch_copy(session.id.as_str(), &plan.options.id)
                 .await;
             start.copy = Some(copy?);
         }
@@ -1146,8 +1178,8 @@ impl Daemon {
     ) -> Result<(), Error> {
         let terminal = &plan.options.id;
         let start = self.machine_launch_of(&session, plan).await?;
-        self.expect_terminal(terminal, &session.id).await;
-        let from = self.latest_view_mark(&session.id).await;
+        self.expect_terminal(terminal, session.id.as_str()).await;
+        let from = self.latest_view_mark(session.id.as_str()).await;
         let asked = TerminalStartMessage {
             host: deref(&session.host).into(),
             host_name: start.host_name,
@@ -1189,7 +1221,7 @@ impl Daemon {
         req: &SpawnRequest,
         plan: &mut SpawnPlan,
     ) -> Result<bool, Error> {
-        let id = &*req.msg.id;
+        let id = req.msg.id.as_str();
         let Some(session) = req.existing.clone().filter(|_| !req.chat()) else {
             self.rollback_plan(id, Some(plan)).await;
             return Err(format!("session {id} is a chat, which has no terminal to add").into());
@@ -1218,7 +1250,7 @@ impl Daemon {
                 agent: Some(req.agent.clone()),
                 kind: Some(req.kind.to_wire()),
                 profile: Some(req.profile.id.clone()),
-                ..super::agent_close_machine::phase_of(&req.msg.id, "released")
+                ..super::agent_close_machine::phase_of(req.msg.id.as_str(), "released")
             };
             return self.agent_close_call(released).await.map(drop);
         }
@@ -1240,7 +1272,7 @@ impl Daemon {
         req: &mut SpawnRequest,
         plan: &SpawnPlan,
     ) -> Result<(), Error> {
-        let id = req.msg.id.clone();
+        let id = req.msg.id.as_str().to_owned();
         let current = self
             .store
             .across_profiles("confirm spawned session is still open before committing")
@@ -1354,9 +1386,9 @@ impl Daemon {
             }
             Err(err) => {
                 let cleaned = self.cleanup_spawned_runtime(req, plan).await;
-                self.rollback_plan(&session.id, Some(plan)).await;
+                self.rollback_plan(session.id.as_str(), Some(plan)).await;
                 if !req.adds_terminal && req.discards_session_on_failure() {
-                    self.discard_spawn_session(&session.id).await;
+                    self.discard_spawn_session(session.id.as_str()).await;
                 }
                 Err(join_errors(err, cleaned))
             }
@@ -1408,7 +1440,7 @@ impl Daemon {
             return Ok(Prepared::ShowRunning(running.clone()));
         }
         req.repository = repository;
-        let (id, conversation) = (&*req.msg.id, deref(&req.msg.resume_session_id));
+        let (id, conversation) = (req.msg.id.as_str(), deref(&req.msg.resume_session_id));
         if !req.is_shell {
             self.held_in_other_kind(id, req.kind.as_str(), conversation)
                 .await?;
@@ -1442,8 +1474,8 @@ impl Daemon {
             .for_profile(profile)
             .open_session_holding_on_host(machine.id(), conversation)
             .await;
-        let held = !holder.is_empty() && self.lifetime(&holder).await == Lifetime::InServer;
-        held.then_some(holder)
+        let held = !holder.is_empty() && self.lifetime(holder.as_str()).await == Lifetime::InServer;
+        held.then(|| holder.into_inner())
     }
 
     /// Runs a start whose checkout the caller protects. The caller finishes the launch once it holds no lock.
@@ -1461,7 +1493,7 @@ impl Daemon {
             self.clock
                 .with_timeout(protection.ctx(), SPAWN_PREPARE_TIMER, SPAWN_PREPARE_LIMIT);
         let failing = Failing {
-            id: msg.id.clone(),
+            id: msg.id.as_str().to_owned(),
             user_started: policy.user_started,
             resumes_launch: policy.resumes_launch,
         };
@@ -1524,7 +1556,7 @@ impl Daemon {
             self.clock
                 .with_timeout(protection.ctx(), SPAWN_PREPARE_TIMER, SPAWN_PREPARE_LIMIT);
         let failing = Failing {
-            id: msg.id.clone(),
+            id: msg.id.as_str().to_owned(),
             user_started: policy.user_started,
             resumes_launch: policy.resumes_launch,
         };
@@ -1586,7 +1618,7 @@ impl Daemon {
         run: &mut Option<LaunchRun>,
         ran_steps: &mut bool,
     ) -> Result<Placed, Error> {
-        let id = req.msg.id.clone();
+        let id = req.msg.id.as_str().to_owned();
         if self.session_teardown_in_flight(&id) {
             return Err(format!("session {id} is closing").into());
         }
@@ -1695,7 +1727,7 @@ impl Daemon {
         let mut plan = Box::pin(self.resolve_spawn_intent(req)).await?;
         if Box::pin(self.execute_spawn(ctx, req, &mut plan)).await? {
             return Ok(Placed {
-                session: req.msg.id.clone(),
+                session: req.msg.id.as_str().to_owned(),
                 ..Placed::default()
             });
         }
@@ -1710,15 +1742,16 @@ impl Daemon {
         }
         Box::pin(self.commit_spawn(req, &plan)).await?;
         if let Some(open) = req.ask_command.take() {
-            self.run_ask_command(&req.msg.id, open).await;
+            self.run_ask_command(req.msg.id.as_str(), open).await;
         } else {
             let (command, typed) = (deref(&req.msg.command), deref(&req.msg.typed));
-            self.type_as_started(&req.msg.id, command, typed).await;
+            self.type_as_started(req.msg.id.as_str(), command, typed)
+                .await;
         }
         let options = &plan.options;
         let agent = plan.agent.as_ref().filter(|_| !options.id.is_empty());
         Ok(Placed {
-            session: req.msg.id.clone(),
+            session: req.msg.id.as_str().to_owned(),
             completion: agent.map(|agent| LaunchCompletion {
                 terminal: options.id.clone(),
                 profile: agent.profile.clone(),

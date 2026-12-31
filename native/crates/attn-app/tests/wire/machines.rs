@@ -141,7 +141,7 @@ fn desktop(tree: Value) -> Desktop {
             desktop_id: DESKTOP.into(),
             pane_id: "a".into(),
             runtime_id: attn_protocol::TerminalID::new("r-a"),
-            session_id: "s-a".into(),
+            session_id: attn_protocol::SessionID::new("s-a"),
             kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()
         }],
@@ -176,7 +176,7 @@ fn other_desktop() -> Desktop {
             desktop_id: OTHER.into(),
             pane_id: "b".into(),
             runtime_id: attn_protocol::TerminalID::new("r-b"),
-            session_id: "s-b".into(),
+            session_id: attn_protocol::SessionID::new("s-b"),
             kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()
         }],
@@ -215,20 +215,20 @@ fn start_at_home(
         }]),
         sessions: Some(vec![
             Session {
-                id: "s-a".into(),
+                id: attn_protocol::SessionID::new("s-a"),
                 label: "Agent a".into(),
                 directory: "/work/a".into(),
                 profile_id: "work".into(),
                 ..Session::default()
             },
             Session {
-                id: "s-b".into(),
+                id: attn_protocol::SessionID::new("s-b"),
                 label: "Agent b".into(),
                 agent: "claude".into(),
                 state: attn_protocol::SessionState::Working,
                 directory: "/work/b".into(),
                 profile_id: "work".into(),
-                dispatcher_session_id: Some("s-a".into()),
+                dispatcher_session_id: Some(attn_protocol::SessionID::new("s-a")),
                 delegation_role: Some(SessionDelegationRole {
                     name: "Builder".into(),
                     ..SessionDelegationRole::default()
@@ -236,18 +236,18 @@ fn start_at_home(
                 ..Session::default()
             },
             Session {
-                id: "s-c".into(),
+                id: attn_protocol::SessionID::new("s-c"),
                 label: "Agent c".into(),
                 directory: "/work/c".into(),
                 profile_id: "work".into(),
                 ..Session::default()
             },
             Session {
-                id: "s-d".into(),
+                id: attn_protocol::SessionID::new("s-d"),
                 label: "Agent d".into(),
                 directory: "/work/c".into(),
                 profile_id: "work".into(),
-                dispatcher_session_id: Some("s-c".into()),
+                dispatcher_session_id: Some(attn_protocol::SessionID::new("s-c")),
                 ..Session::default()
             },
         ]),

@@ -31,7 +31,9 @@ impl Daemon {
         request_id: &str,
     ) -> Result<(), StoreError> {
         let store = self.client_store(client);
-        let (profile, _, _) = store.show_session(&started.session_id, None).await?;
+        let (profile, _, _) = store
+            .show_session(started.session_id.as_str(), None)
+            .await?;
         let changed = client.selected_profile() != profile.id;
         self.select_profile(client, profile.id.clone()).await;
         self.send_arrangement(client, request_id).await;
@@ -54,7 +56,7 @@ impl Daemon {
         let Ok(Some(placement)) = self
             .store
             .across_profiles("look up session placement for background launch notice")
-            .session_placement(session)
+            .session_placement(session.as_str())
             .await
         else {
             return;

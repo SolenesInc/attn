@@ -5,7 +5,7 @@ use attn_documents::files::Address;
 use attn_foundation::command::HandlerError;
 use attn_harness::harness::NoChat;
 use attn_links::homegateway::*;
-use attn_protocol::{AttachmentOwner, AttachmentPutMessage};
+use attn_protocol::{AttachmentOwner, AttachmentPutMessage, SessionID};
 use attn_rt::golang::quote;
 
 use crate::prelude::*;
@@ -168,7 +168,7 @@ impl Daemon {
             .session(&asked.session_id)
             .await;
         let Some(session) = session.filter(is_chat) else {
-            return Err(NoChat(asked.session_id).into());
+            return Err(NoChat(SessionID::new(asked.session_id)).into());
         };
         self.verify_chat_file_to_bring(profile, &asked.session_id, &asked.attachment_id)
             .await?;

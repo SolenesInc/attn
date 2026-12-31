@@ -117,7 +117,7 @@ fn recovered_harness_edge(
 impl Daemon {
     /// Starts the monitor of a session whose terminal runs. True when that gave the session another state.
     pub async fn resume_monitor(self: &Arc<Self>, session: &Session, live: LiveTerminal) -> bool {
-        let id = &*session.id;
+        let id = session.id.as_str();
         let monitor = self.start_session_monitor(id).await;
         self.touch_session(id).await;
         let Some(monitor) = monitor else {

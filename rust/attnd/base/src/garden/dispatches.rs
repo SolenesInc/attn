@@ -10,7 +10,7 @@ use attnd_state::garden::dispatches::Dispatches;
 
 /// The seed that a session was sent to and still works at, or the empty string.
 pub fn active_crown(dispatch: &Execution) -> &str {
-    match dispatch.superseded_by.trim() {
+    match dispatch.superseded_by.as_str().trim() {
         "" => dispatch.crown.trim(),
         _ => "",
     }
@@ -28,7 +28,7 @@ impl BotChats {
         let of_routines = routines.into_iter().map(|chat| (chat.session, chat.bot));
         let own = bots
             .iter()
-            .map(|bot| (bot.session_id.clone(), bot.id.clone()));
+            .map(|bot| (SessionID::new(&bot.session_id), bot.id.clone()));
         BotChats {
             chats: of_routines.chain(own).collect(),
             bots: bots.into_iter().map(|bot| (bot.id.clone(), bot)).collect(),
@@ -48,7 +48,7 @@ impl BotChats {
 impl Dispatches {
     fn above(&self, session: &str) -> Option<SessionID> {
         let party = self.dispatchers.get(session)?.party()?;
-        party.as_session().map(SessionID::from)
+        party.as_session().map(SessionID::new)
     }
 
     /// The sessions above a delegate, with its own dispatcher first.
@@ -56,10 +56,10 @@ impl Dispatches {
         let mut chain: Vec<SessionID> = Vec::new();
         let mut next = self.above(delegate);
         while let Some(above) = next {
-            if above == delegate || chain.contains(&above) {
+            if above.as_str() == delegate || chain.contains(&above) {
                 break;
             }
-            next = self.above(&above);
+            next = self.above(above.as_str());
             chain.push(above);
         }
         chain
@@ -76,7 +76,7 @@ impl Dispatches {
             return None;
         }
         let chain = self.chain(session);
-        let nearest = chain.iter().find_map(|above| bots.bot_of(above));
+        let nearest = chain.iter().find_map(|above| bots.bot_of(above.as_str()));
         nearest.filter(|bot| bot.profile_id == profile)
     }
 
@@ -84,18 +84,21 @@ impl Dispatches {
     pub fn started(&self, above: &str, session: &str, profile: &str, bots: &BotChats) -> bool {
         let bot = self.bot_of_worker(session, profile, bots);
         bot.is_some_and(|bot| bot.id == above)
-            || self.chain(session).iter().any(|sender| sender == above)
+            || self
+                .chain(session)
+                .iter()
+                .any(|sender| sender.as_str() == above)
     }
 
     /// The nearest chat of a bot or of its routine above the worker.
     pub fn chat_above(&self, worker: &str, bots: &BotChats) -> Option<SessionID> {
         let mut chain = self.chain(worker).into_iter();
-        chain.find(|above| bots.bot_of(above).is_some())
+        chain.find(|above| bots.bot_of(above.as_str()).is_some())
     }
 
     /// The first session of the delegation chain that a session is in, which is itself when nobody sent it.
     pub fn root(&self, session: &str) -> SessionID {
         let last = self.chain(session).pop();
-        last.unwrap_or_else(|| session.into())
+        last.unwrap_or_else(|| SessionID::new(session))
     }
 }

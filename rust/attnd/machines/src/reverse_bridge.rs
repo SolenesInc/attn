@@ -685,11 +685,11 @@ impl Daemon {
             .sessions("")
             .await
         {
-            if self.copied_session(&session.id).await {
+            if self.copied_session(session.id.as_str()).await {
                 continue;
             }
             names.push(match session.label.as_str() {
-                "" => session.id,
+                "" => session.id.into_inner(),
                 label => format!("{label} ({})", session.id),
             });
         }

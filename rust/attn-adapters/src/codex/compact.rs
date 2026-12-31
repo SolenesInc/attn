@@ -25,7 +25,7 @@ pub struct Compactions(HashMap<String, CodexCompaction>);
 impl Compactions {
     pub fn arm(&mut self, conversation: &str, session: &str, delivery: &str) {
         let armed = CodexCompaction {
-            session: session.into(),
+            session: SessionID::new(session),
             delivery: delivery.into(),
             active: false,
         };
@@ -101,7 +101,9 @@ pub async fn compact<C: CompactingCodex>(
             reason: why.to_string(),
             turn_unknown: true,
         };
-        host.events().compaction(&target.session, failed).await;
+        host.events()
+            .compaction(target.session.as_str(), failed)
+            .await;
     } else if let Ok(Placed::Busy) = placed {
         let conversation = &target.conversation;
         return Custody {
@@ -133,11 +135,15 @@ async fn place<C: CompactingCodex>(
     }
     let (ctx, _limit) = CancelCtx::background().with_timeout(START_LIMIT);
     let server = codex.control(&ctx, &target.profile).await?;
-    let resumed = codex.resume(&ctx, &server, session, conversation).await?;
+    let resumed = codex
+        .resume(&ctx, &server, session.as_str(), conversation)
+        .await?;
     let placed = match resumed.status() {
         "active" => Placed::Busy,
         _ => {
-            C::compactions(&server, |armed| armed.arm(conversation, session, &input.id));
+            C::compactions(&server, |armed| {
+                armed.arm(conversation, session.as_str(), &input.id)
+            });
             let params = json!({"threadId": conversation});
             if let Err(err) = resumed.call("thread/compact/start", params).await {
                 C::compactions(&server, |armed| armed.disarm(conversation));
@@ -147,7 +153,7 @@ async fn place<C: CompactingCodex>(
                     reason: format!("thread/compact/start: {err}"),
                     turn_unknown: false,
                 };
-                host.events().compaction(session, failed).await;
+                host.events().compaction(session.as_str(), failed).await;
             }
             Placed::Asked
         }

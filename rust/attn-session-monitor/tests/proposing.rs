@@ -34,7 +34,7 @@ async fn propose(monitor: &Arc<Monitor>, id: &str) {
 
 fn start(session: &str, conversation: &str, candidate: Arc<Monitor>) -> Start {
     Start {
-        session: session.into(),
+        session: attn_harness::harness::SessionID::new(session),
         terminal: attn_harness::harness::TerminalID::new("terminal"),
         conversation: conversation.into(),
         linked: false,

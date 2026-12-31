@@ -21,7 +21,7 @@ fn pane(n: u8) -> DesktopPane {
         desktop_id: "d1".into(),
         pane_id: format!("p{n}"),
         runtime_id: attn_protocol::TerminalID::new(format!("r{n}")),
-        session_id: format!("s{n}"),
+        session_id: attn_protocol::SessionID::new(format!("s{n}")),
         title: format!("Agent {n}"),
         kind: attn_protocol::LayoutPaneKind::Agent,
     }
@@ -52,7 +52,7 @@ fn profile() -> Profile {
 
 fn session(n: u8) -> Session {
     Session {
-        id: format!("s{n}"),
+        id: attn_protocol::SessionID::new(format!("s{n}")),
         label: format!("session {n}"),
         directory: format!("/home/me/project-{n}").into(),
         profile_id: "work".into(),

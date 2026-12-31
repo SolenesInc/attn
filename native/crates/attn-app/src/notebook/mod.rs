@@ -2100,7 +2100,7 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
                 let link = crate::files::Link {
                     line: crate::markdown::links::line_of(href),
                     start: crate::markdown::links::start_of(href),
-                    session: agent::of(state, &id).map(|s| s.id.clone()),
+                    session: agent::of(state, &id).map(|s| s.id.as_str().to_owned()),
                     from: place_of(state, &id),
                     ..crate::files::Link::to(crate::files::on_machine(host, abs))
                 };

@@ -14,7 +14,7 @@ impl Daemon {
     pub async fn in_delegation_chain(&self, caller: &str, profile: &str, target: &str) -> bool {
         let dispatches = self.dispatches().await;
         let mut seen: HashSet<SessionID> = HashSet::new();
-        let mut at = SessionID::from(target);
+        let mut at = SessionID::new(target);
         while seen.insert(at.clone()) {
             let above = if let Some(above) = dispatches.dispatchers.get(&at) {
                 let Some(dispatcher) = self.session_of_actor(above).await else {
@@ -23,7 +23,7 @@ impl Daemon {
                 if self
                     .store
                     .for_profile(profile)
-                    .session(&dispatcher)
+                    .session(dispatcher.as_str())
                     .await
                     .is_none()
                 {
@@ -31,14 +31,14 @@ impl Daemon {
                 }
                 dispatcher
             } else {
-                let started_by = self.store.session_started_by(&at).await;
+                let started_by = self.store.session_started_by(at.as_str()).await;
                 if started_by.is_empty() {
                     return false;
                 }
                 if self
                     .store
                     .for_profile(profile)
-                    .session_ledger_entry(&started_by)
+                    .session_ledger_entry(started_by.as_str())
                     .await
                     .is_none()
                 {
@@ -46,7 +46,7 @@ impl Daemon {
                 }
                 started_by
             };
-            if above == *caller {
+            if above.as_str() == caller {
                 return true;
             }
             at = above;
@@ -84,11 +84,11 @@ impl Daemon {
         match self
             .store
             .for_profile(&bot.profile_id)
-            .session(&above)
+            .session(above.as_str())
             .await
         {
             Some(_) => Some(above),
-            None => Some(bot.session_id),
+            None => Some(SessionID::new(bot.session_id)),
         }
     }
 
@@ -100,7 +100,7 @@ impl Daemon {
                 .await
                 .chain(session)
                 .iter()
-                .any(|sender| sender == above)
+                .any(|sender| sender.as_str() == above)
     }
 
     /// The bot's workers that are open.
@@ -109,7 +109,7 @@ impl Daemon {
         let bots = self.bot_chats().await;
         let open = self.store.for_profile(&bot.profile_id).sessions("").await;
         let of_bot = open.into_iter().filter(|session| {
-            let of = dispatches.bot_of_worker(&session.id, &session.profile_id, &bots);
+            let of = dispatches.bot_of_worker(session.id.as_str(), &session.profile_id, &bots);
             of.is_some_and(|of| of.id == bot.id)
         });
         of_bot.map(|session| session.id).collect()
@@ -129,7 +129,12 @@ impl Daemon {
         let open = self.store.for_profile(&above.profile_id).sessions("").await;
         let sessions = open.into_iter().map(|session| session.id);
         sessions
-            .filter(|session| dispatches.chain(session).iter().any(|above| above == chat))
+            .filter(|session| {
+                dispatches
+                    .chain(session.as_str())
+                    .iter()
+                    .any(|above| above.as_str() == chat)
+            })
             .collect()
     }
 
@@ -154,13 +159,13 @@ impl Daemon {
             false => BotChats::default(),
         };
         for session in sessions {
-            let bot = dispatches.bot_of_worker(&session.id, &session.profile_id, &bots);
+            let bot = dispatches.bot_of_worker(session.id.as_str(), &session.profile_id, &bots);
             session.worker_of = bot.map(|bot| bot.id.clone());
             if session.worker_of.is_some()
                 && matches!(
                     self.store
                         .for_profile(&session.profile_id)
-                        .session_placement(&session.id)
+                        .session_placement(session.id.as_str())
                         .await,
                     Ok(None)
                 )

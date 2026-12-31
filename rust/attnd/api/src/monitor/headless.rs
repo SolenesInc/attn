@@ -42,7 +42,7 @@ impl HeadlessCall {
             Err(failure) => &failure.result,
         };
         let ended = outcome(ctx, answered.is_ok());
-        let (harness, session) = (&self.harness, &self.session);
+        let (harness, session) = (&self.harness, self.session.as_str());
         let call = d
             .model_call(
                 self.task, harness, session, started, took, &model, result, ended,

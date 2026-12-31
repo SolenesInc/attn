@@ -389,7 +389,7 @@ pub fn main_leaf_ids(tree: &Node) -> Vec<String> {
 
 pub fn update_tile_session_id(tree: &Node, tile_id: &str, session_id: &str) -> Option<Node> {
     changed(tree, is_tile(tile_id), |tile| {
-        tile.tile_session_id = session_id.trim().into();
+        tile.tile_session_id = attn_protocol::SessionID::new(session_id.trim());
     })
 }
 
@@ -522,7 +522,7 @@ pub fn dock_tile_beside_column(
 /// The tree without the tile, and the tile with what it carried where it was.
 fn tile_to_dock(tree: &Node, anchor_id: &str, tile: &TileLeaf) -> Option<(Node, Node)> {
     let (tile_id, tile_kind) = (tile.tile_id.trim(), tile.tile_kind.trim());
-    let (anchor_id, session_id) = (anchor_id.trim(), tile.tile_session_id.trim());
+    let (anchor_id, session_id) = (anchor_id.trim(), tile.tile_session_id.as_str().trim());
     if tile_id.is_empty()
         || tile_kind.is_empty()
         || anchor_id.is_empty()
@@ -544,7 +544,7 @@ fn tile_to_dock(tree: &Node, anchor_id: &str, tile: &TileLeaf) -> Option<(Node, 
         drop_tabs(&mut docked);
     }
     if !session_id.is_empty() {
-        docked.tile_session_id = session_id.into();
+        docked.tile_session_id = attn_protocol::SessionID::new(session_id);
     }
     set_tile_params(&mut docked, &tile.tile_params);
     Some((cleaned, docked))

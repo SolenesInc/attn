@@ -551,7 +551,7 @@ async fn an_exited_server_is_removed_before_its_views_start_again() {
     h.host.terminals.put("view-1", true, 0);
     let showing = (
         attn_harness::harness::TerminalID::new("view-1"),
-        "s-1".into(),
+        attn_harness::harness::SessionID::new("s-1"),
     );
     h.host.sessions.showing.lock().extend([showing]);
     *h.host.sessions.reload_fails.lock() = Some("no".into());
@@ -790,7 +790,7 @@ async fn servers_and_views_of_an_earlier_daemon_are_taken_up_or_removed() {
     let host = TestHost::new();
     *host.profiles.lock() = vec!["a".into(), "b".into()];
     let session = |id: &str, profile: &str| attn_protocol::Session {
-        id: id.into(),
+        id: attn_harness::harness::SessionID::new(id),
         profile_id: profile.into(),
         ..attn_protocol::Session::default()
     };

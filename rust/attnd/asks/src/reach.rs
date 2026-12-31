@@ -63,19 +63,19 @@ fn unreachable(id: &str) -> HandlerError {
 impl Daemon {
     pub(super) async fn holds_inbox(&self, session: &str, of: &Address) -> bool {
         let holder = self.inbox_holder(of).await;
-        holder.is_some_and(|holder| holder.id == *session)
+        holder.is_some_and(|holder| holder.id.as_str() == session)
     }
 
     pub(super) async fn asks_held_by(&self, session: &str) -> Held {
         Held {
-            session: session.into(),
+            session: SessionID::new(session),
             roles: self.inbox_role_addresses(session).await,
         }
     }
 
     pub(super) async fn is_held(&self, held: &Held, to: &Address) -> bool {
         match to.as_tender_of() {
-            Some(_) => self.holds_inbox(&held.session, to).await,
+            Some(_) => self.holds_inbox(held.session.as_str(), to).await,
             None => held.roles.contains(to),
         }
     }
@@ -102,7 +102,7 @@ impl Daemon {
 
     /// Who asked, as far as anybody can tell now. None when the seed of the ask cannot be read.
     pub(super) async fn asker_of(&self, asked: &Ask) -> Option<Party> {
-        let session = || Party::session(asked.session_id.clone());
+        let session = || Party::session(asked.session_id.as_str());
         if let Some(seed) = asked.to.as_tender_of() {
             let (seed, _) = self.read_seed(seed).await.ok()?;
             return Some(seed.tender.unwrap_or_else(session));
@@ -200,7 +200,10 @@ impl Daemon {
         if reach != Reach::None {
             return Ok((shown, reach));
         }
-        match self.same_bot_runs(session, &shown.stored.session_id).await {
+        match self
+            .same_bot_runs(session, shown.stored.session_id.as_str())
+            .await
+        {
             true => Ok((shown, Reach::OfSameBot)),
             false => Err(unreachable(id)),
         }
@@ -332,7 +335,7 @@ impl Daemon {
                 kind: "",
                 document: None,
                 attention_requested: false,
-                cause: overseer.into(),
+                cause: SessionID::new(overseer),
             };
             let noted = self.append_seed_note(seed, Some(by.clone()), note);
             if let Err(err) = noted.await {

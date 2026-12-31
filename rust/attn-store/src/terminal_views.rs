@@ -43,7 +43,9 @@ pub(crate) fn route_through_terminal(
 impl Files<'_> {
     /// The first session that the query finds, in home.db and then in the copies.
     fn first_session(&self, query: &str, params: &[&dyn ToSql]) -> SessionID {
-        let mut found = self.all().filter_map(|conn| conn.value(query, params).ok());
+        let mut found = self
+            .all()
+            .filter_map(|conn| conn.scalar_value(query, params).ok());
         found.next().unwrap_or_default()
     }
 
@@ -51,7 +53,7 @@ impl Files<'_> {
         let mut seen = HashSet::new();
         let mut ids = Vec::new();
         for conn in self.all() {
-            match conn.column::<SessionID>(query, params) {
+            match conn.scalar_column::<SessionID>(query, params) {
                 Ok(found) => {
                     for id in found {
                         if seen.insert(id.clone()) {
@@ -183,7 +185,7 @@ impl Store {
         params: [&str; N],
     ) -> SessionID {
         if native_id.is_empty() {
-            return SessionID::new();
+            return SessionID::default();
         }
         let params = params.map(String::from);
         let find = move |files: &Files| {

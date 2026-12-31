@@ -38,7 +38,7 @@ impl Chat {
     pub async fn tools(&self) -> Tools {
         let (host, http) = (self.host(), self.h.def().http_tools);
         let mut tools = Tools::default();
-        if http && let Some(attn) = host.chat_tools(&self.id).await {
+        if http && let Some(attn) = host.chat_tools(self.id.as_str()).await {
             let (served, map) = match self.h.def().map_at_launch {
                 true => attn.map_at_launch(),
                 false => (attn, String::new()),

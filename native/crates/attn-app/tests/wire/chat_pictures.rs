@@ -322,7 +322,7 @@ fn switch_profile(world: &mut World, profile: &str, (pane_id, session): (&str, &
             panes: vec![DesktopPane {
                 desktop_id: desktop,
                 pane_id: pane_id.into(),
-                session_id: session.into(),
+                session_id: attn_protocol::SessionID::new(session),
                 kind: attn_protocol::LayoutPaneKind::Chat,
                 ..DesktopPane::default()
             }],
@@ -343,7 +343,7 @@ fn a_stash_stays_in_the_profile_it_was_made_in() {
     daemon.on("attachment_put", taken);
     let mut world = start_with(daemon, chat_session(None), |mut state| {
         state.sessions.as_mut().unwrap().push(Session {
-            id: OTHER_SESSION.into(),
+            id: attn_protocol::SessionID::new(OTHER_SESSION),
             profile_id: "home".into(),
             ..chat_session(None)
         });

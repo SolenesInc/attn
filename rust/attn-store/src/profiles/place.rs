@@ -132,7 +132,7 @@ pub(crate) fn place_session_in_tree(
     desktop.panes.push(Pane {
         pane_id: pane_id.into(),
         kind: kind.into(),
-        session_id,
+        session_id: attn_protocol::SessionID::new(session_id),
         runtime_id,
         title: request.title.trim().into(),
         status: request.status.clone(),

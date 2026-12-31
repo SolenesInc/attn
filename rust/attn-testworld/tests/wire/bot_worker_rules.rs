@@ -197,15 +197,15 @@ fn a_bots_chat_its_routine_and_other_agents_each_read_their_own_rules_for_asks_a
 
 fn closes_and_reopens(app: &App, session: &str) {
     app.send(&UnregisterMessage {
-        id: session.into(),
+        id: attn_protocol::SessionID::new(session),
         ..UnregisterMessage::new()
     });
     app.await_event("session_closed", |closed: &SessionClosedMessage| {
-        closed.session_ledger_entry.id == *session
+        closed.session_ledger_entry.id.as_str() == session
     });
     let reopen = SessionReopenMessage {
         request_id: Some(format!("reopen-{session}")),
-        session_id: session.into(),
+        session_id: attn_protocol::SessionID::new(session),
         ..SessionReopenMessage::new()
     };
     let reopened: SessionReopenResultMessage = app.request(

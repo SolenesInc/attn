@@ -80,7 +80,7 @@ impl Locked<'_> {
 
 impl Monitor {
     pub fn session(self: &Arc<Self>) -> String {
-        self.lock().session.clone()
+        self.lock().session.to_string()
     }
 
     pub async fn publish(self: &Arc<Self>, mut view: View) -> bool {

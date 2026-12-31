@@ -76,7 +76,7 @@ fn module(version: i64) -> ModuleSourceEvent {
 fn working(id: &str) -> SessionStateChangedMessage {
     SessionStateChangedMessage {
         session: Session {
-            id: format!("s-{id}"),
+            id: attn_protocol::SessionID::new(format!("s-{id}")),
             label: format!("Agent {id}"),
             directory: format!("/work/{id}").into(),
             profile_id: "work".into(),

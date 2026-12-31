@@ -26992,7 +26992,7 @@ impl SessionExitedMessage {
         Self::default()
     }
 }
-pub type SessionID = String;
+wire_scalar!(SessionID);
 #[derive(Debug, Clone, Serialize)]
 pub struct SessionInputReopenedMessage {
     pub cmd: String,

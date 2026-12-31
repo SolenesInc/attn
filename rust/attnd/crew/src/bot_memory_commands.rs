@@ -9,7 +9,7 @@ use attn_foundation::command::{
 use attn_protocol::{
     BotFact, BotFactVersion, BotMemoryChangeResult, BotMemoryGetMessage, BotMemoryKeepMessage,
     BotMemoryListResult, BotMemoryMessage, BotMemoryRemoveMessage, BotMemoryRevertMessage,
-    BotMemorySearchResult, BotMemorySetMessage, BotQuote,
+    BotMemorySearchResult, BotMemorySetMessage, BotQuote, SessionID,
 };
 use attn_rt::CancelCtx;
 use attn_rt::receive::{Beside, From, Recovery, Rules, within_profile};
@@ -255,7 +255,9 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let bot = self.bot_calling(&caller).await?;
         let session = &caller.session;
-        let quote = self.quote_from_user(&bot, session, &args.quote).await?;
+        let quote = self
+            .quote_from_user(&bot, &SessionID::new(session), &args.quote)
+            .await?;
         let fact = (args.fact.unwrap_or_default(), 0);
         let says = FactEdit::Says(args.text, Some(quote));
         let saved = self.change_memory(&bot, fact, says, session).await?;
@@ -278,7 +280,9 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let bot = self.bot_calling(&caller).await?;
         let session = &caller.session;
-        let quote = self.quote_from_user(&bot, session, &args.quote).await?;
+        let quote = self
+            .quote_from_user(&bot, &SessionID::new(session), &args.quote)
+            .await?;
         let doubt = FactEdit::Doubted(quote);
         let fact = (args.fact.unwrap_or_default(), 0);
         answer(self.change_memory(&bot, fact, doubt, session).await?)

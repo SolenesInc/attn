@@ -41,7 +41,7 @@ impl ReplacingRun<'_> {
 impl Drop for ReplacingRun<'_> {
     fn drop(&mut self) {
         self.index
-            .with_bound(&self.session, &self.binding, |bound| {
+            .with_bound(self.session.as_str(), &self.binding, |bound| {
                 bound.replaced.retain(|held| *held != self.run);
             });
     }
@@ -55,9 +55,9 @@ impl Index {
         if sessions.contains_key(id) {
             return;
         }
-        sessions.insert(id.into(), Bound::new(None, stored.clone(), false));
+        sessions.insert(SessionID::new(id), Bound::new(None, stored.clone(), false));
         let mut snapshots = self.snapshots.write();
-        snapshots.entry(id.into()).or_insert(stored);
+        snapshots.entry(SessionID::new(id)).or_insert(stored);
     }
 
     pub fn live_views(&self) -> HashMap<String, ViewLiveness> {
@@ -117,7 +117,7 @@ pub struct Committing<'a> {
 impl Committing<'_> {
     /// The session's binding, when it is still the committing monitor's.
     pub fn binding(&self, index: &Index) -> Option<Arc<Binding>> {
-        let binding = index.binding(&self.session)?;
+        let binding = index.binding(self.session.as_str())?;
         let same = match (&binding.monitor, &self.monitor) {
             (Some(bound), Some(applied)) => Arc::ptr_eq(bound, applied),
             (None, None) => true,

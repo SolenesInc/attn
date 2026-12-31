@@ -207,10 +207,13 @@ impl Daemon {
 
     /// Shows the ask of the bot, of its worker or of its routine in the bot's own chat.
     pub async fn place_bot_question(self: &Arc<Self>, bot: &Bot, asked: &Ask) {
-        if asked.session_id == bot.session_id {
+        if asked.session_id.as_str() == bot.session_id {
             self.asked_about_messages(bot, &asked.id).await;
         }
-        let of_routine = self.routine_of_session(&asked.session_id).await.is_some();
+        let of_routine = self
+            .routine_of_session(asked.session_id.as_str())
+            .await
+            .is_some();
         let card = BotCard {
             screen: BOT_ASK_SCREEN,
             key: format!("{BOT_ASK_CARDS}{}", asked.id),
@@ -241,7 +244,7 @@ impl Daemon {
         }
         if turn_owed(&core.turn)
             || said.at <= core.turn.settled_at
-            || self.seen_chats().contains(session)
+            || self.seen_chats().contains(session.as_str())
         {
             return;
         }
@@ -322,7 +325,8 @@ impl Daemon {
         let mut rows = self.crew.bot_rows.lock().await;
         let session = &bot.session_id;
         let said = self.bot_last_said(session).await;
-        let counted = rows.entry(session.clone()).or_default();
+        let session_id = SessionID::new(session);
+        let counted = rows.entry(session_id.clone()).or_default();
         let Some(unread) = self.unread_of(session, counted).await else {
             return said;
         };
@@ -330,7 +334,7 @@ impl Daemon {
         let facts = vec![Event::new(BOT_CHANGED, &bot.id)];
         let written = self
             .store
-            .set_bot_row(session, &said.row, &at, unread, facts)
+            .set_bot_row(&session_id, &said.row, &at, unread, facts)
             .await;
         match written {
             Ok(true) => self.announce_committed().await,
@@ -544,8 +548,8 @@ impl Daemon {
     pub async fn settle_seen_bot_chats(self: &Arc<Self>) {
         let seen: Vec<SessionID> = self.seen_chats().into_iter().collect();
         for session in seen {
-            if self.policy_of(&session).bot {
-                self.settle_seen_chat(&session).await;
+            if self.policy_of(session.as_str()).bot {
+                self.settle_seen_chat(session.as_str()).await;
             }
         }
     }

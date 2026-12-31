@@ -60,7 +60,11 @@ pub fn register(f: &mut Features) {
         within_profile(|d: &Daemon, profile, m: &CodexStatusMessage| {
             Box::pin(d.require_codex_caller(profile, &m.profile, &m.caller_session_id))
         })
-        .caller_in(|m| m.caller_session_id.as_deref()),
+        .caller_in(|m| {
+            m.caller_session_id
+                .as_ref()
+                .map(attn_protocol::SessionID::as_str)
+        }),
         Recovery::Served,
     );
     f.commands.socket(
@@ -71,7 +75,11 @@ pub fn register(f: &mut Features) {
         within_profile(|d: &Daemon, profile, m: &CodexMachinesMessage| {
             Box::pin(d.require_codex_caller(profile, &m.profile, &m.caller_session_id))
         })
-        .caller_in(|m| m.caller_session_id.as_deref()),
+        .caller_in(|m| {
+            m.caller_session_id
+                .as_ref()
+                .map(attn_protocol::SessionID::as_str)
+        }),
         Recovery::Served,
     );
     f.commands.socket(
@@ -142,12 +150,17 @@ impl Daemon {
         &self,
         profile: &str,
         named: &Option<String>,
-        session: &Option<String>,
+        session: &Option<attn_protocol::SessionID>,
     ) -> Result<(), Denied> {
         self.require_client_profile(profile, named.as_deref().unwrap_or_default())
             .await?;
-        self.require_session_in_profile(profile, session.as_deref().unwrap_or_default())
-            .await
+        self.require_session_in_profile(
+            profile,
+            session
+                .as_ref()
+                .map_or("", attn_protocol::SessionID::as_str),
+        )
+        .await
     }
 
     async fn run_adapter_command<M: Command + Serialize>(

@@ -17,7 +17,7 @@ use attnd_state::daemon::Daemon;
 impl ReturnedInputs {
     fn add(&self, session: &str, input: Delivery) {
         let mut returned = self.0.lock();
-        let queue = returned.queued.entry(session.into()).or_default();
+        let queue = returned.queued.entry(SessionID::new(session)).or_default();
         queue.push_back(input);
     }
 
@@ -27,10 +27,10 @@ impl ReturnedInputs {
         if !returned.queued.contains_key(session) {
             return false;
         }
-        if returned.placing.insert(session.into()) {
+        if returned.placing.insert(SessionID::new(session)) {
             return true;
         }
-        returned.again.insert(session.into());
+        returned.again.insert(SessionID::new(session));
         false
     }
 
@@ -75,7 +75,7 @@ impl Daemon {
     pub fn place_returned(self: &Arc<Self>, session: &str) {
         let returned = &self.agents.returned;
         if returned.start(session) {
-            let placing = self.clone().place_returned_now(session.into());
+            let placing = self.clone().place_returned_now(SessionID::new(session));
             if !self.life.go("placeReturned", placing) {
                 returned.stop(session);
             }
@@ -85,22 +85,22 @@ impl Daemon {
     fn place_returned_now(self: Arc<Self>, session: SessionID) -> BoxFuture<()> {
         Box::pin(async move {
             let returned = &self.agents.returned;
-            while let Some(head) = returned.head(&session) {
+            while let Some(head) = returned.head(session.as_str()) {
                 if self
                     .store
                     .across_profiles(
                         "checks whether the session is still open before placing returned input",
                     )
-                    .session(&session)
+                    .session(session.as_str())
                     .await
                     .is_none()
                 {
-                    return returned.drop_all(&session);
+                    return returned.drop_all(session.as_str());
                 }
                 let ctx = CancelCtx::background();
-                let attempt = self.place_delivery(&ctx, &session, &head).await;
+                let attempt = self.place_delivery(&ctx, session.as_str(), &head).await;
                 if attempt.stage == Stage::Placed {
-                    returned.drop_placed(&session, &head);
+                    returned.drop_placed(session.as_str(), &head);
                     continue;
                 }
                 let refusal = attempt.err;
@@ -112,7 +112,7 @@ impl Daemon {
                         .after_func(&self.clock, "placeReturned", delay, again);
                     return timer.detach();
                 }
-                if returned.stop(&session) {
+                if returned.stop(session.as_str()) {
                     let refusal = refusal.map(|err| err.to_string()).unwrap_or_default();
                     self.logf(&format!(
                         "returned input {} waits for session {session} to change state: {refusal}",

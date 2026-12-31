@@ -264,8 +264,12 @@ impl Daemon {
                 continue;
             }
             if let Some((dispatches, bots)) = &senders
-                && (!dispatches.started(above, seed.last_execution_id.trim(), profile, bots)
-                    || is_step(&read, seed))
+                && (!dispatches.started(
+                    above,
+                    seed.last_execution_id.as_str().trim(),
+                    profile,
+                    bots,
+                ) || is_step(&read, seed))
             {
                 continue;
             }
@@ -678,18 +682,22 @@ fn satisfies(read: &GardenRead, seed: &Seed, is: &[String], blocked: &HashSet<&s
 
 /// Whether a seed is a step of the work of its agent, which has a seed above it too.
 fn is_step(read: &GardenRead, seed: &Seed) -> bool {
-    let agent = seed.last_execution_id.trim();
+    let agent = seed.last_execution_id.as_str().trim();
     let above = ancestors_of(seed, read.plots());
     above
         .iter()
-        .any(|above| above.last_execution_id.trim() == agent)
+        .any(|above| above.last_execution_id.as_str().trim() == agent)
 }
 
 fn has_tender_id(read: &GardenRead, seed: &Seed, wanted: &str) -> bool {
     seed.tender.as_ref().is_some_and(|tender| {
         tender.as_session() == Some(wanted)
             || tender.as_member().is_some_and(|key| key.as_str() == wanted)
-            || read.parties.view(tender).session_id.as_deref() == Some(wanted)
+            || read
+                .parties
+                .view(tender)
+                .session_id
+                .is_some_and(|id| id.as_str() == wanted)
     })
 }
 

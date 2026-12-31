@@ -297,7 +297,7 @@ impl Daemon {
         let unreachable =
             || queued("queued (seed has no reachable tender; waits for its next tender)".into());
         let session = seed.tender.as_ref().and_then(Party::as_session);
-        let (Some(session), Some((wait, resuming))) = (session.map(SessionID::from), wait) else {
+        let (Some(session), Some((wait, resuming))) = (session.map(SessionID::new), wait) else {
             return Ok(unreachable());
         };
         if !self.tender_resume_on(&seed.profile_id).await {
@@ -306,13 +306,17 @@ impl Daemon {
                 seed.id
             )));
         }
-        if self.unreachable_session_host(&session).await.is_some() {
+        if self
+            .unreachable_session_host(session.as_str())
+            .await
+            .is_some()
+        {
             return Ok(self
-                .wait_for_tenders_outpost(of, wake, &seed, &session)
+                .wait_for_tenders_outpost(of, wake, &seed, session.as_str())
                 .await);
         }
         let channel = self
-            .recorded_session_has_channel(&seed.profile_id, &session)
+            .recorded_session_has_channel(&seed.profile_id, session.as_str())
             .await;
         let resumes = &self.agents.tender_resumes;
         if let Some(tripped) = resumes.tripped(&seed.id, self.clock.now()) {
@@ -341,13 +345,13 @@ impl Daemon {
                     true => format!("notified the running tender of {}", seed.id),
                     false => format!(
                         "reopened session {}, the waiting tender of {}; the mail is delivered once it reads input",
-                        sessionref::short(&resumed.session),
+                        sessionref::short(resumed.session.as_str()),
                         seed.id
                     ),
                 })
             }
             Err(NotResumed::OutpostLost) => {
-                self.wait_for_tenders_outpost(of, wake, &seed, &session)
+                self.wait_for_tenders_outpost(of, wake, &seed, session.as_str())
                     .await
             }
             Err(NotResumed::NoUnread) => unreachable(),
@@ -573,7 +577,7 @@ impl Daemon {
         let note = NewNote {
             body,
             attention_requested,
-            cause: tender.unwrap_or_default().into(),
+            cause: tender.map(SessionID::new).unwrap_or_default(),
             ..NewNote::default()
         };
         self.append_seed_note(&seed.id, Some(Actor::ATTN), note)
@@ -628,10 +632,10 @@ impl Daemon {
         let open = self
             .store
             .across_profiles("checks whether a failed reopen left an open session to close")
-            .session(session)
+            .session(session.as_str())
             .await
             .is_some();
-        if !open || self.session_live(session).await {
+        if !open || self.session_live(session.as_str()).await {
             return;
         }
         let close = SessionClose {
@@ -639,7 +643,10 @@ impl Daemon {
             reason,
             ..SessionClose::default()
         };
-        match self.begin_session_close(session, close, None).await {
+        match self
+            .begin_session_close(session.as_str(), close, None)
+            .await
+        {
             Ok(closing) => {
                 self.finish_session_close(closing).await;
             }

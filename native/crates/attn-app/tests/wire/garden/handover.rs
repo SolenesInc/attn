@@ -32,7 +32,7 @@ fn handed_over(request: &Request) -> Value {
         request_id: request["request_id"].as_str().map(str::to_owned),
         success: true,
         result: Some(DelegateResult {
-            session_id: "tender".into(),
+            session_id: attn_protocol::SessionID::new("tender"),
             ..DelegateResult::default()
         }),
         ..DelegateResultMessage::new()

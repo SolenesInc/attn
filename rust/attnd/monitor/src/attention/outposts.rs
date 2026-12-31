@@ -137,10 +137,10 @@ impl Daemon {
             if first {
                 self.resume_attention(&record, now).await;
             } else if self.attention_watches(Some(&record)).await {
-                let view = self.runtime_view(&record.id).await;
-                self.resume_wait(&record.id, &view).await;
-                self.resume_dispatcher_notice(&record.id);
-                self.resume_finished(&record.id, &view).await;
+                let view = self.runtime_view(record.id.as_str()).await;
+                self.resume_wait(record.id.as_str(), &view).await;
+                self.resume_dispatcher_notice(record.id.as_str());
+                self.resume_finished(record.id.as_str(), &view).await;
             }
         }
         if first {
@@ -152,10 +152,11 @@ impl Daemon {
         }
         for (session, checkpoint) in self.take_deferred(host).await {
             if over() {
-                self.defer_attention(&session, checkpoint).await;
+                self.defer_attention(session.as_str(), checkpoint).await;
                 continue;
             }
-            self.attention_checkpoint(&session, checkpoint).await;
+            self.attention_checkpoint(session.as_str(), checkpoint)
+                .await;
         }
     }
 

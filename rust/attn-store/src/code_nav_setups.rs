@@ -39,7 +39,7 @@ impl Store {
             .read(move |files| {
                 let query = "SELECT language, session_id FROM code_nav_setups WHERE host = ? AND repository = ?";
                 let setups = files.home().all(query, [host, repository], |row| {
-                    Ok((row.get(0)?, row.get(1)?))
+                    Ok((row.get(0)?, row.scalar(1)?))
                 })?;
                 Ok(setups.into_iter().collect())
             })

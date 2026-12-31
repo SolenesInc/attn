@@ -51,7 +51,10 @@ pub fn several_named(name: &str, sessions: &[Session]) -> String {
     let candidates: Vec<String> = sessions
         .iter()
         .map(|session| {
-            let (id, label) = (session_id::short(&session.id), quote(&session.label));
+            let (id, label) = (
+                session_id::short(session.id.as_str()),
+                quote(&session.label),
+            );
             format!("{id} {label} ({}, {})", session.agent, session.state)
         })
         .collect();

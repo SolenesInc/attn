@@ -333,7 +333,12 @@ pub(crate) fn choose_folder(
 }
 
 pub(crate) fn change(state: &mut State, session: &str, tx: &mut Tx) {
-    let Some(failed) = state.facts.sessions.iter().find(|s| s.id == session) else {
+    let Some(failed) = state
+        .facts
+        .sessions
+        .iter()
+        .find(|s| s.id.as_str() == session)
+    else {
         return;
     };
     let Some(launch) = &failed.launch else {
@@ -2387,7 +2392,11 @@ fn begin(
 }
 
 fn continues(state: &State, session: &str, spawn: &Spawn) -> Option<String> {
-    let failed = state.facts.sessions.iter().find(|s| s.id == session)?;
+    let failed = state
+        .facts
+        .sessions
+        .iter()
+        .find(|s| s.id.as_str() == session)?;
     let launch = failed.launch.as_ref()?;
     if failed.host != spawn.host
         || launch.repository != spawn.repository

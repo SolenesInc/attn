@@ -63,7 +63,8 @@ impl Codex<'_> {
     fn status(&self, run: &mut Run<'_>, refresh: bool) -> Result<Reply, Stop> {
         let mut message = CodexStatusMessage::new();
         message.refresh = Some(refresh);
-        message.caller_session_id = (!self.caller.is_empty()).then(|| self.caller.clone());
+        message.caller_session_id =
+            (!self.caller.is_empty()).then(|| attn_protocol::SessionID::new(&self.caller));
         let profile = self.profile.trim();
         message.profile = (!profile.is_empty()).then(|| profile.to_string());
         self.client
@@ -210,7 +211,8 @@ fn machines(
         },
         machine,
         all: Some(all),
-        caller_session_id: (!codex.caller.is_empty()).then(|| codex.caller.clone()),
+        caller_session_id: (!codex.caller.is_empty())
+            .then(|| attn_protocol::SessionID::new(&codex.caller)),
         profile: (!codex.profile.is_empty()).then(|| codex.profile.clone()),
         ..CodexMachinesMessage::new()
     };
@@ -379,7 +381,9 @@ fn render_status(result: &CodexStatusResult, names: &HashMap<String, String>) ->
         if !blockers.is_empty() {
             let waiting: Vec<String> = blockers
                 .iter()
-                .map(|blocker| format!("{} ({})", name(&blocker.session_id), blocker.reason))
+                .map(|blocker| {
+                    format!("{} ({})", name(blocker.session_id.as_str()), blocker.reason)
+                })
                 .collect();
             let _ = write!(restart, ", waiting on {}", waiting.join(", "));
         }
@@ -389,7 +393,7 @@ fn render_status(result: &CodexStatusResult, names: &HashMap<String, String>) ->
     let _ = writeln!(table, "restart\t{restart}");
     let outdated = state.stale_sessions.as_deref().unwrap_or(&[]);
     if !outdated.is_empty() {
-        let names: Vec<String> = outdated.iter().map(|id| name(id)).collect();
+        let names: Vec<String> = outdated.iter().map(|id| name(id.as_str())).collect();
         let _ = writeln!(table, "old tiles\t{}", names.join(", "));
     }
     tabwriter::format(&table)

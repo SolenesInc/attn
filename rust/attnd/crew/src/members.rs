@@ -418,7 +418,7 @@ impl Daemon {
     pub async fn session_exists(&self, session: &SessionID) -> bool {
         self.store
             .across_profiles("check whether session exists by id")
-            .session(session)
+            .session(session.as_str())
             .await
             .is_some()
             || self.store.delegation_session_reserved(session).await
@@ -459,11 +459,11 @@ impl Daemon {
                 return Err(format!(
                     "{} is already in session {}; two agents with the same identity never run at once — wait for that session to end, or start another member",
                     member.name,
-                    session_id::short(&member.binding_session)
+                    session_id::short(member.binding_session.as_str())
                 )
                 .into());
             }
-            self.release_crew_bindings_except(&roster, &member.id, session)
+            self.release_crew_bindings_except(&roster, &member.id, session.as_str())
                 .await;
             member.binding_session = session.clone();
             let bound = vec![Event::new(CREW_BOUND, &member.id)];
@@ -509,9 +509,9 @@ impl Daemon {
         session: &str,
     ) -> Result<bool, RosterError> {
         let release = |member: &mut Member| {
-            let bound = member.binding_session == session;
+            let bound = member.binding_session.as_str() == session;
             if bound {
-                member.binding_session.clear();
+                member.binding_session = SessionID::default();
             }
             bound
         };
@@ -544,7 +544,10 @@ impl Daemon {
     }
 
     pub(super) fn note_crew_exited_session(&self, key: &str, session: &str) {
-        self.crew.exited.lock().insert(key.into(), session.into());
+        self.crew
+            .exited
+            .lock()
+            .insert(key.into(), SessionID::new(session));
     }
 
     pub(super) fn take_crew_exited_session(&self, key: &str) -> Option<SessionID> {
@@ -553,12 +556,13 @@ impl Daemon {
 
     async fn release_crew_bindings_except(&self, roster: &Roster, keep: &str, session: &str) {
         let bound = roster.members.iter();
-        let bound = bound.filter(|member| member.binding_session == session && member.id != keep);
+        let bound =
+            bound.filter(|member| member.binding_session.as_str() == session && member.id != keep);
         for member in bound {
             let revision = roster.revision(member);
             let released = vec![Event::new(CREW_RELEASED, &member.id)];
             let member = Member {
-                binding_session: SessionID::new(),
+                binding_session: SessionID::default(),
                 ..member.clone()
             };
             let name = &member.name;
@@ -608,7 +612,7 @@ impl Daemon {
             .crew_members_or_log(&format!("for session {session}"))
             .await;
         for member in roster.members {
-            if member.binding_session == session && self.crew_binding_live(&member).await {
+            if member.binding_session.as_str() == session && self.crew_binding_live(&member).await {
                 return Some(member);
             }
         }
@@ -636,7 +640,7 @@ impl Daemon {
             .crew_members_or_log(&format!("for session {session}"))
             .await;
         let mut members = roster.members.into_iter();
-        members.find(|member| member.binding_session == session)
+        members.find(|member| member.binding_session.as_str() == session)
     }
 
     pub(super) async fn crew_member_wire(&self, member: &Member, revision: i64) -> CrewMember {
@@ -678,7 +682,9 @@ impl Daemon {
         }
         if self.crew_binding_live(member).await {
             wire.binding_session = Some(member.binding_session.clone());
-            let due = self.crew_switch_due(member, &member.binding_session).await;
+            let due = self
+                .crew_switch_due(member, member.binding_session.as_str())
+                .await;
             wire.switch_pending = due.then_some(true);
         }
         wire
@@ -686,7 +692,7 @@ impl Daemon {
 
     /// Whether the member's session still runs on another harness than the one it was asked to switch to.
     pub(super) async fn crew_switch_due(&self, member: &Member, session: &str) -> bool {
-        if member.switching_session != session || member.retired {
+        if member.switching_session.as_str() != session || member.retired {
             return false;
         }
         let session = self

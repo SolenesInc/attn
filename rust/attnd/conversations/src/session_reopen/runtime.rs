@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_protocol::{
-    ReopenWorktreeMessage, ReopenWorktreeResult, Response, SessionReopenAction,
+    ReopenWorktreeMessage, ReopenWorktreeResult, Response, SessionID, SessionReopenAction,
     SessionReopenMessage, SessionReopenResult, SessionReopenResultMessage,
 };
 use attn_rt::CancelCtx;
@@ -58,7 +58,7 @@ pub fn register(f: &mut Features) {
 
 fn of_reopened_session() -> attn_rt::receive::Scope<Daemon, SessionReopenMessage> {
     within_profile(|d: &Daemon, profile, m: &SessionReopenMessage| {
-        Box::pin(d.require_session_in_profile(profile, &m.session_id))
+        Box::pin(d.require_session_in_profile(profile, m.session_id.as_str()))
     })
 }
 
@@ -123,7 +123,9 @@ impl Daemon {
             self.reopen_session_protected(&protection, &id, action, beside)
                 .await
         };
-        let outcome = self.resume_as_member(&id, Box::pin(reopening)).await?;
+        let outcome = self
+            .resume_as_member(&SessionID::new(&id), Box::pin(reopening))
+            .await?;
         if let Some(placed) = &outcome.placed {
             self.finish_launch(placed).await;
         }
@@ -188,7 +190,7 @@ impl Daemon {
         if verdict.live {
             return Ok(Outcome {
                 result: SessionReopenResult {
-                    session_id: id.into(),
+                    session_id: SessionID::new(id),
                     profile_id: verdict.profile_id,
                     directory,
                     action: SessionReopenAction::Reopen,
@@ -222,7 +224,7 @@ impl Daemon {
         action: &SessionReopenAction,
         beside: Option<LaunchPlacement>,
     ) -> Result<Outcome> {
-        let id = &*verdict.session_id;
+        let id = verdict.session_id.as_str();
         let profile = self.live_launch_profile(&verdict.profile_id).await;
         profile.map_err(|err| failed(&format!("reopen {id}"), err))?;
         let ctx = protection.ctx();
@@ -275,7 +277,7 @@ impl Daemon {
         let reopened = self.reopen_session_runtime_locked(protection, plan).await?;
         Ok(Outcome {
             result: SessionReopenResult {
-                session_id: reopened.session,
+                session_id: SessionID::new(reopened.session),
                 profile_id: reopened.profile,
                 directory,
                 action: action.clone(),
@@ -297,7 +299,9 @@ impl Daemon {
             let _lease = self.lock_session_to_reopen(&id).await;
             self.reopen_session_runtime_locked(protection, plan).await
         };
-        let mut reopened = self.resume_as_member(&id, Box::pin(reopening)).await?;
+        let mut reopened = self
+            .resume_as_member(&SessionID::new(&id), Box::pin(reopening))
+            .await?;
         if let Some(placed) = reopened.placed.take() {
             self.finish_launch(&placed).await;
         }
@@ -355,7 +359,7 @@ impl Daemon {
         });
         if prior.is_none() {
             let closed = attn_protocol::Session {
-                id: id.into(),
+                id: SessionID::new(id),
                 host: entry.host.clone(),
                 directory: directory.clone().into(),
                 agent: entry.agent.clone(),
@@ -421,7 +425,7 @@ impl Daemon {
             stored_intent_spawn(session, intent, plan.start.clone(), COLS, ROWS);
         policy.from_ledger = true;
         policy.starts_launching = plan.starts_launching;
-        let conversation = self.store.resume_session_id(&session.id).await;
+        let conversation = self.store.resume_session_id(session.id.as_str()).await;
         let conversation = conversation.trim();
         if !conversation.is_empty() {
             spawn.resume_session_id = Some(conversation.into());
@@ -468,7 +472,10 @@ impl Daemon {
         m: SessionReopenMessage,
     ) -> Response {
         let action = m.action.unwrap_or_default();
-        match self.reopen_session(&m.session_id, &action, None).await {
+        match self
+            .reopen_session(m.session_id.as_str(), &action, None)
+            .await
+        {
             Ok(reopened) => Response {
                 ok: true,
                 session_reopen_result: Some(reopened),
@@ -480,7 +487,9 @@ impl Daemon {
 
     async fn answer_session_reopen(self: Arc<Self>, from: From<Self>, m: SessionReopenMessage) {
         let action = m.action.unwrap_or_default();
-        let reopened = self.reopen_session(&m.session_id, &action, None).await;
+        let reopened = self
+            .reopen_session(m.session_id.as_str(), &action, None)
+            .await;
         let mut reply = SessionReopenResultMessage {
             request_id: m.request_id.unwrap_or_default(),
             success: reopened.is_ok(),

@@ -229,7 +229,7 @@ impl Daemon {
             .across_profiles("outpost enrollment refresh notes released harnesses across profiles")
             .session(session)
             .await
-            && self.lifetime(&session.id).await == Lifetime::InServer
+            && self.lifetime(session.id.as_str()).await == Lifetime::InServer
         {
             released.insert(session.profile_id, session.agent);
         }
@@ -266,8 +266,8 @@ impl Daemon {
             .sessions("")
             .await
         {
-            if self.copied_session(&session.id).await {
-                self.note_released(&session.id, &mut released).await;
+            if self.copied_session(session.id.as_str()).await {
+                self.note_released(session.id.as_str(), &mut released).await;
             }
         }
         let before = self.setting_values();

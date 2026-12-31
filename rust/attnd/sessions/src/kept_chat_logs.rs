@@ -54,11 +54,11 @@ impl Daemon {
     /// One whose machine does not answer stays for the next time.
     async fn delete_spent_chat_logs(self: &Arc<Self>) {
         for chat in self.spent_chat_logs().await {
-            let _lifecycle = self.lock_session_lifecycle(&chat).await;
+            let _lifecycle = self.lock_session_lifecycle(chat.as_str()).await;
             if !self.spent_chat_logs().await.contains(&chat) {
                 continue;
             }
-            if let Err(err) = self.delete_kept_chat_log(&chat).await {
+            if let Err(err) = self.delete_kept_chat_log(chat.as_str()).await {
                 self.logf(&format!("delete the kept log of chat {chat}: {err}"));
             }
         }
@@ -88,7 +88,7 @@ impl Daemon {
             };
             self.agent_close_call(released).await?;
             let closed = Session {
-                id: id.into(),
+                id: SessionID::new(id),
                 kind: attn_protocol::SessionKind::Chat,
                 profile_id: entry.profile_id,
                 ..Session::default()

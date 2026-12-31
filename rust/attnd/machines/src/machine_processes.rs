@@ -287,7 +287,7 @@ impl Daemon {
 fn display_name(session: &Session) -> String {
     let title = session.title.as_deref().unwrap_or_default();
     match (session.label.trim(), title) {
-        ("", "") => sessionref::short(&session.id).into(),
+        ("", "") => sessionref::short(session.id.as_str()).into(),
         ("", title) => title.into(),
         (label, _) => label.into(),
     }

@@ -64,7 +64,7 @@ impl QueueAgent {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct AgentLine {
     pub key: String,
-    pub session: String,
+    pub session: attn_protocol::SessionID,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -85,7 +85,11 @@ pub(crate) fn automations(state: &State) -> QueueAutomations {
     queue_automations(state, &on_screen, state.window.now_ms)
 }
 
-fn queue_automations(state: &State, on_screen: &[String], now_ms: i64) -> QueueAutomations {
+fn queue_automations(
+    state: &State,
+    on_screen: &[attn_protocol::SessionID],
+    now_ms: i64,
+) -> QueueAutomations {
     let groups = crate::automations::runs::on_desktops(&state.facts, now_ms);
     if groups.is_empty() {
         return QueueAutomations::default();
@@ -386,7 +390,7 @@ fn agent(
     state: &State,
     open_asks: &OpenAsks,
     dispatchers: &Dispatchers,
-    on_screen: &[String],
+    on_screen: &[attn_protocol::SessionID],
     band: Band,
     row: &QueueRow<'_>,
     now_ms: i64,
@@ -399,7 +403,7 @@ fn agent(
             let row = AgentRow::of(
                 session,
                 &state.facts,
-                state.window.on_screen(&state.facts).as_deref() == Some(session.id.as_str()),
+                state.window.on_screen(&state.facts).as_ref() == Some(&session.id),
             )
             .asking(open_asks, session)
             .chained(dispatchers, session);
@@ -432,7 +436,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
     let window = &state.window;
     let marked = Marked::of(state);
     let logos_on = super::logos(state);
-    let mut countdowns: Vec<(String, String)> = window
+    let mut countdowns: Vec<(attn_protocol::SessionID, String)> = window
         .countdowns
         .iter()
         .map(|(id, c)| (id.clone(), c.fires_at.clone()))
@@ -486,7 +490,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
     let islands = crate::desktop::shows_islands(state);
     memo("sidebar", (reads, islands), || {
         let active_session = state.window.on_screen(facts);
-        let bots_section = super::bots::section(state, active_session.as_deref(), t);
+        let bots_section = super::bots::section(state, active_session.as_ref(), t);
         let has_bots = bots_section.is_some();
         let crew_entries = super::crew::desktop_entries(state);
         let has_crew = !crew_entries.is_empty();
@@ -510,7 +514,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
                 qa,
                 in_well,
                 cursor.as_deref() == Some(qa.key().as_str()),
-                marked.shown(&qa.agent.id),
+                marked.shown(qa.agent.id.as_str()),
                 logos_on,
                 logo_rev,
                 &t,
@@ -808,7 +812,7 @@ fn waiting_head(
     key: String,
     (waiting, unreachable): (usize, usize),
     keys: Option<String>,
-    head_of_role: Option<String>,
+    head_of_role: Option<attn_protocol::SessionID>,
     in_well: bool,
     t: &Tokens,
 ) -> El {
@@ -990,7 +994,12 @@ fn queue_row(
         });
     }
     if let Some(chain) = &agent.chain {
-        row = row.chain(Some(crate::desktop::chain::chip(key, &agent.id, chain, t)));
+        row = row.chain(Some(crate::desktop::chain::chip(
+            key,
+            agent.id.as_str(),
+            chain,
+            t,
+        )));
     }
     if a.band == Band::Run
         && let Some(run) = &agent.run
@@ -1002,7 +1011,7 @@ fn queue_row(
         .build(t)
         .on_press(move |state: &mut State, tx: &mut Tx| open_agent(state, &id, tx));
     match &agent.chain {
-        Some(_) => crate::desktop::chain::row_hovers(row, key, &agent.id),
+        Some(_) => crate::desktop::chain::row_hovers(row, key, agent.id.as_str()),
         None => row,
     }
 }

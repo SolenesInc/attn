@@ -373,7 +373,7 @@ impl Host for TestHost {
 
 fn named(from: &Reporter) -> &str {
     match from {
-        Reporter::Session(id) => id,
+        Reporter::Session(id) => id.as_str(),
         Reporter::Terminal(id) => id.as_str(),
     }
 }
@@ -491,7 +491,7 @@ impl Events for TestHost {
                 compaction.result as u8,
                 quote(&compaction.reason)
             ));
-            let kept = (session.into(), compaction.clone());
+            let kept = (SessionID::new(session), compaction.clone());
             self.compactions.lock().push(kept);
             if let Some(also) = &*self.on_compaction.lock() {
                 also(session, &compaction);
@@ -598,7 +598,13 @@ impl HostSessions for TestSessions {
     }
 
     fn get<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Option<Session>> {
-        Box::pin(async move { self.all.lock().iter().find(|kept| kept.id == id).cloned() })
+        Box::pin(async move {
+            self.all
+                .lock()
+                .iter()
+                .find(|kept| kept.id.as_str() == id)
+                .cloned()
+        })
     }
 
     fn holder<'a>(&'a self, profile: &'a str, conversation: &'a str) -> BoxFuture<'a, SessionID> {
@@ -628,7 +634,7 @@ impl HostSessions for TestSessions {
     ) -> BoxFuture<'a, Result<SessionID, Error>> {
         Box::pin(async move {
             match self.stored.lock().contains_key(reference) {
-                true => Ok(reference.into()),
+                true => Ok(SessionID::new(reference)),
                 false => Err(format!("no session {reference}").into()),
             }
         })

@@ -219,7 +219,7 @@ fn read_loaded_runtime(
             Ok(state) => {
                 if session_known {
                     files.store.live_costs.lock().insert(
-                        id.into(),
+                        SessionID::new(id),
                         CostEntry {
                             state: state.clone(),
                             ..CostEntry::default()
@@ -505,7 +505,7 @@ impl Store {
             };
             let exit = bundle.exit_screen.map(|mut exit| {
                 if exit.screen.session_id.is_empty() {
-                    exit.screen.session_id.clone_from(&id);
+                    exit.screen.session_id = SessionID::new(&id);
                 }
                 exit
             });
@@ -536,7 +536,11 @@ impl Store {
                 }
             }
             if let Some((entry, _)) = next_cost {
-                files.store.live_costs.lock().insert(id, entry);
+                files
+                    .store
+                    .live_costs
+                    .lock()
+                    .insert(SessionID::new(id), entry);
             }
             on_commit(&result.seqs);
             Ok(result)
@@ -626,8 +630,9 @@ impl Store {
         pending: HashMap<SessionID, String>,
     ) -> Result<()> {
         let save = move |files: &mut Files| {
-            let (copies, own): (Vec<_>, Vec<_>) =
-                pending.iter().partition(|(id, _)| files.of_runtime(id).1);
+            let (copies, own): (Vec<_>, Vec<_>) = pending
+                .iter()
+                .partition(|(id, _)| files.of_runtime(id.as_str()).1);
             let write = |conn: &Connection, items: &[(&SessionID, &String)]| -> Result<()> {
                 if items.is_empty() {
                     return Ok(());
@@ -636,7 +641,7 @@ impl Store {
                 for (id, chain) in items {
                     tx.exec(
                         "INSERT INTO session_runtime(session_id, pending_conversations) VALUES (?, ?) ON CONFLICT(session_id) DO UPDATE SET pending_conversations = excluded.pending_conversations",
-                        [id, chain],
+                        [id.as_str(), chain.as_str()],
                     )?;
                 }
                 Ok(tx.commit()?)
@@ -647,7 +652,7 @@ impl Store {
             }
             let mut state = files.store.mirror.write();
             for (id, _) in copies {
-                state.mark_runtime(id);
+                state.mark_runtime(id.as_str());
             }
             Ok(())
         };
@@ -662,7 +667,7 @@ impl Store {
                     conn,
                     "pending conversations",
                     "SELECT session_id, pending_conversations FROM session_runtime WHERE pending_conversations != ''",
-                    |row| Ok((row.get(0)?, row.get(1)?)),
+                    |row| Ok((row.scalar(0)?, row.get(1)?)),
                 ));
             }
             Ok(pending)

@@ -87,7 +87,7 @@ fn given_vent(given: &mut Given<'_>) -> Vent {
     Vent {
         id: text(&given, "ID"),
         profile_id: text(&given, "ProfileID"),
-        session_id: text(&given, "SessionID"),
+        session_id: attn_protocol::SessionID::new(text(&given, "SessionID")),
         kind: attn_protocol::VentKind::from_wire(text(&given, "Kind")),
         turn: text(&given, "Turn"),
         text: text(&given, "Text"),
@@ -250,7 +250,7 @@ async fn vent_answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<R
             }
         }
         "WithdrawVent" => {
-            let (session, id) = (given.text(), given.text());
+            let (session, id) = (attn_protocol::SessionID::new(given.text()), given.text());
             let at = given.time().expect("a time");
             let withdrawn = store.withdraw_vent(&session, &id, at, given.facts()).await;
             withdrawn.and_then(told)
@@ -419,16 +419,19 @@ async fn member_answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option
             .await
             .and_then(told),
         "RecordMemberSession" => {
-            let (key, session) = (given.text(), given.text());
+            let (key, session) = (given.text(), attn_protocol::SessionID::new(given.text()));
             let recorded = store.record_member_session(&key, &session);
             recorded.await.and_then(told)
         }
-        "SessionMemberKey" => store.session_member_key(&given.text()).await.and_then(told),
+        "SessionMemberKey" => store
+            .session_member_key(&attn_protocol::SessionID::new(given.text()))
+            .await
+            .and_then(told),
         "CommitAdoption" => {
             let asked: Value = given.take();
             let started = StartedConversation {
-                id: text(&asked, "ID"),
-                parent: text(&asked, "Parent"),
+                id: attn_protocol::SessionID::new(text(&asked, "ID")),
+                parent: attn_protocol::SessionID::new(text(&asked, "Parent")),
                 conversation: text(&asked, "Conversation"),
                 harness_title: text(&asked, "HarnessTitle"),
                 reopen: asked["Reopen"].as_bool().unwrap_or_default(),
@@ -443,7 +446,7 @@ async fn member_answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option
             })
         }
         "RecordAdoptedTitle" => {
-            let (id, title) = (given.text(), given.text());
+            let (id, title) = (attn_protocol::SessionID::new(given.text()), given.text());
             store.record_started_title(&id, &title).await.and_then(told)
         }
         _ => return None,
@@ -459,7 +462,9 @@ async fn bot_answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
             .map(bots),
         "AllBots" => store.all_bots().await.map(bots),
         "BotOfSession" => {
-            let found = store.bot_of_session(&given.text()).await;
+            let found = store
+                .bot_of_session(&attn_protocol::SessionID::new(given.text()))
+                .await;
             found.map(|found| {
                 let known = found.is_some();
                 json!([bot(found.unwrap_or_default()), known])
@@ -489,7 +494,7 @@ async fn bot_answer(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Re
                 .map(saved_bot)
         }
         "SetBotLastLine" => {
-            let (session, line) = (given.text(), given.text());
+            let (session, line) = (attn_protocol::SessionID::new(given.text()), given.text());
             let set = store.set_bot_row(&session, &line, "", 0, given.facts());
             set.await.and_then(told)
         }

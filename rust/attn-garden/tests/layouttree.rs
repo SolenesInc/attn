@@ -187,7 +187,7 @@ fn a_layout_stays_a_tree_of_the_leaves_it_was_given() {
                         tile_id: tile,
                         tile_kind: kind.into(),
                         tile_params: params.into(),
-                        tile_session_id: session.into(),
+                        tile_session_id: attn_protocol::SessionID::new(session),
                     };
                     let at = Placement::new(direction, dice.coin(), &mint(), ratio);
                     dock_tile(&tree, &leaf, &at, &docked)

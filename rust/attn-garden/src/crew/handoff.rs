@@ -94,7 +94,7 @@ fn publish(fs: &Fs, pending: &str, path: &str, session_id: &str) -> Result<(), S
     let beside = format!("{path}.json");
     if !session_id.is_empty() {
         let record = golang::json(&LetterSession {
-            session_id: session_id.into(),
+            session_id: attn_protocol::SessionID::new(session_id),
         });
         let record = record.map_err(|err| err.to_string())? + "\n";
         fs.write(&beside, record, 0o600).map_err(|err| {

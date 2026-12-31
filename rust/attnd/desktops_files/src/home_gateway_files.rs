@@ -16,7 +16,7 @@ use attn_links::homegateway::*;
 use attn_network::cloudlink::MAX_MESSAGE_BYTES;
 use attn_protocol::{
     ChatLinkPathMessage, ChatLinkPathResult, Command, FileAddress, FileOwner, ModuleFileAddress,
-    SeedFileAddress,
+    SeedFileAddress, SessionID,
 };
 use attn_rt::golang::png;
 use attn_rt::golang::url::path_unescape;
@@ -302,7 +302,7 @@ impl Daemon {
     ) -> Result<OpenFile, Error> {
         let file = self.session_file(profile, session, path).await?;
         let owner = FileOwner {
-            session_id: Some(session.into()),
+            session_id: Some(SessionID::new(session)),
             ..FileOwner::default()
         };
         let opened = self.open_addressed(ctx, profile, file.address(), Some(&owner));
@@ -329,7 +329,7 @@ impl Daemon {
         };
         let host = self.session_place(session).await.outpost().to_owned();
         let owner = FileOwner {
-            session_id: Some(session.into()),
+            session_id: Some(SessionID::new(session)),
             ..FileOwner::default()
         };
         let linked = |path| LinkedFile {
@@ -350,7 +350,7 @@ impl Daemon {
         }
         let asked = ChatLinkPathMessage {
             cmd: ChatLinkPathMessage::CMD.into(),
-            session_id: session.into(),
+            session_id: SessionID::new(session),
             entry: entry.into(),
             target: target.into(),
         };
@@ -384,13 +384,13 @@ impl Daemon {
         let session = self
             .store
             .across_profiles("chat link path RPC resolves chat session by id")
-            .session(&msg.session_id)
+            .session(msg.session_id.as_str())
             .await;
         let Some(session) = session.filter(is_chat) else {
             return Err(NoChat(msg.session_id).into());
         };
         let log = self.open_chat_log().await?;
-        let entry = log.chat(&msg.session_id).entry(&msg.entry).await?;
+        let entry = log.chat(msg.session_id.as_str()).entry(&msg.entry).await?;
         let Some(Data::Assistant(said)) = entry.as_ref().map(|entry| &*entry.data) else {
             return Err(NOTHING_LINKS_IT.into());
         };

@@ -27,6 +27,7 @@ fn attnx_chat_on(world: &World, app: &App, model: &str) -> String {
     });
     app.await_session(&chat, |s| s.state == attn_protocol::SessionState::Idle)
         .id
+        .into_inner()
 }
 
 fn runs_on(app: &App, chat: &str, model: &str) {
@@ -98,7 +99,7 @@ fn a_key_without_go_that_arrives_during_a_refresh_ends_opencode_go_at_once_and_r
     let app = enable_attnx(&mut world);
     app.set(OPEN_AI, "sk-attnx");
     let chat = idle_attnx_chat(&world, &app);
-    app.say_to_chat(&chat.id, "hello");
+    app.say_to_chat(chat.id.as_str(), "hello");
     let working = app.await_state_after(&chat, |s| s.state == attn_protocol::SessionState::Working);
     app.await_state_after(&working, |s| s.state == attn_protocol::SessionState::Idle);
     app.set(OPEN_CODE, "subscribed");
@@ -114,7 +115,7 @@ fn a_key_without_go_that_arrives_during_a_refresh_ends_opencode_go_at_once_and_r
     });
     held.await_asked();
     let state = app
-        .watch_chat(&chat.id)
+        .watch_chat(chat.id.as_str())
         .await_state(|state| state.contextWindow.is_some());
     assert_eq!(state.compactThreshold, Some(272_000));
     let go = connection(&app, "opencode-go");

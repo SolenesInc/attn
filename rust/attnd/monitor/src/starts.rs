@@ -4,7 +4,7 @@ use std::sync::{Arc, Weak};
 
 use attn_harness::Named;
 use attn_harness::harness::{Lifetime, SessionFacts};
-use attn_protocol::Session;
+use attn_protocol::{Session, SessionID};
 use attn_rt::pausepoint;
 use attn_session_monitor::{Evidence, Launch, Monitor, PullRequest, Registry, Start, View};
 
@@ -53,8 +53,8 @@ impl Daemon {
         seed: &Session,
         fresh: Evidence,
     ) -> Option<Arc<Monitor>> {
-        let monitor = self.start_session_monitor(&seed.id).await?;
-        let launch = with_seed(self.monitor_launch(&seed.id).await, seed);
+        let monitor = self.start_session_monitor(seed.id.as_str()).await?;
+        let launch = with_seed(self.monitor_launch(seed.id.as_str()).await, seed);
         monitor.restart(launch, fresh).await;
         Some(monitor)
     }
@@ -187,7 +187,7 @@ impl Daemon {
             None => Box::pin(async move { d.monitor_launch(&id).await }),
         };
         Start {
-            session: session.into(),
+            session: SessionID::new(session),
             terminal: starting.terminal.clone(),
             conversation: starting.conversation.clone(),
             linked: starting.linked,
@@ -221,7 +221,7 @@ impl Daemon {
             let facts = SessionFacts {
                 run: driver.id.clone(),
                 run_owner: driver.owner.clone(),
-                ..SessionFacts::new(session, self.agent_of(session).await, kind)
+                ..SessionFacts::new(SessionID::new(session), self.agent_of(session).await, kind)
             };
             if let Some(route) = self.run_route(&facts) {
                 monitor
@@ -311,23 +311,23 @@ impl Daemon {
         self.life.go("pushMonitorTerminals", async move {
             d.monitors.terminals_dirty.store(false, Ordering::SeqCst);
             for (session, monitor) in d.monitors.index.each() {
-                let copied = d.monitors.index.copied(&session);
+                let copied = d.monitors.index.copied(session.as_str());
                 if copied
                     && d.store
                         .across_profiles("forgets monitors of closed copied sessions")
-                        .session(&session)
+                        .session(session.as_str())
                         .await
                         .is_none()
                 {
                     if monitor.pending_conversation().is_none() {
-                        d.forget_monitor(&session).await;
+                        d.forget_monitor(session.as_str()).await;
                     }
                     continue;
                 }
                 monitor.set_terminals(
-                    &session,
+                    session.as_str(),
                     d.terminals
-                        .of(&session)
+                        .of(session.as_str())
                         .into_iter()
                         .map(attn_protocol::TerminalID::new)
                         .collect(),

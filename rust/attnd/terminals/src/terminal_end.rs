@@ -6,7 +6,7 @@ use std::time::Duration;
 use attn_harness::harness::TerminalEvent;
 use attn_links::bridge::{ANSWER_WITHIN, Route};
 use attn_protocol::{
-    GetScreenSnapshotMessage, GetScreenSnapshotResultMessage, TerminalExitedMessage,
+    GetScreenSnapshotMessage, GetScreenSnapshotResultMessage, SessionID, TerminalExitedMessage,
     TerminalKillMessage, TerminalRemoveMessage,
 };
 use attn_rt::receive::PartError;
@@ -76,7 +76,7 @@ impl Daemon {
             self.life.go("reportTerminalExit", async move {
                 let exited = TerminalExitedMessage {
                     running: d.running_session_terminals(&owner, &removed).await,
-                    session_id: owner,
+                    session_id: SessionID::new(owner),
                     ..TerminalExitedMessage::default()
                 };
                 let told: Result<Nothing, _> = d.call(d.life.ctx(), exited).await;
@@ -107,13 +107,13 @@ impl Daemon {
         m: TerminalExitedMessage,
     ) -> Result<Nothing, PartError> {
         if let Some(origin) = self.origin_of(&ctx)
-            && self.session_host(&m.session_id).await != origin.host
+            && self.session_host(m.session_id.as_str()).await != origin.host
         {
             let (id, name) = (m.session_id, &origin.name);
             return Err(format!("session {id} does not run on {name}").into());
         }
         let done = self
-            .reconcile_remote_terminals(&ctx, &m.session_id, &m.running)
+            .reconcile_remote_terminals(&ctx, m.session_id.as_str(), &m.running)
             .await;
         let failed = done.as_ref().err().map(ToString::to_string);
         pausepoint::done(pausepoints::TERMINAL_EXIT_RECONCILED, failed.as_deref()).await;

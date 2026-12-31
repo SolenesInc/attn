@@ -8,7 +8,7 @@ use attn_documents::files::{Address, Error, Kept, Key, Viewer};
 use attn_documents::named_paths::named_paths;
 use attn_foundation::config;
 use attn_git::checkout::LocalPath;
-use attn_protocol::{AskReference, FileOwner, FilesLinkedMessage};
+use attn_protocol::{AskReference, FileOwner, FilesLinkedMessage, SessionID};
 use attn_rt::golang::url::path_unescape;
 use attn_rt::golang::{filepath, text};
 use attn_rt::receive::PartError;
@@ -312,7 +312,7 @@ impl Daemon {
         let named = named.await;
         if !paths.is_empty() || !named.is_empty() {
             let linked = FilesLinkedMessage {
-                session_id: session.into(),
+                session_id: SessionID::new(session),
                 paths,
                 named: Some(named),
                 ..FilesLinkedMessage::default()

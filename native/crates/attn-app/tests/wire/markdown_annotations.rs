@@ -66,7 +66,7 @@ fn start_with(doc: &str, kept: Kept) -> (World, Shared) {
                 (kept.bound == Some(LONG_NAMED)).then_some((LONG_NAMED, LONG_NAME, "idle")),
             )
             .map(|(id, label, state)| Session {
-                id: id.into(),
+                id: attn_protocol::SessionID::new(id),
                 label: label.into(),
                 state: attn_protocol::SessionState::from_wire(state),
                 directory: "/work/a".into(),
@@ -233,7 +233,7 @@ fn plan_seed(body: &str, tender: Option<&str>) -> attn_protocol::Seed {
         claimed: tender.is_some(),
         tender: tender.map(|session| attn_protocol::PartyView {
             name: "Agent b".into(),
-            session_id: Some(session.into()),
+            session_id: Some(attn_protocol::SessionID::new(session)),
             ..attn_protocol::PartyView::default()
         }),
         rev: 1,
@@ -262,7 +262,7 @@ fn desktop(tree: Value, revision: i64) -> Desktop {
                 desktop_id: DESKTOP.into(),
                 pane_id: p.into(),
                 runtime_id: attn_protocol::TerminalID::new(format!("r-{p}")),
-                session_id: format!("s-{p}"),
+                session_id: attn_protocol::SessionID::new(format!("s-{p}")),
                 kind: attn_protocol::LayoutPaneKind::Agent,
                 ..DesktopPane::default()
             })
@@ -1081,7 +1081,7 @@ fn the_destination_menu_lists_the_desktops_sessions_and_retargets_the_tile_at_on
     world.daemon.emit(attn_protocol::SessionsUpdatedMessage {
         sessions: Some(vec![
             attn_protocol::Session {
-                id: "s-a".into(),
+                id: attn_protocol::SessionID::new("s-a"),
                 label: "Agent a".into(),
                 directory: "/work/a".into(),
                 profile_id: "work".into(),
@@ -1089,7 +1089,7 @@ fn the_destination_menu_lists_the_desktops_sessions_and_retargets_the_tile_at_on
                 ..attn_protocol::Session::default()
             },
             attn_protocol::Session {
-                id: "s-b".into(),
+                id: attn_protocol::SessionID::new("s-b"),
                 label: "Agent b".into(),
                 directory: "/work/b".into(),
                 profile_id: "work".into(),
@@ -1097,7 +1097,7 @@ fn the_destination_menu_lists_the_desktops_sessions_and_retargets_the_tile_at_on
                 ..attn_protocol::Session::default()
             },
             attn_protocol::Session {
-                id: "s-c".into(),
+                id: attn_protocol::SessionID::new("s-c"),
                 label: "Agent c".into(),
                 directory: "/work/c".into(),
                 profile_id: "work".into(),
@@ -1105,7 +1105,7 @@ fn the_destination_menu_lists_the_desktops_sessions_and_retargets_the_tile_at_on
                 ..attn_protocol::Session::default()
             },
             attn_protocol::Session {
-                id: "s-other-profile".into(),
+                id: attn_protocol::SessionID::new("s-other-profile"),
                 label: "Other profile".into(),
                 directory: "/personal/a".into(),
                 profile_id: "personal".into(),
@@ -1376,7 +1376,7 @@ fn a_comment_box_stays_with_its_document_when_the_desktop_changes() {
             desktop_id: away.id.clone(),
             pane_id: "c".into(),
             runtime_id: attn_protocol::TerminalID::new("r-c"),
-            session_id: "s-b".into(),
+            session_id: attn_protocol::SessionID::new("s-b"),
             kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()
         }];

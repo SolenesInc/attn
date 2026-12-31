@@ -31,14 +31,14 @@ fn parties() -> Vec<String> {
 }
 
 fn occurred(name: &str, seed: &str) -> Result<Occurrence, String> {
-    let (one, user) = ("one".into(), "user".into());
+    let (one, user) = (attn_protocol::SessionID::new("one"), "user".into());
     let cause = CausePayload {
         caused_by_session_id: one,
         caused_by: user,
     };
     let moved = LifecyclePayload {
         attention_requested: true,
-        caused_by_session_id: "one".into(),
+        caused_by_session_id: attn_protocol::SessionID::new("one"),
         directly_notified: "member:trellis".into(),
         ..LifecyclePayload::default()
     };

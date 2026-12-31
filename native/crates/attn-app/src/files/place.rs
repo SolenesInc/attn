@@ -61,7 +61,7 @@ impl From {
             return panel::ask_of_script(state, &place).map_or(From::Beside(place), From::Ask);
         }
         (state.facts.held_terminals.iter())
-            .find(|held| held.session_id == session)
+            .find(|held| held.session_id.as_str() == session)
             .and_then(|held| held.ask_id.clone())
             .map_or(From::Desktop, From::Ask)
     }

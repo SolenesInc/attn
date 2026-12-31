@@ -10,8 +10,9 @@ use attn_links::bridge;
 use attn_links::bridge::Conn;
 use attn_links::placement::route_of;
 use attn_protocol::{
-    Command, DesktopTileContentMessage, TileDocument as Answered, TileDocumentChangedMessage,
-    TileDocumentReadMessage, TileDocumentVersions, TileDocumentsWatchMessage,
+    Command, DesktopTileContentMessage, SessionID, TileDocument as Answered,
+    TileDocumentChangedMessage, TileDocumentReadMessage, TileDocumentVersions,
+    TileDocumentsWatchMessage,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::filepath;
@@ -54,7 +55,7 @@ pub fn register(f: &mut Features) {
 }
 
 /// The sessions that set up code navigation, by language, read after the document had the serial.
-type Setups = HashMap<TileDocument, (u64, HashMap<String, String>)>;
+type Setups = HashMap<TileDocument, (u64, HashMap<String, SessionID>)>;
 
 /// What a delivery could not send without waiting.
 #[derive(Default)]
@@ -107,13 +108,13 @@ fn message_of(
     tile: &DocumentTile,
     document: &TileDocument,
     held: &Held,
-    setups: &HashMap<String, String>,
+    setups: &HashMap<String, SessionID>,
 ) -> DesktopTileContentMessage {
     let filled = |text: &String| (!text.is_empty()).then(|| text.clone());
     let mut review = held.review.clone();
     for navigation in review.iter_mut().flat_map(|review| &mut review.navigation) {
         if let Some(session) = setups.get(&navigation.language) {
-            navigation.setup_session_id = Some(session.as_str().into());
+            navigation.setup_session_id = Some(session.clone());
         }
     }
     DesktopTileContentMessage {

@@ -92,7 +92,10 @@ impl RoutingChoice {
         match self.from {
             DelegationRouteSource::Call => format!("--host {text}"),
             DelegationRouteSource::Chain => {
-                format!("routing {text} set on {}", sessionref::short(&self.set_on))
+                format!(
+                    "routing {text} set on {}",
+                    sessionref::short(self.set_on.as_str())
+                )
             }
             DelegationRouteSource::Setting | DelegationRouteSource::Unrecognized(_) => {
                 format!("delegation.routing {text}")
@@ -127,7 +130,7 @@ pub fn register(f: &mut Features) {
         Daemon::answer_set_session_routing,
         Holds,
         within_profile(|d: &Daemon, profile, m: &SetSessionRoutingMessage| {
-            Box::pin(d.require_session_in_profile(profile, &m.session_id))
+            Box::pin(d.require_session_in_profile(profile, m.session_id.as_str()))
         }),
         Recovery::Served,
         Rules {
@@ -197,7 +200,7 @@ impl Daemon {
         }
         let dispatches = self.dispatches().await;
         for session in sessions {
-            let above = dispatches.chain(&session.id);
+            let above = dispatches.chain(session.id.as_str());
             session.delegates_to = chain_routing(&session.id, above, &routings);
         }
     }
@@ -207,7 +210,7 @@ impl Daemon {
         from: From<Self>,
         m: SetSessionRoutingMessage,
     ) {
-        let session = m.session_id.trim();
+        let session = m.session_id.as_str().trim();
         let done = match self.client_store(&from.client).session(session).await {
             Some(_) => {
                 let routing = m.routing.as_deref().unwrap_or_default();
@@ -363,8 +366,8 @@ impl Daemon {
         }
         let routings = self.store.session_routings().await?;
         let dispatches = self.dispatches().await;
-        let caller = SessionID::from(caller);
-        let above = dispatches.chain(&caller);
+        let caller = SessionID::new(caller);
+        let above = dispatches.chain(caller.as_str());
         Ok(match chain_routing(&caller, above, &routings) {
             Some(set) => RoutingChoice {
                 text: set.routing,
@@ -388,7 +391,11 @@ impl Daemon {
         ctx: &CancelCtx,
         msg: &DelegateMessage,
     ) -> Result<DelegationPlace, HandlerError> {
-        let source = msg.source_session_id.as_deref().unwrap_or_default().trim();
+        let source = msg
+            .source_session_id
+            .as_ref()
+            .map_or("", SessionID::as_str)
+            .trim();
         let call = msg.host.as_deref().unwrap_or_default();
         let choice = self.delegation_routing(source, call).await?;
         let routing = self.read_choice(&choice).await?;
@@ -413,7 +420,7 @@ impl Daemon {
         choice: &RoutingChoice,
         routing: &Routing,
     ) -> Result<(DelegationPlace, String), HandlerError> {
-        let source = msg.source_session_id.as_deref().unwrap_or_default();
+        let source = msg.source_session_id.as_ref().map_or("", SessionID::as_str);
         let explicit = choice.from == DelegationRouteSource::Call;
         let at_once = match routing {
             Routing::Here if explicit => Some(Some(self.resolve_caller_host(source, None).await?)),
@@ -493,7 +500,7 @@ impl Daemon {
         host: Option<&str>,
         explicit: bool,
     ) -> Result<DelegationPlace, HandlerError> {
-        let source = msg.source_session_id.as_deref().unwrap_or_default();
+        let source = msg.source_session_id.as_ref().map_or("", SessionID::as_str);
         let host = self.resolve_caller_host(source, host).await?;
         let repo = msg.repo.as_deref().unwrap_or_default();
         if repo.is_empty() {
@@ -573,7 +580,7 @@ impl Daemon {
                     .map_or_else(String::new, |k| k.as_str().to_owned()),
             )
         } else {
-            let id = msg.source_session_id.as_deref().unwrap_or_default();
+            let id = msg.source_session_id.as_ref().map_or("", SessionID::as_str);
             let source = self
                 .store
                 .across_profiles("delegation routing reads source session harness")
@@ -620,7 +627,7 @@ impl Daemon {
                 .across_profiles(
                     "in-flight delegation count checks pending sessions across profiles",
                 )
-                .session(session)
+                .session(session.as_str())
                 .await
                 .is_none()
             {

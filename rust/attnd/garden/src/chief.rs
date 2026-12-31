@@ -130,16 +130,20 @@ impl Daemon {
         let continuation = self.seed_continuation(&seed).await;
         let body = assignment_note(continuation.as_ref(), guidance);
         validate_note(&body)?;
-        let cause = m.source_session_id.as_deref().unwrap_or_default().trim();
+        let cause = m
+            .source_session_id
+            .as_ref()
+            .map_or("", SessionID::as_str)
+            .trim();
         let tended = SeedCause {
-            session: cause.into(),
+            session: SessionID::new(cause),
             by,
             notified_session: chief_session.clone(),
             directly_notified: Some(chief),
         };
         let change = SeedChange {
             author: by.cloned(),
-            cause: cause.into(),
+            cause: SessionID::new(cause),
             events: vec![SeedEvent {
                 occurrence: lifecycle_occurrence(Verb::Tend, id, true, tended)?,
                 detail: "sent to the chief".into(),
@@ -227,7 +231,7 @@ impl Daemon {
             seed_id: scope.seed,
             expected_rev: shown.seed.rev,
             guidance: some_text(args.guidance.trim()),
-            source_session_id: some_text(&scope.session),
+            source_session_id: some_text(&scope.session).map(SessionID::new),
             profile_id: Some(scope.profile.clone()),
             ..SeedSendToChiefMessage::default()
         };

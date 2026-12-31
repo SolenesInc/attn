@@ -46,7 +46,7 @@ fn ask(state: &mut State, (pane, session): (&str, &str), tx: &mut Tx) {
     away.summary = Some(Summary::Coming(request.clone()));
     let message = ChatNoteMessage {
         request_id: request.clone(),
-        session_id: session.to_owned(),
+        session_id: attn_protocol::SessionID::new(session),
         place: away.place(),
         ..ChatNoteMessage::new()
     };

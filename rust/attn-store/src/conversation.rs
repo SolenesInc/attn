@@ -139,7 +139,7 @@ impl Store {
     pub async fn conversation_owner(&self, id: &str, native_id: &str) -> SessionID {
         let [id, native] = [id, native_id].map(|text| text.trim().to_string());
         let read = move |files: &Files| {
-            Ok(files.of_session(&id).0.value(
+            Ok(files.of_session(&id).0.scalar_value(
                 "SELECT id FROM sessions WHERE resume_session_id = ? AND id != ?
 		AND profile_id = (SELECT profile_id FROM sessions WHERE id = ?)
  AND host = (SELECT host FROM sessions WHERE id = ?)
@@ -188,7 +188,7 @@ impl Store {
                 [],
                 |row| {
                     let held = [row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?];
-                    Ok((row.get(0)?, held))
+                    Ok((row.scalar(0)?, held))
                 },
             )?;
             let groups = rows.chunk_by(|(_, one), (_, next)| one == next);

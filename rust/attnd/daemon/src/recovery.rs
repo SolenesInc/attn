@@ -353,9 +353,9 @@ impl Daemon {
             .sessions("")
             .await
         {
-            let copied = self.store.session_host(&session.id).await;
+            let copied = self.store.session_host(session.id.as_str()).await;
             if session.host.is_none() && !copied.is_some_and(|(_, copied)| copied) {
-                sessions.insert(session.id);
+                sessions.insert(session.id.into_inner());
             }
         }
         PreviousRun {
@@ -530,7 +530,7 @@ impl Daemon {
                 linked.insert(session);
                 continue;
             }
-            if !closing.contains(&session) {
+            if !closing.iter().any(|id| id.as_str() == session) {
                 let recovered = self.recover_live_terminal(&ctx, &session, &terminal);
                 reconciled.note(&session, recovered.await);
             }
@@ -538,23 +538,24 @@ impl Daemon {
         }
         let mut settled: HashSet<String> = live.union(&linked).cloned().collect();
         for session in &closing {
-            let shown = live.contains(session);
+            let shown = live.contains(session.as_str());
             let waits = !complete
                 && self
                     .store
                     .across_profiles("startup recovery checks whether a closing session is stored")
-                    .session(session)
+                    .session(session.as_str())
                     .await
                     .is_some();
-            let left_alone =
-                waits || linked.contains(session) || !self.closes_on("", session).await;
+            let left_alone = waits
+                || linked.contains(session.as_str())
+                || !self.closes_on("", session.as_str()).await;
             if !shown && left_alone {
                 continue;
             }
             let running = self.backend.terminal_ids();
-            let closed = self.finish_interrupted_close(session, shown, complete, &running);
-            reconciled.note(session, closed.await);
-            settled.insert(session.clone());
+            let closed = self.finish_interrupted_close(session.as_str(), shown, complete, &running);
+            reconciled.note(session.as_str(), closed.await);
+            settled.insert(session.as_str().to_owned());
         }
         for session in &previous.sessions {
             if settled.contains(session) {
@@ -580,8 +581,8 @@ impl Daemon {
     pub async fn interrupted_closes_on(&self, outpost: &str) -> Vec<String> {
         let mut closes = Vec::new();
         for session in self.store.session_teardown_intent_ids().await {
-            if self.closes_on(outpost, &session).await {
-                closes.push(session);
+            if self.closes_on(outpost, session.as_str()).await {
+                closes.push(session.into_inner());
             }
         }
         closes

@@ -57,7 +57,9 @@ impl Daemon {
         let mut panes = desktop.panes.into_iter();
         let active = panes
             .find(|pane| pane.pane_id == desktop.active_pane_id && pane.kind == PANE_KIND_AGENT);
-        location.session = active.map(|pane| pane.session_id).unwrap_or_default();
+        location.session = active
+            .map(|pane| pane.session_id.into_inner())
+            .unwrap_or_default();
         location.pane = desktop.active_pane_id;
         Ok(location)
     }

@@ -99,13 +99,13 @@ impl Daemon {
             Ok(found) => found,
             Err(reason) => return blocked(reason),
         };
-        let session: SessionID = executed.trim().into();
+        let session = SessionID::new(executed.trim());
         if let Some(running) = self
             .store
             .for_profile(&seed.profile_id)
-            .session(&session)
+            .session(session.as_str())
             .await
-            && self.session_live(&session).await
+            && self.session_live(session.as_str()).await
         {
             return Ok(Admitted::Running(Box::new(running)));
         }
@@ -144,7 +144,7 @@ impl Daemon {
             cwd = returned.map_err(not_admitted)?.cwd;
         }
         let start = self
-            .admit_session_directory(ctx, &session, cwd.as_unverified_str())
+            .admit_session_directory(ctx, session.as_str(), cwd.as_unverified_str())
             .await;
         Ok(Admitted::Closed(Box::new(ClosedAgent {
             start: start.map_err(not_admitted)?,
@@ -168,7 +168,7 @@ impl Daemon {
             Admitted::Closed(closed) => (closed.session, Ok((closed.profile, closed.start))),
         };
         if let ResumeCause::Asked(_) = cause {
-            let claimant = Party::session(&session);
+            let claimant = Party::session(session.as_str());
             let by = Some(claimant.clone().actor());
             self.tend_for_resume(protection, &seed.id, claimant, by)
                 .await?;
@@ -184,9 +184,9 @@ impl Daemon {
             }
         };
         let by_user = matches!(&cause, ResumeCause::Asked(by) if by.as_ref().and_then(Actor::party).is_none());
-        let unseen = !by_user && self.bot_of_worker(&session).await.is_some();
+        let unseen = !by_user && self.bot_of_worker(session.as_str()).await.is_some();
         let plan = ReopenPlan {
-            session: session.clone(),
+            session: session.as_str().into(),
             start,
             label: seed.title.clone(),
             profile,
@@ -203,7 +203,7 @@ impl Daemon {
             quote(&seed.id)
         ));
         Ok(SeedResumed {
-            session: reopened.session,
+            session: SessionID::new(reopened.session),
             profile: reopened.profile,
             already_running: false,
         })
@@ -281,7 +281,7 @@ impl Daemon {
                 None => nothing,
             });
         };
-        let session = found.execution.session_id.trim();
+        let session = found.execution.session_id.as_str().trim();
         if session.is_empty() {
             return Err(nothing);
         }
@@ -323,7 +323,7 @@ impl Daemon {
             };
             return Err(format!("{id} cannot resume: {reason}"));
         }
-        let session = found.execution.session_id.trim();
+        let session = found.execution.session_id.as_str().trim();
         let profile = self.store.session_profile_id(session).await;
         let profile = profile.unwrap_or_else(|err| {
             self.logf(&format!(

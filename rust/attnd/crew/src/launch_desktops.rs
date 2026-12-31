@@ -5,7 +5,7 @@ use attn_foundation::command::HandlerError;
 use attn_garden::profiles::numbered_desktop_ref;
 use attn_protocol::{
     Desktop, LaunchDesktopGetMessage, LaunchDesktopItem, LaunchDesktopResultMessage,
-    LaunchDesktopSetMessage, LaunchDesktopSetting, ProfileErrorCode,
+    LaunchDesktopSetMessage, LaunchDesktopSetting, ProfileErrorCode, SessionID,
 };
 use attn_rt::bus::Event;
 use attn_rt::golang::quote;
@@ -45,7 +45,7 @@ pub fn register(f: &mut Features) {
         Holds,
         within_profile(|d: &Daemon, profile, m: &LaunchDesktopSetMessage| {
             Box::pin(async move {
-                let session = m.source_session_id.as_deref().unwrap_or_default();
+                let session = m.source_session_id.as_ref().map_or("", SessionID::as_str);
                 d.require_client_profile(profile, m.profile_id.as_deref().unwrap_or_default())
                     .await?;
                 d.require_session_in_profile(profile, session).await?;

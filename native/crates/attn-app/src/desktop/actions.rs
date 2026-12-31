@@ -125,9 +125,9 @@ fn show_dispatcher(state: &mut State, tx: &mut Tx) {
         .sessions
         .iter()
         .find(|s| s.id == shown)
-        .and_then(|s| s.dispatcher_session_id.as_deref())
-        .filter(|d| facts.sessions.iter().any(|s| s.id == *d))
-        .map(str::to_owned);
+        .and_then(|s| s.dispatcher_session_id.as_ref())
+        .filter(|d| facts.sessions.iter().any(|s| &s.id == *d))
+        .cloned();
     if let Some(dispatcher) = dispatcher {
         crate::sidebar::open_agent(state, &dispatcher, tx);
     }
@@ -897,7 +897,7 @@ pub(super) fn split_at(
         .facts
         .sessions
         .iter()
-        .find(|s| s.id == pane.session_id)
+        .find(|s| s.id.as_str() == pane.session_id)
     else {
         return;
     };
@@ -906,7 +906,7 @@ pub(super) fn split_at(
     };
     let id = uuid::Uuid::new_v4().to_string();
     let spawn = SpawnSessionMessage {
-        id: id.clone(),
+        id: attn_protocol::SessionID::new(&id),
         cwd: base.directory.as_unverified_str().to_owned(),
         host: base.host.clone().filter(|h| !h.is_empty()),
         placement: Some(SessionPlacement {
@@ -1034,7 +1034,7 @@ fn close(state: &mut State, tx: &mut Tx) {
         LeafKind::Pane => {
             if let Some(reason) = session
                 .as_deref()
-                .and_then(|id| state.facts.sessions.iter().find(|s| s.id == id))
+                .and_then(|id| state.facts.sessions.iter().find(|s| s.id.as_str() == id))
                 .filter(|s| crate::sidebar::bots::runs_as_a_bot(&state.facts, s))
                 .and_then(|s| crate::sidebar::session_menu::protected(&state.facts, s))
             {
@@ -1049,7 +1049,8 @@ fn close(state: &mut State, tx: &mut Tx) {
             }
             let advance = session
                 .as_deref()
-                .and_then(|id| crate::sidebar::actions::CloseAdvance::from_screen(state, id));
+                .map(attn_protocol::SessionID::new)
+                .and_then(|id| crate::sidebar::actions::CloseAdvance::from_screen(state, &id));
             let closing_on = desktop_id.clone();
             let shows_asked = state.window.shows_asked;
             state.act(

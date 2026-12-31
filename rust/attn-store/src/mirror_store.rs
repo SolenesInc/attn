@@ -175,7 +175,7 @@ impl Files<'_> {
             let seen = self.store.copied_session_seq.lock();
             rows.retain(|row| {
                 row.table != CopyTable::Sessions
-                    || row.seq >= seen.get(&row.key).copied().unwrap_or_default()
+                    || row.seq >= seen.get(row.key.as_str()).copied().unwrap_or_default()
             });
         }
         let sorted = Sorted::of(&rows)?;
@@ -192,7 +192,7 @@ impl Files<'_> {
         }
         for row in rows.iter().filter(|row| row.table == CopyTable::Sessions) {
             let mut seen = self.store.copied_session_seq.lock();
-            let newest = seen.entry(row.key.clone()).or_default();
+            let newest = seen.entry(SessionID::new(&row.key)).or_default();
             *newest = row.seq.max(*newest);
             if row.columns.is_none() {
                 self.forget_session_cost(&row.key);
@@ -217,20 +217,20 @@ impl Files<'_> {
         let of_another = home.is_empty() || home != self.store.mirror.read().home_id;
         let removed: Vec<SessionID>;
         if of_another {
-            removed = tx.column(
+            removed = tx.scalar_column(
                 "SELECT session_id FROM session_runtime UNION SELECT id FROM sessions",
                 [],
             )?;
             wipe_mirror(&tx)?;
         } else {
-            removed = tx.column("SELECT id FROM sessions WHERE closed_at != ''", [])?;
+            removed = tx.scalar_column("SELECT id FROM sessions WHERE closed_at != ''", [])?;
             tx.exec("DELETE FROM session_runtime WHERE session_id IN (SELECT id FROM sessions WHERE closed_at != '')", [])?;
             let now = golang::sortable(self.store.clock.wall());
             delete_mirrored_sessions(&tx, &now, "closed_at != ''", &[])?;
         }
         tx.commit()?;
         for id in &removed {
-            self.forget_session_cost(id);
+            self.forget_session_cost(id.as_str());
         }
         self.copies_changed()
     }

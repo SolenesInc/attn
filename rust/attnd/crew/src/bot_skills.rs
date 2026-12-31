@@ -9,8 +9,8 @@ use attn_documents::bot::skills::{
     skill_name, write_skill,
 };
 use attn_foundation::command::{CODE_NOT_FOUND, HandlerError, refuse};
-use attn_protocol::SessionState;
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
+use attn_protocol::{SessionID, SessionState};
 use attn_rt::bus::Event;
 use attn_rt::files;
 use attn_rt::golang::filepath;
@@ -233,7 +233,11 @@ impl Daemon {
         if self.crew.skill_reports.lock().get(&bot.id) != Some(&report) {
             return;
         }
-        let Ok(Some(bot)) = self.store.bot_of_session(&bot.session_id).await else {
+        let Ok(Some(bot)) = self
+            .store
+            .bot_of_session(&SessionID::new(&bot.session_id))
+            .await
+        else {
             return;
         };
         let view = self.session_runtime_view(&bot.session_id).await;

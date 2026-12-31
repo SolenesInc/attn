@@ -360,14 +360,14 @@ impl ClaudeMod {
         let claude = self.claude_version_label().await;
         let tripwire = duration_string(FIRST_POLL_TRIPWIRE);
         if let Some(session) = self.host.sessions().showing(terminal.as_str()) {
-            let short = short_session(&session);
+            let short = short_session(session.as_str());
             let missed = Reach {
                 up: false,
                 reason: format!(
                     "attn resumed Claude session {short}, but the mod in {claude} never polled within {tripwire}, so its mail waits; the mail is delivered if the mod polls later. If this Claude Code version broke the mod, attn needs a fix for that version"
                 ),
             };
-            self.host.events().reach(&session, missed).await;
+            self.host.events().reach(session.as_str(), missed).await;
         }
         let live = self.host.terminals().live(&CancelCtx::background()).await;
         if live.contains(&terminal) {
@@ -598,7 +598,7 @@ impl ClaudeMod {
             handed: HashMap::new(),
             held: HashMap::new(),
             compacting: HashMap::new(),
-            refused_compact: SessionID::new(),
+            refused_compact: SessionID::default(),
             accepted: 0,
             stop: LastStop::default(),
             grace: Grace::default(),
@@ -625,7 +625,7 @@ impl ClaudeMod {
                         up: true,
                         reason: String::new(),
                     };
-                    host.events().reach(&session, up).await;
+                    host.events().reach(session.as_str(), up).await;
                 }
             });
         }
@@ -659,13 +659,13 @@ impl ClaudeMod {
         if !session.is_empty() {
             let link = self.clone();
             steps.go("claudeModCompactRetry", async move {
-                link.compact_ready(&session).await;
+                link.compact_ready(session.as_str()).await;
             });
         }
         let (host, id) = (self.host.clone(), t.id.clone());
         steps.go("claudeModReloaded", async move {
             if let Some(session) = host.sessions().showing(id.as_str()) {
-                host.events().reloaded(&session).await;
+                host.events().reloaded(session.as_str()).await;
             }
         });
     }
@@ -674,7 +674,7 @@ impl ClaudeMod {
         let sessions = self.host.sessions();
         let live = self.host.terminals().live(&CancelCtx::background()).await;
         for session in sessions.list().await {
-            let id = &session.id;
+            let id = session.id.as_str();
             let ours =
                 session.agent == CLAUDE_ID && session.kind == attn_protocol::SessionKind::Terminal;
             if !ours || sessions.remote(id).await || sessions.evidence(id).is_none() {
@@ -774,7 +774,9 @@ impl ClaudeMod {
         self.flush().await;
         if dropped && let Some(session) = self.host.sessions().showing(terminal.as_str()) {
             let host = &self.host;
-            host.events().reach(&session, Reach::default()).await;
+            host.events()
+                .reach(session.as_str(), Reach::default())
+                .await;
         }
     }
 
@@ -965,7 +967,11 @@ impl ClaudeMod {
         (id, text, turn): (String, String, TurnUse),
     ) {
         let host = self.host.clone();
-        steps.tell(async move { host.events().returned(&session, &id, &text, turn).await });
+        steps.tell(async move {
+            host.events()
+                .returned(session.as_str(), &id, &text, turn)
+                .await
+        });
     }
 
     fn settled(
@@ -1020,7 +1026,10 @@ impl ClaudeMod {
                 })
         };
         if let Some(session) = session.filter(|session| !session.is_empty()) {
-            self.host.events().compaction(&session, outcome).await;
+            self.host
+                .events()
+                .compaction(session.as_str(), outcome)
+                .await;
         }
         Ok(status(StatusCode::NO_CONTENT))
     }
@@ -1180,7 +1189,7 @@ impl Terminal {
                 ..Compaction::default()
             };
             steps.go("claudeModCompactLost", async move {
-                host.events().compaction(&session, lost).await;
+                host.events().compaction(session.as_str(), lost).await;
             });
         }
     }

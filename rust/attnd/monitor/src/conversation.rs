@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use attn_harness::harness::{TerminalEvent, parse_server_caller};
+use attn_protocol::SessionID;
 use attn_rt::pausepoint;
 use attn_session_monitor::{
     Conversation, ConversationOutcome, ConversationOutcomeKind, ConversationProposal, Monitor,
@@ -33,7 +34,7 @@ impl Daemon {
         let mut outcome = ConversationOutcome {
             conversation: native.clone(),
             kind: Some(ConversationOutcomeKind::Dropped),
-            session: String::new(),
+            session: SessionID::default(),
             reason: "conversation move was refused".into(),
         };
         let store = self
@@ -60,7 +61,7 @@ impl Daemon {
             self.accept_monitor_conversation(source, proposed).await
         };
         let after = shown();
-        outcome.session.clone_from(&after);
+        outcome.session = SessionID::new(&after);
         if !accepted && store.session_conversation(&after).await.native_id != *native {
             return outcome;
         }
@@ -72,10 +73,12 @@ impl Daemon {
         if after != before {
             let current = store.session(&after).await;
             let succeeds = current.and_then(|current| current.succeeds);
-            outcome.kind = Some(match succeeds.as_deref().unwrap_or_default() == session {
-                true => ConversationOutcomeKind::Opened,
-                false => ConversationOutcomeKind::Shows,
-            });
+            outcome.kind = Some(
+                match succeeds.as_ref().map_or("", SessionID::as_str) == session {
+                    true => ConversationOutcomeKind::Opened,
+                    false => ConversationOutcomeKind::Shows,
+                },
+            );
         }
         outcome
     }
@@ -112,7 +115,7 @@ impl Daemon {
         let (terminal, native) = (proposed.terminal.as_str(), &outcome.conversation);
         let showing = || self.terminals.showing(terminal).unwrap_or_default();
         let shown = match terminal {
-            "" => outcome.session.clone(),
+            "" => outcome.session.as_str().to_owned(),
             _ => showing(),
         };
         let _lifecycles = self
@@ -157,7 +160,7 @@ impl Daemon {
         let (d, terminal) = (self.clone(), proposed.terminal.clone());
         self.life.go("successorStarted", async move {
             let started = TerminalEvent::Started {
-                session: monitor.session(),
+                session: SessionID::new(monitor.session()),
                 prompted: false,
             };
             d.terminal_event(terminal.as_str(), started).await;
@@ -203,7 +206,7 @@ impl Daemon {
             .sessions("")
             .await
         {
-            let id = &*session.id;
+            let id = session.id.as_str();
             if id != skip
                 && self.copied_session(id).await
                 && self.server_owns(id).await
@@ -241,7 +244,7 @@ impl Daemon {
         }
         let outcome = ConversationOutcome {
             conversation: native,
-            session: shown,
+            session: SessionID::new(shown),
             ..ConversationOutcome::default()
         };
         self.bind_monitor_candidate(source, &candidate, outcome)

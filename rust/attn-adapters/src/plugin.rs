@@ -203,7 +203,7 @@ impl PluginHarness {
         let (owner, run) = (&driver.plugin, &params.run_id);
         let sessions = host.sessions();
         sessions
-            .begin_launch(&req.session, owner, run, route(&driver))
+            .begin_launch(req.session.as_str(), owner, run, route(&driver))
             .await;
         if declares(&driver, "launch_instructions") {
             let mut guidance = req.guidance;

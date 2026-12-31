@@ -823,7 +823,8 @@ pub fn send(
     let mut message = RunCommandMessage::new();
     message.command = family.label(cmd.name);
     message.args = Some(parsed.args.clone().into_iter().collect());
-    message.session_id = (!parsed.session.is_empty()).then(|| parsed.session.clone());
+    message.session_id =
+        (!parsed.session.is_empty()).then(|| attn_protocol::SessionID::new(&parsed.session));
     message.profile_id = (!parsed.profile.is_empty()).then(|| parsed.profile.clone());
     message.directory = crate::commands::working_directory().ok();
     let git_environment: BTreeMap<String, String> = GIT_REPOSITORY_ENV

@@ -8,7 +8,7 @@ use attn_git::checkout::{LocalPath, Verdict};
 use attn_git::checkout_coordinator::UNFINISHED_CHECKOUT;
 use attn_git::git_executor::{GitTask, GitTaskKind};
 use attn_harness::harness::{Availability, ConversationRef, Kind};
-use attn_protocol::{SeedContinuation, SessionLedgerEntry};
+use attn_protocol::{SeedContinuation, SessionID, SessionLedgerEntry};
 use attn_rt::golang::{filepath, quote};
 use attn_rt::{CancelCtx, files, pausepoint};
 
@@ -83,7 +83,7 @@ impl Daemon {
 
     /// The last execution of a seed. One whose session moved to another profile keeps only its id.
     async fn saved_execution(&self, seed: &Seed) -> Option<Execution> {
-        let id = seed.last_execution_id.trim();
+        let id = seed.last_execution_id.as_str().trim();
         if id.is_empty() {
             return None;
         }
@@ -101,7 +101,7 @@ impl Daemon {
         };
         if profile.is_some_and(|profile| profile != seed.profile_id) {
             return Some(Execution {
-                session_id: id.into(),
+                session_id: SessionID::new(id),
                 ..Execution::default()
             });
         }
@@ -219,8 +219,15 @@ impl Daemon {
         let kind = Kind::from_wire(&entry.kind).unwrap_or(Kind::Terminal);
         let (session, agent, profile) = (&entry.id, &conversation.harness, &entry.profile_id);
         let id = &conversation.id;
-        let readiness =
-            self.placed_conversation_readiness(session, host, agent, kind, profile, id, false);
+        let readiness = self.placed_conversation_readiness(
+            session.as_str(),
+            host,
+            agent,
+            kind,
+            profile,
+            id,
+            false,
+        );
         match readiness.await {
             Err(err) => Availability {
                 reason: err.to_string(),
@@ -251,7 +258,7 @@ impl Daemon {
         let was_saved = saved.is_some();
         let execution = saved.unwrap_or_default();
         let session = execution.session_id.clone();
-        let member = self.seed_resume_member(seed, &session).await;
+        let member = self.seed_resume_member(seed, session.as_str()).await;
         if !was_saved && member.is_none() {
             return None;
         }
@@ -259,7 +266,7 @@ impl Daemon {
         let entry = self
             .store
             .across_profiles("seed continuation inspects execution ledger entry")
-            .session_ledger_entry(&session)
+            .session_ledger_entry(session.as_str())
             .await;
         let (directory, uninspected) = self.inspect_directory(&execution, &ran, purpose).await;
         let mut found = Continuation {
@@ -278,11 +285,11 @@ impl Daemon {
             placement_reason: String::new(),
         };
         if !purpose.judges_wake() {
-            found.kept_conversation = self.kept_conversation_for_session(&session).await;
+            found.kept_conversation = self.kept_conversation_for_session(session.as_str()).await;
         }
         let of_profile = |entry: &&SessionLedgerEntry| entry.profile_id == seed.profile_id;
         if let Some(entry) = entry.as_ref().filter(of_profile) {
-            let resume = self.store.resume_session_id(&entry.id).await;
+            let resume = self.store.resume_session_id(entry.id.as_str()).await;
             found.resume = resume.trim().into();
         }
         if let Some(member) = member {
@@ -294,7 +301,7 @@ impl Daemon {
             return Some(found);
         }
         found.outpost = ran.outpost().into();
-        if !purpose.judges_wake() && self.session_live(&session).await {
+        if !purpose.judges_wake() && self.session_live(session.as_str()).await {
             found.session_live = true;
             found.resume_available = true;
             match directory {
@@ -330,7 +337,7 @@ impl Daemon {
         purpose: Purpose,
     ) -> std::result::Result<(), String> {
         let session = found.execution.session_id.clone();
-        if self.store.launch_intent(&session).await.is_none() {
+        if self.store.launch_intent(session.as_str()).await.is_none() {
             return Err("the session ledger has no saved launch contract".into());
         }
         let unreachable = match (found.directory, ran) {
@@ -528,7 +535,7 @@ impl Daemon {
             .sessions("")
             .await
         {
-            let Some(on) = self.session_machine(&session.id).await else {
+            let Some(on) = self.session_machine(session.id.as_str()).await else {
                 continue;
             };
             let within = match self.local_directory(&session).await {
@@ -576,7 +583,7 @@ impl Daemon {
         let of = self.garden_collection(COLLECTION_DISPATCHES).await;
         let of = of.map_err(executions_unread)?;
         for seed in read.seeds.iter().filter(|seed| !closed(&seed.status)) {
-            let id = seed.last_execution_id.trim();
+            let id = seed.last_execution_id.as_str().trim();
             if id.is_empty() {
                 continue;
             }

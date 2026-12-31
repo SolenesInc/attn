@@ -10,7 +10,7 @@ use attn_foundation::command::{
     SessionSnoozeArgs, SessionUnsnoozeArgs, Then, refuse, usage,
 };
 use attn_protocol::{
-    SessionLedgerEntry, SessionListMessage, SessionListResult, SessionReopenAction,
+    SessionID, SessionLedgerEntry, SessionListMessage, SessionListResult, SessionReopenAction,
     SessionShowResult, SessionSnoozeOutcome, SessionSnoozeResult, session_id,
 };
 use attn_rt::CancelCtx;
@@ -217,9 +217,9 @@ impl Daemon {
         let found = self.resolve_session(id, &caller.profile).await;
         let entry = self.ledger_entry_in_scope(&caller, id, found, not_found);
         let id = entry.await?.id;
-        let of_caller = self.is_worker_of(&id, &caller.session).await;
+        let of_caller = self.is_worker_of(id.as_str(), &caller.session).await;
         let place = of_caller.then(LaunchPlacement::nowhere);
-        Then::answer(&self.reopen_session(&id, &action, place).await?)
+        Then::answer(&self.reopen_session(id.as_str(), &action, place).await?)
     }
 
     async fn run_session_priority(
@@ -362,7 +362,7 @@ impl Daemon {
         let mut outcomes = Vec::with_capacity(ids.len());
         for raw in ids {
             let mut outcome = SessionSnoozeOutcome {
-                session_id: raw.trim().into(),
+                session_id: SessionID::new(raw.trim()),
                 ..SessionSnoozeOutcome::default()
             };
             match self
@@ -381,15 +381,16 @@ impl Daemon {
     async fn snooze_one(
         self: &Arc<Self>,
         caller: &Caller,
-        id: &mut String,
+        id: &mut SessionID,
         until: Option<&str>,
     ) -> Result<(), HandlerError> {
-        *id = self.live_session_in_scope(caller, id).await?;
+        *id = SessionID::new(self.live_session_in_scope(caller, id.as_str()).await?);
         let action = until.map_or("unsnooze", |_| "snooze");
-        self.authorize_snooze(&caller.session, id, action).await?;
+        self.authorize_snooze(&caller.session, id.as_str(), action)
+            .await?;
         match until {
-            Some(until) => self.snooze_turn(id, until).await,
-            None => self.wake_turn(id).await,
+            Some(until) => self.snooze_turn(id.as_str(), until).await,
+            None => self.wake_turn(id.as_str()).await,
         }
     }
 }

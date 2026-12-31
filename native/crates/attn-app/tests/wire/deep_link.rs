@@ -29,7 +29,7 @@ fn desktop() -> Desktop {
         panes: vec![DesktopPane {
             desktop_id: "d1".into(),
             pane_id: "p1".into(),
-            session_id: "s1".into(),
+            session_id: attn_protocol::SessionID::new("s1"),
             kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()
         }],
@@ -40,7 +40,7 @@ fn desktop() -> Desktop {
 
 fn session(id: &str, directory: &str, profile: &str) -> Session {
     Session {
-        id: id.into(),
+        id: attn_protocol::SessionID::new(id),
         label: id.into(),
         agent: "claude".into(),
         state: attn_protocol::SessionState::Idle,
@@ -83,7 +83,7 @@ fn world_on(
 
 fn started(request: &Request, success: bool) -> Value {
     message(SpawnResultMessage {
-        id: request["id"].as_str().unwrap().into(),
+        id: attn_protocol::SessionID::new(request["id"].as_str().unwrap()),
         success,
         desktop_id: Some("d1".into()),
         pane_id: success.then(|| "p-new".into()),

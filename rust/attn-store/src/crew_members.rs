@@ -381,7 +381,7 @@ impl Store {
                 let query = format!("SELECT id FROM sessions WHERE {HOME_SESSIONS_IN_DIRECTORY}");
                 let machine = &files.store.machine_id;
                 let args = params![machine, directory, directory, directory];
-                Ok(files.home().column(&query, args)?)
+                Ok(files.home().scalar_column(&query, args)?)
             })
             .await
     }
@@ -437,7 +437,7 @@ impl Store {
         self.0
             .unlocked_read(move |home| {
                 let query = "SELECT latest_session FROM crew_members WHERE member_key = ?";
-                let session = home.value(query, [key]).optional()?;
+                let session = home.scalar_value(query, [key]).optional()?;
                 Ok(session.unwrap_or_default())
             })
             .await

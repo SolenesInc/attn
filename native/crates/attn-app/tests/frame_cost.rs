@@ -170,7 +170,7 @@ fn typing_in_an_ask_does_not_reparse_its_markdown_prose_on_each_keystroke() {
         }
         let ask = Ask {
             id: "a-prose".into(),
-            session_id: "api".into(),
+            session_id: attn_protocol::SessionID::new("api"),
             subject: "Review".into(),
             base_dir: "/tmp/api".into(),
             created_at: "2026-11-12T08:55:00Z".into(),
@@ -192,7 +192,7 @@ fn typing_in_an_ask_does_not_reparse_its_markdown_prose_on_each_keystroke() {
             ..Ask::default()
         };
         let session = Session {
-            id: "api".into(),
+            id: attn_protocol::SessionID::new("api"),
             label: "api".into(),
             state: attn_protocol::SessionState::Working,
             profile_id: "work".into(),
@@ -259,7 +259,7 @@ fn chat_naming_things(paragraphs: usize) -> World {
          who reads `{NAMED_SEED}`.\n\n"
     );
     let agent = |id: &str, kind: &str| Session {
-        id: id.into(),
+        id: attn_protocol::SessionID::new(id),
         label: id.into(),
         agent: "claude".into(),
         kind: attn_protocol::SessionKind::from_wire(kind),
@@ -268,7 +268,7 @@ fn chat_naming_things(paragraphs: usize) -> World {
         ..Session::default()
     };
     let chat = DesktopPane {
-        session_id: "chat".into(),
+        session_id: attn_protocol::SessionID::new("chat"),
         kind: attn_protocol::LayoutPaneKind::Chat,
         ..pane("p1", "")
     };
@@ -316,7 +316,7 @@ fn seed_turns(world: &mut World, id: &str, status: &str) {
 fn agent_turns(world: &mut World, id: &str, state: &str) {
     world.daemon.emit(SessionStateChangedMessage {
         session: Session {
-            id: id.into(),
+            id: attn_protocol::SessionID::new(id),
             label: id.into(),
             agent: "claude".into(),
             kind: attn_protocol::SessionKind::from_wire("agent"),

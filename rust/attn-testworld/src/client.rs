@@ -122,7 +122,7 @@ impl Client {
 
     fn run_from<T: DeserializeOwned>(&self, from: Option<&str>, command: &str, args: Value) -> T {
         let answer = self.send(&RunCommandMessage {
-            session_id: from.map(Into::into),
+            session_id: from.map(attn_protocol::SessionID::new),
             command: command.into(),
             args: Some(serde_json::from_value(args).unwrap()),
             ..RunCommandMessage::new()
@@ -135,7 +135,7 @@ impl Client {
         let answer = self.send(&RunCommandMessage {
             command: command.into(),
             args: Some(serde_json::from_value(args).unwrap()),
-            session_id: Some(session.into()),
+            session_id: Some(attn_protocol::SessionID::new(session)),
             ..RunCommandMessage::new()
         });
         serde_json::from_value(answer.command_result.unwrap()).unwrap()
@@ -158,7 +158,7 @@ impl Client {
 
     pub fn run_in_allowing_crash(&self, session: &str, command: &str, args: Value) {
         let _ = self.ended(&RunCommandMessage {
-            session_id: Some(session.into()),
+            session_id: Some(attn_protocol::SessionID::new(session)),
             command: command.into(),
             args: Some(serde_json::from_value(args).unwrap()),
             ..RunCommandMessage::new()
@@ -176,7 +176,7 @@ impl Client {
     ) -> DelegateResult {
         std::fs::create_dir_all(cwd).unwrap();
         self.delegate_request(&DelegateMessage {
-            source_session_id: Some(session.into()),
+            source_session_id: Some(attn_protocol::SessionID::new(session)),
             agent: Some(harness.into()),
             kind: Some(SessionKind::from_wire(kind)),
             cwd: cwd.to_str().unwrap().into(),
@@ -243,7 +243,7 @@ impl Client {
         args: Value,
     ) -> Result<T, CommandRefusal> {
         self.try_run_command(&RunCommandMessage {
-            session_id: from.map(Into::into),
+            session_id: from.map(attn_protocol::SessionID::new),
             command: command.into(),
             args: Some(serde_json::from_value(args).unwrap()),
             ..RunCommandMessage::new()
@@ -301,7 +301,7 @@ impl Client {
 
     pub fn unregister(&self, id: &str) {
         self.send(&UnregisterMessage {
-            id: id.into(),
+            id: attn_protocol::SessionID::new(id),
             ..UnregisterMessage::new()
         });
     }
@@ -314,7 +314,7 @@ impl Client {
         resume: bool,
     ) -> Result<(), String> {
         let answer = self.answer(&InjectTestStartedConversationMessage {
-            parent_session_id: parent.into(),
+            parent_session_id: attn_protocol::SessionID::new(parent),
             conversation: conversation.into(),
             title: title.map(Into::into),
             resume: Some(resume),

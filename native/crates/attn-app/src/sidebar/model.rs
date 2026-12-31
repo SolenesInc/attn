@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use attn_client::Desktop;
 use attn_client::layout::StoredTab;
 use attn_client::{Facts, TileKey};
-use attn_protocol::{Harness, Session};
+use attn_protocol::{Harness, Session, SessionID};
 pub use attn_ui::blocks::AgentState;
 use attn_ui::system::Unread;
 use serde_json::Value;
@@ -31,7 +31,7 @@ pub fn agent_state(session: &Session) -> AgentState {
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct AgentRow {
-    pub id: String,
+    pub id: SessionID,
     pub agent: String,
     pub name: String,
     pub harness: String,
@@ -697,7 +697,12 @@ pub(crate) fn is_automation_desktop(desktop: &Desktop, by_id: &HashMap<&str, &Se
     }
     let session = |id: &str| by_id.get(id).copied();
     let queued = |id: &str| session(id).is_some_and(super::queue::in_automations_queue);
-    let shell_of_queued = |s: &Session| s.parent_session_id.as_deref().is_some_and(queued);
+    let shell_of_queued = |s: &Session| {
+        s.parent_session_id
+            .as_ref()
+            .map(SessionID::as_str)
+            .is_some_and(queued)
+    };
     desktop.panes.iter().any(|p| queued(&p.session_id))
         && desktop.panes.iter().all(|p| {
             session(&p.session_id)
@@ -711,7 +716,7 @@ pub fn desktop_lines(
     notebook: Option<&crate::notebook::Notebook>,
     artifacts: Option<&crate::AppStore>,
     home: bool,
-    on_screen: &[String],
+    on_screen: &[SessionID],
     crew_entries: &[super::crew::DesktopEntry],
     folds: &TabFolds,
 ) -> Vec<Line> {
@@ -839,7 +844,10 @@ pub fn desktop_lines(
             }
         }
         for &session in agents_on.get(desktop.id.as_str()).into_iter().flatten() {
-            if let Some(pane) = desktop.panes.iter().find(|p| p.session_id == session.id)
+            if let Some(pane) = desktop
+                .panes
+                .iter()
+                .find(|p| p.session_id == session.id.as_str())
                 && placed.insert(session.id.as_str())
             {
                 if super::bots::runs_as_a_bot(facts, session) {
@@ -886,7 +894,7 @@ fn agent_row_for(
     session: &Session,
     shown: bool,
     active: Option<&str>,
-    on_screen: &[String],
+    on_screen: &[SessionID],
 ) -> AgentRow {
     let selected = shown && active == Some(session.id.as_str());
     let mut row = AgentRow::of(session, facts, selected)
@@ -909,7 +917,7 @@ fn agent_line(
     session: &Session,
     shown: bool,
     active: Option<&str>,
-    on_screen: &[String],
+    on_screen: &[SessionID],
 ) -> Line {
     Line::Agent {
         desktop: desktop.id.clone(),
@@ -929,7 +937,7 @@ fn agent_line(
 pub fn desktop_automations(
     facts: &Facts,
     home: bool,
-    on_screen: &[String],
+    on_screen: &[SessionID],
     now_ms: i64,
 ) -> AutomationSection {
     let desktops = &facts.desktops;

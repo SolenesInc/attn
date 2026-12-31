@@ -90,7 +90,7 @@ impl Daemon {
         };
         let payload = Payload {
             conversation,
-            session_id: monitor.session(),
+            session_id: SessionID::new(monitor.session()),
             source,
         };
         let options = EnqueueOptions {
@@ -113,7 +113,7 @@ impl Daemon {
         let payload: Payload = job.decode_payload()?;
         let (named, key) = (&payload.session_id, &job.unique_key);
         let monitors = self.monitor_registry().monitors();
-        let monitor = monitors.into_iter().find(|monitor| match &**named {
+        let monitor = monitors.into_iter().find(|monitor| match named.as_str() {
             "" => monitor.title_key() == *key || monitor.session() == *key,
             named => monitor.session() == named,
         });
@@ -153,7 +153,7 @@ impl Daemon {
         }
         let (quoted, source) = (golang::quote(&title), &payload.source);
         self.logf(&format!("session title {id}: {quoted} from {source}"));
-        self.mirror_label(id).await;
+        self.mirror_label(id.as_str()).await;
         encode(&title)
     }
 
@@ -169,7 +169,7 @@ impl Daemon {
             .session_title_model(ctx, &session.profile_id, agent)
             .await?;
         let task = headless::Task::SessionTitle;
-        let call = match &*session.id {
+        let call = match session.id.as_str() {
             "" => {
                 self.headless_for_profile(task, agent, &session.profile_id)
                     .await
@@ -224,7 +224,7 @@ impl Daemon {
             if !payload.session_id.is_empty() {
                 return Ok(None);
             }
-            payload.session_id = bound;
+            payload.session_id = SessionID::new(bound);
             golang::json(&payload)
                 .map(Some)
                 .map_err(|err| err.to_string())

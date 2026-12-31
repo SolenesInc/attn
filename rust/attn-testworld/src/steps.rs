@@ -11,7 +11,7 @@ use crate::{App, CLAUDE, Client, World};
 pub fn register_sessions(world: &World, client: &Client, ids: &[&str]) {
     for id in ids {
         client.inject_session(Session {
-            id: (*id).into(),
+            id: attn_protocol::SessionID::new(*id),
             label: (*id).into(),
             directory: world.path(id).to_str().unwrap().into(),
             agent: CLAUDE.into(),
@@ -23,13 +23,13 @@ pub fn register_sessions(world: &World, client: &Client, ids: &[&str]) {
 
 pub fn queried_session(client: &Client, id: &str) -> Session {
     let mut listed = client.query().into_iter();
-    let found = listed.find(|session| session.id == id);
+    let found = listed.find(|session| session.id.as_str() == id);
     found.unwrap_or_else(|| panic!("session {id} is not listed"))
 }
 
 pub fn snooze_until(app: &App, session: &str, until: Timestamp) {
     app.send(&SnoozeTurnMessage {
-        session_id: session.into(),
+        session_id: attn_protocol::SessionID::new(session),
         until: until.to_string(),
         ..SnoozeTurnMessage::new()
     });
@@ -38,7 +38,7 @@ pub fn snooze_until(app: &App, session: &str, until: Timestamp) {
 /// Settles the turn that the session owes.
 pub fn settle_turn(app: &App, session: &str) {
     let settle = SettleTurnMessage {
-        session_id: session.into(),
+        session_id: attn_protocol::SessionID::new(session),
         request_id: Some(format!("settle-{session}")),
         ..SettleTurnMessage::new()
     };
@@ -50,7 +50,12 @@ pub fn settle_turn(app: &App, session: &str) {
 
 pub fn await_successor(app: &App, predecessor: &str) -> Session {
     let succeeds = |registered: &SessionRegisteredMessage| {
-        registered.session.succeeds.as_deref() == Some(predecessor)
+        registered
+            .session
+            .succeeds
+            .as_ref()
+            .map(attn_protocol::SessionID::as_str)
+            == Some(predecessor)
     };
     app.await_event("session_registered", succeeds).session
 }

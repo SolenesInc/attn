@@ -76,7 +76,7 @@ fn has_delegate_on(
     facts
         .sessions
         .iter()
-        .filter(|s| s.dispatcher_session_id.as_deref() == Some(agent.session_id.as_str()))
+        .filter(|s| s.dispatcher_session_id.as_ref() == Some(&agent.session_id))
         .any(|delegate| desktop.panes.iter().any(|p| p.session_id == delegate.id))
 }
 
@@ -145,7 +145,9 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
                 "chat-compact",
                 "Compact this chat",
                 &["shorten"],
-                Action::CompactChat { session },
+                Action::CompactChat {
+                    session: attn_protocol::SessionID::new(session),
+                },
             )
             .describe("Summarize the conversation to free its context")
             .pin(),
@@ -1336,7 +1338,7 @@ fn stake_command(
     .pin()
 }
 
-fn fork_offer_commands(fork: &str) -> [Command; 2] {
+fn fork_offer_commands(fork: &attn_protocol::SessionID) -> [Command; 2] {
     [
         Command::new(
             "open-fork-original",
@@ -1350,7 +1352,7 @@ fn fork_offer_commands(fork: &str) -> [Command; 2] {
                 "conversation",
             ],
             Action::OpenForkOriginal {
-                session: fork.to_owned(),
+                session: fork.clone(),
             },
         )
         .describe("The conversation this one was forked from, in the next column")
@@ -1360,7 +1362,7 @@ fn fork_offer_commands(fork: &str) -> [Command; 2] {
             "Dismiss fork offer",
             &["fork", "branch", "original", "dismiss", "notice"],
             Action::DismissForkOffer {
-                session: fork.to_owned(),
+                session: fork.clone(),
             },
         )
         .describe("Stop offering to open the original, in every window")

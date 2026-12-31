@@ -114,7 +114,7 @@ impl ActivityRuns {
     }
 
     fn note(&self, session: &str, change: impl FnOnce(&mut Run)) {
-        change(self.0.lock().entry(session.into()).or_default());
+        change(self.0.lock().entry(SessionID::new(session)).or_default());
     }
 
     pub fn forget(&self, session: &str) {
@@ -158,11 +158,11 @@ impl Daemon {
             if !caller.sees(&session.profile_id) || !self.generates_activity(&session) {
                 continue;
             }
-            let failed = self.monitors.activity.of(&session.id).error;
+            let failed = self.monitors.activity.of(session.id.as_str()).error;
             let store = self
                 .store
                 .across_profiles("the session is one that the caller sees");
-            let stored = store.session_activity(&session.id).await;
+            let stored = store.session_activity(session.id.as_str()).await;
             let told = Some(stored.line).filter(|line| !line.is_empty());
             result.sessions.push(ActivityStatusSession {
                 activity_at: told.as_ref().and(stored.at).map(golang::rfc3339_nano),
@@ -184,7 +184,13 @@ impl Daemon {
         let session = self.live_session_of_caller(&args.id, &caller).await?;
         let cleared = self
             .store
-            .update_session_activity(&session.id, "", None, "", activity_changed(&session.id))
+            .update_session_activity(
+                session.id.as_str(),
+                "",
+                None,
+                "",
+                activity_changed(session.id.as_str()),
+            )
             .await;
         if !cleared {
             return Err(no_session(&args.id));
@@ -246,20 +252,20 @@ impl Daemon {
         for session in store.sessions("").await {
             let id = &session.id;
             live.insert(id.clone());
-            if self.unreachable_session_host(id).await.is_some()
+            if self.unreachable_session_host(id.as_str()).await.is_some()
                 || !self.generates_activity(&session)
             {
                 continue;
             }
-            let stored = store.session_activity(id).await;
-            let run = self.monitors.activity.of(id);
+            let stored = store.session_activity(id.as_str()).await;
+            let run = self.monitors.activity.of(id.as_str());
             let spent = stored.at.max(run.spent_at);
             let since = spent.map(|at| now.duration_since(at).unwrap_or_default());
             if since.is_some_and(|since| since < interval) {
                 continue;
             }
             if self
-                .transcript_moved_since(id, stored.at.max(run.observed_at))
+                .transcript_moved_since(id.as_str(), stored.at.max(run.observed_at))
                 .await
             {
                 due.push(session.id);
@@ -276,7 +282,7 @@ impl Daemon {
             return NOTHING();
         }
         for session in due {
-            self.enqueue_session_activity(&session).await;
+            self.enqueue_session_activity(session.as_str()).await;
         }
         NOTHING()
     }
@@ -344,7 +350,10 @@ impl Daemon {
     }
 
     pub fn generates_activity(&self, session: &Session) -> bool {
-        let parent = session.parent_session_id.as_deref().unwrap_or_default();
+        let parent = session
+            .parent_session_id
+            .as_ref()
+            .map_or("", SessionID::as_str);
         let kind = Kind::from_wire(&session.kind).unwrap_or(Kind::Terminal);
         parent.trim().is_empty() && self.facts_or_none(&session.agent, kind).activity
     }
@@ -526,7 +535,7 @@ impl Daemon {
     ) -> Result<TranscriptActivityResult, attn_harness::Error> {
         let asked = TranscriptActivityMessage {
             cmd: "transcript_activity".into(),
-            session_id: session.into(),
+            session_id: SessionID::new(session),
             kind,
             cursor: Some(cursor.into()),
         };
@@ -554,16 +563,16 @@ impl Daemon {
             .store
             .across_profiles("clears stored session activity across all open sessions");
         for session in store.sessions("").await {
-            let stored = store.session_activity(&session.id).await;
+            let stored = store.session_activity(session.id.as_str()).await;
             if stored.line.is_empty() && stored.cursor.is_empty() {
                 continue;
             }
             let facts = match stored.line.is_empty() {
                 true => Vec::new(),
-                false => activity_changed(&session.id),
+                false => activity_changed(session.id.as_str()),
             };
             self.store
-                .update_session_activity(&session.id, "", None, "", facts)
+                .update_session_activity(session.id.as_str(), "", None, "", facts)
                 .await;
         }
         self.announce_committed().await;

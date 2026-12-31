@@ -4,7 +4,6 @@ function parseArgs(argv) {
   const options = {
     schemaDirectory: 'internal/protocol/schema/tsp-output/json-schema',
     versionFile: 'internal/protocol/protocol_version.go',
-    legacyScalarsFile: 'scripts/rust-protocol-legacy-scalars.txt',
     outputFile: 'cli/protocol/src/generated.rs',
   };
   for (let i = 0; i < argv.length; i += 2) {
@@ -14,7 +13,6 @@ function parseArgs(argv) {
     switch (flag) {
       case '--schema-dir': options.schemaDirectory = value; break;
       case '--version-file': options.versionFile = value; break;
-      case '--legacy-scalars': options.legacyScalarsFile = value; break;
       case '--output': options.outputFile = value; break;
       default: throw new Error(`Unknown argument ${flag}`);
     }
@@ -22,7 +20,7 @@ function parseArgs(argv) {
   return options;
 }
 
-const { schemaDirectory, versionFile, legacyScalarsFile, outputFile } = parseArgs(process.argv.slice(2));
+const { schemaDirectory, versionFile, outputFile } = parseArgs(process.argv.slice(2));
 
 const reservedWords = new Set([
   'abstract', 'as', 'async', 'await', 'become', 'box', 'break', 'const', 'continue', 'do', 'dyn', 'else', 'enum',
@@ -217,29 +215,6 @@ const enumVariantOverrides = new Map([
 const isEnum = schema => schema.type === 'string' && Array.isArray(schema.enum);
 const isScalar = schema => schema.type === 'string' && !Array.isArray(schema.enum);
 
-function readAllowlist(path, kind, validNames) {
-  const raw = readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
-  const lines = raw === '' ? [] : (raw.endsWith('\n') ? raw.slice(0, -1) : raw).split('\n');
-  const entries = new Set();
-  let prev = null;
-  for (const line of lines) {
-    if (line.length === 0 || line.trim() !== line) {
-      throw new Error(`${path}: invalid ${kind} allowlist entry ${JSON.stringify(line)}`);
-    }
-    if (prev !== null) {
-      const order = compare(prev, line);
-      if (order === 0) throw new Error(`${path}: duplicate ${kind} allowlist entry ${JSON.stringify(line)}`);
-      if (order > 0) throw new Error(`${path}: unsorted ${kind} allowlist entry ${JSON.stringify(line)} after ${JSON.stringify(prev)}`);
-    }
-    if (!validNames.has(line)) {
-      throw new Error(`${path}: stale ${kind} allowlist entry ${JSON.stringify(line)}`);
-    }
-    entries.add(line);
-    prev = line;
-  }
-  return entries;
-}
-
 function enumVariantName(enumName, value) {
   if (typeof value !== 'string' || value.length === 0) {
     throw new Error(`${enumName}: enum member ${JSON.stringify(value)} must be a non-empty string`);
@@ -268,14 +243,11 @@ function renderEnum(name, schema) {
   return [`wire_enum!(${name} {`, ...variants, '});'].join('\n');
 }
 
-const scalarNames = new Set([...models].filter(([name, schema]) => !customTypes.has(name) && isScalar(schema)).map(([name]) => name));
-const legacyScalars = readAllowlist(legacyScalarsFile, 'scalar', scalarNames);
-
 const items = [...models].map(([name, schema]) => {
   if (isStruct(schema)) return renderStruct(name, structs.get(name));
   if (customTypes.has(name)) return `pub use crate::${name};`;
   if (isEnum(schema)) return renderEnum(name, schema);
-  if (isScalar(schema)) return legacyScalars.has(name) ? `pub type ${name} = String;` : `wire_scalar!(${name});`;
+  if (isScalar(schema)) return `wire_scalar!(${name});`;
   throw new Error(`${name}: unsupported top-level schema`);
 });
 const commands = [...structs.values()].map(({ properties }) => properties.cmd?.const).filter(cmd => cmd !== undefined).sort(compare);

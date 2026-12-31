@@ -4,10 +4,10 @@ use std::sync::Arc;
 
 use attn_harness::harness::{RunEnd, RunEndReason};
 use attn_protocol::{
-    GetKittyImageMessage, GetScreenSnapshotMessage, GetScreenSnapshotResultMessage, TerminalBlock,
-    TerminalKillMessage, TerminalLine, TerminalPointerActivityMessage, TerminalReadTextMessage,
-    TerminalRemoveMessage, TerminalText, TerminalThemeMessage, TerminalWaitBlockMessage,
-    TerminalWaitResult, TerminalWriteMessage,
+    GetKittyImageMessage, GetScreenSnapshotMessage, GetScreenSnapshotResultMessage, SessionID,
+    TerminalBlock, TerminalKillMessage, TerminalLine, TerminalPointerActivityMessage,
+    TerminalReadTextMessage, TerminalRemoveMessage, TerminalText, TerminalThemeMessage,
+    TerminalWaitBlockMessage, TerminalWaitResult, TerminalWriteMessage,
 };
 use attn_rt::CancelCtx;
 use attn_rt::receive::PartError;
@@ -217,7 +217,7 @@ impl Daemon {
         m: TerminalKillMessage,
     ) -> Result<Nothing, PartError> {
         let (terminal, stop) = (m.terminal_id.as_str(), m.stop.unwrap_or_default());
-        let ending = m.ending_session_id.as_deref().unwrap_or_default();
+        let ending = m.ending_session_id.as_ref().map_or("", SessionID::as_str);
         let shown = self.terminals.showing(terminal).unwrap_or_default();
         let monitor = self.session_monitor(&shown);
         let driver = monitor.as_ref().map(|monitor| monitor.run_record());
@@ -248,7 +248,7 @@ impl Daemon {
         {
             let adapter = self.session_adapter(&shown).await;
             let end = RunEnd {
-                session: shown,
+                session: SessionID::new(shown),
                 terminal: attn_protocol::TerminalID::new(terminal),
                 owner: driver.owner,
                 run: driver.id,

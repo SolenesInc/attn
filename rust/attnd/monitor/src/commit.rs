@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use attn_foundation::crashpoint;
 use attn_harness::Error;
-use attn_protocol::SessionState;
+use attn_protocol::{SessionID, SessionState};
 use attn_rt::bus::{BusHold, Event};
 use attn_rt::{golang, pausepoint};
 use attn_session_monitor::{
@@ -50,7 +50,7 @@ impl Daemon {
                 return Err("outpost bridge is no longer active".into());
             }
         }
-        let session = &*from.session;
+        let session = from.session.as_str();
         let Some(binding) = from.binding(index) else {
             return Ok(None);
         };
@@ -227,7 +227,7 @@ fn new_pull_requests(session: &str, previous: &View, view: &View) -> Vec<Session
         }
         writes.push(SessionPullRequestWrite {
             record: SessionPullRequestRecord {
-                session_id: session.into(),
+                session_id: SessionID::new(session),
                 pr_id: id.clone(),
                 repository: link.repository.clone(),
                 number: link.number,
@@ -248,7 +248,7 @@ pub(super) fn pull_request_fact(session: &str, id: &str) -> Event {
 fn exit_write(session: &str, exit: &Exit) -> SessionExitWrite {
     SessionExitWrite {
         screen: SessionExitScreen {
-            session_id: session.into(),
+            session_id: SessionID::new(session),
             text: exit.text.clone(),
             cols: exit.cols,
             rows: exit.rows,

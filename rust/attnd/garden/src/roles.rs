@@ -309,7 +309,10 @@ impl Daemon {
             .session(id)
             .await
             .is_some()
-            || self.store.delegation_session_reserved(&id.into()).await
+            || self
+                .store
+                .delegation_session_reserved(&SessionID::new(id))
+                .await
     }
 
     /// The seed's tender while it can hear of the seed.
@@ -323,9 +326,9 @@ impl Daemon {
                 .await?;
             return Ok(member.and_then(|member| member.key).map(Party::member));
         }
-        let session = SessionID::from(tender.as_session().unwrap_or_default());
+        let session = SessionID::new(tender.as_session().unwrap_or_default());
         let mut here = false;
-        if !session.is_empty() && self.session_open_or_reserved(&session).await {
+        if !session.is_empty() && self.session_open_or_reserved(session.as_str()).await {
             let profiles = self.store.garden_session_profile_ids(vec![session.clone()]);
             here = profiles.await?.get(&session) == Some(&seed.profile_id);
         }
@@ -351,7 +354,7 @@ impl Daemon {
         let sessions = watches
             .iter()
             .filter_map(|watch| watch.watcher.as_session());
-        let sessions = sessions.map(SessionID::from).collect();
+        let sessions = sessions.map(SessionID::new).collect();
         let profiles = self.store.garden_session_profile_ids(sessions).await?;
         for SeedWatch { watcher, seed_id } in watches {
             let Some(seed) = subscriptions.seed(&seed_id) else {
@@ -430,7 +433,7 @@ impl Daemon {
         let probe = NoteAddedPayload {
             note_id: PROBE_NOTE_ID.into(),
             attention_requested: true,
-            caused_by_session_id: cause.into(),
+            caused_by_session_id: SessionID::new(cause),
             caused_by: String::new(),
         };
         let probe = NOTE_ADDED.occur(seed_id, &probe)?;

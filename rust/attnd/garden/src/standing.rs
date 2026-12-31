@@ -18,13 +18,13 @@ impl Daemon {
             return false;
         };
         let parties = self.parties_now().await;
-        if parties.claim_of_session(&asking) == Claim::Lapsed {
+        if parties.claim_of_session(asking.as_str()) == Claim::Lapsed {
             return false;
         }
         if self
             .store
             .for_profile(profile)
-            .session(&asking)
+            .session(asking.as_str())
             .await
             .is_none()
         {
@@ -34,12 +34,15 @@ impl Daemon {
             return true;
         }
         let tender = match held.as_session() {
-            Some(session) => Some(SessionID::from(session)),
+            Some(session) => Some(SessionID::new(session)),
             None => self.live_session_of(held).await,
         };
         match tender {
             Some(tender) if tender == asking => true,
-            Some(tender) => self.in_delegation_chain(&asking, profile, &tender).await,
+            Some(tender) => {
+                self.in_delegation_chain(asking.as_str(), profile, tender.as_str())
+                    .await
+            }
             None => false,
         }
     }

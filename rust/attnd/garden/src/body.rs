@@ -277,7 +277,7 @@ impl Daemon {
             body: target.body.clone(),
             doc: restored.clone(),
             base_sha256: current.sha256(),
-            source_session: source_session.into(),
+            source_session: SessionID::new(source_session),
             note: note.clone(),
         };
         let edited = match self.apply_body_edit(&edit, by).await {
@@ -367,7 +367,7 @@ impl Daemon {
                 encoded: &encoded,
                 next: &next,
                 author: by,
-                cause: edit.source_session.trim().into(),
+                cause: SessionID::new(edit.source_session.as_str().trim()),
                 said: &note.join(" "),
             };
             let Some((version, stamp)) = self.write_body(write, self.clock.wall()).await? else {

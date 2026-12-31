@@ -476,7 +476,7 @@ fn session_label(state: &State, id: &str) -> Option<String> {
         .facts
         .sessions
         .iter()
-        .find(|s| is_profile_session_here(state, s) && s.id == id)
+        .find(|s| is_profile_session_here(state, s) && s.id.as_str() == id)
         .map(|s| crate::sidebar::model::display_name(s, &state.facts.harnesses))
 }
 

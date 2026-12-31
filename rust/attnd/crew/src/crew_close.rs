@@ -27,7 +27,7 @@ pub fn register(f: &mut Features) {
             Box::pin(d.require_crew_request(
                 profile,
                 m.profile_id.as_deref(),
-                m.source_session_id.as_deref(),
+                m.source_session_id.as_ref().map(SessionID::as_str),
                 &m.member,
             ))
         }),
@@ -73,7 +73,10 @@ impl Daemon {
         let mut answer = CrewCloseResultMessage::new();
         answer.request_id = m.request_id.unwrap_or_default();
         let asker = CrewAsker {
-            session: m.source_session_id.unwrap_or_default(),
+            session: m
+                .source_session_id
+                .map(SessionID::into_inner)
+                .unwrap_or_default(),
             profile: from.profile.clone(),
         };
         match self.crew_close(&asker, &m.member).await {
@@ -128,7 +131,7 @@ impl Daemon {
                 format!(
                     "asked {} in session {} to write its handoff and file it with `attn handoff`",
                     member.name,
-                    session_id::short(&session)
+                    session_id::short(session.as_str())
                 ),
             ),
             false => (AgentMsgStatus::Queued, receipt.detail),
@@ -159,10 +162,13 @@ impl Daemon {
         request: &str,
     ) -> Result<Receipt, HandlerError> {
         self.clear_crew_switching(&member.id).await;
-        let carries = self.session_carries_agent_tools(session).await.to_string();
+        let carries = self
+            .session_carries_agent_tools(session.as_str())
+            .await
+            .to_string();
         let prompt = render_text("crew", "close-requested", &[("agent_tools", &carries)]);
         let sent = self
-            .send_to_inbox(notice_with_id(session, prompt, request))
+            .send_to_inbox(notice_with_id(session.as_str(), prompt, request))
             .await;
         sent.map_err(|err| {
             attnd_base::crew::failed(&format!("record {}'s close request", member.name), err)
@@ -175,11 +181,11 @@ impl Daemon {
         member: &Member,
     ) -> Result<Result<SessionID, String>, HandlerError> {
         let name = &member.name;
-        let session = SessionID::from(member.binding_session.trim());
+        let session = SessionID::new(member.binding_session.as_str().trim());
         if session.is_empty() {
             return Ok(Err(format!("{name} is between sessions")));
         }
-        let short = session_id::short(&session);
+        let short = session_id::short(session.as_str());
         let live = self
             .crew_session_actually_live(&member.profile_id, &session)
             .await;
@@ -189,11 +195,13 @@ impl Daemon {
         if live {
             return Ok(Ok(session));
         }
-        let released = self.release_crew_binding(&member.id, &session).await;
+        let released = self
+            .release_crew_binding(&member.id, session.as_str())
+            .await;
         released.map_err(|err| {
             attnd_base::crew::failed(&format!("release {name}'s exited session {short}"), err)
         })?;
-        self.note_crew_exited_session(&member.id, &session);
+        self.note_crew_exited_session(&member.id, session.as_str());
         Ok(Err(format!(
             "{name} is between sessions; previous session {short} had exited and its binding was released"
         )))
@@ -204,13 +212,13 @@ impl Daemon {
         profile: &str,
         id: &SessionID,
     ) -> Result<bool, ptybackend::Error> {
-        let Some(session) = self.store.for_profile(profile).session(id).await else {
+        let Some(session) = self.store.for_profile(profile).session(id.as_str()).await else {
             return Ok(false);
         };
         if session.kind == attn_protocol::SessionKind::Chat {
-            return Ok(self.session_live(id).await);
+            return Ok(self.session_live(id.as_str()).await);
         }
-        let terminal = self.primary_terminal(id).await;
+        let terminal = self.primary_terminal(id.as_str()).await;
         let ctx = attn_rt::CancelCtx::background();
         match self.backend.session_info(&ctx, terminal.as_str()).await {
             Ok(info) => Ok(info.running),

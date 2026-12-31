@@ -100,16 +100,17 @@ pub struct Window {
     pub(crate) agent_filter: rune::TextEdit,
     pub(crate) queue_cursor: Option<crate::sidebar::AgentLine>,
     pub now_ms: i64,
-    pub(crate) queue_turns: Vec<String>,
-    pub(crate) automation_turns: Vec<String>,
+    pub(crate) queue_turns: Vec<attn_protocol::SessionID>,
+    pub(crate) automation_turns: Vec<attn_protocol::SessionID>,
     /// The agents whose turn is ending by a press the person did not see, or by the retry of a failed
     /// launch: the window stays on them.
-    pub(crate) turns_ended_unseen: Vec<String>,
+    pub(crate) turns_ended_unseen: Vec<attn_protocol::SessionID>,
     pub follow_next_turn: bool,
     pub(crate) away: Option<Away>,
     pub(crate) shows_asked: u64,
     pub home_snoozed_open: bool,
-    pub(crate) countdowns: std::collections::HashMap<String, attn_ui::blocks::Countdown>,
+    pub(crate) countdowns:
+        std::collections::HashMap<attn_protocol::SessionID, attn_ui::blocks::Countdown>,
     pub(crate) bar_peek: crate::sidebar::bar_peek::Hover,
     pub(crate) queue_bar_room: std::cell::RefCell<crate::sidebar::crowding::Room>,
     pub(crate) launching: crate::picker::Launching,
@@ -407,7 +408,7 @@ impl Window {
         (!leaf.is_empty()).then_some((desktop, leaf))
     }
 
-    pub(crate) fn on_screen(&self, facts: &Facts) -> Option<String> {
+    pub(crate) fn on_screen(&self, facts: &Facts) -> Option<attn_protocol::SessionID> {
         if self.view != View::Desktop && self.acting_for().is_none() {
             return None;
         }
@@ -416,8 +417,8 @@ impl Window {
             .panes
             .iter()
             .find(|p| p.pane_id == leaf)
-            .map(|p| p.session_id.clone())
-            .filter(|id| !id.is_empty())
+            .filter(|p| !p.session_id.is_empty())
+            .map(|p| attn_protocol::SessionID::new(&p.session_id))
     }
 
     pub(crate) fn acting_override(&self) -> Option<&Holder> {

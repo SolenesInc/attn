@@ -196,11 +196,11 @@ pub(crate) fn rows(state: &State) -> Vec<&KeptConversationRow> {
         .filter(|row| {
             let retention = retention(row);
             let mut haystack: Vec<&str> = vec![&row.title, &row.agent, &row.resume_id, &retention];
-            haystack.extend(row.session_ids.iter().map(String::as_str));
+            haystack.extend(row.session_ids.iter().map(attn_protocol::SessionID::as_str));
             let shorts: Vec<_> = row
                 .session_ids
                 .iter()
-                .map(|id| attn_protocol::session_id::short(id))
+                .map(|id| attn_protocol::session_id::short(id.as_str()))
                 .collect();
             haystack.extend(shorts.iter().map(|s| s.as_ref()));
             if row.kept.is_none() {

@@ -435,11 +435,11 @@ impl Harness {
         let session = &conversation.session;
         if !self.enabled().await
             || session.is_empty()
-            || self.host().sessions().get(session).await.is_none()
+            || self.host().sessions().get(session.as_str()).await.is_none()
         {
             return Err(TranscriptUnavailable.into());
         }
-        Ok(self.chat(session).await?.log.clone())
+        Ok(self.chat(session.as_str()).await?.log.clone())
     }
 
     pub(super) async fn read_page(

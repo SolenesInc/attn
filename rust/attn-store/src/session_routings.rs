@@ -100,7 +100,7 @@ impl Store {
     pub async fn session_routings(&self) -> Result<HashMap<SessionID, String>> {
         let query = "SELECT session_id, routing FROM session_routings";
         let read = move |home: &rusqlite::Connection| {
-            let rows = home.all(query, [], |row| Ok((row.get(0)?, row.get(1)?)));
+            let rows = home.all(query, [], |row| Ok((row.scalar(0)?, row.get(1)?)));
             Ok(rows?.into_iter().collect())
         };
         self.0.unlocked_read(read).await

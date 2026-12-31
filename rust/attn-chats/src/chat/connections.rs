@@ -185,7 +185,7 @@ impl Snapshot {
 #[derive(Default)]
 pub(super) struct Gate {
     protocols: HashMap<String, Weak<dyn Protocol>>,
-    send_anyway: HashMap<String, HashSet<String>>,
+    send_anyway: HashMap<attn_protocol::SessionID, HashSet<String>>,
 }
 
 impl Gate {

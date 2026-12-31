@@ -17,7 +17,7 @@ fn tended_by(seed: Seed, session: &str) -> Seed {
         s.tender = Some(PartyView {
             name: "Builder".into(),
             r#ref: attn_protocol::PartyRef::new(format!("session:{session}")),
-            session_id: Some(session.into()),
+            session_id: Some(attn_protocol::SessionID::new(session)),
         });
     })
 }
@@ -29,7 +29,7 @@ fn claimed_for(seed: Seed, member: &str, session: Option<&str>) -> Seed {
         s.tender = Some(PartyView {
             name: member.into(),
             r#ref: attn_protocol::PartyRef::new(format!("member:{member}")),
-            session_id: session.map(str::to_owned),
+            session_id: session.map(attn_protocol::SessionID::new),
         });
     })
 }
@@ -54,7 +54,7 @@ fn desktop() -> Desktop {
             desktop_id: DESKTOP.into(),
             pane_id: "a".into(),
             runtime_id: attn_protocol::TerminalID::new("r-a"),
-            session_id: "s1".into(),
+            session_id: attn_protocol::SessionID::new("s1"),
             kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()
         }],

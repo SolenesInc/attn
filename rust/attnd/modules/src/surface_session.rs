@@ -419,7 +419,10 @@ impl Daemon {
             .iter()
             .filter(|asked| ask_links_surface(asked, &key.id))
         {
-            let owner = self.store.session_profile_id(&asked.session_id).await;
+            let owner = self
+                .store
+                .session_profile_id(asked.session_id.as_str())
+                .await;
             if owner.is_ok_and(|owner| owner == key.profile) {
                 return true;
             }
@@ -588,7 +591,7 @@ impl Daemon {
         if let Some(holder) = self.inbox_holder(&to).await
             && holder.state != attn_protocol::SessionState::PendingApproval
         {
-            self.hand_back_turn(&holder.id).await;
+            self.hand_back_turn(holder.id.as_str()).await;
         }
         Ok(())
     }

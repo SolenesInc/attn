@@ -339,7 +339,7 @@ impl Daemon {
             if let Some(session) = self
                 .store
                 .across_profiles("plugin driver runs span all profiles")
-                .session(&run.session_id)
+                .session(run.session_id.as_str())
                 .await
             {
                 agents.insert(session.agent);

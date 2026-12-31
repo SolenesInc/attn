@@ -49,7 +49,7 @@ pub fn register(f: &mut Features) {
         Daemon::reload_session_of_app,
         Holds,
         within_profile(|d: &Daemon, profile, m: &ReloadSessionMessage| {
-            Box::pin(d.require_session_in_profile(profile, &m.id))
+            Box::pin(d.require_session_in_profile(profile, m.id.as_str()))
         }),
         Recovery::Refused,
         Rules {
@@ -82,14 +82,15 @@ impl Daemon {
     async fn reload_session_of_app(self: Arc<Self>, from: From<Self>, m: ReloadSessionMessage) {
         let (d, client, id) = (self.clone(), from.client.clone(), m.id.clone());
         let work = async move {
-            let reloaded = d.reload_session(&m.id, m.cols, m.rows).await;
+            let reloaded = d.reload_session(m.id.as_str(), m.cols, m.rows).await;
             let refused = reloaded.err().map(|err| err.to_string());
             d.answer_reload(&client, &m, refused.as_deref());
         };
-        if self.session_host(&id).await.is_empty() {
+        if self.session_host(id.as_str()).await.is_empty() {
             self.life.go(ReloadSessionMessage::CMD, work);
         } else {
-            self.beside_in_order_of(&from.client, &id, work).await;
+            self.beside_in_order_of(&from.client, id.as_str(), work)
+                .await;
         }
     }
 
@@ -146,7 +147,7 @@ impl Daemon {
             Some(completion) => completion,
             None => {
                 self.resume_as_member(
-                    &id.to_string(),
+                    &attn_protocol::SessionID::new(id),
                     Box::pin(async {
                         match self.reload_session_from_intent(id, cols, rows).await? {
                             Again::Placed(completion) => Ok(completion),
@@ -264,7 +265,7 @@ impl Daemon {
         let start = self
             .admit_recorded_start(
                 protection.ctx(),
-                &session.id,
+                session.id.as_str(),
                 deref(&session.host),
                 &session.directory,
             )
@@ -303,7 +304,10 @@ impl Daemon {
         session: &Session,
         options: SpawnOptions,
     ) -> Result<Option<LaunchCompletion>, Error> {
-        let (id, host) = (&*session.id, self.session_host(&session.id).await);
+        let (id, host) = (
+            session.id.as_str(),
+            self.session_host(session.id.as_str()).await,
+        );
         let host_name = match &*host {
             "" => None,
             host => {
@@ -320,7 +324,7 @@ impl Daemon {
                 lifetime: Some(previous),
                 conversation: options.resume_session_id.clone(),
                 picker: options.resume_picker,
-                ..LaunchRequest::new(Reason::Reload, id.to_string())
+                ..LaunchRequest::new(Reason::Reload, attn_protocol::SessionID::new(id))
             };
             let adapter = self.adapter_of(&options.agent, self.kind_of(id).await);
             let planned = adapter.plan(&asked)?;
@@ -333,7 +337,7 @@ impl Daemon {
         let agent = started.as_ref().map(|(_, agent)| agent);
         let restart = TerminalRestartMessage {
             host_name,
-            session_id: id.into(),
+            session_id: session.id.clone(),
             terminal_id: attn_protocol::TerminalID::new(&options.id),
             launch: serde_json::to_string(&options)?,
             agent: agent.map(serde_json::to_string).transpose()?,
@@ -417,7 +421,7 @@ impl Daemon {
     }
 
     async fn reload_options(self: &Arc<Self>, session: &Session) -> Result<SpawnOptions, Error> {
-        let id = &*session.id;
+        let id = session.id.as_str();
         let terminal = self.primary_terminal(id).await;
         let recorded = self.terminal_launch(terminal.as_str()).await?;
         let unrecorded = if recorded.unrecordable.unwrap_or_default() {
@@ -482,7 +486,7 @@ impl Daemon {
         recorded: &TerminalLaunchResult,
         mut params: SessionLaunchParams,
     ) -> Result<SpawnOptions, Error> {
-        let id = &*session.id;
+        let id = session.id.as_str();
         let agent = match session.agent.trim() {
             "" => return Err(format!("session {id} names no harness to reload").into()),
             agent if equal_fold(agent, SHELL) => SHELL.to_string(),
@@ -577,7 +581,7 @@ impl Daemon {
         changed: Option<ModelChoice>,
     ) -> Result<LaunchModel, Error> {
         let target = LaunchTarget {
-            host: self.session_host(&session.id).await,
+            host: self.session_host(session.id.as_str()).await,
             profile: session.profile_id.clone(),
             harness: session.agent.clone(),
             kind: Kind::from_wire(&session.kind).unwrap_or_default(),
@@ -608,7 +612,7 @@ impl Daemon {
         session: &Session,
         agent: &str,
     ) -> Result<String, Error> {
-        let id = &*session.id;
+        let id = session.id.as_str();
         let conversation = self.resume_target(agent, id, "").await;
         if conversation.is_empty() {
             return Ok(conversation);
@@ -640,7 +644,7 @@ impl Daemon {
         options: &SpawnOptions,
         lifetime: Lifetime,
     ) -> Result<AgentLaunch, Error> {
-        let (id, profile) = (&*session.id, &*session.profile_id);
+        let (id, profile) = (session.id.as_str(), &*session.profile_id);
         let kind = Kind::from_wire(&session.kind).unwrap_or_default();
         let context = self.agent_launch_context(id, &options.agent, kind).await?;
         Ok(AgentLaunch {

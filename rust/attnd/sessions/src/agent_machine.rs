@@ -89,7 +89,7 @@ pub fn launch_request_of(
         lifecycle: options.lifecycle_id.clone(),
         owner: launch.owner.clone(),
         keeps_failed_start: launch.keeps_failed_start,
-        ..LaunchRequest::new(reason, session)
+        ..LaunchRequest::new(reason, attn_protocol::SessionID::new(session))
     }
 }
 
@@ -226,8 +226,8 @@ impl Daemon {
         fresh.conversation.initial_prompt_owed = launch.prompted()
             && (signals.turn_starts == TurnStarts::Reported
                 || signals.state_authority == StateAuthority::ByHarness);
-        let local = match self.store.has_session_runtime(&session.id).await {
-            true => Some(self.monitor_launch(&session.id).await),
+        let local = match self.store.has_session_runtime(session.id.as_str()).await {
+            true => Some(self.monitor_launch(session.id.as_str()).await),
             false => None,
         };
         let mut merged = merge_launch(launch.monitor.clone(), local);
@@ -236,7 +236,7 @@ impl Daemon {
         }
         let seed = with_seed(merged, session);
         let Some(monitor) = self
-            .start_session_monitor_with_record(&session.id, seed.clone())
+            .start_session_monitor_with_record(session.id.as_str(), seed.clone())
             .await
         else {
             return;
@@ -245,7 +245,7 @@ impl Daemon {
         if self.owned_by_server(&options.agent, &session.kind, lifetime)
             && !options.resume_session_id.is_empty()
         {
-            let view = self.session_runtime_view(&session.id).await;
+            let view = self.session_runtime_view(session.id.as_str()).await;
             let in_loop = reviewer_in_loop(options);
             if view.is_some_and(|view| view.record.core.state == SessionState::Recoverable) {
                 monitor.begin_with_reviewer(seed, in_loop).await;
@@ -282,7 +282,7 @@ impl Daemon {
         }
         if launch.lifetime == Some(Lifetime::InServer) {
             let started = TerminalEvent::Started {
-                session: session.into(),
+                session: attn_protocol::SessionID::new(session),
                 prompted: launch.prompted(),
             };
             let terminal = self.primary_terminal(session).await;
@@ -350,7 +350,7 @@ impl Daemon {
             return;
         };
         let end = RunEnd {
-            session: session.into(),
+            session: attn_protocol::SessionID::new(session),
             terminal: self.primary_terminal(session).await,
             owner,
             run,

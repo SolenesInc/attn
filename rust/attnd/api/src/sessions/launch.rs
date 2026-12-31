@@ -49,7 +49,7 @@ impl LaunchRecord for Recorded {
                 return Ok(());
             }
             let request = golang::json(&stored).map_err(|err| git_error(&err))?;
-            let stored = d.store.set_launch_request(&id, &request).await;
+            let stored = d.store.set_launch_request(id.as_str(), &request).await;
             stored.map_err(|err| git_error(&err))
         })
     }

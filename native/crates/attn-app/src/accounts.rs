@@ -206,7 +206,7 @@ fn accounts(state: &mut State) -> &mut Accounts {
 pub(crate) fn of_chat(facts: &attn_client::Facts, session: &str) -> Option<Harness> {
     let chat = facts.chats.get(session)?;
     let named = chat.state()?.get("model")?.get("harness")?.as_str()?;
-    let session = facts.sessions.iter().find(|s| s.id == session)?;
+    let session = facts.sessions.iter().find(|s| s.id.as_str() == session)?;
     (named == session.agent).then(|| Harness {
         host: session.host.clone().unwrap_or_default(),
         agent: session.agent.clone(),
@@ -554,7 +554,12 @@ pub(crate) fn end_unasked(state: &mut State, tx: &mut Tx) {
     let facts = &state.facts;
     let asked: HashSet<Harness> = (facts.desktops.iter().flat_map(|d| d.panes.iter()))
         .filter(|pane| pane.is_chat())
-        .filter_map(|pane| facts.sessions.iter().find(|s| s.id == pane.session_id))
+        .filter_map(|pane| {
+            facts
+                .sessions
+                .iter()
+                .find(|s| s.id.as_str() == pane.session_id)
+        })
         .map(|session| Harness {
             host: session.host.clone().unwrap_or_default(),
             agent: session.agent.clone(),
@@ -719,7 +724,7 @@ fn signed(state: &mut State, harness: Harness, answer: Answer, tx: &mut Tx) {
 
 fn open_shell(state: &mut State, harness: &Harness, command: String, tx: &mut Tx) {
     let spawn = SpawnSessionMessage {
-        id: uuid::Uuid::new_v4().to_string(),
+        id: attn_protocol::SessionID::new(uuid::Uuid::new_v4().to_string()),
         agent: "shell".into(),
         host: Some(harness.host.clone()).filter(|host| !host.is_empty()),
         cwd: "~".into(),

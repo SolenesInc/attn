@@ -15,7 +15,7 @@ impl Terminals {
         let mut bindings: Vec<_> = shown
             .map(|(id, shown)| attn_protocol::TerminalBinding {
                 terminal_id: attn_protocol::TerminalID::new(id),
-                session_id: shown.session.clone(),
+                session_id: attn_protocol::SessionID::new(&shown.session),
                 ask_id: given(&shown.holder.ask),
                 move_check: given(&shown.holder.move_check),
                 chat_sign_in: given(&shown.holder.chat_sign_in)

@@ -107,7 +107,7 @@ impl Store {
                     conn,
                     "SnoozedSessions: failed",
                     "SELECT id, turn_snoozed_until FROM sessions_with_runtime WHERE turn_snoozed_until != '' AND closed_at = ''",
-                    |row| Ok((row.get::<SessionID>(0)?, stamp(row, 1)?)),
+                    |row| Ok((row.scalar::<SessionID>(0)?, stamp(row, 1)?)),
                 );
                 let until = |(id, until): (SessionID, Option<SystemTime>)| Some((id, until?));
                 snoozed.extend(rows.into_iter().filter_map(until));

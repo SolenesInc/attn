@@ -60,7 +60,10 @@ fn played(state: &str) -> Stage {
     let far = session("sess_far", "prof2", "");
     let sessions = &stage.host.sessions;
     sessions.all.lock().push(far);
-    let elsewhere = ("sess_far".into(), "ses_elsewhere".into());
+    let elsewhere = (
+        attn_harness::harness::SessionID::new("sess_far"),
+        "ses_elsewhere".into(),
+    );
     sessions.conversations.lock().extend([elsewhere]);
     let env = [
         "HOME=/home/u",
@@ -112,7 +115,11 @@ async fn names() {
         RawJson::new(r#"{"ai.opencode/sessionID":" ses_x "}"#),
     );
     let who = stage.opencode.authenticate(&subject).unwrap();
-    let nothing = SessionFacts::new("", ID, Kind::Terminal);
+    let nothing = SessionFacts::new(
+        attn_harness::harness::SessionID::default(),
+        ID,
+        Kind::Terminal,
+    );
     let nothing = stage.opencode.conversation(&nothing);
     let gone = ConversationRef {
         profile: MACHINE_SCOPE.into(),
@@ -369,7 +376,10 @@ async fn launches() {
                 effort: want.effort,
                 ..LaunchOptions::default()
             },
-            ..LaunchRequest::new(attn_harness::harness::Reason::Start, "sess_1")
+            ..LaunchRequest::new(
+                attn_harness::harness::Reason::Start,
+                attn_harness::harness::SessionID::new("sess_1"),
+            )
         };
         let command = stage.opencode.launch(&stage.ctx, request).await;
         assert_eq!(or_error(&command), want.failure, "{name}");
@@ -436,7 +446,7 @@ async fn follows() {
                 .sessions
                 .unprompted
                 .lock()
-                .insert("sess_1".into());
+                .insert(attn_harness::harness::SessionID::new("sess_1"));
         }
         let attached = stage.attach("prof1", &server, "opencode").await;
         for (conversation, input) in &want.compact {

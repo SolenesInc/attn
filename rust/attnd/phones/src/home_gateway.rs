@@ -823,20 +823,23 @@ impl Daemon {
         let mut sessions = Vec::new();
         let mut for_bots = Vec::new();
         for mut session in store.sessions("").await {
-            if self.terminals.held_in_place_of_panes(&session.id) {
+            if self.terminals.held_in_place_of_panes(session.id.as_str()) {
                 continue;
             }
-            let runs_routine = self.keeps_routine_chat(&session.id).await;
+            let runs_routine = self.keeps_routine_chat(session.id.as_str()).await;
             let worker_of = match runs_routine || !self.bots_on() {
                 true => None,
-                false => self.bot_of_worker(&session.id).await.map(|bot| bot.id),
+                false => self
+                    .bot_of_worker(session.id.as_str())
+                    .await
+                    .map(|bot| bot.id),
             };
             let works_for_bot = runs_routine || worker_of.is_some();
             if works_for_bot && api < BOT_DETAILS_API {
                 continue;
             }
             self.decorate_session_with_monitor_state(&mut session);
-            let id = &session.id[..];
+            let id = session.id.as_str();
             let state = state_of(&session.state);
             let launch = launches.remove(id);
             name_after_repository(&mut session, launch.as_ref());
@@ -846,7 +849,7 @@ impl Daemon {
             ];
             let since = parse_rfc3339(&session.state_since).filter(|_| waits.contains(&state));
             let title = self.phone_session_title(&mut session);
-            let id = &session.id[..];
+            let id = session.id.as_str();
             let terminal = self.primary_terminal(id).await;
             let mut out = HomeGatewaySession {
                 id: id.into(),
@@ -855,7 +858,7 @@ impl Daemon {
                 state: state.into(),
                 terminal_id: some_text(terminal.as_str()).filter(|_| launch.is_none()),
                 waiting_since: since.map(Into::into),
-                chief: (chief.as_deref() == Some(id)).then_some(true),
+                chief: (chief.as_ref().map(|id| id.as_str()) == Some(id)).then_some(true),
                 delegation_role: roles.remove(id).map(role_of),
                 ..HomeGatewaySession::default()
             };

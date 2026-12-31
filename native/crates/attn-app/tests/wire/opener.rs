@@ -106,14 +106,14 @@ fn start(setup: Setup) -> World {
         outposts: Some(setup.outposts),
         sessions: Some(vec![
             Session {
-                id: "s1".into(),
+                id: attn_protocol::SessionID::new("s1"),
                 label: "s1".into(),
                 directory: setup.session.unwrap_or_default().into(),
                 profile_id: "work".into(),
                 ..Session::default()
             },
             Session {
-                id: "s2".into(),
+                id: attn_protocol::SessionID::new("s2"),
                 label: "s2".into(),
                 directory: "/elsewhere".into(),
                 profile_id: "work".into(),
@@ -132,7 +132,7 @@ fn start(setup: Setup) -> World {
                 desktop_id: DESKTOP.into(),
                 pane_id: "p1".into(),
                 runtime_id: attn_protocol::TerminalID::new("r1"),
-                session_id: "s1".into(),
+                session_id: attn_protocol::SessionID::new("s1"),
                 kind: attn_protocol::LayoutPaneKind::Agent,
                 ..DesktopPane::default()
             }],

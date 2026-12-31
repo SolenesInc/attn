@@ -25,14 +25,14 @@ fn annotation_color() -> String {
 
 fn agent_pane() -> attn_protocol::DesktopPane {
     attn_protocol::DesktopPane {
-        session_id: "s1".into(),
+        session_id: attn_protocol::SessionID::new("s1"),
         ..pane("t1", "r1")
     }
 }
 
 fn messages_result(messages: &[(&str, &str)], status: &str) -> SessionMessagesGetResultMessage {
     SessionMessagesGetResultMessage {
-        session_id: "s1".into(),
+        session_id: attn_protocol::SessionID::new("s1"),
         success: true,
         status: attn_protocol::SessionMessageWindowStatus::from_wire(status),
         messages: messages
@@ -48,7 +48,7 @@ fn messages_result(messages: &[(&str, &str)], status: &str) -> SessionMessagesGe
 
 fn session(id: &str) -> Session {
     Session {
-        id: id.into(),
+        id: attn_protocol::SessionID::new(id),
         agent: "claude".into(),
         profile_id: "work".into(),
         ..Session::default()
@@ -275,7 +275,7 @@ fn a_changed_message_list_is_fetched_again_and_a_mark_draws_once_its_message_arr
     assert_eq!(violet(&mut world), []);
 
     world.daemon.emit(SessionMessagesChangedMessage {
-        session_id: "s1".into(),
+        session_id: attn_protocol::SessionID::new("s1"),
         ..SessionMessagesChangedMessage::new()
     });
     world.settle();
@@ -402,7 +402,7 @@ fn submitted(world: &World) -> Vec<String> {
 fn submit_answers(daemon: &Daemon, success: bool, status: &'static str) {
     daemon.on("session_annotations_submit", move |_| {
         message(SessionAnnotationsSubmitResultMessage {
-            session_id: "s1".into(),
+            session_id: attn_protocol::SessionID::new("s1"),
             success,
             status: status.into(),
             ..SessionAnnotationsSubmitResultMessage::new()
@@ -599,7 +599,7 @@ fn a_note_typed_just_before_clear_is_saved_to_its_session_and_the_new_session_sh
     let daemon = agent_on(&home, &[("m1", MESSAGE)], "ready");
     daemon.on("session_messages_get", |r| {
         message(SessionMessagesGetResultMessage {
-            session_id: r["session_id"].as_str().unwrap().into(),
+            session_id: attn_protocol::SessionID::new(r["session_id"].as_str().unwrap()),
             ..messages_result(&[("m1", MESSAGE)], "ready")
         })
     });
@@ -614,7 +614,7 @@ fn a_note_typed_just_before_clear_is_saved_to_its_session_and_the_new_session_sh
         .emit(attn_protocol::ProfileArrangementChangedMessage {
             profile: super::terminal::profile(),
             desktops: vec![super::terminal::desktop(vec![attn_protocol::DesktopPane {
-                session_id: "s2".into(),
+                session_id: attn_protocol::SessionID::new("s2"),
                 ..agent_pane()
             }])],
             ..attn_protocol::ProfileArrangementChangedMessage::new()
@@ -665,7 +665,7 @@ fn a_send_while_one_is_unanswered_sends_nothing_and_a_mark_and_note_changed_mean
     world.daemon.reply_to(
         &request,
         SessionAnnotationsSubmitResultMessage {
-            session_id: "s1".into(),
+            session_id: attn_protocol::SessionID::new("s1"),
             success: true,
             status: "delivered".into(),
             ..SessionAnnotationsSubmitResultMessage::new()
@@ -698,7 +698,7 @@ fn a_refused_send_keeps_the_marks_and_the_note_and_says_the_daemons_reason() {
     let daemon = agent(&[("m1", MESSAGE)], "ready");
     daemon.on("session_annotations_submit", |_| {
         message(SessionAnnotationsSubmitResultMessage {
-            session_id: "s1".into(),
+            session_id: attn_protocol::SessionID::new("s1"),
             success: false,
             error: Some("pty write failed".into()),
             ..SessionAnnotationsSubmitResultMessage::new()
@@ -731,7 +731,7 @@ fn only_this_sessions_changed_window_is_read_again_and_an_older_read_answering_l
     let reads = |world: &World| world.daemon.sent_of("session_messages_get").len();
     let before = reads(&world);
     world.daemon.emit(SessionMessagesChangedMessage {
-        session_id: "s2".into(),
+        session_id: attn_protocol::SessionID::new("s2"),
         ..SessionMessagesChangedMessage::new()
     });
     world.settle();
@@ -746,7 +746,7 @@ fn only_this_sessions_changed_window_is_read_again_and_an_older_read_answering_l
         .answer_in_turn("session_messages_get", [Answer::Hold, Answer::Hold]);
     for _ in 0..2 {
         world.daemon.emit(SessionMessagesChangedMessage {
-            session_id: "s1".into(),
+            session_id: attn_protocol::SessionID::new("s1"),
             ..SessionMessagesChangedMessage::new()
         });
         world.settle();

@@ -13,10 +13,10 @@ pub enum PageAsked {
 impl PageAsked {
     pub fn session(&self) -> &str {
         match self {
-            PageAsked::Rows(m) => &m.session_id,
-            PageAsked::Tree(m) => &m.session_id,
-            PageAsked::Files(m) => &m.session_id,
-            PageAsked::FileDiff(m) => &m.session_id,
+            PageAsked::Rows(m) => m.session_id.as_str(),
+            PageAsked::Tree(m) => m.session_id.as_str(),
+            PageAsked::Files(m) => m.session_id.as_str(),
+            PageAsked::FileDiff(m) => m.session_id.as_str(),
         }
     }
 

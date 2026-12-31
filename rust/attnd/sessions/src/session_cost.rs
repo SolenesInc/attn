@@ -65,7 +65,7 @@ impl Daemon {
     }
 
     pub async fn decorate_session_with_cost(&self, session: &mut Session) {
-        let Ok(cost) = self.store.session_cost(&session.id).await else {
+        let Ok(cost) = self.store.session_cost(session.id.as_str()).await else {
             return;
         };
         if let Some(usage) = session_usage(&cost, &self.setting_values()) {
@@ -109,13 +109,13 @@ impl Daemon {
             .sessions("")
             .await
         {
-            let Ok(cost) = self.store.session_cost(&session.id).await else {
+            let Ok(cost) = self.store.session_cost(session.id.as_str()).await else {
                 continue;
             };
             let used = summarize(&cost.ledger, &Settings::new()).has_usage;
             if used || cost.usage_unavailable {
                 facts.push(EphemeralFact::SessionPricesChanged {
-                    session: session.id,
+                    session: session.id.into_inner(),
                 });
             }
         }

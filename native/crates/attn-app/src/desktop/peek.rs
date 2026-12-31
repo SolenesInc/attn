@@ -383,7 +383,7 @@ pub(crate) fn settle(state: &mut State, tx: &mut Tx) {
 }
 
 fn session_of<'a>(state: &'a State, id: &str) -> Option<&'a attn_protocol::Session> {
-    state.facts.sessions.iter().find(|s| s.id == id)
+    state.facts.sessions.iter().find(|s| s.id.as_str() == id)
 }
 
 fn has_stopped(session: &attn_protocol::Session) -> bool {

@@ -19,7 +19,7 @@ fn agent(desktop: &str, id: &str) -> DesktopPane {
         desktop_id: desktop.into(),
         pane_id: id.into(),
         runtime_id: attn_protocol::TerminalID::new(format!("r-{id}")),
-        session_id: format!("s-{id}"),
+        session_id: attn_protocol::SessionID::new(format!("s-{id}")),
         title: format!("Agent {id}"),
         kind: attn_protocol::LayoutPaneKind::Agent,
     }
@@ -27,7 +27,7 @@ fn agent(desktop: &str, id: &str) -> DesktopPane {
 
 fn session(id: &str) -> Session {
     Session {
-        id: format!("s-{id}"),
+        id: attn_protocol::SessionID::new(format!("s-{id}")),
         label: format!("Agent {id}"),
         directory: format!("/work/{id}").into(),
         profile_id: "work".into(),
@@ -602,7 +602,7 @@ fn a_split_whose_launch_fails_on_its_tile_says_why_there_alone() {
     let mut world = start(vec![desktop(1, "a", Some(pane("a")))]);
     press(&mut world, Action::TerminalSplitVertical);
     let request = world.daemon.sent_of("spawn_session")[0].clone();
-    let id = request["id"].as_str().unwrap().to_owned();
+    let id = attn_protocol::SessionID::new(request["id"].as_str().unwrap());
     let mut placed = desktop(1, "n", Some(row([pane("a"), pane("n")])));
     placed.panes[1].session_id = id.clone();
     arrange(&mut world, "work/desktop_1", vec![placed]);
@@ -650,7 +650,7 @@ fn a_split_whose_launch_fails_on_its_tile_says_why_there_alone() {
 /// The shell session `id` while `launch` has yet to start its terminal, or once it has.
 fn shell_session(id: &str, launch: Option<SessionLaunch>) -> Session {
     Session {
-        id: id.into(),
+        id: attn_protocol::SessionID::new(id),
         agent: "shell".into(),
         state: if launch.is_some() {
             attn_protocol::SessionState::Launching
@@ -688,7 +688,7 @@ fn split_while_its_shell_starts(world: &mut World) -> String {
         ..SessionRegisteredMessage::new()
     });
     let mut placed = desktop(1, "n", Some(row([pane("a"), pane("n")])));
-    placed.panes[1].session_id = id.clone();
+    placed.panes[1].session_id = attn_protocol::SessionID::new(id.clone());
     arrange(world, "work/desktop_1", vec![placed]);
     id
 }
@@ -732,7 +732,7 @@ fn keys_typed_into_a_split_while_its_shell_starts_reach_the_shell_once_it_runs()
 /// The desktops once the split's pane n holds session `id`, with a second desktop to switch to.
 fn split_beside_a_second(id: &str) -> Vec<Desktop> {
     let mut first = desktop(1, "n", Some(row([pane("a"), pane("n")])));
-    first.panes[1].session_id = id.to_owned();
+    first.panes[1].session_id = attn_protocol::SessionID::new(id);
     vec![first, desktop(2, "b", Some(pane("b")))]
 }
 
@@ -817,7 +817,7 @@ fn keys_typed_into_a_starting_tile_reach_its_shell_once_in_the_window_it_pops_ou
             n["window"] = window;
         }
         let mut d = desktop(1, "n", Some(row([pane("a"), n])));
-        d.panes[1].session_id = id.clone();
+        d.panes[1].session_id = attn_protocol::SessionID::new(id.clone());
         vec![d]
     };
 
@@ -943,7 +943,7 @@ fn showing_an_agent_alone_from_the_open_agent_list_closes_it_and_gives_the_agent
     world.gesture(|app| {
         app.update(|state, tx| {
             let open = Action::OpenAgent {
-                session: "s-a".into(),
+                session: attn_protocol::SessionID::new("s-a"),
             };
             attn_app::dispatch(state, open, tx);
         })
@@ -2700,11 +2700,11 @@ fn jump_to_dispatcher_gives_the_keyboard_to_the_agent_that_dispatched_the_one_on
         desktops: Some(vec![tiles]),
         sessions: Some(vec![
             Session {
-                dispatcher_session_id: Some("s-ended".into()),
+                dispatcher_session_id: Some(attn_protocol::SessionID::new("s-ended")),
                 ..session("root")
             },
             Session {
-                dispatcher_session_id: Some("s-root".into()),
+                dispatcher_session_id: Some(attn_protocol::SessionID::new("s-root")),
                 ..session("delegate")
             },
         ]),
@@ -3319,7 +3319,7 @@ fn a_split_from_a_tile_shown_alone_shows_the_new_shell_holding_the_keyboard() {
         .unwrap()
         .to_owned();
     let mut placed = desktop(1, "b", Some(row([pane("a"), pane("b")])));
-    placed.panes[1].session_id = spawned;
+    placed.panes[1].session_id = attn_protocol::SessionID::new(spawned);
     arrange(&mut world, "work/desktop_1", vec![placed]);
 
     assert!(shows(&world, "Agent a") && shows(&world, "Agent b"));

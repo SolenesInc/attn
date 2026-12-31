@@ -12,7 +12,7 @@ use attn_protocol::{
     ForgetAnalyticsInstallMessage, ForgetAnalyticsInstallResultMessage, GetAnalyticsStatusMessage,
     GetAnalyticsStatusResultMessage, GetCommandUsageMessage, GetCommandUsageResultMessage,
     ListAnalyticsRecordsMessage, ListAnalyticsRecordsResultMessage, ModelCosts, ModelCostsMessage,
-    RecordAnalyticsMessage, RecordCommandUsageMessage, RecordCommandUsageResultMessage,
+    RecordAnalyticsMessage, RecordCommandUsageMessage, RecordCommandUsageResultMessage, SessionID,
     WebSocketEvent,
 };
 use attn_rt::files::Fs;
@@ -56,7 +56,7 @@ pub fn register(f: &mut Features) {
         },
         within_profile(|d: &Daemon, profile, m: &RecordAnalyticsMessage| {
             Box::pin(async move {
-                let session = m.session_id.as_deref().unwrap_or_default();
+                let session = m.session_id.as_ref().map_or("", SessionID::as_str);
                 d.require_session_in_profile(profile, session).await
             })
         }),
@@ -69,7 +69,7 @@ pub fn register(f: &mut Features) {
         Holds,
         within_profile(|d: &Daemon, profile, m: &RecordAnalyticsMessage| {
             Box::pin(async move {
-                let session = m.session_id.as_deref().unwrap_or_default();
+                let session = m.session_id.as_ref().map_or("", SessionID::as_str);
                 d.require_session_in_profile(profile, session).await
             })
         }),

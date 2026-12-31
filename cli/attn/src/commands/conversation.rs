@@ -215,7 +215,7 @@ fn render(result: &KeptConversationListResult) -> String {
             reasons(row).join("; "),
             row.session_ids
                 .iter()
-                .map(|id| short(id))
+                .map(|id| short(id.as_str()))
                 .collect::<Vec<_>>()
                 .join(", "),
         ]);

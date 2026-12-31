@@ -222,7 +222,7 @@ impl Daemon {
     ) -> Result<(), Denied> {
         self.require_client_profile(selected, profile.unwrap_or_default())
             .await?;
-        let session = session.map(|session| &session[..]).unwrap_or_default();
+        let session = session.map(SessionID::as_str).unwrap_or_default();
         self.require_session_in_profile(selected, session).await?;
         self.require_automation_in_profile(selected, id).await
     }

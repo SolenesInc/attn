@@ -159,9 +159,7 @@ pub(crate) fn titles_repeat(a: &str, b: &str) -> bool {
 pub(crate) fn of(session: &Session, seeds: &[Arc<Seed>], title: &str) -> Option<Chip> {
     let tended: Vec<Arc<Seed>> = seeds
         .iter()
-        .filter(|s| {
-            s.tender.as_ref().and_then(|t| t.session_id.as_deref()) == Some(session.id.as_str())
-        })
+        .filter(|s| s.tender.as_ref().and_then(|t| t.session_id.as_ref()) == Some(&session.id))
         .cloned()
         .collect();
     let crown = session.seed_id.clone().filter(|id| !id.is_empty());
@@ -238,7 +236,7 @@ pub(crate) fn of(session: &Session, seeds: &[Arc<Seed>], title: &str) -> Option<
 }
 
 fn of_facts(session: &str, facts: &Facts) -> Option<Chip> {
-    let session = facts.sessions.iter().find(|s| s.id == session)?;
+    let session = facts.sessions.iter().find(|s| s.id.as_str() == session)?;
     let title = crate::sidebar::display_name(session, &facts.harnesses);
     of(session, facts.garden.of(&facts.profiles.selected), &title)
 }
@@ -381,7 +379,12 @@ fn press(state: &mut State, leaf: &str, session: &str, opens: Option<&str>, tx: 
 
 fn open(state: &mut State, seed: &str, session: &str, tx: &mut Tx) {
     header_pop::close(state);
-    crate::garden::open_tile_beside(state, seed, Some(session.to_owned()), tx);
+    crate::garden::open_tile_beside(
+        state,
+        seed,
+        Some(attn_protocol::SessionID::new(session)),
+        tx,
+    );
 }
 
 pub(crate) fn excerpt(body: &str, max: usize) -> String {

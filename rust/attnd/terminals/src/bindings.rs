@@ -50,7 +50,7 @@ impl Daemon {
             if binding.ask_id.is_none() && binding.chat_sign_in.is_none() {
                 continue;
             }
-            if store.session(&binding.session_id).await.is_none() {
+            if store.session(binding.session_id.as_str()).await.is_none() {
                 (binding.ask_id, binding.chat_sign_in) = (None, None);
             }
         }

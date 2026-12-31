@@ -406,7 +406,7 @@ fn ready_to_check_out(state: InitialStateMessage) -> World {
     );
     world.daemon.on("spawn_session", |r| {
         message(SpawnResultMessage {
-            id: r["id"].as_str().unwrap().into(),
+            id: attn_protocol::SessionID::new(r["id"].as_str().unwrap()),
             success: true,
             ..SpawnResultMessage::new()
         })
@@ -508,7 +508,7 @@ fn a_new_worktree_session_from_home_is_one_launch_naming_the_repository_and_the_
         .on("fetch_pr_details", branch_fetched)
         .on("spawn_session", |r| {
             message(SpawnResultMessage {
-                id: r["id"].as_str().unwrap().into(),
+                id: attn_protocol::SessionID::new(r["id"].as_str().unwrap()),
                 success: true,
                 ..SpawnResultMessage::new()
             })
@@ -547,7 +547,7 @@ fn a_new_worktree_session_that_cannot_start_says_why_and_can_be_tried_again() {
     );
     world.daemon.on("spawn_session", |r| {
         message(SpawnResultMessage {
-            id: r["id"].as_str().unwrap().into(),
+            id: attn_protocol::SessionID::new(r["id"].as_str().unwrap()),
             success: false,
             error: Some("the worktree names no branch".into()),
             ..SpawnResultMessage::new()
@@ -617,7 +617,7 @@ fn two_pr_worktree_fetches_answered_out_of_order_each_launch_their_own_branch() 
     world.daemon.on("fetch_pr_details", |_| ());
     world.daemon.on("spawn_session", |r| {
         message(SpawnResultMessage {
-            id: r["id"].as_str().unwrap().into(),
+            id: attn_protocol::SessionID::new(r["id"].as_str().unwrap()),
             success: true,
             ..SpawnResultMessage::new()
         })

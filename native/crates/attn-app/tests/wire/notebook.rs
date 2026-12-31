@@ -430,7 +430,7 @@ fn start_in(disk: &Disk, tree: Option<Value>, window: Window) -> World {
         }]),
         settings: Some(settings),
         sessions: Some(vec![Session {
-            id: "s-a".into(),
+            id: attn_protocol::SessionID::new("s-a"),
             label: "Agent a".into(),
             directory: "/work/a".into(),
             profile_id: "work".into(),
@@ -482,7 +482,7 @@ fn desktop(tree: Value, revision: i64) -> Desktop {
             desktop_id: DESKTOP.into(),
             pane_id: "a".into(),
             runtime_id: attn_protocol::TerminalID::new("r-a"),
-            session_id: "s-a".into(),
+            session_id: attn_protocol::SessionID::new("s-a"),
             kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()
         }],
@@ -786,7 +786,7 @@ fn an_editor_tile_docks_beside_the_agent_on_its_folder_unless_that_is_the_notebo
     ] {
         world.daemon.emit(attn_protocol::SessionsUpdatedMessage {
             sessions: Some(vec![Session {
-                id: "s-a".into(),
+                id: attn_protocol::SessionID::new("s-a"),
                 label: "Agent a".into(),
                 directory: directory.into(),
                 profile_id: "work".into(),
@@ -1217,7 +1217,7 @@ fn an_editor_tile_is_named_by_its_open_file_and_its_root_picker_offers_the_noteb
 
     world.daemon.emit(attn_protocol::SessionsUpdatedMessage {
         sessions: Some(vec![Session {
-            id: "s-a".into(),
+            id: attn_protocol::SessionID::new("s-a"),
             label: "Agent a".into(),
             profile_id: "work".into(),
             ..Session::default()

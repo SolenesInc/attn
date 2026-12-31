@@ -11,7 +11,7 @@ use attn_foundation::command::{
     HandlerError, Refusal,
 };
 use attn_foundation::{command, setting};
-use attn_protocol::{DocCommentResult, DocEditResult, DocReplyResult, DocThreadsResult};
+use attn_protocol::{DocCommentResult, DocEditResult, DocReplyResult, DocThreadsResult, SessionID};
 use attn_rt::golang::quote;
 use attn_rt::golang::text::to_lower;
 use attn_rt::{CancelCtx, clock};
@@ -335,7 +335,7 @@ impl Daemon {
             host: host.to_owned(),
             path: backing.path(),
             source: FILE_ACTIVITY_EDITED.to_owned(),
-            session_id: session.to_owned(),
+            session_id: SessionID::new(session),
             at: self.clock.wall(),
         };
         let store = self.store.for_profile(profile_id);

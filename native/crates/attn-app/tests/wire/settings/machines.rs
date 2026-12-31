@@ -249,7 +249,7 @@ fn a_refused_add_keeps_its_draft_and_its_reason_until_the_next_command() {
 fn remove_asks_to_confirm_closing_the_outposts_terminals_and_cancel_keeps_it() {
     let daemon = Daemon::scripted().state(InitialStateMessage {
         sessions: Some(vec![Session {
-            id: "remote".into(),
+            id: attn_protocol::SessionID::new("remote"),
             label: "remote".into(),
             agent: "claude".into(),
             state: attn_protocol::SessionState::Idle,
@@ -287,7 +287,7 @@ fn remove_asks_to_confirm_closing_the_outposts_terminals_and_cancel_keeps_it() {
 #[test]
 fn remove_counts_the_outposts_terminals_in_every_profile_and_keeps_the_keyboard_through_cancel() {
     let remote = |id: &str, profile: &str| Session {
-        id: id.into(),
+        id: attn_protocol::SessionID::new(id),
         label: id.into(),
         agent: "shell".into(),
         state: attn_protocol::SessionState::Idle,
@@ -348,7 +348,7 @@ fn sends_work(
     agents: &[(&str, Option<&str>)],
 ) -> InitialStateMessage {
     let sessions = agents.iter().enumerate().map(|(at, (to, host))| Session {
-        id: format!("s-{at}"),
+        id: attn_protocol::SessionID::new(format!("s-{at}")),
         label: format!("agent {at}"),
         agent: "claude".into(),
         state: attn_protocol::SessionState::Idle,
@@ -356,7 +356,7 @@ fn sends_work(
         host: host.map(str::to_owned),
         delegates_to: Some(SessionDelegatesTo {
             routing: (*to).into(),
-            set_on: format!("s-{at}"),
+            set_on: attn_protocol::SessionID::new(format!("s-{at}")),
         }),
         ..Session::default()
     });
@@ -1345,7 +1345,7 @@ fn refused_linger() -> Value {
 
 fn fix_shell(session: &str) -> Session {
     Session {
-        id: session.into(),
+        id: attn_protocol::SessionID::new(session),
         label: session.into(),
         agent: "shell".into(),
         state: attn_protocol::SessionState::Idle,
@@ -1367,7 +1367,7 @@ fn fix_bound(world: &mut World, session: &str, terminal: &str) {
             ask_id: None,
             move_check: Some("linger".into()),
             chat_sign_in: None,
-            session_id: session.into(),
+            session_id: attn_protocol::SessionID::new(session),
             terminal_id: attn_protocol::TerminalID::new(terminal),
         }],
         ..TerminalBindingsUpdatedMessage::new()
@@ -1626,7 +1626,7 @@ fn spawned(world: &World, at: usize) -> String {
 
 fn spawn_answered(world: &mut World, session: &str) {
     world.daemon.emit(SpawnResultMessage {
-        id: session.into(),
+        id: attn_protocol::SessionID::new(session),
         success: true,
         ..SpawnResultMessage::new()
     });
@@ -1694,7 +1694,7 @@ fn a_fix_shell_cancelled_while_it_starts_ends_once_the_home_shows_it_bound_after
         ask_id: None,
         move_check: Some("linger".into()),
         chat_sign_in: None,
-        session_id: session.clone(),
+        session_id: attn_protocol::SessionID::new(session.clone()),
         terminal_id: attn_protocol::TerminalID::new("rt-fix"),
     }]);
     world.daemon.answer_hello_with(state);
@@ -1843,7 +1843,7 @@ fn a_fix_shell_opened_while_disconnected_leaves_the_keys_to_the_shell_tab_reache
         ask_id: None,
         move_check: Some("linger".into()),
         chat_sign_in: None,
-        session_id: session.clone(),
+        session_id: attn_protocol::SessionID::new(session.clone()),
         terminal_id: attn_protocol::TerminalID::new("rt-fix"),
     }]);
     world.daemon.answer_hello_with(state);
@@ -1915,7 +1915,7 @@ fn member(id: &str, name: &str, in_session: bool) -> attn_protocol::CrewMember {
         id: id.into(),
         name: name.into(),
         profile_id: "work".into(),
-        binding_session: in_session.then(|| format!("{id}-session")),
+        binding_session: in_session.then(|| attn_protocol::SessionID::new(format!("{id}-session"))),
         ..attn_protocol::CrewMember::default()
     }
 }
@@ -2048,7 +2048,7 @@ fn fix_with_an_agent_hands_the_list_to_a_new_agent_or_a_member_and_shows_its_wor
                 tender: Some(attn_protocol::PartyView {
                     r#ref: attn_protocol::PartyRef::new("member:scout"),
                     name: "Scout".into(),
-                    session_id: Some("scout-session".into()),
+                    session_id: Some(attn_protocol::SessionID::new("scout-session")),
                 }),
                 ..attn_protocol::Seed::default()
             }],
@@ -2060,7 +2060,7 @@ fn fix_with_an_agent_hands_the_list_to_a_new_agent_or_a_member_and_shows_its_wor
             id: "a-blog".into(),
             subject: "Where is /Users/me/Documents/blog on this Mac?".into(),
             seed_id: Some("s-fix1".into()),
-            session_id: "scout-session".into(),
+            session_id: attn_protocol::SessionID::new("scout-session"),
             ..attn_protocol::Ask::default()
         }],
         ..attn_protocol::AsksUpdatedMessage::new()
@@ -2100,7 +2100,7 @@ fn fix_with_an_agent_hands_the_list_to_a_new_agent_or_a_member_and_shows_its_wor
                 tender: Some(attn_protocol::PartyView {
                     r#ref: attn_protocol::PartyRef::new("session:gone"),
                     name: "gone".into(),
-                    session_id: Some("gone".into()),
+                    session_id: Some(attn_protocol::SessionID::new("gone")),
                 }),
                 ..attn_protocol::Seed::default()
             }],

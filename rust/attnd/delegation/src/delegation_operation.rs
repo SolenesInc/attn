@@ -168,7 +168,7 @@ pub fn cwd_from(msg: &DelegateMessage, same_machine: bool) -> String {
 
 /// Two requests are the same when what this leaves of them is.
 fn normalize(msg: &mut DelegateMessage) {
-    let source = msg.source_session_id.as_deref().unwrap_or_default();
+    let source = msg.source_session_id.as_ref().map_or("", SessionID::as_str);
     if source.trim().is_empty() {
         msg.source_session_id = None;
     }
@@ -237,10 +237,11 @@ impl Daemon {
         msg.cmd = <DelegateMessage as attn_protocol::Command>::CMD.into();
         validate_shape(&msg)?;
         normalize(&mut msg);
-        let source: SessionID = msg.source_session_id.clone().unwrap_or_default();
-        let source = SessionID::from(source.trim());
+        let source = SessionID::new(said(&msg.source_session_id));
         let named = msg.profile_id.as_deref().unwrap_or_default();
-        let profile = self.resolve_garden_profile(&source, named, "").await?;
+        let profile = self
+            .resolve_garden_profile(source.as_str(), named, "")
+            .await?;
         msg.profile_id = Some(profile.id.clone());
         let seed_ref = msg.assignment.seed_id.clone().unwrap_or_default();
         if !seed_ref.is_empty() {
@@ -277,7 +278,7 @@ impl Daemon {
         }
         let desktop = said(&msg.desktop);
         if !desktop.is_empty() {
-            let asking = ps.session(&source).await;
+            let asking = ps.session(source.as_str()).await;
             if asking.is_some() || source.is_empty() {
                 self.delegation_destination(asking.as_ref(), desktop, &profile.id)
                     .await?;
@@ -288,7 +289,7 @@ impl Daemon {
             .resolve_delegation_preferences(ctx, &msg, &place.host)
             .await?;
         let resolved_json = resolved.as_ref().map(golang::json).transpose()?;
-        let chief = match self.is_chief_of_staff_session(&source).await {
+        let chief = match self.is_chief_of_staff_session(source.as_str()).await {
             true => source.clone(),
             false => SessionID::default(),
         };
@@ -300,7 +301,10 @@ impl Daemon {
             }
         }
         if msg.assignment.kind == DelegateAssignmentKind::New && !source.is_empty() {
-            parent = self.dispatch_crown(&source).await.unwrap_or_default();
+            parent = self
+                .dispatch_crown(source.as_str())
+                .await
+                .unwrap_or_default();
         }
         let mut target = Target {
             host: place.host.clone(),
@@ -337,7 +341,7 @@ impl Daemon {
         })?;
         let (new_id, new_session) = (
             format!("op-{}", uuid::Uuid::new_v4()),
-            SessionID::from(uuid::Uuid::new_v4().to_string()),
+            SessionID::new(uuid::Uuid::new_v4().to_string()),
         );
         let claimed = self
             .store
@@ -358,7 +362,7 @@ impl Daemon {
         let operation = record.operation;
         let id = &operation.operation_id;
         if claimed && !place.cascade.is_empty() {
-            ps.set_delegation_session_routing(id, &operation.session_id, &place.cascade)
+            ps.set_delegation_session_routing(id, operation.session_id.as_str(), &place.cascade)
                 .await?;
         }
         if claimed || !settled(&operation) {
@@ -541,7 +545,7 @@ impl Daemon {
             && self.tell_creator_of_closed_worker(session).await;
         if told && was_starting {
             let closed_by_user = &self.delegation.operations.closed_by_user;
-            closed_by_user.lock().insert(session.into());
+            closed_by_user.lock().insert(SessionID::new(session));
         }
     }
 
@@ -557,26 +561,26 @@ impl Daemon {
         let bot = self.bot_of_worker(worker).await?;
         let above = self.dispatches().await.chain(worker);
         let creator = above.first()?;
-        if self.bot_chats().await.bot_of(creator).is_some() {
+        if self.bot_chats().await.bot_of(creator.as_str()).is_some() {
             let chat = self.chat_above_worker(worker).await?;
             return Some(Creator {
-                address: self.inbox_address_of(&chat).await,
+                address: self.inbox_address_of(chat.as_str()).await,
                 source: "delegation",
                 words: "worker-closed",
             });
         }
-        let waits = match self.tended_stake_of(creator).await {
+        let waits = match self.tended_stake_of(creator.as_str()).await {
             Some(stake) => !matches!(self.open_wait_of(&stake).await, Ok(None)),
             None => false,
         };
         if !waits {
             self.store
                 .for_profile(&bot.profile_id)
-                .session(creator)
+                .session(creator.as_str())
                 .await?;
         }
         Some(Creator {
-            address: self.work_mail_of(creator).await?,
+            address: self.work_mail_of(creator.as_str()).await?,
             source: WORKER_CLOSED_SOURCE,
             words: "worker-closed-to-worker",
         })
@@ -675,14 +679,14 @@ impl Daemon {
         let by = match target.by.clone() {
             Some(by) => Some(by),
             None => {
-                let source = msg.source_session_id.as_deref().unwrap_or_default();
-                self.session_or_owner(source.trim()).await
+                let source = said(&msg.source_session_id);
+                self.session_or_owner(source).await
             }
         };
         let worktree_path = operation.worktree_path.as_deref().unwrap_or_default();
         let reserved = Reserved {
             operation_id: id,
-            session_id: &operation.session_id,
+            session_id: operation.session_id.as_str(),
             seed_id: operation.seed_id.as_deref().unwrap_or_default(),
             parent_seed_id: &record.parent_seed_id,
             base_commit: &record.base_commit,
@@ -702,7 +706,8 @@ impl Daemon {
             .map_err(|err| format!("watch the delegation's seed: {err}"))?;
         let launched = self.launch_delegate(protection, launch, record, resolved.as_ref());
         let mut result = launched.await?;
-        self.worker_started(&record.operation.session_id).await;
+        self.worker_started(record.operation.session_id.as_str())
+            .await;
         result.repository = placement;
         result.routing = target.route;
         Ok(Done {
@@ -751,17 +756,17 @@ impl Daemon {
         let existing = self
             .store
             .across_profiles("legacy delegation reconciliation looks up worker session")
-            .session(&record.operation.session_id)
+            .session(record.operation.session_id.as_str())
             .await;
         if let Some(existing) = existing
             && self
-                .delegated_runtime_survives(ctx, &existing.id)
+                .delegated_runtime_survives(ctx, existing.id.as_str())
                 .await
                 .map_err(|err| format!("check the delegated session's runtime: {err}"))?
         {
             let created = record.worktree_owned;
             let mut result = self.completed_delegation_result(&existing, created).await;
-            if let Some(seed) = self.dispatch_crown(&existing.id).await {
+            if let Some(seed) = self.dispatch_crown(existing.id.as_str()).await {
                 result.seed_id = seed;
             }
             let path = record.operation.worktree_path.clone();
@@ -834,7 +839,9 @@ impl Daemon {
                 .and_then(|request| request.profile_id)
                 .unwrap_or_default(),
             exited: matches!(failure, LaunchFailure::Exited(_)),
-            closed_by_user: self.user_ended_start_of(&record.operation.session_id).await,
+            closed_by_user: self
+                .user_ended_start_of(record.operation.session_id.as_str())
+                .await,
         };
         let tell = NewJob::new(
             KIND,
@@ -923,8 +930,7 @@ impl Daemon {
                 )),
             }
         }
-        let source = request.source_session_id.unwrap_or_default();
-        let source = source.trim();
+        let source = said(&request.source_session_id);
         if source.is_empty() {
             return Ok(());
         }
@@ -990,9 +996,9 @@ impl Daemon {
             Err(err) if err.is(Kind::NoRows) => return Err(missing().into()),
             Err(err) => return Err(err.into()),
         };
-        let worker = match ps.session(&operation.session_id).await {
+        let worker = match ps.session(operation.session_id.as_str()).await {
             None => "worker state is unknown",
-            Some(session) => match self.session_live(&session.id).await {
+            Some(session) => match self.session_live(session.id.as_str()).await {
                 true => "worker is running",
                 false => "worker is not running",
             },
@@ -1012,7 +1018,7 @@ impl Daemon {
             });
         }
         operation.progress = facts.join("; ");
-        let session = &operation.session_id;
+        let session = operation.session_id.as_str();
         let unplaced = matches!(ps.session_placement(session).await, Ok(None));
         if unplaced && self.bot_of_worker(session).await.is_some() {
             operation.off_desktop = Some(true);
@@ -1045,7 +1051,7 @@ impl Daemon {
         let mut owner = named.unwrap_or_default().trim().to_string();
         if owner.is_empty() {
             let session = &record.operation.session_id;
-            owner = self.session_profile_owner(session).await;
+            owner = self.session_profile_owner(session.as_str()).await;
         }
         match owner.is_empty() || owner == selected {
             true => Ok(()),
@@ -1062,7 +1068,7 @@ impl Daemon {
         selected: &str,
     ) -> Result<DelegationOperation, HandlerError> {
         let id = &*m.id;
-        let source = m.source_session_id.as_deref().unwrap_or_default();
+        let source = m.source_session_id.as_ref().map_or("", SessionID::as_str);
         let requested = m.profile_id.as_deref().unwrap_or_default();
         let profile = self
             .resolve_garden_profile(source, requested, selected)

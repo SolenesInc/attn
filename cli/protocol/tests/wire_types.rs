@@ -4,7 +4,8 @@ use attn_protocol::{
     ActorRef, ActorView, AgentCloseRule, ApprovalRuleScope, ApprovalRulesKeepMessage, AttachPolicy,
     AttachSessionMessage, GitFailure, GitOperation, GitOperationKind, GitOperationStatus,
     HarnessAdapter, HarnessInstallation, PartyRef, PartyView, ProfileActionResultMessage,
-    ProfileErrorCode, SessionReopen, SessionReopenAction, SessionReopenMessage, TerminalID,
+    ProfileErrorCode, SessionID, SessionReopen, SessionReopenAction, SessionReopenMessage,
+    TerminalID,
 };
 
 #[test]
@@ -198,6 +199,7 @@ fn pilot_structs_and_vec_enum_preserve_wire_json() {
     let reopen_msg_json = r#"{"action":"future_reopen","cmd":"session_reopen","session_id":"s1"}"#;
     let reopen_msg: SessionReopenMessage =
         serde_json::from_str(reopen_msg_json).expect("decode SessionReopenMessage");
+    assert_eq!(reopen_msg.session_id, SessionID::new("s1"));
     assert_eq!(
         reopen_msg.action,
         Some(SessionReopenAction::Unrecognized("future_reopen".into()))
@@ -250,6 +252,17 @@ fn wire_scalars_preserve_wire_json_and_borrow_as_str() {
     by_terminal.insert(terminal.clone(), 1);
     assert_eq!(by_terminal.get("term-42"), Some(&1));
     assert_eq!(terminal.into_inner(), "term-42");
+
+    let session = SessionID::new("sess-99");
+    assert_eq!(session.as_str(), "sess-99");
+    assert_eq!(session.to_string(), "sess-99");
+    assert_eq!(session.as_ref(), "sess-99");
+    assert!(!session.is_empty());
+    assert!(SessionID::default().is_empty());
+    let mut by_session = BTreeMap::new();
+    by_session.insert(session.clone(), 1);
+    assert_eq!(by_session.get("sess-99"), Some(&1));
+    assert_eq!(session.into_inner(), "sess-99");
 }
 
 #[test]

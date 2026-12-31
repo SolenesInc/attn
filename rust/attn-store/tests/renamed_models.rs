@@ -86,7 +86,7 @@ async fn a_thread_begun_under_a_short_model_name_goes_on_after_the_upgrade() {
             run_id: format!("next-{id}"),
             occurrence_id: format!("next-occurrence-{id}"),
             seed_id: "another seed".into(),
-            session_id: "another session".into(),
+            session_id: attn_protocol::SessionID::new("another session"),
         };
         let snapshot = snapshot(&definition.spec_json, definition.revision);
         let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
@@ -104,7 +104,7 @@ async fn a_thread_begun_under_a_short_model_name_goes_on_after_the_upgrade() {
         );
         let run = claimed.await.unwrap().0.unwrap();
         assert_eq!(
-            (run.seed_id, run.session_id[..].to_string()),
+            (run.seed_id, run.session_id.into_inner()),
             (format!("seed-{id}"), format!("session-{id}")),
             "{thread:?}"
         );

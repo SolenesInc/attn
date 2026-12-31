@@ -447,7 +447,7 @@ fn away_with(
     .unwrap();
     if terminal {
         initial.sessions = Some(vec![attn_protocol::Session {
-            id: "here".into(),
+            id: attn_protocol::SessionID::new("here"),
             label: "here".into(),
             agent: "shell".into(),
             state: attn_protocol::SessionState::Idle,
@@ -459,7 +459,7 @@ fn away_with(
             ask_id: None,
             move_check: None,
             chat_sign_in: None,
-            session_id: "here".into(),
+            session_id: attn_protocol::SessionID::new("here"),
             terminal_id: attn_protocol::TerminalID::new("rl"),
         }]);
     }

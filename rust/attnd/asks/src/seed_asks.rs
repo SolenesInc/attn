@@ -233,7 +233,10 @@ impl Daemon {
             let stays = seed.status == STATUS_HARVESTED && !awaits_answer(&asked).await
                 || asked.reply.is_some()
                     && (!asked.bot.is_empty()
-                        || self.bot_of_session(&asked.session_id).await.is_some());
+                        || self
+                            .bot_of_session(asked.session_id.as_str())
+                            .await
+                            .is_some());
             if !stays {
                 asks.push(asked);
             }
@@ -279,7 +282,7 @@ impl Daemon {
     }
 
     async fn tell_asker_of_closed_seed(&self, withdrawn: &Ask, seed: &Seed, by: Option<&Actor>) {
-        let asker = &withdrawn.session_id;
+        let asker = withdrawn.session_id.as_str();
         if by == Some(&self.party_of_session(asker).await.actor()) {
             return;
         }

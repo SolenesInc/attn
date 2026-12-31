@@ -508,7 +508,7 @@ pub(crate) fn set_setting(state: &State, key: &str, value: &str) {
 struct Target {
     desktop: String,
     anchor: Option<String>,
-    spawned_from: Option<String>,
+    spawned_from: Option<attn_protocol::SessionID>,
 }
 
 fn target(state: &State, desktop: Option<&str>, anchor: Option<&str>) -> Option<Target> {
@@ -525,7 +525,7 @@ fn target(state: &State, desktop: Option<&str>, anchor: Option<&str>) -> Option<
         .as_ref()
         .and_then(|a| desktop.panes.iter().find(|p| p.pane_id == *a))
         .filter(|p| !p.session_id.is_empty())
-        .map(|p| p.session_id.clone());
+        .map(|p| attn_protocol::SessionID::new(&p.session_id));
     Some(Target {
         desktop: desktop.id.clone(),
         anchor,
@@ -595,7 +595,7 @@ pub(crate) fn spawn_then(
     });
     let agent = agents::launched_as(state, spawn.kind, &spawn.agent);
     let message = SpawnSessionMessage {
-        id: id.clone(),
+        id: attn_protocol::SessionID::new(&id),
         cwd: spawn.path,
         agent,
         kind,

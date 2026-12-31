@@ -80,10 +80,10 @@ impl Daemon {
         let Some(session) = session.filter(|session| session.agent != "shell") else {
             return false;
         };
-        if self.monitors.copied(&session.id) || !self.role.active() {
+        if self.monitors.copied(session.id.as_str()) || !self.role.active() {
             return false;
         }
-        let monitor = self.session_monitor(&session.id);
+        let monitor = self.session_monitor(session.id.as_str());
         let policy = monitor.map(|monitor| monitor.policy()).unwrap_or_default();
         !policy.crew_bound && !policy.bot && !policy.routine
     }
@@ -171,7 +171,8 @@ impl Daemon {
                     }
                 })
             });
-        kept.stops.insert(session.into(), Armed { id, timer });
+        kept.stops
+            .insert(SessionID::new(session), Armed { id, timer });
     }
 
     /// A newer timer of the session stays, where Go forgets it and lets it run.
@@ -213,14 +214,14 @@ impl Daemon {
         let Some((due, checkpoint)) = step.filter(|_| applies) else {
             return;
         };
-        let (d, session_id, agent) = (self.clone(), session.to_string(), agent.to_string());
+        let (d, session_id, agent) = (self.clone(), SessionID::new(session), agent.to_string());
         let timer = self
             .life
             .after_func_at(&self.clock, ELAPSED_TIMER, due, move || {
                 d.elapsed_due(session_id, agent, signals, due, silent, checkpoint)
             });
         let armed = ElapsedCheckpoint { timer, due, silent };
-        kept.elapsed.insert(session.into(), armed);
+        kept.elapsed.insert(SessionID::new(session), armed);
     }
 
     fn elapsed_due(
@@ -243,15 +244,17 @@ impl Daemon {
             if !self.role.active() {
                 return;
             }
-            let mut current = self.runtime_view(&session).await;
+            let mut current = self.runtime_view(session.as_str()).await;
             while elapsed_applies(&current, &signals) && silent_since(&current) == silent {
-                let overtaken = self.attention_checkpoint(&session, checkpoint).await;
-                current = self.runtime_view(&session).await;
+                let overtaken = self
+                    .attention_checkpoint(session.as_str(), checkpoint)
+                    .await;
+                current = self.runtime_view(session.as_str()).await;
                 if !overtaken {
                     break;
                 }
             }
-            self.arm_elapsed(&session, &agent, &current).await;
+            self.arm_elapsed(session.as_str(), &agent, &current).await;
         })
     }
 
@@ -282,9 +285,9 @@ impl Daemon {
                 if home.err().is_some() {
                     return;
                 }
-                let view = d.runtime_view(&session).await;
+                let view = d.runtime_view(session.as_str()).await;
                 if d.stopped_with_no_turn(&view) {
-                    d.attention_checkpoint(&session, Checkpoint::FactChange)
+                    d.attention_checkpoint(session.as_str(), Checkpoint::FactChange)
                         .await;
                 }
             }
@@ -320,19 +323,20 @@ impl Daemon {
             let record = self
                 .store
                 .across_profiles("attention supervisor re-evaluates skipped sessions on enable")
-                .session(&session)
+                .session(session.as_str())
                 .await;
             if !self.attention_watches(record.as_ref()).await {
                 continue;
             }
-            let view = self.runtime_view(&session).await;
+            let view = self.runtime_view(session.as_str()).await;
             if !self.stopped_with_no_turn(&view) {
                 continue;
             }
             self.monitors.attention.kept.lock().judged.remove(&session);
             let d = self.clone();
             self.spawn_held("attentionSupervisorEnabled", move |_| async move {
-                d.attention_checkpoint(&session, Checkpoint::Stop).await;
+                d.attention_checkpoint(session.as_str(), Checkpoint::Stop)
+                    .await;
             });
         }
     }
@@ -340,7 +344,7 @@ impl Daemon {
     pub(super) async fn announce_sessions(&self, sessions: Vec<SessionID>) {
         let mut facts = Vec::with_capacity(sessions.len());
         for session in &sessions {
-            facts.push(self.session_state_changed_event(session).await);
+            facts.push(self.session_state_changed_event(session.as_str()).await);
         }
         #[expect(
             clippy::disallowed_methods,
@@ -358,7 +362,7 @@ impl Daemon {
             .is_some();
         let mut kept = self.monitors.attention.kept.lock();
         if kept.loaded && open {
-            kept.deferred.insert(session.into(), checkpoint);
+            kept.deferred.insert(SessionID::new(session), checkpoint);
         }
     }
 
@@ -393,7 +397,7 @@ impl Daemon {
             let record = self
                 .store
                 .across_profiles("attention supervisor resolves host of deferred sessions")
-                .session(&session)
+                .session(session.as_str())
                 .await;
             let of_host = record
                 .as_ref()
@@ -419,7 +423,7 @@ impl Daemon {
         if !self.attention_watches(Some(session)).await {
             return;
         }
-        let id = &session.id;
+        let id = session.id.as_str();
         let view = self.runtime_view(id).await;
         self.resume_wait(id, &view).await;
         self.resume_dispatcher_notice(id);
@@ -463,7 +467,11 @@ impl Daemon {
             if !self.attention_watches(record.as_ref()).await {
                 return false;
             }
-            let judging = self.monitors.attention.judging.lock(session.to_string());
+            let judging = self
+                .monitors
+                .attention
+                .judging
+                .lock(SessionID::new(session));
             let Ok(_judging) = home.wait(judging).await else {
                 return false;
             };
@@ -547,7 +555,7 @@ impl Daemon {
             && !attention::closes_agent(&entry.decider)
             && entry.decider != WAKE_REGISTERED
         {
-            self.recheck_watchers(session, &facts, notified.as_deref());
+            self.recheck_watchers(session, &facts, notified.as_ref().map(SessionID::as_str));
         }
         false
     }
@@ -568,14 +576,17 @@ impl Daemon {
         let watched = {
             let mut kept = self.monitors.attention.kept.lock();
             kept.stops.remove(session);
-            kept.has_quiet_watcher(session)
+            kept.has_quiet_watcher(session.as_str())
         };
         if !watched || !rests(&view.record.core.state) {
             return;
         }
         let subjects = self.session_subjects(record).await;
         let mut kept = self.monitors.attention.kept.lock();
-        if kept.quiet_watchers(session, &subjects, None).is_empty() {
+        if kept
+            .quiet_watchers(session.as_str(), &subjects, None)
+            .is_empty()
+        {
             return;
         }
         let (id, stopped) = (kept.next_id(), view.record.core.state_sequence);
@@ -584,12 +595,12 @@ impl Daemon {
             .life
             .after_func(&self.clock, STOP_TIMER, STOP_WAIT, move || {
                 Box::pin(async move {
-                    d.take_stop(&stopping, id);
-                    let current = d.runtime_view(&stopping).await;
+                    d.take_stop(stopping.as_str(), id);
+                    let current = d.runtime_view(stopping.as_str()).await;
                     if current.record.core.state_sequence == stopped
                         && rests(&current.record.core.state)
                     {
-                        d.recheck_watchers_of_session(&stopping).await;
+                        d.recheck_watchers_of_session(stopping.as_str()).await;
                     }
                 })
             });
@@ -613,7 +624,7 @@ impl Daemon {
         let rested = move || -> BoxFuture<()> {
             Box::pin(async move {
                 d.monitors.attention.kept.lock().read_rests.remove(&read_by);
-                d.recheck_workers_read_by(&read_by);
+                d.recheck_workers_read_by(read_by.as_str());
             })
         };
         let timer = self
@@ -634,7 +645,7 @@ impl Daemon {
     }
 
     async fn session_subjects(self: &Arc<Self>, record: &Session) -> Vec<String> {
-        let mut subjects = vec![record.id.clone()];
+        let mut subjects = vec![record.id.as_str().into()];
         let tended = self.attention_tended_seeds(record).await;
         subjects.extend(tended.into_iter().filter(|seed| !seed.is_empty()));
         subjects
@@ -744,7 +755,7 @@ impl Daemon {
         let id = kept.next_id();
         let (d, judged) = (self.clone(), session.clone());
         let work = move || -> BoxFuture<()> {
-            Box::pin(async move { d.resolve_follow_up(&judged, id, NOTHING).await })
+            Box::pin(async move { d.resolve_follow_up(judged.as_str(), id, NOTHING).await })
         };
         let life = &self.life;
         let timer = life.after_func(&self.clock, FOLLOW_UP_TIMER, FOLLOW_UP_WINDOW, work);
@@ -803,7 +814,7 @@ fn verdict_entry(
     LogEntry {
         kind: Some(LogKind::Verdict),
         at: Some(at),
-        session: session.into(),
+        session: SessionID::new(session),
         checkpoint: facts.checkpoint,
         key,
         stop,

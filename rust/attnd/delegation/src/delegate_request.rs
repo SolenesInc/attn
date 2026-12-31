@@ -49,8 +49,8 @@ pub struct Reserved<'a> {
 }
 
 /// The text of an optional field, without the space around it.
-pub fn said(text: &Option<String>) -> &str {
-    text.as_deref().unwrap_or_default().trim()
+pub fn said<T: AsRef<str>>(text: &Option<T>) -> &str {
+    text.as_ref().map_or("", AsRef::as_ref).trim()
 }
 
 impl DelegationLaunch {
@@ -63,11 +63,7 @@ impl DelegationLaunch {
     }
 
     pub fn source(&self) -> &str {
-        self.request
-            .source_session_id
-            .as_deref()
-            .unwrap_or_default()
-            .trim()
+        said(&self.request.source_session_id)
     }
 
     pub fn authorization(&self) -> &str {

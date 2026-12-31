@@ -67,7 +67,7 @@ impl Daemon {
             false => self.agent_inbox_entry(&recipient, message).await?,
         };
         if read.marked_read {
-            self.recheck_workers_read_by(&recipient.id);
+            self.recheck_workers_read_by(recipient.id.as_str());
         }
         if args.render {
             read.result.text = Some(inbox_text(&read.result));
@@ -117,7 +117,7 @@ impl Daemon {
         recipient: &Session,
         asked: &str,
     ) -> Result<InboxRead, HandlerError> {
-        let addresses = self.inbox_addresses_of(&recipient.id).await;
+        let addresses = self.inbox_addresses_of(recipient.id.as_str()).await;
         let mut addresses = addresses.map_err(|err| self.message_refusal(asked, err))?;
         let capture = quick_capture_inbox_id(&recipient.profile_id, asked);
         let stored = self.store.inbox_item(&capture).await;
@@ -136,9 +136,13 @@ impl Daemon {
                     &read.read_at,
                 )]
             };
-            let read =
-                self.store
-                    .read_inbox_item(message, &recipient.id, addresses, now, read_fact);
+            let read = self.store.read_inbox_item(
+                message,
+                recipient.id.as_str(),
+                addresses,
+                now,
+                read_fact,
+            );
             let (item, read_now) = read.await.map_err(|_| not_found(asked, "session"))?;
             let source = item.item.source;
             let store = self.store.for_profile(&recipient.profile_id);
@@ -227,7 +231,7 @@ impl Daemon {
     ) -> Result<InboxRead, HandlerError> {
         let reading = async {
             let roles = self.lock_garden_roles().await;
-            let addresses = self.inbox_addresses_of(recipient).await?;
+            let addresses = self.inbox_addresses_of(recipient.as_str()).await?;
             for address in &addresses {
                 self.discard_ineligible_bells(&roles, address).await?;
             }
@@ -242,7 +246,7 @@ impl Daemon {
             HandlerError::from("the agent inbox could not be read")
         })?;
         let parties = self.parties_now().await;
-        let tools = self.session_carries_agent_tools(recipient).await;
+        let tools = self.session_carries_agent_tools(recipient.as_str()).await;
         let some = |text: &str| Some(text.to_string()).filter(|text| !text.is_empty());
         let mut items = Vec::with_capacity(batch.deliveries.len());
         for delivery in &batch.deliveries {
@@ -275,7 +279,7 @@ impl Daemon {
             remaining: batch.remaining as i64,
             ..AgentInboxBatchResult::default()
         };
-        if marked_read && self.in_notification_run(recipient).await {
+        if marked_read && self.in_notification_run(recipient.as_str()).await {
             if self.quiet_notifications() {
                 result.quiet_notifications = Some(true);
             } else if self.is_on(&PHONE_ACCESS_ENABLED) {
@@ -301,7 +305,10 @@ impl Daemon {
             Some(client) => (Actor::client(&client.id[..]), "client"),
             None => {
                 let session = self.mailbox_session(&caller).await?;
-                (self.party_of_session(&session.id).await.actor(), "session")
+                (
+                    self.party_of_session(session.id.as_str()).await.actor(),
+                    "session",
+                )
             }
         };
         let record = match self.store.peer_message_record(message).await {
@@ -342,7 +349,7 @@ impl Daemon {
         let mut target = record.read_by.clone();
         if target.is_empty() {
             let holder = self.inbox_holder(&record.to).await;
-            let addressed = || record.to.as_session().unwrap_or_default().into();
+            let addressed = || SessionID::new(record.to.as_session().unwrap_or_default());
             target = holder.map_or_else(addressed, |holder| holder.id);
         }
         let (sender, reply_to) = self.sender_words(message.sender.as_ref()).await;
@@ -350,7 +357,7 @@ impl Daemon {
             message_id: message.id.clone(),
             sender,
             reply_to: some(&reply_to),
-            target_session_id: target,
+            target_session_id: target.into_inner(),
             content: message.body.clone(),
             state: AgentMessageState::from_wire(record.state().as_str()),
             created_at: message.created_at.clone(),

@@ -5,7 +5,7 @@ use attn_foundation::protocol::{RefusedError, cli_text};
 use attn_foundation::who::Party;
 use attn_garden::crew::{CHIEF_ALIAS, CHIEF_NAME, COLLECTION_MEMBERS, FirstDay, Member, NAMESPACE};
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
-use attn_protocol::{OnboardingPath, SavedPath};
+use attn_protocol::{OnboardingPath, SavedPath, SessionID};
 use attn_rt::bus::Event;
 use attn_rt::docstore::EXPECT_ABSENT;
 use attn_rt::files;
@@ -122,7 +122,7 @@ impl Daemon {
         };
         chief.first_day = Some(FirstDay {
             onboarding: onboarding.clone(),
-            previous_chief: previous.clone(),
+            previous_chief: SessionID::new(&previous),
         });
         chief.home = self.new_crew_home(profile, CHIEF_NAME).await?;
         if let Err(err) = self.record_new_chief(&chief).await {

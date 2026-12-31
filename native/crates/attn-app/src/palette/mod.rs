@@ -60,7 +60,7 @@ enum History {
 }
 
 struct Snoozing {
-    session: String,
+    session: attn_protocol::SessionID,
     opened_ms: i64,
     query: TextEdit,
 }
@@ -72,7 +72,7 @@ struct Moving {
 }
 
 struct Routing {
-    session: String,
+    session: attn_protocol::SessionID,
     from_commands: TextEdit,
 }
 
@@ -350,8 +350,8 @@ fn choose_destination(state: &mut State, moving: Moving, tx: &mut Tx) {
     tx.focus_and_reveal(FIELD, false);
 }
 
-fn choose_routing(state: &mut State, session: String, tx: &mut Tx) {
-    if !is_open(state) || routed_agent_of(state, &session).is_none() {
+fn choose_routing(state: &mut State, session: attn_protocol::SessionID, tx: &mut Tx) {
+    if !is_open(state) || routed_agent_of(state, session.as_str()).is_none() {
         return;
     }
     let search = &mut state.window.search;
@@ -373,7 +373,7 @@ fn routed_agent_of<'a>(state: &'a State, id: &str) -> Option<&'a Session> {
 
 fn routed_agent(state: &State) -> Option<&Session> {
     let routing = state.window.search.routing.as_ref()?;
-    routed_agent_of(state, &routing.session)
+    routed_agent_of(state, routing.session.as_str())
 }
 
 fn route_rows(state: &State, agent: &Session, query: &str) -> Vec<Row> {
@@ -426,7 +426,12 @@ fn route_rows(state: &State, agent: &Session, query: &str) -> Vec<Row> {
     rows
 }
 
-fn route(state: &mut State, session: String, routing: Option<String>, tx: &mut Tx) {
+fn route(
+    state: &mut State,
+    session: attn_protocol::SessionID,
+    routing: Option<String>,
+    tx: &mut Tx,
+) {
     state.act(
         move |request_id| SetSessionRoutingMessage {
             request_id,
@@ -511,7 +516,7 @@ fn ask_history(state: &mut State, tx: &mut Tx) {
 }
 
 fn session<'a>(state: &'a State, id: &str) -> Option<&'a Session> {
-    state.facts.sessions.iter().find(|s| s.id == id)
+    state.facts.sessions.iter().find(|s| s.id.as_str() == id)
 }
 
 fn allowed(state: &State, session: &Session) -> QueueActions {
@@ -520,7 +525,7 @@ fn allowed(state: &State, session: &Session) -> QueueActions {
 
 fn snoozed_agent(state: &State) -> Option<&Session> {
     let snoozing = state.window.search.snoozing.as_ref()?;
-    session(state, &snoozing.session).filter(|s| allowed(state, s).snooze)
+    session(state, snoozing.session.as_str()).filter(|s| allowed(state, s).snooze)
 }
 
 fn leaf_label(state: &State, desktop: &str, leaf: &str) -> Option<String> {
@@ -778,9 +783,9 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
 }
 
-fn act_on(state: &mut State, action: Action, agent: &str, tx: &mut Tx) {
+fn act_on(state: &mut State, action: Action, agent: &attn_protocol::SessionID, tx: &mut Tx) {
     state.tick(tx);
-    let Some(allowed) = session(state, agent).map(|s| allowed(state, s)) else {
+    let Some(allowed) = session(state, agent.as_str()).map(|s| allowed(state, s)) else {
         return;
     };
     match action {
@@ -791,7 +796,7 @@ fn act_on(state: &mut State, action: Action, agent: &str, tx: &mut Tx) {
             let search = &mut state.window.search;
             let query = std::mem::take(&mut search.query);
             search.snoozing = Some(Snoozing {
-                session: agent.to_owned(),
+                session: agent.clone(),
                 opened_ms,
                 query,
             });
@@ -972,7 +977,7 @@ pub(crate) fn peek_rows(state: &State) -> (Vec<Row>, usize) {
                 .facts
                 .sessions
                 .iter()
-                .any(|s| s.id == id && crate::sidebar::queue::in_automations_queue(s))
+                .any(|s| s.id.as_str() == id && crate::sidebar::queue::in_automations_queue(s))
         })
     };
     let rows: Vec<Row> = agents::rows(state, "", false)
@@ -1044,7 +1049,7 @@ pub(crate) fn action_hint(state: &State, action: &Action, word: &str) -> Hint {
 
 pub(crate) fn row_actions(state: &State, row: Option<&Row>) -> QueueActions {
     match row.map(|r| &r.look) {
-        Some(Look::Agent { agent, .. }) => session(state, &agent.id)
+        Some(Look::Agent { agent, .. }) => session(state, agent.id.as_str())
             .map(|s| allowed(state, s))
             .unwrap_or_default(),
         _ => QueueActions::default(),

@@ -35,8 +35,8 @@ pub(crate) fn unavailable(session: Option<&attn_protocol::Session>) -> Option<&'
     }
 }
 
-pub(crate) fn open_session(state: &mut State, session: &str, tx: &mut Tx) {
-    let session = state.facts.sessions.iter().find(|s| s.id == session);
+pub(crate) fn open_session(state: &mut State, session: &attn_protocol::SessionID, tx: &mut Tx) {
+    let session = state.facts.sessions.iter().find(|s| &s.id == session);
     if let Some(reason) = unavailable(session) {
         state.window.notify(reason.to_owned(), tx);
         return;

@@ -334,7 +334,7 @@ impl Follower {
             "session.renamed" => {
                 let (holder, title) = (self.holder(root).await, data.title.trim());
                 if is_root && !holder.is_empty() && !title.is_empty() {
-                    self.r.host.events().named(&holder, title).await;
+                    self.r.host.events().named(holder.as_str(), title).await;
                 }
             }
             "session.inbox.enqueued" => {
@@ -467,7 +467,11 @@ impl Follower {
             reason: failed.unwrap_or_default(),
             ..Compaction::default()
         };
-        self.r.host.events().compaction(&target, compaction).await;
+        self.r
+            .host
+            .events()
+            .compaction(target.as_str(), compaction)
+            .await;
     }
 
     /// Tells who asked for a compaction that its end will not be told.
@@ -483,7 +487,11 @@ impl Follower {
             reason: reason.into(),
             ..Compaction::default()
         };
-        self.r.host.events().compaction(&target, compaction).await;
+        self.r
+            .host
+            .events()
+            .compaction(target.as_str(), compaction)
+            .await;
     }
 
     async fn session_deleted(&mut self, id: &str) {
@@ -557,7 +565,7 @@ impl Follower {
             return false;
         }
         let sessions = self.r.host.sessions();
-        if !sessions.launch_info(&holder, ID).await.unprompted {
+        if !sessions.launch_info(holder.as_str(), ID).await.unprompted {
             return false;
         }
         let (ctx, _limit) = ctx.with_timeout(CALL_LIMIT);
@@ -611,9 +619,9 @@ impl Follower {
     async fn holder(&self, root: &str) -> SessionID {
         let sessions = self.r.host.sessions();
         let holder = sessions.holder(&self.server.profile, root).await;
-        match !holder.is_empty() && self.r.launched(&holder).await {
+        match !holder.is_empty() && self.r.launched(holder.as_str()).await {
             true => holder,
-            false => SessionID::new(),
+            false => SessionID::default(),
         }
     }
 
@@ -640,9 +648,9 @@ impl Follower {
             return;
         }
         if answered {
-            self.r.host.events().replied(&holder).await;
+            self.r.host.events().replied(holder.as_str()).await;
         }
-        self.ready_to_compact(&holder).await;
+        self.ready_to_compact(holder.as_str()).await;
     }
 
     async fn ready_to_compact(&self, holder: &str) {
@@ -703,7 +711,7 @@ impl Follower {
         let source = format!("{USAGE_SOURCE}{conversation}");
         let events = self.r.host.events();
         events
-            .usage(&holder, &source, conversation == root, vec![spent])
+            .usage(holder.as_str(), &source, conversation == root, vec![spent])
             .await;
     }
 
@@ -713,7 +721,7 @@ impl Follower {
             return;
         }
         let host = &self.r.host;
-        if let Some(session) = host.sessions().get(&holder).await
+        if let Some(session) = host.sessions().get(holder.as_str()).await
             && !is_abs(&path)
         {
             path = join(&[session.directory.as_unverified_str(), &path]);
@@ -722,7 +730,7 @@ impl Follower {
             edited_files: vec![path.clone()],
             ..ToolUse::default()
         };
-        if let Err(err) = host.events().tool(&holder, used).await {
+        if let Err(err) = host.events().tool(holder.as_str(), used).await {
             self.r
                 .logf(&format!("session {holder} edited {path}: {err}"));
         }
@@ -749,7 +757,7 @@ impl Follower {
             if !self.r.runs_here(&session, &self.server.profile).await {
                 continue;
             }
-            let root = host.sessions().conversation(&session.id).await;
+            let root = host.sessions().conversation(session.id.as_str()).await;
             if !root.is_empty() {
                 self.reconcile_session(ctx, &session, &root, &running).await;
                 live.insert(root);
@@ -829,7 +837,11 @@ impl Follower {
                         input: pending.input,
                         ..Compaction::default()
                     };
-                    self.r.host.events().compaction(&target, compaction).await;
+                    self.r
+                        .host
+                        .events()
+                        .compaction(target.as_str(), compaction)
+                        .await;
                     continue;
                 }
                 Err(err) if !is(&err, Known::NotFound) => err.to_string(),
@@ -872,12 +884,12 @@ impl Follower {
                 self.report(root, status(Turn::Ended, Some(said), true))
                     .await;
                 if !holder.is_empty() {
-                    self.r.host.events().replied(&holder).await;
+                    self.r.host.events().replied(holder.as_str()).await;
                 }
             }
         }
         if !holder.is_empty() {
-            self.ready_to_compact(&holder).await;
+            self.ready_to_compact(holder.as_str()).await;
         }
     }
 

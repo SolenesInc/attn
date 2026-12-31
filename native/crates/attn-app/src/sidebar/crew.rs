@@ -58,7 +58,7 @@ pub(crate) enum DesktopEntry {
 impl DesktopEntry {
     pub(super) fn active_session(&self) -> Option<&str> {
         match self {
-            Self::Active(pill) => Some(&pill.agent.id),
+            Self::Active(pill) => Some(pill.agent.id.as_str()),
             _ => None,
         }
     }
@@ -89,11 +89,11 @@ pub(crate) fn desktop_entries(state: &State) -> Vec<DesktopEntry> {
     let profile = &facts.profiles.selected;
     let on_screen = state.window.on_screen(facts);
     let armed = &state.window.crew_rows.armed;
-    let session_by_id = |id: &str| {
+    let session_by_id = |id: &attn_protocol::SessionID| {
         facts
             .sessions
             .iter()
-            .find(|s| s.id == id && &s.profile_id == profile)
+            .find(|s| &s.id == id && &s.profile_id == profile)
     };
     let open_asks = crate::asks::OpenAsks::of(facts);
     let active_pill = |key: String,
@@ -101,7 +101,7 @@ pub(crate) fn desktop_entries(state: &State) -> Vec<DesktopEntry> {
                        icon: Option<MemberIcon>,
                        closing: bool,
                        session: &attn_protocol::Session| {
-        let selected = on_screen.as_deref() == Some(session.id.as_str());
+        let selected = on_screen.as_ref() == Some(&session.id);
         let mut agent = AgentRow::of(session, facts, selected).asking(&open_asks, session);
         if let Some(name) = name.filter(|n| !n.is_empty()) {
             agent.name = name.to_owned();
@@ -123,7 +123,7 @@ pub(crate) fn desktop_entries(state: &State) -> Vec<DesktopEntry> {
         use crate::chief::Phase as ChiefPhase;
         chief_covered = true;
         covered_members.insert(chief.key.clone());
-        let live = chief.session.as_deref().and_then(session_by_id);
+        let live = chief.session.as_ref().and_then(session_by_id);
         match (chief.phase, live) {
             (ChiefPhase::Unconfigured | ChiefPhase::Configuring | ChiefPhase::Starting, _) => {
                 entries.push(DesktopEntry::ChiefSetup(chief));
@@ -155,7 +155,7 @@ pub(crate) fn desktop_entries(state: &State) -> Vec<DesktopEntry> {
         covered_members.insert(member.id.clone());
         let live = member
             .binding_session
-            .as_deref()
+            .as_ref()
             .filter(|s| !s.is_empty())
             .and_then(session_by_id)
             .or_else(|| {

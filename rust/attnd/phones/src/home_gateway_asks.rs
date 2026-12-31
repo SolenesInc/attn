@@ -330,7 +330,7 @@ impl Daemon {
                 continue;
             }
             let id = shown.wire.id.clone();
-            let asker = &shown.stored.session_id;
+            let asker = shown.stored.session_id.as_str();
             let bot = match conn.api() >= BOTS_API {
                 true => self.bot_that_asks(asker).await,
                 false => None,

@@ -25,10 +25,10 @@ fn has_no_server(n: &ReviewNavigation) -> bool {
 }
 
 fn setting_up<'a>(n: &ReviewNavigation, sessions: &'a [Session]) -> Option<&'a Session> {
-    let id = n.setup_session_id.as_deref().filter(|_| has_no_server(n))?;
+    let id = n.setup_session_id.as_ref().filter(|_| has_no_server(n))?;
     sessions
         .iter()
-        .find(|s| s.id == id && SETUP_RUNNING.contains(&s.state.as_str()))
+        .find(|s| &s.id == id && SETUP_RUNNING.contains(&s.state.as_str()))
 }
 
 fn offer_setting(bundle: &ReviewBundle, host: Option<&str>) -> String {

@@ -181,7 +181,7 @@ impl Daemon {
         if !req.existing.as_ref().is_none_or(same) {
             return LaunchModel::Unknown;
         }
-        let intent = self.store.launch_intent(&req.msg.id).await;
+        let intent = self.store.launch_intent(req.msg.id.as_str()).await;
         intent
             .map(|intent| intent.launched_model())
             .unwrap_or_default()

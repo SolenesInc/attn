@@ -139,7 +139,7 @@ fn remote_tile_document_missing_errors_classify_by_not_found_alone() {
 
     let cli = home.client();
     cli.inject_session(Session {
-        id: "s-outpost".into(),
+        id: attn_protocol::SessionID::new("s-outpost"),
         label: "s-outpost".into(),
         directory: shop.to_str().unwrap().into(),
         agent: "claude".into(),

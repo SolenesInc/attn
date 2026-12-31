@@ -329,7 +329,7 @@ fn an_agents_press_and_hover_on_a_row_out_of_view_leave_the_card_the_person_open
         sessions: Some(vec![
             session("a1", "working"),
             Session {
-                dispatcher_session_id: Some("a1".into()),
+                dispatcher_session_id: Some(attn_protocol::SessionID::new("a1")),
                 ..session("a2", "working")
             },
         ]),

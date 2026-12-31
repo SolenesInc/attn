@@ -37,8 +37,8 @@ impl Daemon {
         ctx: CancelCtx,
         m: ChatNoteMessage,
     ) -> Result<ChatNoteResult, PartError> {
-        let chat = self.chat_of(&m.session_id).await?;
-        let note = chat.note(&ctx, &m.session_id, m.place).await?;
+        let chat = self.chat_of(m.session_id.as_str()).await?;
+        let note = chat.note(&ctx, m.session_id.as_str(), m.place).await?;
         Ok(ChatNoteResult { note })
     }
 
@@ -47,9 +47,9 @@ impl Daemon {
         ctx: CancelCtx,
         m: ChatPointFilesMessage,
     ) -> Result<ChatPointFiles, PartError> {
-        let chat = self.chat_of(&m.session_id).await?;
+        let chat = self.chat_of(m.session_id.as_str()).await?;
         let of = files_of(m.place, m.restored)?;
-        chat.point_files(&ctx, &m.session_id, of).await
+        chat.point_files(&ctx, m.session_id.as_str(), of).await
     }
 
     async fn chat_tree(
@@ -57,8 +57,8 @@ impl Daemon {
         ctx: CancelCtx,
         m: ChatTreeMessage,
     ) -> Result<ChatTree, PartError> {
-        let chat = self.chat_of(&m.session_id).await?;
-        chat.tree(&ctx, &m.session_id).await
+        let chat = self.chat_of(m.session_id.as_str()).await?;
+        chat.tree(&ctx, m.session_id.as_str()).await
     }
 
     async fn chat_file_diff(
@@ -66,8 +66,9 @@ impl Daemon {
         ctx: CancelCtx,
         m: ChatFileDiffMessage,
     ) -> Result<ChatFileDiff, PartError> {
-        let chat = self.chat_of(&m.session_id).await?;
+        let chat = self.chat_of(m.session_id.as_str()).await?;
         let of = files_of(m.place, m.restored)?;
-        chat.file_diff(&ctx, &m.session_id, of, &m.path).await
+        chat.file_diff(&ctx, m.session_id.as_str(), of, &m.path)
+            .await
     }
 }

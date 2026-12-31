@@ -111,7 +111,7 @@ impl Daemon {
             notice_kind: notice.kind.as_str().to_owned(),
             notice_checkpoint: notice.checkpoint,
             notice_verdict_at: notice.verdict_at,
-            notice_about: notice.about,
+            notice_about: notice.about.into_inner(),
             duration_ms: millis_between(run.started_at, run.ended_at),
             ended: run.ended,
             opened_turn: run.opened_turn,

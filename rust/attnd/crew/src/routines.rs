@@ -354,7 +354,7 @@ impl Daemon {
         if self
             .store
             .for_profile(&chat.profile_id)
-            .session(&chat.session)
+            .session(chat.session.as_str())
             .await
             .is_none()
         {
@@ -364,7 +364,7 @@ impl Daemon {
             reason,
             ..SessionClose::default()
         };
-        let teardown = self.begin_session_close(&chat.session, closed, None);
+        let teardown = self.begin_session_close(chat.session.as_str(), closed, None);
         self.finish_session_close(teardown.await?).await;
         Ok(())
     }
@@ -373,8 +373,11 @@ impl Daemon {
     pub(super) async fn removed_routine_still_works(&self, routine: i64) -> bool {
         match self.store.routine_chat_of(routine).await {
             Ok(Some(chat)) => {
-                self.chat_works(&chat.session).await
-                    || !self.open_workers_below(&chat.session).await.is_empty()
+                self.chat_works(chat.session.as_str()).await
+                    || !self
+                        .open_workers_below(chat.session.as_str())
+                        .await
+                        .is_empty()
             }
             Ok(None) => false,
             Err(err) => {
@@ -508,11 +511,11 @@ impl Daemon {
             return;
         };
         let store = self.store.for_profile(&definition.profile_id);
-        let session = store.session(&chat.session).await;
+        let session = store.session(chat.session.as_str()).await;
         let Some(session) = session.filter(|session| session.label != definition.name) else {
             return;
         };
-        let (id, name) = (&session.id, &definition.name);
+        let (id, name) = (session.id.as_str(), &definition.name);
         let facts = vec![Event::new(SESSION_RENAMED, id)];
         if let Err(err) = store.update_session_label(id, name, facts).await {
             let routine = definition.id;

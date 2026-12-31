@@ -10,7 +10,7 @@ use attn_harness::harness::{
 };
 use attn_harness::headless::Task;
 use attn_harness::{Error, headless};
-use attn_protocol::ModelCall;
+use attn_protocol::{ModelCall, SessionID};
 use attn_rt::golang::quote;
 use attn_rt::{CancelCtx, files};
 use attn_store::{StoreError, model_call_time};
@@ -78,7 +78,7 @@ impl Daemon {
             d: self.clone(),
             task,
             harness: harness.into(),
-            session: session.into(),
+            session: SessionID::new(session),
             profile: profile.into(),
             one_shot: self.one_shot(harness)?,
         })
@@ -115,7 +115,7 @@ impl Daemon {
             tokens_in: usage.tokens_in,
             tokens_out: usage.tokens_out,
             outcome: attn_protocol::ModelCallOutcome::from_wire(outcome),
-            session_id: Some(session.to_string()).filter(|session| !session.is_empty()),
+            session_id: (!session.is_empty()).then(|| SessionID::new(session)),
             model_ms: model_ms(usage),
             cost_usd,
             usd_source: source,

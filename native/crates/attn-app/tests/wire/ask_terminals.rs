@@ -113,7 +113,7 @@ pub(super) fn attaching(world: World) -> World {
 
 fn shell(id: &str, directory: &str) -> Session {
     Session {
-        id: id.into(),
+        id: attn_protocol::SessionID::new(id),
         label: id.into(),
         agent: "shell".into(),
         state: attn_protocol::SessionState::Idle,
@@ -129,7 +129,7 @@ fn held(session: &str, terminal: &str) -> TerminalBinding {
         ask_id: Some(ASK.into()),
         move_check: None,
         chat_sign_in: None,
-        session_id: session.into(),
+        session_id: attn_protocol::SessionID::new(session),
         terminal_id: attn_protocol::TerminalID::new(terminal),
     }
 }

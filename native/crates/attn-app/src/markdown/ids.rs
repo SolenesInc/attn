@@ -172,7 +172,8 @@ impl Sources {
             },
             Mention::Bot(id) => match self.facts.bots.iter().find(|bot| bot.id == *id) {
                 Some(bot) => Answer::Is(
-                    (self.live(&bot.session_id)).unwrap_or(MentionMark::Live(AgentState::Idle)),
+                    (self.live(bot.session_id.as_str()))
+                        .unwrap_or(MentionMark::Live(AgentState::Idle)),
                 ),
                 None => Answer::Missing,
             },
@@ -181,7 +182,7 @@ impl Sources {
 
     fn live(&self, id: &str) -> Option<MentionMark> {
         let mut sessions = self.facts.sessions.iter();
-        let session = sessions.find(|s| s.id == id && s.profile_id == self.profile())?;
+        let session = sessions.find(|s| s.id.as_str() == id && s.profile_id == self.profile())?;
         let state = crate::sidebar::bots::shown_state(&self.facts, session);
         Some(match crate::outpost::offline(session, &self.facts) {
             true => MentionMark::Offline(state),
@@ -432,7 +433,13 @@ pub(crate) fn open(state: &mut State, href: &str, mention: Mention, from: From, 
         Mention::Subject(target) => target,
         Mention::Bot(id) => match session_of_bot(state, &id) {
             Some(session) if from.in_ask() => Subject::Session(session),
-            Some(session) => return crate::desktop::agent_card::select(state, &session, tx),
+            Some(session) => {
+                return crate::desktop::agent_card::select(
+                    state,
+                    &attn_protocol::SessionID::new(session),
+                    tx,
+                );
+            }
             None => return cannot_find(state, href, tx),
         },
     };
@@ -474,7 +481,7 @@ fn open_worker_or_seed(
     let profile = state.facts.profiles.selected.clone();
     let asked = SessionShowMessage {
         request_id: Some(request.clone()),
-        session_id: session.clone(),
+        session_id: attn_protocol::SessionID::new(&session),
         ..SessionShowMessage::new()
     };
     let answered = move |state: &mut State, answer: Answered, tx: &mut Tx| {
@@ -525,7 +532,7 @@ pub(crate) fn answered(state: &mut State, told: bool, tx: &mut Tx) {
 
 pub(crate) fn session_of_bot(state: &State, id: &str) -> Option<String> {
     let bot = state.facts.bots.iter().find(|bot| bot.id == id)?;
-    Some(bot.session_id.clone())
+    Some(bot.session_id.as_str().to_owned())
 }
 
 pub(crate) fn followed(state: &State) -> bool {

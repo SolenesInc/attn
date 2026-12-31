@@ -88,7 +88,11 @@ impl Daemon {
         m: &RunCommandMessage,
     ) -> Result<Caller, HandlerError> {
         let requested = m.profile_id.as_deref().unwrap_or_default().trim();
-        let named = m.session_id.as_deref().unwrap_or_default().trim();
+        let named = m
+            .session_id
+            .as_ref()
+            .map_or("", attn_protocol::SessionID::as_str)
+            .trim();
         let own = match from.session.as_str() {
             "" => from.profile.clone(),
             asking => self

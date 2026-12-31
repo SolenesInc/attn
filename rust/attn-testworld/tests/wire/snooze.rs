@@ -40,12 +40,12 @@ fn a_cleared_conversations_snooze_still_wakes() {
     }
     let next = await_successor(&app, &first).id;
     cli.update_state(&terminal, STATE_WAITING_INPUT);
-    app.await_session(&next, owes_a_turn);
+    app.await_session(next.as_str(), owes_a_turn);
     let deadline = w.now() + MINUTE;
-    snooze_until(&app, &next, deadline);
-    app.await_session(&next, |s| snoozed_until(s) == Some(deadline));
+    snooze_until(&app, next.as_str(), deadline);
+    app.await_session(next.as_str(), |s| snoozed_until(s) == Some(deadline));
     w.advance(from_to(w.now(), deadline));
-    app.await_session(&next, |s| woke_at(s, deadline));
+    app.await_session(next.as_str(), |s| woke_at(s, deadline));
 }
 
 #[test]
@@ -119,7 +119,7 @@ fn a_pending_snooze_outlives_a_restart() {
     w.restart();
     let app = w.app();
     let mut sessions = app.initial.sessions.iter().flatten();
-    let got = sessions.find(|s| s.id == session);
+    let got = sessions.find(|s| s.id.as_str() == session);
     let got = got.expect("the snoozed session did not come back after a restart");
     assert_eq!(
         (snoozed_until(got), owes_a_turn(got)),

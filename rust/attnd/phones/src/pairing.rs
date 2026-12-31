@@ -115,7 +115,7 @@ pub fn register(f: &mut Features) {
                 Daemon::$handler,
                 Beside,
                 within_profile(|d: &Daemon, profile, m: &$asked| {
-                    Box::pin(d.require_session_in_profile(profile, &m.session_id))
+                    Box::pin(d.require_session_in_profile(profile, m.session_id.as_str()))
                 }),
                 Recovery::Served,
                 refusing!($result),
@@ -713,7 +713,7 @@ impl Daemon {
         let profile = from.profile.clone();
         let set = async {
             let bell = PhonePushBell {
-                session_id: m.session_id.trim().into(),
+                session_id: m.session_id.as_str().trim().into(),
                 level: m.level.as_str().to_owned(),
                 until: parse_optional_time(m.until.as_deref(), "until")?,
                 ..PhonePushBell::default()
@@ -737,7 +737,7 @@ impl Daemon {
     ) {
         let profile = from.profile.clone();
         let cleared = self
-            .clear_session_push_bell(&profile, "", m.session_id.trim())
+            .clear_session_push_bell(&profile, "", m.session_id.as_str().trim())
             .await;
         let result = SessionPushBellClearResultMessage {
             request_id: m.request_id,

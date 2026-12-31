@@ -144,7 +144,7 @@ fn route(app: &App, session: &str, routing: &str) {
     let routed: RoutingResultMessage = app.request(
         &SetSessionRoutingMessage {
             request_id: request.clone(),
-            session_id: session.into(),
+            session_id: attn_protocol::SessionID::new(session),
             routing: Some(routing.into()),
             ..SetSessionRoutingMessage::new()
         },
@@ -174,7 +174,7 @@ fn delegated_from(w: &World, app: &App, agent: &str) -> DelegationRoute {
         agent: Some("claude".into()),
         model: Some("default".into()),
         cwd: folder.to_str().unwrap().into(),
-        source_session_id: Some(agent.into()),
+        source_session_id: Some(attn_protocol::SessionID::new(agent)),
         ..DelegateMessage::new()
     };
     let told: DelegateResultMessage =

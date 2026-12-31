@@ -39,7 +39,7 @@ fn model_call(row: &Row) -> rusqlite::Result<ModelCall> {
         task: row.get(1)?,
         purpose: sent.then_some(purpose),
         sender: some_text(sender),
-        session_id: some_text(session),
+        session_id: some_text(session).map(attn_protocol::SessionID::new),
         harness: row.get(5)?,
         model: row.get(6)?,
         took_ms: row.get(7)?,

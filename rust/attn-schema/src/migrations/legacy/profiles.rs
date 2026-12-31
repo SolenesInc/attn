@@ -89,7 +89,7 @@ fn load_desktop_panes(conn: &Connection, desktop_id: &str) -> Result<Vec<Pane>> 
             pane_id: text(0)?,
             desktop_id: text(1)?,
             kind: text(2)?,
-            session_id: text(3)?,
+            session_id: attn_protocol::SessionID::new(text(3)?),
             runtime_id: text(4)?,
             title: text(5)?,
             status: text(6)?,

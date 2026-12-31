@@ -21,7 +21,7 @@ fn pane(desktop: &str, id: &str) -> DesktopPane {
         desktop_id: desktop.into(),
         pane_id: id.into(),
         runtime_id: attn_protocol::TerminalID::new(format!("rt-{id}")),
-        session_id: format!("s-{id}"),
+        session_id: attn_protocol::SessionID::new(format!("s-{id}")),
         title: format!("Agent {id}"),
         kind: attn_protocol::LayoutPaneKind::Agent,
     }
@@ -131,7 +131,7 @@ fn folder(request: &Request) -> Value {
 
 fn placed(request: &Request) -> Value {
     message(SpawnResultMessage {
-        id: request["id"].as_str().unwrap().into(),
+        id: attn_protocol::SessionID::new(request["id"].as_str().unwrap()),
         success: true,
         desktop_id: request["placement"]["desktop_id"]
             .as_str()
@@ -1111,7 +1111,7 @@ fn an_agent_started_from_home_comes_forward_when_its_tile_is_placed_and_a_failed
     press(&mut world, Key::Enter);
 
     let request = spawned.lock().unwrap().remove(0);
-    let id = request["id"].as_str().unwrap().to_owned();
+    let id = attn_protocol::SessionID::new(request["id"].as_str().unwrap());
     let started = DesktopPane {
         session_id: id.clone(),
         ..pane("d1", "p-new")

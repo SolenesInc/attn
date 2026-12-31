@@ -196,7 +196,7 @@ fn world_recently(
                 desktop_id: "d1".into(),
                 pane_id: "p1".into(),
                 runtime_id: attn_protocol::TerminalID::new("rt-p1"),
-                session_id: "s-p1".into(),
+                session_id: attn_protocol::SessionID::new("s-p1"),
                 title: "Agent p1".into(),
                 kind: attn_protocol::LayoutPaneKind::Agent,
             }],
@@ -296,7 +296,7 @@ fn world_recently(
         })
         .on("spawn_session", |r| {
             message(SpawnResultMessage {
-                id: r["id"].as_str().unwrap().into(),
+                id: attn_protocol::SessionID::new(r["id"].as_str().unwrap()),
                 success: true,
                 desktop_id: r["placement"]["desktop_id"].as_str().map(str::to_owned),
                 pane_id: Some(format!("pane-{}", r["id"].as_str().unwrap())),

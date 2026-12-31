@@ -12,7 +12,7 @@ pub struct Invocation<'a> {
     pub caller: String,
     pub refusal: Option<String>,
     pub usage_error: Option<&'a str>,
-    pub session: Option<String>,
+    pub session: Option<attn_protocol::SessionID>,
 }
 
 pub fn record(paths: &Paths<'_>, invocation: Invocation<'_>, code: u8, terminal_from_env: &str) {

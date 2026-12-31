@@ -413,7 +413,7 @@ impl<'a> Client<'a> {
     pub fn record_analytics(
         &self,
         name: &str,
-        session: Option<String>,
+        session: Option<attn_protocol::SessionID>,
         props: BTreeMap<String, Value>,
     ) -> Result<(), SendError> {
         let mut message = RecordAnalyticsMessage::new();

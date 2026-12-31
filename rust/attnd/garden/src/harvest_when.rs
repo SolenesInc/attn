@@ -136,7 +136,7 @@ impl Daemon {
                 "--clear drops the condition {id} carries and takes no pull request url"
             ));
         }
-        let cause = &ask.cause_session;
+        let cause = ask.cause_session.as_str();
         let cleared = self.clear_harvest_when(id, None, CLEARED_NOTE, ask.actor.as_ref(), cause);
         let (seed, stamp) = cleared.await?;
         let ring_recipients = self.seed_parties(&seed.id, cause).await?;
@@ -168,7 +168,7 @@ impl Daemon {
             self.refuse_release_with_open_asks(&seed.id, &then).await?;
         }
         let record = self
-            .harvest_when_pull_request(&seed.id, url, &ask.cause_session)
+            .harvest_when_pull_request(&seed.id, url, ask.cause_session.as_str())
             .await?;
         if record.status.state == MERGED {
             let reason = match ask.reason.trim() {
@@ -296,14 +296,14 @@ impl Daemon {
         let written = self.write_seed_change(&next, stamp.rev, &change).await?;
         self.discard_all_ineligible_bells(&roles).await?;
         drop(roles);
-        let armed = self.settle_freshly_armed(next, written.stamp, condition, cause);
+        let armed = self.settle_freshly_armed(next, written.stamp, condition, cause.as_str());
         let mut armed = armed.await?;
         armed.moved = true;
         if displaces {
             let mut moves = written.entries.into_iter();
             armed.audit = moves.rfind(|entry| entry.kind == NOTE_KIND_MOVE);
         }
-        let parties = self.seed_parties(&armed.seed.id, cause).await?;
+        let parties = self.seed_parties(&armed.seed.id, cause.as_str()).await?;
         armed.ring_recipients.extend(parties);
         armed.ring_recipients.sort();
         armed.ring_recipients.dedup();
@@ -381,7 +381,7 @@ impl Daemon {
             let ask = Ask {
                 actor: Some(Actor::ATTN),
                 force: true,
-                cause_session: cause.into(),
+                cause_session: SessionID::new(cause),
                 reason: match condition.reason.is_empty() {
                     true => merged_reason(record),
                     false => condition.reason.clone(),
@@ -420,7 +420,7 @@ impl Daemon {
             next.harvest_when = None;
             let cause = match (cause, actor) {
                 ("", Some(actor)) => self.session_of_actor(actor).await.unwrap_or_default(),
-                (cause, _) => cause.into(),
+                (cause, _) => SessionID::new(cause),
             };
             let cleared = HarvestWhenPayload {
                 pull_request_id: condition.pull_request,
@@ -509,7 +509,7 @@ impl Daemon {
         }
         let url = url.trim();
         if !url.is_empty() {
-            let caller = SessionID::from(session);
+            let caller = SessionID::new(session);
             let named = self
                 .session_pull_request_identity(&caller, &caller, url)
                 .await?;

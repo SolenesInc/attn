@@ -116,7 +116,7 @@ fn the_garden_is_read_whole_past_one_page_of_seeds_and_notes() {
     let cli = w.client();
     for id in ["gone", "tender", "closer"] {
         cli.inject_session(Session {
-            id: id.into(),
+            id: attn_protocol::SessionID::new(id),
             label: id.into(),
             directory: w.path(id).to_str().unwrap().into(),
             agent: "claude".into(),
@@ -376,7 +376,7 @@ fn garden_search_filters_by_bed_plot_and_tender_ids_or_none() {
     let (app, cli) = (w.app(), w.client());
     for id in ["live-s", "lapsed-s"] {
         cli.inject_session(Session {
-            id: id.into(),
+            id: attn_protocol::SessionID::new(id),
             label: id.into(),
             agent: CLAUDE.into(),
             directory: w.path(id).to_string_lossy().into_owned().into(),
@@ -387,7 +387,7 @@ fn garden_search_filters_by_bed_plot_and_tender_ids_or_none() {
     let _: Value = cli.run("crew create", json!({"name": "Keel", "agent": CLAUDE}));
     let started: CrewStartResult = cli.run("crew start", json!({"member": "Keel"}));
     let keel_session = started.session_id;
-    w.launched(&keel_session).prompted();
+    w.launched(keel_session.as_str()).prompted();
 
     let bed_a: Value = cli.run("seed bed add", json!({"name": "Bed Alpha"}));
     let bed_a_id = bed_a["bed"]["id"].as_str().unwrap().to_owned();
@@ -403,7 +403,11 @@ fn garden_search_filters_by_bed_plot_and_tender_ids_or_none() {
     let closed_seed = plant(json!({"title": "Closed seed", "bed": bed_a_id}));
 
     let _: Value = cli.run_as("live-s", "seed tend", json!({"seed": child}));
-    let _: Value = cli.run_as(&keel_session, "seed tend", json!({"seed": grandchild}));
+    let _: Value = cli.run_as(
+        keel_session.as_str(),
+        "seed tend",
+        json!({"seed": grandchild}),
+    );
     let _: Value = cli.run_as("lapsed-s", "seed tend", json!({"seed": beta_seed}));
     cli.unregister("lapsed-s");
     let _: Value = cli.run(
@@ -501,7 +505,7 @@ fn garden_search_filters_by_bed_plot_and_tender_ids_or_none() {
         query(
             "tender-crew-session",
             GardenSearchMessage {
-                tender_id: Some(keel_session.clone()),
+                tender_id: Some(keel_session.as_str().into()),
                 ..GardenSearchMessage::new()
             }
         ),

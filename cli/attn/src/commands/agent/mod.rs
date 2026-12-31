@@ -235,7 +235,7 @@ fn trimmed(value: Option<&str>) -> Option<&str> {
 fn peek(result: &AgentPeekResult) -> String {
     let mut out = format!(
         "session {} ({}) — {}\n",
-        short(&result.session_id),
+        short(result.session_id.as_str()),
         result.agent,
         result.label
     );
@@ -353,7 +353,7 @@ fn msg_line(result: &AgentMsgResult) -> String {
 }
 
 fn close(result: &AgentCloseResult) -> String {
-    let id = short(&result.target_session_id);
+    let id = short(result.target_session_id.as_str());
     if result.pending_compact == Some(true) {
         return format!(
             "session {id} ({}) closes after this turn, once its conversation is compacted: {}\nend your turn now\n",

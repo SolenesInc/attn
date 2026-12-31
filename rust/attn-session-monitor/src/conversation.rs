@@ -649,7 +649,7 @@ impl Monitor {
         target.extend(tail);
         if let Err(err) = registry
             .host
-            .move_pending(&from, &to, remaining, target)
+            .move_pending(from.as_str(), to.as_str(), remaining, target)
             .await
         {
             self.log(format!("monitor pending handoff: {err}"));
@@ -757,7 +757,7 @@ impl Monitor {
             run: locked.run_record.id.clone(),
             run_owner: locked.run_record.owner.clone(),
             route: locked.run_record.route.clone(),
-            ..SessionFacts::new(&*locked.session, &*locked.agent, Kind::Terminal)
+            ..SessionFacts::new(locked.session.clone(), &*locked.agent, Kind::Terminal)
         }
     }
 
@@ -820,7 +820,7 @@ impl Monitor {
         let moved = self
             .registry
             .host
-            .move_pending(&from, &to, Vec::new(), pending)
+            .move_pending(from.as_str(), to.as_str(), Vec::new(), pending)
             .await;
         if let Err(err) = moved {
             self.log(format!("monitor save pending: {err}"));
@@ -867,7 +867,7 @@ impl Known {
         }
         let shows = |monitor: &&Arc<Monitor>| {
             let locked = monitor.lock();
-            locked.session == shown && !locked.stopped
+            locked.session.as_str() == shown && !locked.stopped
         };
         self.monitors.values().find(shows).cloned()
     }

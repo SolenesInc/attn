@@ -274,11 +274,11 @@ fn reveal(state: &mut State, tx: &mut Tx) {
     }
     if crate::sidebar::queue_flow(state) {
         if step.anchor == CalloutAnchor::Agent {
-            if let Some(session) = step.session_id.as_deref()
+            if let Some(session) = step.session_id.as_ref()
                 && crate::sidebar::queue_automations(state)
                     .finished
                     .iter()
-                    .any(|r| r.agent.id == session)
+                    .any(|r| &r.agent.id == session)
             {
                 state.window.automations_finished_open = true;
             }
@@ -301,11 +301,11 @@ fn reveal(state: &mut State, tx: &mut Tx) {
         .find(|k| k.starts_with("sidebar."))
     {
         if step.anchor == CalloutAnchor::Agent
-            && let Some(session) = step.session_id.as_deref()
+            && let Some(session) = step.session_id.as_ref()
             && crate::sidebar::automations(state)
                 .finished
                 .iter()
-                .any(|r| r.row.id == session)
+                .any(|r| &r.row.id == session)
         {
             state.window.automations_finished_open = true;
         }

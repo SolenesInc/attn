@@ -368,7 +368,7 @@ fn pick_failure_persists_across_restart_broadcasts_to_two_apps_opens_no_turn_and
 
     let dismiss = ChatDismissFailureMessage {
         request_id: "dismiss-pick-1".into(),
-        session_id: chat.clone(),
+        session_id: attn_protocol::SessionID::new(&chat),
         target: Some("pick".into()),
         ..ChatDismissFailureMessage::new()
     };
@@ -415,7 +415,7 @@ fn pick_failure_sync_under_concurrent_dismiss_matches_chat_head() {
     let held_report = report.held();
     let dismiss = ChatDismissFailureMessage {
         request_id: "dismiss-during-report".into(),
-        session_id: chat.clone(),
+        session_id: attn_protocol::SessionID::new(&chat),
         target: Some("pick".into()),
         ..ChatDismissFailureMessage::new()
     };
@@ -432,7 +432,7 @@ fn pick_failure_sync_under_concurrent_dismiss_matches_chat_head() {
     assert!(reply.success, "{reply:?}");
 
     w.settle();
-    let after = w.app().await_shown(&chat, |s| s.id == chat);
+    let after = w.app().await_shown(&chat, |s| s.id.as_str() == chat);
     assert_eq!(
         after.pick_failure, None,
         "Session.pick_failure must match cleared Head.pick_failure: {after:?}"

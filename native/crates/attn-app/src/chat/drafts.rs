@@ -232,7 +232,7 @@ impl Kept for Talk {
     }
 
     fn profile<'a>(facts: &'a Facts, session: &str) -> Option<&'a str> {
-        let chat = facts.sessions.iter().find(|s| s.id == session)?;
+        let chat = facts.sessions.iter().find(|s| s.id.as_str() == session)?;
         Some(&chat.profile_id)
     }
 

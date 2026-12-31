@@ -1,6 +1,6 @@
 use std::ops::ControlFlow;
 
-use attn_protocol::TerminalID;
+use attn_protocol::{SessionID, TerminalID};
 use attn_rt::db::scan;
 use rusqlite::types::{FromSql, ValueRef};
 use rusqlite::{Connection, Params, Result};
@@ -10,6 +10,12 @@ pub trait WireScalar: Sized {
 }
 
 impl WireScalar for TerminalID {
+    fn from_sql_text(value: String) -> Self {
+        Self::new(value)
+    }
+}
+
+impl WireScalar for SessionID {
     fn from_sql_text(value: String) -> Self {
         Self::new(value)
     }
@@ -32,6 +38,14 @@ impl<'a> Row<'a> {
 
     pub fn scalar<T: WireScalar>(&self, column: usize) -> Result<T> {
         self.get::<String>(column).map(T::from_sql_text)
+    }
+
+    pub fn optional_scalar<T: WireScalar>(&self, column: usize) -> Result<Option<T>> {
+        Ok(self.get::<Option<String>>(column)?.map(T::from_sql_text))
+    }
+
+    pub fn filled_scalar<T: WireScalar>(&self, column: usize) -> Result<Option<T>> {
+        Ok(self.filled(column)?.map(T::from_sql_text))
     }
 
     /// For a text that is written back whole. One that is not UTF-8 is an error, so no save puts U+FFFD in its place.
@@ -103,9 +117,17 @@ pub trait Sql {
         self.one(sql, params, |row| row.get(0))
     }
 
+    fn scalar_value<T: WireScalar>(&self, sql: &str, params: impl Params) -> Result<T> {
+        self.one(sql, params, |row| row.scalar(0))
+    }
+
     /// The first column of every row.
     fn column<T: FromSql>(&self, sql: &str, params: impl Params) -> Result<Vec<T>> {
         self.all(sql, params, |row| row.get(0))
+    }
+
+    fn scalar_column<T: WireScalar>(&self, sql: &str, params: impl Params) -> Result<Vec<T>> {
+        self.all(sql, params, |row| row.scalar(0))
     }
 }
 

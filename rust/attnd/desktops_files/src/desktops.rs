@@ -94,8 +94,9 @@ pub fn register(f: &mut Features) {
         Daemon::desktop_show_session,
         Served,
         |d, profile, m: DesktopShowSessionMessage| async move {
-            let beside = m.beside_session_id.as_deref().unwrap_or_default();
-            d.require_session_in_profile(profile, &m.session_id).await?;
+            let beside = m.beside_session_id.as_ref().map_or("", SessionID::as_str);
+            d.require_session_in_profile(profile, m.session_id.as_str())
+                .await?;
             d.require_session_in_profile(profile, beside).await
         }
     );
@@ -256,7 +257,7 @@ impl Daemon {
                     continue;
                 }
                 if !self
-                    .session_place(&tile.session_id)
+                    .session_place(tile.session_id.as_str())
                     .await
                     .outpost()
                     .is_empty()
@@ -265,11 +266,13 @@ impl Daemon {
                 } else {
                     match self.close_tile(client, tile).await {
                         Ok(TileClosed::RunsOn) => {
-                            self.publish_shown_changed(&tile.session_id).await
+                            self.publish_shown_changed(tile.session_id.as_str()).await
                         }
                         Ok(_) => {}
                         Err(err) => {
-                            let name = self.desktop_session_name(&store, &tile.session_id).await;
+                            let name = self
+                                .desktop_session_name(&store, tile.session_id.as_str())
+                                .await;
                             failures.push(format!("{name}: {err}"));
                         }
                     }
@@ -284,11 +287,13 @@ impl Daemon {
         for tile in remote {
             let (answer, answered) = oneshot::channel();
             let (d, closer, order) = (self.clone(), client.clone(), tile.runtime_id.clone());
-            let name = self.desktop_session_name(&store, &tile.session_id).await;
+            let name = self
+                .desktop_session_name(&store, tile.session_id.as_str())
+                .await;
             let close = async move {
                 let closed = d.close_tile(&closer, &tile).await;
                 if let Ok(TileClosed::RunsOn) = closed {
-                    d.publish_shown_changed(&tile.session_id).await;
+                    d.publish_shown_changed(tile.session_id.as_str()).await;
                 }
                 let _ = answer.send(closed.map_err(|err| format!("{name}: {err}")));
             };
@@ -333,9 +338,9 @@ impl Daemon {
             if pane.session_id.is_empty() {
                 continue;
             }
-            let terminals = closing.entry(&pane.session_id).or_default();
+            let terminals = closing.entry(pane.session_id.as_str()).or_default();
             if terminals.is_empty() {
-                shown.push(&pane.session_id);
+                shown.push(pane.session_id.as_str());
             }
             terminals.push(pane.runtime_id.clone());
         }
@@ -433,10 +438,11 @@ impl Daemon {
         let client = &from.client;
         self.run_profile_action(client, &m.cmd, &m.request_id, async {
             let beside = match &m.beside_session_id {
-                Some(beside) => self.placement_beside(beside).await,
+                Some(beside) => self.placement_beside(beside.as_str()).await,
                 None => None,
             };
-            self.show_session(client, &m.session_id, beside).await
+            self.show_session(client, m.session_id.as_str(), beside)
+                .await
         })
         .await;
     }
@@ -522,7 +528,12 @@ impl Daemon {
                     .map_or("", attn_protocol::LayoutDockEdge::as_str),
             );
             let dispatchers = match m.with_delegates {
-                Some(true) => self.live_delegate_dispatchers().await,
+                Some(true) => self
+                    .live_delegate_dispatchers()
+                    .await
+                    .into_iter()
+                    .map(|(k, v)| (k.into_inner(), v.into_inner()))
+                    .collect(),
                 _ => HashMap::new(),
             };
             let request = LeafMoveRequest {
@@ -644,12 +655,12 @@ impl Daemon {
             let reason = format!("desktop {desktop_id} has no terminal tile {tile_id}");
             return Err(refused(ProfileErrorCode::NotFound, reason));
         };
-        if self.keeps_routine_chat(&tile.session_id).await {
+        if self.keeps_routine_chat(tile.session_id.as_str()).await {
             let desktop = self.remove_tile(&store, desktop_id, tile_id).await?;
             return Ok(self.desktop_changed(desktop));
         }
         let here = self
-            .session_place(&tile.session_id)
+            .session_place(tile.session_id.as_str())
             .await
             .outpost()
             .is_empty();
@@ -660,7 +671,7 @@ impl Daemon {
             let desktop = match closed {
                 TileClosed::RunsOn => {
                     let desktop = d.remove_tile(&store, &desktop_id, &tile.pane_id).await?;
-                    d.publish_shown_changed(&tile.session_id).await;
+                    d.publish_shown_changed(tile.session_id.as_str()).await;
                     return Ok(d.desktop_changed(desktop));
                 }
                 _ => store.get_desktop(&desktop_id).await?,
@@ -702,7 +713,7 @@ impl Daemon {
     ) -> Result<TileClosed, StoreError> {
         let terminal = &tile.runtime_id;
         let shown = self.terminals.showing(terminal);
-        let session = shown.unwrap_or_else(|| tile.session_id.clone());
+        let session = shown.unwrap_or_else(|| tile.session_id.as_str().to_owned());
         if !self.close_terminal(&session, terminal).await {
             self.detach_session(client, terminal).await;
             return Ok(TileClosed::Terminal);

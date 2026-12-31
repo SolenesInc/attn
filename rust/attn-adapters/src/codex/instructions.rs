@@ -77,7 +77,7 @@ pub async fn run_session_instructions(
     let sessions = host.sessions();
     let target = sessions.resolve(&args.id, &caller.profile).await?;
     let (ctx, _limit) = ctx.with_timeout(TIMEOUT);
-    let asked = ask(host, &ctx, &target, question).await;
+    let asked = ask(host, &ctx, target.as_str(), question).await;
     match asked {
         Ok(result) => Then::answer(&result),
         Err(refused) => Err(command::refuse(refused.code(), refused.message()).into()),

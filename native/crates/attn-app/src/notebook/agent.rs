@@ -94,7 +94,7 @@ fn session_of<'a>(
     facts
         .sessions
         .iter()
-        .find(|s| s.id == session && of_selected_profile(facts, s))
+        .find(|s| s.id.as_str() == session && of_selected_profile(facts, s))
 }
 
 pub(crate) fn open_file_uri(facts: &Facts, notebook: &Notebook, id: &SurfaceId) -> Option<String> {
@@ -174,7 +174,9 @@ pub(crate) struct Shown {
 fn placed(state: &State, id: &SurfaceId) -> Option<String> {
     match id {
         SurfaceId::Tile(tile) => bound(state, tile),
-        SurfaceId::Fullscreen => crate::opener::behind_screen(state).map(|s| s.id.clone()),
+        SurfaceId::Fullscreen => {
+            crate::opener::behind_screen(state).map(|s| s.id.as_str().to_owned())
+        }
     }
 }
 
@@ -474,7 +476,7 @@ fn pick(state: &mut State, id: &SurfaceId, session: &str, tx: &mut Tx) {
                 request_id,
                 desktop_id,
                 tile_id,
-                tile_session_id: Some(session_id),
+                tile_session_id: Some(attn_protocol::SessionID::new(&session_id)),
                 ..DesktopUpdateTileMessage::new()
             },
             |_, _, _| {},
@@ -810,7 +812,7 @@ pub(crate) fn send_draft(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     crate::markdown::drafts::submit_review(
         state,
         &uri,
-        To::Session(to),
+        To::Session(to.into_inner()),
         Review::default(),
         move |state, sent, tx| {
             let sent = match sent {
@@ -1044,8 +1046,10 @@ pub(crate) fn menus(state: &State, t: &Tokens) -> Vec<El> {
                 &state.facts.harnesses,
             ))
             .key(view::key(id, &format!("agent.session.{}", s.id)))
-            .checked(current.as_deref() == Some(s.id.as_str()))
-            .on_select_tx(move |state: &mut State, tx: &mut Tx| pick(state, &chosen, &session, tx))
+            .checked(current.as_ref() == Some(&s.id))
+            .on_select_tx(move |state: &mut State, tx: &mut Tx| {
+                pick(state, &chosen, session.as_str(), tx)
+            })
         });
         let none = empty.then(|| {
             MenuItem::new("No live sessions")

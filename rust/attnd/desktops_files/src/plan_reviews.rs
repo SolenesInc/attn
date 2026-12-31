@@ -341,7 +341,7 @@ impl Daemon {
         if let Some(holder) = self.inbox_holder(&receiver.to).await
             && holder.state != attn_protocol::SessionState::PendingApproval
         {
-            self.hand_back_turn(&holder.id).await;
+            self.hand_back_turn(holder.id.as_str()).await;
         }
         self.tell_phones_of_marks(profile, &key);
         Ok(receiver.name)

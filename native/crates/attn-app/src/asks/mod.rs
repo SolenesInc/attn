@@ -770,11 +770,11 @@ impl Kind {
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Owner {
-    Live(String),
+    Live(attn_protocol::SessionID),
     Crew(String),
-    Waiting(String),
+    Waiting(attn_protocol::SessionID),
     UntendedSeed(String),
-    ClosedSession(String),
+    ClosedSession(attn_protocol::SessionID),
 }
 
 impl Owner {
@@ -808,7 +808,7 @@ pub(crate) struct Lists<'a> {
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Claim<'a> {
-    Session(&'a str),
+    Session(&'a attn_protocol::SessionID),
     Crew(&'a str),
     Stake(&'a str),
 }
@@ -871,7 +871,7 @@ impl<'a> Asked<'a> {
         match (self.seed, &ask.seed_id, &ask.crew_member) {
             (Some(seed), _, _) => match &seed.tender {
                 Some(tender) => [
-                    tender.session_id.as_deref().map(Claim::Session),
+                    tender.session_id.as_ref().map(Claim::Session),
                     tender
                         .r#ref
                         .as_str()
@@ -1122,7 +1122,7 @@ fn follow_up_notice(ask: &Ask, chief: bool, holder: Option<&str>, facts: &Facts)
     let asked = Asked::of(ask, facts);
     let crew_member = asked.crew_member();
     if let Some(id) = holder {
-        return match facts.sessions.iter().find(|s| s.id == id) {
+        return match facts.sessions.iter().find(|s| s.id.as_str() == id) {
             Some(session) => format!(
                 "Follow-up sent to {}",
                 from(ask, Some(session), crew_member, None, &facts.harnesses)
@@ -1203,9 +1203,9 @@ pub(crate) fn chip_of(facts: &Facts, session: &Session) -> Option<Chip> {
 }
 
 /// Shows the oldest open ask of the agent `session`, or the asks screen when it has none.
-pub(crate) fn show_oldest(state: &mut State, session: &str, tx: &mut Tx) {
+pub(crate) fn show_oldest(state: &mut State, session: &attn_protocol::SessionID, tx: &mut Tx) {
     let oldest = (state.facts.sessions.iter())
-        .find(|s| s.id == session)
+        .find(|s| &s.id == session)
         .and_then(|s| {
             of_session(&state.facts, s)
                 .first()
@@ -1962,7 +1962,7 @@ fn send_follow_up(state: &mut State, id: String, tx: &mut Tx) {
     );
 }
 
-pub(crate) fn open_agent(state: &mut State, session: &str, tx: &mut Tx) {
+pub(crate) fn open_agent(state: &mut State, session: &attn_protocol::SessionID, tx: &mut Tx) {
     close(state, tx);
     crate::sidebar::open_agent(state, session, tx);
 }

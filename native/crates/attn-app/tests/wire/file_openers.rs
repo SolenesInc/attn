@@ -81,13 +81,13 @@ enum From {
 fn start(folder: &str, opener: &str, files: &[&str]) -> World {
     let mut state: InitialStateMessage = super::terminal::showing(
         vec![DesktopPane {
-            session_id: "s1".into(),
+            session_id: attn_protocol::SessionID::new("s1"),
             ..super::terminal::pane("t1", "r1")
         }],
         "daemon-1",
     );
     state.sessions = Some(vec![Session {
-        id: "s1".into(),
+        id: attn_protocol::SessionID::new("s1"),
         directory: folder.into(),
         profile_id: "work".into(),
         ..Session::default()

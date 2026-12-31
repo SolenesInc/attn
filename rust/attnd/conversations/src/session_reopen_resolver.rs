@@ -76,12 +76,17 @@ impl Daemon {
             kind: entry.kind.clone(),
             directory_state: DIRECTORY_UNKNOWN.into(),
             execution: self.reopen_execution_from_ledger(entry).await,
-            resume: self.store.resume_session_id(id).await.trim().into(),
-            live: !closed && self.parties_now().await.holds(&Party::session(id)),
+            resume: self
+                .store
+                .resume_session_id(id.as_str())
+                .await
+                .trim()
+                .into(),
+            live: !closed && self.parties_now().await.holds(&Party::session(id.as_str())),
             ..SessionReopenVerdict::default()
         };
         self.plan_reopen_profile(&mut verdict).await;
-        if !closed && self.is_session_launching(id).await {
+        if !closed && self.is_session_launching(id.as_str()).await {
             verdict.live = false;
             verdict.reason = format!(
                 "session {id} is launching; wait for it or retry its launch instead of reopening it"
@@ -100,7 +105,7 @@ impl Daemon {
             return Ok(verdict);
         }
         if entry.kind == attn_protocol::SessionKind::Chat {
-            let kept = self.store.chat_log_is_kept(id).await;
+            let kept = self.store.chat_log_is_kept(id.as_str()).await;
             if !kept.map_err(|err| Error::new(err.to_string()))? {
                 verdict.reason = CHAT_LOG_GONE.into();
                 verdict.conversation_gone = true;
@@ -113,8 +118,10 @@ impl Daemon {
             cmd: ReopenInspectMessage::CMD.into(),
             host: host.clone(),
             target,
-            has_launch_intent: self.store.launch_intent(id).await.is_some(),
-            branch_merged: self.branch_merged(id, &verdict.execution.branch).await,
+            has_launch_intent: self.store.launch_intent(id.as_str()).await.is_some(),
+            branch_merged: self
+                .branch_merged(id.as_str(), &verdict.execution.branch)
+                .await,
         };
         let inspected = self.call(ctx, asked).await.map_err(error_of)?;
         verdict.apply_inspection(inspected);

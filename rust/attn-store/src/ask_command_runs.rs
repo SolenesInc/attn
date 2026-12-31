@@ -37,7 +37,7 @@ fn command_run(row: &Row) -> rusqlite::Result<AskCommandRun> {
         ask_id: row.get(0)?,
         command: row.get(1)?,
         run: row.get(2)?,
-        session_id: row.get(3)?,
+        session_id: row.scalar(3)?,
         host: row.get(4)?,
         state: AskCommandRunState::from_wire(row.get::<String>(5)?),
         exit_code: row.get(6)?,
@@ -61,8 +61,15 @@ impl Store {
                 let started_at =
                     golang::sortable(run.started_at.unwrap_or_else(golang::zero_time));
                 let args = params![
-                    run.ask_id, run.command, run.ask_id, run.command, run.session_id, run.host,
-                    run.state.as_str(), started_at, run.ask_id
+                    run.ask_id,
+                    run.command,
+                    run.ask_id,
+                    run.command,
+                    run.session_id.as_str(),
+                    run.host,
+                    run.state.as_str(),
+                    started_at,
+                    run.ask_id
                 ];
                 let started: Option<i64> = files.home().value(&query, args).optional()?;
                 run.run = started

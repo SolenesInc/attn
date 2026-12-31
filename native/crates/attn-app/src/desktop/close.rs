@@ -29,7 +29,7 @@ pub(crate) fn request(state: &mut State, desktop_id: &str, tx: &mut Tx) {
                 .facts
                 .sessions
                 .iter()
-                .find(|s| s.id == pane.session_id)?;
+                .find(|s| s.id.as_str() == pane.session_id)?;
             crate::sidebar::session_menu::protected(&state.facts, session)
                 .is_some()
                 .then(|| model::display_name(session, &state.facts.harnesses))

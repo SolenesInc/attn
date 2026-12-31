@@ -85,7 +85,7 @@ impl Daemon {
     ) -> Option<WaitTender> {
         let entry = self.closed_session_of(&read.parties, tender?).await?;
         let dispatches = self.dispatches().await;
-        let dispatcher = self.parent_actor(&entry.id, &dispatches).await;
+        let dispatcher = self.parent_actor(entry.id.as_str(), &dispatches).await;
         let chain = self.chain_above(dispatcher.as_ref(), &dispatches, &read.parties);
         let above = chain.await;
         Some(WaitTender {

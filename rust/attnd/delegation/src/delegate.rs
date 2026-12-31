@@ -158,7 +158,7 @@ impl Tending {
             Err(directory) => {
                 let host = launch.host();
                 let inspection = d.require_checkout(host, directory, None).await?;
-                d.delegation_execution(&self.session, host, &self.agent, &inspection)
+                d.delegation_execution(self.session.as_str(), host, &self.agent, &inspection)
             }
         };
         let delegate = Delegate {
@@ -179,7 +179,7 @@ impl Tending {
             Some(Handover::Bound) => {}
         }
         crashpoint::at("delegation-seed-tended").await;
-        d.push_monitor_policy(&self.session).await;
+        d.push_monitor_policy(self.session.as_str()).await;
         let (words, by) = (launch.authorization(), launch.by.as_ref());
         d.save_seed_authorization(&self.seed_id, words, by, launch.source())
             .await?;
@@ -195,7 +195,7 @@ pub struct Occupant {
 
 fn occupants_as_seen_in(profile: &str, occupants: &[Occupant]) -> String {
     let own = occupants.iter().filter(|other| other.profile == profile);
-    let own: Vec<&str> = own.map(|other| &other.session[..]).collect();
+    let own: Vec<&str> = own.map(|other| other.session.as_str()).collect();
     match own.is_empty() {
         true => "an active Attn session of another profile".into(),
         false => format!("active Attn session {}", own.join(", ")),
@@ -253,7 +253,7 @@ impl Daemon {
         };
         let ps = self.store.for_profile(&desktop.profile_id);
         for pane in desktop.panes {
-            let existing = ps.session(&pane.session_id).await;
+            let existing = ps.session(pane.session_id.as_str()).await;
             if existing.is_some_and(|existing| equal_fold(existing.label.trim(), name)) {
                 return Ok(true);
             }
@@ -381,7 +381,7 @@ impl Daemon {
             if other.id == *session
                 || other.id == *predecessor
                 || self.machine_for(on).id() != host
-                || !self.session_live(&other.id).await
+                || !self.session_live(other.id.as_str()).await
             {
                 continue;
             }
@@ -396,7 +396,7 @@ impl Daemon {
             });
         }
         let ctx = CancelCtx::background();
-        let admission = self.admit_start(&ctx, session, target).await?;
+        let admission = self.admit_start(&ctx, session.as_str(), target).await?;
         let inspection = admission.inspection();
         let root = &inspection.repo_root;
         let same = inspection
@@ -510,7 +510,7 @@ impl Daemon {
             let before = self
                 .store
                 .for_profile(&start.profile_id)
-                .session_ledger_entry(before)
+                .session_ledger_entry(before.as_str())
                 .await;
             if before.is_some_and(|before| before.priority.unwrap_or_default()) {
                 priority = Some(true);
@@ -579,7 +579,7 @@ impl Daemon {
         let existing = self
             .store
             .across_profiles("delegation launch checks for already-persisted worker session")
-            .session(session_id)
+            .session(session_id.as_str())
             .await;
         let source = self.delegating_session(&launch, existing.is_some()).await?;
         if source.is_none() && existing.is_none() && launch.request.agent.is_none() {
@@ -592,7 +592,7 @@ impl Daemon {
         if handover.is_none()
             && !launch.is_new()
             && !self
-                .sent_to_seed(operation_id, session_id, &launch.seed_id)
+                .sent_to_seed(operation_id, session_id.as_str(), &launch.seed_id)
                 .await
         {
             self.check_seed_is_free(&launch).await?;
@@ -720,7 +720,7 @@ impl Daemon {
             effort = default.await.into();
         }
         let recorded = match started {
-            Some(session) => self.store.launch_intent(&session.id).await,
+            Some(session) => self.store.launch_intent(session.id.as_str()).await,
             None => None,
         };
         let recorded = recorded.map(|intent| intent.launched_model());
@@ -774,7 +774,7 @@ impl Daemon {
     async fn seed_of_delegate(&self, launch: &DelegationLaunch, session: &SessionID) -> String {
         let bound = match &launch.handover {
             Some(handover) => return handover.seed_id.trim().into(),
-            None => self.dispatch_crown(session).await,
+            None => self.dispatch_crown(session.as_str()).await,
         };
         bound.unwrap_or_else(|| launch.seed_id.trim().into())
     }
@@ -798,7 +798,7 @@ impl Daemon {
             let renamed = self
                 .store
                 .for_profile(&existing.profile_id)
-                .update_session_label(session_id, name, vec![])
+                .update_session_label(session_id.as_str(), name, vec![])
                 .await;
             if let Err(err) = renamed {
                 self.logf(&format!("name the delegated session {session_id}: {err}"));
@@ -807,18 +807,20 @@ impl Daemon {
         }
         let unrecovered = |err: HandlerError| format!("recover delegated session runtime: {err}");
         pausepoint::at(pausepoints::DELEGATION_LAUNCH_RECOVERING).await;
-        let survives = self.delegated_runtime_survives(ctx, session_id).await;
+        let survives = self
+            .delegated_runtime_survives(ctx, session_id.as_str())
+            .await;
         let survives = survives.map_err(unrecovered)?;
         let watches = self.sessions.launch_watches();
-        let recovered = watches.take_recovered(session_id);
+        let recovered = watches.take_recovered(session_id.as_str());
         let ended = recovered
             .as_ref()
             .is_some_and(|recovered| recovered.outcome().is_some());
         let seed_id = tending.seed_id.clone();
         let watch = if survives || ended {
             tending.bind().await?;
-            let _lease = self.lock_session_lifecycle(session_id).await;
-            self.finish_started_launch(session_id).await;
+            let _lease = self.lock_session_lifecycle(session_id.as_str()).await;
+            self.finish_started_launch(session_id.as_str()).await;
             recovered
         } else {
             let (profile, directory) =
@@ -830,10 +832,10 @@ impl Daemon {
                 directory,
             )
             .await;
-            let watch = watches.watch(session_id);
+            let watch = watches.watch(session_id.as_str());
             let restarted = self.restart_delegate(protection, &existing, worker, terms, tending);
             if let Err(err) = restarted.await {
-                watches.forget(session_id, &watch);
+                watches.forget(session_id.as_str(), &watch);
                 return Err(unrecovered(err).into());
             }
             Some(watch)
@@ -874,13 +876,17 @@ impl Daemon {
         tending: Tending,
     ) -> Result<(), HandlerError> {
         let tending = Arc::new(tending);
-        if self.is_session_launching(&existing.id).await {
-            let resumed = self.resume_delegated_launch(protection, &existing.id, tending);
+        if self.is_session_launching(existing.id.as_str()).await {
+            let resumed = self.resume_delegated_launch(protection, existing.id.as_str(), tending);
             return resumed.await;
         }
         let host = existing.host.as_deref().unwrap_or_default();
-        let admission =
-            self.admit_recorded_start(protection.ctx(), &existing.id, host, &existing.directory);
+        let admission = self.admit_recorded_start(
+            protection.ctx(),
+            existing.id.as_str(),
+            host,
+            &existing.directory,
+        );
         let seed_title = match tending.launch.seed_title.as_str() {
             "" => existing.label.clone(),
             title => title.into(),
@@ -988,7 +994,7 @@ impl Daemon {
                 from_chief: !record.chief_session_id.is_empty(),
                 profile_id: profile.id.clone(),
                 checkout: Ok(self.delegation_execution(
-                    session_id,
+                    session_id.as_str(),
                     host,
                     &worker.agent,
                     inspection,
@@ -997,7 +1003,7 @@ impl Daemon {
             };
             self.note_delegation_progress(id, "assembling the session", &profile.id, &worktree)
                 .await?;
-            let watch = watches.watch(session_id);
+            let watch = watches.watch(session_id.as_str());
             pausepoint::at(pausepoints::DELEGATION_SPAWNING).await;
             let start = Start {
                 session: session_id.clone(),
@@ -1014,7 +1020,7 @@ impl Daemon {
             match placed.await {
                 Ok(placed) => (placed, watch),
                 Err(err) => {
-                    watches.forget(session_id, &watch);
+                    watches.forget(session_id.as_str(), &watch);
                     return Err(format!("spawn delegated session: {err}").into());
                 }
             }
@@ -1022,7 +1028,7 @@ impl Daemon {
         let Some(session) = self
             .store
             .for_profile(&profile.id)
-            .session(session_id)
+            .session(session_id.as_str())
             .await
         else {
             return Err("delegated session was not persisted".into());
@@ -1100,7 +1106,7 @@ impl Daemon {
                 (profile, None)
             }
             Some(source) => {
-                let id = &source.id;
+                let id = source.id.as_str();
                 let profile = self.live_launch_profile(&source.profile_id).await;
                 let profile = profile.map_err(|err| format!("source session {id}: {err}"))?;
                 if !requested.is_empty() && requested != profile.id {
@@ -1145,7 +1151,7 @@ impl Daemon {
         let placement = self
             .store
             .for_profile(&session.profile_id)
-            .session_placement(&session.id)
+            .session_placement(session.id.as_str())
             .await;
         let placement = placement.ok().flatten();
         let (desktop_id, pane_id) = placement
@@ -1222,8 +1228,8 @@ fn source_moved(owner: &str, source: &str, actual: &str) -> String {
 
 /// The live session that held the seed before a handover.
 fn predecessor(launch: &DelegationLaunch) -> Option<SessionID> {
-    let before = launch.previous_tender.trim();
-    (launch.handover.is_some() && !before.is_empty()).then(|| before.into())
+    let before = launch.previous_tender.as_str().trim();
+    (launch.handover.is_some() && !before.is_empty()).then(|| SessionID::new(before))
 }
 
 fn before_terminal(tending: Arc<Tending>) -> attnd_base::sessions::spawn_pipeline::BeforeTerminal {

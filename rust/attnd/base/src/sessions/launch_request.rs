@@ -55,7 +55,7 @@ pub struct LaunchPolicy {
 /// Names a session whose folder its launch has yet to find after the repository, not by its id. The
 /// store never holds this name, which would keep the session from getting a title.
 pub fn name_after_repository(session: &mut Session, launch: Option<&SessionLaunch>) {
-    if session.label != session.id {
+    if session.label != session.id.as_str() {
         return;
     }
     let request = launch.and_then(|launch| serde_json::from_str(&launch.request).ok());

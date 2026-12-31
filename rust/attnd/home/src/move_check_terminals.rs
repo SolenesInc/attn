@@ -42,15 +42,15 @@ impl Daemon {
         held: &TerminalBinding,
         reason: &str,
     ) -> Result<(), PartError> {
-        self.require_session_host(&held.session_id).await?;
+        self.require_session_host(held.session_id.as_str()).await?;
         if !self
-            .close_terminal(&held.session_id, &held.terminal_id)
+            .close_terminal(held.session_id.as_str(), &held.terminal_id)
             .await
         {
             return Ok(());
         }
         let closing = self
-            .begin_session_close(&held.session_id, by_attn(reason), None)
+            .begin_session_close(held.session_id.as_str(), by_attn(reason), None)
             .await?;
         self.finish_session_close(closing).await;
         Ok(())
@@ -62,13 +62,13 @@ impl Daemon {
         reason: &str,
     ) -> Result<(), PartError> {
         if !self
-            .close_terminal(&held.session_id, &held.terminal_id)
+            .close_terminal(held.session_id.as_str(), &held.terminal_id)
             .await
         {
             return Ok(());
         }
         let closing = self
-            .begin_session_close_or_abandon(&held.session_id, by_attn(reason))
+            .begin_session_close_or_abandon(held.session_id.as_str(), by_attn(reason))
             .await?;
         self.finish_session_close(closing).await;
         Ok(())

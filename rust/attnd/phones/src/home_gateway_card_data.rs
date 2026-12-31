@@ -147,7 +147,7 @@ impl CardSeed<'_> {
             part_of: edges
                 .find(|edge| edge.kind == EDGE_PART_OF)
                 .map(|edge| &edge.to[..]),
-            agent: seed.last_execution_id.as_deref(),
+            agent: seed.last_execution_id.as_ref().map(SessionID::as_str),
             reason: seed.reason.as_deref(),
             created_at: &seed.created_at,
             answers: None,
@@ -189,11 +189,14 @@ fn started_by<'a>(
 ) -> Option<&'a AutomationProvenance> {
     let mut seen = HashSet::new();
     let mut at = Some(session);
-    while let Some(session) = at.filter(|session| seen.insert(&session.id[..])) {
+    while let Some(session) = at.filter(|session| seen.insert(session.id.as_str())) {
         if session.automation.is_some() {
             return session.automation.as_ref();
         }
-        let above = session.dispatcher_session_id.as_deref();
+        let above = session
+            .dispatcher_session_id
+            .as_ref()
+            .map(SessionID::as_str);
         at = above.and_then(|above| by_id.get(above).copied());
     }
     None
@@ -325,11 +328,11 @@ impl ModuleFacts {
         let by_id = self
             .sessions
             .iter()
-            .map(|session| (&session.id[..], session));
+            .map(|session| (session.id.as_str(), session));
         let by_id: HashMap<_, _> = by_id.collect();
         let chained = self.dispatchers();
         for session in &self.sessions {
-            let id = &session.id[..];
+            let id = session.id.as_str();
             data.put("sessions", id, session);
             if session.kind == attn_protocol::SessionKind::Chat {
                 data.put("chats", id, json!({"harness": session.agent}));
@@ -358,9 +361,13 @@ impl ModuleFacts {
             of_waits.map(|tender| (&tender.dispatcher_session_id, &tender.closed_dispatchers));
         let mut above = HashSet::new();
         for (open, closed) in of_sessions.chain(of_waits) {
-            above.extend(open.as_deref());
+            above.extend(open.as_ref().map(SessionID::as_str));
             let closed = closed.iter().flatten();
-            above.extend(closed.filter_map(|closed| closed.dispatcher_session_id.as_deref()));
+            above.extend(
+                closed.filter_map(|closed| {
+                    closed.dispatcher_session_id.as_ref().map(SessionID::as_str)
+                }),
+            );
         }
         above
     }
@@ -370,7 +377,7 @@ impl ModuleFacts {
         for ask in &self.asks {
             let holders = self.sessions.iter();
             for holder in holders.filter(|session| self.ask_belongs_to(ask, session)) {
-                *open.entry(&holder.id).or_default() += 1;
+                *open.entry(holder.id.as_str()).or_default() += 1;
             }
             data.put("asks", &ask.id, self.card_ask(ask));
         }
@@ -432,7 +439,7 @@ impl ModuleFacts {
             if let Some(desktop) = desktop.and_then(|desktop| desktop.label.as_ref()) {
                 fields["launch_desktop"] = json!(desktop);
             }
-            let session = member.binding_session.as_deref();
+            let session = member.binding_session.as_ref().map(SessionID::as_str);
             if let Some(session) = session.filter(|session| !session.is_empty()) {
                 fields["session"] = json!(session);
             }
@@ -445,7 +452,7 @@ impl ModuleFacts {
             return false;
         }
         let sessions = self.sessions.iter();
-        let sessions = sessions.map(|session| (&session.id[..], session));
+        let sessions = sessions.map(|session| (session.id.as_str(), session));
         let sessions: HashMap<_, _> = sessions.collect();
         let is_queued = |id: &str| {
             let session = sessions.get(id);
@@ -453,11 +460,16 @@ impl ModuleFacts {
         };
         let of_automation = |id: &str| {
             let parent = sessions.get(id).map(|session| &session.parent_session_id);
-            is_queued(id) || parent.is_some_and(|up| up.as_deref().is_some_and(is_queued))
+            is_queued(id)
+                || parent
+                    .is_some_and(|up| up.as_ref().map(SessionID::as_str).is_some_and(is_queued))
         };
         let mut panes = desktop.panes.iter();
-        let any = desktop.panes.iter().any(|pane| is_queued(&pane.session_id));
-        any && panes.all(|pane| of_automation(&pane.session_id))
+        let any = desktop
+            .panes
+            .iter()
+            .any(|pane| is_queued(pane.session_id.as_str()));
+        any && panes.all(|pane| of_automation(pane.session_id.as_str()))
     }
 
     fn put_desktops(&self, desktops: &[Desktop], data: &mut CardData<'_>) {
@@ -479,15 +491,15 @@ impl ModuleFacts {
                 "order_key": desktop.order_key, "slot": slot,
             }));
             let panes = desktop.panes.iter();
-            desktop_of.extend(panes.map(|pane| (&pane.session_id[..], &desktop.id[..])));
+            desktop_of.extend(panes.map(|pane| (pane.session_id.as_str(), &desktop.id[..])));
         }
         let mut placed: HashMap<&str, usize> = HashMap::new();
         for session in &self.sessions {
-            if let Some(desktop) = desktop_of.get(&session.id[..]).copied() {
+            if let Some(desktop) = desktop_of.get(session.id.as_str()).copied() {
                 let order = placed.entry(desktop).or_default();
                 *order += 1;
                 let place = json!({"desktop": desktop, "order": *order});
-                data.put("placements", &session.id, place);
+                data.put("placements", session.id.as_str(), place);
             }
         }
     }
@@ -600,7 +612,7 @@ impl Daemon {
             let shown = CardSeed {
                 answers: (!answers.is_empty()).then_some(answers),
                 result: result.map(|result| CardResult {
-                    reader: result.reader.as_deref(),
+                    reader: result.reader.as_ref().map(SessionID::as_str),
                     told_at: result.told_at.as_deref(),
                 }),
                 ..CardSeed::of(seed)
@@ -668,8 +680,8 @@ impl Daemon {
                     Vec::new()
                 });
                 fields.insert("versions".into(), json!(versions_wire(versions)));
-                if let Some(chat) = self.chat_with_model(&bot.session_id).await {
-                    data.put("chats", &bot.session_id, chat);
+                if let Some(chat) = self.chat_with_model(bot.session_id.as_str()).await {
+                    data.put("chats", bot.session_id.as_str(), chat);
                 }
                 let about = |subject: &&Value| subject["bot"] == bot.id[..];
                 let about: Vec<&Value> = subjects.iter().filter(about).collect();

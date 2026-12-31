@@ -251,7 +251,7 @@ impl Daemon {
         if let Some(holder) = self.inbox_holder(&to).await
             && holder.state != attn_protocol::SessionState::PendingApproval
         {
-            self.hand_back_turn(&holder.id).await;
+            self.hand_back_turn(holder.id.as_str()).await;
         }
         Ok(())
     }

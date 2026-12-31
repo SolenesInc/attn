@@ -102,7 +102,7 @@ impl Daemon {
         known: Option<&View>,
         now: SystemTime,
     ) -> (Facts, Option<Error>) {
-        let id = &session.id;
+        let id = session.id.as_str();
         let none = View::default();
         let view = known.unwrap_or(&none);
         let (state, since, reason) = match known {
@@ -210,7 +210,7 @@ impl Daemon {
         };
         let store = &self.store;
         let record = store
-            .latest_automation_provenance_record_for_session(&session.to_string())
+            .latest_automation_provenance_record_for_session(&SessionID::new(session))
             .await;
         let record = record.inspect_err(|err| failed(err)).ok()??;
         let (provenance, spec, complete) = automation_provenance(&record);
@@ -226,7 +226,7 @@ impl Daemon {
         let schedule = spec
             .trigger
             .schedule
-            .filter(|_| record.singleton_session_id == session)?;
+            .filter(|_| record.singleton_session_id.as_str() == session)?;
         let id = record.definition_id;
         let definition = store
             .across_profiles("attention facts reads the session's automation definition")
@@ -255,7 +255,7 @@ impl Daemon {
     ) -> Result<String, Error> {
         let asked = MonitorLastAssistantMessage {
             cmd: "monitor_last_assistant".into(),
-            session_id: session.into(),
+            session_id: SessionID::new(session),
         };
         let answer: MonitorLastAssistantResult = self.call(ctx, asked).await?;
         Ok(last_chars(&answer.text, LAST_MESSAGE_MAX_CHARS).into())
@@ -309,7 +309,7 @@ impl Daemon {
         if !stake.is_empty()
             && let Some(dispatcher) = self.dispatcher_awake(dispatch.dispatcher.as_ref()).await
         {
-            let party = self.party_of_session(&dispatcher).await;
+            let party = self.party_of_session(dispatcher.as_str()).await;
             if let Ok(true) = self.store.garden_seed_watching(&party, stake).await {
                 return Some(dispatcher);
             }
@@ -331,7 +331,7 @@ impl Daemon {
         };
         let told_by = Party::session(worker);
         let reading = async {
-            let unread = self.unread_mail(&reader).await?;
+            let unread = self.unread_mail(reader.as_str()).await?;
             let told = unread.iter().any(|delivery| {
                 let item = &delivery.item.item;
                 let sender = delivery.peer.as_ref().and_then(|peer| peer.sender.as_ref());
@@ -378,7 +378,7 @@ impl Daemon {
     }
 
     pub(super) async fn attention_tended_seeds(self: &Arc<Self>, session: &Session) -> Vec<String> {
-        let id = &session.id;
+        let id = session.id.as_str();
         let caller = Caller {
             session: id.to_string(),
             profile: session.profile_id.to_string(),
@@ -423,7 +423,7 @@ impl Daemon {
         now: SystemTime,
     ) -> Vec<Wake> {
         let mut wakes = Vec::new();
-        for id in self.watched_seeds(&session.id).await {
+        for id in self.watched_seeds(session.id.as_str()).await {
             let Some(seed) = seeds.by_id.get(&id) else {
                 continue;
             };
@@ -439,9 +439,10 @@ impl Daemon {
                 let (tender, live) = self.party_live_session(ctx, tender).await;
                 wake.tender_live = Some(live);
                 if live {
-                    wake.tender_state = self.session_state_of(&tender).await.0;
+                    wake.tender_state = self.session_state_of(tender.as_str()).await.0;
                     let mut visited = HashSet::from([session.id.clone()]);
-                    let active = self.makes_progress(ctx, &tender, seeds, now, &mut visited);
+                    let active =
+                        self.makes_progress(ctx, tender.as_str(), seeds, now, &mut visited);
                     wake.tender_active = Some(active.await);
                 }
             }
@@ -456,7 +457,7 @@ impl Daemon {
         party: &Party,
     ) -> (SessionID, bool) {
         if let Some(session) = party.as_session() {
-            return (session.into(), self.session_live(session).await);
+            return (SessionID::new(session), self.session_live(session).await);
         }
         let live = self.live_session_of(party).await;
         (live.clone().unwrap_or_default(), live.is_some())
@@ -497,7 +498,7 @@ impl Daemon {
                 continue;
             }
             if *tender == party
-                || self.party_live_session(ctx, tender).await == (session.to_string(), true)
+                || self.party_live_session(ctx, tender).await == (SessionID::new(session), true)
             {
                 tended.push(id.clone());
             }
@@ -515,7 +516,7 @@ impl Daemon {
         visited: &'a mut HashSet<SessionID>,
     ) -> BoxFuture<'a, bool> {
         Box::pin(async move {
-            if session.is_empty() || !visited.insert(session.into()) {
+            if session.is_empty() || !visited.insert(SessionID::new(session)) {
                 return false;
             }
             if self
@@ -544,16 +545,21 @@ impl Daemon {
                 return true;
             }
             for (delegate, actor) in &self.dispatches().await.dispatchers {
-                if self.session_of_actor(actor).await.as_deref() != Some(session)
-                    || !self.session_live(delegate).await
+                if self
+                    .session_of_actor(actor)
+                    .await
+                    .as_ref()
+                    .map(SessionID::as_str)
+                    != Some(session)
+                    || !self.session_live(delegate.as_str()).await
                 {
                     continue;
                 }
-                if self.reports_to_dispatcher(delegate).await != Some(true) {
+                if self.reports_to_dispatcher(delegate.as_str()).await != Some(true) {
                     continue;
                 }
                 if self
-                    .makes_progress(ctx, delegate, seeds, now, visited)
+                    .makes_progress(ctx, delegate.as_str(), seeds, now, visited)
                     .await
                 {
                     return true;
@@ -570,7 +576,11 @@ impl Daemon {
                     continue;
                 };
                 let (tender, live) = self.party_live_session(ctx, tender).await;
-                if live && self.makes_progress(ctx, &tender, seeds, now, visited).await {
+                if live
+                    && self
+                        .makes_progress(ctx, tender.as_str(), seeds, now, visited)
+                        .await
+                {
                     return true;
                 }
             }
@@ -610,30 +620,39 @@ impl Daemon {
     ) -> Vec<Delegate> {
         let mut delegates = Vec::new();
         for (delegate, actor) in &self.dispatches().await.dispatchers {
-            if self.session_of_actor(actor).await.as_deref() != Some(session) {
+            if self
+                .session_of_actor(actor)
+                .await
+                .as_ref()
+                .map(SessionID::as_str)
+                != Some(session)
+            {
                 continue;
             }
             let Some(record) = self
                 .store
                 .across_profiles("attention facts reads a delegate session by id")
-                .session(delegate)
+                .session(delegate.as_str())
                 .await
             else {
                 continue;
             };
-            let (state, owes_user_turn) = match self.session_runtime_view(delegate).await {
+            let (state, owes_user_turn) = match self.session_runtime_view(delegate.as_str()).await {
                 Some(view) => (view.record.core.state.clone(), turn_owed(&view)),
                 None => (record.state, record.turn_opened_at.is_some()),
             };
-            let live = self.session_live(delegate).await;
-            let mut visited = HashSet::from([session.to_string()]);
+            let live = self.session_live(delegate.as_str()).await;
+            let mut visited = HashSet::from([SessionID::new(session)]);
             let active = live
                 && self
-                    .makes_progress(ctx, delegate, seeds, now, &mut visited)
+                    .makes_progress(ctx, delegate.as_str(), seeds, now, &mut visited)
                     .await;
-            let stake = self.dispatch_crown(delegate).await.unwrap_or_default();
+            let stake = self
+                .dispatch_crown(delegate.as_str())
+                .await
+                .unwrap_or_default();
             let reports_here = self
-                .reports_to_dispatcher(delegate)
+                .reports_to_dispatcher(delegate.as_str())
                 .await
                 .unwrap_or_default();
             delegates.push(Delegate {
@@ -653,7 +672,7 @@ impl Daemon {
     async fn watched_pull_requests(&self, session: &str) -> Vec<Pr> {
         let addresses = self.inbox_role_addresses(session).await;
         let known = self
-            .session_pull_requests_to(&session.into(), &addresses)
+            .session_pull_requests_to(&SessionID::new(session), &addresses)
             .await;
         let watched = known
             .into_iter()
@@ -678,6 +697,6 @@ impl Daemon {
         let session = party.as_session()?;
         let stake = self.tended_stake_of(session).await?;
         let waits = self.open_wait_of(&stake).await.ok()?.is_some();
-        waits.then(|| session.into())
+        waits.then(|| SessionID::new(session))
     }
 }

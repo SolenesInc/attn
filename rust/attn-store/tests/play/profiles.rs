@@ -111,7 +111,7 @@ pub(super) fn given_desktop(of: Fields) -> Desktop {
     let pane = |of: Fields| Pane {
         pane_id: of.text("pane_id"),
         kind: of.text("kind"),
-        session_id: of.text("session_id"),
+        session_id: attn_protocol::SessionID::new(of.text("session_id")),
         runtime_id: of.text("runtime_id"),
         title: of.text("title"),
         ..Pane::default()

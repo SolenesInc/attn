@@ -49,7 +49,7 @@ impl Daemon {
             && self
                 .store
                 .across_profiles("repository start checks session id uniqueness across profiles")
-                .session(&msg.id)
+                .session(msg.id.as_str())
                 .await
                 .is_some()
         {
@@ -147,7 +147,7 @@ impl Daemon {
                 let (d, stored) = (d.clone(), stored.clone());
                 Box::pin(async move {
                     if let Some(id) = stored {
-                        d.store_launch_step(&id, index, step).await;
+                        d.store_launch_step(id.as_str(), index, step).await;
                     }
                 })
             }

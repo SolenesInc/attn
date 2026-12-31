@@ -50,7 +50,7 @@ impl App {
         let courier = Uuid::new_v4().to_string();
         self.send(&ChatWatchMessage {
             courier: courier.clone(),
-            session_id: chat.into(),
+            session_id: attn_protocol::SessionID::new(chat),
             ..ChatWatchMessage::default()
         });
         ChatScreen {

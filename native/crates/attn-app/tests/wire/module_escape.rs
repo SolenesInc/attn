@@ -589,7 +589,7 @@ return {
 #[test]
 fn a_hovered_card_goes_at_escape_before_the_field_lets_go_and_as_the_screen_opens_its_menu() {
     let delegate = Session {
-        dispatcher_session_id: Some("a1".into()),
+        dispatcher_session_id: Some(attn_protocol::SessionID::new("a1")),
         ..session("a2", "working")
     };
     let mut state = one_desktop(vec![session("a1", "working"), delegate]);

@@ -17,7 +17,7 @@ use attn_protocol::go_values::{NOTE_KIND_NOTE, REFUSAL_WRONG_STATE};
 use attn_protocol::{
     AskAnswerMessage, AskAnswerResultMessage, AskDismissMessage, AskDismissResultMessage,
     AskFollowUpMessage, AskFollowUpResultMessage, AskReply, Attachment, AttachmentOwner,
-    ProfileErrorCode, Session, SessionState,
+    ProfileErrorCode, Session, SessionID, SessionState,
 };
 use attn_rt::CancelCtx;
 use attn_rt::bus::Event;
@@ -159,11 +159,11 @@ impl Daemon {
     async fn in_order_of(
         self: &Arc<Self>,
         from: &From<Self>,
-        session: Option<String>,
+        session: Option<SessionID>,
         work: impl Future<Output = ()> + Send + 'static,
     ) {
         let session = session.unwrap_or_default();
-        let session = session.trim();
+        let session = session.as_str().trim();
         if self.session_place(session).await.outpost().is_empty() {
             return work.await;
         }
@@ -171,7 +171,7 @@ impl Daemon {
         in_order_beside(&self.life, &from.client, &order, work).await;
     }
 
-    async fn holder_of_reply(&self, stored: Result<Ask, StoreError>) -> Option<String> {
+    async fn holder_of_reply(&self, stored: Result<Ask, StoreError>) -> Option<SessionID> {
         let to = self.reply_address(&stored.ok()?).await;
         Some(self.inbox_holder(&to).await?.id)
     }
@@ -301,7 +301,7 @@ impl Daemon {
         else {
             return;
         };
-        self.hand_back_turn(&holder.id).await;
+        self.hand_back_turn(holder.id.as_str()).await;
     }
 
     /// Whether this very submission of the answer is saved, so that sending it again changes nothing.
@@ -403,7 +403,7 @@ impl Daemon {
             Ok(()) => {}
         }
         if in_bot_chat {
-            self.user_acted_in_chat(&stored.session_id).await;
+            self.user_acted_in_chat(stored.session_id.as_str()).await;
         }
         Ok(())
     }
@@ -490,9 +490,11 @@ impl Daemon {
 
     /// Whether a bot asked from its own chat and `to` is that chat.
     async fn is_asked_in_bot_chat(&self, asked: &Ask, to: &Address) -> bool {
-        self.bot_of_session(&asked.session_id).await.is_some()
+        self.bot_of_session(asked.session_id.as_str())
+            .await
+            .is_some()
             && *to == asked.to
-            && self.holds_inbox(&asked.session_id, to).await
+            && self.holds_inbox(asked.session_id.as_str(), to).await
     }
 
     async fn answer_artifact_names(&self, profile: &str, m: &AskAnswerMessage) -> ArtifactNames {
@@ -583,7 +585,7 @@ impl Daemon {
         }
         self.commit_dismissal(profile, &shown).await?;
         self.announce_committed().await;
-        self.settle_dismissed_asker(profile, &shown.stored.session_id)
+        self.settle_dismissed_asker(profile, shown.stored.session_id.as_str())
             .await;
         Ok(())
     }
@@ -713,7 +715,7 @@ impl Daemon {
             Ok(()) => {}
         }
         if in_bot_chat {
-            self.user_acted_in_chat(&stored.session_id).await;
+            self.user_acted_in_chat(stored.session_id.as_str()).await;
         }
         self.kick_inbox(&to);
         let holder = self.inbox_holder(&to).await;
@@ -802,7 +804,7 @@ impl Daemon {
         if *to == self.reply_address(stored).await {
             return text.into();
         }
-        let asker = &stored.session_id;
+        let asker = stored.session_id.as_str();
         let profile = self.store.session_profile_id(asker).await;
         let asker = self.asker_name(&profile.unwrap_or_default(), asker).await;
         let why = self.why_stranded(stored, "").await.unwrap_or_default();

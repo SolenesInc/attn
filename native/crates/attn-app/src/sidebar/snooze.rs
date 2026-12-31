@@ -1,4 +1,4 @@
-use attn_protocol::{SnoozeTurnMessage, WaitSessionMessage};
+use attn_protocol::{SessionID, SnoozeTurnMessage, WaitSessionMessage};
 use attn_ui::Tokens;
 pub(crate) use attn_ui::blocks::snooze::{CHOICES, Choice};
 use attn_ui::blocks::snooze::{SnoozeDoes, SnoozeMenu, first_item};
@@ -10,7 +10,7 @@ use crate::calendar::iso;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Menu {
-    pub session: String,
+    pub session: SessionID,
     pub name: String,
     pub under: Option<String>,
     pub wait: bool,
@@ -19,7 +19,7 @@ pub struct Menu {
 
 pub(crate) fn open(
     state: &mut State,
-    session: &str,
+    session: &SessionID,
     name: String,
     under: Option<String>,
     tx: &mut Tx,
@@ -34,7 +34,7 @@ pub(crate) fn open(
     );
     state.tick(tx);
     state.window.ephemeral.snooze = Some(Menu {
-        session: session.to_owned(),
+        session: session.clone(),
         name,
         under,
         wait: false,
@@ -73,10 +73,10 @@ fn choose(state: &mut State, choice: Choice, tx: &mut Tx) {
     }
 }
 
-pub(crate) fn snooze_turn(state: &mut State, session: &str, choice: Choice, opened_ms: i64) {
+pub(crate) fn snooze_turn(state: &mut State, session: &SessionID, choice: Choice, opened_ms: i64) {
     super::actions::turn_ends(state, session, true);
     let _ = state.daemon.send(&SnoozeTurnMessage {
-        session_id: session.into(),
+        session_id: session.clone(),
         until: iso(choice.until(opened_ms)),
         ..SnoozeTurnMessage::new()
     });
@@ -114,7 +114,7 @@ pub(crate) fn view(state: &State, cx: &Cx<State>, t: &Tokens) -> Vec<El> {
     let placed = match &menu.under {
         Some(under) => built.anchor(under.clone()),
         None => {
-            let tile = crate::desktop::on_screen_tile(state, &menu.session);
+            let tile = crate::desktop::on_screen_tile(state, menu.session.as_str());
             built.spot(&Spot::Over(tile.unwrap_or_else(|| "window".into())), cx)
         }
     };

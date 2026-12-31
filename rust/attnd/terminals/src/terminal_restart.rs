@@ -83,7 +83,7 @@ impl Daemon {
                 let mut options = options.clone();
                 self.prepare_machine_agent(
                     &ctx,
-                    &m.session_id,
+                    m.session_id.as_str(),
                     &dir,
                     &mut options,
                     agent.as_ref(),
@@ -119,11 +119,11 @@ impl Daemon {
             .replace_program(ctx, m, options, dir, &mut activated, &mut failed)
             .await;
         if !activated {
-            self.abort_launch(&m.session_id).await;
+            self.abort_launch(m.session_id.as_str()).await;
         }
         if let Some(failed) = failed {
             if failed.spawned {
-                self.end_run(&m.session_id, RunEndReason::ReloadFailed, None, "")
+                self.end_run(m.session_id.as_str(), RunEndReason::ReloadFailed, None, "")
                     .await;
             }
             let d = self.clone();
@@ -143,7 +143,7 @@ impl Daemon {
         activated: &mut bool,
         failed: &mut Option<Failed>,
     ) -> Result<(), Error> {
-        let (terminal, id) = (m.terminal_id.as_str(), &*m.session_id);
+        let (terminal, id) = (m.terminal_id.as_str(), m.session_id.as_str());
         options.login_shell_env = self.launch_env(ctx).await?;
         options.host_name = m.host_name.clone().unwrap_or_default();
         self.require_launchable_host(ctx).await?;
@@ -219,7 +219,7 @@ impl Daemon {
         let (run, previous) = (launch.activated, launch.previous);
         if !run.id.is_empty() && !previous.id.is_empty() && previous.id != run.id {
             let end = RunEnd {
-                session: id.into(),
+                session: attn_protocol::SessionID::new(id),
                 terminal: self.primary_terminal(id).await,
                 owner: previous.owner,
                 run: previous.id,

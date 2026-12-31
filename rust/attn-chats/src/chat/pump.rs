@@ -246,7 +246,7 @@ impl Turn {
         let added = self.begin(st, input, at);
         if input.compact.is_empty() {
             let host = st.chat.host();
-            let reporter = Reporter::Session(st.chat.id().into());
+            let reporter = Reporter::Session(attn_protocol::SessionID::new(st.chat.id()));
             let prompt = Prompt {
                 text: input.text.clone(),
                 live: true,

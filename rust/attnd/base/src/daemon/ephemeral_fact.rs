@@ -242,7 +242,7 @@ impl EphemeralFact {
                     requested_by: &requested_by,
                     session_id: &session_id,
                 };
-                Event::with_payload(SESSION_BACKGROUND_LAUNCH, &session_id, &launch)
+                Event::with_payload(SESSION_BACKGROUND_LAUNCH, session_id.as_str(), &launch)
             }
             EphemeralFact::ForkOfferChanged { session } => {
                 Event::new(SESSION_REREGISTERED, &session)

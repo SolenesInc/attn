@@ -8,8 +8,8 @@ use attn_asks::automation::zone;
 use attn_asks::automation::zone::Zone;
 use attn_foundation::command::{Caller, HandlerError};
 use attn_protocol::{
-    ClosedDispatcher, SeedRow, SeedWaitConditionKind, SeedWaitView, Session, SessionListResult,
-    SessionTreeProfile, SessionTreeRow, WaitTender, session_id,
+    ClosedDispatcher, SeedRow, SeedWaitConditionKind, SeedWaitView, Session, SessionID,
+    SessionListResult, SessionTreeProfile, SessionTreeRow, WaitTender, session_id,
 };
 use attn_rt::golang::parse_rfc3339;
 
@@ -61,8 +61,8 @@ fn unread(what: String) -> impl FnOnce(garden::Error) -> Unread {
     }
 }
 
-fn text(value: &Option<String>) -> &str {
-    value.as_deref().unwrap_or_default()
+fn text<T: AsRef<str>>(value: &Option<T>) -> &str {
+    value.as_ref().map_or("", AsRef::as_ref)
 }
 
 fn of_profile(profile: &str) -> Caller {
@@ -130,7 +130,8 @@ impl Daemon {
                 }
             }
         }
-        let mut known: HashSet<String> = nodes.iter().map(|node| node.session.id.clone()).collect();
+        let mut known: HashSet<SessionID> =
+            nodes.iter().map(|node| node.session.id.clone()).collect();
         let mut closed_nodes = Vec::new();
         for node in &nodes {
             for closed in node.session.closed_dispatchers.iter().flatten() {
@@ -141,7 +142,7 @@ impl Daemon {
             }
         }
         nodes.append(&mut closed_nodes);
-        let mut held: HashSet<String> = HashSet::new();
+        let mut held: HashSet<SessionID> = HashSet::new();
         for node in nodes.iter_mut().rev() {
             node.holds_children = held.insert(node.session.id.clone());
         }
@@ -341,7 +342,9 @@ fn append_rows(
         LAST_BRANCH => format!("{prefix}   "),
         _ => format!("{prefix}│  "),
     };
-    let of_node = children.get(&*session.id).filter(|_| node.holds_children);
+    let of_node = children
+        .get(session.id.as_str())
+        .filter(|_| node.holds_children);
     let mut of_node = of_node.into_iter().flatten().peekable();
     while let Some(child) = of_node.next() {
         let branch = match of_node.peek() {

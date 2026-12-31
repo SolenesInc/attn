@@ -254,7 +254,7 @@ fn binding(row: &Row) -> rusqlite::Result<AutomationContinuityBinding> {
         continuity_key: row.get(2)?,
         seed_id: row.get(3)?,
         origin_run_id: row.get(4)?,
-        session_id: row.get(5)?,
+        session_id: row.scalar(5)?,
         profile_id: row.get(6)?,
         status: row.get(7)?,
         released_reason: row.get(8)?,
@@ -277,7 +277,7 @@ pub(crate) fn run(row: &Row) -> rusqlite::Result<AutomationRun> {
         attempts: row.get(7)?,
         last_error: row.get(8)?,
         seed_id: row.get(9)?,
-        session_id: row.get(10)?,
+        session_id: row.scalar(10)?,
         profile_id: row.get(11)?,
         resolved_location_json: row.get(12)?,
         created_at: stored_time(row, 13)?,
@@ -310,7 +310,7 @@ fn run_with_occurrence_key(row: &Row) -> rusqlite::Result<AutomationRunWithOccur
         provider: row.get(AFTER_RUN_COLUMNS + 3)?,
         subject_key: row.get(AFTER_RUN_COLUMNS + 4)?,
         payload_json: row.get(AFTER_RUN_COLUMNS + 5)?,
-        singleton_session_id: row.get(AFTER_RUN_COLUMNS + 6)?,
+        singleton_session_id: row.scalar(AFTER_RUN_COLUMNS + 6)?,
     };
     Ok(AutomationRunWithOccurrenceKey {
         occurrence_key: row.get(AFTER_RUN_COLUMNS)?,
@@ -336,13 +336,13 @@ fn provenance(row: &Row) -> rusqlite::Result<AutomationProvenanceRecord> {
         definition_id: row.get(1)?,
         definition_name: row.get(2)?,
         definition_spec_json: row.get(3)?,
-        session_id: row.get(4)?,
+        session_id: row.scalar(4)?,
         seed_id: row.get(5)?,
         provider: row.get(6)?,
         subject_key: row.get(7)?,
         payload_json: row.get(8)?,
         created_at: stored_time(row, 9)?,
-        singleton_session_id: row.get(10)?,
+        singleton_session_id: row.scalar(10)?,
     })
 }
 
@@ -516,7 +516,7 @@ fn join_continuity_binding(
         .one(
             "SELECT seed_id,session_id,origin_run_id FROM automation_continuity_bindings WHERE definition_id=? AND continuity_key=? AND status=?",
             params![definition_id, continuity_key, AUTOMATION_BINDING_STATUS_ACTIVE],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            |row| Ok((row.get(0)?, row.scalar(1)?, row.get(2)?)),
         )
         .optional()?;
     if let Some((seed_id, session_id, origin_run_id)) = bound {
@@ -541,7 +541,7 @@ fn join_continuity_binding(
             continuity_key,
             ids.seed_id,
             ids.run_id,
-            ids.session_id,
+            ids.session_id.as_str(),
             profile_id,
             AUTOMATION_BINDING_STATUS_ACTIVE,
             now,
@@ -679,7 +679,7 @@ impl NewRun<'_> {
                 self.snapshot_json,
                 AUTOMATION_RUN_STATE_PENDING,
                 ids.seed_id,
-                ids.session_id,
+                ids.session_id.as_str(),
                 self.claimed.profile_id,
                 now,
                 now
@@ -1012,7 +1012,8 @@ impl Store {
         session: &SessionID,
         previous: &SessionID,
     ) -> Result<bool> {
-        let [seed_id, session, previous] = [seed_id, session, previous].map(str::to_string);
+        let [seed_id, session, previous] =
+            [seed_id, session.as_str(), previous.as_str()].map(str::to_string);
         self.0
             .read(move |files| {
                 Ok(files.home().value(

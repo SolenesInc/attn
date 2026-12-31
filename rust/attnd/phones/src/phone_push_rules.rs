@@ -1,5 +1,6 @@
 use attn_foundation::setting;
 use attn_links::homegateway::*;
+use attn_protocol::SessionID;
 use attn_rt::bus::Event;
 use attn_rt::golang::quote;
 use attn_rt::golang::text::to_lower;
@@ -168,7 +169,7 @@ impl Daemon {
         }
         let role = self
             .store
-            .session_delegation_role(&session.to_string())
+            .session_delegation_role(&SessionID::new(session))
             .await;
         let role = role.unwrap_or_else(|err| {
             self.logf(&format!("session delegation roles: {err}"));

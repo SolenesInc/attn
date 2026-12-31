@@ -97,7 +97,7 @@ fn the_picture_in_the_header_shows_the_bot_and_what_runs_for_it_at_work() {
     let at_rest = sessions(Some("Rent check"));
     let header = |world: &mut World, id: &str, state: &str| {
         let mut sessions = at_rest.clone();
-        let named = sessions.iter_mut().find(|s| s.id == id);
+        let named = sessions.iter_mut().find(|s| s.id.as_str() == id);
         named.expect("a session of the bot").state = attn_protocol::SessionState::from_wire(state);
         world.daemon.emit(SessionsUpdatedMessage {
             sessions: Some(sessions),
@@ -153,7 +153,7 @@ fn at_home(daemon: Daemon, asks: Vec<Ask>, desktop: Desktop) -> World {
                 name: "Rent check".into(),
                 enabled: true,
                 bot: Some("ledger".into()),
-                session: Some("s-rent".into()),
+                session: Some(attn_protocol::SessionID::new("s-rent")),
                 ..AutomationState::default()
             }],
             ..AutomationStatesMessage::new()
@@ -299,7 +299,7 @@ fn a_press_on_a_bots_question_that_has_no_card_opens_it_in_the_asks_panel() {
 #[test]
 fn a_press_on_the_question_of_an_agent_that_is_no_bot_opens_the_asks_panel() {
     let mut desktop = bot_desktop("s-ledger", "Ledger", &[], 1);
-    desktop.panes[0].session_id = "s-plain".into();
+    desktop.panes[0].session_id = attn_protocol::SessionID::new("s-plain");
     let plain = Session {
         bot: None,
         ..bot_session("s-plain", "", "Plain", "idle")
@@ -462,7 +462,7 @@ fn a_press_on_home_goes_to_the_card_in_the_window_that_the_bots_chat_popped_out_
     let mut chat: Value = serde_json::from_str(&desktop.tree_json).unwrap();
     chat["window"] = json!({"x": 60.0, "y": 60.0, "width": 900.0, "height": 700.0});
     desktop.tree_json = chat.to_string();
-    desktop.panes[0].session_id = "s-ledger".into();
+    desktop.panes[0].session_id = attn_protocol::SessionID::new("s-ledger");
     let mut world = at_home(Daemon::scripted(), vec![blurry()], desktop);
     let window = world.tile_windows()[0].key.clone();
     deliver(&mut world, long_chat(&blurry()), None);

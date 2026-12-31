@@ -9,7 +9,7 @@ use attn_foundation::command::{
 use attn_harness::RawJson;
 use attn_harness::harness::Card;
 use attn_modules::modules::Place;
-use attn_protocol::{ChatPlaceMessage, ChatPlaceResult};
+use attn_protocol::{ChatPlaceMessage, ChatPlaceResult, SessionID};
 use attn_rt::receive::PartError;
 use attn_rt::{CancelCtx, golang};
 use serde_json::value::RawValue;
@@ -57,7 +57,7 @@ impl Daemon {
             None => None,
         };
         let card = ChatPlaceMessage {
-            session_id: caller.session,
+            session_id: SessionID::new(caller.session),
             module: module.into(),
             screen: screen.into(),
             subject,
@@ -139,7 +139,7 @@ impl Daemon {
         ctx: CancelCtx,
         m: ChatPlaceMessage,
     ) -> Result<ChatPlaceResult, PartError> {
-        let chat = self.chat_of(&m.session_id).await?;
+        let chat = self.chat_of(m.session_id.as_str()).await?;
         let subject = match &m.subject {
             Some(subject) => RawJson::new(golang::json(subject)?),
             None => RawJson::default(),
@@ -152,7 +152,7 @@ impl Daemon {
             text: m.text,
             by_agent: m.by_agent.unwrap_or_default(),
         };
-        let id = chat.place(&ctx, &m.session_id, card).await?;
+        let id = chat.place(&ctx, m.session_id.as_str(), card).await?;
         Ok(ChatPlaceResult { id })
     }
 }

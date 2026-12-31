@@ -49,7 +49,7 @@ fn start_on(
             ..OutpostInfo::default()
         }]),
         sessions: Some(vec![Session {
-            id: "s1".into(),
+            id: attn_protocol::SessionID::new("s1"),
             label: "s1".into(),
             agent: "shell".into(),
             directory: directory.into(),
@@ -69,7 +69,7 @@ fn start_on(
                 desktop_id: DESKTOP.into(),
                 pane_id: "p1".into(),
                 runtime_id: attn_protocol::TerminalID::new("r1"),
-                session_id: "s1".into(),
+                session_id: attn_protocol::SessionID::new("s1"),
                 kind: attn_protocol::LayoutPaneKind::Agent,
                 ..DesktopPane::default()
             }],

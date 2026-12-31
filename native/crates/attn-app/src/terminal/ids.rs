@@ -411,9 +411,11 @@ impl Ids {
         let of_profile = |s: &&attn_protocol::Session| s.profile_id == facts.profiles.selected;
         let live = || facts.sessions.iter().filter(of_profile);
         let held = &self.known.index.live;
-        let known = |s: &attn_protocol::Session| held.get(&*s.id) == Some(&role_sprite(s));
+        let known = |s: &attn_protocol::Session| held.get(s.id.as_str()) == Some(&role_sprite(s));
         if live().count() != held.len() || !live().all(known) {
-            let live = live().map(|s| (s.id.clone(), role_sprite(s))).collect();
+            let live = live()
+                .map(|s| (s.id.as_str().to_owned(), role_sprite(s)))
+                .collect();
             let index = self.known.change();
             let before = std::mem::replace(&mut index.live, live);
             let live = &index.live;
@@ -430,7 +432,7 @@ impl Ids {
     fn take_closed(&mut self, entry: SessionLedgerEntry) -> bool {
         let here = entry.profile_id == self.profile;
         if here {
-            self.closed.insert(entry.id.clone(), entry);
+            self.closed.insert(entry.id.as_str().to_owned(), entry);
         }
         here
     }

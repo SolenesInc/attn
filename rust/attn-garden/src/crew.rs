@@ -142,7 +142,7 @@ impl Member {
     pub fn filed_letter_for(&self, session_id: &str) -> Option<&str> {
         let filed = !session_id.is_empty()
             && !self.letter_file.is_empty()
-            && self.letter_session == session_id;
+            && self.letter_session.as_str() == session_id;
         filed.then_some(&self.letter_file)
     }
 

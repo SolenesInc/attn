@@ -101,7 +101,11 @@ impl CodexShared {
             let message: CodexMachinesMessage = read(message)?;
             let caller = message.caller_session_id.unwrap_or_default();
             let named = message.profile.unwrap_or_default();
-            let profile = self.host.profiles().resolve(&caller, &named).await?;
+            let profile = self
+                .host
+                .profiles()
+                .resolve(caller.as_str(), &named)
+                .await?;
             let all = message.all.unwrap_or_default();
             let targets = targets(&*self.host, message.machine.as_deref(), all).await?;
             let mut results = Vec::with_capacity(targets.len());
@@ -172,7 +176,11 @@ impl CodexShared {
             let message: CodexStatusMessage = read(message)?;
             let caller = message.caller_session_id.unwrap_or_default();
             let named = message.profile.unwrap_or_default();
-            let profile = self.host.profiles().resolve(&caller, &named).await?;
+            let profile = self
+                .host
+                .profiles()
+                .resolve(caller.as_str(), &named)
+                .await?;
             if message.refresh.unwrap_or_default() {
                 self.refresh_installed().await;
             }

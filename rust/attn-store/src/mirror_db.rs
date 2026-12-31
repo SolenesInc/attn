@@ -67,7 +67,7 @@ impl MirrorState {
     }
 
     pub fn mark_runtime(&mut self, id: &str) {
-        self.runtimes.insert(id.into());
+        self.runtimes.insert(SessionID::new(id));
         self.has_data = true;
     }
 
@@ -87,10 +87,10 @@ pub(crate) fn load_mirror_state(mirror: &Connection) -> Result<MirrorState> {
         .optional()
         .doing(|| "read mirror meta")?;
     let sessions: Vec<SessionID> = mirror
-        .column("SELECT id FROM sessions", [])
+        .scalar_column("SELECT id FROM sessions", [])
         .doing(|| "read mirror sessions")?;
     let runtimes: Vec<SessionID> = mirror
-        .column("SELECT session_id FROM session_runtime", [])
+        .scalar_column("SELECT session_id FROM session_runtime", [])
         .doing(|| "read mirror session runtime")?;
     let setting = |row: &Row| {
         Ok((

@@ -11,7 +11,7 @@ use attn_protocol::{
     MonitorAssistantWindowResult, MonitorCommandKind, MonitorCommandMessage, MonitorCommandResult,
     MonitorLastAssistantMessage, MonitorLastAssistantResult, MonitorReadErrorKind,
     MonitorStateTraceMessage, MonitorStateTraceResult, MonitorTranscriptPageMessage,
-    MonitorTranscriptPageResult, PullRequestLinkMessage, PullRequestLinkResult, Session,
+    MonitorTranscriptPageResult, PullRequestLinkMessage, PullRequestLinkResult, Session, SessionID,
     SessionLedgerEntry, SessionPlaceMessage, SessionPlaceResult, SessionPullRequestSaveMessage,
     TranscriptActivityMessage, TranscriptActivityResult,
 };
@@ -107,7 +107,7 @@ impl Daemon {
         _: &CancelCtx,
         m: MonitorCommandMessage,
     ) -> Result<MonitorCommandResult, Error> {
-        let session = &m.session_id;
+        let session = m.session_id.as_str();
         let monitor = self.monitor_that_runs(session)?;
         let of_session = |err: Error| format!("session {session}: {err}");
         let now = self.clock.wall();
@@ -164,7 +164,7 @@ impl Daemon {
         let turn = self.store.turn_stamps(session).await.opened_at;
         let command = MonitorCommandMessage {
             cmd: "monitor_command".into(),
-            session_id: session.into(),
+            session_id: SessionID::new(session),
             kind: MonitorCommandKind::from_wire(kind),
             turn: Some(golang::rfc3339_nano(turn.unwrap_or_else(golang::zero_time))),
             until: until.map(golang::rfc3339_nano),
@@ -181,11 +181,11 @@ impl Daemon {
         let (session, rings) = (m.session_id.clone(), m.ring.is_some());
         let delivery = Delivery::from_message(m);
         if let Some(request_id) = delivery.client_request_id()
-            && self.chat_of(&session).await.is_ok()
+            && self.chat_of(session.as_str()).await.is_ok()
         {
             let log = self.open_chat_log().await?;
-            log.asked(&session);
-            if let Ok(Some(existing)) = log.chat(&session).request(request_id).await {
+            log.asked(session.as_str());
+            if let Ok(Some(existing)) = log.chat(session.as_str()).request(request_id).await {
                 return Ok(attempt_of_stored(existing).result());
             }
         }
@@ -196,13 +196,15 @@ impl Daemon {
             ),
             None => None,
         };
-        let terminal = self.primary_terminal(&session).await;
-        let monitor = self.monitor_in_terminal(terminal.as_str(), &session).await;
+        let terminal = self.primary_terminal(session.as_str()).await;
+        let monitor = self
+            .monitor_in_terminal(terminal.as_str(), session.as_str())
+            .await;
         let monitor = monitor.ok_or_else(|| format!("session {session}: no monitor runs it"))?;
         if _switching.is_some() {
-            self.relearn_monitor_adapter_locked(&session).await;
+            self.relearn_monitor_adapter_locked(session.as_str()).await;
         } else {
-            self.relearn_monitor_adapter(ctx, &session).await?;
+            self.relearn_monitor_adapter(ctx, session.as_str()).await?;
         }
         let placed = monitor.place(ctx, delivery).await;
         if rings {
@@ -232,7 +234,7 @@ impl Daemon {
         m: PullRequestLinkMessage,
     ) -> Result<PullRequestLinkResult, Error> {
         let answer = |applied| Ok(PullRequestLinkResult { applied });
-        let monitor = self.monitor_that_runs(&m.session_id)?;
+        let monitor = self.monitor_that_runs(m.session_id.as_str())?;
         if m.kind == attn_protocol::PullRequestLinkKind::Forget {
             return answer(monitor.forget_pull_request(&m.pr_id).await);
         }
@@ -245,7 +247,7 @@ impl Daemon {
         if monitor.report_pull_request(&m.pr_id, link.clone()).await {
             return answer(true);
         }
-        let current = self.session_monitor(&m.session_id);
+        let current = self.session_monitor(m.session_id.as_str());
         if current.is_some_and(|current| Arc::ptr_eq(&current, &monitor)) {
             return answer(false);
         }
@@ -269,11 +271,11 @@ impl Daemon {
     ) -> Result<(), Error> {
         let session = &m.session_id;
         if let Some(from) = from
-            && self.session_host(session).await != from.host
+            && self.session_host(session.as_str()).await != from.host
         {
             return Err(format!("session {session} does not run on {}", from.name).into());
         }
-        let fact = pull_request_fact(session, &m.pr_id);
+        let fact = pull_request_fact(session.as_str(), &m.pr_id);
         let record = SessionPullRequestRecord {
             session_id: session.clone(),
             pr_id: m.pr_id.clone(),
@@ -295,11 +297,11 @@ impl Daemon {
     }
 
     pub(crate) async fn rename_link(&self, m: LinkRenameMessage) -> Result<(), Error> {
-        let (agent, kind, _) = self.store.session_lifetime(&m.session_id).await;
+        let (agent, kind, _) = self.store.session_lifetime(m.session_id.as_str()).await;
         let kind = Kind::from_wire(&kind).unwrap_or(Kind::Terminal);
         let adapter = self.adapter_of(&agent, kind);
         if let Some(renamer) = adapter.renamer() {
-            renamer.rename(&m.session_id, &m.label).await;
+            renamer.rename(m.session_id.as_str(), &m.label).await;
         }
         Ok(())
     }
@@ -311,7 +313,7 @@ impl Daemon {
         ctx: &CancelCtx,
         m: TranscriptActivityMessage,
     ) -> Result<TranscriptActivityResult, Error> {
-        let conversation = match self.monitor_transcript_session(&m.session_id).await {
+        let conversation = match self.monitor_transcript_session(m.session_id.as_str()).await {
             Some(session) => self.ledger_conversation(&session).await,
             None => ConversationRef {
                 session: m.session_id,
@@ -333,7 +335,7 @@ impl Daemon {
         let session = self
             .store
             .across_profiles("reads the session to build its assistant window")
-            .session(&m.session_id)
+            .session(m.session_id.as_str())
             .await
             .ok_or(NOT_FOUND)?;
         let (window, available) = self.assistant_window(ctx, &session).await;
@@ -347,7 +349,7 @@ impl Daemon {
         &self,
         m: MonitorStateTraceMessage,
     ) -> Result<MonitorStateTraceResult, Error> {
-        let observed = match self.session_monitor(&m.session_id) {
+        let observed = match self.session_monitor(m.session_id.as_str()) {
             Some(monitor) => monitor.trace_snapshot().await,
             None => Vec::new(),
         };
@@ -362,7 +364,7 @@ impl Daemon {
         ctx: &CancelCtx,
         m: MonitorTranscriptPageMessage,
     ) -> Result<MonitorTranscriptPageResult, Error> {
-        let session = self.monitor_transcript_session(&m.session_id).await;
+        let session = self.monitor_transcript_session(m.session_id.as_str()).await;
         let session = session.ok_or(NOT_FOUND)?;
         let options = PageOptions {
             forward: m.forward.unwrap_or_default(),
@@ -394,10 +396,10 @@ impl Daemon {
         ctx: &CancelCtx,
         m: MonitorLastAssistantMessage,
     ) -> Result<MonitorLastAssistantResult, Error> {
-        let session = self.monitor_transcript_session(&m.session_id).await;
+        let session = self.monitor_transcript_session(m.session_id.as_str()).await;
         let conversation = self.ledger_conversation(&session.ok_or(NOT_FOUND)?).await;
         let conversations = self.conversations_of(&conversation).await;
-        let chat = self.kind_of(&conversation.session).await == Kind::Chat;
+        let chat = self.kind_of(conversation.session.as_str()).await == Kind::Chat;
         let limit = if chat {
             i64::MAX as usize
         } else {
@@ -433,17 +435,17 @@ impl Daemon {
     ) -> ConversationRef {
         let id = &session.id;
         let profile = match &*session.profile_id {
-            "" => self.session_profile_owner(id).await,
+            "" => self.session_profile_owner(id.as_str()).await,
             profile => profile.into(),
         };
         let mut conversation = self
             .store
             .across_profiles("reads the session's bound conversation for transcript lookup")
-            .session_conversation(id)
+            .session_conversation(id.as_str())
             .await
             .native_id;
         if conversation.is_empty()
-            && let Some(loaded) = self.store.load_runtime_record(id).await
+            && let Some(loaded) = self.store.load_runtime_record(id.as_str()).await
             && !loaded.home_id.is_empty()
         {
             conversation = loaded.record.conversation.native_id;
@@ -470,7 +472,7 @@ impl Daemon {
         let loaded = self.store.load_runtime_record(id).await?;
         let copied = !loaded.home_id.is_empty() && !loaded.agent.is_empty();
         copied.then(|| SessionLedgerEntry {
-            id: id.into(),
+            id: SessionID::new(id),
             agent: loaded.agent,
             ..SessionLedgerEntry::default()
         })
@@ -484,7 +486,7 @@ impl Daemon {
         let bound = self
             .store
             .across_profiles("reads the session's bound conversation for its assistant window")
-            .session_conversation(&session.id)
+            .session_conversation(session.id.as_str())
             .await;
         let conversation = ConversationRef {
             harness: session.agent.clone(),

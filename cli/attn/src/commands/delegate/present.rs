@@ -198,7 +198,8 @@ fn await_delegation(run: &mut Run<'_>, parsed: &Parsed, accepted: &Reply) -> Res
             Json::from(field(&operation, "updated_at")),
         );
         message.args = Some(args);
-        message.session_id = (!parsed.session.is_empty()).then(|| parsed.session.clone());
+        message.session_id =
+            (!parsed.session.is_empty()).then(|| attn_protocol::SessionID::new(&parsed.session));
         message.profile_id = (!parsed.profile.is_empty()).then(|| parsed.profile.clone());
         let reply = Client::new(run.paths, "", &run.terminal)
             .call_command(&message, None)

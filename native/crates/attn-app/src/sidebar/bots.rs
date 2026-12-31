@@ -62,7 +62,7 @@ pub(crate) fn chat_that_brought<'a>(facts: &'a Facts, ask: &str) -> Option<&'a s
     }
     let brings = |bot: &&Bot| asks_brought(facts, bot).iter().any(|a| a.id == ask);
     let bot = facts.bots.iter().find(brings)?;
-    Some(&bot.session_id)
+    Some(bot.session_id.as_str())
 }
 
 /// When the time of a last line turns into its day: the end of today, while a bot wrote today.
@@ -354,7 +354,7 @@ pub(crate) fn open_page(
     let Some(bot) = resolve(&state.facts, bot_ref) else {
         return Err(format!("No bot {bot_ref} in this profile"));
     };
-    let beside = chat_placement(&state.facts, &bot.session_id);
+    let beside = chat_placement(&state.facts, bot.session_id.as_str());
     let subject = serde_json::json!({ "bot": bot.id }).to_string();
     crate::module::show_tile_beside(state, "bots", "page", Some(&subject), beside, tab, tx)
         .map(|_| ())
@@ -509,7 +509,11 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     }
 }
 
-pub(crate) fn section(state: &State, active_session: Option<&str>, t: &Tokens) -> Option<El> {
+pub(crate) fn section(
+    state: &State,
+    active_session: Option<&attn_protocol::SessionID>,
+    t: &Tokens,
+) -> Option<El> {
     if !enabled(&state.facts) {
         return None;
     }
@@ -551,7 +555,7 @@ pub(crate) fn section(state: &State, active_session: Option<&str>, t: &Tokens) -
         .enumerate()
         .map(|(index, bot)| {
             let session = state.facts.sessions.iter().find(|s| s.id == bot.session_id);
-            let selected = active_session == Some(bot.session_id.as_str());
+            let selected = active_session == Some(&bot.session_id);
             bot_row(state, bot, session, selected, index, &bot_ids, t)
         })
         .collect();

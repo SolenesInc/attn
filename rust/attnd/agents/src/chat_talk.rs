@@ -22,7 +22,7 @@ use attn_protocol::{
     ChatDismissFailureMessage, ChatFileDiffMessage, ChatModelMessage, ChatModelSelection,
     ChatNoteMessage, ChatNoteResult, ChatPermissionModeMessage, ChatPointFilesMessage,
     ChatSendMessage, ChatStopMessage, ChatTreeMessage, ChatWatchMessage, Command, HarnessModel,
-    SpawnSessionMessage,
+    SessionID, SpawnSessionMessage,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
@@ -59,7 +59,7 @@ macro_rules! to_chat {
     ($($message:ty $(, $page:ident)?;)*) => {$(
         impl ToChat for $message {
             fn session(&self) -> &str {
-                &self.session_id
+                self.session_id.as_str()
             }
 
             fn request(&self) -> &str {
@@ -316,14 +316,15 @@ impl Daemon {
                     return Ok(());
                 }
                 BuiltinChatCommand::Effort(None) => {
-                    let usage = bare_effort_usage(self, ctx, profile, &m.session_id).await?;
+                    let usage =
+                        bare_effort_usage(self, ctx, profile, m.session_id.as_str()).await?;
                     return Err(usage.into());
                 }
                 BuiltinChatCommand::Model(Some(model)) => {
                     return switch_chat_model_command(self, ctx, profile, m, model).await;
                 }
                 BuiltinChatCommand::Model(None) => {
-                    let usage = bare_model_usage(self, ctx, profile, &m.session_id).await?;
+                    let usage = bare_model_usage(self, ctx, profile, m.session_id.as_str()).await?;
                     return Err(usage.into());
                 }
             }
@@ -339,8 +340,13 @@ impl Daemon {
         delivery.place = m.place;
         delivery.note = note.unwrap_or_default();
         delivery.restore_files = restore_files;
-        delivery.pictures = self.chat_pictures(profile, &m.session_id, ids).await?;
-        let placed = Attempt::from_result(self.call(ctx, delivery.message(&m.session_id)).await?);
+        delivery.pictures = self
+            .chat_pictures(profile, m.session_id.as_str(), ids)
+            .await?;
+        let placed = Attempt::from_result(
+            self.call(ctx, delivery.message(m.session_id.as_str()))
+                .await?,
+        );
         match placed.err {
             Some(err) if placed.stage != Stage::Placed => Err(err.into()),
             _ => Ok(()),
@@ -391,7 +397,7 @@ impl Daemon {
     ) -> Result<(), PartError> {
         let session = m.session_id.clone();
         let Nothing {} = self.call(ctx, m).await?;
-        self.broadcast_session_state_changed(&session).await;
+        self.broadcast_session_state_changed(session.as_str()).await;
         Ok(())
     }
 
@@ -400,9 +406,14 @@ impl Daemon {
         ctx: CancelCtx,
         m: ChatStopMessage,
     ) -> Result<Nothing, PartError> {
-        let chat = self.chat_of(&m.session_id).await?;
-        chat.interrupt(&ctx, &m.session_id, &m.request_id, m.target.as_ref())
-            .await?;
+        let chat = self.chat_of(m.session_id.as_str()).await?;
+        chat.interrupt(
+            &ctx,
+            m.session_id.as_str(),
+            &m.request_id,
+            m.target.as_ref(),
+        )
+        .await?;
         Ok(Nothing {})
     }
 
@@ -411,9 +422,9 @@ impl Daemon {
         ctx: CancelCtx,
         m: ChatApproveMessage,
     ) -> Result<Nothing, PartError> {
-        let chat = self.chat_of(&m.session_id).await?;
+        let chat = self.chat_of(m.session_id.as_str()).await?;
         if let Some(existing) = self
-            .stored_chat_request(&m.session_id, &m.request_id)
+            .stored_chat_request(m.session_id.as_str(), &m.request_id)
             .await?
         {
             existing.into_result()?;
@@ -425,7 +436,7 @@ impl Daemon {
                 let err: PartError =
                     format!("a chat takes no answer {}", quote(m.choice.as_str())).into();
                 self.refuse_chat_request(
-                    &m.session_id,
+                    m.session_id.as_str(),
                     &m.request_id,
                     RequestCommand::Approve,
                     err,
@@ -439,8 +450,14 @@ impl Daemon {
             patterns: m.patterns.unwrap_or_default(),
             words: m.words.unwrap_or_default(),
         };
-        chat.approve(&ctx, &m.session_id, &m.request_id, &m.call, approval)
-            .await?;
+        chat.approve(
+            &ctx,
+            m.session_id.as_str(),
+            &m.request_id,
+            &m.call,
+            approval,
+        )
+        .await?;
         Ok(Nothing {})
     }
 
@@ -449,8 +466,8 @@ impl Daemon {
         ctx: CancelCtx,
         m: ChatContinueMessage,
     ) -> Result<Nothing, PartError> {
-        let chat = self.chat_of(&m.session_id).await?;
-        chat.continue_run(&ctx, &m.session_id, &m.request_id)
+        let chat = self.chat_of(m.session_id.as_str()).await?;
+        chat.continue_run(&ctx, m.session_id.as_str(), &m.request_id)
             .await?;
         Ok(Nothing {})
     }
@@ -460,9 +477,9 @@ impl Daemon {
         ctx: CancelCtx,
         m: ChatDismissFailureMessage,
     ) -> Result<Nothing, PartError> {
-        let chat = self.chat_of(&m.session_id).await?;
+        let chat = self.chat_of(m.session_id.as_str()).await?;
         let target = m.target.as_deref().unwrap_or_default();
-        chat.dismiss_failure(&ctx, &m.session_id, &m.request_id, target)
+        chat.dismiss_failure(&ctx, m.session_id.as_str(), &m.request_id, target)
             .await?;
         Ok(Nothing {})
     }
@@ -477,8 +494,14 @@ impl Daemon {
             model: m.model,
             effort: m.effort.unwrap_or_default(),
         };
-        self.change_chat_model(&ctx, &m.session_id, &m.request_id, to, ModelGiven::Picked)
-            .await?;
+        self.change_chat_model(
+            &ctx,
+            m.session_id.as_str(),
+            &m.request_id,
+            to,
+            ModelGiven::Picked,
+        )
+        .await?;
         Ok(Nothing {})
     }
 
@@ -675,8 +698,8 @@ impl Daemon {
         ctx: CancelCtx,
         m: ChatPermissionModeMessage,
     ) -> Result<Nothing, PartError> {
-        let chat = self.chat_of(&m.session_id).await?;
-        chat.permission_mode(&ctx, &m.session_id, &m.request_id, m.mode.as_str())
+        let chat = self.chat_of(m.session_id.as_str()).await?;
+        chat.permission_mode(&ctx, m.session_id.as_str(), &m.request_id, m.mode.as_str())
             .await?;
         Ok(Nothing {})
     }
@@ -747,7 +770,7 @@ async fn switch_chat_model_command(
     m: &ChatSendMessage,
     model: &str,
 ) -> Result<(), PartError> {
-    let current = chat_current_selection(d, ctx, &m.session_id).await?;
+    let current = chat_current_selection(d, ctx, m.session_id.as_str()).await?;
     let kept_effort = if current.effort.is_empty() {
         None
     } else {
@@ -954,7 +977,7 @@ async fn read_remote_chat_model(
         }),
     };
     let watch = ChatWatchMessage {
-        session_id: session.into(),
+        session_id: SessionID::new(session),
         courier: format!("cmd-{}", Uuid::new_v4()),
         resume: None,
         ..ChatWatchMessage::new()

@@ -177,7 +177,11 @@ pub(super) fn ends_on_card(row: &Row) -> bool {
 }
 
 fn harness_of(state: &State, session: &str) -> Option<String> {
-    let session = state.facts.sessions.iter().find(|s| s.id == session)?;
+    let session = state
+        .facts
+        .sessions
+        .iter()
+        .find(|s| s.id.as_str() == session)?;
     Some(session.agent.clone())
 }
 
@@ -214,7 +218,7 @@ pub(crate) fn failed_with(facts: &Facts, session: &str) -> Option<Harness> {
         .value()
         .get("harness")?
         .as_str()?;
-    let held = facts.sessions.iter().find(|s| s.id == session)?;
+    let held = facts.sessions.iter().find(|s| s.id.as_str() == session)?;
     Some(Harness {
         host: held.host.clone().unwrap_or_default(),
         agent: ran.to_owned(),
@@ -231,7 +235,7 @@ fn failed_end<'a>(facts: &'a Facts, session: &str) -> Option<&'a Row> {
 
 /// The failure that the chat stands on, which the daemon alone decides.
 pub(super) fn kind_of<'a>(facts: &'a Facts, session: &str) -> Option<&'a str> {
-    let held = facts.sessions.iter().find(|s| s.id == session)?;
+    let held = facts.sessions.iter().find(|s| s.id.as_str() == session)?;
     held.failure
         .as_ref()
         .map(attn_protocol::ChatFailureKind::as_str)
@@ -295,7 +299,7 @@ fn worded(
     stands: bool,
 ) -> Option<Failure> {
     let (facts, now_ms) = (&state.facts, state.window.now_ms);
-    let held = facts.sessions.iter().find(|s| s.id == session)?;
+    let held = facts.sessions.iter().find(|s| s.id.as_str() == session)?;
     let ran = ran.unwrap_or_else(|| held.agent.clone());
     let ran_by = Harness {
         host: held.host.clone().unwrap_or_default(),

@@ -45,7 +45,8 @@ impl Daemon {
         let store = self.store.for_profile(&bot.profile_id);
         for (worker, seed) in &dispatches.crowns {
             let above = dispatches.dispatchers.get(worker).map(ToString::to_string);
-            if above.as_ref() != Some(&started_by) || store.session(worker).await.is_none() {
+            if above.as_ref() != Some(&started_by) || store.session(worker.as_str()).await.is_none()
+            {
                 continue;
             }
             if let Err(err) = self.place_workers_line(bot, seed, &started_by).await {

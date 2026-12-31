@@ -82,7 +82,7 @@ impl Files<'_> {
         let live = closed_at.is_empty();
         if live {
             let mut costs = self.store.live_costs.lock();
-            costs.insert(id.into(), entry.clone());
+            costs.insert(SessionID::new(id), entry.clone());
         }
         Ok((entry, live))
     }
@@ -132,7 +132,7 @@ impl Store {
                     .collect()
             };
             for (id, state) in unsaved {
-                match files.write_session_cost(&id, &state) {
+                match files.write_session_cost(id.as_str(), &state) {
                     Ok(()) => {
                         if let Some(entry) = files.store.live_costs.lock().get_mut(&id) {
                             entry.unsaved = false;
@@ -186,7 +186,7 @@ impl Store {
                     .all(
                         "SELECT id, session_cost_json FROM sessions_with_runtime WHERE id IN (SELECT value FROM json_each(?))",
                         [&stored],
-                        |row| Ok((row.get(0)?, row.get(1)?)),
+                        |row| Ok((row.scalar(0)?, row.get(1)?)),
                     )
                     .doing(|| "read session costs")?;
                 for (id, raw) in rows {
@@ -230,7 +230,11 @@ impl Store {
                 }
                 entry.saved_at = Some(now);
             }
-            files.store.live_costs.lock().insert(id, entry);
+            files
+                .store
+                .live_costs
+                .lock()
+                .insert(SessionID::new(id), entry);
             Ok(())
         };
         self.0.locked(apply).await

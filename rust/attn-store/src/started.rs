@@ -76,7 +76,7 @@ fn resolve_live_anchor(conn: &Connection, parent: &str) -> rusqlite::Result<Opti
     };
     if closed_at.is_empty() {
         return Ok(Some(LiveAnchor {
-            id: parent.into(),
+            id: SessionID::new(parent),
             profile,
             agent,
             host,
@@ -95,7 +95,7 @@ fn resolve_live_anchor(conn: &Connection, parent: &str) -> rusqlite::Result<Opti
         }
         if cand_closed.is_empty() {
             return Ok(Some(LiveAnchor {
-                id: current,
+                id: SessionID::new(current),
                 profile,
                 agent,
                 host,
@@ -126,7 +126,7 @@ fn start(
 ) -> Result<(StartOutcome, bool)> {
     let conversation = &s.conversation;
     let under = || format!("start under session {}", s.parent);
-    let Some(anchor) = resolve_live_anchor(tx, &s.parent).doing(under)? else {
+    let Some(anchor) = resolve_live_anchor(tx, s.parent.as_str()).doing(under)? else {
         return Err(session_is_closed().context(under()));
     };
     let LiveAnchor {
@@ -138,7 +138,7 @@ fn start(
 
     let holder = params![profile, agent, host, conversation];
     let existing: Option<SessionID> = tx
-        .value(
+        .scalar_value(
             "SELECT id FROM sessions WHERE profile_id = ? AND agent = ? AND host = ? AND resume_session_id = ? AND closed_at = '' LIMIT 1",
             holder,
         )
@@ -166,7 +166,7 @@ fn start(
     }
 
     let closed: Option<SessionID> = tx
-        .value(
+        .scalar_value(
             "SELECT id FROM sessions WHERE profile_id = ? AND agent = ? AND host = ? AND resume_session_id = ? AND closed_at <> '' ORDER BY closed_at DESC LIMIT 1",
             holder,
         )
@@ -180,10 +180,14 @@ fn start(
         let closing: bool = tx
             .value(
                 "SELECT EXISTS(SELECT 1 FROM session_teardown_tombstones WHERE session_id = ?)",
-                [&closed],
+                [closed.as_str()],
             )
             .doing(|| format!("check teardown of {closed}"))?;
-        if closing || s.can_reopen.as_ref().is_some_and(|can| !can(&closed)) {
+        if closing
+            || s.can_reopen
+                .as_ref()
+                .is_some_and(|can| !can(closed.as_str()))
+        {
             return Ok(nothing);
         }
         let reopening = || format!("reopen started session {closed}");
@@ -195,15 +199,15 @@ fn start(
 			UPDATE sessions
 			SET closed_at = '', closed_by = '', close_reason = '', closed_intentionally_at = '', lifetime = 'server'
 			WHERE id = ?",
-            [&closed],
+            [closed.as_str()],
         )
         .doing(reopening)?;
         tx.exec(
             "DELETE FROM session_exit_screens WHERE session_id = ?",
-            [&closed],
+            [closed.as_str()],
         )
         .doing(|| format!("clear exit screen of {closed}"))?;
-        record_started_title(tx, &closed, &s.harness_title)?;
+        record_started_title(tx, closed.as_str(), &s.harness_title)?;
         let outcome = StartOutcome {
             session: closed,
             reopened: true,
@@ -218,7 +222,7 @@ fn start(
     let raw_intent: String = tx
         .value(
             "SELECT launch_intent FROM sessions WHERE id = ?",
-            [&s.parent],
+            [s.parent.as_str()],
         )
         .optional()
         .doing(|| format!("read launch intent of {}", s.parent))?
@@ -234,16 +238,16 @@ fn start(
 			?, ?, priority, ?, host, 'server', ?
 		FROM sessions WHERE id = ?",
         params![
-            s.id,
+            s.id.as_str(),
             conversation,
             launch_intent,
             created_at,
-            s.parent,
-            s.parent
+            s.parent.as_str(),
+            s.parent.as_str()
         ],
     )
     .doing(|| format!("insert started session {}", s.id))?;
-    record_started_title(tx, &s.id, &s.harness_title)?;
+    record_started_title(tx, s.id.as_str(), &s.harness_title)?;
     let outcome = StartOutcome {
         session: s.id.clone(),
         created: true,
@@ -329,12 +333,12 @@ impl Store {
         let read = move |files: &Files| {
             let query = "SELECT started_by FROM sessions WHERE id = ?";
             let (first, _) = files.of_session(&id);
-            if let Some(parent) = first.value::<String>(query, [&id]).optional()? {
+            if let Some(parent) = first.scalar_value::<SessionID>(query, [&id]).optional()? {
                 return Ok(parent);
             }
             Ok(files
                 .home()
-                .value::<String>(query, [&id])
+                .scalar_value::<SessionID>(query, [&id])
                 .optional()?
                 .unwrap_or_default())
         };
@@ -346,7 +350,7 @@ impl Store {
             return HashMap::new();
         }
         if let [only] = ids {
-            let parent = self.session_started_by(only).await;
+            let parent = self.session_started_by(only.as_str()).await;
             let mut out = HashMap::new();
             if !parent.is_empty() {
                 out.insert(only.clone(), parent);
@@ -360,13 +364,13 @@ impl Store {
             let query = "SELECT id, started_by FROM sessions WHERE started_by <> '' AND id IN (SELECT value FROM json_each(?))";
             let mut out = HashMap::new();
             for (id, parent) in files.home().all(query, [&encoded], |row| {
-                Ok((row.get::<SessionID>(0)?, row.get::<SessionID>(1)?))
+                Ok((row.scalar::<SessionID>(0)?, row.scalar::<SessionID>(1)?))
             })? {
                 out.insert(id, parent);
             }
             if let Some(mirror) = files.mirror() {
                 for (id, parent) in mirror.all(query, [&encoded], |row| {
-                    Ok((row.get::<SessionID>(0)?, row.get::<SessionID>(1)?))
+                    Ok((row.scalar::<SessionID>(0)?, row.scalar::<SessionID>(1)?))
                 })? {
                     out.insert(id, parent);
                 }

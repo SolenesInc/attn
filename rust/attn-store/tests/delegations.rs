@@ -18,8 +18,8 @@ async fn claim(store: &Store) {
         .claim_delegation_operation_with_handover_snapshot(
             "request",
             "operation",
-            &"session".to_string(),
-            &"chief".to_string(),
+            &attn_protocol::SessionID::new("session"),
+            &attn_protocol::SessionID::new("chief"),
             "",
             "{}",
             "",

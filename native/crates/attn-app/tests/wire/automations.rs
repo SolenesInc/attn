@@ -208,7 +208,7 @@ fn a_failed_run_that_names_a_folder_opens_the_harness_there_to_trust_it() {
 #[test]
 fn a_run_opens_its_live_session_reopens_a_closed_one_and_names_a_superseded_one() {
     let ran = |id: &str, session: &str| AutomationRunSummary {
-        session_id: Some(session.into()),
+        session_id: Some(attn_protocol::SessionID::new(session)),
         ..run(id)
     };
     let superseded = AutomationRunSummary {
@@ -274,7 +274,7 @@ fn a_run_opens_its_live_session_reopens_a_closed_one_and_names_a_superseded_one(
         SessionReopenResultMessage {
             success: true,
             result: Some(SessionReopenResult {
-                session_id: "gone".into(),
+                session_id: attn_protocol::SessionID::new("gone"),
                 action: attn_protocol::SessionReopenAction::Reopen,
                 ..SessionReopenResult::default()
             }),

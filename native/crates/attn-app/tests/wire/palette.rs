@@ -40,7 +40,7 @@ fn agent_pane(session: &str) -> DesktopPane {
     DesktopPane {
         desktop_id: "d1".into(),
         pane_id: format!("p-{session}"),
-        session_id: session.into(),
+        session_id: attn_protocol::SessionID::new(session),
         runtime_id: attn_protocol::TerminalID::new(format!("rt-{session}")),
         kind: attn_protocol::LayoutPaneKind::Agent,
         title: session.into(),
@@ -49,7 +49,7 @@ fn agent_pane(session: &str) -> DesktopPane {
 
 fn session(id: &str) -> Session {
     Session {
-        id: id.into(),
+        id: attn_protocol::SessionID::new(id),
         label: id.into(),
         agent: "claude".into(),
         state: attn_protocol::SessionState::Idle,
@@ -737,7 +737,7 @@ fn a_query_filters_every_kind_of_row_and_drops_the_queue_tag() {
 }
 
 fn on_one_desktop(sessions: Vec<Session>) -> World {
-    let panes = sessions.iter().map(|s| agent_pane(&s.id)).collect();
+    let panes = sessions.iter().map(|s| agent_pane(s.id.as_str())).collect();
     World::start(daemon(
         initial(vec![desktop("d1", "work", 1, panes)], sessions),
         vec![],
@@ -975,7 +975,7 @@ fn capping(settings: &[(&str, &str)]) -> attn_testkit::Daemon {
         let cap = r["cap"].as_i64().unwrap();
         let fits = cap == 0 || cap >= 10_000;
         message(attn_protocol::SessionContextWindowCapResultMessage {
-            session_id: r["session_id"].as_str().unwrap().into(),
+            session_id: attn_protocol::SessionID::new(r["session_id"].as_str().unwrap()),
             cap,
             success: fits,
             error: (!fits)
@@ -1044,7 +1044,7 @@ fn rename_from_the_palette_prefills_the_name_and_shows_the_daemons_refusal_until
         let label = r["label"].as_str().unwrap();
         message(attn_protocol::RenameResultMessage {
             cmd: "rename_session".into(),
-            id: r["session_id"].as_str().unwrap().into(),
+            id: attn_protocol::SessionID::new(r["session_id"].as_str().unwrap()),
             success: label.chars().count() <= 48,
             error: (label.chars().count() > 48).then(|| refusal.to_owned()),
             ..attn_protocol::RenameResultMessage::new()

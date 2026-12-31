@@ -42,10 +42,13 @@ impl Daemon {
             self.mark_finished(entry).await;
             return;
         }
-        let tools = self.session_carries_agent_tools(session).await.to_string();
+        let tools = self
+            .session_carries_agent_tools(session.as_str())
+            .await
+            .to_string();
         let values = [("reason", &*entry.reason), ("agent_tools", &*tools)];
         let text = prompts::render_text("attention", "finished-check", &values);
-        let to = who::Address::session(session);
+        let to = who::Address::session(session.as_str());
         let sent = self.send_supervisor_notice(
             SupervisorNoticeKind::FinishedCheck,
             entry,
@@ -56,7 +59,7 @@ impl Daemon {
         if !sent.await {
             return;
         }
-        let view = self.runtime_view(session).await;
+        let view = self.runtime_view(session.as_str()).await;
         let (noticed_at, silent) = (self.clock.wall(), view.record.core.last_model_request_at);
         self.append_attention_log(&LogEntry {
             kind: Some(LogKind::Notice),
@@ -81,7 +84,11 @@ impl Daemon {
             silent,
             ..FinishedAgent::default()
         };
-        self.arm_finished(session, &mut agent, noticed_at + NOTICE_ANSWER_WINDOW);
+        self.arm_finished(
+            session.as_str(),
+            &mut agent,
+            noticed_at + NOTICE_ANSWER_WINDOW,
+        );
         kept.finished.insert(session.clone(), agent);
     }
 
@@ -128,13 +135,13 @@ impl Daemon {
         if self
             .store
             .across_profiles("attention supervisor checks whether the finished session is open")
-            .session(session)
+            .session(session.as_str())
             .await
             .is_none()
         {
             return;
         }
-        let view = self.runtime_view(session).await;
+        let view = self.runtime_view(session.as_str()).await;
         if !rests(&view.record.core.state) {
             return;
         }
@@ -159,10 +166,10 @@ impl Daemon {
             label: entry.label,
             reason: entry.reason.clone(),
             silent_since: silent,
-            ..self.ended(LogKind::Marked, session)
+            ..self.ended(LogKind::Marked, session.as_str())
         })
         .await;
-        self.broadcast_session_state_changed(session).await;
+        self.broadcast_session_state_changed(session.as_str()).await;
     }
 
     pub(super) async fn unmark_after_model_request(self: &Arc<Self>, session: &str, view: &View) {
@@ -270,7 +277,7 @@ impl Daemon {
             ));
             return true;
         }
-        if let Err(err) = self.close_by_supervisor(session, &reason).await {
+        if let Err(err) = self.close_by_supervisor(session.as_str(), &reason).await {
             if self.outpost_unreachable(&err) {
                 self.logf(&format!(
                     "attention: session={session} close deferred: {err}"
@@ -282,13 +289,22 @@ impl Daemon {
             return true;
         }
         match worker {
-            true => self.kick_inbox(&who::Address::session(session)),
-            false => self.notify_supervisor_close(session, &reason).await,
+            true => self.kick_inbox(&who::Address::session(session.as_str())),
+            false => {
+                self.notify_supervisor_close(session.as_str(), &reason)
+                    .await
+            }
         }
         self.append_attention_log(entry).await;
         self.log_verdict(entry, verdict);
-        self.record_follow_up(session, entry.at, entry.checkpoint, verdict, CLOSED)
-            .await;
+        self.record_follow_up(
+            session.as_str(),
+            entry.at,
+            entry.checkpoint,
+            verdict,
+            CLOSED,
+        )
+        .await;
         true
     }
 

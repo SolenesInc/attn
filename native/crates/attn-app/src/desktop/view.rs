@@ -120,7 +120,12 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
         .map(|d| {
             d.panes
                 .iter()
-                .filter_map(|p| facts.sessions.iter().find(|s| s.id == p.session_id))
+                .filter_map(|p| {
+                    facts
+                        .sessions
+                        .iter()
+                        .find(|s| s.id.as_str() == p.session_id)
+                })
                 .map(|s| crate::sidebar::AgentRow::of(s, facts, false))
                 .collect()
         })
@@ -428,7 +433,10 @@ fn sublines(
         .panes
         .iter()
         .filter_map(|p| {
-            let s = facts.sessions.iter().find(|s| s.id == p.session_id)?;
+            let s = facts
+                .sessions
+                .iter()
+                .find(|s| s.id.as_str() == p.session_id)?;
             let mut sub = Subline {
                 seed: super::seed_chip::of(
                     s,
@@ -454,7 +462,9 @@ fn sublines(
             let tile_w = desk
                 .rects
                 .get(&format!("tile.{}", p.pane_id))
-                .map(|[_, _, w, _]| *w - crate::chat::tree_button_width(facts, &desk.chats, &s.id));
+                .map(|[_, _, w, _]| {
+                    *w - crate::chat::tree_button_width(facts, &desk.chats, s.id.as_str())
+                });
             let settle = settles
                 .iter()
                 .find(|(l, _)| *l == p.pane_id)
@@ -512,7 +522,7 @@ fn sublines(
                     sub.provenance
                         .as_ref()
                         .map(|l| (Piece::Provenance, super::provenance::widths(l))),
-                    Some((Piece::Id, id_width(&s.id))),
+                    Some((Piece::Id, id_width(s.id.as_str()))),
                 ]
                 .into_iter()
                 .flatten()
@@ -571,7 +581,10 @@ fn settles(desktop: &Desktop, facts: &attn_client::Facts) -> Vec<(String, Settle
         .panes
         .iter()
         .filter_map(|p| {
-            let session = facts.sessions.iter().find(|s| s.id == p.session_id)?;
+            let session = facts
+                .sessions
+                .iter()
+                .find(|s| s.id.as_str() == p.session_id)?;
             Some((p.pane_id.clone(), Settle::of(session, facts)?))
         })
         .collect()
@@ -843,7 +856,7 @@ fn screen(
     }
 }
 
-fn stale_builds(sessions: &[Session], desk: &super::Desk) -> Vec<String> {
+fn stale_builds(sessions: &[Session], desk: &super::Desk) -> Vec<attn_protocol::SessionID> {
     sessions
         .iter()
         .filter(|s| s.terminal_build_stale == Some(true))
@@ -890,7 +903,7 @@ struct TileCx<'a> {
     settles: &'a [(String, Settle)],
     keys: &'a HeaderKeys,
     focused: Option<&'a str>,
-    drains: &'a std::collections::HashMap<String, attn_ui::blocks::Countdown>,
+    drains: &'a std::collections::HashMap<attn_protocol::SessionID, attn_ui::blocks::Countdown>,
     dividers: bool,
     dragging: Option<&'a str>,
     rings: &'a [super::arrival::Ring],
@@ -910,12 +923,12 @@ struct TileCx<'a> {
     acting: &'a str,
     facts: &'a attn_client::Facts,
     marks: (&'a crate::markdown::Drafts, &'a crate::markdown::Readings),
-    stale: &'a [String],
+    stale: &'a [attn_protocol::SessionID],
     launch_tiles: &'a crate::launch_tile::LaunchTiles,
     chats: &'a crate::chat::Tiles,
     chips: &'a [crate::chat::Chip],
-    forks: &'a [(String, String)],
-    shared: &'a [(String, String)],
+    forks: &'a [(attn_protocol::SessionID, String)],
+    shared: &'a [(attn_protocol::SessionID, String)],
     now_ms: i64,
     t: &'a Tokens,
     scale: f32,
@@ -1095,7 +1108,7 @@ pub(crate) fn leaf_title(
         }
         LeafKind::Pane => {
             let pane = pane_of(desktop, &leaf.id);
-            pane.and_then(|p| sessions.iter().find(|s| s.id == p.session_id))
+            pane.and_then(|p| sessions.iter().find(|s| s.id.as_str() == p.session_id))
                 .map(|s| crate::sidebar::display_name(s, harnesses))
                 .or_else(|| pane.map(|p| p.title.clone()).filter(|t| !t.is_empty()))
                 .unwrap_or_else(|| "Terminal".into())
@@ -1158,7 +1171,10 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
     let is_away = is_away(leaf, cx);
     let body = (!folded).then(|| match (&leaf.kind, pane_of(desktop, &leaf.id)) {
         (LeafKind::Pane, Some(pane))
-            if let Some(session) = cx.sessions.iter().find(|s| s.id == pane.session_id)
+            if let Some(session) = cx
+                .sessions
+                .iter()
+                .find(|s| s.id.as_str() == pane.session_id)
                 && let Some(launch) = session.launch.as_ref() =>
         {
             crate::launch_tile::tile(session, launch, &title, cx.facts, cx.launch_tiles, t)
@@ -1169,7 +1185,10 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                 .flatten();
             let pointing_link = cx.terminals.pointing_link() == Some(runtime)
                 || cx.terminals.pointing_mark(runtime);
-            let session = cx.sessions.iter().find(|s| s.id == pane.session_id);
+            let session = cx
+                .sessions
+                .iter()
+                .find(|s| s.id.as_str() == pane.session_id);
             let slot = terminal_slot(
                 cx.terminals.slot(runtime, cx.scale),
                 (runtime, &pane.session_id),
@@ -1199,16 +1218,17 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
             let shared = cx
                 .shared
                 .iter()
-                .find(|(s, _)| *s == pane.session_id)
+                .find(|(s, _)| s.as_str() == pane.session_id)
                 .map(|(s, lead)| super::shared_conversation::notice(s, lead, t));
             let stale = cx
                 .stale
-                .contains(&pane.session_id)
-                .then(|| super::stale_build::notice(&pane.session_id, t));
+                .iter()
+                .find(|s| s.as_str() == pane.session_id)
+                .map(|s| super::stale_build::notice(s, t));
             let fork = cx
                 .forks
                 .iter()
-                .find(|(s, _)| *s == pane.session_id)
+                .find(|(s, _)| s.as_str() == pane.session_id)
                 .map(|(s, named)| super::fork_offer::notice(s, named, t));
             let bringing = super::file_drop::notice(drops, runtime, t);
             let notices = (bringing.into_iter())
@@ -1591,7 +1611,10 @@ fn slides(kind: &LeafKind) -> bool {
 }
 
 fn unreachable_host(cx: &TileCx, pane: &Pane) -> Option<String> {
-    let session = cx.sessions.iter().find(|s| s.id == pane.session_id)?;
+    let session = cx
+        .sessions
+        .iter()
+        .find(|s| s.id.as_str() == pane.session_id)?;
     crate::outpost::offline(session, cx.facts)
         .then(|| super::host::outpost_of(session, cx.outposts))
         .flatten()
@@ -1601,7 +1624,7 @@ fn unreachable_host(cx: &TileCx, pane: &Pane) -> Option<String> {
 fn is_away(leaf: &Leaf, cx: &TileCx) -> bool {
     let notice = match (&leaf.kind, pane_of(cx.desktop, &leaf.id)) {
         (LeafKind::Pane, Some(pane)) if pane.terminal().is_some() => (cx.sessions.iter())
-            .find(|s| s.id == pane.session_id && s.launch.is_none())
+            .find(|s| s.id.as_str() == pane.session_id && s.launch.is_none())
             .and_then(|s| crate::outpost::tile_notice(s, cx.facts)),
         (LeafKind::Tile { kind, params, .. }, _) if kind == crate::module::KIND => {
             crate::module::link_notice(cx.facts, params.as_deref().unwrap_or(""))
@@ -1612,7 +1635,11 @@ fn is_away(leaf: &Leaf, cx: &TileCx) -> bool {
 }
 
 fn reach_strip(cx: &TileCx, pane: &Pane) -> (Option<crate::outpost::LinkNotice>, Option<String>) {
-    let Some(session) = cx.sessions.iter().find(|s| s.id == pane.session_id) else {
+    let Some(session) = cx
+        .sessions
+        .iter()
+        .find(|s| s.id.as_str() == pane.session_id)
+    else {
         return (None, None);
     };
     let notice = crate::outpost::tile_notice(session, cx.facts);
@@ -1633,7 +1660,10 @@ fn reaches(
         .into_iter()
         .flat_map(|d| &d.panes)
         .filter_map(|p| {
-            let s = facts.sessions.iter().find(|s| s.id == p.session_id)?;
+            let s = facts
+                .sessions
+                .iter()
+                .find(|s| s.id.as_str() == p.session_id)?;
             let notice = crate::outpost::tile_notice(s, facts);
             if notice.is_none() {
                 s.host.as_ref()?;
@@ -1691,7 +1721,7 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
         .find(|(l, _)| *l == leaf.id)
         .map(|(_, s)| s);
     let pane = pane_of(cx.desktop, &leaf.id);
-    let session = pane.and_then(|p| cx.sessions.iter().find(|s| s.id == p.session_id));
+    let session = pane.and_then(|p| cx.sessions.iter().find(|s| s.id.as_str() == p.session_id));
     if let Some(session) = session
         && let Some(bot) = crate::sidebar::bots::bot_for_session(cx.facts, session)
     {
@@ -1839,7 +1869,12 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
     };
     let header = match (settle, pane) {
         (Some(settle), Some(pane)) => {
-            match settling_track(&leaf.id, settle, cx.drains.get(&pane.session_id), cx.t) {
+            match settling_track(
+                &leaf.id,
+                settle,
+                cx.drains.get(pane.session_id.as_str()),
+                cx.t,
+            ) {
                 Some(track) => header.track(track),
                 None => header,
             }
@@ -1994,7 +2029,7 @@ fn bot_header(
     };
     let question = (cx.sublines.iter())
         .find(|(pane, _)| *pane == leaf.id)
-        .and_then(|(_, sub)| sub.ask_chip(&leaf.id, &session.id, t));
+        .and_then(|(_, sub)| sub.ask_chip(&leaf.id, session.id.as_str(), t));
     let header = TileHeader::tile(&key)
         .leading(cx.chrome_leading)
         .picture(picture)
@@ -2003,7 +2038,7 @@ fn bot_header(
         .push(details)
         .end(crate::chat::tree_button(
             cx.state,
-            (&leaf.id, &session.id),
+            (&leaf.id, session.id.as_str()),
             t,
         ));
     look.header(header.build(), t)
@@ -2012,8 +2047,11 @@ fn bot_header(
 fn folded_header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) -> El {
     let t = cx.t;
     let key = format!("tile.{}", leaf.id);
-    let session = pane_of(cx.desktop, &leaf.id)
-        .and_then(|pane| cx.sessions.iter().find(|s| s.id == pane.session_id));
+    let session = pane_of(cx.desktop, &leaf.id).and_then(|pane| {
+        cx.sessions
+            .iter()
+            .find(|s| s.id.as_str() == pane.session_id)
+    });
     let header = match session {
         Some(_) => TileHeader::agent(&key),
         None => TileHeader::tile(&key),
@@ -2037,7 +2075,7 @@ fn folded_header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &T
             };
             header.mark(mark).push(
                 attn_ui::system::words(
-                    short(&session.id).into_owned(),
+                    short(session.id.as_str()).into_owned(),
                     attn_ui::system::Type::Mono,
                     t.text_tertiary,
                 )
@@ -2425,7 +2463,7 @@ fn settling_chip(
         .disabled(frozen)
         .build(t, move |state: &mut State| {
             let _ = state.daemon.send(&attn_protocol::CancelCountdownMessage {
-                session_id: session.clone(),
+                session_id: attn_protocol::SessionID::new(&session),
                 ..attn_protocol::CancelCountdownMessage::new()
             });
         })

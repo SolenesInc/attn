@@ -993,7 +993,7 @@ impl Daemon {
             .sessions("")
             .await
         {
-            let host = match self.store.session_host(&session.id).await {
+            let host = match self.store.session_host(session.id.as_str()).await {
                 None => continue,
                 Some((_, true)) => String::new(),
                 Some((host, false)) => host,
@@ -1023,7 +1023,7 @@ impl Daemon {
             if !path_at_or_below(&directory, &wanted) {
                 continue;
             }
-            let closing = self.close_session_of_deleted_worktree(&session.id, by.clone());
+            let closing = self.close_session_of_deleted_worktree(session.id.as_str(), by.clone());
             if let Err(err) = closing.await {
                 let id = &session.id;
                 self.logf(&format!("close deleted worktree session {id}: {err}"));
@@ -1070,7 +1070,7 @@ impl Daemon {
             if session.profile_id != profile {
                 others = true;
             } else if session.label.is_empty() {
-                own.push(session.id);
+                own.push(session.id.into_inner());
             } else {
                 own.push(session.label);
             }

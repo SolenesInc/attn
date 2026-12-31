@@ -50,7 +50,7 @@ impl Start<'_> {
         let folder = self.w.path("shop");
         let args = json!({"brief": "# Discount field", "cwd": folder, "agent": CLAUDE, "chat": chat, "model": "default"});
         let made: DelegateResult = self.cli.run_as("lead", "delegate", args);
-        made.session_id
+        made.session_id.into_inner()
     }
 
     fn crew(&self) -> String {
@@ -60,6 +60,7 @@ impl Start<'_> {
         self.cli
             .run::<CrewStartResult>("crew start", args)
             .session_id
+            .into_inner()
     }
 
     fn chief(&self) -> String {
@@ -69,6 +70,7 @@ impl Start<'_> {
         self.cli
             .run::<CrewStartResult>("crew start", args)
             .session_id
+            .into_inner()
     }
 
     fn automation(&self) -> String {
@@ -84,15 +86,17 @@ impl Start<'_> {
         let made: AutomationDefinitionSummary = self.cli.run("automation apply", args);
         let args = json!({"id": made.id});
         let run: AutomationRunSummary = self.cli.run("automation run", args);
-        run.session_id.expect("a session of the automation")
+        run.session_id
+            .expect("a session of the automation")
+            .into_inner()
     }
 
     fn bot(&self) -> String {
         let made: Bot = self.cli.run("bot new", json!({"name": "Ledger"}));
-        (self.app).await_session(&made.session_id, |s| {
+        (self.app).await_session(made.session_id.as_str(), |s| {
             s.state == attn_protocol::SessionState::Idle
         });
-        made.session_id
+        made.session_id.into_inner()
     }
 
     fn routine(&self) -> String {
@@ -102,14 +106,17 @@ impl Start<'_> {
         let _: Value = self.cli.run("routine run", args.clone());
         self.w.await_chat_turn("Count the till.");
         let shown: Routine = self.cli.run("routine show", args);
-        shown.session.expect("a session of the routine")
+        shown
+            .session
+            .expect("a session of the routine")
+            .into_inner()
     }
 
     fn switched(&self) -> String {
         let chat = self.chat(CODEX);
         let pick = ChatModelMessage {
             request_id: "switch".into(),
-            session_id: chat.clone(),
+            session_id: attn_protocol::SessionID::new(&chat),
             harness: Some(CLAUDE.into()),
             ..ChatModelMessage::default()
         };
@@ -141,7 +148,7 @@ impl Start<'_> {
 
 fn reopen(app: &App, session: &str) {
     let ask = SessionReopenMessage {
-        session_id: session.into(),
+        session_id: attn_protocol::SessionID::new(session),
         request_id: Some("reopen".into()),
         ..SessionReopenMessage::default()
     };
@@ -201,7 +208,7 @@ fn every_way_to_start_a_session_runs_the_exact_model_that_the_session_shows() {
             let _: Value = cli.run("crew apply", json!({"member": "trellis"}));
             let args = json!({"letter": "The till is counted."});
             let filed: CrewHandoffResult = cli.run_as(&member, "handoff", args);
-            Shown::Terminal(filed.session_id.expect("a successor"))
+            Shown::Terminal(filed.session_id.expect("a successor").into_inner())
         }),
         ("the chief", &|| Shown::Terminal(start.chief())),
         ("an automation", &|| Shown::Terminal(start.automation())),
@@ -382,7 +389,7 @@ fn a_bots_routines_start_after_its_chat_moves_to_a_harness_without_efforts() {
     let _: Value = cli.run("routine run", weekly.clone());
     let shown: Routine = cli.run("routine show", weekly);
     let weekly_chat = shown.session.expect("a session of the new routine");
-    let weekly_model = await_turn_settled(&weekly_chat, "Check the notes.");
+    let weekly_model = await_turn_settled(weekly_chat.as_str(), "Check the notes.");
     assert_eq!(weekly_model.harness, OPENCODE);
     assert_eq!(weekly_model.model.as_deref(), Some(DEEPSEEK));
     assert_eq!(weekly_model.effort, None);
@@ -400,7 +407,7 @@ fn a_bots_routines_start_after_its_chat_moves_to_a_harness_without_efforts() {
     let refused = app.request(
         &ChatModelMessage {
             request_id: "bad-codex-effort".into(),
-            session_id: bot.clone(),
+            session_id: attn_protocol::SessionID::new(&bot),
             harness: Some(CODEX.into()),
             model: CODEX_LUNA.into(),
             effort: Some("ultra".into()),
@@ -417,7 +424,7 @@ fn a_bots_routines_start_after_its_chat_moves_to_a_harness_without_efforts() {
     let picked = app.request(
         &ChatModelMessage {
             request_id: "codex-xhigh".into(),
-            session_id: bot.clone(),
+            session_id: attn_protocol::SessionID::new(&bot),
             harness: Some(CODEX.into()),
             model: CODEX_LUNA.into(),
             effort: Some("xhigh".into()),
@@ -467,8 +474,8 @@ fn a_failed_start_that_is_tried_again_on_another_harness_runs_a_model_of_that_ha
     let answers = |told: &RetryLaunchResultMessage| told.request_id == "retry-1";
     let retried = app.request(&ask, "retry_launch_result", answers);
     assert!(retried.success, "{:?}", retried.error);
-    assert_eq!(w.launched(&told.id).flag("--model"), Some(DEFAULT));
-    let shown = queried_session(&cli, &told.id);
+    assert_eq!(w.launched(told.id.as_str()).flag("--model"), Some(DEFAULT));
+    let shown = queried_session(&cli, told.id.as_str());
     assert_eq!(shown.model.as_deref(), Some(DEFAULT));
 }
 
@@ -534,7 +541,8 @@ fn a_crew_member_applies_a_cleared_model_and_a_changed_terminal_default_on_reloa
     let _: Value = cli.run("crew set", json!({"member": "trellis", "model": OTHER}));
     let id = cli
         .run::<CrewStartResult>("crew start", json!({"member": "trellis"}))
-        .session_id;
+        .session_id
+        .into_inner();
     assert_eq!(w.launched(&id).flag("--model"), Some(OTHER));
     assert_eq!(queried_session(&cli, &id).model.as_deref(), Some(OTHER));
 

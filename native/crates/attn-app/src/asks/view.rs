@@ -2788,7 +2788,11 @@ pub(crate) enum ChipLevel {
 pub(crate) const CHIP_SHORT: f32 = 120.0;
 
 pub(crate) fn preview(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
-    let session = state.facts.sessions.iter().find(|s| s.id == pop.session)?;
+    let session = state
+        .facts
+        .sessions
+        .iter()
+        .find(|s| s.id.as_str() == pop.session)?;
     let asks = super::in_header(&state.facts, session);
     if asks.is_empty() {
         return None;

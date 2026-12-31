@@ -75,7 +75,7 @@ pub fn register(f: &mut Features) {
             profile: profile.await?.id,
             member: args.crew.trim().into(),
             by: d.caller_actor(&caller).await,
-            session: caller.session.clone(),
+            session: SessionID::new(caller.session.clone()),
         };
         Then::answer(&d.home_fix(&ctx, &request).await?)
     });
@@ -273,7 +273,7 @@ impl Daemon {
             body,
             from: PlantedFrom {
                 profile_id: request.profile.clone(),
-                session: request.session.clone(),
+                session: request.session.as_str().to_owned(),
                 ..PlantedFrom::default()
             },
             ..NewSeed::default()

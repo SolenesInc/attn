@@ -50,7 +50,9 @@ fn resume_reply(error: Option<&'static str>) -> impl Fn(&Request) -> Value + Sen
             request_id: r["request_id"].as_str().unwrap().into(),
             success: error.is_none(),
             error: error.map(str::to_owned),
-            session_id: error.is_none().then(|| "tender".to_owned()),
+            session_id: error
+                .is_none()
+                .then(|| attn_protocol::SessionID::new("tender")),
             ..SeedResumeResultMessage::new()
         })
     }
@@ -148,7 +150,7 @@ fn agent_pane(pane: &str, session: &str) -> DesktopPane {
         desktop_id: DESKTOP.into(),
         pane_id: pane.into(),
         runtime_id: attn_protocol::TerminalID::new(format!("r-{pane}")),
-        session_id: session.into(),
+        session_id: attn_protocol::SessionID::new(session),
         kind: attn_protocol::LayoutPaneKind::Agent,
         ..DesktopPane::default()
     }

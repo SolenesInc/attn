@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use attn_documents::notebook;
 use attn_foundation::setting;
-use attn_protocol::SetSettingMessage;
+use attn_protocol::{SessionID, SetSettingMessage};
 use attn_rt::files;
 use attn_rt::golang::filepath;
 use attn_rt::receive::PartError;
@@ -139,7 +139,7 @@ impl Daemon {
         if asked.key != setting::NOTEBOOK_ROOT.key || !self.role.active() {
             return Ok(());
         }
-        let session = asked.source_session_id.as_deref();
+        let session = asked.source_session_id.as_ref().map(SessionID::as_str);
         let target = self.settings_profile(session, asked.profile_id.as_deref());
         let profile_id = &target.await?.id;
         let live = self.store.list_profiles(false).await;

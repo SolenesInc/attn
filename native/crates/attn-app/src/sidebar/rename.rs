@@ -1,5 +1,6 @@
 use attn_protocol::{
     ChangeModuleDataMessage, DesktopRenameMessage, RenameResultMessage, RenameSessionMessage,
+    SessionID,
 };
 use attn_ui::Tokens;
 use attn_ui::blocks::{Actions, Block, Popover, Refusal};
@@ -12,7 +13,7 @@ use crate::requests::Answer;
 
 #[derive(Clone, PartialEq, Eq)]
 pub enum Named {
-    Session(String),
+    Session(SessionID),
     Desktop(String),
     Board(String),
 }
@@ -60,19 +61,19 @@ pub struct Rename {
     pub saving: bool,
 }
 
-pub(crate) fn session(state: &mut State, session: &str, under: Opener, tx: &mut Tx) {
+pub(crate) fn session(state: &mut State, session: &SessionID, under: Opener, tx: &mut Tx) {
     let Some(label) = state
         .facts
         .sessions
         .iter()
-        .find(|s| s.id == session)
+        .find(|s| &s.id == session)
         .map(|s| s.label.clone())
     else {
         return;
     };
     open(
         state,
-        Named::Session(session.to_owned()),
+        Named::Session(session.clone()),
         under,
         label,
         None,
@@ -194,7 +195,7 @@ fn submit(state: &mut State, tx: &mut Tx) {
                 ..RenameSessionMessage::new()
             };
             state.ask_as(
-                id.clone(),
+                id.as_str().to_owned(),
                 &command,
                 move |state, answer, tx| {
                     let result: Option<RenameResultMessage> = answer.parse();

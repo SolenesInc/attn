@@ -40,7 +40,7 @@ fn close_while_the_agent_starts(w: &World, app: &App, repo: &Path) -> PathBuf {
     let steps = w.pause_every("launch-step-running");
     let closing = w.pause_at("launch-close-waiting");
     let spawn = SpawnSessionMessage {
-        id: Uuid::new_v4().to_string(),
+        id: attn_protocol::SessionID::new(Uuid::new_v4().to_string()),
         agent: CLAUDE.into(),
         cwd: repo.to_str().unwrap().into(),
         profile_id: app.selected_profile(),

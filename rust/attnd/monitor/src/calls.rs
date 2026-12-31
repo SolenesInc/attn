@@ -93,11 +93,11 @@ impl Daemon {
         self: &Arc<Self>,
         session: &Session,
     ) -> (SessionState, String) {
-        let monitor = self.session_monitor(&session.id);
-        let live = monitor.map(|monitor| monitor.live_view(&session.id));
+        let monitor = self.session_monitor(session.id.as_str());
+        let live = monitor.map(|monitor| monitor.live_view(session.id.as_str()));
         let view = match live {
             Some((view, true)) => Some(view),
-            _ => self.session_runtime_view(&session.id).await,
+            _ => self.session_runtime_view(session.id.as_str()).await,
         };
         match view {
             Some(view) => (view.record.core.state, view.record.core.state_reason),
@@ -110,7 +110,7 @@ impl Daemon {
     }
 
     pub(crate) fn decorate_session_with_monitor_state(&self, session: &mut Session) {
-        match self.committed_session_view(&session.id) {
+        match self.committed_session_view(session.id.as_str()) {
             Some(view) => apply_committed_view(session, &view),
             None => {
                 session.state_reason = None;
@@ -148,7 +148,10 @@ impl Daemon {
                 self.headless_for_profile(Task::Classifier, id, &profile)
                     .await?
             }
-            false => self.headless(Task::Classifier, id, &session).await?,
+            false => {
+                self.headless(Task::Classifier, id, session.as_str())
+                    .await?
+            }
         };
         if text.trim().is_empty() {
             self.logf("classifier: empty text, returning idle");
@@ -246,7 +249,7 @@ impl Daemon {
         let session = session.cloned().unwrap_or_default();
         if !headless::enabled() {
             self.logf("headless task refused (classifier)");
-            return classify_from_marker(|line| self.logf(&line), &session.id, text);
+            return classify_from_marker(|line| self.logf(&line), session.id.as_str(), text);
         }
         let request = ClassifyRequest {
             session: session.id,
@@ -271,11 +274,11 @@ impl Daemon {
             if session.agent == SHELL || !live.contains(&session.id) {
                 continue;
             }
-            let bound = store.session_conversation(&session.id).await;
+            let bound = store.session_conversation(session.id.as_str()).await;
             if bound.native_id.is_empty() {
                 continue;
             }
-            if let Some(monitor) = self.session_monitor(&session.id) {
+            if let Some(monitor) = self.session_monitor(session.id.as_str()) {
                 let path = LocalPath::saved_here(
                     &bound.transcript_path,
                     "monitor runs on the session's machine",
@@ -287,7 +290,7 @@ impl Daemon {
 
     pub(crate) async fn arm_plugin_driver_silence_watch(&self, plugin: &str) {
         for run in self.store.agent_driver_runs(plugin).await {
-            if let Some(monitor) = self.session_monitor(&run.session_id) {
+            if let Some(monitor) = self.session_monitor(run.session_id.as_str()) {
                 monitor.arm_driver_silence(&run.run_id, plugin);
             }
         }
@@ -295,7 +298,7 @@ impl Daemon {
 
     pub(crate) async fn arm_plugin_driver_silence_watch_for_every_run(&self) {
         for run in self.store.plugin_driver_runs().await {
-            if let Some(monitor) = self.session_monitor(&run.session_id) {
+            if let Some(monitor) = self.session_monitor(run.session_id.as_str()) {
                 monitor.arm_driver_silence(&run.run_id, &run.plugin_name);
             }
         }

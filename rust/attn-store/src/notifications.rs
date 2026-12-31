@@ -1,6 +1,6 @@
 use std::time::SystemTime;
 
-use attn_protocol::{NotificationSeverity, SessionID};
+use attn_protocol::NotificationSeverity;
 use attn_rt::bus::Event;
 use attn_rt::{from_json, gojson, golang, to_json};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -74,7 +74,7 @@ from_json! {
     pub struct NotificationAction {
         pub kind: String,
         pub label: String,
-        pub target_id: SessionID,
+        pub target_id: String,
         /// An RFC 3339 time, or nothing.
         #[serde(skip_serializing_if = "String::is_empty")]
         pub due_at: String,

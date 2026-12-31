@@ -41,7 +41,7 @@ fn chief(configured: bool) -> CrewMember {
 }
 
 fn bound(mut member: CrewMember, session: &str) -> CrewMember {
-    member.binding_session = Some(session.into());
+    member.binding_session = Some(attn_protocol::SessionID::new(session));
     member
 }
 
@@ -241,7 +241,7 @@ fn start_session(world: &mut World, member: CrewMember) {
         ],
         message(CrewStartResultMessage {
             success: true,
-            session_id: Some("chief-day".into()),
+            session_id: Some(attn_protocol::SessionID::new("chief-day")),
             member: Some(member.id),
             ..CrewStartResultMessage::new()
         }),

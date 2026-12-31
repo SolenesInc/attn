@@ -48,7 +48,7 @@ pub fn register(f: &mut Features) {
             Box::pin(d.require_crew_request(
                 profile,
                 m.profile_id.as_deref(),
-                m.source_session_id.as_deref(),
+                m.source_session_id.as_ref().map(SessionID::as_str),
                 &m.member,
             ))
         }),
@@ -155,7 +155,11 @@ impl Daemon {
         let mut answer = CrewStartResultMessage::new();
         answer.request_id = m.request_id.clone().unwrap_or_default();
         let asker = CrewAsker {
-            session: m.source_session_id.clone().unwrap_or_default(),
+            session: m
+                .source_session_id
+                .clone()
+                .map(SessionID::into_inner)
+                .unwrap_or_default(),
             profile: from.profile.clone(),
         };
         let request = CrewStartRequest {
@@ -222,7 +226,7 @@ impl Daemon {
             let open = self
                 .store
                 .for_profile(&member.profile_id)
-                .session(&session)
+                .session(session.as_str())
                 .await;
             return Ok(CrewStartResult {
                 already_in_session: true,
@@ -269,7 +273,7 @@ impl Daemon {
         let directory =
             files::outside(move |fs| crew_launch_dir(fs, &data_root, &starting)).await?;
         let session = match request.session_id.is_empty() {
-            true => SessionID::from(uuid::Uuid::new_v4().to_string()),
+            true => SessionID::new(uuid::Uuid::new_v4().to_string()),
             false => request.session_id,
         };
         self.claim_crew_binding(&member.id, &session).await?;
@@ -292,7 +296,7 @@ impl Daemon {
             ..SpawnSessionMessage::new()
         };
         if let Err(err) = self.spawn_for_item(spawn, "crew", &member.id).await {
-            self.release_crew_binding_if_session(&session).await;
+            self.release_crew_binding_if_session(session.as_str()).await;
             return Err(failed(err));
         }
         self.record_member_session(&member.id, &session).await;
@@ -477,7 +481,7 @@ impl Daemon {
             }
         };
         let mut members = members.into_iter();
-        let Some(member) = members.find(|member| member.binding_session == session) else {
+        let Some(member) = members.find(|member| member.binding_session.as_str() == session) else {
             return Ok(None);
         };
         let priming = self.crew_priming(&member, agent_tools).await?;

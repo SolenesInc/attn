@@ -167,7 +167,11 @@ impl Daemon {
         msg: &SeedNoteMessage,
         by: Option<Actor>,
     ) -> Result<SeedNoteResult> {
-        let author_session = msg.source_session_id.as_deref().unwrap_or_default().trim();
+        let author_session = msg
+            .source_session_id
+            .as_ref()
+            .map_or("", SessionID::as_str)
+            .trim();
         let ring = msg.ring.unwrap_or_default();
         let roles = match ring {
             true => Some(self.lock_garden_roles().await),
@@ -185,7 +189,7 @@ impl Daemon {
             kind: msg.kind.as_deref().unwrap_or_default(),
             document: msg.document.as_ref().map(linked_document),
             attention_requested: ring,
-            cause: author_session.into(),
+            cause: SessionID::new(author_session),
         };
         let note = self.append_seed_note(&msg.seed_id, by, asked).await?;
         drop(roles);
@@ -239,7 +243,8 @@ impl Daemon {
 
     pub async fn seed_notes_read(self: &Arc<Self>, asked: &NotesAsked) -> Result<SeedNotesResult> {
         let notes = self.seed_notes(asked).await.map_err(failure("notes"))?;
-        self.consume_seed_bell(&asked.reader, &asked.seed_id).await;
+        self.consume_seed_bell(asked.reader.as_str(), &asked.seed_id)
+            .await;
         Ok(notes)
     }
 
@@ -494,7 +499,7 @@ impl Daemon {
                 None => Vec::new(),
             };
             let now = self.clock.wall();
-            let reader = SessionID::from(session);
+            let reader = SessionID::new(session);
             let read = self
                 .store
                 .read_garden_seed_inbox_items(&address, &reader, seed_id, now)

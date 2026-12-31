@@ -206,7 +206,7 @@ impl SurfaceVisibility {
             .collect()
     }
 
-    pub(crate) fn on_screen_sessions(&self, facts: &Facts) -> Vec<String> {
+    pub(crate) fn on_screen_sessions(&self, facts: &Facts) -> Vec<attn_protocol::SessionID> {
         let Some((desktop, leaves)) = self.screen(facts) else {
             return Vec::new();
         };
@@ -214,7 +214,7 @@ impl SurfaceVisibility {
             .panes
             .iter()
             .filter(|p| leaves.contains(&p.pane_id))
-            .map(|p| p.session_id.clone())
+            .map(|p| attn_protocol::SessionID::new(&p.session_id))
             .collect()
     }
 
@@ -520,7 +520,7 @@ mod tests {
                 desktop_id: "d1".into(),
                 pane_id: "t1".into(),
                 runtime_id: attn_protocol::TerminalID::new("r1"),
-                session_id: "s1".into(),
+                session_id: attn_protocol::SessionID::new("s1"),
                 title: "Agent t1".into(),
                 kind: attn_protocol::LayoutPaneKind::Agent,
             }],

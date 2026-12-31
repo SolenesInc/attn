@@ -8,7 +8,7 @@ use attn_rt::CancelCtx;
 pub async fn reload_terminals(host: &dyn Host, name: &str, terminals: &[TerminalID], reason: &str) {
     for terminal in terminals {
         if let Some(session) = host.sessions().showing(terminal.as_str()) {
-            reload_terminal(host, name, terminal.as_str(), &session, reason).await;
+            reload_terminal(host, name, terminal.as_str(), session.as_str(), reason).await;
         }
     }
 }
@@ -75,7 +75,7 @@ pub async fn recover_processes(
     for session in host.sessions().list().await {
         let session: attn_protocol::Session = session;
         let profile = session.profile_id;
-        if !known.contains(&profile) && servers.launched(&session.id).await {
+        if !known.contains(&profile) && servers.launched(session.id.as_str()).await {
             known.insert(profile.clone());
             profiles.push(profile);
         }

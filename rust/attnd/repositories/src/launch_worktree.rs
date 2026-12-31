@@ -660,8 +660,8 @@ impl Daemon {
             .sessions("")
             .await
         {
-            let place = self.store.session_host(&session.id).await;
-            if session.id != id
+            let place = self.store.session_host(session.id.as_str()).await;
+            if session.id.as_str() != id
                 && place.is_some_and(|(host, copied)| copied || self.is_here(&host))
                 && path_at_or_below(
                     &normalized(

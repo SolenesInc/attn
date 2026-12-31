@@ -107,7 +107,7 @@ pub(super) fn add(state: &mut State, session: &str, paths: &[PathBuf]) {
 /// Brings a file the composer holds to its agent's machine.
 pub(super) fn bring(state: &mut State, session: &str, (id, path): (&str, &Path), tx: &mut Tx) {
     let host = (state.facts.sessions.iter())
-        .find(|s| s.id == session)
+        .find(|s| s.id.as_str() == session)
         .and_then(|s| s.host.clone());
     let (heard_in, heard) = (session.to_owned(), id.to_owned());
     let (brought_to, brought) = (session.to_owned(), id.to_owned());

@@ -113,7 +113,7 @@ impl Daemon {
     }
 
     pub async fn bot_of_session(&self, session: &str) -> Option<Bot> {
-        let bot = self.store.bot_of_session(&session.to_string()).await;
+        let bot = self.store.bot_of_session(&SessionID::new(session)).await;
         bot.unwrap_or_else(|err| {
             self.logf(&format!("bots: read the bot of session {session}: {err}"));
             None
@@ -157,7 +157,7 @@ impl Daemon {
             ..Bot::default()
         };
         let message = SpawnSessionMessage {
-            id: made.session_id.clone(),
+            id: SessionID::new(&made.session_id),
             cwd: folder.clone(),
             profile_id: profile.into(),
             kind: Some(SessionKind::Chat),
@@ -198,7 +198,7 @@ impl Daemon {
             return Err(refuse(NOTHING_TO_SET, why).into());
         }
         let current = self.bot_named(profile, named).await?;
-        stored.by = Some(self.change_author_of(&current, &change.from).await);
+        stored.by = Some(self.change_author_of(&current, change.from.as_str()).await);
         if let Some(name) = &mut stored.name {
             *name = bot::parse_name(name).map_err(bad_name)?.into();
             self.require_bot_name_free(profile, name, &current.id)
@@ -209,7 +209,7 @@ impl Daemon {
         }
         if chooses_model {
             let chosen = ChatModelMessage {
-                session_id: current.session_id.clone(),
+                session_id: SessionID::new(&current.session_id),
                 model: change.model,
                 effort: Some(change.effort),
                 ..ChatModelMessage::new()
@@ -282,7 +282,7 @@ impl Daemon {
             ..SessionClose::default()
         };
         for worker in self.open_workers_of(&bot).await {
-            let teardown = self.begin_session_close_or_abandon(&worker, closed.clone());
+            let teardown = self.begin_session_close_or_abandon(worker.as_str(), closed.clone());
             self.finish_session_close(teardown.await?).await;
         }
         let teardown = self.begin_session_close(&bot.session_id, closed, None);
@@ -351,7 +351,7 @@ impl Daemon {
             skills_version: bot.skills_version,
             memory_version: bot.memory_version,
             folder: self.bot_folder(bot).await,
-            session_id: bot.session_id.clone(),
+            session_id: SessionID::new(&bot.session_id),
             last_line: filled(&bot.last_line),
             last_line_at: filled(&bot.last_line_at),
             unread: Some(bot.unread).filter(|unread| *unread > 0),

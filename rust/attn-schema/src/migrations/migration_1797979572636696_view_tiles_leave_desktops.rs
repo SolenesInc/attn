@@ -87,7 +87,7 @@ fn module_screen_in_place_of(view: &str) -> Option<TileLeaf> {
         tile_id: tile_id.into(),
         tile_kind: "module".into(),
         tile_params: tile_params.into(),
-        tile_session_id: String::new(),
+        tile_session_id: attn_protocol::SessionID::default(),
     })
 }
 

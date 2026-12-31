@@ -263,19 +263,19 @@ impl Runtime {
             };
         }
         let model = pinned_model(req.options.model.id(), &req.options.effort)?;
-        let (id, dir) = (root_id(&req.session), filepath::clean(&req.dir));
+        let (id, dir) = (root_id(req.session.as_str()), filepath::clean(&req.dir));
         let asked = CreateSession {
             id: id.clone(),
             location: Location {
                 directory: dir.clone(),
             },
             model,
-            metadata: BTreeMap::from([("attn", req.session.clone())]),
+            metadata: BTreeMap::from([("attn", req.session.to_string())]),
             permissions: Vec::new(),
         };
         let created = at.create_session(&ctx, &asked).await;
         let created = created.map_err(doing("create the OpenCode conversation"))?;
-        if created.metadata.attn != req.session || created.location.directory != dir {
+        if created.metadata.attn != req.session.as_str() || created.location.directory != dir {
             let refusal = format!("OpenCode conversation {id} already belongs to another launch");
             return Err(refusal.into());
         }
@@ -316,7 +316,11 @@ impl Runtime {
         if !conversation.profile.is_empty() {
             return conversation.profile.clone();
         }
-        let session = self.host.sessions().get(&conversation.session).await;
+        let session = self
+            .host
+            .sessions()
+            .get(conversation.session.as_str())
+            .await;
         session.map_or(String::new(), |session| session.profile_id)
     }
 }
@@ -442,7 +446,7 @@ impl OpenCode {
         self.admitted(&resumed).await?;
         let (profile, terminal) = (req.profile.clone(), req.terminal.clone());
         let at = r
-            .ensure(ctx, &profile, &req.executable, &req.session)
+            .ensure(ctx, &profile, &req.executable, req.session.as_str())
             .await?;
         r.write_observer().await?;
         let conversation = r.launched_conversation(ctx, &at, req).await?;
@@ -470,7 +474,7 @@ impl OpenCode {
         for session in sessions.list().await {
             if session.profile_id != conversation.profile
                 && session.agent == ID
-                && sessions.conversation(&session.id).await == conversation.id
+                && sessions.conversation(session.id.as_str()).await == conversation.id
             {
                 let id = &conversation.id;
                 let refusal = format!("OpenCode conversation {id} belongs to another profile");
@@ -511,7 +515,7 @@ impl OpenCode {
         let reopen = |view: TerminalView| async move {
             let sessions = r.host.sessions();
             let conversation = match sessions.showing(view.terminal.as_str()) {
-                Some(session) => sessions.conversation(&session).await,
+                Some(session) => sessions.conversation(session.as_str()).await,
                 None => String::new(),
             };
             let launch = r.saved_launch(view.terminal.as_str()).await;
@@ -557,7 +561,7 @@ impl Adapter for OpenCode {
 
     fn plan(&self, req: &LaunchRequest) -> Result<Planned, Error> {
         let conversation = match &req.conversation[..] {
-            "" => root_id(&req.session),
+            "" => root_id(req.session.as_str()),
             named => named.into(),
         };
         Ok(Planned {

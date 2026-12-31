@@ -81,7 +81,7 @@ pub(super) fn one_desktop(sessions: Vec<Session>) -> InitialStateMessage {
     let panes = sessions
         .iter()
         .enumerate()
-        .map(|(i, s)| pane("d1", &format!("p{i}"), &s.id))
+        .map(|(i, s)| pane("d1", &format!("p{i}"), s.id.as_str()))
         .collect();
     state(sessions, vec![slotted(desktop("d1", "a", "", panes), 1)])
 }
@@ -741,12 +741,15 @@ fn showing(sessions: &[&Session], session: &str) -> ProfileArrangementChangedMes
     let panes: Vec<_> = sessions
         .iter()
         .enumerate()
-        .map(|(i, s)| pane("d1", &format!("p{i}"), &s.id))
+        .map(|(i, s)| pane("d1", &format!("p{i}"), s.id.as_str()))
         .collect();
     let mut d1 = slotted(desktop("d1", "a", "", panes), 1);
     d1.active_pane_id = format!(
         "p{}",
-        sessions.iter().position(|s| s.id == session).unwrap()
+        sessions
+            .iter()
+            .position(|s| s.id.as_str() == session)
+            .unwrap()
     );
     ProfileArrangementChangedMessage {
         profile: Profile {
@@ -767,7 +770,7 @@ pub(super) fn tile_close_succeeded(world: &mut World, closed_session: Option<&st
         ProfileActionResultMessage {
             action: "desktop_close_tile".into(),
             success: true,
-            closed_session_id: closed_session.map(str::to_owned),
+            closed_session_id: closed_session.map(attn_protocol::SessionID::new),
             ..ProfileActionResultMessage::new()
         },
     );
@@ -1195,7 +1198,7 @@ fn session_menu_phones_notifications_sets_mutes_and_resets_bell() {
         .as_ref()
         .unwrap()
         .iter()
-        .find(|s| s.id == "t-old")
+        .find(|s| s.id.as_str() == "t-old")
         .unwrap()
         .profile_id
         .clone();
@@ -1385,7 +1388,7 @@ fn renaming_an_agent_while_a_reload_is_in_flight_delivers_each_result_to_its_own
     assert_eq!(world.daemon.sent_of("rename_session").len(), 1);
 
     world.daemon.emit(attn_protocol::RenameResultMessage {
-        id: "b".into(),
+        id: attn_protocol::SessionID::new("b"),
         success: true,
         ..attn_protocol::RenameResultMessage::new()
     });
@@ -1823,7 +1826,7 @@ fn a_hidden_agent_chosen_from_the_queue_takes_the_keyboard_once_its_tile_lands()
         .enumerate()
         .map(|(i, s)| DesktopPane {
             runtime_id: attn_protocol::TerminalID::new(format!("rt-{}", s.id)),
-            ..pane("d1", &format!("p{i}"), &s.id)
+            ..pane("d1", &format!("p{i}"), s.id.as_str())
         })
         .collect();
     let mut d1 = slotted(desktop("d1", "a", "", panes), 1);
@@ -1873,7 +1876,7 @@ fn an_agent_joins_its_root_runs_queue_and_the_automations_queue_s_desktops_stay_
     };
     let delegate = Session {
         automations_queue: Some(true),
-        dispatcher_session_id: Some("auto-root".into()),
+        dispatcher_session_id: Some(attn_protocol::SessionID::new("auto-root")),
         ..turn("auto-delegate", 10)
     };
     let joining_run = Session {
@@ -1887,7 +1890,7 @@ fn an_agent_joins_its_root_runs_queue_and_the_automations_queue_s_desktops_stay_
         ..turn("joining-run", 20)
     };
     let joining_delegate = Session {
-        dispatcher_session_id: Some("joining-run".into()),
+        dispatcher_session_id: Some(attn_protocol::SessionID::new("joining-run")),
         ..turn("joining-delegate", 15)
     };
     let mut ephemeral = desktop("d-eph", "d", "Launch", vec![]);

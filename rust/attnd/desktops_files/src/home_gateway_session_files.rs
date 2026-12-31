@@ -11,7 +11,7 @@ use attn_git::checkout::LocalPath;
 use attn_links::homegateway::*;
 use attn_protocol::{
     FindMissingFilesMessage, MissingFiles, MonitorLastAssistantMessage, MonitorLastAssistantResult,
-    TerminalReadTextMessage, TerminalText,
+    SessionID, TerminalReadTextMessage, TerminalText,
 };
 use attn_rt::receive::PartError;
 use attn_rt::{CancelCtx, files};
@@ -166,7 +166,7 @@ impl Daemon {
         let terminal = self.primary_terminal(session).await;
         if terminal.is_empty() {
             let last = MonitorLastAssistantMessage {
-                session_id: session.into(),
+                session_id: SessionID::new(session),
                 ..MonitorLastAssistantMessage::new()
             };
             let last: Result<MonitorLastAssistantResult, PartError> = self.call(ctx, last).await;

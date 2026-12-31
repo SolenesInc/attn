@@ -22,7 +22,7 @@ impl Daemon {
         let Some(session) = self
             .store
             .across_profiles("look up member's interrupted session by id")
-            .session(&latest)
+            .session(latest.as_str())
             .await
         else {
             return false;
@@ -35,7 +35,7 @@ impl Daemon {
         if !self.knows_harness(&session.agent) {
             return false;
         }
-        if let Err(err) = self.revive_session(&latest, 80, 24).await {
+        if let Err(err) = self.revive_session(latest.as_str(), 80, 24).await {
             self.logf(&format!(
                 "crew: reviving {key}'s interrupted session {latest} failed: {err}"
             ));

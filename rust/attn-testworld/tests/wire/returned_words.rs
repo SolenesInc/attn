@@ -170,7 +170,7 @@ fn what_attn_wrote_to_an_agent_stays_out_of_the_draft() {
     let chat = w.codex_chat(&app);
     break_codex(&w, &app);
     app.send(&WaitSessionMessage {
-        session_id: chat.clone(),
+        session_id: attn_protocol::SessionID::new(&chat),
         until: "2099-01-01T00:00:00Z".into(),
         ..WaitSessionMessage::new()
     });
@@ -187,7 +187,7 @@ fn come_back_once_past_a_crash_at(point: &str) {
     break_codex(&w, &app);
     app.send(&ChatSendMessage {
         request_id: "words".into(),
-        session_id: chat.clone(),
+        session_id: attn_protocol::SessionID::new(&chat),
         text: "read the plan".into(),
         ..ChatSendMessage::new()
     });

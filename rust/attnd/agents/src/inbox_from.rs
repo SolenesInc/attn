@@ -1,7 +1,7 @@
 //! What a ring is about, for the chat that shows it.
 
 use attn_garden::inbox::{Item, Message, NOTICE, SEED_UPDATE};
-use attn_protocol::{ChatFrom, ChatFromKind};
+use attn_protocol::{ChatFrom, ChatFromKind, SessionID};
 use attn_store::InboxDelivery;
 
 use crate::prelude::*;
@@ -53,12 +53,12 @@ impl Daemon {
             },
             None => sender
                 .and_then(|sender| sender.as_session())
-                .map(Into::into),
+                .map(SessionID::new),
         };
         ChatFrom {
             kind: ChatFromKind::Session,
             name,
-            id: session.clone(),
+            id: session.as_ref().map(|session| session.as_str().into()),
             session,
         }
     }

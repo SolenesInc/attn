@@ -61,7 +61,7 @@ async fn the_session_of_a_bot_chat_is_handed_back_as_it_was_saved() {
         ..Bot::default()
     };
     let chat = Session {
-        id: "s-1".into(),
+        id: attn_protocol::SessionID::new("s-1"),
         agent: " Claude ".into(),
         directory: "/bots/scout".into(),
         ..Session::default()
@@ -83,8 +83,8 @@ async fn a_closed_conversation_is_reopened_only_when_its_session_may_be() {
     ]);
     let start = |can_reopen: fn(&str) -> bool| {
         let started = StartedConversation {
-            id: "new".into(),
-            parent: "parent".into(),
+            id: attn_protocol::SessionID::new("new"),
+            parent: attn_protocol::SessionID::new("parent"),
             conversation: "c".into(),
             reopen: true,
             can_reopen: Some(Box::new(can_reopen)),
@@ -94,7 +94,7 @@ async fn a_closed_conversation_is_reopened_only_when_its_session_may_be() {
     };
     assert_eq!(start(|_| false).await.unwrap(), StartOutcome::default());
     let reopened = StartOutcome {
-        session: "old".into(),
+        session: attn_protocol::SessionID::new("old"),
         created: false,
         reopened: true,
     };

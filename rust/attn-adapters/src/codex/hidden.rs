@@ -206,7 +206,8 @@ impl SharedConversation {
         let (ctx, _limit) = CancelCtx::background().with_timeout(SERVER_START_LIMIT);
         let took = async {
             let server = shared.connected(&ctx, &facts.profile).await?;
-            let took = shared.start_turn(&ctx, &server, &facts.session, conversation, &input);
+            let took =
+                shared.start_turn(&ctx, &server, facts.session.as_str(), conversation, &input);
             Ok::<_, Error>((took.await?, server))
         };
         let (took_as, server) = match took.await {
@@ -223,7 +224,7 @@ impl SharedConversation {
             server.link.state.events.run(&*shared.host, async move {
                 let sessions = host.sessions();
                 sessions
-                    .ensure_transcript_watcher(&facts.session, &facts.path)
+                    .ensure_transcript_watcher(facts.session.as_str(), &facts.path)
                     .await;
             });
         }
@@ -279,8 +280,8 @@ impl CodexShared {
     /// The session that holds the conversation, or empty.
     pub async fn holder(&self, profile: &str, conversation: &str) -> SessionID {
         let session = self.host.sessions().holder(profile, conversation).await;
-        if session.is_empty() || !self.launched_shared(&session).await {
-            return SessionID::new();
+        if session.is_empty() || !self.launched_shared(session.as_str()).await {
+            return SessionID::default();
         }
         session
     }
@@ -433,7 +434,7 @@ impl CodexShared {
         let (sessions, events) = (self.host.sessions(), self.host.events());
         let now = self.host.clock().wall();
         sessions.trace_server_status(session, turn, now);
-        let reporter = Reporter::Session(session.into());
+        let reporter = Reporter::Session(SessionID::new(session));
         if turn == Turn::Ended {
             let evidence = sessions.evidence(session).unwrap_or_default();
             let open = evidence.turn_open || evidence.tool_open;
@@ -487,7 +488,9 @@ impl CodexShared {
                     result: CompactionResult::Compacted,
                     ..Compaction::default()
                 };
-                host.events().compaction(&ended.session, compacted).await;
+                host.events()
+                    .compaction(ended.session.as_str(), compacted)
+                    .await;
             });
         }
         let Some(turn) = status.turn() else {
@@ -497,14 +500,18 @@ impl CodexShared {
         link.state.events.run(&*self.host, async move {
             let holder = shared.holder(&profile, &thread).await;
             if !own_interrupt_ended {
-                shared.observe(&holder, turn).await;
+                shared.observe(holder.as_str(), turn).await;
             }
             if turn == Turn::Ended {
                 let ready = Compaction {
                     result: CompactionResult::Ready,
                     ..Compaction::default()
                 };
-                shared.host.events().compaction(&holder, ready).await;
+                shared
+                    .host
+                    .events()
+                    .compaction(holder.as_str(), ready)
+                    .await;
             }
         });
     }
@@ -514,8 +521,8 @@ impl CodexShared {
         let mut hidden = Vec::new();
         for session in sessions.list().await {
             if session.profile_id == profile
-                && self.launched_shared(&session.id).await
-                && sessions.hidden(&session.id).await
+                && self.launched_shared(session.id.as_str()).await
+                && sessions.hidden(session.id.as_str()).await
             {
                 hidden.push(session.id);
             }
@@ -525,11 +532,11 @@ impl CodexShared {
 
     pub(super) async fn read_hidden(self: &Arc<Self>, link: &Link, client: &Client) {
         for session in self.hidden_sessions(&link.profile).await {
-            let conversation = self.conversation(&session).await;
+            let conversation = self.conversation(session.as_str()).await;
             match read_thread(self.host.life().ctx(), client, &conversation).await {
                 Ok(thread) => {
                     if let Some(turn) = thread.status.turn() {
-                        self.observe(&session, turn).await;
+                        self.observe(session.as_str(), turn).await;
                     }
                 }
                 Err(err) => self.logf(&format!(
@@ -548,7 +555,7 @@ impl CodexShared {
         let link = self.server(profile);
         link.state.events.run(&*self.host, async move {
             for session in hidden {
-                shared.observe(&session, Turn::Ended).await;
+                shared.observe(session.as_str(), Turn::Ended).await;
             }
         });
     }
@@ -615,8 +622,8 @@ impl CodexShared {
         link.state.events.run(&*self.host, async move {
             let session = shared.holder(&profile, &thread).await;
             let name = name.trim();
-            if shared.host.sessions().get(&session).await.is_some() && !name.is_empty() {
-                shared.host.events().named(&session, name).await;
+            if shared.host.sessions().get(session.as_str()).await.is_some() && !name.is_empty() {
+                shared.host.events().named(session.as_str(), name).await;
             }
         });
     }
@@ -658,7 +665,7 @@ impl CodexShared {
         for session in self.host.sessions().list().await {
             if session.profile_id == profile
                 && session.agent == CODEX_ID
-                && self.launched_shared(&session.id).await
+                && self.launched_shared(session.id.as_str()).await
             {
                 return true;
             }

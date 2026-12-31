@@ -585,7 +585,7 @@ impl Replayer {
         let initial_saved = saved.clone();
         let session_for_start = session.clone();
         Start {
-            session,
+            session: SessionID::new(session),
             terminal: TerminalID::new(text(&value["Terminal"])),
             conversation: text(&value["Conversation"]),
             linked: yes(&value["Linked"]),
@@ -1136,7 +1136,7 @@ impl Host for ReplayedHost {
             let outcome = ConversationOutcome {
                 conversation: text(&answer[0]["Conversation"]),
                 kind: kinds.into_iter().find(|known| known.as_str() == kind),
-                session: text(&answer[0]["Session"]),
+                session: SessionID::new(text(&answer[0]["Session"])),
                 reason: text(&answer[0]["Reason"]),
             };
             let said = json!({"conversation": outcome.conversation, "outcome": kind});
@@ -1170,7 +1170,7 @@ impl Host for ReplayedHost {
         request: ClassifyRequest,
     ) -> BoxFuture<'a, Result<String, Error>> {
         Box::pin(async move {
-            let answer = self.answer("Classify", &request.session);
+            let answer = self.answer("Classify", request.session.as_str());
             let answer = answer.ok_or("no verdict was recorded")?;
             failure(&answer[1]).map(|()| text(&answer[0]))
         })

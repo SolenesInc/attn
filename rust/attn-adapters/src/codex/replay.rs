@@ -251,7 +251,7 @@ fn number(turn: Turn) -> u8 {
 
 fn by(from: &Reporter) -> &str {
     match from {
-        Reporter::Session(id) => id,
+        Reporter::Session(id) => id.as_str(),
         Reporter::Terminal(id) => id.as_str(),
     }
 }
@@ -305,7 +305,7 @@ impl Plugin {
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct Known {
-    id: String,
+    id: SessionID,
     profile: String,
     terminal: String,
     conversation: String,
@@ -366,7 +366,7 @@ impl SharedHost {
     }
 
     fn session(&self, id: &str) -> Option<Known> {
-        self.known(|known| known.id == id)
+        self.known(|known| known.id.as_str() == id)
     }
 
     fn tools(&self, subject: &str) -> Option<AgentTools> {
@@ -1334,14 +1334,14 @@ impl Player {
             _ => Reason::Start,
         };
         let req = LaunchRequest {
-            session: own("session"),
+            session: SessionID::new(own("session")),
             terminal: TerminalID::new(own("terminal")),
             profile: own("profile"),
             dir: own("dir"),
             conversation: own("conversation"),
             trusted_folder: step["trusted"] == true,
             executable: own("executable"),
-            ..LaunchRequest::new(reason, "")
+            ..LaunchRequest::new(reason, SessionID::default())
         };
         match self.adapter.launch(&CancelCtx::background(), req).await {
             Ok(command) => {
@@ -1354,7 +1354,7 @@ impl Player {
     fn conversation(&self, step: &Value) -> (Box<dyn Conversation>, Input) {
         let own = |key| text(step, key).to_string();
         let conversation = self.adapter.conversation(&SessionFacts {
-            session: own("session"),
+            session: SessionID::new(own("session")),
             harness: CODEX_ID.into(),
             kind: Kind::Terminal,
             profile: own("profile"),
@@ -1455,7 +1455,7 @@ impl Player {
             }
             "end" => {
                 let ending = Ending {
-                    session: session.into(),
+                    session: SessionID::new(session),
                     profile: profile.into(),
                     released: text(step, "released").into(),
                     keeps_log: false,

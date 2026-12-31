@@ -82,7 +82,7 @@ impl Daemon {
             return Err(refuse(CODE_LETTER_AND_RETRY, why).into());
         }
         let filed = self
-            .crew_handoff(&caller.session, args.letter, args.retry)
+            .crew_handoff(&SessionID::new(&caller.session), args.letter, args.retry)
             .await;
         Then::answer(&filed.map_err(|err| failed("crew handoff", err))?)
     }
@@ -98,7 +98,7 @@ impl Daemon {
         if session.is_empty() {
             return Err("a handoff is filed by the member's own session; none was named (run from its terminal or pass --session)".into());
         }
-        let Some(member) = self.crew_member_for_session(session).await else {
+        let Some(member) = self.crew_member_for_session(session.as_str()).await else {
             let refusal = "this session is not a crew member's session, so it has no letter to file. A crew handoff is a member's own letter to its successor; the note you write for whoever tends a piece of work next is `{attn seed note <id> -m \"…\" --handoff}`";
             return Err(RefusedError::new(REFUSAL_WRONG_STATE, refusal).into());
         };
@@ -115,7 +115,8 @@ impl Daemon {
         session: &SessionID,
     ) -> Result<String, HandlerError> {
         let (data_root, of, id) = (self.data_root_text(), member.clone(), session.clone());
-        let filed = files::outside(move |fs| filed_letter(fs, &data_root, &of, &id)).await?;
+        let filed =
+            files::outside(move |fs| filed_letter(fs, &data_root, &of, id.as_str())).await?;
         self.logf(&format!(
             "crew: {} is retrying its turnover with the letter already filed at {filed}",
             member.name
@@ -136,7 +137,14 @@ impl Daemon {
             require_crew_files(fs, &data_root, &by)?;
             validate_handoff_note(&note)?;
             validate_crew_handoffs_dir(fs, &data_root, &by)?;
-            file_handoff(fs, &by.home_dir(&data_root), &by.id, &note, now, &id)
+            file_handoff(
+                fs,
+                &by.home_dir(&data_root),
+                &by.id,
+                &note,
+                now,
+                id.as_str(),
+            )
         });
         let path = filed.await?;
         self.logf(&format!(
@@ -159,7 +167,7 @@ impl Daemon {
                 member.letter_file = filepath::base(path).into();
                 member.letter_session = session.clone();
                 if let Some(day) = &mut member.first_day {
-                    day.previous_chief = SessionID::new();
+                    day.previous_chief = SessionID::default();
                 }
             }
             bound
@@ -185,12 +193,12 @@ impl Daemon {
             path,
             ..CrewHandoffResult::default()
         };
-        let teardown = self.prepare_session_teardown(session).await;
+        let teardown = self.prepare_session_teardown(session.as_str()).await;
         let teardown = teardown.map_err(|err| {
             let what = format!("prepare {}'s session to close", member.name);
             failed(&what, err)
         })?;
-        if self.crew_switch_due(&member, session).await {
+        if self.crew_switch_due(&member, session.as_str()).await {
             match self.crew_switch_harness(&member, session, teardown).await {
                 Ok(successor) => {
                     result.session_id = Some(successor);
@@ -270,7 +278,7 @@ impl Daemon {
         let session = self
             .store
             .for_profile(&member.profile_id)
-            .session(old)
+            .session(old.as_str())
             .await;
         let (name, data_root, of) = (&member.name, self.data_root_text(), member.clone());
         let recorded = session.as_ref().map(|session| {
@@ -279,7 +287,7 @@ impl Daemon {
                 "crew members live on the home",
             )
         });
-        let short = session_id::short(old).into_owned();
+        let short = session_id::short(old.as_str()).into_owned();
         let directory = files::outside(move |fs| {
             require_crew_files(fs, &data_root, &of)?;
             validate_crew_work_dirs(fs, &data_root, &of)?;
@@ -289,13 +297,13 @@ impl Daemon {
         });
         let directory = directory.await?;
         let session = session.ok_or("the session is no longer here")?;
-        let successor = Uuid::new_v4().to_string();
+        let successor = SessionID::new(Uuid::new_v4().to_string());
         let machine = self.admission_machine(session.host.as_deref().unwrap_or_default());
         #[expect(
             clippy::disallowed_methods,
             reason = "the machine that starts it looks at the folder with with_ready"
         )]
-        let start = Admission::recorded(&successor, &machine, &directory);
+        let start = Admission::recorded(successor.as_str(), &machine, &directory);
         let start = start.map_err(|err| {
             let what = format!("start {name}'s next session in {directory}");
             failed(&what, err.into())
@@ -339,7 +347,7 @@ impl Daemon {
             return Err(format!(
                 "{}'s session is no longer {}; nothing was moved",
                 member.name,
-                session_id::short(from)
+                session_id::short(from.as_str())
             )
             .into());
         }
@@ -360,8 +368,8 @@ impl Daemon {
         directory: String,
         start: Admission,
     ) -> (SpawnSessionMessage, SpawnPolicy) {
-        let (cols, rows) = self.crew_session_geometry(&session.id).await;
-        let (message, mut policy) = match self.store.launch_intent(&session.id).await {
+        let (cols, rows) = self.crew_session_geometry(session.id.as_str()).await;
+        let (message, mut policy) = match self.store.launch_intent(session.id.as_str()).await {
             Some(intent) => stored_intent_spawn(session, intent, start, cols, rows),
             None => {
                 self.logf(&format!(
@@ -413,7 +421,7 @@ impl Daemon {
         if another || !as_planned {
             policy.unattended_launch = UnattendedLaunchSpec::default();
         }
-        policy.launch_placement = Some(match self.placement_beside(&session.id).await {
+        policy.launch_placement = Some(match self.placement_beside(session.id.as_str()).await {
             Some(beside) => LaunchPlacement {
                 desktop_id: beside.desktop_id,
                 anchor_pane_id: beside.pane_id,

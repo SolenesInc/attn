@@ -49,7 +49,7 @@ fn step(anchor: &str, text: &str) -> CalloutStep {
 
 fn agent(session: &str, text: &str) -> CalloutStep {
     CalloutStep {
-        session_id: Some(session.into()),
+        session_id: Some(attn_protocol::SessionID::new(session)),
         label: Some(format!("Agent {session}")),
         ..step("agent", text)
     }

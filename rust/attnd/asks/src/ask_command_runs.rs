@@ -14,8 +14,8 @@ use attn_machine::run::combined_output;
 use attn_protocol::go_values::{REFUSAL_INVALID_INPUT, REFUSAL_WRONG_STATE};
 use attn_protocol::{
     Ask, AskCommand, AskCommandCheckMessage, AskCommandCheckResult, AskCommandRun,
-    AskCommandRunState, Attachment, SpawnSessionMessage, TerminalText, TerminalWaitBlockMessage,
-    TerminalWaitResult,
+    AskCommandRunState, Attachment, SessionID, SpawnSessionMessage, TerminalText,
+    TerminalWaitBlockMessage, TerminalWaitResult,
 };
 use attn_rt::bus::Event;
 use attn_rt::golang::{filepath, quote};
@@ -172,9 +172,9 @@ impl Daemon {
         let runs = self.store.ask_command_runs(id).await?;
         let runs = runs.iter().filter(|run| run.command == index);
         if let Some(last) = runs.max_by_key(|run| run.run)
-            && self.session_live(&last.session_id).await
+            && self.session_live(last.session_id.as_str()).await
         {
-            open.open_shell = last.session_id.clone();
+            open.open_shell = last.session_id.as_str().into();
             return Ok(Some(open));
         }
         let (ctx, _done) = self.life.ctx().with_timeout(CHECK_TRIPWIRE);
@@ -258,7 +258,7 @@ impl Daemon {
                 ask_id: open.stored.id.clone(),
                 command: command.index as i64,
                 run: 0,
-                session_id: session.clone(),
+                session_id: SessionID::new(&session),
                 host: command.host.clone(),
                 state: AskCommandRunState::default(),
                 exit_code: None,

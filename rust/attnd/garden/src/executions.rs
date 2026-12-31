@@ -39,7 +39,7 @@ pub struct CheckoutSeen {
 fn snapshot(session: &Session, captured_at: String) -> Execution {
     let said = |text: &Option<String>| text.as_deref().unwrap_or_default().trim().to_string();
     Execution {
-        session_id: session.id.trim().into(),
+        session_id: SessionID::new(session.id.as_str().trim()),
         cwd: session.directory.trimmed(),
         agent: session.agent.trim().into(),
         captured_at,
@@ -53,7 +53,7 @@ fn snapshot(session: &Session, captured_at: String) -> Execution {
 impl Daemon {
     /// The execution that a session's row and its checkout show now.
     pub async fn observed_execution(self: &Arc<Self>, session: &Session) -> Execution {
-        let machine = self.session_machine(&session.id).await;
+        let machine = self.session_machine(session.id.as_str()).await;
         self.execution_on(machine, session).await
     }
 
@@ -135,7 +135,7 @@ impl Daemon {
             return execution;
         };
         if let Some(seen) = self
-            .checkout_seen(machine, &execution.cwd, &session.id)
+            .checkout_seen(machine, &execution.cwd, session.id.as_str())
             .await
         {
             execution.repository_root = SavedPath::new(seen.main_repo);
@@ -195,7 +195,7 @@ impl Daemon {
     }
 
     async fn record_execution(&self, observed: &Observation) -> Result<Execution> {
-        let session = &observed.session;
+        let session = observed.session.as_str();
         let taken_at = attn_rt::golang::parse_rfc3339(&observed.execution.captured_at);
         self.update_dispatch(session, |current| async move {
             let newer = attn_rt::golang::parse_rfc3339(&current.captured_at) > taken_at;
@@ -218,7 +218,7 @@ impl Daemon {
             return self.observed_execution(&session).await;
         }
         let session = Session {
-            id: id.trim().into(),
+            id: SessionID::new(id.trim()),
             directory: cwd.into(),
             agent: agent.into(),
             ..Session::default()
@@ -241,7 +241,7 @@ impl Daemon {
         let updating = self.update_dispatch(id, |current| async move {
             let mut next = merge(&current, observed);
             if !crown.is_empty() {
-                let successor = current.superseded_by.trim();
+                let successor = current.superseded_by.as_str().trim();
                 if !successor.is_empty() {
                     return Err(Error::Other(format!(
                         "session {} was already superseded by {successor} while binding it to {crown}",
@@ -292,8 +292,11 @@ impl Daemon {
 
     /// Saves what a session's row says, without looking at its checkout.
     pub async fn capture_session_snapshot(&self, session: &Session) -> Result<Execution> {
-        self.update_dispatch(&session.id, |current| async move {
-            if self.crown_is_elsewhere(&current, &session.id).await? {
+        self.update_dispatch(session.id.as_str(), |current| async move {
+            if self
+                .crown_is_elsewhere(&current, session.id.as_str())
+                .await?
+            {
                 return Ok(None);
             }
             let observed = snapshot(session, rfc3339_nano(self.clock.wall()));
@@ -356,7 +359,7 @@ impl Daemon {
             let found = self.dispatch_document(id).await?;
             let expected = found.as_ref().map_or(EXPECT_ABSENT, |(_, stamp)| stamp.rev);
             let current = found.map(|(current, _)| current).unwrap_or(Execution {
-                session_id: id.into(),
+                session_id: SessionID::new(id),
                 ..Execution::default()
             });
             let updated = update(current.clone()).await?;
@@ -368,7 +371,7 @@ impl Daemon {
                 return Ok(current);
             }
             let mut next = updated.unwrap_or_else(|| current.clone());
-            next.session_id = id.into();
+            next.session_id = SessionID::new(id);
             next.machine = next.machine.or(machine);
             let write = put(COLLECTION_DISPATCHES, id, next.encode()?, Some(expected));
             let committed = match current.crown.is_empty() && !next.crown.is_empty() {

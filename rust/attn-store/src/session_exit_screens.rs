@@ -46,7 +46,7 @@ pub(crate) fn upsert_session_exit_screen(
 		exit_code = excluded.exit_code, exit_signal = excluded.exit_signal,
 		exited_at = excluded.exited_at",
         params![
-            screen.session_id,
+            screen.session_id.as_str(),
             screen.text,
             screen.cols,
             screen.rows,
@@ -69,7 +69,7 @@ impl Store {
                 [&id],
                 |row| {
                     Ok(SessionExitScreen {
-                        session_id: id.clone(),
+                        session_id: attn_protocol::SessionID::new(&id),
                         text: row.get(0)?,
                         cols: row.get(1)?,
                         rows: row.get(2)?,

@@ -95,7 +95,7 @@ async fn whoever_acts_on_a_closed_session_can_tell_that_it_is_closed() {
     play::execute(&dir.path().join("home.db"), &[closed.to_string()]);
     let store = &world.store;
     let again = Session {
-        id: "gone".into(),
+        id: attn_protocol::SessionID::new("gone"),
         agent: "claude".into(),
         ..Session::default()
     };
@@ -106,8 +106,8 @@ async fn whoever_acts_on_a_closed_session_can_tell_that_it_is_closed() {
     };
     let switched = store.set_session_agent("gone", harness, Vec::new()).await;
     let succession = Succession {
-        from: "gone".into(),
-        to: "next".into(),
+        from: attn_protocol::SessionID::new("gone"),
+        to: attn_protocol::SessionID::new("next"),
         ..Succession::default()
     };
     let facts = SuccessionFacts::default();
@@ -122,7 +122,7 @@ async fn a_session_whose_chat_failed_says_so_when_it_is_read_again() {
     let (_dir, world) = a_folder();
     let store = &world.store;
     let chat = Session {
-        id: "chat".into(),
+        id: attn_protocol::SessionID::new("chat"),
         agent: "claude".into(),
         directory: "/".into(),
         ..Session::default()
@@ -157,7 +157,7 @@ async fn a_session_whose_chat_failed_says_so_when_it_is_read_again() {
             .sessions("")
             .await
             .into_iter()
-            .find(|s| s.id == "chat")
+            .find(|s| s.id.as_str() == "chat")
             .unwrap();
         assert_eq!(
             session
@@ -191,7 +191,7 @@ async fn load_runtime_record_reads_a_saved_runtime_bundle_in_one_load() {
     let (_dir, world) = a_folder();
     let store = &world.store;
     let session = Session {
-        id: "rt-1".into(),
+        id: attn_protocol::SessionID::new("rt-1"),
         agent: "claude".into(),
         directory: "/shop".into(),
         kind: attn_protocol::SessionKind::Terminal,
@@ -298,7 +298,7 @@ async fn load_runtime_record_reads_a_saved_runtime_bundle_in_one_load() {
         }),
         exit_screen: Some(SessionExitWrite {
             screen: SessionExitScreen {
-                session_id: "rt-1".into(),
+                session_id: attn_protocol::SessionID::new("rt-1"),
                 text: "bye".into(),
                 cols: 80,
                 rows: 24,
@@ -352,7 +352,7 @@ async fn save_session_runtime_bundle_upserts_pull_requests_atomically_without_du
     store
         .add_checked(
             Session {
-                id: "pr-1".into(),
+                id: attn_protocol::SessionID::new("pr-1"),
                 agent: "claude".into(),
                 directory: "/shop".into(),
                 kind: attn_protocol::SessionKind::Terminal,
@@ -365,7 +365,7 @@ async fn save_session_runtime_bundle_upserts_pull_requests_atomically_without_du
 
     let pr_write = attn_store::SessionPullRequestWrite {
         record: attn_store::SessionPullRequestRecord {
-            session_id: "pr-1".into(),
+            session_id: attn_protocol::SessionID::new("pr-1"),
             pr_id: "acme/shop#42".into(),
             repository: "acme/shop".into(),
             number: 42,
@@ -426,7 +426,7 @@ async fn save_session_runtime_bundle_upserts_pull_requests_atomically_without_du
                 runtime: Some(record),
                 pull_requests: vec![attn_store::SessionPullRequestWrite {
                     record: attn_store::SessionPullRequestRecord {
-                        session_id: "missing".into(),
+                        session_id: attn_protocol::SessionID::new("missing"),
                         ..pr_write.record
                     },
                     fact: pr_write.fact,

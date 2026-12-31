@@ -230,14 +230,14 @@ impl Daemon {
         let close = CloseSelf {
             session: caller.id.to_string(),
             reason,
-            compact: self.can_compact(&caller.id).await,
+            compact: self.can_compact(caller.id.as_str()).await,
         };
         Ok((written, Some(close)))
     }
 
     async fn may_close_to_wait(&self, seed: &Seed, caller: &Session) -> bool {
-        seed.tender == Some(self.party_of_session(&caller.id).await)
-            && self.session_close_error(&caller.id).await.is_ok()
+        seed.tender == Some(self.party_of_session(caller.id.as_str()).await)
+            && self.session_close_error(caller.id.as_str()).await.is_ok()
     }
 
     async fn check_closing_to_wait(
@@ -249,7 +249,7 @@ impl Daemon {
     ) -> Result<()> {
         self.refuse_unread_wakes(caller, Some((&seed.id, wait, watched)))
             .await?;
-        self.refuse_closing_wait_with_held_asks(&caller.id, &seed.id)
+        self.refuse_closing_wait_with_held_asks(caller.id.as_str(), &seed.id)
             .await?;
         self.refuse_growing_seeds_self_close(caller, &seed.id)
             .await?;
@@ -448,7 +448,7 @@ impl Daemon {
         &self,
         record: &SessionPullRequestRecord,
     ) -> Option<PullRequestWatch> {
-        for address in self.inbox_role_addresses(&record.session_id).await {
+        for address in self.inbox_role_addresses(record.session_id.as_str()).await {
             let watch = self.store.pull_request_watch(address, &record.pr_id).await;
             if watch.is_some() {
                 return watch;
@@ -590,7 +590,7 @@ impl Daemon {
         session: &Session,
         next: Option<(&str, &Wait, &[SessionPullRequestRecord])>,
     ) -> Result<()> {
-        let tender = self.party_of_session(&session.id).await;
+        let tender = self.party_of_session(session.id.as_str()).await;
         let store = self.store.for_profile(&session.profile_id);
         let waiting = store.open_waits_tended_by(&tender);
         let waiting = waiting.await?;

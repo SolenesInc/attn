@@ -265,7 +265,7 @@ impl Daemon {
         m: &QuickCaptureSendMessage,
     ) -> Result<(), Denied> {
         self.require_client_profile(selected, m.profile()).await?;
-        let session = m.mailbox.session_id.as_deref().unwrap_or_default();
+        let session = m.mailbox.session_id.as_ref().map_or("", |id| id.as_str());
         self.require_session_in_profile(selected, session).await?;
         let member = m.mailbox.member_id.as_deref().unwrap_or_default().trim();
         self.require_crew_request_in_profile(selected, member).await
@@ -377,7 +377,11 @@ impl Daemon {
                 if mailbox.member_id.is_some() {
                     return Err("session mailbox cannot include member_id".into());
                 }
-                let id = mailbox.session_id.as_deref().unwrap_or_default().trim();
+                let id = mailbox
+                    .session_id
+                    .as_ref()
+                    .map_or("", |id| id.as_str())
+                    .trim();
                 if id.is_empty() {
                     return Err("session mailbox requires session_id".into());
                 }
@@ -390,7 +394,7 @@ impl Daemon {
                     )
                     .into());
                 }
-                Ok(self.inbox_address_of(&session.id).await)
+                Ok(self.inbox_address_of(session.id.as_str()).await)
             }
             attn_protocol::QuickCaptureMailboxKind::CrewMember => {
                 let named = mailbox.member_id.as_deref().unwrap_or_default();
@@ -526,7 +530,7 @@ impl Daemon {
         _: CancelCtx,
         m: AttachmentGetMessage,
     ) -> Result<AttachmentResult, PartError> {
-        let source = m.source_session_id.as_deref().unwrap_or_default();
+        let source = m.source_session_id.as_ref().map_or("", |id| id.as_str());
         let requested = m.profile_id.as_deref().unwrap_or_default();
         let profile = self.request_profile(source, requested, "").await?;
         let download = self.attachment_download(&profile, m).await?;

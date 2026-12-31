@@ -53,12 +53,12 @@ location: {{type: directory, path: '{}'}}
     let started: AutomationRunSummary =
         cli.run("automation run", json!({"id": applied.id, "wait": false}));
     let worker_id = started.session_id.expect("automation session id");
-    let worker = home.launched(&worker_id);
+    let worker = home.launched(worker_id.as_str());
     worker.prompted();
-    app.await_session(&worker_id, |s| {
+    app.await_session(worker_id.as_str(), |s| {
         s.state == attn_protocol::SessionState::Working
     });
-    let _ = app.terminal(&worker_id);
+    let _ = app.terminal(worker_id.as_str());
 
     let blocker_id = home.spawn(&app, CLAUDE, &home.path("blocker"), |_| {});
     let blocker = home.launched(&blocker_id);
@@ -91,7 +91,7 @@ location: {{type: directory, path: '{}'}}
     pause_worker_finish.held().release();
 
     let pause_worker_second = home.pause_at("monitor-view-reacting:working");
-    app.type_line(&worker_id, "start a second turn");
+    app.type_line(worker_id.as_str(), "start a second turn");
     let held_second = pause_worker_second.held();
 
     held_bus.release();

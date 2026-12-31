@@ -105,7 +105,7 @@ impl Daemon {
         let status = observation.source == SOURCE_PROGRAM_STATUS;
         if status && observation.claim == PROGRAM_WORKING {
             let working = TerminalEvent::Working {
-                session: session.clone(),
+                session: attn_protocol::SessionID::new(&session),
             };
             self.terminal_event(terminal, working).await;
         }
@@ -413,7 +413,7 @@ impl Daemon {
         let kind = Kind::from_wire(&session.kind).unwrap_or(Kind::Terminal);
         let adapter = self.harnesses().adapter_of(&session.agent, kind);
         let end = RunEnd {
-            session: id.into(),
+            session: attn_protocol::SessionID::new(id),
             terminal: self.primary_terminal(id).await,
             owner: run.plugin_name,
             run: run.run_id,

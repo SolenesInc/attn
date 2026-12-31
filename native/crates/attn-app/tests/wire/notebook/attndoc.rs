@@ -476,7 +476,7 @@ fn attndoc_entity_chips_isolate_profiles_and_degrade_to_fallback_labels() {
             desktop_id: id.into(),
             pane_id: "a".into(),
             runtime_id: attn_protocol::TerminalID::new("r-a"),
-            session_id: "s-a".into(),
+            session_id: attn_protocol::SessionID::new("s-a"),
             kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()
         }],
@@ -489,7 +489,7 @@ fn attndoc_entity_chips_isolate_profiles_and_degrade_to_fallback_labels() {
         profiles: Some(vec![prof_a.clone(), prof_b.clone()]),
         selected_profile_id: Some("prof-a".into()),
         sessions: Some(vec![Session {
-            id: "s-a".into(),
+            id: attn_protocol::SessionID::new("s-a"),
             label: "Agent a".into(),
             directory: "/work/a".into(),
             profile_id: "prof-a".into(),
@@ -686,7 +686,7 @@ fn block_ot_daemon_with_applied(
         }]),
         settings: Some(settings),
         sessions: Some(vec![Session {
-            id: "s-a".into(),
+            id: attn_protocol::SessionID::new("s-a"),
             label: "Agent a".into(),
             directory: "/work/a".into(),
             profile_id: "work".into(),
@@ -704,7 +704,7 @@ fn block_ot_daemon_with_applied(
                 desktop_id: "work/desktop_1".into(),
                 pane_id: "a".into(),
                 runtime_id: attn_protocol::TerminalID::new("r-a"),
-                session_id: "s-a".into(),
+                session_id: attn_protocol::SessionID::new("s-a"),
                 kind: attn_protocol::LayoutPaneKind::Agent,
                 ..DesktopPane::default()
             }],
@@ -789,7 +789,7 @@ fn attndoc_editor_syncs_live_block_ot_ops_and_receives_remote_edits() {
         }]),
         settings: Some(settings),
         sessions: Some(vec![Session {
-            id: "s-a".into(),
+            id: attn_protocol::SessionID::new("s-a"),
             label: "Agent a".into(),
             directory: "/work/a".into(),
             profile_id: "work".into(),
@@ -807,7 +807,7 @@ fn attndoc_editor_syncs_live_block_ot_ops_and_receives_remote_edits() {
                 desktop_id: "work/desktop_1".into(),
                 pane_id: "a".into(),
                 runtime_id: attn_protocol::TerminalID::new("r-a"),
-                session_id: "s-a".into(),
+                session_id: attn_protocol::SessionID::new("s-a"),
                 kind: attn_protocol::LayoutPaneKind::Agent,
                 ..DesktopPane::default()
             }],
@@ -1038,7 +1038,7 @@ fn attndoc_editor_resyncs_when_the_daemon_says_the_file_changed_and_typing_lands
         }]),
         settings: Some(settings),
         sessions: Some(vec![Session {
-            id: "s-a".into(),
+            id: attn_protocol::SessionID::new("s-a"),
             label: "Agent a".into(),
             directory: "/work/a".into(),
             profile_id: "work".into(),
@@ -1056,7 +1056,7 @@ fn attndoc_editor_resyncs_when_the_daemon_says_the_file_changed_and_typing_lands
                 desktop_id: "work/desktop_1".into(),
                 pane_id: "a".into(),
                 runtime_id: attn_protocol::TerminalID::new("r-a"),
-                session_id: "s-a".into(),
+                session_id: attn_protocol::SessionID::new("s-a"),
                 kind: attn_protocol::LayoutPaneKind::Agent,
                 ..DesktopPane::default()
             }],
@@ -1186,7 +1186,7 @@ fn block_ot_world(client: &'static str, log: std::sync::Arc<std::sync::Mutex<OpL
         }]),
         settings: Some(settings),
         sessions: Some(vec![Session {
-            id: "s-a".into(),
+            id: attn_protocol::SessionID::new("s-a"),
             label: "Agent a".into(),
             directory: "/work/a".into(),
             profile_id: "work".into(),
@@ -1204,7 +1204,7 @@ fn block_ot_world(client: &'static str, log: std::sync::Arc<std::sync::Mutex<OpL
                 desktop_id: "work/desktop_1".into(),
                 pane_id: "a".into(),
                 runtime_id: attn_protocol::TerminalID::new("r-a"),
-                session_id: "s-a".into(),
+                session_id: attn_protocol::SessionID::new("s-a"),
                 kind: attn_protocol::LayoutPaneKind::Agent,
                 ..DesktopPane::default()
             }],

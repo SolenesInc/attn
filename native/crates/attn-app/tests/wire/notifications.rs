@@ -298,7 +298,7 @@ fn a_close_the_supervisor_made_says_why_and_its_resume_brings_the_agent_back_tho
         SessionReopenResultMessage {
             success: true,
             result: Some(SessionReopenResult {
-                session_id: "docs".into(),
+                session_id: attn_protocol::SessionID::new("docs"),
                 action: attn_protocol::SessionReopenAction::Reopen,
                 ..SessionReopenResult::default()
             }),

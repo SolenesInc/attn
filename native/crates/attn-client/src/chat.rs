@@ -424,7 +424,7 @@ impl Chat {
         self.reads += 1;
         looked.asked = Some(request.clone());
         Some(Command::Read(ChatRowsMessage {
-            session_id: self.session.clone(),
+            session_id: attn_protocol::SessionID::new(&self.session),
             request_id: Some(request),
             place: Some(looked.place),
             to,
@@ -479,7 +479,7 @@ impl Chat {
         };
         self.unfolded.insert(work.to_owned(), unfolded);
         Some(Command::Read(ChatRowsMessage {
-            session_id: self.session.clone(),
+            session_id: attn_protocol::SessionID::new(&self.session),
             request_id: Some(request),
             from: Some(from),
             to: Some(to),
@@ -691,7 +691,7 @@ impl Chat {
 
     fn watch(&self) -> Command {
         Command::Watch(ChatWatchMessage {
-            session_id: self.session.clone(),
+            session_id: attn_protocol::SessionID::new(&self.session),
             courier: self.courier.id().to_owned(),
             resume: self.courier.resume(),
             ..ChatWatchMessage::new()
@@ -716,7 +716,7 @@ impl Chat {
             reads,
         });
         Some(Command::Read(ChatRowsMessage {
-            session_id: self.session.clone(),
+            session_id: attn_protocol::SessionID::new(&self.session),
             request_id: Some(request),
             from,
             to: Some(to),

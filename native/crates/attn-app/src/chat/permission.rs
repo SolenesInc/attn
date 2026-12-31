@@ -117,7 +117,7 @@ fn close(state: &mut State, tx: &mut Tx) {
 }
 
 pub(super) fn choose(state: &mut State, session: &str, mode: ChatPermissionMode, tx: &mut Tx) {
-    let session_id = session.to_owned();
+    let session_id = attn_protocol::SessionID::new(session);
     super::talk::act_or_refuse(
         state,
         session,

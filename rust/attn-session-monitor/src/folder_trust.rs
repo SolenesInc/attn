@@ -14,7 +14,7 @@ pub const FOLDER_TRUST_READ_TIMER: &str = "folder-trust-read";
 
 impl Locked<'_> {
     pub(crate) fn watch_folder_trust_question(&mut self, agent: &str) {
-        let adapter = self.host().adapter(&self.session, agent);
+        let adapter = self.host().adapter(self.session.as_str(), agent);
         if adapter.folder_trust_reader().is_some() {
             self.arm_folder_trust_read(agent, FIRST_READ, Some(SECOND_READ - FIRST_READ));
         }

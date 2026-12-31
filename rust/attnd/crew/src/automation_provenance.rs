@@ -47,10 +47,10 @@ impl Daemon {
 
     /// The run that started this session. None when no automation did.
     pub async fn starting_run(&self, session: &str) -> Option<StartingRun> {
-        let id = &session.to_string();
+        let id = SessionID::new(session);
         let latest = self
             .store
-            .latest_automation_provenance_record_for_session(id);
+            .latest_automation_provenance_record_for_session(&id);
         let record = latest.await.unwrap_or_else(|err| {
             self.logf(&format!(
                 "load automation provenance for session {session}: {err}"

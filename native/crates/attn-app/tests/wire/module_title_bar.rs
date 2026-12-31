@@ -113,13 +113,13 @@ fn started() -> World {
 fn drawn(script: &str, mode: &str) -> World {
     let mut message = initial(two_desktops());
     for agent in message.sessions.iter_mut().flatten() {
-        if agent.id == "s-a" {
+        if agent.id.as_str() == "s-a" {
             *agent = turn("s-a", 5);
         }
-        if agent.id == "s-b" {
-            agent.dispatcher_session_id = Some("s-a".into());
+        if agent.id.as_str() == "s-b" {
+            agent.dispatcher_session_id = Some(attn_protocol::SessionID::new("s-a"));
         }
-        if agent.id == "s-x" {
+        if agent.id.as_str() == "s-x" {
             *agent = Session {
                 automations_queue: Some(true),
                 automation: Some(AutomationProvenance {

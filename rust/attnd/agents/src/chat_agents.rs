@@ -142,7 +142,7 @@ impl Daemon {
             .running_agents
             .lock()
             .values()
-            .map(|agent| (agent.session.clone(), agent.pid))
+            .map(|agent| (agent.session.as_str().into(), agent.pid))
             .collect()
     }
 
@@ -195,7 +195,7 @@ impl Daemon {
             }
         };
         for chat in chats.iter().filter(|chat| chat.bot == bot) {
-            self.sync_chat_desired(&chat.session, Refused::StartsOnceChanged)
+            self.sync_chat_desired(chat.session.as_str(), Refused::StartsOnceChanged)
                 .await;
         }
     }
@@ -208,7 +208,7 @@ impl Daemon {
             .await
         {
             if session.kind == attn_protocol::SessionKind::Chat {
-                self.sync_chat_desired(&session.id, Refused::StartsAgain)
+                self.sync_chat_desired(session.id.as_str(), Refused::StartsAgain)
                     .await;
             }
         }

@@ -4,7 +4,7 @@ use std::time::Duration;
 use attn_foundation::sessionref;
 use attn_garden::crew;
 use attn_garden::garden::Claim;
-use attn_protocol::{SessionID, SessionKind, SessionState};
+use attn_protocol::{SessionKind, SessionState};
 use attn_store::{SeedWait, SessionClaim, StoreError};
 
 use crate::prelude::*;
@@ -17,10 +17,10 @@ const ENDED_WAIT_SHOWN_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 
 #[derive(Debug, Default)]
 pub struct WorkerLiveness {
-    pub showing: HashSet<SessionID>,
-    pub views: HashMap<SessionID, ViewLiveness>,
-    pub closing: HashSet<SessionID>,
-    pub launching: HashSet<SessionID>,
+    pub showing: HashSet<String>,
+    pub views: HashMap<String, ViewLiveness>,
+    pub closing: HashSet<String>,
+    pub launching: HashSet<String>,
     pub starting: bool,
 }
 
@@ -29,28 +29,28 @@ fn runtime_live(claim: &SessionClaim, state: &SessionState, workers: &WorkerLive
     if *state == SessionState::Recoverable {
         return false;
     }
-    let view = workers.views.get(&claim.id).map(|view| view.live);
+    let view = workers.views.get(claim.id.as_str()).map(|view| view.live);
     if !claim.host.is_empty() {
         return view.unwrap_or(claim.runtime_live);
     }
     if claim.kind == SessionKind::Chat {
         return view.unwrap_or(true);
     }
-    workers.showing.contains(&claim.id)
+    workers.showing.contains(claim.id.as_str())
 }
 
 pub fn session_claim(claim: &SessionClaim, workers: &WorkerLiveness) -> Claim {
     if claim.reserved {
         return Claim::Held;
     }
-    let launching = claim.has_launch || workers.launching.contains(&claim.id);
-    if !claim.open || workers.closing.contains(&claim.id) || launching {
+    let launching = claim.has_launch || workers.launching.contains(claim.id.as_str());
+    if !claim.open || workers.closing.contains(claim.id.as_str()) || launching {
         return Claim::Lapsed;
     }
     if !claim.launch_intent {
         return Claim::Held;
     }
-    let viewed = workers.views.get(&claim.id).map(|view| &view.state);
+    let viewed = workers.views.get(claim.id.as_str()).map(|view| &view.state);
     let state = viewed
         .filter(|state| !state.is_empty())
         .unwrap_or(&claim.state);
@@ -101,7 +101,7 @@ impl Daemon {
                 open: claim.open,
                 name: match claim.label.trim() {
                     label if claim.open && !label.is_empty() => label.into(),
-                    _ => sessionref::short(&claim.id).into_owned(),
+                    _ => sessionref::short(claim.id.as_str()).into_owned(),
                 },
             };
             out.sessions.insert(claim.id, party);
@@ -141,7 +141,7 @@ impl Daemon {
             };
             let party = members.entry(member.id.clone()).or_insert_with(unnamed);
             let binding = member.binding_session;
-            if !binding.is_empty() && sessions.claim_of_session(&binding) == Claim::Held {
+            if !binding.is_empty() && sessions.claim_of_session(binding.as_str()) == Claim::Held {
                 party.session = binding;
             }
         }

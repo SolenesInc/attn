@@ -482,7 +482,7 @@ impl Daemon {
         else {
             return Ok(());
         };
-        let session = &binding.session_id;
+        let session = binding.session_id.as_str();
         let started = match &origin.state[..] {
             AUTOMATION_RUN_STATE_DELIVERED => true,
             AUTOMATION_RUN_STATE_FAILED => self
@@ -520,7 +520,7 @@ impl Daemon {
         let entry = self
             .store
             .across_profiles("check continuity session host by id")
-            .session_ledger_entry(&binding.session_id)
+            .session_ledger_entry(binding.session_id.as_str())
             .await;
         let host = entry.and_then(|entry| entry.host).unwrap_or_default();
         if host.is_empty() {

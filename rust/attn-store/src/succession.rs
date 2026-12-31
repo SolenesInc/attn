@@ -74,7 +74,7 @@ impl Store {
             let succeed = |at: &Arranging| succeed(files, at, &succession, &terminal, &facts);
             let outcome = files.arrange(|_| None, succeed)??;
             if !succession.keep_from {
-                files.forget_session_cost(&succession.from);
+                files.forget_session_cost(succession.from.as_str());
             }
             Ok(outcome)
         };
@@ -93,7 +93,10 @@ fn succeed(
     let (from, to) = (&succession.from, &succession.to);
     let succeeding = || format!("succeed session {from}");
     let open = "SELECT 1 FROM sessions WHERE id = ? AND closed_at = ''";
-    let open: Option<i64> = tx.value(open, [from]).optional().doing(succeeding)?;
+    let open: Option<i64> = tx
+        .value(open, [from.as_str()])
+        .optional()
+        .doing(succeeding)?;
     if open.is_none() {
         return Err(session_is_closed().context(succeeding()));
     }
@@ -105,18 +108,24 @@ fn succeed(
             [terminal],
         )
         .optional()?;
-    remove_session_tiles(tx, at.now, to, &succession.live)
+    remove_session_tiles(tx, at.now, to.as_str(), &succession.live)
         .doing(|| format!("close the dead panes of {to}"))?;
-    unbind_dead_terminals(tx, to, &succession.live)?;
-    bind_terminal(tx, terminal, to)?;
-    route_through_terminal(tx, &at.store.machine_id, terminal, from, to)?;
+    unbind_dead_terminals(tx, to.as_str(), &succession.live)?;
+    bind_terminal(tx, terminal, to.as_str())?;
+    route_through_terminal(
+        tx,
+        &at.store.machine_id,
+        terminal,
+        from.as_str(),
+        to.as_str(),
+    )?;
     if let Some(desktop) = shown_on {
-        show_successor(at, &desktop, terminal, to)?;
+        show_successor(at, &desktop, terminal, to.as_str())?;
     }
     let mut outcome = SuccessionOutcome::default();
     let member = &succession.member;
     if !member.is_empty() {
-        outcome.member_day = move_member_day(at, member, from, to)
+        outcome.member_day = move_member_day(at, member, from.as_str(), to.as_str())
             .doing(|| format!("move crew member {member}'s day to {to}"))?;
         if outcome.member_day.changed {
             let names = [&facts.member_updated, &facts.member_bound].into_iter();
@@ -127,7 +136,7 @@ fn succeed(
         }
     }
     if !facts.registered.is_empty() {
-        let registered = Event::new(&facts.registered, to);
+        let registered = Event::new(&facts.registered, to.as_str());
         bus::append(tx, &[registered], clock.wall())
             .doing(|| format!("announce successor {to}"))?;
     }
@@ -139,7 +148,13 @@ fn succeed(
         return Ok(outcome);
     }
     let closed = files
-        .close_session_in(tx, from, &succession.close, &moment, &facts.ask_closed)
+        .close_session_in(
+            tx,
+            from.as_str(),
+            &succession.close,
+            &moment,
+            &facts.ask_closed,
+        )
         .doing(succeeding)?;
     outcome.closed_asks = closed.map(|(asks, _)| asks).unwrap_or_default();
     Ok(outcome)
@@ -147,7 +162,7 @@ fn succeed(
 
 fn open_successor(tx: &Connection, succession: &Succession, at: &str) -> Result<()> {
     let query = "SELECT 1 FROM sessions WHERE id = ?";
-    let exists: Option<i64> = tx.value(query, [&succession.to]).optional()?;
+    let exists: Option<i64> = tx.value(query, [succession.to.as_str()]).optional()?;
     match exists {
         None => insert_successor(tx, succession, at),
         Some(_) if succession.keep_to => Ok(()),
@@ -165,21 +180,21 @@ fn insert_successor(tx: &Connection, succession: &Succession, at: &str) -> Resul
 			command_terminal, id, priority, ?, host
 		FROM sessions WHERE id = ?",
         params![
-            succession.to,
+            succession.to.as_str(),
             succession.label,
             succession.conversation.native_id,
             succession.conversation.transcript_path.as_unverified_str(),
             agent_tools,
             agent_tools,
             at,
-            succession.from
+            succession.from.as_str()
         ],
     )?;
     Ok(())
 }
 
 fn take_over(tx: &Connection, succession: &Succession, at: &str) -> Result<()> {
-    let to = &succession.to;
+    let to = succession.to.as_str();
     tx.exec(
         "UPDATE sessions SET closed_at = '', closed_by = '', close_reason = '', launched_at = ?,
 			resume_session_id = ?, transcript_path = ?, succeeds = ?,
@@ -189,8 +204,8 @@ fn take_over(tx: &Connection, succession: &Succession, at: &str) -> Result<()> {
             at,
             succession.conversation.native_id,
             succession.conversation.transcript_path.as_unverified_str(),
-            succession.from,
-            succession.from,
+            succession.from.as_str(),
+            succession.from.as_str(),
             to
         ],
     )?;
@@ -231,7 +246,7 @@ fn show_successor(at: &Arranging, desktop_id: &str, terminal: &str, to: &str) ->
     let mut switched = HashMap::new();
     for pane in &mut desktop.panes {
         if pane.runtime_id == terminal {
-            pane.session_id = to.into();
+            pane.session_id = SessionID::new(to);
             let since = created_at.remove(&pane.pane_id).unwrap_or_default();
             switched.insert(pane.pane_id.clone(), since);
         }
@@ -251,10 +266,10 @@ fn move_member_day(at: &Arranging, key: &str, from: &str, to: &str) -> Result<Wr
         return Ok(Written::default());
     };
     let mut member = Member::decode(document.body.as_bytes())?;
-    if member.binding_session != from {
+    if member.binding_session.as_str() != from {
         return Ok(Written::default());
     }
-    member.binding_session = to.into();
+    member.binding_session = SessionID::new(to);
     let write = Write {
         namespace: crew::NAMESPACE.into(),
         collection: crew::COLLECTION_MEMBERS.into(),

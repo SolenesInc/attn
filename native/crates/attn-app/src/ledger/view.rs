@@ -20,16 +20,16 @@ use attn_ui::system::DotSize;
 pub(crate) fn row_menu(state: &State, t: &Tokens) -> Vec<El> {
     match state.window.ledger.tab {
         Tab::Sessions => {
-            let Some(id) = state.window.ledger.menu.as_deref() else {
+            let Some(id) = state.window.ledger.menu.as_ref() else {
                 return Vec::new();
             };
             let rows = super::rows(state);
-            let Some(r) = rows.iter().find(|r| r.entry.id == id) else {
+            let Some(r) = rows.iter().find(|r| &r.entry.id == id) else {
                 return Vec::new();
             };
             let verbs = r.verbs.iter().map(|v| (v.label(), v.clone())).collect();
             verb_menu(
-                id,
+                id.as_str(),
                 &r.title,
                 verbs,
                 super::run,
@@ -309,7 +309,7 @@ fn list_row(state: &State, r: &Row<'_>, selected: bool, t: &Tokens) -> (ListRow,
     let note = ledger.note(entry);
     let busy = matches!(note, Some(Note::Busy(_)));
     let id = entry.id.clone();
-    let menu_open = ledger.menu.as_deref() == Some(entry.id.as_str());
+    let menu_open = ledger.menu.as_ref() == Some(&entry.id);
     let at_ms = crate::sidebar::queue::epoch_ms(query::instant(entry)).unwrap_or_default();
     let stamp = query::relative_stamp(at_ms, state.window.now_ms);
     let primary = r.verbs.first().map(|verb| {
@@ -319,7 +319,7 @@ fn list_row(state: &State, r: &Row<'_>, selected: bool, t: &Tokens) -> (ListRow,
             _ => verb.label(),
         };
         row_verb(format!("ledger.row.{}.verb", entry.id), said, t).on_press(
-            move |state: &mut State, tx: &mut Tx| super::run(state, &id, verb.clone(), tx),
+            move |state: &mut State, tx: &mut Tx| super::run(state, id.as_str(), verb.clone(), tx),
         )
     });
     let more = (r.verbs.len() > 1 && !busy).then(|| {
@@ -443,7 +443,7 @@ fn label_of(state: &State, id: &str) -> Option<String> {
         .ledger
         .entries()
         .iter()
-        .find(|e| e.id == id)
+        .find(|e| e.id.as_str() == id)
         .map(|e| e.label.clone())
         .filter(|l| !l.is_empty())
 }
@@ -578,7 +578,9 @@ fn inspector(state: &State, selected: Option<&Row<'_>>, t: &Tokens) -> El {
                 "ledger.inspector.seed.open",
                 &title,
                 t,
-                move |state: &mut State, tx: &mut Tx| super::run(state, &id, seed.clone(), tx),
+                move |state: &mut State, tx: &mut Tx| {
+                    super::run(state, id.as_str(), seed.clone(), tx)
+                },
             ),
         );
     }
@@ -614,7 +616,9 @@ fn inspector(state: &State, selected: Option<&Row<'_>>, t: &Tokens) -> El {
             false,
             words(verb.label(), Type::Control, t.text_secondary),
             t,
-            move |state: &mut State, tx: &mut Tx| super::run(state, &id, Verb::Keep(keep), tx),
+            move |state: &mut State, tx: &mut Tx| {
+                super::run(state, id.as_str(), Verb::Keep(keep), tx)
+            },
         ))
         .a11y_value(if busy { "busy" } else { "" });
         shown = shown.block(
@@ -635,7 +639,9 @@ fn inspector(state: &State, selected: Option<&Row<'_>>, t: &Tokens) -> El {
         let id = entry.id.clone();
         shown = shown.push(
             keyed("ledger.inspector.focus", "Focus", "↵", Look::Primary, t).on_press(
-                move |state: &mut State, tx: &mut Tx| super::run(state, &id, Verb::Focus, tx),
+                move |state: &mut State, tx: &mut Tx| {
+                    super::run(state, id.as_str(), Verb::Focus, tx)
+                },
             ),
         );
     }
@@ -816,7 +822,9 @@ fn reopen_verdict(state: &State, r: &Row<'_>, t: &Tokens) -> El {
                 .label(verb.label()),
         )
         .a11y_value(if busy { "busy" } else { "" })
-        .on_press(move |state: &mut State, tx: &mut Tx| super::run(state, &id, verb.clone(), tx))
+        .on_press(move |state: &mut State, tx: &mut Tx| {
+            super::run(state, id.as_str(), verb.clone(), tx)
+        })
     });
     let none = actions
         .is_empty()
@@ -923,10 +931,10 @@ fn legend(t: &Tokens) -> El {
         }))
 }
 
-fn open_menu(state: &mut State, id: &str) {
+fn open_menu(state: &mut State, id: &attn_protocol::SessionID) {
     super::select(state, id);
     let ledger = &mut state.window.ledger;
-    ledger.menu = Some(id.to_owned());
+    ledger.menu = Some(id.clone());
 }
 
 fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {

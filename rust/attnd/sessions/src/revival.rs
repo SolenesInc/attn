@@ -47,7 +47,7 @@ impl Daemon {
             if !self.comes_back(&session, host).await {
                 continue;
             }
-            let id = &*session.id;
+            let id = session.id.as_str();
             let revived = Box::pin(self.revive_session(id, REVIVED_COLS, REVIVED_ROWS)).await;
             if let Err(err) = revived {
                 self.logf(&format!("recovery: reviving session {id} failed: {err}"));
@@ -56,7 +56,7 @@ impl Daemon {
     }
 
     async fn comes_back(&self, session: &Session, host: &str) -> bool {
-        let id = &*session.id;
+        let id = session.id.as_str();
         let phase = self.session_lifecycle_phase(id).await;
         if matches!(phase, SessionPhase::Launching | SessionPhase::Closing) {
             return false;

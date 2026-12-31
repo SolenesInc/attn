@@ -803,7 +803,7 @@ fn process_details(
 
 fn agent_details(pick: &Pick, id: &str, machines: &ProfileState, facts: &Facts, t: &Tokens) -> El {
     let key = format!("{}.details", pick.row_key());
-    let Some(session) = facts.sessions.iter().find(|s| s.id == id) else {
+    let Some(session) = facts.sessions.iter().find(|s| s.id.as_str() == id) else {
         let gone = words("This agent is not open here", Type::Small, t.text_tertiary);
         return details(key, gone, t);
     };
@@ -818,7 +818,7 @@ fn agent_details(pick: &Pick, id: &str, machines: &ProfileState, facts: &Facts, 
         words(who, Type::Small, t.text_secondary),
     ];
     if let Some(root) = (machines.works.root_of(id)).filter(|root| *root != id)
-        && let Some(first) = facts.sessions.iter().find(|s| s.id == root)
+        && let Some(first) = facts.sessions.iter().find(|s| s.id.as_str() == root)
     {
         let name = name_of(first, facts);
         about.push(words(format!("for {name}"), Type::Small, t.text_tertiary));

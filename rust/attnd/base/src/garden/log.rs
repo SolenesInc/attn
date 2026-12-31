@@ -136,7 +136,7 @@ impl SeedChange {
             let added = NoteAddedPayload {
                 note_id: note.id.clone(),
                 attention_requested,
-                caused_by_session_id: cause.trim().into(),
+                caused_by_session_id: SessionID::new(cause.as_str().trim()),
                 caused_by: actor_text(note.author.as_ref()),
             };
             occurrences.push(NOTE_ADDED.occur(&note.seed, &added)?);
@@ -190,9 +190,9 @@ pub fn lifecycle_occurrence(
     let notified = cause.directly_notified.as_ref();
     let payload = LifecyclePayload {
         attention_requested,
-        caused_by_session_id: cause.session.trim().into(),
+        caused_by_session_id: SessionID::new(cause.session.as_str().trim()),
         caused_by: actor_text(cause.by),
-        directly_notified_session_id: cause.notified_session.trim().into(),
+        directly_notified_session_id: SessionID::new(cause.notified_session.as_str().trim()),
         directly_notified: notified.map(Party::to_string).unwrap_or_default(),
     };
     Ok(event.occur(seed_id, &payload)?)

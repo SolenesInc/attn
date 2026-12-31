@@ -315,7 +315,7 @@ fn desktop_sidebar(state: &State, t: &Tokens) -> El {
     let active_session = state.window.on_screen(facts);
     let marked = Marked::of(state);
     let logos_on = logos(state);
-    let mut countdowns: Vec<(String, String)> = state
+    let mut countdowns: Vec<(attn_protocol::SessionID, String)> = state
         .window
         .countdowns
         .iter()
@@ -392,7 +392,7 @@ fn desktop_sidebar(state: &State, t: &Tokens) -> El {
         unread,
     );
     memo("sidebar", reads, || {
-        let bots_section = bots::section(state, active_session.as_deref(), t);
+        let bots_section = bots::section(state, active_session.as_ref(), t);
         let has_bots = bots_section.is_some();
         let crew_entries = crew::desktop_entries(state);
         let has_crew = !crew_entries.is_empty();
@@ -648,7 +648,7 @@ fn automation_run_row(
     t: &Tokens,
 ) -> El {
     let key = format!("sidebar.session.{}", run.row.id);
-    let shown = build.marked.shown(&run.row.id);
+    let shown = build.marked.shown(run.row.id.as_str());
     let draining = state.window.countdowns.contains_key(&run.row.id);
     let logos_on = build.logos_on;
     let logo_rev = build.logo_rev;
@@ -866,7 +866,7 @@ fn line(
         format!("{key}#{}", occurrence + 1)
     };
     let shown = match line {
-        Line::Agent { row, .. } => build.marked.shown(&row.id),
+        Line::Agent { row, .. } => build.marked.shown(row.id.as_str()),
         _ => Shown::default(),
     };
     let draining = match line {
@@ -1096,7 +1096,7 @@ fn agent_row(
     }
     row = row.mark_control(crate::asks::opener(&key, agent, t));
     if let Some(chain) = &agent.chain {
-        row = crate::desktop::chain::on_row(row, &key, &agent.id, chain, t);
+        row = crate::desktop::chain::on_row(row, &key, agent.id.as_str(), chain, t);
     }
     if let Some(run) = &agent.run {
         row = row.badge(crate::desktop::provenance::run_view(&key, run, t));
@@ -1120,7 +1120,7 @@ fn agent_row(
         row
     };
     match &agent.chain {
-        Some(_) => crate::desktop::chain::row_hovers(row, &key, &agent.id),
+        Some(_) => crate::desktop::chain::row_hovers(row, &key, agent.id.as_str()),
         None => row,
     }
 }
@@ -1211,7 +1211,7 @@ pub(crate) fn follow_countdowns(state: &mut State, now_ms: i64) -> bool {
         return false;
     }
     let on_screen = crate::desktop::on_screen_sessions(state);
-    let off_screen: Vec<(String, String)> = state
+    let off_screen: Vec<(attn_protocol::SessionID, String)> = state
         .facts
         .sessions
         .iter()
@@ -1265,7 +1265,7 @@ pub(crate) fn lead<'a>(
 ) -> AgentLead<'a> {
     AgentLead {
         key: Some(row_key),
-        id: Some(&agent.id),
+        id: Some(agent.id.as_str()),
         face: match own.filter(|_| logos || !agent.offline) {
             Some(own) => AgentFace::Own(own),
             None if logos => AgentFace::Logo(crate::harness::logo::of(state, &agent.agent)),
@@ -1510,11 +1510,11 @@ fn reload_tile_button(row: &str, tile: &TileRow) -> system::IconButton {
     .on_press(move |_: &mut State, _: &mut Tx| crate::browser::reload(&page))
 }
 
-fn tile_header_of(state: &State, session: &str) -> String {
+fn tile_header_of(state: &State, session: &attn_protocol::SessionID) -> String {
     let pane = state
         .facts
         .current_desktop()
-        .and_then(|d| d.panes.iter().find(|p| p.session_id == session))
+        .and_then(|d| d.panes.iter().find(|p| p.session_id == session.as_str()))
         .map(|p| p.pane_id.clone())
         .unwrap_or_default();
     format!("tile.{pane}.header")
@@ -1528,15 +1528,15 @@ pub(crate) fn open_tile(state: &mut State, desktop: &str, tile: &str, tx: &mut T
     crate::dispatch(state, action, tx);
 }
 
-pub(crate) fn open_agent(state: &mut State, session: &str, tx: &mut Tx) {
+pub(crate) fn open_agent(state: &mut State, session: &attn_protocol::SessionID, tx: &mut Tx) {
     open_agent_beside(state, session, None, tx);
 }
 
 /// Shows the agent `session`; one on no desktop gets a tile beside that of the agent `beside`.
 pub(crate) fn open_agent_beside(
     state: &mut State,
-    session: &str,
-    beside: Option<&str>,
+    session: &attn_protocol::SessionID,
+    beside: Option<&attn_protocol::SessionID>,
     tx: &mut Tx,
 ) {
     let tiled = pane_of(state, session);
@@ -1551,11 +1551,16 @@ pub(crate) fn open_agent_beside(
     }
 }
 
-pub(crate) fn show_agent(state: &mut State, session: &str, tx: &mut Tx) {
+pub(crate) fn show_agent(state: &mut State, session: &attn_protocol::SessionID, tx: &mut Tx) {
     show_agent_beside(state, session, None, tx);
 }
 
-fn show_agent_beside(state: &mut State, session: &str, beside: Option<&str>, tx: &mut Tx) {
+fn show_agent_beside(
+    state: &mut State,
+    session: &attn_protocol::SessionID,
+    beside: Option<&attn_protocol::SessionID>,
+    tx: &mut Tx,
+) {
     let shown = pane_of(state, session);
     if let Some((desktop, leaf)) = &shown
         && state.window.desk.pick(desktop, leaf)
@@ -1572,10 +1577,10 @@ fn show_agent_beside(state: &mut State, session: &str, beside: Option<&str>, tx:
     {
         return;
     }
-    let awaited = crate::desktop::arrival::Shown::Session(session.to_owned());
+    let awaited = crate::desktop::arrival::Shown::Session(session.as_str().to_owned());
     crate::desktop::arrival::expect(state, awaited.clone(), true, tx);
-    let session_id = session.to_owned();
-    let beside_session_id = beside.map(str::to_owned);
+    let session_id = session.clone();
+    let beside_session_id = beside.cloned();
     state.ask(
         |request_id| DesktopShowSessionMessage {
             request_id,
@@ -1687,12 +1692,15 @@ fn automation_row_at(state: &State, path: &str) -> Option<model::AutomationRunLi
                 .into_iter()
                 .flatten(),
         )
-        .find(|run| run.row.id == session)
+        .find(|run| run.row.id.as_str() == session)
 }
 
-pub(crate) fn pane_of(state: &State, session: &str) -> Option<(String, String)> {
+pub(crate) fn pane_of(
+    state: &State,
+    session: &attn_protocol::SessionID,
+) -> Option<(String, String)> {
     state.facts.desktops.iter().find_map(|d| {
-        let pane = d.panes.iter().find(|p| p.session_id == session)?;
+        let pane = d.panes.iter().find(|p| p.session_id == session.as_str())?;
         Some((d.id.clone(), pane.pane_id.clone()))
     })
 }

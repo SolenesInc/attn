@@ -11,7 +11,7 @@ use attn_modules::modules::pasted_picture;
 use attn_protocol::{
     Attachment, AttachmentDiscardMessage, AttachmentGetMessage, AttachmentGetResult,
     AttachmentOwner, AttachmentPutMessage, AttachmentPutResult, ChatPicture, ProfileErrorCode,
-    Session, SessionPlacePicture,
+    Session, SessionID, SessionPlacePicture,
 };
 use attn_rt::files::Fs;
 use attn_rt::golang::filepath::{ext, mkdir_all};
@@ -369,7 +369,7 @@ impl Daemon {
             }
             attn_protocol::AttachmentOwnerKind::Chat => match store.session(id).await {
                 Some(session) if is_chat(&session) => Ok(()),
-                _ => Err(NoChat(id.as_str().into()).into()),
+                _ => Err(NoChat(SessionID::new(id)).into()),
             },
             attn_protocol::AttachmentOwnerKind::Terminal => match store.session(id).await {
                 Some(session) if !is_chat(&session) => Ok(()),

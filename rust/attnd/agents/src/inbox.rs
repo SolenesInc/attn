@@ -89,7 +89,7 @@ impl Daemon {
     /// of a seed with neither.
     pub async fn addressee_name(&self, of: &Address) -> Option<String> {
         if let Some(holder) = self.inbox_holder(of).await {
-            let party = self.party_of_session(&holder.id).await;
+            let party = self.party_of_session(holder.id.as_str()).await;
             return Some(self.parties_now().await.view(&party).name);
         }
         let member = match of.as_tender_of() {
@@ -142,7 +142,7 @@ impl Daemon {
     /// `bound_member`, for a caller that must know when the roster cannot be read.
     async fn running_member(&self, session: &str) -> Result<Option<MemberKey>, HandlerError> {
         for member in self.read_crew_members().await?.members {
-            if member.binding_session == session && self.crew_binding_live(&member).await {
+            if member.binding_session.as_str() == session && self.crew_binding_live(&member).await {
                 return Ok(member.key);
             }
         }
@@ -190,7 +190,7 @@ impl Daemon {
     pub fn kick_session_inbox_addresses(self: &Arc<Self>, session: SessionID) {
         let d = self.clone();
         self.go_held("inbox-session-ready", move |_| async move {
-            match d.inbox_addresses_of(&session).await {
+            match d.inbox_addresses_of(session.as_str()).await {
                 Ok(addresses) => d.kick_inboxes(&addresses),
                 Err(err) => d.logf(&format!("inbox: addresses of {session}: {err}")),
             }

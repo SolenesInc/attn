@@ -1,3 +1,5 @@
+use attn_protocol::SessionID;
+
 use crate::desktop::layout::Toward;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -41,7 +43,7 @@ macro_rules! actions {
         #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
         pub enum Action {
             $($variant,)*
-            OpenAgent { session: String },
+            OpenAgent { session: SessionID },
             StartCrewMember { member: String },
             OpenTile { desktop: String, tile: String },
             GoToDesktop { desktop: String },
@@ -52,21 +54,21 @@ macro_rules! actions {
             AccordionStack {},
             MoveToDesktop { desktop: String, leaf: String },
             SwitchToProfile { profile: String },
-            RenameSession { session: String },
-            ShowSessionUsage { session: String },
-            ShowDelegationChain { session: String },
-            RouteDelegations { session: String },
-            ShowPullRequests { session: String },
+            RenameSession { session: SessionID },
+            ShowSessionUsage { session: SessionID },
+            ShowDelegationChain { session: SessionID },
+            RouteDelegations { session: SessionID },
+            ShowPullRequests { session: SessionID },
             /// Ask for the token budget an agent compacts at.
-            CapContextWindow { session: String },
-            ShowSessionSeeds { session: String },
-            OpenStake { session: String, seed: String },
-            ReloadSession { session: String },
-            OpenForkOriginal { session: String },
-            DismissForkOffer { session: String },
-            OpenInEditor { session: String },
-            UnsnoozeSession { session: String },
-            ResumeSession { session: String },
+            CapContextWindow { session: SessionID },
+            ShowSessionSeeds { session: SessionID },
+            OpenStake { session: SessionID, seed: String },
+            ReloadSession { session: SessionID },
+            OpenForkOriginal { session: SessionID },
+            DismissForkOffer { session: SessionID },
+            OpenInEditor { session: SessionID },
+            UnsnoozeSession { session: SessionID },
+            ResumeSession { session: SessionID },
             ShowUnkeptTyping { slot: u64 },
             SetSetting { key: String, value: String },
             SetTileFocus { style: crate::desktop::FocusStyle },
@@ -103,7 +105,7 @@ macro_rules! actions {
             OpenLauncherTips,
             NewDrawing,
             CreateDiagnosticReport,
-            CompactChat { session: String },
+            CompactChat { session: SessionID },
         }
 
         impl Action {

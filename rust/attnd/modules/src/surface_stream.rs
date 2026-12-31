@@ -408,7 +408,11 @@ impl Daemon {
         if !self.on(&MODULES_ENABLED) {
             return Err(MODULES_ENABLED.refusal().to_string());
         }
-        let session = msg.session_id.as_deref().unwrap_or_default().trim();
+        let session = msg
+            .session_id
+            .as_ref()
+            .map_or("", attn_protocol::SessionID::as_str)
+            .trim();
         let session = or(session, &caller.session);
         let asked = said(&msg.profile_id);
         let profile = self.resolve_garden_profile(session, or(&asked, &caller.profile), "");
@@ -599,7 +603,10 @@ pub fn register(f: &mut Features) {
             Box::pin(async move {
                 let asked = m.profile_id.as_deref().unwrap_or_default();
                 d.require_client_profile(profile, asked).await?;
-                let session = m.session_id.as_deref().unwrap_or_default();
+                let session = m
+                    .session_id
+                    .as_ref()
+                    .map_or("", attn_protocol::SessionID::as_str);
                 d.require_session_in_profile(profile, session).await
             })
         }),

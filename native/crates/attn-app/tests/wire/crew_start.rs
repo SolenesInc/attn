@@ -52,7 +52,7 @@ fn starting(world: &World) {
         let member = member.strip_prefix("member:").unwrap_or(member).to_owned();
         message(CrewStartResultMessage {
             success: true,
-            session_id: Some(format!("sess-{member}")),
+            session_id: Some(attn_protocol::SessionID::new(format!("sess-{member}"))),
             member: Some(member),
             ..CrewStartResultMessage::new()
         })
@@ -125,12 +125,12 @@ fn with_the_queue_off_the_crew_pill_bar_shows_every_member_above_the_desktops() 
         CrewMember {
             chief: Some(true),
             agent: Some("claude".into()),
-            binding_session: Some("sess-chief".into()),
+            binding_session: Some(attn_protocol::SessionID::new("sess-chief")),
             ..member("chief")
         },
         member("alder"),
         CrewMember {
-            binding_session: Some("sess-keel".into()),
+            binding_session: Some(attn_protocol::SessionID::new("sess-keel")),
             ..member("keel")
         },
     ]);
@@ -324,13 +324,13 @@ fn a_member_in_session_shows_its_own_icon_in_place_of_its_harness_mark() {
     ]);
     state.crew = Some(vec![
         CrewMember {
-            binding_session: Some("sess-keel".into()),
+            binding_session: Some(attn_protocol::SessionID::new("sess-keel")),
             icon: Some("spark".into()),
             name: "Twin".into(),
             ..member("keel")
         },
         CrewMember {
-            binding_session: Some("sess-trellis".into()),
+            binding_session: Some(attn_protocol::SessionID::new("sess-trellis")),
             name: "Twin".into(),
             ..member("trellis")
         },

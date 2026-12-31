@@ -111,7 +111,7 @@ fn given_exit(given: &Fields) -> SessionExitWrite {
     let screen = given.inner("Screen");
     SessionExitWrite {
         screen: SessionExitScreen {
-            session_id: screen.text("SessionID"),
+            session_id: attn_protocol::SessionID::new(screen.text("SessionID")),
             text: screen.text("Text"),
             cols: screen.number("Cols"),
             rows: screen.number("Rows"),
@@ -581,7 +581,9 @@ async fn launches(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Resu
         "SessionLaunch" => found(store.session_launch(&given.text()).await, launch),
         "SessionLaunches" => {
             let launches = store.session_launches().await.into_iter();
-            Ok(launches.map(|(id, of)| (id, launch(of))).collect())
+            Ok(launches
+                .map(|(id, of)| (id.into_inner(), launch(of)))
+                .collect())
         }
         "SetLaunchStep" => {
             let (id, index, step) = (given.text(), given.take(), given.take());

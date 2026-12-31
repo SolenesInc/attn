@@ -303,7 +303,7 @@ fn outbox_batch(home: &Connection, host: &str, budget: usize) -> Result<OutboxBa
         }
         size = grown;
         let sessions = rows.iter().filter(|row| row.table == CopyTable::Sessions);
-        carried.extend(sessions.map(|row| row.key.clone()));
+        carried.extend(sessions.map(|row| attn_protocol::SessionID::new(&row.key)));
         batch.ids.push(entry.id);
         batch.rows.append(&mut rows);
     }

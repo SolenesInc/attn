@@ -463,7 +463,7 @@ pub(super) fn desktop_on(tree: Value, revision: i64, active: &str) -> Desktop {
             desktop_id: DESKTOP.into(),
             pane_id: "a".into(),
             runtime_id: attn_protocol::TerminalID::new("r-a"),
-            session_id: "s-a".into(),
+            session_id: attn_protocol::SessionID::new("s-a"),
             kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()
         }],
@@ -500,7 +500,7 @@ pub(super) fn initial_state(tree: Value, settings: &[(&str, &str)]) -> InitialSt
         selected_profile_id: Some("work".into()),
         profiles: Some(vec![profile()]),
         sessions: Some(vec![Session {
-            id: "s-a".into(),
+            id: attn_protocol::SessionID::new("s-a"),
             label: "agent".into(),
             directory: "/work/a".into(),
             profile_id: "work".into(),
@@ -1616,7 +1616,7 @@ fn each_desktops_browser_tile_shows_its_own_page_and_goes_where_its_own_address_
                     desktop_id: OTHER.into(),
                     pane_id: "b".into(),
                     runtime_id: attn_protocol::TerminalID::new("r-b"),
-                    session_id: "s-a".into(),
+                    session_id: attn_protocol::SessionID::new("s-a"),
                     kind: attn_protocol::LayoutPaneKind::Agent,
                     ..DesktopPane::default()
                 }],
@@ -2573,7 +2573,7 @@ fn two_desktops(first: Value, second: Vec<Value>) -> Vec<Desktop> {
             desktop_id: SECOND_DESKTOP.into(),
             pane_id: "a".into(),
             runtime_id: attn_protocol::TerminalID::new("r-b"),
-            session_id: "s-b".into(),
+            session_id: attn_protocol::SessionID::new("s-b"),
             kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()
         }],
@@ -3625,9 +3625,9 @@ fn a_pull_request_opens_from_the_header_and_its_card_in_the_browser_tile_with_co
 fn a_pull_request_in_the_chain_card_opens_in_the_browser_tile_with_command_and_shift() {
     let mut initial = session_pull_requests();
     let agents = initial.sessions.as_mut().expect("the agent");
-    agents[0].dispatcher_session_id = Some("s-b".into());
+    agents[0].dispatcher_session_id = Some(attn_protocol::SessionID::new("s-b"));
     agents.push(Session {
-        id: "s-b".into(),
+        id: attn_protocol::SessionID::new("s-b"),
         label: "dispatcher".into(),
         ..agents[0].clone()
     });

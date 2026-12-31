@@ -1,4 +1,6 @@
-use attn_protocol::{SessionReopenAction, SessionReopenMessage, SessionReopenResultMessage};
+use attn_protocol::{
+    SessionID, SessionReopenAction, SessionReopenMessage, SessionReopenResultMessage,
+};
 use rune::Tx;
 
 use super::answer_error;
@@ -6,7 +8,7 @@ use super::query::{self, Verdict};
 use crate::State;
 
 pub(crate) enum Reopened {
-    Shown(String),
+    Shown(SessionID),
     Refused {
         why: String,
         verdict: Option<Verdict>,
@@ -15,7 +17,7 @@ pub(crate) enum Reopened {
 
 pub(crate) fn ask(
     state: &mut State,
-    session: String,
+    session: SessionID,
     action: SessionReopenAction,
     done: impl FnOnce(&mut State, Reopened, &mut Tx) + 'static,
     tx: &mut Tx,
@@ -52,7 +54,7 @@ pub(crate) fn ask(
                 .facts
                 .desktops
                 .iter()
-                .any(|d| d.panes.iter().any(|p| p.session_id == session));
+                .any(|d| d.panes.iter().any(|p| p.session_id == session.as_str()));
             if held {
                 state.window.notify(why, tx);
                 done(state, Reopened::Shown(session), tx);

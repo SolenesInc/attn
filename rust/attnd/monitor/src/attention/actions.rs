@@ -64,7 +64,7 @@ impl Daemon {
             Noted::Verdict(verdict) => {
                 if entry.verdict != Some(Kind::Finished) && entry.decider != attention::DECIDER_NONE
                 {
-                    self.end_finished(&entry.session).await;
+                    self.end_finished(entry.session.as_str()).await;
                 }
                 self.record_verdict(entry, verdict).await;
             }
@@ -94,7 +94,7 @@ impl Daemon {
                 None,
             );
         }
-        let view = self.runtime_view(&entry.session).await;
+        let view = self.runtime_view(entry.session.as_str()).await;
         let elapsed = entry.checkpoint.is_some_and(Checkpoint::elapsed);
         if elapsed && waits_on_background(&view) && !only_the_user_can_act(entry) {
             self.note(entry, noted).await;
@@ -116,10 +116,13 @@ impl Daemon {
             self.note(entry, noted).await;
             return Raised::Done;
         }
-        let speaks_to_user = asks_user(entry) && self.bot_of_worker(&entry.session).await.is_none();
-        if !speaks_to_user && let Some(dispatcher) = self.dispatcher_to_ask(&entry.session).await {
+        let speaks_to_user =
+            asks_user(entry) && self.bot_of_worker(entry.session.as_str()).await.is_none();
+        if !speaks_to_user
+            && let Some(dispatcher) = self.dispatcher_to_ask(entry.session.as_str()).await
+        {
             self.note(entry, noted).await;
-            self.ask_dispatcher(&dispatcher, entry).await;
+            self.ask_dispatcher(dispatcher.as_str(), entry).await;
             return Raised::AskedDispatcher(dispatcher);
         }
         if entry.verdict == Some(Kind::Finished) {
@@ -150,11 +153,13 @@ impl Daemon {
             return true;
         }
         let session = &entry.session;
-        let surfaced = self.monitor_command(session, "surface", None, "").await;
+        let surfaced = self
+            .monitor_command(session.as_str(), "surface", None, "")
+            .await;
         let opened_at = match surfaced {
             Ok(result) => result.opened_at.unwrap_or_default(),
             Err(err) => {
-                let host = self.session_host(session).await;
+                let host = self.session_host(session.as_str()).await;
                 if self.host_unavailable(&host, &err) {
                     self.logf(&format!(
                         "attention: session={session} surface deferred: {err}"
@@ -189,7 +194,7 @@ impl Daemon {
         };
         self.append_attention_log(&surfaced).await;
         self.monitors.attention.kept.lock().surface(&surfaced);
-        self.broadcast_session_state_changed(session).await;
+        self.broadcast_session_state_changed(session.as_str()).await;
         true
     }
 
@@ -251,7 +256,11 @@ impl Daemon {
                 silent: view.record.core.last_model_request_at,
                 ..Wait::default()
             };
-            self.arm_wait_deadline(session, &mut wait, noticed_at + NOTICE_ANSWER_WINDOW);
+            self.arm_wait_deadline(
+                session.as_str(),
+                &mut wait,
+                noticed_at + NOTICE_ANSWER_WINDOW,
+            );
             kept.waits.insert(session.clone(), wait);
             (id, since, previous)
         };
@@ -261,7 +270,7 @@ impl Daemon {
             false => String::new(),
         };
         let text = wait_check_text(entry.checkpoint, facts, elapsed(since, noticed_at), &answer);
-        let to = Address::session(session);
+        let to = Address::session(session.as_str());
         let sent = self.send_supervisor_notice(
             SupervisorNoticeKind::WaitCheck,
             entry,
@@ -271,7 +280,7 @@ impl Daemon {
         );
         if !sent.await {
             let mut kept = self.monitors.attention.kept.lock();
-            if kept.end_wait(session, id)
+            if kept.end_wait(session.as_str(), id)
                 && let Some(previous) = previous
             {
                 kept.waits.insert(session.clone(), previous);
@@ -293,7 +302,7 @@ impl Daemon {
     }
 
     fn arm_wait_deadline(self: &Arc<Self>, session: &str, wait: &mut Wait, at: SystemTime) {
-        let (d, id, waiting) = (self.clone(), wait.id, session.to_string());
+        let (d, id, waiting) = (self.clone(), wait.id, SessionID::new(session));
         let (silent, notice) = (wait.silent, wait.notice);
         let life = &self.life;
         wait.deadline = Some(life.after_func_at(&self.clock, NOTICE_TIMER, at, move || {
@@ -314,10 +323,10 @@ impl Daemon {
         notice: Option<Checkpoint>,
     ) -> BoxFuture<()> {
         Box::pin(async move {
-            if !self.role.active() || !self.wait_current(&session, id) {
+            if !self.role.active() || !self.wait_current(session.as_str(), id) {
                 return;
             }
-            let view = self.runtime_view(&session).await;
+            let view = self.runtime_view(session.as_str()).await;
             if view.record.core.last_model_request_at != silent {
                 return;
             }
@@ -328,7 +337,7 @@ impl Daemon {
             );
             let decider = "rule:notice_unanswered";
             if self
-                .escalate_wait(&session, id, notice, decider, reason)
+                .escalate_wait(session.as_str(), id, notice, decider, reason)
                 .await
             {
                 return;
@@ -368,7 +377,7 @@ impl Daemon {
         if open && self.on(&setting::ATTENTION_SUPERVISOR) {
             let entry = LogEntry {
                 at: Some(self.clock.wall()),
-                session: session.into(),
+                session: SessionID::new(session),
                 checkpoint,
                 verdict: Some(Kind::Open),
                 decider: decider.into(),
@@ -442,7 +451,7 @@ impl Daemon {
         LogEntry {
             kind: Some(kind),
             at: Some(self.clock.wall()),
-            session: session.into(),
+            session: SessionID::new(session),
             ..LogEntry::default()
         }
     }
@@ -452,16 +461,20 @@ impl Daemon {
         let Some(record) = self
             .store
             .across_profiles("attention supervisor reads the delegate session to notify dispatcher")
-            .session(delegate)
+            .session(delegate.as_str())
             .await
         else {
             return;
         };
         let finished = (entry.verdict == Some(Kind::Finished)).to_string();
-        let user_next = self.bot_of_worker(delegate).await.is_none().to_string();
+        let user_next = self
+            .bot_of_worker(delegate.as_str())
+            .await
+            .is_none()
+            .to_string();
         let values = [
             ("delegate", &*self.session_display_name(&record)),
-            ("session", &*sessionref::short(delegate)),
+            ("session", &*sessionref::short(delegate.as_str())),
             ("finished", &*finished),
             ("user_next", &*user_next),
             ("reason", &*entry.reason),
@@ -478,12 +491,12 @@ impl Daemon {
             return;
         }
         let asking = self.runtime_view(dispatcher).await;
-        let view = self.runtime_view(delegate).await;
+        let view = self.runtime_view(delegate.as_str()).await;
         let notice = LogEntry {
             kind: Some(LogKind::Notice),
             at: Some(self.clock.wall()),
             session: delegate.clone(),
-            to: dispatcher.into(),
+            to: SessionID::new(dispatcher),
             checkpoint: entry.checkpoint,
             stop: view.record.core.last_model_request_at,
             silent_since: asking.record.core.last_model_request_at,
@@ -545,21 +558,21 @@ impl Daemon {
                 }
                 kept.dispatcher_asks.remove(delegate);
             }
-            let asked = self.session_runtime_view(dispatcher).await;
+            let asked = self.session_runtime_view(dispatcher.as_str()).await;
             let answered = asked
                 .is_some_and(|view| view.record.core.last_model_request_at != notice.silent_since);
-            let view = self.runtime_view(delegate).await;
+            let view = self.runtime_view(delegate.as_str()).await;
             let moved =
                 notice.stop.is_some() && view.record.core.last_model_request_at != notice.stop;
             let open = self
                 .store
                 .across_profiles("attention supervisor checks whether the delegate is still open")
-                .session(delegate)
+                .session(delegate.as_str())
                 .await
                 .is_some();
             let ignored = !answered && !moved && open;
             let above = match ignored {
-                true => self.chat_above_worker(delegate).await,
+                true => self.chat_above_worker(delegate.as_str()).await,
                 false => None,
             };
             let above = above.filter(|chat| chat != dispatcher);
@@ -573,11 +586,12 @@ impl Daemon {
             }
             let entry = LogEntry {
                 to: dispatcher.clone(),
-                ..self.ended(LogKind::NoticeDeadline, delegate)
+                ..self.ended(LogKind::NoticeDeadline, delegate.as_str())
             };
             self.append_attention_log(&entry).await;
             if let Some(above) = above {
-                self.ask_dispatcher(&above, &noticed_verdict(&notice)).await;
+                self.ask_dispatcher(above.as_str(), &noticed_verdict(&notice))
+                    .await;
             }
         })
     }
@@ -588,7 +602,7 @@ impl Daemon {
             || turn_owed(view)
             || self.snoozing(view.record.core.turn.snoozed_until)
             || !elapsed && !rests(&view.record.core.state)
-            || self.bot_of_worker(&notice.session).await.is_some()
+            || self.bot_of_worker(notice.session.as_str()).await.is_some()
         {
             return true;
         }
@@ -614,7 +628,7 @@ impl Daemon {
         let open = self
             .store
             .across_profiles("attention supervisor checks whether the delegate is still open")
-            .session(&delegate)
+            .session(delegate.as_str())
             .await
             .is_some();
         let mut kept = self.monitors.attention.kept.lock();
@@ -633,7 +647,7 @@ impl Daemon {
         session.attention = None;
         let owed = session.turn_owed.unwrap_or_default();
         let Some(opened) = session.turn_opened_at.as_deref().filter(|_| owed) else {
-            session.attention = self.finished_mark(&session.id);
+            session.attention = self.finished_mark(session.id.as_str());
             return;
         };
         let opened = golang::parse_rfc3339(opened);

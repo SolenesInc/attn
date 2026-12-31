@@ -20,7 +20,7 @@ impl Dispatches {
         let Ok(dispatch) = Execution::decode(doc.body.as_bytes()) else {
             return;
         };
-        let id = SessionID::from(&doc.id[..]);
+        let id = SessionID::new(&doc.id);
         let crown = active_crown(&dispatch);
         if !crown.is_empty() {
             self.crowns.insert(id.clone(), crown.into());
@@ -81,7 +81,7 @@ impl Daemon {
             .or_else(|| {
                 started
                     .get(&session.id)
-                    .map(|parent| Party::session(parent).actor())
+                    .map(|parent| Party::session(parent.as_str()).actor())
             });
         let crown = dispatches.crowns.get(&session.id);
         session.delegated_from_chief = dispatches.from_chief.contains(&session.id).then_some(true);
@@ -113,7 +113,7 @@ impl Daemon {
             return Some(dispatcher.clone());
         }
         let started_by = self.store.session_started_by(id).await;
-        (!started_by.is_empty()).then(|| Party::session(&started_by).actor())
+        (!started_by.is_empty()).then(|| Party::session(started_by.as_str()).actor())
     }
 
     /// The live delegates and the live session that sent each.
@@ -157,7 +157,7 @@ impl Daemon {
         for session in open {
             if self
                 .has_ancestor(
-                    &session.id,
+                    session.id.as_str(),
                     dispatcher,
                     &dispatches,
                     &open_ids,
@@ -179,25 +179,25 @@ impl Daemon {
         open_ids: &HashSet<SessionID>,
         open_started: &HashMap<SessionID, SessionID>,
     ) -> bool {
-        let mut seen = HashSet::from([session.to_string()]);
-        let mut current = session.to_string();
+        let mut seen = HashSet::from([SessionID::new(session)]);
+        let mut current = SessionID::new(session);
         loop {
             let parent = if let Some(actor) = dispatches.dispatchers.get(&current) {
                 actor
                     .party()
-                    .and_then(|party| party.as_session().map(str::to_owned))
+                    .and_then(|party| party.as_session().map(SessionID::new))
             } else if let Some(parent) = open_started.get(&current) {
                 Some(parent.clone())
             } else if open_ids.contains(&current) {
                 None
             } else {
-                let parent = self.store.session_started_by(&current).await;
+                let parent = self.store.session_started_by(current.as_str()).await;
                 (!parent.is_empty()).then_some(parent)
             };
             let Some(parent) = parent else {
                 return false;
             };
-            if parent == ancestor {
+            if parent.as_str() == ancestor {
                 return true;
             }
             if !seen.insert(parent.clone()) {
@@ -282,7 +282,7 @@ impl Daemon {
             return Some((live, None));
         }
         let party = dispatcher.party()?;
-        let id = SessionID::from(party.as_session()?);
+        let id = SessionID::new(party.as_session()?);
         if self.is_waiting_tender(parties, &party).await {
             return Some((id, None));
         }
@@ -312,7 +312,7 @@ impl Daemon {
                 ));
                 None
             });
-            let above = self.parent_actor(&at.id, dispatches).await;
+            let above = self.parent_actor(at.id.as_str(), dispatches).await;
             let next = self.dispatcher_session(above.as_ref(), parties).await;
             let (next, next_entry) = next.unzip();
             closed.push(ClosedDispatcher {

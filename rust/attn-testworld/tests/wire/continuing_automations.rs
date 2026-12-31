@@ -41,7 +41,7 @@ fn an_edit_cut_off_by_a_stop_gives_the_thread_a_new_agent_on_the_same_seed() {
         cli.run("automation apply", json!({"definition": before}));
     let first = next_run(&w, &cli, made.id);
     let old = first.session_id.clone().expect("a session");
-    let agent = w.launched(&old);
+    let agent = w.launched(old.as_str());
     agent.prompted();
     agent.reply("Swept. <!-- attn:state=idle -->");
 
@@ -60,8 +60,8 @@ fn an_edit_cut_off_by_a_stop_gives_the_thread_a_new_agent_on_the_same_seed() {
     assert_eq!(next.seed_id, first.seed_id);
     let new = next.session_id.expect("a session");
     assert_ne!(new, old, "the run went to the agent with the old contract");
-    assert!(w.launched(&new).prompted().contains("Sweep."));
-    let replaced = queried_session(&cli, &old).automation;
+    assert!(w.launched(new.as_str()).prompted().contains("Sweep."));
+    let replaced = queried_session(&cli, old.as_str()).automation;
     assert_eq!(replaced.and_then(|shown| shown.superseded), Some(true));
 
     let later = next_run(&w, &cli, made.id);

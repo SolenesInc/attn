@@ -130,7 +130,7 @@ pub(crate) fn open_session(state: &mut State, session: &str, tx: &mut Tx) {
     if state.notebook.fullscreen.is_some() {
         super::close_fullscreen(state, tx);
     }
-    crate::sidebar::open_agent(state, session, tx);
+    crate::sidebar::open_agent(state, &attn_protocol::SessionID::new(session), tx);
 }
 
 pub(crate) fn on_modifiers(state: &mut State, mods: Mods) -> bool {

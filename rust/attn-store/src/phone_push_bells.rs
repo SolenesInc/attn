@@ -161,7 +161,7 @@ impl Store {
         let bells = self
             .query_live_phone_push_bells(now, query, Vec::new())
             .await?;
-        let by_session = |bell: PhonePushBell| (SessionID::from(bell.session_id.clone()), bell);
+        let by_session = |bell: PhonePushBell| (SessionID::new(&bell.session_id), bell);
         Ok(bells.into_iter().map(by_session).collect())
     }
 

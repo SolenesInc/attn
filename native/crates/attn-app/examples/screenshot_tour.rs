@@ -286,7 +286,7 @@ fn profile() -> Profile {
 
 fn session(id: &str, state: &str) -> Session {
     Session {
-        id: id.into(),
+        id: attn_protocol::SessionID::new(id),
         label: format!("{state} agent"),
         agent: "claude".into(),
         state: attn_protocol::SessionState::from_wire(state),
@@ -301,7 +301,7 @@ fn agent_pane(desktop: &str, pane: &str, session: &str) -> DesktopPane {
         desktop_id: desktop.into(),
         pane_id: pane.into(),
         runtime_id: attn_protocol::TerminalID::new(format!("r-{pane}")),
-        session_id: session.into(),
+        session_id: attn_protocol::SessionID::new(session),
         title: format!("Agent {pane}"),
         kind: attn_protocol::LayoutPaneKind::Agent,
     }
@@ -338,7 +338,7 @@ fn initial(dark: bool, tile: Value, seeds: Vec<Seed>) -> InitialStateMessage {
         .collect();
     let mut sessions = sessions;
     sessions[1].priority = Some(true);
-    sessions[2].dispatcher_session_id = Some("s1".into());
+    sessions[2].dispatcher_session_id = Some(attn_protocol::SessionID::new("s1"));
     sessions[2].delegated_from_chief = Some(true);
     sessions[2].delegation_role = Some(attn_protocol::SessionDelegationRole {
         name: "Builder".into(),
@@ -1156,7 +1156,7 @@ fn sidebar_crew_and_empty(dark: bool) {
                 agent: Some("claude".into()),
                 resolved_agent: "claude".into(),
                 profile_id: PROFILE.into(),
-                binding_session: binding.map(str::to_owned),
+                binding_session: binding.map(attn_protocol::SessionID::new),
                 launch_desktop: desktop.map(|d| LaunchDesktopSetting {
                     desktop_id: Some(d.into()),
                     ..LaunchDesktopSetting::default()
@@ -1201,7 +1201,7 @@ fn sidebar_crew_icons(dark: bool) {
         agent: Some("claude".into()),
         resolved_agent: "claude".into(),
         profile_id: PROFILE.into(),
-        binding_session: binding.map(str::to_owned),
+        binding_session: binding.map(attn_protocol::SessionID::new),
         revision: 1,
         ..CrewMember::default()
     };
@@ -1336,7 +1336,7 @@ fn sidebar_automations(dark: bool) {
                 agent: Some("claude".into()),
                 resolved_agent: "claude".into(),
                 profile_id: PROFILE.into(),
-                binding_session: binding.map(str::to_owned),
+                binding_session: binding.map(attn_protocol::SessionID::new),
                 launch_desktop: desktop.map(|d| LaunchDesktopSetting {
                     desktop_id: Some(d.into()),
                     ..LaunchDesktopSetting::default()
@@ -1412,7 +1412,7 @@ fn supervisor_chip(dark: bool, finished: bool) {
     if finished {
         world.daemon.emit(attn_protocol::SessionClosedMessage {
             session_ledger_entry: SessionLedgerEntry {
-                id: "s-closed".into(),
+                id: attn_protocol::SessionID::new("s-closed"),
                 label: "Finish the remaining steps".into(),
                 agent: "claude".into(),
                 profile_id: PROFILE.into(),
@@ -1789,7 +1789,7 @@ fn machines_world(
             activity: Some(
                 "Timing the workspace's builds and checking what the cache reuses".into(),
             ),
-            dispatcher_session_id: a.under.map(Into::into),
+            dispatcher_session_id: a.under.map(attn_protocol::SessionID::new),
             delegation_role: a.under.map(|_| attn_protocol::SessionDelegationRole {
                 name: "Builder".into(),
                 ..Default::default()
@@ -2041,14 +2041,14 @@ fn tended_agent(dark: bool) -> InitialStateMessage {
         tender: Some(PartyView {
             name: "Builder".into(),
             r#ref: attn_protocol::PartyRef::new("session:s0"),
-            session_id: Some("s0".into()),
+            session_id: Some(attn_protocol::SessionID::new("s0")),
         }),
         ..seed("s-one", "Colors in one place", "growing", None)
     };
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![tended]);
     state.asks = Some(vec![Ask {
         id: "a-cache".into(),
-        session_id: "s0".into(),
+        session_id: attn_protocol::SessionID::new("s0"),
         subject: "Cache store".into(),
         base_dir: "/repo".into(),
         created_at: "2026-11-17T09:00:00Z".into(),
@@ -2112,7 +2112,7 @@ fn agent_sublines(dark: bool) {
         tender: Some(PartyView {
             name: "Orchestrator".into(),
             r#ref: attn_protocol::PartyRef::new(format!("session:x-{leaf}")),
-            session_id: Some(format!("x-{leaf}")),
+            session_id: Some(attn_protocol::SessionID::new(format!("x-{leaf}"))),
         }),
         ..seed(&format!("s-{leaf}"), title, "growing", None)
     };
@@ -2134,7 +2134,7 @@ fn agent_sublines(dark: bool) {
         tender: Some(PartyView {
             name: "Orchestrator".into(),
             r#ref: attn_protocol::PartyRef::new("session:x-n"),
-            session_id: Some("x-n".into()),
+            session_id: Some(attn_protocol::SessionID::new("x-n")),
         }),
         ..seed(
             "s-n-child",
@@ -2170,7 +2170,7 @@ fn agent_sublines(dark: bool) {
             }),
             delegates_to: Some(attn_protocol::SessionDelegatesTo {
                 routing: routing.into(),
-                set_on: id.clone(),
+                set_on: attn_protocol::SessionID::new(id.clone()),
             }),
             usage: (leaf == "e").then(|| SessionUsage {
                 cost_usd: Some(4.2),
@@ -2614,7 +2614,7 @@ fn garden_beds_world(dark: bool) -> World {
             tender: Some(PartyView {
                 name: "waiting_input agent".into(),
                 r#ref: attn_protocol::PartyRef::new("session:s1"),
-                session_id: Some("s1".into()),
+                session_id: Some(attn_protocol::SessionID::new("s1")),
             }),
             plot_progress: Some(SeedPlotProgress {
                 total: 2,
@@ -2659,7 +2659,7 @@ fn garden_beds_world(dark: bool) -> World {
             tender: Some(PartyView {
                 name: "waiting_input agent".into(),
                 r#ref: attn_protocol::PartyRef::new("session:s1"),
-                session_id: Some("s1".into()),
+                session_id: Some(attn_protocol::SessionID::new("s1")),
             }),
             created_at: "2026-11-13T08:50:00Z".into(),
             updated_at: "2026-11-13T09:18:00Z".into(),
@@ -2678,7 +2678,7 @@ fn garden_beds_world(dark: bool) -> World {
             tender: Some(PartyView {
                 name: "pending_approval agent".into(),
                 r#ref: attn_protocol::PartyRef::new("session:s2"),
-                session_id: Some("s2".into()),
+                session_id: Some(attn_protocol::SessionID::new("s2")),
             }),
             created_at: "2026-11-13T07:30:00Z".into(),
             updated_at: "2026-11-13T09:05:00Z".into(),
@@ -2697,7 +2697,7 @@ fn garden_beds_world(dark: bool) -> World {
             tender: Some(PartyView {
                 name: "working agent".into(),
                 r#ref: attn_protocol::PartyRef::new("session:s0"),
-                session_id: Some("s0".into()),
+                session_id: Some(attn_protocol::SessionID::new("s0")),
             }),
             created_at: "2026-11-13T06:00:00Z".into(),
             updated_at: "2026-11-13T09:12:00Z".into(),
@@ -2887,7 +2887,7 @@ fn body_answers() -> Vec<Seed> {
             tender: Some(PartyView {
                 name: "Builder".into(),
                 r#ref: attn_protocol::PartyRef::new("session:s0"),
-                session_id: Some("s0".into()),
+                session_id: Some(attn_protocol::SessionID::new("s0")),
             }),
             checks: Some(vec![check("C1", "confirmed"), check("C2", "open")]),
             ..seed("s-twinc", "Verify the rollout", "growing", Some("s-cache"))
@@ -3341,12 +3341,12 @@ fn terminal_overlays(dark: bool) {
         )],
     );
     if let Some(sessions) = state.sessions.as_mut() {
-        sessions[0].id = "s0".into();
+        sessions[0].id = attn_protocol::SessionID::new("s0");
     }
     let daemon = scripted().state(state);
     daemon.on("session_messages_get", |_: &Request| {
         message(SessionMessagesGetResultMessage {
-            session_id: "s0".into(),
+            session_id: attn_protocol::SessionID::new("s0"),
             success: true,
             status: attn_protocol::SessionMessageWindowStatus::Ready,
             messages: vec![SessionMessage {
@@ -3407,7 +3407,7 @@ fn tile_notices(dark: bool) {
         dark,
         |state| {
             let first = first_session(state);
-            first.conversation_shared_with = Some(vec!["s1".into()]);
+            first.conversation_shared_with = Some(vec![attn_protocol::SessionID::new("s1")]);
             first.terminal_build_stale = Some(true);
             first.host = Some("studio".into());
             state.outposts = Some(vec![OutpostInfo {
@@ -3519,7 +3519,7 @@ fn home_refused_build(dark: bool) {
     }))
     .expect("an initial state");
     initial.sessions = Some(vec![attn_protocol::Session {
-        id: "here".into(),
+        id: attn_protocol::SessionID::new("here"),
         label: "here".into(),
         agent: "shell".into(),
         state: attn_protocol::SessionState::Idle,
@@ -3531,7 +3531,7 @@ fn home_refused_build(dark: bool) {
         ask_id: None,
         move_check: None,
         chat_sign_in: None,
-        session_id: "here".into(),
+        session_id: attn_protocol::SessionID::new("here"),
         terminal_id: attn_protocol::TerminalID::new("rl"),
     }]);
     let machine = Daemon::of_this_machine(&home).state(initial);
@@ -3871,7 +3871,7 @@ fn launch_tile(
     let mut panes = vec![agent_pane(DESKTOP, "a", "s0")];
     let tree = match beside {
         Some(other) => {
-            panes.push(agent_pane(DESKTOP, "b", &other.id));
+            panes.push(agent_pane(DESKTOP, "b", other.id.as_str()));
             state
                 .sessions
                 .as_mut()
@@ -3892,7 +3892,7 @@ fn launch_tile(
 
 fn worktree_shell() -> Session {
     Session {
-        id: "s9".into(),
+        id: attn_protocol::SessionID::new("s9"),
         label: "shell".into(),
         agent: "shell".into(),
         state: attn_protocol::SessionState::Idle,
@@ -4796,7 +4796,7 @@ fn analytics_populated(dark: bool, smallest: bool, chosen: Chosen) {
     };
     let vent = |id: &str, label: &str, text: &str, done: bool| attn_protocol::Vent {
         id: id.into(),
-        session_id: "s1".into(),
+        session_id: attn_protocol::SessionID::new("s1"),
         kind: attn_protocol::VentKind::Attn,
         text: text.into(),
         created_at: "2026-11-19T14:02:11Z".into(),
@@ -4997,7 +4997,7 @@ fn settings_machines_remove_dial_in(dark: bool) {
                 ..OutpostInfo::default()
             }]);
             state.sessions.get_or_insert_with(Vec::new).push(Session {
-                id: "laptop-shell".into(),
+                id: attn_protocol::SessionID::new("laptop-shell"),
                 label: "laptop shell".into(),
                 agent: "shell".into(),
                 state: attn_protocol::SessionState::Idle,
@@ -7818,7 +7818,7 @@ fn ledger_seeded_world(dark: bool, smallest: bool) -> World {
         tender: Some(PartyView {
             name: "reviewer".into(),
             r#ref: attn_protocol::PartyRef::new("session:s1"),
-            session_id: Some("s1".into()),
+            session_id: Some(attn_protocol::SessionID::new("s1")),
         }),
         ..seed("s-one", "Colors in one place", "growing", None)
     };
@@ -7828,7 +7828,7 @@ fn ledger_seeded_world(dark: bool, smallest: bool) -> World {
     }
     let daemon = scripted().state(state);
     let entry = |id: &str, label: &str, state: &str, seen: &str| SessionLedgerEntry {
-        id: id.into(),
+        id: attn_protocol::SessionID::new(id),
         label: label.into(),
         agent: "claude".into(),
         directory: format!("/home/me/projects/{label}").into(),
@@ -7976,7 +7976,7 @@ fn asks_labels(dark: bool) {
                  ```sh\nmake check\n```\n\nThen list what it left:\n\n```bash\nls -la\n```\n";
     state.asks = Some(vec![Ask {
         id: "a-ship".into(),
-        session_id: "s1".into(),
+        session_id: attn_protocol::SessionID::new("s1"),
         subject: "Ship the colors".into(),
         base_dir: "/repo".into(),
         created_at: "2026-11-17T09:00:00Z".into(),
@@ -8024,7 +8024,7 @@ fn asks(dark: bool) {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     state.asks = Some(vec![Ask {
         id: "a-cache".into(),
-        session_id: "s1".into(),
+        session_id: attn_protocol::SessionID::new("s1"),
         subject: "Cache store".into(),
         base_dir: "/repo".into(),
         created_at: "2026-11-17T09:00:00Z".into(),
@@ -8054,7 +8054,7 @@ fn asks_diagram(dark: bool) {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     state.asks = Some(vec![Ask {
         id: "a-rollout".into(),
-        session_id: "s1".into(),
+        session_id: attn_protocol::SessionID::new("s1"),
         subject: "Policy rollout".into(),
         base_dir: "/repo".into(),
         created_at: "2026-11-17T09:00:00Z".into(),
@@ -8086,7 +8086,7 @@ fn asks_commands(dark: bool) {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     state.asks = Some(vec![Ask {
         id: "a-shop".into(),
-        session_id: "s1".into(),
+        session_id: attn_protocol::SessionID::new("s1"),
         subject: "Check the shop".into(),
         base_dir: "/repo".into(),
         created_at: "2026-11-17T09:00:00Z".into(),
@@ -8143,7 +8143,7 @@ One file for each day, named after it.
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     state.asks = Some(vec![Ask {
         id: "a-alerts".into(),
-        session_id: "s1".into(),
+        session_id: attn_protocol::SessionID::new("s1"),
         subject: "Nightly export".into(),
         base_dir: "/repo".into(),
         created_at: "2026-11-17T09:00:00Z".into(),
@@ -8165,7 +8165,7 @@ fn asks_reopened(dark: bool) {
     }
     state.asks = Some(vec![Ask {
         id: "a-text".into(),
-        session_id: "s1".into(),
+        session_id: attn_protocol::SessionID::new("s1"),
         subject: "Release announcement".into(),
         base_dir: "/repo".into(),
         created_at: "2026-11-17T09:00:00Z".into(),
@@ -8245,7 +8245,7 @@ fn asks_sections(dark: bool, stacked: bool) {
     });
     let ask = |id: &str, session: &str, subject: &str| Ask {
         id: id.into(),
-        session_id: session.into(),
+        session_id: attn_protocol::SessionID::new(session),
         subject: subject.into(),
         ..cache_ask(session)
     };
@@ -8293,7 +8293,7 @@ fn asks_grouped(dark: bool, stacked: bool) {
     });
     let ask = |id: &str, session: &str, subject: &str, ago_mins: i64| Ask {
         id: id.into(),
-        session_id: session.into(),
+        session_id: attn_protocol::SessionID::new(session),
         subject: subject.into(),
         created_at: minutes_ago(ago_mins),
         ..cache_ask(session)
@@ -8335,7 +8335,7 @@ fn cache_ask(session: &str) -> Ask {
     };
     Ask {
         id: "a-cache".into(),
-        session_id: session.into(),
+        session_id: attn_protocol::SessionID::new(session),
         subject: "Cache store".into(),
         base_dir: "/repo".into(),
         created_at: "2026-11-17T09:00:00Z".into(),
@@ -8375,7 +8375,7 @@ fn asks_preview(dark: bool) {
         cache_ask("s0"),
         Ask {
             id: "a-name".into(),
-            session_id: "s0".into(),
+            session_id: attn_protocol::SessionID::new("s0"),
             subject: "Release name".into(),
             base_dir: "/repo".into(),
             created_at: "2026-11-17T09:05:00Z".into(),
@@ -8456,7 +8456,7 @@ fn video_world(dark: bool, clip: Clip, in_ask: bool) -> World {
     if in_ask {
         state.asks = Some(vec![Ask {
             id: "a-video".into(),
-            session_id: "s0".into(),
+            session_id: attn_protocol::SessionID::new("s0"),
             subject: "Is a used-up routine gone soon enough?".into(),
             base_dir: "/repo".into(),
             created_at: "2026-11-17T09:00:00Z".into(),
@@ -8571,7 +8571,7 @@ fn asks_panel_tabs(dark: bool, many: bool) {
     let links: Vec<String> = files.iter().map(|f| format!("[{f}]({f})")).collect();
     state.asks = Some(vec![Ask {
         id: "a-shop".into(),
-        session_id: "s0".into(),
+        session_id: attn_protocol::SessionID::new("s0"),
         subject: "Ship the shop".into(),
         base_dir: "/repo".into(),
         seed_id: Some("s-shop".into()),
@@ -8606,7 +8606,7 @@ fn asks_panel_tabs(dark: bool, many: bool) {
         ..Ask::default()
     }]);
     state.sessions.get_or_insert_default().push(Session {
-        id: "shell-shop".into(),
+        id: attn_protocol::SessionID::new("shell-shop"),
         label: "shell-shop".into(),
         agent: "shell".into(),
         state: attn_protocol::SessionState::Idle,
@@ -8618,7 +8618,7 @@ fn asks_panel_tabs(dark: bool, many: bool) {
         ask_id: Some("a-shop".into()),
         move_check: None,
         chat_sign_in: None,
-        session_id: "shell-shop".into(),
+        session_id: attn_protocol::SessionID::new("shell-shop"),
         terminal_id: attn_protocol::TerminalID::new("rt-shop"),
     }]);
     let mut world = start(scripted().state(state));
@@ -8671,7 +8671,7 @@ fn asks_panel_column(dark: bool) {
     }]);
     state.asks = Some(vec![Ask {
         id: "a-shop".into(),
-        session_id: "s0".into(),
+        session_id: attn_protocol::SessionID::new("s0"),
         subject: "Ship the shop".into(),
         base_dir: "/repo".into(),
         seed_id: Some("s-shop".into()),
@@ -8702,7 +8702,7 @@ fn asks_panel_column(dark: bool) {
     }]);
     let sessions = state.sessions.get_or_insert_default();
     sessions.push(Session {
-        id: "shell-shop".into(),
+        id: attn_protocol::SessionID::new("shell-shop"),
         label: "shell-shop".into(),
         agent: "shell".into(),
         state: attn_protocol::SessionState::Idle,
@@ -8711,7 +8711,7 @@ fn asks_panel_column(dark: bool) {
         ..Session::default()
     });
     sessions.push(Session {
-        id: "shell-sandbox".into(),
+        id: attn_protocol::SessionID::new("shell-sandbox"),
         label: "shell-sandbox".into(),
         agent: "shell".into(),
         state: attn_protocol::SessionState::Idle,
@@ -8725,14 +8725,14 @@ fn asks_panel_column(dark: bool) {
             ask_id: Some("a-shop".into()),
             move_check: None,
             chat_sign_in: None,
-            session_id: "shell-shop".into(),
+            session_id: attn_protocol::SessionID::new("shell-shop"),
             terminal_id: attn_protocol::TerminalID::new("rt-shop"),
         },
         TerminalBinding {
             ask_id: Some("a-shop".into()),
             move_check: None,
             chat_sign_in: None,
-            session_id: "shell-sandbox".into(),
+            session_id: attn_protocol::SessionID::new("shell-sandbox"),
             terminal_id: attn_protocol::TerminalID::new("rt-sandbox"),
         },
     ]);
@@ -9318,7 +9318,7 @@ fn automations_daemon(dark: bool, definitions: Vec<AutomationDefinitionSummary>)
                     updated_at: created.into(),
                     delivered_at: delivered.map(Into::into),
                     occurrence_key: Some(format!("scheduled:{created}")),
-                    session_id: Some("s0".into()),
+                    session_id: Some(attn_protocol::SessionID::new("s0")),
                     last_error: (state == "failed")
                         .then(|| "the agent exited before it answered".into()),
                     ..AutomationRunSummary::default()
@@ -9651,7 +9651,7 @@ fn home_full_state(dark: bool) -> InitialStateMessage {
     ));
     state.asks = Some(vec![Ask {
         id: "a-cache".into(),
-        session_id: "s0".into(),
+        session_id: attn_protocol::SessionID::new("s0"),
         subject: "Which store should keep the cache once deploys stop emptying it?".into(),
         base_dir: "/repo".into(),
         created_at: "2026-11-17T09:00:00Z".into(),
@@ -9811,7 +9811,7 @@ fn sidebar_bot_marks(dark: bool, module: bool) {
         id: id.into(),
         profile_id: PROFILE.into(),
         name: name.into(),
-        session_id: format!("chat-{id}"),
+        session_id: attn_protocol::SessionID::new(format!("chat-{id}")),
         last_line: Some(line.into()),
         last_line_at: Some(at.into()),
         unread: Some(unread),
@@ -9851,7 +9851,7 @@ fn sidebar_bot_marks(dark: bool, module: bool) {
         bot("wren", "Wren", "Three flats left to compare", today, 0),
     ]);
     let shown = &mut state.desktops.get_or_insert_default()[0].panes[0];
-    shown.session_id = "chat-atlas".into();
+    shown.session_id = attn_protocol::SessionID::new("chat-atlas");
     shown.kind = attn_protocol::LayoutPaneKind::Chat;
     let settings = state.settings.get_or_insert_default();
     for on in ["modules_enabled", "chat_agents_enabled", "bots_enabled"] {
@@ -9993,7 +9993,7 @@ fn bots_outside_their_list(dark: bool, stacked: bool) {
                 id: (*id).into(),
                 profile_id: PROFILE.into(),
                 name: (*name).into(),
-                session_id: format!("chat-{id}"),
+                session_id: attn_protocol::SessionID::new(format!("chat-{id}")),
                 last_line: Some("Monday is clear".into()),
                 last_line_at: Some("2026-11-12T08:53:00Z".into()),
                 unread: Some(*unread),
@@ -10093,7 +10093,7 @@ fn bot_worker(n: usize, state: &str, request: Option<&str>) -> (Seed, Session) {
     let mut seed = Seed {
         pulse: Some(pulse.into()),
         reason: finished.then(|| reason.into()),
-        last_execution_id: Some(agent.clone()),
+        last_execution_id: Some(attn_protocol::SessionID::new(agent.clone())),
         created_at: format!("2026-12-28T10:00:0{n}Z"),
         state_changed_at: "2026-12-28T10:20:00Z".into(),
         ..seed(&id, title, status, request)
@@ -10107,7 +10107,7 @@ fn bot_worker(n: usize, state: &str, request: Option<&str>) -> (Seed, Session) {
     let session = Session {
         label: title.into(),
         seed_id: Some(id),
-        dispatcher_session_id: Some(IRIS_CHAT.into()),
+        dispatcher_session_id: Some(attn_protocol::SessionID::new(IRIS_CHAT)),
         worker_of: Some("iris".into()),
         hidden: Some(true),
         ..session(&agent, if finished { "idle" } else { state })
@@ -10193,7 +10193,7 @@ impl IrisChat {
             })
             .collect();
         seeds.push(Seed {
-            last_execution_id: Some(IRIS_CHAT.into()),
+            last_execution_id: Some(attn_protocol::SessionID::new(IRIS_CHAT)),
             ..seed("s-jobs", "Eight small jobs", "growing", None)
         });
         let chat = |id: &str| Session {
@@ -10226,7 +10226,7 @@ impl IrisChat {
             id: id.into(),
             profile_id: PROFILE.into(),
             name: name.into(),
-            session_id: format!("chat-{id}"),
+            session_id: attn_protocol::SessionID::new(format!("chat-{id}")),
             last_line: Some(line.into()),
             ..Bot::default()
         };
@@ -10261,7 +10261,7 @@ impl IrisChat {
         desktops[0].panes.push(DesktopPane {
             desktop_id: DESKTOP.into(),
             pane_id: "c".into(),
-            session_id: IRIS_CHAT.into(),
+            session_id: attn_protocol::SessionID::new(IRIS_CHAT),
             title: "Iris".into(),
             kind: attn_protocol::LayoutPaneKind::Chat,
             ..DesktopPane::default()
@@ -10281,7 +10281,7 @@ impl IrisChat {
                         name: name.into(),
                         enabled: true,
                         bot: Some("iris".into()),
-                        session: Some("chat-tidy".into()),
+                        session: Some(attn_protocol::SessionID::new("chat-tidy")),
                         ..AutomationState::default()
                     }],
                     ..AutomationStatesMessage::new()
@@ -10823,7 +10823,7 @@ fn iris_with_many_workers(dark: bool) -> World {
         let seed = Seed {
             pulse: (!over).then(|| says.into()),
             reason: over.then(|| says.into()),
-            last_execution_id: Some(agent.clone()),
+            last_execution_id: Some(attn_protocol::SessionID::new(agent.clone())),
             created_at: format!("2026-{at}:00Z"),
             state_changed_at: format!("2026-{at}:00Z"),
             ..seed(&format!("s-{id}"), title, status, None)
@@ -10983,7 +10983,7 @@ fn serves_workers(world: &World, workers: Vec<Seed>, request_of_them: Seed) {
 fn asks_about_the_backups(by: &str, prompt: &str, choices: [&str; 2]) -> Ask {
     Ask {
         id: "a-backups".into(),
-        session_id: by.into(),
+        session_id: attn_protocol::SessionID::new(by),
         subject: "Delete the 2023 backups?".into(),
         base_dir: "/repo".into(),
         created_at: "2026-12-28T10:00:00Z".into(),
@@ -11288,7 +11288,7 @@ impl TwoBots {
                     profile_id: PROFILE.into(),
                     name: exchange_with("", id, Vec::new()).to_name,
                     description: Some(does.into()),
-                    session_id: format!("chat-{id}"),
+                    session_id: attn_protocol::SessionID::new(format!("chat-{id}")),
                     ..Bot::default()
                 })
                 .collect(),
@@ -11301,7 +11301,7 @@ impl TwoBots {
             .map(|(pane, id, title)| DesktopPane {
                 desktop_id: DESKTOP.into(),
                 pane_id: pane.into(),
-                session_id: format!("chat-{id}"),
+                session_id: attn_protocol::SessionID::new(format!("chat-{id}")),
                 title: title.into(),
                 kind: attn_protocol::LayoutPaneKind::Chat,
                 ..DesktopPane::default()
@@ -11534,7 +11534,7 @@ fn bot_routine_runs(dark: bool) {
         .into(),
         outcome: Some(outcome.to_owned()).filter(|is| !["skipped", ""].contains(&&**is)),
         line: Some(line.to_owned()).filter(|line| !line.is_empty()),
-        session: (outcome != "skipped").then(|| "chat-invoices".into()),
+        session: (outcome != "skipped").then(|| attn_protocol::SessionID::new("chat-invoices")),
     };
     let invoices = |runs: Vec<AutomationStateRun>| AutomationState {
         id: 1,
@@ -11546,7 +11546,7 @@ fn bot_routine_runs(dark: bool) {
         prompt: "Have a worker read the new invoices, and tell me of any that is due this week."
             .into(),
         revision: 1,
-        session: Some("chat-invoices".into()),
+        session: Some(attn_protocol::SessionID::new("chat-invoices")),
         runs,
         ..AutomationState::default()
     };
@@ -11597,7 +11597,7 @@ fn bot_routine_runs(dark: bool) {
             id: "iris".into(),
             profile_id: PROFILE.into(),
             name: "Iris".into(),
-            session_id: IRIS_CHAT.into(),
+            session_id: attn_protocol::SessionID::new(IRIS_CHAT),
             description: Some("Looks after the house and errands".into()),
             ..Bot::default()
         }]);
@@ -12210,7 +12210,7 @@ fn queue_seeded_and(
     }
     state.asks = Some(vec![Ask {
         id: "a-cache".into(),
-        session_id: "s0".into(),
+        session_id: attn_protocol::SessionID::new("s0"),
         subject: "Cache store".into(),
         base_dir: "/repo".into(),
         created_at: "2026-11-17T09:00:00Z".into(),
@@ -12445,7 +12445,7 @@ fn session_seeds(dark: bool) {
         tender: Some(PartyView {
             name: "Builder".into(),
             r#ref: attn_protocol::PartyRef::new("session:s0"),
-            session_id: Some("s0".into()),
+            session_id: Some(attn_protocol::SessionID::new("s0")),
         }),
         ..seed
     };
@@ -12500,7 +12500,7 @@ fn chat_beside_answering(
         desktops[0].panes.push(DesktopPane {
             desktop_id: DESKTOP.into(),
             pane_id: "c".into(),
-            session_id: "chat".into(),
+            session_id: attn_protocol::SessionID::new("chat"),
             title: "Chat about the parser".into(),
             kind: attn_protocol::LayoutPaneKind::Chat,
             ..DesktopPane::default()
@@ -13292,7 +13292,7 @@ fn chat_with_tree(dark: bool, width: f32, status: &str) -> World {
         desktop.panes = vec![DesktopPane {
             desktop_id: DESKTOP.into(),
             pane_id: "c".into(),
-            session_id: "chat".into(),
+            session_id: attn_protocol::SessionID::new("chat"),
             title: "Chat about the importer".into(),
             kind: attn_protocol::LayoutPaneKind::Chat,
             ..DesktopPane::default()
@@ -13581,7 +13581,7 @@ fn setup_answers(daemon: &Daemon, step: &'static str) {
 fn sign_in_shell(world: &mut World, after: &str) {
     world.daemon.emit(attn_protocol::SessionRegisteredMessage {
         session: Session {
-            id: "sess-sign-in".into(),
+            id: attn_protocol::SessionID::new("sess-sign-in"),
             label: "sess-sign-in".into(),
             agent: "shell".into(),
             state: attn_protocol::SessionState::Idle,
@@ -13600,7 +13600,7 @@ fn sign_in_shell(world: &mut World, after: &str) {
                 chat_sign_in: Some(attn_protocol::ChatSignInPlace {
                     agent: "opencode".into(),
                 }),
-                session_id: "sess-sign-in".into(),
+                session_id: attn_protocol::SessionID::new("sess-sign-in"),
                 terminal_id: attn_protocol::TerminalID::new("rt-sign"),
             }],
             ..attn_protocol::TerminalBindingsUpdatedMessage::new()
@@ -13826,7 +13826,7 @@ fn chat_tile_opening(dark: bool) {
         desktops[0].panes.push(DesktopPane {
             desktop_id: DESKTOP.into(),
             pane_id: "c".into(),
-            session_id: "chat".into(),
+            session_id: attn_protocol::SessionID::new("chat"),
             kind: attn_protocol::LayoutPaneKind::Chat,
             ..DesktopPane::default()
         });
@@ -14184,10 +14184,10 @@ fn session_chain_tile(dark: bool) {
                 icon: Some("compass".into()),
                 ..Default::default()
             });
-            sessions[1].dispatcher_session_id = Some("s0".into());
+            sessions[1].dispatcher_session_id = Some(attn_protocol::SessionID::new("s0"));
             sessions[1].label = "attn--ds-page-blocks-delegation-appearance".into();
             sessions[2].label = "attn--ds-chrome-overview-shelf-peek-seed-chips".into();
-            sessions[3].dispatcher_session_id = Some("s0".into());
+            sessions[3].dispatcher_session_id = Some(attn_protocol::SessionID::new("s0"));
         },
         |_| {},
     );
@@ -14207,7 +14207,7 @@ fn session_chain_closed(dark: bool) {
             });
             let planner = attn_protocol::ClosedDispatcher {
                 entry: attn_protocol::SessionLedgerEntry {
-                    id: "s-planner".into(),
+                    id: attn_protocol::SessionID::new("s-planner"),
                     label: "attn--notebook-sync-plan".into(),
                     agent: "claude".into(),
                     directory: "/repo".into(),
@@ -14220,14 +14220,14 @@ fn session_chain_closed(dark: bool) {
                     icon: Some("map".into()),
                     ..Default::default()
                 }),
-                dispatcher_session_id: Some("s0".into()),
+                dispatcher_session_id: Some(attn_protocol::SessionID::new("s0")),
                 ..Default::default()
             };
             for (session, label) in sessions[1..3]
                 .iter_mut()
                 .zip(["attn--notebook-sync-push", "attn--notebook-sync-folders"])
             {
-                session.dispatcher_session_id = Some("s-planner".into());
+                session.dispatcher_session_id = Some(attn_protocol::SessionID::new("s-planner"));
                 session.closed_dispatchers = Some(vec![planner.clone()]);
                 session.label = label.into();
             }
@@ -14325,7 +14325,7 @@ fn session_chain_wide(dark: bool) {
             ] {
                 let session = &mut sessions[i];
                 session.label = label.into();
-                session.dispatcher_session_id = dispatcher.map(Into::into);
+                session.dispatcher_session_id = dispatcher.map(attn_protocol::SessionID::new);
                 session.state = attn_protocol::SessionState::from_wire(agent_state);
                 session.delegation_role = role;
             }
@@ -14361,10 +14361,10 @@ fn session_chain_wide(dark: bool) {
                     resume_blocked: Some("the harness is not installed here".into()),
                     set_at: "2026-11-12T07:30:00Z".into(),
                     tender: Some(attn_protocol::WaitTender {
-                        session_id: "s-gone".into(),
+                        session_id: attn_protocol::SessionID::new("s-gone"),
                         label: "attn--native-rewrite-settings-notices".into(),
                         agent: "claude".into(),
-                        dispatcher_session_id: Some("s7".into()),
+                        dispatcher_session_id: Some(attn_protocol::SessionID::new("s7")),
                         ..Default::default()
                     }),
                     ..Default::default()
@@ -14519,7 +14519,7 @@ fn session_seed_context(dark: bool) {
         tender: Some(PartyView {
             name: "Builder".into(),
             r#ref: attn_protocol::PartyRef::new("session:s0"),
-            session_id: Some("s0".into()),
+            session_id: Some(attn_protocol::SessionID::new("s0")),
         }),
         ..seed("s-one", "Colors in one place", "growing", None)
     };
@@ -14571,7 +14571,7 @@ fn terminal_seed_card(dark: bool) {
         tender: Some(PartyView {
             name: "Builder".into(),
             r#ref: attn_protocol::PartyRef::new("session:s1"),
-            session_id: Some("s1".into()),
+            session_id: Some(attn_protocol::SessionID::new("s1")),
         }),
         claimed: true,
         ..seed("s-7k3f9m", "Colors in one place", "growing", None)
@@ -14596,14 +14596,14 @@ const CLOSED_AGENT: &str = "c5e81f07-4a36-4f8f-b2d9-7701aa5c9e3d";
 
 fn naming_agents(dark: bool) -> World {
     let mapped = Seed {
-        last_execution_id: Some(CLOSED_AGENT.into()),
+        last_execution_id: Some(attn_protocol::SessionID::new(CLOSED_AGENT)),
         ..seed("s-7k3f9m", "Map where uploads retry", "harvested", None)
     };
     let mut world = popover_world(
         dark,
         |state| {
             let sessions = state.sessions.as_mut().expect("the tour's sessions");
-            sessions[1].id = LIVE_AGENT.into();
+            sessions[1].id = attn_protocol::SessionID::new(LIVE_AGENT);
             sessions[1].delegation_role = Some(attn_protocol::SessionDelegationRole {
                 name: "Builder".into(),
                 builtin: Some(attn_protocol::BuiltinDelegationRole::Builder),
@@ -14620,7 +14620,7 @@ fn naming_agents(dark: bool) -> World {
                     found: vec![ResolvedSession {
                         r#ref: attn_protocol::session_id::short(CLOSED_AGENT).into_owned(),
                         closed: SessionLedgerEntry {
-                            id: CLOSED_AGENT.into(),
+                            id: attn_protocol::SessionID::new(CLOSED_AGENT),
                             label: "Map where uploads retry".into(),
                             agent: "claude".into(),
                             branch: Some("upload-retry-map".into()),
@@ -14664,13 +14664,13 @@ fn terminal_role_icons(dark: bool) {
         dark,
         |state| {
             let sessions = state.sessions.as_mut().expect("the tour's sessions");
-            sessions[1].id = LIVE_AGENT.into();
+            sessions[1].id = attn_protocol::SessionID::new(LIVE_AGENT);
             sessions[1].delegation_role = Some(role("Builder", Some("builder")));
-            sessions[2].id = REVIEWER.into();
+            sessions[2].id = attn_protocol::SessionID::new(REVIEWER);
             sessions[2].delegation_role = Some(role("Reviewer", Some("reviewer")));
-            sessions[3].id = GARDENER.into();
+            sessions[3].id = attn_protocol::SessionID::new(GARDENER);
             sessions[3].delegation_role = Some(role("Gardener", None));
-            sessions[4].id = CLOSED_AGENT.into();
+            sessions[4].id = attn_protocol::SessionID::new(CLOSED_AGENT);
             state.seeds_total = Some(1);
             state.seeds = Some(vec![seed("s-7k3f9m", "Retry uploads", "growing", None)]);
         },
@@ -14707,7 +14707,7 @@ fn terminal_labels(dark: bool) {
                 (REVIEWER, "Review the upload fix", ("Reviewer", "list")),
             ];
             for (session, (id, label, (role, icon))) in sessions[1..].iter_mut().zip(named) {
-                session.id = id.into();
+                session.id = attn_protocol::SessionID::new(id);
                 session.label = label.into();
                 session.dispatcher_session_id = None;
                 session.delegation_role = Some(attn_protocol::SessionDelegationRole {
@@ -14732,7 +14732,7 @@ fn terminal_labels(dark: bool) {
                     found: vec![ResolvedSession {
                         r#ref: attn_protocol::session_id::short(CLOSED_AGENT).into_owned(),
                         closed: SessionLedgerEntry {
-                            id: CLOSED_AGENT.into(),
+                            id: attn_protocol::SessionID::new(CLOSED_AGENT),
                             label: "Map where uploads retry".into(),
                             agent: "claude".into(),
                             branch: Some("upload-retry-map".into()),
@@ -15045,7 +15045,7 @@ fn shared_codex_restart(dark: bool) {
                     [("s0", "turn"), ("s2", "approval")]
                         .iter()
                         .map(|(session, reason)| SharedCodexBlocker {
-                            session_id: (*session).into(),
+                            session_id: attn_protocol::SessionID::new(*session),
                             reason: attn_protocol::SharedCodexBlockerReason::from_wire(*reason),
                         })
                         .collect(),
@@ -15102,7 +15102,7 @@ fn dialogs_smallest(dark: bool) {
                     [("s0", "turn"), ("s2", "approval")]
                         .iter()
                         .map(|(session, reason)| SharedCodexBlocker {
-                            session_id: (*session).into(),
+                            session_id: attn_protocol::SessionID::new(*session),
                             reason: attn_protocol::SharedCodexBlockerReason::from_wire(*reason),
                         })
                         .collect(),
@@ -15434,7 +15434,7 @@ fn smallest_codex_wait(dark: bool, name: &str, count: usize, open: bool) {
             sessions.clear();
             let mut blockers = Vec::new();
             for n in 1..=count {
-                let id = format!("waiting-{n}");
+                let id = attn_protocol::SessionID::new(format!("waiting-{n}"));
                 sessions.push(Session {
                     id: id.clone(),
                     label: format!(
@@ -15558,7 +15558,7 @@ fn smallest_banners(dark: bool) {
             for (session, name) in state.sessions.iter_mut().flatten().zip(names) {
                 session.label = name.into();
             }
-            let ids: Vec<String> = state
+            let ids: Vec<attn_protocol::SessionID> = state
                 .sessions
                 .iter()
                 .flatten()
@@ -15686,7 +15686,7 @@ fn codex_banners(dark: bool) {
     let blockers = [("s0", "turn"), ("s2", "approval"), ("s1", "starting")]
         .iter()
         .map(|(session, reason)| SharedCodexBlocker {
-            session_id: (*session).into(),
+            session_id: attn_protocol::SessionID::new(*session),
             reason: attn_protocol::SharedCodexBlockerReason::from_wire(*reason),
         })
         .collect::<Vec<_>>();
@@ -15733,7 +15733,10 @@ fn codex_banners(dark: bool) {
         "banner-codex-old-tiles",
         SharedCodexState {
             running_version: Some("0.163.0".into()),
-            stale_sessions: Some(vec!["s0".into(), "s2".into()]),
+            stale_sessions: Some(vec![
+                attn_protocol::SessionID::new("s0"),
+                attn_protocol::SessionID::new("s2"),
+            ]),
             ..codex("none")
         },
         |_| {},

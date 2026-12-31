@@ -10,7 +10,7 @@ use attn_foundation::who::Actor;
 use attn_protocol::go_values::{ASK_MAX_IMAGE_BYTES, REFUSAL_WRONG_STATE};
 use attn_protocol::{
     AskAmendMessage, AskAnswer, AskAnswerCommandResult, AskAnswerMessage, AskImage, AskOpenMessage,
-    AskPart, Response,
+    AskPart, Response, SessionID,
 };
 use attn_rt::files::Fs;
 use attn_rt::golang::text::os_error;
@@ -165,7 +165,7 @@ impl Daemon {
         let parts = ask::parse(&args.markdown, self.clock.wall())?;
         refuse(&parts)?;
         let message = AskOpenMessage {
-            session_id: caller.session.clone(),
+            session_id: SessionID::new(&caller.session),
             images: self.images_shown(&args.subject, &parts, &base_dir).await?,
             markdown: args.markdown,
             base_dir,
@@ -241,7 +241,7 @@ impl Daemon {
         let base_dir = self.ask_base_dir(caller, &args.base_dir).await?;
         let parts = ask::parse(&args.markdown, self.clock.wall())?;
         let message = AskAmendMessage {
-            session_id: caller.session.clone(),
+            session_id: SessionID::new(&caller.session),
             ask_id: args.ask.trim().into(),
             images: self.images_shown("", &parts, &base_dir).await?,
             markdown: args.markdown,

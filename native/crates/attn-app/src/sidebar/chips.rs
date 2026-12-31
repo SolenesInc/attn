@@ -70,7 +70,7 @@ pub fn chips<'a>(state: &'a State, waiting_on: impl IntoIterator<Item = &'a str>
                     facts
                         .sessions
                         .iter()
-                        .find(|s| s.id == p.session_id)
+                        .find(|s| s.id.as_str() == p.session_id)
                         .is_some_and(|s| open_asks.of_session(s).next().is_some())
                 }),
             }

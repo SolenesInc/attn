@@ -261,7 +261,7 @@ pub(crate) struct State {
 impl State {
     fn new(watch: Arc<TerminalWatch>) -> State {
         State {
-            session: SessionID::new(),
+            session: SessionID::default(),
             stopped: false,
             saved: SavedView::default(),
             judged_through: None,
@@ -331,7 +331,7 @@ impl State {
             usage_closed: false,
             queued_conversation: None,
             pending_conversations: Vec::new(),
-            pending_session: SessionID::new(),
+            pending_session: SessionID::default(),
             conversation_applying: false,
             pending_dirty: false,
             title_attempted: false,
@@ -549,9 +549,9 @@ impl Registry {
         locked.conversation = start.conversation;
         locked.local_conversation = local_conversation;
         locked.session = start.session.clone();
-        locked.label = start.session.clone();
+        locked.label = start.session.to_string();
         *monitor.views.lock() = TerminalViews {
-            owner: start.session.clone(),
+            owner: start.session.to_string(),
             terminals,
         };
         if locked.pending_session.is_empty() {
@@ -672,7 +672,7 @@ impl Monitor {
 
     pub fn live_view(self: &Arc<Self>, session: &str) -> (View, bool) {
         let locked = self.lock();
-        let live = locked.session == session && !locked.stopped;
+        let live = locked.session.as_str() == session && !locked.stopped;
         (locked.snapshot(), live)
     }
 

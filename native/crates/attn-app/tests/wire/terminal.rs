@@ -154,7 +154,7 @@ pub(crate) fn row(world: &mut World, y: usize) -> String {
 fn a_chat_pane_holds_no_terminal_so_the_app_sizes_and_attaches_none() {
     let chat = DesktopPane {
         kind: attn_protocol::LayoutPaneKind::Chat,
-        session_id: "s1".into(),
+        session_id: attn_protocol::SessionID::new("s1"),
         ..pane("c1", "")
     };
     let mut world = World::start(Daemon::scripted().state(showing(vec![chat], "daemon-1")));
@@ -908,13 +908,13 @@ fn recoverable() -> Daemon {
 fn session_in(state_name: &str) -> InitialStateMessage {
     let mut state = showing(
         vec![DesktopPane {
-            session_id: "s1".into(),
+            session_id: attn_protocol::SessionID::new("s1"),
             ..pane("t1", "r1")
         }],
         "daemon-1",
     );
     state.sessions = Some(vec![attn_protocol::Session {
-        id: "s1".into(),
+        id: attn_protocol::SessionID::new("s1"),
         state: attn_protocol::SessionState::from_wire(state_name),
         ..attn_protocol::Session::default()
     }]);
@@ -971,7 +971,7 @@ fn a_reconnect_attaches_a_terminal_whose_process_ended() {
     world.open_desktop();
     world.daemon.emit(SessionExitedMessage {
         id: attn_protocol::TerminalID::new("r1"),
-        session_id: "s1".into(),
+        session_id: attn_protocol::SessionID::new("s1"),
         exit_code: 0,
         ..SessionExitedMessage::new()
     });
@@ -1498,12 +1498,12 @@ pub(crate) fn showing_desktop(current: &str) -> ProfileArrangementChangedMessage
 #[test]
 fn a_screen_reader_reads_the_terminal_that_holds_the_keys_with_its_screen_and_cursor() {
     let shell = DesktopPane {
-        session_id: "s1".into(),
+        session_id: attn_protocol::SessionID::new("s1"),
         ..pane("t1", "r1")
     };
     let mut world = World::start(Daemon::scripted().state(InitialStateMessage {
         sessions: Some(vec![attn_protocol::Session {
-            id: "s1".into(),
+            id: attn_protocol::SessionID::new("s1"),
             label: "Shell".into(),
             state: attn_protocol::SessionState::Idle,
             profile_id: "work".into(),

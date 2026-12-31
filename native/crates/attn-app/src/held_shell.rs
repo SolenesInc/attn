@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use attn_protocol::{
-    ChatSignInPlace, SessionPlacement, SpawnSessionMessage, TerminalBinding, TerminalID,
+    ChatSignInPlace, SessionID, SessionPlacement, SpawnSessionMessage, TerminalBinding, TerminalID,
     UnregisterMessage,
 };
 use attn_ui::Tokens;
@@ -67,15 +67,15 @@ pub(crate) fn focused(key: Option<&str>) -> bool {
 #[derive(Default)]
 pub(crate) struct Shells {
     starting: HashMap<Owner, Spawn>,
-    closed: HashSet<String>,
-    closed_starting: HashSet<String>,
+    closed: HashSet<SessionID>,
+    closed_starting: HashSet<SessionID>,
     heard: HashMap<TerminalID, u64>,
     drawing: Vec<TerminalID>,
 }
 
 enum Spawn {
     Unsized(Box<SpawnSessionMessage>),
-    Starting(String),
+    Starting(SessionID),
     Refused(String),
 }
 
@@ -96,7 +96,7 @@ pub(crate) fn held<'f>(state: &'f State, owner: &Owner) -> Option<&'f TerminalBi
 
 fn held_binding<'f>(
     facts: &'f attn_client::Facts,
-    closed: &HashSet<String>,
+    closed: &HashSet<SessionID>,
     owner: &Owner,
 ) -> Option<&'f TerminalBinding> {
     (facts.held_terminals.iter())
@@ -153,7 +153,7 @@ pub(crate) fn drawn_terminals<'f>(
         .filter(|b| shown.contains(&&b.terminal_id))
         .map(|b| crate::terminal::Drawn {
             runtime: b.terminal_id.as_str(),
-            session: &b.session_id,
+            session: b.session_id.as_str(),
             kind: "shell",
         })
         .collect()
@@ -198,7 +198,7 @@ fn send_spawn(state: &mut State, owner: Owner, spawn: SpawnSessionMessage, tx: &
     };
     (shells(state).starting).insert(owner.clone(), Spawn::Starting(session.clone()));
     state.ask_as(
-        session.clone(),
+        session.as_str().to_owned(),
         &spawn,
         move |state: &mut State, answer, _: &mut Tx| {
             let dropped = matches!(answer, Answer::Dropped);
@@ -279,10 +279,10 @@ pub(crate) fn forget_refusals(state: &mut State, which: impl Fn(&Owner) -> bool)
         .retain(|owner, spawn| !(which(owner) && matches!(spawn, Spawn::Refused(_))));
 }
 
-fn unregister(state: &mut State, session: &str, tx: &mut Tx) -> bool {
+fn unregister(state: &mut State, session: &SessionID, tx: &mut Tx) -> bool {
     let sent = (state.daemon)
         .send(&UnregisterMessage {
-            id: session.to_owned(),
+            id: session.clone(),
             ..UnregisterMessage::new()
         })
         .is_ok();
@@ -295,7 +295,7 @@ fn unregister(state: &mut State, session: &str, tx: &mut Tx) -> bool {
     sent
 }
 
-fn end(state: &mut State, session: String, tx: &mut Tx) {
+fn end(state: &mut State, session: SessionID, tx: &mut Tx) {
     if unregister(state, &session, tx) {
         shells(state).closed.insert(session);
     }
@@ -310,7 +310,7 @@ fn close_spawn(state: &mut State, spawn: Spawn) {
 }
 
 pub(crate) fn close(state: &mut State, which: impl Fn(&Owner) -> bool, tx: &mut Tx) {
-    let held: Vec<String> = (state.facts.held_terminals.iter())
+    let held: Vec<SessionID> = (state.facts.held_terminals.iter())
         .filter(|b| !state.window.shells.closed.contains(&b.session_id))
         .filter(|b| Owner::of(&state.facts, b).is_some_and(|owner| which(&owner)))
         .map(|b| b.session_id.clone())
@@ -329,11 +329,11 @@ pub(crate) fn close(state: &mut State, which: impl Fn(&Owner) -> bool, tx: &mut 
 }
 
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
-    let bound: Vec<(String, TerminalID)> = (state.facts.held_terminals.iter())
+    let bound: Vec<(SessionID, TerminalID)> = (state.facts.held_terminals.iter())
         .filter(|b| Owner::holds(b))
         .map(|b| (b.session_id.clone(), b.terminal_id.clone()))
         .collect();
-    let is_bound = |session: &str| bound.iter().any(|(s, _)| s == session);
+    let is_bound = |session: &SessionID| bound.iter().any(|(s, _)| s == session);
     let facts = &state.facts;
     let kept = &mut state.window.shells;
     let before = (kept.starting.len(), kept.closed.len());
@@ -343,7 +343,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
         Spawn::Unsized(_) => held_binding(facts, closed, owner).is_none(),
         Spawn::Refused(_) => true,
     });
-    let bound_since_closed: Vec<String> = (kept.closed_starting.iter())
+    let bound_since_closed: Vec<SessionID> = (kept.closed_starting.iter())
         .filter(|session| is_bound(session))
         .cloned()
         .collect();
@@ -424,7 +424,7 @@ pub(crate) fn terminal(
 ) -> El {
     crate::desktop::ask_terminal(
         state,
-        (binding.terminal_id.as_str(), &binding.session_id),
+        (binding.terminal_id.as_str(), binding.session_id.as_str()),
         holds_keys(state, owner),
         scale,
         t,

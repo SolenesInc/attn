@@ -76,9 +76,9 @@ impl ModuleFacts {
         let Some(tender) = &seed.tender else {
             return seed.id.clone();
         };
-        let id = tender.session_id.as_deref().unwrap_or_default();
+        let id = tender.session_id.as_ref().map_or("", |id| id.as_str());
         let mut sessions = self.sessions.iter();
-        let session = sessions.find(|session| !id.is_empty() && session.id == *id);
+        let session = sessions.find(|session| !id.is_empty() && session.id.as_str() == id);
         session.map_or_else(
             || tender.name.clone(),
             |session| self.harnesses.display_name(session),

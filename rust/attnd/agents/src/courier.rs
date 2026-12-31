@@ -5,7 +5,7 @@ use std::sync::Arc;
 use attn_harness::harness::{ChatAdapter, NoChat, RowsQuery};
 use attn_links::bridge::{COURIER_CHANNEL, Conn, CourierRequest, NewChannel};
 use attn_machine::courier::{Channel, Screen, deflate};
-use attn_protocol::ChatRowsMessage;
+use attn_protocol::{ChatRowsMessage, SessionID};
 use attn_rt::CancelCtx;
 use attn_rt::receive::{Denied, PartError};
 
@@ -37,14 +37,16 @@ impl Daemon {
     ) -> Result<(), Denied> {
         let own = self.require_session_in_profile(selected, session).await;
         own.map_err(|_| Denied {
-            reason: NoChat(session.into()).to_string(),
+            reason: NoChat(SessionID::new(session)).to_string(),
             refusal: None,
         })
     }
 
     pub async fn chat_profile_for(&self, profile: &str, session: &str) -> Result<(), NoChat> {
         let found = self.store.for_profile(profile).session(session).await;
-        found.map(drop).ok_or_else(|| NoChat(session.into()))
+        found
+            .map(drop)
+            .ok_or_else(|| NoChat(SessionID::new(session)))
     }
 
     pub async fn chat_of(&self, id: &str) -> Result<Arc<dyn ChatAdapter>, NoChat> {
@@ -55,7 +57,7 @@ impl Daemon {
             .await;
         let session = session.filter(|session| session.kind == attn_protocol::SessionKind::Chat);
         let chat = session.and_then(|session| self.harnesses().harness_of(&session.agent).chat);
-        chat.ok_or_else(|| NoChat(id.into()))
+        chat.ok_or_else(|| NoChat(SessionID::new(id)))
     }
 
     pub async fn carry_courier(
@@ -105,7 +107,7 @@ impl Daemon {
         ctx: CancelCtx,
         m: ChatRowsMessage,
     ) -> Result<ChatRows, PartError> {
-        let chat = self.chat_of(&m.session_id).await?;
+        let chat = self.chat_of(m.session_id.as_str()).await?;
         let query = RowsQuery {
             from: m.from,
             to: m.to,
@@ -114,7 +116,7 @@ impl Daemon {
             waiting: m.waiting.unwrap_or_default(),
             place: m.place,
         };
-        let page = chat.rows(&ctx, &m.session_id, query).await?;
+        let page = chat.rows(&ctx, m.session_id.as_str(), query).await?;
         Ok(ChatRows {
             page: deflate(page.text().as_bytes()),
         })

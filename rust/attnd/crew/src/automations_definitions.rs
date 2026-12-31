@@ -448,7 +448,7 @@ impl Daemon {
         let shows = setting.is_some() || existing.is_none() || restore;
         let changed_by = match by.is_empty() {
             true => Actor::USER,
-            false => self.party_of_session(by).await.actor(),
+            false => self.party_of_session(by.as_str()).await.actor(),
         }
         .to_string();
         let store = self.store.for_profile(owner);
@@ -516,7 +516,7 @@ impl Daemon {
         };
         let mut facts = Vec::new();
         for session in &sessions {
-            facts.push(self.session_state_changed_event(session).await);
+            facts.push(self.session_state_changed_event(session.as_str()).await);
         }
         #[expect(
             clippy::disallowed_methods,

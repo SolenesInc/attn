@@ -55,7 +55,7 @@ fn ask(given: Value) -> Ask {
     let part = |name| text(&given, name);
     Ask {
         id: part("ID"),
-        session_id: part("SessionID"),
+        session_id: attn_protocol::SessionID::new(part("SessionID")),
         to: address(&part("To")),
         subject: part("Subject"),
         markdown: part("Markdown"),
@@ -118,7 +118,7 @@ fn command_run(given: Value) -> AskCommandRun {
         ask_id: part("AskID"),
         command: number("Command").unwrap_or_default(),
         run: number("Run").unwrap_or_default(),
-        session_id: part("SessionID"),
+        session_id: attn_protocol::SessionID::new(part("SessionID")),
         host: part("Host"),
         state: attn_protocol::AskCommandRunState::from_wire(part("State")),
         exit_code: number("ExitCode"),
@@ -270,12 +270,12 @@ async fn asks(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Result<V
             .await
             .map(told_asks),
         "HasOpenAskFrom" => store
-            .has_open_ask_from(&given.text())
+            .has_open_ask_from(&attn_protocol::SessionID::new(given.text()))
             .await
             .map(|open| json!(open)),
         "OpenAsksFrom" => store
             .across_profiles("play")
-            .open_asks_from(&given.text())
+            .open_asks_from(&attn_protocol::SessionID::new(given.text()))
             .await
             .map(told_asks),
         "AmendAsk" => {
@@ -387,7 +387,11 @@ async fn inbox(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Result<
             unread.map(told_deliveries)
         }
         "ReadInbox" => {
-            let (to, read_by, limit) = (addresses(given), given.text(), given.take());
+            let (to, read_by, limit) = (
+                addresses(given),
+                attn_protocol::SessionID::new(given.text()),
+                given.take(),
+            );
             let when = at(given);
             let batch = store.read_inbox(to, &read_by, limit, when).await;
             batch.map(|batch| {
@@ -398,7 +402,11 @@ async fn inbox(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Result<
             })
         }
         "ReadGardenSeedInboxItems" => {
-            let (to, read_by, seed) = (address(&given.text()), given.text(), given.text());
+            let (to, read_by, seed) = (
+                address(&given.text()),
+                attn_protocol::SessionID::new(given.text()),
+                given.text(),
+            );
             let when = at(given);
             let read = store
                 .read_garden_seed_inbox_items(&to, &read_by, &seed, when)
@@ -430,7 +438,10 @@ async fn inbox(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Result<
             attempt.map(told_attempt)
         }
         "SessionInbox" => {
-            let (session, to) = (given.text(), addresses(given));
+            let (session, to) = (
+                attn_protocol::SessionID::new(given.text()),
+                addresses(given),
+            );
             store.session_inbox(&session, to).await.map(told_attempt)
         }
         "EndInboxWake" => {
@@ -438,29 +449,40 @@ async fn inbox(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Result<
             store.end_inbox_wake(&to).await.and_then(told)
         }
         "StampInboxWake" => {
-            let (to, session) = (address(&given.text()), given.text());
+            let (to, session) = (
+                address(&given.text()),
+                attn_protocol::SessionID::new(given.text()),
+            );
             let when = at(given);
             store
                 .stamp_inbox_wake(&to, &session, when)
                 .await
                 .and_then(told)
         }
-        "ForgetDoorbell" => store.forget_doorbell(&given.text()).await.and_then(told),
+        "ForgetDoorbell" => store
+            .forget_doorbell(&attn_protocol::SessionID::new(given.text()))
+            .await
+            .and_then(told),
         "PendingDoorbellInput" => store
-            .pending_doorbell_input(&given.text())
+            .pending_doorbell_input(&attn_protocol::SessionID::new(given.text()))
             .await
             .and_then(told),
         "SavePendingDoorbellInput" => {
-            let (session, raw) = (given.text(), given.text());
+            let (session, raw) = (attn_protocol::SessionID::new(given.text()), given.text());
             let saved = store.save_pending_doorbell_input(&session, &raw).await;
             saved.and_then(told)
         }
         "ClearPendingDoorbellInput" => {
-            let cleared = store.clear_pending_doorbell_input(&given.text()).await;
+            let cleared = store
+                .clear_pending_doorbell_input(&attn_protocol::SessionID::new(given.text()))
+                .await;
             cleared.and_then(told)
         }
         "RingSession" => {
-            let (session, to) = (given.text(), addresses(given));
+            let (session, to) = (
+                attn_protocol::SessionID::new(given.text()),
+                addresses(given),
+            );
             let opened = given.text();
             let opened = (!opened.is_empty()).then(|| address(&opened));
             let (typed, held, notified) = (strings(given), given.take(), given.take());
@@ -473,7 +495,11 @@ async fn inbox(store: &Store, op: &str, given: &mut Given<'_>) -> Option<Result<
             rung.and_then(told)
         }
         "ReturnInboxRing" => {
-            let (session, to, typed) = (given.text(), addresses(given), strings(given));
+            let (session, to, typed) = (
+                attn_protocol::SessionID::new(given.text()),
+                addresses(given),
+                strings(given),
+            );
             let (notified, stamp) = (given.take(), given.text());
             let returned = store
                 .return_inbox_ring(&session, to, typed, notified, &stamp, Vec::new())
@@ -501,7 +527,11 @@ async fn peer_messages(store: &Store, op: &str, given: &mut Given<'_>) -> Option
             .await
             .map(told_record),
         "ReadPeerMessage" => {
-            let (id, read_by, to) = (given.text(), given.text(), addresses(given));
+            let (id, read_by, to) = (
+                given.text(),
+                attn_protocol::SessionID::new(given.text()),
+                addresses(given),
+            );
             let when = at(given);
             let read = store.read_peer_message(&id, &read_by, to, when).await;
             read.map(|(record, now)| json!([told_record(record), now]))

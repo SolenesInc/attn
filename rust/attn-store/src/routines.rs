@@ -51,7 +51,7 @@ impl Store {
                 let args = rusqlite::params_from_iter(&args);
                 Ok(files.home().all(&query, args, |row| {
                     Ok(RoutineChat {
-                        session: row.get(0)?,
+                        session: row.scalar(0)?,
                         routine: row.get(1)?,
                         name: row.get(2)?,
                         bot: row.get(3)?,

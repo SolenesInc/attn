@@ -7,5 +7,5 @@ pub fn session_display_name(session: &Session) -> String {
         return label.into();
     }
     let title = session.title.clone().filter(|title| !title.is_empty());
-    title.unwrap_or_else(|| session_id::short(&session.id).into_owned())
+    title.unwrap_or_else(|| session_id::short(session.id.as_str()).into_owned())
 }

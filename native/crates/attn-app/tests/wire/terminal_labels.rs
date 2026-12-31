@@ -324,7 +324,7 @@ fn a_half_typed_label_is_cleared_when_the_labels_get_one_letter_more() {
 
 fn reader(leaf: &str, runtime: &str, session: &str) -> DesktopPane {
     DesktopPane {
-        session_id: session.into(),
+        session_id: attn_protocol::SessionID::new(session),
         ..pane(leaf, runtime)
     }
 }

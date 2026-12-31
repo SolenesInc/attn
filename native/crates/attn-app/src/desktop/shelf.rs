@@ -105,8 +105,12 @@ pub(super) fn member(
     leaf: &str,
 ) -> ShelfMember {
     let name = title(desktop, facts, sources, tree, leaf);
-    let session = super::view::pane_of(desktop, leaf)
-        .and_then(|pane| facts.sessions.iter().find(|s| s.id == pane.session_id));
+    let session = super::view::pane_of(desktop, leaf).and_then(|pane| {
+        facts
+            .sessions
+            .iter()
+            .find(|s| s.id.as_str() == pane.session_id)
+    });
     if let Some(session) = session {
         return ShelfMember {
             name,
@@ -196,7 +200,12 @@ fn entry(
         .enumerate()
         .filter(|(at, (_, member))| !on_screen && (*at != shown || member.bot.is_none()))
         .filter_map(|(_, (leaf, _))| super::view::pane_of(desktop, leaf))
-        .filter_map(|pane| facts.sessions.iter().find(|s| s.id == pane.session_id))
+        .filter_map(|pane| {
+            facts
+                .sessions
+                .iter()
+                .find(|s| s.id.as_str() == pane.session_id)
+        })
         .filter(|s| !crate::asks::of_session(facts, s).is_empty())
         .count();
     let entry = Entry {

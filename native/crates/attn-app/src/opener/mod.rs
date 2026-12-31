@@ -115,7 +115,7 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
     let opening = state.opener.opening + 1;
     state.opener = Opener {
         root: root.clone(),
-        session: session.map(|s| s.id.clone()),
+        session: session.map(|s| s.id.as_str().to_owned()),
         indexing: root.is_some(),
         opening,
         ..Opener::default()
@@ -185,7 +185,11 @@ pub(crate) fn behind_screen(state: &State) -> Option<&attn_protocol::Session> {
     }
     let (desktop, leaf) = state.window.acting(&state.facts)?;
     let session = crate::desktop::session_of_leaf(desktop, &leaf)?;
-    state.facts.sessions.iter().find(|s| s.id == session)
+    state
+        .facts
+        .sessions
+        .iter()
+        .find(|s| s.id.as_str() == session)
 }
 
 pub(crate) fn close(state: &mut State, tx: &mut Tx) {
@@ -487,7 +491,7 @@ pub(crate) fn open_markdown(
         |id| OpenMarkdownMessage {
             path: asked,
             host,
-            session_id: session,
+            session_id: session.map(attn_protocol::SessionID::new),
             request_id: Some(id),
             ..OpenMarkdownMessage::new()
         },

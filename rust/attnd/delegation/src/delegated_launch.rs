@@ -49,7 +49,7 @@ impl Daemon {
             .await;
         let outcome = {
             let _let_go = clock::let_go(ctx);
-            self.await_delegated_launch(session, &watch).await
+            self.await_delegated_launch(session.as_str(), &watch).await
         };
         match outcome {
             None => Err(LaunchFailure::Interrupted),
@@ -63,7 +63,11 @@ impl Daemon {
             }),
             Some(LaunchOutcome::Exited(exit) | LaunchOutcome::RelaunchFailed { exit, .. }) => {
                 self.note_delegated_exit(agent, session, &exit).await;
-                Err(LaunchFailure::Exited(exit_error(agent, session, &exit)))
+                Err(LaunchFailure::Exited(exit_error(
+                    agent,
+                    session.as_str(),
+                    &exit,
+                )))
             }
         }
     }
@@ -97,10 +101,10 @@ impl Daemon {
     }
 
     async fn note_on_crown(&self, session: &SessionID, what: &str, text: &str) {
-        let Some(seed) = self.dispatch_crown(session).await else {
+        let Some(seed) = self.dispatch_crown(session.as_str()).await else {
             return;
         };
-        let by = self.party_of_session(session).await.actor();
+        let by = self.party_of_session(session.as_str()).await.actor();
         let note = NewNote {
             body: text.trim_end_matches('\n'),
             attention_requested: true,
@@ -118,7 +122,7 @@ impl Daemon {
         session: &SessionID,
         exit: &SessionExitScreen,
     ) {
-        if self.user_ended_start_of(session).await {
+        if self.user_ended_start_of(session.as_str()).await {
             return;
         }
         let how = describe_exit(exit);
@@ -126,7 +130,7 @@ impl Daemon {
             "The delegated agent ({agent}) exited with {how} before starting its first turn, so nothing here was worked on. Session: {session}."
         );
         if went_wrong(exit) {
-            let short = sessionref::short(session);
+            let short = sessionref::short(session.as_str());
             text += &format!(" `attn agent peek {short}` shows the screen it left.");
         }
         let screen = screen_tail(&exit.text);
@@ -185,10 +189,10 @@ impl Daemon {
         session: &SessionID,
         unconfirmed: String,
     ) -> String {
-        let (stopped_at, screen) = self.delegate_stopped_at(agent, session).await;
+        let (stopped_at, screen) = self.delegate_stopped_at(agent, session.as_str()).await;
         let (mut text, unconfirmed) = match stopped_at.as_str() {
             "" => {
-                let short = sessionref::short(session);
+                let short = sessionref::short(session.as_str());
                 let text = format!(
                     "The delegated agent ({agent}) reported no first turn within {FIRST_TURN_LIMIT_SAID}, so nothing here may be being worked on. Session: {session}. `attn agent peek {short}` shows its pane."
                 );

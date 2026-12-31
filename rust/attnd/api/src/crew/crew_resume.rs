@@ -15,7 +15,7 @@ impl Daemon {
         session: &SessionID,
         resume: impl Future<Output = Result<T, HandlerError>> + Send,
     ) -> Result<T, HandlerError> {
-        let short = session_id::short(session);
+        let short = session_id::short(session.as_str());
         let key = self
             .store
             .session_member_key(session)
@@ -42,7 +42,7 @@ impl Daemon {
             && live_in != session
         {
             let name = &member.name;
-            let live_in = session_id::short(live_in);
+            let live_in = session_id::short(live_in.as_str());
             return Err(format!("{name} is in session {live_in}; session {short} comes back only while {name} is between sessions").into());
         }
         self.claim_crew_binding(&member.id, session).await?;
@@ -54,7 +54,7 @@ impl Daemon {
             }
             Err(err) => {
                 if live_in.is_none() {
-                    self.release_crew_binding_if_session(session).await;
+                    self.release_crew_binding_if_session(session.as_str()).await;
                 }
                 Err(err)
             }

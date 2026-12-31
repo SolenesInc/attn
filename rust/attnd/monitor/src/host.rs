@@ -71,7 +71,7 @@ impl Host for MonitorHost {
         Box::pin(async move {
             let d = self.daemon()?;
             let from = Committing {
-                session: monitor.session(),
+                session: SessionID::new(monitor.session()),
                 monitor: Some(monitor.clone()),
                 bridge: None,
             };
@@ -142,8 +142,8 @@ impl Host for MonitorHost {
     ) -> BoxFuture<'a, Result<(), Error>> {
         Box::pin(async move {
             let d = self.daemon()?;
-            let mut pending = HashMap::from([(from.into(), encode_pending(&remaining))]);
-            pending.insert(to.into(), encode_pending(&moved));
+            let mut pending = HashMap::from([(SessionID::new(from), encode_pending(&remaining))]);
+            pending.insert(SessionID::new(to), encode_pending(&moved));
             d.store.save_session_pending_conversations(pending).await?;
             Ok(())
         })
@@ -221,7 +221,7 @@ impl Host for MonitorHost {
             return typed_conversation(Some(GONE.into()));
         };
         let facts = SessionFacts {
-            kind: d.monitors.index.kind(&facts.session),
+            kind: d.monitors.index.kind(facts.session.as_str()),
             ..facts.clone()
         };
         let conversation = d
@@ -331,7 +331,7 @@ impl Conversation for PluginCompaction {
             let daemon = self.daemon.upgrade();
             let Some(d) = daemon.filter(|d| {
                 let compactions = &d.conversations.compactions;
-                compactions.bind_plugin(&self.session, &id, &self.target)
+                compactions.bind_plugin(self.session.as_str(), &id, &self.target)
             }) else {
                 return Custody {
                     reason: "the compact request is no longer pending".into(),
@@ -343,7 +343,7 @@ impl Conversation for PluginCompaction {
                 || (custody.outcome == Outcome::Deferred && custody.uncertain);
             if !may_run {
                 let compactions = &d.conversations.compactions;
-                compactions.unbind_plugin(&self.session, &id, &self.target);
+                compactions.unbind_plugin(self.session.as_str(), &id, &self.target);
             }
             custody
         })

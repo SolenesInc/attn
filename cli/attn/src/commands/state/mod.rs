@@ -59,7 +59,7 @@ fn explain(result: &StateExplainResult) -> String {
     let _ = writeln!(
         out,
         "session {} ({})",
-        short(&result.session_id),
+        short(result.session_id.as_str()),
         result.agent
     );
     let _ = write!(out, "state:   {}", result.state);

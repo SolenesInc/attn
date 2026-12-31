@@ -27,7 +27,7 @@ impl Store {
         let read = move |files: &Files| {
             let rows = files
                 .home()
-                .all(query, [], |row| Ok((row.get(0)?, row.get(1)?)));
+                .all(query, [], |row| Ok((row.scalar(0)?, row.get(1)?)));
             Ok(rows?.into_iter().collect())
         };
         self.0.read(read).await

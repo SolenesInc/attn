@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use attn_foundation::protocol::AGENT_SHELL;
 use attn_links::homegateway::*;
-use attn_protocol::{SessionPlacement, SpawnSessionMessage};
+use attn_protocol::{SessionID, SessionPlacement, SpawnSessionMessage};
 use uuid::Uuid;
 
 use crate::prelude::*;
@@ -39,7 +39,7 @@ impl Daemon {
         let (ask, index) = (asked.ask_id, asked.index);
         let profile = &conn.phone.profile_id;
         let start = SpawnSessionMessage {
-            id: Uuid::new_v4().to_string(),
+            id: SessionID::new(Uuid::new_v4().to_string()),
             agent: AGENT_SHELL.into(),
             profile_id: profile.clone(),
             cols: asked.cols,

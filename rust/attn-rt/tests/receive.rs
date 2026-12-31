@@ -166,7 +166,11 @@ fn delegate_status(r: &mut Commands<Daemon>) {
             });
             Box::pin(async move { refused })
         })
-        .caller_in(|m| m.source_session_id.as_deref()),
+        .caller_in(|m| {
+            m.source_session_id
+                .as_ref()
+                .map(attn_protocol::SessionID::as_str)
+        }),
         Recovery::Served,
     );
 }
@@ -279,8 +283,11 @@ fn only_a_socket_command_names_its_caller_in_a_field() {
     r.app(
         |_, _, _: DelegateStatusMessage| async {},
         attn_rt::receive::Holds,
-        everyone::<Daemon, DelegateStatusMessage>("test")
-            .caller_in(|m| m.source_session_id.as_deref()),
+        everyone::<Daemon, DelegateStatusMessage>("test").caller_in(|m| {
+            m.source_session_id
+                .as_ref()
+                .map(attn_protocol::SessionID::as_str)
+        }),
         attn_rt::receive::Recovery::Served,
         attn_rt::receive::Rules::default(),
     );

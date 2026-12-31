@@ -1646,7 +1646,12 @@ pub(crate) fn open_tile(state: &mut State, id: &str, tx: &mut Tx) {
     open_tile_beside(state, id, session, tx);
 }
 
-pub(crate) fn open_tile_beside(state: &mut State, id: &str, session: Option<String>, tx: &mut Tx) {
+pub(crate) fn open_tile_beside(
+    state: &mut State,
+    id: &str,
+    session: Option<attn_protocol::SessionID>,
+    tx: &mut Tx,
+) {
     if state.window.tile.is_some() {
         let id = id.to_owned();
         let update =

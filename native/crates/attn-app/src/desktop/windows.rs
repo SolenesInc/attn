@@ -328,7 +328,12 @@ pub(crate) fn follow(state: &mut State, tiles_moved: bool) {
             .panes
             .iter()
             .find(|p| p.pane_id == leaf)
-            .and_then(|p| facts.sessions.iter().find(|s| s.id == p.session_id))
+            .and_then(|p| {
+                facts
+                    .sessions
+                    .iter()
+                    .find(|s| s.id.as_str() == p.session_id)
+            })
             .is_some_and(|s| facts.machine.runs(s.host.as_deref()))
     };
     let wanted: Vec<Held> = facts

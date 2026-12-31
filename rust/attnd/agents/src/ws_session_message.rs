@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use attn_protocol::{
-    MonitorAssistantWindowMessage, MonitorAssistantWindowResult, SessionMessage,
+    MonitorAssistantWindowMessage, MonitorAssistantWindowResult, SessionID, SessionMessage,
     SessionMessageWindowStatus, SessionMessagesGetMessage, SessionMessagesGetResultMessage,
 };
 use attn_rt::CancelCtx;
@@ -30,14 +30,14 @@ pub fn register(f: &mut Features) {
         Daemon::get_session_messages,
         Holds,
         within_profile(|d: &Daemon, profile, m: &SessionMessagesGetMessage| {
-            Box::pin(d.require_session_in_profile(profile, &m.session_id))
+            Box::pin(d.require_session_in_profile(profile, m.session_id.as_str()))
         }),
         Recovery::Served,
         Rules {
             refuses: Some(|d, client, m: &SessionMessagesGetMessage, refusal| {
                 let refused = SessionMessagesGetResultMessage {
                     error: Some(refusal.reason().into()),
-                    ..unread_messages(&m.request_id, &m.session_id)
+                    ..unread_messages(&m.request_id, m.session_id.as_str())
                 };
                 d.send_to_client(client, &refused);
             }),
@@ -82,7 +82,7 @@ impl WindowReport {
 fn unread_messages(request: &str, session: &str) -> SessionMessagesGetResultMessage {
     SessionMessagesGetResultMessage {
         request_id: request.into(),
-        session_id: session.trim().into(),
+        session_id: SessionID::new(session.trim()),
         status: attn_protocol::SessionMessageWindowStatus::Unavailable,
         ..SessionMessagesGetResultMessage::default()
     }
@@ -91,7 +91,7 @@ fn unread_messages(request: &str, session: &str) -> SessionMessagesGetResultMess
 #[methods]
 impl Daemon {
     async fn get_session_messages(self: Arc<Self>, from: From<Self>, m: SessionMessagesGetMessage) {
-        let id = m.session_id.trim();
+        let id = m.session_id.as_str().trim();
         if self.outpost_of_session(id).await.is_none() {
             return self.answer_session_messages(from, m).await;
         }
@@ -108,7 +108,7 @@ impl Daemon {
         from: From<Self>,
         m: SessionMessagesGetMessage,
     ) {
-        let mut result = unread_messages(&m.request_id, &m.session_id);
+        let mut result = unread_messages(&m.request_id, m.session_id.as_str());
         if let Err(err) = self
             .read_session_messages(&from.client.selected_profile(), &mut result)
             .await
@@ -128,7 +128,7 @@ impl Daemon {
             return Err("session_messages_get: session_id is required".into());
         }
         let store = self.store.for_profile(profile);
-        let Some(session) = store.session(&id).await else {
+        let Some(session) = store.session(id.as_str()).await else {
             return Err(format!("session_messages_get: unknown session {id}").into());
         };
         let asked = MonitorAssistantWindowMessage {
@@ -147,7 +147,7 @@ impl Daemon {
             ));
             return Ok(());
         }
-        self.log_window(&id, &window);
+        self.log_window(id.as_str(), &window);
         result.status = window.status;
         result.detail = Some(window.detail).filter(|detail| !detail.is_empty());
         result.truncated = window.report.truncated();

@@ -12,8 +12,8 @@ use attn_garden::layouttree::{Node, TILE_KIND_MARKDOWN, TILE_KIND_NOTEBOOK, TILE
 use attn_garden::profiles::Desktop;
 use attn_protocol::{
     OpenMarkdownMessage, OpenMarkdownResultMessage, OpenResult, OpenSeedMessage,
-    OpenSeedResultMessage, OpenSentFilesMessage, Response, ReviewProblem, TileDocument as Answered,
-    TileDocumentReadMessage,
+    OpenSeedResultMessage, OpenSentFilesMessage, Response, ReviewProblem, SessionID,
+    TileDocument as Answered, TileDocumentReadMessage,
 };
 use attn_rt::files::outside;
 use attn_rt::golang::filepath;
@@ -37,7 +37,7 @@ macro_rules! may_open_markdown {
     () => {
         within_profile(|d: &Daemon, profile, m: &OpenMarkdownMessage| {
             Box::pin(async move {
-                let session = m.session_id.as_deref().unwrap_or_default();
+                let session = m.session_id.as_ref().map_or("", SessionID::as_str);
                 d.require_session_in_profile(profile, session).await
             })
         })
@@ -50,7 +50,7 @@ macro_rules! may_open_seed {
             Box::pin(async move {
                 let asked = m.profile_id.as_deref().unwrap_or_default();
                 d.require_client_profile(profile, asked).await?;
-                let session = m.session_id.as_deref().unwrap_or_default();
+                let session = m.session_id.as_ref().map_or("", SessionID::as_str);
                 d.require_session_in_profile(profile, session).await?;
                 d.require_seed_ref_in_profile(profile, Some(&m.seed_id), true)
                     .await
@@ -114,7 +114,7 @@ pub fn register(f: &mut Features) {
         Daemon::open_sent_files,
         within_profile(|d: &Daemon, profile, m: &OpenSentFilesMessage| {
             Box::pin(async move {
-                let session = m.session_id.as_deref().unwrap_or_default();
+                let session = m.session_id.as_ref().map_or("", SessionID::as_str);
                 d.require_session_in_profile(profile, session).await?;
                 let terminal = m
                     .terminal_id
@@ -318,7 +318,7 @@ impl Daemon {
             host: self.machine_for(host).id().into(),
             path: path.into(),
             source: FILE_ACTIVITY_OPENED.into(),
-            session_id: location.session.clone(),
+            session_id: SessionID::new(&location.session),
             at: self.clock.wall(),
         }
     }
@@ -456,8 +456,8 @@ impl Daemon {
             && let Some(session) = self.live_session_of(tender).await
         {
             let store = self.store.for_profile(&location.profile);
-            if store.session(&session).await.is_some() {
-                return session;
+            if store.session(session.as_str()).await.is_some() {
+                return session.into_inner();
             }
         }
         location.session.clone()
@@ -519,8 +519,8 @@ impl Daemon {
     ) -> Response {
         let named = msg.session_id.unwrap_or_default();
         let session = match named.is_empty() {
-            true => &caller.session,
-            false => &named,
+            true => caller.session.as_str(),
+            false => named.as_str(),
         };
         let host = match self.origin_of(&caller.ctx) {
             Some(origin) => origin.host.clone(),
@@ -544,7 +544,14 @@ impl Daemon {
         let requested = msg.profile_id.unwrap_or_default();
         let standalone = msg.standalone.unwrap_or_default();
         let (seed, selected) = (&msg.seed_id, &caller.profile);
-        let opening = self.open_seed_tile(seed, &session, standalone, false, &requested, selected);
+        let opening = self.open_seed_tile(
+            seed,
+            session.as_str(),
+            standalone,
+            false,
+            &requested,
+            selected,
+        );
         answered(match opening.await {
             Ok(OpenedTile { desktop, tile, .. }) => {
                 let seed = seed.trim();
@@ -567,7 +574,8 @@ impl Daemon {
         let host = msg.host.unwrap_or_default();
         let session = msg.session_id.unwrap_or_default();
         self.holding_arrangements(client, async {
-            let opening = self.open_markdown_tile(&host, &msg.path, &session, true, &from.profile);
+            let opening =
+                self.open_markdown_tile(&host, &msg.path, session.as_str(), true, &from.profile);
             match opening.await {
                 Ok(OpenedTile { desktop, tile, .. }) => {
                     let path = &result.path;
@@ -597,8 +605,14 @@ impl Daemon {
         let standalone = msg.standalone.unwrap_or_default();
         self.holding_arrangements(client, async {
             let (seed, selected) = (&msg.seed_id, &from.profile);
-            let opening =
-                self.open_seed_tile(seed, &session, standalone, true, &requested, selected);
+            let opening = self.open_seed_tile(
+                seed,
+                session.as_str(),
+                standalone,
+                true,
+                &requested,
+                selected,
+            );
             match opening.await {
                 Ok(OpenedTile { desktop, tile, .. }) => {
                     let seed = &result.seed_id;
@@ -623,7 +637,7 @@ impl Daemon {
     ) -> Response {
         let session = match (&msg.terminal_id, msg.session_id) {
             (Some(terminal), _) => self.session_in_terminal(terminal.as_str().trim()).await,
-            (None, Some(session)) if !session.is_empty() => session,
+            (None, Some(session)) if !session.is_empty() => session.into_inner(),
             (None, _) => caller.session,
         };
         let mut paths = Vec::new();

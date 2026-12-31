@@ -226,7 +226,7 @@ impl Daemon {
             title: filled(&s.title),
             address: surface_address(id),
             nodes: s.tree.count() as i64,
-            session_id: filled(&s.session),
+            session_id: filled(&s.session).map(attn_protocol::SessionID::new),
             desktop_id: filled(&s.desktop),
             tile_id: filled(&s.tile),
             streaming: s.stream.is_some().then_some(true),

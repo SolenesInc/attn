@@ -43,13 +43,13 @@ impl Daemon {
         from: &Session,
         observed: &ConversationObservation,
     ) -> Result<(), StoreError> {
-        let to = uuid::Uuid::new_v4().to_string();
+        let to = attn_protocol::SessionID::new(uuid::Uuid::new_v4().to_string());
         let mut succession = Succession {
-            close: moved_on("cleared", &to),
+            close: moved_on("cleared", to.as_str()),
             to,
             ..Succession::default()
         };
-        if self.lifetime(&from.id).await == Lifetime::InServer {
+        if self.lifetime(from.id.as_str()).await == Lifetime::InServer {
             let tools = self
                 .carries_agent_tools(
                     &from.agent,
@@ -58,12 +58,12 @@ impl Daemon {
                 .await;
             succession.agent_tools = Some(tools);
         }
-        if let Some(member) = self.crew_member_for_session(&from.id).await
+        if let Some(member) = self.crew_member_for_session(from.id.as_str()).await
             && !ends.others_run(&[terminal]).await
         {
             (succession.member, succession.label) = (member.id, member.name);
         }
-        let fork_of = observed.forked.then_some(&*from.id);
+        let fork_of = observed.forked.then_some(from.id.as_str());
         self.succeed(ends, terminal, from, succession, observed, fork_of)
             .await
     }
@@ -84,7 +84,7 @@ impl Daemon {
             .await
             .is_some();
         let succession = Succession {
-            to: owner.into(),
+            to: attn_protocol::SessionID::new(owner),
             close: moved_on("resumed", owner),
             keep_to: open && self.lifetime(owner).await == Lifetime::InServer,
             ..Succession::default()
@@ -104,7 +104,7 @@ impl Daemon {
     ) -> Result<(), StoreError> {
         let live = self.live_terminals().await;
         succession.keep_from =
-            ends.others_run(&[terminal]).await || self.keeps_when_left(&from.id).await;
+            ends.others_run(&[terminal]).await || self.keeps_when_left(from.id.as_str()).await;
         succession.live = live;
         if !succession.keep_from
             && let Err(err) = self.capture_session_snapshot(from).await
@@ -136,7 +136,7 @@ impl Daemon {
         };
         crashpoint::at(CRASH_AFTER_COMMIT).await;
         if let Some(original) = fork_of {
-            self.sessions.fork_offers.offer(&to, original);
+            self.sessions.fork_offers.offer(to.as_str(), original);
         }
         if outcome.member_day.changed {
             self.invalidate_garden_seed_parties("crew handoff").await;
@@ -154,19 +154,20 @@ impl Daemon {
             profile: from.profile_id.clone(),
         };
         self.terminal_event(terminal, handed).await;
-        self.mirror_label(&to).await;
+        self.mirror_label(to.as_str()).await;
 
-        self.mark_session_live(&to);
+        self.mark_session_live(to.as_str());
         if keep_from {
-            if self.hidden(&from.id).await {
-                self.forget_program_status(&from.id).await;
-                self.mark_session_hidden(&from.id).await;
+            if self.hidden(from.id.as_str()).await {
+                self.forget_program_status(from.id.as_str()).await;
+                self.mark_session_hidden(from.id.as_str()).await;
             }
             #[expect(
                 clippy::disallowed_methods,
                 reason = "the app is told once the session that takes over is live"
             )]
-            self.publish_fact(SESSION_REREGISTERED, &from.id).await;
+            self.publish_fact(SESSION_REREGISTERED, from.id.as_str())
+                .await;
         } else {
             let closed = SessionClosure {
                 asks: outcome.closed_asks,
@@ -174,12 +175,12 @@ impl Daemon {
             };
             let closed = std::future::ready(Ok(Some(closed)));
             if let Err(err) = self
-                .record_session_close(&from.id, Some(from), closed)
+                .record_session_close(from.id.as_str(), Some(from), closed)
                 .await
             {
                 self.logf(&format!("record succession close of {}: {err}", from.id));
             }
-            self.mark_session_closed(&from.id);
+            self.mark_session_closed(from.id.as_str());
         }
         self.logf(&format!(
             "terminal {terminal} moved on from session {} to {to} for conversation {}",

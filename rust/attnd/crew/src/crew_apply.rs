@@ -27,7 +27,7 @@ pub fn register(f: &mut Features) {
             Box::pin(d.require_crew_request(
                 profile,
                 m.profile_id.as_deref(),
-                m.source_session_id.as_deref(),
+                m.source_session_id.as_ref().map(SessionID::as_str),
                 &m.member,
             ))
         }),
@@ -58,7 +58,10 @@ pub enum Target {
 impl Daemon {
     async fn crew_apply_app(self: Arc<Self>, from: From<Self>, m: CrewApplyMessage) {
         let asker = CrewAsker {
-            session: m.source_session_id.unwrap_or_default(),
+            session: m
+                .source_session_id
+                .map(SessionID::into_inner)
+                .unwrap_or_default(),
             profile: from.profile.clone(),
         };
         let applied = self.crew_apply(&asker, &m.member).await;
@@ -101,7 +104,7 @@ impl Daemon {
         let live = self.crew_live_session(&member).await?;
         let store = self.store.for_profile(&member.profile_id);
         let session = match &live {
-            Ok(session) => store.session(session).await,
+            Ok(session) => store.session(session.as_str()).await,
             Err(_) => None,
         };
         let Some(session) = session else {
@@ -127,15 +130,15 @@ impl Daemon {
         self.clear_crew_switching(&member.id).await;
         let (name, short) = (
             member.name.clone(),
-            session_id::short(&session).into_owned(),
+            session_id::short(session.as_str()).into_owned(),
         );
-        let reloaded = self.reload_session(&session, 80, 24).await;
+        let reloaded = self.reload_session(session.as_str(), 80, 24).await;
         reloaded.map_err(|err| {
             attnd_base::crew::failed(&format!("reload {name}'s session {short}"), err)
         })?;
         let charter = member.charter_path(&self.data_root_text());
         let prompt = render_text("crew", "settings-applied", &[("charter_path", &charter)]);
-        let asked = self.send_to_inbox(notice(&session, prompt)).await;
+        let asked = self.send_to_inbox(notice(session.as_str(), prompt)).await;
         asked.map_err(|err| {
             let what = format!(
                 "{name}'s session {short} reloaded, but asking it to reread its charter failed"
@@ -163,13 +166,16 @@ impl Daemon {
         self.mark_crew_switching(&member, &session).await?;
         let (name, short) = (
             member.name.clone(),
-            session_id::short(&session).into_owned(),
+            session_id::short(session.as_str()).into_owned(),
         );
         let harness = member.harness();
-        let carries = self.session_carries_agent_tools(&session).await.to_string();
+        let carries = self
+            .session_carries_agent_tools(session.as_str())
+            .await
+            .to_string();
         let values = [("agent", &*harness), ("agent_tools", &*carries)];
         let prompt = render_text("crew", "switch-requested", &values);
-        let sent = self.send_to_inbox(notice(&session, prompt)).await;
+        let sent = self.send_to_inbox(notice(session.as_str(), prompt)).await;
         let receipt = sent.map_err(|err| {
             attnd_base::crew::failed(&format!("ask {name} to file its letter"), err)
         })?;
@@ -218,7 +224,7 @@ impl Daemon {
         if marked.switching_session != *session {
             return Err(format!(
                 "{name}'s session changed from {} while its settings were applied; nothing was asked",
-                session_id::short(session)
+                session_id::short(session.as_str())
             )
             .into());
         }
@@ -228,7 +234,7 @@ impl Daemon {
     pub(super) async fn clear_crew_switching(&self, key: &str) {
         let clear = |member: &mut Member| {
             let switching = !member.switching_session.is_empty();
-            member.switching_session = SessionID::new();
+            member.switching_session = SessionID::default();
             switching
         };
         if let Err(err) = self.update_crew_member(key, clear).await {
