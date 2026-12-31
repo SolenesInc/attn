@@ -451,7 +451,7 @@ fn change_a_failed_chat(lists: &str, failed: [&str; 2], other: [&str; 2]) {
             id: id.into(),
             name: name.into(),
             chat: Some(attn_protocol::HarnessAdapter {
-                installation: "installed".into(),
+                installation: attn_protocol::HarnessInstallation::Installed,
                 offered: true,
                 ..attn_protocol::HarnessAdapter::default()
             }),

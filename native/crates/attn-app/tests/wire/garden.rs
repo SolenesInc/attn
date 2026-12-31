@@ -39,7 +39,7 @@ pub(super) fn seed(id: &str, title: &str) -> Seed {
         status: "planted".into(),
         planter: ActorView {
             name: "the user".into(),
-            r#ref: "user".into(),
+            r#ref: attn_protocol::ActorRef::new("user"),
         },
         created_at: "2026-11-13T09:00:00Z".into(),
         updated_at: "2026-11-13T09:00:00Z".into(),
@@ -437,7 +437,7 @@ pub(super) fn logged(request: &Request, seed: Seed, note: &str) -> Value {
                 body: format!("{note} body"),
                 author: ActorView {
                     name: "the user".into(),
-                    r#ref: "user".into(),
+                    r#ref: attn_protocol::ActorRef::new("user"),
                 },
                 created_at: "2026-11-13T09:00:00Z".into(),
                 ..SeedNote::default()
@@ -1210,7 +1210,7 @@ fn follows_a_tender_session_to_its_new_label() {
     let tended = with(seed("s-tend01", "tended work"), |s| {
         s.tender = Some(PartyView {
             name: "old name".into(),
-            r#ref: "session:sess-1".into(),
+            r#ref: attn_protocol::PartyRef::new("session:sess-1"),
             session_id: Some("sess-1".into()),
         });
         s.claimed = true;
@@ -1327,7 +1327,7 @@ fn follows_a_seed_through_its_life_and_says_why_it_closed_once_opened() {
             s.claimed = true;
             s.tender = Some(PartyView {
                 name: "Trellis".into(),
-                r#ref: "crew:trellis".into(),
+                r#ref: attn_protocol::PartyRef::new("crew:trellis"),
                 session_id: None,
             });
         })],

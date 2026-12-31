@@ -38,11 +38,10 @@ async fn adapter_record(ctx: &CancelCtx, a: &dyn Adapter) -> HarnessAdapter {
     HarnessAdapter {
         offered: health.offered,
         installation: match health.installation {
-            Installation::Installed => "installed",
-            Installation::Missing => "missing",
-            Installation::Unknown => "checking",
-        }
-        .into(),
+            Installation::Installed => attn_protocol::HarnessInstallation::Installed,
+            Installation::Missing => attn_protocol::HarnessInstallation::Missing,
+            Installation::Unknown => attn_protocol::HarnessInstallation::Checking,
+        },
         options: HarnessOptions {
             resume: options.resume,
             yolo: options.yolo,

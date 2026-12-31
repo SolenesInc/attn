@@ -22,7 +22,7 @@ fn waiting(pull_request: SeedWatchedPullRequest, resume_blocked: Option<&str>) -
         s.claimed = true;
         s.tender = Some(PartyView {
             name: "Trellis".into(),
-            r#ref: "member:trellis".into(),
+            r#ref: attn_protocol::PartyRef::new("member:trellis"),
             session_id: None,
         });
         s.wait = Some(SeedWaitView {
@@ -37,7 +37,7 @@ fn waiting(pull_request: SeedWatchedPullRequest, resume_blocked: Option<&str>) -
             set_at: "2026-11-05T09:00:00Z".into(),
             set_by: ActorView {
                 name: "the user".into(),
-                r#ref: "user".into(),
+                r#ref: attn_protocol::ActorRef::new("user"),
             },
             wakes: "member".into(),
             ..SeedWaitView::default()

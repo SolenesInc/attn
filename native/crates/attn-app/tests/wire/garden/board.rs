@@ -22,7 +22,7 @@ fn status(id: &str, title: &str, status: &str) -> Seed {
 fn held_by(seed: Seed, reference: &str, name: &str, live: bool) -> Seed {
     with(seed, |s| {
         s.tender = Some(PartyView {
-            r#ref: reference.into(),
+            r#ref: attn_protocol::PartyRef::new(reference),
             name: name.into(),
             ..PartyView::default()
         });

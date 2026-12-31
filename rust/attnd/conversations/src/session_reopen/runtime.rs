@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_protocol::{
-    ReopenWorktreeMessage, ReopenWorktreeResult, Response, SessionReopenMessage,
-    SessionReopenResult, SessionReopenResultMessage,
+    ReopenWorktreeMessage, ReopenWorktreeResult, Response, SessionReopenAction,
+    SessionReopenMessage, SessionReopenResult, SessionReopenResultMessage,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
@@ -14,10 +14,7 @@ use attn_rt::receive::{Beside, From, Recovery, Rules, SocketCaller, within_profi
 use attn_session_monitor::session_lifecycle::SessionPhase;
 
 use crate::prelude::*;
-use crate::session_reopen::{
-    DIRECTORY_MISSING, FETCH_RECREATE_AND_REOPEN, RECREATE_WORKTREE_AND_REOPEN, REOPEN,
-    SessionReopenVerdict, text,
-};
+use crate::session_reopen::{DIRECTORY_MISSING, SessionReopenVerdict, text};
 use attnd_base::conversations::session_reopen::runtime::{Outcome, ReopenPlan, Reopened, Result};
 use attnd_base::conversations::session_reopen::{NoReturn, WorktreeReturn};
 use attnd_base::crew::failed;
@@ -69,7 +66,7 @@ fn of_reopened_session() -> attn_rt::receive::Scope<Daemon, SessionReopenMessage
 #[derive(Debug)]
 pub struct ReopenRefused {
     verdict: Box<SessionReopenVerdict>,
-    action: String,
+    action: SessionReopenAction,
 }
 
 impl fmt::Display for ReopenRefused {
@@ -83,7 +80,12 @@ impl fmt::Display for ReopenRefused {
         if verdict.actions.is_empty() {
             return write!(to, "{id} cannot be reopened: {reason}");
         }
-        let offered = verdict.actions.join(", ");
+        let offered: Vec<&str> = verdict
+            .actions
+            .iter()
+            .map(SessionReopenAction::as_str)
+            .collect();
+        let offered = offered.join(", ");
         write!(
             to,
             "{id} cannot be reopened with {action}: {reason}. Offered instead: {offered}"
@@ -107,7 +109,7 @@ impl Daemon {
     pub async fn reopen_session(
         self: &Arc<Self>,
         id: &str,
-        action: &str,
+        action: &SessionReopenAction,
         beside: Option<LaunchPlacement>,
     ) -> Result<SessionReopenResult> {
         let id = id.trim().to_string();
@@ -141,7 +143,7 @@ impl Daemon {
         if !verdict.conversation_gone {
             return None;
         }
-        let action = REOPEN.into();
+        let action = SessionReopenAction::Reopen;
         Some(ReopenRefused { verdict, action }.to_string())
     }
 
@@ -161,7 +163,7 @@ impl Daemon {
         self: &Arc<Self>,
         protection: &ForegroundProtection,
         id: &str,
-        action: &str,
+        action: &SessionReopenAction,
         beside: Option<LaunchPlacement>,
     ) -> Result<Outcome> {
         if id.is_empty() {
@@ -189,21 +191,22 @@ impl Daemon {
                     session_id: id.into(),
                     profile_id: verdict.profile_id,
                     directory,
-                    action: REOPEN.into(),
+                    action: SessionReopenAction::Reopen,
                     already_running: Some(true),
                     ..SessionReopenResult::default()
                 },
                 placed: None,
             });
         }
-        let action = match action {
-            "" => REOPEN,
-            action => action,
+        let action = if action.is_empty() {
+            &SessionReopenAction::Reopen
+        } else {
+            action
         };
         if !verdict.offers(action) {
             return Err(Box::new(ReopenRefused {
                 verdict: Box::new(verdict),
-                action: action.into(),
+                action: action.clone(),
             }));
         }
         self.perform_reopen_locked(protection, verdict, host, action, beside)
@@ -216,7 +219,7 @@ impl Daemon {
         protection: &ForegroundProtection,
         verdict: SessionReopenVerdict,
         host: String,
-        action: &str,
+        action: &SessionReopenAction,
         beside: Option<LaunchPlacement>,
     ) -> Result<Outcome> {
         let id = &*verdict.session_id;
@@ -225,16 +228,17 @@ impl Daemon {
         let ctx = protection.ctx();
         let target = verdict.machine_target();
         let back = match action {
-            REOPEN if verdict.directory_state != DIRECTORY_MISSING => None,
-            REOPEN => {
+            SessionReopenAction::Reopen if verdict.directory_state != DIRECTORY_MISSING => None,
+            SessionReopenAction::Reopen => {
                 let returned = self.return_to_worktree(ctx, WorktreeReturn { host, target });
                 Some(returned.await.map_err(NoReturn::into_error)?)
             }
-            RECREATE_WORKTREE_AND_REOPEN | FETCH_RECREATE_AND_REOPEN => {
+            SessionReopenAction::RecreateWorktreeAndReopen
+            | SessionReopenAction::FetchRecreateAndReopen => {
                 let asked = ReopenWorktreeMessage {
                     host,
                     target,
-                    action: action.into(),
+                    action: action.clone(),
                     recreate_path: verdict.recreate_path.clone(),
                     remote: verdict.inspection.remote.clone(),
                     stale_registration: verdict.inspection.stale_registration,
@@ -247,7 +251,9 @@ impl Daemon {
                 }
                 Some(recreated)
             }
-            _ => return Err(format!("{} is not a reopen action", quote(action)).into()),
+            SessionReopenAction::Unrecognized(other) => {
+                return Err(format!("{} is not a reopen action", quote(other)).into());
+            }
         };
         let (created, directory) = match back {
             Some(back) => (back.path, back.cwd),
@@ -272,7 +278,7 @@ impl Daemon {
                 session_id: reopened.session,
                 profile_id: reopened.profile,
                 directory,
-                action: action.into(),
+                action: action.clone(),
                 already_running: reopened.already_running.then_some(true),
                 worktree_created: Some(created).filter(|created| !created.is_empty()),
             },

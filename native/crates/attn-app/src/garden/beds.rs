@@ -185,7 +185,7 @@ pub(crate) fn live_session<'a>(
         .session_id
         .as_deref()
         .filter(|s| !s.is_empty())
-        .or_else(|| tender.r#ref.strip_prefix("session:"))?;
+        .or_else(|| tender.r#ref.as_str().strip_prefix("session:"))?;
     sessions
         .iter()
         .find(|s| s.id == id)
@@ -272,7 +272,7 @@ impl<'a> AttentionIndex<'a> {
             .session_id
             .as_deref()
             .filter(|s| !s.is_empty())
-            .or_else(|| tender.r#ref.strip_prefix("session:"))?;
+            .or_else(|| tender.r#ref.as_str().strip_prefix("session:"))?;
         self.sessions.get(id).copied()
     }
 

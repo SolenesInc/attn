@@ -105,7 +105,7 @@ pub enum Note {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Verb {
     Focus,
-    Reopen(String),
+    Reopen(attn_protocol::SessionReopenAction),
     Seed { id: String, title: String },
     ShowWorktree,
     Keep(bool),
@@ -708,7 +708,7 @@ fn row<'a>(state: &State, entry: &'a SessionLedgerEntry) -> Row<'a> {
     if closed && !entry.profile_deleted.unwrap_or_default() {
         match ledger.verdict(entry) {
             Some(verdict) => verbs.extend(verdict.actions.iter().cloned().map(Verb::Reopen)),
-            None => verbs.push(Verb::Reopen("reopen".into())),
+            None => verbs.push(Verb::Reopen(attn_protocol::SessionReopenAction::Reopen)),
         }
     }
     if let Some(seed) = crate::garden::seeds(state).iter().find(|s| {
@@ -903,7 +903,12 @@ pub(crate) fn resuming(state: &State, entry: &SessionLedgerEntry) -> bool {
     matches!(state.window.ledger.note(entry), Some(Note::Busy(_)))
 }
 
-pub(crate) fn resume(state: &mut State, entry: SessionLedgerEntry, action: String, tx: &mut Tx) {
+pub(crate) fn resume(
+    state: &mut State,
+    entry: SessionLedgerEntry,
+    action: attn_protocol::SessionReopenAction,
+    tx: &mut Tx,
+) {
     if !resuming(state, &entry) {
         reopen(state, entry, action, tx);
     }
@@ -922,7 +927,7 @@ pub(crate) fn resume_session(state: &mut State, session: &str, tx: &mut Tx) {
         reopen::ask(
             state,
             session.to_owned(),
-            "reopen".into(),
+            attn_protocol::SessionReopenAction::Reopen,
             |state, answer, tx| match answer {
                 Reopened::Shown(session) => {
                     crate::dispatch(state, Action::OpenAgent { session }, tx);
@@ -933,10 +938,15 @@ pub(crate) fn resume_session(state: &mut State, session: &str, tx: &mut Tx) {
         );
         return;
     };
-    resume(state, entry, "reopen".into(), tx);
+    resume(state, entry, attn_protocol::SessionReopenAction::Reopen, tx);
 }
 
-fn reopen(state: &mut State, entry: SessionLedgerEntry, action: String, tx: &mut Tx) {
+fn reopen(
+    state: &mut State,
+    entry: SessionLedgerEntry,
+    action: attn_protocol::SessionReopenAction,
+    tx: &mut Tx,
+) {
     state
         .window
         .ledger

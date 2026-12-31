@@ -7,7 +7,7 @@ use attn_client::{
     Commands, Connection, Facts, Frame, NotConnected, Pulse, Reach, TerminalEvent, TerminalSink,
 };
 use attn_protocol::{
-    AttachResultMessage, AttachSessionMessage, DetachSessionMessage, PtyInputMessage,
+    AttachPolicy, AttachResultMessage, AttachSessionMessage, DetachSessionMessage, PtyInputMessage,
     PtyResizeMessage, SetTerminalThemeMessage, TerminalFocusMessage,
     TerminalPointerActivityMessage,
 };
@@ -1113,7 +1113,7 @@ impl Terminals {
         self.inbox.claim(id);
         let _ = daemon.send(&AttachSessionMessage {
             id: id.into(),
-            attach_policy: policy.map(|p| p.wire().into()),
+            attach_policy: policy.map(attach_policy),
             ..AttachSessionMessage::new()
         });
     }
@@ -1779,12 +1779,20 @@ pub(crate) fn append_capped(path: &std::path::Path, line: &str, at_ms: i64) -> s
     file.write_all(line.as_bytes())
 }
 
+fn attach_policy(policy: Policy) -> AttachPolicy {
+    match policy {
+        Policy::SameAppRemount => AttachPolicy::SameAppRemount,
+        Policy::Revive => AttachPolicy::Revive,
+        Policy::RelaunchRestore => AttachPolicy::RelaunchRestore,
+    }
+}
+
 fn send_attach(id: &str, term: &mut Term, attaching: Attaching, daemon: &Route) {
     let revive = attaching.policy == Policy::Revive;
     let size = term.layout.tile.map(|t| t.size).filter(|_| revive);
     let _ = daemon.send(&AttachSessionMessage {
         id: id.into(),
-        attach_policy: Some(attaching.policy.wire().into()),
+        attach_policy: Some(attach_policy(attaching.policy)),
         cols: size.map(|s| i64::from(s.0)),
         rows: size.map(|s| i64::from(s.1)),
         ..AttachSessionMessage::new()

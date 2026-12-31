@@ -225,7 +225,8 @@ fn on_accounts(
     let (daemon, stored) = accepting(settings);
     let mut listed = harnesses();
     if !codex {
-        listed[1].terminal.as_mut().unwrap().installation = "missing".into();
+        listed[1].terminal.as_mut().unwrap().installation =
+            attn_protocol::HarnessInstallation::Missing;
     }
     let mut opencode = harness("opencode", "OpenCode");
     opencode.terminal.as_mut().unwrap().offered = account.is_some();

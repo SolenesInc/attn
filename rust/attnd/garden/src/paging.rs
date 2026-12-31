@@ -164,7 +164,7 @@ impl GardenRead {
     fn has_tender(&self, seed: &Seed, wanted: &str) -> bool {
         seed.tender.as_ref().is_some_and(|tender| {
             let view = self.parties.view(tender);
-            view.r#ref == wanted || view.session_id.is_some_and(|id| id.as_str() == wanted)
+            view.r#ref.as_str() == wanted || view.session_id.is_some_and(|id| id.as_str() == wanted)
         })
     }
 }

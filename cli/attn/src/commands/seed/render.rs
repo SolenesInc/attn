@@ -123,11 +123,13 @@ fn who_label(reference: &str, name: &str) -> String {
 }
 
 pub fn actor_label(actor: &ActorView) -> String {
-    who_label(&actor.r#ref, &actor.name)
+    who_label(actor.r#ref.as_str(), &actor.name)
 }
 
 fn party_label(party: Option<&PartyView>) -> String {
-    party.map_or_else(String::new, |party| who_label(&party.r#ref, &party.name))
+    party.map_or_else(String::new, |party| {
+        who_label(party.r#ref.as_str(), &party.name)
+    })
 }
 
 pub fn closed_status(status: &str) -> bool {
@@ -871,16 +873,15 @@ fn board(out: &mut String, plot_id: &str, rows: &[SeedBoardRow], closed: Option<
                 format!(
                     "{}  {}{}  {}",
                     short_stamp(&note.created_at),
-                    or_dash(&board_holder(&note.author.r#ref, &note.author.name)),
+                    or_dash(&board_holder(note.author.r#ref.as_str(), &note.author.name)),
                     note_kind_suffix(&note.kind),
                     clip_line(first_line(&note.body), CLIP_WIDTH)
                 )
             },
         );
-        let tender = child
-            .tender
-            .as_ref()
-            .map_or_else(String::new, |party| board_holder(&party.r#ref, &party.name));
+        let tender = child.tender.as_ref().map_or_else(String::new, |party| {
+            board_holder(party.r#ref.as_str(), &party.name)
+        });
         let tally = tally_short(&seed_or_plot_tally(child));
         let _ = writeln!(
             lines,

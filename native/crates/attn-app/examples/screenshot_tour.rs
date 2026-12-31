@@ -483,7 +483,7 @@ fn seed(id: &str, title: &str, status: &str, parent: Option<&str>) -> Seed {
         status: status.into(),
         planter: ActorView {
             name: "the user".into(),
-            r#ref: "user".into(),
+            r#ref: attn_protocol::ActorRef::new("user"),
         },
         created_at: "2026-11-13T09:00:00Z".into(),
         updated_at: "2026-11-13T09:00:00Z".into(),
@@ -2040,7 +2040,7 @@ fn tended_agent(dark: bool) -> InitialStateMessage {
         claimed: true,
         tender: Some(PartyView {
             name: "Builder".into(),
-            r#ref: "session:s0".into(),
+            r#ref: attn_protocol::PartyRef::new("session:s0"),
             session_id: Some("s0".into()),
         }),
         ..seed("s-one", "Colors in one place", "growing", None)
@@ -2111,7 +2111,7 @@ fn agent_sublines(dark: bool) {
         claimed: true,
         tender: Some(PartyView {
             name: "Orchestrator".into(),
-            r#ref: format!("session:x-{leaf}"),
+            r#ref: attn_protocol::PartyRef::new(format!("session:x-{leaf}")),
             session_id: Some(format!("x-{leaf}")),
         }),
         ..seed(&format!("s-{leaf}"), title, "growing", None)
@@ -2133,7 +2133,7 @@ fn agent_sublines(dark: bool) {
         claimed: true,
         tender: Some(PartyView {
             name: "Orchestrator".into(),
-            r#ref: "session:x-n".into(),
+            r#ref: attn_protocol::PartyRef::new("session:x-n"),
             session_id: Some("x-n".into()),
         }),
         ..seed(
@@ -2381,7 +2381,7 @@ fn log_note(id: &str, kind: &str, body: &str, at: &str) -> SeedNote {
         created_at: at.into(),
         author: ActorView {
             name: "reviewer".into(),
-            r#ref: "session:s0".into(),
+            r#ref: attn_protocol::ActorRef::new("session:s0"),
         },
         ..SeedNote::default()
     }
@@ -2613,7 +2613,7 @@ fn garden_beds_world(dark: bool) -> World {
             body: "Keep multi-project gardens calm with curated Beds, Now/Triage/All lenses, and one-line seed pulses.".into(),
             tender: Some(PartyView {
                 name: "waiting_input agent".into(),
-                r#ref: "session:s1".into(),
+                r#ref: attn_protocol::PartyRef::new("session:s1"),
                 session_id: Some("s1".into()),
             }),
             plot_progress: Some(SeedPlotProgress {
@@ -2658,7 +2658,7 @@ fn garden_beds_world(dark: bool) -> World {
             pulse: Some("Visual polish verified in dark and light".into()),
             tender: Some(PartyView {
                 name: "waiting_input agent".into(),
-                r#ref: "session:s1".into(),
+                r#ref: attn_protocol::PartyRef::new("session:s1"),
                 session_id: Some("s1".into()),
             }),
             created_at: "2026-11-13T08:50:00Z".into(),
@@ -2677,7 +2677,7 @@ fn garden_beds_world(dark: bool) -> World {
             pulse: Some("Waiting for approval to roll out prod relay".into()),
             tender: Some(PartyView {
                 name: "pending_approval agent".into(),
-                r#ref: "session:s2".into(),
+                r#ref: attn_protocol::PartyRef::new("session:s2"),
                 session_id: Some("s2".into()),
             }),
             created_at: "2026-11-13T07:30:00Z".into(),
@@ -2696,7 +2696,7 @@ fn garden_beds_world(dark: bool) -> World {
             pulse: Some("Building archive for build 142".into()),
             tender: Some(PartyView {
                 name: "working agent".into(),
-                r#ref: "session:s0".into(),
+                r#ref: attn_protocol::PartyRef::new("session:s0"),
                 session_id: Some("s0".into()),
             }),
             created_at: "2026-11-13T06:00:00Z".into(),
@@ -2886,7 +2886,7 @@ fn body_answers() -> Vec<Seed> {
             body: "Run the smoke test".into(),
             tender: Some(PartyView {
                 name: "Builder".into(),
-                r#ref: "session:s0".into(),
+                r#ref: attn_protocol::PartyRef::new("session:s0"),
                 session_id: Some("s0".into()),
             }),
             checks: Some(vec![check("C1", "confirmed"), check("C2", "open")]),
@@ -2991,7 +2991,7 @@ fn settings_chat(dark: bool) {
                 id: id.into(),
                 name: name.into(),
                 chat: Some(attn_protocol::HarnessAdapter {
-                    installation: "installed".into(),
+                    installation: attn_protocol::HarnessInstallation::Installed,
                     offered: true,
                     ..attn_protocol::HarnessAdapter::default()
                 }),
@@ -3114,7 +3114,8 @@ fn settings_agents_missing_hovered(dark: bool) {
         |_| {},
         |daemon| {
             let mut list = attn_testkit::built_in_harnesses();
-            list[0].terminal.as_mut().unwrap().installation = "missing".into();
+            list[0].terminal.as_mut().unwrap().installation =
+                attn_protocol::HarnessInstallation::Missing;
             daemon.set_harnesses(list);
         },
     );
@@ -4114,7 +4115,7 @@ fn launcher_lists(dark: bool) {
             id: id.into(),
             name: name.into(),
             chat: Some(attn_protocol::HarnessAdapter {
-                installation: "installed".into(),
+                installation: attn_protocol::HarnessInstallation::Installed,
                 offered: true,
                 options: attn_protocol::HarnessOptions {
                     yolo: id != "pi",
@@ -4256,11 +4257,10 @@ fn launcher_missing_harness(dark: bool) {
                             name: (*id).into(),
                             terminal: Some(attn_protocol::HarnessAdapter {
                                 installation: if *id == "codex" {
-                                    "installed"
+                                    attn_protocol::HarnessInstallation::Installed
                                 } else {
-                                    "missing"
-                                }
-                                .into(),
+                                    attn_protocol::HarnessInstallation::Missing
+                                },
                                 ..attn_protocol::HarnessAdapter::default()
                             }),
                             ..Harness::default()
@@ -4354,7 +4354,7 @@ fn launcher_outposts_from(dark: bool, inline: bool, typed: Option<&str>, relayin
                             id: (*id).into(),
                             name: (*id).into(),
                             terminal: Some(attn_protocol::HarnessAdapter {
-                                installation: "installed".into(),
+                                installation: attn_protocol::HarnessInstallation::Installed,
                                 ..attn_protocol::HarnessAdapter::default()
                             }),
                             ..Harness::default()
@@ -6920,12 +6920,13 @@ fn background_provider_picker(dark: bool) {
             |_| {},
             |daemon| {
                 let mut list = attn_testkit::built_in_harnesses();
-                list[1].terminal.as_mut().unwrap().installation = "missing".into();
+                list[1].terminal.as_mut().unwrap().installation =
+                    attn_protocol::HarnessInstallation::Missing;
                 list.push(attn_protocol::Harness {
                     id: "opencode".into(),
                     name: "OpenCode".into(),
                     chat: Some(attn_protocol::HarnessAdapter {
-                        installation: "installed".into(),
+                        installation: attn_protocol::HarnessInstallation::Installed,
                         offered: true,
                         options: attn_protocol::HarnessOptions {
                             discovery: true,
@@ -7455,13 +7456,15 @@ fn settings_smallest_pages(dark: bool) {
         |_| {},
         |daemon| {
             let mut list = attn_testkit::built_in_harnesses();
-            list[0].terminal.as_mut().unwrap().installation = "checking".into();
-            list[1].terminal.as_mut().unwrap().installation = "missing".into();
+            list[0].terminal.as_mut().unwrap().installation =
+                attn_protocol::HarnessInstallation::Checking;
+            list[1].terminal.as_mut().unwrap().installation =
+                attn_protocol::HarnessInstallation::Missing;
             list.push(Harness {
                 id: "snipe".into(),
                 name: "Engineering observability staging review agent with a long name".into(),
                 terminal: Some(attn_protocol::HarnessAdapter {
-                    installation: "installed".into(),
+                    installation: attn_protocol::HarnessInstallation::Installed,
                     offered: true,
                     options: attn_protocol::HarnessOptions {
                         initial_prompt: true,
@@ -7615,7 +7618,7 @@ fn settings_smallest_pages(dark: bool) {
                 id: "plug".into(),
                 name: "Build `東京` _staging_ *driver*".into(),
                 terminal: Some(attn_protocol::HarnessAdapter {
-                    installation: "installed".into(),
+                    installation: attn_protocol::HarnessInstallation::Installed,
                     offered: true,
                     options: attn_protocol::HarnessOptions {
                         initial_prompt: true,
@@ -7807,7 +7810,7 @@ fn ledger_seeded_world(dark: bool, smallest: bool) -> World {
         claimed: true,
         tender: Some(PartyView {
             name: "reviewer".into(),
-            r#ref: "session:s1".into(),
+            r#ref: attn_protocol::PartyRef::new("session:s1"),
             session_id: Some("s1".into()),
         }),
         ..seed("s-one", "Colors in one place", "growing", None)
@@ -12434,7 +12437,7 @@ fn session_seeds(dark: bool) {
         claimed: true,
         tender: Some(PartyView {
             name: "Builder".into(),
-            r#ref: "session:s0".into(),
+            r#ref: attn_protocol::PartyRef::new("session:s0"),
             session_id: Some("s0".into()),
         }),
         ..seed
@@ -12800,7 +12803,7 @@ fn chat_model_picker(dark: bool) {
                     id: "opencode".into(),
                     name: "OpenCode".into(),
                     chat: Some(attn_protocol::HarnessAdapter {
-                        installation: "installed".into(),
+                        installation: attn_protocol::HarnessInstallation::Installed,
                         offered: true,
                         options: attn_protocol::HarnessOptions {
                             discovery: true,
@@ -12895,7 +12898,7 @@ fn attnx_answers(daemon: &Daemon, dark: bool, signed_in: bool) {
         id: "attnx".into(),
         name: "Attnx".into(),
         chat: Some(attn_protocol::HarnessAdapter {
-            installation: "installed".into(),
+            installation: attn_protocol::HarnessInstallation::Installed,
             offered: true,
             options: attn_protocol::HarnessOptions {
                 discovery: true,
@@ -13469,7 +13472,7 @@ fn offer_opencode(daemon: &Daemon) {
         id: "opencode".into(),
         name: "OpenCode".into(),
         chat: Some(attn_protocol::HarnessAdapter {
-            installation: "installed".into(),
+            installation: attn_protocol::HarnessInstallation::Installed,
             offered: true,
             options: attn_protocol::HarnessOptions {
                 discovery: true,
@@ -14508,7 +14511,7 @@ fn session_seed_context(dark: bool) {
         claimed: true,
         tender: Some(PartyView {
             name: "Builder".into(),
-            r#ref: "session:s0".into(),
+            r#ref: attn_protocol::PartyRef::new("session:s0"),
             session_id: Some("s0".into()),
         }),
         ..seed("s-one", "Colors in one place", "growing", None)
@@ -14536,7 +14539,7 @@ fn session_seed_context(dark: bool) {
                             created_at: "2026-11-12T08:30:00Z".into(),
                             author: ActorView {
                                 name: "Builder".into(),
-                                r#ref: "session:s0".into(),
+                                r#ref: attn_protocol::ActorRef::new("session:s0"),
                             },
                             ..SeedNote::default()
                         }],
@@ -14560,7 +14563,7 @@ fn terminal_seed_card(dark: bool) {
             .into(),
         tender: Some(PartyView {
             name: "Builder".into(),
-            r#ref: "session:s1".into(),
+            r#ref: attn_protocol::PartyRef::new("session:s1"),
             session_id: Some("s1".into()),
         }),
         claimed: true,
@@ -14788,7 +14791,7 @@ fn terminal_closed_card(dark: bool) {
             error: Some("the worktree is gone".into()),
             reopen: Some(SessionReopen {
                 reason: Some("the worktree ~/projects/api--upload-retry-map is gone".into()),
-                actions: vec!["recreate_worktree_and_reopen".into()],
+                actions: vec![attn_protocol::SessionReopenAction::RecreateWorktreeAndReopen],
                 ..SessionReopen::default()
             }),
             ..SessionReopenResultMessage::new()

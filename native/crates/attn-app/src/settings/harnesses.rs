@@ -1,6 +1,6 @@
 use attn_protocol::{
     ChatProvider, DelegationPreferences, DelegationPreferencesGetMessage,
-    DelegationPreferencesResultMessage, DelegationRole, Harness,
+    DelegationPreferencesResultMessage, DelegationRole, Harness, HarnessInstallation,
 };
 use rune::Tx;
 
@@ -15,7 +15,10 @@ pub(crate) struct Read {
     pub(crate) expanded_roles: Vec<DelegationRole>,
 }
 
-type Signature = Vec<(String, Option<(bool, String, bool, bool, bool, bool)>)>;
+type Signature = Vec<(
+    String,
+    Option<(bool, HarnessInstallation, bool, bool, bool, bool)>,
+)>;
 
 #[derive(Default)]
 pub(crate) struct Harnesses {

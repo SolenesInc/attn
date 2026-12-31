@@ -88,7 +88,7 @@ impl RunningGitOperation {
             let failure = failure_of(err, delete);
             self.operation.status = "failed".into();
             self.operation.error = Some(err.to_string());
-            self.operation.failure = Some(failure.kind.into());
+            self.operation.failure = Some(attn_protocol::GitFailure::from_wire(failure.kind));
             self.operation.exit_code = failure.exit_code;
         }
         self.operation.finished_at = Some(rfc3339_local(finished_at));

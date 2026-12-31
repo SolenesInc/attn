@@ -2046,7 +2046,7 @@ fn fix_with_an_agent_hands_the_list_to_a_new_agent_or_a_member_and_shows_its_wor
                 status: "growing".into(),
                 pulse: Some("Pointed Deps at ~/code/api; asked where the blog is".into()),
                 tender: Some(attn_protocol::PartyView {
-                    r#ref: "member:scout".into(),
+                    r#ref: attn_protocol::PartyRef::new("member:scout"),
                     name: "Scout".into(),
                     session_id: Some("scout-session".into()),
                 }),
@@ -2098,7 +2098,7 @@ fn fix_with_an_agent_hands_the_list_to_a_new_agent_or_a_member_and_shows_its_wor
                 step_slug: "fix-paths".into(),
                 status: "growing".into(),
                 tender: Some(attn_protocol::PartyView {
-                    r#ref: "session:gone".into(),
+                    r#ref: attn_protocol::PartyRef::new("session:gone"),
                     name: "gone".into(),
                     session_id: Some("gone".into()),
                 }),

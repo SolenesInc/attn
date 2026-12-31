@@ -19,9 +19,9 @@ fn a_phone_reads_agent_logo_hashes_and_fetches_only_offered_monochrome_pngs() {
     app.await_event("harness_catalog", |catalog: &HarnessCatalogMessage| {
         catalog.harnesses.iter().any(|h| {
             h.id == PLUG
-                && h.terminal
-                    .as_ref()
-                    .is_some_and(|t| t.offered && t.installation == "installed")
+                && h.terminal.as_ref().is_some_and(|t| {
+                    t.offered && t.installation == attn_protocol::HarnessInstallation::Installed
+                })
         })
     });
 

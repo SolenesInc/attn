@@ -82,7 +82,7 @@ fn fullscreen_list_separates_automations_filters_beds_and_lenses_and_shows_pulse
         s.pulse = Some("Awaiting UI sign-off".into());
         s.tender = Some(PartyView {
             name: "garden-cleanup".into(),
-            r#ref: "session:sess-wait".into(),
+            r#ref: attn_protocol::PartyRef::new("session:sess-wait"),
             session_id: Some("sess-wait".into()),
         });
     });
@@ -94,7 +94,7 @@ fn fullscreen_list_separates_automations_filters_beds_and_lenses_and_shows_pulse
         s.pulse = Some("Running integration suite".into());
         s.tender = Some(PartyView {
             name: "checkout-worker".into(),
-            r#ref: "session:sess-work".into(),
+            r#ref: attn_protocol::PartyRef::new("session:sess-work"),
             session_id: Some("sess-work".into()),
         });
     });
@@ -780,7 +780,7 @@ fn bed_search_autocomplete_pulse_session_jump() {
         s.pulse = Some("Waiting on OAuth callback".into());
         s.tender = Some(PartyView {
             name: "auth-agent".into(),
-            r#ref: "session:sess-1".into(),
+            r#ref: attn_protocol::PartyRef::new("session:sess-1"),
             session_id: Some("sess-1".into()),
         });
     });

@@ -20,7 +20,7 @@ fn navigable() -> Seed {
         s.status = "growing".into();
         s.tender = Some(PartyView {
             name: "Trellis".into(),
-            r#ref: "member:trellis".into(),
+            r#ref: attn_protocol::PartyRef::new("member:trellis"),
             session_id: None,
         });
     })

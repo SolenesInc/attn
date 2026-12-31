@@ -1083,7 +1083,7 @@ fn receive(shared: &Shared, id: usize, text: &str) {
 /// The chat adapter each built-in harness lists while chats are off: there, not offered.
 fn built_in_chat_adapter() -> HarnessAdapter {
     HarnessAdapter {
-        installation: "installed".into(),
+        installation: attn_protocol::HarnessInstallation::Installed,
         offered: false,
         options: HarnessOptions {
             model_pin: true,
@@ -1106,7 +1106,7 @@ pub fn built_in_harnesses() -> Vec<Harness> {
                 logo: None,
             }),
             terminal: Some(HarnessAdapter {
-                installation: "installed".into(),
+                installation: attn_protocol::HarnessInstallation::Installed,
                 offered: true,
                 options: HarnessOptions {
                     resume: true,
@@ -1139,7 +1139,7 @@ pub fn built_in_harnesses() -> Vec<Harness> {
                 logo: None,
             }),
             terminal: Some(HarnessAdapter {
-                installation: "installed".into(),
+                installation: attn_protocol::HarnessInstallation::Installed,
                 offered: true,
                 activity_effort: Some("low".into()),
                 options: HarnessOptions {

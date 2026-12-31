@@ -10,8 +10,8 @@ use attn_foundation::command::{
     SessionSnoozeArgs, SessionUnsnoozeArgs, Then, refuse, usage,
 };
 use attn_protocol::{
-    SessionLedgerEntry, SessionListMessage, SessionListResult, SessionShowResult,
-    SessionSnoozeOutcome, SessionSnoozeResult, session_id,
+    SessionLedgerEntry, SessionListMessage, SessionListResult, SessionReopenAction,
+    SessionShowResult, SessionSnoozeOutcome, SessionSnoozeResult, session_id,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::{quote, rfc3339, rfc3339_nano};
@@ -19,7 +19,6 @@ use attn_store::{PhonePushBell, effective_phone_push_bell, valid_phone_push_leve
 
 use crate::prelude::*;
 use crate::session_ledger::{LedgerProfile, LedgerRefusal};
-use crate::session_reopen::{FETCH_RECREATE_AND_REOPEN, RECREATE_WORKTREE_AND_REOPEN, REOPEN};
 use attnd_base::conversations::commands_session::session_snooze_instant;
 use attnd_base::sessions::session_profile::LaunchPlacement;
 use attnd_base::sessions::session_resolve::{NotOneSession, SessionMatch, several_named};
@@ -28,9 +27,9 @@ use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 
 const REOPEN_ACTIONS: [&str; 3] = [
-    REOPEN,
-    RECREATE_WORKTREE_AND_REOPEN,
-    FETCH_RECREATE_AND_REOPEN,
+    "reopen",
+    "recreate_worktree_and_reopen",
+    "fetch_recreate_and_reopen",
 ];
 
 pub fn register(f: &mut Features) {
@@ -199,15 +198,17 @@ impl Daemon {
         caller: Caller,
         args: SessionReopenArgs,
     ) -> Result<Then, HandlerError> {
-        let action = args.action.trim();
-        if !action.is_empty() && !REOPEN_ACTIONS.contains(&action) {
-            let unknown = format!(
-                "{} is not a reopen action; the actions are {}",
-                quote(action),
-                REOPEN_ACTIONS.join(", ")
-            );
-            return Err(refuse(CODE_UNKNOWN_ACTION, unknown).into());
-        }
+        let action = match args.action.trim() {
+            "" => SessionReopenAction::Reopen,
+            raw => SessionReopenAction::parse_known(raw).ok_or_else(|| {
+                let unknown = format!(
+                    "{} is not a reopen action; the actions are {}",
+                    quote(raw),
+                    REOPEN_ACTIONS.join(", ")
+                );
+                refuse(CODE_UNKNOWN_ACTION, unknown)
+            })?,
+        };
         let id = args.id.trim();
         let not_found = refuse(
             CODE_SESSION_NOT_FOUND,
@@ -218,7 +219,7 @@ impl Daemon {
         let id = entry.await?.id;
         let of_caller = self.is_worker_of(&id, &caller.session).await;
         let place = of_caller.then(LaunchPlacement::nowhere);
-        Then::answer(&self.reopen_session(&id, action, place).await?)
+        Then::answer(&self.reopen_session(&id, &action, place).await?)
     }
 
     async fn run_session_priority(

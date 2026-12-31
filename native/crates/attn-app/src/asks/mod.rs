@@ -872,7 +872,11 @@ impl<'a> Asked<'a> {
             (Some(seed), _, _) => match &seed.tender {
                 Some(tender) => [
                     tender.session_id.as_deref().map(Claim::Session),
-                    tender.r#ref.strip_prefix("member:").map(Claim::Crew),
+                    tender
+                        .r#ref
+                        .as_str()
+                        .strip_prefix("member:")
+                        .map(Claim::Crew),
                 ],
                 None if questions(ask).next().is_none() => only(Claim::Session(&ask.session_id)),
                 None => [None, None],
@@ -890,7 +894,7 @@ impl<'a> Asked<'a> {
 
     fn crew_member(&self) -> Option<&'a str> {
         match self.seed {
-            Some(seed) => seed.tender.as_ref()?.r#ref.strip_prefix("member:"),
+            Some(seed) => seed.tender.as_ref()?.r#ref.as_str().strip_prefix("member:"),
             None => self.ask.crew_member.as_deref(),
         }
     }

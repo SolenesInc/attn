@@ -3,6 +3,7 @@
 #![allow(non_camel_case_types, non_snake_case, clippy::all, clippy::pedantic)]
 
 use crate::object::read_object;
+use crate::wire_types::{wire_enum, wire_scalar};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -41,7 +42,7 @@ pub struct ActivityStatusSession {
 }
 
 read_object!(ActivityStatusSession requires [3, 4] reads [0 "activity" activity plain, 1 "activity_at" activity_at plain, 2 "error" error plain, 3 "id" id required, 4 "label" label required]);
-pub type ActorRef = String;
+wire_scalar!(ActorRef);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ActorView {
     pub name: String,
@@ -591,7 +592,10 @@ impl ApprovalRuleRevokeMessage {
 impl Command for ApprovalRuleRevokeMessage {
     const CMD: &'static str = "approval_rule_revoke";
 }
-pub type ApprovalRuleScope = String;
+wire_enum!(ApprovalRuleScope {
+    Session => "session",
+    Always => "always",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct ApprovalRulesKeepMessage {
     pub cmd: String,
@@ -1512,7 +1516,12 @@ pub struct AttachBlock {
 }
 
 read_object!(AttachBlock requires [3, 7, 8] reads [0 "command" command plain, 1 "end_row" end_row plain, 2 "exit_code" exit_code plain, 3 "id" id required, 4 "input_col" input_col plain, 5 "input_row" input_row plain, 6 "output_start_row" output_start_row plain, 7 "pending" pending required, 8 "prompt_row" prompt_row required]);
-pub type AttachPolicy = String;
+wire_enum!(AttachPolicy {
+    FreshSpawn => "fresh_spawn",
+    RelaunchRestore => "relaunch_restore",
+    SameAppRemount => "same_app_remount",
+    Revive => "revive",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct AttachResultMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -14150,7 +14159,20 @@ impl GetSettingsMessage {
 impl Command for GetSettingsMessage {
     const CMD: &'static str = "get_settings";
 }
-pub type GitFailure = String;
+wire_enum!(GitFailure {
+    Cancelled => "cancelled",
+    QueueFull => "queue_full",
+    MissingDirectory => "missing_directory",
+    GitUnavailable => "git_unavailable",
+    Timeout => "timeout",
+    IntegrationRefUnresolved => "integration_ref_unresolved",
+    StashUnreadable => "stash_unreadable",
+    DirtyWorktree => "dirty_worktree",
+    WorktreeNotFound => "worktree_not_found",
+    ProviderError => "provider_error",
+    Exited => "exited",
+    Unclassified => "unclassified",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct GitHubHostsUpdatedMessage {
     pub event: String,
@@ -14294,7 +14316,11 @@ impl HarnessCatalogMessage {
         Self::default()
     }
 }
-pub type HarnessInstallation = String;
+wire_enum!(HarnessInstallation {
+    Installed => "installed",
+    Missing => "missing",
+    Checking => "checking",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct HarnessLogo {
     pub body: String,
@@ -20141,7 +20167,7 @@ pub struct PairedSenderToken {
 }
 
 read_object!(PairedSenderToken requires [0, 1] reads [0 "sender" sender required, 1 "token" token required]);
-pub type PartyRef = String;
+wire_scalar!(PartyRef);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct PartyView {
     pub name: String,
@@ -20830,7 +20856,21 @@ impl ProfileDeleteMessage {
 impl Command for ProfileDeleteMessage {
     const CMD: &'static str = "profile_delete";
 }
-pub type ProfileErrorCode = String;
+wire_enum!(ProfileErrorCode {
+    Invalid => "invalid",
+    NotFound => "not_found",
+    StaleRevision => "stale_revision",
+    NameTaken => "name_taken",
+    SlotTaken => "slot_taken",
+    LastProfile => "last_profile",
+    LastDesktop => "last_desktop",
+    ProfileDeleted => "profile_deleted",
+    CrossProfile => "cross_profile",
+    AlreadyPlaced => "already_placed",
+    SessionClosed => "session_closed",
+    Unavailable => "unavailable",
+    Internal => "internal",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct ProfileRenameMessage {
     pub cmd: String,
@@ -27109,7 +27149,11 @@ pub struct SessionReopen {
 }
 
 read_object!(SessionReopen requires [0, 3, 4, 5, 7] reads [0 "actions" actions many, 1 "branch_state" branch_state plain, 2 "conversation_gone" conversation_gone plain, 3 "directory_state" directory_state required, 4 "profile_deleted" profile_deleted required, 5 "profile_id" profile_id required, 6 "reason" reason plain, 7 "reopenable" reopenable required, 8 "warning" warning plain]);
-pub type SessionReopenAction = String;
+wire_enum!(SessionReopenAction {
+    Reopen => "reopen",
+    RecreateWorktreeAndReopen => "recreate_worktree_and_reopen",
+    FetchRecreateAndReopen => "fetch_recreate_and_reopen",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct SessionReopenEntry {
     pub reopen: SessionReopen,

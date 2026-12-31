@@ -294,7 +294,7 @@ pub fn register(f: &mut Features) {
         |d: Arc<Daemon>, ctx, m: WorktreeRemovedMessage| async move {
             let target = d.origin_host(&ctx);
             let (seeds, note) = (m.seeds.unwrap_or_default(), m.note.unwrap_or_default());
-            let by = actor_of(text(&m.by));
+            let by = actor_of(m.by.as_ref().map_or("", attn_protocol::ActorRef::as_str));
             d.worktree_removed_here(&target, &m.path, &seeds, &note, by)
                 .await;
             Ok(json!({}))
@@ -1132,7 +1132,7 @@ impl Daemon {
         }
         let routed = DeleteWorktreeMessage {
             profile: Some(access.profile.clone()),
-            by: Some(by.to_string()),
+            by: Some(attn_protocol::ActorRef::new(by.to_string())),
             ..asked
         };
         let deleted = match self.is_here(&host) {
@@ -1160,7 +1160,10 @@ impl Daemon {
         let mut opts = DeleteOptions {
             save_changes: asked.save_changes.unwrap_or_default(),
             requester: asked.profile.unwrap_or_default(),
-            by: asked.by.unwrap_or_default(),
+            by: asked
+                .by
+                .map(attn_protocol::ActorRef::into_inner)
+                .unwrap_or_default(),
             close_sessions: asked.close_sessions.unwrap_or_default(),
             ..DeleteOptions::default()
         };

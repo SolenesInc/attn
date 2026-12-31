@@ -5,7 +5,7 @@ use attn_foundation::who::{Actor, Party};
 use attn_garden::crew;
 use attn_garden::garden::{Claim, Seed};
 use attn_protocol::go_values::STATUS_GROWING;
-use attn_protocol::{ActorView, PartyView, SessionID};
+use attn_protocol::{ActorRef, ActorView, PartyRef, PartyView, SessionID};
 use attn_store::SeedWait;
 
 /// The agents that seeds name, as they were when it was read.
@@ -98,7 +98,7 @@ impl Parties {
             let session = member.map(|member| member.session.clone());
             return PartyView {
                 name,
-                r#ref,
+                r#ref: PartyRef::new(r#ref),
                 session_id: session.filter(|id| !id.is_empty()),
             };
         }
@@ -109,7 +109,7 @@ impl Parties {
                 || sessionref::short(id).into_owned(),
                 |session| session.name.clone(),
             ),
-            r#ref,
+            r#ref: PartyRef::new(r#ref),
             session_id: open
                 .filter(|session| session.claim == Claim::Held)
                 .map(|_| id.into()),
@@ -125,7 +125,7 @@ impl Parties {
             let name = self.clients.get(id).filter(|name| !name.is_empty());
             return ActorView {
                 name: name.unwrap_or(&r#ref).clone(),
-                r#ref,
+                r#ref: ActorRef::new(r#ref),
             };
         }
         match actor.party() {
@@ -133,12 +133,12 @@ impl Parties {
                 let view = self.view(&party);
                 ActorView {
                     name: view.name,
-                    r#ref: view.r#ref,
+                    r#ref: ActorRef::new(view.r#ref.into_inner()),
                 }
             }
             None => ActorView {
                 name: actor_name(actor).into(),
-                r#ref: actor.to_string(),
+                r#ref: ActorRef::new(actor.to_string()),
             },
         }
     }

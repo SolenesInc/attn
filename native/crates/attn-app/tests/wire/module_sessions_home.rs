@@ -48,7 +48,7 @@ pub(super) fn waiting(id: &str, title: &str, next: &str, deadline_in: i64) -> Se
         claimed: true,
         tender: Some(PartyView {
             name: "Trellis".into(),
-            r#ref: "member:trellis".into(),
+            r#ref: attn_protocol::PartyRef::new("member:trellis"),
             session_id: None,
         }),
         wait: Some(SeedWaitView {
@@ -57,7 +57,7 @@ pub(super) fn waiting(id: &str, title: &str, next: &str, deadline_in: i64) -> Se
             set_at: ago(60),
             set_by: ActorView {
                 name: "the user".into(),
-                r#ref: "user".into(),
+                r#ref: attn_protocol::ActorRef::new("user"),
             },
             wakes: "member".into(),
             ..SeedWaitView::default()

@@ -42,7 +42,7 @@ fn a_close_the_supervisor_made_offers_reopen_which_brings_the_agent_back_to_a_de
                 success: true,
                 result: Some(SessionReopenResult {
                     session_id: "docs".into(),
-                    action: "reopen".into(),
+                    action: attn_protocol::SessionReopenAction::Reopen,
                     ..SessionReopenResult::default()
                 }),
                 ..SessionReopenResultMessage::new()

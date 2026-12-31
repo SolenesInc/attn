@@ -242,7 +242,7 @@ run_checks() {
     fi
     go_checks=(check-go "GO_PACKAGES=$packages")
   fi
-  touches '^internal/protocol/(schema/|constants\.go|binaryframe\.go)|^internal/(setting|garden|prompts|ask|automation|config|crew|inbox|harness|livedoc|sessioncost|statemarker)/|^cmd/cligen/|^blood/surfacegen/|^(workspace\.blood|package\.lock|scripts/blood)$|^internal/catalog/|^internal/surface/|^cli/|^scripts/generate-rust-protocol\.mjs|^mobile/core/src/goValues\.generated\.ts$|^app/scripts/real-app-harness/goValues\.generated\.mjs$|^go\.mod$' && timed_make check-types
+  touches '^internal/protocol/(schema/|constants\.go|binaryframe\.go)|^internal/(setting|garden|prompts|ask|automation|config|crew|inbox|harness|livedoc|sessioncost|statemarker)/|^cmd/cligen/|^blood/surfacegen/|^(workspace\.blood|package\.lock|scripts/blood)$|^internal/catalog/|^internal/surface/|^cli/|^scripts/generate-rust-protocol\.mjs|^scripts/rust-protocol-legacy-(enums|scalars)\.txt$|^mobile/core/src/goValues\.generated\.ts$|^app/scripts/real-app-harness/goValues\.generated\.mjs$|^go\.mod$' && timed_make check-types
   touches '^blood/|^(workspace\.blood|package\.lock|scripts/blood)$' && beside_the_landing_tests check-blood make check-blood
   touches '^internal/protocol/(schema/home_gateway\.tsp|homegateway/)' && timed_make check-home-gateway-compat "HOME_GATEWAY_COMPAT_BASE=$base"
   touches '^internal/store/|^cmd/db-migrations/' && { timed_make check-migrations "MIGRATION_BASE=$base"; timed_make check-schema; }

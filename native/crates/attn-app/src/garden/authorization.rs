@@ -116,11 +116,11 @@ impl Sheet<'_> {
     }
 
     fn said(&self, authorization: &SeedAuthorization) -> String {
-        let by = if authorization.set_by.r#ref == "user" {
+        let by = if authorization.set_by.r#ref.as_str() == "user" {
             "you".to_owned()
         } else {
             model::who_name(
-                &authorization.set_by.r#ref,
+                authorization.set_by.r#ref.as_str(),
                 &authorization.set_by.name,
                 self.names,
             )
@@ -135,8 +135,11 @@ impl Sheet<'_> {
             model::ago(&authorization.set_at, self.now_ms)
         );
         if let Some(update) = &authorization.update {
-            let recipient =
-                model::who_name(&update.recipient.r#ref, &update.recipient.name, self.names);
+            let recipient = model::who_name(
+                update.recipient.r#ref.as_str(),
+                &update.recipient.name,
+                self.names,
+            );
             said.push_str(" · ");
             said.push_str(&match (&update.typed_at, update.needs_approval) {
                 (Some(at), _) => {

@@ -239,7 +239,7 @@ impl Daemon {
         let tender_of = |seed: &Seed| {
             let tender = seed.tender.as_ref().map(|tender| read.parties.view(tender));
             let tender = tender.map(|view| match view.name.is_empty() {
-                true => to_lower(&view.r#ref),
+                true => to_lower(view.r#ref.as_str()),
                 false => to_lower(&view.name),
             });
             tender.unwrap_or_default()

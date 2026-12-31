@@ -392,7 +392,7 @@ impl Daemon {
 
     pub async fn attach_session(self: Arc<Self>, from: From<Self>, m: AttachSessionMessage) {
         let (client, terminal) = (from.client.clone(), m.id.clone());
-        let revives = m.attach_policy.as_deref() == Some("revive");
+        let revives = m.attach_policy == Some(attn_protocol::AttachPolicy::Revive);
         let attach = self.clone().attach_client(from, m);
         if revives {
             in_order_beside(&self.life, &client, &terminal, attach).await;
@@ -409,18 +409,21 @@ impl Daemon {
         if ctx.err().is_some() {
             return;
         }
-        let policy = m.attach_policy.as_deref().unwrap_or_default();
+        let policy = m.attach_policy.clone().unwrap_or_default();
         let subscriber = format!(
             "{}:{terminal}:{}",
             client.id,
             SUBSCRIBERS.fetch_add(1, Ordering::Relaxed)
         );
-        let omit_replay = policy == "fresh_spawn";
+        let omit_replay = policy == attn_protocol::AttachPolicy::FreshSpawn;
         let opts = AttachOptions { omit_replay };
         let mut attached = self.attach_terminal(ctx, terminal, &subscriber, opts).await;
         let mut revived = false;
         let not_found = |err: &Error| err.is(Kind::SessionNotFound);
-        if attached.as_ref().is_err_and(not_found) && policy == "revive" && ctx.err().is_none() {
+        if attached.as_ref().is_err_and(not_found)
+            && policy == attn_protocol::AttachPolicy::Revive
+            && ctx.err().is_none()
+        {
             match self.revive_session_for_attach(&m).await {
                 Ok(()) => {
                     attached = self.attach_terminal(ctx, terminal, &subscriber, opts).await;
@@ -447,7 +450,7 @@ impl Daemon {
             Ok((info, stream, events)) => (info, Arc::new(stream), events),
             Err(err) => {
                 if err.is(Kind::SessionNotFound)
-                    && policy != "revive"
+                    && policy != attn_protocol::AttachPolicy::Revive
                     && self.answer_with_exit_screen(client, terminal).await
                 {
                     return;

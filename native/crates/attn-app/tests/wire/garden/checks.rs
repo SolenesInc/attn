@@ -9,7 +9,7 @@ use super::*;
 fn builder() -> ActorView {
     ActorView {
         name: "Builder".into(),
-        r#ref: "session:b1".into(),
+        r#ref: attn_protocol::ActorRef::new("session:b1"),
     }
 }
 
@@ -46,7 +46,7 @@ fn judged() -> Seed {
                     reason: Some("no run on Linux".into()),
                     by: ActorView {
                         name: "the user".into(),
-                        r#ref: "user".into(),
+                        r#ref: attn_protocol::ActorRef::new("user"),
                     },
                     at: "2026-11-13T10:00:00Z".into(),
                 }),

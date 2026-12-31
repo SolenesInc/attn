@@ -92,7 +92,7 @@ fn row(ask: &OpenAsk) -> String {
 }
 
 fn asker(from: &ActorView) -> String {
-    match from.r#ref.strip_prefix("session:") {
+    match from.r#ref.as_str().strip_prefix("session:") {
         Some(session) if short(session) != from.name => {
             format!("{} ({})", from.name, short(session))
         }

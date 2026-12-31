@@ -664,7 +664,7 @@ pub(super) fn answered(value: &Value) -> Option<&'static str> {
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub(super) struct Made {
     patterns: Vec<String>,
-    scope: String,
+    scope: attn_protocol::ApprovalRuleScope,
     ids: Vec<String>,
     in_force: Option<bool>,
 }
@@ -701,9 +701,10 @@ pub(super) fn made(state: &State, value: &Value) -> Option<Made> {
 /// The line under an answered call whose answer made rules: what they allow and where, and
 /// "In force · Revoke" while they hold.
 pub(super) fn kept((pane, session, call): (&str, &str, &str), made: &Made, t: &Tokens) -> El {
-    let place = match made.scope.as_str() {
-        "always" => "in every chat",
-        _ => "in this session",
+    let place = match made.scope {
+        attn_protocol::ApprovalRuleScope::Always => "in every chat",
+        attn_protocol::ApprovalRuleScope::Session
+        | attn_protocol::ApprovalRuleScope::Unrecognized(_) => "in this session",
     };
     let patterns = made.patterns.join(", ");
     let label = format!("Allows {patterns} {place}");

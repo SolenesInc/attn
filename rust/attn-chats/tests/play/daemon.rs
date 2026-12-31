@@ -971,7 +971,7 @@ impl HostApprovalRules for Daemon {
                 made_at: String::new(),
                 made_in: session.into(),
                 pattern: pattern.clone(),
-                scope: scope.into(),
+                scope: attn_protocol::ApprovalRuleScope::from_wire(scope),
                 tool: tool.into(),
             })
             .collect();

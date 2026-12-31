@@ -296,7 +296,7 @@ fn a_handover_with_no_harness_to_suggest_names_none_and_starts_nothing_until_one
         name: name.into(),
         terminal: Some(attn_protocol::HarnessAdapter {
             offered,
-            installation: "installed".into(),
+            installation: attn_protocol::HarnessInstallation::Installed,
             ..attn_protocol::HarnessAdapter::default()
         }),
         ..attn_protocol::Harness::default()
@@ -355,7 +355,7 @@ fn a_handover_to_a_harness_that_runs_only_in_chats_starts_a_chat() {
     let mut world = opened(vec![continued(unnamed)], |r| Some(handed_over(r)));
     let adapter = attn_protocol::HarnessAdapter {
         offered: true,
-        installation: "installed".into(),
+        installation: attn_protocol::HarnessInstallation::Installed,
         ..attn_protocol::HarnessAdapter::default()
     };
     world.daemon.emit(attn_protocol::HarnessCatalogMessage {

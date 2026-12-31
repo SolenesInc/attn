@@ -47,10 +47,9 @@ impl Trigger {
 }
 
 fn dispatched_by_party(session: &Session) -> bool {
-    session
-        .dispatcher
-        .as_ref()
-        .is_some_and(|d| d.r#ref.starts_with("member:") || d.r#ref.starts_with("session:"))
+    session.dispatcher.as_ref().is_some_and(|d| {
+        d.r#ref.as_str().starts_with("member:") || d.r#ref.as_str().starts_with("session:")
+    })
 }
 
 fn waiting(facts: &Facts) -> impl Iterator<Item = (&Seed, &WaitTender)> {
@@ -173,7 +172,7 @@ fn trigger_of(session: &Session, facts: &Facts) -> Trigger {
 
 fn earlier_dispatcher_name(dispatcher: Option<&ActorView>) -> String {
     match dispatcher {
-        Some(d) if d.r#ref.starts_with("member:") && !d.name.trim().is_empty() => {
+        Some(d) if d.r#ref.as_str().starts_with("member:") && !d.name.trim().is_empty() => {
             d.name.trim().to_owned()
         }
         _ => "Earlier session".into(),

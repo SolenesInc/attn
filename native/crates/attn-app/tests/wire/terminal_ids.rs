@@ -787,7 +787,7 @@ pub(super) fn resumed(session: &str) -> SessionReopenResultMessage {
         success: true,
         result: Some(SessionReopenResult {
             session_id: session.into(),
-            action: "reopen".into(),
+            action: attn_protocol::SessionReopenAction::Reopen,
             ..SessionReopenResult::default()
         }),
         ..SessionReopenResultMessage::new()
@@ -810,7 +810,7 @@ fn a_refused_resume_says_the_ledgers_reason_on_the_card_and_offers_what_the_sess
         &world,
         Some(SessionReopen {
             reason: Some("the worktree /private/tmp/a/b/wt is gone".into()),
-            actions: vec!["recreate_worktree_and_reopen".into()],
+            actions: vec![attn_protocol::SessionReopenAction::RecreateWorktreeAndReopen],
             profile_id: "work".into(),
             ..SessionReopen::default()
         }),

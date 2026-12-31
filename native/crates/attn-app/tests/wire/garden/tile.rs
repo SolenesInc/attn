@@ -84,7 +84,7 @@ pub(super) fn document(
                     body: format!("{n} body"),
                     author: ActorView {
                         name: "the user".into(),
-                        r#ref: "user".into(),
+                        r#ref: attn_protocol::ActorRef::new("user"),
                     },
                     created_at: "2026-11-13T09:00:00Z".into(),
                     ..SeedNote::default()
