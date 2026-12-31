@@ -792,6 +792,8 @@ impl Conn {
                 }
             }
         }
+        let from_user = |change: &Change| matches!(change, Change::Add(add) if matches!(add.data, Data::User(_)));
+        let logs_user = batch.entries.iter().any(from_user);
         let answers = batch.entries.iter().any(answers_run);
         let last_spent = ended && batch.entries.iter().any(ends_with_usage);
         let rolls_back = batch.inputs.iter().any(rolls_back_input);
@@ -836,6 +838,9 @@ impl Conn {
         }
         let chat = &self.chat;
         let events = chat.host().events();
+        if logs_user {
+            events.logged(chat.id.as_str());
+        }
         for (at, call) in step.model_calls {
             events
                 .model_called(chat.id.as_str(), at_millis(at), call)

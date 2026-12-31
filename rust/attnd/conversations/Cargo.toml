@@ -32,6 +32,7 @@ attnd-state = { path = "../state" }
 bytes = "1.12.2"
 futures-util = "0.3.34"
 libc = "0.2.191"
+serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.154"
 sha2 = "0.11.1"
 tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "net", "io-std", "io-util", "time", "sync", "process", "signal"] }

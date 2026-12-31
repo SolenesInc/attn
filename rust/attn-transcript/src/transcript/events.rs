@@ -12,6 +12,7 @@ use super::Format;
 use super::lines::{
     first_line, line_start, next_line, open, previous_complete_line, read_range, trim,
 };
+use super::parser::CLAUDE_INTERRUPT_MARKERS;
 use super::slice::LineOrigin;
 use crate::gojson::{self, Raw, from_json};
 
@@ -38,6 +39,10 @@ pub enum EventKind {
 }
 
 impl EventKind {
+    pub fn is_said(self) -> bool {
+        matches!(self, EventKind::User | EventKind::Assistant)
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             EventKind::User => "user",
@@ -134,6 +139,8 @@ pub struct PageOptions<'a> {
     pub cursor: &'a str,
     pub query: &'a str,
     pub limit: usize,
+    /// Only what the user and the agent said to each other. Everything else is left out before it is rendered or redacted.
+    pub said: bool,
 }
 
 impl PageOptions<'_> {
@@ -236,8 +243,8 @@ pub fn read_event_page(
     let forward = PageOptions {
         forward: true,
         cursor,
-        query: "",
         limit: max_events,
+        ..PageOptions::default()
     };
     read_page(fs, path, format, forward)
 }
@@ -284,7 +291,7 @@ fn read_event_page_forward(
         page.at_end = true;
         return Ok(page);
     };
-    let mut previous = previous_normalized_event(file, format, offset)?;
+    let mut previous = previous_normalized_event(file, format, offset, opts.said)?;
     file.seek(SeekFrom::Start(offset))?;
 
     let needle = to_lower(opts.query);
@@ -296,11 +303,14 @@ fn read_event_page_forward(
             page.at_end = true;
             return Ok(page);
         }
-        let events = decode_event_record(format, trim(&record), &mut previous);
+        let events = decode_record(format, trim(&record), &mut previous, opts.said);
         if skip > events.len() {
             return Err(Error::InvalidCursor);
         }
         for (at, mut event) in events.into_iter().enumerate().skip(skip) {
+            if opts.said && !event.kind.is_said() {
+                continue;
+            }
             event.cursor = fingerprint.cursor(offset, at + 1);
             redact_event(&mut event);
             if !matches_query(&event, &needle) {
@@ -326,10 +336,11 @@ fn decode_line_backward(
     format: Format,
     line: &[u8],
     offset: u64,
+    said: bool,
 ) -> Result<Vec<Event>, Error> {
-    let parsed = parse_event_line(format, trim(line));
+    let parsed = parse_event_line(format, trim(line), said);
     if parsed.may_echo() {
-        let previous = previous_normalized_event(file, format, offset)?;
+        let previous = previous_normalized_event(file, format, offset, said)?;
         if parsed.echoes(previous.as_ref()) {
             return Ok(Vec::new());
         }
@@ -366,6 +377,7 @@ fn read_event_page_backward(
         fingerprint: &fingerprint,
         needle: to_lower(opts.query),
         limit: opts.limit(),
+        said: opts.said,
         page: EventPage::default(),
     };
     let mut before = end;
@@ -381,7 +393,7 @@ fn read_event_page_backward(
             if !record.ends_with(b"\n") {
                 return Err(Error::InvalidCursor);
             }
-            let mut events = decode_line_backward(file, format, &record, cursor.offset)?;
+            let mut events = decode_line_backward(file, format, &record, cursor.offset, opts.said)?;
             if cursor.event > events.len() {
                 return Err(Error::InvalidCursor);
             }
@@ -396,7 +408,7 @@ fn read_event_page_backward(
         let Some((line, start)) = previous_complete_line(file, before)? else {
             break;
         };
-        let events = decode_line_backward(file, format, &line, start)?;
+        let events = decode_line_backward(file, format, &line, start, opts.said)?;
         if page.fills(events, start) {
             return Ok(page.page);
         }
@@ -412,6 +424,7 @@ struct Backward<'a> {
     fingerprint: &'a Fingerprint,
     needle: String,
     limit: usize,
+    said: bool,
     page: EventPage,
 }
 
@@ -419,6 +432,9 @@ impl Backward<'_> {
     /// Adds the events of the line at this offset, the last one first. True once one that belongs has no room.
     fn fills(&mut self, events: Vec<Event>, offset: u64) -> bool {
         for (at, mut event) in events.into_iter().enumerate().rev() {
+            if self.said && !event.kind.is_said() {
+                continue;
+            }
             event.cursor = self.fingerprint.cursor(offset, at + 1);
             redact_event(&mut event);
             if !matches_query(&event, &self.needle) {
@@ -438,12 +454,13 @@ pub(super) fn previous_normalized_event(
     file: &File,
     format: Format,
     mut before: u64,
+    said: bool,
 ) -> std::io::Result<Option<Event>> {
     while before > 0 {
         let Some((line, start)) = previous_complete_line(file, before)? else {
             break;
         };
-        if let Some(last) = parse_event_line(format, trim(&line)).events.pop() {
+        if let Some(last) = parse_event_line(format, trim(&line), said).events.pop() {
             return Ok(Some(last));
         }
         before = start;
@@ -460,10 +477,27 @@ from_json! {
         error: String,
         result: String,
         is_error: bool,
+        #[serde(rename = "isCompactSummary")]
+        is_compact_summary: bool,
+        #[serde(rename = "isMeta")]
+        is_meta: bool,
+        #[serde(rename = "isSidechain")]
+        is_sidechain: bool,
         origin: Option<LineOrigin>,
         |
         message,
         payload,
+        attachment,
+    }
+
+    struct QueuedCommand {
+        #[serde(rename = "type")]
+        kind: String,
+        #[serde(rename = "commandMode")]
+        mode: String,
+        origin: Option<LineOrigin>,
+        |
+        prompt,
     }
 
     struct Message {
@@ -546,11 +580,55 @@ impl ParsedEventLine {
     }
 }
 
-fn parse_event_line(format: Format, line: &[u8]) -> ParsedEventLine {
+type Render = fn(&Raw) -> String;
+
+/// How Claude Code starts the lines that it writes as the user's when a command that the user ran printed something.
+const COMMAND_OUTPUT: [&str; 4] = [
+    "<bash-stdout>",
+    "<bash-stderr>",
+    "<local-command-stdout>",
+    "<local-command-stderr>",
+];
+
+/// Whether Claude Code wrote the line as the user's, though the user did not say it.
+fn is_written_for_user(event: &Event) -> bool {
+    let text = event.text.trim();
+    event.kind == EventKind::User
+        && (CLAUDE_INTERRUPT_MARKERS.contains(&text)
+            || COMMAND_OUTPUT.iter().any(|tag| text.starts_with(tag)))
+}
+
+fn parse_said_by_claude(envelope: &EventEnvelope, render: Render) -> Vec<Event> {
+    if envelope.is_meta || envelope.is_sidechain {
+        return Vec::new();
+    }
+    let mut events = match envelope.kind.as_str() {
+        "attachment" => said_during_a_turn(envelope, render),
+        _ => parse_claude_event(envelope, render),
+    };
+    events.retain(|event| !is_written_for_user(event));
+    events
+}
+
+/// The words that the user typed while Claude Code worked. They join the turn as an attachment and get no line of the
+/// user's.
+fn said_during_a_turn(envelope: &EventEnvelope, render: Render) -> Vec<Event> {
+    let queued: QueuedCommand = envelope.attachment.read().unwrap_or_default();
+    let by_user = queued.origin.is_some_and(|origin| origin.kind == "human");
+    if queued.kind != "queued_command" || queued.mode != "prompt" || !by_user {
+        return Vec::new();
+    }
+    let user = Some(EventKind::User);
+    parse_message_events(&envelope.timestamp, user, &queued.prompt, render)
+}
+
+fn parse_event_line(format: Format, line: &[u8], said: bool) -> ParsedEventLine {
     let envelope: EventEnvelope = gojson::read(line).unwrap_or_default();
+    let render: Render = if said { |_| String::new() } else { render };
     let events = match format {
-        Format::Claude => parse_claude_event(&envelope),
-        Format::Codex => parse_codex_event(&envelope),
+        Format::Claude if said => parse_said_by_claude(&envelope, render),
+        Format::Claude => parse_claude_event(&envelope, render),
+        Format::Codex => parse_codex_event(&envelope, render),
         Format::None => Vec::new(),
     };
     ParsedEventLine {
@@ -578,7 +656,16 @@ pub(super) fn decode_event_record(
     line: &[u8],
     previous: &mut Option<Event>,
 ) -> Vec<Event> {
-    let parsed = parse_event_line(format, line);
+    decode_record(format, line, previous, false)
+}
+
+fn decode_record(
+    format: Format,
+    line: &[u8],
+    previous: &mut Option<Event>,
+    said: bool,
+) -> Vec<Event> {
+    let parsed = parse_event_line(format, line, said);
     if parsed.echoes(previous.as_ref()) {
         return Vec::new();
     }
@@ -588,7 +675,7 @@ pub(super) fn decode_event_record(
     parsed.events
 }
 
-fn parse_codex_event(envelope: &EventEnvelope) -> Vec<Event> {
+fn parse_codex_event(envelope: &EventEnvelope, render: Render) -> Vec<Event> {
     let said = |kind, role, text: &str| text_event(&envelope.timestamp, kind, role, text);
     match envelope.kind.as_str() {
         "event_msg" => {
@@ -656,7 +743,7 @@ fn parse_codex_event(envelope: &EventEnvelope) -> Vec<Event> {
     }
 }
 
-fn parse_claude_event(envelope: &EventEnvelope) -> Vec<Event> {
+fn parse_claude_event(envelope: &EventEnvelope, render: Render) -> Vec<Event> {
     let from_elsewhere = || {
         let origin = envelope.origin.as_ref();
         origin.is_some_and(|origin| origin.kind != "human")
@@ -664,6 +751,7 @@ fn parse_claude_event(envelope: &EventEnvelope) -> Vec<Event> {
     let speaker = match envelope.kind.as_str() {
         "assistant" => Some(EventKind::Assistant),
         "user" if from_elsewhere() => None,
+        "user" if envelope.is_compact_summary => Some(EventKind::Compaction),
         "user" => Some(EventKind::User),
         "system" | "result" => {
             if !envelope.is_error
@@ -679,12 +767,19 @@ fn parse_claude_event(envelope: &EventEnvelope) -> Vec<Event> {
         _ => return Vec::new(),
     };
     match envelope.message.read::<Message>() {
-        Some(message) => parse_message_events(&envelope.timestamp, speaker, &message.content),
+        Some(message) => {
+            parse_message_events(&envelope.timestamp, speaker, &message.content, render)
+        }
         None => Vec::new(),
     }
 }
 
-fn parse_message_events(timestamp: &str, speaker: Option<EventKind>, content: &Raw) -> Vec<Event> {
+fn parse_message_events(
+    timestamp: &str,
+    speaker: Option<EventKind>,
+    content: &Raw,
+    render: Render,
+) -> Vec<Event> {
     let mut texts = Vec::new();
     let mut events = Vec::new();
     for block in decode_event_content(content) {
@@ -724,7 +819,11 @@ fn parse_message_events(timestamp: &str, speaker: Option<EventKind>, content: &R
         }
     }
     if let Some(speaker) = speaker {
-        let said = text_event(timestamp, speaker, speaker.as_str(), &texts.join("\n"));
+        let role = match speaker {
+            EventKind::Compaction => "",
+            speaker => speaker.as_str(),
+        };
+        let said = text_event(timestamp, speaker, role, &texts.join("\n"));
         events.splice(..0, said);
     }
     events

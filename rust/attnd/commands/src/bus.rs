@@ -18,7 +18,7 @@ use crate::analytics::{UNKNOWN_COMMAND, UNKNOWN_FLAG, exit, record_usage_error, 
 use crate::db::{stamp_to_stderr, store_over};
 use crate::is_help_arg;
 use attnd_base::commands::{block_on, disk};
-use attnd_base::daemon::bus::COMPACTABLE;
+use attnd_base::daemon::bus::{COMPACTABLE, LEAVES_ONCE_READ};
 use attnd_base::{errprint, errprintln, outprint, outprintln};
 
 const HELP: &str = r#"usage: attn bus <command>
@@ -43,10 +43,11 @@ commands:
 
   trim
         run one retention pass now instead of waiting for the daemon's hourly
-        tick: drop events past the age window, and reduce the compactable fact
-        classes to the newest event per subject. Both stop at the cursor floor,
-        so nothing an enabled consumer has yet to read is
-        removed — a lagging consumer pins the log, and bus status shows the lag.
+        tick: drop events past the age window, reduce the compactable fact
+        classes to the newest event per subject, and drop the events that hold
+        the text of a message. All stop at the cursor floor, so nothing an
+        enabled consumer has yet to read is removed — a lagging consumer pins
+        the log, and bus status shows the lag.
 
         ATTN_BUS_RETENTION moves the age window (a duration). It is thirty days
         by default, so a pass over a database younger than that removes nothing
@@ -494,6 +495,7 @@ async fn over(
         retention,
         pin_alarm_age,
         compactable: COMPACTABLE,
+        leaves_once_read: LEAVES_ONCE_READ,
     };
     Bus::new(options).await
 }

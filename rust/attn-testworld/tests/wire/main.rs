@@ -69,6 +69,7 @@ mod removed_worktrees;
 mod returned_words;
 mod seed_document;
 mod session_ledger_profile;
+mod session_messages;
 mod session_models;
 mod setting_values;
 mod settings;

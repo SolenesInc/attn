@@ -133,6 +133,9 @@ pub trait Host: Send + Sync {
     ) -> BoxFuture<'a, ()>;
 
     fn run_ended<'a>(&'a self, monitor: &'a Arc<Monitor>, run: Run) -> BoxFuture<'a, ()>;
+
+    /// The transcript of the session has new messages of the user or the agent.
+    fn messages_added(&self, _session: &str) {}
 }
 
 #[derive(Clone, Debug)]

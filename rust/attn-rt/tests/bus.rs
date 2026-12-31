@@ -20,7 +20,6 @@ use tokio::sync::mpsc;
 use tokio::sync::oneshot;
 use world::{World, fire, settled, soon, still_clock};
 
-const DELIVERY: &str = "bus-deliver";
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// Serializes tests that fire the process-wide delivery timer or depend on it staying armed.
@@ -46,6 +45,7 @@ impl Life {
             retention: DEFAULT_RETENTION,
             pin_alarm_age: Some(DAY),
             compactable: &["title.changed"],
+            leaves_once_read: &["text.added"],
         };
         let bus = Bus::new(options).await;
         Life {
@@ -272,7 +272,7 @@ async fn a_failing_consumer_shows_why_and_is_handed_the_same_event_again() {
     );
     life.publish("note.added", "b").await;
     assert_eq!(other.next().await, "b");
-    fire(DELIVERY);
+    fire("bus-deliver:saver");
     assert_eq!(soon("the second try", tries.recv()).await.unwrap(), "a");
     assert_eq!(soon("the next event", tries.recv()).await.unwrap(), "b");
     life.stop().await;
@@ -338,6 +338,40 @@ async fn trimming_waits_for_enabled_consumers_and_a_consumer_it_passed_goes_on_a
     third.publish("note.added", "newest").await;
     assert_eq!(handed.next().await, "newest");
     third.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_event_that_leaves_once_read_waits_for_every_enabled_consumer() {
+    let world = World::new();
+    let first = Life::begin(&world).await;
+    let _registered = first.consumer("slow", "text.*").await;
+    let mut quick = first.consumer("quick", "text.*").await;
+    first.bus.start().await.unwrap();
+    first.publish("text.added", "a").await;
+    assert_eq!(quick.next().await, "a");
+    first.stop().await;
+
+    let second = Life::begin(&world).await;
+    second.commit("text.added", "b", SystemTime::now()).await;
+    second.commit("note.added", "c", SystemTime::now()).await;
+    let log = second.bus.log();
+    log.set_cursor("quick", 3, SystemTime::now()).await.unwrap();
+    log.set_cursor("slow", 1, SystemTime::now()).await.unwrap();
+    let left = async || {
+        let events = log.since(0, 10).await.unwrap();
+        events
+            .into_iter()
+            .map(|event| event.subject)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(second.bus.trim().await, (1, Ok(())));
+    assert_eq!(left().await, ["b", "c"]);
+    log.set_consumer_enabled("slow", false, SystemTime::now())
+        .await
+        .unwrap();
+    assert_eq!(second.bus.trim().await, (1, Ok(())));
+    assert_eq!(left().await, ["c"]);
+    second.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -596,7 +630,7 @@ async fn a_halted_consumer_stops_retrying_surfaces_in_status_and_resumes_on_wake
         status.health
     );
 
-    fire(DELIVERY);
+    fire("bus-deliver:saver");
     life.publish("note.added", "b").await;
     assert_eq!(other.next().await, "b");
     settled().await;
@@ -774,7 +808,7 @@ async fn pre_drain_halt_stops_retrying_and_surfaces_in_status() {
         status.health
     );
 
-    fire(DELIVERY);
+    fire("bus-deliver:bells");
     second.publish("note.added", "later").await;
     assert_eq!(other.next().await, "later");
     settled().await;

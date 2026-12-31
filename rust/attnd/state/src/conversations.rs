@@ -3,9 +3,11 @@ pub mod home_reports;
 pub mod session_reopen;
 pub mod session_reopen_resolver;
 
+use std::collections::HashSet;
 use std::sync::OnceLock;
 
 use attn_protocol::ReopenWorktreeResult;
+use attn_rt::keyed::KeyedLocks;
 
 use crate::conversations::agent_close_compact::Compactions;
 use crate::conversations::home_reports::HomeReportQueue;
@@ -20,6 +22,10 @@ pub struct Conversations {
     /// Held over a whole pass, so that the copies and what the store says of them change together.
     pub keeping: tokio::sync::Mutex<()>,
     pub reports: HomeReportQueue,
+    /// Held over a read of a session's new messages, so that two reads of one session never run at once.
+    pub reading: KeyedLocks<String>,
+    /// The sessions with a read that waits for its turn.
+    pub reads_waiting: parking_lot::Mutex<HashSet<String>>,
     pub returning: OnceLock<SharedCalls<String, ReopenWorktreeResult>>,
     pub branches: OnceLock<SharedCalls<ReopenBranchKey, BranchInspection>>,
 }

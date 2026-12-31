@@ -133,6 +133,15 @@ var (
 		Since:   "2026-12-29",
 		Search:  "board draw drawing whiteboard canvas diagram sketch boxes arrows pen excalidraw",
 	})
+	ConversationSearchEnabled = feature("conversation_search_enabled", "Collect what you and your agents say, for conversation search: true or false. Search itself is not built yet, so this only copies each new message, with its text, into the home's event log. Experimental and in progress; off by default.", Info{
+		Name:    "Conversation search",
+		Summary: "Collects messages for a search that is not built yet.",
+		Group:   Data,
+		Applies: Now,
+		Stage:   Experimental,
+		Since:   "2026-12-31",
+		Search:  "conversation search messages transcripts find words said history",
+	})
 	ArtifactsEnabled = feature("artifacts_enabled", "Let agents publish artifacts, self-contained web pages the user opens from an ask on any machine and on the phone, with attn artifact publish: true or false. On by default.", Info{
 		Name:    "Artifacts",
 		Summary: "Let agents publish web pages that asks link to.",

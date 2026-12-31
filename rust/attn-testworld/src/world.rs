@@ -804,6 +804,16 @@ impl World {
         self.settle();
     }
 
+    /// Goes past two retention passes of the event log, by hours. A listener notes that it has no use for an event only at
+    /// its next look, which on a clock that steps comes with the first pass.
+    pub fn pass_retention(&self, hours: u32) {
+        for _ in 0..2 {
+            let armings = self.clock_armings();
+            self.advance(hours * Duration::from_secs(3600) + Duration::from_secs(60));
+            self.await_timer_since("bus-trim", armings);
+        }
+    }
+
     /// Has the machine sleep with all that runs on it, and wake.
     pub fn sleep(&self, by: Duration) {
         self.settle();
@@ -826,6 +836,10 @@ impl World {
 
     pub fn await_timer_disarmed(&self, timer: &str) {
         self.clock.await_disarmed(timer);
+    }
+
+    pub fn fire(&self, timer: &str) {
+        self.clock.fire(timer);
     }
 
     pub fn fire_when_armed(&self, timer: &str, since: u64) {

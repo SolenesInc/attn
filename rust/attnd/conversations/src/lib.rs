@@ -8,6 +8,7 @@ mod conversation_keep;
 mod conversation_ledger;
 mod home_reports;
 mod prelude;
+mod reporter;
 mod session_ledger;
 mod session_reopen;
 mod session_reopen_machine;
@@ -27,6 +28,7 @@ pub fn register(f: &mut Features) {
     commands_session::register(f);
     conversation_keep::register(f);
     conversation_ledger::register(f);
+    reporter::register(f);
     session_ledger::register(f);
     runtime::register(f);
     session_reopen_machine::register(f);

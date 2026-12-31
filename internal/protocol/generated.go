@@ -20956,6 +20956,26 @@ type SessionMessage struct {
 	Markdown string `json:"markdown"`
 }
 
+type SessionMessageDeliverMessage struct {
+	// At corresponds to the JSON schema field "at".
+	At string `json:"at"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Cursor corresponds to the JSON schema field "cursor".
+	Cursor string `json:"cursor"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+
+	// Who corresponds to the JSON schema field "who".
+	Who string `json:"who"`
+}
+
 type SessionMessageWindowStatus string
 
 const SessionMessageWindowStatusDiscovering SessionMessageWindowStatus = "discovering"

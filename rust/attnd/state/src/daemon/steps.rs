@@ -43,6 +43,7 @@ pub enum Step {
     PauseAttentionCheckpoints,
     PauseInbox,
     ReapModulePrograms,
+    ReadNewMessages,
     ReapStrandedLanguageServers,
     ReapStrandedPluginRuntimes,
     ReconcileOutpostCommandTerminals,

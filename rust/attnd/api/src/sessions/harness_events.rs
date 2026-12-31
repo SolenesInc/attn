@@ -4,7 +4,7 @@ use std::time::SystemTime;
 use attn_harness::Error;
 use attn_harness::harness::{
     Choice, Compaction, Events, ModelCall, Move, PickTurn, Prompt, Reach, Receipt, Reporter,
-    StartedConversation, ToolUse, TurnEvent, TurnUse,
+    SaidPages, StartedConversation, ToolUse, TurnEvent, TurnUse,
 };
 use attn_protocol::{
     ChatUnreadMessage, ChatUnreadReturnMessage, ClaudeModReachChange, ClaudeModReachReportMessage,
@@ -91,6 +91,14 @@ impl Events for HarnessEvents {
             })
             .await;
         })
+    }
+
+    fn logged(&self, session: &str) {
+        self.d().messages_may_be_new(session);
+    }
+
+    fn log_ended<'a>(&'a self, session: &'a str, log: &'a dyn SaidPages) -> BoxFuture<'a, bool> {
+        Box::pin(async move { self.d().read_last_messages(session, log).await })
     }
 
     fn named<'a>(&'a self, session: &'a str, title: &'a str) -> BoxFuture<'a, ()> {

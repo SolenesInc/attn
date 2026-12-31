@@ -593,6 +593,20 @@ model ForwardAnalyticsMessage {
   generation: string;
 }
 
+// An outpost sends the home one message of a user or an agent, from an event of
+// its own log, in the order of its log. It sends the message again until the home
+// answers. The home answers also when it drops the message, because it has it, it
+// does not know the session or its conversation search is off.
+@extension("x-on", #{ home: true })
+model SessionMessageDeliverMessage {
+  cmd: "session_message_deliver";
+  session_id: SessionID;
+  cursor: string;
+  at: string;
+  who: string;
+  text: string;
+}
+
 @extension("x-on", #{ home: true })
 model NotebookSyncReportMessage {
   cmd: "notebook_sync_report";

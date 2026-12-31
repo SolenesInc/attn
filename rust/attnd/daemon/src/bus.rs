@@ -5,7 +5,7 @@ use attn_rt::{bus, clock};
 use attn_store::{Store, trim_garden_receipts};
 
 use crate::prelude::*;
-use attnd_base::daemon::bus::COMPACTABLE;
+use attnd_base::daemon::bus::{COMPACTABLE, LEAVES_ONCE_READ};
 use attnd_base::daemon::ephemeral_fact::EphemeralFact;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -21,6 +21,7 @@ pub async fn open(store: &Store, logf: bus::Logf) -> Arc<Bus> {
         logf,
         clock: clock::process(),
         compactable: COMPACTABLE,
+        leaves_once_read: LEAVES_ONCE_READ,
     };
     Bus::new(options).await
 }

@@ -34,7 +34,7 @@ impl FileConversations for AdapterHost {
             let adapter = d.harnesses().adapter_of(agent, kind);
             let part = adapter.transcript();
             let format = part.map(|part| part.format()).unwrap_or_default();
-            let (forward, limit) = (options.forward, options.limit);
+            let (forward, limit, said) = (options.forward, options.limit, options.said);
             let (cursor, query) = (options.cursor.to_string(), options.query.to_string());
             let page = files::outside(move |_| {
                 let options = PageOptions {
@@ -42,6 +42,7 @@ impl FileConversations for AdapterHost {
                     cursor: &cursor,
                     query: &query,
                     limit,
+                    said,
                 };
                 read_page_from(&file, format, options)
             });

@@ -5,8 +5,8 @@ use attn_harness::harness::{AssistantWindow, ConversationRef, TranscriptUnavaila
 use attn_rt::CancelCtx;
 use attn_rt::golang::{rfc3339_nano, text::to_lower};
 use attn_transcript::transcript::{
-    ANNOTATABLE_WINDOW_LIMITS, AssistantWindow as Window, Event, EventKind, EventPage, PageOptions,
-    matches_query, render_json, shown,
+    self, ANNOTATABLE_WINDOW_LIMITS, AssistantWindow as Window, Event, EventKind, EventPage,
+    PageOptions, matches_query, render_json, shown,
 };
 
 use super::api::{Endpoint, ServerMessage, why_failed};
@@ -17,6 +17,8 @@ const HISTORY_PAGE: usize = 50;
 const REPLY_SEARCH: usize = 20;
 const FORWARD_ANCHOR: &str = "after:";
 
+const ANCHOR_PAGE: char = '@';
+
 impl OpenCode {
     async fn history(&self, ctx: &CancelCtx, of: &ConversationRef) -> Result<Held, Error> {
         let profile = self.0.profile_of(of).await;
@@ -26,19 +28,33 @@ impl OpenCode {
         self.0.reach_held(ctx, &profile).await
     }
 
+    /// The history while its server runs. What reads along must not start a server for it.
+    async fn running_history(&self, ctx: &CancelCtx, of: &ConversationRef) -> Result<Held, Error> {
+        let profile = self.0.profile_of(of).await;
+        if of.id.is_empty() || profile.is_empty() {
+            return Err(TranscriptUnavailable.into());
+        }
+        let held = self.0.held_if_running(ctx, &profile).await;
+        Ok(held.ok_or(TranscriptUnavailable)?)
+    }
+
     pub async fn read_page(
         &self,
         ctx: &CancelCtx,
         of: &ConversationRef,
         options: PageOptions<'_>,
     ) -> Result<EventPage, Error> {
-        let Held { at, lease } = self.history(ctx, of).await?;
+        let Held { at, lease } = match options.said {
+            true => self.running_history(ctx, of).await?,
+            false => self.history(ctx, of).await?,
+        };
         let limit = match options.limit {
             1..=HISTORY_PAGE => options.limit,
             _ => HISTORY_PAGE,
         };
         let options = PageOptions { limit, ..options };
         let page = match options.forward {
+            true if options.said => said_forward(ctx, &at, &of.id, options).await,
             true => page_forward(ctx, &at, &of.id, options).await,
             false => page_backward(ctx, &at, &of.id, options).await,
         };
@@ -124,13 +140,70 @@ async fn page_forward(
     }
 }
 
-async fn page_backward(
+/// The next page with messages of the user or the agent. Its cursor names the last message that was read and the page that
+/// has it, because the server gives no cursor for its newest page.
+async fn said_forward(
     ctx: &CancelCtx,
     at: &Endpoint,
     conversation: &str,
     options: PageOptions<'_>,
 ) -> Result<EventPage, Error> {
     let PageOptions { cursor, limit, .. } = options;
+    let anchor = cursor.strip_prefix(FORWARD_ANCHOR);
+    let anchor = anchor.and_then(|anchor| anchor.split_once(ANCHOR_PAGE));
+    let (mut unseen, mut from) = match anchor {
+        Some((message, from)) => (Some(message), from.to_string()),
+        None if cursor.is_empty() => (None, String::new()),
+        None => return Err(transcript::Error::InvalidCursor.into()),
+    };
+    let mut out = EventPage {
+        next_cursor: cursor.into(),
+        ..EventPage::default()
+    };
+    loop {
+        let page = at
+            .messages(ctx, conversation, "asc", &from, "", limit)
+            .await?;
+        let next = page.cursor.next;
+        out.at_end = page.data.len() < limit || next.is_empty() || next == from;
+        for message in &page.data {
+            if let Some(anchor) = unseen {
+                unseen = unseen.filter(|_| anchor != message.id);
+                continue;
+            }
+            let Some(events) = message_events(conversation, message) else {
+                out.at_end = true;
+                return Ok(out);
+            };
+            let said = events.into_iter().filter(|event| is_said(message, event));
+            out.events.extend(said.enumerate().map(|(i, event)| Event {
+                cursor: format!("{}.{i}", message.id),
+                ..event
+            }));
+            out.next_cursor = format!("{FORWARD_ANCHOR}{}{ANCHOR_PAGE}{from}", message.id);
+        }
+        if unseen.is_some() {
+            return Err(transcript::Error::CursorMismatch.into());
+        }
+        if out.at_end || !out.events.is_empty() {
+            return Ok(out);
+        }
+        from = next;
+    }
+}
+
+async fn page_backward(
+    ctx: &CancelCtx,
+    at: &Endpoint,
+    conversation: &str,
+    options: PageOptions<'_>,
+) -> Result<EventPage, Error> {
+    let PageOptions {
+        cursor,
+        limit,
+        said,
+        ..
+    } = options;
     let needle = to_lower(options.query);
     let mut from = cursor.to_string();
     let mut out = EventPage {
@@ -148,6 +221,7 @@ async fn page_backward(
             if cursor.is_empty() && out.next_cursor.is_empty() && !events.is_empty() {
                 out.next_cursor = format!("{FORWARD_ANCHOR}{}", message.id);
             }
+            events.retain(|event| !said || is_said(message, event));
             events.reverse();
             out.events.extend(matching(events, &message.id, &needle));
         }
@@ -295,6 +369,11 @@ impl Recent {
         }
         true
     }
+}
+
+/// Whether the user or the agent said it. The server keeps what attn says as a synthetic message.
+fn is_said(message: &ServerMessage, event: &Event) -> bool {
+    message.kind != "synthetic" && event.kind.is_said()
 }
 
 /// The events of a message, or None while the server still writes it.

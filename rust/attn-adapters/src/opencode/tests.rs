@@ -380,6 +380,49 @@ async fn a_history_of_exactly_whole_pages_ends() {
 }
 
 #[tokio::test]
+async fn what_was_said_is_read_on_from_its_end_without_the_tools() {
+    let stage = stage(STATE_IDLE);
+    let mut history = vec![said("m1", "one", 1)];
+    history.extend((2..6).map(|i| used_tool(&format!("m{i}"), i)));
+    let by_attn = json!({ "id": "m5b", "type": "synthetic", "text": "Read your inbox.", "time": { "created": 5 } });
+    history.push(by_attn);
+    history.push(said("m6", "two", 6));
+    let messages = Arc::new(Mutex::new(history));
+    let served = messages.clone();
+    let server = StandIn::open(move |line| page_of(&served.lock(), line)).await;
+    stage.attach("prof1", &server, "opencode").await;
+    let of = reference("ses_said");
+    let read_on = async |mut cursor: String| {
+        let mut texts = Vec::new();
+        loop {
+            let options = PageOptions {
+                forward: true,
+                cursor: &cursor,
+                limit: 2,
+                said: true,
+                ..PageOptions::default()
+            };
+            let page = stage.opencode.page(&stage.ctx, &of, options).await.unwrap();
+            texts.extend(page.events.into_iter().map(|event| event.text));
+            cursor = page.next_cursor;
+            if page.at_end {
+                return (cursor, texts);
+            }
+        }
+    };
+    let (end, texts) = read_on(String::new()).await;
+    assert_eq!(texts, ["one", "two"]);
+    let (same, texts) = read_on(end.clone()).await;
+    assert_eq!((same, texts), (end.clone(), vec![]));
+
+    let writing = json!({ "id": "m7", "type": "assistant", "time": { "created": 7 } });
+    messages.lock().push(writing);
+    assert_eq!(read_on(end.clone()).await, (end.clone(), vec![]));
+    messages.lock()[7] = said("m7", "three", 7);
+    assert_eq!(read_on(end).await.1, ["three"]);
+}
+
+#[tokio::test]
 async fn a_history_is_read_back_searched_and_taken_up_from_its_end() {
     let stage = stage(STATE_IDLE);
     let texts = [
@@ -402,6 +445,7 @@ async fn a_history_is_read_back_searched_and_taken_up_from_its_end() {
             cursor,
             query,
             limit: 2,
+            ..PageOptions::default()
         };
         let page = stage.opencode.page(&stage.ctx, &of, options).await.unwrap();
         let texts: Vec<String> = page.events.iter().map(|event| event.text.clone()).collect();

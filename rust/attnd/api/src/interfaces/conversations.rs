@@ -6,11 +6,11 @@ use attn_git::Result as GitResult;
 use attn_git::checkout::Admission;
 use attn_git::worktree_maintenance::ForegroundProtection;
 use attn_harness::Error;
-use attn_harness::harness::{Availability, Compaction, ConversationRef};
+use attn_harness::harness::{Availability, Compaction, ConversationRef, SaidPages};
 use attn_machine::jobs::Runner;
 use attn_protocol::{
-    KeptConversation as WireKept, ReopenWorktreeResult, SavedPath, Session, SessionReopenResult,
-    TranscriptActivityResult, VentTranscript,
+    KeptConversation as WireKept, ReopenWorktreeResult, SavedPath, Session, SessionID,
+    SessionReopenResult, TranscriptActivityResult, VentTranscript,
 };
 use attn_rt::CancelCtx;
 use attn_rt::receive::PartError;
@@ -98,4 +98,15 @@ pub trait ConversationsInterface {
         cursor: &str,
     ) -> Result<TranscriptActivityResult, Error>;
     async fn notify_supervisor_close(&self, session: &str, reason: &str);
+    fn messages_may_be_new(self: &Arc<Self>, session: &str);
+    async fn read_messages_now(self: &Arc<Self>, session: &str);
+    async fn owe_last_read(
+        &self,
+        session: &SessionID,
+        harness: &str,
+        profile: &str,
+        deletes_log: bool,
+    );
+    async fn forget_last_read(&self, session: &str);
+    async fn read_last_messages(self: &Arc<Self>, session: &str, pages: &dyn SaidPages) -> bool;
 }

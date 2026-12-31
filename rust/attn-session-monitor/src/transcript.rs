@@ -11,7 +11,7 @@ use attn_harness::harness::{
 use attn_protocol::{SessionMessageWindowStatus, SessionState};
 use attn_rt::clock::Hold;
 use attn_rt::golang::text::PathError;
-use attn_rt::golang::{parse_rfc3339, quote, rfc3339_nano, zero_time};
+use attn_rt::golang::{parse_rfc3339, rfc3339_nano, zero_time};
 use attn_rt::{CancelCtx, files, pausepoint};
 use attn_transcript::activity;
 use attn_transcript::transcript::{
@@ -20,7 +20,7 @@ use attn_transcript::transcript::{
 use parking_lot::Mutex;
 use tokio_util::sync::CancellationToken;
 
-use crate::classify::{StopClassification, preview};
+use crate::classify::StopClassification;
 use crate::pausepoints;
 use crate::poll::TranscriptPoll;
 use crate::registry::{Monitor, Registry};
@@ -589,6 +589,14 @@ impl Reader<'_> {
         }
         let events: Vec<Event> = batch.events().cloned().collect();
         let changed = watcher.shown.lock().window.apply(&events);
+        if events.iter().any(|event| event.kind.is_said()) {
+            let session = watcher.monitor.lock().session.clone();
+            watcher
+                .monitor
+                .registry
+                .host
+                .messages_added(session.as_str());
+        }
         watcher.apply_usage_availability(&batch).await;
         watcher.reconcile_usage().await;
         Ok(changed)
@@ -622,7 +630,7 @@ impl Reader<'_> {
 
     fn take_event(&mut self, event: &Event) {
         let said = &mut self.said;
-        if event.kind == EventKind::User {
+        if matches!(event.kind, EventKind::User | EventKind::Compaction) {
             said.unanswered = None;
         }
         if event.kind != EventKind::Assistant || event.text.trim().is_empty() {
@@ -638,11 +646,10 @@ impl Reader<'_> {
         said.last.clone_from(content);
         said.last_at = Some(now);
         self.watcher.log(format!(
-            "assistant event session={} seq={} chars={} preview={}",
+            "assistant event session={} seq={} chars={}",
             self.label,
             said.seq,
-            content.len(),
-            quote(&preview(content, 120))
+            content.len()
         ));
     }
 

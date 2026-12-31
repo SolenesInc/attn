@@ -128,7 +128,7 @@ pub const RECOVER_HOME: Order = &[
     (StartAttentionCheckpoints, AtHome),
 ];
 
-pub const AFTER_RECOVERY: Order = &[(SettleEndedMove, Always)];
+pub const AFTER_RECOVERY: Order = &[(SettleEndedMove, Always), (ReadNewMessages, Always)];
 
 /// Runs beside the recovery.
 pub const AFTER_START: Order = &[(ReconcileSeedFileObservations, AtHome)];

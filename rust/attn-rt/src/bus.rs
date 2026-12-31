@@ -100,6 +100,8 @@ pub struct Options {
     pub pin_alarm_age: Option<Duration>,
     /// Names of which the log keeps only the newest event about each subject, once every consumer has read them.
     pub compactable: &'static [&'static str],
+    /// Names whose events leave the log at the next retention pass after every enabled consumer has read them.
+    pub leaves_once_read: &'static [&'static str],
 }
 
 /// The durable event log and who is told of it. Listeners are told in log order, before the write that published returns.
@@ -111,6 +113,7 @@ pub struct Bus {
     retention: Duration,
     pin_alarm_age: Option<Duration>,
     compactable: &'static [&'static str],
+    leaves_once_read: &'static [&'static str],
 
     /// Held over an append and its announcement, so listeners are told in log order.
     publishing: tokio::sync::Mutex<()>,
@@ -239,6 +242,7 @@ impl Bus {
             retention: options.retention,
             pin_alarm_age: options.pin_alarm_age,
             compactable: options.compactable,
+            leaves_once_read: options.leaves_once_read,
             publishing: Default::default(),
             marked: AtomicBool::new(false),
             announced: AtomicI64::new(0),
@@ -716,7 +720,9 @@ impl Bus {
     }
 
     async fn deliver(&self, d: &Durable) {
-        let mut timer = self.clock.new_timer(DELIVER_TIMER, POLL_INTERVAL);
+        let mut timer = self
+            .clock
+            .new_timer(&format!("{DELIVER_TIMER}:{}", d.name), POLL_INTERVAL);
         let mut retrying = false;
         let mut halted = false;
         loop {
@@ -1010,7 +1016,8 @@ impl Bus {
         }
     }
 
-    /// Removes what is past the retention window, then compacts. Both run even when the first fails.
+    /// Removes what is past the retention window, then compacts, then removes what leaves once it is read. Each runs even
+    /// when one before it fails.
     /// What one retention pass removed, which is not nothing when only a part of it failed.
     pub async fn trim(&self) -> (usize, Result<()>) {
         let trimmed = match self.log.trim(self.now() - self.retention).await {
@@ -1029,11 +1036,33 @@ impl Bus {
             }
         };
         let compacted = self.compact().await;
+        let left = self.remove_read().await;
         let removed = |pass: &Result<usize>| *pass.as_ref().unwrap_or(&0);
         (
-            removed(&trimmed) + removed(&compacted),
-            trimmed.and(compacted).map(|_| ()),
+            removed(&trimmed) + removed(&compacted) + removed(&left),
+            trimmed.and(compacted).and(left).map(|_| ()),
         )
+    }
+
+    async fn remove_read(&self) -> Result<usize> {
+        if self.leaves_once_read.is_empty() {
+            return Ok(0);
+        }
+        let pass = async {
+            let floor = self.consumer_floor().await?;
+            let removed = self.log.remove_read(self.leaves_once_read, floor).await;
+            removed.map_err(|err| BusError(err.to_string()))
+        };
+        let removed = pass.await.map_err(|err| {
+            self.logf(format!("bus: removing read events failed: {err}"));
+            BusError(format!("removing read events: {err}"))
+        })?;
+        if removed > 0 {
+            self.logf(format!(
+                "bus: removed {removed} event(s) that every consumer has read"
+            ));
+        }
+        Ok(removed)
     }
 
     async fn compact(&self) -> Result<usize> {

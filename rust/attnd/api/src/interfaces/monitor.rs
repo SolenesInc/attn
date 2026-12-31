@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use attn_harness::Error;
-use attn_harness::harness::{AssistantWindow, OneShot, OneShotResult};
+use attn_harness::harness::{AssistantWindow, ConversationRef, OneShot, OneShotResult};
 use attn_harness::headless::Task;
 use attn_machine::jobs::Job;
 use attn_machine::statetrace::Observation;
@@ -151,6 +151,7 @@ pub trait MonitorInterface {
     async fn sender_model_call(self: Arc<Self>, m: SenderModelCallMessage, conn: Conn);
     async fn check_model_call_spare(self: &Arc<Self>);
     async fn replay_pending_conversations(self: &Arc<Self>);
+    async fn conversation_here(&self, session: &str) -> Option<ConversationRef>;
     async fn push_monitor_policy(&self, session: &str);
     async fn push_monitor_policies(self: Arc<Self>);
     fn present_until(&self) -> Option<SystemTime>;

@@ -291,6 +291,12 @@ impl Host for MonitorHost {
         })
     }
 
+    fn messages_added(&self, session: &str) {
+        if let Some(d) = self.daemon.upgrade() {
+            d.messages_may_be_new(session);
+        }
+    }
+
     fn conversation_applied<'a>(
         &'a self,
         monitor: &'a Arc<Monitor>,

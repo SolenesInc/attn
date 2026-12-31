@@ -270,6 +270,10 @@ pub fn extract_assistant_content(line: &[u8]) -> String {
 
 const CLAUDE_INTERRUPT_MARKER: &str = "[Request interrupted by user]";
 const CLAUDE_INTERRUPT_MARKER_FOR_TOOL_USE: &str = "[Request interrupted by user for tool use]";
+pub(super) const CLAUDE_INTERRUPT_MARKERS: [&str; 2] = [
+    CLAUDE_INTERRUPT_MARKER,
+    CLAUDE_INTERRUPT_MARKER_FOR_TOOL_USE,
+];
 const CODEX_USER_ABORT_REASON: &str = "interrupted";
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -317,11 +321,7 @@ fn claude_interrupt_marker(content: &Raw) -> Option<&'static str> {
     let [block] = blocks.as_slice() else {
         return None;
     };
-    let markers = [
-        CLAUDE_INTERRUPT_MARKER,
-        CLAUDE_INTERRUPT_MARKER_FOR_TOOL_USE,
-    ];
-    markers
+    CLAUDE_INTERRUPT_MARKERS
         .into_iter()
         .find(|marker| block.kind == "text" && block.text.trim() == *marker)
 }

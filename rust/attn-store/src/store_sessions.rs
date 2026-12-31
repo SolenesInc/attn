@@ -173,7 +173,9 @@ fn by_session(mut runs: Vec<ActiveAgentDriverRun>) -> Vec<ActiveAgentDriverRun> 
 }
 
 /// Tables whose rows go with their session.
-const SESSION_OWNED_TABLES: [&str; 8] = [
+const SESSION_OWNED_TABLES: [&str; 10] = [
+    "session_message_positions",
+    "chat_last_reads",
     "session_runtime",
     "session_exit_screens",
     "session_files",

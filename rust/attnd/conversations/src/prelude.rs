@@ -17,6 +17,7 @@ pub(crate) use crate::commands_session::DaemonMethods as _;
 pub(crate) use crate::commands_session_tree::DaemonMethods as _;
 pub(crate) use crate::conversation_keep::{ConversationKeyMethods as _, DaemonMethods as _};
 pub(crate) use crate::home_reports::DaemonMethods as _;
+pub(crate) use crate::reporter::DaemonMethods as _;
 pub(crate) use crate::session_ledger::DaemonMethods as _;
 pub(crate) use crate::session_reopen::DaemonMethods as _;
 pub(crate) use crate::session_reopen::runtime::DaemonMethods as _;

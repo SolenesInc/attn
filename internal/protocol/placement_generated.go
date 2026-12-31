@@ -256,6 +256,7 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"session_agent_save":               {Placement{LocatorHome, ""}},
 		"session_input_reopened":           {Placement{LocatorHome, ""}},
 		"session_list":                     {Placement{LocatorHome, ""}},
+		"session_message_deliver":          {Placement{LocatorHome, ""}},
 		"session_place":                    {Placement{LocatorSession, "session_id"}},
 		"session_pull_request_save":        {Placement{LocatorHome, ""}},
 		"session_reopen":                   {Placement{LocatorHome, ""}},
@@ -3145,6 +3146,18 @@ func (m SessionListMessage) Placement() Placement {
 }
 
 func (m SessionListMessage) Locate() string {
+	return ""
+}
+
+func (SessionMessageDeliverMessage) CommandName() string {
+	return "session_message_deliver"
+}
+
+func (m SessionMessageDeliverMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m SessionMessageDeliverMessage) Locate() string {
 	return ""
 }
 

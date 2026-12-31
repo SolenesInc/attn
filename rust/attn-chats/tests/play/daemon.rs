@@ -679,6 +679,7 @@ impl Daemon {
                     cursor: &order.cursor,
                     query: &order.text,
                     limit: limit as usize,
+                    ..PageOptions::default()
                 };
                 let page = store.page(ctx, &of, options).await?;
                 json!({

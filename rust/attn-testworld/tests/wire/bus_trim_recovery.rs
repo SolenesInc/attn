@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use attn_protocol::{
     AgentInboxBatchResult, BusConsumerStatus, BusSetConsumerEnabledMessage,
     BusSetConsumerEnabledResultMessage, BusStatusGetMessage, BusStatusResultMessage,
@@ -87,7 +85,7 @@ fn garden_seed_bells_resumes_at_head_after_trim_and_delivers_later_bells() {
     assert_eq!(bells_disabled.cursor, cursor_before, "{bells_disabled:?}");
     assert!(disabled.head > cursor_before, "{disabled:?}");
 
-    w.advance(Duration::from_secs(2 * 3600 + 60));
+    w.pass_retention(2);
     let trimmed = bus_status(&app);
     assert!(
         trimmed.earliest > cursor_before + 1,

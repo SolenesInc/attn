@@ -44,6 +44,9 @@ pub const SESSION_LIVE_CHANGED: &str = "session.live.changed";
 
 pub const SESSION_ASSISTANT_WINDOW_CHANGED: &str = "session.assistant_window.changed";
 
+/// A message of a user or an agent, with its text. The home has one for each message of every machine.
+pub const SESSION_MESSAGE_ADDED: &str = "session.message.added";
+
 pub const SESSION_PTY_EXITED: &str = "session.pty.exited";
 
 pub const SESSION_RESPAWNED: &str = "session.respawned";

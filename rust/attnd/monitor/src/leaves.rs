@@ -371,6 +371,7 @@ impl Daemon {
             cursor: m.cursor.as_deref().unwrap_or_default(),
             query: m.query.as_deref().unwrap_or_default(),
             limit: PAGE_SIZE,
+            ..PageOptions::default()
         };
         let page = match self.transcript_page(ctx, &session, options).await {
             Ok(page) => page,
@@ -457,6 +458,15 @@ impl Daemon {
             id: conversation,
             ..ConversationRef::default()
         }
+    }
+
+    /// The conversation of a session that runs on this machine.
+    pub(crate) async fn conversation_here(&self, session: &str) -> Option<ConversationRef> {
+        if !self.session_place(session).await.is_here() && !self.copied_session(session).await {
+            return None;
+        }
+        let entry = self.monitor_transcript_session(session).await?;
+        Some(self.ledger_conversation(&entry).await)
     }
 
     /// A session that the home copied here is known by its records alone.

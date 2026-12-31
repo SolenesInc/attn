@@ -3,11 +3,17 @@ use std::time::{Duration, SystemTime};
 use attn_protocol::{BackgroundTask, ChatUnreadMessage, InboxRingRecord, PeerTurn};
 use attn_rt::CancelCtx;
 use attn_transcript::sessioncost::{Observation, Usage};
+use attn_transcript::transcript::EventPage;
 use futures_util::future::BoxFuture;
 
 use super::{Choice, PickTurn, Reach, SessionID, TerminalID, TurnUse};
 use crate::Error;
 use crate::chatlog::FailureKind;
+
+/// Reads what the user and the agent said, forward from a cursor.
+pub trait SaidPages: Send + Sync {
+    fn page<'a>(&'a self, cursor: &'a str) -> BoxFuture<'a, Result<EventPage, Error>>;
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Turn {
@@ -138,6 +144,14 @@ pub trait Events: Send + Sync {
     fn said<'a>(&'a self, session: &'a str, text: &'a str) -> BoxFuture<'a, ()>;
 
     fn replied<'a>(&'a self, session: &'a str) -> BoxFuture<'a, ()>;
+
+    /// The chat's log has a new message of the user.
+    fn logged(&self, _session: &str) {}
+
+    /// The chat ended, and nothing more comes into its log. False when the log must stay, because not all of it was read.
+    fn log_ended<'a>(&'a self, _session: &'a str, _log: &'a dyn SaidPages) -> BoxFuture<'a, bool> {
+        Box::pin(std::future::ready(true))
+    }
 
     fn named<'a>(&'a self, session: &'a str, title: &'a str) -> BoxFuture<'a, ()>;
 

@@ -6607,6 +6607,30 @@
    {}
   ]
  },
+ "session_message_deliver": {
+  "Call": [
+   {
+    "at": "",
+    "cmd": "",
+    "cursor": "",
+    "session_id": "",
+    "text": "",
+    "who": ""
+   },
+   {
+    "at": "a <b> & é ",
+    "cmd": "a <b> & é ",
+    "cursor": "a <b> & é ",
+    "session_id": "a <b> & é ",
+    "text": "a <b> & é ",
+    "who": "a <b> & é "
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
  "session_place": {
   "Call": [
    {

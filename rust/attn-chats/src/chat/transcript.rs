@@ -5,7 +5,7 @@ use attn_harness::chatlog::{
     Call, CallStatus, Chat as Log, Data, End, Entry, Kind, NoticeEvent, Outcome,
     without_silent_runs,
 };
-use attn_harness::harness::{AssistantWindow, ConversationRef, TranscriptUnavailable};
+use attn_harness::harness::{AssistantWindow, ConversationRef, SaidPages, TranscriptUnavailable};
 use attn_harness::timeline::compaction_line;
 use attn_harness::{Error, cause};
 use attn_protocol::{MonitorReadErrorKind, SessionMessageWindowStatus, TranscriptActivityResult};
@@ -15,6 +15,7 @@ use attn_transcript::activity::{MAX_EVENTS, MAX_PAGES, ReadError, Report, Window
 use attn_transcript::transcript::{
     self, Event, EventKind, EventPage, PageOptions, matches_query, render_json, shown,
 };
+use futures_util::future::BoxFuture;
 use serde::Serialize;
 
 use super::catchup::told_note;
@@ -76,12 +77,38 @@ pub(super) async fn page(log: &Log, opts: PageOptions<'_>) -> Result<EventPage, 
         limit => limit,
     };
     match opts.forward {
-        true => page_forward(log, opts.cursor, opts.query, limit).await,
-        false => page_backward(log, opts.cursor, opts.query, limit).await,
+        true => page_forward(log, opts, limit, false).await,
+        false => page_backward(log, opts, limit).await,
     }
 }
 
-async fn page_forward(log: &Log, at: &str, query: &str, limit: usize) -> Result<EventPage, Error> {
+/// The log of a chat that ended, whose newest entry gets no more words.
+pub(super) struct EndedLog<'a>(pub &'a Log);
+
+impl SaidPages for EndedLog<'_> {
+    fn page<'a>(&'a self, cursor: &'a str) -> BoxFuture<'a, Result<EventPage, Error>> {
+        let opts = PageOptions {
+            forward: true,
+            cursor,
+            said: true,
+            ..PageOptions::default()
+        };
+        Box::pin(page_forward(self.0, opts, PAGE_SIZE as usize, true))
+    }
+}
+
+async fn page_forward(
+    log: &Log,
+    opts: PageOptions<'_>,
+    limit: usize,
+    ended: bool,
+) -> Result<EventPage, Error> {
+    let PageOptions {
+        cursor: at,
+        query,
+        said,
+        ..
+    } = opts;
     let from = parse_cursor(at)?;
     let mut out = EventPage {
         next_cursor: at.trim().into(),
@@ -98,18 +125,22 @@ async fn page_forward(log: &Log, at: &str, query: &str, limit: usize) -> Result<
     loop {
         let read = log.from(seq, PAGE_SIZE).await?;
         for entry in &read.entries {
-            let (events, open) = read_events(log, entry, entry.seq == newest).await?;
+            let is_open = entry.seq == newest && !ended;
+            let (events, open) = match said {
+                true => said_events(log, entry, is_open),
+                false => read_events(log, entry, is_open).await?,
+            };
             let count = events.len();
             let skip = if entry.seq == from.seq {
                 from.events
             } else {
                 0
             };
-            if skip > count {
+            if skip > count && !said {
                 return Err(transcript::Error::InvalidCursor.into());
             }
             for (index, event) in events.into_iter().enumerate().skip(skip) {
-                if !matches_query(&event, &needle) {
+                if said && !event.kind.is_said() || !matches_query(&event, &needle) {
                     continue;
                 }
                 if out.events.len() >= limit {
@@ -143,12 +174,13 @@ async fn page_forward(log: &Log, at: &str, query: &str, limit: usize) -> Result<
     }
 }
 
-async fn page_backward(
-    log: &Log,
-    before: &str,
-    query: &str,
-    limit: usize,
-) -> Result<EventPage, Error> {
+async fn page_backward(log: &Log, opts: PageOptions<'_>, limit: usize) -> Result<EventPage, Error> {
+    let PageOptions {
+        cursor: before,
+        query,
+        said,
+        ..
+    } = opts;
     let bound = match before.trim().is_empty() {
         true => None,
         false => Some(parse_cursor(before)?),
@@ -198,7 +230,7 @@ async fn page_backward(
                 events.truncate(bound.events);
             }
             for (index, event) in events.into_iter().enumerate().rev() {
-                if !matches_query(&event, &needle) {
+                if said && !event.kind.is_said() || !matches_query(&event, &needle) {
                     continue;
                 }
                 if out.events.len() >= limit {
@@ -224,6 +256,14 @@ async fn page_backward(
 async fn newest_seq(log: &Log) -> Result<i64, Error> {
     let read = log.page(0, 1).await?;
     Ok(read.entries.first().map_or(0, |entry| entry.seq))
+}
+
+/// The events of an entry that holds a message, and whether more of it may come. No other entry is rendered or waited for.
+fn said_events(log: &Log, entry: &Entry, newest: bool) -> (Vec<Event>, bool) {
+    match &*entry.data {
+        Data::User(_) | Data::Assistant(_) => entry_events(log, entry, newest, false),
+        _ => (Vec::new(), false),
+    }
 }
 
 /// The events of an entry, and whether more of it may come.
@@ -406,7 +446,11 @@ async fn read_window(log: &Log, cursor: &str) -> Result<Window, ReadError<Error>
     let mut pages = VecDeque::new();
     let mut at = cursor.to_string();
     while pages.len() < MAX_PAGES {
-        let page = page_forward(log, &at, "", MAX_EVENTS + 1).await;
+        let opts = PageOptions {
+            cursor: &at,
+            ..PageOptions::default()
+        };
+        let page = page_forward(log, opts, MAX_EVENTS + 1, false).await;
         let more = page.as_ref().ok().filter(|page| !page.at_end);
         let next = more.map(|page| page.next_cursor.clone());
         pages.push_back(page);

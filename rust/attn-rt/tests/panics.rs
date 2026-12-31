@@ -76,6 +76,7 @@ fn child() {
                     retention: DEFAULT_RETENTION,
                     pin_alarm_age: None,
                     compactable: &[],
+                    leaves_once_read: &[],
                 })
                 .await;
                 let _listening = bus.subscribe(Filter::all(), |_| async {

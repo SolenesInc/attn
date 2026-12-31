@@ -359,6 +359,23 @@ impl EventLog {
             .await
     }
 
+    /// Removes the named events up to the floor.
+    pub async fn remove_read(&self, names: &'static [&'static str], floor: i64) -> Result<usize> {
+        if names.is_empty() {
+            return Ok(0);
+        }
+        self.db
+            .write(move |tx| {
+                let holes = placeholders(names.len());
+                let args = names.iter().map(|name| Value::from(name.to_string()));
+                Ok(tx.execute(
+                    &format!("DELETE FROM bus_events WHERE name IN ({holes}) AND seq <= ?"),
+                    params_from_iter(args.chain([floor.into()])),
+                )?)
+            })
+            .await
+    }
+
     /// Reads the whole log, so it takes no store lock and holds up no write.
     pub async fn producers(&self, cutoffs: Vec<SystemTime>) -> Result<Vec<ProducerRow>> {
         self.db

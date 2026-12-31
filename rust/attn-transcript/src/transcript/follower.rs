@@ -137,7 +137,7 @@ impl Follower {
     }
 
     fn read_context_before(&mut self, file: &File) -> std::io::Result<()> {
-        let previous = previous_normalized_event(file, self.format, self.offset)?;
+        let previous = previous_normalized_event(file, self.format, self.offset, false)?;
         self.usage.seed_codex_usage_before(file, self.offset)?;
         self.previous_event = previous;
         self.context_read = true;

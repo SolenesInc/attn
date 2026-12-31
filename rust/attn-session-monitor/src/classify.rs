@@ -6,7 +6,7 @@ use attn_harness::harness::{AssistantReply, NoNewAssistantTurn, UnjudgedReplies,
 use attn_harness::{Error, cause, headless};
 use attn_machine::statetrace::{Observation, Outcome};
 use attn_protocol::SessionState;
-use attn_rt::golang::{quote, tolerant_text};
+use attn_rt::golang::quote;
 use attn_rt::{CancelCtx, files, pausepoint};
 use attn_transcript::classifier::{VERDICT_PARKED, compose_yield_input};
 use attn_transcript::transcript::extract_last_assistant_message;
@@ -217,8 +217,8 @@ impl Monitor {
         }
         let last_message = reply.text.trim();
         self.log(format!(
-            "classifySessionState: last message for session {label}: {}",
-            preview(last_message, 100)
+            "classifySessionState: last message for session {label}: chars={}",
+            last_message.chars().count()
         ));
         let text = match stop.yielded {
             true => compose_yield_input(last_message, &stop.running_background_tasks),
@@ -342,13 +342,5 @@ impl Monitor {
             text: text.await?,
             ..AssistantReply::default()
         })
-    }
-}
-
-/// The first bytes of a text, as Go cuts it for a log.
-pub(crate) fn preview(text: &str, bytes: usize) -> String {
-    match text.as_bytes().get(..bytes) {
-        Some(start) if text.len() > bytes => format!("{}...", tolerant_text(start)),
-        _ => text.into(),
     }
 }

@@ -1,6 +1,11 @@
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 
+use crate::daemon::facts::SESSION_MESSAGE_ADDED;
+
+/// Events that carry text, which stays in the log only until every listener has it.
+pub const LEAVES_ONCE_READ: &[&str] = &[SESSION_MESSAGE_ADDED];
+
 pub const COMPACTABLE: &[&str] = &[
     "session.title.changed",
     "document.changed",

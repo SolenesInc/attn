@@ -94,6 +94,7 @@ use deadlines::{Due, END_TRIPWIRE};
 use idle::CompactTimer;
 use model::{from_model, pick_id};
 use resume::{failure_it_stands_on, last_run, open_compaction, run_open};
+use transcript::EndedLog;
 use transport::wait_ended;
 
 pub const PAGE_SIZE: i64 = 64;
@@ -1180,7 +1181,9 @@ impl Chat {
         if let Ok(head) = self.log.head().await {
             self.remove_journal(&head.harness, &head.journal.host).await;
         }
-        if !keeps_log {
+        let log = EndedLog(&self.log);
+        let was_read = self.host().events().log_ended(self.id.as_str(), &log).await;
+        if was_read && !keeps_log {
             self.remove(ctx).await;
         }
         self.h.forget(self).await;

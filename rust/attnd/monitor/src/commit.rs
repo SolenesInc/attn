@@ -181,6 +181,9 @@ impl Daemon {
         let point = format!("{}:{}", pausepoints::MONITOR_RUNTIME_SAVED, next_core.state);
         pausepoint::at(&point).await;
         *committed = view.clone();
+        if previous.record.core.state != next_core.state {
+            self.messages_may_be_new(session);
+        }
         if binding.copied {
             index.views_changed.send_replace(());
             drop(committed);

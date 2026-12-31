@@ -238,6 +238,7 @@ pub const PLACEMENTS: &[(&str, &[(Locator, &str)])] = &[
     ("session_agent_save", &[(Locator::Home, "")]),
     ("session_input_reopened", &[(Locator::Home, "")]),
     ("session_list", &[(Locator::Home, "")]),
+    ("session_message_deliver", &[(Locator::Home, "")]),
     ("session_place", &[(Locator::Session, "session_id")]),
     ("session_pull_request_save", &[(Locator::Home, "")]),
     ("session_reopen", &[(Locator::Home, "")]),
