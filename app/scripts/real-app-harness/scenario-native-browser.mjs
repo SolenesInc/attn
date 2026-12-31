@@ -20,6 +20,7 @@ const exec = promisify(execFile);
 const KEY_CODE_RIGHT_BRACKET = '30';
 const PAGE_AFTER_OPEN_MS = 500; // The first wait after open, cli.json ms on an M-series Mac over 10 runs: Chromium 32-34 ms and WebKit 50-67 ms with open answering once the page exists, 111-160 ms before.
 const QUIT_TRIPWIRE_MS = 10_000; // quitApp's limit; a quit with Chromium running ended in under 1 s on macvm.
+const LOG_OUT_QUIT_MS = 2_000;
 const chromium = process.argv.includes('--chromium');
 const options = parseCommonArgs(process.argv.slice(2).filter((arg) => arg !== '--chromium'));
 const runner = createScenarioRunner(options, {
@@ -80,6 +81,22 @@ async function codeSignClones() {
   const temporary = (await exec('getconf', ['DARWIN_USER_TEMP_DIR'])).stdout.trim();
   const clones = path.join(temporary, '..', 'X', `${client.bundleId}.code_sign_clone`);
   return fs.existsSync(clones) ? fs.readdirSync(clones) : [];
+}
+
+const QUIT_FOR_LOG_OUT = `ObjC.import('AppKit');
+function run([bundleId]) {
+  const code = (text) => [...text].reduce((sum, letter) => sum * 256 + letter.charCodeAt(0), 0);
+  const { processIdentifier } = $.NSRunningApplication.runningApplicationsWithBundleIdentifier(bundleId).objectAtIndex(0);
+  const app = $.NSAppleEventDescriptor.descriptorWithProcessIdentifier(processIdentifier);
+  const quit = $.NSAppleEventDescriptor.appleEventWithEventClassEventIDTargetDescriptorReturnIDTransactionID(code('aevt'), code('quit'), app, -1, 0);
+  quit.setAttributeDescriptorForKeyword($.NSAppleEventDescriptor.descriptorWithEnumCode(code('rlgo')), code('why?'));
+  quit.sendEventWithOptionsTimeoutError($.NSAppleEventSendNoReply, 5, null);
+}`;
+
+async function assertQuits(exited, limitMs) {
+  const ended = await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, limitMs, false).unref())]);
+  runner.assert(ended, 'the app process exits', { limitMs });
+  runner.assert(ended.signal == null, 'the app quits instead of crashing', ended);
 }
 
 function leafOf(desktop, leafId) {
@@ -505,12 +522,28 @@ try {
     });
   }
 
+  if (chromium) {
+    await runner.step('a_quit_for_a_log_out_ends_the_app_and_keeps_what_a_page_just_stored', async () => {
+      const run = (script) => browser('command', 'execute_script', '--params', JSON.stringify({ script, args: [] }));
+      await browser('open', at('page'));
+      await waitFor('#page');
+      await run('localStorage.setItem("log-out", "kept"); return 1');
+      const exited = client.launch.exited;
+      await exec('osascript', ['-l', 'JavaScript', '-e', QUIT_FOR_LOG_OUT, client.bundleId]);
+      await assertQuits(exited, LOG_OUT_QUIT_MS);
+      await client.launchFreshApp();
+      await client.waitForReady(20_000);
+      await browser('open', at('page'));
+      await waitFor('#page');
+      const stored = await run('return localStorage.getItem("log-out")');
+      runner.assert(stored.includes('kept'), 'the page finds what it stored just before the quit', stored);
+    });
+  }
+
   await runner.step('the_quit_key_ends_the_app', async () => {
-    const exited = client.launch.exited;
+    const { exited } = client.launch;
     await driver.pressKey('mod+q').catch(() => {});
-    const ended = await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, QUIT_TRIPWIRE_MS, false).unref())]);
-    runner.assert(ended, 'the app process exits', { tripwireMs: QUIT_TRIPWIRE_MS });
-    runner.assert(ended.signal == null, 'the app quits instead of crashing', ended);
+    await assertQuits(exited, QUIT_TRIPWIRE_MS);
   });
   if (chromium) {
     await runner.step('chromium_left_no_copy_of_the_app_behind', async () => {
