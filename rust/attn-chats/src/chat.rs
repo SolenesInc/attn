@@ -30,6 +30,7 @@ mod tail;
 mod tests;
 mod tools;
 mod transcript;
+mod transport;
 mod turn;
 mod words;
 
@@ -50,6 +51,7 @@ pub use reconcile::*;
 pub use sign_in::*;
 pub use tail::*;
 pub use tools::*;
+pub use transport::*;
 pub use turn::*;
 pub use words::*;
 
@@ -76,7 +78,6 @@ use attn_harness::harness::{
 };
 use attn_harness::{Error, Named as _, cause, timeline};
 use attn_protocol::{ApprovalRule, ChatFrom, ChatStopTarget, ChatUnreadMessage, Session};
-use attn_ptyhost::harnesshost;
 use attn_rt::files::Fs;
 use attn_rt::golang::filepath::join;
 use attn_rt::golang::quote;
@@ -88,11 +89,11 @@ use tokio::sync::{Mutex, Notify, oneshot, watch};
 
 use crate::points;
 use beside::{Beside, GOT_MESSAGE, STOPPED};
-use conn::{AgentWatch, cannot_be_told};
 use deadlines::{Due, END_TRIPWIRE};
 use idle::CompactTimer;
 use model::{from_model, pick_id};
 use resume::{failure_it_stands_on, last_run, open_compaction, run_open};
+use transport::wait_ended;
 
 pub const PAGE_SIZE: i64 = 64;
 
@@ -114,7 +115,7 @@ pub struct Chat {
     conn: Mutex<Option<Conn>>,
     starting: ShortMutex<Option<Starting>>,
     /// The agent that started last, until the chat follows it.
-    started: ShortMutex<Option<Agent>>,
+    started: ShortMutex<Option<Arc<dyn LiveAgent>>>,
     /// True once the first step of the agent that the chat follows is over. After a restart that step tells how the last daemon
     /// left the run, so no stop goes to the agent before.
     first_step_over: ShortMutex<watch::Sender<bool>>,
@@ -484,7 +485,11 @@ impl Chat {
         if let Err(err) = started {
             let unkept = self.started.lock().take();
             if let Some(agent) = unkept {
-                let _ = agent.host.discard(life, &agent.id).await;
+                let _ = self
+                    .h
+                    .transport()
+                    .stop(life, self, &agent.journal(), StopKind::Discard)
+                    .await;
             }
             return Err(err);
         }
@@ -517,33 +522,51 @@ impl Chat {
 
     /// Returns once the agent of a run that attn gave up has ended, so that no other starts beside it.
     async fn outlast(self: &Arc<Self>, ctx: &CancelCtx, head: &Head) -> Result<(), Error> {
-        let Some(agent) = self.agent_of(&head.journal.host).await? else {
+        let Some(agent) = self.open_agent(ctx, &head.journal.host).await? else {
             return Ok(());
         };
         self.end_on_host(ctx, &agent).await
     }
 
-    async fn end_on_host(self: &Arc<Self>, ctx: &CancelCtx, agent: &Agent) -> Result<(), Error> {
-        if !exists(&agent.dir()).await? || agent.has_ended().await? {
+    async fn end_on_host(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        agent: &Arc<dyn LiveAgent>,
+    ) -> Result<(), Error> {
+        if !agent.exists().await? || agent.has_ended().await? {
             return Ok(());
         }
         let stop = agent.journal();
         ctx.wait(self.log.stop(&stop, self.clone())).await??;
         let clock = self.host().clock();
         let (within, _deadline) = clock.with_timeout(ctx, CHAT_END_TIMER, END_TRIPWIRE);
-        agent.ended(&within).await.map_err(|err| {
+        wait_ended(agent.as_ref(), &within).await.map_err(|err| {
             let name = &self.h.def().harness.display_name;
             doing(format!("wait for the end of the last {name}"), err)
         })
     }
 
-    /// The agent with that journal, and the host that runs it.
-    async fn agent_of(&self, journal: &str) -> Result<Option<Agent>, Error> {
-        let Some((incarnation, id)) = journal_of(journal) else {
+    async fn open_agent(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        journal: &str,
+    ) -> Result<Option<Arc<dyn LiveAgent>>, Error> {
+        if journal.is_empty() {
             return Ok(None);
-        };
-        let hosts = (self.h.deps().hosts)().await?;
-        Ok(Some(Agent::on(hosts.find(incarnation).await?, id)))
+        }
+        self.h.transport().open(ctx, self, journal).await
+    }
+
+    async fn open_agent_of(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        harness: &str,
+        journal: &str,
+    ) -> Result<Option<Arc<dyn LiveAgent>>, Error> {
+        if journal.is_empty() {
+            return Ok(None);
+        }
+        self.h.transport_of(harness).open(ctx, self, journal).await
     }
 
     fn track_running(&self, journal: &str, pid: i32, host_pid: i32) -> Option<RunningAgent> {
@@ -569,13 +592,13 @@ impl Chat {
         };
         let started = self.started.lock().take();
         let agent = match started.filter(|agent| agent.journal() == journal) {
-            None => self.agent_of(journal).await?,
+            None => self.open_agent(self.host().life().ctx(), journal).await?,
             started => started,
         };
         let Some(agent) = agent else {
             return Ok(false);
         };
-        if !exists(&agent.dir()).await? {
+        if !agent.exists().await? {
             let gone = Batch {
                 journal_ended: journal.into(),
                 ..Batch::default()
@@ -583,8 +606,10 @@ impl Chat {
             self.log.commit(gone).await?;
             return Ok(false);
         }
-        let pid = agent.read_pid().await;
-        let running = self.track_running(journal, pid, agent.host.pid());
+        let running = match agent.pids().await {
+            Some((pid, host_pid)) => self.track_running(journal, pid, host_pid),
+            None => None,
+        };
         state.follows = Some(journal.into());
         *self.first_step_over.lock() = watch::Sender::new(false);
         self.host()
@@ -593,7 +618,11 @@ impl Chat {
         Ok(true)
     }
 
-    fn watch(self: Arc<Self>, agent: Agent, running: Option<RunningAgent>) -> BoxFuture<()> {
+    fn watch(
+        self: Arc<Self>,
+        agent: Arc<dyn LiveAgent>,
+        running: Option<RunningAgent>,
+    ) -> BoxFuture<()> {
         Box::pin(async move {
             let life = self.host().life().clone();
             let ctx = life.ctx();
@@ -609,7 +638,7 @@ impl Chat {
                 if ctx.err().is_some() {
                     return;
                 }
-                self.logf(&format!("agent {}: {err}", agent.id));
+                self.logf(&format!("agent {}: {err}", agent.id()));
                 *self.conn.lock().await = None;
                 if !self.pause(ctx, &err, asked).await {
                     break;
@@ -625,7 +654,11 @@ impl Chat {
 
     /// Has a task take up what is new from the agent or in the log, until the agent has ended or its run was given up. Fails
     /// when the log cannot be read or written.
-    async fn hand_on(self: &Arc<Self>, ctx: &CancelCtx, agent: &Agent) -> Result<(), Error> {
+    async fn hand_on(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        agent: &Arc<dyn LiveAgent>,
+    ) -> Result<(), Error> {
         let journal = agent.journal();
         let mut watch = agent.watch(ctx).await;
         if self.log.head().await?.ending.is_some() {
@@ -637,7 +670,7 @@ impl Chat {
             }
             let head = self.log.head().await?;
             if head.open_journal() != Some(&journal) {
-                if !agent.has_ended().await.unwrap_or(false) && exists(&agent.dir()).await? {
+                if !agent.has_ended().await.unwrap_or(false) && agent.exists().await? {
                     let why = "its agent was given up";
                     let turned = self.has_turned(&head).await;
                     self.after_given_up(ctx, agent, &head, turned, why).await;
@@ -672,10 +705,10 @@ impl Chat {
                 if self.log.head().await?.open_journal() == Some(&journal) {
                     return Err(err);
                 }
-                self.logf(&format!("agent {}: {err}", agent.id));
+                self.logf(&format!("agent {}: {err}", agent.id()));
                 self.beside.drop_question(&err.to_string());
                 let head = self.log.head().await?;
-                let (ended, why) = (self.ended_with(agent).await, err.to_string());
+                let (ended, why) = (self.ended_with(agent.as_ref()).await, err.to_string());
                 if ended.as_ref().is_some_and(|end| end.not_started) {
                     self.set_start_refusal(why.clone());
                 }
@@ -700,9 +733,9 @@ impl Chat {
     }
 
     /// The end of the chat's newest run, when it ended because that agent was given up. One that had nothing to do ends no run.
-    async fn ended_with(&self, agent: &Agent) -> Option<End> {
+    async fn ended_with(&self, agent: &dyn LiveAgent) -> Option<End> {
         let last = last_run(&self.log, false).await.unwrap_or_default().end;
-        let given_up = given_up_end(&agent.id);
+        let given_up = given_up_end(agent.id());
         last.filter(|ended| ended.id.starts_with(&given_up))
             .map(|ended| ended.end)
     }
@@ -711,15 +744,23 @@ impl Chat {
     async fn after_given_up(
         self: &Arc<Self>,
         ctx: &CancelCtx,
-        agent: &Agent,
+        agent: &Arc<dyn LiveAgent>,
         head: &Head,
         turned: bool,
         why: &str,
     ) {
-        self.stay_after(why).await;
+        let fenced = self.h.transport().fence(ctx, self, &agent.journal()).await;
+        if let Err(err) = &fenced {
+            self.logf(&format!("fence agent {}: {err}", agent.id()));
+        }
+        if fenced.is_ok() {
+            self.stay_after(why).await;
+        }
         self.compaction(false).await;
         self.report(head, false, turned, false).await;
-        self.return_unread().await;
+        if fenced.is_ok() {
+            self.return_unread().await;
+        }
         self.report_dropped_compactions_at(head.position, why).await;
         self.end_given_up(ctx, agent).await;
     }
@@ -755,13 +796,13 @@ impl Chat {
         }
     }
 
-    async fn end_given_up(self: &Arc<Self>, ctx: &CancelCtx, agent: &Agent) {
+    async fn end_given_up(self: &Arc<Self>, ctx: &CancelCtx, agent: &Arc<dyn LiveAgent>) {
         let ended = async {
             self.end_on_host(ctx, agent).await?;
-            remove_folder(&agent.dir()).await
+            agent.cleanup().await
         };
         if let Err(err) = ended.await {
-            self.logf(&format!("stop agent {}: {err}", agent.id));
+            self.logf(&format!("stop agent {}: {err}", agent.id()));
         }
     }
 
@@ -770,11 +811,11 @@ impl Chat {
     async fn wait(
         &self,
         ctx: &CancelCtx,
-        agent: &Agent,
-        watch: AgentWatch,
+        agent: &Arc<dyn LiveAgent>,
+        watch: Option<Box<dyn LiveWatch>>,
         due: Option<Due>,
         seen: i64,
-    ) -> Result<AgentWatch, Error> {
+    ) -> Result<Option<Box<dyn LiveWatch>>, Error> {
         let Some(watch) = watch else {
             return Ok(None);
         };
@@ -810,7 +851,7 @@ impl Chat {
         let journal = &step.from.host;
         let mut held = self.conn.lock().await;
         if held.as_ref().is_none_or(|conn| !conn.is_of(journal)) {
-            let agent = self.agent_of(journal).await?;
+            let agent = self.open_agent(ctx, journal).await?;
             let agent = agent.ok_or_else(|| format!("no agent has the journal {journal}"))?;
             *held = Some(Conn::new(self.clone(), agent));
         }
@@ -843,64 +884,42 @@ impl Chat {
             starting.dir = session.directory;
         }
         let ctx = &starting.ctx;
-        let hosts = (self.h.deps().hosts)().await?;
         let head = self.log.head().await?;
         let spawning = Spawning {
             dir: starting.dir,
-            agent: id.clone(),
+            agent: id,
             desired: head.desired,
             desired_gen: head.desired_gen,
             applied: head.applied,
         };
-        let credentials = self.h.connections().map(Connections::credentials);
-        let spawn = self.mapper().spawn(ctx, spawning).await?;
-        let program = spawn.argv.first().cloned().unwrap_or_default();
-        let started = harnesshost::Agent {
-            id: id.clone(),
-            argv: spawn.argv,
-            env: spawn.env,
-            cwd: spawn.dir,
-        };
-        let (host, pid) = hosts
-            .start(ctx, &started)
-            .await
-            .map_err(|err| doing(format!("start {program}"), err))?;
-        let agent = Agent {
-            host,
-            id,
-            credentials,
-            pid,
-        };
+        let started = self.h.transport().start(ctx, self, spawning).await?;
         let batch = Batch {
             journal: Some(Mark {
-                host: agent.journal(),
+                host: started.agent.journal(),
                 offset: 0,
             }),
-            out: spawn.out,
-            state: spawn.state,
-            applied: spawn.applied,
+            out: started.out,
+            state: started.state,
+            applied: started.applied,
             ..starting.extra
         };
-        *self.started.lock() = Some(agent);
+        *self.started.lock() = Some(started.agent);
         step.commit(batch, Next::Done).await?;
         Ok(())
     }
 
-    /// Has the host end the agent with that journal. One that has ended or went with its host is no error.
-    async fn stop_on_host(&self, ctx: &CancelCtx, journal: &str) -> Result<(), Error> {
-        let Some(agent) = self.agent_of(journal).await? else {
+    /// Has the transport end the agent with that journal. One that has ended or went with its host is no error.
+    async fn stop_on_host(self: &Arc<Self>, ctx: &CancelCtx, journal: &str) -> Result<(), Error> {
+        if journal.is_empty() {
             return Ok(());
-        };
+        }
         crashpoint::at(points::CHAT_AGENT_STOPPING).await;
         pausepoint::at(points::CHAT_AGENT_STOPPING).await;
-        let ended = match self.h.def().close {
-            Some(how) => agent.host.finish(ctx, &agent.id, how).await,
-            None => agent.host.stop(ctx, &agent.id).await,
+        let transport = match self.log.head().await {
+            Ok(head) if head.journal.host == journal => self.h.transport_of(&head.harness),
+            _ => self.h.transport().clone(),
         };
-        match ended {
-            Err(err) if cannot_be_told(&err) => Ok(()),
-            ended => Ok(ended?),
-        }
+        transport.stop(ctx, self, journal, StopKind::Stop).await
     }
 
     /// Reports the run as failed, and waits until something is asked of the chat. The agent stays the chat's own meanwhile,
@@ -916,14 +935,14 @@ impl Chat {
         true
     }
 
-    async fn agent_ended(self: &Arc<Self>, ctx: &CancelCtx, agent: &Agent) {
+    async fn agent_ended(self: &Arc<Self>, ctx: &CancelCtx, agent: &Arc<dyn LiveAgent>) {
         let ending = self.log.head().await.ok().and_then(|head| head.ending);
         let (closing, keeps_log) = {
             let mut state = self.state.lock().await;
             state.follows = None;
             (state.closing, state.keeps_log)
         };
-        let waits = self.beside.outlives(&agent.id, ending.is_some());
+        let waits = self.beside.outlives(agent.id(), ending.is_some());
         let again = waits || ending.is_some_and(|ending| ending.again);
         crashpoint::at(points::CHAT_AGENT_ENDED).await;
         pausepoint::at(points::CHAT_AGENT_ENDED).await;
@@ -996,12 +1015,21 @@ impl Chat {
                 return;
             };
             let waited = chat.log.due().await.is_ok_and(|due| !due.is_empty());
-            let agent = journal_of(&journal).map_or("", |(_, agent)| agent);
+            let agent = chat.h.transport().agent_id(&journal);
             chat.logf(&format!("stop agent {agent}: {err}"));
-            match chat.log.head().await {
+            let head = match chat.log.head().await {
                 Ok(head) if head.open_journal() != Some(&journal) => return,
-                Ok(_) => {}
+                Ok(head) => head,
                 Err(_) => return chat.report_paused(&err).await,
+            };
+            if let Err(fence_err) = chat
+                .h
+                .transport_of(&head.harness)
+                .fence(ctx, &chat, &journal)
+                .await
+            {
+                chat.logf(&format!("fence agent {agent}: {fence_err}"));
+                return;
             }
             chat.stay_after(&err.to_string()).await;
             if waited {
@@ -1019,10 +1047,13 @@ impl Chat {
         let head = self.log.head().await?;
         let journal = &head.journal.host;
         let given_up = match head.journal_ended == *journal {
-            true => self.agent_of(journal).await.unwrap_or_else(|err| {
-                self.logf(&format!("find the agent of {journal}: {err}"));
-                None
-            }),
+            true => self
+                .open_agent_of(self.host().life().ctx(), &head.harness, journal)
+                .await
+                .unwrap_or_else(|err| {
+                    self.logf(&format!("find the agent of {journal}: {err}"));
+                    None
+                }),
             false => None,
         };
         match given_up {
@@ -1032,7 +1063,7 @@ impl Chat {
                     chat.end_given_up(life.ctx(), &agent).await;
                 });
             }
-            None => self.remove_journal(journal).await,
+            None => self.remove_journal(&head.harness, journal).await,
         }
         if let Some(err) = went_on.failed
             && !self.log.due().await?.is_empty()
@@ -1111,7 +1142,7 @@ impl Chat {
         self.settle_rings_on_remove().await;
         self.forget_all_allowed();
         if let Ok(head) = self.log.head().await {
-            self.remove_journal(&head.journal.host).await;
+            self.remove_journal(&head.harness, &head.journal.host).await;
         }
         if !keeps_log {
             self.remove(ctx).await;
@@ -1135,16 +1166,16 @@ impl Chat {
         join(&[self.host().data_dir(), "chats", &self.id])
     }
 
-    async fn remove_journal(&self, mark: &str) {
-        let Some((incarnation, id)) = journal_of(mark) else {
+    async fn remove_journal(self: &Arc<Self>, harness: &str, mark: &str) {
+        if mark.is_empty() {
             return;
-        };
-        let Ok(hosts) = (self.h.deps().hosts)().await else {
-            return;
-        };
-        if let Ok(host) = hosts.find(incarnation).await {
-            let _ = remove_folder(&host.agent_dir(id)).await;
         }
+        let ctx = self.host().life().ctx();
+        let _ = self
+            .h
+            .transport_of(harness)
+            .stop(ctx, self, mark, StopKind::Cleanup)
+            .await;
     }
 
     /// Whether a chat that rests is not shown yet as the log has it.
@@ -1728,19 +1759,16 @@ impl Chat {
 
     /// Returns once the log has all that the chat's agent wrote before the call. An agent's output and its calls of attn's
     /// tools come by two ways, so what it calls about can be on its way still.
-    async fn hear(&self, ctx: &CancelCtx) -> Result<(), Error> {
+    async fn hear(self: &Arc<Self>, ctx: &CancelCtx) -> Result<(), Error> {
         let head = self.log.head().await?;
         let Some(agent) = self
-            .agent_of(head.open_journal().unwrap_or_default())
+            .open_agent(ctx, head.open_journal().unwrap_or_default())
             .await?
         else {
             return Ok(());
         };
-        agent.host.read_output(ctx, &agent.id).await?;
-        let path = harnesshost::journal_path(&agent.dir());
-        let written = match files::run(move |fs| fs.metadata(&path)).await {
-            Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
-            journal => journal?.len() as i64,
+        let Some(written) = agent.flush_output(ctx).await? else {
+            return Ok(());
         };
         pausepoint::at(points::CHAT_HEARING).await;
         let journal = agent.journal();
@@ -1754,7 +1782,7 @@ impl Chat {
         }
     }
 
-    async fn place(&self, ctx: &CancelCtx, card: api::Card) -> Result<String, Error> {
+    async fn place(self: &Arc<Self>, ctx: &CancelCtx, card: api::Card) -> Result<String, Error> {
         let id = match card.key.is_empty() {
             true => [CARD_ENTRY, &random_text()].concat(),
             false => [CARD_ENTRY, &card.key].concat(),
@@ -1788,7 +1816,7 @@ impl Chat {
     }
 
     /// Whether the message stands alone, because no run was open.
-    async fn send(&self, ctx: &CancelCtx, text: String) -> Result<bool, Error> {
+    async fn send(self: &Arc<Self>, ctx: &CancelCtx, text: String) -> Result<bool, Error> {
         if let Err(err) = self.hear(ctx).await {
             self.logf(&format!("read its agent's output before a message: {err}"));
         }
@@ -1813,7 +1841,7 @@ impl Chat {
         Ok(true)
     }
 
-    async fn react(&self, ctx: &CancelCtx, emoji: String) -> Result<(), Error> {
+    async fn react(self: &Arc<Self>, ctx: &CancelCtx, emoji: String) -> Result<(), Error> {
         if let Err(err) = self.hear(ctx).await {
             self.logf(&format!("read its agent's output before a reaction: {err}"));
         }
@@ -1965,6 +1993,13 @@ impl Chat {
             return Ok(());
         }
         let head = self.log.head().await?;
+        if let Some(journal) = head.open_journal() {
+            let ctx = self.host().life().ctx();
+            self.h
+                .transport_of(&head.harness)
+                .fence(ctx, self, journal)
+                .await?;
+        }
         let end = not_started(self.h.id(), &head, failure);
         let message = end.why();
         let compacted = input_of(compaction.as_ref()).to_string();

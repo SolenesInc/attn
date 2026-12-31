@@ -443,11 +443,19 @@ impl Drop for RefusingHost {
     }
 }
 
+/// The host record of the host that has the play's agent.
+fn host_record_of(stage: &Stage) -> String {
+    let hosts = format!("{}/data/harness-hosts/{INSTANCE}/hosts", stage.root);
+    let mut records = std::fs::read_dir(hosts).unwrap().flatten();
+    let record = records
+        .find(|entry| entry.path().extension().is_some_and(|ext| ext == "json"))
+        .expect("no host record");
+    record.path().to_string_lossy().into_owned()
+}
+
 /// The socket of the host that has the play's agent.
 pub(super) fn socket_of(stage: &Stage) -> String {
-    let hosts = format!("{}/data/harness-hosts/{INSTANCE}/hosts", stage.root);
-    let mut records = std::fs::read_dir(hosts).unwrap();
-    let record = std::fs::read(records.next().unwrap().unwrap().path()).unwrap();
+    let record = std::fs::read(host_record_of(stage)).unwrap();
     let record: Value = serde_json::from_slice(&record).unwrap();
     record["socket_path"].as_str().unwrap().into()
 }
@@ -1733,4 +1741,90 @@ pub async fn on_daemons_that_die_as_they_start_its_agent(stage: &mut Stage) {
     let end = play.stage.newest("end");
     assert_eq!(end["not_started"], true, "{end}");
     assert_eq!((play.stored(), play.stage.agents().count()), (0, 0));
+}
+
+pub async fn on_a_host_record_it_cannot_read_on_stop(stage: &mut Stage) {
+    stage.sees_rests = true;
+    let mut play = Play::launched(stage).await;
+    says(&mut play, "the first", false).await;
+    play.until("the run never began", |play| play.attnx.works())
+        .await;
+    let position = play.stage.position();
+    assert!(play.stage.rests(position).await, "the daemon ended");
+    let reload = json!({"do": "launch", "harness": "attnx", "reason": "reload"});
+    let (stop, socket, away) = holds_a_stop(&mut play, reload).await;
+    says(&mut play, "the second", false).await;
+    play.until("the message never waited", |play| play.stored() == 1)
+        .await;
+    let position = play.stage.position();
+    assert!(play.stage.rests(position).await, "the daemon ended");
+    play.stage.holds_steps = true;
+    play.attnx.end("answered");
+    play.takes_a_step().await;
+    play.stage.kill().await;
+    drop(stop);
+    std::fs::rename(&away, &socket).unwrap();
+
+    let record = host_record_of(play.stage);
+    let kept = std::fs::read(&record).unwrap();
+    std::fs::remove_file(&record).unwrap();
+
+    play.stage.held_steps.clear();
+    play.stage.log.clear();
+    play.stage.holds_steps = true;
+    play.stage.again(None).await;
+    play.takes_a_step().await;
+
+    std::fs::write(&record, b"not json").unwrap();
+    let mut first = play.stage.held_steps.remove(0);
+    first.write_all(b"go\n").await.unwrap();
+    play.takes_a_step().await;
+
+    play.until("the stop never failed", |play| {
+        refused_stops(play.stage) > 0
+    })
+    .await;
+    play.until("the message never failed", |play| {
+        play.rows("end") == 2
+            && last_failure(play.stage) == Some("not_started".into())
+            && last_turn(play.stage) == FAILED
+            && play.stored() == 0
+    })
+    .await;
+    are_back(&mut play, &["the second"]).await;
+
+    play.stage.lets_steps_go().await;
+    play.stage.holds_steps = false;
+    std::fs::write(&record, &kept).unwrap();
+}
+
+pub async fn on_a_host_record_it_cannot_read_on_start_after_restart(stage: &mut Stage) {
+    stage.sees_rests = true;
+    let mut play = Play::launched(stage).await;
+    says(&mut play, "the first", false).await;
+    play.until("the run never began", |play| play.attnx.works())
+        .await;
+    play.attnx.end("answered");
+    play.until("the run never ended", |play| play.rows("end") == 1)
+        .await;
+    let position = play.stage.position();
+    assert!(play.stage.rests(position).await, "the daemon ended");
+    play.stage.kill().await;
+
+    let record = host_record_of(play.stage);
+    let kept = std::fs::read(&record).unwrap();
+    std::fs::write(&record, b"not json").unwrap();
+
+    play.stage.again(None).await;
+    says(&mut play, "the second", false).await;
+    play.until("the start never failed", |play| {
+        play.rows("end") == 2
+            && last_failure(play.stage) == Some("not_started".into())
+            && last_turn(play.stage) == FAILED
+            && play.stored() == 0
+    })
+    .await;
+    are_back(&mut play, &["the second"]).await;
+
+    std::fs::write(&record, &kept).unwrap();
 }

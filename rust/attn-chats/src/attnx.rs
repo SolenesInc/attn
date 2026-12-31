@@ -108,8 +108,16 @@ impl Harness {
         let runs = attnx.clone();
         let mappers: chat::Mappers =
             Arc::new(move |chat| Box::new(Mapper::new(chat.clone(), runs.clone())));
+        let transport = Arc::new(chat::HarnessHostTransport::new(deps.hosts.clone()));
         Harness {
-            chats: chat::Harness::new(def, host, deps, mappers, Some(attnx.connections.clone())),
+            chats: chat::Harness::new(
+                def,
+                host,
+                deps,
+                mappers,
+                transport,
+                Some(attnx.connections.clone()),
+            ),
             attnx,
         }
     }

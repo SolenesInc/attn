@@ -31,6 +31,7 @@ use tokio::sync::{Mutex, Notify, oneshot, watch};
 
 use super::beside::{Beside, GOT_MESSAGE};
 use super::connections::Gate;
+use super::transport::AgentTransport;
 use super::{Chat, Connections, Mapper, Reported, attn_author, from_attn, rests};
 
 const STAYS_THERE: CannotGoBack = CannotGoBack(
@@ -56,6 +57,7 @@ pub struct Deps {
     pub hosts: Opening<Hosts>,
     pub log: Opening<chatlog::Log>,
     pub(super) gate: Arc<ShortMutex<Gate>>,
+    pub(super) transports: Arc<ShortMutex<HashMap<ID, Arc<dyn AgentTransport>>>>,
     pub(super) tracker: Option<Arc<dyn ProcessTracker>>,
 }
 
@@ -65,6 +67,7 @@ impl Deps {
             hosts,
             log,
             gate: Arc::default(),
+            transports: Arc::default(),
             tracker: None,
         }
     }
@@ -84,6 +87,7 @@ struct Parts {
     host: Arc<dyn Host>,
     deps: Deps,
     mappers: Mappers,
+    transport: Arc<dyn AgentTransport>,
     connections: Option<Connections>,
     /// Held while a chat's log is first read, so that a chat is loaded once.
     chats: Mutex<HashMap<SessionID, Arc<Chat>>>,
@@ -95,13 +99,18 @@ impl Harness {
         host: Arc<dyn Host>,
         deps: Deps,
         mappers: Mappers,
+        transport: Arc<dyn AgentTransport>,
         connections: Option<Connections>,
     ) -> Harness {
+        deps.transports
+            .lock()
+            .insert(def.id().clone(), transport.clone());
         Harness(Arc::new(Parts {
             def,
             host,
             deps,
             mappers,
+            transport,
             connections,
             chats: Mutex::default(),
         }))
@@ -125,6 +134,20 @@ impl Harness {
 
     pub(super) fn deps(&self) -> &Deps {
         &self.0.deps
+    }
+
+    pub(super) fn transport(&self) -> &Arc<dyn AgentTransport> {
+        &self.0.transport
+    }
+
+    pub(super) fn transport_of(&self, harness: &str) -> Arc<dyn AgentTransport> {
+        self.0
+            .deps
+            .transports
+            .lock()
+            .get(harness)
+            .cloned()
+            .unwrap_or_else(|| self.0.transport.clone())
     }
 
     pub(super) fn chats(&self) -> &Mutex<HashMap<SessionID, Arc<Chat>>> {

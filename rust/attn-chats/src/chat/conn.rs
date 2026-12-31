@@ -6,72 +6,26 @@ use attn_foundation::launchmodel::LaunchModel;
 use attn_harness::chatlog::{
     self, Add, Applied, Author, BackgroundTask, Batch, Change, CompactTrigger, Conflict, Data,
     Desired, Ending, Head, Hold, Input, InputChange, InputState, MAX_BATCH_LINES, Mark, Next,
-    Outcome, Place, SessionRef, SettleModel, Still, TaskStep, Wait,
+    Outcome, Place, SessionRef, SettleModel, Still, TaskStep, Wait, is_storage_failure,
 };
 use attn_harness::harness::{self, CompactionResult, ModelCall, TurnUse};
 use attn_harness::{Error, cause};
-use attn_ptyhost::harnesshost::{self, Host, Watch, journal_path, read_exit};
-use attn_rt::{CancelCtx, clock, files, pausepoint};
+use attn_rt::{CancelCtx, clock, pausepoint};
 use attn_transcript::sessioncost::Observation;
 use futures_util::future::BoxFuture;
 
 use super::beside::Question;
 use super::deadlines::{Due, Waited};
-use super::journal::{JournalEvent, JournalLine, exited_at, has_ended, read_journal};
 use super::spent::spent_beside;
-use super::{Chat, at_millis, millis_of, remove_folder};
+use super::transport::{LiveAgent, TransportEvent, TransportLine, TransportRead, Written};
+use super::{Chat, at_millis, millis_of};
 use crate::points;
 
-/// An agent, and the host that runs it.
-#[derive(Clone)]
+/// Identity and credential generation of the agent that a step runs for.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Agent {
-    pub(crate) credentials: Option<u64>,
-    pub host: Arc<Host>,
     pub id: String,
-    pub pid: i32,
-}
-
-impl Agent {
-    pub(super) fn on(host: Arc<Host>, id: &str) -> Agent {
-        Agent {
-            credentials: None,
-            host,
-            id: id.into(),
-            pid: 0,
-        }
-    }
-
-    pub(super) async fn read_pid(&self) -> i32 {
-        if self.pid > 0 {
-            return self.pid;
-        }
-        let journal = journal_path(&self.dir());
-        let Ok(Some(lines)) = files::run(move |fs| read_journal(fs, &journal, 0, 1)).await else {
-            return 0;
-        };
-        match lines.first() {
-            Some(JournalLine {
-                event: JournalEvent::Started { pid },
-                ..
-            }) => i32::try_from(*pid).unwrap_or_default(),
-            _ => 0,
-        }
-    }
-
-    pub(super) fn dir(&self) -> String {
-        self.host.agent_dir(&self.id)
-    }
-
-    /// The name of the agent's journal in the chat's log.
-    pub fn journal(&self) -> String {
-        [self.host.incarnation(), &self.id].join("/")
-    }
-}
-
-/// The host and the agent whose journal goes by that name.
-pub fn journal_of(mark: &str) -> Option<(&str, &str)> {
-    let (incarnation, agent) = mark.split_once('/')?;
-    (!incarnation.is_empty() && !agent.is_empty()).then_some((incarnation, agent))
+    pub(crate) credentials: Option<u64>,
 }
 
 /// Turns what an agent writes into its chat's entries, and what the chat holds for the agent into lines to it.
@@ -569,62 +523,9 @@ impl Step {
     }
 }
 
-/// What a chat waits on for its agent: a watch of the host, or none when the host is gone.
-pub(super) type AgentWatch = Option<Watch>;
-
-impl Agent {
-    pub(super) async fn watch(&self, ctx: &CancelCtx) -> Result<AgentWatch, Error> {
-        match self.host.watch(ctx, &self.id).await {
-            Ok(watch) => Ok(Some(watch)),
-            Err(harnesshost::Error::Gone) => Ok(None),
-            Err(err) => Err(err.into()),
-        }
-    }
-
-    /// Returns once the agent has ended.
-    pub(super) async fn ended(&self, ctx: &CancelCtx) -> Result<(), Error> {
-        let mut watch = self.watch(ctx).await?;
-        while let Some(watching) = watch {
-            if self.has_ended().await? {
-                break;
-            }
-            tokio::select! {
-                err = ctx.done() => return Err(err.into()),
-                () = watching.woken() => watch = Some(watching),
-                () = watching.lost() => {
-                    drop(watching);
-                    watch = self.watch(ctx).await?;
-                }
-            }
-        }
-        Ok(())
-    }
-
-    pub(super) async fn has_ended(&self) -> Result<bool, Error> {
-        let journal = journal_path(&self.dir());
-        Ok(files::run(move |fs| has_ended(fs, &journal)).await?)
-    }
-
-    async fn read(&self, offset: i64, most: usize) -> Result<Read, Error> {
-        let journal = journal_path(&self.dir());
-        files::run(move |fs| {
-            Ok(match read_journal(fs, &journal, offset, most)? {
-                None => Read::NoJournal,
-                Some(lines)
-                    if lines.is_empty() && offset > 0 && exited_at(fs, &journal, offset) =>
-                {
-                    Read::Exited
-                }
-                Some(lines) => Read::Lines(lines),
-            })
-        })
-        .await
-    }
-}
-
-/// Carries a chat's agent from its journal to the log and from the log to the agent, one step at a time.
+/// Carries a chat's agent from its transport to the log and from the log to the agent, one step at a time.
 pub(super) struct Conn {
-    agent: Agent,
+    agent: Arc<dyn LiveAgent>,
     mapper: Box<dyn Mapper>,
     chat: Arc<Chat>,
     wake: i64,
@@ -639,7 +540,7 @@ pub(super) struct Conn {
 }
 
 impl Conn {
-    pub(super) fn new(chat: Arc<Chat>, agent: Agent) -> Conn {
+    pub(super) fn new(chat: Arc<Chat>, agent: Arc<dyn LiveAgent>) -> Conn {
         Conn {
             mapper: chat.mapper(),
             agent,
@@ -678,11 +579,26 @@ impl Conn {
             return Ok(true);
         }
         let new = self.agent.read(head.journal.offset, 1).await?;
-        Ok(!matches!(new, Read::Lines(lines) if lines.is_empty()))
+        Ok(!matches!(new, TransportRead::Lines { lines, .. } if lines.is_empty()))
     }
 
     /// Takes one step from that place in the journal, and commits nothing when there is none to take.
     pub(super) async fn step(&mut self, ctx: &CancelCtx, task: TaskStep) -> Result<(), Error> {
+        let Err(err) = self.try_step(ctx, task).await else {
+            return Ok(());
+        };
+        if ctx.err().is_some() || is_storage_failure(&err) {
+            return Err(err);
+        }
+        self.chat
+            .h
+            .transport()
+            .fence(ctx, &self.chat, &self.agent.journal())
+            .await?;
+        Err(err)
+    }
+
+    async fn try_step(&mut self, ctx: &CancelCtx, task: TaskStep) -> Result<(), Error> {
         if let Some(err) = self.unwatched.take() {
             return Err(err);
         }
@@ -692,19 +608,17 @@ impl Conn {
         }
         self.look(&head);
         let offset = task.from.offset;
-        let mut lines = match self.agent.read(offset, MAX_BATCH_LINES).await? {
-            Read::Lines(lines) => lines,
-            Read::Exited => return self.close_journal(task).await,
-            Read::NoJournal if offset > 0 => return self.close_journal(task).await,
-            Read::NoJournal if self.host_gone => Vec::new(),
-            Read::NoJournal => {
-                let journal = journal_path(&self.agent.dir());
-                return Err(format!("open {journal}: no such file or directory").into());
-            }
+        let (mut lines, ack_seq) = match self.agent.read(offset, MAX_BATCH_LINES).await? {
+            TransportRead::Lines { lines, ack_seq } => (lines, ack_seq),
+            TransportRead::Exited => return self.close_journal(task).await,
+            TransportRead::NoJournal(_) if offset > 0 => return self.close_journal(task).await,
+            TransportRead::NoJournal(_) if self.host_gone => (Vec::new(), None),
+            TransportRead::NoJournal(err) => return Err(err.into()),
         };
         let host_gone = lines.is_empty() && self.host_gone;
         if host_gone {
-            lines.push(JournalLine::host_gone(offset));
+            let stderr = self.agent.exit_stderr().await;
+            lines.push(TransportLine::host_gone(offset, stderr));
         }
         if lines.is_empty() && !self.is_due(&head) {
             return Ok(());
@@ -712,11 +626,16 @@ impl Conn {
         if lines.is_empty()
             && let Some(why) = self.chat.overdue(&head, self.waited.as_ref())
         {
+            self.chat
+                .h
+                .transport()
+                .fence(ctx, &self.chat, &self.agent.journal())
+                .await?;
             task.give_up_silent(why, self.chat.now()).await?;
             return Ok(());
         }
         (self.seen, self.questions) = (head.position, self.chat.beside.changes());
-        self.read_on(ctx, task, lines, host_gone).await?;
+        self.read_on(ctx, task, lines, ack_seq, host_gone).await?;
         self.send(ctx).await
     }
 
@@ -728,31 +647,31 @@ impl Conn {
             ..Batch::default()
         };
         task.commit(batch, Next::GoOn(offset)).await?;
-        remove_folder(&self.agent.dir()).await
+        self.agent.cleanup().await
     }
 
     async fn read_on(
         &mut self,
         ctx: &CancelCtx,
         task: TaskStep,
-        lines: Vec<JournalLine>,
+        lines: Vec<TransportLine>,
+        ack_seq: Option<u64>,
         host_gone: bool,
     ) -> Result<(), Error> {
         let journaled = lines.last().map(|line| line.end);
         let (mut passed, mut ended, mut received) = (0, false, Vec::new());
-        for JournalLine { at, event, end } in lines {
+        for TransportLine { at, event, end } in lines {
             let what = match event {
-                JournalEvent::Started { .. } => continue,
-                JournalEvent::ToAgent { seq, .. } => {
+                TransportEvent::Marker => continue,
+                TransportEvent::Passed { seq } => {
                     passed = passed.max(seq);
                     continue;
                 }
-                JournalEvent::FromAgent { text, unterminated } => Got::Line { text, unterminated },
-                JournalEvent::Exited { code } => {
+                TransportEvent::FromAgent { text, unterminated } => {
+                    Got::Line { text, unterminated }
+                }
+                TransportEvent::Exited { code, stderr } => {
                     ended = true;
-                    let dir = self.agent.dir();
-                    let exit = files::run(move |fs| read_exit(fs, &dir)).await;
-                    let stderr = exit.map(|exit| exit.stderr).unwrap_or_default();
                     let head = self.chat.log.head().await?;
                     Got::Exited(Exit {
                         code,
@@ -770,7 +689,13 @@ impl Conn {
         step.got = received;
         self.mapper.step(&mut step).await?;
         let drops_idle_compact = moves_idle_compact(&step);
-        match self.commit(ctx, task, step, journaled, passed, ended).await {
+        let read = ReadMeta {
+            journaled,
+            ack_seq,
+            passed,
+            ended,
+        };
+        match self.commit(ctx, task, step, read).await {
             Err(err) if drops_idle_compact && cause::<Conflict>(&*err).is_some() => {
                 self.mapper = self.chat.mapper();
                 Ok(())
@@ -787,7 +712,10 @@ impl Conn {
             desired: held.head.desired.clone(),
             applied: held.head.applied.clone(),
             head: held.head,
-            agent: self.agent.clone(),
+            agent: Agent {
+                id: self.agent.id().into(),
+                credentials: self.agent.credentials(),
+            },
             stored: held.stored,
             waiting: held.waiting,
             held: held.held,
@@ -816,10 +744,14 @@ impl Conn {
         ctx: &CancelCtx,
         task: TaskStep,
         mut step: Step,
-        journaled: Option<i64>,
-        passed: i64,
-        ended: bool,
+        meta: ReadMeta,
     ) -> Result<(), Error> {
+        let ReadMeta {
+            journaled,
+            ack_seq,
+            passed,
+            ended,
+        } = meta;
         let (awaits_answer, read) = (step.awaits_answer(), step.head.position);
         let mut batch = std::mem::take(&mut step.batch);
         batch.journal = journaled.map(|offset| Mark {
@@ -877,6 +809,9 @@ impl Conn {
                 return Err(super::doing(format!("chat: commit journal to {to}"), err));
             }
         };
+        if let Some(seq) = ack_seq {
+            self.agent.ack(seq);
+        }
         let head = result.head;
         let dropped_compactions = result.dropped_compactions;
         let returned_words = result.returned_words;
@@ -884,7 +819,7 @@ impl Conn {
         pausepoint::at(committed).await;
         crashpoint::at(committed).await;
         if ended {
-            remove_folder(&self.agent.dir()).await?;
+            self.agent.cleanup().await?;
         }
         let chat = &self.chat;
         let events = chat.host().events();
@@ -892,7 +827,7 @@ impl Conn {
             events.model_called(&chat.id, at_millis(at), call).await;
         }
         if let Some(question) = &step.asked {
-            chat.beside.sent(question, &self.agent.id);
+            chat.beside.sent(question, self.agent.id());
         }
         for (question, answer) in step.answered_beside {
             chat.beside.answer(&question, answer);
@@ -958,11 +893,9 @@ impl Conn {
             if line.seq <= self.sent {
                 continue;
             }
-            let host = &self.agent.host;
-            match host.write(ctx, &self.agent.id, line.seq, &line.text).await {
-                Ok(_) => {}
-                Err(err) if cannot_be_told(&err) => return Ok(()),
-                Err(err) => return Err(err.into()),
+            match self.agent.write(ctx, line.seq, &line.text).await? {
+                Written::Sent => {}
+                Written::Closed => return Ok(()),
             }
             pausepoint::at(points::CHAT_LINE_WRITTEN).await;
             self.sent = line.seq;
@@ -971,16 +904,11 @@ impl Conn {
     }
 }
 
-/// What a journal has after a place in it.
-enum Read {
-    Lines(Vec<JournalLine>),
-    Exited,
-    NoJournal,
-}
-
-/// Whether the agent has ended, is ending, or went with its host.
-pub(super) fn cannot_be_told(err: &harnesshost::Error) -> bool {
-    *err == harnesshost::Error::Gone || err.is_agent_not_found() || err.is_agent_stopping()
+struct ReadMeta {
+    journaled: Option<i64>,
+    ack_seq: Option<u64>,
+    passed: i64,
+    ended: bool,
 }
 
 fn answers_run(change: &Change) -> bool {

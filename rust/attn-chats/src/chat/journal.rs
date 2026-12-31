@@ -28,17 +28,6 @@ pub struct JournalLine {
     pub end: i64,
 }
 
-impl JournalLine {
-    /// The end of an agent whose host is gone, which wrote none.
-    pub(super) fn host_gone(offset: i64) -> JournalLine {
-        JournalLine {
-            at: 0,
-            event: JournalEvent::Exited { code: 0 },
-            end: offset,
-        }
-    }
-}
-
 pub fn parse_journal_line(raw: &[u8]) -> Result<JournalLine, String> {
     parse(raw).ok_or_else(|| {
         let start: String = tolerant_text(raw).chars().take(120).collect();

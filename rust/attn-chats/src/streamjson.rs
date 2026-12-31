@@ -46,8 +46,9 @@ impl Harness {
         });
         let cli = Cli::new(host.clone());
         let mappers: chat::Mappers = Arc::new(|chat| Box::new(Mapper::new(chat.clone())));
+        let transport = Arc::new(chat::HarnessHostTransport::new(deps.hosts.clone()));
         Harness {
-            chats: chat::Harness::new(def, host, deps, mappers, None),
+            chats: chat::Harness::new(def, host, deps, mappers, transport, None),
             cli,
         }
     }

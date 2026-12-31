@@ -10,12 +10,12 @@ use attn_harness::chatlog::{
     RequestCommand, RequestOutcome, TaskStep, is_storage_failure, unswitched,
 };
 use attn_harness::harness::{CHAT_SWITCH_TIMER, Choice, PickTurn};
-use attn_ptyhost::harnesshost;
 use attn_rt::{CancelCtx, pausepoint};
 
 use super::model::{pick_id, pick_notice, running_model};
 use super::permission::mode_after_switch;
-use super::{Agent, Chat, Harness, State, exists, journal_of, remove_folder};
+use super::transport::StopKind;
+use super::{Chat, Harness, State};
 use crate::points;
 
 /// Receipt (2026-12-28): 60 switches took 2.6 to 9.1 ms on oma, 5 of them with the home on another daemon. One that also starts an agent
@@ -308,7 +308,7 @@ impl Chat {
     }
 
     /// Takes the chat for this harness when no other holds it, and says whether this one does. The caller has the state.
-    pub(super) async fn hold(&self, head: &Head) -> Result<bool, Error> {
+    pub(super) async fn hold(self: &Arc<Self>, head: &Head) -> Result<bool, Error> {
         let id = self.h.id();
         if head.harness == *id {
             return Ok(true);
@@ -324,7 +324,7 @@ impl Chat {
             crashpoint::at(points::CHAT_SWITCH_HELD).await;
             pausepoint::at(points::CHAT_SWITCH_HELD).await;
         }
-        self.end_journal(&left.host).await;
+        self.end_journal(&head.harness, &left.host).await;
         Ok(true)
     }
 
@@ -340,7 +340,7 @@ impl Chat {
             return Ok(());
         };
         crashpoint::at(points::CHAT_SWITCH_PARKED).await;
-        self.remove_journal(&left.host).await;
+        self.remove_journal(self.h.id(), &left.host).await;
         self.h.forget(self).await;
         self.switch_soon(to, turn);
         Ok(())
@@ -419,36 +419,14 @@ impl Chat {
         Ok(())
     }
 
-    async fn end_journal(&self, mark: &str) {
-        let Some((incarnation, agent)) = journal_of(mark) else {
-            return;
-        };
-        let Ok(hosts) = (self.h.deps().hosts)().await else {
-            return;
-        };
-        let Ok(host) = hosts.find(incarnation).await else {
-            return;
-        };
-        let dir = host.agent_dir(agent);
-        if exists(&dir).await.is_ok_and(|there| !there) {
+    async fn end_journal(self: &Arc<Self>, harness: &str, mark: &str) {
+        if mark.is_empty() {
             return;
         }
-        let life = self.host().life();
-        let ended = match host.discard(life.ctx(), agent).await {
-            Err(err) if err.is_agent_stopping() => {
-                let (left, ctx) = (Agent::on(host, agent), life.ctx().clone());
-                life.go("chatLeft", async move {
-                    if left.ended(&ctx).await.is_ok() {
-                        let _ = remove_folder(&left.dir()).await;
-                    }
-                });
-                return;
-            }
-            Err(harnesshost::Error::Gone) => remove_folder(&dir).await,
-            Err(err) if err.is_agent_not_found() => remove_folder(&dir).await,
-            answer => answer.map_err(Error::from),
-        };
-        if let Err(err) = ended {
+        let life = self.host().life().ctx();
+        let transport = self.h.transport_of(harness);
+        if let Err(err) = transport.stop(life, self, mark, StopKind::Discard).await {
+            let agent = transport.agent_id(mark);
             self.logf(&format!(
                 "discard agent {agent} another harness left: {err}"
             ));

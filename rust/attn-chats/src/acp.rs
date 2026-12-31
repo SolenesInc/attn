@@ -55,8 +55,9 @@ impl Harness {
         let runs = program.clone();
         let mappers: chat::Mappers =
             Arc::new(move |chat| Box::new(Handler::new(chat.clone(), runs.clone())));
+        let transport = Arc::new(chat::HarnessHostTransport::new(deps.hosts.clone()));
         Harness {
-            chats: chat::Harness::new(def, host, deps, mappers, None),
+            chats: chat::Harness::new(def, host, deps, mappers, transport, None),
             terminal,
             program,
             probed: Mutex::default(),

@@ -114,7 +114,7 @@ impl Chat {
                 Ok(_) => {
                     pausepoint::at(points::CHAT_WENT_BACK).await;
                     crashpoint::at(points::CHAT_WENT_BACK).await;
-                    self.remove_journal(&head.journal.host).await;
+                    self.remove_journal(&head.harness, &head.journal.host).await;
                     return Ok(());
                 }
                 Err(err) => err,
