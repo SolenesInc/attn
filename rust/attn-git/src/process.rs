@@ -116,7 +116,7 @@ async fn run_into(
     }
     let started = tokio::select! {
         started = attn_rt::process::spawn(NO_LIMIT, command) => started,
-        ended = ctx.done() => return Err(Error::ended(ended)),
+        _ = ctx.done() => return Err(killed_as_it_started()),
     };
     let mut child = match started {
         Ok(child) => child,
@@ -247,6 +247,10 @@ fn exit_error(status: ExitStatus, stderr: Vec<u8>) -> Error {
         stderr,
     };
     Error::caused(text, Cause::Exit(exit))
+}
+
+fn killed_as_it_started() -> Error {
+    exit_error(ExitStatus::from_raw(libc::SIGKILL), Vec::new())
 }
 
 /// What Go calls each signal, from 1 on.
