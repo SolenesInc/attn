@@ -8,15 +8,18 @@ use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
+use attn_harness::Error;
 use attn_harness::chatlog::{
-    Add, Assistant, Batch, Change, Chat, Data, End, Failure, FailureKind, InputState, Log, Outcome,
-    RequestStatus, User, is_storage_failure, rows_in_session,
+    Add, AgentWork, Assistant, Batch, Change, Chat, Data, End, Failure, FailureKind, InputState,
+    Log, Next, Outcome, RequestStatus, TaskStep, User, is_storage_failure, rows_in_session,
 };
 use attn_rt::bus::Logf;
 use attn_rt::files::here;
 use attnx_kernel::SQLITE_SCHEMA_VERSION;
+use futures_util::future::BoxFuture;
 use rusqlite::{Connection, OpenFlags};
 use tempfile::TempDir;
+use tokio::sync::Notify;
 
 fn opened(folder: &Path) -> Log {
     saying(folder, Arc::new(|_| {}))
@@ -189,6 +192,96 @@ fn a_commit_waits_for_another_that_has_the_session_locked_for_a_moment() {
             session.execute_batch("BEGIN IMMEDIATE; COMMIT").unwrap();
         }
     });
+}
+
+struct StartWork<F>(F);
+
+impl<F, W> AgentWork for StartWork<F>
+where
+    F: Fn(TaskStep) -> W + Send + Sync,
+    W: Future<Output = Result<(), Error>> + Send + 'static,
+{
+    fn drain(self: Arc<Self>, _: TaskStep) -> BoxFuture<'static, Result<(), Error>> {
+        Box::pin(async { panic!("nothing drains") })
+    }
+
+    fn start(self: Arc<Self>, _: String, step: TaskStep) -> BoxFuture<'static, Result<(), Error>> {
+        Box::pin((self.0)(step))
+    }
+
+    fn stop(self: Arc<Self>, _: String) -> BoxFuture<'static, Result<(), Error>> {
+        Box::pin(async { panic!("nothing stops") })
+    }
+
+    fn switch(self: Arc<Self>, _: String, _: TaskStep) -> BoxFuture<'static, Result<(), Error>> {
+        Box::pin(async { panic!("nothing switches") })
+    }
+
+    fn go_back(self: Arc<Self>, _: String, _: TaskStep) -> BoxFuture<'static, Result<(), Error>> {
+        Box::pin(async { panic!("nothing goes back") })
+    }
+}
+
+#[test]
+fn recovering_a_chat_waits_for_another_that_has_its_file_locked_for_a_moment() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let (source, source_log) = new_log();
+    let began = Arc::new(Notify::new());
+    let dies = Arc::new(StartWork({
+        let began = began.clone();
+        move |_| {
+            let began = began.clone();
+            async move {
+                began.notify_one();
+                std::future::pending().await
+            }
+        }
+    }));
+    runtime.block_on(async {
+        let chat = source_log.chat("seed");
+        chat.commit(runs("0")).await.unwrap();
+        let starting = chat.clone();
+        tokio::spawn(async move { starting.start("agent-1", dies).await });
+        began.notified().await;
+    });
+    let left = killed(source.path());
+    runtime.block_on(source_log.close());
+    drop(source);
+
+    let folder = tempfile::tempdir().unwrap();
+    let sessions_dir = folder.path().join("chat-sessions");
+    fs::create_dir(&sessions_dir).unwrap();
+    let count = 20;
+    for index in 0..count {
+        for suffix in ["", "-wal"] {
+            let from = left.path().join(format!("chat-sessions/seed.db{suffix}"));
+            if from.exists() {
+                fs::copy(&from, sessions_dir.join(format!("r{index}.db{suffix}"))).unwrap();
+            }
+        }
+    }
+    let log = opened(folder.path());
+    let finishes = Arc::new(StartWork(|step: TaskStep| async move {
+        step.commit(runs("recovered"), Next::Done).await?;
+        Ok(())
+    }));
+
+    for index in 0..count {
+        let name = format!("r{index}");
+        let session = Connection::open(sessions_dir.join(format!("{name}.db"))).unwrap();
+        std::thread::scope(|scope| {
+            let recovers = scope.spawn(|| {
+                runtime
+                    .block_on(log.chat(&name).finish(finishes.clone()))
+                    .unwrap();
+            });
+            while !recovers.is_finished() {
+                session.execute_batch("BEGIN IMMEDIATE; COMMIT").unwrap();
+            }
+        });
+        assert_eq!(runtime.block_on(entries(&log.chat(&name))).len(), 6);
+    }
+    runtime.block_on(log.close());
 }
 
 #[tokio::test]
