@@ -34,6 +34,12 @@ func writeFileAt(t *testing.T, path, content string) {
 	}
 }
 
+// unsynced gives a file a name that Notebook sync leaves out, so that the home and an outpost each keep their own.
+func unsynced(name string) string {
+	ext := filepath.Ext(name)
+	return "." + strings.TrimSuffix(name, ext) + ".tmp" + ext
+}
+
 func writeNotebookFile(t *testing.T, stack *testworld.Stack, name, content string) {
 	t.Helper()
 	writeFileAt(t, notebookPath(stack, name), content)

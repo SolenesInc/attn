@@ -168,14 +168,19 @@ func TestANotebooksFilesOpenOnlyInTheProfilesThatUseItAtTheHomeAndOnAnOutpost(t 
 	}
 	for owner, notebook := range map[string]string{"Default": pair.Home.Notebook, "Side": sideNotebook} {
 		seed := plant(t, pair.Home, owner+" report", "--profile", owner)
-		copied := filepath.Join(reportedCopy(t, pair.Outpost, seed.ID, "--profile", owner), "report.pdf")
+		copied := reportedCopy(t, pair.Outpost, seed.ID, "--profile", owner)
 		kept, linked := filepath.Join(notebook, "report.pdf"), filepath.Join(t.TempDir(), "report.pdf")
 		writeFileAt(t, kept, owner+" at the home")
-		writeFileAt(t, copied, owner+" on the outpost")
+		writeFileAt(t, filepath.Join(notebook, unsynced("report.pdf")), owner+" at the home")
+		writeFileAt(t, filepath.Join(copied, unsynced("report.pdf")), owner+" on the outpost")
 		if err := os.Symlink(kept, linked); err != nil {
 			t.Fatal(err)
 		}
-		fromUserHome, err := filepath.Rel(pair.Outpost.UserHome, copied)
+		mapped := testworld.OpenFile(apps[owner], testworld.PathOn(pair.Host, filepath.Join(copied, "report.pdf")))
+		if !mapped.Success || mapped.File.Place.Host != nil || mapped.File.Place.Path != kept {
+			t.Errorf("%s's copy opened as %+v (%s), want the home's own %s", owner, mapped.File, protocol.Deref(mapped.Error), kept)
+		}
+		fromUserHome, err := filepath.Rel(pair.Outpost.UserHome, filepath.Join(copied, unsynced("report.pdf")))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -185,7 +190,7 @@ func TestANotebooksFilesOpenOnlyInTheProfilesThatUseItAtTheHomeAndOnAnOutpost(t 
 		}{
 			{testworld.PathOn("", kept), owner + " at the home"},
 			{testworld.PathOn("", linked), owner + " at the home"},
-			{testworld.PathOn(pair.Host, copied), owner + " at the home"},
+			{testworld.PathOn(pair.Host, filepath.Join(copied, "report.pdf")), owner + " at the home"},
 			{testworld.PathOn(pair.Host, "~/"+fromUserHome), owner + " on the outpost"},
 		} {
 			for asking := range apps {
@@ -226,11 +231,11 @@ func TestALinkInTheProfilesOwnNotebookOpensWhereItLeadsButNotIntoAnotherNotebook
 	} {
 		for name, leads := range map[string]struct{ to, refused string }{
 			"repository.pdf": {filepath.Join(t.TempDir(), "design.pdf"), ""},
-			"others.pdf":     {filepath.Join(on.others, "design.pdf"), "another profile's Notebook"},
+			"others.pdf":     {filepath.Join(on.others, unsynced("design.pdf")), "another profile's Notebook"},
 			"data.pdf":       {filepath.Join(on.stack.Dir, "design.pdf"), "attn's own data folder"},
 		} {
 			writeFileAt(t, leads.to, name)
-			link := filepath.Join(on.own, name)
+			link := filepath.Join(on.own, unsynced(name))
 			if err := os.Symlink(leads.to, link); err != nil {
 				t.Fatal(err)
 			}

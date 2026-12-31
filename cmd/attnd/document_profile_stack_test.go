@@ -45,12 +45,12 @@ func TestAMarkdownDocumentIsReadAndSavedOnlyForTheProfileItIsOpenTo(t *testing.T
 		t.Fatalf("create Third: %+v", third)
 	}
 	seed := plant(t, pair.Home, "Side notes", "--profile", "Side")
-	copied := filepath.Join(reportedCopy(t, pair.Outpost, seed.ID, "--profile", "Side"), "note.md")
+	copied := filepath.Join(reportedCopy(t, pair.Outpost, seed.ID, "--profile", "Side"), unsynced("note.md"))
 	mine := plant(t, pair.Home, "Default notes", "--profile", "Default")
-	own := filepath.Join(reportedCopy(t, pair.Outpost, mine.ID, "--profile", "Default"), "note.md")
+	own := filepath.Join(reportedCopy(t, pair.Outpost, mine.ID, "--profile", "Default"), unsynced("note.md"))
 
 	for _, machine := range []struct{ name, host, data, others, own string }{
-		{"the home", "", pair.Home.Dir, filepath.Join(pair.Home.Notebook+"-side", "note.md"), filepath.Join(pair.Home.Notebook, "note.md")},
+		{"the home", "", pair.Home.Dir, filepath.Join(pair.Home.Notebook+"-side", unsynced("note.md")), filepath.Join(pair.Home.Notebook, unsynced("note.md"))},
 		{"the outpost", pair.Host, pair.Outpost.Dir, copied, own},
 	} {
 		kept, plain := filepath.Join(machine.data, "kept.md"), filepath.Join(t.TempDir(), "plain.md")
