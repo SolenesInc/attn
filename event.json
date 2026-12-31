@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: rust-build-store_test.sh inherits CARGO_TERM_COLOR",
+  "at": "2026-12-31T10:20:42.658Z",
+  "fixesBug": "209c7f65b6ea3c11902fc52e474be51ae6ac19bd"
+}
