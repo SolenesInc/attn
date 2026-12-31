@@ -1,5 +1,6 @@
 //! The marks that the user puts on a plan on a phone, and the agent's answers to them.
 
+use super::mcp::{mcp_endpoint, mcp_script_call};
 use attn_protocol::SeedPlantResult;
 use attn_testworld::{CLAUDE, Client, Phone, World};
 use serde_json::{Value, json};
@@ -72,8 +73,9 @@ fn marks_reach_the_tender_once_and_its_answers_reach_the_phone() {
     let answer = json!({"mark": "m1", "text": "It says why now."});
     let _: Value = cli.run_as(&worker, "review reply", answer);
     phone.await_event("plan_review_changed", |told| told["plan"] == plan);
-    let ask = json!({"mark": "m2", "text": "Is it Ada?", "needs_user": true});
-    let _: Value = cli.run_as(&worker, "review reply", ask);
+    let (address, key) = mcp_endpoint(&run);
+    let script = r#"review_reply({mark: "m2", text: "Is it Ada?", needs_user: true})"#;
+    mcp_script_call(&address, &key, "attn_record", script);
     let after = read(&phone, &plan, "r4");
     let review = &after["review"];
     assert_eq!(review["text"], PLAN);
