@@ -132,7 +132,7 @@ Both write their own process log, and spawn `claude-exit-observer` to record SIG
 
 ## The manifest
 
-`corpus/manifest.json` lists every row of the pinned SDK's contract, sorted by id: `{id, kind, hash, doc}`. `scripts/sdk-parity manifest <sdk-version>` builds it from `dts.mjs`, `package.json`, `manifest.json`, the CHANGELOG clone, and the committed recordings — never from `sdk.mjs`, `core.mjs` or the `claude` binary. `TestManifestHoldsWhatTheRecordingsExercise` verifies that capture rows and exercised rows match the recordings.
+`corpus/manifest.json` lists every row of the pinned SDK's contract, sorted by id: `{id, kind, hash, doc}`. `scripts/sdk-parity manifest <sdk-version>` builds it from `dts.mjs`, `package.json`, `manifest.json`, the CHANGELOG clone, and the committed recordings. `TestManifestHoldsWhatTheRecordingsExercise` verifies that capture rows and exercised rows match the recordings.
 
 ## Classification
 

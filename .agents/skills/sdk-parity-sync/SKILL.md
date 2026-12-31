@@ -16,8 +16,7 @@ commands and invariants. Known differences that attn does not reach live on
 seed `s-mgx9k5`.
 
 Never sign a scripted Claude Code run in to a subscription account, test
-accounts included. Run Claude Code only against attn's fake API. Never open
-`sdk.mjs`, `core.mjs`, or the `claude` binary.
+accounts included. Run Claude Code only against attn's fake API.
 
 ## 1. Read the findings and ask Victor
 
