@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: transcript poll hangs the test clock",
+  "at": "2026-12-31T07:22:27.716Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52916538708",
+  "repairs": "8d8263ab60"
+}
