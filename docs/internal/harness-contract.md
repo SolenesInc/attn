@@ -43,6 +43,7 @@ it.
   - `Custody.Uncertain`, `LaunchRequest.Note` (plugin RPC)
   - `TerminalEvent.{Handed,Working,Restarting}` (shared Codex)
   - `Failure.{no_model,not_sent}` (attnx, the one harness whose connections gate fills them)
+  - `ChatState.weeklyLimit` (Claude Code, the one harness that says at any time how much of a plan's week is used)
 - **Not leaks:** `AdapterFacts` fields (every adapter states all of them), CLI
   hook adapters in `cli/attn/src/hooks/{claude,codex}.rs`, and `pty-host` title
   parsers selected via spawn `TitleKind`.
