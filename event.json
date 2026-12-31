@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "revert: Codex /resume tests red after commit_runtime unification",
+  "at": "2026-12-31T09:29:05.398Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52934079348",
+  "repairs": "cd5250118597f5b3cde3f3901ee4c873ff798496"
+}
