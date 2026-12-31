@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "5270a47d4c2b7e524f63774e6b1905f929460810",
+  "head": "b915db998dd663e816feb4619840d80a41775cf5",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 126.268,
+    "ranOn": "b915db998dd663e816feb4619840d80a41775cf5"
+  },
+  "noMediaReason": "Pick up finished Linux debug attnd builds from kiln in CI",
+  "recordings": []
+}
