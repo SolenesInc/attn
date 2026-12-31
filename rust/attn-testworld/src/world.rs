@@ -609,6 +609,10 @@ impl World {
         self.agents.launched(terminal)
     }
 
+    pub fn codex_server(&self) -> Run {
+        self.agents.codex_server()
+    }
+
     pub fn set_codex_folder_trust(&self, dir: &Path, level: &str) {
         let codex_home = self.data().join("toolhome/.codex");
         fs::create_dir_all(&codex_home).unwrap();

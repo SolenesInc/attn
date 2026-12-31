@@ -3,6 +3,7 @@ use std::sync::Arc;
 use attn_harness::harness::Lifetime;
 use attn_session_monitor::{Monitor, SavedConversation, Start, View};
 
+use crate::SHELL;
 use crate::prelude::*;
 use attnd_base::monitor::decode_pending;
 use attnd_macros::methods;
@@ -26,7 +27,33 @@ impl Daemon {
             }
         }
         for (_, monitor) in self.monitors.index.each() {
-            monitor.rebuild_candidates().await;
+            for (candidate, terminal, recomputes) in monitor.rebuild_candidates().await {
+                let mut seeded = false;
+                if candidate.session().is_empty() {
+                    if !terminal.is_empty()
+                        && let Ok(info) =
+                            self.backend.session_info(self.life.ctx(), &terminal).await
+                    {
+                        let view = candidate.snapshot();
+                        let core = &view.record.core;
+                        seeded = self
+                            .seed_candidate_recovered_evidence(
+                                &candidate,
+                                &core.state,
+                                core.state_since,
+                                &info,
+                            )
+                            .await;
+                    }
+                    let facts = candidate.session_facts().await;
+                    if facts.harness != SHELL && !facts.conversation.is_empty() {
+                        candidate.ensure_transcript_watcher(&facts.path);
+                    }
+                }
+                if !seeded && recomputes {
+                    candidate.recompute().await;
+                }
+            }
             if monitor.pending_conversation().is_some() {
                 monitor.refresh().await;
             }

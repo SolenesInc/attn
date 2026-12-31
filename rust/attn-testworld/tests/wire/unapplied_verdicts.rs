@@ -718,6 +718,306 @@ fn a_codex_resume_into_a_closed_session_settles_session_start_arriving_before_bi
     app.await_session(&first, |s| s.state == STATE_WORKING);
 }
 
+#[test]
+fn an_unbound_claude_settled_reply_is_judged_after_restart_while_still_unbound() {
+    assert_unbound_reply_judged_after_restart(CLAUDE, "/clear", false);
+}
+
+#[test]
+fn an_unbound_claude_mid_reply_crash_settles_and_judges_after_restart_while_still_unbound() {
+    assert_unbound_reply_judged_after_restart(CLAUDE, "/clear", true);
+}
+
+#[test]
+fn an_unbound_codex_settled_reply_is_judged_after_restart_while_still_unbound() {
+    assert_unbound_reply_judged_after_restart(CODEX, "/new", false);
+}
+
+#[test]
+fn an_unbound_codex_mid_reply_crash_settles_and_judges_after_restart_while_still_unbound() {
+    assert_unbound_reply_judged_after_restart(CODEX, "/new", true);
+}
+
+fn assert_unbound_reply_judged_after_restart(
+    harness: &str,
+    move_command: &str,
+    mid_reply_crash: bool,
+) {
+    let mut w = World::new(&[harness]);
+    let app = w.app();
+    let shop = w.path("shop");
+    if harness == CODEX {
+        w.set_codex_folder_trust(&shop, "trusted");
+    }
+    let first = w.spawn(&app, harness, &shop, |_| {});
+    let terminal = app.terminal(&first);
+    let run = w.launched_in(&terminal);
+    let codex_server = (harness == CODEX).then(|| w.codex_server());
+
+    app.type_line(&first, "add a discount field");
+    run.prompted();
+    run.reply("The field is in. <!-- attn:state=waiting_input -->");
+    app.await_session(&first, |s| s.turn_owed == Some(true));
+
+    let decision = w.pause_at(CONVERSATION_DECISION);
+    app.type_line(&first, move_command);
+    run.prompted();
+    let _undecided = decision.held();
+
+    app.type_line(&first, "fix the cart total");
+    let (_, new_conversation) = run.prompted_conversation();
+
+    if mid_reply_crash {
+        w.kill();
+        if let Some(server) = codex_server {
+            server.reply_thread_unheard(
+                &new_conversation,
+                "With or without tax? <!-- attn:state=waiting_input -->",
+            );
+        } else {
+            run.reply("With or without tax? <!-- attn:state=waiting_input -->");
+        }
+    } else {
+        let reached = w.pause_at(CLASSIFIER_VERDICT_REACHED);
+        run.reply("With or without tax? <!-- attn:state=waiting_input -->");
+        let _verdict = reached.held();
+        w.kill();
+        reached.disarm();
+    }
+
+    w.elapse(Duration::from_secs(60));
+    let applied = w.pause_at(CLASSIFIER_VERDICT_APPLIED);
+    w.start();
+    let after = w.app();
+    let still_undecided = decision.held();
+
+    let armings = w.clock_armings();
+    w.elapse(Duration::from_millis(600));
+    w.await_timer_since("transcript-poll", armings);
+    w.elapse(Duration::from_secs(2));
+
+    applied.held().release();
+    still_undecided.release();
+
+    let next = await_successor(&after, &first);
+    let waits = after.await_session(&next.id, |s| {
+        s.state == STATE_WAITING_INPUT && s.turn_owed == Some(true)
+    });
+    assert_eq!(waits.state, STATE_WAITING_INPUT, "{waits:?}");
+    assert_eq!(waits.turn_owed, Some(true), "{waits:?}");
+}
+
+fn turn_opened_events(db: &std::path::Path, session: &str) -> Vec<serde_json::Value> {
+    let conn = Connection::open(db).unwrap();
+    let mut stmt = conn
+        .prepare(
+            "SELECT payload FROM bus_events WHERE name = 'session.state.changed' AND subject = ?1",
+        )
+        .unwrap();
+    let rows = stmt
+        .query_map([session], |row| row.get::<_, String>(0))
+        .unwrap();
+    let mut found = Vec::new();
+    for payload in rows {
+        let value: serde_json::Value = serde_json::from_str(&payload.unwrap()).unwrap();
+        let core = &value["core"];
+        if core["state"] == STATE_WAITING_INPUT && !core["turn"]["opened_at"].is_null() {
+            found.push(value);
+        }
+    }
+    found
+}
+
+#[test]
+fn an_unbound_pending_approval_survives_restart() {
+    let mut w = World::with_fake_terminals();
+    let (app, cli) = (w.app(), w.client());
+    let cwd = w.path("shop");
+    let first = w.spawn(&app, CLAUDE, &cwd, |_| {});
+    let terminal = w.fake_terminal(&first);
+    let transcript1 = w.claude_transcript(&cwd, &terminal);
+    cli.observe_agent_conversation(&terminal, &transcript1);
+
+    let decision = w.pause_at(CONVERSATION_DECISION);
+    let transcript2 = w.claude_transcript(&cwd, "approval-conv");
+    cli.observe_agent_conversation(&terminal, &transcript2);
+    let _undecided = decision.held();
+
+    cli.update_state(&terminal, STATE_WORKING);
+    cli.update_state(&terminal, STATE_PENDING_APPROVAL);
+
+    w.kill();
+    w.elapse(Duration::from_secs(5));
+    w.start();
+    let after = w.app();
+    let still_undecided = decision.held();
+    still_undecided.release();
+
+    let next = await_successor(&after, &first);
+    let shown = after.await_session(&next.id, |s| s.state == STATE_PENDING_APPROVAL);
+    assert_eq!(shown.state, STATE_PENDING_APPROVAL, "{shown:?}");
+}
+
+#[test]
+fn an_unbound_waiting_question_survives_restart_with_one_turn() {
+    let mut w = World::with_fake_terminals();
+    let (app, cli) = (w.app(), w.client());
+    let cwd = w.path("shop");
+    let first = w.spawn(&app, CLAUDE, &cwd, |_| {});
+    let terminal = w.fake_terminal(&first);
+    let transcript1 = w.claude_transcript(&cwd, &terminal);
+    cli.observe_agent_conversation(&terminal, &transcript1);
+
+    let decision = w.pause_at(CONVERSATION_DECISION);
+    let transcript2 = w.claude_transcript(&cwd, "question-conv");
+    cli.observe_agent_conversation(&terminal, &transcript2);
+    let _undecided = decision.held();
+
+    cli.update_state(&terminal, STATE_WORKING);
+    cli.update_state(&terminal, STATE_WAITING_INPUT);
+
+    w.kill();
+    w.elapse(Duration::from_secs(5));
+    w.start();
+    let after = w.app();
+    let still_undecided = decision.held();
+    still_undecided.release();
+
+    let next = await_successor(&after, &first);
+    let shown = after.await_session(&next.id, |s| {
+        s.state == STATE_WAITING_INPUT && s.turn_owed == Some(true)
+    });
+    assert_eq!(shown.state, STATE_WAITING_INPUT, "{shown:?}");
+    assert_eq!(shown.turn_owed, Some(true), "{shown:?}");
+    let events = turn_opened_events(&w.data().join("home.db"), &next.id);
+    assert_eq!(events.len(), 1, "{events:#?}");
+}
+
+#[test]
+fn a_working_bound_session_interrupted_while_down_comes_back_idle_after_restart() {
+    let mut w = World::new(&[CLAUDE]);
+    let app = w.app();
+    let shop = w.path("shop");
+    let first = w.spawn(&app, CLAUDE, &shop, |_| {});
+    let run = w.launched(&first);
+    app.await_session(&first, |s| s.state == STATE_IDLE);
+    settle_turn(&app, &first);
+    app.await_session(&first, |s| {
+        s.state == STATE_IDLE && !s.turn_owed.unwrap_or(false)
+    });
+
+    app.type_line(&first, "add a discount field");
+    run.prompted();
+    app.await_session(&first, |s| s.state == STATE_WORKING);
+
+    w.kill();
+    run.halt();
+    w.elapse(Duration::from_secs(60));
+    w.start();
+    let after = w.app();
+
+    let settled = after.await_session(&first, |s| s.state == STATE_IDLE);
+    assert_eq!(settled.state, STATE_IDLE, "{settled:?}");
+    assert_eq!(
+        settled.state_reason.as_deref(),
+        Some("turn_aborted"),
+        "{settled:?}"
+    );
+}
+
+#[test]
+fn an_unbound_claude_reply_written_before_restart_counts_its_tokens_once_after_bind() {
+    assert_unbound_reply_before_restart_counts_tokens_once(CLAUDE, "/clear");
+}
+
+#[test]
+fn an_unbound_codex_reply_written_before_restart_counts_its_tokens_once_after_bind() {
+    assert_unbound_reply_before_restart_counts_tokens_once(CODEX, "/new");
+}
+
+fn assert_unbound_reply_before_restart_counts_tokens_once(harness: &str, move_command: &str) {
+    let mut w = World::new(&[harness]);
+    let app = w.app();
+    let shop = w.path("shop");
+    if harness == CODEX {
+        w.set_codex_folder_trust(&shop, "trusted");
+    }
+    let first = w.spawn(&app, harness, &shop, |_| {});
+    let terminal = app.terminal(&first);
+    let run = w.launched_in(&terminal);
+
+    app.type_line(&first, "add a discount field");
+    run.prompted();
+    let initial = "The field is in. <!-- attn:state=waiting_input -->";
+    run.reply(initial);
+    let initial_tokens = 2 * initial.len() as i64;
+    app.await_session(&first, |s| {
+        s.usage
+            .as_ref()
+            .is_some_and(|u| u.total_tokens == initial_tokens)
+    });
+
+    let decision = w.pause_at(CONVERSATION_DECISION);
+    app.type_line(&first, move_command);
+    run.prompted();
+    let _undecided = decision.held();
+
+    app.type_line(&first, "fix the cart total");
+    run.prompted();
+    let before_restart = "With or without tax? <!-- attn:state=waiting_input -->";
+    let reached = w.pause_at(CLASSIFIER_VERDICT_REACHED);
+    run.reply(before_restart);
+    let _verdict = reached.held();
+    w.kill();
+    reached.disarm();
+
+    w.elapse(Duration::from_secs(60));
+    let applied = w.pause_at(CLASSIFIER_VERDICT_APPLIED);
+    w.start();
+    let after = w.app();
+    let still_undecided = decision.held();
+
+    let armings = w.clock_armings();
+    w.elapse(Duration::from_millis(600));
+    w.await_timer_since("transcript-poll", armings);
+    w.elapse(Duration::from_secs(2));
+
+    applied.held().release();
+    still_undecided.release();
+
+    let next = await_successor(&after, &first);
+    let before_tokens = 2 * before_restart.len() as i64;
+    let bound = after.await_session(&next.id, |s| {
+        s.usage
+            .as_ref()
+            .is_some_and(|u| u.total_tokens == before_tokens)
+    });
+    assert_eq!(
+        bound.usage.as_ref().and_then(|u| u.measurement_incomplete),
+        None,
+        "{bound:?}"
+    );
+
+    let after_bind = "With tax applied. <!-- attn:state=idle -->";
+    after.type_line(&next.id, "with tax");
+    run.prompted();
+    run.reply(after_bind);
+    let after_tokens = before_tokens + 2 * after_bind.len() as i64;
+    let settled = after.await_session(&next.id, |s| {
+        s.usage
+            .as_ref()
+            .is_some_and(|u| u.total_tokens == after_tokens)
+    });
+    assert_eq!(
+        settled
+            .usage
+            .as_ref()
+            .and_then(|u| u.measurement_incomplete),
+        None,
+        "{settled:?}"
+    );
+}
+
 fn append_turn(path: &str, asked: Timestamp, replied: Timestamp, id: &str, text: &str) {
     let mut file = OpenOptions::new()
         .create(true)

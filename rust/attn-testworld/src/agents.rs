@@ -49,6 +49,7 @@ pub struct Agents {
 struct State {
     met: u64,
     launches: HashMap<String, VecDeque<Run>>,
+    codex_servers: VecDeque<Run>,
     launching: HashSet<u64>,
     running: BTreeMap<u64, Launch>,
     chat_reads: Vec<ChatRead>,
@@ -213,6 +214,15 @@ impl Agents {
             },
         );
         self.launched(&terminal)
+    }
+
+    pub fn codex_server(&self) -> Run {
+        let server = self.state.wait(
+            |state| format!("a shared codex app-server; {:?}", state.failures),
+            |state| state.codex_servers.pop_front(),
+        );
+        assert!(server.launch.error.is_empty(), "{:?}", server.launch);
+        server
     }
 
     /// The instructions with which the next chat that starts or comes back is opened.
@@ -475,6 +485,17 @@ impl Run {
         self.wire.call("reply", &json!({"text": text}));
     }
 
+    pub fn halt(&self) {
+        self.wire.call("halt", &json!({}));
+    }
+
+    pub fn reply_thread_unheard(&self, thread_id: &str, text: &str) {
+        self.wire.call(
+            "reply_unheard",
+            &json!({"threadId": thread_id, "text": text}),
+        );
+    }
+
     pub fn reply_leaving_background_work(&self, text: &str, task: &str) {
         self.wire.call(
             "reply_leaving_background_work",
@@ -589,6 +610,12 @@ fn answer(
                         wire: wire.clone(),
                     };
                     state.launches.entry(terminal).or_default().push_back(run);
+                } else if launch.role == "codex-server" {
+                    state.codex_servers.push_back(Run {
+                        launch,
+                        armings,
+                        wire: wire.clone(),
+                    });
                 }
             });
         }

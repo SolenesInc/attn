@@ -51,6 +51,7 @@ pub(crate) struct TranscriptWatcher {
     cwd: String,
     started_at: SystemTime,
     preferred_path: String,
+    bound: bool,
     stop: CancellationToken,
     done: CancellationToken,
     shown: Mutex<Shown>,
@@ -247,11 +248,17 @@ impl TranscriptWatcher {
         }
     }
 
-    fn follows(&self, agent: &str, preferred_path: &str) -> bool {
-        self.agent == agent && self.preferred_path == preferred_path && !self.stopped()
+    fn follows(&self, agent: &str, preferred_path: &str, bound: bool) -> bool {
+        self.agent == agent
+            && self.preferred_path == preferred_path
+            && self.bound == bound
+            && !self.stopped()
     }
 
     async fn apply_usage_availability(&self, batch: &FollowBatch) {
+        if !self.bound {
+            return;
+        }
         let mut events = batch.events();
         if !self.format.supports_usage()
             && events.any(|event| event.kind == EventKind::Assistant)
@@ -467,7 +474,10 @@ impl Reader<'_> {
         };
         watcher.reset_source(READY, &path, "", offset > 0);
         self.fallback_attempted = false;
-        *watcher.usage.lock() = UsageTracker::new(&watcher.monitor, &watcher.agent, &path);
+        *watcher.usage.lock() = watcher
+            .bound
+            .then(|| UsageTracker::new(&watcher.monitor, &watcher.agent, &path))
+            .flatten();
         watcher.log(format!(
             "transcript discovered session={label} path={path} offset={offset}"
         ));
@@ -714,8 +724,9 @@ impl Monitor {
             if locked.usage_closed || locked.usage_drains > 0 {
                 return;
             }
+            let bound = !locked.session.is_empty();
             let current = locked.transcript_watch.as_ref();
-            let follows = current.is_some_and(|watch| watch.follows(&agent, preferred_path));
+            let follows = current.is_some_and(|watch| watch.follows(&agent, preferred_path, bound));
             if !replace_current && follows {
                 return;
             }
@@ -726,6 +737,7 @@ impl Monitor {
                 cwd: cwd.clone(),
                 started_at,
                 preferred_path: preferred_path.into(),
+                bound,
                 stop: CancellationToken::new(),
                 done: CancellationToken::new(),
                 shown: Mutex::new(Shown {
@@ -804,6 +816,9 @@ impl Monitor {
         let tracker = tracker.or_else(|| {
             let (agent, path) = {
                 let locked = self.lock();
+                if locked.session.is_empty() {
+                    return None;
+                }
                 let observation = &locked.conversation_input.observation;
                 (locked.agent.clone(), observation.transcript_path.clone())
             };

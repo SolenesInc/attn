@@ -8,10 +8,12 @@ use attn_harness::runtime::VerdictClaim;
 use attn_harness::sessionstate::{Claim, Observation, Source};
 use attn_protocol::Session;
 use attn_protocol::go_values::{
-    STATE_IDLE, STATE_LAUNCHING, STATE_PENDING_APPROVAL, STATE_WAITING_INPUT,
+    STATE_IDLE, STATE_LAUNCHING, STATE_PENDING_APPROVAL, STATE_WAITING_INPUT, STATE_WORKING,
 };
 use attn_rt::golang;
-use attn_session_monitor::{Evidence, RESOLVER_OWNED_STATES, program_status_claim, pty_evidence};
+use attn_session_monitor::{
+    Evidence, Monitor, RESOLVER_OWNED_STATES, program_status_claim, pty_evidence,
+};
 use attn_terminals::pty;
 use attn_terminals::ptybackend::SessionInfo;
 
@@ -25,6 +27,13 @@ const HEARTBEAT_SETTLED: &str = "not_busy";
 const STATE_SCHEDULED: &str = "scheduled";
 
 type Seed = Box<dyn FnOnce(&mut Evidence) + Send>;
+
+struct Recovered<'a> {
+    state: &'a str,
+    since: Option<SystemTime>,
+    reviewer_in_loop: Option<bool>,
+    mark_turn_opened: bool,
+}
 
 fn state_since(session: &Session) -> Option<SystemTime> {
     golang::parse_rfc3339(&session.state_since)
@@ -65,13 +74,17 @@ fn record_claims(signal: &pty::Observation, wait: Claim) -> bool {
         )
 }
 
-fn recovered_harness_edge(session: &Session, info: &SessionInfo) -> Option<(Seed, SystemTime)> {
-    let claim = match &*session.state {
+fn recovered_harness_edge(
+    state: &str,
+    concluded_at: Option<SystemTime>,
+    info: &SessionInfo,
+) -> Option<(Seed, SystemTime)> {
+    let claim = match state {
         STATE_PENDING_APPROVAL => Claim::ApprovalPending,
         STATE_WAITING_INPUT => Claim::NeedsInput,
         _ => return None,
     };
-    let concluded_at = state_since(session)?;
+    let concluded_at = concluded_at?;
     if let Some(signal) = &info.last_signal
         && (record_claims(signal, claim) || (!at_rest(signal) && signal.at > concluded_at))
     {
@@ -135,35 +148,76 @@ impl Daemon {
         if (by_harness || waits) && !self.store.agent_driver_run(id).await.run_id.is_empty() {
             return false;
         }
-        let signals = self.signals_of(&info.agent, Kind::Terminal);
-        let mut next = recovered_state(&info, &signals);
-        if next.is_none() && !RESOLVER_OWNED_STATES.contains(&state) {
-            next = Some(STATE_LAUNCHING);
-        }
-        let next = next.filter(|next| *next != state);
-        self.seed_recovered_evidence(session, &info, next).await;
+        let next = self.recovered_next_state(state, &info);
+        let reviewer_in_loop = self
+            .recovered_approval_route(id)
+            .await
+            .map(|route| route.reviewer_in_loop());
+        self.seed_monitor_recovered_evidence(
+            &monitor,
+            Recovered {
+                state,
+                since: state_since(session),
+                reviewer_in_loop,
+                mark_turn_opened: false,
+            },
+            &info,
+            next,
+        )
+        .await;
         next.is_some()
     }
 
-    async fn seed_recovered_evidence(
+    fn recovered_next_state(&self, state: &str, info: &SessionInfo) -> Option<&'static str> {
+        let signals = self.signals_of(&info.agent, Kind::Terminal);
+        let mut next = recovered_state(info, &signals);
+        if next.is_none() && !RESOLVER_OWNED_STATES.contains(&state) {
+            next = Some(STATE_LAUNCHING);
+        }
+        next.filter(|next| *next != state)
+    }
+
+    pub async fn seed_candidate_recovered_evidence(
         self: &Arc<Self>,
-        session: &Session,
+        monitor: &Arc<Monitor>,
+        state: &str,
+        since: Option<SystemTime>,
+        info: &SessionInfo,
+    ) -> bool {
+        let next = self.recovered_next_state(state, info);
+        self.seed_monitor_recovered_evidence(
+            monitor,
+            Recovered {
+                state,
+                since,
+                reviewer_in_loop: None,
+                mark_turn_opened: state == STATE_WORKING,
+            },
+            info,
+            next,
+        )
+        .await
+    }
+
+    async fn seed_monitor_recovered_evidence(
+        self: &Arc<Self>,
+        monitor: &Arc<Monitor>,
+        recovered: Recovered<'_>,
         info: &SessionInfo,
         next: Option<&str>,
-    ) {
-        let id = &*session.id;
-        let Some(monitor) = self.session_monitor(id) else {
-            return;
-        };
+    ) -> bool {
         let mut seeds: Vec<Seed> = Vec::new();
         let mut at = None;
-        if let Some(since) = state_since(session) {
+        if let Some(since) = recovered.since {
+            let mark_turn_opened = recovered.mark_turn_opened;
             seeds.push(Box::new(move |e: &mut Evidence| {
                 e.conversation.turn_since = e.conversation.turn_since.max(Some(since));
+                if mark_turn_opened {
+                    e.conversation.turn_ever_opened = true;
+                }
             }));
         }
-        if let Some(route) = self.recovered_approval_route(id).await {
-            let in_loop = route.reviewer_in_loop();
+        if let Some(in_loop) = recovered.reviewer_in_loop {
             seeds.push(Box::new(move |e| e.terminal.reviewer_in_loop = in_loop));
             at = Some(self.clock.wall());
         }
@@ -176,12 +230,14 @@ impl Daemon {
                 at = Some(signal.at);
             }
         }
-        if let Some((edge, concluded_at)) = recovered_harness_edge(session, info) {
+        if let Some((edge, concluded_at)) =
+            recovered_harness_edge(recovered.state, recovered.since, info)
+        {
             seeds.push(edge);
             at = Some(concluded_at);
         }
         if next.is_none() && seeds.is_empty() {
-            return;
+            return false;
         }
         let seed = |e: &mut Evidence| {
             for seed in seeds {
@@ -189,5 +245,6 @@ impl Daemon {
             }
         };
         monitor.recover_live(next, at, seed).await;
+        true
     }
 }

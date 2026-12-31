@@ -517,18 +517,11 @@ impl Monitor {
     }
 
     /// Gives each pending conversation that the store kept a monitor again.
-    pub async fn rebuild_candidates(self: &Arc<Self>) {
-        let to_recompute = self.rebuild_candidates_locked().await;
-        for candidate in to_recompute {
-            candidate.recompute().await;
-        }
-    }
-
-    async fn rebuild_candidates_locked(self: &Arc<Self>) -> Vec<Arc<Monitor>> {
+    pub async fn rebuild_candidates(self: &Arc<Self>) -> Vec<(Arc<Monitor>, TerminalID, bool)> {
         let registry = &self.registry;
         let _order = registry.pending_order.lock().await;
         let pending = self.lock().pending_conversations.len();
-        let mut to_recompute = Vec::new();
+        let mut rebuilt = Vec::new();
         for at in 0..pending {
             let named = {
                 let locked = self.lock();
@@ -573,12 +566,10 @@ impl Monitor {
             }
             known.monitors.insert(candidate.id, candidate.clone());
             known.owners.insert(terminal.clone(), self.clone());
-            known.inputs.insert(terminal, candidate.clone());
-            if recomputes {
-                to_recompute.push(candidate);
-            }
+            known.inputs.insert(terminal.clone(), candidate.clone());
+            rebuilt.push((candidate, terminal, recomputes));
         }
-        to_recompute
+        rebuilt
     }
 
     /// Hands the pending conversation over to the monitor of the session it got. The reason says why it got none.

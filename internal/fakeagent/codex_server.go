@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"net"
@@ -939,6 +940,9 @@ func (s *codexAppServer) endTurn(method string, p codexServerParams) (any, func(
 		err = t.c.halt()
 	} else {
 		err = t.c.reply(p.Text, false)
+		if method == methodReplyUnheard && errors.As(err, new(hookFailure)) {
+			err = nil
+		}
 	}
 	if err != nil {
 		return nil, nil, err
@@ -952,7 +956,7 @@ func (s *codexAppServer) endTurn(method string, p codexServerParams) (any, func(
 	}
 	return map[string]any{}, func() {
 		defer s.stopWhenDrained()
-		if method == methodFakeReply {
+		if method == methodFakeReply || method == methodReplyUnheard {
 			s.tell(t, notification("item/completed", map[string]any{"threadId": t.c.conversation, "turnId": t.c.turnID, "item": map[string]any{"type": "agentMessage", "text": p.Text}}))
 		}
 		s.tell(t, notification("turn/completed", map[string]any{"threadId": t.c.conversation, "turn": turn}))
@@ -1205,10 +1209,12 @@ func (s *codexAppServer) handleKit(_ *rpcPeer, method string, raw json.RawMessag
 		case <-time.After(HangGuard):
 			return nil, fmt.Errorf("conversation %s took no prompt within %s", p.ThreadID, HangGuard)
 		}
-	case methodReply, methodHalt:
+	case methodReply, methodReplyUnheard, methodHalt:
 		kind := methodFakeReply
 		if method == methodHalt {
 			kind = methodFakeHalt
+		} else if method == methodReplyUnheard {
+			kind = methodReplyUnheard
 		}
 		_, after, err := s.endTurn(kind, codexServerParams{ThreadID: p.ThreadID, Text: p.Text})
 		if err == nil && after != nil {

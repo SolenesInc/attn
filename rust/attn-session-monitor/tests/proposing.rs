@@ -101,6 +101,10 @@ async fn one_of_two_conversations_proposed_at_once_gets_a_monitor_of_its_own() {
 async fn the_second_of_two_kept_conversations_gets_a_monitor_of_its_own() {
     let pending = vec![kept("first"), kept("second")];
     let session = session_in("", pending, Policy::default()).await;
-    session.monitor.rebuild_candidates().await;
+    for (candidate, _, recomputes) in session.monitor.rebuild_candidates().await {
+        if recomputes {
+            candidate.recompute().await;
+        }
+    }
     each_session_gets_its_own_monitor(&session).await;
 }

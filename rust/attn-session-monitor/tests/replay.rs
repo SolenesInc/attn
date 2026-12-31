@@ -430,7 +430,13 @@ impl Replayer {
                 drop(m.execute(kind, at(1), at(2), now(3)).await);
             }
             "RecordServerStatus" => drop(m.record_server_status(&text(a(0)), now(1), false).await),
-            "RebuildCandidates" => m.rebuild_candidates().await,
+            "RebuildCandidates" => {
+                for (candidate, _, recomputes) in m.rebuild_candidates().await {
+                    if recomputes {
+                        candidate.recompute().await;
+                    }
+                }
+            }
             "ResolveSoon" => m.recompute().await,
             "QueueExitDuringLaunch" => drop(m.queue_exit_during_launch(exited(a(0)), || {})),
             "SupersededExitDuringLaunch" => drop(m.superseded_exit_during_launch(&exited(a(0)))),

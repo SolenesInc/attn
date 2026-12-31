@@ -29,7 +29,7 @@ use attn_session_monitor::{
     Cause, Change, Conversation, ConversationObservation, Exit, Monitor, RuntimeCore,
 };
 use attn_store::{SessionClose, SessionLaunch, StoreError};
-use attn_terminals::ptybackend::SpawnOptions;
+use attn_terminals::ptybackend::{SessionInfo, SpawnOptions};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
@@ -240,6 +240,13 @@ pub trait SessionsInterface {
     fn session_terminal_title(&self, session: &str) -> Option<String>;
     async fn broadcast_session(&self, event: &str, id: &str);
     async fn resume_monitor(self: &Arc<Self>, session: &Session, live: LiveTerminal) -> bool;
+    async fn seed_candidate_recovered_evidence(
+        self: &Arc<Self>,
+        monitor: &Arc<Monitor>,
+        state: &str,
+        since: Option<SystemTime>,
+        info: &SessionInfo,
+    ) -> bool;
     async fn reload_session(self: &Arc<Self>, id: &str, cols: i64, rows: i64) -> Result<(), Error>;
     async fn rename_session(
         self: &Arc<Self>,
