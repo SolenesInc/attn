@@ -1,0 +1,37 @@
+name: Run the Rust crate test suite
+description: >-
+  Set up the Rust daemon environment and cache, run the Rust workspace crate tests
+  (excluding attn-testworld), upload test receipts, and prune this repository's crates
+  from the saved Rust cache. Check out the repository first.
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/setup-rust-daemon
+      with:
+        cache: crates
+
+    # A test that hangs ends here, and the last line of this step names it: "has been running for over 60 seconds".
+    - name: Cargo test
+      shell: bash
+      working-directory: rust
+      env:
+        # attn-testworld starts attnd, attn, the PTY host and the fake programs, so Daemon (4) runs it.
+        # The plays of attn-chats mostly wait. On four cores of Linux they take 203 s with 4 threads, 111 with 8 and 79
+        # with 16 (2026-12-27).
+        RUST_TEST_THREADS: 16
+      run: go tool test-history capture cargo -- --locked --no-fail-fast --workspace --exclude attn-testworld
+
+    - name: Upload test receipts
+      if: always()
+      uses: ./.github/actions/upload-test-receipts
+      with:
+        name: rust-crates
+
+    - name: Keep this repository's crates out of the Rust cache
+      # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
+      if: always() && github.ref == 'refs/heads/main'
+      shell: bash
+      run: |
+        if [ -d rust/target ]; then
+          find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
+        fi

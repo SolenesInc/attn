@@ -1,0 +1,26 @@
+name: Install kiln for CI build pickup
+description: >-
+  Download the SHA-256-pinned SolenesInc/kiln Linux release archive, extract bin/kiln and
+  bin/cargo, and prepend them to PATH. Does not configure KILN_CI_PROXY; callers pass
+  KILN_CI_PROXY and KILN_CI_VERIFY_KEYS only on the specific build or clippy step.
+runs:
+  using: composite
+  steps:
+    - name: Download and verify kiln v0.3.2
+      if: runner.os == 'Linux' && runner.arch == 'X64'
+      shell: bash
+      run: |
+        set -euo pipefail
+        url="https://github.com/SolenesInc/kiln/releases/download/v0.3.2/kiln-linux-x86_64.tar.gz"
+        sha256="66a91a60d5f78297fa29cf9306ac2c681000dc9f15745dbdcb701d4e1e6a29b4"
+        dest="$RUNNER_TEMP/kiln"
+        archive="$RUNNER_TEMP/kiln-linux-x86_64.tar.gz"
+        rm -rf "$dest" "$archive"
+        mkdir -p "$dest"
+        curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 10 --max-time 60 -o "$archive" "$url"
+        printf '%s  %s\n' "$sha256" "$archive" | sha256sum -c -
+        tar -xzf "$archive" -C "$dest" bin/kiln bin/cargo
+        rm -f "$archive"
+        chmod +x "$dest/bin/kiln" "$dest/bin/cargo"
+        "$dest/bin/kiln" --version
+        echo "$dest/bin" >> "$GITHUB_PATH"

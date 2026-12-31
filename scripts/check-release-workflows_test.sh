@@ -197,4 +197,20 @@ expect_fail "packages-write-heuristic-discovers-unlisted-workflow" "container\.y
 )
 '
 
+expect_fail "called-workflow-id-token-write-forbidden" "ci-called\.yml.*id-token: write" '
+(repo / ".github/workflows/ci-called.yml").write_text(
+    "name: Called\non:\n  workflow_call:\njobs:\n  programs:\n    permissions:\n      contents: read\n      id-token: write\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo ok\n"
+)
+p = repo / ".github/workflows/release-sample.yml"
+p.write_text(p.read_text() + "  called:\n    uses: ./.github/workflows/ci-called.yml\n")
+'
+
+expect_fail "called-workflow-kiln-ci-proxy-input-forbidden" "ci-called\.yml.*kiln-ci-proxy" '
+(repo / ".github/workflows/ci-called.yml").write_text(
+    "name: Called\non:\n  workflow_call:\njobs:\n  programs:\n    permissions:\n      contents: read\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: ./.github/actions/share-built-attnd\n        with:\n          kiln-ci-proxy: https://proxy.invalid\n"
+)
+p = repo / ".github/workflows/release-sample.yml"
+p.write_text(p.read_text() + "  called:\n    uses: ./.github/workflows/ci-called.yml\n")
+'
+
 echo "check-release-workflows: all cases passed"

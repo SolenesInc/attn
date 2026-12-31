@@ -3,10 +3,23 @@ description: >-
   Compile the debug attnd once and upload it for the run's other jobs, which take it with
   take-built-attnd. Check out the repository first. The artifact's name holds the store's
   key, so a job never takes an attnd of other sources.
+inputs:
+  kiln-ci-proxy:
+    description: Optional kiln CI proxy URL for picking up pre-built Linux debug attnd
+    required: false
+    default: ''
+  kiln-ci-verify-keys:
+    description: Comma-separated 64-hex Ed25519 worker public signing keys for kiln CI pickup
+    required: false
+    default: ''
 runs:
   using: composite
   steps:
     - uses: ./.github/actions/setup-rust-daemon
+
+    - name: Set up kiln for CI build pickup
+      if: inputs.kiln-ci-proxy != '' && runner.os == 'Linux' && runner.arch == 'X64'
+      uses: ./.github/actions/setup-kiln
 
     # rustc keeps the state of each crate of attnd under a name that changes with every manifest below it, and then starts
     # from nothing. A state takes 858 MB of the 10 GB that GitHub keeps for all caches, so one an hour is saved.
@@ -38,13 +51,21 @@ runs:
       env:
         ATTN_RUST_ATTND_PROFILE: debug
         CARGO_INCREMENTAL: ${{ runner.os == 'Linux' && (github.event_name == 'push' || steps.state.outputs.cache-matched-key != '') && '1' || '0' }}
+        KILN_CI_PROXY: ${{ inputs.kiln-ci-proxy }}
+        KILN_CI_VERIFY_KEYS: ${{ inputs.kiln-ci-verify-keys }}
       run: |
+        rm -f rust/target/debug/attnd
         attnd="$(bash scripts/lib/rust-build-store.sh provide rust-attnd)"
+        built_locally=false
+        if [[ -f rust/target/debug/attnd ]]; then
+          built_locally=true
+        fi
         # Its symbols go here, once for every job that takes it: 300 MB instead of 566 on macOS (2026-12-28).
         strip "$attnd"
         ls -l "$attnd"
         echo "path=$attnd" >> "$GITHUB_OUTPUT"
         echo "key=$(basename "$(dirname "$attnd")")" >> "$GITHUB_OUTPUT"
+        echo "built_locally=$built_locally" >> "$GITHUB_OUTPUT"
 
     - name: Upload attnd
       uses: actions/upload-artifact@v4
@@ -61,7 +82,7 @@ runs:
       id: attnd-state
       if: >-
         runner.os == 'Linux' && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-        steps.state.outputs.cache-hit != 'true'
+        steps.state.outputs.cache-hit != 'true' && steps.attnd.outputs.built_locally == 'true'
       shell: bash
       working-directory: rust/target/debug/incremental
       run: |
@@ -84,4 +105,7 @@ runs:
       # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
       if: github.ref == 'refs/heads/main'
       shell: bash
-      run: find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
+      run: |
+        if [ -d rust/target ]; then
+          find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
+        fi

@@ -730,9 +730,37 @@ pty_proxy="$(KILN_HOME="$work/kiln-home" KILN_CI_PROXY="$proxy_url" KILN_TEST_MO
   bash "$work/repo/scripts/lib/rust-build-store.sh" "${pty_pos_args[@]}" 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
 [[ "$("$pty_proxy")" == from-kiln:ready:* && "$(proxy_requests)" -ge 1 ]] || { echo "positive control did not hit KILN_CI_PROXY ($(proxy_requests) requests)" >&2; cat "$work/kiln.log" >&2; exit 1; }
 
+# KILN_CI_PROXY configures kiln without $KILN_HOME/{server,key}, while KILN=local and public profile make zero requests,
+# and local fallback strips GitHub OIDC token env vars before invoking cargo_build.
+mkdir -p "$work/empty-kiln-home"
+printf 'fn main() { println!("ci-proxy-only-hit"); }\n' > "$work/repo/rust/attnd/src/main.rs"
+: > "$proxy_log"
+attnd_ci_proxy="$(ATTN_RUST_ATTND_PROFILE=debug KILN_HOME="$work/empty-kiln-home" KILN_CI_PROXY="$proxy_url" KILN_TEST_MODE=ready PATH="$work/kiln-bin:$PATH" \
+  bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
+[[ "$("$attnd_ci_proxy")" == 'from-kiln:ready:host' && "$(proxy_requests)" -ge 1 ]] || { echo "KILN_CI_PROXY without KILN_HOME/{server,key} did not hit proxy ($(proxy_requests) requests)" >&2; cat "$work/kiln.log" >&2; exit 1; }
+
+printf 'fn main() { println!("ci-proxy-fallback-oidc"); }\n' > "$work/repo/rust/attnd/src/main.rs"
+cat > "$work/home/.local/share/mbx/bin/cargo" <<SH
+#!/usr/bin/env bash
+printf 'OIDC_URL=%s OIDC_TOKEN=%s\n' "\${ACTIONS_ID_TOKEN_REQUEST_URL:-}" "\${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" >> "$work/local-oidc-env.log"
+exec "$real_cargo" "\$@"
+SH
+chmod +x "$work/home/.local/share/mbx/bin/cargo"
+: > "$work/local-oidc-env.log"
+attnd_oidc_fb="$(ACTIONS_ID_TOKEN_REQUEST_URL="https://oidc.invalid" ACTIONS_ID_TOKEN_REQUEST_TOKEN="secret-tok" ATTN_RUST_ATTND_PROFILE=debug KILN_HOME="$work/empty-kiln-home" KILN_CI_PROXY="$proxy_url" KILN_TEST_MODE=fallback PATH="$work/kiln-bin:$PATH" \
+  bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
+[[ "$("$attnd_oidc_fb")" == 'ci-proxy-fallback-oidc' ]] || { echo "OIDC fallback built wrong binary: $("$attnd_oidc_fb")" >&2; exit 1; }
+grep -qxF 'OIDC_URL= OIDC_TOKEN=' "$work/local-oidc-env.log" || { echo 'local cargo_build fallback leaked GitHub OIDC env vars' >&2; cat "$work/local-oidc-env.log" >&2; exit 1; }
+
+printf 'fn main() { println!("public-attnd-no-proxy"); }\n' > "$work/repo/rust/attnd/src/main.rs"
+: > "$proxy_log"
+attnd_public_ci="$(ATTN_RUST_ATTND_PROFILE=public KILN_HOME="$work/empty-kiln-home" KILN_CI_PROXY="$proxy_url" KILN_TEST_MODE=ready PATH="$work/kiln-bin:$PATH" \
+  bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
+[[ "$("$attnd_public_ci")" == 'public-attnd-no-proxy' && "$(proxy_requests)" -eq 0 ]] || { echo "public profile rust-attnd hit KILN_CI_PROXY ($(proxy_requests) requests)" >&2; cat "$work/kiln.log" "$proxy_log" >&2; exit 1; }
+
 printf 'pub fn message() -> &'"'"'static str { "local-release" }\n' > "$work/repo/pty-host/dep/src/lib.rs"
 : > "$proxy_log"
-pty_local="$(KILN=local KILN_HOME="$work/kiln-home" KILN_CI_PROXY="$proxy_url" KILN_TEST_MODE=ready PATH="$work/kiln-bin:$PATH" \
+pty_local="$(KILN=local KILN_HOME="$work/empty-kiln-home" KILN_CI_PROXY="$proxy_url" KILN_TEST_MODE=ready PATH="$work/kiln-bin:$PATH" \
   bash "$work/repo/scripts/lib/rust-build-store.sh" provide attn-pty-host 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
 [[ "$("$pty_local")" == 'local-release format' && "$(proxy_requests)" -eq 0 ]] || { echo "KILN=local release attn-pty-host hit KILN_CI_PROXY ($(proxy_requests) requests)" >&2; cat "$work/kiln.log" "$proxy_log" >&2; exit 1; }
 

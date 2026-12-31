@@ -350,9 +350,56 @@ def check_setup_toolchains(repo: Path) -> list[str]:
     return errors
 
 
+def check_called_workflow(repo: Path, caller_rel: str, uses: str, visited: set[Path]) -> list[str]:
+    target = (repo / uses.removeprefix("./")).resolve()
+    if target in visited:
+        return []
+    visited.add(target)
+    if not target.is_file():
+        return [f"{caller_rel}: called workflow '{uses}' does not exist"]
+    rel = target.relative_to(repo).as_posix()
+    parsed = parse_workflow(target)
+    errors = []
+    if parsed["permissions"].get("id-token", ("", 0))[0] == "write":
+        _, line = parsed["permissions"]["id-token"]
+        errors.append(f"{rel}:{line}: workflow called by {caller_rel} must not request id-token: write")
+    if "KILN_CI_PROXY" in parsed["env"]:
+        _, line = parsed["env"]["KILN_CI_PROXY"]
+        errors.append(f"{rel}:{line}: workflow called by {caller_rel} must not set KILN_CI_PROXY")
+    for job_name, job in parsed["jobs"].items():
+        if job["permissions"].get("id-token", ("", 0))[0] == "write":
+            _, line = job["permissions"]["id-token"]
+            errors.append(
+                f"{rel}:{line}: job '{job_name}' in workflow called by {caller_rel} must not request id-token: write"
+            )
+        if "KILN_CI_PROXY" in job["env"]:
+            _, line = job["env"]["KILN_CI_PROXY"]
+            errors.append(
+                f"{rel}:{line}: job '{job_name}' in workflow called by {caller_rel} must not set KILN_CI_PROXY"
+            )
+        for step in job["steps"]:
+            if "KILN_CI_PROXY" in step["env"]:
+                _, line = step["env"]["KILN_CI_PROXY"]
+                errors.append(
+                    f"{rel}:{line}: step in workflow called by {caller_rel} must not set KILN_CI_PROXY"
+                )
+            if "kiln-ci-proxy" in step["with"] and step["with"]["kiln-ci-proxy"][0]:
+                _, line = step["with"]["kiln-ci-proxy"]
+                errors.append(
+                    f"{rel}:{line}: step in workflow called by {caller_rel} must not set kiln-ci-proxy"
+                )
+        if job["uses"].startswith("./.github/workflows/"):
+            errors.extend(check_called_workflow(repo, rel, job["uses"], visited))
+    return errors
+
+
 def check_workflow(repo: Path, path: Path, parsed) -> list[str]:
     errors = []
     rel = path.relative_to(repo).as_posix()
+
+    if parsed["permissions"].get("id-token", ("", 0))[0] == "write":
+        _, id_line = parsed["permissions"]["id-token"]
+        errors.append(f"{rel}:{id_line}: release/publish workflow must not request id-token: write")
 
     kiln_val, kiln_line = parsed["env"].get("KILN", ("", 1))
     if kiln_val != "local":
@@ -361,13 +408,19 @@ def check_workflow(repo: Path, path: Path, parsed) -> list[str]:
         _, proxy_line = parsed["env"]["KILN_CI_PROXY"]
         errors.append(f"{rel}:{proxy_line}: release/publish workflow must not set KILN_CI_PROXY")
 
+    called_visited: set[Path] = {path.resolve()}
     for job_name, job in parsed["jobs"].items():
+        if job["permissions"].get("id-token", ("", 0))[0] == "write":
+            _, j_line = job["permissions"]["id-token"]
+            errors.append(f"{rel}:{j_line}: job '{job_name}' in release/publish workflow must not request id-token: write")
         if "KILN" in job["env"] and job["env"]["KILN"][0] != "local":
             val, j_line = job["env"]["KILN"]
             errors.append(f"{rel}:{j_line}: job '{job_name}' overrides KILN to {val!r} instead of 'local'")
         if "KILN_CI_PROXY" in job["env"]:
             _, j_line = job["env"]["KILN_CI_PROXY"]
             errors.append(f"{rel}:{j_line}: job '{job_name}' must not set KILN_CI_PROXY")
+        if job["uses"].startswith("./.github/workflows/"):
+            errors.extend(check_called_workflow(repo, rel, job["uses"], called_visited))
 
         for step in job["steps"]:
             s_line = step["line"]
@@ -377,6 +430,9 @@ def check_workflow(repo: Path, path: Path, parsed) -> list[str]:
             if "KILN_CI_PROXY" in step["env"]:
                 _, e_line = step["env"]["KILN_CI_PROXY"]
                 errors.append(f"{rel}:{e_line}: step must not set KILN_CI_PROXY")
+            if "kiln-ci-proxy" in step["with"] and step["with"]["kiln-ci-proxy"][0]:
+                _, e_line = step["with"]["kiln-ci-proxy"]
+                errors.append(f"{rel}:{e_line}: step must not set kiln-ci-proxy")
 
             uses = step["uses"]
             if not uses:

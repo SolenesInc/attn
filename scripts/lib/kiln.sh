@@ -18,9 +18,11 @@ kiln_cargo_wrapper() {
 
 kiln_is_configured() {
   [[ "${KILN:-}" != local ]] || return 1
-  local home
-  home="$(kiln_home_dir)"
-  [[ -s "$home/server" && -s "$home/key" ]] || return 1
+  if [[ -z "${KILN_CI_PROXY:-}" ]]; then
+    local home
+    home="$(kiln_home_dir)"
+    [[ -s "$home/server" && -s "$home/key" ]] || return 1
+  fi
   kiln_cargo_wrapper >/dev/null 2>&1
 }
 

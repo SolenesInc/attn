@@ -226,7 +226,7 @@ cargo_build() {
   [[ -z "$cross_target" ]] || args+=(--target "$triple")
   (
     cd "$repo/$workspace"
-    env -u RUSTUP_TOOLCHAIN -u CI KILN=local ${build_env[@]+"${build_env[@]}"} "${args[@]}"
+    env -u RUSTUP_TOOLCHAIN -u CI -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN KILN=local ${build_env[@]+"${build_env[@]}"} "${args[@]}"
   ) > "$messages"
 }
 

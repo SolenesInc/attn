@@ -98,7 +98,7 @@ jobs:
       actions: read
       contents: read
       pull-requests: read
-    uses: ./.github/workflows/ci.yml
+    uses: ./.github/workflows/ci-linux.yml
 
   macos-tests:
     name: macOS

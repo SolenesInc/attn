@@ -5,7 +5,6 @@ env:
   ATTN_TEST_HISTORY_DIR: /tmp/attn-test-history
 
 on:
-  workflow_call:
   push:
     branches: [main]
     # Files that none of the 8 jobs reads.
@@ -71,6 +70,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      id-token: write
     runs-on: ubuntu-24.04
     # At most 16 min in a job that passed, 2026-12-28 (run 52049864052).
     timeout-minutes: 45
@@ -78,217 +78,15 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: ./.github/actions/share-built-attnd
+        with:
+          kiln-ci-proxy: ${{ github.event_name == 'push' && 'https://kiln-ci-proxy.caketroll.cloud' || '' }}
+          kiln-ci-verify-keys: e25bc178e0665983249e77cd6d550ee1fca8f177dce79ebf3763adce64bb5dd5,19f16742beb8f4b8f50b3e10295c76b6fbb7e5152a17cbd0d018c8157d191291,2b4057c880edca1b3156031573c22412a5aad2c7cc16dc8541dfd618e338d87b
 
       - name: Ensure the attn CLI
         uses: ./.github/actions/cache-attn-cli
         with:
           out: ${{ runner.temp }}/attn-cli-out/attn
           profile: debug
-
-  daemon:
-    name: Daemon (${{ matrix.group }})
-    needs: programs
-    permissions:
-      actions: read
-      contents: read
-    runs-on: ubuntu-24.04
-    # At most 22 min in a job that passed, 2026-12-28 (run 51968216655).
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - group: 1
-            jobs: packages daemon-1 daemon-2 daemon-3 daemon-4 daemon-5 daemon-6 attn-1 attn-2
-          - group: 2
-            jobs: daemon-7 daemon-8 daemon-9 daemon-10 daemon-11 daemon-12 daemon-13 attn-3
-          - group: 3
-            jobs: daemon-14 daemon-15 daemon-16 daemon-17 daemon-18 daemon-19 daemon-20 daemon-21 attn-4 attn-5
-          - group: 4
-            jobs: daemon-22 daemon-23 daemon-24 attn-6
-            drivers: true
-            testworld: true
-    env:
-      # Twenty-four shards queued at most four at a time keep the four cores busy without straggling on one long
-      # shard. With ten shards, run 52763282404 (2026-12-30) took 20.3 min because daemon-7 ran alone for the last
-      # 160 s of Daemon (3) on an AMD EPYC while Daemon (2) and (4) got Intel 6975P runners at twice the speed.
-      ATTN_GO_TEST_SHARDS: '24'
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Report runner class
-        run: ./scripts/ci-runner-class.sh
-
-      - name: Set up Go
-        uses: ./.github/actions/setup-toolchains
-        with:
-          go: 'true'
-          go-cache: 'false'
-
-      - name: Resolve Go cache paths
-        id: go-cache-paths
-        run: |
-          echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
-          echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore Go build cache
-        id: go-cache
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            ${{ steps.go-cache-paths.outputs.build }}
-            ${{ steps.go-cache-paths.outputs.modules }}
-          key: go-build-github-hosted-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum', 'go-cgo-cflags') }}
-
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: '1.100.0'
-
-      - name: Take the attnd that this run built
-        uses: ./.github/actions/take-built-attnd
-
-      - name: Cache pty-host test builds
-        uses: Swatinem/rust-cache@c8037a86dde8214a8310e9f54a8fc61ab362aa31 # 2.9.3 and #395
-        with:
-          workspaces: pty-host -> target
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      - name: Cache rust/ builds for drivers and testworld
-        if: matrix.drivers || matrix.testworld
-        uses: Swatinem/rust-cache@c8037a86dde8214a8310e9f54a8fc61ab362aa31 # 2.9.3 and #395
-        with:
-          workspaces: rust -> target
-          shared-key: drivers
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      - name: Ensure ghostty-vt artifacts
-        uses: ./.github/actions/cache-ghostty-vt
-
-      - name: Ensure native VT library
-        run: ./scripts/build-libghostty-vt.sh
-
-      - name: Read bun pin
-        id: bun
-        run: echo "version=$(awk '/^bun / { print $2 }' .tool-versions)" >> "$GITHUB_OUTPUT"
-
-      # Plugin runtime checks need the pinned Bun toolchain.
-      - name: Set up bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: ${{ steps.bun.outputs.version }}
-
-      - name: Start ClickHouse for the analytics tests
-        if: contains(matrix.jobs, 'packages')
-        run: |
-          url="$(./scripts/ingest-clickhouse.sh start)"
-          echo "ATTN_TEST_CLICKHOUSE_URL=$url" >> "$GITHUB_ENV"
-
-      - name: Ensure the attn CLI
-        uses: ./.github/actions/cache-attn-cli
-        with:
-          out: ${{ runner.temp }}/attn-cli-out/attn
-          profile: debug
-
-      - name: Ensure the Rust library that Go's bridge links
-        uses: ./.github/actions/cache-attnd-linked
-
-      - name: Test
-        id: test
-        run: |
-          job_args=()
-          for job in ${{ matrix.jobs }}; do job_args+=(--job "$job"); done
-          ./scripts/test-go.sh "${job_args[@]}"
-          if [[ " ${{ matrix.jobs }} " == *" packages "* ]]; then
-            ship_regex="$(awk '/^func Test/ { sub(/^func /, ""); sub(/\(.*/, ""); if (r != "") r = r "|"; r = r $0 } END { print "^(" r ")$" }' internal/daemon/analytics_ship_wire_test.go)"
-            ./scripts/test-go.sh --packages -count=1 -run "$ship_regex" ./internal/daemon
-          fi
-
-      - name: The Go tests that reach the Rust code through its drivers
-        if: "!cancelled() && (steps.test.outcome == 'success' || steps.test.outcome == 'failure') && matrix.drivers"
-        run: ./scripts/test-go.sh --packages -count=1 -v ./internal/bridge ./internal/ptybackend
-
-      - name: The tests of the daemon in rust/attn-testworld
-        if: "!cancelled() && (steps.test.outcome == 'success' || steps.test.outcome == 'failure') && matrix.testworld"
-        run: scripts/testworld.sh
-
-      - name: Set up Node.js for the artifact browser check
-        if: contains(matrix.jobs, 'packages')
-        uses: ./.github/actions/setup-toolchains
-        with:
-          node: 'true'
-
-      - name: Install pnpm for the artifact browser check
-        if: contains(matrix.jobs, 'packages')
-        uses: pnpm/action-setup@v4
-        with:
-          version: 9
-
-      - name: Install the artifact browser check's dependencies
-        if: contains(matrix.jobs, 'packages')
-        run: pnpm --dir internal/daemon/testdata/artifact-browser install --frozen-lockfile
-
-      - name: Get the artifact browser check's Playwright version
-        if: contains(matrix.jobs, 'packages')
-        id: artifact-playwright
-        run: echo "version=$(pnpm --dir internal/daemon/testdata/artifact-browser exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
-
-      - name: Cache Playwright browsers for the artifact browser check
-        if: contains(matrix.jobs, 'packages')
-        id: artifact-playwright-cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-${{ runner.arch }}-playwright-${{ steps.artifact-playwright.outputs.version }}
-
-      - name: Bound apt network waits for the artifact browser check
-        if: contains(matrix.jobs, 'packages')
-        run: |
-          printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' \
-            | sudo tee /etc/apt/apt.conf.d/80-ci-timeouts
-
-      - name: Install Chromium for the artifact browser check
-        if: contains(matrix.jobs, 'packages') && steps.artifact-playwright-cache.outputs.cache-hit != 'true'
-        timeout-minutes: 10
-        run: pnpm --dir internal/daemon/testdata/artifact-browser exec playwright install chromium
-
-      - name: Install Chromium's OS deps for the artifact browser check
-        if: contains(matrix.jobs, 'packages')
-        timeout-minutes: 10
-        run: pnpm --dir internal/daemon/testdata/artifact-browser exec playwright install-deps chromium
-
-      - name: Test the guards around an artifact in Chromium
-        if: contains(matrix.jobs, 'packages')
-        env:
-          ATTN_TEST_CHROMIUM: '1'
-        run: ./scripts/test-go.sh --packages -count=1 -v -run '^TestAHostileArtifactInChromiumReachesNothingPastItsGuards$' ./internal/daemon
-
-      - name: Upload test receipts
-        if: always()
-        uses: ./.github/actions/upload-test-receipts
-        with:
-          name: daemon-${{ matrix.group }}
-
-      - name: Keep this repository's crates out of the Rust cache
-        # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
-        if: always() && (matrix.drivers || matrix.testworld) && github.ref == 'refs/heads/main'
-        run: find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
-
-      - name: Save Go build cache
-        if: >-
-          always() && contains(matrix.jobs, 'packages') &&
-          steps.go-cache.outcome == 'success' &&
-          steps.go-cache.outputs.cache-hit != 'true' &&
-          github.event_name == 'push' &&
-          github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            ${{ steps.go-cache-paths.outputs.build }}
-            ${{ steps.go-cache-paths.outputs.modules }}
-          key: ${{ steps.go-cache.outputs.cache-primary-key }}
 
   rust:
     name: Rust crates
@@ -301,181 +99,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: ./.github/actions/setup-rust-daemon
-        with:
-          cache: crates
+      - uses: ./.github/actions/test-rust-crates
 
-      # A test that hangs ends here, and the last line of this step names it: "has been running for over 60 seconds".
-      - name: Cargo test
-        timeout-minutes: 40
-        working-directory: rust
-        env:
-          # attn-testworld starts attnd, attn, the PTY host and the fake programs, so Daemon (4) runs it.
-          # The plays of attn-chats mostly wait. On four cores of Linux they take 203 s with 4 threads, 111 with 8 and 79
-          # with 16 (2026-12-27).
-          RUST_TEST_THREADS: 16
-        run: go tool test-history capture cargo -- --locked --no-fail-fast --workspace --exclude attn-testworld
-
-      - name: Upload test receipts
-        if: always()
-        uses: ./.github/actions/upload-test-receipts
-        with:
-          name: rust-crates
-
-      - name: Keep this repository's crates out of the Rust cache
-        # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
-        if: always() && github.ref == 'refs/heads/main'
-        run: find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
-
-  app:
-    name: App
+  linux:
+    name: Linux
     needs: programs
     permissions:
       actions: read
       contents: read
-    runs-on: ubuntu-24.04
-    # 2026-12-26: 1529s for the app tree with a cold Rust cache, 846s of it attnd (run 51928090058).
-    timeout-minutes: 90
-    env:
-      ATTN_INSTANCE: app-acceptance
-      ATTN_HARNESS_INSTANCE: app-acceptance
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Report runner class
-        run: ./scripts/ci-runner-class.sh
-
-      - name: Build the App acceptance tree
-        uses: ./.github/actions/build-app-acceptance
-        with:
-          instance: ${{ env.ATTN_INSTANCE }}
-
-      - name: Ensure the Rust library that Go's bridge links
-        uses: ./.github/actions/cache-attnd-linked
-
-      - name: Set up Node.js
-        uses: ./.github/actions/setup-toolchains
-        with:
-          node: 'true'
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 9
-
-      - name: Install harness dependencies
-        run: pnpm --dir app install --frozen-lockfile
-
-      - name: Install the packaged app
-        run: make install-staged INSTANCE="${{ env.ATTN_INSTANCE }}"
-
-      - name: Install Linux URL opener
-        run: |
-          mkdir -p "$RUNNER_TEMP/attn-harness-bin"
-          install -m 0755 app/scripts/real-app-harness/ci-xdg-open "$RUNNER_TEMP/attn-harness-bin/xdg-open"
-          echo "$RUNNER_TEMP/attn-harness-bin" >> "$GITHUB_PATH"
-
-      - name: Resolve Go cache paths
-        id: go-cache-paths
-        run: |
-          echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
-          echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore the Go build cache of the Daemon jobs
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            ${{ steps.go-cache-paths.outputs.build }}
-            ${{ steps.go-cache-paths.outputs.modules }}
-          key: go-build-github-hosted-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum', 'go-cgo-cflags') }}
-
-      - name: Native app stack tests
-        id: stack
-        run: |
-          app_name="$(./attn instance resolve --instance "${{ env.ATTN_INSTANCE }}" --field appName)"
-          bin_dir="$PWD/native/target/staged/linux-tree/${app_name}/bin"
-          mkdir -p "$RUNNER_TEMP/no-pty-host-variants"
-          ATTN_NATIVE_APP_BIN="$bin_dir/attn-app" \
-          ATTN_E2E_BIN="$bin_dir/attn" \
-          ATTN_TEST_PTY_HOST="$bin_dir/attn-pty-host" \
-          ATTN_TEST_PTY_HOST_VARIANTS="$RUNNER_TEMP/no-pty-host-variants" \
-            ./scripts/test-go.sh --packages -run '^TestTheNativeApp' -v ./cmd/attnd
-
-      - name: Module script check tests
-        if: "!cancelled() && (steps.stack.outcome == 'success' || steps.stack.outcome == 'failure')"
-        run: |
-          app_name="$(./attn instance resolve --instance "${{ env.ATTN_INSTANCE }}" --field appName)"
-          bin_dir="$PWD/native/target/staged/linux-tree/${app_name}/bin"
-          ATTN_MODULE_CHECK_BIN="$bin_dir/attn-module-check" \
-          ATTN_E2E_BIN="$bin_dir/attn" \
-          ATTN_TEST_PTY_HOST="$bin_dir/attn-pty-host" \
-            ./scripts/test-go.sh --packages -run '^TestModules' -v ./internal/daemon
-
-      - name: Run serial matrix
-        if: "!cancelled() && (steps.stack.outcome == 'success' || steps.stack.outcome == 'failure')"
-        env:
-          ATTN_REAL_APP_ARTIFACTS_DIR: ${{ runner.temp }}/attn-real-app-harness
-        run: xvfb-run -a -s '-noreset -screen 0 2560x1440x24' pnpm --dir app run real-app:serial-matrix
-
-      - name: Upload test receipts
-        if: always()
-        uses: ./.github/actions/upload-test-receipts
-        with:
-          name: app
-
-      - name: Collect daemon and worker logs
-        if: always()
-        env:
-          EVIDENCE_DIR: ${{ runner.temp }}/attn-real-app-harness
-        run: |
-          data_dir="$(./attn instance resolve --field dataDir 2>/dev/null || true)"
-          mkdir -p "$EVIDENCE_DIR/daemon"
-          if [ -f "$data_dir/daemon.log" ]; then
-            cp "$data_dir/daemon.log" "$EVIDENCE_DIR/daemon/daemon.log"
-          fi
-          if [ -d "$data_dir/workers" ]; then
-            find "$data_dir/workers" -name '*.log' -exec cp {} "$EVIDENCE_DIR/daemon/" \;
-          fi
-          if [ -d "$data_dir/pty-hosts" ]; then
-            find "$data_dir/pty-hosts" -name '*.log' -exec cp {} "$EVIDENCE_DIR/daemon/" \;
-          fi
-          ls "$EVIDENCE_DIR/daemon"
-          app_debug_dir="$(./attn instance resolve --field appLocalDataDir 2>/dev/null || true)/debug"
-          mkdir -p "$EVIDENCE_DIR/app"
-          for file in ui-automation-server.log ui-diagnostics.jsonl; do
-            if [ -f "$app_debug_dir/$file" ]; then
-              cp "$app_debug_dir/$file" "$EVIDENCE_DIR/app/"
-            fi
-          done
-          ls "$EVIDENCE_DIR/app"
-
-      - name: Upload app acceptance evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-acceptance-evidence-${{ github.run_attempt }}
-          if-no-files-found: warn
-          path: |
-            ${{ runner.temp }}/attn-real-app-harness/matrix-digest.txt
-            ${{ runner.temp }}/attn-real-app-harness/**/*.txt
-            ${{ runner.temp }}/attn-real-app-harness/**/*.png
-            ${{ runner.temp }}/attn-real-app-harness/**/*.json
-            ${{ runner.temp }}/attn-real-app-harness/**/app-launch-*.log
-            ${{ runner.temp }}/attn-real-app-harness/**/native-*.log
-            ${{ runner.temp }}/attn-real-app-harness/**/fixture.log
-            ${{ runner.temp }}/attn-real-app-harness/**/other-fixture.log
-            ${{ runner.temp }}/attn-real-app-harness/**/*idle*.txt
-            ${{ runner.temp }}/attn-real-app-harness/daemon/*.log
-            ${{ runner.temp }}/attn-real-app-harness/app/*
-
-      - name: Clean instance
-        if: always()
-        run: ./attn instance clean "$ATTN_INSTANCE"
+    uses: ./.github/workflows/ci-linux.yml
+    with:
+      build_programs: false
+      run_rust: false
 
   result:
     name: Result
     if: '!cancelled()'
-    needs: [programs, daemon, rust, app]
+    needs: [programs, rust, linux]
     permissions: {}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
