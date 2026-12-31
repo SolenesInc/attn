@@ -8665,6 +8665,7 @@ model AttachResultMessage {
   exit?: TerminalExit;
   screen?: AgentPeekScreen;
   error?: string;
+  retryable?: boolean;
 }
 
 model GetScreenSnapshotResultMessage {
@@ -14235,6 +14236,8 @@ model ChatNoticeRow {
   requestId?: string;
   // An interrupt's: the inputs it took back, oldest first.
   withdrawn?: ChatWithdrawnInput[];
+  // The unprefixed reason of a failed compaction notice.
+  reason?: string;
 }
 
 // cut_short: the agent's process was gone before the run ended. no_reply: the
@@ -14321,6 +14324,10 @@ model ChatFailure {
   limit?: string;
   // When that limit resets, in seconds since the epoch.
   resets_at?: safeint;
+  // True when model_not_offered means the chat has no model selected yet.
+  no_model?: boolean;
+  // True when a user message was refused before being sent (e.g. rate limit).
+  not_sent?: boolean;
 }
 
 // The usage limit a run reached.

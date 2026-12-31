@@ -33,11 +33,52 @@ pub struct Load {
     pub secrets: Option<Result<String, String>>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum EndpointState {
+    #[default]
+    Unknown,
+    Serving {
+        text: String,
+    },
+    NoRouting {
+        detail: String,
+    },
+    ListenOff {
+        detail: String,
+    },
+    Error {
+        detail: String,
+    },
+}
+
+impl EndpointState {
+    pub fn state_text(&self) -> String {
+        match self {
+            EndpointState::Unknown => String::new(),
+            EndpointState::Serving { text } => text.clone(),
+            EndpointState::NoRouting { detail }
+            | EndpointState::ListenOff { detail }
+            | EndpointState::Error { detail } => format!("off: {detail}"),
+        }
+    }
+
+    pub fn detail(&self) -> &str {
+        match self {
+            EndpointState::Unknown => "",
+            EndpointState::Serving { text } => text,
+            EndpointState::NoRouting { detail }
+            | EndpointState::ListenOff { detail }
+            | EndpointState::Error { detail } => detail,
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Endpoint {
     pub configuring: tokio::sync::Mutex<()>,
     pub listening: Mutex<Option<Listening>>,
-    pub state: Mutex<String>,
+    pub state: Mutex<EndpointState>,
 }
 
 pub struct Listening {

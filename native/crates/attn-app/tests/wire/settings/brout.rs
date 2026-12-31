@@ -69,6 +69,14 @@ fn settings_of(doc: &Value) -> Vec<(String, String)> {
             }
             .into(),
         ),
+        (
+            "brout.endpoint_state".into(),
+            if routed {
+                format!(r#"{{"kind":"serving","text":"{SERVING}"}}"#)
+            } else {
+                r#"{"kind":"no_routing","detail":"no routing entry"}"#.into()
+            },
+        ),
     ]
 }
 
@@ -658,4 +666,29 @@ fn keyboard_tab_and_search_reach_every_decision_control() {
         "raw off: no routing entry is omitted on an empty page"
     );
     rest(&mut empty);
+
+    let (listen_off_daemon, listen_off_stored) = accepting(Some(json!({
+        "routing": ["gateway/fast"],
+        "providers": {"gateway": {"base_url": "https://gw.example"}}
+    })));
+    listen_off_stored
+        .lock()
+        .unwrap()
+        .insert("brout.state".into(), "completely rewritten text".into());
+    listen_off_stored.lock().unwrap().insert(
+        "brout.endpoint_state".into(),
+        r#"{"kind":"listen_off","detail":"rewritten"}"#.into(),
+    );
+    let mut listen_off = World::start(listen_off_daemon);
+    listen_off
+        .daemon
+        .emit(broadcast(&listen_off_stored.lock().unwrap()));
+    listen_off.settle();
+    on_decision(&mut listen_off);
+    assert!(
+        named(&listen_off, "settings.brout.state").ends_with("Local API off (brout.listen is off)"),
+        "{}",
+        named(&listen_off, "settings.brout.state")
+    );
+    rest(&mut listen_off);
 }

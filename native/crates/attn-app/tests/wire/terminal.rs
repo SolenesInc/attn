@@ -862,7 +862,8 @@ fn an_attach_refused_while_the_worker_restarts_is_asked_again() {
     let refused = AttachResultMessage {
         id: "r1".into(),
         success: false,
-        error: Some("dial unix /tmp/worker.sock: connect: no such file or directory".into()),
+        error: Some("completely rewritten temporary error".into()),
+        retryable: Some(true),
         ..AttachResultMessage::new()
     };
     daemon.answer_in_turn(
@@ -882,6 +883,22 @@ fn an_attach_refused_while_the_worker_restarts_is_asked_again() {
 
     assert_eq!(world.daemon.sent_of("attach_session").len(), 2);
     assert_eq!(row(&mut world, 0), "up");
+
+    let permanent = one_terminal();
+    permanent.answer_in_turn(
+        "attach_session",
+        [Answer::Reply(message(AttachResultMessage {
+            id: "r1".into(),
+            success: false,
+            error: Some("connection refused".into()),
+            retryable: None,
+            ..AttachResultMessage::new()
+        }))],
+    );
+    let mut permanent_world = World::start(permanent);
+    permanent_world.open_desktop();
+    permanent_world.advance(Duration::from_millis(500));
+    assert_eq!(permanent_world.daemon.sent_of("attach_session").len(), 1);
 }
 
 fn recoverable() -> Daemon {

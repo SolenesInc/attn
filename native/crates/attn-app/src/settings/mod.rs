@@ -20,6 +20,7 @@ mod history;
 mod permissions;
 mod skills;
 
+pub(crate) use brout::ENDPOINT_STATE as BROUT_ENDPOINT_STATE;
 pub(crate) use brout::STATE as BROUT_STATE;
 pub(crate) use catalogs::{discover_at as discover_models_at, follow as follow_catalogs};
 pub(crate) use desktop::{EDITOR, EDITOR_IN_TERMINAL};

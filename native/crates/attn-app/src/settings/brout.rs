@@ -20,6 +20,7 @@ use crate::requests::Answer;
 
 const ADD_PROVIDER: &str = "settings.brout.add-provider";
 pub(crate) const STATE: &str = "brout.state";
+pub(crate) const ENDPOINT_STATE: &str = "brout.endpoint_state";
 const SECRETS: &str = "brout.secrets";
 const ROUTE_ADD: &str = "settings.brout.route-add";
 const REFUSAL: &str = "settings.brout.refusal";
@@ -408,29 +409,55 @@ fn import(_: &mut State, tx: &mut Tx) {
     });
 }
 
-fn machine_state(doc: &Document, raw: &str) -> Option<SettingItem> {
-    let trimmed = raw.trim();
+#[derive(serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum EndpointState {
+    Serving { text: String },
+    NoRouting {},
+    ListenOff {},
+    Error { detail: String },
+}
+
+fn machine_state(
+    doc: &Document,
+    structured: Option<&str>,
+    raw: Option<&str>,
+) -> Option<SettingItem> {
+    if let Some(json) = structured.map(str::trim).filter(|s| !s.is_empty())
+        && let Ok(parsed) = serde_json::from_str::<EndpointState>(json)
+    {
+        return match parsed {
+            EndpointState::Serving { text } => {
+                let text = text.trim();
+                (!text.is_empty()).then(|| {
+                    SettingItem::code("settings.brout.state", "This machine", text.to_owned())
+                })
+            }
+            EndpointState::NoRouting {} => (!doc.routing.is_empty()).then(|| {
+                SettingItem::fact("settings.brout.state", "This machine", "Not serving yet")
+                    .tone(Some(Tone::Neutral))
+            }),
+            EndpointState::ListenOff {} => Some(
+                SettingItem::fact(
+                    "settings.brout.state",
+                    "This machine",
+                    "Local API off (brout.listen is off)",
+                )
+                .tone(Some(Tone::Neutral)),
+            ),
+            EndpointState::Error { detail } => Some(
+                SettingItem::fact(
+                    "settings.brout.state",
+                    "This machine",
+                    format!("Not serving — {}", detail.trim()),
+                )
+                .tone(Some(Tone::Bad)),
+            ),
+        };
+    }
+    let trimmed = raw?.trim();
     if trimmed.is_empty() {
         return None;
-    }
-    if let Some(rest) = trimmed.strip_prefix("off:") {
-        let reason = rest.trim();
-        if doc.routing.is_empty() && reason.starts_with("no routing entry") {
-            return None;
-        }
-        let (text, tone) = if reason == "brout.listen is off" {
-            (
-                "Local API off (brout.listen is off)".to_owned(),
-                Tone::Neutral,
-            )
-        } else if reason.starts_with("no routing entry") {
-            ("Not serving yet".to_owned(), Tone::Neutral)
-        } else {
-            (format!("Not serving — {reason}"), Tone::Bad)
-        };
-        return Some(
-            SettingItem::fact("settings.brout.state", "This machine", text).tone(Some(tone)),
-        );
     }
     Some(SettingItem::code(
         "settings.brout.state",
@@ -465,9 +492,11 @@ fn status(
     } {
         rows.push(SettingItem::fact("settings.brout.secrets", "Secrets", kept));
     }
-    if let Some(serving) = settings.get(STATE)
-        && let Some(row) = machine_state(doc, serving)
-    {
+    if let Some(row) = machine_state(
+        doc,
+        settings.get(ENDPOINT_STATE).map(String::as_str),
+        settings.get(STATE).map(String::as_str),
+    ) {
         rows.push(row);
     }
     if rows.is_empty() {

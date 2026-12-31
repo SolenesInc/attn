@@ -1432,6 +1432,9 @@ type AttachResultMessage struct {
 	// Pid corresponds to the JSON schema field "pid".
 	Pid *int `json:"pid,omitempty,omitzero"`
 
+	// Retryable corresponds to the JSON schema field "retryable".
+	Retryable *bool `json:"retryable,omitempty,omitzero"`
+
 	// Revived corresponds to the JSON schema field "revived".
 	Revived *bool `json:"revived,omitempty,omitzero"`
 
@@ -4292,6 +4295,12 @@ type ChatFailure struct {
 	// Model corresponds to the JSON schema field "model".
 	Model *string `json:"model,omitempty,omitzero"`
 
+	// NoModel corresponds to the JSON schema field "no_model".
+	NoModel *bool `json:"no_model,omitempty,omitzero"`
+
+	// NotSent corresponds to the JSON schema field "not_sent".
+	NotSent *bool `json:"not_sent,omitempty,omitzero"`
+
 	// ResetsAt corresponds to the JSON schema field "resets_at".
 	ResetsAt *int `json:"resets_at,omitempty,omitzero"`
 
@@ -4567,6 +4576,9 @@ type ChatNoticeRow struct {
 
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
+
+	// Reason corresponds to the JSON schema field "reason".
+	Reason *string `json:"reason,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "requestId".
 	RequestID *string `json:"requestId,omitempty,omitzero"`

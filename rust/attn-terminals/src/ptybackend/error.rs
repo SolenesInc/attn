@@ -87,7 +87,7 @@ impl Error {
         self
     }
 
-    pub(super) fn reworded(mut self, text: String) -> Error {
+    pub fn reworded(mut self, text: String) -> Error {
         self.text = text;
         self
     }

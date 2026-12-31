@@ -37,13 +37,25 @@ pub fn register(f: &mut Features) {
     );
 }
 
-/// Keeps apart from every other error that the machine does not know the terminal.
+/// Keeps apart from every other error that the machine does not know the terminal or failed transiently.
 fn terminal_bridge_error(err: attn_links::bridge::Error) -> Error {
-    let unknown = err
+    if err
         .call_rejected()
-        .is_some_and(CallRejected::is_session_not_found);
-    match unknown {
-        true => Error::says(Kind::SessionNotFound, &err.to_string()),
+        .is_some_and(CallRejected::is_session_not_found)
+    {
+        return Error::says(Kind::SessionNotFound, &err.to_string());
+    }
+    let transient = err.call_rejected().is_some_and(CallRejected::transient)
+        || matches!(
+            err.kind(),
+            attn_links::bridge::Kind::Timeout
+                | attn_links::bridge::Kind::Closed
+                | attn_links::bridge::Kind::Eof
+                | attn_links::bridge::Kind::UnexpectedEof
+                | attn_links::bridge::Kind::ConnectionRefused
+        );
+    match transient {
+        true => Error::of(Kind::BrokenConnection).reworded(err.to_string()),
         false => Error::new(err.to_string()),
     }
 }
@@ -105,6 +117,8 @@ impl Daemon {
             reason: err.to_string(),
             error_code: Some(if err.is(Kind::SessionNotFound) {
                 CallErrorCode::SessionNotFound
+            } else if err.is_attach_retryable() {
+                CallErrorCode::Transient
             } else {
                 CallErrorCode::Other
             }),

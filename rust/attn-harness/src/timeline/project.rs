@@ -451,6 +451,14 @@ fn notice_row(entry: &Entry, notice: &Notice) -> ChatNoticeRow {
         let named = notice.author.as_ref().filter(|by| !by.name.is_empty());
         text = named.map_or(words.into(), |by| format!("{} {words}", by.name));
     }
+    let reason = (notice.event == NoticeEvent::COMPACTION_FAILED)
+        .then(|| {
+            notice
+                .compaction
+                .as_ref()
+                .and_then(|compaction| optional(&compaction.message))
+        })
+        .flatten();
     ChatNoticeRow {
         id: entry.id.clone(),
         entry: entry.seq,
@@ -460,6 +468,7 @@ fn notice_row(entry: &Entry, notice: &Notice) -> ChatNoticeRow {
         at: nonzero(notice.at),
         requestId: optional(&notice.request_id),
         withdrawn: withdrawn(notice),
+        reason,
         ..ChatNoticeRow::default()
     }
 }

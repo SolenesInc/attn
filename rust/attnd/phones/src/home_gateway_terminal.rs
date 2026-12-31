@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use attn_foundation::protocol::{encode_pty_output_frame, pty_output_frame_header_bytes};
-use attn_harness::harness::{CHOOSE_MODEL, Kind, NOT_SENT};
+use attn_harness::harness::Kind;
 use attn_links::homegateway::*;
 use attn_network::cloudlink::MAX_MESSAGE_BYTES;
 use attn_protocol::{
@@ -330,21 +330,16 @@ impl Daemon {
             let ctx = CancelCtx::background();
             let sent = self.send_to_chat(&ctx, &conn.phone.profile_id, &sent).await;
             return sent.map_err(|err| {
-                let failure = phone_failure(failure_of(&err).wire());
+                let chat_failure = failure_of(&err);
+                let failure = phone_failure(chat_failure.wire());
                 let message = if is_uncertain_bridge_error(&err) {
                     UNANSWERED_DETAILS.into()
+                } else if chat_failure.no_model {
+                    "Choose a model for this chat on your computer. Your words stay here.".into()
+                } else if chat_failure.not_sent {
+                    format!("{err} To answer with another model, open this chat on your computer.")
                 } else {
-                    let why = err.to_string();
-                    if why == CHOOSE_MODEL {
-                        "Choose a model for this chat on your computer. Your words stay here."
-                            .into()
-                    } else if why.ends_with(NOT_SENT) {
-                        format!(
-                            "{why} To answer with another model, open this chat on your computer."
-                        )
-                    } else {
-                        why
-                    }
+                    err.to_string()
                 };
                 (message, Some(failure))
             });

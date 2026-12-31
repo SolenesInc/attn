@@ -589,6 +589,10 @@ impl Daemon {
             (&setting::OUTPOST_HOME, outpost_home),
             (&setting::OUTPOST_LAST_ERROR, outpost_error),
             (&setting::BROUT_STATE, self.brout_endpoint_state()),
+            (
+                &setting::BROUT_ENDPOINT_STATE,
+                self.brout_endpoint_state_json(),
+            ),
         ]);
         if let Some(at) = self.last_backup_at() {
             shown.push((&setting::DB_LAST_BACKUP_AT, golang::rfc3339(at)));

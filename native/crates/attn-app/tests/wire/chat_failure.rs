@@ -409,10 +409,9 @@ fn a_chat_with_no_model_says_to_choose_one() {
         with_two_providers("ready"),
         failed_session("model_not_offered"),
     );
-    let end = ended(failure(
+    let end = ended(told(
         "model_not_offered",
-        "",
-        "Choose a model for this chat",
+        json!({"details": "Choose a model for this chat", "no_model": true}),
     ));
     let rows = json!([said(), end]);
     emit(&mut world, 1, true, timeline(rows.clone(), on("")));
@@ -431,6 +430,25 @@ fn a_chat_with_no_model_says_to_choose_one() {
         line(&world).as_deref(),
         Some("Choose a model for this chat"),
         "the model picked since is not the one that failed"
+    );
+
+    let mut rewritten = start_as(
+        with_two_providers("ready"),
+        failed_session("model_not_offered"),
+    );
+    let end_rewritten = ended(told(
+        "model_not_offered",
+        json!({"details": "completely rewritten prompt", "no_model": true}),
+    ));
+    emit(
+        &mut rewritten,
+        1,
+        true,
+        timeline(json!([said(), end_rewritten]), on("")),
+    );
+    assert_eq!(
+        named(&rewritten, &format!("{CARD}.title")).as_deref(),
+        Some("Choose a model for this chat")
     );
 }
 
@@ -1480,6 +1498,15 @@ fn failed_compact_moves_reason_to_standing_context_full_details_and_keeps_it_wit
         "entry": 91,
         "event": "compaction_failed",
         "text": format!("Compaction failed: {why}"),
+        "reason": why,
+    });
+    let rewritten_notice = json!({
+        "_tag": "notice",
+        "id": "compact-fail-rewritten",
+        "entry": 92,
+        "event": "compaction_failed",
+        "text": "Unrelated display line without the prefix",
+        "reason": why,
     });
     let mut world = start_as(with_two_providers("ready"), failed_session("context_full"));
     let end = ended(told(
@@ -1490,7 +1517,7 @@ fn failed_compact_moves_reason_to_standing_context_full_details_and_keeps_it_wit
         &mut world,
         1,
         true,
-        timeline(json!([said(), end, compaction_notice.clone()]), on_north()),
+        timeline(json!([said(), end, rewritten_notice]), on_north()),
     );
     assert!(
         says(&world, "Compaction failed") && !says(&world, why),

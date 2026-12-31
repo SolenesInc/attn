@@ -41,7 +41,7 @@ use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::{End, Features};
 use attnd_state::daemon::steps::Step;
-use attnd_state::home::brout::{Brout, Endpoint, Listening, Running};
+use attnd_state::home::brout::{Brout, Endpoint, EndpointState, Listening, Running};
 
 const LISTEN_OFF: &str = "off";
 
@@ -327,16 +327,23 @@ impl Daemon {
         }
     }
 
-    /// Why Brout answers nobody at this home. None when it does.
-    fn brout_home_off(&self) -> Option<String> {
+    fn brout_home_off(&self) -> Option<EndpointState> {
         if let Some(idle) = self.role.idle_reason() {
-            return Some(idle.into());
+            return Some(EndpointState::Error {
+                detail: idle.into(),
+            });
         }
         let brout = &self.home.brout;
-        brout.load_failure().or_else(|| {
-            let empty = brout.gateway().routing().is_empty();
-            empty.then(|| "no routing entry".into())
-        })
+        if let Some(err) = brout.load_failure() {
+            return Some(EndpointState::Error { detail: err });
+        }
+        brout
+            .gateway()
+            .routing()
+            .is_empty()
+            .then(|| EndpointState::NoRouting {
+                detail: "no routing entry".into(),
+            })
     }
 
     pub fn brout_decides(&self) -> bool {
@@ -362,17 +369,21 @@ impl Daemon {
         if !address.as_ref().is_ok_and(listens_at) {
             endpoint.stop_listening().await;
         }
-        let bound = match address {
-            Ok(address) => self.listen_brout(&address).await,
-            Err(off) => Err(off),
+        let next = match address {
+            Ok(address) => match self.listen_brout(&address).await {
+                Ok(bound) if status.is_home() => EndpointState::Serving {
+                    text: format!("serving {bound}"),
+                },
+                Ok(bound) => EndpointState::Serving {
+                    text: format!("serving {bound}, forwarding to {}", home_name(&status)),
+                },
+                Err(detail) => EndpointState::Error { detail },
+            },
+            Err(off) => off,
         };
-        let state = match bound {
-            Err(off) => format!("off: {off}"),
-            Ok(bound) if status.is_home() => format!("serving {bound}"),
-            Ok(bound) => format!("serving {bound}, forwarding to {}", home_name(&status)),
-        };
-        let before = std::mem::replace(&mut *endpoint.state.lock(), state.clone());
-        if before != state {
+        let state = next.state_text();
+        let before = std::mem::replace(&mut *endpoint.state.lock(), next.clone());
+        if before != next {
             self.logf(&format!("brout endpoint: {state}"));
             self.publish_ephemeral(EphemeralFact::RuntimeSettingChanged {
                 key: setting::BROUT_STATE.key.to_string(),
@@ -382,17 +393,21 @@ impl Daemon {
     }
 
     /// Where this machine is to serve Brout's API, or why it does not.
-    fn brout_endpoint_address(&self, status: &Status) -> Result<String, String> {
+    fn brout_endpoint_address(&self, status: &Status) -> Result<String, EndpointState> {
         if status.is_home() {
             if let Some(off) = self.brout_home_off() {
                 return Err(off);
             }
         } else if !copied_brout_routes(&self.setting(&setting::BROUT_CONFIG)) {
-            return Err(format!("no routing entry at {}", home_name(status)));
+            return Err(EndpointState::NoRouting {
+                detail: format!("no routing entry at {}", home_name(status)),
+            });
         }
         let address = self.brout_listen();
         match address == LISTEN_OFF {
-            true => Err(format!("{} is off", setting::BROUT_LISTEN.key)),
+            true => Err(EndpointState::ListenOff {
+                detail: format!("{} is off", setting::BROUT_LISTEN.key),
+            }),
             false => Ok(address),
         }
     }
@@ -542,14 +557,24 @@ impl Daemon {
     }
 
     pub fn brout_endpoint_state(&self) -> String {
-        self.home.brout.endpoint.state.lock().clone()
+        self.home.brout.endpoint.state.lock().state_text()
+    }
+
+    pub fn brout_endpoint_state_json(&self) -> String {
+        let state = self.home.brout.endpoint.state.lock().clone();
+        if state == EndpointState::Unknown {
+            return String::new();
+        }
+        serde_json::to_string(&state).unwrap_or_default()
     }
 
     async fn answer_brout(self: Arc<Self>, asked: Request<Incoming>) -> Answer {
         if !self.brout_decides() {
-            let reason = self.brout_home_off();
+            let reason = self.brout_home_off().map(|off| off.detail().to_string());
             self.retry_failed_brout_load().await;
-            let reason = reason.unwrap_or_else(|| "this attn home has no routing entry".into());
+            let reason = reason
+                .filter(|reason| !reason.is_empty())
+                .unwrap_or_else(|| "this attn home has no routing entry".into());
             return unavailable(&reason);
         }
         let caller = CancellationToken::new();

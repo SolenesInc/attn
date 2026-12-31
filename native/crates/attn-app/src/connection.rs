@@ -1,4 +1,4 @@
-use attn_client::{Connection, Facts, HomeUnreachable, Refusal};
+use attn_client::{Connection, Facts, HomeUnreachable, Refusal, StartFailure};
 use attn_protocol::{RetryHomeMessage, UpdateRun};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Banner, BannerTone, Stack};
@@ -36,7 +36,7 @@ pub(crate) fn identity(state: &State) -> Option<String> {
         }
         return Some(format!("{}|{}|{:?}", away.home, away.dial, away.reason));
     }
-    start_failed(state).map(|why| why.unwrap_or_default().to_owned())
+    start_failed(state).map(|why| why.map(ToString::to_string).unwrap_or_default())
 }
 
 pub(crate) fn lost_home(state: &State) -> Option<&HomeUnreachable> {
@@ -46,9 +46,9 @@ pub(crate) fn lost_home(state: &State) -> Option<&HomeUnreachable> {
     }
 }
 
-fn start_failed(state: &State) -> Option<Option<&str>> {
+fn start_failed(state: &State) -> Option<Option<&StartFailure>> {
     match &state.facts.connection {
-        Connection::Reconnecting { start_failed } => Some(start_failed.as_deref()),
+        Connection::Reconnecting { start_failed } => Some(start_failed.as_ref()),
         _ => None,
     }
 }
@@ -97,15 +97,15 @@ pub(crate) fn said(state: &State) -> Option<Banner> {
     };
     let status = match start_failed {
         None => Said::from("The daemon is not answering. Reconnecting."),
-        Some(reason) => {
+        Some(failure) => {
             let failed = "The daemon is not answering, and starting it failed: ";
-            match reason.strip_suffix(crate::daemon::INSTALL) {
-                Some(before) => Said::parts([
-                    Part::Text(format!("{failed}{before}")),
-                    Part::Code(crate::daemon::INSTALL.to_owned()),
+            match &failure.install_command {
+                Some(command) => Said::parts([
+                    Part::Text(format!("{failed}{}", failure.message)),
+                    Part::Code(command.clone()),
                     Part::Text(". Retrying.".to_owned()),
                 ]),
-                None => Said::from(format!("{failed}{reason}. Retrying.")),
+                None => Said::from(format!("{failed}{}. Retrying.", failure.message)),
             }
         }
     };

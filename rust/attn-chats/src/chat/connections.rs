@@ -97,7 +97,10 @@ impl Connections {
 }
 
 fn no_model() -> Failure {
-    Failure::new(FailureKind::ModelNotOffered, CHOOSE_MODEL)
+    Failure {
+        no_model: true,
+        ..Failure::new(FailureKind::ModelNotOffered, CHOOSE_MODEL)
+    }
 }
 
 fn not_connected(connection: &ChatConnection) -> FailureKind {
@@ -164,13 +167,14 @@ impl Snapshot {
                 .message
                 .clone()
                 .unwrap_or_else(|| format!("{} is at its limit.", connection.name));
-            let why = match voice {
-                Voice::User => format!("{fact} {NOT_SENT}"),
-                Voice::Attn => fact,
+            let (why, not_sent) = match voice {
+                Voice::User => (format!("{fact} {NOT_SENT}"), true),
+                Voice::Attn => (fact, false),
             };
             return Some(Failure {
                 limit: limit_in_words(&limit.name),
                 resets_at: limit.resets_at,
+                not_sent,
                 ..Failure::new(FailureKind::RateLimited, why)
             });
         }

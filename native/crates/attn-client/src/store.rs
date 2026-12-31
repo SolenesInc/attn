@@ -715,6 +715,50 @@ pub struct Profiles {
     pub selected: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct StartFailure {
+    pub message: String,
+    pub install_command: Option<String>,
+}
+
+impl StartFailure {
+    pub fn plain(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            install_command: None,
+        }
+    }
+
+    pub fn with_command(message: impl Into<String>, command: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            install_command: Some(command.into()),
+        }
+    }
+}
+
+impl From<String> for StartFailure {
+    fn from(message: String) -> Self {
+        Self::plain(message)
+    }
+}
+
+impl From<&str> for StartFailure {
+    fn from(message: &str) -> Self {
+        Self::plain(message)
+    }
+}
+
+impl std::fmt::Display for StartFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)?;
+        if let Some(command) = &self.install_command {
+            f.write_str(command)?;
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Connection {
     #[default]
@@ -723,7 +767,7 @@ pub enum Connection {
     /// The link lost the daemon, or never reached it, and retries on its own. `start_failed`
     /// says why the last try to start the daemon failed.
     Reconnecting {
-        start_failed: Option<String>,
+        start_failed: Option<StartFailure>,
     },
     /// The link stopped and will not retry: the user has to act.
     Refused(Refusal),

@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "465c45febe02";
+pub const PROTOCOL_VERSION: &str = "43ce6f2878cc";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 2;
 
@@ -1528,6 +1528,8 @@ pub struct AttachResultMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pid: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub retryable: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub revived: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rows: Option<i64>,
@@ -1550,6 +1552,7 @@ impl Default for AttachResultMessage {
             id: Default::default(),
             last_seq: Default::default(),
             pid: Default::default(),
+            retryable: Default::default(),
             revived: Default::default(),
             rows: Default::default(),
             running: Default::default(),
@@ -1560,7 +1563,7 @@ impl Default for AttachResultMessage {
     }
 }
 
-read_object!(AttachResultMessage requires [2, 4, 12] reads [0 "cols" cols plain, 1 "error" error plain, 2 "event" event required, 3 "exit" exit plain, 4 "id" id required, 5 "last_seq" last_seq plain, 6 "pid" pid plain, 7 "revived" revived plain, 8 "rows" rows plain, 9 "running" running plain, 10 "screen" screen plain, 11 "snapshot" snapshot plain, 12 "success" success required]);
+read_object!(AttachResultMessage requires [2, 4, 13] reads [0 "cols" cols plain, 1 "error" error plain, 2 "event" event required, 3 "exit" exit plain, 4 "id" id required, 5 "last_seq" last_seq plain, 6 "pid" pid plain, 7 "retryable" retryable plain, 8 "revived" revived plain, 9 "rows" rows plain, 10 "running" running plain, 11 "screen" screen plain, 12 "snapshot" snapshot plain, 13 "success" success required]);
 
 impl AttachResultMessage {
     #[must_use]
@@ -5337,12 +5340,16 @@ pub struct ChatFailure {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub no_model: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub not_sent: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub resets_at: Option<i64>,
     pub steps: Vec<ChatFailureStep>,
     pub text: String,
 }
 
-read_object!(ChatFailure requires [1, 5, 6] reads [0 "details" details plain, 1 "kind" kind required, 2 "limit" limit plain, 3 "model" model plain, 4 "resets_at" resets_at plain, 5 "steps" steps many, 6 "text" text required]);
+read_object!(ChatFailure requires [1, 7, 8] reads [0 "details" details plain, 1 "kind" kind required, 2 "limit" limit plain, 3 "model" model plain, 4 "no_model" no_model plain, 5 "not_sent" not_sent plain, 6 "resets_at" resets_at plain, 7 "steps" steps many, 8 "text" text required]);
 pub type ChatFailureKind = String;
 pub type ChatFailureStep = String;
 #[derive(Debug, Clone, Default, Serialize)]
@@ -5636,6 +5643,8 @@ pub struct ChatNoticeRow {
     pub event: ChatNoticeEvent,
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub requestId: Option<String>,
     pub text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -5651,6 +5660,7 @@ impl Default for ChatNoticeRow {
             entry: Default::default(),
             event: Default::default(),
             id: Default::default(),
+            reason: Default::default(),
             requestId: Default::default(),
             text: Default::default(),
             withdrawn: Default::default(),
@@ -5658,7 +5668,7 @@ impl Default for ChatNoticeRow {
     }
 }
 
-read_object!(ChatNoticeRow requires [0, 3, 4, 5, 7] reads [0 "_tag" _tag required, 1 "at" at plain, 2 "author" author plain, 3 "entry" entry required, 4 "event" event required, 5 "id" id required, 6 "requestId" requestId plain, 7 "text" text required, 8 "withdrawn" withdrawn many_or_none]);
+read_object!(ChatNoticeRow requires [0, 3, 4, 5, 8] reads [0 "_tag" _tag required, 1 "at" at plain, 2 "author" author plain, 3 "entry" entry required, 4 "event" event required, 5 "id" id required, 6 "reason" reason plain, 7 "requestId" requestId plain, 8 "text" text required, 9 "withdrawn" withdrawn many_or_none]);
 
 impl ChatNoticeRow {
     #[must_use]

@@ -6451,7 +6451,13 @@ fn settings_brout(dark: bool) {
         dark,
         "decision",
         "decision",
-        &[("brout.state", "off: no routing entry")],
+        &[
+            ("brout.state", "off: no routing entry"),
+            (
+                "brout.endpoint_state",
+                r#"{"kind":"no_routing","detail":"no routing entry"}"#,
+            ),
+        ],
         |_| {},
         |_| {},
     );
@@ -6461,6 +6467,10 @@ fn settings_brout(dark: bool) {
         ("brout.config", TWO),
         ("brout.secrets", "set (keychain)"),
         ("brout.state", "serving 127.0.0.1:7979"),
+        (
+            "brout.endpoint_state",
+            r#"{"kind":"serving","text":"serving 127.0.0.1:7979"}"#,
+        ),
     ];
     let mut world = settings_world(dark, "decision", "decision", &settings, |_| {}, answer);
     click(&mut world, Target::key("settings.brout.test-all"));

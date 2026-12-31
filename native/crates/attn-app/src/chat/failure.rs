@@ -141,6 +141,7 @@ struct Told<'a> {
     limit: &'a str,
     resets_at: Option<i64>,
     ended_at: Option<i64>,
+    no_model: bool,
 }
 
 impl<'a> Told<'a> {
@@ -154,6 +155,10 @@ impl<'a> Told<'a> {
             resets_at: row
                 .get("failure")
                 .and_then(|failure| failure.get("resets_at")?.as_i64()),
+            no_model: row
+                .get("failure")
+                .and_then(|failure| failure.get("no_model")?.as_bool())
+                .unwrap_or(false),
         }
     }
 }
@@ -274,6 +279,7 @@ fn marked(state: &State, session: &str) -> Option<Failure> {
         limit: "",
         resets_at: None,
         ended_at: None,
+        no_model: false,
     };
     worded(state, session, chat, None, &told, true)
 }
@@ -327,7 +333,7 @@ fn worded(
             "signed_out" | "key_refused" | "no_credit" => connection
                 .zip(current)
                 .is_some_and(|(before, (now, _))| before.id != now.id),
-            "model_not_offered" if told.details == CHOOSE_MODEL => !chosen.is_empty(),
+            "model_not_offered" if told.no_model => !chosen.is_empty(),
             _ => ![chosen, told.model].contains(&"") && chosen != told.model,
         };
     let limit_is_over = (told.resets_at).is_some_and(|seconds| seconds * 1000 <= now_ms);
@@ -392,9 +398,10 @@ fn worded(
             false,
         ),
         "model_not_offered" => (
-            match told.details {
-                CHOOSE_MODEL => CHOOSE_MODEL.to_owned(),
-                _ => "This model is not available".to_owned(),
+            if told.no_model {
+                CHOOSE_MODEL.to_owned()
+            } else {
+                "This model is not available".to_owned()
             },
             vec![Step::ChooseModel],
             false,
@@ -453,9 +460,8 @@ fn compaction_failure_since_end(chat: &Chat) -> Option<&str> {
                 && row.value().get("event").and_then(Value::as_str) == Some("compaction_failed"))
             .then(|| {
                 row.value()
-                    .get("text")
+                    .get("reason")
                     .and_then(Value::as_str)
-                    .and_then(|text| text.strip_prefix("Compaction failed: "))
                     .map(str::trim)
                     .filter(|why| !why.is_empty())
             })

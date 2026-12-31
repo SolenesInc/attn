@@ -43,6 +43,7 @@ pub trait HomeInterface {
     fn brout_decides(&self) -> bool;
     async fn brout_decide(&self, ctx: &CancellationToken, asked: &Question) -> Decided;
     fn brout_endpoint_state(&self) -> String;
+    fn brout_endpoint_state_json(&self) -> String;
     async fn save_brout_document(&self, doc: Config) -> Result<String, String>;
     async fn bridge_move_state(&self) -> Option<MoveState>;
     async fn home_move_status(&self) -> Result<HomeMove, String>;

@@ -230,9 +230,10 @@ fn a_stopped_daemon_is_started_again_before_the_first_retry() {
 #[test]
 fn a_daemon_that_will_not_start_at_launch_says_why_and_is_started_once_it_can() {
     let daemon = Daemon::scripted();
-    daemon.fail_starts(Some(
-        "no attnd beside /Applications/attn-`canary`.app/Contents/MacOS/attn-app; install the app with make install INSTANCE=<name>",
-    ));
+    daemon.fail_starts_with(Some(attn_client::StartFailure::with_command(
+        "no attnd beside /Applications/attn-`canary`.app/Contents/MacOS/attn-app; install the app with ",
+        "make install INSTANCE=<name>",
+    )));
     let mut world = World::start(daemon);
 
     let status = reconnecting(&world).expect("the window says the daemon is not answering");

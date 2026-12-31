@@ -351,6 +351,8 @@ async fn call_carries_typed_error_codes_legacy_compat_and_chat_failure() {
         model: "claude-opus".into(),
         limit: "daily".into(),
         resets_at: 1_700_000_000,
+        no_model: false,
+        not_sent: false,
     };
     let failure_for_handler = expected_failure.clone();
     let handler: Handler = Arc::new(move |conn, incoming| {

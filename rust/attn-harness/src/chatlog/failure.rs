@@ -7,6 +7,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use super::is_storage_failure;
 use crate::Error;
 use crate::error::cause;
+use crate::harness::CHOOSE_MODEL;
 use crate::names::{Named, known, names};
 
 names! {
@@ -105,6 +106,7 @@ impl FailureKind {
 
 /// The record of a failure. Its sentence and next steps follow from its kind.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "StoredFailure")]
 pub struct Failure {
     #[serde(deserialize_with = "kind_or_unknown")]
     pub kind: FailureKind,
@@ -120,6 +122,47 @@ pub struct Failure {
     /// When that limit resets, in seconds since the epoch.
     #[serde(default, skip_serializing_if = "is_default")]
     pub resets_at: i64,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub no_model: bool,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub not_sent: bool,
+}
+
+#[derive(Deserialize)]
+struct StoredFailure {
+    #[serde(deserialize_with = "kind_or_unknown")]
+    kind: FailureKind,
+    #[serde(default)]
+    details: String,
+    #[serde(default)]
+    model: String,
+    #[serde(default)]
+    limit: String,
+    #[serde(default)]
+    resets_at: i64,
+    #[serde(default)]
+    no_model: Option<bool>,
+    #[serde(default)]
+    not_sent: bool,
+}
+
+fn infer_no_model(kind: FailureKind, details: &str, explicit: Option<bool>) -> bool {
+    explicit.unwrap_or_else(|| kind == FailureKind::ModelNotOffered && details == CHOOSE_MODEL)
+}
+
+impl From<StoredFailure> for Failure {
+    fn from(stored: StoredFailure) -> Failure {
+        let no_model = infer_no_model(stored.kind, &stored.details, stored.no_model);
+        Failure {
+            kind: stored.kind,
+            details: stored.details,
+            model: stored.model,
+            limit: stored.limit,
+            resets_at: stored.resets_at,
+            no_model,
+            not_sent: stored.not_sent,
+        }
+    }
 }
 
 fn kind_or_unknown<'de, D: Deserializer<'de>>(from: D) -> Result<FailureKind, D::Error> {
@@ -134,6 +177,8 @@ impl Failure {
             model: String::new(),
             limit: String::new(),
             resets_at: 0,
+            no_model: false,
+            not_sent: false,
         }
     }
 
@@ -170,12 +215,17 @@ impl Failure {
 
     /// The failure that another daemon sent.
     pub fn of_wire(sent: ChatFailure) -> Failure {
+        let kind = FailureKind::read(&sent.kind).unwrap_or(FailureKind::Unknown);
+        let details = sent.details.unwrap_or_default();
+        let no_model = infer_no_model(kind, &details, sent.no_model);
         Failure {
-            kind: FailureKind::read(&sent.kind).unwrap_or(FailureKind::Unknown),
-            details: sent.details.unwrap_or_default(),
+            kind,
+            details,
             model: sent.model.unwrap_or_default(),
             limit: sent.limit.unwrap_or_default(),
             resets_at: sent.resets_at.unwrap_or_default(),
+            no_model,
+            not_sent: sent.not_sent.unwrap_or_default(),
         }
     }
 
@@ -191,6 +241,8 @@ impl Failure {
             model: filled(&self.model),
             limit: filled(&self.limit),
             resets_at: Some(self.resets_at).filter(|at| *at != 0),
+            no_model: self.no_model.then_some(true),
+            not_sent: self.not_sent.then_some(true),
         }
     }
 }
@@ -202,3 +254,57 @@ impl fmt::Display for Failure {
 }
 
 impl std::error::Error for Failure {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stored_and_wire_failure_infer_no_model_when_field_is_absent() {
+        let legacy: Failure = serde_json::from_str(&format!(
+            r#"{{"kind":"model_not_offered","details":"{CHOOSE_MODEL}"}}"#
+        ))
+        .unwrap();
+        assert!(legacy.no_model);
+        assert_eq!(legacy.wire().no_model, Some(true));
+
+        let other: Failure = serde_json::from_str(
+            r#"{"kind":"model_not_offered","details":"model foo is not offered"}"#,
+        )
+        .unwrap();
+        assert!(!other.no_model);
+        assert_eq!(other.wire().no_model, None);
+
+        let reworded: Failure = serde_json::from_str(
+            r#"{"kind":"model_not_offered","details":"Pick any model","no_model":true}"#,
+        )
+        .unwrap();
+        assert!(reworded.no_model);
+
+        let wire_legacy = Failure::of_wire(ChatFailure {
+            kind: "model_not_offered".into(),
+            text: String::new(),
+            details: Some(CHOOSE_MODEL.into()),
+            steps: Vec::new(),
+            model: None,
+            limit: None,
+            resets_at: None,
+            no_model: None,
+            not_sent: None,
+        });
+        assert!(wire_legacy.no_model);
+
+        let wire_reworded = Failure::of_wire(ChatFailure {
+            kind: "model_not_offered".into(),
+            text: String::new(),
+            details: Some("Pick any model".into()),
+            steps: Vec::new(),
+            model: None,
+            limit: None,
+            resets_at: None,
+            no_model: Some(true),
+            not_sent: None,
+        });
+        assert!(wire_reworded.no_model);
+    }
+}

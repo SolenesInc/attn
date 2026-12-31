@@ -51,7 +51,7 @@ pub type TerminalSink = Box<dyn Fn(TerminalEvent) + Send + Sync>;
 pub type ReplySink = Box<dyn Fn(Reply) + Send + Sync>;
 /// Starts the daemon when it is not running, and returns once it answers, or says why it could
 /// not start.
-pub type StartDaemon = Arc<dyn Fn() -> Result<(), String> + Send + Sync>;
+pub type StartDaemon = Arc<dyn Fn() -> Result<(), crate::StartFailure> + Send + Sync>;
 
 /// Which of the daemon's connections a link holds.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -662,7 +662,7 @@ impl Task {
 
     /// Why the daemon could not be started, when it could not. The start runs on a thread of
     /// its own, so a link stopped meanwhile does not wait for it.
-    async fn start_daemon(&self) -> Option<String> {
+    async fn start_daemon(&self) -> Option<crate::StartFailure> {
         let start = self.config.start_daemon.clone()?;
         let (started, result) = tokio::sync::oneshot::channel();
         std::thread::Builder::new()
@@ -673,7 +673,7 @@ impl Task {
             .expect("the daemon start's thread");
         result
             .await
-            .unwrap_or_else(|_| Err("starting the daemon panicked".into()))
+            .unwrap_or_else(|_| Err(crate::StartFailure::plain("starting the daemon panicked")))
             .err()
     }
 

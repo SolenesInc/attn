@@ -1130,7 +1130,7 @@ impl Terminals {
         if !result.success {
             let error = result.error.unwrap_or_default();
             let now = tx.clock();
-            if passes(&error) && now - attaching.started < ATTACH_RETRY_FOR {
+            if result.retryable.unwrap_or(false) && now - attaching.started < ATTACH_RETRY_FOR {
                 let at = now + ATTACH_RETRY;
                 term.phase = Phase::Retrying { at, attaching };
                 tx.wake_at(at);
@@ -1834,22 +1834,6 @@ fn mid_layout(
     let overflows = f32::from(grid.1) * cell_h > h + 1.0 || f32::from(grid.0) * cell_w > w + 1.0;
     let shrinks = size.0 < grid.0 || size.1 < grid.1;
     !overflows && !(unusable(grid) && !shrinks)
-}
-
-fn passes(error: &str) -> bool {
-    let error = error.to_lowercase();
-    if error.contains("websocket not connected") || error.contains("daemon is recovering") {
-        return false;
-    }
-    (error.contains("dial unix") && error.contains("no such file or directory"))
-        || [
-            "connection refused",
-            "resource temporarily unavailable",
-            "broken pipe",
-            "i/o timeout",
-        ]
-        .iter()
-        .any(|transient| error.contains(transient))
 }
 
 fn clamp(n: i64) -> u16 {

@@ -115,7 +115,7 @@ struct Script {
     client_token: String,
     refusing: bool,
     stopped: bool,
-    start_fails: Option<String>,
+    start_fails: Option<attn_client::StartFailure>,
     handlers: HashMap<String, Handler>,
     pages: HashMap<String, Pages>,
     in_turn: HashMap<String, VecDeque<Answer>>,
@@ -680,7 +680,12 @@ impl Daemon {
 
     /// While set, the app's tries to start the daemon fail with `reason`.
     pub fn fail_starts(&self, reason: Option<&str>) {
-        self.shared.script.lock().unwrap().start_fails = reason.map(str::to_owned);
+        self.shared.script.lock().unwrap().start_fails =
+            reason.map(attn_client::StartFailure::from);
+    }
+
+    pub fn fail_starts_with(&self, failure: Option<attn_client::StartFailure>) {
+        self.shared.script.lock().unwrap().start_fails = failure;
     }
 
     /// Where this daemon leaves `migration-failure.json`, in a data folder of its own.

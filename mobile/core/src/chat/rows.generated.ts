@@ -146,6 +146,8 @@ export interface Failure {
     readonly kind:       FailureKind;
     readonly limit?:     string;
     readonly model?:     string;
+    readonly no_model?:  boolean;
+    readonly not_sent?:  boolean;
     readonly resets_at?: number;
     readonly steps:      ChatFailureStep[];
     readonly text:       string;
@@ -171,6 +173,7 @@ export interface ChatNoticeRow {
     readonly entry:      number;
     readonly event:      Event;
     readonly id:         string;
+    readonly reason?:    string;
     readonly requestId?: string;
     readonly text:       string;
     readonly withdrawn?: ChatWithdrawnInput[];

@@ -452,7 +452,11 @@ impl Daemon {
                 {
                     return;
                 }
-                self.send_to_client(client, &json!({"event": "attach_result", "id": terminal, "success": false, "error": err.to_string()}));
+                let mut failed = json!({"event": "attach_result", "id": terminal, "success": false, "error": err.to_string()});
+                if err.is_attach_retryable() {
+                    failed["retryable"] = json!(true);
+                }
+                self.send_to_client(client, &failed);
                 return;
             }
         };
