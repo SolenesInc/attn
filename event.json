@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: restart loses pending approval and the mod-ack ring",
+  "at": "2026-12-31T08:32:41.265Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52924539197",
+  "repairs": "f1d13eabed"
+}
