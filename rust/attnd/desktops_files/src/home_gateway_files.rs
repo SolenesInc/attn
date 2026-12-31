@@ -448,7 +448,7 @@ async fn read_size(reading: &mut Content, content: &mut Vec<u8>) -> Option<(i64,
         content.extend_from_slice(&reading.next().await?.ok()?);
         match png::size(content) {
             Ok(size) => return Some(size),
-            Err(why) if why == png::CUT_SHORT => {}
+            Err(png::Error::CutShort) => {}
             Err(_) => return None,
         }
     }

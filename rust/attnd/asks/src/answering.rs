@@ -32,7 +32,6 @@ use uuid::Uuid;
 
 use crate::attachments::OF_ASK;
 use crate::prelude::*;
-use attnd_base::asks::ASK_GONE;
 use attnd_base::asks::answering::{AnswerError, Answerer};
 use attnd_base::asks::reading::{ShownAsk, some_text};
 use attnd_base::daemon::facts::ASK_CLOSED;
@@ -563,24 +562,20 @@ impl Daemon {
         self.in_order_of(&from, asker, dismissing).await;
     }
 
-    pub async fn dismiss_ask(
-        self: &Arc<Self>,
-        id: &str,
-        profile: &str,
-    ) -> Result<(), HandlerError> {
+    pub async fn dismiss_ask(self: &Arc<Self>, id: &str, profile: &str) -> Result<(), AnswerError> {
         let stored = match self.store.for_profile(profile).get_ask(id.trim()).await {
             Err(err) if err.is(Kind::AskGone) || is_another_profiles(&err) => {
-                return Err(ASK_GONE.into());
+                return Err(AnswerError::Gone);
             }
             stored => stored?,
         };
         let shown = self.read_ask(stored).await?;
         if !shown.shown_in(profile) {
-            return Err(ASK_GONE.into());
+            return Err(AnswerError::Gone);
         }
         match &shown.stored.reply {
             Some(reply) if reply.dismissed == Some(true) => return Ok(()),
-            Some(_) => return Err(ASK_GONE.into()),
+            Some(_) => return Err(AnswerError::Gone),
             None if ask::awaits_answer(&shown.wire.parts) => return Err(HAS_QUESTIONS.into()),
             None => {}
         }
@@ -591,7 +586,7 @@ impl Daemon {
         Ok(())
     }
 
-    async fn commit_dismissal(&self, profile: &str, shown: &ShownAsk) -> Result<(), HandlerError> {
+    async fn commit_dismissal(&self, profile: &str, shown: &ShownAsk) -> Result<(), AnswerError> {
         let _held = self.asks.attachments.lock().await;
         let reply = AskReply {
             dismissed: Some(true),
@@ -606,7 +601,7 @@ impl Daemon {
             .save_reply(profile, &shown.stored, reply, None, note)
             .await;
         saved.map_err(|err| match err {
-            SaveError::Taken => ASK_GONE.into(),
+            SaveError::Taken => AnswerError::Gone,
             SaveError::Failed(err) => format!("save the dismissal: {err}").into(),
         })
     }

@@ -31,7 +31,7 @@ impl Daemon {
             }
             tokio::select! {
                 biased;
-                () = self.life.done().cancelled() => return Err(attnd_state::daemon::STOPPING.into()),
+                () = self.life.done().cancelled() => return Err(WaitEnded::Stopping),
                 () = changed => {}
                 () = &mut gone => return Err(WaitEnded::CallerGone),
             }

@@ -85,7 +85,10 @@ fn the_first_bytes_of_a_file_show_the_type_that_go_reads_in_them() {
 fn the_header_of_a_png_is_read_and_refused_as_go_does() {
     for (file, want) in go().pictures {
         let got = png::size(&bytes_of(&file));
-        let got = got.map_or_else(|err| err, |(width, height)| format!("{width}x{height}"));
+        let got = got.map_or_else(
+            |err| err.to_string(),
+            |(width, height)| format!("{width}x{height}"),
+        );
         assert_eq!(got, want, "{file}");
     }
 }

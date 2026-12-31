@@ -21,7 +21,7 @@ use base64::prelude::BASE64_STANDARD;
 
 use crate::home_gateway::{ASK_CONDITIONAL_API, BOT_DETAILS_API, BOTS_API, Sent};
 use crate::prelude::*;
-use attnd_base::asks::ASK_GONE;
+use attnd_base::asks::answering::AnswerError;
 use attnd_base::phones::home_gateway_commands::{
     ask_answer_unread, ask_dismiss_unread, ask_image_unread, frame_of,
 };
@@ -309,10 +309,11 @@ pub fn image_chunk(
 }
 
 /// The error of a refused answer, and whether the ask is gone.
-fn refused(err: &impl ToString) -> (Option<String>, Option<bool>) {
-    let why = err.to_string();
-    let gone = (why == ASK_GONE).then_some(true);
-    (Some(why), gone)
+fn refused(err: &AnswerError) -> (Option<String>, Option<bool>) {
+    (
+        Some(err.to_string()),
+        matches!(err, AnswerError::Gone).then_some(true),
+    )
 }
 
 #[methods]

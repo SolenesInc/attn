@@ -306,6 +306,7 @@ impl Daemon {
         let read = || self.delegation_operation(&profile, id);
         match self.watch_delegation(gone, read, answers).await {
             Ok(operation) => return Ok(operation),
+            Err(WaitEnded::Stopping) => return Err(STOPPING.into()),
             Err(WaitEnded::Refused(err)) => return Err(err),
             Err(WaitEnded::CallerGone) => {}
         }
@@ -347,6 +348,7 @@ impl Daemon {
         };
         match self.delegation_status(&msg, &c.profile, gone).await {
             Ok(operation) => Then::answer(&operation),
+            Err(WaitEnded::Stopping) => Err(STOPPING.into()),
             Err(WaitEnded::Refused(err)) => Err(err),
             Err(WaitEnded::CallerGone) => Err(ctx.err().unwrap_or(CtxError::Canceled).into()),
         }
@@ -382,6 +384,7 @@ impl Daemon {
             .await;
         let answer = match status {
             Ok(operation) => told(operation),
+            Err(WaitEnded::Stopping) => refused(&format!("delegate status: {STOPPING}")),
             Err(WaitEnded::Refused(err)) => refused(&format!("delegate status: {err}")),
             Err(WaitEnded::CallerGone) => return,
         };
@@ -400,7 +403,7 @@ impl Daemon {
                 reply.result = operation.result;
             }
             Err(WaitEnded::CallerGone) => return,
-            Err(WaitEnded::Refused(err)) if err.to_string() == STOPPING => {
+            Err(WaitEnded::Stopping) => {
                 return self.send_command_error(&from.client, "delegate", STOPPING);
             }
             Err(WaitEnded::Refused(err)) => reply.error = Some(err.to_string()),
@@ -425,7 +428,9 @@ impl Daemon {
         m.profile_id = Some(profile.id.clone());
         let by = Some(attn_foundation::who::Actor::USER);
         let ctx = CancelCtx::background();
-        let operation = self.start_delegation(&ctx, m, by).await?;
+        let operation = self
+            .start_delegation_for_wait(&ctx, m, by, from.client.gone.cancelled())
+            .await?;
         let gone = from.client.gone.cancelled();
         self.await_delegation_settled(&profile.id, &operation.operation_id, gone)
             .await

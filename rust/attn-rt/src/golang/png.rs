@@ -1,3 +1,5 @@
+use std::fmt;
+
 use flate2::Crc;
 
 const SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
@@ -17,15 +19,29 @@ struct Header {
     paletted: bool,
 }
 
-/// What `size` refuses a file with that ends before it says its size.
-pub const CUT_SHORT: &str = "unexpected EOF";
-
-fn format(why: impl std::fmt::Display) -> String {
-    format!("png: invalid format: {why}")
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Error {
+    CutShort,
+    Other(String),
 }
 
-fn unsupported(why: impl std::fmt::Display) -> String {
-    format!("png: unsupported feature: {why}")
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::CutShort => f.write_str("unexpected EOF"),
+            Error::Other(why) => f.write_str(why),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+fn format(why: impl std::fmt::Display) -> Error {
+    Error::Other(format!("png: invalid format: {why}"))
+}
+
+fn unsupported(why: impl std::fmt::Display) -> Error {
+    Error::Other(format!("png: unsupported feature: {why}"))
 }
 
 fn number(bytes: &[u8]) -> u32 {
@@ -33,15 +49,15 @@ fn number(bytes: &[u8]) -> u32 {
 }
 
 impl<'a> Reader<'a> {
-    fn take(&mut self, count: usize) -> Result<&'a [u8], String> {
+    fn take(&mut self, count: usize) -> Result<&'a [u8], Error> {
         let rest = &self.file[self.at..];
-        let taken = rest.get(..count).ok_or(CUT_SHORT)?;
+        let taken = rest.get(..count).ok_or(Error::CutShort)?;
         self.at += count;
         Ok(taken)
     }
 
     /// The body of the chunk whose kind was just read, once its checksum is found right.
-    fn body(&mut self, length: u32) -> Result<&'a [u8], String> {
+    fn body(&mut self, length: u32) -> Result<&'a [u8], Error> {
         let kind = self.at - 4;
         let body = self.take(length as usize)?;
         let sum = checksum(&self.file[kind..self.at]);
@@ -54,7 +70,7 @@ impl<'a> Reader<'a> {
 
 /// The width and the height of a PNG, or the refusal of Go's png.DecodeConfig. That reads the palette and the
 /// transparency of a picture that has one too, and nothing of the picture itself.
-pub fn size(file: &[u8]) -> Result<(i64, i64), String> {
+pub fn size(file: &[u8]) -> Result<(i64, i64), Error> {
     let mut reader = Reader { file, at: 0 };
     if reader.take(SIGNATURE.len())? != SIGNATURE {
         return Err(format("not a PNG file"));
@@ -100,7 +116,7 @@ pub fn size(file: &[u8]) -> Result<(i64, i64), String> {
     }
 }
 
-fn read_header(reader: &mut Reader, length: u32) -> Result<Header, String> {
+fn read_header(reader: &mut Reader, length: u32) -> Result<Header, Error> {
     if length != 13 {
         return Err(format("bad IHDR length"));
     }

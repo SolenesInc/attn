@@ -17,8 +17,8 @@ use attn_transcript::prompts::{expand_delegation_preferences, render_text};
 use crate::prelude::*;
 use attnd_base::delegation::delegation_operation::WaitEnded;
 use attnd_macros::methods;
-use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
+use attnd_state::daemon::{Daemon, STOPPING};
 use attnd_state::desktops_files::code_nav_setup::{CodeNavSetups, SetupKey};
 
 /// Ends with the start of the agent, however that ends.
@@ -186,6 +186,7 @@ impl Daemon {
         let settled = self.await_delegation_settled(profile, &operation.operation_id, gone);
         let operation = settled.await.map_err(|ended| match ended {
             WaitEnded::Refused(err) => err,
+            WaitEnded::Stopping => STOPPING.into(),
             WaitEnded::CallerGone => "the caller is gone".into(),
         })?;
         if operation.state == "failed" {

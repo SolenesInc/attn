@@ -53,6 +53,39 @@ fn a_request_sent_again_hears_that_the_delegation_failed_once_its_seed_tells_of_
 }
 
 #[test]
+fn an_app_resending_a_failed_delegation_hears_the_failure_once_its_seed_tells_of_it() {
+    let mut w = World::new(&[CLAUDE]);
+    let gone = w.path("gone");
+    fs::create_dir_all(&gone).unwrap();
+    let request = DelegateMessage {
+        checkout: None,
+        ..delegation(&gone)
+    };
+    let failing = w.pause_at("delegation-spawning");
+    let telling = w.pause_at("delegation-claim-restored");
+    let first = w.app();
+    first.send(&request);
+    let spawning = failing.held();
+    fs::remove_dir_all(&gone).unwrap();
+    spawning.release();
+    let telling = telling.held();
+
+    let awaited = w.pause_at("delegation-telling-awaited");
+    let second = w.app();
+    second.send(&request);
+    awaited.held().release();
+    telling.release();
+    let reply: DelegateResultMessage = second
+        .await_event("delegate_result", |m: &DelegateResultMessage| {
+            m.request_id.as_deref() == Some("discount")
+        });
+    assert!(!reply.success, "{reply:?}");
+    let failure = reply.error.unwrap_or_default();
+    let told = log_of(&w.client(), &planted(&w.client()));
+    assert!(told.contains(&failure), "{failure:?} not reported: {told}");
+}
+
+#[test]
 fn a_delegation_stopped_once_its_worktree_is_made_goes_on_in_that_worktree() {
     let mut w = World::new(&[CLAUDE]);
     let (repo, worktree) = shop(&w);

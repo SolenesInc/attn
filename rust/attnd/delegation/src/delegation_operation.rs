@@ -45,8 +45,8 @@ use attnd_base::garden::notes::NewNote;
 use attnd_base::pausepoints;
 use attnd_base::repositories::checkout_machine::checkout_commit;
 use attnd_macros::methods;
-use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::{Features, Runs};
+use attnd_state::daemon::{Daemon, STOPPING};
 use attnd_state::delegation::delegation_operation::Operations;
 
 const COMPLETED: &str = "completed";
@@ -211,9 +211,27 @@ impl Daemon {
     pub async fn start_delegation(
         self: &Arc<Self>,
         ctx: &CancelCtx,
-        mut msg: DelegateMessage,
+        msg: DelegateMessage,
         by: Option<Actor>,
     ) -> Result<DelegationOperation, HandlerError> {
+        let gone = async {
+            ctx.done().await;
+        };
+        match self.start_delegation_for_wait(ctx, msg, by, gone).await {
+            Ok(operation) => Ok(operation),
+            Err(WaitEnded::Stopping) => Err(STOPPING.into()),
+            Err(WaitEnded::Refused(err)) => Err(err),
+            Err(WaitEnded::CallerGone) => Err(ctx.err().unwrap_or(CtxError::Canceled).into()),
+        }
+    }
+
+    pub(crate) async fn start_delegation_for_wait(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        mut msg: DelegateMessage,
+        by: Option<Actor>,
+        gone: impl Future<Output = ()>,
+    ) -> Result<DelegationOperation, WaitEnded> {
         msg.request_id = match msg.request_id.trim() {
             "" => uuid::Uuid::new_v4().to_string(),
             given => given.into(),
@@ -253,7 +271,7 @@ impl Daemon {
                 }
                 let id = &existing.operation.operation_id;
                 if settled(&existing.operation) {
-                    self.await_delegation_told(ctx, &profile.id, id).await?;
+                    self.await_delegation_told(&profile.id, id, gone).await?;
                 } else {
                     self.go_delegation_operation(id);
                 }
@@ -355,19 +373,14 @@ impl Daemon {
 
     async fn await_delegation_told(
         &self,
-        ctx: &CancelCtx,
         profile: &str,
         id: &str,
-    ) -> Result<(), HandlerError> {
+        gone: impl Future<Output = ()>,
+    ) -> Result<(), WaitEnded> {
         pausepoint::at(pausepoints::DELEGATION_TELLING_AWAITED).await;
-        let gone = async {
-            ctx.done().await;
-        };
-        match self.await_delegation_settled(profile, id, gone).await {
-            Ok(_) => Ok(()),
-            Err(WaitEnded::Refused(err)) => Err(err),
-            Err(WaitEnded::CallerGone) => Err(ctx.err().unwrap_or(CtxError::Canceled).into()),
-        }
+        self.await_delegation_settled(profile, id, gone)
+            .await
+            .map(|_| ())
     }
 
     async fn seed_to_hand_over(
@@ -1131,6 +1144,7 @@ impl Daemon {
                 reply.operation = Some(operation);
             }
             Err(WaitEnded::CallerGone) => return,
+            Err(WaitEnded::Stopping) => reply.error = Some(STOPPING.into()),
             Err(WaitEnded::Refused(err)) => reply.error = Some(err.to_string()),
         }
         self.send_to_client(&from.client, &reply);

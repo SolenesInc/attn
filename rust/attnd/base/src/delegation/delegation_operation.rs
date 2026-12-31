@@ -12,6 +12,7 @@ pub const WORKER_CLOSED_SOURCE: &str = "worker-closed";
 #[derive(Debug)]
 pub enum WaitEnded {
     CallerGone,
+    Stopping,
     Refused(HandlerError),
 }
 

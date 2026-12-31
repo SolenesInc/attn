@@ -30,7 +30,7 @@ pub trait AsksInterface {
         profile: &str,
         client: Option<Answerer<'_>>,
     ) -> Result<(), AnswerError>;
-    async fn dismiss_ask(self: &Arc<Self>, id: &str, profile: &str) -> Result<(), HandlerError>;
+    async fn dismiss_ask(self: &Arc<Self>, id: &str, profile: &str) -> Result<(), AnswerError>;
     async fn cleanup_closed_asks(&self, ids: &[String]);
     async fn announce_closed_asks(&self, ids: &[String]);
     async fn prepare_ask_command(
