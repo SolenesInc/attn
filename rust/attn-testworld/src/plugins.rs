@@ -131,6 +131,10 @@ fn listen(conn: &UnixStream, heard: &Watched<Heard>) {
     for line in lines.map_while(Result::ok) {
         let message: Value = serde_json::from_str(&line).unwrap();
         let Some(method) = message["method"].as_str() else {
+            let refuses_a_late_answer = message["id"].is_number();
+            if refuses_a_late_answer {
+                continue;
+            }
             let id = message["id"].as_str().unwrap().to_string();
             heard.change(|heard| heard.answers.insert(id, message));
             continue;
