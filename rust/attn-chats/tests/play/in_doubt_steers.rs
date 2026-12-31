@@ -2512,46 +2512,89 @@ pub async fn failed_go_back_returns_waiting_messages_behind_it(stage: &mut Stage
     codex_two_turns_for_go_back(stage).await;
 
     let before_rewind = stage.started();
+    stage.replies = Some(|line| match line["method"].as_str() {
+        Some("session/rewind") => None,
+        _ => super::accounts::ready(line),
+    });
+    let gb_order = json!({
+        "do": "deliver",
+        "harness": "codex",
+        "input": "in-gb",
+        "request": "req-gb",
+        "place": "in-0",
+        "text": "new branch",
+        "later": true
+    });
+    let gb_id = stage.send(gb_order.clone()).await;
+
+    let rewind_id = loop {
+        if let Some(id) = stage.programs.iter().skip(before_rewind).find_map(|p| {
+            p.reads.iter().find_map(|raw| {
+                let msg: Value = serde_json::from_str(raw).ok()?;
+                (msg["method"] == "session/rewind").then(|| msg["id"].clone())
+            })
+        }) {
+            break id;
+        }
+        next(stage, "session/rewind request never arrived").await;
+    };
+
+    let pos_before_follow = stage.position();
+    let follow_order = json!({
+        "do": "deliver",
+        "harness": "codex",
+        "input": "in-after",
+        "request": "req-after",
+        "text": "follow-up on new branch",
+        "later": true
+    });
+    let follow_id = stage.send(follow_order.clone()).await;
+    let waited = stage
+        .tell(json!({"do": "wait", "position": pos_before_follow}))
+        .await
+        .expect("daemon died waiting for follow-up commit");
+    assert!(
+        waited["err"].is_null(),
+        "waiting for follow-up commit failed: {waited}"
+    );
+
+    let err_reply = format!(
+        "{}\n",
+        json!({
+            "write": format!(
+                "{}\n",
+                json!({
+                    "jsonrpc": "2.0",
+                    "id": rewind_id,
+                    "error": {"code": -32603, "message": "rewind refused"},
+                })
+            )
+        })
+    );
+    let helper = stage
+        .programs
+        .iter_mut()
+        .skip(before_rewind)
+        .find(|p| p.is_asked)
+        .expect("rewind helper program");
+    helper.says.write_all(err_reply.as_bytes()).await.unwrap();
+
     let gb_answer = stage
-        .tell(json!({
-            "do": "deliver",
-            "harness": "codex",
-            "input": "in-gb",
-            "request": "req-gb",
-            "place": "in-0",
-            "text": "new branch"
-        }))
+        .answer_to(gb_id, &gb_order)
         .await
         .expect("daemon died on go-back");
     assert_eq!(
         gb_answer["gives"][0], 1,
         "go-back must be admitted: {gb_answer}"
     );
-
     let follow_answer = stage
-        .tell(json!({
-            "do": "deliver",
-            "harness": "codex",
-            "input": "in-after",
-            "request": "req-after",
-            "text": "follow-up on new branch"
-        }))
+        .answer_to(follow_id, &follow_order)
         .await
         .expect("daemon died on follow-up message");
     assert_eq!(
         follow_answer["gives"][0], 1,
         "follow-up message behind go-back must be admitted: {follow_answer}"
     );
-
-    stage.replies = Some(|line| match line["method"].as_str() {
-        Some("session/rewind") => Some(json!({
-            "jsonrpc": "2.0",
-            "id": line["id"],
-            "error": {"code": -32603, "message": "rewind refused"},
-        })),
-        _ => super::accounts::ready(line),
-    });
-    exit_agent(stage, 0).await;
 
     while rows_of(stage, "notice") == 0 || returned_words(stage).is_empty() {
         next(
