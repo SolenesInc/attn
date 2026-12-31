@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use attn_app::Action;
 use attn_app::browser::engine::FRAMEWORK;
-use attn_app::browser::extensions::ExtensionId;
-use attn_app::browser::{self, Chromium, Devices, Heard, MacRefusal, PageId, Question, Wish};
+use attn_app::browser::extensions::{Added, ExtensionId};
+use attn_app::browser::{self, Chromium, Devices, Heard, MacRefusal, PageId, Question, Tab, Wish};
 use attn_client::TileKey;
 use attn_protocol::SettingsUpdatedMessage;
 use attn_testkit::tree::row;
@@ -639,6 +639,66 @@ fn settings_says_which_extensions_run_from_chromiums_next_start_and_why_chromium
         said(&mut world, "settings.chromium.extensions.settled").as_deref(),
         Some("Chromium did not take Work's extensions: Chromium refused extensions.settings")
     );
+}
+
+#[test]
+fn a_store_pages_bar_names_an_extension_only_by_its_package_and_adds_it_once_the_person_has_read_that()
+ {
+    let (mut world, engines) = start_on_tile();
+    let work = engines._profiles.path().join("work");
+    put_extension(engines._profiles.path(), "work", DARK_READER, "Dark Reader");
+    let removed = work.join(format!("attn-extensions/{DARK_READER}.removed"));
+    std::fs::write(&removed, "").expect("mark the extension as removed");
+    let id = ExtensionId::parse(DARK_READER).expect("an extension id");
+    let bar = format!("tile.{BROWSER}.extension.{DESKTOP}");
+    let press_add = |world: &mut World| {
+        world.gesture(|app| app.click(Target::key(format!("{bar}.add"))));
+    };
+    page_says(
+        &mut world,
+        Heard::Tabs {
+            page: tile_page(BROWSER),
+            tabs: vec![Tab {
+                title: "1Password - Chrome Web Store".into(),
+                ..Tab::at(&format!(
+                    "https://chromewebstore.google.com/detail/1password/{DARK_READER}"
+                ))
+            }],
+            shown: 0,
+            agents: 0,
+        },
+    );
+    let asked = said(&mut world, &bar).expect("the store page has a bar");
+    assert!(
+        !asked.contains("1Password"),
+        "the page names nothing: {asked}"
+    );
+
+    world.advance(Duration::from_secs(1));
+    page_says(
+        &mut world,
+        Heard::ExtensionPrepared {
+            profile: "work".into(),
+            result: Ok(Added {
+                id,
+                name: "Dark Reader".into(),
+                version: "1.0".into(),
+                removed: true,
+            }),
+        },
+    );
+    let asked = said(&mut world, &bar).expect("the bar asks again");
+    assert!(asked.starts_with("Add Dark Reader 1.0 to Work?"), "{asked}");
+    press_add(&mut world);
+    assert!(
+        exists(&removed),
+        "a press meant for the bar before adds nothing"
+    );
+
+    world.advance(Duration::from_secs(1));
+    press_add(&mut world);
+    assert!(!exists(&removed));
+    assert_eq!(engines.chromium.extensions_changed(), ["work"]);
 }
 
 #[test]

@@ -82,7 +82,7 @@ fn what_chromium_adds() -> String {
     )
 }
 
-pub(super) fn profile_name(state: &State) -> &str {
+pub(crate) fn profile_name(state: &State) -> &str {
     let profile = &state.facts.profiles.selected;
     (state.facts.profiles.all.iter())
         .find(|shown| shown.id == *profile)

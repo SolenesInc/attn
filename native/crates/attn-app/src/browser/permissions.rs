@@ -13,10 +13,6 @@ use crate::State;
 
 /// What the person chose for each site, in a Chromium profile's folder.
 const CHOICES: &str = "attn-permissions.json";
-/// How long a question stands before Allow takes a press, so a page cannot slip it under a press
-/// meant for something else.
-pub(super) const SETTLES_SECONDS: f64 = 0.5;
-
 /// What a page asks to listen or look with.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Devices {
@@ -204,14 +200,7 @@ pub(crate) fn site_name(site: &str) -> &str {
 }
 
 fn changed(state: &State, change: impl FnOnce(&mut Permissions)) {
-    {
-        let mut shared = state.shared.browser.lock().unwrap();
-        change(&mut shared.permissions);
-        shared.revision += 1;
-    }
-    state
-        .shared
-        .wake_peers(state.window.tile.as_ref().map(|tile| tile.key()));
+    super::share(state, |shared| change(&mut shared.permissions));
 }
 
 /// A page asks: what the person chose for its site answers, and otherwise the question waits in
@@ -232,8 +221,6 @@ pub(super) fn asked(state: &State, question: Question) {
     });
 }
 
-/// Notes on this window's clock since when each tile's front question stands. Every window has a
-/// clock of its own.
 pub(super) fn follow_fronts(state: &mut State, now: f64) {
     let shared = state.shared.browser.lock().unwrap();
     let questions = &shared.permissions.questions;
@@ -241,14 +228,8 @@ pub(super) fn follow_fronts(state: &mut State, now: f64) {
         .filter(|question| {
             (shared.permissions.front(&question.tile)).is_some_and(|front| front.id == question.id)
         })
-        .map(|question| {
-            (state.browser.fronts.iter().copied())
-                .find(|(id, _)| *id == question.id)
-                .unwrap_or((question.id, now))
-        })
-        .collect();
-    drop(shared);
-    state.browser.fronts = fronts;
+        .map(|question| question.id);
+    state.browser.fronts.follow(fronts, now);
 }
 
 /// The page that asked is gone, or asks no more.
@@ -306,8 +287,7 @@ fn answer(state: &mut State, question: &Question, allowed: bool, tx: &mut Tx) {
         .questions
         .iter())
     .any(|standing| standing.id == question.id);
-    let settled = (state.browser.fronts.iter())
-        .any(|(id, since)| *id == question.id && tx.clock() >= since + SETTLES_SECONDS);
+    let settled = state.browser.fronts.settled(&question.id, tx.clock());
     if !stands || (allowed && !settled) {
         return;
     }

@@ -17,6 +17,7 @@ pub const STORE: &str = "https://chromewebstore.google.com/";
 const FOLDER: &str = "attn-extensions";
 const REMOVED: &str = ".removed";
 const UNPACKING: &str = ".unpacking-";
+const UNPACKED_IN: &str = "unpacked";
 const CRX_MAGIC: &[u8] = b"Cr24";
 const CRX_VERSION: u32 = 3;
 const CRX_SIGNED: &[u8] = b"CRX3 SignedData\0";
@@ -103,6 +104,12 @@ pub fn store_search(words: &str) -> String {
     format!("{STORE}search/{}", super::address::encoded(words))
 }
 
+/// The extension whose store page is at `url`.
+pub fn on_store_page(url: &str) -> Option<ExtensionId> {
+    let path = url.strip_prefix(STORE)?.strip_prefix("detail/")?;
+    ExtensionId::find(path.split(['?', '#']).next()?)
+}
+
 /// An extension in a profile's folder.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Added {
@@ -163,31 +170,59 @@ pub fn kept(profile: &Path) -> Vec<(ExtensionId, PathBuf)> {
         .collect()
 }
 
-/// Fetches `id` from the Chrome Web Store and unpacks it into the profile's folder. An id
-/// removed since Chromium last started is kept again instead. Blocks while it downloads.
+/// Fetches `id` from the Chrome Web Store into the profile's folder. Blocks while it downloads.
 pub fn add(profile: &Path, id: &ExtensionId, chromium_version: &str) -> Result<Added, String> {
+    prepare(profile, id, chromium_version)?;
+    keep(profile, id)
+}
+
+/// Fetches `id` from the Chrome Web Store and unpacks it beside the profile's extensions, where
+/// Chromium does not load it, and says what its package holds. Blocks while it downloads.
+pub fn prepare(profile: &Path, id: &ExtensionId, chromium_version: &str) -> Result<Added, String> {
     let folder = folder(profile);
     let target = folder.join(id.as_str());
-    let marker = removed_marker(&folder, id);
     if target.is_dir() {
-        if !marker.exists() {
+        if !removed_marker(&folder, id).exists() {
             return Err(format!("{} is already added", shown(&target, id)));
         }
-        std::fs::remove_file(&marker)
-            .map_err(|why| format!("cannot keep {}: {why}", shown(&target, id)))?;
         return added(&target, id);
     }
     std::fs::create_dir_all(&folder)
         .map_err(|why| format!("cannot make {}: {why}", folder.display()))?;
-    let staging = folder.join(format!("{UNPACKING}{id}{}", this_run()));
-    let _ = std::fs::remove_dir_all(&staging);
-    let unpacked = fetch(&staging, id, chromium_version).and_then(|()| {
-        std::fs::rename(staging.join("unpacked"), &target)
-            .map_err(|why| format!("cannot move the extension into {}: {why}", folder.display()))
-    });
-    let _ = std::fs::remove_dir_all(&staging);
-    unpacked?;
+    discard(profile, id);
+    let staging = staging(&folder, id);
+    let prepared =
+        fetch(&staging, id, chromium_version).and_then(|()| added(&staging.join(UNPACKED_IN), id));
+    if prepared.is_err() {
+        discard(profile, id);
+    }
+    prepared
+}
+
+/// Adds the prepared `id` to the profile. An id removed since Chromium last started is kept
+/// again instead.
+pub fn keep(profile: &Path, id: &ExtensionId) -> Result<Added, String> {
+    let folder = folder(profile);
+    let target = folder.join(id.as_str());
+    if target.is_dir() {
+        std::fs::remove_file(removed_marker(&folder, id))
+            .map_err(|why| format!("cannot keep {}: {why}", shown(&target, id)))?;
+    } else {
+        let moved = std::fs::rename(staging(&folder, id).join(UNPACKED_IN), &target);
+        discard(profile, id);
+        moved
+            .map_err(|why| format!("cannot move the extension into {}: {why}", folder.display()))?;
+    }
     added(&target, id)
+}
+
+/// Deletes what [`prepare`] fetched of `id`.
+pub fn discard(profile: &Path, id: &ExtensionId) {
+    let _ = std::fs::remove_dir_all(staging(&folder(profile), id));
+}
+
+fn staging(folder: &Path, id: &ExtensionId) -> PathBuf {
+    folder.join(format!("{UNPACKING}{id}{}", this_run()))
 }
 
 /// Marks `id` for removal by the next [`sweep`], which deletes its files and storage.
@@ -614,6 +649,30 @@ mod tests {
             store_search("tabs / notes?"),
             "https://chromewebstore.google.com/search/tabs%20%2F%20notes%3F"
         );
+    }
+
+    #[test]
+    fn offers_the_extension_of_a_store_page_and_never_one_named_elsewhere_in_an_address() {
+        const OTHER: &str = "eimadpbcbfnmbkopoojfekhnkhdbieeh";
+        let cases = [
+            (format!("{STORE}detail/1password/{OP}"), Some(OP)),
+            (format!("{STORE}detail/1password/{OP}/reviews"), Some(OP)),
+            (
+                format!("{STORE}detail/1password/{OP}?q={OTHER}#{OTHER}"),
+                Some(OP),
+            ),
+            (format!("{STORE}search/{OP}"), None),
+            (format!("{STORE}?next=detail/{OP}"), None),
+            (
+                format!("https://chromewebstore.google.com.evil.test/detail/{OP}"),
+                None,
+            ),
+            (format!("https://evil.test/detail/{OP}"), None),
+        ];
+        for (url, id) in cases {
+            let offered = on_store_page(&url);
+            assert_eq!(offered.as_ref().map(ExtensionId::as_str), id, "{url}");
+        }
     }
 
     #[test]

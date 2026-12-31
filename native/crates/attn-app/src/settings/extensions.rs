@@ -6,6 +6,7 @@ use rune::{El, TextEdit, Tx};
 use super::browser::{profile_name, shortened};
 use super::controls::text_control;
 use crate::State;
+use crate::browser::adding;
 use crate::browser::extensions::{Added, ExtensionId, STORE, Wanted, store_search};
 
 const KEY: &str = "settings.chromium.extensions";
@@ -14,64 +15,44 @@ const ADD: &str = "settings.chromium.extensions.add";
 const OPEN_STORE: &str = "settings.chromium.extensions.store.open";
 const ERROR: &str = "settings.chromium.extensions.error";
 
-/// The Chrome extensions of the selected attn profile, as its Chromium profile folder holds
-/// them.
 #[derive(Default)]
 pub(crate) struct Extensions {
     pasted: TextEdit,
-    profile: Option<String>,
-    added: Vec<Added>,
-    adding: Option<ExtensionId>,
-    refused: Option<String>,
+    /// Why the field's text is refused, in the profile it was typed for.
+    refused: Option<(String, String)>,
 }
 
 fn panel(state: &mut State) -> &mut Extensions {
     &mut state.window.settings.extensions
 }
 
-/// Reads the selected profile's extensions again when it is not the profile they were read for.
-pub(super) fn follow(state: &mut State) {
-    if state.window.settings.extensions.profile.as_ref() != Some(&state.facts.profiles.selected) {
-        reread(state);
-    }
+fn refuse(state: &mut State, why: &str) {
+    let profile = state.facts.profiles.selected.clone();
+    panel(state).refused = Some((profile, why.to_owned()));
 }
 
-pub(super) fn reread(state: &mut State) {
-    let profile = state.facts.profiles.selected.clone();
-    let added = crate::browser::chromium_profile(&profile)
-        .map(|folder| crate::browser::extensions::listed(&folder))
-        .unwrap_or_default();
-    let extensions = panel(state);
-    if extensions.profile.as_ref() != Some(&profile) {
-        extensions.refused = None;
-    }
-    extensions.added = added;
-    extensions.profile = Some(profile);
+pub(super) fn follow(state: &State) {
+    adding::follow_profile(state, &state.facts.profiles.selected);
+}
+
+pub(super) fn arrive(state: &State) {
+    adding::list_again(state, &state.facts.profiles.selected);
 }
 
 fn submit(state: &mut State, tx: &mut Tx) {
     match Wanted::read(&panel(state).pasted.text) {
-        Wanted::Extension(id) => add(state, id),
+        Wanted::Extension(id) => {
+            panel(state).refused = None;
+            adding::add(state, &state.facts.profiles.selected, id);
+        }
         Wanted::Words(words) => open_store(state, store_search(&words), tx),
         Wanted::Nothing | Wanted::LinkWithoutId => {
-            panel(state).refused = Some(
-                "Type a name to search for, or paste an extension's Chrome Web Store link or \
-                 its 32-letter id."
-                    .into(),
+            refuse(
+                state,
+                "Type a name to search for, or paste an extension's Chrome Web Store link or its \
+                 32-letter id.",
             );
         }
-    }
-}
-
-fn add(state: &mut State, id: ExtensionId) {
-    let profile = state.facts.profiles.selected.clone();
-    let extensions = panel(state);
-    extensions.refused = None;
-    extensions.adding = Some(id.clone());
-    if let Err(why) = crate::browser::add_extension(&profile, id) {
-        let extensions = panel(state);
-        extensions.adding = None;
-        extensions.refused = Some(why);
     }
 }
 
@@ -85,9 +66,10 @@ fn visit_store(state: &mut State, tx: &mut Tx) {
 
 fn open_store(state: &mut State, url: String, tx: &mut Tx) {
     if !crate::browser::open_on_current_desktop(state, url, tx) {
-        panel(state).refused =
-            Some("The Chrome Web Store opens in a browser tile, and no desktop is open.".into());
-        return;
+        return refuse(
+            state,
+            "The Chrome Web Store opens in a browser tile, and no desktop is open.",
+        );
     }
     let extensions = panel(state);
     extensions.refused = None;
@@ -97,37 +79,21 @@ fn open_store(state: &mut State, url: String, tx: &mut Tx) {
     super::close(state, tx);
 }
 
-fn remove(state: &mut State, id: &ExtensionId) {
-    let profile = state.facts.profiles.selected.clone();
-    let refused = crate::browser::remove_extension(&profile, id).err();
-    panel(state).refused = refused;
-    reread(state);
-}
-
-/// The download of an extension the person added in `profile` ended.
-pub(crate) fn added(state: &mut State, profile: &str, result: Result<Added, String>) {
-    if result.is_ok() {
-        state.window.settings.whole.show(KEY);
-    }
+pub(super) fn added(state: &mut State, added: &Added) {
+    state.window.settings.whole.show(KEY);
     let extensions = panel(state);
-    extensions.adding = None;
-    match result {
-        Ok(_) => extensions.pasted = TextEdit::default(),
-        Err(why) => extensions.refused = Some(why),
-    }
-    if extensions.profile.as_deref() == Some(profile) {
-        reread(state);
+    if ExtensionId::find(&extensions.pasted.text).as_ref() == Some(&added.id) {
+        extensions.pasted = TextEdit::default();
     }
 }
 
 pub(super) fn group(state: &State, t: &Tokens) -> Block {
-    let extensions = &state.window.settings.extensions;
     let profile = &state.facts.profiles.selected;
     let name = profile_name(state);
-    let busy = extensions.adding.is_some();
-    let mut rows: Vec<SettingItem> = (extensions.added.iter())
+    let busy = adding::adding(&state.shared, profile).is_some();
+    let mut rows: Vec<SettingItem> = (adding::listed(&state.shared, profile).iter())
         .map(|added| {
-            let waits = crate::browser::extension_waits(&state.shared, profile, &added.id);
+            let waits = adding::waits(&state.shared, profile, &added.id);
             row(added, waits, busy, t)
         })
         .collect();
@@ -162,8 +128,8 @@ fn store_row(t: &Tokens) -> SettingItem {
     SettingItem::item(format!("{KEY}.store"), "Find an extension")
         .subtitle_keyed(
             format!("{KEY}.store.steps"),
-            "Settings closes and the Chrome Web Store opens in a browser tile. Copy the link of \
-             the extension's page there, then come back and paste it below.",
+            "Settings closes and the Chrome Web Store opens in a browser tile. On an extension's \
+             page there, press Add Extension in the bar under the address.",
             t,
         )
         .actions([Button::new("Open Web Store")
@@ -175,7 +141,9 @@ fn store_row(t: &Tokens) -> SettingItem {
 
 fn add_row(state: &State, name: &str, t: &Tokens) -> SettingItem {
     let extensions = &state.window.settings.extensions;
-    let busy = extensions.adding.is_some();
+    let profile = &state.facts.profiles.selected;
+    let adding = adding::adding(&state.shared, profile);
+    let busy = adding.is_some();
     let searches = matches!(Wanted::read(&extensions.pasted.text), Wanted::Words(_));
     let label = if searches {
         "Search Web Store"
@@ -194,7 +162,7 @@ fn add_row(state: &State, name: &str, t: &Tokens) -> SettingItem {
         .on_press(submit)
         .build(t)
         .key(ADD);
-    let adding = extensions.adding.as_ref().map(|id| {
+    let adding = adding.map(|id| {
         Status::new(
             format!("{KEY}.adding"),
             format!("Downloading {id} from the Chrome Web Store…"),
@@ -202,16 +170,13 @@ fn add_row(state: &State, name: &str, t: &Tokens) -> SettingItem {
         )
         .build(t)
     });
-    let refused =
-        (extensions.refused.as_ref()).map(|why| Notice::error(ERROR, why.clone()).build(t));
-    let settled = crate::browser::extensions_refused(&state.shared, &state.facts.profiles.selected)
-        .map(|why| {
-            Notice::error(
-                format!("{KEY}.settled"),
-                format!("Chromium did not take {name}'s extensions: {why}"),
-            )
-            .build(t)
-        });
+    let refused = (extensions.refused.as_ref())
+        .filter(|(refused_in, _)| refused_in == profile)
+        .map(|(_, why)| why.clone())
+        .or_else(|| adding::failed(&state.shared, profile))
+        .map(|why| Notice::error(ERROR, why).build(t));
+    let settled = adding::refused(&state.shared, profile, name)
+        .map(|why| Notice::error(format!("{KEY}.settled"), why).build(t));
     SettingItem::new(
         format!("{KEY}.new"),
         "Add an extension",
@@ -252,7 +217,9 @@ fn row(added: &Added, waits: bool, busy: bool, t: &Tokens) -> SettingItem {
                         .look(Look::Danger)
                         .size(Size::Compact)
                         .disabled(busy)
-                        .on_press(move |state: &mut State, _: &mut Tx| remove(state, &removing))
+                        .on_press(move |state: &mut State, _: &mut Tx| {
+                            adding::remove(state, &state.facts.profiles.selected, &removing);
+                        })
                         .build(t)
                         .key(key("remove"))
                         .into()

@@ -310,6 +310,11 @@ pub enum Heard {
         profile: String,
         result: Result<Added, String>,
     },
+    /// What the package of an extension holds that waits for the person's word.
+    ExtensionPrepared {
+        profile: String,
+        result: Result<Added, String>,
+    },
     ChromeSites {
         profile: String,
         from: String,
@@ -844,14 +849,45 @@ pub fn extensions_changed(profile: &str) {
 /// Downloads extension `id` from the Chrome Web Store into `profile`'s Chromium profile, away
 /// from the main thread, and tells the app how it went.
 pub fn add_extension(profile: &str, id: ExtensionId) -> Result<(), String> {
+    fetch_extension(profile, id, super::extensions::add, |profile, result| {
+        Heard::ExtensionAdded { profile, result }
+    })
+}
+
+/// As [`add_extension`], but leaves the extension for [`keep_extension`] to add.
+pub fn prepare_extension(profile: &str, id: ExtensionId) -> Result<(), String> {
+    fetch_extension(
+        profile,
+        id,
+        super::extensions::prepare,
+        |profile, result| Heard::ExtensionPrepared { profile, result },
+    )
+}
+
+fn fetch_extension(
+    profile: &str,
+    id: ExtensionId,
+    fetch: fn(&Path, &ExtensionId, &str) -> Result<Added, String>,
+    told: fn(String, Result<Added, String>) -> Heard,
+) -> Result<(), String> {
     let folder = chromium_profile(profile).ok_or(NO_CHROMIUM)?;
     let version = super::engine::chromium_version().ok_or(NO_CHROMIUM)?;
     let profile = profile.to_owned();
     std::thread::spawn(move || {
-        let result = super::extensions::add(&folder, &id, version);
-        tell_from_any_thread(Heard::ExtensionAdded { profile, result });
+        let result = fetch(&folder, &id, version);
+        tell_from_any_thread(told(profile, result));
     });
     Ok(())
+}
+
+pub fn keep_extension(profile: &str, id: &ExtensionId) -> Result<Added, String> {
+    super::extensions::keep(&chromium_profile(profile).ok_or(NO_CHROMIUM)?, id)
+}
+
+pub fn discard_extension(profile: &str, id: &ExtensionId) {
+    if let Some(folder) = chromium_profile(profile) {
+        super::extensions::discard(&folder, id);
+    }
 }
 
 /// Takes extension `id` out of `profile`'s Chromium profile from Chromium's next start.

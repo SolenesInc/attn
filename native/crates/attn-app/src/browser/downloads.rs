@@ -104,16 +104,8 @@ pub(super) fn follow_confirming(state: &mut State, now: f64) {
     let shared = state.shared.browser.lock().unwrap();
     let confirming = (shared.downloads.iter())
         .filter(|listed| listed.download.confirming())
-        .map(|listed| {
-            let download = &listed.download;
-            let since = (state.browser.confirming.iter())
-                .find(|(profile, id, _)| *profile == download.profile && *id == download.id)
-                .map_or(now, |(_, _, since)| *since);
-            (download.profile.clone(), download.id, since)
-        })
-        .collect();
-    drop(shared);
-    state.browser.confirming = confirming;
+        .map(|listed| (listed.download.profile.clone(), listed.download.id));
+    state.browser.confirming.follow(confirming, now);
 }
 
 /// Tells how a download ended when its shelf is out of the person's sight, and clears the shelf
@@ -364,11 +356,8 @@ fn row(shelf: &str, download: &Download, t: &Tokens) -> El {
 fn confirm(state: &mut State, download: &Download, save: bool, tx: &mut Tx) {
     let stands = (state.shared.browser.lock().unwrap().downloads.iter())
         .any(|listed| listed.download.same(download) && listed.download.confirming());
-    let settled = (state.browser.confirming.iter()).any(|(profile, id, since)| {
-        profile == &download.profile
-            && *id == download.id
-            && tx.clock() >= since + super::permissions::SETTLES_SECONDS
-    });
+    let key = (download.profile.clone(), download.id);
+    let settled = state.browser.confirming.settled(&key, tx.clock());
     if !stands || (save && !settled) {
         return;
     }

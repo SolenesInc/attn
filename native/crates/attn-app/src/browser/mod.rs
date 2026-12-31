@@ -1,3 +1,4 @@
+pub(crate) mod adding;
 mod address;
 pub mod chrome;
 pub(crate) mod closed;
@@ -46,10 +47,9 @@ pub use downloads::{Download, DownloadState};
 pub use host::{
     Alert, AlertKind, BrowserHost, Chromium, Control, Followed, Found, Heard, History, OpenTabs,
     PageEdit, PageId, Pick, PickLayer, Placement, Proposal, Proposed, Seek, Step, Tab, TileEngine,
-    add_extension, chromium_claims_key, chromium_profile, claims_key, finds, follow_shown_tab,
-    forget_tab, hear, hosts_pages, links_tab, move_behind_pinned, page_alert, page_alert_in_tab,
-    page_edit, quit, remove_extension, sends_comments, set_shown_tab, steps_find, use_host,
-    use_hosts,
+    chromium_claims_key, chromium_profile, claims_key, finds, follow_shown_tab, forget_tab, hear,
+    hosts_pages, links_tab, move_behind_pinned, page_alert, page_alert_in_tab, page_edit, quit,
+    sends_comments, set_shown_tab, steps_find, use_host, use_hosts,
 };
 pub use permissions::{Capture, Devices, MacRefusal, Question, Wish};
 pub(crate) use view::{address_input, page_area, page_key, page_slot, pin_label};
@@ -142,7 +142,9 @@ pub(crate) struct SharedBrowser {
     unloaded: HashMap<TileKey, String>,
     wanted: Wanted,
     engine: Option<TileEngine>,
-    extensions: HashMap<String, ProfileExtensions>,
+    extensions: HashMap<String, adding::ProfileExtensions>,
+    /// The extension whose store page each tile shows.
+    offers: HashMap<TileKey, extensions::ExtensionId>,
     pending_reported: HashMap<TileKey, Option<Placement>>,
     downloads: Vec<downloads::Listed>,
     permissions: permissions::Permissions,
@@ -160,10 +162,11 @@ pub struct Browsers {
     out: Option<Out>,
     placed_at: Option<Placed>,
     local_revision: u64,
-    /// The question in front in each tile, and since when on this window's clock.
-    fronts: Vec<(u64, f64)>,
-    /// Each download waiting for confirmation, and since when on this window's clock.
-    confirming: Vec<(String, u32, f64)>,
+    /// The question in front in each tile.
+    fronts: Standing<u64>,
+    /// Each download waiting for confirmation, by its profile and id.
+    confirming: Standing<(String, u32)>,
+    offers: Standing<adding::Asks>,
     suggestions: Option<suggestions::Suggestions>,
     rename: Option<rename::Rename>,
     finds: find::Finds,
@@ -173,11 +176,33 @@ pub struct Browsers {
     tiles_told: Arc<Vec<Desktop>>,
 }
 
-/// How Chromium took a profile's extensions in this run of the app.
-#[derive(Default)]
-struct ProfileExtensions {
-    refused: Option<String>,
-    waiting: HashSet<extensions::ExtensionId>,
+/// How long what asks for a press stands before the press counts, so a page cannot slip it under
+/// a press meant for something else.
+const SETTLES_SECONDS: f64 = 0.5;
+
+/// What asks for a press in this window, and since when on the window's clock.
+struct Standing<K>(Vec<(K, f64)>);
+
+impl<K> Default for Standing<K> {
+    fn default() -> Standing<K> {
+        Standing(Vec::new())
+    }
+}
+
+impl<K: PartialEq> Standing<K> {
+    fn follow(&mut self, stands: impl Iterator<Item = K>, now: f64) {
+        self.0 = stands
+            .map(|key| {
+                let since = self.0.iter().find(|(held, _)| *held == key);
+                let since = since.map_or(now, |(_, since)| *since);
+                (key, since)
+            })
+            .collect();
+    }
+
+    fn settled(&self, key: &K, now: f64) -> bool {
+        (self.0.iter()).any(|(held, since)| held == key && now >= since + SETTLES_SECONDS)
+    }
 }
 
 #[derive(Default)]
@@ -360,29 +385,16 @@ pub(crate) fn tile_engine(shared: &AppStore) -> Option<TileEngine> {
     shared.browser.lock().unwrap().engine.clone()
 }
 
-pub(crate) fn extensions_refused(shared: &AppStore, profile: &str) -> Option<String> {
-    shared
-        .browser
-        .lock()
-        .unwrap()
-        .extensions
-        .get(profile)?
-        .refused
-        .clone()
-}
-
-pub(crate) fn extension_waits(
-    shared: &AppStore,
-    profile: &str,
-    id: &extensions::ExtensionId,
-) -> bool {
-    shared
-        .browser
-        .lock()
-        .unwrap()
-        .extensions
-        .get(profile)
-        .is_some_and(|taken| taken.waiting.contains(id))
+/// Changes what every window shows of the browser tiles.
+fn share(state: &State, change: impl FnOnce(&mut SharedBrowser)) {
+    {
+        let mut shared = state.shared.browser.lock().unwrap();
+        change(&mut shared);
+        shared.revision += 1;
+    }
+    state
+        .shared
+        .wake_peers(state.window.tile.as_ref().map(|tile| tile.key()));
 }
 
 fn wanted(state: &mut State) -> Vec<(TileKey, String, bool)> {
@@ -469,6 +481,7 @@ pub(crate) fn follow(
     if state.window.tile.is_some() {
         permissions::follow_fronts(state, tx.clock());
         downloads::follow_confirming(state, tx.clock());
+        adding::follow_asks(state, tx.clock());
         return follow_out(state, vis, tx);
     }
     let mut changed = choose_tile_engine(state);
@@ -484,6 +497,7 @@ pub(crate) fn follow(
     changed |= heard(state, tx);
     permissions::follow_fronts(state, tx.clock());
     downloads::follow_confirming(state, tx.clock());
+    adding::follow_asks(state, tx.clock());
     tell_due_tabs(state, tx);
     changed |= probe_waits(state, tx);
     place_pages(state, vis, tx);
@@ -807,6 +821,7 @@ fn close_page(state: &mut State, key: &TileKey, why: &str) -> bool {
         shared.pages.remove(key);
         shared.addresses.remove(key);
         shared.tabs.remove(key);
+        shared.offers.remove(key);
         shared.unread.remove(key);
         shared.pending_reported.remove(key);
         shared.person_opens.remove(key);
@@ -1130,18 +1145,7 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
                 changed = true;
             }
             Heard::ExtensionsSettled { profile, result } => {
-                {
-                    let mut shared = state.shared.browser.lock().unwrap();
-                    let taken = shared.extensions.entry(profile).or_default();
-                    match result {
-                        Ok(waiting) => {
-                            taken.refused = None;
-                            taken.waiting.extend(waiting);
-                        }
-                        Err(why) => taken.refused = Some(why),
-                    }
-                    shared.revision += 1;
-                }
+                adding::settled(state, &profile, result);
                 changed = true;
             }
             Heard::Download(download) => {
@@ -1165,10 +1169,11 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
                 changed = true;
             }
             Heard::ExtensionAdded { profile, result } => {
-                if result.is_ok() {
-                    host::extensions_changed(&profile);
-                }
-                crate::settings::extension_added(state, &profile, result);
+                adding::ended(state, &profile, result);
+                changed = true;
+            }
+            Heard::ExtensionPrepared { profile, result } => {
+                adding::prepared(state, &profile, result);
                 changed = true;
             }
             Heard::ChromeSites {
@@ -1279,10 +1284,11 @@ fn tabs_heard(state: &mut State, page: TileKey, heard: Tabs, agents: usize, tx: 
             store_address(state, page.clone(), String::new(), tx);
         }
     }
+    let offered = adding::follow(state, &page, &heard);
     let strip = heard.listed().then_some(heard);
     unread::follow(state, &page, strip.as_ref());
     if !set_tabs(state, page, strip) {
-        return false;
+        return offered;
     }
     state
         .shared
