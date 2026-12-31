@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Unformatted Go file fails nightly Checks",
+  "at": "2026-12-31T10:21:27.821Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52943172013",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "d5ece212240d19c54b0f5fd595319e701a0ab4e7"
+}
