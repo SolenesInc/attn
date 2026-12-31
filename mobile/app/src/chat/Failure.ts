@@ -252,6 +252,7 @@ const BarFrame = (
       h.view
         .prop('testID', options.testID)
         .prop('accessibilityRole', 'alert')
+        .prop('accessibilityLiveRegion', 'polite')
         .style({
           ...readable,
           borderRadius: 14,

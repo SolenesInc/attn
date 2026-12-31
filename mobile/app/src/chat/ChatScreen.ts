@@ -487,6 +487,7 @@ const ChatLocal = Schema.Struct({
     Schema.Struct({
       sentence: Schema.String,
       details: Schema.optionalKey(Schema.String),
+      call: Schema.optionalKey(Schema.String),
     }),
   ),
   pressDetailsOpen: Schema.Boolean,
@@ -1764,7 +1765,7 @@ export const ChatScreen = Native.component({
         const { [call]: _, ...rest } = answering
         return $.evolve({
           permission: (permission) => ({ ...permission, answering: rest }),
-          refused: pressFailure('Could not send your answer', why),
+          refused: { ...pressFailure('Could not send your answer', why), call },
           pressDetailsOpen: false,
         })
       }
@@ -1928,6 +1929,10 @@ export const ChatScreen = Native.component({
     const hiddenNotices = hiddenCompactionNotices(view?.rows ?? [], standingChatFailure)
     const pressBar: PressFailure | undefined =
       local.refused ?? draftRefusalFailure(draft, now) ?? chatDraftAttachmentFailure(draft)
+    const { face } = local.permission
+    const reviewCall = face.shows === 'review' ? calls.find(({ id }) => id === face.call) : undefined
+    const reviewPressFailure =
+      reviewCall !== undefined && local.refused?.call === reviewCall.id ? local.refused : undefined
     const unconfirmedNote = draftNote(draft, home.pairing.homeName)
     const stopping =
       state !== undefined &&
@@ -2074,7 +2079,7 @@ export const ChatScreen = Native.component({
                       dismissing: local.dismissingPickFailure,
                     })
                   : null,
-                pressBar !== undefined
+                pressBar !== undefined && reviewPressFailure === undefined
                   ? PressFailureBar(h, palette, pressBar, { open: local.pressDetailsOpen })
                   : null,
                 unconfirmedNote !== ''
@@ -2125,7 +2130,16 @@ export const ChatScreen = Native.component({
             local.stop?.status === 'confirming'
               ? StopDialog(h, palette, session.crewMemberName ?? (session.title || session.id), queued)
               : null,
-            PermissionReview(h, palette, local.permission, calls, sends),
+            PermissionReview(
+              h,
+              palette,
+              local.permission,
+              calls,
+              sends,
+              reviewPressFailure === undefined
+                ? undefined
+                : { failure: reviewPressFailure, detailsOpen: local.pressDetailsOpen },
+            ),
             local.sheet ? SheetOver(h, palette, open, local.sheet, standing) : null,
             ZoomView(h, owner, local.zoom, local.zoomWidth),
           ),

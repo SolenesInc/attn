@@ -1187,6 +1187,117 @@ describe('a call that needs the user’s OK', () => {
     ),
   )
 
+  it.effect('shows a failed answer inside its review sheet, keeps picks, and shares one failure state', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const [first, second] = [held('one'), held('two')]
+        const barInReview = Locator.inside(review, testId('chat-press-bar'))
+        yield* shows(w, waitingOn([first, second]))
+        yield* roomy(w, { lines: 12 })
+        yield* w.press(button('Review'))
+        yield* w.expect(review).toExist()
+        yield* w.press(Locator.inside(review, button('Next pattern')))
+        yield* w.expect(Locator.inside(review, Locator.text('pnpm *'))).toExist()
+        yield* pause
+        yield* w.press(Locator.inside(review, button('This session')))
+        yield* w.refuse(
+          w.take('chat', ({ asked }) => asked === 'answer'),
+          'the connection closed',
+        )
+        yield* w.expect(review).toExist()
+        yield* w.expect(Locator.inside(review, Locator.text('pnpm *'))).toExist()
+        yield* w.expect(barInReview).toExist()
+        assert.strictEqual(yield* w.prop(barInReview, 'accessibilityRole'), 'alert')
+        assert.strictEqual(yield* w.prop(barInReview, 'accessibilityLiveRegion'), 'polite')
+        yield* w
+          .expect(Locator.inside(Locator.inside(review, Locator.tag('scroll')), testId('chat-press-bar')))
+          .toBeAbsent()
+        yield* w.expect(Locator.inside(barInReview, Locator.text('Could not send your answer'))).toExist()
+        yield* w.press(Locator.inside(review, testId('chat-press-bar-details-toggle')))
+        yield* w.expect(Locator.inside(barInReview, Locator.text('the connection closed'))).toExist()
+
+        yield* w.press(Locator.inside(review, button('Close review')))
+        yield* w.expect(review).toBeAbsent()
+        yield* w.expect(testId('chat-press-bar')).toExist()
+        yield* sees(w, 'the connection closed')
+
+        yield* w.press(button('Review'))
+        yield* w.expect(barInReview).toExist()
+        yield* w.press(Locator.inside(review, testId('chat-press-bar-dismiss')))
+        yield* w.expect(testId('chat-press-bar')).toBeAbsent()
+        yield* w.press(Locator.inside(review, button('Close review')))
+        yield* w.expect(testId('chat-press-bar')).toBeAbsent()
+
+        yield* w.press(button('Review'))
+        yield* pause
+        yield* w.press(Locator.inside(review, button('Now')))
+        yield* w.refuse(
+          w.take('chat', ({ asked }) => asked === 'answer'),
+          'daemon refused',
+        )
+        yield* w.expect(barInReview).toExist()
+        yield* w.press(Locator.inside(review, button('Refuse')))
+        yield* w.expect(testId('chat-press-bar')).toBeAbsent()
+        assert.deepStrictEqual(answersTaken(w), { call: 'one', choice: 'refuse' })
+      }),
+    ),
+  )
+
+  it.effect('does not show another call’s or older failure inside a review sheet', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const [first, second] = [held('one'), held('two')]
+        const barInReview = Locator.inside(review, testId('chat-press-bar'))
+        yield* shows(w, {
+          ...waitingOn([first, second]),
+          state: { status: 'working', since: now, stopTarget: { conversation: 'one', entry: 1 } },
+        })
+        yield* roomy(w, { lines: 12 })
+        yield* w.press(button('Review'))
+        yield* pause
+        yield* w.press(Locator.inside(review, button('Now')))
+        yield* w.refuse(
+          w.take('chat', ({ asked }) => asked === 'answer'),
+          'first failed',
+        )
+        yield* w.expect(barInReview).toExist()
+        yield* w.press(Locator.inside(review, button('Close review')))
+        yield* w.press(button('Next call'))
+        yield* roomy(w, { lines: 12 })
+        yield* w.press(button('Review'))
+        yield* w.expect(barInReview).toBeAbsent()
+        yield* w.press(Locator.inside(review, button('Close review')))
+        yield* w.expect(testId('chat-press-bar')).toExist()
+
+        yield* w.press(button('Stop'))
+        yield* w.press(Locator.inside(testId('chat-stop'), button('Stop')))
+        yield* w.refuse(
+          w.take('chat', ({ asked }) => asked === 'stop'),
+          'stop refused',
+        )
+        yield* w.expect(testId('chat-press-bar')).toExist()
+        yield* w.press(button('Review'))
+        yield* w.expect(barInReview).toBeAbsent()
+        yield* w.press(Locator.inside(review, button('Close review')))
+        yield* w.expect(testId('chat-press-bar')).toExist()
+
+        yield* w.press(testId('chat-press-bar-dismiss'))
+        yield* w.expect(testId('chat-press-bar')).toBeAbsent()
+        yield* w.type(Locator.tag('input'), 'hello')
+        yield* w.press(button('Steer'))
+        yield* w.replyTo(
+          w.take('request', ({ command }) => command.cmd === 'submit_prompt'),
+          { event: 'submit_result', delivered: false, message: 'send refused' },
+        )
+        yield* w.expect(testId('chat-press-bar')).toExist()
+        yield* w.press(button('Review'))
+        yield* w.expect(barInReview).toBeAbsent()
+        yield* w.press(Locator.inside(review, button('Close review')))
+        yield* w.expect(testId('chat-press-bar')).toExist()
+      }),
+    ),
+  )
+
   it.effect('leaves the message field in place, with its keyboard, as calls and notices come and go', () =>
     opened((w) =>
       Effect.gen(function* () {

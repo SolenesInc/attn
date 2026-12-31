@@ -1,5 +1,6 @@
 import { Modal, Pressable } from '@effect/ui-native/kit'
 import type { ChatView } from 'attn-phone-core/chat/chat'
+import type { PressFailure } from 'attn-phone-core/chat/failure'
 import { lastingOf, outcomeOf, requestOf, titleOf } from 'attn-phone-core/chat/permissions'
 import type { ChatCallRow } from 'attn-phone-core/chat/rows.generated'
 import { patternWords } from 'attn-phone-core/chat/rules'
@@ -8,6 +9,7 @@ import { Schema } from 'effect'
 import { AppMessage, PermissionChoice } from '../model'
 import { monospace } from '../monospace'
 import type { ChatPalette, H } from '../ui'
+import { PressFailureBar } from './Failure'
 import { Icon, type ChatIcon } from './Marks'
 import { trayHeight } from './Pictures'
 import { patchColor } from './Rows'
@@ -661,6 +663,7 @@ export const PermissionReview = (
   permission: Permission,
   calls: ReadonlyArray<ChatCallRow>,
   live: boolean,
+  pressFailure: { readonly failure: PressFailure; readonly detailsOpen: boolean } | undefined = undefined,
 ) => {
   const { face } = permission
   if (face.shows !== 'review') return null
@@ -695,6 +698,7 @@ export const PermissionReview = (
         })
         .children(
           h.view
+            .key('header')
             .style({
               flexDirection: 'row',
               alignItems: 'center',
@@ -714,9 +718,17 @@ export const PermissionReview = (
                 .children(`Needs your OK · ${waitingFor(call)}`),
               IconButton(h, 'close', { size: 20, width: 44, color: palette.text }, 'Close review', close),
             ),
+          pressFailure === undefined
+            ? null
+            : h.view
+                .key('press-failure')
+                .style({ flexShrink: 0, paddingTop: 10, paddingHorizontal: 4 })
+                .children(
+                  PressFailureBar(h, palette, pressFailure.failure, { open: pressFailure.detailsOpen }),
+                ),
           h.scroll
             .key(call.id)
-            .style({ flexGrow: 0 })
+            .style({ flexGrow: 0, flexShrink: 1 })
             .prop('contentContainerStyle', { paddingTop: 14, paddingHorizontal: 16, paddingBottom: 34 })
             .children(
               title
