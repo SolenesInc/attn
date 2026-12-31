@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: TestOutpostCopyFollowsTheHomeForItsTerminalsOnly, outpost windows got an empty session ledger",
+  "at": "2026-12-31T06:04:30.738Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52871594235",
+  "repairs": "2b95da34bb"
+}
