@@ -458,18 +458,7 @@ impl Registry {
     pub async fn release_recompute(&self) {
         self.recompute_held.store(false, Ordering::SeqCst);
         for monitor in self.each() {
-            let recomputed = {
-                let mut locked = monitor.lock();
-                if locked.stopped || !std::mem::take(&mut locked.recompute_pending) {
-                    None
-                } else {
-                    let now = locked.wall();
-                    Some(locked.recompute(now, false))
-                }
-            };
-            if let Some(recomputed) = recomputed {
-                monitor.finish_recompute(recomputed).await;
-            }
+            monitor.recompute_if_pending().await;
         }
     }
 

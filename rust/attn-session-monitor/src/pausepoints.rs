@@ -9,6 +9,7 @@ pub const SESSION_SNOOZE_ARRIVED: &str = "session-snooze-arrived";
 pub const SESSION_SNOOZE_DECIDED: &str = "session-snooze-decided";
 pub const CONVERSATION_CANDIDATE_TURN: &str = "conversation-candidate-turn";
 pub const CONVERSATION_INPUT_LOOKUP: &str = "conversation-input-lookup";
+pub const TRANSCRIPT_CATCHING_UP: &str = "transcript-catching-up";
 pub const TRANSCRIPT_USAGE_READ: &str = "transcript-usage-read";
 pub const TRANSCRIPT_USAGE_DRAINING: &str = "transcript-usage-draining";
 pub const CONVERSATION_SETTLED: &str = "conversation-settled";

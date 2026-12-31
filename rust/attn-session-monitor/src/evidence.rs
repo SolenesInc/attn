@@ -131,6 +131,18 @@ impl Monitor {
         self.finish_recompute(recomputed).await;
     }
 
+    pub(crate) async fn recompute_if_pending(self: &Arc<Self>) {
+        let recomputed = {
+            let mut locked = self.lock();
+            if locked.stopped || !std::mem::take(&mut locked.recompute_pending) {
+                return;
+            }
+            let now = locked.wall();
+            locked.recompute(now, false)
+        };
+        self.finish_recompute(recomputed).await;
+    }
+
     /// Both run under the monitor's lock and the terminal's, so they take neither.
     pub(crate) async fn change_evidence(
         self: &Arc<Self>,
@@ -638,7 +650,7 @@ impl Locked<'_> {
             self.deadline_timer = None;
             return out;
         }
-        if self.monitor.registry.recompute_held() {
+        if self.monitor.registry.recompute_held() || self.catching_up() {
             self.recompute_pending = true;
             out.view = force_view.then(|| self.view());
             return out;
@@ -720,6 +732,11 @@ impl Locked<'_> {
         self.arm_deadline(now, next);
         out.view = (accepted || force_view).then(|| self.view());
         out
+    }
+
+    fn catching_up(&self) -> bool {
+        let watcher = self.transcript_watch.as_ref();
+        watcher.is_some_and(|watcher| watcher.catching_up())
     }
 
     fn arm_deadline(&mut self, now: SystemTime, target: Option<(SystemTime, &'static str)>) {

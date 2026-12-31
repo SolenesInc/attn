@@ -1,5 +1,6 @@
 use std::fmt;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 use attn_git::checkout::LocalPath;
@@ -49,6 +50,7 @@ pub(crate) struct TranscriptWatcher {
     started_at: SystemTime,
     preferred_path: String,
     bound: bool,
+    catching_up: AtomicBool,
     stop: CancellationToken,
     done: CancellationToken,
     shown: Mutex<Shown>,
@@ -148,6 +150,16 @@ fn stale_abort(
 impl TranscriptWatcher {
     pub(crate) fn stopped(&self) -> bool {
         self.done.is_cancelled()
+    }
+
+    pub(crate) fn catching_up(&self) -> bool {
+        self.catching_up.load(Ordering::SeqCst)
+    }
+
+    async fn caught_up(&self) {
+        if self.catching_up.swap(false, Ordering::SeqCst) {
+            self.monitor.recompute_if_pending().await;
+        }
     }
 
     fn log(&self, line: String) {
@@ -316,6 +328,9 @@ impl TranscriptWatcher {
         if let Some(predecessor) = predecessor {
             predecessor.cancelled().await;
         }
+        if self.catching_up() {
+            pausepoint::at(pausepoints::TRANSCRIPT_CATCHING_UP).await;
+        }
         let mut reader = Reader {
             watcher: self,
             behavior,
@@ -326,7 +341,12 @@ impl TranscriptWatcher {
             fallback_attempted: false,
             usage_state: monitor.lock().state.state.clone(),
         };
-        while matches!(reader.pass().await, Next::Pass) {
+        loop {
+            let next = reader.pass().await;
+            self.caught_up().await;
+            if matches!(next, Next::End) {
+                return;
+            }
             poll.finish_pass();
             tokio::select! {
                 biased;
@@ -753,6 +773,7 @@ impl Monitor {
                 started_at,
                 preferred_path: preferred_path.into(),
                 bound,
+                catching_up: AtomicBool::new(self.registry.recompute_held()),
                 stop: CancellationToken::new(),
                 done: CancellationToken::new(),
                 shown: Mutex::new(Shown {

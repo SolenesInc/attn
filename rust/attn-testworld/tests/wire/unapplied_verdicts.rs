@@ -21,6 +21,7 @@ const CONVERSATION_MOVE_SAVED: &str = "conversation-move-saved";
 const CONVERSATION_RECEIPT_AWAITED: &str = "conversation-receipt-awaited";
 const CLASSIFIER_VERDICT_REACHED: &str = "classifier-verdict-reached";
 const CLASSIFIER_VERDICT_APPLIED: &str = "classifier-verdict-applied";
+const TRANSCRIPT_CATCHING_UP: &str = "transcript-catching-up";
 
 #[test]
 fn an_agent_whose_question_was_judged_just_before_the_daemon_ended_is_owed_a_turn_after_it() {
@@ -966,8 +967,11 @@ fn a_working_bound_session_interrupted_while_down_comes_back_idle_after_restart(
     w.kill();
     run.halt();
     w.elapse(Duration::from_secs(60));
+    let catching_up = w.pause_at(TRANSCRIPT_CATCHING_UP);
     w.start();
+    let unread = catching_up.held();
     let after = w.app();
+    unread.release();
 
     let settled = after.await_session(&first, |s| s.state == attn_protocol::SessionState::Idle);
     assert_eq!(
