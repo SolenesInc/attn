@@ -697,8 +697,11 @@ fn an_agent_on_an_outpost_creates_installs_reloads_and_forks_a_module() {
     let launched = outpost.next_launched();
     let (tool_addr, tool_auth) = mcp_endpoint(&launched);
 
-    let forked =
-        outpost.attn_in_terminal(&work, &terminal, &["module", "fork", "feed", "--to", "cli"]);
+    let forked = outpost.attn_in_terminal(
+        &work,
+        terminal.as_str(),
+        &["module", "fork", "feed", "--to", "cli"],
+    );
     assert!(forked.accepted, "{}", forked.stderr);
     assert!(forked.stdout.contains("feed: forked 3 files to "));
     assert!(
@@ -723,7 +726,8 @@ fn an_agent_on_an_outpost_creates_installs_reloads_and_forks_a_module() {
 
     let v2_fetch = "#!/bin/sh\n# outpost first\n";
     write_program(copied.join("bin/fetch"), v2_fetch, 0o755);
-    let switched = outpost.attn_in_terminal(&work, &terminal, &["module", "install", "cli"]);
+    let switched =
+        outpost.attn_in_terminal(&work, terminal.as_str(), &["module", "install", "cli"]);
     assert!(switched.accepted, "{}", switched.stderr);
     assert!(switched.stdout.contains("feed: version 2 now runs from "));
     assert!(switched.stdout.contains("replaced: "));
@@ -836,7 +840,7 @@ fn an_agent_on_an_outpost_creates_installs_reloads_and_forks_a_module() {
         .run("module fork", json!({"module": "feed", "to": verify_v4}));
     assert_eq!(read_folder_snapshot(&verify_v4), expected_files);
 
-    let made = outpost.attn_in_terminal(&work, &terminal, &["module", "new", "draft-cli"]);
+    let made = outpost.attn_in_terminal(&work, terminal.as_str(), &["module", "new", "draft-cli"]);
     assert!(made.accepted, "{}", made.stderr);
     assert!(made.stdout.contains("draft-cli: created 2 files in "));
     assert!(made.stdout.contains("next: attn module install "));
@@ -870,7 +874,7 @@ fn an_agent_on_an_outpost_creates_installs_reloads_and_forks_a_module() {
         vec!["module", "new", "feed", "--to", "collide-feed"],
         vec!["module", "new", "sessions", "--to", "collide-sessions"],
     ] {
-        let ran = outpost.attn_in_terminal(&work, &terminal, &refused_args);
+        let ran = outpost.attn_in_terminal(&work, terminal.as_str(), &refused_args);
         assert!(!ran.accepted, "{refused_args:?} should be refused");
     }
 }

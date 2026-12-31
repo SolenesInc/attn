@@ -249,7 +249,7 @@ impl App {
     }
 
     /// The terminal in the pane that shows the session.
-    pub fn terminal(&self, session: &str) -> String {
+    pub fn terminal(&self, session: &str) -> attn_protocol::TerminalID {
         self.wait(
             |_| format!("a pane that shows session {session}"),
             |received| {
@@ -275,7 +275,7 @@ impl App {
 
     pub fn type_line(&self, session: &str, text: &str) {
         let terminal = self.terminal(session);
-        self.attach(&terminal);
+        self.attach(terminal.as_str());
         self.send(&PtyInputMessage {
             id: terminal,
             data: format!("{text}\r"),
@@ -288,12 +288,12 @@ impl App {
             return;
         }
         let attach = AttachSessionMessage {
-            id: terminal.into(),
+            id: attn_protocol::TerminalID::new(terminal),
             ..AttachSessionMessage::new()
         };
         let attached: AttachResultMessage =
             self.request(&attach, "attach_result", |result: &AttachResultMessage| {
-                result.id == terminal
+                result.id.as_str() == terminal
             });
         assert!(attached.success, "attach {terminal}: {:?}", attached.error);
     }

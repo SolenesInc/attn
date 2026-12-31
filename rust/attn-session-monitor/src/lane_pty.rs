@@ -70,7 +70,8 @@ impl Monitor {
                 return Attempt::failed(InputError::other(TARGET_CHANGED));
             }
             if !delivery.allow_user_composer {
-                let remaining = locked.quiet_remaining(host.last_key(&terminal), QUIET_WINDOW);
+                let remaining =
+                    locked.quiet_remaining(host.last_key(terminal.as_str()), QUIET_WINDOW);
                 if !remaining.is_zero() {
                     return Attempt::deferred(InputError::UserTyping(Some(remaining)));
                 }
@@ -82,7 +83,7 @@ impl Monitor {
         pausepoint::at(pausepoints::SESSION_INPUT_PLACING).await;
         let window = *INPUT_PLACEMENT_WINDOW;
         let placed = host
-            .place_input(ctx, &terminal, input.as_bytes(), window)
+            .place_input(ctx, terminal.as_str(), input.as_bytes(), window)
             .await;
         let steered = {
             let mut locked = self.lock();
@@ -90,7 +91,9 @@ impl Monitor {
             locked.lane(lane).run.is_some()
         };
         if let Err(err) = placed {
-            let closed = host.input(ctx, &terminal, PASTE_END.as_bytes()).await;
+            let closed = host
+                .input(ctx, terminal.as_str(), PASTE_END.as_bytes())
+                .await;
             let text = match closed {
                 Ok(()) => err.to_string(),
                 Err(also) => format!("{err}\n{also}"),
@@ -99,7 +102,7 @@ impl Monitor {
         }
         pausepoint::at(pausepoints::SESSION_INPUT_PASTE_GAP).await;
         attn_rt::realtime::io_sleep(*SUBMIT_DELAY).await;
-        if let Err(err) = host.input(ctx, &terminal, b"\r").await {
+        if let Err(err) = host.input(ctx, terminal.as_str(), b"\r").await {
             return Attempt::failed(InputError::Other(err.to_string()));
         }
         Attempt {

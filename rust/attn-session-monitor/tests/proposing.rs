@@ -19,7 +19,7 @@ fn kept(id: &str) -> SavedConversation {
         conversation: Conversation {
             observation: observation(id),
             proposal: ConversationProposal::Observed,
-            terminal: "terminal".into(),
+            terminal: attn_harness::harness::TerminalID::new("terminal"),
             run: String::new(),
         },
         progress: None,
@@ -35,7 +35,7 @@ async fn propose(monitor: &Arc<Monitor>, id: &str) {
 fn start(session: &str, conversation: &str, candidate: Arc<Monitor>) -> Start {
     Start {
         session: session.into(),
-        terminal: "terminal".into(),
+        terminal: attn_harness::harness::TerminalID::new("terminal"),
         conversation: conversation.into(),
         linked: false,
         candidate: Some(candidate),

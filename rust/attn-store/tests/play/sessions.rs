@@ -47,7 +47,7 @@ impl Fields {
 fn given_cursor(given: &Fields) -> AgentDriverReportCursor {
     AgentDriverReportCursor {
         route: given.text("Route"),
-        terminal_id: given.text("TerminalID"),
+        terminal_id: attn_protocol::TerminalID::new(given.text("TerminalID")),
         plugin_name: given.text("PluginName"),
         run_id: given.text("RunID"),
         seq: given.0["Seq"].as_u64().unwrap_or_default(),

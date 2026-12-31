@@ -212,7 +212,7 @@ impl Daemon {
         }
         let terminal = self.primary_terminal(id).await;
         let ctx = attn_rt::CancelCtx::background();
-        match self.backend.session_info(&ctx, &terminal).await {
+        match self.backend.session_info(&ctx, terminal.as_str()).await {
             Ok(info) => Ok(info.running),
             Err(err) if err.gone() => Ok(false),
             Err(err) => Err(err),

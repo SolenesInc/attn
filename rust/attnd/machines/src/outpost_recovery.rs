@@ -87,7 +87,7 @@ impl Daemon {
         &self,
         session: &str,
         removed: &[String],
-    ) -> Vec<String> {
+    ) -> Vec<attn_protocol::TerminalID> {
         let mut running = Vec::new();
         for terminal in self.terminals.of(session) {
             if removed.contains(&terminal) {
@@ -95,7 +95,7 @@ impl Daemon {
             }
             let probe = self.recovered_terminal(&terminal).await;
             if probe.maybe() {
-                running.push(terminal);
+                running.push(attn_protocol::TerminalID::new(terminal));
             }
         }
         running
@@ -157,7 +157,11 @@ impl Daemon {
         self.stop_unwanted_programs(host, &report.programs);
         self.recover_records(host, &report, &previous, &placed)
             .await;
-        let running = report.running();
+        let running: Vec<attn_protocol::TerminalID> = report
+            .running()
+            .into_iter()
+            .map(attn_protocol::TerminalID::new)
+            .collect();
         for (session, _) in &placed {
             self.reconcile_remote_terminals(ctx, session, &running)
                 .await?;

@@ -15,7 +15,7 @@ impl Daemon {
             None => {
                 let fields: CallerFields = serde_json::from_slice(frame).unwrap_or_default();
                 let terminal = fields.caller_id.unwrap_or_default();
-                self.terminal_identity(&terminal).await
+                self.terminal_identity(terminal.as_str()).await
             }
         };
         SocketCaller {

@@ -79,7 +79,7 @@ async fn soon<T>(wait: impl Future<Output = T>) -> T {
 fn a_launch_passes_what_go_passes() {
     for (asked, go) in answers("launches") {
         let req = LaunchRequest {
-            terminal: text(asked, "terminal").into(),
+            terminal: attn_harness::harness::TerminalID::new(text(asked, "terminal")),
             dir: text(asked, "dir").into(),
             conversation: text(asked, "conversation").into(),
             picker: asked["picker"] == true,
@@ -723,7 +723,7 @@ fn target(conversation: &str) -> SessionFacts {
         kind: Kind::Terminal,
         profile: "work".into(),
         lifetime: None,
-        terminal: String::new(),
+        terminal: attn_harness::harness::TerminalID::default(),
         conversation: conversation.into(),
         path: String::new(),
         run: String::new(),

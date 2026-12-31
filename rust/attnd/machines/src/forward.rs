@@ -246,7 +246,7 @@ impl Daemon {
             args,
             session_id: given(&caller.session),
             profile_id: given(&caller.profile),
-            caller_id: given(&caller.terminal),
+            caller_id: given(&caller.terminal).map(attn_protocol::TerminalID::new),
             directory: given(&caller.directory),
             git_environment: (!caller.git_environment.is_empty())
                 .then(|| caller.git_environment.clone()),

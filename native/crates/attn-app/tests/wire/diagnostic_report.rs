@@ -20,7 +20,7 @@ fn pane(n: u8) -> DesktopPane {
     DesktopPane {
         desktop_id: "d1".into(),
         pane_id: format!("p{n}"),
-        runtime_id: format!("r{n}"),
+        runtime_id: attn_protocol::TerminalID::new(format!("r{n}")),
         session_id: format!("s{n}"),
         title: format!("Agent {n}"),
         kind: attn_protocol::LayoutPaneKind::Agent,
@@ -83,7 +83,7 @@ fn answering(daemon: Daemon) -> Daemon {
             SECOND_OUTPUT
         };
         message(AttachResultMessage {
-            id: id.into(),
+            id: attn_protocol::TerminalID::new(id),
             last_seq: Some(1),
             snapshot: Some(snapshot_of(shown.as_bytes(), SNAPSHOT_FORMAT)),
             ..attached()

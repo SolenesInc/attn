@@ -118,7 +118,7 @@ impl Events for HarnessEvents {
         Box::pin(async move {
             let d = self.d();
             let moved = match from {
-                Reporter::Terminal(terminal) => d.conversation_moved(terminal, to).await,
+                Reporter::Terminal(terminal) => d.conversation_moved(terminal.as_str(), to).await,
                 Reporter::Session(session) => d.resume_id_reported(session, &to.conversation).await,
             };
             moved.unwrap_or_else(|err| Some(refused(err)))

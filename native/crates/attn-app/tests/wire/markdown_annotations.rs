@@ -261,7 +261,7 @@ fn desktop(tree: Value, revision: i64) -> Desktop {
             .map(|p| DesktopPane {
                 desktop_id: DESKTOP.into(),
                 pane_id: p.into(),
-                runtime_id: format!("r-{p}"),
+                runtime_id: attn_protocol::TerminalID::new(format!("r-{p}")),
                 session_id: format!("s-{p}"),
                 kind: attn_protocol::LayoutPaneKind::Agent,
                 ..DesktopPane::default()
@@ -1375,7 +1375,7 @@ fn a_comment_box_stays_with_its_document_when_the_desktop_changes() {
         away.panes = vec![DesktopPane {
             desktop_id: away.id.clone(),
             pane_id: "c".into(),
-            runtime_id: "r-c".into(),
+            runtime_id: attn_protocol::TerminalID::new("r-c"),
             session_id: "s-b".into(),
             kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()

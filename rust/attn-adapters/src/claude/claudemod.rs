@@ -334,7 +334,7 @@ impl ClaudeMod {
 
     fn await_first_poll(self: &Arc<Self>, terminal: &str) {
         let serial = self.serial();
-        let (link, id) = (self.clone(), terminal.to_string());
+        let (link, id) = (self.clone(), TerminalID::new(terminal));
         let missed = move || -> BoxFuture<'static, ()> {
             Box::pin(async move { link.first_poll_missed(id, serial).await })
         };
@@ -343,7 +343,9 @@ impl ClaudeMod {
         state.first_poll.remove(terminal);
         let name = claudemod::FIRST_POLL_TIMER;
         let timer = life.after_func(self.host.clock(), name, FIRST_POLL_TRIPWIRE, missed);
-        state.first_poll.insert(terminal.into(), (serial, timer));
+        state
+            .first_poll
+            .insert(TerminalID::new(terminal), (serial, timer));
     }
 
     async fn first_poll_missed(&self, terminal: TerminalID, serial: u64) {
@@ -357,7 +359,7 @@ impl ClaudeMod {
         }
         let claude = self.claude_version_label().await;
         let tripwire = duration_string(FIRST_POLL_TRIPWIRE);
-        if let Some(session) = self.host.sessions().showing(&terminal) {
+        if let Some(session) = self.host.sessions().showing(terminal.as_str()) {
             let short = short_session(&session);
             let missed = Reach {
                 up: false,
@@ -550,7 +552,7 @@ impl ClaudeMod {
         let answer = {
             let mut state = self.state.lock();
             let got = got.or_else(|| given.try_recv().ok());
-            let terminal = state.terminals.get_mut(&terminal);
+            let terminal = state.terminals.get_mut(terminal.as_str());
             let terminal = terminal.filter(|terminal| terminal.serial == of);
             self.close_poll(terminal, serial, got, ctx.err().is_some())
         };
@@ -586,7 +588,7 @@ impl ClaudeMod {
 
     fn add_terminal<'a>(&self, state: &'a mut State, terminal: &str) -> &'a mut Terminal {
         let added = Terminal {
-            id: terminal.into(),
+            id: TerminalID::new(terminal),
             serial: self.serial(),
             instance: String::new(),
             replaced_instances: HashSet::new(),
@@ -601,7 +603,7 @@ impl ClaudeMod {
             stop: LastStop::default(),
             grace: Grace::default(),
         };
-        let slot = state.terminals.entry(terminal.into());
+        let slot = state.terminals.entry(TerminalID::new(terminal));
         slot.insert_entry(added).into_mut()
     }
 
@@ -618,7 +620,7 @@ impl ClaudeMod {
             let (host, id) = (self.host.clone(), terminal.to_string());
             state.steps.go("claudeModReachable", async move {
                 let _told = told;
-                if let Some(session) = host.sessions().showing(&id) {
+                if let Some(session) = host.sessions().showing(id.as_str()) {
                     let up = Reach {
                         up: true,
                         reason: String::new(),
@@ -662,7 +664,7 @@ impl ClaudeMod {
         }
         let (host, id) = (self.host.clone(), t.id.clone());
         steps.go("claudeModReloaded", async move {
-            if let Some(session) = host.sessions().showing(&id) {
+            if let Some(session) = host.sessions().showing(id.as_str()) {
                 host.events().reloaded(&session).await;
             }
         });
@@ -680,7 +682,7 @@ impl ClaudeMod {
             }
             let terminal = sessions.primary_terminal(id).await;
             if live.contains(&terminal) {
-                self.expect_mod_to_reconnect(&terminal);
+                self.expect_mod_to_reconnect(terminal.as_str());
             }
         }
     }
@@ -768,9 +770,9 @@ impl ClaudeMod {
     }
 
     async fn reach_lost(self: Arc<Self>, terminal: TerminalID, of: u64, serial: u64) {
-        let dropped = self.drop_unreachable(&terminal, of, serial);
+        let dropped = self.drop_unreachable(terminal.as_str(), of, serial);
         self.flush().await;
-        if dropped && let Some(session) = self.host.sessions().showing(&terminal) {
+        if dropped && let Some(session) = self.host.sessions().showing(terminal.as_str()) {
             let host = &self.host;
             host.events().reach(&session, Reach::default()).await;
         }
@@ -883,7 +885,7 @@ impl ClaudeMod {
 
     async fn serve_return(self: &Arc<Self>, body: &[u8]) -> Result<Response<Full<Bytes>>, String> {
         let back: Returned = decode(body)?;
-        let session = self.host.sessions().showing(&back.terminal);
+        let session = self.host.sessions().showing(back.terminal.as_str());
         let settled = self.take_returns(&back, session);
         self.flush().await;
         Ok(json(line(&BTreeMap::from([("settled", settled)]))))
@@ -899,7 +901,7 @@ impl ClaudeMod {
         let known = state.terminals.get(&back.terminal);
         match known.map(|t| &t.instance[..]) {
             None | Some("") => self
-                .connect(&mut state, &back.terminal, &back.instance)?
+                .connect(&mut state, back.terminal.as_str(), &back.instance)?
                 .arm_reach(self),
             Some(instance) if instance != back.instance => return None,
             Some(_) => {}
@@ -1081,7 +1083,7 @@ impl Terminal {
         let (of, serial) = (self.id.clone(), self.serial);
         let (passing, passed) = (link.clone(), turn.to_string());
         let pass = move || -> BoxFuture<'static, ()> {
-            Box::pin(async move { passing.grace_passed(&of, serial, &passed) })
+            Box::pin(async move { passing.grace_passed(of.as_str(), serial, &passed) })
         };
         let (life, clock) = (link.host.life(), link.host.clock());
         let name = claudemod::GRACE_TIMER;

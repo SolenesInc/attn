@@ -47,7 +47,7 @@ impl Monitor {
         };
         let terminal = self.pick(shown).await;
         if self
-            .screen_shows_folder_trust_question(agent, &terminal)
+            .screen_shows_folder_trust_question(agent, terminal.as_str())
             .await
         {
             self.record_folder_trust_question().await;

@@ -127,7 +127,12 @@ impl CodexShared {
         if !link.applied().binary.is_empty() {
             return;
         }
-        match self.host.terminals().info(ctx, &link.terminal).await {
+        match self
+            .host
+            .terminals()
+            .info(ctx, link.terminal.as_str())
+            .await
+        {
             Ok(Some(info)) if !info.executable.is_empty() => {
                 link.update_applied(|applied| applied.binary = info.executable);
             }
@@ -328,7 +333,7 @@ impl CodexShared {
         let outdated = screens
             .iter()
             .filter(|(_, version)| older(version, running))
-            .filter_map(|(terminal, _)| sessions.showing(terminal));
+            .filter_map(|(terminal, _)| sessions.showing(terminal.as_str()));
         let mut stale: Vec<_> = outdated.collect();
         stale.sort();
         stale.dedup();

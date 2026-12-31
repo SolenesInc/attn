@@ -1607,7 +1607,7 @@ fn providers_opens_the_machines_panes_without_a_model_or_a_route_to_write() {
 
 fn attach_ok(r: &Value) -> Value {
     message(attn_protocol::AttachResultMessage {
-        id: r["id"].as_str().unwrap().into(),
+        id: attn_protocol::TerminalID::new(r["id"].as_str().unwrap()),
         success: true,
         running: Some(true),
         ..attn_protocol::AttachResultMessage::new()

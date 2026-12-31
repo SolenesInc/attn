@@ -619,7 +619,7 @@ fn escape_closes_the_sheet_and_gives_the_keyboard_back_to_the_agent() {
     let mut state = one_desktop(vec![api_working(), web_waiting()]);
     let desktops = state.desktops.as_mut().expect("one desktop");
     for pane in desktops.iter_mut().flat_map(|d| &mut d.panes) {
-        pane.runtime_id = format!("r-{}", pane.session_id);
+        pane.runtime_id = attn_protocol::TerminalID::new(format!("r-{}", pane.session_id));
     }
     desktops[0].active_pane_id = "p0".into();
     let mut world = start_on(state, vec![cache_store(), release_day()], &[]);

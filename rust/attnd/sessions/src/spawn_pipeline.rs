@@ -753,7 +753,7 @@ impl Daemon {
         }
         let stored = req.existing.is_some() && !req.policy.from_ledger;
         let asked = LaunchRequest {
-            terminal: req.terminal.clone(),
+            terminal: attn_protocol::TerminalID::new(&req.terminal),
             conversation: req.resume_session_id.clone(),
             picker: options.resume_picker,
             unattended: req.policy.unattended_launch.clone(),
@@ -1153,7 +1153,7 @@ impl Daemon {
             host_name: start.host_name,
             copy: start.copy,
             session,
-            terminal_id: terminal.clone(),
+            terminal_id: attn_protocol::TerminalID::new(terminal),
             launch: start.launch,
             agent: start.agent,
             ..TerminalStartMessage::default()

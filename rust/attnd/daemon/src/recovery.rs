@@ -702,7 +702,7 @@ impl Daemon {
     async fn conversation_awaits_session(&self, terminal: &str) -> bool {
         let pending = self.store.pending_session_conversations().await;
         let mut pending = pending.values().flat_map(|raw| decode_pending(raw));
-        pending.any(|saved| saved.conversation.terminal == terminal)
+        pending.any(|saved| saved.conversation.terminal.as_str() == terminal)
     }
 
     async fn recover_live_terminal(

@@ -61,7 +61,7 @@ pub fn launch_request_of(
         (false, true) => Reason::Start,
     };
     LaunchRequest {
-        terminal: options.id.clone(),
+        terminal: attn_protocol::TerminalID::new(options.id.clone()),
         lifetime: launch.lifetime,
         profile: launch.profile.clone(),
         dir: options.cwd.clone(),
@@ -286,7 +286,7 @@ impl Daemon {
                 prompted: launch.prompted(),
             };
             let terminal = self.primary_terminal(session).await;
-            self.terminal_event(&terminal, started).await;
+            self.terminal_event(terminal.as_str(), started).await;
         }
     }
 
@@ -304,7 +304,7 @@ impl Daemon {
         _: CancelCtx,
         m: LaunchCommittedMessage,
     ) -> Result<Nothing, PartError> {
-        let terminal = &*m.terminal_id;
+        let terminal = m.terminal_id.as_str();
         let session = self.terminals.showing(terminal);
         if !m.committed {
             match session {
@@ -374,7 +374,7 @@ impl Daemon {
             pausepoint::at(pausepoints::AGENT_LAUNCH_COMMIT_REPORTING).await;
         }
         let told = LaunchCommittedMessage {
-            terminal_id: terminal.into(),
+            terminal_id: attn_protocol::TerminalID::new(terminal),
             committed,
             profile_id: profile.into(),
             run_id: (!run.is_empty()).then(|| run.into()),

@@ -116,7 +116,10 @@ pub fn register(f: &mut Features) {
             Box::pin(async move {
                 let session = m.session_id.as_deref().unwrap_or_default();
                 d.require_session_in_profile(profile, session).await?;
-                let terminal = m.terminal_id.as_deref().unwrap_or_default();
+                let terminal = m
+                    .terminal_id
+                    .as_ref()
+                    .map_or("", attn_protocol::TerminalID::as_str);
                 d.require_terminal_in_profile(profile, terminal).await
             })
         }),
@@ -619,7 +622,7 @@ impl Daemon {
         msg: OpenSentFilesMessage,
     ) -> Response {
         let session = match (&msg.terminal_id, msg.session_id) {
-            (Some(terminal), _) => self.session_in_terminal(terminal.trim()).await,
+            (Some(terminal), _) => self.session_in_terminal(terminal.as_str().trim()).await,
             (None, Some(session)) if !session.is_empty() => session,
             (None, _) => caller.session,
         };

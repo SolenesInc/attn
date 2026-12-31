@@ -20,9 +20,9 @@ impl Daemon {
             };
             let terminal = first.conversation.terminal.clone();
             if self.session_monitor(&id).is_none()
-                && let Some(shown) = self.terminals.showing(&terminal)
+                && let Some(shown) = self.terminals.showing(terminal.as_str())
             {
-                self.start_monitor_of_pending(&id, &shown, &terminal, pending)
+                self.start_monitor_of_pending(&id, &shown, terminal.as_str(), pending)
                     .await;
             }
         }
@@ -31,8 +31,10 @@ impl Daemon {
                 let mut seeded = false;
                 if candidate.session().is_empty() {
                     if !terminal.is_empty()
-                        && let Ok(info) =
-                            self.backend.session_info(self.life.ctx(), &terminal).await
+                        && let Ok(info) = self
+                            .backend
+                            .session_info(self.life.ctx(), terminal.as_str())
+                            .await
                     {
                         let view = candidate.snapshot();
                         let core = &view.record.core;
@@ -89,7 +91,7 @@ impl Daemon {
         let (index, bound) = (self.monitors.index.clone(), id.to_string());
         let start = Start {
             session: id.into(),
-            terminal: terminal.into(),
+            terminal: attn_protocol::TerminalID::new(terminal),
             conversation: launch.record.conversation.native_id.clone(),
             linked: launch.lifetime == Some(Lifetime::InServer),
             candidate: None,

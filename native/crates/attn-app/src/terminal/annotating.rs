@@ -674,7 +674,7 @@ impl Terminals {
         (self.panes.iter())
             .filter_map(|(id, term)| {
                 let marking = term.marking.as_ref().filter(|m| m.wants_messages)?;
-                Some((id.clone(), marking.session.clone()))
+                Some((id.as_str().to_owned(), marking.session.clone()))
             })
             .collect()
     }
@@ -746,7 +746,7 @@ impl Terminals {
             .filter_map(|(id, term)| {
                 let m = term.marking.as_ref()?;
                 Some(Shown {
-                    id: id.clone(),
+                    id: id.as_str().to_owned(),
                     hovered: m.hovered.is_some(),
                     notice: m.notice.as_ref().map(|n| (n.text.clone(), bits(n.at))),
                     popup: m.popup.as_ref().map(|p| {
@@ -791,7 +791,7 @@ impl Terminals {
         self.panes
             .iter()
             .filter(|(_, t)| t.marking.as_ref().is_some_and(|m| m.popup.is_some()))
-            .map(|(id, _)| id.clone())
+            .map(|(id, _)| id.as_str().to_owned())
             .collect()
     }
 

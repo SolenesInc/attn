@@ -131,7 +131,7 @@ async fn names() {
         ("launch file", placed(&stage, &r.launch_file("term_1"))),
         ("profile dir", placed(&stage, &r.profile_dir("prof1"))),
         ("machine dir", placed(&stage, &r.profile_dir(MACHINE_SCOPE))),
-        ("server terminal", server_terminal("prof1")),
+        ("server terminal", server_terminal("prof1").into_inner()),
         ("pinned", pinned("p/m/n", "high")),
         ("pinned nothing", pinned("", "")),
         ("pinned effort", pinned("", "high")),
@@ -359,7 +359,7 @@ async fn launches() {
         ];
         stage.starts_at("prof1", &server.url);
         let request = LaunchRequest {
-            terminal: "term_1".into(),
+            terminal: attn_harness::harness::TerminalID::new("term_1"),
             profile: "prof1".into(),
             dir: "/work/".into(),
             conversation: want.conversation,
@@ -391,7 +391,13 @@ async fn launches() {
         assert_eq!(words, want.command, "{name}");
         let started = std::mem::take(&mut *stage.host.terminals.started.lock());
         let started = started.into_iter().flat_map(|spec| {
-            let named = [spec.id, spec.agent, spec.label, spec.dir, spec.executable];
+            let named = [
+                spec.id.into_inner(),
+                spec.agent,
+                spec.label,
+                spec.dir,
+                spec.executable,
+            ];
             named.into_iter().chain(spec.argv).chain(spec.env)
         });
         let started: Vec<String> = started.map(|word| placed(&stage, &word)).collect();

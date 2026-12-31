@@ -215,7 +215,7 @@ impl Daemon {
             desktop_id: desktop.id.clone(),
             kind: attn_protocol::LayoutPaneKind::from_wire(pane.kind),
             session_id: pane.session_id,
-            runtime_id: pane.runtime_id,
+            runtime_id: attn_protocol::TerminalID::new(pane.runtime_id),
             title: pane.title,
         });
         Ok(Desktop {

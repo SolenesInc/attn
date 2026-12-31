@@ -211,7 +211,7 @@ pub struct ConversationObservation {
 pub struct Exit {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub lifecycle_id: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "TerminalID::is_empty")]
     pub terminal: TerminalID,
     #[serde(skip_serializing_if = "is_default")]
     pub stopped: bool,

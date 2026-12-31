@@ -460,7 +460,7 @@ fn away_with(
             move_check: None,
             chat_sign_in: None,
             session_id: "here".into(),
-            terminal_id: "rl".into(),
+            terminal_id: attn_protocol::TerminalID::new("rl"),
         }]);
     }
     let machine = Daemon::of_this_machine(&home).state(initial);

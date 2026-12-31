@@ -610,7 +610,7 @@ fn arrive_shop(world: &mut World) {
             "a",
             "",
             vec![attn_protocol::DesktopPane {
-                runtime_id: "r-shop".into(),
+                runtime_id: attn_protocol::TerminalID::new("r-shop"),
                 ..pane("d1", "p0", "shop")
             }],
         )],

@@ -37,7 +37,10 @@ pub fn register(f: &mut Features) {
         Daemon::pull_request_created,
         within_profile(|d: &Daemon, profile, m: &PullRequestCreatedMessage| {
             Box::pin(async move {
-                let terminal = m.terminal_id.as_deref().unwrap_or_default();
+                let terminal = m
+                    .terminal_id
+                    .as_ref()
+                    .map_or("", attn_protocol::TerminalID::as_str);
                 let session = d.require_session_in_profile(profile, &m.id).await;
                 let both = match session {
                     Ok(()) => d.require_terminal_in_profile(profile, terminal).await,
@@ -531,7 +534,7 @@ impl Daemon {
         m: PullRequestCreatedMessage,
     ) -> Value {
         let session = match &m.terminal_id {
-            Some(terminal) => self.session_in_terminal(terminal).await,
+            Some(terminal) => self.session_in_terminal(terminal.as_str()).await,
             None => m.id.clone(),
         };
         let recorded = async {

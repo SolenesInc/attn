@@ -44,7 +44,7 @@ fn a_slow_pty_round_trip_logs_an_incident_naming_the_terminal_and_its_latency() 
     world.daemon.reply_to(
         &input,
         PtyInputProbeResultMessage {
-            id: "r1".into(),
+            id: attn_protocol::TerminalID::new("r1"),
             probe_id: input["probe_id"].as_str().unwrap().into(),
             success: true,
             write_duration_us: 1_200,

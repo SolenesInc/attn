@@ -20,7 +20,7 @@ impl TerminalEnds {
         let mut others = shown
             .iter()
             .filter(|terminal| !closing.contains(&&terminal[..]));
-        others.any(|terminal| live.contains(terminal))
+        others.any(|terminal| live.contains(terminal.as_str()))
     }
 
     /// False when the session runs on in its other terminals, and then this one is dropped.

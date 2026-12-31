@@ -572,7 +572,7 @@ impl World {
         let terminal = app.terminal(session);
         app.close();
         self.clock.hold_until_app_dropped(self.pid(), &app.address);
-        terminal
+        terminal.into_inner()
     }
 
     /// The fake terminal that shows the session.

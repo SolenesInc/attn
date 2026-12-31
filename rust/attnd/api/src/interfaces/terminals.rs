@@ -4,7 +4,7 @@ use std::sync::Arc;
 use attn_foundation::command::HandlerError;
 use attn_protocol::{
     GetScreenSnapshotMessage, GetScreenSnapshotResultMessage, KillSessionMessage, SessionID,
-    SessionLedgerEntry, TerminalText,
+    SessionLedgerEntry, TerminalID, TerminalText,
 };
 use attn_rt::CancelCtx;
 use attn_rt::receive::{From, PartError};
@@ -22,9 +22,9 @@ use attnd_state::terminals::pty_size_owner::{ClientId, PtySize};
 pub trait TerminalsInterface {
     async fn live_sessions(&self) -> HashSet<SessionID>;
     fn kick_ask_terminal_settling(self: &Arc<Self>);
-    fn local_live_terminals(&self) -> HashSet<String>;
-    async fn live_terminals(&self) -> HashSet<String>;
-    async fn primary_terminal(&self, session: &str) -> String;
+    fn local_live_terminals(&self) -> HashSet<TerminalID>;
+    async fn live_terminals(&self) -> HashSet<TerminalID>;
+    async fn primary_terminal(&self, session: &str) -> TerminalID;
     fn runs_on_another_build(&self, terminal: &str) -> bool;
     async fn wait_for_first_prompt(
         self: &Arc<Self>,
@@ -60,7 +60,7 @@ pub trait TerminalsInterface {
         self: &Arc<Self>,
         ctx: &CancelCtx,
         session: &str,
-        running: &[String],
+        running: &[TerminalID],
     ) -> Result<(), PartError>;
     async fn launched_terminal_running(
         self: &Arc<Self>,

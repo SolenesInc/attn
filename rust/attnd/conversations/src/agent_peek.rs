@@ -19,7 +19,7 @@ pub fn register(f: &mut Features) {
         Daemon::terminal_read_text,
         Beside,
         within_profile(|d: &Daemon, profile, m: &TerminalReadTextMessage| {
-            Box::pin(d.require_terminal_in_profile(profile, &m.terminal_id))
+            Box::pin(d.require_terminal_in_profile(profile, m.terminal_id.as_str()))
         }),
         Recovery::Served,
         Rules {

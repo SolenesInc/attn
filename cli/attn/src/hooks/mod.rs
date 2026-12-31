@@ -10,7 +10,7 @@ use attn_protocol::{
     BackgroundTask, BackgroundTaskStartedMessage, FilesEditedMessage, HookCompactionMessage,
     HookModelSwitchedMessage, HookNotificationMessage, HookStopFailureMessage, HookTurn,
     OpenSentFilesMessage, PullRequestCreatedMessage, SetSessionResumeIDMessage, StateMessage,
-    StopMessage,
+    StopMessage, TerminalID,
 };
 use detect::Tools;
 use input::{HookInput, text};
@@ -211,7 +211,7 @@ impl Hook<'_> {
             return Err(usage("_hook-stop [session_id]"));
         }
         let mut message = StopMessage::new();
-        message.id.clone_from(&id);
+        message.id = TerminalID::new(&id);
         message.transcript_path = text(input.field("transcript_path")).into();
         let scheduled: usize = HARNESSES.iter().map(|h| h.scheduled_work(&input)).sum();
         message.scheduled_work = i64::try_from(scheduled).ok();
@@ -234,7 +234,7 @@ impl Hook<'_> {
             return;
         }
         let mut message = SetSessionResumeIDMessage::new();
-        message.id = id.to_string();
+        message.id = TerminalID::new(id);
         message.resume_session_id = session.to_string();
         message.transcript_path = Some(transcript.into());
         message.source = non_blank(text(input.field("source")).trim());
@@ -291,7 +291,7 @@ impl Hook<'_> {
             self.observe_conversation(&id, &input);
         }
         let mut message = StateMessage::new();
-        message.id.clone_from(&id);
+        message.id = TerminalID::new(&id);
         message.state = state;
         message.permission_mode = non_blank(&text(input.field("permission_mode")));
         message.hook_event = non_blank(&hook_event);
@@ -312,7 +312,7 @@ impl Hook<'_> {
             return Ok(());
         };
         let mut message = HookNotificationMessage::new();
-        message.id.clone_from(&id);
+        message.id = TerminalID::new(&id);
         message.turn = notification.turn;
         message.detail = notification.detail;
         self.client(&id)
@@ -331,7 +331,7 @@ impl Hook<'_> {
             return Ok(());
         };
         let mut message = HookStopFailureMessage::new();
-        message.id.clone_from(&id);
+        message.id = TerminalID::new(&id);
         message.error_type = failure.error_type;
         message.error_message = failure.message;
         self.client(&id)
@@ -348,7 +348,7 @@ impl Hook<'_> {
         let stdin = read_stdin();
         let input = HookInput::parse(&stdin);
         let mut message = HookCompactionMessage::new();
-        message.id.clone_from(&id);
+        message.id = TerminalID::new(&id);
         message.active = active;
         message.trigger = first(|h| h.compaction_trigger(&input));
         self.client(&id)
@@ -367,7 +367,7 @@ impl Hook<'_> {
             return Ok(());
         };
         let mut message = HookModelSwitchedMessage::new();
-        message.id.clone_from(&id);
+        message.id = TerminalID::new(&id);
         message.to_model = model;
         self.client(&id)
             .send(&message)
@@ -385,7 +385,7 @@ impl Hook<'_> {
         let client = self.client(&id);
         if !used_by_subagent {
             let mut message = StateMessage::new();
-            message.id.clone_from(&id);
+            message.id = TerminalID::new(&id);
             attn_protocol::SessionState::Working
                 .as_str()
                 .clone_into(&mut message.state);
@@ -394,7 +394,7 @@ impl Hook<'_> {
                 .map_err(|error| failed("updating state", error))?;
             if let Some(task) = first(|h| h.launched_task(&input)) {
                 let mut message = BackgroundTaskStartedMessage::new();
-                message.id.clone_from(&id);
+                message.id = TerminalID::new(&id);
                 message.task_id = task;
                 if let Err(error) = client.send(&message) {
                     say(&format!(
@@ -413,7 +413,7 @@ impl Hook<'_> {
             detect::markdown_edits(tools, &tool_name, input.field("tool_input"), &cwd, &home);
         if !edited.is_empty() {
             let mut message = FilesEditedMessage::new();
-            message.id.clone_from(&id);
+            message.id = TerminalID::new(&id);
             message.paths = edited;
             if let Err(error) = client.send(&message) {
                 say(&format!("warning: could not record edited files: {error}"));
@@ -422,7 +422,7 @@ impl Hook<'_> {
         let sent = detect::sent_files(tools, &tool_name, input.field("tool_input"), &cwd);
         if !sent.is_empty() {
             let mut message = OpenSentFilesMessage::new();
-            message.terminal_id = Some(id.clone());
+            message.terminal_id = Some(TerminalID::new(&id));
             message.paths = sent;
             if let Err(error) = client.send(&message) {
                 say(&format!("warning: could not open sent files: {error}"));
@@ -435,7 +435,7 @@ impl Hook<'_> {
             input.field("tool_response"),
         ) {
             let mut message = PullRequestCreatedMessage::new();
-            message.terminal_id = Some(id.clone());
+            message.terminal_id = Some(TerminalID::new(&id));
             message.url.clone_from(&url);
             if let Err(error) = client.send(&message) {
                 say(&format!(

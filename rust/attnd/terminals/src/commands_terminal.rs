@@ -214,11 +214,17 @@ impl Daemon {
                 continue;
             };
             let terminal = binding.terminal_id;
-            if terminal == named {
-                return Ok(Target { session, terminal });
+            if terminal.as_str() == named {
+                return Ok(Target {
+                    session,
+                    terminal: terminal.into_inner(),
+                });
             }
-            if !named.is_empty() && terminal.starts_with(named) {
-                matches.push(Target { session, terminal });
+            if !named.is_empty() && terminal.as_str().starts_with(named) {
+                matches.push(Target {
+                    session,
+                    terminal: terminal.into_inner(),
+                });
             }
         }
         if matches.len() > 1 {
@@ -392,7 +398,7 @@ impl Daemon {
                 let terminal = &pane.runtime_id;
                 let short = terminal.get(..SHORT_ID_LENGTH).unwrap_or(terminal);
                 terminals.push(TerminalEntry {
-                    terminal_id: terminal.clone(),
+                    terminal_id: attn_protocol::TerminalID::new(terminal),
                     short_id: short.into(),
                     name: self.session_display_name(&session),
                     desktop_id: desktop.id.clone(),
@@ -489,7 +495,7 @@ impl Daemon {
         let placed = Box::pin(self.run_spawn_pipeline(spawn, policy, None)).await?;
         let terminal = self.primary_terminal(&session).await;
         if !line.is_empty() && a.wait_for_shell {
-            self.type_first_command(ctx, &terminal, &session, &line, false)
+            self.type_first_command(ctx, terminal.as_str(), &session, &line, false)
                 .await?;
         } else if !line.is_empty() {
             let command = TerminalOpenCommand {
@@ -502,7 +508,12 @@ impl Daemon {
                 .store
                 .record_terminal_open_command(command, self.clock.wall());
             kept.await.map_err(|err| format!("opened terminal {terminal}, but could not keep its command, so nothing will be typed: {err}"))?;
-            self.type_opened_command(caller.id, terminal.clone(), session.clone(), line);
+            self.type_opened_command(
+                caller.id,
+                terminal.as_str().to_owned(),
+                session.clone(),
+                line,
+            );
         }
         Then::answer(&TerminalOpenResult {
             terminal_id: terminal,
@@ -567,7 +578,7 @@ impl Daemon {
         ended(ctx)?;
         self.type_input(ctx, terminal, &state, input.data).await?;
         let result = TerminalInputResult {
-            terminal_id: terminal.into(),
+            terminal_id: attn_protocol::TerminalID::new(terminal),
             last_block_id,
         };
         Ok((result, target))
@@ -686,7 +697,9 @@ impl Daemon {
             }
         }
         let read = TerminalReadTextMessage {
-            terminal_id: self.terminal_target(&caller, &a.terminal).await?.terminal,
+            terminal_id: attn_protocol::TerminalID::new(
+                self.terminal_target(&caller, &a.terminal).await?.terminal,
+            ),
             mode,
             lines: a.lines.unwrap_or_default(),
             ..TerminalReadTextMessage::new()
@@ -739,7 +752,7 @@ impl Daemon {
         if wait.until == attn_protocol::TerminalWaitUntil::Prompt && !target.is_shell() {
             return Err("prompt rule: wait --until prompt requires a shell; use wait --until exit for an agent".into());
         }
-        wait.terminal_id = target.terminal.clone();
+        wait.terminal_id = attn_protocol::TerminalID::new(&target.terminal);
         let waited: Result<TerminalWaitResult, HandlerError> = self.call(ctx, wait).await;
         let session = &target.session;
         if waited.is_err()
@@ -780,7 +793,7 @@ impl Daemon {
             .await?;
         let from = moved.leaf_move.source.id;
         let mut result = TerminalMoveResult {
-            terminal_id: terminal,
+            terminal_id: attn_protocol::TerminalID::new(terminal),
             session_id: session.id,
             desktop_id: moved.leaf_move.target.id,
             pane_id: moved.leaf_move.final_leaf_id,
@@ -823,7 +836,7 @@ impl Daemon {
         Ok(Then {
             after: Some(Box::pin(finish)),
             ..Then::answer::<HandlerError>(&TerminalCloseResult {
-                terminal_id: target.terminal,
+                terminal_id: attn_protocol::TerminalID::new(target.terminal),
             })?
         })
     }

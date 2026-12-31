@@ -277,7 +277,7 @@ impl Daemon {
             };
             let _ = stored.send(());
             let machine = machine.unwrap_or_default();
-            d.watch_ask_command(&session, &terminal, open, run, &machine)
+            d.watch_ask_command(&session, terminal.as_str(), open, run, &machine)
                 .await;
         });
         Box::pin(async move {
@@ -329,7 +329,7 @@ impl Daemon {
         }
         let after = before.last_line_id.unwrap_or_default();
         let wait = TerminalWaitBlockMessage {
-            terminal_id: terminal.into(),
+            terminal_id: attn_protocol::TerminalID::new(terminal),
             until: attn_protocol::TerminalWaitUntil::Line,
             after_line_id: Some(after),
             past_prompts: before.prompts,

@@ -949,7 +949,7 @@ pub(crate) fn drawn_terminals<'f>(
     (facts.held_terminals.iter())
         .filter(|b| b.ask_id.as_deref() == Some(shown.as_str()))
         .map(|b| crate::terminal::Drawn {
-            runtime: &b.terminal_id,
+            runtime: b.terminal_id.as_str(),
             session: &b.session_id,
             kind: "shell",
         })
@@ -959,7 +959,7 @@ pub(crate) fn drawn_terminals<'f>(
 pub(crate) fn runs_command(state: &State, ask: &str) -> bool {
     (state.facts.held_terminals.iter())
         .filter(|b| b.ask_id.as_deref() == Some(ask))
-        .any(|b| state.terminals.runs_command(&b.terminal_id))
+        .any(|b| state.terminals.runs_command(b.terminal_id.as_str()))
 }
 
 fn let_go_shown(state: &mut State) -> Option<(String, Option<Spawn>)> {

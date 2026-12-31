@@ -75,7 +75,7 @@ impl Daemon {
         let ran_command = self.finish_command_terminal(session, exit).await;
         self.publish_ephemeral(EphemeralFact::PtyExited {
             session: session.into(),
-            terminal: exit.terminal.clone(),
+            terminal: exit.terminal.as_str().to_owned(),
             exit_code: exit.code,
             signal: exit.signal.clone(),
         })

@@ -59,7 +59,7 @@ impl Daemon {
                 ));
                 return Ok(None);
             }
-            terminal = caller.view;
+            terminal = caller.view.into_inner();
         }
         let session = self.session_in_terminal(&terminal).await;
         if moved.path.is_empty() && !self.server_owns(&session).await {
@@ -106,7 +106,7 @@ impl Daemon {
         source: Option<&Arc<Monitor>>,
         proposed: &Conversation,
     ) -> bool {
-        let (terminal, observed) = (&*proposed.terminal, &proposed.observation);
+        let (terminal, observed) = (proposed.terminal.as_str(), &proposed.observation);
         let native = &*observed.native_id;
         let placed = self.terminals.showing(terminal);
         let current = placed.unwrap_or_default();

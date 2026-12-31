@@ -349,7 +349,7 @@ impl CodexShared {
         }
         self.ensure_dir().await?;
         let view = Arc::new(CodexView {
-            terminal: terminal.into(),
+            terminal: TerminalID::new(terminal),
             profile: profile.into(),
             socket: self.view_socket(terminal),
             closing: CancellationToken::new(),
@@ -362,7 +362,7 @@ impl CodexShared {
             .and_then(|listener| UnixListener::from_std(listener).map_err(|err| err.to_string()))
             .map_err(|err| format!("open the Codex proxy of terminal {terminal}: {err}"))?;
         let record = TerminalView {
-            terminal: terminal.into(),
+            terminal: TerminalID::new(terminal),
             kind: CODEX_LINK_KIND.into(),
             profile: profile.into(),
         };
@@ -376,7 +376,10 @@ impl CodexShared {
             return Err(STOPPING.into());
         }
         let remote = view.remote();
-        self.known.lock().views.insert(terminal.into(), view);
+        self.known
+            .lock()
+            .views
+            .insert(TerminalID::new(terminal), view);
         Ok(remote)
     }
 
@@ -651,7 +654,7 @@ impl CodexShared {
         for CodexSetting { key, value } in plugins.await? {
             set(&mut config, &key, &value);
         }
-        let offered = self.host.terminal_tools(&view.terminal).await;
+        let offered = self.host.terminal_tools(view.terminal.as_str()).await;
         let tools = serve_codex_tools(&mut config, offered);
         self.instruct(connection, params, &launch_as, &tools, &view.profile, &dir)
             .await?;
@@ -845,8 +848,8 @@ impl CodexShared {
         params: &Params,
     ) -> (SessionID, SessionID) {
         let sessions = self.host.sessions();
-        let shown = sessions.showing(&view.terminal);
-        let mut session = shown.unwrap_or_else(|| view.terminal.clone());
+        let shown = sessions.showing(view.terminal.as_str());
+        let mut session = shown.unwrap_or_else(|| view.terminal.as_str().to_owned());
         if method != "thread/resume" {
             return match self.conversation(&session).await.is_empty() {
                 true => (session.clone(), session),

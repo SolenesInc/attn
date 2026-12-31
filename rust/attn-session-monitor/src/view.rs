@@ -23,7 +23,7 @@ use crate::state::{Cause, Origin};
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Key {
-    #[serde(skip_serializing_if = "String::is_empty")]
+    #[serde(skip_serializing_if = "TerminalID::is_empty")]
     pub terminal: TerminalID,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub conversation: String,

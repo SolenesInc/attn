@@ -92,7 +92,7 @@ pub(crate) fn view(mut facts: Facts, last: &LastProfile) -> Facts {
                 } else {
                     attn_protocol::LayoutPaneKind::Agent
                 },
-                pane_id: binding.terminal_id.clone(),
+                pane_id: binding.terminal_id.as_str().to_owned(),
                 runtime_id: binding.terminal_id.clone(),
                 session_id: session.id.clone(),
                 title: session.label.clone(),

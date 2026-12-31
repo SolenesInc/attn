@@ -34,7 +34,7 @@ impl PendingConversation {
         PendingConversation {
             saved,
             candidate: None,
-            terminal: TerminalID::new(),
+            terminal: TerminalID::default(),
             receipt: None,
         }
     }
@@ -65,7 +65,7 @@ struct StoredConversation {
     #[serde(skip_serializing_if = "attn_rt::gojson::is_default")]
     forked: bool,
     proposal: u8,
-    terminal: String,
+    terminal: TerminalID,
     #[serde(skip_serializing_if = "String::is_empty")]
     run: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -264,7 +264,7 @@ impl Monitor {
         let proposed = Conversation {
             observation,
             proposal,
-            terminal: terminal.into(),
+            terminal: TerminalID::new(terminal),
             run: run.into(),
         };
         let mut monitor = self.clone();
@@ -282,7 +282,7 @@ impl Monitor {
         proposed: &Conversation,
     ) -> Result<(Option<Arc<ConversationReceipt>>, bool), Arc<Monitor>> {
         let native = &proposed.observation.native_id;
-        let terminal = self.named_or_own(&proposed.terminal).await;
+        let terminal = self.named_or_own(proposed.terminal.as_str()).await;
         let (same, in_place, recorded, linked, profile, bound_at_start) = {
             let locked = self.lock();
             let recorded = locked.conversation == *native;
@@ -297,9 +297,12 @@ impl Monitor {
         };
         let registry = &self.registry;
         if same {
-            return Ok((registry.known.lock().receipt(&terminal, native), true));
+            return Ok((
+                registry.known.lock().receipt(terminal.as_str(), native),
+                true,
+            ));
         }
-        self.still_has(&registry.known.lock(), &terminal)?;
+        self.still_has(&registry.known.lock(), terminal.as_str())?;
         if !in_place && bound_at_start && !linked {
             self.finish_and_settle_usage().await;
         }
@@ -318,7 +321,7 @@ impl Monitor {
         }
         let (owner, view, receipt) = {
             let mut known = registry.known.lock();
-            self.still_has(&known, &terminal)?;
+            self.still_has(&known, terminal.as_str())?;
             if in_place && !self.takes_in_place(&self.lock(), native) {
                 return Err(self.clone());
             }
@@ -385,7 +388,7 @@ impl Monitor {
     /// The terminal that a proposal names, or else the one that the monitor shows.
     async fn named_or_own(self: &Arc<Self>, named: &str) -> TerminalID {
         if !named.is_empty() {
-            return named.into();
+            return TerminalID::new(named);
         }
         match self.primary_terminal().await {
             shown if shown.is_empty() => self.lock().watch.terminal_id.clone(),
@@ -532,7 +535,7 @@ impl Monitor {
                 }
                 pending.saved.conversation.terminal.clone()
             };
-            let terminal = self.named_or_own(&named).await;
+            let terminal = self.named_or_own(named.as_str()).await;
             let (saved, linked, profile, same) = {
                 let locked = self.lock();
                 let pending = &locked.pending_conversations[at];
@@ -849,8 +852,8 @@ impl Known {
     fn receipt(&self, terminal: &str, native: &str) -> Option<Arc<ConversationReceipt>> {
         let owner = self.owners.get(terminal)?.lock();
         let mut pending = owner.pending_conversations.iter().rev();
-        let pending =
-            pending.find(|pending| pending.terminal == terminal && pending.native_id() == native);
+        let pending = pending
+            .find(|pending| pending.terminal.as_str() == terminal && pending.native_id() == native);
         pending?.receipt.clone()
     }
 
@@ -926,7 +929,8 @@ impl Registry {
         let dropped: Vec<PendingConversation> = {
             let mut locked = owner.lock();
             let pending = std::mem::take(&mut locked.pending_conversations).into_iter();
-            let (dropped, remaining) = pending.partition(|pending| pending.terminal == terminal);
+            let (dropped, remaining) =
+                pending.partition(|pending| pending.terminal.as_str() == terminal);
             locked.pending_conversations = remaining;
             locked.pending_dirty = true;
             dropped

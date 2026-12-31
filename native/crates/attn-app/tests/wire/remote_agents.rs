@@ -51,7 +51,7 @@ fn daemon_with(
 ) -> attn_testkit::Daemon {
     let local = turn("local", 10);
     let with_terminal = |p: attn_protocol::DesktopPane| attn_protocol::DesktopPane {
-        runtime_id: format!("rt-{}", p.session_id),
+        runtime_id: attn_protocol::TerminalID::new(format!("rt-{}", p.session_id)),
         ..p
     };
     let desktops = vec![

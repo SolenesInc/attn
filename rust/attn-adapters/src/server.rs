@@ -35,7 +35,7 @@ pub fn profile_key(profile: &str) -> String {
 }
 
 pub fn terminal_id(prefix: &str, profile: &str) -> TerminalID {
-    format!("{prefix}{}", profile_key(profile))
+    TerminalID::new(format!("{prefix}{}", profile_key(profile)))
 }
 
 pub fn digest<T: AsRef<str>>(parts: &[T]) -> String {

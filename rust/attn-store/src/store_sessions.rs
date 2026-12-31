@@ -413,7 +413,7 @@ impl Files<'_> {
                         plugin_name: row.get(0)?,
                         run_id: row.get(1)?,
                         seq: seq(row, 2)?,
-                        terminal_id: row.get(3)?,
+                        terminal_id: row.scalar(3)?,
                         ..AgentDriverReportCursor::default()
                     })
                 },
@@ -445,7 +445,7 @@ impl Files<'_> {
             }
         }
         if run.terminal_id.is_empty() {
-            run.terminal_id = terminal_id.into();
+            run.terminal_id = TerminalID::new(terminal_id);
         }
         run.plugin_name = run.plugin_name.trim().into();
         run.run_id = run.run_id.trim().into();
@@ -466,7 +466,7 @@ impl Files<'_> {
                 run.plugin_name,
                 run.run_id,
                 seq,
-                run.terminal_id
+                run.terminal_id.as_str()
             ],
         )
         .doing(persisting)?;

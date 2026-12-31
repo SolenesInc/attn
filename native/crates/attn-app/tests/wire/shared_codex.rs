@@ -461,7 +461,7 @@ fn go_to_from_details_the_keyboard_opened_gives_the_keyboard_to_the_blockers_ter
         vec![super::sidebar::pane("d1", "p0", "fix-auth")],
     );
     work.profile_id = "work".into();
-    work.panes[0].runtime_id = "r-fix-auth".into();
+    work.panes[0].runtime_id = attn_protocol::TerminalID::new("r-fix-auth");
     work.active_pane_id = "p0".into();
     state.desktops = Some(vec![work, desktop("s1", "side")]);
     let dir = tempfile::tempdir().unwrap();

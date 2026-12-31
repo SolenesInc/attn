@@ -31,7 +31,12 @@ impl Store {
         let record = move |files: &mut Files| {
             files.home().exec(
                 "INSERT INTO terminal_open_commands (terminal_id, opener_session_id, command, created_at) VALUES (?, ?, ?, ?)",
-                [&command.terminal, &command.opener, &command.command, &golang::sortable(at)],
+                [
+                    command.terminal.as_str(),
+                    command.opener.as_str(),
+                    command.command.as_str(),
+                    &golang::sortable(at),
+                ],
             )?;
             Ok(())
         };
@@ -44,7 +49,7 @@ impl Store {
         let list = move |files: &Files| {
             let commands = files.home().all(query, [], |row| {
                 Ok(TerminalOpenCommand {
-                    terminal: row.get(0)?,
+                    terminal: row.scalar(0)?,
                     opener: row.get(1)?,
                     command: row.get(2)?,
                     submitting: row.get(3)?,

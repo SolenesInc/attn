@@ -18,6 +18,6 @@ impl Daemon {
         work: impl Future<Output = ()> + Send + 'static,
     ) {
         let terminal = self.primary_terminal(session).await;
-        in_order_beside(&self.life, client, &terminal, work).await;
+        in_order_beside(&self.life, client, terminal.as_str(), work).await;
     }
 }

@@ -446,10 +446,10 @@ impl Runtime {
 
     pub async fn swap_drifted(&self, server: &ProfileServer, desired: &Spec) -> Result<(), Error> {
         let (ctx, _limit) = CancelCtx::background().with_timeout(CALL_LIMIT);
-        if self.running(&ctx, &server.terminal).await {
+        if self.running(&ctx, server.terminal.as_str()).await {
             self.close_views_of(&server.profile).await;
             let terminals = self.host.terminals();
-            terminals.remove(&ctx, &server.terminal).await?;
+            terminals.remove(&ctx, server.terminal.as_str()).await?;
             let (profile, binary) = (profile_label(&server.profile), &desired.binary);
             clear(server, replaced());
             server.clear_requested();
@@ -467,7 +467,10 @@ impl Runtime {
         server: &ProfileServer,
     ) -> Result<(), Error> {
         self.close_views_of(&server.profile).await;
-        self.host.terminals().remove(ctx, &server.terminal).await?;
+        self.host
+            .terminals()
+            .remove(ctx, server.terminal.as_str())
+            .await?;
         clear(server, replaced());
         self.logf(&format!(
             "stopped the server of profile {}; nothing uses it",
@@ -478,7 +481,7 @@ impl Runtime {
 
     async fn close_views_of(&self, profile: &str) {
         for terminal in self.views_of(profile) {
-            self.close_view(&terminal).await;
+            self.close_view(terminal.as_str()).await;
         }
     }
 
@@ -551,7 +554,7 @@ impl Runtime {
         let server = self.server(profile);
         let _ensuring = server.ensuring.lock().await;
         let at = server.state.endpoint()?;
-        if !self.running(ctx, &server.terminal).await {
+        if !self.running(ctx, server.terminal.as_str()).await {
             return None;
         }
         let lease = acquire_lease_on(self, &server).await;
@@ -613,7 +616,7 @@ impl Runtime {
         ctx: &CancelCtx,
         server: &ProfileServer,
     ) -> Result<Option<Endpoint>, Error> {
-        let (profile, terminal) = (&server.profile, &server.terminal);
+        let (profile, terminal) = (&server.profile, server.terminal.as_str());
         if !self.running(ctx, terminal).await {
             return Ok(None);
         }
@@ -661,7 +664,7 @@ impl Runtime {
         server: &ProfileServer,
         binary: &str,
     ) -> Result<(), Error> {
-        let (profile, terminal) = (&server.profile, &server.terminal);
+        let (profile, terminal) = (&server.profile, server.terminal.as_str());
         let label = profile_label(profile);
         let terminals = self.host.terminals();
         let removed = terminals.remove(ctx, terminal).await;
@@ -688,7 +691,7 @@ impl Runtime {
         });
         kept.await?;
         let spec = TerminalSpec {
-            id: terminal.clone(),
+            id: server.terminal.clone(),
             agent: SERVER_AGENT.into(),
             label: "OpenCode server".into(),
             executable: binary.into(),
@@ -950,7 +953,7 @@ impl Runtime {
         let views = views.unwrap_or_default().into_iter();
         let shown: Vec<SessionID> = views
             .filter(|view| view.profile == profile && live.contains(&view.terminal))
-            .filter_map(|view| sessions.showing(&view.terminal))
+            .filter_map(|view| sessions.showing(view.terminal.as_str()))
             .collect();
         for session in sessions.list().await {
             if !self.runs_here(&session, profile).await
@@ -975,7 +978,7 @@ impl Runtime {
 
     pub async fn relaunch_orphans(self: &Arc<Self>, ctx: &CancelCtx) {
         for (profile, views) in self.views_by_profile() {
-            if self.running(ctx, &server_terminal(&profile)).await {
+            if self.running(ctx, server_terminal(&profile).as_str()).await {
                 continue;
             }
             let (label, count) = (profile_label(&profile), views.len());

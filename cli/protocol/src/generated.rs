@@ -29939,7 +29939,7 @@ impl TerminalFocusMessage {
 impl Command for TerminalFocusMessage {
     const CMD: &'static str = "terminal_focus";
 }
-pub type TerminalID = String;
+wire_scalar!(TerminalID);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct TerminalInputResult {
     #[serde(skip_serializing_if = "Option::is_none")]

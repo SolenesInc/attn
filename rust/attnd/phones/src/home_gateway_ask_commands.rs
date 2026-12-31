@@ -82,7 +82,7 @@ impl Daemon {
             placed.session
         };
         let terminal = self.primary_terminal(&session).await;
-        result.terminal_id = (!terminal.is_empty()).then_some(terminal);
+        result.terminal_id = (!terminal.is_empty()).then(|| terminal.into_inner());
         if let Some(opened) = self.store.for_profile(profile).session(&session).await {
             let host = opened.host.unwrap_or_default();
             let machine = self.machine_names_by_host().await.remove(&host);

@@ -33,7 +33,7 @@ fn two_desktops() -> InitialStateMessage {
 
 fn typing_in_first() -> World {
     let mut both = two_desktops();
-    both.desktops.as_mut().unwrap()[0].panes[0].runtime_id = "r1".into();
+    both.desktops.as_mut().unwrap()[0].panes[0].runtime_id = attn_protocol::TerminalID::new("r1");
     let mut world = start(both);
     world.open_desktop();
     world

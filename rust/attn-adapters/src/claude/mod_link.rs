@@ -64,7 +64,7 @@ impl Drop for Waiting<'_> {
 
 impl ClaudeConversation {
     async fn hand(&self, ctx: &CancelCtx, input: Input, compact: bool) -> Custody {
-        let (link, terminal) = (&self.link, &self.facts.terminal[..]);
+        let (link, terminal) = (&self.link, self.facts.terminal.as_str());
         if !link.reachable(terminal) {
             return not_connected(compact);
         }

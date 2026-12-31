@@ -372,7 +372,9 @@ impl ServerProcesses for Recovering<'_> {
         let (ctx, _limit) = ctx.with_timeout(CALL_LIMIT);
         if !self.r.serves(profile).await {
             let terminals = self.r.host.terminals();
-            return terminals.remove(&ctx, &server_terminal(profile)).await;
+            return terminals
+                .remove(&ctx, server_terminal(profile).as_str())
+                .await;
         }
         self.r.ensure(&ctx, profile, "", "").await?;
         Ok(())
@@ -444,9 +446,9 @@ impl OpenCode {
             .await?;
         r.write_observer().await?;
         let conversation = r.launched_conversation(ctx, &at, req).await?;
-        let launch = r.new_launch(&terminal).await?;
+        let launch = r.new_launch(terminal.as_str()).await?;
         let socket = r
-            .open_view(&terminal, &profile, &conversation, &launch)
+            .open_view(terminal.as_str(), &profile, &conversation, &launch)
             .await?;
         let argv = [&at.binary, "--server", &at.url, "--session", &conversation];
         let mut env = r.view_dirs(&profile).await;
@@ -508,13 +510,18 @@ impl OpenCode {
         let r = &self.0;
         let reopen = |view: TerminalView| async move {
             let sessions = r.host.sessions();
-            let conversation = match sessions.showing(&view.terminal) {
+            let conversation = match sessions.showing(view.terminal.as_str()) {
                 Some(session) => sessions.conversation(&session).await,
                 None => String::new(),
             };
-            let launch = r.saved_launch(&view.terminal).await;
-            r.open_view(&view.terminal, &view.profile, &conversation, &launch)
-                .await?;
+            let launch = r.saved_launch(view.terminal.as_str()).await;
+            r.open_view(
+                view.terminal.as_str(),
+                &view.profile,
+                &conversation,
+                &launch,
+            )
+            .await?;
             Ok(())
         };
         server::recover_views(ctx, &*r.host, "opencode", LINK_KIND, reopen).await;

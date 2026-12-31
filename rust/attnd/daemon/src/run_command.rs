@@ -116,7 +116,12 @@ impl Daemon {
                 true => own,
                 false => profile,
             };
-            let terminal = m.caller_id.as_deref().unwrap_or_default().trim().into();
+            let terminal = m
+                .caller_id
+                .as_ref()
+                .map_or("", attn_protocol::TerminalID::as_str)
+                .trim()
+                .into();
             return Ok(Caller {
                 profile,
                 terminal,

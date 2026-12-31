@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use attn_harness::RawJson;
-use attn_protocol::HarnessModel;
+use attn_protocol::{HarnessModel, TerminalID};
 use attn_rt::gojson::{self, is_default};
 use serde::Serialize;
 
@@ -19,7 +19,7 @@ pub(super) struct SpawnParams {
     pub(super) executable: String,
     pub(super) agent: String,
     #[serde(rename = "session_id")]
-    pub(super) terminal: String,
+    pub(super) terminal: TerminalID,
     pub(super) run_id: String,
     pub(super) cwd: String,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -66,7 +66,7 @@ pub(super) struct ResumeAvailableParams<'a> {
 #[derive(Serialize)]
 pub(super) struct SessionClosedParams {
     #[serde(rename = "session_id")]
-    pub(super) terminal: String,
+    pub(super) terminal: TerminalID,
     pub(super) run_id: String,
     pub(super) reason: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -78,7 +78,7 @@ pub(super) struct SessionClosedParams {
 #[derive(Default, Serialize)]
 pub(super) struct DeliverParams {
     #[serde(rename = "session_id")]
-    pub(super) terminal: String,
+    pub(super) terminal: TerminalID,
     pub(super) run_id: String,
     pub(super) input_id: String,
     pub(super) text: String,

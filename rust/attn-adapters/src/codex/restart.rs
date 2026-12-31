@@ -274,7 +274,15 @@ impl CodexShared {
     async fn relaunch_starting(&self, starting: Vec<Starting>) {
         const WHY: &str = "restarting shared Codex";
         for Starting { terminal, session } in starting {
-            if reload_terminal(&*self.host, "shared Codex", &terminal, &session, WHY).await {
+            if reload_terminal(
+                &*self.host,
+                "shared Codex",
+                terminal.as_str(),
+                &session,
+                WHY,
+            )
+            .await
+            {
                 self.logf(&format!("relaunched terminal {terminal}, whose Codex showed no conversation when its app-server restarted"));
             }
         }
@@ -344,7 +352,7 @@ impl CodexShared {
         terminals.sort();
         let sessions = self.host.sessions();
         let starting = terminals.into_iter().map(|terminal| Starting {
-            session: sessions.showing(&terminal).unwrap_or_default(),
+            session: sessions.showing(terminal.as_str()).unwrap_or_default(),
             terminal,
         });
         starting.collect()
@@ -353,7 +361,7 @@ impl CodexShared {
     fn drop_views(&self, profile: &str, keep: &[Starting]) {
         let dropped: Vec<Arc<CodexProxy>> = {
             let known = self.known.lock();
-            let kept = |terminal: &str| keep.iter().any(|kept| kept.terminal == terminal);
+            let kept = |terminal: &TerminalID| keep.iter().any(|kept| kept.terminal == *terminal);
             let views = known.views.values();
             views
                 .filter(|view| view.profile == profile && !kept(&view.terminal))

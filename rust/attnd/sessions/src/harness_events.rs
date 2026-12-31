@@ -65,8 +65,8 @@ impl Daemon {
     async fn reporter(self: &Arc<Self>, from: &Reporter) -> (String, Option<Arc<Monitor>>) {
         match from {
             Reporter::Terminal(terminal) => {
-                let session = self.session_in_terminal(terminal).await;
-                let monitor = self.monitor_in_terminal(terminal, &session).await;
+                let session = self.session_in_terminal(terminal.as_str()).await;
+                let monitor = self.monitor_in_terminal(terminal.as_str(), &session).await;
                 (session, monitor)
             }
             Reporter::Session(session) => (session.clone(), self.session_monitor(session)),

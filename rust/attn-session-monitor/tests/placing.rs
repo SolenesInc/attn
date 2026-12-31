@@ -59,7 +59,13 @@ async fn a_second_text_waits_for_the_enter_of_the_first(asked_before_the_paste: 
     let first = place(&monitor, mail("first"));
     paste.reached().await;
     monitor.reset_input().await;
-    monitor.set_terminals("", vec!["terminal".into(), "other".into()]);
+    monitor.set_terminals(
+        "",
+        vec![
+            attn_harness::harness::TerminalID::new("terminal"),
+            attn_harness::harness::TerminalID::new("other"),
+        ],
+    );
     *world.live.lock() = Some(live.clone());
 
     let ctx = CancelCtx::background();
@@ -147,7 +153,10 @@ async fn a_run_that_starts_before_the_enter_is_the_run_of_the_mail() {
 /// A session that asks which of its terminals is live, and the gate where it asks.
 async fn session_of_two_terminals(policy: Policy) -> (Session, Arc<Gate>) {
     let session = session(policy).await;
-    let terminals = vec!["terminal".into(), "other".into()];
+    let terminals = vec![
+        attn_harness::harness::TerminalID::new("terminal"),
+        attn_harness::harness::TerminalID::new("other"),
+    ];
     session.monitor.set_terminals("", terminals);
     let live = Gate::new();
     *session.world.live.lock() = Some(live.clone());

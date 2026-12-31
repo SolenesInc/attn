@@ -143,7 +143,7 @@ impl Daemon {
         activated: &mut bool,
         failed: &mut Option<Failed>,
     ) -> Result<(), Error> {
-        let (terminal, id) = (&*m.terminal_id, &*m.session_id);
+        let (terminal, id) = (m.terminal_id.as_str(), &*m.session_id);
         options.login_shell_env = self.launch_env(ctx).await?;
         options.host_name = m.host_name.clone().unwrap_or_default();
         self.require_launchable_host(ctx).await?;
@@ -242,7 +242,7 @@ impl Daemon {
         ctx: CancelCtx,
         m: TerminalLaunchMessage,
     ) -> Result<TerminalLaunchResult, PartError> {
-        let terminal = &*m.terminal_id;
+        let terminal = m.terminal_id.as_str();
         let mut launch = TerminalLaunchResult {
             lifecycle_id: self.backend.runtime_lifecycle(terminal),
             ..TerminalLaunchResult::default()

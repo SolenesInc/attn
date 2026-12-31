@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 use attn_client::KittyFormat;
-use attn_protocol::{GetKittyImageMessage, KittyImageResultMessage, KittyPlacement};
+use attn_protocol::{GetKittyImageMessage, KittyImageResultMessage, KittyPlacement, TerminalID};
 use attn_term::Image;
 use attn_term::kitty::{Described, Format, Picture, strip};
 
@@ -15,7 +15,7 @@ use super::{Term, Terminals};
 /// shows at once.
 const CACHE_BYTES: usize = 64 * 1024 * 1024;
 
-type Key = (String, u32, u64);
+type Key = (TerminalID, u32, u64);
 
 enum Entry {
     Present(Arc<Picture>),
@@ -27,7 +27,7 @@ pub(super) struct Images {
     entries: HashMap<Key, Entry>,
     order: VecDeque<Key>,
     bytes: usize,
-    asked: HashMap<(String, u32), u64>,
+    asked: HashMap<(TerminalID, u32), u64>,
     next_picture: u64,
     over: bool,
 }
@@ -84,20 +84,22 @@ impl Images {
     }
 
     pub(super) fn unanswered(&mut self, id: &str) {
-        self.asked.retain(|(terminal, _), _| terminal != id);
+        self.asked
+            .retain(|(terminal, _), _| terminal.as_str() != id);
     }
 
     pub(super) fn forget(&mut self, id: &str) {
         let keys: Vec<Key> = self
             .entries
             .keys()
-            .filter(|(terminal, ..)| terminal == id)
+            .filter(|(terminal, ..)| terminal.as_str() == id)
             .cloned()
             .collect();
         for key in keys {
             self.remove(&key);
         }
-        self.asked.retain(|(terminal, _), _| terminal != id);
+        self.asked
+            .retain(|(terminal, _), _| terminal.as_str() != id);
     }
 }
 
@@ -131,8 +133,8 @@ impl Terminals {
         };
         let daemon = self.links.to(term.via);
         for (image, generation) in term.placements.images() {
-            let key = (id.to_owned(), image, generation);
-            let asked = (id.to_owned(), image);
+            let key = (TerminalID::new(id), image, generation);
+            let asked = (TerminalID::new(id), image);
             if self.images.entries.contains_key(&key)
                 || self.images.asked.get(&asked) == Some(&generation)
             {
@@ -140,7 +142,7 @@ impl Terminals {
             }
             self.images.asked.insert(asked, generation);
             let _ = daemon.send(&GetKittyImageMessage {
-                id: id.into(),
+                id: TerminalID::new(id),
                 image_id: i64::from(image),
                 ..GetKittyImageMessage::new()
             });
@@ -156,7 +158,7 @@ impl Terminals {
         format: KittyFormat,
         pixels: &[u8],
     ) {
-        self.images.asked.remove(&(id.to_owned(), image));
+        self.images.asked.remove(&(TerminalID::new(id), image));
         let format = match format {
             KittyFormat::Rgb => Format::Rgb,
             KittyFormat::Rgba => Format::Rgba,
@@ -167,7 +169,7 @@ impl Terminals {
         let picture = Picture::new(self.images.next_picture, size.0, size.1, format, pixels);
         let entry = picture.map_or(Entry::Failed, |p| Entry::Present(Arc::new(p)));
         self.images
-            .insert((id.to_owned(), image, generation), entry);
+            .insert((TerminalID::new(id), image, generation), entry);
         self.trim_images();
         self.undrawn = true;
     }
@@ -212,7 +214,7 @@ impl Terminals {
     ) -> Vec<Image> {
         let mut drawn = Vec::new();
         let mut picture = |image: u32, generation: u64| {
-            let key = (id.to_owned(), image, generation);
+            let key = (TerminalID::new(id), image, generation);
             let Some(Entry::Present(picture)) = images.entries.get(&key) else {
                 return None;
             };

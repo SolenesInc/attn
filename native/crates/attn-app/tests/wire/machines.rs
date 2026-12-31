@@ -140,7 +140,7 @@ fn desktop(tree: Value) -> Desktop {
         panes: vec![DesktopPane {
             desktop_id: DESKTOP.into(),
             pane_id: "a".into(),
-            runtime_id: "r-a".into(),
+            runtime_id: attn_protocol::TerminalID::new("r-a"),
             session_id: "s-a".into(),
             kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()
@@ -175,7 +175,7 @@ fn other_desktop() -> Desktop {
         panes: vec![DesktopPane {
             desktop_id: OTHER.into(),
             pane_id: "b".into(),
-            runtime_id: "r-b".into(),
+            runtime_id: attn_protocol::TerminalID::new("r-b"),
             session_id: "s-b".into(),
             kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()

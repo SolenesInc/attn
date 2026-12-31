@@ -93,7 +93,12 @@ impl Terminals {
             .panes
             .iter()
             .filter(|_| held)
-            .filter_map(|(id, t)| Some((id.clone(), t.view.hover.as_ref()?.link.is_some())))
+            .filter_map(|(id, t)| {
+                Some((
+                    id.as_str().to_owned(),
+                    t.view.hover.as_ref()?.link.is_some(),
+                ))
+            })
             .collect();
         let pointing = hovered
             .into_iter()

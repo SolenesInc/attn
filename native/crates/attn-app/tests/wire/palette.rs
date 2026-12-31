@@ -41,7 +41,7 @@ fn agent_pane(session: &str) -> DesktopPane {
         desktop_id: "d1".into(),
         pane_id: format!("p-{session}"),
         session_id: session.into(),
-        runtime_id: format!("rt-{session}"),
+        runtime_id: attn_protocol::TerminalID::new(format!("rt-{session}")),
         kind: attn_protocol::LayoutPaneKind::Agent,
         title: session.into(),
     }
@@ -312,7 +312,7 @@ fn an_agent_picked_in_a_palette_opened_from_a_focused_button_takes_the_keys() {
         vec![super::sidebar::pane("d1", "p0", "api")],
     );
     work.profile_id = "work".into();
-    work.panes[0].runtime_id = "rt-api".into();
+    work.panes[0].runtime_id = attn_protocol::TerminalID::new("rt-api");
     work.active_pane_id = "p0".into();
     let mut world = World::start(daemon(
         initial(vec![work], vec![session("api"), session("web")]),

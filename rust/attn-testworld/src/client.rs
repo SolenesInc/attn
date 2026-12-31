@@ -8,7 +8,7 @@ use attn_protocol::{
     InjectTestStartedConversationMessage, QueryMessage, QuickCaptureSendMessage, Response,
     RunCommandMessage, SenderPairMessage, SenderPairingRequest, Session, SessionKind,
     SessionListMessage, SessionListResult, SetSessionResumeIDMessage, StateMessage, StopMessage,
-    UnregisterMessage,
+    TerminalID, UnregisterMessage,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -50,7 +50,7 @@ impl Client {
 
     pub fn update_state(&self, terminal: &str, state: &str) {
         self.send(&StateMessage {
-            id: terminal.into(),
+            id: TerminalID::new(terminal),
             state: state.into(),
             ..StateMessage::new()
         });
@@ -59,14 +59,14 @@ impl Client {
     /// The agent in the terminal says that its turn ended.
     pub fn end_turn(&self, terminal: &str) {
         self.send(&StopMessage {
-            id: terminal.into(),
+            id: TerminalID::new(terminal),
             ..StopMessage::new()
         });
     }
 
     pub fn record_compaction(&self, terminal: &str, active: bool, trigger: &str) {
         self.send(&HookCompactionMessage {
-            id: terminal.into(),
+            id: TerminalID::new(terminal),
             active,
             trigger: (!trigger.is_empty()).then(|| trigger.into()),
             ..HookCompactionMessage::new()
@@ -75,7 +75,7 @@ impl Client {
 
     pub fn observe_agent_conversation(&self, terminal: &str, transcript: &Transcript) {
         self.send(&SetSessionResumeIDMessage {
-            id: terminal.into(),
+            id: TerminalID::new(terminal),
             resume_session_id: transcript.conversation.clone(),
             transcript_path: Some(transcript.path.clone().into()),
             ..SetSessionResumeIDMessage::new()

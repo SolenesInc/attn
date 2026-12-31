@@ -515,7 +515,7 @@ impl Daemon {
         let (ctx, _done) = CancelCtx::background().with_timeout(EXIT_SCREEN_SNAPSHOT_TIMEOUT);
         let mut exit = Exit {
             lifecycle_id: info.lifecycle_id.clone(),
-            terminal: info.id.clone(),
+            terminal: attn_protocol::TerminalID::new(info.id.clone()),
             code: i64::from(info.exit_code),
             signal: info.signal.clone(),
             ..Exit::default()

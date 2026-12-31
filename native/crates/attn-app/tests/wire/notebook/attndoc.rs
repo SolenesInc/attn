@@ -475,7 +475,7 @@ fn attndoc_entity_chips_isolate_profiles_and_degrade_to_fallback_labels() {
         panes: vec![DesktopPane {
             desktop_id: id.into(),
             pane_id: "a".into(),
-            runtime_id: "r-a".into(),
+            runtime_id: attn_protocol::TerminalID::new("r-a"),
             session_id: "s-a".into(),
             kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()
@@ -703,7 +703,7 @@ fn block_ot_daemon_with_applied(
             panes: vec![DesktopPane {
                 desktop_id: "work/desktop_1".into(),
                 pane_id: "a".into(),
-                runtime_id: "r-a".into(),
+                runtime_id: attn_protocol::TerminalID::new("r-a"),
                 session_id: "s-a".into(),
                 kind: attn_protocol::LayoutPaneKind::Agent,
                 ..DesktopPane::default()
@@ -806,7 +806,7 @@ fn attndoc_editor_syncs_live_block_ot_ops_and_receives_remote_edits() {
             panes: vec![DesktopPane {
                 desktop_id: "work/desktop_1".into(),
                 pane_id: "a".into(),
-                runtime_id: "r-a".into(),
+                runtime_id: attn_protocol::TerminalID::new("r-a"),
                 session_id: "s-a".into(),
                 kind: attn_protocol::LayoutPaneKind::Agent,
                 ..DesktopPane::default()
@@ -1055,7 +1055,7 @@ fn attndoc_editor_resyncs_when_the_daemon_says_the_file_changed_and_typing_lands
             panes: vec![DesktopPane {
                 desktop_id: "work/desktop_1".into(),
                 pane_id: "a".into(),
-                runtime_id: "r-a".into(),
+                runtime_id: attn_protocol::TerminalID::new("r-a"),
                 session_id: "s-a".into(),
                 kind: attn_protocol::LayoutPaneKind::Agent,
                 ..DesktopPane::default()
@@ -1203,7 +1203,7 @@ fn block_ot_world(client: &'static str, log: std::sync::Arc<std::sync::Mutex<OpL
             panes: vec![DesktopPane {
                 desktop_id: "work/desktop_1".into(),
                 pane_id: "a".into(),
-                runtime_id: "r-a".into(),
+                runtime_id: attn_protocol::TerminalID::new("r-a"),
                 session_id: "s-a".into(),
                 kind: attn_protocol::LayoutPaneKind::Agent,
                 ..DesktopPane::default()

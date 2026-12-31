@@ -519,7 +519,7 @@ mod tests {
             panes: vec![attn_protocol::DesktopPane {
                 desktop_id: "d1".into(),
                 pane_id: "t1".into(),
-                runtime_id: "r1".into(),
+                runtime_id: attn_protocol::TerminalID::new("r1"),
                 session_id: "s1".into(),
                 title: "Agent t1".into(),
                 kind: attn_protocol::LayoutPaneKind::Agent,

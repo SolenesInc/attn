@@ -245,7 +245,7 @@ impl Adapter for ClaudeHarness {
 
 impl Channel for ClaudeHarness {
     fn reach<'a>(&'a self, _: &'a CancelCtx, session: &'a SessionFacts) -> BoxFuture<'a, Reach> {
-        let up = self.link.reachable(&session.terminal);
+        let up = self.link.reachable(session.terminal.as_str());
         let reason = match up {
             true => String::new(),
             false => CLAUDE_MOD_NOT_CONNECTED.into(),

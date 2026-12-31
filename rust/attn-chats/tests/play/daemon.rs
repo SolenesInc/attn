@@ -1211,7 +1211,8 @@ impl FileConversations for Daemon {
 
 fn named(from: &Reporter) -> &str {
     match from {
-        Reporter::Session(id) | Reporter::Terminal(id) => id,
+        Reporter::Session(id) => id,
+        Reporter::Terminal(id) => id.as_str(),
     }
 }
 

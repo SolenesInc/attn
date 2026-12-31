@@ -815,7 +815,7 @@ impl Daemon {
             return Err("revive requires pty geometry".into());
         }
         pausepoint::at(pausepoints::ATTACH_REVIVE_PENDING).await;
-        let session = self.terminals.showing(&m.id).unwrap_or_default();
+        let session = self.terminals.showing(m.id.as_str()).unwrap_or_default();
         self.revive_session(&session, cols, rows).await
     }
 

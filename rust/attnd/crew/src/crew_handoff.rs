@@ -431,7 +431,7 @@ impl Daemon {
     async fn crew_session_geometry(&self, session: &str) -> (i64, i64) {
         let terminal = self.primary_terminal(session).await;
         let ctx = CancelCtx::background();
-        let info = self.backend.session_info(&ctx, &terminal).await;
+        let info = self.backend.session_info(&ctx, terminal.as_str()).await;
         let (cols, rows) = info.map_or((0, 0), |info| (info.cols, info.rows));
         let given = |size: u16, default| match size {
             0 => default,

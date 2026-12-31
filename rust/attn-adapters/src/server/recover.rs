@@ -7,8 +7,8 @@ use attn_rt::CancelCtx;
 /// Starts the harness of each terminal again in the session that shows it.
 pub async fn reload_terminals(host: &dyn Host, name: &str, terminals: &[TerminalID], reason: &str) {
     for terminal in terminals {
-        if let Some(session) = host.sessions().showing(terminal) {
-            reload_terminal(host, name, terminal, &session, reason).await;
+        if let Some(session) = host.sessions().showing(terminal.as_str()) {
+            reload_terminal(host, name, terminal.as_str(), &session, reason).await;
         }
     }
 }
@@ -94,10 +94,10 @@ pub async fn recover_processes(
         }
     }
     for terminal in terminals.local_live(ctx).await {
-        if owned.contains(&terminal) || !terminals.owned(&terminal).await {
+        if owned.contains(&terminal) || !terminals.owned(terminal.as_str()).await {
             continue;
         }
-        if let Err(err) = terminals.remove(ctx, &terminal).await {
+        if let Err(err) = terminals.remove(ctx, terminal.as_str()).await {
             host.logf(&format!(
                 "{name}: remove server terminal {terminal} without an owning profile: {err}"
             ));
@@ -122,7 +122,7 @@ pub async fn recover_views<F: Future<Output = Result<(), Error>> + Send>(
     for view in views {
         let done = match live.contains(&view.terminal) {
             true => reopen(view).await,
-            false => records.delete_terminal_view(&view.terminal).await,
+            false => records.delete_terminal_view(view.terminal.as_str()).await,
         };
         if let Err(err) = done {
             host.logf(&format!("{name}: {err}"));

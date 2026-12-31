@@ -196,7 +196,7 @@ impl CodexHarness {
             false => req.executable.clone(),
         };
         let launching = Launching {
-            terminal: &req.terminal,
+            terminal: req.terminal.as_str(),
             dir: &req.dir,
             profile: &req.profile,
             user_trusts: req.trusted_folder,

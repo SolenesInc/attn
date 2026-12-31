@@ -22,7 +22,7 @@ impl Daemon {
     pub async fn report_terminal_title(self: &Arc<Self>, session: &str) {
         if let Some(monitor) = self.session_monitor(session) {
             let terminal = self.primary_terminal(session).await;
-            let title = self.terminals.title(&terminal);
+            let title = self.terminals.title(terminal.as_str());
             monitor.report_terminal_title(&title).await;
         }
     }

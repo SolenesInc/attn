@@ -65,7 +65,7 @@ impl Daemon {
     pub async fn recovered_approval_route(&self, session: &str) -> Option<ApprovalRoute> {
         if self.terminal_carries_launch(session).await {
             let terminal = self.primary_terminal(session).await;
-            let params = self.backend.session_launch_params(&terminal).await;
+            let params = self.backend.session_launch_params(terminal.as_str()).await;
             if let Ok(params) = params
                 && params.recorded
             {

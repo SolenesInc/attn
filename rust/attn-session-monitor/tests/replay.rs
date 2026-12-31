@@ -280,10 +280,11 @@ impl Replayer {
         match op {
             "Reported" => m.reported().await,
             "SetTerminals" => {
-                let terminals = list(a(1), text);
+                let terminals: Vec<TerminalID> =
+                    list(a(1), text).into_iter().map(TerminalID::new).collect();
                 let mut told = self.told.lock();
                 for terminal in &terminals {
-                    told.owners.insert(terminal.clone(), text(a(0)));
+                    told.owners.insert(terminal.as_str().to_owned(), text(a(0)));
                 }
                 m.set_terminals(text(a(0)), terminals);
             }
@@ -585,7 +586,7 @@ impl Replayer {
         let session_for_start = session.clone();
         Start {
             session,
-            terminal: text(&value["Terminal"]),
+            terminal: TerminalID::new(text(&value["Terminal"])),
             conversation: text(&value["Conversation"]),
             linked: yes(&value["Linked"]),
             candidate,
@@ -747,7 +748,7 @@ impl Replayer {
     fn exit(&self, value: &Value) -> Exit {
         Exit {
             lifecycle_id: text(&value["LifecycleID"]),
-            terminal: text(&value["Terminal"]),
+            terminal: TerminalID::new(text(&value["Terminal"])),
             stopped: yes(&value["Stopped"]),
             held: yes(&value["Held"]),
             text: self.text(&value["Text"]),
@@ -771,7 +772,7 @@ impl Replayer {
         monitor::Conversation {
             observation: self.observation(&value["ConversationObservation"]),
             proposal: proposal(&value["Proposal"]),
-            terminal: text(&value["Terminal"]),
+            terminal: TerminalID::new(text(&value["Terminal"])),
             run: text(&value["Run"]),
         }
     }

@@ -195,7 +195,7 @@ fn world_recently(
             panes: vec![DesktopPane {
                 desktop_id: "d1".into(),
                 pane_id: "p1".into(),
-                runtime_id: "rt-p1".into(),
+                runtime_id: attn_protocol::TerminalID::new("rt-p1"),
                 session_id: "s-p1".into(),
                 title: "Agent p1".into(),
                 kind: attn_protocol::LayoutPaneKind::Agent,

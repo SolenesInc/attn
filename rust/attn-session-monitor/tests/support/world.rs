@@ -109,7 +109,7 @@ pub async fn session_in(
     launch.record.core.state = attn_protocol::SessionState::Idle;
     let start = Start {
         session: "session".into(),
-        terminal: "terminal".into(),
+        terminal: TerminalID::new("terminal"),
         conversation: conversation.into(),
         linked: false,
         candidate: None,

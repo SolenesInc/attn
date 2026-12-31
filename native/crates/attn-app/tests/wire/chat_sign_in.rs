@@ -221,7 +221,7 @@ pub(crate) fn bind_shell(
                 agent: agent.into(),
             }),
             session_id: session_id.into(),
-            terminal_id: terminal_id.into(),
+            terminal_id: attn_protocol::TerminalID::new(terminal_id),
         }],
         ..TerminalBindingsUpdatedMessage::new()
     });
@@ -318,7 +318,7 @@ fn sign_in_runs_the_command_in_a_shell_on_the_chats_machine_and_its_exit_answers
     daemon.on("chat_sign_in", |_| sign_in("waiting", None));
     daemon.on("attach_session", |r| {
         message(AttachResultMessage {
-            id: r["id"].as_str().unwrap().into(),
+            id: attn_protocol::TerminalID::new(r["id"].as_str().unwrap()),
             success: true,
             running: Some(true),
             ..AttachResultMessage::new()
@@ -409,7 +409,7 @@ fn a_sign_in_in_the_terminal_lands_on_the_models_and_return_sends_the_words_that
     daemon.on("chat_sign_in", |_| sign_in("waiting", None));
     daemon.on("attach_session", |r| {
         message(AttachResultMessage {
-            id: r["id"].as_str().unwrap().into(),
+            id: attn_protocol::TerminalID::new(r["id"].as_str().unwrap()),
             success: true,
             running: Some(true),
             ..AttachResultMessage::new()
@@ -453,7 +453,7 @@ fn a_sign_in_in_the_terminal_finishes_while_the_picker_is_closed() {
     daemon.on("chat_sign_in", |_| sign_in("waiting", None));
     daemon.on("attach_session", |r| {
         message(AttachResultMessage {
-            id: r["id"].as_str().unwrap().into(),
+            id: attn_protocol::TerminalID::new(r["id"].as_str().unwrap()),
             success: true,
             running: Some(true),
             ..AttachResultMessage::new()
@@ -526,7 +526,7 @@ fn left_in_the_sign_in_shell_cancels_the_sign_in_and_ends_its_shell() {
     daemon.on("chat_sign_in", |_| sign_in("waiting", None));
     daemon.on("attach_session", |r| {
         message(AttachResultMessage {
-            id: r["id"].as_str().unwrap().into(),
+            id: attn_protocol::TerminalID::new(r["id"].as_str().unwrap()),
             success: true,
             running: Some(true),
             ..AttachResultMessage::new()
@@ -1028,7 +1028,7 @@ fn shell_sign_in_held(daemon: &Daemon) {
 
 fn attached(request: &Value) -> Value {
     message(AttachResultMessage {
-        id: request["id"].as_str().unwrap().into(),
+        id: attn_protocol::TerminalID::new(request["id"].as_str().unwrap()),
         success: true,
         running: Some(true),
         ..AttachResultMessage::new()

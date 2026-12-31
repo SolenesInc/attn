@@ -14,7 +14,7 @@ impl Terminals {
         let shown = registry.by_id.iter();
         let mut bindings: Vec<_> = shown
             .map(|(id, shown)| attn_protocol::TerminalBinding {
-                terminal_id: id.clone(),
+                terminal_id: attn_protocol::TerminalID::new(id),
                 session_id: shown.session.clone(),
                 ask_id: given(&shown.holder.ask),
                 move_check: given(&shown.holder.move_check),

@@ -302,11 +302,11 @@ pub(crate) fn remove_session_tiles(
     tx: &Connection,
     now: &str,
     session_id: &str,
-    keep: &HashSet<String>,
+    keep: &HashSet<attn_protocol::TerminalID>,
 ) -> Result<Vec<Desktop>> {
     let mut changed: Vec<Desktop> = Vec::new();
     for tile in session_tiles(tx, session_id)? {
-        if keep.contains(&tile.terminal) {
+        if keep.contains(tile.terminal.as_str()) {
             continue;
         }
         let desktop = remove_tile(tx, now, &tile.desktop_id, &tile.tile_id)?;

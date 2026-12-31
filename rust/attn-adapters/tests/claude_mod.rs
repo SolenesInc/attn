@@ -91,7 +91,7 @@ struct Mods {
 
 fn session(terminal: &str) -> SessionFacts {
     SessionFacts {
-        terminal: terminal.into(),
+        terminal: attn_harness::harness::TerminalID::new(terminal),
         ..SessionFacts::new(format!("session-of-{terminal}"), "claude", Kind::Terminal)
     }
 }
@@ -151,7 +151,7 @@ impl Mods {
             }
             "launch" => {
                 let req = LaunchRequest {
-                    terminal: at,
+                    terminal: attn_harness::harness::TerminalID::new(at),
                     dir: "/work".into(),
                     ..LaunchRequest::new(Reason::Start, "")
                 };

@@ -263,7 +263,7 @@ pub(crate) fn type_into(
     }
     let probe = state.next_request_id();
     let input = PtyInputMessage {
-        id: terminal.into(),
+        id: attn_protocol::TerminalID::new(terminal),
         data: String::from_utf8_lossy(bytes).into_owned(),
         source: Some("user".into()),
         probe_id: Some(probe.clone()),

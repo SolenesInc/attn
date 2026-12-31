@@ -43,7 +43,7 @@ impl SessionFacts {
             kind,
             profile: String::new(),
             lifetime: None,
-            terminal: TerminalID::new(),
+            terminal: TerminalID::default(),
             conversation: String::new(),
             path: String::new(),
             run: String::new(),
@@ -176,7 +176,7 @@ pub fn resumed_or_terminal(req: &LaunchRequest) -> LaunchConversation {
     LaunchConversation::is(if resumed {
         &req.conversation[..]
     } else {
-        &req.terminal
+        req.terminal.as_str()
     })
 }
 

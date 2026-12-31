@@ -585,7 +585,7 @@ pub(crate) fn kept_terminals(facts: &Facts) -> impl Iterator<Item = &str> {
 
 pub(crate) fn held_terminals(facts: &Facts) -> impl Iterator<Item = crate::terminal::Drawn<'_>> {
     let held = facts.held_terminals.iter().map(|b| crate::terminal::Drawn {
-        runtime: &b.terminal_id,
+        runtime: b.terminal_id.as_str(),
         session: &b.session_id,
         kind: "shell",
     });

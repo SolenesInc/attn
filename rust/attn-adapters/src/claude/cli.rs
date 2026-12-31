@@ -66,7 +66,7 @@ pub(super) fn build_args(
     let mut args = vec![executable.to_string()];
     let mut add = |words: &[&str]| args.extend(words.iter().map(ToString::to_string));
     if req.conversation.is_empty() && !req.picker {
-        add(&["--session-id", &req.terminal]);
+        add(&["--session-id", req.terminal.as_str()]);
     }
     if !hook_settings.trim().is_empty() {
         add(&["--settings", hook_settings]);
@@ -350,7 +350,7 @@ pub(super) fn generate_hooks_config(
     let approved = APPROVED_AGENT_TOOLS.iter().filter(|_| has_tools);
     let allow = approved.map(|tool| format!("mcp__{CLAUDE_AGENT_TOOLS_SERVER}__{tool}"));
     hooks::generate(
-        &req.terminal,
+        req.terminal.as_str(),
         socket_path,
         wrapper_path,
         &req.guidance.intent_map,

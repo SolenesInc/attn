@@ -40,7 +40,7 @@ pub(super) fn desktop(
             .map(|s| DesktopPane {
                 desktop_id: id.into(),
                 pane_id: format!("p-{s}"),
-                runtime_id: format!("r-{s}"),
+                runtime_id: attn_protocol::TerminalID::new(format!("r-{s}")),
                 session_id: (*s).into(),
                 title: format!("Agent {s}"),
                 kind: attn_protocol::LayoutPaneKind::Agent,

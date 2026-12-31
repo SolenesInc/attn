@@ -42,21 +42,21 @@ pub(super) fn register(f: &mut Features) {
     f.commands.socket(
         |d: Arc<Daemon>, _, m| async move { answered(d.hook_notification(m).await) },
         within_profile(|d: &Daemon, profile, m: &HookNotificationMessage| {
-            Box::pin(d.require_terminal_in_profile(profile, &m.id))
+            Box::pin(d.require_terminal_in_profile(profile, m.id.as_str()))
         }),
         Recovery::Served,
     );
     f.commands.socket(
         |d: Arc<Daemon>, _, m| async move { answered(d.hook_stop_failure(m).await) },
         within_profile(|d: &Daemon, profile, m: &HookStopFailureMessage| {
-            Box::pin(d.require_terminal_in_profile(profile, &m.id))
+            Box::pin(d.require_terminal_in_profile(profile, m.id.as_str()))
         }),
         Recovery::Served,
     );
     f.commands.socket(
         |d: Arc<Daemon>, _, m| async move { answered(d.hook_compaction(m).await) },
         within_profile(|d: &Daemon, profile, m: &HookCompactionMessage| {
-            Box::pin(d.require_terminal_in_profile(profile, &m.id))
+            Box::pin(d.require_terminal_in_profile(profile, m.id.as_str()))
         }),
         Recovery::Served,
     );
@@ -281,7 +281,7 @@ impl Daemon {
         self: &Arc<Self>,
         m: HookNotificationMessage,
     ) -> Result<(), Error> {
-        let session = self.session_in_terminal(&m.id).await;
+        let session = self.session_in_terminal(m.id.as_str()).await;
         if m.turn.is_empty() {
             return Err("missing turn".into());
         }
@@ -301,7 +301,7 @@ impl Daemon {
         self: &Arc<Self>,
         m: HookStopFailureMessage,
     ) -> Result<(), Error> {
-        let session = self.session_in_terminal(&m.id).await;
+        let session = self.session_in_terminal(m.id.as_str()).await;
         let error = m.error_type.trim();
         if error.is_empty() {
             return Err("missing error_type".into());
@@ -323,7 +323,7 @@ impl Daemon {
         self: &Arc<Self>,
         m: HookCompactionMessage,
     ) -> Result<(), Error> {
-        let session = self.session_in_terminal(&m.id).await;
+        let session = self.session_in_terminal(m.id.as_str()).await;
         let phase = if m.active { "started" } else { "finished" };
         let trigger = m.trigger.as_deref().unwrap_or_default().trim();
         let from = origin(STATE_SOURCE_HOOK_COMPACTION, trigger);
