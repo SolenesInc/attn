@@ -62,6 +62,14 @@ pub trait GardenInterface {
         expected_backing: &str,
         by: Option<&Actor>,
     ) -> Result<()>;
+    async fn toggle_seed_checklist_block(
+        self: &Arc<Self>,
+        seed: &Seed,
+        block_id: &str,
+        expected_stamp: &str,
+        checked: bool,
+        by: Option<&Actor>,
+    ) -> Result<String>;
     async fn seed_check_ids(&self, profile: &str, seed: &str) -> Result<String>;
     async fn session_or_owner(&self, session: &str) -> Option<Actor>;
     async fn caller_actor(&self, caller: &Caller) -> Option<Actor>;
