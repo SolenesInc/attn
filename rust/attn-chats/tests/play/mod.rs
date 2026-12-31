@@ -1224,7 +1224,14 @@ impl Stage {
     /// at which a play kills the daemon as well. The pass that keeps the end of the agent gets to such a point after its rows
     /// show. False when the daemon died.
     async fn rests(&mut self, position: i64) -> bool {
-        while self.is_passing || self.has_agent() && self.passed_at < position {
+        if self.gone {
+            return false;
+        }
+        while self.is_passing
+            || self.ends > 0
+            || (!self.has_agent() && self.has_open_journal())
+            || (self.has_agent() && self.passed_at < position)
+        {
             match tokio::time::timeout(self.patience, self.events.recv()).await {
                 Ok(event) => {
                     if self.take(event.unwrap()).await {
@@ -1717,6 +1724,18 @@ impl Stage {
             .write_all(line.as_bytes())
             .await
             .unwrap();
+    }
+
+    fn has_open_journal(&self) -> bool {
+        let Some(db) = self.stored() else {
+            return false;
+        };
+        db.query_row(
+            "SELECT journal_host != '' AND journal_host != journal_ended FROM chat",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap_or(false)
     }
 
     fn position(&self) -> i64 {
