@@ -108,13 +108,13 @@ impl InputSender {
             answered(if answer.error.is_empty() && answer.error_code.is_none() {
                 Ok(())
             } else {
-                Err(Error::rejected(CallRejected {
-                    kind: INPUT_CHANNEL.into(),
-                    reason: answer.error,
-                    code: None,
-                    error_code: answer.error_code,
-                    failure: None,
-                }))
+                Err(Error::rejected(CallRejected::decoded(
+                    INPUT_CHANNEL,
+                    answer.error,
+                    None,
+                    answer.error_code,
+                    None,
+                )))
             });
         }
     }

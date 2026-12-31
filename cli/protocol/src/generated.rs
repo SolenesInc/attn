@@ -6,7 +6,7 @@ use crate::object::read_object;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "0e656497c449";
+pub const PROTOCOL_VERSION: &str = "465c45febe02";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 2;
 
@@ -10529,6 +10529,7 @@ pub struct DirectoryEntry {
 }
 
 read_object!(DirectoryEntry requires [0, 2, 3] reads [0 "is_dir" is_dir required, 1 "is_repo" is_repo plain, 2 "name" name required, 3 "path" path required]);
+pub use crate::DisplayReason;
 #[derive(Debug, Clone, Serialize)]
 pub struct DocBlockCloseMessage {
     pub client: String,
@@ -29821,7 +29822,7 @@ read_object!(TileCloseResult requires [0, 1] reads [0 "closed" closed required, 
 pub struct TileDocument {
     pub content: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
+    pub error: Option<DisplayReason>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hash: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

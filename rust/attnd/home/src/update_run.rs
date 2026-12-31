@@ -499,7 +499,7 @@ impl Daemon {
         let rejected = err
             .downcast_ref::<bridge::Error>()
             .and_then(bridge::Error::call_rejected);
-        let why = rejected.map_or_else(|| err.to_string(), |rejected| rejected.reason.clone());
+        let why = rejected.map_or_else(|| err.to_string(), |rejected| rejected.reason.to_string());
         Err(format!("{}: {why}", self.outpost_name(&machine).await))
     }
 

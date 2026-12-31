@@ -988,7 +988,8 @@ impl Daemon {
         let last_error = dial.and_then(|dial| dial.view().last_error);
         let refusal = last_error.as_ref().and_then(bridge::Error::refusal);
         refusal.is_some_and(|refusal| {
-            refusal.reason == target::MOVED && refusal.detail.contains(&record.id)
+            refusal.reason == target::MOVED
+                && refusal.move_id.as_deref() == Some(record.id.as_str())
         })
     }
 

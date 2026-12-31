@@ -128,7 +128,7 @@ impl From<Failure> for Error {
 impl From<Arc<Refusal>> for Error {
     fn from(refusal: Arc<Refusal>) -> Error {
         Error {
-            text: refusal.detail.clone(),
+            text: refusal.detail.to_string(),
             kind: Kind::Refused(refusal),
         }
     }

@@ -306,7 +306,7 @@ impl ReadFileError {
 fn not_found_document(version: i64, error: String) -> TileDocument {
     TileDocument {
         version,
-        error: Some(error),
+        error: Some(error.into()),
         not_found: Some(true),
         ..TileDocument::default()
     }
@@ -480,7 +480,7 @@ impl Daemon {
                 return Ok(not_found_document(answer.version, err));
             }
             Err(ReadFileError::Other(err)) => {
-                answer.error = Some(err);
+                answer.error = Some(err.into());
                 return Ok(answer);
             }
         };
@@ -518,7 +518,7 @@ impl Daemon {
             Err(ReadFileError::NotFound(err)) => not_found_document(version, err),
             Err(ReadFileError::Other(err)) => TileDocument {
                 version,
-                error: Some(err),
+                error: Some(err.into()),
                 ..TileDocument::default()
             },
         }

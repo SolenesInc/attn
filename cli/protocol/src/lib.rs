@@ -1,3 +1,4 @@
+pub mod display_reason;
 #[rustfmt::skip]
 mod generated;
 #[rustfmt::skip]
@@ -7,6 +8,7 @@ mod object;
 mod placements;
 pub mod session_id;
 
+pub use display_reason::DisplayReason;
 pub use generated::*;
 pub use placements::*;
 

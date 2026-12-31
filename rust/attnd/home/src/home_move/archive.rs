@@ -77,7 +77,7 @@ impl Blocking {
 impl Read for Blocking {
     fn read(&mut self, to: &mut [u8]) -> io::Result<usize> {
         let read = self.runtime.block_on(self.stream.read(to));
-        read.or_else(|err| match err.to_string() == "EOF" {
+        read.or_else(|err| match err.is_eof() {
             true => Ok(0),
             false => Err(io::Error::other(err)),
         })

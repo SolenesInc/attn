@@ -173,7 +173,7 @@ impl Drop for BulkStream {
 
 fn as_io(err: Error) -> io::Error {
     let kind = match err.kind() {
-        Kind::Closed => io::ErrorKind::BrokenPipe,
+        Kind::Closed | Kind::Eof | Kind::UnexpectedEof => io::ErrorKind::BrokenPipe,
         Kind::Timeout => io::ErrorKind::TimedOut,
         _ => io::ErrorKind::Other,
     };

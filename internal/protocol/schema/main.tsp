@@ -15,6 +15,7 @@ scalar PartyRef extends string;
 model PartyView { ref: PartyRef; name: string; session_id?: SessionID; }
 // Actor: Party text, user, attn, supervisor or client:<id>.
 scalar ActorRef extends string;
+scalar DisplayReason extends string;
 model ActorView { ref: ActorRef; name: string; }
 
 // ============================================================================
@@ -6050,7 +6051,7 @@ model TileDocument {
   content: string;
   hash?: string;
   version: safeint;
-  error?: string;
+  error?: DisplayReason;
   not_found?: boolean;
   // Present for a review document.
   review?: ReviewBundle;

@@ -347,7 +347,7 @@ impl Daemon {
                 });
                 if !rolled_back {
                     let detail = format!("{name} holds home {home_id} since move {id}");
-                    return Some(Refusal::new(MOVED, detail));
+                    return Some(Refusal::new(MOVED, detail).for_move(&id));
                 }
                 match self.record_roll_back_of_taken_home(record).await {
                     Ok(()) => refusal_that_restarts(
@@ -355,7 +355,8 @@ impl Daemon {
                         "homeMoveRollbackRestart",
                         MOVED,
                         format!("{name} is rolling back move {id}"),
-                    ),
+                    )
+                    .for_move(&id),
                     Err(err) => Refusal::new(HOME, err),
                 }
             }
@@ -372,7 +373,7 @@ impl Daemon {
                 }
             }
             (Side::From, Step::RolledBack) if home.daemon_id == record.to.daemon_id => {
-                Refusal::new(ROLLED_BACK, format!("{name} rolled back move {id}"))
+                Refusal::new(ROLLED_BACK, format!("{name} rolled back move {id}")).for_move(&id)
             }
             _ => Refusal::new(HOME, itself),
         };
@@ -396,7 +397,7 @@ impl Daemon {
             record.side == Side::To
                 && record.step == Step::Applied
                 && record.from.id == outpost
-                && refusal.detail.contains(&record.id)
+                && refusal.move_id.as_deref() == Some(record.id.as_str())
         }) else {
             return;
         };

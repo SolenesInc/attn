@@ -222,7 +222,7 @@ impl Peer {
         let mut lines = Lines::new(control.clone());
         let remote = &self.remote;
         let line = lines.next().await.map_err(|err| match err.kind() {
-            Kind::Closed if err.to_string() != "unexpected EOF" => err.within(&format!(
+            Kind::Closed | Kind::Eof => err.within(&format!(
                 "outpost at {remote} closed before its bridge hello; if it runs an older build, choose Update in Settings → Machines at the home"
             )),
             _ => err,

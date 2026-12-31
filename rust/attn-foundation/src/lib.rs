@@ -8,7 +8,10 @@ pub mod command;
 pub mod config;
 pub mod crashpoint;
 pub mod delegationprefs;
+pub mod display_reason;
 pub mod embedfiles;
+
+pub use display_reason::DisplayReason;
 pub mod faultpoint;
 pub mod filetypes;
 pub mod http;

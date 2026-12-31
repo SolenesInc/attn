@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use attn_foundation::DisplayReason;
 use attn_rt::golang::{json, quote};
 use attn_rt::{BoxFuture, gojson};
 use parking_lot::Mutex;
@@ -78,7 +79,8 @@ pub type AfterSend = Box<dyn FnOnce() -> BoxFuture<()> + Send>;
 pub struct Refusal {
     pub peer: Option<Identity>,
     pub reason: String,
-    pub detail: String,
+    pub detail: DisplayReason,
+    pub move_id: Option<String>,
     pub err: Option<Arc<dyn std::error::Error + Send + Sync>>,
     after_send: Mutex<Option<AfterSend>>,
 }
@@ -90,12 +92,17 @@ impl std::fmt::Debug for Refusal {
 }
 
 impl Refusal {
-    pub fn new(reason: &str, detail: impl Into<String>) -> Refusal {
+    pub fn new(reason: &str, detail: impl Into<DisplayReason>) -> Refusal {
         Refusal {
             reason: reason.into(),
             detail: detail.into(),
             ..Refusal::default()
         }
+    }
+
+    pub fn for_move(mut self, move_id: impl Into<String>) -> Refusal {
+        self.move_id = Some(move_id.into());
+        self
     }
 
     /// Runs once the peer has read the refusal, or is gone.
@@ -132,7 +139,9 @@ gojson::from_json! {
     #[derive(Serialize)]
     struct Refused {
         reason: String,
-        detail: String,
+        detail: DisplayReason,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        move_id: Option<String>,
     }
 
     struct Head {
@@ -152,6 +161,7 @@ pub(super) fn greeting(
     let refused = refused.map(|refusal| Refused {
         reason: refusal.reason.clone(),
         detail: refusal.detail.clone(),
+        move_id: refusal.move_id.clone(),
     });
     let greeting = Greeting {
         bridge: VERSION,
@@ -176,9 +186,11 @@ impl Hello {
         let words = |err: serde_json::Error| Error::new(err.to_string());
         let head: Head = gojson::parse(line).map_err(words)?;
         let identity: Identity = gojson::parse(line).map_err(words)?;
-        let refused = head
-            .refused
-            .map(|refused| Refusal::new(&refused.reason, refused.detail).from(&identity));
+        let refused = head.refused.map(|refused| {
+            let mut out = Refusal::new(&refused.reason, refused.detail).from(&identity);
+            out.move_id = refused.move_id;
+            out
+        });
         Ok(Hello {
             bridge: head.bridge,
             identity,

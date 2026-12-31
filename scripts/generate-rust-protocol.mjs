@@ -185,6 +185,7 @@ pub trait Command {
 
 const items = [...models].map(([name, schema]) => {
   if (isStruct(schema)) return renderStruct(name, structs.get(name));
+  if (name === 'DisplayReason') return 'pub use crate::DisplayReason;';
   if (schema.type === 'string') return `pub type ${name} = String;`;
   throw new Error(`${name}: unsupported top-level schema`);
 });

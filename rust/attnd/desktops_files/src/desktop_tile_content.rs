@@ -592,11 +592,11 @@ impl Daemon {
         host: &str,
         document: &Answered,
     ) -> Option<String> {
-        let err = document.error.as_deref()?;
+        let err = document.error.as_ref()?;
         if document.not_found.unwrap_or_default() && !host.is_empty() {
             return Some(format!("{}: {err}", self.outpost_name(host).await));
         }
-        Some(err.to_owned())
+        Some(err.to_string())
     }
 
     /// Shows the reviews of the repository again, whose setups changed.

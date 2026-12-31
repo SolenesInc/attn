@@ -106,13 +106,13 @@ impl Conn {
         tokio::select! {
             opened = opens => opened.map_err(|err| match err {
                 OpenError::Ended(err) => err,
-                OpenError::Rejected { reason, message } => Error::rejected(CallRejected {
-                    kind: kind.into(),
-                    reason: message,
-                    code: Some(reason),
-                    error_code: None,
-                    failure: None,
-                }),
+                OpenError::Rejected { reason, message } => Error::rejected(CallRejected::decoded(
+                    kind,
+                    message,
+                    Some(reason),
+                    None,
+                    None,
+                )),
             }),
             err = ctx.done() => Err(err.into()),
             _ = self.ctx().done() => Err(Error::of(
@@ -160,13 +160,13 @@ impl Conn {
         if reply.error.is_empty() && reply.error_code.is_none() {
             return Ok(reply.response);
         }
-        Err(Error::rejected(CallRejected {
-            kind: kind.into(),
-            reason: reply.error,
-            code: None,
-            error_code: reply.error_code,
-            failure: reply.failure.map(Failure::of_wire),
-        }))
+        Err(Error::rejected(CallRejected::decoded(
+            kind,
+            reply.error,
+            None,
+            reply.error_code,
+            reply.failure.map(Failure::of_wire),
+        )))
     }
 }
 

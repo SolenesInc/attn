@@ -76,7 +76,7 @@ impl DocBacking {
                 }
                 match document.error {
                     None => Ok(Some(document.content.into_bytes())),
-                    Some(err) => Err(err),
+                    Some(err) => Err(err.to_string()),
                 }
             }
             DocBacking::Seed {

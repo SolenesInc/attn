@@ -213,7 +213,7 @@ fn remote_terminal_attach_revives_and_shows_exit_screen_with_rewritten_session_n
         "home relay must keep is_session_not_found() true with rewritten text: {relayed:?}"
     );
     assert!(
-        !relayed.reason.contains("session not found"),
+        !relayed.reason.to_string().contains("session not found"),
         "expected rewritten non-matching text from proxy, got: {relayed:?}"
     );
     assert_eq!(

@@ -107,13 +107,13 @@ impl Conn {
             gojson::parse(&first).map_err(|err| Error::new(err.to_string()))?;
         if !failed.error.is_empty() || failed.error_code.is_some() {
             channel.close();
-            return Err(Error::rejected(CallRejected {
-                kind: ATTACH_CHANNEL.into(),
-                reason: failed.error,
-                code: None,
-                error_code: failed.error_code,
-                failure: None,
-            }));
+            return Err(Error::rejected(CallRejected::decoded(
+                ATTACH_CHANNEL,
+                failed.error,
+                None,
+                failed.error_code,
+                None,
+            )));
         }
         let info: Info = gojson::parse(&first).map_err(|err| Error::new(err.to_string()))?;
         let (publish, events) = mpsc::channel(1);

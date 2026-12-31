@@ -343,7 +343,7 @@ impl Daemon {
         }
         let (key, daemon) = (&seen.host_key, &seen.daemon_id);
         if let Some(taken) = self.outpost_conflict(id, key, daemon, id).await {
-            return Err(taken.detail);
+            return Err(taken.detail.to_string());
         }
         let name = if name.trim().is_empty() { daemon } else { name };
         let facts = vec![Event::new(OUTPOST_CHANGED, id)];

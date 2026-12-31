@@ -49,8 +49,12 @@ impl Daemon {
                     Err(err) => {
                         self.logf(&format!("Notebook folders for {}: {err}", conn.peer().name));
                         if let Some(rejected) = err.call_rejected() {
-                            self.set_notebook_folders_rejection(ctx, conn, &rejected.reason)
-                                .await;
+                            self.set_notebook_folders_rejection(
+                                ctx,
+                                conn,
+                                &rejected.reason.to_string(),
+                            )
+                            .await;
                         }
                         failed = true;
                         retry = Some(self.clock.new_timer(RETRY_TIMER, backoff));

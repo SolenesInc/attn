@@ -8216,6 +8216,8 @@ type DirectoryEntry struct {
 	Path string `json:"path"`
 }
 
+type DisplayReason string
+
 type DocBlockCloseMessage struct {
 	// Client corresponds to the JSON schema field "client".
 	Client string `json:"client"`
@@ -23279,7 +23281,7 @@ type TileDocument struct {
 	Content string `json:"content"`
 
 	// Error corresponds to the JSON schema field "error".
-	Error *string `json:"error,omitempty,omitzero"`
+	Error *DisplayReason `json:"error,omitempty,omitzero"`
 
 	// Hash corresponds to the JSON schema field "hash".
 	Hash *string `json:"hash,omitempty,omitzero"`

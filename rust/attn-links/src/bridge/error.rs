@@ -1,6 +1,7 @@
 use std::io;
 use std::sync::Arc;
 
+use attn_foundation::DisplayReason;
 use attn_harness::chatlog::Failure;
 use attn_rt::CtxError;
 use attn_rt::golang::text::os_error;
@@ -25,8 +26,10 @@ pub enum Kind {
     Timeout,
     Canceled,
     ConnectionRefused,
-    /// The peer or the connection went away, Go's io.EOF among them.
+    /// The peer or the connection went away.
     Closed,
+    Eof,
+    UnexpectedEof,
     Unreachable,
     PeerSpeaksSsh,
     /// What the connection under the bridge failed with, in its owner's own type.
@@ -38,6 +41,7 @@ pub enum Kind {
 #[serde(rename_all = "snake_case")]
 pub enum CallErrorCode {
     SessionNotFound,
+    Transient,
     #[serde(other)]
     Other,
 }
@@ -45,7 +49,7 @@ pub enum CallErrorCode {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CallRejected {
     pub kind: String,
-    pub reason: String,
+    pub reason: DisplayReason,
     /// None when the call ran and answered with an error.
     pub code: Option<RejectReason>,
     pub error_code: Option<CallErrorCode>,
@@ -72,19 +76,36 @@ impl From<String> for Unanswerable {
 }
 
 impl CallRejected {
+    pub(super) fn decoded(
+        kind: impl Into<String>,
+        reason: String,
+        code: Option<RejectReason>,
+        error_code: Option<CallErrorCode>,
+        failure: Option<Failure>,
+    ) -> CallRejected {
+        let error_code = error_code.or_else(|| {
+            reason
+                .contains("session not found")
+                .then_some(CallErrorCode::SessionNotFound)
+        });
+        CallRejected {
+            kind: kind.into(),
+            reason: DisplayReason::from(reason),
+            code,
+            error_code,
+            failure,
+        }
+    }
+
     pub fn transient(&self) -> bool {
         matches!(
             self.code,
             Some(RejectReason::ConnectionFailed | RejectReason::ResourceShortage)
-        )
+        ) || matches!(self.error_code, Some(CallErrorCode::Transient))
     }
 
     pub fn is_session_not_found(&self) -> bool {
-        match self.error_code {
-            Some(CallErrorCode::SessionNotFound) => true,
-            Some(CallErrorCode::Other) => false,
-            None => self.reason.contains("session not found"),
-        }
+        matches!(self.error_code, Some(CallErrorCode::SessionNotFound))
     }
 }
 
@@ -107,15 +128,15 @@ impl Error {
     }
 
     pub(super) fn eof() -> Error {
-        Error::of(Kind::Closed, "EOF")
+        Error::of(Kind::Eof, "EOF")
     }
 
-    pub(super) fn is_eof(&self) -> bool {
-        matches!(self.kind, Kind::Closed) && self.text == "EOF"
+    pub fn is_eof(&self) -> bool {
+        matches!(self.kind, Kind::Eof)
     }
 
     pub(super) fn unexpected_eof() -> Error {
-        Error::of(Kind::Closed, "unexpected EOF")
+        Error::of(Kind::UnexpectedEof, "unexpected EOF")
     }
 
     pub(super) fn timeout() -> Error {
@@ -127,7 +148,7 @@ impl Error {
     }
 
     pub(super) fn rejected(rejected: CallRejected) -> Error {
-        let text = rejected.reason.clone();
+        let text = rejected.reason.to_string();
         Error::of(Kind::Rejected(Box::new(rejected)), text)
     }
 
@@ -147,7 +168,12 @@ impl Error {
     pub fn is_uncertain(&self) -> bool {
         matches!(
             self.kind,
-            Kind::Closed | Kind::Timeout | Kind::Unanswered | Kind::Canceled
+            Kind::Closed
+                | Kind::Eof
+                | Kind::UnexpectedEof
+                | Kind::Timeout
+                | Kind::Unanswered
+                | Kind::Canceled
         )
     }
 
@@ -179,7 +205,9 @@ impl Error {
             Kind::Refused(refusal) => format!("refused {}: {}", refusal.reason, refusal.detail),
             Kind::Timeout => "timeout".into(),
             Kind::ConnectionRefused => "connection refused".into(),
-            Kind::Closed | Kind::PeerSpeaksSsh => "connection closed".into(),
+            Kind::Closed | Kind::Eof | Kind::UnexpectedEof | Kind::PeerSpeaksSsh => {
+                "connection closed".into()
+            }
             Kind::Unreachable => "unreachable".into(),
             Kind::Rejected(_)
             | Kind::Unanswered
@@ -192,7 +220,7 @@ impl Error {
 
 impl From<Arc<Refusal>> for Error {
     fn from(refusal: Arc<Refusal>) -> Error {
-        let text = refusal.detail.clone();
+        let text = refusal.detail.to_string();
         Error::of(Kind::Refused(refusal), text)
     }
 }

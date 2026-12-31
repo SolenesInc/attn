@@ -299,7 +299,7 @@ impl Daemon {
         let (state, reason, refusal) = match refused {
             Some(err) => {
                 let reason = match err.call_rejected() {
-                    Some(rejected) => rejected.reason.clone(),
+                    Some(rejected) => rejected.reason.to_string(),
                     None => err.to_string(),
                 };
                 (REFUSED.to_string(), given(reason), None)

@@ -12,7 +12,7 @@ use std::task::Poll;
 use attn_harness::chatlog::{Failure, FailureKind};
 use attn_links::bridge::{
     ATTACH_CHANNEL, AttachRequest, Build, BulkStream, CallErrorCode, Conn, CourierHold,
-    CourierRequest, DialConfig, Handler, Handlers, INPUT_CHANNEL, Identity, Opened, Raw,
+    CourierRequest, DialConfig, Handler, Handlers, INPUT_CHANNEL, Identity, Opened, Raw, Refusal,
     RejectReason, Route, ServerConfig, Unanswerable, answer, dial, serve_conn, serve_input,
 };
 use attn_machine::courier::{Message, Screen};
@@ -418,7 +418,10 @@ async fn call_carries_typed_error_codes_legacy_compat_and_chat_failure() {
 
     let err = call_err("rewritten_not_found").await;
     let rejected = err.call_rejected().unwrap();
-    assert_eq!(rejected.reason, "remote pty vanished completely");
+    assert_eq!(
+        rejected.reason.to_string(),
+        "remote pty vanished completely"
+    );
     assert_eq!(rejected.error_code, Some(CallErrorCode::SessionNotFound));
     assert!(rejected.is_session_not_found());
     assert!(!rejected.transient());
@@ -437,7 +440,7 @@ async fn call_carries_typed_error_codes_legacy_compat_and_chat_failure() {
 
     let err = call_err("legacy_omitted_match").await;
     let rejected = err.call_rejected().unwrap();
-    assert_eq!(rejected.error_code, None);
+    assert_eq!(rejected.error_code, Some(CallErrorCode::SessionNotFound));
     assert!(rejected.is_session_not_found());
     assert!(!rejected.transient());
 
@@ -450,7 +453,7 @@ async fn call_carries_typed_error_codes_legacy_compat_and_chat_failure() {
     let err = call_err("prohibited_reject").await;
     let rejected = err.call_rejected().unwrap();
     assert_eq!(rejected.code, Some(RejectReason::Prohibited));
-    assert_eq!(rejected.error_code, None);
+    assert_eq!(rejected.error_code, Some(CallErrorCode::SessionNotFound));
     assert!(rejected.is_session_not_found());
     assert!(!rejected.transient());
 
@@ -513,7 +516,10 @@ async fn input_carries_typed_error_codes_and_legacy_compat() {
 
     let err = send("rewritten_not_found").await.unwrap().unwrap_err();
     let rejected = err.call_rejected().unwrap();
-    assert_eq!(rejected.reason, "terminal vanished on remote host");
+    assert_eq!(
+        rejected.reason.to_string(),
+        "terminal vanished on remote host"
+    );
     assert_eq!(rejected.error_code, Some(CallErrorCode::SessionNotFound));
     assert!(rejected.is_session_not_found());
     assert!(!rejected.transient());
@@ -526,7 +532,7 @@ async fn input_carries_typed_error_codes_and_legacy_compat() {
 
     let err = send("legacy_omitted_match").await.unwrap().unwrap_err();
     let rejected = err.call_rejected().unwrap();
-    assert_eq!(rejected.error_code, None);
+    assert_eq!(rejected.error_code, Some(CallErrorCode::SessionNotFound));
     assert!(rejected.is_session_not_found());
     assert!(!rejected.transient());
 
@@ -612,7 +618,10 @@ async fn attach_carries_structured_error_codes_and_rolling_upgrade_compat() {
 
     let err = attach_err("rewritten_not_found").await;
     let rejected = err.call_rejected().unwrap();
-    assert_eq!(rejected.reason, "pty disappeared on remote host");
+    assert_eq!(
+        rejected.reason.to_string(),
+        "pty disappeared on remote host"
+    );
     assert_eq!(rejected.code, None);
     assert_eq!(rejected.error_code, Some(CallErrorCode::SessionNotFound));
     assert!(rejected.is_session_not_found());
@@ -635,14 +644,14 @@ async fn attach_carries_structured_error_codes_and_rolling_upgrade_compat() {
     let err = attach_err("omitted_code_match").await;
     let rejected = err.call_rejected().unwrap();
     assert_eq!(rejected.code, None);
-    assert_eq!(rejected.error_code, None);
+    assert_eq!(rejected.error_code, Some(CallErrorCode::SessionNotFound));
     assert!(rejected.is_session_not_found());
     assert!(!rejected.transient());
 
     let err = attach_err("legacy_server_match").await;
     let rejected = err.call_rejected().unwrap();
     assert_eq!(rejected.code, Some(RejectReason::Prohibited));
-    assert_eq!(rejected.error_code, None);
+    assert_eq!(rejected.error_code, Some(CallErrorCode::SessionNotFound));
     assert!(rejected.is_session_not_found());
     assert!(!rejected.transient());
 
@@ -663,8 +672,8 @@ async fn attach_carries_structured_error_codes_and_rolling_upgrade_compat() {
         .unwrap();
     let rejected = err.call_rejected().unwrap();
     assert_eq!(rejected.code, Some(RejectReason::Prohibited));
-    assert_eq!(rejected.error_code, None);
-    assert_eq!(rejected.reason, "session not found: old-peer");
+    assert_eq!(rejected.error_code, Some(CallErrorCode::SessionNotFound));
+    assert_eq!(rejected.reason.to_string(), "session not found: old-peer");
     assert!(rejected.is_session_not_found());
     assert!(!rejected.transient());
 
@@ -681,4 +690,59 @@ async fn attach_carries_structured_error_codes_and_rolling_upgrade_compat() {
         .unwrap();
     attached.stream.close();
     pair.end().await;
+}
+
+#[tokio::test]
+async fn refusal_carries_move_id_independent_of_detail_wording() {
+    let (life, dir) = (Lifetime::new(), tempfile::tempdir().unwrap());
+    let (near, far) = UnixStream::pair().unwrap();
+    let cfg = ServerConfig {
+        life: life.clone(),
+        clock: Clock::default(),
+        host_key_path: dir.path().join("key"),
+        own: Arc::new(|| Box::pin(async { machine("outpost") })),
+        admit: Some(Arc::new(|_| {
+            Box::pin(async {
+                Some(
+                    Refusal::new("moved", "completely rewritten prose without any identifier")
+                        .for_move("mv-42"),
+                )
+            })
+        })),
+        before_answer: None,
+        on_error: None,
+        handlers: Handlers::new(),
+    };
+    let ctx = life.ctx().clone();
+    life.go("testServeRefusal", async move {
+        let took = Arc::new(|_: Conn| -> attn_rt::BoxFuture<()> { Box::pin(async {}) });
+        let _ = serve_conn(&ctx, Raw::unix(far), cfg, took).await;
+    });
+    let dialed = dial(
+        life.ctx(),
+        DialConfig {
+            life: life.clone(),
+            clock: Clock::default(),
+            conn: Raw::unix(near),
+            pin: None,
+            own: machine("home"),
+            check_host_key: None,
+            handlers: Handlers::new(),
+            handlers_after: None,
+            recognize: None,
+            claimed: String::new(),
+        },
+    )
+    .await
+    .err()
+    .unwrap();
+    let refusal = dialed.err.refusal().unwrap();
+    assert_eq!(refusal.reason, "moved");
+    assert_eq!(refusal.move_id.as_deref(), Some("mv-42"));
+    assert_eq!(
+        refusal.detail.to_string(),
+        "completely rewritten prose without any identifier"
+    );
+    life.end();
+    life.wait(|_| {}).await;
 }
