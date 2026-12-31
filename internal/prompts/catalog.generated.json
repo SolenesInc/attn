@@ -14763,6 +14763,17 @@
                 }
               },
               {
+                "name": "line",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "line",
+                    "kind": "text",
+                    "description": "line"
+                  }
+                }
+              },
+              {
                 "name": "fence",
                 "node": {
                   "kind": "input",
@@ -15025,5 +15036,5 @@
       ]
     }
   ],
-  "definitions_hash": "b2815a426ab152894f9ad77fea25aeae2f99cf6a8c4ef5df3fbd08c5477f3a92"
+  "definitions_hash": "28259950c68055d078d7396f1bb4f446d2b963f7d0787c1dd0afb9458571108a"
 }

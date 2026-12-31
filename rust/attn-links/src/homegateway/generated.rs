@@ -1565,6 +1565,7 @@ gojson::from_json! {
         pub marks: Vec<HomeGatewayPlanMark>,
         pub plan: HomeGatewayPlan,
         pub request_id: String,
+        pub settles: Vec<String>,
         pub text: String,
     }
 

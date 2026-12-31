@@ -103,6 +103,12 @@ describe('the review of a plan', () => {
         yield* w.expect(hint).toHaveText('Not sent yet. Goes to Gandalf')
         assert.deepStrictEqual(sentReviews(w), [])
 
+        yield* w.press(nth(part, 0))
+        yield* w.type(words, 'Which')
+        yield* w.press(nth(mark, 0))
+        yield* w.expect(testId('review-quote')).toHaveText('# Booking the club boats')
+        yield* w.press(role('button', 'Cancel'))
+
         yield* w.press(nth(mark, 0))
         yield* w.type(words, 'Say when')
         yield* w.press(role('button', 'Save'))
@@ -220,6 +226,12 @@ describe('the review of a plan', () => {
           assert.strictEqual((yield* w.texts(testId('review-answer'))).length, 3)
           yield* w.press(role('button', 'Show changes'))
           yield* w.expect(testId('review-part-changed')).toHaveCount(2)
+
+          yield* w.press(nth(part, 4))
+          yield* w.type(words, 'The new one')
+          yield* w.press(addMark)
+          yield* w.press(role('button', 'Send 1 mark'))
+          assert.deepStrictEqual(sentReviews(w)[0]?.['settles'], ['m3'])
         }),
       { reads: false },
     ),

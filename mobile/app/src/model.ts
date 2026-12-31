@@ -428,8 +428,10 @@ export const KeptReview = Schema.Struct({
   plan: Planned,
   marks: Schema.Array(PlanMark),
   edit: Schema.NullOr(MarkEdit),
-  /** The review on its way to the home, with the text that the person read. */
-  sending: Schema.NullOr(Schema.Struct({ id: Schema.String, text: Schema.String })),
+  /** The review on its way to the home, with the text that the person read and the answered marks it replies to. */
+  sending: Schema.NullOr(
+    Schema.Struct({ id: Schema.String, text: Schema.String, settles: Schema.Array(Schema.String) }),
+  ),
   /** Why the home did not take it, or empty. */
   refusal: Schema.String,
 })
@@ -864,7 +866,12 @@ const ownerCases = {
   EditedMark: { plan: Planned, edit: Schema.NullOr(MarkEdit) },
   PressedKeepMark: { plan: Planned, id: Schema.String },
   PressedDeleteMark: { plan: Planned, id: Schema.String },
-  PressedSendReview: { plan: Planned, id: Schema.String, text: Schema.String },
+  PressedSendReview: {
+    plan: Planned,
+    id: Schema.String,
+    text: Schema.String,
+    settles: Schema.Array(Schema.String),
+  },
   AnsweredReview: {
     plan: Planned,
     id: Schema.String,
@@ -924,6 +931,7 @@ const screenCases = {
   PressedRetryPlan: {},
   PressedPlanPart: { quote: Schema.String, line: Schema.Finite },
   PressedShowChanges: { shows: Schema.Boolean },
+  PressedMark: { id: Schema.String },
   PressedGoToMark: { id: Schema.String },
   PressedPassage: { from: Schema.Finite, to: Schema.Finite },
   ReadComments: { comments: FileComments },

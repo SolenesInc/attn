@@ -1468,6 +1468,8 @@ model HomeGatewayPlanRead {
 // the plan as the person read it. The phone makes the id. Sent again under the
 // same id, a review reaches the agent once. While a mark of the review before
 // has no answer, the home adds the marks to that review and keeps its text.
+// Otherwise it starts a new one, which keeps the marks that still need the
+// person. settles names the ones that this review replies to, which go away.
 model HomeGatewayPlanReviewSend {
   cmd: "plan_review_send";
   request_id: string;
@@ -1475,6 +1477,7 @@ model HomeGatewayPlanReviewSend {
   plan: HomeGatewayPlan;
   text: string;
   marks: HomeGatewayPlanMark[];
+  settles: string[];
 }
 
 // error is absent on success.

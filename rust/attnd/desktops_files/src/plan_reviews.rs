@@ -174,6 +174,7 @@ fn mark_text(at: usize, mark: &PlanMark) -> String {
             flag(mark.kind == HOME_GATEWAY_PLAN_MARK_KIND_QUESTION).to_owned(),
         ),
         ("id", mark.id.clone()),
+        ("line", mark.line.to_string()),
         ("fence", code_fence(&mark.quote)),
         ("quote", mark.quote.clone()),
         ("comment", mark.text.replace('\n', "\n> ")),
@@ -321,7 +322,7 @@ impl Daemon {
         let now = self.clock.wall();
         let kept = self
             .store
-            .send_plan_marks(profile, &key, asked.text, marks, now);
+            .send_plan_marks(profile, &key, asked.text, marks, asked.settles, now);
         kept.await.map_err(|err| err.to_string())?;
         let item = Item {
             id: item_id,

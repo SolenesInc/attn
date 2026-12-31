@@ -3249,8 +3249,8 @@ export const Owner = Native.component({
       const out = deletedMark($.model, plan, id)
       return $.set(out.model).run(...out.commands)
     },
-    PressedSendReview: ($, { plan, id, text }) => {
-      const out = sentReview($.model, plan, id, text)
+    PressedSendReview: ($, { plan, id, text, settles }) => {
+      const out = sentReview($.model, plan, { id, text, settles })
       return $.set(out.model).run(...out.commands)
     },
     AnsweredReview: ($, answer) => {

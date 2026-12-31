@@ -149,6 +149,7 @@ func markdownAnnotationRecipient() Recipient {
 		Bind("kind", Choose(flag("remove"), fragment("plan-remove"),
 			Choose(flag("question"), fragment("plan-question"), fragment("plan-change")))),
 		Bind("id", Input(text("id"))),
+		Bind("line", Input(text("line"))),
 		Bind("fence", Input(text("fence"))),
 		Bind("quote", Input(text("quote"))),
 		Bind("words", When(Present(text("comment")), fragment("plan-words", text("comment"))))))

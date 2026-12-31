@@ -2193,6 +2193,9 @@ type HomeGatewayPlanReviewSend struct {
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
 
+	// Settles corresponds to the JSON schema field "settles".
+	Settles []string `json:"settles"`
+
 	// Text corresponds to the JSON schema field "text".
 	Text string `json:"text"`
 }

@@ -11,11 +11,12 @@ fn read(phone: &Phone, plan: &Value, request: &str) -> Value {
     phone.request(&get, "plan_read", request)
 }
 
-fn send(phone: &Phone, plan: &Value, request: &str, review: &str, marks: &Value) -> Value {
-    let send = json!({
-        "cmd": "plan_review_send", "request_id": request, "id": review,
-        "plan": plan, "text": PLAN, "marks": marks,
+fn send(phone: &Phone, plan: &Value, request: &str, review: &Value) -> Value {
+    let mut send = json!({
+        "cmd": "plan_review_send", "request_id": request, "plan": plan, "text": PLAN, "settles": [],
     });
+    let fields = send.as_object_mut().unwrap();
+    fields.extend(review.as_object().unwrap().clone());
     phone.request(&send, "plan_review_send_result", request)
 }
 
@@ -48,11 +49,11 @@ fn marks_reach_the_tender_once_and_its_answers_reach_the_phone() {
     assert_eq!(before["text"].as_str().unwrap().trim(), PLAN.trim());
     assert_eq!(before["review"], Value::Null);
 
-    let first = json!([
+    let first = json!({"id": "review-1", "marks": [
         {"id": "m1", "kind": "change", "quote": "Members book boats on paper.", "line": 1, "text": "Say why"},
         {"id": "m2", "kind": "question", "quote": "The list is copied on Mondays.", "line": 3, "text": "By whom?"},
-    ]);
-    let sent = send(&phone, &plan, "r2", "review-1", &first);
+    ]});
+    let sent = send(&phone, &plan, "r2", &first);
     assert_eq!(sent["error"], Value::Null, "{sent}");
     let told = run.prompted();
     for words in [
@@ -64,7 +65,7 @@ fn marks_reach_the_tender_once_and_its_answers_reach_the_phone() {
     ] {
         assert!(told.contains(words), "{words} is not in: {told}");
     }
-    let again = send(&phone, &plan, "r3", "review-1", &first);
+    let again = send(&phone, &plan, "r3", &first);
     assert_eq!(again["error"], Value::Null, "{again}");
 
     phone.await_event("plan_review_changed", |told| told["plan"] == plan);
@@ -88,20 +89,31 @@ fn marks_reach_the_tender_once_and_its_answers_reach_the_phone() {
     assert_eq!(refused.code, "no_mark");
 
     run.reply("I answered both marks.");
-    let next = json!([{"id": "m3", "kind": "remove", "quote": "Members book boats on paper.", "line": 1, "text": ""}]);
-    send(&phone, &plan, "r5", "review-2", &next);
+    let next = json!({"id": "review-2", "marks": [{"id": "m3", "kind": "remove", "quote": "Members book boats on paper.", "line": 1, "text": ""}]});
+    send(&phone, &plan, "r5", &next);
     let told = run.prompted();
     assert!(told.contains("m3") && !told.contains("m1"), "{told}");
     let answer = json!({"mark": "m3", "text": "It is gone."});
     let _: Value = cli.run_as(&worker, "review reply", answer);
-    let late = send(&phone, &plan, "r6", "review-1", &first);
+    let late = send(&phone, &plan, "r6", &first);
     assert_eq!(late["error"], Value::Null, "{late}");
-    let after = read(&phone, &plan, "r7");
-    let marks = after["review"]["marks"].as_array().unwrap();
-    let held: Vec<_> = marks.iter().map(|sent| &sent["mark"]["id"]).collect();
+    let held = |request: &str| -> Vec<String> {
+        let after = read(&phone, &plan, request);
+        let marks = after["review"]["marks"].as_array().unwrap().iter();
+        marks
+            .map(|sent| sent["mark"]["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let why = "what needs the user stays, and a late copy adds nothing";
+    assert_eq!(held("r7"), ["m2", "m3"], "{why}");
+
+    let reply = json!({"id": "review-3", "settles": ["m2"], "marks": [
+        {"id": "m4", "kind": "change", "quote": "The list is copied on Mondays.", "line": 3, "text": "Yes, Ada"},
+    ]});
+    send(&phone, &plan, "r8", &reply);
     assert_eq!(
-        held,
-        ["m2", "m3"],
-        "what needs the user stays, and a late copy adds nothing"
+        held("r9"),
+        ["m4"],
+        "a reply takes the place of the question"
     );
 }

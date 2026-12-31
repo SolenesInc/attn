@@ -3666,6 +3666,12 @@
       "request_id": {
         "type": "string"
       },
+      "settles": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
       "text": {
         "type": "string"
       }
@@ -3676,7 +3682,8 @@
       "id",
       "plan",
       "text",
-      "marks"
+      "marks",
+      "settles"
     ],
     "type": "object"
   },

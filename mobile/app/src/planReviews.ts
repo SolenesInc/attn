@@ -26,25 +26,41 @@ export const planKey = (plan: Planned) => `${plansOf(plan.pairingId)}${JSON.stri
 export const takesReviews = (home: Home | undefined): home is Home =>
   home?.status === 'online' && home.api >= homePlansApi
 
+const noMarks: ReadonlyArray<PlanMark> = []
+
 export const reviewOf = (model: Pick<OwnerModel, 'reviews'>, plan: Planned): KeptReview =>
-  model.reviews[planKey(plan)] ?? { kind: 'review', plan, marks: [], edit: null, sending: null, refusal: '' }
+  model.reviews[planKey(plan)] ?? {
+    kind: 'review',
+    plan,
+    marks: noMarks,
+    edit: null,
+    sending: null,
+    refusal: '',
+  }
 
 /** Whether the mark says enough: only a removal speaks for itself. */
 export const saysEnough = ({ kind, text }: Pick<MarkEdit, 'kind' | 'text'>) =>
   kind === 'remove' || text.trim() !== ''
 
 export class SendReview extends Command.Service<SendReview>()('attn/SendReview', {
-  args: { review: KeptReview, id: Schema.String, text: Schema.String },
+  args: { review: KeptReview, id: Schema.String, text: Schema.String, settles: Schema.Array(Schema.String) },
   success: OwnerMessage,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const phone = yield* Phone
-      return ({ review: { plan, marks }, id, text }) => {
+      return ({ review: { plan, marks }, id, text, settles }) => {
         const answered = (outcome: 'sent' | 'refused' | 'lost', said = '') =>
           OwnerMessage.AnsweredReview({ plan, id, outcome, said })
         return phone
-          .request(plan.pairingId, { cmd: 'plan_review_send', id, plan: homePlan(plan), text, marks })
+          .request(plan.pairingId, {
+            cmd: 'plan_review_send',
+            id,
+            plan: homePlan(plan),
+            text,
+            marks,
+            settles,
+          })
           .pipe(
             Effect.match({
               onSuccess: (reply) => {
@@ -162,6 +178,13 @@ const whileUnsent = (model: OwnerModel, plan: Planned, change: (review: KeptRevi
   return review.sending === null ? kept(model, { ...change(review), refusal: '' }) : { model, commands: [] }
 }
 
+/** Whether the review holds an edit that is not in its marks yet. */
+export const isEditing = ({ marks, edit }: KeptReview) => {
+  if (edit === null) return false
+  const mark = marks.find(({ id }) => id === edit.id)
+  return edit.text.trim() !== (mark?.text ?? '') || edit.kind !== (mark?.kind ?? 'change')
+}
+
 export const editedMark = (model: OwnerModel, plan: Planned, edit: MarkEdit | null) =>
   whileUnsent(model, plan, (review) => ({ ...review, edit }))
 
@@ -183,12 +206,16 @@ export const deletedMark = (model: OwnerModel, plan: Planned, id: string) =>
     marks: review.marks.filter((mark) => mark.id !== id),
   }))
 
-export const sentReview = (model: OwnerModel, plan: Planned, id: string, text: string): Out => {
+export const sentReview = (
+  model: OwnerModel,
+  plan: Planned,
+  sending: NonNullable<KeptReview['sending']>,
+): Out => {
   const review = reviewOf(model, plan)
   if (review.sending !== null || review.marks.length === 0) return { model, commands: [] }
-  const sending: KeptReview = { ...review, edit: null, sending: { id, text }, refusal: '' }
-  const out = kept(model, sending)
-  return { model: out.model, commands: [...out.commands, ...sendable(out.model, sending)] }
+  const sent: KeptReview = { ...review, edit: null, sending, refusal: '' }
+  const out = kept(model, sent)
+  return { model: out.model, commands: [...out.commands, ...sendable(out.model, sent)] }
 }
 
 export const changedReview = (model: OwnerModel, plan: Planned): OwnerModel => {

@@ -31,7 +31,7 @@ import {
 } from './model'
 import { Owner } from './Owner'
 import { Page, ZoomView, diagramShown, pageScroll, paletteOf, zoomAfter, zoomWidths } from './Page'
-import { ReadPlan, planKey, reviewOf, saysEnough, takesReviews } from './planReviews'
+import { ReadPlan, isEditing, planKey, reviewOf, saysEnough, takesReviews } from './planReviews'
 import { Placed, keepsPlace, showPlaced } from './readingPlace'
 import { mounted, navigationOf } from './routes'
 import {
@@ -112,9 +112,9 @@ const Card = (h: H, palette: ChatPalette, mark: PlanMark, number: number, color:
         ),
     )
 
-const DraftCard = (h: H, palette: ChatPalette, plan: Planned, mark: PlanMark, number: number) =>
+const DraftCard = (h: H, palette: ChatPalette, mark: PlanMark, number: number) =>
   Pressable(h, {
-    onPress: AppMessage.EditedMark({ plan, edit: mark }),
+    onPress: AppMessage.PressedMark({ id: mark.id }),
     props: { pressedStyle: { opacity: 0.5 } },
   })
     .key(mark.id)
@@ -196,7 +196,7 @@ const drawPlan = (
   const sent = placing(read, sentMarks, 'before')
   const draft = placing(read, drafts, 'now')
   const edited = chosen === null ? null : partOf(read, JSON.parse(chosen) as Quoted, 'now')
-  const DraftOf = (mark: PlanMark) => DraftCard(h, palette, props, mark, drafts.indexOf(mark) + 1)
+  const DraftOf = (mark: PlanMark) => DraftCard(h, palette, mark, drafts.indexOf(mark) + 1)
   const SentOf = (mark: SentMark) => SentCard(h, palette, pageOf(props), mark, sentMarks.indexOf(mark) + 1)
   const shown = hidesChanges ? withoutChanges(read.plan, new Set(sent.at.keys())) : read.plan.shown
 
@@ -458,6 +458,17 @@ const Sending = (
     )
 }
 
+/** The marks that need the person and that these marks reply to, or whose paragraph the person can no longer mark. */
+const settledBy = (page: PlanRead, marks: ReadonlyArray<PlanMark>) => {
+  const read = readOf(page)
+  const replied = new Set(marks.map((mark) => partOf(read, mark, 'now')?.index))
+  return (page.review?.marks ?? []).flatMap((sent) => {
+    if (!sent.needsUser) return []
+    const part = partOf(read, sent, 'before')
+    return part === null || part.now === null || replied.has(part.index) ? [sent.id] : []
+  })
+}
+
 const Foot = (h: H, owner: OwnerModel, plan: Planned, page: PlanRead | null) => {
   const palette = chatPaletteOf(owner.dark)
   const home = owner.homes.find(({ pairing }) => pairing.id === plan.pairingId)
@@ -509,7 +520,12 @@ const Foot = (h: H, owner: OwnerModel, plan: Planned, page: PlanRead | null) => 
                 h,
                 palette,
                 `Send ${counted(length, 'mark', 'marks')}`,
-                AppMessage.PressedSendReview({ plan, id: crypto.randomUUID(), text: page.text }),
+                AppMessage.PressedSendReview({
+                  plan,
+                  id: crypto.randomUUID(),
+                  text: page.text,
+                  settles: settledBy(page, marks),
+                }),
                 page.noReceiver !== '',
               ).key('send-marks'),
         ),
@@ -615,12 +631,17 @@ export const ReviewScreen = Native.component({
         return $.evolve({ page: { status: 'loading' } }).run(ReadPlan.make({ plan }))
       case 'PressedPlanPart': {
         const { quote, line } = message
-        const { edit } = reviewOf($.reads.owner, plan)
-        if (edit !== null && edit.text.trim() !== '') return $.model
+        if (isEditing(reviewOf($.reads.owner, plan))) return $.model
         return $.send(
           Owner,
           AppMessage.EditedMark({ plan, edit: { id: null, kind: 'change', quote, line, text: '' } }),
         )
+      }
+      case 'PressedMark': {
+        const review = reviewOf($.reads.owner, plan)
+        const mark = review.marks.find(({ id }) => id === message.id)
+        if (mark === undefined || isEditing(review)) return $.model
+        return $.send(Owner, AppMessage.EditedMark({ plan, edit: mark }))
       }
       case 'PressedShowChanges':
         return $.evolve({ hidesChanges: !message.shows })

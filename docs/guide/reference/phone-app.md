@@ -406,7 +406,7 @@ The agent then revises the plan and answers each mark. Open the review again to 
 - **What changed:** the words that the agent took out are struck, and the new ones are green. **Hide changes** shows the plan as it now reads.
 - **The answers:** each stands under its paragraph, settled with a ✓ or as "Needs you". **Go to it** takes you to the first one that needs you. To reply, mark the paragraph again and send.
 
-The changes compare the plan with the text that you first marked. Marks that you send while an answer is missing join the same review. Once every mark has an answer, your next **Send** starts a new review from the plan you are reading. The settled marks then go away, and those that need you stay until you mark their paragraph again.
+The changes compare the plan with the text that you first marked. Marks that you send while an answer is missing join the same review. Once every mark has an answer, your next **Send** starts a new review from the plan you are reading. The settled marks then go away, and those that need you stay until you reply to them.
 
 A review needs a recent attn on the computer too. The phone says when the computer's attn is too old.
 

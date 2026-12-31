@@ -2311,6 +2311,7 @@ export interface HomeGatewayPlanReviewSend {
     marks:      Mark[];
     plan:       Plan;
     request_id: string;
+    settles:    string[];
     text:       string;
     [property: string]: any;
 }
@@ -6604,6 +6605,7 @@ const typeMap: any = {
         { json: "marks", js: "marks", typ: a(r("Mark")) },
         { json: "plan", js: "plan", typ: r("Plan") },
         { json: "request_id", js: "request_id", typ: "" },
+        { json: "settles", js: "settles", typ: a("") },
         { json: "text", js: "text", typ: "" },
     ], "any"),
     "HomeGatewayPlanReviewSendResult": o([

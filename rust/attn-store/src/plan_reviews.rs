@@ -66,12 +66,13 @@ fn unanswered(mark: &PlanMark) -> SentPlanMark {
 }
 
 /// The review after more marks: the open one with them added, or a new one when every mark has its answer.
-/// The new one keeps each mark that still needs the user, unless they marked its paragraph again.
+/// The new one keeps each mark that still needs the user. The marks that the user settles go away.
 fn with_marks(
     before: Option<PlanReview>,
     text: String,
     sent_at: String,
     marks: &[PlanMark],
+    settles: &[String],
 ) -> PlanReview {
     let is_new = |mark: &&PlanMark| {
         let known = before.iter().flat_map(|review| &review.marks);
@@ -81,16 +82,15 @@ fn with_marks(
     match before {
         Some(review) if new.is_empty() => review,
         Some(mut review) if review.marks.iter().any(|sent| sent.answer.is_none()) => {
+            review.marks.retain(|sent| !settles.contains(&sent.mark.id));
             review.marks.extend(new);
             review.sent_at = sent_at;
             review
         }
         before => {
-            let is_marked_again =
-                |sent: &SentPlanMark| new.iter().any(|again| again.mark.quote == sent.mark.quote);
             let known = before.into_iter().flat_map(|review| review.marks);
             let mut kept: Vec<SentPlanMark> = known
-                .filter(|sent| sent.needs_user && !is_marked_again(sent))
+                .filter(|sent| sent.needs_user && !settles.contains(&sent.mark.id))
                 .collect();
             kept.extend(new);
             PlanReview {
@@ -117,6 +117,7 @@ impl Store {
         plan: &str,
         text: String,
         marks: Vec<PlanMark>,
+        settles: Vec<String>,
         now: SystemTime,
     ) -> Result<()> {
         let (profile, plan) = (profile.to_owned(), plan.to_owned());
@@ -124,7 +125,7 @@ impl Store {
             .locked(move |files| {
                 let tx = files.begin().doing(|| "failed to begin a plan's review")?;
                 let before = review_in(&tx, &profile, &plan)?;
-                let review = with_marks(before, text, golang::rfc3339(now), &marks);
+                let review = with_marks(before, text, golang::rfc3339(now), &marks, &settles);
                 tx.exec(
                     "INSERT INTO plan_reviews (profile_id, plan, text, marks_json, sent_at) VALUES (?, ?, ?, ?, ?)
                      ON CONFLICT(profile_id, plan) DO UPDATE SET
