@@ -1,6 +1,7 @@
 use std::fmt;
 
-use attn_foundation::command::HandlerError;
+use attn_foundation::command::{CommandError, RefusalCode};
+use attn_foundation::protocol::RefusedError;
 use attn_foundation::who::Actor;
 
 use crate::asks::ASK_GONE;
@@ -19,7 +20,7 @@ pub enum AnswerError {
     Gone,
     /// The answer does not fit the ask's questions.
     Invalid(String),
-    Failed(HandlerError),
+    Failed(CommandError),
 }
 
 impl fmt::Display for AnswerError {
@@ -32,8 +33,24 @@ impl fmt::Display for AnswerError {
     }
 }
 
-impl<E: Into<HandlerError>> std::convert::From<E> for AnswerError {
-    fn from(err: E) -> AnswerError {
+impl From<CommandError> for AnswerError {
+    fn from(err: CommandError) -> AnswerError {
+        AnswerError::Failed(err)
+    }
+}
+
+impl From<RefusedError> for AnswerError {
+    fn from(err: RefusedError) -> AnswerError {
         AnswerError::Failed(err.into())
+    }
+}
+
+impl From<AnswerError> for CommandError {
+    fn from(err: AnswerError) -> CommandError {
+        match err {
+            AnswerError::Gone => CommandError::refuse(RefusalCode::AskNotOpen, ASK_GONE),
+            AnswerError::Invalid(why) => CommandError::usage(why),
+            AnswerError::Failed(err) => err,
+        }
     }
 }

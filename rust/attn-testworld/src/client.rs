@@ -213,6 +213,16 @@ impl Client {
         refused.expect_err(command)
     }
 
+    /// The raw daemon reply to a catalog command, including `error`, `refusal`, and `command_refusal`.
+    pub fn run_command_reply(&self, session: Option<&str>, command: &str, args: Value) -> Response {
+        self.answer(&RunCommandMessage {
+            session_id: session.map(Into::into),
+            command: command.into(),
+            args: Some(serde_json::from_value(args).unwrap()),
+            ..RunCommandMessage::new()
+        })
+    }
+
     /// The daemon's answer to a command of the CLI that it may refuse.
     pub fn try_run<T: DeserializeOwned>(
         &self,

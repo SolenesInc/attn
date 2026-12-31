@@ -12,14 +12,6 @@ artifact list
 artifact publish
 artifact show
 artifact withdraw
-ask
-ask amend
-ask answer
-ask close
-ask list
-ask show
-ask_answer
-ask_pass
 automation apply
 automation cleanup
 automation delete
@@ -96,17 +88,10 @@ delegate roles rollback
 delegate roles set
 delegate roles show
 delegate status
-doc comment
-doc edit
-doc patch
-doc read
-doc reply
-doc threads
 guide
 handoff
 home fix
 home paths
-journal append
 list
 machine ls
 machine ps
@@ -140,12 +125,6 @@ onboarding
 onboarding again
 onboarding done
 open
-pr forget
-pr ls
-pr record
-pr status
-pr unwatch
-pr watch
 presence
 react
 review answer
@@ -227,7 +206,6 @@ surface open
 surface press
 surface read
 surface shot
-tell
 terminal close
 terminal ls
 terminal move

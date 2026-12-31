@@ -1,6 +1,8 @@
-use attn_foundation::command::{HandlerError, Refusal};
+use std::io;
+
+use attn_foundation::command::{CommandError, HandlerError, Refusal};
 use attn_foundation::protocol::RefusedError;
-use attn_protocol::go_values::REFUSAL_NOT_FOUND;
+use attn_protocol::go_values::{REFUSAL_NOT_FOUND, REFUSAL_UNCLASSIFIED};
 use attn_rt::docstore::DocError;
 use attn_store::StoreError;
 
@@ -97,6 +99,50 @@ impl From<DocError> for Error {
 impl From<StoreError> for Error {
     fn from(err: StoreError) -> Error {
         Error::Other(err.to_string())
+    }
+}
+
+impl From<Error> for CommandError {
+    fn from(err: Error) -> CommandError {
+        match err {
+            Error::Refused(err)
+            | Error::RevisionMoved(err)
+            | Error::Elsewhere { refused: err, .. } => err.into(),
+            Error::Command { refusal, .. } => refusal.into(),
+            Error::Documents(err) => CommandError::internal("", err),
+            Error::BodyMoved(err) | Error::Other(err) => {
+                CommandError::internal("", io::Error::other(err))
+            }
+        }
+    }
+}
+
+impl From<CommandError> for Error {
+    fn from(err: CommandError) -> Error {
+        match err {
+            CommandError::Refusal(refusal) => Error::Command {
+                text: refusal.to_string(),
+                refusal,
+            },
+            CommandError::Retryable { .. } => {
+                let refusal = err.to_refusal();
+                Error::Command {
+                    text: refusal.to_string(),
+                    refusal,
+                }
+            }
+            CommandError::Internal { .. } => {
+                let refusal = err.to_refusal();
+                if refusal.code == REFUSAL_UNCLASSIFIED {
+                    Error::Other(refusal.message)
+                } else {
+                    Error::Command {
+                        text: refusal.to_string(),
+                        refusal,
+                    }
+                }
+            }
+        }
     }
 }
 

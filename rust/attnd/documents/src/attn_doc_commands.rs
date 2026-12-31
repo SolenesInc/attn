@@ -5,11 +5,7 @@ use attn_documents::attndoc::json::Value;
 use attn_documents::attndoc::{
     BlockOp, Doc, EditError, Guard, OpError, ParseOutcome, PatchOp, ProjectOpts,
 };
-use attn_foundation::command::{
-    CODE_INVALID_PATCH, CODE_NOT_FOUND, CODE_PASSAGE_NOT_FOUND, CODE_PASSAGE_NOT_UNIQUE,
-    CODE_RICH_BLOCK_DELETE_REFUSED, CODE_SECTION_NOT_FOUND, CODE_STALE_STAMP, Caller, DocEditArgs,
-    DocPatchArgs, DocReadArgs, HandlerError,
-};
+use attn_foundation::command::{Caller, DocEditArgs, DocPatchArgs, DocReadArgs, RefusalCode};
 use attn_protocol::{DocEditResult, DocPatchResult, DocReadResult};
 use attn_rt::{CancelCtx, golang};
 
@@ -40,28 +36,32 @@ struct Change<'a> {
 fn edit_error(display: &str, err: EditError) -> DocError {
     match err {
         EditError::PassageNotFound => DocError::refused(
-            CODE_PASSAGE_NOT_FOUND,
+            RefusalCode::PassageNotFound,
             format!("passage not found in {display}"),
         ),
         EditError::PassageNotUnique => DocError::refused(
-            CODE_PASSAGE_NOT_UNIQUE,
+            RefusalCode::PassageNotUnique,
             format!("passage appears more than once in {display}"),
         ),
         EditError::RichBlockDeleteRefused(_) => {
-            DocError::refused(CODE_RICH_BLOCK_DELETE_REFUSED, err.to_string())
+            DocError::refused(RefusalCode::RichBlockDeleteRefused, err.to_string())
         }
         EditError::Op(err) => invalid_patch(err),
-        EditError::SectionNotFound(_) => DocError::Failed(err.to_string()),
+        EditError::SectionNotFound(_) => DocError::from(err.to_string()),
     }
 }
 
 fn invalid_patch(err: OpError) -> DocError {
-    DocError::refused(CODE_INVALID_PATCH, err.to_string())
+    DocError::refused(RefusalCode::InvalidPatch, err.to_string())
 }
 
 fn decode_patches(raw: &str) -> Result<Vec<PatchOp>, DocError> {
-    let invalid =
-        |err: String| DocError::refused(CODE_INVALID_PATCH, format!("invalid --ops JSON: {err}"));
+    let invalid = |err: String| {
+        DocError::refused(
+            RefusalCode::InvalidPatch,
+            format!("invalid --ops JSON: {err}"),
+        )
+    };
     let parsed = Value::parse(raw).map_err(|err| {
         invalid(match err.as_str() {
             "unexpected end of JSON input" => "unexpected EOF".to_owned(),
@@ -130,7 +130,7 @@ impl Daemon {
     ) -> Result<(DocBacking, String), DocError> {
         let session_id = caller.session.trim();
         let resolved = self.resolve_garden_profile(session_id, &caller.profile, "");
-        let profile_id = resolved.await.map_err(HandlerError::from)?.id;
+        let profile_id = resolved.await?.id;
         let mut host = String::new();
         if !session_id.is_empty() {
             let session = self
@@ -176,9 +176,9 @@ impl Daemon {
         };
         let shown = attndoc::project_markdown(&doc, &opts).map_err(|err| match err {
             EditError::SectionNotFound(_) => {
-                DocError::refused(CODE_SECTION_NOT_FOUND, err.to_string())
+                DocError::refused(RefusalCode::SectionNotFound, err.to_string())
             }
-            err => DocError::Failed(err.to_string()),
+            err => DocError::from(err.to_string()),
         })?;
         let stamp = attndoc::stamp(&doc)?;
         let store = self.store.for_profile(&profile_id);
@@ -207,18 +207,18 @@ impl Daemon {
         let loaded = self.reload_block_doc(ctx, &doc, &mut state).await;
         loaded.map_err(|err| match err {
             BlockError::Missing(_) => does_not_exist(backing),
-            BlockError::Failed(err) => DocError::Failed(err),
+            BlockError::Failed(err) => DocError::from(err),
         })?;
         if state.is_malformed() {
             return Err(DocError::refused(
-                CODE_INVALID_PATCH,
+                RefusalCode::InvalidPatch,
                 format!("cannot edit malformed .attndoc {display}"),
             ));
         }
         let expected = change.stamp.trim();
         if !expected.is_empty() && expected != state.stamp {
             return Err(DocError::refused(
-                CODE_STALE_STAMP,
+                RefusalCode::StaleStamp,
                 format!(
                     "{display} changed (stamp {}, expected {expected})",
                     state.stamp
@@ -248,7 +248,7 @@ impl Daemon {
         let committed = self.commit_agent_ops(ctx, &doc, &mut state, ops).await?;
         mutated.hash = committed.ok_or_else(|| {
             DocError::refused(
-                CODE_STALE_STAMP,
+                RefusalCode::StaleStamp,
                 format!("{display} changed on disk; re-read and retry"),
             )
         })?;
@@ -350,7 +350,7 @@ impl Daemon {
 
 fn does_not_exist(backing: &DocBacking) -> DocError {
     DocError::refused(
-        CODE_NOT_FOUND,
+        RefusalCode::NotFound,
         format!("{} does not exist", backing.display()),
     )
 }

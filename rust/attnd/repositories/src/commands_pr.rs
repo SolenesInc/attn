@@ -1,9 +1,8 @@
 use std::sync::Arc;
 
-use attn_foundation::command;
 use attn_foundation::command::{
-    Caller, HandlerError, PrForgetArgs, PrLsArgs, PrRecordArgs, PrStatusArgs, PrUnwatchArgs,
-    PrWatchArgs, Then,
+    Caller, CommandError, PrForgetArgs, PrLsArgs, PrRecordArgs, PrStatusArgs, PrUnwatchArgs,
+    PrWatchArgs, RefusalCode, Then,
 };
 use attn_git::prreadiness::{Mode, parse_mode};
 use attn_protocol::*;
@@ -17,18 +16,18 @@ use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 
 pub fn register(f: &mut Features) {
-    f.catalog_legacy("pr record", Daemon::run_pr_record);
-    f.catalog_legacy("pr forget", Daemon::run_pr_forget);
-    f.catalog_legacy("pr watch", Daemon::run_pr_watch);
-    f.catalog_legacy("pr unwatch", Daemon::run_pr_unwatch);
-    f.catalog_legacy("pr ls", Daemon::run_pr_ls);
-    f.catalog_legacy("pr status", Daemon::run_pr_status);
+    f.catalog("pr record", Daemon::run_pr_record);
+    f.catalog("pr forget", Daemon::run_pr_forget);
+    f.catalog("pr watch", Daemon::run_pr_watch);
+    f.catalog("pr unwatch", Daemon::run_pr_unwatch);
+    f.catalog("pr ls", Daemon::run_pr_ls);
+    f.catalog("pr status", Daemon::run_pr_status);
 }
 
-fn session_of(caller: &Caller) -> Result<SessionID, HandlerError> {
+fn session_of(caller: &Caller) -> Result<SessionID, CommandError> {
     if caller.session.is_empty() {
         let refusal = "no session — pass {session} <id>, or run inside an attn session";
-        return Err(command::usage(refusal).into());
+        return Err(CommandError::usage(refusal));
     }
     Ok(caller.session.clone())
 }
@@ -37,7 +36,7 @@ fn some_text(text: &str) -> Option<String> {
     (!text.is_empty()).then(|| text.to_string())
 }
 
-fn result_of(rec: &SessionPullRequestRecord, seed: &str) -> Result<Then, HandlerError> {
+fn result_of(rec: &SessionPullRequestRecord, seed: &str) -> Result<Then, CommandError> {
     Then::answer(&PullRequestResult {
         session_id: rec.session_id.clone(),
         url: rec.url.clone(),
@@ -51,7 +50,7 @@ impl Daemon {
         &self,
         caller: &Caller,
         url: &str,
-    ) -> Result<SessionPullRequestRecord, HandlerError> {
+    ) -> Result<SessionPullRequestRecord, CommandError> {
         let session = session_of(caller)?;
         self.session_pull_request_identity(&session, &session, url)
             .await
@@ -62,7 +61,7 @@ impl Daemon {
         _: CancelCtx,
         caller: Caller,
         args: PrRecordArgs,
-    ) -> Result<Then, HandlerError> {
+    ) -> Result<Then, CommandError> {
         let rec = self.pr_record_of(&caller, &args.url).await?;
         self.record_session_pull_request(&rec).await?;
         result_of(&rec, "")
@@ -73,7 +72,7 @@ impl Daemon {
         _: CancelCtx,
         caller: Caller,
         args: PrForgetArgs,
-    ) -> Result<Then, HandlerError> {
+    ) -> Result<Then, CommandError> {
         let rec = self.pr_record_of(&caller, &args.url).await?;
         self.forget_session_pull_request(&rec).await?;
         result_of(&rec, "")
@@ -84,16 +83,19 @@ impl Daemon {
         _: CancelCtx,
         caller: Caller,
         args: PrWatchArgs,
-    ) -> Result<Then, HandlerError> {
+    ) -> Result<Then, CommandError> {
         let mode = parse_mode(&args.mode).map_err(|_| {
             let asked = quote(&args.mode);
             let message = format!("mode {asked} is invalid; use green, codex, or formal-review");
-            command::refuse("bad_mode", message)
+            CommandError::refuse(RefusalCode::BadMode, message)
         })?;
         let reviewer = args.reviewer.trim();
         if !reviewer.is_empty() && mode != Mode::FormalReview {
             let message = "{reviewer} is only valid with {mode} formal-review";
-            return Err(command::refuse("reviewer_without_formal_review", message).into());
+            return Err(CommandError::refuse(
+                RefusalCode::ReviewerWithoutFormalReview,
+                message,
+            ));
         }
         let rec = self.pr_record_of(&caller, &args.url).await?;
         let seed = args.seed.trim();
@@ -113,7 +115,7 @@ impl Daemon {
         _: CancelCtx,
         caller: Caller,
         args: PrUnwatchArgs,
-    ) -> Result<Then, HandlerError> {
+    ) -> Result<Then, CommandError> {
         let rec = self.pr_record_of(&caller, &args.url).await?;
         let seed = args.seed.trim();
         if seed.is_empty() {
@@ -129,7 +131,7 @@ impl Daemon {
         _: CancelCtx,
         caller: Caller,
         args: PrLsArgs,
-    ) -> Result<Then, HandlerError> {
+    ) -> Result<Then, CommandError> {
         self.pr_list(&caller, &args.seed, |_| true).await
     }
 
@@ -138,7 +140,7 @@ impl Daemon {
         _: CancelCtx,
         caller: Caller,
         args: PrStatusArgs,
-    ) -> Result<Then, HandlerError> {
+    ) -> Result<Then, CommandError> {
         let asked = |pr: &SessionPullRequest| {
             pr.watching == Some(true) && (args.url.is_empty() || pr.url == args.url)
         };
@@ -150,7 +152,7 @@ impl Daemon {
         caller: &Caller,
         seed: &str,
         keep: impl Fn(&SessionPullRequest) -> bool,
-    ) -> Result<Then, HandlerError> {
+    ) -> Result<Then, CommandError> {
         let session = session_of(caller)?;
         let seed = seed.trim();
         let mut listed = self.list_pull_requests(&session, &session, seed).await?;

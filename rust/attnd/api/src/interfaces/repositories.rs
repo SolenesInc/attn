@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use attn_foundation::command::HandlerError;
+use attn_foundation::command::{CommandError, HandlerError};
 use attn_foundation::who::{Actor, Address};
 use attn_garden::garden::Execution;
 use attn_git::Result as GitResult;
@@ -163,7 +163,7 @@ pub trait RepositoriesInterface {
         seed: &str,
         mode: &Mode,
         reviewer: &str,
-    ) -> Result<(), HandlerError>;
+    ) -> Result<(), CommandError>;
     async fn stop_seed_pull_request_watches(&self, seed: &str) -> Result<(), HandlerError>;
     async fn stop_pull_request_watch(
         &self,
@@ -174,13 +174,13 @@ pub trait RepositoriesInterface {
     async fn record_session_pull_request(
         self: &Arc<Self>,
         rec: &SessionPullRequestRecord,
-    ) -> Result<(), HandlerError>;
+    ) -> Result<(), CommandError>;
     async fn session_pull_request_identity(
         &self,
         caller: &SessionID,
         session: &SessionID,
         url: &str,
-    ) -> Result<SessionPullRequestRecord, HandlerError>;
+    ) -> Result<SessionPullRequestRecord, CommandError>;
     async fn show_pull_requests(&self, sessions: &mut [Session]);
     async fn session_pull_requests_to(
         &self,

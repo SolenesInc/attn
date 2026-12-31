@@ -151,7 +151,10 @@ impl Daemon {
             .await
         {
             Err(err) if err.is(Kind::AskGone) => return,
-            Ok(stored) => self.read_ask(stored).await,
+            Ok(stored) => self
+                .read_ask(stored)
+                .await
+                .map_err(attn_foundation::command::HandlerError::from),
             Err(err) => Err(err.into()),
         };
         match shown {

@@ -32,11 +32,11 @@ pub(crate) fn mcp_endpoint(run: &attn_testworld::Run) -> (String, String) {
     (addr, auth)
 }
 
-pub(crate) fn mcp_script_response(
+pub(crate) fn mcp_tool_response(
     addr: &str,
     authorization: &str,
     tool: &str,
-    script: &str,
+    arguments: Value,
 ) -> Value {
     let body = json!({
         "jsonrpc": "2.0",
@@ -44,7 +44,7 @@ pub(crate) fn mcp_script_response(
         "method": "tools/call",
         "params": {
             "name": tool,
-            "arguments": {"script": script}
+            "arguments": arguments
         }
     })
     .to_string();
@@ -63,6 +63,15 @@ pub(crate) fn mcp_script_response(
         .find_map(|line| line.strip_prefix("data: "))
         .unwrap_or(payload_body.trim());
     serde_json::from_str(payload).unwrap()
+}
+
+pub(crate) fn mcp_script_response(
+    addr: &str,
+    authorization: &str,
+    tool: &str,
+    script: &str,
+) -> Value {
+    mcp_tool_response(addr, authorization, tool, json!({"script": script}))
 }
 
 pub(crate) fn mcp_script_call(addr: &str, authorization: &str, tool: &str, script: &str) -> String {

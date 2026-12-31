@@ -1,19 +1,20 @@
 //! What the user does with an ask: answers it, dismisses it, or follows up on it after it closed.
 
+use std::io;
 use std::sync::Arc;
 use std::time::Duration;
 
 use attn_asks::ask;
 use attn_asks::ask::{ArtifactNames, MAX_ANSWER_BYTES, Sent};
 use attn_documents::bot::Bot;
-use attn_foundation::command::HandlerError;
+use attn_foundation::command::{CommandError, HandlerError, RefusalCode};
 use attn_foundation::protocol::RefusedError;
 use attn_foundation::sessionref::short;
 use attn_foundation::who::Address;
 use attn_garden::garden::{NOTE_KIND_ANSWER, Note};
 use attn_garden::inbox::{ASK_ANSWER, Item};
 use attn_machine::jobs::{Failure, HandlerConfig, Job, encode};
-use attn_protocol::go_values::{NOTE_KIND_NOTE, REFUSAL_WRONG_STATE};
+use attn_protocol::go_values::NOTE_KIND_NOTE;
 use attn_protocol::{
     AskAnswerMessage, AskAnswerResultMessage, AskDismissMessage, AskDismissResultMessage,
     AskFollowUpMessage, AskFollowUpResultMessage, AskReply, Attachment, AttachmentOwner,
@@ -217,7 +218,8 @@ impl Daemon {
                 };
             }
             Err(err) if is_another_profiles(&err) => return Err(AnswerError::Gone),
-            stored => stored?,
+            Err(err) => return Err(CommandError::internal("read ask", err).into()),
+            Ok(stored) => stored,
         };
         let shown = self.read_ask(stored).await?;
         if !shown.shown_in(profile) {
@@ -285,7 +287,9 @@ impl Daemon {
         let saved = self.save_reply(profile, stored, reply, Some(item), note);
         saved.await.map_err(|err| match err {
             SaveError::Taken => AnswerError::Gone,
-            SaveError::Failed(err) => format!("save the answer: {err}").into(),
+            SaveError::Failed(err) => {
+                CommandError::internal("save the answer", io::Error::other(err)).into()
+            }
         })?;
         drop(held);
         self.kick_inbox(&to);
@@ -357,7 +361,13 @@ impl Daemon {
         let mut item_id = Uuid::new_v4().to_string();
         if !submission.is_empty() {
             item_id = answer_item_id(id, submission);
-            if self.store.inbox_item(&item_id).await?.is_some() {
+            if self
+                .store
+                .inbox_item(&item_id)
+                .await
+                .map_err(|err| CommandError::internal("check ask answer", err))?
+                .is_some()
+            {
                 return Ok(());
             }
         }
@@ -374,7 +384,9 @@ impl Daemon {
         let in_bot_chat = self.is_asked_in_bot_chat(stored, to).await;
         if in_bot_chat {
             answer.key = format!("{ANSWERED_KEY}{id}");
-            answer.text = ask::reply_to_bot(&shown.wire, sent(), &names)?;
+            answer.text = ask::reply_to_bot(&shown.wire, sent(), &names).map_err(|err| {
+                CommandError::internal("format bot answer", io::Error::other(err))
+            })?;
         }
         let reply = AskReply {
             answers: m.answers.clone(),
@@ -399,7 +411,11 @@ impl Daemon {
                     false => Err(AnswerError::Gone),
                 };
             }
-            Err(SaveError::Failed(err)) => return Err(format!("save the answer: {err}").into()),
+            Err(SaveError::Failed(err)) => {
+                return Err(
+                    CommandError::internal("save the answer", io::Error::other(err)).into(),
+                );
+            }
             Ok(()) => {}
         }
         if in_bot_chat {
@@ -516,22 +532,32 @@ impl Daemon {
         profile: &str,
         ask: &str,
         ids: &[&String],
-    ) -> Result<Vec<Attachment>, HandlerError> {
+    ) -> Result<Vec<Attachment>, CommandError> {
         let store = self.store.for_profile(profile);
         let mut files = Vec::new();
         for id in ids {
-            let held = store.attachment(id).await?;
+            let held = store
+                .attachment(id)
+                .await
+                .map_err(|err| CommandError::internal("read ask attachment", err))?;
             let ours = |of: &AttachmentOwner| {
                 of.kind == attn_protocol::AttachmentOwnerKind::Ask && of.id == ask
             };
             let Some(held) = held.filter(|held| ours(&held.owner)) else {
-                return Err(format!("attachment {id} was not uploaded for this ask").into());
+                return Err(CommandError::internal(
+                    "",
+                    io::Error::other(format!("attachment {id} was not uploaded for this ask")),
+                ));
             };
             if held.state != ATTACHMENT_READY {
                 let name = quote(&held.attachment.name);
-                return Err(
-                    format!("attachment {id} ({name}) is {}, expected ready", held.state).into(),
-                );
+                return Err(CommandError::internal(
+                    "",
+                    io::Error::other(format!(
+                        "attachment {id} ({name}) is {}, expected ready",
+                        held.state
+                    )),
+                ));
             }
             files.push(held.attachment);
         }
@@ -569,7 +595,8 @@ impl Daemon {
             Err(err) if err.is(Kind::AskGone) || is_another_profiles(&err) => {
                 return Err(AnswerError::Gone);
             }
-            stored => stored?,
+            Err(err) => return Err(CommandError::internal("read ask", err).into()),
+            Ok(stored) => stored,
         };
         let shown = self.read_ask(stored).await?;
         if !shown.shown_in(profile) {
@@ -578,7 +605,9 @@ impl Daemon {
         match &shown.stored.reply {
             Some(reply) if reply.dismissed == Some(true) => return Ok(()),
             Some(_) => return Err(AnswerError::Gone),
-            None if ask::awaits_answer(&shown.wire.parts) => return Err(HAS_QUESTIONS.into()),
+            None if ask::awaits_answer(&shown.wire.parts) => {
+                return Err(AnswerError::Invalid(HAS_QUESTIONS.into()));
+            }
             None => {}
         }
         self.commit_dismissal(profile, &shown).await?;
@@ -604,7 +633,9 @@ impl Daemon {
             .await;
         saved.map_err(|err| match err {
             SaveError::Taken => AnswerError::Gone,
-            SaveError::Failed(err) => format!("save the dismissal: {err}").into(),
+            SaveError::Failed(err) => {
+                CommandError::internal("save the dismissal", io::Error::other(err)).into()
+            }
         })
     }
 
@@ -751,12 +782,12 @@ impl Daemon {
         profile: &str,
         stored: &Ask,
         to_chief: bool,
-    ) -> Result<Address, HandlerError> {
+    ) -> Result<Address, CommandError> {
         if !to_chief {
             return Ok(self.reply_address(stored).await);
         }
         let id = &stored.id;
-        let refused = |text| Err(RefusedError::new(REFUSAL_WRONG_STATE, text).into());
+        let refused = |text| Err(RefusedError::new(RefusalCode::WrongState.as_str(), text).into());
         if self.why_stranded(stored, "").await.is_none() {
             let taker = self.ask_taker(stored).await;
             return refused(format!(
@@ -770,7 +801,9 @@ impl Daemon {
         };
         let to = chief.clone().address();
         if self.inbox_holder(&to).await.is_none() {
-            self.require_member_harness(&chief).await?;
+            self.require_member_harness(&chief)
+                .await
+                .map_err(|err| err.0)?;
         }
         Ok(to)
     }

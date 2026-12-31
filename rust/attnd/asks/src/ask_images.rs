@@ -6,10 +6,10 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use attn_asks::ask;
-use attn_foundation::command::HandlerError;
+use attn_foundation::command::{CommandError, HandlerError, RefusalCode};
 use attn_foundation::protocol::RefusedError;
 use attn_protocol::ProfileErrorCode;
-use attn_protocol::go_values::{ASK_MAX_IMAGE_BYTES, REFUSAL_INVALID_INPUT};
+use attn_protocol::go_values::ASK_MAX_IMAGE_BYTES;
 use attn_rt::files;
 use attn_rt::files::{Fs, close};
 use attn_rt::golang::decode_base64;
@@ -40,11 +40,11 @@ pub struct AskImage {
     data: Vec<u8>,
 }
 
-pub fn parse_ask_images(images: &[attn_protocol::AskImage]) -> Result<Vec<AskImage>, HandlerError> {
+pub fn parse_ask_images(images: &[attn_protocol::AskImage]) -> Result<Vec<AskImage>, CommandError> {
     let mut parsed = Vec::with_capacity(images.len());
     for image in images {
         let data = decode_base64(&image.data_base64)
-            .map_err(|err| format!("ask image {}: {err}", image.path))?;
+            .map_err(|err| CommandError::usage(format!("ask image {}: {err}", image.path)))?;
         parsed.push(AskImage {
             path: image.path.clone(),
             data,
@@ -52,18 +52,17 @@ pub fn parse_ask_images(images: &[attn_protocol::AskImage]) -> Result<Vec<AskIma
     }
     let total: usize = parsed.iter().map(|image| image.data.len()).sum();
     if total > ASK_MAX_IMAGE_BYTES as usize {
-        return Err(format!(
+        return Err(CommandError::usage(format!(
             "an ask's images hold at most max_ask_image_bytes={} together; these {} images hold {total} bytes",
             ASK_MAX_IMAGE_BYTES,
             parsed.len()
-        )
-        .into());
+        )));
     }
     Ok(parsed)
 }
 
-fn refused(text: String) -> HandlerError {
-    RefusedError::new(REFUSAL_INVALID_INPUT, text).into()
+fn refused(text: String) -> CommandError {
+    RefusedError::new(RefusalCode::InvalidInput.as_str(), text).into()
 }
 
 /// Go's errors.Join of what went wrong and what cleaning up after it met.
@@ -96,12 +95,17 @@ impl ImagesFolder {
         &self,
         fs: &Fs,
         adding: &[AskImage],
-    ) -> Result<(), HandlerError> {
+    ) -> Result<(), CommandError> {
         for image in adding {
             let file = self.file(&image.path);
             match fs.read(&file) {
                 Err(err) if err.kind() == ErrorKind::NotFound => {}
-                Err(err) => return Err(failed("open", &file)(err).into()),
+                Err(err) => {
+                    return Err(CommandError::internal(
+                        "check ask images",
+                        failed("open", &file)(err),
+                    ));
+                }
                 Ok(saved) if saved == image.data => {}
                 Ok(_) => {
                     return Err(refused(format!(
@@ -118,14 +122,16 @@ impl ImagesFolder {
         &self,
         fs: &Fs,
         adding: &[AskImage],
-    ) -> Result<(), HandlerError> {
+    ) -> Result<(), CommandError> {
         let replaced: HashSet<String> = (adding.iter())
             .map(|image| ImagesFolder::name_of(&image.path))
             .collect();
         let mut total: u64 = adding.iter().map(|image| image.data.len() as u64).sum();
         let kept = match fs.read_dir(&self.path) {
             Err(err) if err.kind() == ErrorKind::NotFound => Vec::new(),
-            kept => kept.map_err(failed("open", &self.path))?,
+            kept => kept.map_err(|err| {
+                CommandError::internal("check ask images", failed("open", &self.path)(err))
+            })?,
         };
         for entry in kept {
             let is_replaced = replaced.contains(&*entry.file_name().to_string_lossy());
@@ -254,7 +260,7 @@ impl Daemon {
         &self,
         ask: &str,
         images: Vec<AskImage>,
-    ) -> Result<Result<Vec<PathBuf>, HandlerError>, HandlerError> {
+    ) -> Result<Result<Vec<PathBuf>, HandlerError>, CommandError> {
         let folder = self.ask_images(ask);
         files::run(move |fs| {
             folder.refuse_images_that_replace_saved_ones(fs, &images)?;

@@ -88,7 +88,7 @@ impl Daemon {
         };
         for stored in due {
             let id = stored.id.clone();
-            let shown = self.read_ask(stored).await;
+            let shown = self.read_ask(stored).await.map_err(HandlerError::from);
             let notice = match shown.and_then(|shown| default_notice(&shown)) {
                 Ok(notice) => notice,
                 Err(err) => {

@@ -1,19 +1,18 @@
 //! Opens an ask, and adds to one that is open.
 
+use std::io;
 use std::sync::Arc;
 
 use attn_asks::ask;
 use attn_asks::ask::Place;
 use attn_documents::bot::Bot;
 use attn_foundation::command;
-use attn_foundation::command::{HandlerError, as_refusal};
+use attn_foundation::command::{CommandError, RefusalCode};
 use attn_foundation::protocol::RefusedError;
 use attn_foundation::setting::ASKS_ENABLED;
 use attn_foundation::who::Address;
 use attn_garden::inbox::Message;
-use attn_protocol::go_values::{
-    ASK_MAX_MARKDOWN_BYTES, REFUSAL_INVALID_INPUT, REFUSAL_WRONG_STATE,
-};
+use attn_protocol::go_values::ASK_MAX_MARKDOWN_BYTES;
 use attn_protocol::{
     AskAmendMessage, AskOpenMessage, AskThread, ProfileErrorCode, Response, Session,
 };
@@ -67,7 +66,7 @@ pub fn register(f: &mut Features) {
 }
 
 fn answer(
-    asked: Result<attn_protocol::Ask, HandlerError>,
+    asked: Result<attn_protocol::Ask, CommandError>,
     put: impl FnOnce(attn_protocol::Ask, &mut Response),
 ) -> Response {
     match asked {
@@ -79,20 +78,22 @@ fn answer(
             put(ask, &mut response);
             response
         }
-        Err(err) => command::refused(as_refusal(&*err)),
+        Err(err) => command::refused(err.to_refusal()),
     }
 }
 
-pub(super) fn refused<T>(reason: &'static str, text: impl Into<String>) -> Result<T, HandlerError> {
-    Err(RefusedError::new(reason, text).into())
+pub(super) fn refused<T>(reason: RefusalCode, text: impl Into<String>) -> Result<T, CommandError> {
+    Err(RefusedError::new(reason.as_str(), text).into())
 }
 
-pub(super) fn session_not_live(session: &str) -> HandlerError {
-    format!(
-        "session {} is not live in attn",
-        attn_rt::golang::quote(session)
+pub(super) fn session_not_live(session: &str) -> CommandError {
+    CommandError::internal(
+        "",
+        io::Error::other(format!(
+            "session {} is not live in attn",
+            attn_rt::golang::quote(session)
+        )),
     )
-    .into()
 }
 
 #[methods]
@@ -104,7 +105,7 @@ impl Daemon {
         }
     }
 
-    async fn asking_session(&self, id: &str) -> Result<Session, HandlerError> {
+    async fn asking_session(&self, id: &str) -> Result<Session, CommandError> {
         let profile = self.store.session_profile_id(id).await;
         let session = match profile {
             Ok(profile) if !id.is_empty() => self.store.for_profile(&profile).session(id).await,
@@ -113,7 +114,7 @@ impl Daemon {
         let session = session.ok_or_else(|| session_not_live(id))?;
         if !self.launched_with_asks(id).await {
             return refused(
-                REFUSAL_WRONG_STATE,
+                RefusalCode::WrongState,
                 "asks are off for this session because it launched without them; ask in the conversation instead, and run `{attn turn open}` if a notification started your run",
             );
         }
@@ -123,10 +124,10 @@ impl Daemon {
     pub(super) async fn ask_open(
         self: &Arc<Self>,
         m: AskOpenMessage,
-    ) -> Result<attn_protocol::Ask, HandlerError> {
+    ) -> Result<attn_protocol::Ask, CommandError> {
         let session = self.asking_session(m.session_id.trim()).await?;
         let opened_at = self.clock.wall();
-        let parts = ask::parse(&m.markdown, opened_at)?;
+        let parts = ask::parse(&m.markdown, opened_at).map_err(CommandError::usage)?;
         let images = parse_ask_images(m.images.as_deref().unwrap_or_default())?;
         let to = self
             .ask_address_of(&session, m.seed_id.as_deref().unwrap_or_default().trim())
@@ -136,7 +137,7 @@ impl Daemon {
             && member.retired
         {
             return refused(
-                REFUSAL_WRONG_STATE,
+                RefusalCode::WrongState,
                 "you are retired, so the user takes no new asks from you; file your letter with `{attn handoff}`",
             );
         }
@@ -186,9 +187,9 @@ impl Daemon {
             return Ok(opened.wire);
         }
         let id = opened.stored.id.clone();
-        self.write_ask_images(&id, images)
-            .await
-            .map_err(|err| format!("keep the ask's images: {err}"))?;
+        self.write_ask_images(&id, images).await.map_err(|err| {
+            CommandError::internal("keep the ask's images", io::Error::other(err))
+        })?;
         let fact = Event::new(ASK_OPENED, &id);
         let due_at = ask::default_due_at(&opened.wire.parts).filter(|_| works_for.is_none());
         if let Err(err) = self.store.add_ask(opened.stored, due_at, vec![fact]).await {
@@ -197,9 +198,14 @@ impl Daemon {
                 Kind::AskerGone => session_not_live(&session.id),
                 Kind::AskSeedClosed => {
                     let seed = to.as_tender_of().unwrap_or_default();
-                    format!("{seed} closed before the ask was saved; ask again").into()
+                    CommandError::internal(
+                        "",
+                        io::Error::other(format!(
+                            "{seed} closed before the ask was saved; ask again"
+                        )),
+                    )
                 }
-                _ => err.into(),
+                _ => CommandError::internal("save ask", err),
             });
         }
         self.announce_committed().await;
@@ -218,7 +224,7 @@ impl Daemon {
         worker: &str,
         subject: &str,
         markdown: &str,
-    ) -> Result<(), HandlerError> {
+    ) -> Result<(), CommandError> {
         let before_save = self.clock.now();
         let said = [subject, markdown]
             .into_iter()
@@ -233,7 +239,10 @@ impl Daemon {
         let above = self.chat_above_worker(worker).await;
         let chat = above.unwrap_or_else(|| bot.session_id.clone());
         let (to, item) = (self.inbox_address_of(&chat).await, message.id.clone());
-        self.store.put_peer_message(message, &to).await?;
+        self.store
+            .put_peer_message(message, &to)
+            .await
+            .map_err(|err| CommandError::internal("deliver tell to bot", err))?;
         self.deliver_saved_inbox(&to, &item, before_save).await;
         Ok(())
     }
@@ -242,13 +251,13 @@ impl Daemon {
         &self,
         session: &str,
         earlier: &str,
-    ) -> Result<Option<AskThread>, HandlerError> {
+    ) -> Result<Option<AskThread>, CommandError> {
         if earlier.is_empty() {
             return Ok(None);
         }
         let not_reached = || {
             refused(
-                REFUSAL_INVALID_INPUT,
+                RefusalCode::InvalidInput,
                 format!(
                     "{earlier} is not an ask of this session or of an agent it oversees, so a new ask cannot follow it; ask without naming an earlier ask"
                 ),
@@ -266,7 +275,8 @@ impl Daemon {
             Err(err) if err.is(Kind::Profile(ProfileErrorCode::CrossProfile)) => {
                 return not_reached();
             }
-            stored => stored?,
+            Err(err) => return Err(CommandError::internal("read earlier ask", err)),
+            Ok(stored) => stored,
         };
         let earlier = self.read_ask(stored).await?;
         let held = self.asks_held_by(session).await;
@@ -281,7 +291,10 @@ impl Daemon {
         if let Some(reply) = &earlier.wire.reply
             && reply.dismissed != Some(true)
         {
-            thread.answer = Some(ask::answered(&earlier.wire)?);
+            let answered = ask::answered(&earlier.wire).map_err(|err| {
+                CommandError::internal("format earlier answer", io::Error::other(err))
+            })?;
+            thread.answer = Some(answered);
             thread.answered_at = Some(reply.answered_at.clone());
             thread.answered_by = reply.answered_by.clone();
         }
@@ -293,7 +306,7 @@ impl Daemon {
         &self,
         session: &Session,
         named: &str,
-    ) -> Result<Address, HandlerError> {
+    ) -> Result<Address, CommandError> {
         let profile = &session.profile_id;
         if named.is_empty() {
             if let Some(stake) = self.dispatch_crown(&session.id).await {
@@ -319,10 +332,15 @@ impl Daemon {
         match &seed.tender {
             Some(tender) => {
                 let tender = self.party_name(tender).await;
-                Err(format!("{id} is being tended by {tender}, and an ask is about a seed you tend; ask without naming a seed").into())
+                Err(CommandError::internal(
+                    "",
+                    io::Error::other(format!(
+                        "{id} is being tended by {tender}, and an ask is about a seed you tend; ask without naming a seed"
+                    )),
+                ))
             }
             None => refused(
-                REFUSAL_WRONG_STATE,
+                RefusalCode::WrongState,
                 format!(
                     "nobody is tending {id}, and an ask is about a seed you tend; tend it first ({{attn seed tend {id}}}), or ask without naming a seed"
                 ),
@@ -333,7 +351,7 @@ impl Daemon {
     pub(super) async fn ask_amend(
         self: &Arc<Self>,
         m: AskAmendMessage,
-    ) -> Result<attn_protocol::Ask, HandlerError> {
+    ) -> Result<attn_protocol::Ask, CommandError> {
         let (shown, _) = self
             .reachable_open_ask(m.session_id.trim(), &m.ask_id)
             .await?;
@@ -341,14 +359,14 @@ impl Daemon {
         let id = &asked.id;
         if m.markdown.trim().is_empty() {
             return refused(
-                REFUSAL_INVALID_INPUT,
+                RefusalCode::InvalidInput,
                 "the amendment has no markdown; write what changed",
             );
         }
-        let parts = ask::parse(&m.markdown, self.clock.wall())?;
+        let parts = ask::parse(&m.markdown, self.clock.wall()).map_err(CommandError::usage)?;
         if ask::awaits_answer(&parts) {
             return refused(
-                REFUSAL_INVALID_INPUT,
+                RefusalCode::InvalidInput,
                 format!(
                     "an amendment adds markdown and cannot hold a question block, so {id} keeps the questions the user is answering; to ask something new, open another ask with `{{attn ask}}`"
                 ),
@@ -356,7 +374,7 @@ impl Daemon {
         }
         if ask::image_paths(&parts, &m.base_dir) != ask::image_paths(&parts, &asked.base_dir) {
             return refused(
-                REFUSAL_INVALID_INPUT,
+                RefusalCode::InvalidInput,
                 format!(
                     "the user's view resolves the ask's images against {}, where {id} was opened; name each image of the amendment by its absolute path",
                     asked.base_dir
@@ -368,7 +386,7 @@ impl Daemon {
         let held = asked.markdown.len() + amended;
         if held + m.markdown.len() > ASK_MAX_MARKDOWN_BYTES as usize {
             return refused(
-                REFUSAL_INVALID_INPUT,
+                RefusalCode::InvalidInput,
                 format!(
                     "an ask holds at most {} KiB of markdown, its amendments included; {id} holds {held} bytes, and this amendment adds {}. Close it and open another ask",
                     ASK_MAX_MARKDOWN_BYTES >> 10,
@@ -384,8 +402,9 @@ impl Daemon {
             .ask_references("", &m.markdown, place, &m.base_dir, id)
             .await?;
         let images = parse_ask_images(m.images.as_deref().unwrap_or_default())?;
-        let added = (self.add_ask_images(id, images).await?)
-            .map_err(|err| format!("keep the amendment's images: {err}"))?;
+        let added = (self.add_ask_images(id, images).await?).map_err(|err| {
+            CommandError::internal("keep the amendment's images", io::Error::other(err))
+        })?;
         pausepoint::at(ASK_AMENDMENT_IMAGES_WRITTEN).await;
         let store = self.store.for_profile(&shown.profile);
         let amendment = AskAmendment {
@@ -401,12 +420,17 @@ impl Daemon {
                         "asks: removing the images of an amendment that {id} no longer takes: {err}"
                     ));
                 }
-                return Err(ASK_GONE.into());
+                return Err(CommandError::internal("", io::Error::other(ASK_GONE)));
             }
-            amended => amended?,
+            Err(err) => return Err(CommandError::internal("amend ask", err)),
+            Ok(_) => {}
         }
         self.announce_committed().await;
-        let amended = self.read_ask(store.get_ask(id).await?).await?;
+        let stored = store
+            .get_ask(id)
+            .await
+            .map_err(|err| CommandError::internal("read amended ask", err))?;
+        let amended = self.read_ask(stored).await?;
         Ok(amended.wire)
     }
 }
