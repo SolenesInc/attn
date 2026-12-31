@@ -617,9 +617,10 @@ impl Chat {
         };
         state.follows = Some(journal.into());
         *self.first_step_over.lock() = watch::Sender::new(false);
+        let held = self.host().clock().hold();
         self.host()
             .life()
-            .go("chat", self.clone().watch(agent, running));
+            .go("chat", self.clone().watch(agent, running, held));
         Ok(true)
     }
 
@@ -627,13 +628,15 @@ impl Chat {
         self: Arc<Self>,
         agent: Arc<dyn LiveAgent>,
         running: Option<RunningAgent>,
+        held: attn_rt::clock::Hold,
     ) -> BoxFuture<()> {
         Box::pin(async move {
             let life = self.host().life().clone();
             let ctx = life.ctx();
+            let mut held = Some(held);
             self.report_usage().await;
             loop {
-                let handed = self.hand_on(ctx, &agent).await;
+                let handed = self.hand_on(ctx, &agent, &mut held).await;
                 self.first_step_over.lock().send_replace(true);
                 let Err(err) = handed else {
                     break;
@@ -645,10 +648,11 @@ impl Chat {
                 }
                 self.logf(&format!("agent {}: {err}", agent.id()));
                 *self.conn.lock().await = None;
-                if !self.pause(ctx, &err, asked).await {
+                if !self.pause(ctx, &err, asked, &mut held).await {
                     break;
                 }
             }
+            drop(held);
             drop(running);
             *self.conn.lock().await = None;
             if ctx.err().is_none() {
@@ -663,6 +667,7 @@ impl Chat {
         self: &Arc<Self>,
         ctx: &CancelCtx,
         agent: &Arc<dyn LiveAgent>,
+        clock_held: &mut Option<attn_rt::clock::Hold>,
     ) -> Result<(), Error> {
         let journal = agent.journal();
         let mut watch = agent.watch(ctx).await;
@@ -678,8 +683,10 @@ impl Chat {
                 if !agent.has_ended().await.unwrap_or(false) && agent.exists().await? {
                     let why = "its agent was given up";
                     let turned = self.has_turned(&head).await;
-                    self.after_given_up(ctx, agent, &head, turned, why).await;
+                    self.after_given_up(ctx, agent, &head, turned, why, clock_held)
+                        .await;
                 } else {
+                    clock_held.take();
                     self.end_given_up(ctx, agent).await;
                 }
                 return Ok(());
@@ -717,11 +724,13 @@ impl Chat {
                 if ended.as_ref().is_some_and(|end| end.not_started) {
                     self.set_start_refusal(why.clone());
                 }
-                self.after_given_up(ctx, agent, &head, ended.is_some(), &why)
+                self.after_given_up(ctx, agent, &head, ended.is_some(), &why, clock_held)
                     .await;
                 return Ok(());
             }
-            watch = self.wait(ctx, agent, watching, due, head.position).await;
+            watch = self
+                .wait(ctx, agent, watching, due, head.position, clock_held)
+                .await;
         }
     }
 
@@ -753,6 +762,7 @@ impl Chat {
         head: &Head,
         turned: bool,
         why: &str,
+        held: &mut Option<attn_rt::clock::Hold>,
     ) {
         let fenced = self.h.transport().fence(ctx, self, &agent.journal()).await;
         if let Err(err) = &fenced {
@@ -767,6 +777,7 @@ impl Chat {
             self.return_unread().await;
         }
         self.report_dropped_compactions_at(head.position, why).await;
+        held.take();
         self.end_given_up(ctx, agent).await;
     }
 
@@ -820,6 +831,7 @@ impl Chat {
         watch: Option<Box<dyn LiveWatch>>,
         due: Option<Due>,
         seen: i64,
+        held: &mut Option<attn_rt::clock::Hold>,
     ) -> Result<Option<Box<dyn LiveWatch>>, Error> {
         let Some(watch) = watch else {
             return Ok(None);
@@ -832,23 +844,27 @@ impl Chat {
                 std::future::pending::<()>().await;
             }
         };
+        let mut held_to_drop = held.take();
         let rests = async {
+            held_to_drop.take();
             pausepoint::at(points::CHAT_RESTS).await;
             std::future::pending::<()>().await;
         };
-        tokio::select! {
+        let next = tokio::select! {
             biased;
             err = ctx.done() => return Err(err.into()),
-            () = watch.woken() => {}
-            () = committed => {}
-            () = self.beside.changed.notified() => {}
-            Some(_) = due => {}
+            () = watch.woken() => clock.hold(),
+            () = committed => clock.hold(),
+            () = self.beside.changed.notified() => clock.hold(),
+            Some(_) = due => clock.hold(),
             () = watch.lost() => {
                 drop(watch);
+                *held = Some(clock.hold());
                 return agent.watch(ctx).await;
             }
-            () = rests => {}
-        }
+            () = rests => unreachable!(),
+        };
+        *held = Some(next);
         Ok(Some(watch))
     }
 
@@ -929,14 +945,22 @@ impl Chat {
 
     /// Reports the run as failed, and waits until something is asked of the chat. The agent stays the chat's own meanwhile,
     /// so that no other starts beside it. False when the chat closes.
-    async fn pause(&self, ctx: &CancelCtx, why: &Error, asked: Pin<&mut Notified<'_>>) -> bool {
+    async fn pause(
+        &self,
+        ctx: &CancelCtx,
+        why: &Error,
+        asked: Pin<&mut Notified<'_>>,
+        held: &mut Option<attn_rt::clock::Hold>,
+    ) -> bool {
         if self.state.lock().await.closing {
             return false;
         }
         self.beside.drop_question(&why.to_string());
         self.compaction(false).await;
         self.report_paused(why).await;
+        held.take();
         let _ = ctx.wait(asked).await;
+        *held = Some(self.host().clock().hold());
         true
     }
 
