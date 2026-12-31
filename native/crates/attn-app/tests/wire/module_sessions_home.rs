@@ -59,7 +59,7 @@ pub(super) fn waiting(id: &str, title: &str, next: &str, deadline_in: i64) -> Se
                 name: "the user".into(),
                 r#ref: attn_protocol::ActorRef::new("user"),
             },
-            wakes: "member".into(),
+            wakes: attn_protocol::SeedWaitWakes::Member,
             ..SeedWaitView::default()
         }),
         ..super::garden::seed(id, title)
@@ -71,7 +71,7 @@ pub(super) fn troubled(id: &str, title: &str) -> Seed {
     let mut seed = waiting(id, title, "Rotate the keys", 180);
     let wait = seed.wait.as_mut().expect("a waiting seed waits");
     wait.conditions = vec![SeedWaitCondition {
-        kind: "seed_closes".into(),
+        kind: attn_protocol::SeedWaitConditionKind::SeedCloses,
         target: "s-rollout".into(),
     }];
     wait.check = Some(WakeCheck {

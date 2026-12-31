@@ -137,7 +137,9 @@ pub(crate) fn letter_label(letter: &KeptConversationCrewLetter) -> String {
 pub(crate) fn retention(row: &KeptConversationRow) -> String {
     let kept = row.kept.as_ref();
     if let Some(at) = kept.and_then(|k| k.deleted_at.as_deref()) {
-        let who = if kept.and_then(|k| k.deleted_by.as_deref()) == Some("user") {
+        let who = if kept.and_then(|k| k.deleted_by.as_ref())
+            == Some(&attn_protocol::KeptConversationDeletedBy::User)
+        {
             "You deleted attn’s copy"
         } else {
             "attn deleted its copy"

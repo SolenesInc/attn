@@ -14,8 +14,8 @@ use attn_git::worktree_maintenance::CLEANUP_PREEMPTED;
 use attn_harness::harness::{Adapter, ConversationRef, KeptFile, Kind};
 use attn_machine::jobs::{CRON_KEY, EnqueueOptions, HandlerConfig, Runner};
 use attn_protocol::{
-    KeptConversation as WireKept, KeptConversationCrewLetter, KeptConversationSeed,
-    NotificationSeverity,
+    KeptConversation as WireKept, KeptConversationCrewLetter, KeptConversationDeletedBy,
+    KeptConversationSeed, NotificationSeverity,
 };
 use attn_rt::bus::Event;
 use attn_rt::golang::filepath;
@@ -202,7 +202,8 @@ pub fn wire_kept(kept: &KeptConversation, pins: &[ConversationPin]) -> WireKept 
     };
     if let Some(deleted_at) = kept.deleted_at {
         out.deleted_at = Some(stamp(deleted_at));
-        out.deleted_by = Some(kept.deleted_by.clone()).filter(|by| !by.is_empty());
+        out.deleted_by = (!kept.deleted_by.is_empty())
+            .then(|| KeptConversationDeletedBy::from_wire(&kept.deleted_by));
         return out;
     }
     let pin = pins

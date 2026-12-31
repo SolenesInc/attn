@@ -11,8 +11,9 @@ use attn_foundation::command::{
 use attn_harness::cause;
 use attn_harness::chatlog::{Batch, Change, NotRunning, Notice, NoticeEvent};
 use attn_protocol::{
-    Routine, RoutineListResult, RoutineNewMessage, RoutineRemoveMessage, RoutineReportResult,
-    RoutineRevertMessage, RoutineRun, RoutineRunMessage, RoutineSetMessage,
+    Routine, RoutineCatchUp, RoutineListResult, RoutineNewMessage, RoutineRemoveMessage,
+    RoutineReportOutcome, RoutineReportResult, RoutineRevertMessage, RoutineRun, RoutineRunMessage,
+    RoutineSetMessage,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::text::equal_fold;
@@ -34,8 +35,6 @@ use attnd_state::daemon::features::Features;
 const NO_BOT: &str = "no_bot";
 
 const NO_SUCH_BOT: &str = "bot_not_found";
-
-const HANDED_AT_END: &str = "handed_at_end";
 
 const OFF: &str = "off";
 
@@ -340,7 +339,7 @@ impl Daemon {
                 Some(_) => not_in_a_run(),
                 None => err,
             })?;
-        let outcome = HANDED_AT_END.into();
+        let outcome = RoutineReportOutcome::HandedAtEnd;
         Then::answer(&RoutineReportResult { outcome })
     }
 
@@ -382,8 +381,16 @@ impl Daemon {
             };
             let catch_up = m.catch_up.unwrap_or_default();
             let ctx = self.life.ctx();
-            self.new_routine(ctx, &scope, &bot, &m.name, m.prompt, schedule, &catch_up)
-                .await
+            self.new_routine(
+                ctx,
+                &scope,
+                &bot,
+                &m.name,
+                m.prompt,
+                schedule,
+                catch_up.as_str(),
+            )
+            .await
         };
         let made = made.await.map(drop);
         self.answer_bot_command(&from.client, &m.request_id, made);
@@ -399,7 +406,7 @@ impl Daemon {
                 cron: m.cron,
                 at: m.at,
                 time_zone: m.time_zone,
-                catch_up: m.catch_up,
+                catch_up: m.catch_up.map(|c| c.as_str().to_owned()),
                 prompt: m.prompt,
                 enabled: m.enabled,
                 revision: m.revision,
@@ -503,7 +510,7 @@ impl Daemon {
             time_zone: filled(&schedule.time_zone),
             when: trigger_words(&spec),
             bot: spec.bot,
-            catch_up: spec.trigger.catch_up,
+            catch_up: RoutineCatchUp::from_wire(spec.trigger.catch_up),
             prompt: spec.prompt,
             enabled: definition.enabled,
             revision: definition.revision,

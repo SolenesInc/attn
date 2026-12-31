@@ -16,8 +16,8 @@ use crate::requests::Refused;
 fn kept_words(kept: &KeptConversation) -> String {
     use crate::ledger::{amount, date};
     if let Some(deleted) = &kept.deleted_at {
-        let who = match kept.deleted_by.as_deref() {
-            Some("user") => "you deleted attn’s copy",
+        let who = match kept.deleted_by {
+            Some(attn_protocol::KeptConversationDeletedBy::User) => "you deleted attn’s copy",
             _ => "attn deleted its copy",
         };
         return format!("{who} on {}", date(deleted));

@@ -180,14 +180,14 @@ fn check_state_of(state: &str) -> &'static str {
 fn gateway_wait(view: SeedWaitView) -> HomeGatewaySeedWait {
     let conditions = view.conditions.into_iter();
     let conditions = conditions.map(|condition| HomeGatewayWaitCondition {
-        kind: condition.kind,
+        kind: condition.kind.as_str().to_owned(),
         target: condition.target,
     });
     HomeGatewaySeedWait {
         note: view.note,
         deadline: gateway_time(&view.deadline),
         conditions: conditions.collect(),
-        wakes: view.wakes,
+        wakes: view.wakes.as_str().to_owned(),
         resume_blocked: view.resume_blocked,
         tender_session: view.tender.map(|tender| tender.label),
         check: view.check.map(|check| HomeGatewayWakeCheck {
@@ -196,7 +196,7 @@ fn gateway_wait(view: SeedWaitView) -> HomeGatewaySeedWait {
         }),
         ended: view.ended.map(|end| HomeGatewayWaitEnd {
             at: gateway_time(&end.at),
-            cause: end.cause,
+            cause: end.cause.as_str().to_owned(),
             detail: end.detail,
             woke: end.woke.map(|woke| woke.name),
         }),

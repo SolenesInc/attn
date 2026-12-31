@@ -229,7 +229,7 @@ fn reasons(row: &KeptConversationRow) -> Vec<String> {
         return vec![row.pending_reason.clone().unwrap_or_default()];
     };
     if let Some(deleted) = &kept.deleted_at {
-        let who = if kept.deleted_by.as_deref() == Some("user") {
+        let who = if kept.deleted_by == Some(attn_protocol::KeptConversationDeletedBy::User) {
             "you deleted"
         } else {
             "attn deleted"

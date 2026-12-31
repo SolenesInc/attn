@@ -163,12 +163,12 @@ fn delegation(repo: &Path) -> DelegateMessage {
         cwd: repo.to_str().unwrap().into(),
         agent: Some(CLAUDE.into()),
         assignment: DelegateAssignment {
-            kind: "new".into(),
+            kind: attn_protocol::DelegateAssignmentKind::New,
             brief: Some(BRIEF.into()),
             ..DelegateAssignment::default()
         },
         checkout: Some(DelegateCheckout {
-            kind: "new_worktree".into(),
+            kind: attn_protocol::DelegateCheckoutKind::NewWorktree,
             branch: "discount".into(),
             from: Some("main".into()),
             ..DelegateCheckout::default()

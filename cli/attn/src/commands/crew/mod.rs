@@ -4,12 +4,12 @@ mod table_generated;
 use super::{Run, Stop, print_json, print_stdout};
 use crate::client::Reply;
 use crate::command::{self, Command, Family, Parsed};
-use attn_protocol::go_values::{AGENT_MSG_STATUS_QUEUED, CREW_KEY_REF_PREFIX};
+use attn_protocol::go_values::CREW_KEY_REF_PREFIX;
 use attn_protocol::session_id::short;
 use attn_protocol::{
-    CrewApplyResult, CrewCloseResult, CrewListResult, CrewMember, CrewMoveHomeResult,
-    CrewPrimeResult, CrewRenameResult, CrewRestoreResult, CrewRetireResult, CrewStartResult,
-    LaunchDesktopSetting,
+    AgentMsgStatus, CrewApplyResult, CrewCloseResult, CrewListResult, CrewMember,
+    CrewMoveHomeResult, CrewPrimeResult, CrewRenameResult, CrewRestoreResult, CrewRetireResult,
+    CrewStartResult, LaunchDesktopSetting,
 };
 use serde::de::DeserializeOwned;
 use std::fmt::Write as _;
@@ -203,7 +203,7 @@ fn close_outcome(result: &CrewCloseResult) -> String {
         return format!("{name} is between sessions — no close request was sent.");
     }
     let session = short(result.session_id.as_deref().unwrap_or(""));
-    if result.delivery_status.as_deref() == Some(AGENT_MSG_STATUS_QUEUED) {
+    if result.delivery_status == Some(AgentMsgStatus::Queued) {
         let detail = if detail.is_empty() {
             "the member is not taking input right now"
         } else {

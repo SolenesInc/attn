@@ -2,7 +2,9 @@
 
 use attn_asks::ask::awaits_answer;
 use attn_protocol::go_values::STATUS_GROWING;
-use attn_protocol::{Ask, CrewMember, Seed, SeedWaitView, Session, WaitTender};
+use attn_protocol::{
+    Ask, CrewMember, Seed, SeedWaitConditionKind, SeedWaitView, Session, WaitTender,
+};
 
 use crate::prelude::*;
 use attnd_base::phones::module_facts::{HarnessNames, capitalized};
@@ -28,7 +30,7 @@ pub fn wait_conditions(wait: &SeedWaitView) -> String {
     let pull_requests = wait.pull_requests.iter();
     let pull_requests = pull_requests.map(|pr| format!("PR {}", pull_request_number(&pr.pr_id)));
     let seeds = wait.conditions.iter();
-    let seeds = seeds.filter(|condition| condition.kind == "seed_closes");
+    let seeds = seeds.filter(|condition| condition.kind == SeedWaitConditionKind::SeedCloses);
     let seeds = seeds.map(|condition| format!("{} closes", condition.target));
     pull_requests.chain(seeds).collect::<Vec<_>>().join(" · ")
 }

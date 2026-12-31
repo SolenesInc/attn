@@ -12,7 +12,8 @@ use attn_garden::inbox::{
     SEED_UPDATE, State, quick_capture_text,
 };
 use attn_protocol::{
-    ActorView, AgentInboxBatchResult, AgentInboxItem, AgentPeerMessage, Session, SessionID,
+    ActorView, AgentInboxBatchResult, AgentInboxItem, AgentMessageState, AgentPeerMessage, Session,
+    SessionID,
 };
 use attn_rt::golang::quote;
 use attn_rt::{BoxFuture, CancelCtx};
@@ -351,7 +352,7 @@ impl Daemon {
             reply_to: some(&reply_to),
             target_session_id: target,
             content: message.body.clone(),
-            state: record.state().as_str().into(),
+            state: AgentMessageState::from_wire(record.state().as_str()),
             created_at: message.created_at.clone(),
             turn: (!message.turn.is_empty()).then(|| message.turn.clone()),
             delivered_as: (!record.delivered_as.is_empty()).then(|| record.delivered_as.clone()),

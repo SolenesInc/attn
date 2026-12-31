@@ -27,7 +27,7 @@ fn saved(path: &str, recovery: Option<WorktreeRecovery>) -> SavedWorktree {
         generation: String::new(),
         branch: "feat/gone".into(),
         main_repo: MAIN.into(),
-        phase: "saved".into(),
+        phase: attn_protocol::SavedWorktreePhase::Saved,
         saved_at: ago(30),
         recovery,
     }
@@ -439,7 +439,10 @@ fn a_saved_worktree_restores_or_shows_the_checkout_holding_its_branch_and_hides_
             saved(
                 GONE,
                 Some(WorktreeRecovery {
-                    actions: vec!["restore".into(), "discard".into()],
+                    actions: vec![
+                        attn_protocol::WorktreeRecoveryAction::Restore,
+                        attn_protocol::WorktreeRecoveryAction::Discard,
+                    ],
                     occupied_by: Some(PATH.into()),
                     problem: Some(format!("branch feat/gone is checked out at {PATH}")),
                     ..WorktreeRecovery::default()
@@ -492,7 +495,10 @@ fn a_saved_worktree_restores_or_shows_the_checkout_holding_its_branch_and_hides_
 fn two_saves_at_one_path_are_two_rows_and_each_restores_or_discards_its_own_generation() {
     let recovery = || {
         Some(WorktreeRecovery {
-            actions: vec!["restore".into(), "discard".into()],
+            actions: vec![
+                attn_protocol::WorktreeRecoveryAction::Restore,
+                attn_protocol::WorktreeRecoveryAction::Discard,
+            ],
             ..WorktreeRecovery::default()
         })
     };
@@ -545,7 +551,10 @@ fn discards_a_save_only_for_the_loss_it_showed() {
         vec![saved(
             GONE,
             Some(WorktreeRecovery {
-                actions: vec!["restore".into(), "discard".into()],
+                actions: vec![
+                    attn_protocol::WorktreeRecoveryAction::Restore,
+                    attn_protocol::WorktreeRecoveryAction::Discard,
+                ],
                 ..WorktreeRecovery::default()
             }),
         )],
@@ -650,7 +659,7 @@ fn previews_a_cleanup_in_the_background_with_its_progress_and_marks_what_it_woul
                 WorktreeRemovalDecision {
                     path: PATH.into(),
                     main_repo: MAIN.into(),
-                    action: "idle".into(),
+                    action: attn_protocol::WorktreeRemovalAction::Idle,
                     reasons: vec!["idle 20 days".into()],
                     reclaimable_bytes: Some(2048),
                     ..WorktreeRemovalDecision::default()
@@ -658,7 +667,7 @@ fn previews_a_cleanup_in_the_background_with_its_progress_and_marks_what_it_woul
                 WorktreeRemovalDecision {
                     path: TWO.into(),
                     main_repo: MAIN.into(),
-                    action: "keep".into(),
+                    action: attn_protocol::WorktreeRemovalAction::Keep,
                     reasons: vec!["a live session works in it".into()],
                     ..WorktreeRemovalDecision::default()
                 },
@@ -828,7 +837,10 @@ fn switching_profiles_clears_recovery_previews_and_filters_live_sessions_by_prof
     let work_saved = saved(
         GONE,
         Some(WorktreeRecovery {
-            actions: vec!["restore".into(), "discard".into()],
+            actions: vec![
+                attn_protocol::WorktreeRecoveryAction::Restore,
+                attn_protocol::WorktreeRecoveryAction::Discard,
+            ],
             problem: Some("work secret problem".into()),
             ..WorktreeRecovery::default()
         }),
@@ -862,7 +874,7 @@ fn switching_profiles_clears_recovery_previews_and_filters_live_sessions_by_prof
                 decisions: vec![WorktreeRemovalDecision {
                     path: PATH.into(),
                     main_repo: MAIN.into(),
-                    action: "idle".into(),
+                    action: attn_protocol::WorktreeRemovalAction::Idle,
                     reasons: vec!["idle".into()],
                     ..WorktreeRemovalDecision::default()
                 }],
@@ -1030,7 +1042,7 @@ fn background_delete_completing_in_another_profile_does_not_reread_or_cache_its_
         vec![saved(
             GONE,
             Some(WorktreeRecovery {
-                actions: vec!["restore".into()],
+                actions: vec![attn_protocol::WorktreeRecoveryAction::Restore],
                 failure: Some("personal secret failure".into()),
                 ..WorktreeRecovery::default()
             }),
@@ -1088,7 +1100,10 @@ fn busy_only_marks_the_clicked_verb_and_escape_or_row_switch_clears_only_confirm
         vec![saved(
             PATH,
             Some(WorktreeRecovery {
-                actions: vec!["restore".into(), "discard".into()],
+                actions: vec![
+                    attn_protocol::WorktreeRecoveryAction::Restore,
+                    attn_protocol::WorktreeRecoveryAction::Discard,
+                ],
                 ..WorktreeRecovery::default()
             }),
         )],
@@ -1204,7 +1219,10 @@ fn delete_rereads_restore_clears_loss_clean_observed_clears_confirm_and_mutation
     let saved_gone = saved(
         GONE,
         Some(WorktreeRecovery {
-            actions: vec!["restore".into(), "discard".into()],
+            actions: vec![
+                attn_protocol::WorktreeRecoveryAction::Restore,
+                attn_protocol::WorktreeRecoveryAction::Discard,
+            ],
             ..WorktreeRecovery::default()
         }),
     );
@@ -1220,7 +1238,7 @@ fn delete_rereads_restore_clears_loss_clean_observed_clears_confirm_and_mutation
                 decisions: vec![WorktreeRemovalDecision {
                     path: PATH.into(),
                     main_repo: MAIN.into(),
-                    action: "idle".into(),
+                    action: attn_protocol::WorktreeRemovalAction::Idle,
                     reasons: vec!["idle".into()],
                     ..WorktreeRemovalDecision::default()
                 }],

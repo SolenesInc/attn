@@ -137,13 +137,15 @@ impl Agent {
         match cmd.name {
             "msg" => {
                 let sent: AgentMsgResult = command::decode(run, self, cmd, result)?;
-                if sent.status == "refused" {
+                if sent.status == attn_protocol::AgentMsgStatus::Refused {
                     return Err(Stop(1));
                 }
             }
             "close" => {
                 let closed: AgentCloseResult = command::decode(run, self, cmd, result)?;
-                if closed.rule == "self" && closed.pending_compact != Some(true) {
+                if closed.rule == attn_protocol::AgentCloseRule::Itself
+                    && closed.pending_compact != Some(true)
+                {
                     run.closed_session = Some(closed.target_session_id.clone());
                 }
             }
@@ -316,14 +318,14 @@ fn msg_status_line(message: &AgentPeerMessage) -> String {
         (Some(turn), _) => {
             let _ = write!(line, "; its running turn took it as {}", with_article(turn));
         }
-        (None, Some(turn)) if message.state == "read" => {
+        (None, Some(turn)) if message.state == attn_protocol::AgentMessageState::Read => {
             let _ = write!(
                 line,
                 "; it arrived as its next prompt, not as {}",
                 with_article(turn)
             );
         }
-        (None, Some(turn)) if message.state == "notified" => {
+        (None, Some(turn)) if message.state == attn_protocol::AgentMessageState::Notified => {
             let _ = write!(
                 line,
                 "; its running turn holds it, not yet taken as {}",

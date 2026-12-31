@@ -1,12 +1,12 @@
 use std::time::SystemTime;
 
 use attn_garden::garden::{
-    COLLECTION_NOTES, COLLECTION_SEEDS, LinkedDocument, Moment, NAMESPACE, Note, Seed,
-    WAIT_END_SEED_CLOSED, WaitEnd, closed,
+    COLLECTION_NOTES, COLLECTION_SEEDS, LinkedDocument, Moment, NAMESPACE, Note, Seed, WaitEnd,
+    closed,
 };
 use attn_git::worktree_maintenance::ForegroundProtection;
 use attn_protocol::go_values::STATUS_GROWING;
-use attn_protocol::{SeedLinkedDocument, SeedNote};
+use attn_protocol::{SeedLinkedDocument, SeedNote, SeedWaitEndCause};
 use attn_rt::docstore::{Conflict, DocError};
 use attn_rt::{CancelCtx, golang, pausepoint};
 use attn_store::{SeedChangeEffects, SeedWait, WaitEnding};
@@ -57,7 +57,7 @@ impl SeedChange {
             }
             None => WaitEnd {
                 at: Moment(now),
-                cause: WAIT_END_SEED_CLOSED.into(),
+                cause: SeedWaitEndCause::SeedClosed,
                 detail: format!("{} {}", seed.id, seed.status),
                 woke: None,
             },

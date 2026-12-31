@@ -16,7 +16,7 @@ const SECOND: &str =
 
 fn version(what: &str, version: i64, title: &str, text: &str, restored: Option<i64>) -> BotVersion {
     BotVersion {
-        what: what.into(),
+        what: attn_protocol::BotText::from_wire(what),
         version,
         title: title.into(),
         text: text.into(),

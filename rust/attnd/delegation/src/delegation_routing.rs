@@ -11,8 +11,9 @@ use attn_harness::harness::Kind;
 use attn_machine::start_picks::StartReservation;
 use attn_protocol::go_values::{REFUSAL_INVALID_INPUT, REFUSAL_NOT_FOUND};
 use attn_protocol::{
-    DelegateMessage, DelegationRoute, RoutingResultMessage, Session, SessionDelegatesTo, SessionID,
-    SetMachineGroupsMessage, SetSessionRoutingMessage,
+    DelegateCheckoutKind, DelegateMessage, DelegationRoute, DelegationRouteSource,
+    RoutingResultMessage, Session, SessionDelegatesTo, SessionID, SetMachineGroupsMessage,
+    SetSessionRoutingMessage,
 };
 use attn_rt::bus::Event;
 use attn_rt::golang::quote;
@@ -22,7 +23,6 @@ use attn_rt::{BoxFuture, CancelCtx};
 use serde::Deserialize;
 
 use crate::delegate::delegation_harness;
-use crate::delegate_request::{EXISTING_BRANCH_WORKTREE, REUSE};
 use crate::delegation_operation::cwd_from;
 use crate::delegation_preferences::{resolve_role, uses_preferences};
 use crate::prelude::*;
@@ -34,12 +34,6 @@ use attnd_base::repositories::repository_places::pin_of;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
-
-const FROM_CALL: &str = "call";
-
-const FROM_CHAIN: &str = "chain";
-
-const FROM_SETTING: &str = "setting";
 
 const PINNED_THERE: &str = "the repository is pinned there";
 
@@ -88,7 +82,7 @@ fn no_live_session(session: &str) -> HandlerError {
 /// The routing that a delegation goes by, and who set it.
 pub struct RoutingChoice {
     text: String,
-    from: &'static str,
+    from: DelegationRouteSource,
     set_on: SessionID,
 }
 
@@ -96,9 +90,13 @@ impl RoutingChoice {
     pub fn said(&self) -> String {
         let text = &self.text;
         match self.from {
-            FROM_CALL => format!("--host {text}"),
-            FROM_CHAIN => format!("routing {text} set on {}", sessionref::short(&self.set_on)),
-            _ => format!("delegation.routing {text}"),
+            DelegationRouteSource::Call => format!("--host {text}"),
+            DelegationRouteSource::Chain => {
+                format!("routing {text} set on {}", sessionref::short(&self.set_on))
+            }
+            DelegationRouteSource::Setting | DelegationRouteSource::Unrecognized(_) => {
+                format!("delegation.routing {text}")
+            }
         }
     }
 }
@@ -359,7 +357,7 @@ impl Daemon {
         if !call.is_empty() {
             return Ok(RoutingChoice {
                 text: call.into(),
-                from: FROM_CALL,
+                from: DelegationRouteSource::Call,
                 set_on: SessionID::default(),
             });
         }
@@ -370,7 +368,7 @@ impl Daemon {
         Ok(match chain_routing(&caller, above, &routings) {
             Some(set) => RoutingChoice {
                 text: set.routing,
-                from: FROM_CHAIN,
+                from: DelegationRouteSource::Chain,
                 set_on: set.set_on,
             },
             None => self.home_routing(),
@@ -380,7 +378,7 @@ impl Daemon {
     fn home_routing(&self) -> RoutingChoice {
         RoutingChoice {
             text: self.setting(&DELEGATION_ROUTING),
-            from: FROM_SETTING,
+            from: DelegationRouteSource::Setting,
             set_on: SessionID::default(),
         }
     }
@@ -395,12 +393,12 @@ impl Daemon {
         let choice = self.delegation_routing(source, call).await?;
         let routing = self.read_choice(&choice).await?;
         let (mut place, reason) = self.place_routed(ctx, msg, &choice, &routing).await?;
-        if choice.from == FROM_CALL {
+        if choice.from == DelegationRouteSource::Call {
             place.cascade = routing.text().into();
         }
         place.route = Some(DelegationRoute {
             routing: routing.text().into(),
-            from: choice.from.into(),
+            from: choice.from,
             machine: self.repository_machine_name(&place.host).await,
             reason,
         });
@@ -416,7 +414,7 @@ impl Daemon {
         routing: &Routing,
     ) -> Result<(DelegationPlace, String), HandlerError> {
         let source = msg.source_session_id.as_deref().unwrap_or_default();
-        let explicit = choice.from == FROM_CALL;
+        let explicit = choice.from == DelegationRouteSource::Call;
         let at_once = match routing {
             Routing::Here if explicit => Some(Some(self.resolve_caller_host(source, None).await?)),
             Routing::Here => Some(None),
@@ -530,14 +528,14 @@ impl Daemon {
         let Some(checkout) = &msg.checkout else {
             return Ok(Err("it names a folder, not a repository".into()));
         };
-        match checkout.kind.as_str() {
-            REUSE => return Ok(Err("it reuses a checkout".into())),
-            EXISTING_BRANCH_WORKTREE => {
+        match checkout.kind {
+            DelegateCheckoutKind::Reuse => return Ok(Err("it reuses a checkout".into())),
+            DelegateCheckoutKind::ExistingBranchWorktree => {
                 let branch = &checkout.branch;
                 let why = format!("its branch {branch} is local to the caller's machine");
                 return Ok(Err(why));
             }
-            _ => {}
+            DelegateCheckoutKind::NewWorktree | DelegateCheckoutKind::Unrecognized(_) => {}
         }
         let origin = self.machine_for(&self.origin_host(ctx));
         let cwd = cwd_from(msg, origin.id() == caller);

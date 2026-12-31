@@ -11,7 +11,10 @@ use attn_garden::profiles::Desktop;
 use attn_harness::timeline::current_model;
 use attn_modules::modules::{RESERVED_NAME, format_path};
 use attn_protocol::go_values::EDGE_PART_OF;
-use attn_protocol::{Ask, AutomationProvenance, PR, Seed, SeedAnswer, Session, SessionID};
+use attn_protocol::{
+    Ask, AutomationProvenance, BuiltinDelegationRole, PR, PRRole, Seed, SeedAnswer, Session,
+    SessionID,
+};
 use attn_rt::golang::text::to_lower;
 use serde::Serialize;
 use serde_json::value::{RawValue, to_raw_value};
@@ -202,14 +205,14 @@ fn is_dispatched(session: &Session) -> bool {
     session.delegation_role.is_some() || session.dispatcher_session_id.is_some() || by_an_agent
 }
 
-fn builtin_role_icon(role: &str) -> &'static str {
+fn builtin_role_icon(role: &BuiltinDelegationRole) -> &'static str {
     match role {
-        "pathfinder" => "search",
-        "builder" => "code",
-        "reviewer" => "list",
-        "orchestrator" => "spark",
-        "prototyper" => "layers",
-        _ => "",
+        BuiltinDelegationRole::Pathfinder => "search",
+        BuiltinDelegationRole::Builder => "code",
+        BuiltinDelegationRole::Reviewer => "list",
+        BuiltinDelegationRole::Orchestrator => "spark",
+        BuiltinDelegationRole::Prototyper => "layers",
+        BuiltinDelegationRole::Unrecognized(_) => "",
     }
 }
 
@@ -222,7 +225,7 @@ fn chain(session: &Session, name: &str) -> Value {
     let Some(role) = &session.delegation_role else {
         return json!({"label": label, "mark": {"icon": "role-chain"}});
     };
-    let builtin = role.builtin.as_deref().map(builtin_role_icon);
+    let builtin = role.builtin.as_ref().map(builtin_role_icon);
     let icon = filled(&role.icon).or(builtin).unwrap_or_default();
     let mark = match ROLE_ICONS.contains(&icon) {
         true => json!({"icon": format!("role-{icon}")}),
@@ -280,7 +283,7 @@ fn as_fields(value: &impl Serialize) -> Map<String, Value> {
 }
 
 fn card_pull_request(index: usize, pr: &PR, names_host: bool) -> Value {
-    let yours = pr.role == "author";
+    let yours = pr.role == PRRole::Author;
     let (role, said, mark) = if yours {
         ("author", "Yours", "✏️")
     } else if to_lower(&pr.author).contains("bot") {
@@ -391,7 +394,7 @@ impl ModuleFacts {
                     note: &wait.note,
                     next: first_line(&wait.note),
                     deadline: &wait.deadline,
-                    wakes: &wait.wakes,
+                    wakes: wait.wakes.as_str(),
                     conditions: wait_conditions(wait),
                     check: wait.check.as_ref().map(|check| check.state.as_str()),
                     check_reason: wait.check.as_ref().and_then(|check| filled(&check.reason)),

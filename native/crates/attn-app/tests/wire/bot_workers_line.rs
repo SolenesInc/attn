@@ -611,7 +611,7 @@ fn the_line_shrinks_at_once_when_its_worker_is_closed_unfinished_and_is_full_aga
         wait: Some(SeedWaitView {
             note: "Write the last day".into(),
             deadline: "2026-12-29T10:00:00Z".into(),
-            wakes: "closed_session".into(),
+            wakes: attn_protocol::SeedWaitWakes::ClosedSession,
             ..SeedWaitView::default()
         }),
         ..unfinished.clone()

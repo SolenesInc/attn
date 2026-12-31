@@ -167,7 +167,7 @@ fn delegated_from(w: &World, app: &App, agent: &str) -> DelegationRoute {
     let asked = DelegateMessage {
         request_id: "tidy".into(),
         assignment: DelegateAssignment {
-            kind: "new".into(),
+            kind: attn_protocol::DelegateAssignmentKind::New,
             brief: Some("Tidy the notes".into()),
             ..DelegateAssignment::default()
         },
@@ -188,7 +188,10 @@ fn delegated_from(w: &World, app: &App, agent: &str) -> DelegationRoute {
 fn assert_work_stays_home(w: &World, app: &App, agent: &str, clone: &Path) {
     app.await_session(agent, |shown| shown.delegates_to.is_none());
     let route = delegated_from(w, app, agent);
-    assert_eq!((&*route.routing, &*route.from), ("here", "setting"));
+    assert_eq!(
+        (&*route.routing, &route.from),
+        ("here", &attn_protocol::DelegationRouteSource::Setting)
+    );
     w.spawn(app, "shell", clone, |start| {
         start.cwd = String::new();
         start.repository = Some(SHOP.into());

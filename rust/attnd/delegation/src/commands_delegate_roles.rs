@@ -9,8 +9,9 @@ use attn_foundation::command::{
 use attn_foundation::delegationprefs;
 use attn_foundation::delegationprefs::describe_selection;
 use attn_protocol::{
-    DelegateRolesChangeResult, DelegateRolesHistoryResult, DelegateRolesResult,
-    DelegateRolesShowResult, DelegationChoice, DelegationFallback, DelegationPreferences,
+    BuiltinDelegationRole, DelegateRolesChangeResult, DelegateRolesHistoryResult,
+    DelegateRolesResult, DelegateRolesShowResult, DelegationChoice, DelegationFallback,
+    DelegationPreferences, DelegationPreferencesOrigin,
     DelegationPreferencesRevision as WireRevision, DelegationRole, DelegationSelection,
     SessionKind,
 };
@@ -475,7 +476,7 @@ impl From<TableRole> for DelegationRole {
         let choices = role.choices.into_iter();
         DelegationRole {
             id: role.id,
-            builtin: role.builtin,
+            builtin: role.builtin.map(BuiltinDelegationRole::from_wire),
             name: role.name,
             icon: role.icon,
             description: role.description,
@@ -650,7 +651,7 @@ fn add_role(
     model.apply(&mut default.selection);
     let mut role = DelegationRole {
         id: id.into(),
-        builtin: Some(builtin).filter(|builtin| !builtin.is_empty()),
+        builtin: (!builtin.is_empty()).then(|| BuiltinDelegationRole::from_wire(builtin)),
         enabled: true,
         default_choice_id: default.id.clone(),
         choices: vec![default],
@@ -864,9 +865,9 @@ fn history_text(revisions: &[WireRevision]) -> String {
         let mut parts = vec![format!("revision {}{live}", revision.preferences.revision)];
         parts.extend(revision.created_at.clone());
         parts.extend(revision.restores.map(|of| format!("restores {of}")));
-        match revision.origin.as_deref() {
-            Some("settings") => parts.push("in Settings".into()),
-            Some("cli") => parts.push("from the CLI".into()),
+        match revision.origin.as_ref() {
+            Some(DelegationPreferencesOrigin::Settings) => parts.push("in Settings".into()),
+            Some(DelegationPreferencesOrigin::Cli) => parts.push("from the CLI".into()),
             _ => {}
         }
         let message = revision.message.as_ref();

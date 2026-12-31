@@ -40,11 +40,11 @@ impl Section {
         }
         match session.delegation_role.as_ref() {
             None => Section::Sessions,
-            Some(role) => match role.builtin.as_deref() {
-                Some("orchestrator") => Section::Orchestrators,
-                Some("builder") => Section::Builders,
-                Some("pathfinder") => Section::Pathfinders,
-                Some("prototyper") => Section::Prototypers,
+            Some(role) => match role.builtin.as_ref() {
+                Some(attn_protocol::BuiltinDelegationRole::Orchestrator) => Section::Orchestrators,
+                Some(attn_protocol::BuiltinDelegationRole::Builder) => Section::Builders,
+                Some(attn_protocol::BuiltinDelegationRole::Pathfinder) => Section::Pathfinders,
+                Some(attn_protocol::BuiltinDelegationRole::Prototyper) => Section::Prototypers,
                 _ => Section::OtherRoles,
             },
         }
@@ -241,7 +241,7 @@ mod tests {
     fn session(role: Option<(Option<&str>, &str)>) -> Session {
         Session {
             delegation_role: role.map(|(builtin, name)| SessionDelegationRole {
-                builtin: builtin.map(str::to_owned),
+                builtin: builtin.map(attn_protocol::BuiltinDelegationRole::from_wire),
                 name: name.into(),
                 icon: None,
             }),

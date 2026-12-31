@@ -156,7 +156,12 @@ fn list(verb: &str, result: &PullRequestListResult) -> String {
             entry.repository,
             entry.number,
             entry.state,
-            or_dash(entry.watch_mode.as_deref()),
+            or_dash(
+                entry
+                    .watch_mode
+                    .as_ref()
+                    .map(attn_protocol::PullRequestWatchMode::as_str),
+            ),
             or_dash(entry.readiness_state.as_deref()),
             or_dash(entry.watch_health.as_deref()),
             entry.url

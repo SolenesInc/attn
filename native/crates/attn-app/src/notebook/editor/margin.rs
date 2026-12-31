@@ -950,7 +950,7 @@ fn send_local_refine(state: &mut State, key: &str, req: LocalRefine, tx: &mut Tx
     state.ask(
         move |request_id| DocumentRefineMessage {
             request_id,
-            action: how.wire().to_owned(),
+            action: attn_protocol::LiveDocRefineAction::from_wire(how.wire()),
             ask: ask_opt,
             before,
             passage,

@@ -140,7 +140,7 @@ fn nothing(_: &mut World) {}
 
 fn role(builtin: &str, name: &str) -> Option<SessionDelegationRole> {
     Some(SessionDelegationRole {
-        builtin: Some(builtin.into()),
+        builtin: Some(attn_protocol::BuiltinDelegationRole::from_wire(builtin)),
         name: name.into(),
         ..SessionDelegationRole::default()
     })

@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
 
 use attn_protocol::{
-    ActorRef, ActorView, ApprovalRuleScope, ApprovalRulesKeepMessage, AttachPolicy,
-    AttachSessionMessage, GitFailure, GitOperation, HarnessAdapter, HarnessInstallation, PartyRef,
-    PartyView, ProfileActionResultMessage, ProfileErrorCode, SessionReopen, SessionReopenAction,
-    SessionReopenMessage,
+    ActorRef, ActorView, AgentCloseRule, ApprovalRuleScope, ApprovalRulesKeepMessage, AttachPolicy,
+    AttachSessionMessage, GitFailure, GitOperation, GitOperationKind, GitOperationStatus,
+    HarnessAdapter, HarnessInstallation, PartyRef, PartyView, ProfileActionResultMessage,
+    ProfileErrorCode, SessionReopen, SessionReopenAction, SessionReopenMessage,
 };
 
 #[test]
@@ -169,6 +169,8 @@ fn pilot_structs_and_vec_enum_preserve_wire_json() {
     let git_op_json = r#"{"failure":"dirty_worktree","id":"op-1","kind":"status","started_at":"2026-01-01T00:00:00Z","status":"failed"}"#;
     let git_op: GitOperation = serde_json::from_str(git_op_json).expect("decode GitOperation");
     assert_eq!(git_op.failure, Some(GitFailure::DirtyWorktree));
+    assert_eq!(git_op.kind, GitOperationKind::Unrecognized("status".into()));
+    assert_eq!(git_op.status, GitOperationStatus::Failed);
     assert_eq!(
         serde_json::to_string(&git_op).expect("encode GitOperation"),
         git_op_json
@@ -235,5 +237,32 @@ fn wire_scalars_preserve_wire_json_and_borrow_as_str() {
     assert_eq!(
         serde_json::to_string(&actor_view).expect("encode ActorView"),
         actor_json
+    );
+}
+
+#[test]
+fn agent_close_rule_itself_round_trips_wire_self() {
+    let cases = [
+        (AgentCloseRule::Itself, "self"),
+        (AgentCloseRule::Dispatcher, "dispatcher"),
+        (AgentCloseRule::ChiefOfStaff, "chief_of_staff"),
+    ];
+    for (variant, wire) in cases {
+        let json = serde_json::to_string(&variant).expect("serialize AgentCloseRule");
+        assert_eq!(json, format!("\"{wire}\""));
+        assert_eq!(variant.as_str(), wire);
+        assert_eq!(variant.to_string(), wire);
+        assert_eq!(AgentCloseRule::parse_known(wire), Some(variant.clone()));
+        assert_eq!(AgentCloseRule::from_wire(wire), variant);
+        let decoded: AgentCloseRule =
+            serde_json::from_str(&json).expect("deserialize AgentCloseRule");
+        assert_eq!(decoded, variant);
+    }
+    let unknown: AgentCloseRule =
+        serde_json::from_str(r#""future_rule""#).expect("deserialize unknown AgentCloseRule");
+    assert_eq!(unknown, AgentCloseRule::Unrecognized("future_rule".into()));
+    assert_eq!(
+        serde_json::to_string(&unknown).expect("serialize unknown AgentCloseRule"),
+        r#""future_rule""#
     );
 }

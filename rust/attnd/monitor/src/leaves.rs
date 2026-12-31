@@ -233,7 +233,7 @@ impl Daemon {
     ) -> Result<PullRequestLinkResult, Error> {
         let answer = |applied| Ok(PullRequestLinkResult { applied });
         let monitor = self.monitor_that_runs(&m.session_id)?;
-        if m.kind == "forget" {
+        if m.kind == attn_protocol::PullRequestLinkKind::Forget {
             return answer(monitor.forget_pull_request(&m.pr_id).await);
         }
         let link = PullRequest {

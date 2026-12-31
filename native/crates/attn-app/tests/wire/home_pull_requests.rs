@@ -17,7 +17,7 @@ fn pr(id: &str, number: i64, role: &str, title: &str) -> PR {
     PR {
         id: id.into(),
         number,
-        role: role.into(),
+        role: attn_protocol::PRRole::from_wire(role),
         title: title.into(),
         repo: "victorarias/attn".into(),
         author: if role == "author" { "me" } else { "someone" }.into(),

@@ -4,7 +4,6 @@ function parseArgs(argv) {
   const options = {
     schemaDirectory: 'internal/protocol/schema/tsp-output/json-schema',
     versionFile: 'internal/protocol/protocol_version.go',
-    legacyEnumsFile: 'scripts/rust-protocol-legacy-enums.txt',
     legacyScalarsFile: 'scripts/rust-protocol-legacy-scalars.txt',
     outputFile: 'cli/protocol/src/generated.rs',
   };
@@ -15,7 +14,6 @@ function parseArgs(argv) {
     switch (flag) {
       case '--schema-dir': options.schemaDirectory = value; break;
       case '--version-file': options.versionFile = value; break;
-      case '--legacy-enums': options.legacyEnumsFile = value; break;
       case '--legacy-scalars': options.legacyScalarsFile = value; break;
       case '--output': options.outputFile = value; break;
       default: throw new Error(`Unknown argument ${flag}`);
@@ -24,7 +22,7 @@ function parseArgs(argv) {
   return options;
 }
 
-const { schemaDirectory, versionFile, legacyEnumsFile, legacyScalarsFile, outputFile } = parseArgs(process.argv.slice(2));
+const { schemaDirectory, versionFile, legacyScalarsFile, outputFile } = parseArgs(process.argv.slice(2));
 
 const reservedWords = new Set([
   'abstract', 'as', 'async', 'await', 'become', 'box', 'break', 'const', 'continue', 'do', 'dyn', 'else', 'enum',
@@ -270,15 +268,13 @@ function renderEnum(name, schema) {
   return [`wire_enum!(${name} {`, ...variants, '});'].join('\n');
 }
 
-const enumNames = new Set([...models].filter(([name, schema]) => !customTypes.has(name) && isEnum(schema)).map(([name]) => name));
 const scalarNames = new Set([...models].filter(([name, schema]) => !customTypes.has(name) && isScalar(schema)).map(([name]) => name));
-const legacyEnums = readAllowlist(legacyEnumsFile, 'enum', enumNames);
 const legacyScalars = readAllowlist(legacyScalarsFile, 'scalar', scalarNames);
 
 const items = [...models].map(([name, schema]) => {
   if (isStruct(schema)) return renderStruct(name, structs.get(name));
   if (customTypes.has(name)) return `pub use crate::${name};`;
-  if (isEnum(schema)) return legacyEnums.has(name) ? `pub type ${name} = String;` : renderEnum(name, schema);
+  if (isEnum(schema)) return renderEnum(name, schema);
   if (isScalar(schema)) return legacyScalars.has(name) ? `pub type ${name} = String;` : `wire_scalar!(${name});`;
   throw new Error(`${name}: unsupported top-level schema`);
 });

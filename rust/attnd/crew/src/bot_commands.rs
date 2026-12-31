@@ -301,7 +301,8 @@ impl Daemon {
         let reverted = async {
             self.bots_refusal()?;
             let only = m.version.unwrap_or_default();
-            self.revert_bot(&profile, &m.bot, &m.what, only, "").await
+            self.revert_bot(&profile, &m.bot, m.what.as_str(), only, "")
+                .await
         };
         let reverted = reverted.await.map(drop);
         self.answer_bot_command(&from.client, &m.request_id, reverted);

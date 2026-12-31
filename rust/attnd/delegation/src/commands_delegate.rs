@@ -6,16 +6,16 @@ use attn_foundation::command::{
 };
 use attn_foundation::protocol::Delegate;
 use attn_protocol::{
-    DelegateAssignment, DelegateCheckout, DelegateHandover, DelegateMessage, DelegateResultMessage,
-    DelegateStatusMessage, DelegationOperation, DelegationOperationMessage, Response,
+    DelegateAssignment, DelegateAssignmentKind, DelegateCheckout, DelegateCheckoutKind,
+    DelegateHandover, DelegateMessage, DelegateResultMessage, DelegateStatusMessage,
+    DelegationOperation, DelegationOperationMessage, DelegationOperationState, Response,
 };
 use attn_rt::receive::{Beside, From, Recovery, Refusal, Rules, SocketCaller, within_profile};
 use attn_rt::socket::Conn;
 use attn_rt::{CancelCtx, CtxError};
 
 use crate::commands_delegate_roles::{asked_kind, harness_default};
-use crate::delegate_request::{EXISTING_BRANCH_WORKTREE, NEW, NEW_WORKTREE, REUSE, SEED, said};
-use crate::delegation_operation::FAILED;
+use crate::delegate_request::said;
 use crate::prelude::*;
 use attnd_base::agents::agent_script::call_limit;
 use attnd_base::delegation::delegation_operation::{WaitEnded, settled, started};
@@ -144,12 +144,12 @@ fn delegate_request(a: &DelegateArgs) -> Result<DelegateMessage, HandlerError> {
     let checkout = delegate_checkout(a)?;
     let assignment = match seed {
         None => DelegateAssignment {
-            kind: NEW.into(),
+            kind: DelegateAssignmentKind::New,
             brief,
             ..DelegateAssignment::default()
         },
         Some(seed) => DelegateAssignment {
-            kind: SEED.into(),
+            kind: DelegateAssignmentKind::Seed,
             seed_id: Some(seed),
             handover: a.handover.then_some(DelegateHandover { note }),
             ..DelegateAssignment::default()
@@ -204,7 +204,7 @@ fn delegate_checkout(a: &DelegateArgs) -> Result<Option<DelegateCheckout>, Handl
             return refused("{reuse_checkout} accepts {branch} only");
         }
         return Ok(Some(DelegateCheckout {
-            kind: REUSE.into(),
+            kind: DelegateCheckoutKind::Reuse,
             branch,
             ..DelegateCheckout::default()
         }));
@@ -217,8 +217,8 @@ fn delegate_checkout(a: &DelegateArgs) -> Result<Option<DelegateCheckout>, Handl
             (None, Some(_)) if from.is_some() => {
                 return refused("{new_worktree} {existing_branch} does not accept {from}");
             }
-            (Some(branch), None) => (NEW_WORKTREE, branch),
-            (None, Some(existing)) => (EXISTING_BRANCH_WORKTREE, existing),
+            (Some(branch), None) => (DelegateCheckoutKind::NewWorktree, branch),
+            (None, Some(existing)) => (DelegateCheckoutKind::ExistingBranchWorktree, existing),
             _ => {
                 return refused(
                     "{new_worktree} requires either {branch} <name> {from} <ref> or {existing_branch} <name>",
@@ -226,7 +226,7 @@ fn delegate_checkout(a: &DelegateArgs) -> Result<Option<DelegateCheckout>, Handl
             }
         };
         return Ok(Some(DelegateCheckout {
-            kind: kind.into(),
+            kind,
             branch,
             from,
             path,
@@ -398,7 +398,9 @@ impl Daemon {
         };
         match self.delegate_for_app(&from, m).await {
             Ok(operation) => {
-                reply.error = operation.error.filter(|_| operation.state == FAILED);
+                reply.error = operation
+                    .error
+                    .filter(|_| operation.state == DelegationOperationState::Failed);
                 reply.success = reply.error.is_none();
                 reply.result = operation.result;
             }

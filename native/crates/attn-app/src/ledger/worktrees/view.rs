@@ -236,10 +236,13 @@ fn cleanup_words(decision: &attn_protocol::WorktreeRemovalDecision) -> String {
         .reclaimable_bytes
         .map(|b| format!(", frees {}", bytes_text(b)))
         .unwrap_or_default();
-    match decision.action.as_str() {
-        "idle" => format!("cleanup removes it: idle{freed}"),
-        "low_space" => format!("cleanup removes it: low space{freed}"),
-        _ => "cleanup keeps it".into(),
+    match decision.action {
+        attn_protocol::WorktreeRemovalAction::Idle => format!("cleanup removes it: idle{freed}"),
+        attn_protocol::WorktreeRemovalAction::LowSpace => {
+            format!("cleanup removes it: low space{freed}")
+        }
+        attn_protocol::WorktreeRemovalAction::Keep
+        | attn_protocol::WorktreeRemovalAction::Unrecognized(_) => "cleanup keeps it".into(),
     }
 }
 
@@ -249,7 +252,7 @@ fn saved_meta(state: &State, s: &SavedWorktree) -> Vec<String> {
         Some(at) => format!("saved {}", relative_stamp(at, state.window.now_ms)),
         None => "saved".into(),
     });
-    if s.phase != "saved" {
+    if s.phase != attn_protocol::SavedWorktreePhase::Saved {
         meta.push(format!("{}…", s.phase));
     }
     if let Some(recovery) = &s.recovery {
@@ -901,7 +904,7 @@ fn saved_inspector(state: &State, s: &SavedWorktree, copied: Option<&str>, t: &T
         .chain([actions])
         .fold(
             Inspector::new("ledger.inspector", base_name(&s.path).to_owned())
-                .kicker(kicker_line(Glyph::Removed, &s.phase, t))
+                .kicker(kicker_line(Glyph::Removed, s.phase.as_str(), t))
                 .block(facts.build(t)),
             Inspector::push,
         )
@@ -941,7 +944,11 @@ fn upkeep(state: &State, t: &Tokens) -> [El; 2] {
         other => {
             let said = match other {
                 Some(Preview::Read(read)) => {
-                    let going = read.decisions.iter().filter(|d| d.action != "keep").count();
+                    let going = read
+                        .decisions
+                        .iter()
+                        .filter(|d| d.action != attn_protocol::WorktreeRemovalAction::Keep)
+                        .count();
                     format!("preview cleanup · {going} would go")
                 }
                 _ => "preview cleanup".into(),

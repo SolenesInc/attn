@@ -14,8 +14,9 @@ use attn_git::{Error, Result, disk};
 use attn_machine::jobs::{CRON_KEY, EnqueueOptions};
 use attn_protocol::{
     Command, CreateWorktreeFromBranchMessage, CreateWorktreeMessage, CreateWorktreeResultMessage,
-    DeleteWorktreeMessage, DeleteWorktreeResultMessage, Response, Worktree as WireWorktree,
-    WorktreeCreation, WorktreeRemovalPlan, WorktreeRemovalPrepareMessage, WorktreeRemovedMessage,
+    DeleteWorktreeMessage, DeleteWorktreeResultMessage, GitOperationKind, Response,
+    Worktree as WireWorktree, WorktreeCreation, WorktreeRemovalPlan, WorktreeRemovalPrepareMessage,
+    WorktreeRemovedMessage,
 };
 use attn_rt::bus::Event;
 use attn_rt::golang::{filepath, rfc3339, rfc3339_local, zero_time};
@@ -27,7 +28,6 @@ use attn_store::{SAVED_CHECKOUT_SAVING, SetupPlugins, Worktree};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::git_operation::DELETE_WORKTREE;
 use crate::native_build_cache::PRUNE_KIND;
 use crate::outcome;
 use crate::prelude::*;
@@ -746,7 +746,7 @@ impl Daemon {
         let path = &canonical(path).await;
         let owners = self.worktree_owner_profiles(path, &opts.requester).await;
         let operation = self
-            .begin_git_operation(DELETE_WORKTREE, path, owners)
+            .begin_git_operation(GitOperationKind::DeleteWorktree, path, owners)
             .await;
         let deleted = self.delete_claimed(protection, path, opts).await;
         operation.finish_delete(self, deleted.as_ref().err()).await;

@@ -303,23 +303,29 @@ fn render_saved(saved: &[&SavedWorktree]) -> String {
             String::new()
         };
         let (state, actions) = match &worktree.recovery {
-            None => (worktree.phase.clone(), String::new()),
+            None => (worktree.phase.as_str().to_owned(), String::new()),
             Some(recovery) => {
                 let mut state = recovery
                     .problem
                     .clone()
-                    .unwrap_or_else(|| worktree.phase.clone());
+                    .unwrap_or_else(|| worktree.phase.as_str().to_owned());
                 if let Some(failure) = &recovery.failure {
                     let _ = write!(state, "; last try failed: {failure}");
                 }
                 let actions = recovery
                     .actions
                     .iter()
-                    .map(|action| match action.as_str() {
-                        "restore" => format!("attn worktree restore {which}{}", worktree.path),
-                        "finish_removal" => format!("attn worktree delete {}", worktree.path),
-                        "discard" => format!("attn worktree discard {which}{}", worktree.path),
-                        other => other.to_string(),
+                    .map(|action| match action {
+                        attn_protocol::WorktreeRecoveryAction::Restore => {
+                            format!("attn worktree restore {which}{}", worktree.path)
+                        }
+                        attn_protocol::WorktreeRecoveryAction::FinishRemoval => {
+                            format!("attn worktree delete {}", worktree.path)
+                        }
+                        attn_protocol::WorktreeRecoveryAction::Discard => {
+                            format!("attn worktree discard {which}{}", worktree.path)
+                        }
+                        attn_protocol::WorktreeRecoveryAction::Unrecognized(other) => other.clone(),
                     })
                     .collect::<Vec<_>>()
                     .join("; ");
@@ -800,7 +806,7 @@ fn preview(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     ];
     for decision in &preview.decisions {
         rows.push(vec![
-            decision.action.clone(),
+            decision.action.as_str().to_owned(),
             decision.path.clone(),
             decision.branch.clone().unwrap_or_default(),
             decision

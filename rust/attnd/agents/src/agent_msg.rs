@@ -13,7 +13,7 @@ use attn_foundation::who::{Actor, Address, Party};
 use attn_garden::garden::validate_id;
 use attn_garden::inbox::{Message, PEER_MESSAGE, PeerGuardCounts, Receipt, users_voice};
 use attn_protocol::go_values::REFUSAL_WRONG_STATE;
-use attn_protocol::{AgentMsgResult, Session, SessionID};
+use attn_protocol::{AgentMsgResult, AgentMsgStatus, Session, SessionID};
 use attn_rt::golang::{duration_string, quote, rfc3339_nano};
 use attn_rt::{CancelCtx, golang, pausepoint};
 use attn_session_monitor::{InputError, prompt_ready};
@@ -30,16 +30,6 @@ use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 
 const QUEUE_CAP: usize = 50;
-
-const REFUSED: &str = "refused";
-
-const QUEUED: &str = "queued";
-
-const NOTIFIED: &str = "notified";
-
-const STEERED: &str = "steered";
-
-const INTERRUPTED: &str = "interrupted";
 
 pub const NOT_TAKING_INPUT: &str = "queued (target is not taking input right now — lands when it is running again; don't wait for a reply)";
 
@@ -112,7 +102,7 @@ fn sender_refusal(sender: &str) -> Refusal {
 
 fn refused(detail: impl Into<String>) -> AgentMsgResult {
     AgentMsgResult {
-        status: REFUSED.into(),
+        status: AgentMsgStatus::Refused,
         detail: detail.into(),
         ..AgentMsgResult::default()
     }
@@ -298,7 +288,11 @@ impl Daemon {
         message: &Message,
         receipt: Receipt,
     ) {
-        result.status = if receipt.rang { NOTIFIED } else { QUEUED }.into();
+        result.status = if receipt.rang {
+            AgentMsgStatus::Notified
+        } else {
+            AgentMsgStatus::Queued
+        };
         result.detail = receipt.detail.clone();
         let holder = self.inbox_holder(address).await;
         if let Some(holder) = &holder {
@@ -315,7 +309,7 @@ impl Daemon {
         if let Some(holder) = holder.filter(|_| !message.turn.is_empty())
             && let Some((status, detail)) = self.peer_turn_result(message, &receipt, &holder).await
         {
-            result.status = status.into();
+            result.status = status;
             result.detail = detail;
         }
         result.message_id = receipt.item_id;
@@ -387,7 +381,7 @@ impl Daemon {
         message: &Message,
         receipt: &Receipt,
         holder: &Session,
-    ) -> Option<(&'static str, String)> {
+    ) -> Option<(AgentMsgStatus, String)> {
         let record = self.store.peer_message_record(&message.id).await.ok()?;
         let as_user = users_voice(PEER_MESSAGE, Some(message));
         let holder = session_display_name(holder);
@@ -399,14 +393,14 @@ impl Daemon {
             return record.held.then(|| took_mid_turn(turn, &holder, as_user));
         }
         if !record.turn_lapse.is_empty() {
-            return Some((QUEUED, record.turn_lapse));
+            return Some((AgentMsgStatus::Queued, record.turn_lapse));
         }
         (!receipt.rang).then(|| {
             let detail = format!(
                 "queued (the recipient could not take the {} mid-turn{TURN_LAPSED_SUFFIX}",
                 message.turn
             );
-            (QUEUED, detail)
+            (AgentMsgStatus::Queued, detail)
         })
     }
 
@@ -427,10 +421,10 @@ fn took_mid_turn(
     turn: &attn_protocol::PeerTurn,
     recipient: &str,
     as_user: bool,
-) -> (&'static str, String) {
+) -> (AgentMsgStatus, String) {
     if *turn == attn_protocol::PeerTurn::Steer {
         return (
-            STEERED,
+            AgentMsgStatus::Steered,
             format!("{recipient} gets your message at its next step; its turn goes on"),
         );
     }
@@ -438,5 +432,8 @@ fn took_mid_turn(
         true => "your text starts its next turn as the user's words",
         false => "your message starts its next turn",
     };
-    (INTERRUPTED, format!("{recipient}'s turn stopped; {starts}"))
+    (
+        AgentMsgStatus::Interrupted,
+        format!("{recipient}'s turn stopped; {starts}"),
+    )
 }

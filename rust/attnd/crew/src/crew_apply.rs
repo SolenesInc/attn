@@ -2,9 +2,9 @@ use std::sync::Arc;
 
 use attn_foundation::command::HandlerError;
 use attn_garden::crew::Member;
-use attn_protocol::go_values::{AGENT_MSG_STATUS_NOTIFIED, AGENT_MSG_STATUS_QUEUED};
 use attn_protocol::{
-    CrewApplyMessage, CrewApplyResult, CrewApplyResultMessage, Session, SessionID, session_id,
+    AgentMsgStatus, CrewApplyMessage, CrewApplyOutcome, CrewApplyResult, CrewApplyResultMessage,
+    Session, SessionID, session_id,
 };
 use attn_rt::receive::{Beside, From, Recovery, Refusal, Rules, within_profile};
 use attn_transcript::prompts::render_text;
@@ -18,12 +18,6 @@ use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 use attnd_state::daemon::websocket::WsClient;
-
-const BETWEEN_SESSIONS: &str = "between_sessions";
-
-const RELOADED: &str = "reloaded";
-
-const LETTER_REQUESTED: &str = "letter_requested";
 
 pub fn register(f: &mut Features) {
     f.commands.app(
@@ -115,7 +109,7 @@ impl Daemon {
             return Ok(Target::Between(CrewApplyResult {
                 member: member.id,
                 name: member.name,
-                outcome: BETWEEN_SESSIONS.into(),
+                outcome: CrewApplyOutcome::BetweenSessions,
                 detail: format!("{between}; its next session uses the saved settings"),
                 ..CrewApplyResult::default()
             }));
@@ -155,7 +149,7 @@ impl Daemon {
             ),
             member: member.id,
             name,
-            outcome: RELOADED.into(),
+            outcome: CrewApplyOutcome::Reloaded,
             session_id: Some(session),
             delivery_status: None,
         })
@@ -181,13 +175,13 @@ impl Daemon {
         })?;
         let (status, detail) = match receipt.rang {
             true => (
-                AGENT_MSG_STATUS_NOTIFIED,
+                AgentMsgStatus::Notified,
                 format!(
                     "Asked {name} in session {short} to file its letter; its next session starts on {harness} from it"
                 ),
             ),
             false => (
-                AGENT_MSG_STATUS_QUEUED,
+                AgentMsgStatus::Queued,
                 format!(
                     "{name}'s session {short} is busy; it will be asked to file its letter when it can take input, and its next session starts on {harness} from it"
                 ),
@@ -196,9 +190,9 @@ impl Daemon {
         Ok(CrewApplyResult {
             member: member.id,
             name,
-            outcome: LETTER_REQUESTED.into(),
+            outcome: CrewApplyOutcome::LetterRequested,
             session_id: Some(session),
-            delivery_status: Some(status.into()),
+            delivery_status: Some(status),
             detail,
         })
     }

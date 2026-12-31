@@ -152,7 +152,7 @@ fn renders_the_daemons_retention_state() {
         (
             KeptConversation {
                 deleted_at: Some(format!("{}T01:00:00Z", day("14"))),
-                deleted_by: Some("user".into()),
+                deleted_by: Some(attn_protocol::KeptConversationDeletedBy::User),
                 ..kept()
             },
             "conversation you deleted attn’s copy on 2026-10-14".into(),

@@ -4,9 +4,9 @@ use attn_foundation::command::HandlerError;
 use attn_foundation::who::Address;
 use attn_garden::crew::Member;
 use attn_garden::inbox::{Item, NOTICE, Receipt};
-use attn_protocol::go_values::{AGENT_MSG_STATUS_NOTIFIED, AGENT_MSG_STATUS_QUEUED};
 use attn_protocol::{
-    CrewCloseMessage, CrewCloseResult, CrewCloseResultMessage, SessionID, session_id,
+    AgentMsgStatus, CrewCloseMessage, CrewCloseResult, CrewCloseResultMessage, SessionID,
+    session_id,
 };
 use attn_rt::receive::{Beside, From, Recovery, Refusal, Rules, within_profile};
 use attn_terminals::ptybackend;
@@ -124,21 +124,21 @@ impl Daemon {
         let receipt = asked.await?;
         let (status, detail) = match receipt.rang {
             true => (
-                AGENT_MSG_STATUS_NOTIFIED,
+                AgentMsgStatus::Notified,
                 format!(
                     "asked {} in session {} to write its handoff and file it with `attn handoff`",
                     member.name,
                     session_id::short(&session)
                 ),
             ),
-            false => (AGENT_MSG_STATUS_QUEUED, receipt.detail),
+            false => (AgentMsgStatus::Queued, receipt.detail),
         };
         Ok(CrewCloseResult {
             member: member.id,
             name: member.name,
             already_closed: false,
             session_id: Some(session),
-            delivery_status: Some(status.into()),
+            delivery_status: Some(status),
             detail,
         })
     }

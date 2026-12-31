@@ -109,7 +109,7 @@ fn custom(name_of_default: &str, instructions: &str) -> DelegationRole {
 fn template() -> DelegationRole {
     DelegationRole {
         id: "builder".into(),
-        builtin: Some("builder".into()),
+        builtin: Some(attn_protocol::BuiltinDelegationRole::Builder),
         name: String::new(),
         icon: String::new(),
         description: String::new(),
@@ -532,13 +532,16 @@ fn an_install_queued_behind_a_running_save_survives_the_edits_that_collapse_into
         sent,
         [("one".to_owned(), None), ("three".to_owned(), Some(true))]
     );
-    let builtins: Vec<Option<String>> = server
+    let builtins: Vec<Option<attn_protocol::BuiltinDelegationRole>> = server
         .preferences()
         .roles
         .into_iter()
         .map(|r| r.builtin)
         .collect();
-    assert_eq!(builtins, [Some("builder".to_owned())]);
+    assert_eq!(
+        builtins,
+        [Some(attn_protocol::BuiltinDelegationRole::Builder)]
+    );
     rest(&mut world);
 }
 
@@ -682,7 +685,10 @@ fn the_empty_table_adopts_the_maintained_roles_with_the_install_and_shows_their_
     assert_eq!(all[0]["install_workflow_skill"], true);
     let adopted = saved(&all[0]);
     assert!(adopted.workflow_skill_enabled);
-    assert_eq!(adopted.roles[0].builtin.as_deref(), Some("builder"));
+    assert_eq!(
+        adopted.roles[0].builtin,
+        Some(attn_protocol::BuiltinDelegationRole::Builder)
+    );
     assert_eq!(adopted.roles[0].instructions, "");
 
     let row = described(&world, "settings.delegation.role.builder");
@@ -809,7 +815,7 @@ fn a_deleted_role_comes_back_with_undo_and_a_conflict_reloads_the_table() {
 fn a_maintained_role_shows_by_its_built_in_kind_and_a_missing_one_is_offered_by_name() {
     let configured = DelegationRole {
         id: "orchestrator".into(),
-        builtin: Some("pathfinder".into()),
+        builtin: Some(attn_protocol::BuiltinDelegationRole::Pathfinder),
         ..template()
     };
     let pathfinder = DelegationRole {
@@ -821,7 +827,7 @@ fn a_maintained_role_shows_by_its_built_in_kind_and_a_missing_one_is_offered_by_
     };
     let orchestrator = DelegationRole {
         id: "orchestrator".into(),
-        builtin: Some("orchestrator".into()),
+        builtin: Some(attn_protocol::BuiltinDelegationRole::Orchestrator),
         name: "Orchestrator".into(),
         icon: "spark".into(),
         description: "Coordinate work".into(),
@@ -839,7 +845,7 @@ fn a_maintained_role_shows_by_its_built_in_kind_and_a_missing_one_is_offered_by_
     assert!(has_button(&world, "Pathfinder"));
     assert!(!has_button(&world, "Orchestrator"));
     button(&mut world, "+ Orchestrator");
-    let builtins: Vec<Option<String>> = saved(&saves(&world)[0])
+    let builtins: Vec<Option<attn_protocol::BuiltinDelegationRole>> = saved(&saves(&world)[0])
         .roles
         .into_iter()
         .map(|r| r.builtin)
@@ -847,8 +853,8 @@ fn a_maintained_role_shows_by_its_built_in_kind_and_a_missing_one_is_offered_by_
     assert_eq!(
         builtins,
         [
-            Some("pathfinder".to_owned()),
-            Some("orchestrator".to_owned())
+            Some(attn_protocol::BuiltinDelegationRole::Pathfinder),
+            Some(attn_protocol::BuiltinDelegationRole::Orchestrator)
         ]
     );
     rest(&mut world);

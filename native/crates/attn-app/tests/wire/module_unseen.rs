@@ -477,7 +477,7 @@ pub(super) fn a_pull_request() -> PRsUpdatedMessage {
             number: 42,
             title: "Ship it".into(),
             host: "github.com".into(),
-            role: "author".into(),
+            role: attn_protocol::PRRole::Author,
             ..PR::default()
         }]),
         ..PRsUpdatedMessage::new()

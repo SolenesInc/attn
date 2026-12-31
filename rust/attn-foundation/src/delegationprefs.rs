@@ -3,8 +3,8 @@
 use std::collections::HashSet;
 
 use attn_protocol::{
-    DelegationChoice, DelegationFallback, DelegationPreferences, DelegationRole,
-    DelegationRolesResult, DelegationSelection, SessionKind,
+    BuiltinDelegationRole, DelegationChoice, DelegationFallback, DelegationPreferences,
+    DelegationRole, DelegationRolesResult, DelegationSelection, SessionKind,
 };
 use attn_rt::golang::quote;
 
@@ -13,14 +13,6 @@ pub use changes::{changes, describe_selection};
 
 pub const CONFLICT: &str =
     "delegation preferences changed; reload before saving or choosing a role";
-
-const BUILTIN_ROLES: [&str; 5] = [
-    "pathfinder",
-    "builder",
-    "reviewer",
-    "orchestrator",
-    "prototyper",
-];
 
 fn is_identifier(id: &str) -> bool {
     let plain = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit();
@@ -44,8 +36,11 @@ pub fn validate(c: &DelegationPreferences) -> Result<(), String> {
 fn validate_role(role: &DelegationRole, workflow_skill: bool) -> Result<(), String> {
     let id = quote(&role.id);
     if let Some(builtin) = &role.builtin {
-        if !BUILTIN_ROLES.contains(&&builtin[..]) {
-            return Err(format!("role {id} has unknown built-in {}", quote(builtin)));
+        if matches!(builtin, BuiltinDelegationRole::Unrecognized(_)) {
+            return Err(format!(
+                "role {id} has unknown built-in {}",
+                quote(builtin.as_str())
+            ));
         }
         if !workflow_skill {
             return Err(format!(
@@ -131,7 +126,7 @@ pub struct Request {
 #[serde(default)]
 pub struct Resolved {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub builtin: Option<String>,
+    pub builtin: Option<BuiltinDelegationRole>,
     pub selection: DelegationSelection,
     pub role_name: String,
     #[serde(skip_serializing_if = "String::is_empty")]

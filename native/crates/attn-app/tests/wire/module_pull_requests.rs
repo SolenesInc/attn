@@ -44,7 +44,7 @@ fn pr(id: &str, repo: &str, number: i64, title: &str, author: &str, role: &str) 
         url: format!("https://github.com/{repo}/pull/{number}"),
         author: author.into(),
         host: "github.com".into(),
-        role: role.into(),
+        role: attn_protocol::PRRole::from_wire(role),
         ..PR::default()
     }
 }

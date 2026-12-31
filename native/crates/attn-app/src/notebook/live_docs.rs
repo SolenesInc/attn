@@ -727,7 +727,7 @@ fn send_asking(state: &mut State, key: u64) {
                 base,
                 start: count(s.start),
                 end: count(s.end),
-                action: s.action.clone(),
+                action: attn_protocol::LiveDocRefineAction::from_wire(&s.action),
                 ask: (!s.ask.is_empty()).then(|| s.ask.clone()),
                 ..LiveDocRefineMessage::new()
             }
@@ -763,7 +763,7 @@ pub(crate) fn act(state: &mut State, editor: &str, id: &str, act: Act) {
         doc: slot.client.doc.clone(),
         client: slot.client.id.clone(),
         suggestion: id.to_owned(),
-        act: act.wire().to_owned(),
+        act: attn_protocol::LiveDocSuggestionAct::from_wire(act.wire()),
         alternative,
         ask,
         ..LiveDocSuggestionMessage::new()

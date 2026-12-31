@@ -8,7 +8,7 @@ use attn_asks::automation::{
 use attn_foundation::command::HandlerError;
 use attn_git::git::parse_identity;
 use attn_git::github::{Client, PullRequestSnapshot};
-use attn_protocol::PR;
+use attn_protocol::{PR, PRRole};
 use attn_rt::golang::quote;
 use attn_rt::golang::text::equal_fold;
 use attn_rt::{CancelCtx, golang, pausepoint};
@@ -69,7 +69,7 @@ struct ReviewBatch {
 
 fn asks_for_review(pr: &PR) -> bool {
     !pr.approved_by_me
-        && pr.role == "reviewer"
+        && pr.role == PRRole::Reviewer
         && pr.reason == "review_needed"
         && pr.state == "waiting"
 }

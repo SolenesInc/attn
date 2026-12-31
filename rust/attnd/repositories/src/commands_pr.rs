@@ -100,7 +100,7 @@ impl Daemon {
         self.watch_session_pull_request(&rec, seed, &mode, reviewer)
             .await?;
         Then::answer(&PullRequestWatchResult {
-            mode: mode.as_str().to_string(),
+            mode: PullRequestWatchMode::from_wire(mode.as_str()),
             reviewer: some_text(reviewer),
             seed: some_text(seed),
             session_id: rec.session_id,

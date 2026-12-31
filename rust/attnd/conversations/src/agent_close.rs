@@ -9,7 +9,9 @@ use attn_foundation::protocol::{RefusedError, mentioned_text};
 use attn_foundation::who::Party;
 use attn_garden::garden::{Ask, MAX_REASON_CHARS, Verb, validate_id};
 use attn_protocol::go_values::{NOTE_KIND_NOTE, REFUSAL_WRONG_STATE, STATUS_GROWING};
-use attn_protocol::{AgentCloseResult, CompactingCloseBeginMessage, Session, session_id};
+use attn_protocol::{
+    AgentCloseResult, AgentCloseRule, CompactingCloseBeginMessage, Session, session_id,
+};
 use attn_rt::CancelCtx;
 use attn_rt::docstore::DocError;
 use attn_rt::golang::quote;
@@ -26,12 +28,6 @@ use attnd_base::sessions::session_resolve::{NotOneSession, several_named};
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
-
-pub(super) const RULE_SELF: &str = "self";
-
-const RULE_CHIEF_OF_STAFF: &str = "chief_of_staff";
-
-const RULE_DISPATCHER: &str = "dispatcher";
 
 pub fn register(f: &mut Features) {
     f.catalog_legacy("agent close", Daemon::run_agent_close);
@@ -141,7 +137,7 @@ impl Daemon {
         let reason = close_reason(&asked.reason)?;
         let target = self.agent_close_target(&asked.target, &caller).await?;
         let rule = self.close_rule(&caller, &target).await?;
-        let itself = rule == RULE_SELF;
+        let itself = rule == AgentCloseRule::Itself;
         if asked.compact {
             if !itself {
                 return Err(refused(
@@ -161,7 +157,7 @@ impl Daemon {
         let mut result = AgentCloseResult {
             label: session_display_name(&target),
             reason: reason.into(),
-            rule: rule.into(),
+            rule: rule.clone(),
             target_session_id: target.id.clone(),
             ..AgentCloseResult::default()
         };
@@ -189,7 +185,7 @@ impl Daemon {
             )
         })?;
         result.seed_ids = self
-            .note_close_on_tended_seeds(&target, &caller, rule, reason)
+            .note_close_on_tended_seeds(&target, &caller, &rule, reason)
             .await;
         let d = self.clone();
         let finish = async move { drop(d.finish_session_close(teardown).await) };
@@ -201,9 +197,9 @@ impl Daemon {
         &self,
         caller: &Session,
         target: &Session,
-    ) -> Result<&'static str, CloseRefusal> {
+    ) -> Result<AgentCloseRule, CloseRefusal> {
         if caller.id == target.id {
-            return Ok(RULE_SELF);
+            return Ok(AgentCloseRule::Itself);
         }
         let dispatch = self.garden_dispatch(&target.id).await;
         let crown = dispatch.map(|dispatch| dispatch.crown).unwrap_or_default();
@@ -217,8 +213,8 @@ impl Daemon {
             .map_err(|err| refused("close_not_authorized", err))?;
         let chief = self.chief_of_profile(&target.profile_id).await;
         Ok(match chief.is_some_and(|chief| chief == caller.id) {
-            true => RULE_CHIEF_OF_STAFF,
-            false => RULE_DISPATCHER,
+            true => AgentCloseRule::ChiefOfStaff,
+            false => AgentCloseRule::Dispatcher,
         })
     }
 
@@ -406,7 +402,7 @@ impl Daemon {
         self: &Arc<Self>,
         target: &Session,
         caller: &Session,
-        rule: &str,
+        rule: &AgentCloseRule,
         reason: &str,
     ) -> Vec<String> {
         let mut noted = Vec::new();
@@ -422,7 +418,7 @@ impl Daemon {
             }
         };
         let tender = Some(Party::session(&target.id));
-        let parks = rule != RULE_SELF;
+        let parks = *rule != AgentCloseRule::Itself;
         for seed in &all.seeds {
             if seed.profile_id != target.profile_id || seed.tender != tender {
                 continue;
@@ -502,17 +498,22 @@ fn session_ref(session: &Session) -> String {
     }
 }
 
-fn closer(caller: &Session, rule: &str) -> String {
+fn closer(caller: &Session, rule: &AgentCloseRule) -> String {
     let closer = session_ref(caller);
     match rule {
-        RULE_SELF => "itself".into(),
-        RULE_CHIEF_OF_STAFF => format!("the chief of staff, {closer}"),
-        RULE_DISPATCHER => format!("its dispatcher, {closer}"),
-        _ => closer,
+        AgentCloseRule::Itself => "itself".into(),
+        AgentCloseRule::ChiefOfStaff => format!("the chief of staff, {closer}"),
+        AgentCloseRule::Dispatcher => format!("its dispatcher, {closer}"),
+        AgentCloseRule::Unrecognized(_) => closer,
     }
 }
 
-fn auto_park_note(target: &Session, caller: &Session, rule: &str, reason: &str) -> String {
+fn auto_park_note(
+    target: &Session,
+    caller: &Session,
+    rule: &AgentCloseRule,
+    reason: &str,
+) -> String {
     format!(
         "Session {} was closed by {} while tending this seed. Reason: {reason}\n\nThe seed was parked automatically so whoever comes next can pick it up. `attn session show {}` reads the closed row back.",
         session_ref(target),
@@ -524,7 +525,7 @@ fn auto_park_note(target: &Session, caller: &Session, rule: &str, reason: &str) 
 fn seed_note(
     target: &Session,
     caller: &Session,
-    rule: &str,
+    rule: &AgentCloseRule,
     reason: &str,
     waiting: bool,
 ) -> String {

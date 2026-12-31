@@ -163,7 +163,7 @@ fn an_opencode_go_limit_on_another_day_names_the_date_and_only_the_sender_hears_
         model: Some(GO_MODEL.into()),
         cwd: world.path("shop").to_str().unwrap().into(),
         assignment: DelegateAssignment {
-            kind: "new".into(),
+            kind: attn_protocol::DelegateAssignmentKind::New,
             brief: Some("should not run".into()),
             ..DelegateAssignment::default()
         },

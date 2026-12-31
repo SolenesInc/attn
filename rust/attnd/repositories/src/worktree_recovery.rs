@@ -13,10 +13,10 @@ use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_git::{Error, Result};
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_protocol::{
-    Response, SavedPath, SavedWorktree, WorktreeDiscardMessage, WorktreeDiscardResult,
-    WorktreeDiscardResultEvent, WorktreeLostCommit, WorktreeRecovery, WorktreeRestoreMessage,
-    WorktreeRestoreResult, WorktreeRestoreResultEvent, WorktreeSavedLoss, WorktreeUnsavedFile,
-    WorktreeUnsavedPreview,
+    Response, SavedPath, SavedWorktree, SavedWorktreePhase, WorktreeDiscardMessage,
+    WorktreeDiscardResult, WorktreeDiscardResultEvent, WorktreeLostCommit, WorktreeRecovery,
+    WorktreeRecoveryAction, WorktreeRestoreMessage, WorktreeRestoreResult,
+    WorktreeRestoreResultEvent, WorktreeSavedLoss, WorktreeUnsavedFile, WorktreeUnsavedPreview,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::{rfc3339, zero_time};
@@ -448,7 +448,7 @@ impl Daemon {
                 generation: row.generation,
                 main_repo: row.main_repo,
                 path: row.path,
-                phase: row.phase,
+                phase: SavedWorktreePhase::from_wire(row.phase),
                 recovery,
                 saved_at: rfc3339(row.created_at.unwrap_or_else(zero_time)),
             });
@@ -462,13 +462,18 @@ impl Daemon {
             failure: Some(row.failure.clone()).filter(|failure| !failure.is_empty()),
             ..WorktreeRecovery::default()
         };
-        let both = || vec!["restore".to_string(), "discard".to_string()];
+        let both = || {
+            vec![
+                WorktreeRecoveryAction::Restore,
+                WorktreeRecoveryAction::Discard,
+            ]
+        };
         let (path, branch) = (&row.path, &row.branch);
         if checkouts.holds_leftover(&row.generation) {
             recovery.problem =
                 Some("attn is still settling what the last daemon left of it".into());
         } else if row.phase == SAVED_CHECKOUT_SAVING {
-            recovery.actions = vec!["finish_removal".into()];
+            recovery.actions = vec![WorktreeRecoveryAction::FinishRemoval];
             recovery.problem =
                 Some("removing it stopped partway; delete it again to finish".into());
         } else if row.phase == SAVED_CHECKOUT_RESTORING {

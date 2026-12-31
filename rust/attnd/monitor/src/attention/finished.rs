@@ -5,7 +5,7 @@ use std::time::SystemTime;
 
 use attn_foundation::{setting, who};
 use attn_harness::attention::{LogEntry, LogKind, Seed, Verdict};
-use attn_protocol::SessionAttention;
+use attn_protocol::{SessionAttention, SupervisorNoticeKind};
 use attn_rt::BoxFuture;
 use attn_session_monitor::View;
 use attn_store::SessionClose;
@@ -46,7 +46,13 @@ impl Daemon {
         let values = [("reason", &*entry.reason), ("agent_tools", &*tools)];
         let text = prompts::render_text("attention", "finished-check", &values);
         let to = who::Address::session(session);
-        let sent = self.send_supervisor_notice("finished_check", entry, to, NOTICE_KEY, text);
+        let sent = self.send_supervisor_notice(
+            SupervisorNoticeKind::FinishedCheck,
+            entry,
+            to,
+            NOTICE_KEY,
+            text,
+        );
         if !sent.await {
             return;
         }

@@ -63,7 +63,7 @@ pub(super) fn wake_wait_now(state: &mut State, seed_id: &str, tx: &mut Tx) {
         |request_id| SeedWaitEndMessage {
             request_id,
             seed_id,
-            action: "wake_now".to_owned(),
+            action: attn_protocol::SeedWaitEndAction::WakeNow,
             ..SeedWaitEndMessage::new()
         },
         Refused::Bare,
@@ -116,7 +116,7 @@ fn confirm_cancel_wait(state: &mut State, tx: &mut Tx) {
         |request_id| SeedWaitEndMessage {
             request_id,
             seed_id,
-            action: "cancel".to_owned(),
+            action: attn_protocol::SeedWaitEndAction::Cancel,
             ..SeedWaitEndMessage::new()
         },
         Refused::Bare,

@@ -16,7 +16,8 @@ use attn_harness::harness::Kind;
 use attn_harness::{Error, attention};
 use attn_protocol::go_values::STATUS_GROWING;
 use attn_protocol::{
-    MonitorLastAssistantMessage, MonitorLastAssistantResult, Session, SessionID, SessionState,
+    BuiltinDelegationRole, MonitorLastAssistantMessage, MonitorLastAssistantResult, Session,
+    SessionID, SessionState,
 };
 use attn_rt::{CancelCtx, golang};
 use attn_session_monitor::{BackgroundTask, TurnStamps, View};
@@ -30,12 +31,6 @@ use attnd_base::garden::parties::wait_of;
 use attnd_base::garden::read::GardenRead;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
-
-const PATHFINDER: &str = "pathfinder";
-
-const ORCHESTRATOR: &str = "orchestrator";
-
-const PROTOTYPER: &str = "prototyper";
 
 pub struct Garden {
     read: GardenRead,
@@ -288,8 +283,12 @@ impl Daemon {
         let role = self.session_delegation_role(session).await;
         let builtin = role.and_then(|role| role.builtin);
         if matches!(
-            builtin.as_deref(),
-            Some(PATHFINDER | ORCHESTRATOR | PROTOTYPER)
+            builtin,
+            Some(
+                BuiltinDelegationRole::Pathfinder
+                    | BuiltinDelegationRole::Orchestrator
+                    | BuiltinDelegationRole::Prototyper
+            )
         ) && self.bot_of_worker(session).await.is_none()
         {
             return Recipient::User;

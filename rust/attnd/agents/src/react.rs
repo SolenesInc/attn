@@ -8,7 +8,7 @@ use attn_foundation::command::{
 use attn_garden::emoji::is_one_emoji;
 use attn_harness::cause;
 use attn_harness::chatlog::NoMessage;
-use attn_protocol::ReactResult;
+use attn_protocol::{ReactOutcome, ReactResult};
 use attn_rt::CancelCtx;
 
 use crate::prelude::*;
@@ -17,8 +17,6 @@ use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 
 pub const REACT: &str = "react";
-
-const REACTED: &str = "reacted";
 
 pub fn register(f: &mut Features) {
     f.catalog_legacy(REACT, Daemon::run_react);
@@ -45,7 +43,7 @@ impl Daemon {
             Some(_) => refuse(CODE_NO_MESSAGE, "The user wrote no message in this turn.").into(),
             None => err,
         })?;
-        let outcome = REACTED.into();
+        let outcome = ReactOutcome::Reacted;
         Then::answer(&ReactResult { outcome })
     }
 }

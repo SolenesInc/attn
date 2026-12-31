@@ -29,7 +29,7 @@ fn waiting(pull_request: SeedWatchedPullRequest, resume_blocked: Option<&str>) -
             note: "Merge once approved".into(),
             deadline: "2026-11-12T09:30:00Z".into(),
             conditions: vec![SeedWaitCondition {
-                kind: "seed_closes".into(),
+                kind: attn_protocol::SeedWaitConditionKind::SeedCloses,
                 target: "s-rollout".into(),
             }],
             pull_requests: vec![pull_request],
@@ -39,7 +39,7 @@ fn waiting(pull_request: SeedWatchedPullRequest, resume_blocked: Option<&str>) -
                 name: "the user".into(),
                 r#ref: attn_protocol::ActorRef::new("user"),
             },
-            wakes: "member".into(),
+            wakes: attn_protocol::SeedWaitWakes::Member,
             ..SeedWaitView::default()
         });
     })
@@ -50,7 +50,7 @@ fn ended(seed: Seed) -> Seed {
         if let Some(wait) = s.wait.as_mut() {
             wait.ended = Some(SeedWaitEnd {
                 at: "2026-11-12T09:10:00Z".into(),
-                cause: "condition".into(),
+                cause: attn_protocol::SeedWaitEndCause::Condition,
                 ..SeedWaitEnd::default()
             });
             wait.pull_requests.clear();

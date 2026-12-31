@@ -1,9 +1,5 @@
 use attn_foundation::command::HandlerError;
-use attn_protocol::DelegationOperation;
-
-const ACCEPTED: &str = "accepted";
-
-pub const PREPARING: &str = "preparing";
+use attn_protocol::{DelegationOperation, DelegationOperationState};
 
 /// The source of the notice that tells a worker that the user closed one it created.
 pub const WORKER_CLOSED_SOURCE: &str = "worker-closed";
@@ -35,5 +31,8 @@ pub fn started(operation: &DelegationOperation) -> bool {
 }
 
 pub fn settled(operation: &DelegationOperation) -> bool {
-    operation.state != ACCEPTED && operation.state != PREPARING
+    !matches!(
+        operation.state,
+        DelegationOperationState::Accepted | DelegationOperationState::Preparing
+    )
 }

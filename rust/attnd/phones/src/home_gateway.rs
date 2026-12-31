@@ -397,7 +397,7 @@ fn role_of(role: SessionDelegationRole) -> HomeGatewayDelegationRole {
     HomeGatewayDelegationRole {
         name: role.name,
         icon: role.icon,
-        builtin: role.builtin,
+        builtin: role.builtin.map(|b| b.as_str().to_owned()),
     }
 }
 

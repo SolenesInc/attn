@@ -695,9 +695,9 @@ fn cleanup_on_an_outpost() -> World {
         let unfinished = SavedWorktree {
             path: SEARCH.into(),
             main_repo: "/projects/attn".into(),
-            phase: "saving".into(),
+            phase: attn_protocol::SavedWorktreePhase::Saving,
             recovery: Some(WorktreeRecovery {
-                actions: vec!["finish_removal".into()],
+                actions: vec![attn_protocol::WorktreeRecoveryAction::FinishRemoval],
                 ..WorktreeRecovery::default()
             }),
             ..SavedWorktree::default()

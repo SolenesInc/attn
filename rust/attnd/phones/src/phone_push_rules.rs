@@ -175,7 +175,9 @@ impl Daemon {
             None
         });
         let builtin = role.and_then(|role| role.builtin).unwrap_or_default();
-        let known = PHONE_PUSH_ROLES.into_iter().find(|role| *role == builtin);
+        let known = PHONE_PUSH_ROLES
+            .into_iter()
+            .find(|role| *role == builtin.as_str());
         known.unwrap_or(OTHER)
     }
 

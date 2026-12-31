@@ -265,7 +265,7 @@ fn mixed_delegation_and_started_chain_projects_together_and_governs_agent_close(
         cwd: shop.to_str().unwrap().into(),
         request_id: "delegate-main-chat".into(),
         assignment: DelegateAssignment {
-            kind: "new".into(),
+            kind: attn_protocol::DelegateAssignmentKind::New,
             brief: Some("Main chat".into()),
             ..DelegateAssignment::default()
         },
